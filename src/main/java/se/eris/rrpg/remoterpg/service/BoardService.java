@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.Stroke;
@@ -20,10 +21,10 @@ import se.eris.rrpg.remoterpg.dto.RemoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.SetVisionCommand;
 import se.eris.rrpg.remoterpg.dto.WallDto;
 import se.eris.rrpg.remoterpg.dto.WallIdCommand;
-import se.eris.rrpg.remoterpg.fog.FogContext;
 import se.eris.rrpg.remoterpg.dto.StrokeDto;
 import se.eris.rrpg.remoterpg.dto.SessionSettings;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
+import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
@@ -47,11 +48,11 @@ public class BoardService {
 
     static final double MAX_COORDINATE = 100_000;
     static final int MAX_STROKE_VALUES = 4_000;
-    static final int MAX_STROKES_PER_SESSION = 5_000;
-    static final int MAX_PLAYER_STROKES_PER_SESSION = 1_000;
-    static final int MAX_TOKENS_PER_SESSION = 500;
+    static final int MAX_STROKES_PER_MAP = 5_000;
+    static final int MAX_PLAYER_STROKES_PER_MAP = 1_000;
+    static final int MAX_TOKENS_PER_MAP = 500;
     public static final int MAX_TOKENS_PER_PLAYER = 10;
-    static final int MAX_WALLS_PER_SESSION = 2_000;
+    static final int MAX_WALLS_PER_MAP = 2_000;
     static final int MAX_VISION_RADIUS = 30;
     private static final Pattern COLOR = Pattern.compile("^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$");
 
@@ -60,13 +61,15 @@ public class BoardService {
     private final ParticipantRepository participants;
     private final StoredImageRepository images;
     private final GameSessionRepository sessions;
+    private final GameMapRepository maps;
     private final WallRepository walls;
     private final FogService fog;
 
     public BoardService(TokenRepository tokens, StrokeRepository strokes, ParticipantRepository participants,
-                        StoredImageRepository images, GameSessionRepository sessions, WallRepository walls,
-                        FogService fog) {
+                        StoredImageRepository images, GameSessionRepository sessions, GameMapRepository maps,
+                        WallRepository walls, FogService fog) {
         this.sessions = sessions;
+        this.maps = maps;
         this.walls = walls;
         this.fog = fog;
         this.tokens = tokens;
@@ -81,8 +84,8 @@ public class BoardService {
      * The GM can add any token. When the GM allows it, a player can add PC tokens for themselves: the type, owner
      * and picture are then decided by the server, not by the command.
      */
-    public BoardEvent addToken(ParticipantPrincipal actor, UUID sessionId, AddTokenCommand cmd) {
-        Access.requireMember(actor, sessionId);
+    public BoardEvent addToken(ParticipantPrincipal actor, UUID sessionId, UUID mapId, AddTokenCommand cmd) {
+        GameMap map = mapFor(actor, sessionId, mapId);
         TokenType type;
         UUID owner;
         UUID imageId;
@@ -101,7 +104,7 @@ public class BoardService {
             if (!allowed) {
                 throw Errors.forbidden("The game master has not allowed players to add tokens");
             }
-            if (tokens.countBySessionIdAndOwnerParticipantId(sessionId, actor.participantId())
+            if (tokens.countByMapIdAndOwnerParticipantId(mapId, actor.participantId())
                     >= MAX_TOKENS_PER_PLAYER) {
                 throw Errors.badRequest("You can have at most " + MAX_TOKENS_PER_PLAYER + " tokens");
             }
@@ -116,24 +119,24 @@ public class BoardService {
         requireCoordinate(cmd.x());
         requireCoordinate(cmd.y());
         requireColor(cmd.color());
-        if (tokens.countBySessionId(sessionId) >= MAX_TOKENS_PER_SESSION) {
+        if (tokens.countByMapId(mapId) >= MAX_TOKENS_PER_MAP) {
             throw Errors.badRequest("Too many tokens");
         }
-        Token token = tokens.save(new Token(sessionId, type, label, cmd.x(), cmd.y(), cmd.color(), owner, imageId));
+        Token token = tokens.save(new Token(sessionId, mapId, type, label, cmd.x(), cmd.y(), cmd.color(), owner, imageId));
         if (type == TokenType.PC) {
-            fog.autoRecalculate(sessionId);
+            fog.autoRecalculate(mapId);
         }
-        return BoardEvent.tokenAdded(TokenDto.from(token));
+        return BoardEvent.tokenAdded(mapId, TokenDto.from(token));
     }
 
-    public BoardEvent moveToken(ParticipantPrincipal actor, UUID sessionId, MoveTokenCommand cmd) {
-        Access.requireMember(actor, sessionId);
+    public BoardEvent moveToken(ParticipantPrincipal actor, UUID sessionId, UUID mapId, MoveTokenCommand cmd) {
+        mapFor(actor, sessionId, mapId);
         if (cmd.tokenId() == null) {
             throw Errors.badRequest("Token id is required");
         }
         requireCoordinate(cmd.x());
         requireCoordinate(cmd.y());
-        Token token = tokens.findByIdAndSessionId(cmd.tokenId(), sessionId)
+        Token token = tokens.findByIdAndMapId(cmd.tokenId(), mapId)
                 .orElseThrow(() -> Errors.notFound("Token not found"));
         if (!actor.isGm() && !mayMove(actor, sessionId, token)) {
             throw Errors.forbidden("You can only move your own PC token");
@@ -143,90 +146,83 @@ public class BoardService {
             token.setY(cmd.y());
             tokens.save(token);
             if (token.getType() == TokenType.PC) {
-                fog.autoRecalculate(sessionId);
+                fog.autoRecalculate(mapId);
             }
         }
         // In-flight drag updates are only relayed; mutating the managed entity would flush them to the database.
         TokenDto moved = new TokenDto(token.getId(), token.getType(), token.getLabel(), cmd.x(), cmd.y(),
                 token.getColor(), token.getOwnerParticipantId(), token.getImageId(), token.getVisionRadius());
-        return BoardEvent.tokenMoved(moved, cmd.done());
+        return BoardEvent.tokenMoved(mapId, moved, cmd.done());
     }
 
     public BoardEvent updateSettings(ParticipantPrincipal actor, UUID sessionId, SessionSettings cmd) {
         Access.requireGm(actor, sessionId);
         GameSession session = sessions.findById(sessionId)
                 .orElseThrow(() -> Errors.notFound("Session not found"));
-        FogContext before = fog.context(sessionId);
-        boolean wasFog = session.isFogEnabled();
-        boolean wasAuto = session.isAutoRecalculateFog();
         session.setPlayersMoveAnyPc(cmd.playersMoveAnyPc());
         session.setPlayersAddTokens(cmd.playersAddTokens());
         session.setPlayersDraw(cmd.playersDraw());
-        session.setFogEnabled(cmd.fogEnabled());
-        session.setAutoRecalculateFog(cmd.autoRecalculateFog());
-        fog.onSettingsChanged(session, before, wasFog, wasAuto);
         return BoardEvent.settingsChanged(settingsOf(session));
     }
 
     public static SessionSettings settingsOf(GameSession session) {
-        return new SessionSettings(session.isPlayersMoveAnyPc(), session.isPlayersAddTokens(), session.isPlayersDraw(),
-                session.isFogEnabled(), session.isAutoRecalculateFog());
+        return new SessionSettings(session.isPlayersMoveAnyPc(), session.isPlayersAddTokens(), session.isPlayersDraw());
     }
 
-    public BoardEvent assignOwner(ParticipantPrincipal actor, UUID sessionId, AssignOwnerCommand cmd) {
-        Access.requireGm(actor, sessionId);
+    public BoardEvent assignOwner(ParticipantPrincipal actor, UUID sessionId, UUID mapId, AssignOwnerCommand cmd) {
+        gmMap(actor, sessionId, mapId);
         if (cmd.tokenId() == null) {
             throw Errors.badRequest("Token id is required");
         }
-        Token token = tokens.findByIdAndSessionId(cmd.tokenId(), sessionId)
+        Token token = tokens.findByIdAndMapId(cmd.tokenId(), mapId)
                 .orElseThrow(() -> Errors.notFound("Token not found"));
         if (token.getType() != TokenType.PC) {
             throw Errors.badRequest("Only PC tokens can be controlled by a player");
         }
         token.setOwnerParticipantId(requireOwner(sessionId, cmd.ownerParticipantId()));
-        return BoardEvent.tokenUpdated(TokenDto.from(tokens.save(token)));
+        return BoardEvent.tokenUpdated(mapId, TokenDto.from(tokens.save(token)));
     }
 
-    public BoardEvent removeToken(ParticipantPrincipal actor, UUID sessionId, RemoveTokenCommand cmd) {
-        Access.requireGm(actor, sessionId);
+    public BoardEvent removeToken(ParticipantPrincipal actor, UUID sessionId, UUID mapId, RemoveTokenCommand cmd) {
+        gmMap(actor, sessionId, mapId);
         if (cmd.tokenId() == null) {
             throw Errors.badRequest("Token id is required");
         }
-        Token token = tokens.findByIdAndSessionId(cmd.tokenId(), sessionId)
+        Token token = tokens.findByIdAndMapId(cmd.tokenId(), mapId)
                 .orElseThrow(() -> Errors.notFound("Token not found"));
         tokens.delete(token);
         if (token.getType() == TokenType.PC) {
-            fog.autoRecalculate(sessionId);
+            fog.autoRecalculate(mapId);
         }
-        return BoardEvent.tokenRemoved(token.getId());
+        return BoardEvent.tokenRemoved(mapId, token.getId());
     }
 
-    public BoardEvent setVision(ParticipantPrincipal actor, UUID sessionId, SetVisionCommand cmd) {
-        Access.requireGm(actor, sessionId);
+    public BoardEvent setVision(ParticipantPrincipal actor, UUID sessionId, UUID mapId, SetVisionCommand cmd) {
+        gmMap(actor, sessionId, mapId);
         if (cmd.tokenId() == null) {
             throw Errors.badRequest("Token id is required");
         }
         if (cmd.visionRadius() < 0 || cmd.visionRadius() > MAX_VISION_RADIUS) {
             throw Errors.badRequest("Vision must be between 0 and " + MAX_VISION_RADIUS + " squares");
         }
-        Token token = tokens.findByIdAndSessionId(cmd.tokenId(), sessionId)
+        Token token = tokens.findByIdAndMapId(cmd.tokenId(), mapId)
                 .orElseThrow(() -> Errors.notFound("Token not found"));
         token.setVisionRadius(cmd.visionRadius());
         Token saved = tokens.save(token);
-        fog.autoRecalculate(sessionId);
-        return BoardEvent.tokenUpdated(TokenDto.from(saved));
+        fog.autoRecalculate(mapId);
+        return BoardEvent.tokenUpdated(mapId, TokenDto.from(saved));
     }
 
     // ---- fog of war ----
 
     /** The GM's "Update fog" button. The resulting fog update is published by the fog service. */
-    public void recalculateFog(ParticipantPrincipal actor, UUID sessionId) {
-        Access.requireGm(actor, sessionId);
-        fog.recalculateNow(sessionId);
+    public void recalculateFog(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
+        gmMap(actor, sessionId, mapId);
+        fog.recalculateNow(mapId);
     }
 
-    public BoardEvent addWall(ParticipantPrincipal actor, UUID sessionId, AddWallCommand cmd) {
-        Access.requireGm(actor, sessionId);
+    public BoardEvent addWall(ParticipantPrincipal actor, UUID sessionId, UUID mapId, AddWallCommand cmd) {
+        gmMap(actor, sessionId, mapId);
         if (cmd.kind() == null) {
             throw Errors.badRequest("Wall kind is required");
         }
@@ -237,52 +233,52 @@ public class BoardService {
         if (Math.hypot(cmd.x2() - cmd.x1(), cmd.y2() - cmd.y1()) < 1) {
             throw Errors.badRequest("Wall is too short");
         }
-        if (walls.countBySessionId(sessionId) >= MAX_WALLS_PER_SESSION) {
+        if (walls.countByMapId(mapId) >= MAX_WALLS_PER_MAP) {
             throw Errors.badRequest("Too many walls");
         }
-        Wall wall = walls.save(new Wall(sessionId, round(cmd.x1()), round(cmd.y1()), round(cmd.x2()), round(cmd.y2()),
+        Wall wall = walls.save(new Wall(sessionId, mapId, round(cmd.x1()), round(cmd.y1()), round(cmd.x2()), round(cmd.y2()),
                 cmd.kind()));
-        fog.autoRecalculate(sessionId);
-        return BoardEvent.wallAdded(WallDto.from(wall));
+        fog.autoRecalculate(mapId);
+        return BoardEvent.wallAdded(mapId, WallDto.from(wall));
     }
 
     /** Opens a closed door or closes an open one. */
-    public BoardEvent toggleDoor(ParticipantPrincipal actor, UUID sessionId, WallIdCommand cmd) {
-        Access.requireGm(actor, sessionId);
-        Wall wall = findWall(sessionId, cmd);
+    public BoardEvent toggleDoor(ParticipantPrincipal actor, UUID sessionId, UUID mapId, WallIdCommand cmd) {
+        gmMap(actor, sessionId, mapId);
+        Wall wall = findWall(mapId, cmd);
         if (!wall.isDoor()) {
             throw Errors.badRequest("Only doors can be opened; reveal a secret door first");
         }
         wall.setDoorOpen(!wall.isDoorOpen());
         Wall saved = walls.save(wall);
-        fog.autoRecalculate(sessionId);
-        return BoardEvent.wallUpdated(WallDto.from(saved));
+        fog.autoRecalculate(mapId);
+        return BoardEvent.wallUpdated(mapId, WallDto.from(saved));
     }
 
     /** Reveals a secret door: it then works as a door, which players see once its centre is explored. */
-    public BoardEvent revealSecretDoor(ParticipantPrincipal actor, UUID sessionId, WallIdCommand cmd) {
-        Access.requireGm(actor, sessionId);
-        Wall wall = findWall(sessionId, cmd);
+    public BoardEvent revealSecretDoor(ParticipantPrincipal actor, UUID sessionId, UUID mapId, WallIdCommand cmd) {
+        gmMap(actor, sessionId, mapId);
+        Wall wall = findWall(mapId, cmd);
         if (wall.getKind() != WallKind.SECRET_DOOR || wall.isRevealed()) {
             throw Errors.badRequest("Only hidden secret doors can be revealed");
         }
         wall.reveal();
-        return BoardEvent.wallUpdated(WallDto.from(walls.save(wall)));
+        return BoardEvent.wallUpdated(mapId, WallDto.from(walls.save(wall)));
     }
 
-    public BoardEvent removeWall(ParticipantPrincipal actor, UUID sessionId, WallIdCommand cmd) {
-        Access.requireGm(actor, sessionId);
-        Wall wall = findWall(sessionId, cmd);
+    public BoardEvent removeWall(ParticipantPrincipal actor, UUID sessionId, UUID mapId, WallIdCommand cmd) {
+        gmMap(actor, sessionId, mapId);
+        Wall wall = findWall(mapId, cmd);
         walls.delete(wall);
-        fog.autoRecalculate(sessionId);
-        return BoardEvent.wallRemoved(wall.getId());
+        fog.autoRecalculate(mapId);
+        return BoardEvent.wallRemoved(mapId, wall.getId());
     }
 
-    private Wall findWall(UUID sessionId, WallIdCommand cmd) {
+    private Wall findWall(UUID mapId, WallIdCommand cmd) {
         if (cmd.wallId() == null) {
             throw Errors.badRequest("Wall id is required");
         }
-        return walls.findByIdAndSessionId(cmd.wallId(), sessionId)
+        return walls.findByIdAndMapId(cmd.wallId(), mapId)
                 .orElseThrow(() -> Errors.notFound("Wall not found"));
     }
 
@@ -292,8 +288,8 @@ public class BoardService {
      * The GM can always draw; players only when the GM allows it. What a player draws is marked as theirs so it
      * can be cleared separately.
      */
-    public BoardEvent addStroke(ParticipantPrincipal actor, UUID sessionId, AddStrokeCommand cmd) {
-        requireMayDraw(actor, sessionId);
+    public BoardEvent addStroke(ParticipantPrincipal actor, UUID sessionId, UUID mapId, AddStrokeCommand cmd) {
+        requireMayDraw(actor, sessionId, mapId);
         requireColor(cmd.color());
         if (!(cmd.width() >= 0.5 && cmd.width() <= 100)) {
             throw Errors.badRequest("Stroke width must be between 0.5 and 100");
@@ -303,43 +299,60 @@ public class BoardService {
             throw Errors.badRequest("Invalid stroke points");
         }
         points.forEach(BoardService::requireCoordinate);
-        if (strokes.countBySessionId(sessionId) >= MAX_STROKES_PER_SESSION) {
+        if (strokes.countByMapId(mapId) >= MAX_STROKES_PER_MAP) {
             throw Errors.badRequest("Too many strokes; clear the drawing first");
         }
-        if (!actor.isGm() && strokes.countBySessionIdAndPlayerDrawnTrue(sessionId) >= MAX_PLAYER_STROKES_PER_SESSION) {
+        if (!actor.isGm() && strokes.countByMapIdAndPlayerDrawnTrue(mapId) >= MAX_PLAYER_STROKES_PER_MAP) {
             throw Errors.badRequest("Too many player drawings; clear them first");
         }
         String serialized = points.stream().map(d -> Double.toString(round(d))).collect(Collectors.joining(","));
-        Stroke stroke = strokes.save(new Stroke(sessionId, cmd.color(), cmd.width(), serialized, !actor.isGm()));
-        return BoardEvent.strokeAdded(StrokeDto.from(stroke));
+        Stroke stroke = strokes.save(new Stroke(sessionId, mapId, cmd.color(), cmd.width(), serialized, !actor.isGm()));
+        return BoardEvent.strokeAdded(mapId, StrokeDto.from(stroke));
     }
 
-    public BoardEvent eraseStroke(ParticipantPrincipal actor, UUID sessionId, EraseStrokeCommand cmd) {
-        Access.requireGm(actor, sessionId);
+    public BoardEvent eraseStroke(ParticipantPrincipal actor, UUID sessionId, UUID mapId, EraseStrokeCommand cmd) {
+        gmMap(actor, sessionId, mapId);
         if (cmd.strokeId() == null) {
             throw Errors.badRequest("Stroke id is required");
         }
-        if (strokes.deleteByIdAndSessionId(cmd.strokeId(), sessionId) == 0) {
+        if (strokes.deleteByIdAndMapId(cmd.strokeId(), mapId) == 0) {
             throw Errors.notFound("Stroke not found");
         }
-        return BoardEvent.strokeErased(cmd.strokeId());
+        return BoardEvent.strokeErased(mapId, cmd.strokeId());
     }
 
     /** GM only: removes every drawing, the GM's and the players'. */
-    public BoardEvent clearStrokes(ParticipantPrincipal actor, UUID sessionId) {
-        Access.requireGm(actor, sessionId);
-        strokes.deleteBySessionId(sessionId);
-        return BoardEvent.strokesCleared();
+    public BoardEvent clearStrokes(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
+        gmMap(actor, sessionId, mapId);
+        strokes.deleteByMapId(mapId);
+        return BoardEvent.strokesCleared(mapId);
     }
 
     /** The GM, and players when they may draw: removes all drawings made by players, and nothing else. */
-    public BoardEvent clearPlayerStrokes(ParticipantPrincipal actor, UUID sessionId) {
-        requireMayDraw(actor, sessionId);
-        strokes.deleteBySessionIdAndPlayerDrawnTrue(sessionId);
-        return BoardEvent.playerStrokesCleared();
+    public BoardEvent clearPlayerStrokes(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
+        requireMayDraw(actor, sessionId, mapId);
+        strokes.deleteByMapIdAndPlayerDrawnTrue(mapId);
+        return BoardEvent.playerStrokesCleared(mapId);
     }
 
     // ---- validation ----
+
+    /**
+     * The map a participant works on. Players cannot even tell that a map they have not been shown exists.
+     */
+    private GameMap mapFor(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
+        Access.requireMember(actor, sessionId);
+        GameMap map = mapId == null ? null : maps.findByIdAndSessionId(mapId, sessionId).orElse(null);
+        if (map == null || (!actor.isGm() && !map.isRevealed())) {
+            throw Errors.notFound("Map not found");
+        }
+        return map;
+    }
+
+    private GameMap gmMap(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
+        Access.requireGm(actor, sessionId);
+        return mapFor(actor, sessionId, mapId);
+    }
 
     /** A player may move a PC token they own, or any PC token when the GM enabled that option. */
     private boolean mayMove(ParticipantPrincipal actor, UUID sessionId, Token token) {
@@ -352,8 +365,8 @@ public class BoardService {
         return sessions.findById(sessionId).map(GameSession::isPlayersMoveAnyPc).orElse(false);
     }
 
-    private void requireMayDraw(ParticipantPrincipal actor, UUID sessionId) {
-        Access.requireMember(actor, sessionId);
+    private void requireMayDraw(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
+        mapFor(actor, sessionId, mapId);
         if (!actor.isGm() && !sessions.findById(sessionId).map(GameSession::isPlayersDraw).orElse(false)) {
             throw Errors.forbidden("The game master has not allowed players to draw");
         }

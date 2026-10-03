@@ -27,6 +27,7 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.Principals;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
 import se.eris.rrpg.remoterpg.service.ImageService;
+import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 
@@ -39,13 +40,15 @@ import java.util.UUID;
 public class SessionController {
 
     private final SessionService sessions;
+    private final MapService maps;
     private final ImageService images;
     private final SessionLogin login;
     private final BoardEventPublisher publisher;
 
-    public SessionController(SessionService sessions, ImageService images, SessionLogin login,
+    public SessionController(SessionService sessions, MapService maps, ImageService images, SessionLogin login,
                              BoardEventPublisher publisher) {
         this.sessions = sessions;
+        this.maps = maps;
         this.images = images;
         this.login = login;
         this.publisher = publisher;
@@ -84,11 +87,12 @@ public class SessionController {
         return sessions.snapshot(Principals.from(principal), sessionId);
     }
 
-    @PutMapping("/sessions/{sessionId}/map")
-    public void setMap(@PathVariable UUID sessionId, @Valid @RequestBody SetMapRequest request,
-                       Principal principal) {
-        UUID imageId = sessions.setMap(Principals.from(principal), sessionId, request.imageId(), request.width(), request.height());
-        publisher.publish(sessionId, BoardEvent.mapChanged(imageId));
+    @PutMapping("/sessions/{sessionId}/maps/{mapId}/image")
+    public void setMapImage(@PathVariable UUID sessionId, @PathVariable UUID mapId,
+                            @Valid @RequestBody SetMapRequest request, Principal principal) {
+        BoardEvent event = maps.setImage(Principals.from(principal), sessionId, mapId, request.imageId(),
+                request.width(), request.height());
+        publisher.publish(sessionId, event);
     }
 
     @PostMapping(value = "/sessions/{sessionId}/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

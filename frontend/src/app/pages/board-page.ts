@@ -1,19 +1,20 @@
-import { Component, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { Router } from '@angular/router';
 import { BoardCanvas, StrokeDraft, TokenMove } from '../board/board-canvas';
 import { BoardHeader } from '../board/board-header';
 import { BoardToolbar } from '../board/board-toolbar';
 import { ConfirmDialog } from '../board/confirm-dialog';
 import { ErrorBanner } from '../board/error-banner';
+import { MapTabs } from '../board/map-tabs';
 import { Tool } from '../board/pixi-board';
 import { SidePanel } from '../board/panels/side-panel';
 import { BoardStore } from '../core/board.store';
-import { NewToken } from '../core/models';
+import { MapInfo, NewToken } from '../core/models';
 
 /** The game screen. Wires the board components to the store; contains no markup of its own beyond the layout. */
 @Component({
   selector: 'app-board-page',
-  imports: [BoardHeader, ErrorBanner, BoardToolbar, BoardCanvas, SidePanel, ConfirmDialog],
+  imports: [BoardHeader, ErrorBanner, MapTabs, BoardToolbar, BoardCanvas, SidePanel, ConfirmDialog],
   template: `
     <app-board-header
       [sessionName]="store.board()?.sessionName ?? store.me()?.sessionName ?? ''"
@@ -28,11 +29,24 @@ import { NewToken } from '../core/models';
       <app-error-banner [message]="message" (dismissed)="store.dismissError()" />
     }
 
+    @if (store.isGm() || (store.board()?.maps?.length ?? 0) > 1) {
+      <app-map-tabs
+        [maps]="store.board()?.maps ?? []"
+        [activeId]="store.activeMap()?.id ?? null"
+        [isGm]="store.isGm()"
+        (selected)="store.selectMap($event)"
+        (revealedChange)="store.setMapRevealed($event.id, $event.revealed)"
+        (added)="addMap()"
+        (renamed)="store.renameMap($event.id, $event.name)"
+        (removeRequested)="mapToDelete.set($event)"
+      />
+    }
+
     <div class="body">
       <app-board-toolbar
         [isGm]="store.isGm()"
         [canDraw]="canDraw()"
-        [fogEnabled]="store.board()?.settings?.fogEnabled ?? false"
+        [fogEnabled]="store.activeMap()?.fogEnabled ?? false"
         (recalculateFog)="store.recalculateFog()"
         [(tool)]="tool"
         [(penColor)]="penColor"
@@ -45,7 +59,8 @@ import { NewToken } from '../core/models';
       />
 
       <app-board-canvas
-        [board]="store.board()"
+        [map]="store.activeMap()"
+        [settings]="store.board()?.settings ?? null"
         [me]="store.me()"
         [imageUrl]="imageUrl"
         [tool]="tool()"
@@ -64,9 +79,11 @@ import { NewToken } from '../core/models';
 
       <app-side-panel
         [board]="store.board()"
+        [map]="store.activeMap()"
         [me]="store.me()"
         [selectedToken]="selectedToken()"
         (settingsChange)="store.updateSettings($event)"
+        (fogSettingsChange)="store.updateFogSettings($event.fogEnabled, $event.autoRecalculateFog)"
         (visionChange)="store.setVision($event.tokenId, $event.visionRadius)"
         (mapChosen)="uploadMap($event)"
         (tokenAdded)="addToken($event)"
@@ -82,6 +99,19 @@ import { NewToken } from '../core/models';
       [confirmLabel]="clearTexts().confirm"
       (confirmed)="clearDrawings()"
       (cancelled)="confirmClear.set(null)"
+    />
+
+    <app-confirm-dialog
+      [open]="mapToDelete() !== null"
+      heading="Delete map?"
+      [message]="
+        'Map ' +
+        (mapToDelete()?.name ?? '') +
+        ' and everything on it will be deleted. This cannot be undone.'
+      "
+      confirmLabel="Delete map"
+      (confirmed)="deleteMap()"
+      (cancelled)="mapToDelete.set(null)"
     />
   `,
   styles: `
@@ -109,10 +139,19 @@ export class BoardPage {
 
   protected readonly selectedToken = computed(() => {
     const id = this.selectedId();
-    return this.store.board()?.tokens.find((t) => t.id === id) ?? null;
+    return this.store.activeMap()?.tokens.find((t) => t.id === id) ?? null;
   });
 
+  /** The map waiting for the user to confirm its deletion. */
+  protected readonly mapToDelete = signal<MapInfo | null>(null);
+
   constructor() {
+    // What is selected on one map means nothing on another.
+    effect(() => {
+      this.store.activeMapId();
+      untracked(() => this.selectedId.set(null));
+    });
+
     // A player who is sitting on the pen when the GM switches drawing off goes back to moving tokens.
     effect(() => {
       if (!this.canDraw() && this.tool() === 'pen') {
@@ -135,9 +174,11 @@ export class BoardPage {
     () => this.store.isGm() || (this.store.board()?.settings.playersDraw ?? false),
   );
 
-  protected readonly hasDrawings = computed(() => (this.store.board()?.strokes.length ?? 0) > 0);
+  protected readonly hasDrawings = computed(
+    () => (this.store.activeMap()?.strokes.length ?? 0) > 0,
+  );
   protected readonly hasPlayerDrawings = computed(
-    () => this.store.board()?.strokes.some((s) => s.playerDrawn) ?? false,
+    () => this.store.activeMap()?.strokes.some((s) => s.playerDrawn) ?? false,
   );
 
   /** Which clear action is waiting for the user's confirmation. */
@@ -167,9 +208,21 @@ export class BoardPage {
     this.confirmClear.set(null);
   }
 
+  protected addMap(): void {
+    this.store.addMap();
+  }
+
+  protected deleteMap(): void {
+    const map = this.mapToDelete();
+    if (map) {
+      this.store.removeMap(map.id);
+    }
+    this.mapToDelete.set(null);
+  }
+
   protected async uploadMap(file: File): Promise<void> {
     try {
-      await this.store.setMap(file);
+      await this.store.setMapImage(file);
     } catch {
       this.store.lastError.set(
         'Could not upload the map. Use a PNG, JPEG, GIF or WebP image under 10 MB.',

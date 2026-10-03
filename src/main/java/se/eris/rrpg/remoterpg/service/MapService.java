@@ -1,0 +1,131 @@
+package se.eris.rrpg.remoterpg.service;
+
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import se.eris.rrpg.remoterpg.domain.GameMap;
+import se.eris.rrpg.remoterpg.dto.AddMapCommand;
+import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.FogSettings;
+import se.eris.rrpg.remoterpg.dto.MapDto;
+import se.eris.rrpg.remoterpg.dto.RenameMapCommand;
+import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
+import se.eris.rrpg.remoterpg.fog.FogContext;
+import se.eris.rrpg.remoterpg.repository.GameMapRepository;
+import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * The maps of a campaign. Only the game master manages them. New maps start hidden: the GM prepares a map and
+ * reveals it to the players when the party gets there.
+ */
+@Service
+@Transactional
+public class MapService {
+
+    static final int MAX_WORLD_SIZE = 20_000;
+    static final int MAX_MAPS = 20;
+    static final int MAX_NAME_LENGTH = 50;
+
+    private final GameMapRepository maps;
+    private final StoredImageRepository images;
+    private final FogService fog;
+
+    public MapService(GameMapRepository maps, StoredImageRepository images, FogService fog) {
+        this.maps = maps;
+        this.images = images;
+        this.fog = fog;
+    }
+
+    public BoardEvent addMap(ParticipantPrincipal actor, UUID sessionId, AddMapCommand cmd) {
+        Access.requireGm(actor, sessionId);
+        long count = maps.countBySessionId(sessionId);
+        if (count >= MAX_MAPS) {
+            throw Errors.badRequest("A campaign can have at most " + MAX_MAPS + " maps");
+        }
+        String name = cmd == null || cmd.name() == null || cmd.name().isBlank()
+                ? "Map " + (count + 1)
+                : validName(cmd.name());
+        int sortOrder = maps.findBySessionIdOrderBySortOrder(sessionId).stream()
+                .mapToInt(GameMap::getSortOrder).max().orElse(-1) + 1;
+        GameMap map = maps.save(new GameMap(sessionId, name, sortOrder, false));
+        return BoardEvent.mapAdded(MapDto.from(map));
+    }
+
+    public BoardEvent renameMap(ParticipantPrincipal actor, UUID sessionId, UUID mapId, RenameMapCommand cmd) {
+        GameMap map = gmMap(actor, sessionId, mapId);
+        map.setName(validName(cmd.name()));
+        fog.mapChanged(map);
+        return BoardEvent.mapUpdated(MapDto.from(map));
+    }
+
+    /** Shows the map to the players or hides it again. Hiding does not delete anything. */
+    public BoardEvent setRevealed(ParticipantPrincipal actor, UUID sessionId, UUID mapId, RevealMapCommand cmd) {
+        GameMap map = gmMap(actor, sessionId, mapId);
+        map.setRevealed(cmd.revealed());
+        fog.mapChanged(map);
+        return BoardEvent.mapUpdated(MapDto.from(map));
+    }
+
+    public BoardEvent updateFogSettings(ParticipantPrincipal actor, UUID sessionId, UUID mapId, FogSettings cmd) {
+        GameMap map = gmMap(actor, sessionId, mapId);
+        FogContext before = fog.context(mapId);
+        boolean wasFog = map.isFogEnabled();
+        boolean wasAuto = map.isAutoRecalculateFog();
+        map.setFogEnabled(cmd.fogEnabled());
+        map.setAutoRecalculateFog(cmd.autoRecalculateFog());
+        fog.onSettingsChanged(map, before, wasFog, wasAuto);
+        return BoardEvent.mapUpdated(MapDto.from(map));
+    }
+
+    /** Sets the background image. {@code width} and {@code height} are the image's size, which is the board size. */
+    public BoardEvent setImage(ParticipantPrincipal actor, UUID sessionId, UUID mapId, UUID imageId, int width,
+                               int height) {
+        GameMap map = gmMap(actor, sessionId, mapId);
+        if (imageId == null || !images.existsByIdAndSessionId(imageId, sessionId)) {
+            throw Errors.badRequest("Unknown image");
+        }
+        if (width < 100 || height < 100 || width > MAX_WORLD_SIZE || height > MAX_WORLD_SIZE) {
+            throw Errors.badRequest("Map size must be between 100 and " + MAX_WORLD_SIZE + " pixels");
+        }
+        FogContext before = fog.context(mapId);
+        map.setMapImageId(imageId);
+        map.setWorldWidth(width);
+        map.setWorldHeight(height);
+        fog.onMapImageChanged(map, before);
+        return BoardEvent.mapUpdated(MapDto.from(map));
+    }
+
+    /** Deletes a map with everything on it. A campaign always keeps at least one map. */
+    public BoardEvent removeMap(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
+        GameMap map = gmMap(actor, sessionId, mapId);
+        List<GameMap> all = maps.findBySessionIdOrderBySortOrder(sessionId);
+        if (all.size() <= 1) {
+            throw Errors.badRequest("A campaign needs at least one map");
+        }
+        maps.delete(map);
+        maps.flush();
+        fog.mapChanged(map);
+        return BoardEvent.mapRemoved(mapId);
+    }
+
+    private GameMap gmMap(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
+        Access.requireGm(actor, sessionId);
+        return mapId == null ? notFound() : maps.findByIdAndSessionId(mapId, sessionId).orElseGet(this::notFound);
+    }
+
+    private GameMap notFound() {
+        throw Errors.notFound("Map not found");
+    }
+
+    private static String validName(String name) {
+        String trimmed = name == null ? "" : name.trim();
+        if (trimmed.isEmpty() || trimmed.length() > MAX_NAME_LENGTH) {
+            throw Errors.badRequest("Map name must be 1-" + MAX_NAME_LENGTH + " characters");
+        }
+        return trimmed;
+    }
+}

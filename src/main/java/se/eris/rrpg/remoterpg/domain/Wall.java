@@ -32,6 +32,9 @@ public class Wall {
     private UUID sessionId;
 
     @Column(nullable = false)
+    private UUID mapId;
+
+    @Column(nullable = false)
     private double x1;
 
     @Column(nullable = false)
@@ -57,9 +60,10 @@ public class Wall {
     @Column(nullable = false)
     private Instant createdAt;
 
-    public Wall(UUID sessionId, double x1, double y1, double x2, double y2, WallKind kind) {
+    public Wall(UUID sessionId, UUID mapId, double x1, double y1, double x2, double y2, WallKind kind) {
         this.id = UUID.randomUUID();
         this.sessionId = sessionId;
+        this.mapId = mapId;
         this.x1 = x1;
         this.y1 = y1;
         this.x2 = x2;

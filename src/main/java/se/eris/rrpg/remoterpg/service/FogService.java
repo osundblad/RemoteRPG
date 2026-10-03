@@ -8,7 +8,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 import se.eris.rrpg.remoterpg.domain.FogState;
-import se.eris.rrpg.remoterpg.domain.GameSession;
+import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.Stroke;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenType;
@@ -24,7 +24,7 @@ import se.eris.rrpg.remoterpg.fog.FogGrid;
 import se.eris.rrpg.remoterpg.fog.Segment;
 import se.eris.rrpg.remoterpg.fog.Visibility;
 import se.eris.rrpg.remoterpg.repository.FogStateRepository;
-import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
+import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.StrokeRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.repository.WallRepository;
@@ -51,19 +51,23 @@ public class FogService {
     /** Size of a board square in pixels; vision radii are given in squares. */
     public static final int GRID = 70;
 
-    private final GameSessionRepository sessions;
+    private final GameMapRepository maps;
     private final FogStateRepository states;
     private final WallRepository walls;
     private final TokenRepository tokens;
     private final StrokeRepository strokes;
     private final ApplicationEventPublisher events;
 
-    /** What players currently know, per session. Rebuilt from the database after every committed change. */
-    private final ConcurrentMap<UUID, FogContext> cache = new ConcurrentHashMap<>();
+    /** What players currently know, per map. Rebuilt from the database after every committed change. */
+    private final ConcurrentMap<UUID, Known> cache = new ConcurrentHashMap<>();
 
-    public FogService(GameSessionRepository sessions, FogStateRepository states, WallRepository walls,
+    /** Whether the players know about a map, and the fog state they see on it. */
+    private record Known(boolean revealed, FogContext fog) {
+    }
+
+    public FogService(GameMapRepository maps, FogStateRepository states, WallRepository walls,
                       TokenRepository tokens, StrokeRepository strokes, ApplicationEventPublisher events) {
-        this.sessions = sessions;
+        this.maps = maps;
         this.states = states;
         this.walls = walls;
         this.tokens = tokens;
@@ -71,15 +75,26 @@ public class FogService {
         this.events = events;
     }
 
-    /** The committed fog state of a session as the players see it. */
+    /** The committed fog state of a map as the players see it. */
     @Transactional(readOnly = true)
-    public FogContext context(UUID sessionId) {
-        FogContext cached = cache.get(sessionId);
+    public FogContext context(UUID mapId) {
+        return known(mapId).fog();
+    }
+
+    /** Whether the players currently know about the map. Unknown maps count as hidden. */
+    @Transactional(readOnly = true)
+    public boolean isRevealed(UUID mapId) {
+        return known(mapId).revealed();
+    }
+
+    private Known known(UUID mapId) {
+        Known cached = cache.get(mapId);
         if (cached != null) {
             return cached;
         }
-        FogContext loaded = sessions.findById(sessionId).map(this::load).orElse(FogContext.disabled());
-        cache.put(sessionId, loaded);
+        Known loaded = maps.findById(mapId).map(map -> new Known(map.isRevealed(), load(map)))
+                .orElse(new Known(false, FogContext.disabled()));
+        cache.put(mapId, loaded);
         return loaded;
     }
 
@@ -87,74 +102,79 @@ public class FogService {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void invalidate(FogChanged changed) {
-        cache.remove(changed.sessionId());
+        cache.remove(changed.mapId());
+    }
+
+    /** Tells the cache that something about a map (its name, visibility, existence) changed. */
+    public void mapChanged(GameMap map) {
+        events.publishEvent(new FogChanged(map.getSessionId(), map.getId(), null, null));
     }
 
     /** Recalculates when the game master enabled automatic mode and fog is on. Called after PCs, vision or walls change. */
-    public void autoRecalculate(UUID sessionId) {
-        sessions.findById(sessionId)
-                .filter(session -> session.isFogEnabled() && session.isAutoRecalculateFog())
-                .ifPresent(session -> recalculate(session, context(sessionId)));
+    public void autoRecalculate(UUID mapId) {
+        maps.findById(mapId)
+                .filter(map -> map.isFogEnabled() && map.isAutoRecalculateFog())
+                .ifPresent(map -> recalculate(map, context(mapId)));
     }
 
     /** The GM's "recalculate" button. */
-    public void recalculateNow(UUID sessionId) {
-        GameSession session = sessions.findById(sessionId)
-                .orElseThrow(() -> Errors.notFound("Session not found"));
-        if (!session.isFogEnabled()) {
+    public void recalculateNow(UUID mapId) {
+        GameMap map = maps.findById(mapId).orElseThrow(() -> Errors.notFound("Map not found"));
+        if (!map.isFogEnabled()) {
             throw Errors.badRequest("Fog of war is not enabled");
         }
-        recalculate(session, context(sessionId));
+        recalculate(map, context(mapId));
     }
 
     /**
-     * Reacts to changed rules. {@code before} is what the players saw before the change, captured by the caller
-     * before it modified the session.
+     * Reacts to changed fog rules. {@code before} is what the players saw before the change, captured by the caller
+     * before it modified the map.
      */
-    public void onSettingsChanged(GameSession session, FogContext before, boolean wasFog, boolean wasAuto) {
-        UUID id = session.getId();
-        boolean fog = session.isFogEnabled();
-        if (fog && (!wasFog || (session.isAutoRecalculateFog() && !wasAuto))) {
-            recalculate(session, before);
+    public void onSettingsChanged(GameMap map, FogContext before, boolean wasFog, boolean wasAuto) {
+        UUID sessionId = map.getSessionId();
+        UUID id = map.getId();
+        boolean fog = map.isFogEnabled();
+        if (fog && (!wasFog || (map.isAutoRecalculateFog() && !wasAuto))) {
+            recalculate(map, before);
         } else if (!fog && wasFog) {
             // Everything is revealed again.
             FogUpdate update = diff(id, before, FogContext.disabled(), null);
-            events.publishEvent(new FogChanged(id, BoardEvent.fogUpdated(FogUpdate.stateOnly(null)),
-                    BoardEvent.fogUpdated(update)));
+            events.publishEvent(new FogChanged(sessionId, id, BoardEvent.fogUpdated(id, FogUpdate.stateOnly(null)),
+                    BoardEvent.fogUpdated(id, update)));
         } else {
-            events.publishEvent(new FogChanged(id, null, null));
+            events.publishEvent(new FogChanged(sessionId, id, null, null));
         }
     }
 
-    /** A new map has a new size, so the old bitmaps are meaningless: forget them and start over. */
-    public void onMapChanged(GameSession session, FogContext before) {
-        states.findById(session.getId()).ifPresent(states::delete);
+    /** A new map image has a new size, so the old bitmaps are meaningless: forget them and start over. */
+    public void onMapImageChanged(GameMap map, FogContext before) {
+        states.findById(map.getId()).ifPresent(states::delete);
         states.flush();
-        if (session.isFogEnabled()) {
-            recalculate(session, before);
+        if (map.isFogEnabled()) {
+            recalculate(map, before);
         } else {
-            events.publishEvent(new FogChanged(session.getId(), null, null));
+            events.publishEvent(new FogChanged(map.getSessionId(), map.getId(), null, null));
         }
     }
 
     // ---- the calculation ----
 
-    private void recalculate(GameSession session, FogContext before) {
-        UUID id = session.getId();
-        int width = session.getWorldWidth();
-        int height = session.getWorldHeight();
+    private void recalculate(GameMap map, FogContext before) {
+        UUID id = map.getId();
+        int width = map.getWorldWidth();
+        int height = map.getWorldHeight();
 
         // Lock the row so two simultaneous recalculations cannot overwrite each other's explored cells.
-        FogState state = states.lockBySessionId(id).orElse(null);
+        FogState state = states.lockByMapId(id).orElse(null);
         FogGrid explored = state == null ? FogGrid.empty(width, height)
                 : FogGrid.fromBytes(width, height, state.getExplored());
         FogGrid visible = FogGrid.empty(width, height);
 
-        List<Segment> blockers = walls.findBySessionIdOrderByCreatedAt(id).stream()
+        List<Segment> blockers = walls.findByMapIdOrderByCreatedAt(id).stream()
                 .filter(Wall::blocksVision)
                 .map(Wall::segment)
                 .toList();
-        for (Token token : tokens.findBySessionIdOrderByCreatedAt(id)) {
+        for (Token token : tokens.findByMapIdOrderByCreatedAt(id)) {
             if (token.getType() == TokenType.PC && token.getVisionRadius() > 0) {
                 double radius = (double) token.getVisionRadius() * GRID;
                 double[] polygon = Visibility.polygon(token.getX(), token.getY(), radius, blockers);
@@ -173,15 +193,15 @@ public class FogService {
 
         FogContext after = new FogContext(true, visible, explored);
         FogDto dto = after.toDto();
-        events.publishEvent(new FogChanged(id, BoardEvent.fogUpdated(FogUpdate.stateOnly(dto)),
-                BoardEvent.fogUpdated(diff(id, before, after, dto))));
+        events.publishEvent(new FogChanged(map.getSessionId(), id, BoardEvent.fogUpdated(id, FogUpdate.stateOnly(dto)),
+                BoardEvent.fogUpdated(id, diff(id, before, after, dto))));
     }
 
     /** Which tokens, drawings and doors the players gain or lose when going from one state to the other. */
-    private FogUpdate diff(UUID sessionId, FogContext before, FogContext after, FogDto dto) {
+    private FogUpdate diff(UUID mapId, FogContext before, FogContext after, FogDto dto) {
         List<TokenDto> revealedTokens = new ArrayList<>();
         List<UUID> hiddenTokens = new ArrayList<>();
-        for (Token token : tokens.findBySessionIdOrderByCreatedAt(sessionId)) {
+        for (Token token : tokens.findByMapIdOrderByCreatedAt(mapId)) {
             boolean was = before.tokenVisible(token.getType(), token.getX(), token.getY());
             boolean is = after.tokenVisible(token.getType(), token.getX(), token.getY());
             if (!was && is) {
@@ -192,7 +212,7 @@ public class FogService {
         }
         List<StrokeDto> revealedStrokes = new ArrayList<>();
         List<UUID> hiddenStrokes = new ArrayList<>();
-        for (Stroke stroke : strokes.findBySessionIdOrderByCreatedAt(sessionId)) {
+        for (Stroke stroke : strokes.findByMapIdOrderByCreatedAt(mapId)) {
             StrokeDto dtoStroke = StrokeDto.from(stroke);
             boolean was = before.strokeVisible(dtoStroke.playerDrawn(), dtoStroke.points());
             boolean is = after.strokeVisible(dtoStroke.playerDrawn(), dtoStroke.points());
@@ -204,7 +224,7 @@ public class FogService {
         }
         List<WallDto> revealedDoors = new ArrayList<>();
         List<UUID> hiddenDoors = new ArrayList<>();
-        for (Wall wall : walls.findBySessionIdOrderByCreatedAt(sessionId)) {
+        for (Wall wall : walls.findByMapIdOrderByCreatedAt(mapId)) {
             WallDto door = WallDto.from(wall);
             boolean was = before.doorVisible(door);
             boolean is = after.doorVisible(door);
@@ -218,13 +238,13 @@ public class FogService {
                 hiddenDoors);
     }
 
-    private FogContext load(GameSession session) {
-        if (!session.isFogEnabled()) {
+    private FogContext load(GameMap map) {
+        if (!map.isFogEnabled()) {
             return FogContext.disabled();
         }
-        int width = session.getWorldWidth();
-        int height = session.getWorldHeight();
-        return states.findById(session.getId())
+        int width = map.getWorldWidth();
+        int height = map.getWorldHeight();
+        return states.findById(map.getId())
                 .map(state -> new FogContext(true, FogGrid.fromBytes(width, height, state.getVisible()),
                         FogGrid.fromBytes(width, height, state.getExplored())))
                 .orElseGet(() -> new FogContext(true, FogGrid.empty(width, height), FogGrid.empty(width, height)));

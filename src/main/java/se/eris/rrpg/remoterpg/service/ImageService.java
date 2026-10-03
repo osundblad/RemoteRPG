@@ -3,11 +3,14 @@ package se.eris.rrpg.remoterpg.service;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
+import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.StoredImage;
+import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.UUID;
 
 /** Stores map and token images. Kept behind this service so the backing store can be swapped (S3, disk). */
@@ -16,9 +19,11 @@ import java.util.UUID;
 public class ImageService {
 
     private final StoredImageRepository images;
+    private final GameMapRepository maps;
 
-    public ImageService(StoredImageRepository images) {
+    public ImageService(StoredImageRepository images, GameMapRepository maps) {
         this.images = images;
+        this.maps = maps;
     }
 
     public UUID store(ParticipantPrincipal actor, UUID sessionId, MultipartFile file) {
@@ -41,8 +46,16 @@ public class ImageService {
     @Transactional(readOnly = true)
     public StoredImage get(ParticipantPrincipal actor, UUID sessionId, UUID imageId) {
         Access.requireMember(actor, sessionId);
-        return images.findByIdAndSessionId(imageId, sessionId)
+        StoredImage image = images.findByIdAndSessionId(imageId, sessionId)
                 .orElseThrow(() -> Errors.notFound("Image not found"));
+        if (!actor.isGm()) {
+            // The picture of a map the players have not been shown must not leak.
+            List<GameMap> using = maps.findBySessionIdAndMapImageId(sessionId, imageId);
+            if (!using.isEmpty() && using.stream().noneMatch(GameMap::isRevealed)) {
+                throw Errors.notFound("Image not found");
+            }
+        }
+        return image;
     }
 
     /** Trusts the file contents rather than the client supplied content type. */

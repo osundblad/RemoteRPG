@@ -9,8 +9,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { BoardState } from '../core/board-state';
-import { SessionInfo, WallKind } from '../core/models';
+import { MapState, SessionInfo, SessionSettings, WallKind } from '../core/models';
 import { PixiBoard, Tool } from './pixi-board';
 
 export interface TokenMove {
@@ -36,17 +35,33 @@ export interface WallDraft {
 }
 
 /**
- * Hosts the PixiJS board. It only knows how to show a {@link BoardState} and to report what the user did;
+ * Hosts the PixiJS board. It only knows how to show one map and to report what the user did;
  * what happens next (network, permissions) is up to the parent.
  */
 @Component({
   selector: 'app-board-canvas',
-  template: '<div class="canvas" #host></div>',
+  template: `
+    <div class="canvas" #host></div>
+    @if (!map()) {
+      <p class="empty">The game master has not revealed a map yet.</p>
+    }
+  `,
   styles: `
     :host {
       display: block;
       flex: 1;
       min-width: 0;
+      position: relative;
+    }
+    .empty {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0;
+      color: var(--muted, #aaa);
+      pointer-events: none;
     }
     .canvas {
       width: 100%;
@@ -58,7 +73,9 @@ export interface WallDraft {
   `,
 })
 export class BoardCanvas implements OnDestroy {
-  readonly board = input.required<BoardState | null>();
+  /** The map to show; null when the player has not been shown any. */
+  readonly map = input.required<MapState | null>();
+  readonly settings = input.required<SessionSettings | null>();
   readonly me = input.required<SessionInfo | null>();
   /** Resolves an image id to a URL. */
   readonly imageUrl = input.required<(imageId: string) => string>();
@@ -83,23 +100,25 @@ export class BoardCanvas implements OnDestroy {
 
   constructor() {
     effect(() => {
-      const board = this.board();
+      const map = this.map();
+      const settings = this.settings();
       const me = this.me();
       const imageUrl = this.imageUrl();
-      if (!this.ready() || !board || !me || !this.pixi) {
+      if (!this.ready() || !map || !settings || !me || !this.pixi) {
         return;
       }
       this.pixi.render({
-        tokens: board.tokens,
-        strokes: board.strokes,
-        walls: board.walls,
-        fog: board.fog,
-        mapUrl: board.mapImageId ? imageUrl(board.mapImageId) : null,
+        mapId: map.id,
+        tokens: map.tokens,
+        strokes: map.strokes,
+        walls: map.walls,
+        fog: map.fog,
+        mapUrl: map.mapImageId ? imageUrl(map.mapImageId) : null,
         tokenImageUrl: imageUrl,
         myParticipantId: me.participantId,
         isGm: me.role === 'GM',
-        playersDraw: board.settings.playersDraw,
-        playersMoveAnyPc: board.settings.playersMoveAnyPc,
+        playersDraw: settings.playersDraw,
+        playersMoveAnyPc: settings.playersMoveAnyPc,
       });
     });
 

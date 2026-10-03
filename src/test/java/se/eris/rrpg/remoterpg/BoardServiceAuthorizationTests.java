@@ -18,6 +18,7 @@ import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
+import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SessionSettings;
@@ -45,6 +46,7 @@ class BoardServiceAuthorizationTests {
     ParticipantPrincipal player;
     ParticipantPrincipal otherPlayer;
     UUID sessionId;
+    UUID mapId;
     UUID pcToken;
     UUID npcToken;
 
@@ -53,14 +55,20 @@ class BoardServiceAuthorizationTests {
         SessionInfo gmInfo = sessions.create(new CreateSessionRequest("Test campaign", "GM"));
         sessionId = gmInfo.sessionId();
         gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
+        mapId = sessions.snapshot(gm, sessionId).maps().get(0).id();
         player = joinAs(gmInfo.joinCode(), "Alice");
         otherPlayer = joinAs(gmInfo.joinCode(), "Bob");
 
-        pcToken = board.addToken(gm, sessionId,
+        pcToken = board.addToken(gm, sessionId, mapId,
                 new AddTokenCommand(TokenType.PC, "Alice", 10, 10, "#ff0000", player.participantId(), null))
                 .token().id();
-        npcToken = board.addToken(gm, sessionId,
+        npcToken = board.addToken(gm, sessionId, mapId,
                 new AddTokenCommand(TokenType.NPC, "Goblin", 50, 50, "#00ff00", null, null)).token().id();
+    }
+
+    private MapBoardDto mapOf(ParticipantPrincipal who) {
+        return sessions.snapshot(who, sessionId).maps().stream().filter(m -> m.id().equals(mapId)).findFirst()
+                .orElseThrow();
     }
 
     private ParticipantPrincipal joinAs(String joinCode, String name) {
@@ -70,11 +78,11 @@ class BoardServiceAuthorizationTests {
 
     @Test
     void playerCanMoveOwnPcToken() {
-        BoardEvent event = board.moveToken(player, sessionId, new MoveTokenCommand(pcToken, 20, 30, true));
+        BoardEvent event = board.moveToken(player, sessionId, mapId, new MoveTokenCommand(pcToken, 20, 30, true));
 
         assertThat(event.token().x()).isEqualTo(20);
         assertThat(event.token().y()).isEqualTo(30);
-        assertThat(sessions.snapshot(player, sessionId).tokens())
+        assertThat(mapOf(player).tokens())
                 .anySatisfy(t -> {
                     assertThat(t.id()).isEqualTo(pcToken);
                     assertThat(t.x()).isEqualTo(20);
@@ -83,9 +91,9 @@ class BoardServiceAuthorizationTests {
 
     @Test
     void inFlightMovesAreNotPersisted() {
-        board.moveToken(player, sessionId, new MoveTokenCommand(pcToken, 99, 99, false));
+        board.moveToken(player, sessionId, mapId, new MoveTokenCommand(pcToken, 99, 99, false));
 
-        assertThat(sessions.snapshot(player, sessionId).tokens())
+        assertThat(mapOf(player).tokens())
                 .filteredOn(t -> t.id().equals(pcToken))
                 .singleElement()
                 .satisfies(t -> assertThat(t.x()).isEqualTo(10));
@@ -93,61 +101,61 @@ class BoardServiceAuthorizationTests {
 
     @Test
     void playerCannotMoveAnotherPlayersPcToken() {
-        assertThatThrownBy(() -> board.moveToken(otherPlayer, sessionId, new MoveTokenCommand(pcToken, 1, 1, true)))
+        assertThatThrownBy(() -> board.moveToken(otherPlayer, sessionId, mapId, new MoveTokenCommand(pcToken, 1, 1, true)))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("403");
     }
 
     @Test
     void playerCannotMoveNpcToken() {
-        assertThatThrownBy(() -> board.moveToken(player, sessionId, new MoveTokenCommand(npcToken, 1, 1, true)))
+        assertThatThrownBy(() -> board.moveToken(player, sessionId, mapId, new MoveTokenCommand(npcToken, 1, 1, true)))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("403");
     }
 
     @Test
     void gmCanHandOverAnUnownedPcTokenToAPlayer() {
-        UUID unowned = board.addToken(gm, sessionId,
+        UUID unowned = board.addToken(gm, sessionId, mapId,
                 new AddTokenCommand(TokenType.PC, "Bob", 0, 0, "#0000ff", null, null)).token().id();
-        assertThatThrownBy(() -> board.moveToken(otherPlayer, sessionId, new MoveTokenCommand(unowned, 1, 1, true)))
+        assertThatThrownBy(() -> board.moveToken(otherPlayer, sessionId, mapId, new MoveTokenCommand(unowned, 1, 1, true)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
 
-        BoardEvent event = board.assignOwner(gm, sessionId, new AssignOwnerCommand(unowned, otherPlayer.participantId()));
+        BoardEvent event = board.assignOwner(gm, sessionId, mapId, new AssignOwnerCommand(unowned, otherPlayer.participantId()));
 
         assertThat(event.type()).isEqualTo(EventType.TOKEN_UPDATED);
-        board.moveToken(otherPlayer, sessionId, new MoveTokenCommand(unowned, 1, 1, true));
+        board.moveToken(otherPlayer, sessionId, mapId, new MoveTokenCommand(unowned, 1, 1, true));
     }
 
     @Test
     void onlyTheGmCanAssignOwnersAndOnlyForPcTokens() {
-        assertThatThrownBy(() -> board.assignOwner(player, sessionId,
+        assertThatThrownBy(() -> board.assignOwner(player, sessionId, mapId,
                 new AssignOwnerCommand(npcToken, player.participantId())))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> board.assignOwner(gm, sessionId,
+        assertThatThrownBy(() -> board.assignOwner(gm, sessionId, mapId,
                 new AssignOwnerCommand(npcToken, player.participantId())))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
-        assertThatThrownBy(() -> board.assignOwner(gm, sessionId,
+        assertThatThrownBy(() -> board.assignOwner(gm, sessionId, mapId,
                 new AssignOwnerCommand(pcToken, gm.participantId())))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
     }
 
     @Test
     void gmCanLetPlayersMoveEveryPcTokenButNeverNpcTokens() {
-        assertThatThrownBy(() -> board.moveToken(otherPlayer, sessionId, new MoveTokenCommand(pcToken, 1, 1, true)))
+        assertThatThrownBy(() -> board.moveToken(otherPlayer, sessionId, mapId, new MoveTokenCommand(pcToken, 1, 1, true)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
 
-        assertThatThrownBy(() -> board.updateSettings(player, sessionId, new SessionSettings(true, false, false, false, false)))
+        assertThatThrownBy(() -> board.updateSettings(player, sessionId, new SessionSettings(true, false, false)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        BoardEvent event = board.updateSettings(gm, sessionId, new SessionSettings(true, false, false, false, false));
+        BoardEvent event = board.updateSettings(gm, sessionId, new SessionSettings(true, false, false));
         assertThat(event.settings().playersMoveAnyPc()).isTrue();
         assertThat(sessions.snapshot(player, sessionId).settings().playersMoveAnyPc()).isTrue();
 
-        board.moveToken(otherPlayer, sessionId, new MoveTokenCommand(pcToken, 1, 1, true));
-        assertThatThrownBy(() -> board.moveToken(otherPlayer, sessionId, new MoveTokenCommand(npcToken, 1, 1, true)))
+        board.moveToken(otherPlayer, sessionId, mapId, new MoveTokenCommand(pcToken, 1, 1, true));
+        assertThatThrownBy(() -> board.moveToken(otherPlayer, sessionId, mapId, new MoveTokenCommand(npcToken, 1, 1, true)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
 
-        board.updateSettings(gm, sessionId, new SessionSettings(false, false, false, false, false));
-        assertThatThrownBy(() -> board.moveToken(otherPlayer, sessionId, new MoveTokenCommand(pcToken, 2, 2, true)))
+        board.updateSettings(gm, sessionId, new SessionSettings(false, false, false));
+        assertThatThrownBy(() -> board.moveToken(otherPlayer, sessionId, mapId, new MoveTokenCommand(pcToken, 2, 2, true)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
     }
 
@@ -155,83 +163,83 @@ class BoardServiceAuthorizationTests {
     void playersCanAddTheirOwnPcTokensOnlyWhenAllowed() {
         var request = new AddTokenCommand(TokenType.NPC, "Sneaky", 5, 5, "#123456", otherPlayer.participantId(), null);
 
-        assertThatThrownBy(() -> board.addToken(player, sessionId, request))
+        assertThatThrownBy(() -> board.addToken(player, sessionId, mapId, request))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
 
-        board.updateSettings(gm, sessionId, new SessionSettings(false, true, false, false, false));
-        var added = board.addToken(player, sessionId, request).token();
+        board.updateSettings(gm, sessionId, new SessionSettings(false, true, false));
+        var added = board.addToken(player, sessionId, mapId, request).token();
 
         // The server overrides what the client asked for: always a PC token owned by the player adding it.
         assertThat(added.type()).isEqualTo(TokenType.PC);
         assertThat(added.ownerParticipantId()).isEqualTo(player.participantId());
         assertThat(added.imageId()).isNull();
-        board.moveToken(player, sessionId, new MoveTokenCommand(added.id(), 9, 9, true));
-        assertThatThrownBy(() -> board.moveToken(otherPlayer, sessionId, new MoveTokenCommand(added.id(), 1, 1, true)))
+        board.moveToken(player, sessionId, mapId, new MoveTokenCommand(added.id(), 9, 9, true));
+        assertThatThrownBy(() -> board.moveToken(otherPlayer, sessionId, mapId, new MoveTokenCommand(added.id(), 1, 1, true)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
 
-        board.updateSettings(gm, sessionId, new SessionSettings(false, false, false, false, false));
-        assertThatThrownBy(() -> board.addToken(player, sessionId, request))
+        board.updateSettings(gm, sessionId, new SessionSettings(false, false, false));
+        assertThatThrownBy(() -> board.addToken(player, sessionId, mapId, request))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
     }
 
     @Test
     void playersCannotAddUnlimitedTokens() {
-        board.updateSettings(gm, sessionId, new SessionSettings(false, true, false, false, false));
+        board.updateSettings(gm, sessionId, new SessionSettings(false, true, false));
         var request = new AddTokenCommand(TokenType.PC, "Clone", 5, 5, "#123456", null, null);
         // Alice already owns one PC token from setUp().
         for (int i = 1; i < BoardService.MAX_TOKENS_PER_PLAYER; i++) {
-            board.addToken(player, sessionId, request);
+            board.addToken(player, sessionId, mapId, request);
         }
-        assertThatThrownBy(() -> board.addToken(player, sessionId, request))
+        assertThatThrownBy(() -> board.addToken(player, sessionId, mapId, request))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
-        board.addToken(otherPlayer, sessionId, request); // the limit is per player
+        board.addToken(otherPlayer, sessionId, mapId, request); // the limit is per player
     }
 
     @Test
     void gmCanMoveAnyToken() {
-        board.moveToken(gm, sessionId, new MoveTokenCommand(npcToken, 5, 5, true));
-        board.moveToken(gm, sessionId, new MoveTokenCommand(pcToken, 6, 6, true));
+        board.moveToken(gm, sessionId, mapId, new MoveTokenCommand(npcToken, 5, 5, true));
+        board.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pcToken, 6, 6, true));
     }
 
     private void allowPlayersToDraw() {
-        board.updateSettings(gm, sessionId, new SessionSettings(false, false, true, false, false));
+        board.updateSettings(gm, sessionId, new SessionSettings(false, false, true));
     }
 
     @Test
     void playersCannotDrawUntilTheGmAllowsIt() {
         var stroke = new AddStrokeCommand("#000000", 3, List.of(0.0, 0.0, 10.0, 10.0));
-        assertThatThrownBy(() -> board.addStroke(player, sessionId, stroke))
+        assertThatThrownBy(() -> board.addStroke(player, sessionId, mapId, stroke))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> board.clearPlayerStrokes(player, sessionId))
+        assertThatThrownBy(() -> board.clearPlayerStrokes(player, sessionId, mapId))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
         assertThat(sessions.snapshot(player, sessionId).settings().playersDraw()).isFalse();
 
         allowPlayersToDraw();
-        assertThat(board.addStroke(player, sessionId, stroke).stroke().playerDrawn()).isTrue();
+        assertThat(board.addStroke(player, sessionId, mapId, stroke).stroke().playerDrawn()).isTrue();
         assertThat(sessions.snapshot(player, sessionId).settings().playersDraw()).isTrue();
 
         // Switching the rule off stops new drawings; what is already there stays until somebody clears it.
-        board.updateSettings(gm, sessionId, new SessionSettings(false, false, false, false, false));
-        assertThatThrownBy(() -> board.addStroke(player, sessionId, stroke))
+        board.updateSettings(gm, sessionId, new SessionSettings(false, false, false));
+        assertThatThrownBy(() -> board.addStroke(player, sessionId, mapId, stroke))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThat(sessions.snapshot(player, sessionId).strokes()).hasSize(1);
-        board.clearPlayerStrokes(gm, sessionId);
-        assertThat(sessions.snapshot(player, sessionId).strokes()).isEmpty();
+        assertThat(mapOf(player).strokes()).hasSize(1);
+        board.clearPlayerStrokes(gm, sessionId, mapId);
+        assertThat(mapOf(player).strokes()).isEmpty();
     }
 
     @Test
     void playersCanDrawButOnlyTheGmCanAddTokensWallsAndErase() {
         allowPlayersToDraw();
         var stroke = new AddStrokeCommand("#000000", 3, List.of(0.0, 0.0, 10.0, 10.0));
-        assertThat(board.addStroke(gm, sessionId, stroke).stroke().playerDrawn()).isFalse();
-        var drawn = board.addStroke(player, sessionId, stroke).stroke();
+        assertThat(board.addStroke(gm, sessionId, mapId, stroke).stroke().playerDrawn()).isFalse();
+        var drawn = board.addStroke(player, sessionId, mapId, stroke).stroke();
         assertThat(drawn.playerDrawn()).isTrue();
 
-        assertThatThrownBy(() -> board.eraseStroke(player, sessionId, new EraseStrokeCommand(drawn.id())))
+        assertThatThrownBy(() -> board.eraseStroke(player, sessionId, mapId, new EraseStrokeCommand(drawn.id())))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> board.addWall(player, sessionId, new AddWallCommand(0, 0, 70, 0, WallKind.DOOR)))
+        assertThatThrownBy(() -> board.addWall(player, sessionId, mapId, new AddWallCommand(0, 0, 70, 0, WallKind.DOOR)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> board.addToken(player, sessionId,
+        assertThatThrownBy(() -> board.addToken(player, sessionId, mapId,
                 new AddTokenCommand(TokenType.NPC, "Cheat", 0, 0, "#000000", null, null)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
     }
@@ -240,22 +248,22 @@ class BoardServiceAuthorizationTests {
     void playersClearOnlyPlayerDrawingsAndOnlyTheGmClearsEverything() {
         allowPlayersToDraw();
         var stroke = new AddStrokeCommand("#000000", 3, List.of(0.0, 0.0, 10.0, 10.0));
-        board.addStroke(gm, sessionId, stroke);
-        board.addStroke(player, sessionId, stroke);
-        board.addStroke(otherPlayer, sessionId, stroke);
+        board.addStroke(gm, sessionId, mapId, stroke);
+        board.addStroke(player, sessionId, mapId, stroke);
+        board.addStroke(otherPlayer, sessionId, mapId, stroke);
 
-        BoardEvent cleared = board.clearPlayerStrokes(otherPlayer, sessionId); // any player clears all player drawings
+        BoardEvent cleared = board.clearPlayerStrokes(otherPlayer, sessionId, mapId); // any player clears all player drawings
         assertThat(cleared.type()).isEqualTo(EventType.PLAYER_STROKES_CLEARED);
-        assertThat(sessions.snapshot(gm, sessionId).strokes()).singleElement()
+        assertThat(mapOf(gm).strokes()).singleElement()
                 .satisfies(s -> assertThat(s.playerDrawn()).isFalse());
 
-        board.addStroke(player, sessionId, stroke);
-        assertThatThrownBy(() -> board.clearStrokes(player, sessionId))
+        board.addStroke(player, sessionId, mapId, stroke);
+        assertThatThrownBy(() -> board.clearStrokes(player, sessionId, mapId))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThat(sessions.snapshot(gm, sessionId).strokes()).hasSize(2);
+        assertThat(mapOf(gm).strokes()).hasSize(2);
 
-        board.clearStrokes(gm, sessionId);
-        assertThat(sessions.snapshot(gm, sessionId).strokes()).isEmpty();
+        board.clearStrokes(gm, sessionId, mapId);
+        assertThat(mapOf(gm).strokes()).isEmpty();
     }
 
     @Test
@@ -263,10 +271,10 @@ class BoardServiceAuthorizationTests {
         SessionInfo other = sessions.create(new CreateSessionRequest("Other", "Mallory"));
         var mallory = new ParticipantPrincipal(other.participantId(), other.sessionId(), Role.GM);
 
-        assertThatThrownBy(() -> board.addStroke(mallory, sessionId,
+        assertThatThrownBy(() -> board.addStroke(mallory, sessionId, mapId,
                 new AddStrokeCommand("#000000", 3, List.of(0.0, 0.0, 1.0, 1.0))))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> board.clearPlayerStrokes(mallory, sessionId))
+        assertThatThrownBy(() -> board.clearPlayerStrokes(mallory, sessionId, mapId))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
     }
 
@@ -275,7 +283,7 @@ class BoardServiceAuthorizationTests {
         SessionInfo other = sessions.create(new CreateSessionRequest("Other", "Mallory"));
         var mallory = new ParticipantPrincipal(other.participantId(), other.sessionId(), Role.GM);
 
-        assertThatThrownBy(() -> board.moveToken(mallory, sessionId, new MoveTokenCommand(npcToken, 1, 1, true)))
+        assertThatThrownBy(() -> board.moveToken(mallory, sessionId, mapId, new MoveTokenCommand(npcToken, 1, 1, true)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
         assertThatThrownBy(() -> sessions.snapshot(mallory, sessionId))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
@@ -283,12 +291,12 @@ class BoardServiceAuthorizationTests {
 
     @Test
     void rejectsInvalidInput() {
-        assertThatThrownBy(() -> board.moveToken(gm, sessionId, new MoveTokenCommand(npcToken, Double.NaN, 0, true)))
+        assertThatThrownBy(() -> board.moveToken(gm, sessionId, mapId, new MoveTokenCommand(npcToken, Double.NaN, 0, true)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
-        assertThatThrownBy(() -> board.addStroke(gm, sessionId,
+        assertThatThrownBy(() -> board.addStroke(gm, sessionId, mapId,
                 new AddStrokeCommand("red", 3, List.of(0.0, 0.0))))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
-        assertThatThrownBy(() -> board.addStroke(gm, sessionId,
+        assertThatThrownBy(() -> board.addStroke(gm, sessionId, mapId,
                 new AddStrokeCommand("#000000", 3, List.of(0.0, 0.0, 1.0))))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
     }

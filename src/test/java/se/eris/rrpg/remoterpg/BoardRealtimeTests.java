@@ -61,6 +61,20 @@ class BoardRealtimeTests {
             return json.readTree(response.body());
         }
 
+        JsonNode get(String path) throws Exception {
+            HttpResponse<String> response = http.send(
+                    HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+            return json.readTree(response.body());
+        }
+
+        /** The map every new campaign starts with. */
+        UUID firstMapId(UUID sessionId) throws Exception {
+            return UUID.fromString(get("/api/sessions/" + sessionId + "/board").get("maps").get(0).get("id")
+                    .asString());
+        }
+
         int status(String path) throws Exception {
             return http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).build(),
                     HttpResponse.BodyHandlers.discarding()).statusCode();
@@ -117,6 +131,8 @@ class BoardRealtimeTests {
                 "{\"joinCode\":\"" + joinCode + "\",\"displayName\":\"Alice\"}");
         String playerId = joined.get("participantId").asString();
 
+        UUID mapId = gm.firstMapId(sessionId);
+
         StompSession gmWs = gm.connect();
         StompSession playerWs = player.connect();
         BlockingQueue<JsonNode> gmEvents = subscribe(gmWs, "/topic/session/" + sessionId + "/board/gm");
@@ -125,7 +141,7 @@ class BoardRealtimeTests {
         Thread.sleep(500); // let the subscriptions register
 
         // GM adds a PC token for the player; both sides see it.
-        gmWs.send("/app/session/" + sessionId + "/token/add", json.readTree(
+        gmWs.send("/app/session/" + sessionId + "/map/" + mapId + "/token/add", json.readTree(
                 "{\"type\":\"PC\",\"label\":\"Alice\",\"x\":10,\"y\":10,\"color\":\"#ff0000\","
                         + "\"ownerParticipantId\":\"" + playerId + "\"}"));
         JsonNode added = next(playerEvents);
@@ -134,7 +150,7 @@ class BoardRealtimeTests {
         String tokenId = added.get("token").get("id").asString();
 
         // The player moves their token; the GM sees it.
-        playerWs.send("/app/session/" + sessionId + "/token/move", json.readTree(
+        playerWs.send("/app/session/" + sessionId + "/map/" + mapId + "/token/move", json.readTree(
                 "{\"tokenId\":\"" + tokenId + "\",\"x\":42,\"y\":43,\"done\":true}"));
         JsonNode moved = next(gmEvents);
         assertThat(moved.get("type").asString()).isEqualTo("TOKEN_MOVED");
@@ -142,23 +158,22 @@ class BoardRealtimeTests {
         next(playerEvents);
 
         // The player may not build walls: they get an error and nothing is broadcast.
-        playerWs.send("/app/session/" + sessionId + "/wall/add", json.readTree(
+        playerWs.send("/app/session/" + sessionId + "/map/" + mapId + "/wall/add", json.readTree(
                 "{\"kind\":\"WALL\",\"x1\":0,\"y1\":0,\"x2\":100,\"y2\":0}"));
         assertThat(next(playerErrors).get("status").asInt()).isEqualTo(403);
         assertThat(gmEvents.poll(500, TimeUnit.MILLISECONDS)).isNull();
 
         // Drawing is a rule: first refused, then allowed by the GM.
-        playerWs.send("/app/session/" + sessionId + "/stroke/add", json.readTree(
+        playerWs.send("/app/session/" + sessionId + "/map/" + mapId + "/stroke/add", json.readTree(
                 "{\"color\":\"#000000\",\"width\":3,\"points\":[0,0,5,5]}"));
         assertThat(next(playerErrors).get("status").asInt()).isEqualTo(403);
         gmWs.send("/app/session/" + sessionId + "/settings", json.readTree(
-                "{\"playersMoveAnyPc\":false,\"playersAddTokens\":false,\"playersDraw\":true,"
-                        + "\"fogEnabled\":false,\"autoRecalculateFog\":false}"));
+                "{\"playersMoveAnyPc\":false,\"playersAddTokens\":false,\"playersDraw\":true}"));
         assertThat(next(gmEvents).get("type").asString()).isEqualTo("SETTINGS_CHANGED");
         assertThat(next(playerEvents).get("settings").get("playersDraw").asBoolean()).isTrue();
 
         // The player may draw, and everybody sees it, marked as a player drawing.
-        playerWs.send("/app/session/" + sessionId + "/stroke/add", json.readTree(
+        playerWs.send("/app/session/" + sessionId + "/map/" + mapId + "/stroke/add", json.readTree(
                 "{\"color\":\"#000000\",\"width\":3,\"points\":[0,0,5,5]}"));
         JsonNode playerStroke = next(gmEvents);
         assertThat(playerStroke.get("type").asString()).isEqualTo("STROKE_ADDED");
@@ -166,7 +181,7 @@ class BoardRealtimeTests {
         next(playerEvents);
 
         // The GM draws; the player sees it.
-        gmWs.send("/app/session/" + sessionId + "/stroke/add", json.readTree(
+        gmWs.send("/app/session/" + sessionId + "/map/" + mapId + "/stroke/add", json.readTree(
                 "{\"color\":\"#000000\",\"width\":3,\"points\":[0,0,5,5]}"));
         assertThat(next(playerEvents).get("type").asString()).isEqualTo("STROKE_ADDED");
 
@@ -175,8 +190,9 @@ class BoardRealtimeTests {
                         URI.create("http://localhost:" + port + "/api/sessions/" + sessionId + "/board")).build(),
                 HttpResponse.BodyHandlers.ofString());
         JsonNode body = json.readTree(snapshot.body());
-        assertThat(body.get("tokens")).hasSize(1);
-        assertThat(body.get("strokes")).hasSize(2);
+        assertThat(body.get("maps")).hasSize(1);
+        assertThat(body.get("maps").get(0).get("tokens")).hasSize(1);
+        assertThat(body.get("maps").get(0).get("strokes")).hasSize(2);
         assertThat(body.get("joinCode").isNull()).isTrue();
 
         gmWs.disconnect();
@@ -198,10 +214,11 @@ class BoardRealtimeTests {
         UUID victimSession = UUID.fromString(victim.post("/api/sessions",
                 "{\"sessionName\":\"Theirs\",\"displayName\":\"GM\"}").get("sessionId").asString());
 
+        UUID victimMap = victim.firstMapId(victimSession);
         StompSession ws = mallory.connect();
         BlockingQueue<JsonNode> events = subscribe(ws, "/topic/session/" + victimSession + "/board/gm");
         Thread.sleep(500);
-        victim.connect().send("/app/session/" + victimSession + "/stroke/clear", "");
+        victim.connect().send("/app/session/" + victimSession + "/map/" + victimMap + "/stroke/clear", "");
 
         assertThat(events.poll(1, TimeUnit.SECONDS)).isNull();
     }
@@ -218,7 +235,7 @@ class BoardRealtimeTests {
         StompSession playerWs = player.connect();
         BlockingQueue<JsonNode> spied = subscribe(playerWs, "/topic/session/" + sessionId + "/board/gm");
         Thread.sleep(500);
-        gm.connect().send("/app/session/" + sessionId + "/stroke/clear", "");
+        gm.connect().send("/app/session/" + sessionId + "/map/" + gm.firstMapId(sessionId) + "/stroke/clear", "");
 
         assertThat(spied.poll(1, TimeUnit.SECONDS)).isNull();
     }

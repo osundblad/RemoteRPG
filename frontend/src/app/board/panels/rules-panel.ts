@@ -1,5 +1,5 @@
 import { Component, input, output } from '@angular/core';
-import { SessionSettings } from '../../core/models';
+import { MapInfo, SessionSettings } from '../../core/models';
 
 /** Game master options. Emits the complete new settings whenever one checkbox changes. */
 @Component({
@@ -33,27 +33,29 @@ import { SessionSettings } from '../../core/models';
       Players can draw
     </label>
 
-    <label class="field check">
-      <input
-        type="checkbox"
-        [checked]="settings().fogEnabled"
-        (change)="change({ fogEnabled: checked($event) })"
-      />
-      Fog of war
-    </label>
-    <label class="field check">
-      <input
-        type="checkbox"
-        [checked]="settings().autoRecalculateFog"
-        [disabled]="!settings().fogEnabled"
-        (change)="change({ autoRecalculateFog: checked($event) })"
-      />
-      Auto update fog
-    </label>
-    <p class="hint">
-      Players only get what their PCs have seen. Without auto recalculation, moving a PC reveals
-      nothing until you press Update fog in the left menu.
-    </p>
+    @if (map(); as m) {
+      <label class="field check">
+        <input
+          type="checkbox"
+          [checked]="m.fogEnabled"
+          (change)="changeFog({ fogEnabled: checked($event) })"
+        />
+        Fog of war
+      </label>
+      <label class="field check">
+        <input
+          type="checkbox"
+          [checked]="m.autoRecalculateFog"
+          [disabled]="!m.fogEnabled"
+          (change)="changeFog({ autoRecalculateFog: checked($event) })"
+        />
+        Auto update fog
+      </label>
+      <p class="hint">
+        Fog is set per map ({{ m.name }}). Players only get what their PCs have seen. Without auto
+        update, moving a PC reveals nothing until you press Update fog in the left menu.
+      </p>
+    }
   `,
   styles: `
     :host {
@@ -65,7 +67,10 @@ import { SessionSettings } from '../../core/models';
 })
 export class RulesPanel {
   readonly settings = input.required<SessionSettings>();
+  /** The map being shown; the fog options belong to it. */
+  readonly map = input<MapInfo | null>(null);
   readonly settingsChange = output<SessionSettings>();
+  readonly fogSettingsChange = output<{ fogEnabled: boolean; autoRecalculateFog: boolean }>();
 
   protected checked(event: Event): boolean {
     return (event.target as HTMLInputElement).checked;
@@ -73,5 +78,16 @@ export class RulesPanel {
 
   protected change(update: Partial<SessionSettings>): void {
     this.settingsChange.emit({ ...this.settings(), ...update });
+  }
+
+  protected changeFog(update: Partial<{ fogEnabled: boolean; autoRecalculateFog: boolean }>): void {
+    const map = this.map();
+    if (map) {
+      this.fogSettingsChange.emit({
+        fogEnabled: map.fogEnabled,
+        autoRecalculateFog: map.autoRecalculateFog,
+        ...update,
+      });
+    }
   }
 }

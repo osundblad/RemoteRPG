@@ -11,9 +11,9 @@ import se.eris.rrpg.remoterpg.service.FogService;
 import java.util.UUID;
 
 /**
- * Decides what part of a board event the players may receive. Hidden things never leave the server: with fog of
- * war on, NPC tokens outside the field of vision and drawings in unexplored areas are simply not sent, and the
- * walls and secret doors are only ever sent to the game master.
+ * Decides what part of a board event the players may receive. Hidden things never leave the server: nothing
+ * on a map the GM has not revealed, and with fog of war on, NPC tokens outside the field of vision and drawings
+ * in unexplored areas are simply not sent. Walls and secret doors are only ever sent to the game master.
  */
 @Component
 public class PlayerFilter {
@@ -25,18 +25,33 @@ public class PlayerFilter {
     }
 
     /** @return the event to send to the players, or null if they should not get it */
-    public BoardEvent forPlayers(UUID sessionId, BoardEvent event) {
+    public BoardEvent forPlayers(BoardEvent event) {
+        switch (event.type()) {
+            // Players only know about revealed maps. A map that just got hidden disappears from their tabs.
+            case MAP_ADDED:
+                return event.map().revealed() ? event : null;
+            case MAP_UPDATED:
+                return event.map().revealed() ? event : BoardEvent.mapRemoved(event.mapId());
+            case MAP_REMOVED, SETTINGS_CHANGED, PARTICIPANT_JOINED:
+                return event;
+            default:
+                break;
+        }
+        UUID mapId = event.mapId();
+        if (!fog.isRevealed(mapId)) {
+            return null;
+        }
         switch (event.type()) {
             case WALL_ADDED, WALL_UPDATED: {
                 // Doors in explored areas are known to the players (also when opened, closed or revealed).
                 // Walls and secret doors never are; doors elsewhere arrive with the fog update that explores them.
                 WallDto wall = event.wall();
-                return fog.context(sessionId).doorVisible(wall)
+                return fog.context(mapId).doorVisible(wall)
                         ? event
                         : null;
             }
             case TOKEN_ADDED, TOKEN_MOVED, TOKEN_UPDATED: {
-                FogContext context = fog.context(sessionId);
+                FogContext context = fog.context(mapId);
                 TokenDto token = event.token();
                 if (context.tokenVisible(token.type(), token.x(), token.y())) {
                     return event;
@@ -44,11 +59,11 @@ public class PlayerFilter {
                 // An NPC dropped outside the field of vision disappears for the players. Drag updates are not
                 // repeated for hidden tokens to avoid noise.
                 return event.type() == EventType.TOKEN_MOVED && event.settled()
-                        ? BoardEvent.tokenRemoved(token.id())
+                        ? BoardEvent.tokenRemoved(mapId, token.id())
                         : null;
             }
             case STROKE_ADDED:
-                return fog.context(sessionId).strokeVisible(event.stroke().playerDrawn(), event.stroke().points()) ? event : null;
+                return fog.context(mapId).strokeVisible(event.stroke().playerDrawn(), event.stroke().points()) ? event : null;
             default:
                 return event;
         }

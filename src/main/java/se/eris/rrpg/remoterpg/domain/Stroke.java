@@ -26,6 +26,9 @@ public class Stroke {
     private UUID sessionId;
 
     @Column(nullable = false)
+    private UUID mapId;
+
+    @Column(nullable = false)
     private String color;
 
     @Column(nullable = false)
@@ -41,10 +44,11 @@ public class Stroke {
     @Column(nullable = false)
     private Instant createdAt;
 
-    public Stroke(UUID sessionId, String color, double width, String points, boolean playerDrawn) {
+    public Stroke(UUID sessionId, UUID mapId, String color, double width, String points, boolean playerDrawn) {
         this.playerDrawn = playerDrawn;
         this.id = UUID.randomUUID();
         this.sessionId = sessionId;
+        this.mapId = mapId;
         this.color = color;
         this.width = width;
         this.points = points;

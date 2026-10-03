@@ -8,15 +8,15 @@ import java.util.UUID;
 
 public interface StrokeRepository extends JpaRepository<Stroke, UUID> {
 
-    List<Stroke> findBySessionIdOrderByCreatedAt(UUID sessionId);
+    List<Stroke> findByMapIdOrderByCreatedAt(UUID mapId);
 
-    long deleteByIdAndSessionId(UUID id, UUID sessionId);
+    long deleteByIdAndMapId(UUID id, UUID mapId);
 
-    long deleteBySessionId(UUID sessionId);
+    long deleteByMapId(UUID mapId);
 
-    long deleteBySessionIdAndPlayerDrawnTrue(UUID sessionId);
+    long deleteByMapIdAndPlayerDrawnTrue(UUID mapId);
 
-    long countBySessionIdAndPlayerDrawnTrue(UUID sessionId);
+    long countByMapId(UUID mapId);
 
-    long countBySessionId(UUID sessionId);
+    long countByMapIdAndPlayerDrawnTrue(UUID mapId);
 }

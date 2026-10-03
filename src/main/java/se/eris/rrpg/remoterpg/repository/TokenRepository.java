@@ -9,11 +9,11 @@ import java.util.UUID;
 
 public interface TokenRepository extends JpaRepository<Token, UUID> {
 
-    List<Token> findBySessionIdOrderByCreatedAt(UUID sessionId);
+    List<Token> findByMapIdOrderByCreatedAt(UUID mapId);
 
-    Optional<Token> findByIdAndSessionId(UUID id, UUID sessionId);
+    Optional<Token> findByIdAndMapId(UUID id, UUID mapId);
 
-    long countBySessionId(UUID sessionId);
+    long countByMapId(UUID mapId);
 
-    long countBySessionIdAndOwnerParticipantId(UUID sessionId, UUID ownerParticipantId);
+    long countByMapIdAndOwnerParticipantId(UUID mapId, UUID ownerParticipantId);
 }

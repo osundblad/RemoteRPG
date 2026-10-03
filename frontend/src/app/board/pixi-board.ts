@@ -27,6 +27,8 @@ export interface BoardCallbacks {
 }
 
 export interface RenderState {
+  /** Which map is shown. Switching maps resets the view and drops anything half done. */
+  mapId: string;
   tokens: readonly Token[];
   strokes: readonly Stroke[];
   /** Vision blockers; only the game master has these. */
@@ -121,6 +123,7 @@ export class PixiBoard {
   private mapUrl: string | null = null;
   private mapRequest = 0;
   private hasFitted = false;
+  private mapId: string | null = null;
 
   private tool: Tool = 'select';
   private penColor = '#ff3b30';
@@ -216,12 +219,30 @@ export class PixiBoard {
     this.canMoveAnyToken = state.isGm;
     this.playersMoveAnyPc = state.playersMoveAnyPc;
     this.myParticipantId = state.myParticipantId;
+    if (state.mapId !== this.mapId) {
+      this.switchMap(state.mapId);
+    }
     this.syncMap(state);
     this.syncStrokes(state);
     this.syncFog(state);
     this.syncWalls(state);
     this.syncTokens(state);
     this.updateCursor();
+  }
+
+  /** Another map is shown: forget what the user was in the middle of and fit the new board in the window. */
+  private switchMap(mapId: string): void {
+    this.mapId = mapId;
+    this.mode = 'none';
+    this.panStart = null;
+    this.drag = null;
+    this.drawing = [];
+    this.wallDraft = null;
+    this.preview.clear();
+    [...this.pendingStrokes].forEach((g) => this.dropPending(g));
+    this.erasing.clear();
+    this.hasFitted = false;
+    this.resetView();
   }
 
   destroy(): void {
@@ -257,6 +278,14 @@ export class PixiBoard {
     this.host.addEventListener('contextmenu', this.preventContextMenu);
     this.drawWorldBackground();
     this.resetView();
+    // When the board gets more or less room (a tab bar appears, the window changes) the middle of the view stays
+    // put instead of the top left corner.
+    let previous = { width: app.screen.width, height: app.screen.height };
+    app.renderer.on('resize', (width: number, height: number) => {
+      world.position.x += (width - previous.width) / 2;
+      world.position.y += (height - previous.height) / 2;
+      previous = { width, height };
+    });
   }
 
   private readonly preventContextMenu = (e: Event): void => e.preventDefault();

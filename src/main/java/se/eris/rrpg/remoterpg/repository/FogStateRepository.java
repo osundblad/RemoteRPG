@@ -12,8 +12,8 @@ import java.util.UUID;
 
 public interface FogStateRepository extends JpaRepository<FogState, UUID> {
 
-    /** Serialises concurrent recalculations of one session so no explored cells are lost. */
+    /** Serialises concurrent recalculations of one map so no explored cells are lost. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select f from FogState f where f.sessionId = :sessionId")
-    Optional<FogState> lockBySessionId(@Param("sessionId") UUID sessionId);
+    @Query("select f from FogState f where f.mapId = :mapId")
+    Optional<FogState> lockByMapId(@Param("mapId") UUID mapId);
 }

@@ -1,6 +1,6 @@
 import { Component, computed, input, output } from '@angular/core';
 import { BoardState } from '../../core/board-state';
-import { NewToken, SessionInfo, SessionSettings, Token } from '../../core/models';
+import { MapState, NewToken, SessionInfo, SessionSettings, Token } from '../../core/models';
 import { AddTokenPanel } from './add-token-panel';
 import { FoldSection } from './fold-section';
 import { MapPanel } from './map-panel';
@@ -20,11 +20,16 @@ import { SelectedTokenPanel } from './selected-token-panel';
 
       @if (isGm()) {
         <app-fold-section heading="Rules">
-          <app-rules-panel [settings]="b.settings" (settingsChange)="settingsChange.emit($event)" />
+          <app-rules-panel
+            [settings]="b.settings"
+            [map]="map()"
+            (settingsChange)="settingsChange.emit($event)"
+            (fogSettingsChange)="fogSettingsChange.emit($event)"
+          />
         </app-fold-section>
 
         <app-fold-section heading="Map">
-          <app-map-panel (mapChosen)="mapChosen.emit($event)" />
+          <app-map-panel [mapName]="map()?.name ?? ''" (mapChosen)="mapChosen.emit($event)" />
         </app-fold-section>
       }
 
@@ -65,10 +70,13 @@ import { SelectedTokenPanel } from './selected-token-panel';
 })
 export class SidePanel {
   readonly board = input.required<BoardState | null>();
+  /** The map being shown; per map options (fog, background) apply to it. */
+  readonly map = input.required<MapState | null>();
   readonly me = input.required<SessionInfo | null>();
   readonly selectedToken = input.required<Token | null>();
 
   readonly settingsChange = output<SessionSettings>();
+  readonly fogSettingsChange = output<{ fogEnabled: boolean; autoRecalculateFog: boolean }>();
   readonly visionChange = output<{ tokenId: string; visionRadius: number }>();
   readonly mapChosen = output<File>();
   readonly tokenAdded = output<NewToken>();

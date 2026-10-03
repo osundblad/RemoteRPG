@@ -34,8 +34,18 @@ export class ApiService {
     return this.http.post<{ imageId: string }>(`/api/sessions/${sessionId}/images`, body);
   }
 
-  setMap(sessionId: string, imageId: string, width: number, height: number): Observable<void> {
-    return this.http.put<void>(`/api/sessions/${sessionId}/map`, { imageId, width, height });
+  setMapImage(
+    sessionId: string,
+    mapId: string,
+    imageId: string,
+    width: number,
+    height: number,
+  ): Observable<void> {
+    return this.http.put<void>(`/api/sessions/${sessionId}/maps/${mapId}/image`, {
+      imageId,
+      width,
+      height,
+    });
   }
 
   imageUrl(sessionId: string, imageId: string): string {

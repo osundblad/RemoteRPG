@@ -9,9 +9,9 @@ import java.util.UUID;
 
 public interface WallRepository extends JpaRepository<Wall, UUID> {
 
-    List<Wall> findBySessionIdOrderByCreatedAt(UUID sessionId);
+    List<Wall> findByMapIdOrderByCreatedAt(UUID mapId);
 
-    Optional<Wall> findByIdAndSessionId(UUID id, UUID sessionId);
+    Optional<Wall> findByIdAndMapId(UUID id, UUID mapId);
 
-    long countBySessionId(UUID sessionId);
+    long countByMapId(UUID mapId);
 }

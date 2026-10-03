@@ -1,8 +1,16 @@
 import { expect, Page, test } from '@playwright/test';
 
-async function boardOf(page: Page) {
+/** What the server tells this participant, with everything on the board. */
+async function snapshotOf(page: Page) {
   const me = await (await page.request.get('/api/me')).json();
   return (await page.request.get(`/api/sessions/${me.sessionId}/board`)).json();
+}
+
+/** The snapshot flattened to the first map, which is the one every campaign starts with. */
+async function boardOf(page: Page) {
+  const snapshot = await snapshotOf(page);
+  const { tokens, strokes, walls, fog } = snapshot.maps[0];
+  return { ...snapshot, tokens, strokes, walls, fog };
 }
 
 test('GM and player share a board and the player moves their own token', async ({ browser }) => {
@@ -67,6 +75,10 @@ test('GM and player share a board and the player moves their own token', async (
   const box = (await player.locator('.canvas canvas').boundingBox())!;
   const cx = box.x + box.width / 2;
   const cy = box.y + box.height / 2;
+  // The GM has a tab bar above the board that the player may not have, so the centres differ.
+  const gmBox = (await gm.locator('.canvas canvas').boundingBox())!;
+  const gx = gmBox.x + gmBox.width / 2;
+  const gy = gmBox.y + gmBox.height / 2;
   const before = (await boardOf(player)).tokens.find((t: { label: string }) => t.label === 'Alice');
 
   await player.mouse.move(cx, cy);
@@ -95,7 +107,7 @@ test('GM and player share a board and the player moves their own token', async (
   // The canvas has no DOM to wait on, so give the GM's client a moment to render the new token. Clicking too
   // early would select (and bring to front) the NPC underneath instead.
   await gm.waitForTimeout(500);
-  await gm.mouse.click(cx, cy);
+  await gm.mouse.click(gx, gy);
   await expect(gm.getByText('Spare (PC)')).toBeVisible();
   await gm.getByLabel('Controlled by').last().selectOption({ label: 'Alice' });
   await expect
@@ -152,9 +164,9 @@ test('GM and player share a board and the player moves their own token', async (
 
   // GM draws a line; the player receives it.
   await gm.getByRole('button', { name: 'Draw', exact: true }).click();
-  await gm.mouse.move(cx - 200, cy - 150);
+  await gm.mouse.move(gx - 200, gy - 150);
   await gm.mouse.down();
-  await gm.mouse.move(cx - 100, cy - 100, { steps: 8 });
+  await gm.mouse.move(gx - 100, gy - 100, { steps: 8 });
   await gm.mouse.up();
   await expect.poll(async () => (await boardOf(player)).strokes.length).toBe(1);
 
@@ -235,10 +247,14 @@ test('players cannot uncover the map by walking around; the GM decides when fog 
   const box = (await player.locator('.canvas canvas').boundingBox())!;
   const cx = box.x + box.width / 2;
   const cy = box.y + box.height / 2;
+  // The GM has a tab bar above the board that the player may not have, so the centres differ.
+  const gmBox = (await gm.locator('.canvas canvas').boundingBox())!;
+  const gx = gmBox.x + gmBox.width / 2;
+  const gy = gmBox.y + gmBox.height / 2;
   await gm.waitForTimeout(500);
-  await gm.mouse.move(cx, cy);
+  await gm.mouse.move(gx, gy);
   await gm.mouse.down();
-  await gm.mouse.move(cx + 300, cy, { steps: 12 });
+  await gm.mouse.move(gx + 300, gy, { steps: 12 });
   await gm.mouse.up();
   await expect
     .poll(
@@ -282,6 +298,83 @@ test('players cannot uncover the map by walking around; the GM decides when fog 
 
   await gm.screenshot({ path: 'test-results/fog-gm.png' });
   await player.screenshot({ path: 'test-results/fog-player.png' });
+  await gmContext.close();
+  await playerContext.close();
+});
+
+test('the GM reveals maps to the players one by one with the checkbox on the tabs', async ({
+  browser,
+}) => {
+  const gmContext = await browser.newContext();
+  const playerContext = await browser.newContext();
+  const gm = await gmContext.newPage();
+  const player = await playerContext.newPage();
+
+  await gm.goto('/');
+  await gm.getByLabel('Campaign name').fill('Map campaign');
+  await gm.getByLabel('Your name').first().fill('Gwen');
+  await gm.getByRole('button', { name: /Create game/ }).click();
+  await expect(gm.getByText('Connected')).toBeVisible();
+  const joinCode = (await gm.locator('.invite code').innerText()).trim();
+  await player.goto(`/#/join/${joinCode}`);
+  await player.getByLabel('Your name').last().fill('Alice');
+  await player.getByRole('button', { name: /Join as player/ }).click();
+  await expect(player.getByText('Connected')).toBeVisible();
+
+  // A new campaign has one map, which the player sees without any tabs to choose from.
+  await expect(gm.getByRole('tab')).toHaveText(['Map 1']);
+  await expect(player.getByRole('tab')).toHaveCount(0);
+
+  // The GM adds a second map, which starts hidden, and puts a dragon on it.
+  await gm.getByRole('button', { name: 'Add map' }).click();
+  await expect(gm.getByRole('tab')).toHaveText(['Map 1', 'Map 2']);
+  await expect(gm.getByRole('tab', { name: 'Map 2' })).toHaveAttribute('aria-selected', 'true');
+  await expect(gm.getByLabel('Show Map 2 to players')).not.toBeChecked();
+  await gm.getByLabel('Type').selectOption('NPC');
+  await gm.getByLabel('Name', { exact: true }).fill('Dragon');
+  await gm.getByRole('button', { name: 'Add to board' }).click();
+  await expect
+    .poll(async () => (await snapshotOf(gm)).maps[1].tokens.map((t: { label: string }) => t.label))
+    .toEqual(['Dragon']);
+
+  // The players know nothing about it: not in the tabs, not from the server.
+  await expect(player.getByRole('tab')).toHaveCount(0);
+  expect((await snapshotOf(player)).maps).toHaveLength(1);
+
+  // Revealing shows it, with its dragon, live.
+  await gm.getByLabel('Show Map 2 to players').check();
+  await expect(player.getByRole('tab')).toHaveText(['Map 1', 'Map 2']);
+  await player.getByRole('tab', { name: 'Map 2' }).click();
+  await expect(player.getByRole('tab', { name: 'Map 2' })).toHaveAttribute('aria-selected', 'true');
+  const shown = (await snapshotOf(player)).maps;
+  expect(shown).toHaveLength(2);
+  expect(shown[1].tokens.map((t: { label: string }) => t.label)).toEqual(['Dragon']);
+
+  // The two maps do not share tokens.
+  expect((await snapshotOf(gm)).maps[0].tokens).toEqual([]);
+
+  // Renaming reaches the players.
+  await gm.getByRole('tab', { name: 'Map 2' }).dblclick();
+  await gm.getByLabel('Name of Map 2').fill('Dragon lair');
+  await gm.getByLabel('Name of Map 2').press('Enter');
+  await expect(player.getByRole('tab')).toHaveText(['Map 1', 'Dragon lair']);
+
+  // Hiding the map takes it away from the player looking at it, who lands on the other map.
+  await gm.getByLabel('Show Dragon lair to players').uncheck();
+  await expect(player.getByRole('tab')).toHaveCount(0);
+  expect((await snapshotOf(player)).maps).toHaveLength(1);
+  expect((await snapshotOf(gm)).maps[1].tokens).toHaveLength(1); // nothing was deleted
+
+  // Deleting a map asks first.
+  await gm.getByRole('button', { name: 'Delete Dragon lair' }).click();
+  await gm.getByRole('button', { name: 'Cancel' }).click();
+  await expect(gm.getByRole('tab')).toHaveCount(2);
+  await gm.getByRole('button', { name: 'Delete Dragon lair' }).click();
+  await gm.getByRole('button', { name: 'Delete map', exact: true }).click();
+  await expect(gm.getByRole('tab')).toHaveText(['Map 1']);
+  await expect(gm.getByRole('button', { name: /^Delete / })).toHaveCount(0); // the last map stays
+
+  await gm.screenshot({ path: 'test-results/maps-gm.png' });
   await gmContext.close();
   await playerContext.close();
 });

@@ -7,6 +7,7 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.service.FogChanged;
+import se.eris.rrpg.remoterpg.service.FogService;
 
 import java.util.UUID;
 
@@ -19,10 +20,12 @@ public class BoardEventPublisher {
 
     private final SimpMessagingTemplate template;
     private final PlayerFilter filter;
+    private final FogService fog;
 
-    public BoardEventPublisher(SimpMessagingTemplate template, PlayerFilter filter) {
+    public BoardEventPublisher(SimpMessagingTemplate template, PlayerFilter filter, FogService fog) {
         this.template = template;
         this.filter = filter;
+        this.fog = fog;
     }
 
     public static String gmTopic(UUID sessionId) {
@@ -35,7 +38,7 @@ public class BoardEventPublisher {
 
     public void publish(UUID sessionId, BoardEvent event) {
         template.convertAndSend(gmTopic(sessionId), event);
-        BoardEvent forPlayers = filter.forPlayers(sessionId, event);
+        BoardEvent forPlayers = filter.forPlayers(event);
         if (forPlayers != null) {
             template.convertAndSend(playersTopic(sessionId), forPlayers);
         }
@@ -48,7 +51,7 @@ public class BoardEventPublisher {
         if (changed.gm() != null) {
             template.convertAndSend(gmTopic(changed.sessionId()), changed.gm());
         }
-        if (changed.players() != null) {
+        if (changed.players() != null && fog.isRevealed(changed.mapId())) {
             template.convertAndSend(playersTopic(changed.sessionId()), changed.players());
         }
     }

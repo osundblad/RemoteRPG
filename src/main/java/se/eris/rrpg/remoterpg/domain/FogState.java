@@ -11,7 +11,7 @@ import lombok.Setter;
 import java.time.Instant;
 import java.util.UUID;
 
-/** Persisted fog bitmaps of a session, kept apart from the session row so they are only loaded when needed. */
+/** Persisted fog bitmaps of a map, kept apart from the session row so they are only loaded when needed. */
 @Entity
 @Table(name = "fog_state")
 @Getter
@@ -20,7 +20,7 @@ import java.util.UUID;
 public class FogState {
 
     @Id
-    private UUID sessionId;
+    private UUID mapId;
 
     @Column(nullable = false)
     private byte[] visible;
@@ -31,8 +31,8 @@ public class FogState {
     @Column(nullable = false)
     private Instant updatedAt;
 
-    public FogState(UUID sessionId, byte[] visible, byte[] explored) {
-        this.sessionId = sessionId;
+    public FogState(UUID mapId, byte[] visible, byte[] explored) {
+        this.mapId = mapId;
         this.visible = visible;
         this.explored = explored;
         this.updatedAt = Instant.now();

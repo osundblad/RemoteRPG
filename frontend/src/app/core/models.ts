@@ -40,7 +40,7 @@ export interface Stroke {
   playerDrawn: boolean;
 }
 
-/** GM controlled rules of a game. */
+/** GM controlled rules of the whole campaign. Fog of war is configured per map. */
 export interface SessionSettings {
   /** Every player may move every PC token, not just their own. */
   playersMoveAnyPc: boolean;
@@ -48,10 +48,19 @@ export interface SessionSettings {
   playersAddTokens: boolean;
   /** Players may draw on the board and clear the players' drawings. */
   playersDraw: boolean;
+}
+
+/** A map of the campaign, without its content. */
+export interface MapInfo {
+  id: string;
+  name: string;
+  mapImageId: string | null;
   /** Hide unexplored areas, and NPC tokens and drawings the PCs cannot see, from the players. */
   fogEnabled: boolean;
   /** Recalculate field of vision and explored areas whenever PCs or walls change; otherwise only on request. */
   autoRecalculateFog: boolean;
+  /** Whether the players know about this map. The GM can hide and show maps. */
+  revealed: boolean;
 }
 
 /**
@@ -93,18 +102,23 @@ export interface FogUpdate {
   hiddenDoorIds: string[];
 }
 
-export interface BoardSnapshot {
-  sessionId: string;
-  sessionName: string;
-  joinCode: string | null;
-  mapImageId: string | null;
-  settings: SessionSettings;
+/** A map with everything on it. */
+export interface MapState extends MapInfo {
   tokens: Token[];
   strokes: Stroke[];
   /** For players only the doors in explored areas. */
   walls: Wall[];
   /** Null when fog of war is off. */
   fog: Fog | null;
+}
+
+export interface BoardSnapshot {
+  sessionId: string;
+  sessionName: string;
+  joinCode: string | null;
+  settings: SessionSettings;
+  /** The GM gets every map; players only the revealed ones. */
+  maps: MapState[];
   participants: Participant[];
 }
 
@@ -121,25 +135,30 @@ export type BoardEventType =
   | 'WALL_UPDATED'
   | 'WALL_REMOVED'
   | 'FOG_UPDATED'
-  | 'MAP_CHANGED'
+  | 'MAP_ADDED'
+  | 'MAP_UPDATED'
+  | 'MAP_REMOVED'
   | 'SETTINGS_CHANGED'
   | 'PARTICIPANT_JOINED';
 
 export interface BoardEvent {
   type: BoardEventType;
+  /** The map the event concerns; null for campaign wide events. */
+  mapId: string | null;
   token: Token | null;
   tokenId: string | null;
   /** False for in-flight drag updates that the server has not persisted. */
   settled: boolean;
   stroke: Stroke | null;
   strokeId: string | null;
-  mapImageId: string | null;
   participant: Participant | null;
   /** Set for SETTINGS_CHANGED. */
   settings: SessionSettings | null;
   wall: Wall | null;
   wallId: string | null;
   fogUpdate: FogUpdate | null;
+  /** Set for MAP_ADDED and MAP_UPDATED. */
+  map: MapInfo | null;
 }
 
 export interface ServerError {

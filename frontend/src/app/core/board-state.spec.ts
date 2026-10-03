@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { applyEvent, BoardState, withTokenPosition } from './board-state';
-import { BoardEvent, Token } from './models';
+import { applyEvent, BoardState, needsSync, withTokenPosition } from './board-state';
+import { BoardEvent, MapState, Token } from './models';
 
 const token: Token = {
   id: 't1',
@@ -14,39 +14,53 @@ const token: Token = {
   visionRadius: 6,
 };
 
-const empty: BoardState = {
-  sessionId: 's',
-  sessionName: 'Test',
-  joinCode: null,
+const emptyMap: MapState = {
+  id: 'm1',
+  name: 'Town',
   mapImageId: null,
-  settings: {
-    playersMoveAnyPc: false,
-    playersAddTokens: false,
-    playersDraw: false,
-    fogEnabled: false,
-    autoRecalculateFog: false,
-  },
+  fogEnabled: false,
+  autoRecalculateFog: false,
+  revealed: true,
   tokens: [],
   strokes: [],
   walls: [],
   fog: null,
+};
+
+const empty: BoardState = {
+  sessionId: 's',
+  sessionName: 'Test',
+  joinCode: null,
+  settings: { playersMoveAnyPc: false, playersAddTokens: false, playersDraw: false },
+  maps: [emptyMap],
   participants: [],
 };
+
+/** The (first) map of a state. */
+function town(state: BoardState): MapState {
+  return state.maps[0];
+}
+
+/** A state whose only map has the given content. */
+function withContent(content: Partial<MapState>): BoardState {
+  return { ...empty, maps: [{ ...emptyMap, ...content }] };
+}
 
 function event(partial: Partial<BoardEvent>): BoardEvent {
   return {
     type: 'TOKEN_ADDED',
+    mapId: 'm1',
     token: null,
     tokenId: null,
     settled: true,
     stroke: null,
     strokeId: null,
-    mapImageId: null,
     participant: null,
     settings: null,
     wall: null,
     wallId: null,
     fogUpdate: null,
+    map: null,
     ...partial,
   };
 }
@@ -55,7 +69,7 @@ describe('applyEvent', () => {
   it('adds a token only once, even when replayed', () => {
     const added = event({ type: 'TOKEN_ADDED', token });
     const state = applyEvent(applyEvent(empty, added), added);
-    expect(state.tokens).toEqual([token]);
+    expect(town(state).tokens).toEqual([token]);
   });
 
   it('moves a token', () => {
@@ -63,7 +77,7 @@ describe('applyEvent', () => {
       applyEvent(empty, event({ type: 'TOKEN_ADDED', token })),
       event({ type: 'TOKEN_MOVED', token: { ...token, x: 50, y: 60 } }),
     );
-    expect(state.tokens[0]).toMatchObject({ x: 50, y: 60 });
+    expect(town(state).tokens[0]).toMatchObject({ x: 50, y: 60 });
   });
 
   it('applies token updates such as a new owner', () => {
@@ -74,7 +88,7 @@ describe('applyEvent', () => {
       ),
       event({ type: 'TOKEN_UPDATED', token }),
     );
-    expect(state.tokens[0].ownerParticipantId).toBe('p1');
+    expect(town(state).tokens[0].ownerParticipantId).toBe('p1');
   });
 
   it('tracks the game rules', () => {
@@ -86,8 +100,6 @@ describe('applyEvent', () => {
           playersMoveAnyPc: true,
           playersAddTokens: true,
           playersDraw: false,
-          fogEnabled: true,
-          autoRecalculateFog: false,
         },
       }),
     );
@@ -95,8 +107,6 @@ describe('applyEvent', () => {
       playersMoveAnyPc: true,
       playersAddTokens: true,
       playersDraw: false,
-      fogEnabled: true,
-      autoRecalculateFog: false,
     });
   });
 
@@ -105,7 +115,7 @@ describe('applyEvent', () => {
       applyEvent(empty, event({ type: 'TOKEN_ADDED', token })),
       event({ type: 'TOKEN_REMOVED', tokenId: 't1' }),
     );
-    expect(state.tokens).toEqual([]);
+    expect(town(state).tokens).toEqual([]);
   });
 
   it('adds, erases and clears strokes', () => {
@@ -117,23 +127,22 @@ describe('applyEvent', () => {
       playerDrawn: false,
     };
     let state = applyEvent(empty, event({ type: 'STROKE_ADDED', stroke }));
-    expect(state.strokes).toHaveLength(1);
+    expect(town(state).strokes).toHaveLength(1);
     state = applyEvent(state, event({ type: 'STROKE_ERASED', strokeId: 's1' }));
-    expect(state.strokes).toHaveLength(0);
+    expect(town(state).strokes).toHaveLength(0);
     state = applyEvent(
       applyEvent(state, event({ type: 'STROKE_ADDED', stroke })),
       event({ type: 'STROKES_CLEARED' }),
     );
-    expect(state.strokes).toHaveLength(0);
+    expect(town(state).strokes).toHaveLength(0);
   });
 
-  it('changes the map and tracks joining participants', () => {
-    let state = applyEvent(empty, event({ type: 'MAP_CHANGED', mapImageId: 'img' }));
-    expect(state.mapImageId).toBe('img');
-    state = applyEvent(
-      state,
+  it('tracks joining participants', () => {
+    const state = applyEvent(
+      empty,
       event({
         type: 'PARTICIPANT_JOINED',
+        mapId: null,
         participant: { id: 'p', displayName: 'Bob', role: 'PLAYER' },
       }),
     );
@@ -142,9 +151,9 @@ describe('applyEvent', () => {
 
   it('does not mutate the previous state', () => {
     const before = applyEvent(empty, event({ type: 'TOKEN_ADDED', token }));
-    const after = withTokenPosition(before, 't1', 9, 9);
-    expect(before.tokens[0]).toMatchObject({ x: 1, y: 2 });
-    expect(after.tokens[0]).toMatchObject({ x: 9, y: 9 });
+    const after = withTokenPosition(before, 'm1', 't1', 9, 9);
+    expect(town(before).tokens[0]).toMatchObject({ x: 1, y: 2 });
+    expect(town(after).tokens[0]).toMatchObject({ x: 9, y: 9 });
   });
 
   it('adds, opens and removes walls', () => {
@@ -159,11 +168,11 @@ describe('applyEvent', () => {
       revealed: false,
     };
     let state = applyEvent(empty, event({ type: 'WALL_ADDED', wall: door }));
-    expect(state.walls).toEqual([door]);
+    expect(town(state).walls).toEqual([door]);
     state = applyEvent(state, event({ type: 'WALL_UPDATED', wall: { ...door, doorOpen: true } }));
-    expect(state.walls[0].doorOpen).toBe(true);
+    expect(town(state).walls[0].doorOpen).toBe(true);
     state = applyEvent(state, event({ type: 'WALL_REMOVED', wallId: 'w1' }));
-    expect(state.walls).toEqual([]);
+    expect(town(state).walls).toEqual([]);
   });
 
   it('applies a fog update: new bitmaps, revealed things appear, hidden things vanish', () => {
@@ -187,12 +196,7 @@ describe('applyEvent', () => {
       revealed: false,
     };
     const old = { ...door, id: 'old' };
-    const before: BoardState = {
-      ...empty,
-      tokens: [token, goblin],
-      strokes: [drawing],
-      walls: [old],
-    };
+    const before = withContent({ tokens: [token, goblin], strokes: [drawing], walls: [old] });
 
     const after = applyEvent(
       before,
@@ -210,16 +214,16 @@ describe('applyEvent', () => {
       }),
     );
 
-    expect(after.fog).toEqual(fog);
-    expect(after.tokens.map((t) => t.id)).toEqual(['t1', 'dragon']);
-    expect(after.strokes).toEqual([]);
-    expect(after.walls).toEqual([door]);
+    expect(town(after).fog).toEqual(fog);
+    expect(town(after).tokens.map((t) => t.id)).toEqual(['t1', 'dragon']);
+    expect(town(after).strokes).toEqual([]);
+    expect(town(after).walls).toEqual([door]);
   });
 
   it('switching fog off clears the bitmaps', () => {
     const fog = { cellSize: 14, cols: 1, rows: 1, visible: 'AQ==', explored: 'AQ==' };
     const state = applyEvent(
-      { ...empty, fog },
+      withContent({ fog }),
       event({
         type: 'FOG_UPDATED',
         fogUpdate: {
@@ -233,7 +237,7 @@ describe('applyEvent', () => {
         },
       }),
     );
-    expect(state.fog).toBeNull();
+    expect(town(state).fog).toBeNull();
   });
 
   it('clears only the player drawings', () => {
@@ -247,10 +251,85 @@ describe('applyEvent', () => {
     const playerLine = { ...gmLine, id: 'p', playerDrawn: true };
 
     const state = applyEvent(
-      { ...empty, strokes: [gmLine, playerLine] },
+      withContent({ strokes: [gmLine, playerLine] }),
       event({ type: 'PLAYER_STROKES_CLEARED' }),
     );
 
-    expect(state.strokes).toEqual([gmLine]);
+    expect(town(state).strokes).toEqual([gmLine]);
+  });
+
+  describe('several maps', () => {
+    const dungeonInfo = {
+      id: 'm2',
+      name: 'Dungeon',
+      mapImageId: null,
+      fogEnabled: false,
+      autoRecalculateFog: false,
+      revealed: false,
+    };
+
+    function withDungeon(): BoardState {
+      return applyEvent(empty, event({ type: 'MAP_ADDED', mapId: 'm2', map: dungeonInfo }));
+    }
+
+    it('adds a map without content, once', () => {
+      const added = event({ type: 'MAP_ADDED', mapId: 'm2', map: dungeonInfo });
+      const state = applyEvent(applyEvent(empty, added), added);
+      expect(state.maps.map((m) => m.id)).toEqual(['m1', 'm2']);
+      expect(state.maps[1]).toMatchObject({ name: 'Dungeon', tokens: [], revealed: false });
+    });
+
+    it('keeps the content of a map when its name or visibility changes', () => {
+      let state = applyEvent(withDungeon(), event({ type: 'TOKEN_ADDED', mapId: 'm2', token }));
+      state = applyEvent(
+        state,
+        event({
+          type: 'MAP_UPDATED',
+          mapId: 'm2',
+          map: { ...dungeonInfo, name: 'Crypt', revealed: true },
+        }),
+      );
+      expect(state.maps[1]).toMatchObject({ name: 'Crypt', revealed: true });
+      expect(state.maps[1].tokens).toEqual([token]);
+    });
+
+    it('applies map events only to their own map', () => {
+      const state = applyEvent(withDungeon(), event({ type: 'TOKEN_ADDED', mapId: 'm2', token }));
+      expect(state.maps[0].tokens).toEqual([]);
+      expect(state.maps[1].tokens).toEqual([token]);
+
+      const cleared = applyEvent(state, event({ type: 'STROKES_CLEARED', mapId: 'm1' }));
+      expect(cleared.maps[1].tokens).toEqual([token]);
+    });
+
+    it('ignores events of maps it does not know', () => {
+      expect(applyEvent(empty, event({ type: 'TOKEN_ADDED', mapId: 'nope', token }))).toBe(empty);
+    });
+
+    it('removes a map', () => {
+      const state = applyEvent(withDungeon(), event({ type: 'MAP_REMOVED', mapId: 'm2' }));
+      expect(state.maps.map((m) => m.id)).toEqual(['m1']);
+    });
+
+    it('moves a token on the right map only', () => {
+      const state = applyEvent(withDungeon(), event({ type: 'TOKEN_ADDED', mapId: 'm2', token }));
+      const moved = withTokenPosition(state, 'm2', 't1', 7, 8);
+      expect(moved.maps[1].tokens[0]).toMatchObject({ x: 7, y: 8 });
+      expect(withTokenPosition(state, 'm1', 't1', 7, 8).maps[1].tokens[0]).toMatchObject({
+        x: 1,
+        y: 2,
+      });
+    });
+
+    it('asks for a snapshot when a map shows up that it has no content for', () => {
+      const revealed = event({
+        type: 'MAP_UPDATED',
+        mapId: 'm2',
+        map: { ...dungeonInfo, revealed: true },
+      });
+      expect(needsSync(empty, revealed)).toBe(true);
+      expect(needsSync(withDungeon(), revealed)).toBe(false);
+      expect(needsSync(empty, event({ type: 'TOKEN_ADDED', token }))).toBe(false);
+    });
   });
 });

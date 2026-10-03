@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
-import { SessionSettings } from '../../core/models';
+import { MapInfo, SessionSettings } from '../../core/models';
 import { RulesPanel } from './rules-panel';
 
 describe('RulesPanel', () => {
@@ -10,9 +10,8 @@ describe('RulesPanel', () => {
       playersMoveAnyPc: true,
       playersAddTokens: false,
       playersDraw: false,
-      fogEnabled: false,
-      autoRecalculateFog: false,
     } satisfies SessionSettings);
+    fixture.componentRef.setInput('map', map(false));
     fixture.detectChanges();
     const emitted: SessionSettings[] = [];
     fixture.componentInstance.settingsChange.subscribe((s) => emitted.push(s));
@@ -31,22 +30,29 @@ describe('RulesPanel', () => {
         playersMoveAnyPc: true,
         playersAddTokens: true,
         playersDraw: false,
-        fogEnabled: false,
-        autoRecalculateFog: false,
       },
     ]);
   });
 
+  const map = (fogEnabled: boolean, autoRecalculateFog = false): MapInfo => ({
+    id: 'm1',
+    name: 'Town',
+    mapImageId: null,
+    fogEnabled,
+    autoRecalculateFog,
+    revealed: true,
+  });
+
+  const rules: SessionSettings = {
+    playersMoveAnyPc: false,
+    playersAddTokens: false,
+    playersDraw: false,
+  };
+
   it('only offers automatic recalculation once fog of war is on, and defaults it to off', () => {
     const fixture = TestBed.createComponent(RulesPanel);
-    const settings = (fogEnabled: boolean): SessionSettings => ({
-      playersMoveAnyPc: false,
-      playersAddTokens: false,
-      playersDraw: false,
-      fogEnabled,
-      autoRecalculateFog: false,
-    });
-    fixture.componentRef.setInput('settings', settings(false));
+    fixture.componentRef.setInput('settings', rules);
+    fixture.componentRef.setInput('map', map(false));
     fixture.detectChanges();
     const boxes = () =>
       fixture.nativeElement.querySelectorAll(
@@ -55,11 +61,31 @@ describe('RulesPanel', () => {
 
     expect(boxes()[4].disabled).toBe(true);
 
-    fixture.componentRef.setInput('settings', settings(true));
+    fixture.componentRef.setInput('map', map(true));
     fixture.detectChanges();
 
     expect(boxes()[4].disabled).toBe(false);
     expect(boxes()[4].checked).toBe(false);
+  });
+
+  it('configures fog per map, and leaves the campaign rules alone', () => {
+    const fixture = TestBed.createComponent(RulesPanel);
+    fixture.componentRef.setInput('settings', rules);
+    fixture.componentRef.setInput('map', map(false));
+    fixture.detectChanges();
+    const rulesEmitted: SessionSettings[] = [];
+    const fogEmitted: { fogEnabled: boolean; autoRecalculateFog: boolean }[] = [];
+    fixture.componentInstance.settingsChange.subscribe((s) => rulesEmitted.push(s));
+    fixture.componentInstance.fogSettingsChange.subscribe((s) => fogEmitted.push(s));
+
+    const box = [...(fixture.nativeElement as HTMLElement).querySelectorAll('label')]
+      .find((l) => l.textContent?.includes('Fog of war'))!
+      .querySelector('input') as HTMLInputElement;
+    box.checked = true;
+    box.dispatchEvent(new Event('change'));
+
+    expect(fogEmitted).toEqual([{ fogEnabled: true, autoRecalculateFog: false }]);
+    expect(rulesEmitted).toEqual([]);
   });
 
   it('has a rule for letting players draw', () => {
@@ -68,8 +94,6 @@ describe('RulesPanel', () => {
       playersMoveAnyPc: false,
       playersAddTokens: false,
       playersDraw: false,
-      fogEnabled: false,
-      autoRecalculateFog: false,
     } satisfies SessionSettings);
     fixture.detectChanges();
     const emitted: SessionSettings[] = [];

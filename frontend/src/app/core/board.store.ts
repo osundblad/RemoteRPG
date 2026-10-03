@@ -1,11 +1,12 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService } from './api.service';
-import { applyEvent, BoardState, withTokenPosition } from './board-state';
+import { applyEvent, BoardState, needsSync, withTokenPosition } from './board-state';
 import { BoardSocketService } from './board-socket.service';
 import {
   AddTokenCommand,
   BoardEvent,
+  MapState,
   ServerError,
   SessionInfo,
   SessionSettings,
@@ -27,6 +28,18 @@ export class BoardStore {
 
   readonly isGm = computed(() => this.me()?.role === 'GM');
 
+  /** The tab the user picked. Every participant chooses for themselves; the GM does not move the players. */
+  private readonly selectedMapId = signal<string | null>(null);
+
+  /** The map being shown: the picked tab, or the first map when none is picked or the picked one is gone. */
+  readonly activeMap = computed<MapState | null>(() => {
+    const maps = this.board()?.maps ?? [];
+    return maps.find((m) => m.id === this.selectedMapId()) ?? maps[0] ?? null;
+  });
+
+  /** Id of the shown map. Unlike {@link activeMap} it only changes when another map is shown. */
+  readonly activeMapId = computed(() => this.activeMap()?.id ?? null);
+
   /** Events received while a snapshot is being loaded; replayed afterwards (applyEvent is idempotent). */
   private buffer: BoardEvent[] | null = [];
   private readonly localDrags = new Map<string, ReturnType<typeof setTimeout>>();
@@ -47,6 +60,7 @@ export class BoardStore {
   enter(info: SessionInfo): void {
     this.me.set(info);
     this.board.set(null);
+    this.selectedMapId.set(null);
     this.buffer = [];
     this.lastError.set(null);
     this.socket.connect(info.sessionId, info.role === 'GM', {
@@ -67,10 +81,47 @@ export class BoardStore {
     }
   }
 
-  // ---- commands (GM; players can draw and clear player drawings) ----
+  // ---- maps (GM) ----
+
+  selectMap(mapId: string): void {
+    this.selectedMapId.set(mapId);
+  }
+
+  addMap(name = ''): void {
+    this.socket.send('maps/add', { name });
+  }
+
+  renameMap(mapId: string, name: string): void {
+    this.socket.send(`map/${mapId}/rename`, { name });
+  }
+
+  /** Shows a map to the players, or hides it again. */
+  setMapRevealed(mapId: string, revealed: boolean): void {
+    this.socket.send(`map/${mapId}/reveal`, { revealed });
+  }
+
+  removeMap(mapId: string): void {
+    this.socket.send(`map/${mapId}/remove`);
+  }
+
+  /** Fog of war options of the shown map. */
+  updateFogSettings(fogEnabled: boolean, autoRecalculateFog: boolean): void {
+    this.sendToMap('fog-settings', { fogEnabled, autoRecalculateFog });
+  }
+
+  /** Uploads a picture and makes it the background of the shown map. */
+  async setMapImage(file: File): Promise<void> {
+    const sessionId = this.requireSessionId();
+    const mapId = this.requireMapId();
+    const { width, height } = await imageSize(file);
+    const imageId = await this.uploadImage(file);
+    await firstValueFrom(this.api.setMapImage(sessionId, mapId, imageId, width, height));
+  }
+
+  // ---- commands on the shown map (GM; players can draw and clear player drawings) ----
 
   addToken(command: AddTokenCommand): void {
-    this.socket.send('token/add', command);
+    this.sendToMap('token/add', command);
   }
 
   updateSettings(settings: SessionSettings): void {
@@ -78,54 +129,54 @@ export class BoardStore {
   }
 
   assignOwner(tokenId: string, ownerParticipantId: string | null): void {
-    this.socket.send('token/assign', { tokenId, ownerParticipantId });
+    this.sendToMap('token/assign', { tokenId, ownerParticipantId });
   }
 
   removeToken(tokenId: string): void {
-    this.socket.send('token/remove', { tokenId });
+    this.sendToMap('token/remove', { tokenId });
   }
 
   addStroke(color: string, width: number, points: number[]): void {
-    this.socket.send('stroke/add', { color, width, points });
+    this.sendToMap('stroke/add', { color, width, points });
   }
 
   eraseStroke(strokeId: string): void {
-    this.socket.send('stroke/erase', { strokeId });
+    this.sendToMap('stroke/erase', { strokeId });
   }
 
   clearStrokes(): void {
-    this.socket.send('stroke/clear');
+    this.sendToMap('stroke/clear');
   }
 
   /** Removes every drawing made by players. The GM and the players can do this. */
   clearPlayerStrokes(): void {
-    this.socket.send('stroke/clear-players');
+    this.sendToMap('stroke/clear-players');
   }
 
   setVision(tokenId: string, visionRadius: number): void {
-    this.socket.send('token/vision', { tokenId, visionRadius });
+    this.sendToMap('token/vision', { tokenId, visionRadius });
   }
 
   /** The "Update fog" button. */
   recalculateFog(): void {
-    this.socket.send('fog/recalculate');
+    this.sendToMap('fog/recalculate');
   }
 
   addWall(kind: WallKind, x1: number, y1: number, x2: number, y2: number): void {
-    this.socket.send('wall/add', { kind, x1, y1, x2, y2 });
+    this.sendToMap('wall/add', { kind, x1, y1, x2, y2 });
   }
 
   toggleDoor(wallId: string): void {
-    this.socket.send('wall/toggle', { wallId });
+    this.sendToMap('wall/toggle', { wallId });
   }
 
   /** Turns a secret door into an ordinary door that players can see. */
   revealSecretDoor(wallId: string): void {
-    this.socket.send('wall/reveal', { wallId });
+    this.sendToMap('wall/reveal', { wallId });
   }
 
   removeWall(wallId: string): void {
-    this.socket.send('wall/remove', { wallId });
+    this.sendToMap('wall/remove', { wallId });
   }
 
   async uploadImage(file: File): Promise<string> {
@@ -133,20 +184,17 @@ export class BoardStore {
     return (await firstValueFrom(this.api.uploadImage(sessionId, file))).imageId;
   }
 
-  async setMap(file: File): Promise<void> {
-    const sessionId = this.requireSessionId();
-    const { width, height } = await imageSize(file);
-    const imageId = await this.uploadImage(file);
-    await firstValueFrom(this.api.setMap(sessionId, imageId, width, height));
-  }
-
   // ---- commands (GM and players) ----
 
   /** Moves a token locally right away and relays it; {@code done} persists the position on the server. */
   moveToken(tokenId: string, x: number, y: number, done: boolean): void {
-    this.board.update((board) => (board ? withTokenPosition(board, tokenId, x, y) : board));
+    const mapId = this.activeMap()?.id;
+    if (!mapId) {
+      return;
+    }
+    this.board.update((board) => (board ? withTokenPosition(board, mapId, tokenId, x, y) : board));
     this.markLocalDrag(tokenId, done);
-    this.socket.send('token/move', { tokenId, x, y, done });
+    this.sendToMap('token/move', { tokenId, x, y, done });
   }
 
   imageUrl(imageId: string): string {
@@ -169,7 +217,15 @@ export class BoardStore {
       const snapshot = await firstValueFrom(this.api.board(sessionId));
       const replay = this.buffer ?? [];
       this.buffer = null;
-      this.board.set(replay.reduce<BoardState>(applyEvent, snapshot));
+      let unknownMap = false;
+      const board = replay.reduce<BoardState>((state, event) => {
+        unknownMap = unknownMap || needsSync(state, event);
+        return applyEvent(state, event);
+      }, snapshot);
+      this.board.set(board);
+      if (unknownMap) {
+        void this.sync(); // a map was revealed while loading, and the snapshot predates it
+      }
     } catch {
       this.buffer = null;
       this.lastError.set('Could not load the board. Retrying when the connection returns.');
@@ -189,7 +245,15 @@ export class BoardStore {
         return;
       }
     }
-    this.board.update((board) => (board ? applyEvent(board, event) : board));
+    if (event.type === 'MAP_ADDED' && event.map && this.isGm()) {
+      this.selectedMapId.set(event.map.id); // the GM wants to work on the map just added
+    }
+    const board = this.board();
+    if (board && needsSync(board, event) && !this.isGm()) {
+      void this.sync(); // the GM revealed a map: its content comes with a snapshot
+      return;
+    }
+    this.board.update((current) => (current ? applyEvent(current, event) : current));
   }
 
   private onServerError(error: ServerError): void {
@@ -214,6 +278,21 @@ export class BoardStore {
       clearTimeout(timer);
     }
     this.localDrags.delete(tokenId);
+  }
+
+  private sendToMap(path: string, body: unknown = {}): void {
+    const mapId = this.activeMap()?.id;
+    if (mapId) {
+      this.socket.send(`map/${mapId}/${path}`, body);
+    }
+  }
+
+  private requireMapId(): string {
+    const mapId = this.activeMap()?.id;
+    if (!mapId) {
+      throw new Error('No map');
+    }
+    return mapId;
   }
 
   private requireSessionId(): string {

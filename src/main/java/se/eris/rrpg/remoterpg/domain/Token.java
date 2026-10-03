@@ -26,6 +26,9 @@ public class Token {
     @Column(nullable = false)
     private UUID sessionId;
 
+    @Column(nullable = false)
+    private UUID mapId;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private TokenType type;
@@ -53,10 +56,11 @@ public class Token {
     @Column(nullable = false)
     private Instant createdAt;
 
-    public Token(UUID sessionId, TokenType type, String label, double x, double y, String color,
+    public Token(UUID sessionId, UUID mapId, TokenType type, String label, double x, double y, String color,
                  UUID ownerParticipantId, UUID imageId) {
         this.id = UUID.randomUUID();
         this.sessionId = sessionId;
+        this.mapId = mapId;
         this.type = type;
         this.label = label;
         this.x = x;
