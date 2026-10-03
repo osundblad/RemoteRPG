@@ -108,7 +108,7 @@ public class SessionService {
                 walls.findBySessionIdOrderByCreatedAt(sessionId).stream()
                         .map(WallDto::from)
                         .filter(w -> actor.isGm()
-                                || known.doorVisible(w.kind(), w.x1(), w.y1(), w.x2(), w.y2()))
+                                || known.doorVisible(w))
                         .toList(),
                 fog.context(sessionId).toDto(),
                 participants.findBySessionIdOrderByCreatedAt(sessionId).stream().map(ParticipantDto::from).toList());

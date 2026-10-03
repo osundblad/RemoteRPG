@@ -52,7 +52,7 @@ export interface SessionSettings {
 
 /**
  * WALL: solid, only the GM sees it. DOOR: players see it once explored; blocks vision until opened.
- * SECRET_DOOR: blocks like a wall and is hidden from players until the GM reveals it (it then becomes a DOOR).
+ * SECRET_DOOR: blocks like a wall and is hidden from players until the GM reveals it; it then works like a DOOR.
  */
 export type WallKind = 'WALL' | 'DOOR' | 'SECRET_DOOR';
 
@@ -65,6 +65,8 @@ export interface Wall {
   y2: number;
   kind: WallKind;
   doorOpen: boolean;
+  /** Secret doors only: revealed by the GM, so it now works (and is shown to players) as a door, but stays dashed. */
+  revealed: boolean;
 }
 
 /** Fog bitmaps: bit `row * cols + col` (little-endian, Base64) says whether a cell is visible/explored. */

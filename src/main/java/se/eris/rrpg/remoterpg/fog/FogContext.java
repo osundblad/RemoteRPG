@@ -1,8 +1,8 @@
 package se.eris.rrpg.remoterpg.fog;
 
 import se.eris.rrpg.remoterpg.domain.TokenType;
-import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.dto.FogDto;
+import se.eris.rrpg.remoterpg.dto.WallDto;
 
 import java.util.List;
 
@@ -37,13 +37,17 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored) {
     }
 
     /**
-     * Players only know about ordinary doors, and only once the centre of the door has been explored. Walls and
-     * secret doors are never theirs to see.
+     * Players only know about doors (including revealed secret doors), and only once the centre of the door has
+     * been explored. Walls and still hidden secret doors are never theirs to see.
      */
-    public boolean doorVisible(WallKind kind, double x1, double y1, double x2, double y2) {
-        if (kind != WallKind.DOOR) {
+    public boolean doorVisible(WallDto wall) {
+        if (!wall.isDoor()) {
             return false;
         }
+        double x1 = wall.x1();
+        double y1 = wall.y1();
+        double x2 = wall.x2();
+        double y2 = wall.y2();
         if (!enabled) {
             return true;
         }

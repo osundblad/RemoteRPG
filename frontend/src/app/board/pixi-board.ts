@@ -277,7 +277,7 @@ export class PixiBoard {
     if (e.button === 0 && this.tool === 'select' && this.canDraw) {
       const door = this.doorAt(this.world.toLocal(e.global));
       if (door) {
-        if (door.kind === 'SECRET_DOOR') {
+        if (door.kind === 'SECRET_DOOR' && !door.revealed) {
           this.callbacks.revealSecretDoor(door.id);
         } else {
           this.callbacks.toggleDoor(door.id);
@@ -501,9 +501,10 @@ export class PixiBoard {
   }
 
   /**
-   * Walls (solid red), doors (orange when closed, green when open) and secret doors (dashed purple). The game
-   * master gets all of them and can click a door to open or close it, or a secret door to reveal it. Players only
-   * receive ordinary doors in explored areas.
+   * Walls (solid red), doors (orange when closed, green when open) and secret doors (dashed: purple while hidden,
+   * orange or green like a door once revealed). The game master gets all of them and can click a door to open or
+   * close it, or a hidden secret door to reveal it. Players only receive doors (also revealed secret doors) whose
+   * centre they have seen.
    */
   private syncWalls(state: RenderState): void {
     const signature = JSON.stringify(state.walls);
@@ -513,16 +514,19 @@ export class PixiBoard {
     this.wallSignature = signature;
     const g = this.wallLayer.clear();
     for (const wall of state.walls) {
-      if (wall.kind === 'SECRET_DOOR') {
+      const secret = wall.kind === 'SECRET_DOOR';
+      if (secret) {
         dashedLine(g, wall.x1, wall.y1, wall.x2, wall.y2);
-        g.stroke({ width: 5, color: SECRET_COLOR, alpha: 0.95 });
-        continue;
+      } else {
+        g.moveTo(wall.x1, wall.y1).lineTo(wall.x2, wall.y2);
       }
-      g.moveTo(wall.x1, wall.y1).lineTo(wall.x2, wall.y2);
       if (wall.kind === 'WALL') {
         g.stroke({ width: 5, color: WALL_COLOR, alpha: 0.9, cap: 'round' });
+      } else if (secret && !wall.revealed) {
+        g.stroke({ width: 5, color: SECRET_COLOR, alpha: 0.95 });
       } else if (wall.doorOpen) {
-        g.stroke({ width: 3, color: OPEN_DOOR_COLOR, alpha: 0.9, cap: 'round' });
+        // Revealed secret doors keep their dashes, so everybody can tell them from ordinary doors.
+        g.stroke({ width: 3, color: OPEN_DOOR_COLOR, alpha: 0.9, cap: secret ? 'butt' : 'round' });
       } else {
         g.stroke({ width: 6, color: DOOR_COLOR, alpha: 0.95, cap: 'butt' });
       }

@@ -139,7 +139,16 @@ describe('applyEvent', () => {
   });
 
   it('adds, opens and removes walls', () => {
-    const door = { id: 'w1', x1: 0, y1: 0, x2: 70, y2: 0, kind: 'DOOR' as const, doorOpen: false };
+    const door = {
+      id: 'w1',
+      x1: 0,
+      y1: 0,
+      x2: 70,
+      y2: 0,
+      kind: 'DOOR' as const,
+      doorOpen: false,
+      revealed: false,
+    };
     let state = applyEvent(empty, event({ type: 'WALL_ADDED', wall: door }));
     expect(state.walls).toEqual([door]);
     state = applyEvent(state, event({ type: 'WALL_UPDATED', wall: { ...door, doorOpen: true } }));
@@ -152,7 +161,16 @@ describe('applyEvent', () => {
     const goblin: Token = { ...token, id: 'g', type: 'NPC', ownerParticipantId: null };
     const drawing = { id: 's1', color: '#000000', width: 3, points: [0, 0, 1, 1] };
     const fog = { cellSize: 14, cols: 1, rows: 1, visible: 'AQ==', explored: 'AQ==' };
-    const door = { id: 'd1', x1: 0, y1: 0, x2: 70, y2: 0, kind: 'DOOR' as const, doorOpen: false };
+    const door = {
+      id: 'd1',
+      x1: 0,
+      y1: 0,
+      x2: 70,
+      y2: 0,
+      kind: 'DOOR' as const,
+      doorOpen: false,
+      revealed: false,
+    };
     const old = { ...door, id: 'old' };
     const before: BoardState = {
       ...empty,

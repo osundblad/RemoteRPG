@@ -31,7 +31,7 @@ public class PlayerFilter {
                 // Doors in explored areas are known to the players (also when opened, closed or revealed).
                 // Walls and secret doors never are; doors elsewhere arrive with the fog update that explores them.
                 WallDto wall = event.wall();
-                return fog.context(sessionId).doorVisible(wall.kind(), wall.x1(), wall.y1(), wall.x2(), wall.y2())
+                return fog.context(sessionId).doorVisible(wall)
                         ? event
                         : null;
             }

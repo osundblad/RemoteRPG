@@ -204,7 +204,8 @@ Walls, doors and secret doors all block the view:
 - **Door** (orange; green when open): players see it once the centre of the door has been seen, but it blocks their view
   until the GM opens it by clicking it.
 - **Secret door** (dashed purple): blocks the view like a wall and is completely hidden from players. Clicking it
-  as GM *reveals* it, which turns it into an ordinary closed door.
+  as GM *reveals* it: from then on it works as an ordinary door (players see it once the centre has been seen, and
+  you open and close it by clicking), but it stays dashed, orange when closed and green when open.
 
 The drawing tools and the wall tools sit in foldable sections of the left menu.
 

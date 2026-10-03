@@ -205,10 +205,11 @@ public class FogService {
         List<WallDto> revealedDoors = new ArrayList<>();
         List<UUID> hiddenDoors = new ArrayList<>();
         for (Wall wall : walls.findBySessionIdOrderByCreatedAt(sessionId)) {
-            boolean was = before.doorVisible(wall.getKind(), wall.getX1(), wall.getY1(), wall.getX2(), wall.getY2());
-            boolean is = after.doorVisible(wall.getKind(), wall.getX1(), wall.getY1(), wall.getX2(), wall.getY2());
+            WallDto door = WallDto.from(wall);
+            boolean was = before.doorVisible(door);
+            boolean is = after.doorVisible(door);
             if (!was && is) {
-                revealedDoors.add(WallDto.from(wall));
+                revealedDoors.add(door);
             } else if (was && !is) {
                 hiddenDoors.add(wall.getId());
             }

@@ -82,7 +82,7 @@ import { Tool } from './pixi-board';
             type="button"
             [class.active]="tool() === 'secret'"
             (click)="tool.set('secret')"
-            title="Drag to draw a secret door (dashed). Hidden from players until you click it with Move to reveal it"
+            title="Drag to draw a secret door (dashed). Hidden from players until you click it with Move to reveal it; it then works as a door but stays dashed"
           >
             Secret door
           </button>

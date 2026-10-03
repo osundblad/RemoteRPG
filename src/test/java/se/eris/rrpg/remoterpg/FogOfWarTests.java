@@ -265,9 +265,10 @@ class FogOfWarTests {
         assertThatThrownBy(() -> board.revealSecretDoor(player, sessionId, new WallIdCommand(secret)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
 
-        // Revealed, it is an ordinary closed door in an explored area: seen, but still blocking.
+        // Revealed, it works as a closed door in an explored area: seen, but still blocking.
         BoardEvent revealed = board.revealSecretDoor(gm, sessionId, new WallIdCommand(secret));
-        assertThat(revealed.wall().kind()).isEqualTo(WallKind.DOOR);
+        assertThat(revealed.wall().kind()).isEqualTo(WallKind.SECRET_DOOR); // stays secret, so it stays dashed
+        assertThat(revealed.wall().revealed()).isTrue();
         assertThat(revealed.wall().doorOpen()).isFalse();
         assertThat(filter.forPlayers(sessionId, revealed)).isEqualTo(revealed);
         assertThat(wallIdsSeenBy(player)).containsExactly(secret);

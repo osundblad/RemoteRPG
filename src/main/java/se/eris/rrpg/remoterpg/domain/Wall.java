@@ -50,6 +50,10 @@ public class Wall {
     @Column(nullable = false)
     private boolean doorOpen;
 
+    /** Secret doors only: the GM has revealed it, so it now works as an ordinary (closed or open) door. */
+    @Column(nullable = false)
+    private boolean revealed;
+
     @Column(nullable = false)
     private Instant createdAt;
 
@@ -65,13 +69,18 @@ public class Wall {
     }
 
     public boolean blocksVision() {
-        return kind != WallKind.DOOR || !doorOpen;
+        return !isDoor() || !doorOpen;
     }
 
-    /** Turns a secret door into an ordinary, closed door. */
+    /** A door that can be opened and closed: an ordinary door, or a secret door that has been revealed. */
+    public boolean isDoor() {
+        return kind == WallKind.DOOR || (kind == WallKind.SECRET_DOOR && revealed);
+    }
+
+    /** Reveals a secret door; it is closed afterwards and works as an ordinary door but stays dashed. */
     public void reveal() {
         if (kind == WallKind.SECRET_DOOR) {
-            kind = WallKind.DOOR;
+            revealed = true;
             doorOpen = false;
         }
     }

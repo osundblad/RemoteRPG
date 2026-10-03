@@ -248,7 +248,7 @@ public class BoardService {
     public BoardEvent toggleDoor(ParticipantPrincipal actor, UUID sessionId, WallIdCommand cmd) {
         Access.requireGm(actor, sessionId);
         Wall wall = findWall(sessionId, cmd);
-        if (wall.getKind() != WallKind.DOOR) {
+        if (!wall.isDoor()) {
             throw Errors.badRequest("Only doors can be opened; reveal a secret door first");
         }
         wall.setDoorOpen(!wall.isDoorOpen());
@@ -257,12 +257,12 @@ public class BoardService {
         return BoardEvent.wallUpdated(WallDto.from(saved));
     }
 
-    /** Turns a secret door into an ordinary door, which players then see as soon as its area is explored. */
+    /** Reveals a secret door: it then works as a door, which players see once its centre is explored. */
     public BoardEvent revealSecretDoor(ParticipantPrincipal actor, UUID sessionId, WallIdCommand cmd) {
         Access.requireGm(actor, sessionId);
         Wall wall = findWall(sessionId, cmd);
-        if (wall.getKind() != WallKind.SECRET_DOOR) {
-            throw Errors.badRequest("Only secret doors can be revealed");
+        if (wall.getKind() != WallKind.SECRET_DOOR || wall.isRevealed()) {
+            throw Errors.badRequest("Only hidden secret doors can be revealed");
         }
         wall.reveal();
         return BoardEvent.wallUpdated(WallDto.from(walls.save(wall)));
