@@ -80,6 +80,21 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
         return new BoardEvent(EventType.PARTICIPANT_JOINED, null, null, null, true, null, null, participant, null, null, null, null, null, null);
     }
 
+    /** A participant's browser started (or resumed) pinging; carries the participant (its id is what matters). */
+    public static BoardEvent participantConnected(ParticipantDto participant) {
+        return new BoardEvent(EventType.PARTICIPANT_CONNECTED, null, null, null, true, null, null, participant, null, null, null, null, null, null);
+    }
+
+    /** A participant's browser stopped pinging long enough to be considered gone. */
+    public static BoardEvent participantDisconnected(ParticipantDto participant) {
+        return new BoardEvent(EventType.PARTICIPANT_DISCONNECTED, null, null, null, true, null, null, participant, null, null, null, null, null, null);
+    }
+
+    /** The game master removed a participant from the game for good. */
+    public static BoardEvent participantRemoved(ParticipantDto participant) {
+        return new BoardEvent(EventType.PARTICIPANT_REMOVED, null, null, null, true, null, null, participant, null, null, null, null, null, null);
+    }
+
     /** Asks the game master to share where they are looking (sent only on the GM topic). */
     public static BoardEvent gmViewRequest() {
         return new BoardEvent(EventType.GM_VIEW_REQUEST, null, null, null, true, null, null, null, null, null, null, null, null, null);

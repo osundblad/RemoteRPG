@@ -39,6 +39,7 @@ import se.eris.rrpg.remoterpg.security.Principals;
 import se.eris.rrpg.remoterpg.service.BoardService;
 import se.eris.rrpg.remoterpg.service.FogService;
 import se.eris.rrpg.remoterpg.service.MapService;
+import se.eris.rrpg.remoterpg.service.SessionService;
 
 import java.security.Principal;
 import java.util.UUID;
@@ -57,15 +58,20 @@ public class BoardMessageController {
     private final BoardService board;
     private final MapService maps;
     private final FogService fog;
+    private final SessionService sessions;
+    private final PresenceService presence;
     private final BoardEventPublisher publisher;
 
     /** When the game master was last asked for their view, per session, so the ask stays at most once a second. */
     private final ConcurrentMap<UUID, Long> lastGmViewRequest = new ConcurrentHashMap<>();
 
-    public BoardMessageController(BoardService board, MapService maps, FogService fog, BoardEventPublisher publisher) {
+    public BoardMessageController(BoardService board, MapService maps, FogService fog, SessionService sessions,
+                                  PresenceService presence, BoardEventPublisher publisher) {
         this.board = board;
         this.maps = maps;
         this.fog = fog;
+        this.sessions = sessions;
+        this.presence = presence;
         this.publisher = publisher;
     }
 
@@ -236,6 +242,26 @@ public class BoardMessageController {
     public void removeMap(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                           Principal principal) {
         publisher.publish(sessionId, maps.removeMap(Principals.from(principal), sessionId, mapId));
+    }
+
+    // ---- presence ----
+
+    /** A client's heartbeat. Keeps the sender counted as present; the first ping announces them as connected. */
+    @MessageMapping("/session/{sessionId}/ping")
+    public void ping(@DestinationVariable UUID sessionId, Principal principal) {
+        ParticipantPrincipal actor = Principals.from(principal);
+        if (actor.sessionId().equals(sessionId)) {
+            presence.ping(sessionId, actor.participantId());
+        }
+    }
+
+    /** GM only: removes a player and unassigns their tokens to the GM. */
+    @MessageMapping("/session/{sessionId}/participant/{participantId}/remove")
+    public void removeParticipant(@DestinationVariable UUID sessionId, @DestinationVariable UUID participantId,
+                                  Principal principal) {
+        ParticipantPrincipal actor = Principals.from(principal);
+        sessions.removeParticipant(actor, sessionId, participantId)
+                .forEach(event -> publisher.publish(sessionId, event));
     }
 
     // ---- show GM view ----

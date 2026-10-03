@@ -22,7 +22,13 @@ function upsert<T extends { id: string }>(list: readonly T[], item: T): T[] {
 }
 
 const MAP_EVENTS = new Set(['MAP_ADDED', 'MAP_UPDATED', 'MAP_REMOVED']);
-const CAMPAIGN_EVENTS = new Set(['SETTINGS_CHANGED', 'PARTICIPANT_JOINED']);
+const CAMPAIGN_EVENTS = new Set([
+  'SETTINGS_CHANGED',
+  'PARTICIPANT_JOINED',
+  'PARTICIPANT_CONNECTED',
+  'PARTICIPANT_DISCONNECTED',
+  'PARTICIPANT_REMOVED',
+]);
 
 /** Applies a server event to the board state. Pure and idempotent, so replays and duplicates are harmless. */
 export function applyEvent(state: BoardState, event: BoardEvent): BoardState {
@@ -63,11 +69,45 @@ function applyCampaignEvent(state: BoardState, event: BoardEvent): BoardState {
       return { ...state, settings: event.settings ?? state.settings };
     case 'PARTICIPANT_JOINED':
       return event.participant
-        ? { ...state, participants: upsert<Participant>(state.participants, event.participant) }
+        ? {
+            ...state,
+            participants: upsert<Participant>(state.participants, {
+              ...event.participant,
+              connected: true,
+            }),
+          }
+        : state;
+    case 'PARTICIPANT_CONNECTED':
+    case 'PARTICIPANT_DISCONNECTED':
+      return event.participant
+        ? {
+            ...state,
+            participants: setConnected(
+              state.participants,
+              event.participant.id,
+              event.type === 'PARTICIPANT_CONNECTED',
+            ),
+          }
+        : state;
+    case 'PARTICIPANT_REMOVED':
+      return event.participant
+        ? {
+            ...state,
+            participants: state.participants.filter((p) => p.id !== event.participant!.id),
+          }
         : state;
     default:
       return state;
   }
+}
+
+/** Marks a participant connected or not, leaving the rest of the list untouched. */
+function setConnected(
+  participants: readonly Participant[],
+  id: string,
+  connected: boolean,
+): Participant[] {
+  return participants.map((p) => (p.id === id ? { ...p, connected } : p));
 }
 
 function applyMapEvent(state: BoardState, event: BoardEvent): BoardState {

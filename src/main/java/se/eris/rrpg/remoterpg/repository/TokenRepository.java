@@ -16,4 +16,6 @@ public interface TokenRepository extends JpaRepository<Token, UUID> {
     long countByMapId(UUID mapId);
 
     long countByMapIdAndOwnerParticipantId(UUID mapId, UUID ownerParticipantId);
+
+    List<Token> findByOwnerParticipantId(UUID ownerParticipantId);
 }

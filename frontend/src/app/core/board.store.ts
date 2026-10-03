@@ -57,6 +57,10 @@ export class BoardStore {
   private buffer: BoardEvent[] | null = [];
   private readonly localDrags = new Map<string, ReturnType<typeof setTimeout>>();
 
+  /** How often the browser tells the server it is still here, so others see a live presence indicator. */
+  private static readonly PING_INTERVAL_MS = 5000;
+  private pingTimer: ReturnType<typeof setInterval> | null = null;
+
   /** Restores the login after a page reload. Resolves false when there is no valid session. */
   async restore(): Promise<boolean> {
     if (this.me()) {
@@ -77,13 +81,18 @@ export class BoardStore {
     this.buffer = [];
     this.lastError.set(null);
     this.socket.connect(info.sessionId, info.role === 'GM', {
-      onConnected: () => void this.sync(),
+      onConnected: () => {
+        this.socket.send('ping'); // announce presence at once, then keep the heartbeat going
+        void this.sync();
+      },
       onEvent: (event) => this.onEvent(event),
       onError: (error) => this.onServerError(error),
     });
+    this.startHeartbeat();
   }
 
   async leave(): Promise<void> {
+    this.stopHeartbeat();
     this.socket.disconnect();
     this.me.set(null);
     this.board.set(null);
@@ -262,6 +271,23 @@ export class BoardStore {
 
   imageUrl(imageId: string): string {
     return this.api.imageUrl(this.requireSessionId(), imageId);
+  }
+
+  /** GM only: removes a player and turns their tokens into GM tokens. */
+  removeParticipant(participantId: string): void {
+    this.socket.send(`participant/${participantId}/remove`);
+  }
+
+  private startHeartbeat(): void {
+    this.stopHeartbeat();
+    this.pingTimer = setInterval(() => this.socket.send('ping'), BoardStore.PING_INTERVAL_MS);
+  }
+
+  private stopHeartbeat(): void {
+    if (this.pingTimer) {
+      clearInterval(this.pingTimer);
+      this.pingTimer = null;
+    }
   }
 
   // ---- show GM view ----

@@ -6,6 +6,8 @@ import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.Participant;
 import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.domain.Token;
+import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.BoardSnapshot;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
@@ -23,8 +25,10 @@ import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.StrokeRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.ws.PresenceService;
 
 import java.security.SecureRandom;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -46,12 +50,14 @@ public class SessionService {
     private final GameMapRepository maps;
     private final WallRepository walls;
     private final FogService fog;
+    private final PresenceService presence;
 
     public SessionService(GameSessionRepository sessions, ParticipantRepository participants,
                           TokenRepository tokens, StrokeRepository strokes, GameMapRepository maps,
-                          WallRepository walls, FogService fog) {
+                          WallRepository walls, FogService fog, PresenceService presence) {
         this.walls = walls;
         this.fog = fog;
+        this.presence = presence;
         this.sessions = sessions;
         this.participants = participants;
         this.tokens = tokens;
@@ -101,6 +107,30 @@ public class SessionService {
         return player.getRejoinKey();
     }
 
+    /**
+     * GM only: removes a player from the game. Every token they controlled is unassigned (its owner is cleared, so
+     * it becomes a GM-controlled token). Returns the events to broadcast: a token update per freed token, then the
+     * removal itself.
+     */
+    public List<BoardEvent> removeParticipant(ParticipantPrincipal actor, UUID sessionId, UUID participantId) {
+        Access.requireGm(actor, sessionId);
+        Participant player = participants.findByIdAndSessionId(participantId, sessionId)
+                .orElseThrow(() -> Errors.notFound("Participant not found"));
+        if (player.getRole() == Role.GM) {
+            throw Errors.badRequest("The game master cannot be removed");
+        }
+        List<BoardEvent> events = new ArrayList<>();
+        for (Token token : tokens.findByOwnerParticipantId(participantId)) {
+            token.setOwnerParticipantId(null);
+            events.add(BoardEvent.tokenUpdated(token.getMapId(), TokenDto.from(tokens.save(token))));
+        }
+        ParticipantDto removed = ParticipantDto.from(player);
+        participants.delete(player);
+        presence.remove(sessionId, participantId);
+        events.add(BoardEvent.participantRemoved(removed));
+        return events;
+    }
+
     @Transactional(readOnly = true)
     public SessionInfo me(ParticipantPrincipal actor) {
         GameSession session = sessions.findById(actor.sessionId())
@@ -126,7 +156,9 @@ public class SessionService {
                 actor.isGm() ? session.getJoinCode() : null,
                 BoardService.settingsOf(session),
                 boards,
-                participants.findBySessionIdOrderByCreatedAt(sessionId).stream().map(ParticipantDto::from).toList());
+                participants.findBySessionIdOrderByCreatedAt(sessionId).stream()
+                        .map(p -> ParticipantDto.from(p, presence.isConnected(sessionId, p.getId())))
+                        .toList());
     }
 
     private MapBoardDto mapBoard(ParticipantPrincipal actor, GameMap map) {

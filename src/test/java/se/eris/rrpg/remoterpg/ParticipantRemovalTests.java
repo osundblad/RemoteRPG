@@ -1,0 +1,81 @@
+package se.eris.rrpg.remoterpg;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.domain.TokenType;
+import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
+import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.EventType;
+import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
+import se.eris.rrpg.remoterpg.dto.SessionInfo;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.BoardService;
+import se.eris.rrpg.remoterpg.service.SessionService;
+
+import java.util.List;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest
+class ParticipantRemovalTests {
+
+    @Autowired
+    SessionService sessions;
+    @Autowired
+    BoardService board;
+
+    ParticipantPrincipal gm;
+    ParticipantPrincipal player;
+    UUID sessionId;
+    UUID mapId;
+    UUID pcToken;
+
+    @BeforeEach
+    void setUp() {
+        SessionInfo gmInfo = sessions.create(new CreateSessionRequest("Test campaign", "GM"));
+        sessionId = gmInfo.sessionId();
+        gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
+        mapId = sessions.snapshot(gm, sessionId).maps().get(0).id();
+        SessionInfo joined = sessions.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
+        player = new ParticipantPrincipal(joined.participantId(), sessionId, joined.role());
+        pcToken = board.addToken(gm, sessionId, mapId,
+                new AddTokenCommand(TokenType.PC, "Alice", null, 10, 10, "#ff0000", player.participantId(), null))
+                .token().id();
+    }
+
+    @Test
+    void removingAPlayerUnassignsTheirTokensAndDropsThemFromTheGame() {
+        List<BoardEvent> events = sessions.removeParticipant(gm, sessionId, player.participantId());
+
+        // The player's token is now a GM token (no owner), and the removal is announced.
+        BoardEvent tokenUpdate = events.stream()
+                .filter(e -> e.type() == EventType.TOKEN_UPDATED).findFirst().orElseThrow();
+        assertThat(tokenUpdate.token().id()).isEqualTo(pcToken);
+        assertThat(tokenUpdate.token().ownerParticipantId()).isNull();
+        assertThat(events.getLast().type()).isEqualTo(EventType.PARTICIPANT_REMOVED);
+        assertThat(events.getLast().participant().id()).isEqualTo(player.participantId());
+
+        // The participant is gone, but the token stays on the board.
+        assertThat(sessions.snapshot(gm, sessionId).participants())
+                .noneMatch(p -> p.id().equals(player.participantId()));
+        assertThat(sessions.snapshot(gm, sessionId).maps().get(0).tokens())
+                .anyMatch(t -> t.id().equals(pcToken) && t.ownerParticipantId() == null);
+    }
+
+    @Test
+    void onlyTheGmCanRemove_andTheGmCannotBeRemoved() {
+        assertThatThrownBy(() -> sessions.removeParticipant(player, sessionId, gm.participantId()))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> sessions.removeParticipant(gm, sessionId, gm.participantId()))
+                .isInstanceOf(ResponseStatusException.class);
+    }
+}

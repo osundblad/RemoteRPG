@@ -127,6 +127,7 @@ const SPREAD = 80;
         (tokenPictureChosen)="setTokenPicture($event.tokenId, $event.file)"
         (tokenPictureCleared)="clearTokenPicture($event)"
         (tokenRemoved)="removeToken($event)"
+        (removeParticipant)="participantToRemove.set($event)"
       />
     </div>
 
@@ -150,6 +151,18 @@ const SPREAD = 80;
       confirmLabel="Delete map"
       (confirmed)="deleteMap()"
       (cancelled)="mapToDelete.set(null)"
+    />
+
+    <app-confirm-dialog
+      [open]="participantToRemove() !== null"
+      heading="Remove player?"
+      [message]="
+        (participantToRemove()?.displayName ?? '') +
+        ' will be removed from the game. Their tokens become GM tokens. This cannot be undone.'
+      "
+      confirmLabel="Remove player"
+      (confirmed)="removeParticipant()"
+      (cancelled)="participantToRemove.set(null)"
     />
 
     <app-settings-dialog
@@ -194,6 +207,9 @@ export class BoardPage {
 
   /** The map waiting for the user to confirm its deletion. */
   protected readonly mapToDelete = signal<MapInfo | null>(null);
+
+  /** The player waiting for the GM to confirm their removal. */
+  protected readonly participantToRemove = signal<Participant | null>(null);
 
   constructor() {
     // What is selected on one map means nothing on another.
@@ -354,6 +370,14 @@ export class BoardPage {
       this.store.removeMap(map.id);
     }
     this.mapToDelete.set(null);
+  }
+
+  protected removeParticipant(): void {
+    const participant = this.participantToRemove();
+    if (participant) {
+      this.store.removeParticipant(participant.id);
+    }
+    this.participantToRemove.set(null);
   }
 
   protected async uploadMap(file: File): Promise<void> {

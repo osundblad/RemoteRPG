@@ -1,4 +1,4 @@
-import { Component, computed, input, output } from '@angular/core';
+import { Component, computed, input, output, signal } from '@angular/core';
 import { BoardState } from '../../core/board-state';
 import {
   ImportableToken,
@@ -21,11 +21,52 @@ import { SelectedTokenPanel } from './selected-token-panel';
   selector: 'app-side-panel',
   imports: [FoldSection, PeoplePanel, RulesPanel, MapPanel, AddTokenPanel, SelectedTokenPanel],
   template: `
-    @if (board(); as b) {
+    <button
+      type="button"
+      class="collapse"
+      [attr.aria-label]="collapsed() ? 'Show panel' : 'Hide panel'"
+      [title]="collapsed() ? 'Show panel' : 'Hide panel'"
+      (click)="toggleCollapsed()"
+    >
+      @if (collapsed()) {
+        <svg
+          viewBox="0 0 24 24"
+          width="18"
+          height="18"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <line x1="3" y1="6" x2="21" y2="6" />
+          <line x1="3" y1="12" x2="21" y2="12" />
+          <line x1="3" y1="18" x2="21" y2="18" />
+        </svg>
+      } @else {
+        <svg
+          viewBox="0 0 24 24"
+          width="18"
+          height="18"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M9 18l6-6-6-6" />
+        </svg>
+      }
+    </button>
+
+    @if (!collapsed() && board(); as b) {
       <app-fold-section heading="People">
         <app-people-panel
           [participants]="b.participants"
           [rejoinLink]="isGm() ? rejoinLink() : null"
+          (remove)="removeParticipant.emit($event)"
         />
       </app-fold-section>
 
@@ -91,7 +132,22 @@ import { SelectedTokenPanel } from './selected-token-panel';
       background: var(--panel);
       overflow-y: auto;
     }
+    :host(.collapsed) {
+      width: auto;
+      overflow: visible;
+    }
+    .collapse {
+      align-self: flex-end;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0.3rem;
+      flex-shrink: 0;
+    }
   `,
+  host: {
+    '[class.collapsed]': 'collapsed()',
+  },
 })
 export class SidePanel {
   readonly board = input.required<BoardState | null>();
@@ -122,6 +178,21 @@ export class SidePanel {
   readonly tokenPictureChosen = output<{ tokenId: string; file: File }>();
   readonly tokenPictureCleared = output<string>();
   readonly tokenRemoved = output<string>();
+  /** GM only: asks to remove a player from the game. */
+  readonly removeParticipant = output<Participant>();
+
+  /** Whether the panel is collapsed to a thin strip, remembered across page loads. */
+  protected readonly collapsed = signal(loadCollapsed());
+
+  protected toggleCollapsed(): void {
+    const next = !this.collapsed();
+    this.collapsed.set(next);
+    try {
+      localStorage.setItem(COLLAPSE_KEY, next ? '1' : '0');
+    } catch {
+      // Remembering the layout is a convenience only.
+    }
+  }
 
   protected readonly isGm = computed(() => this.me()?.role === 'GM');
   protected readonly players = computed(() =>
@@ -136,4 +207,14 @@ export class SidePanel {
     }
     return this.isGm() || token.ownerParticipantId === this.me()?.participantId;
   });
+}
+
+const COLLAPSE_KEY = 'rrpg.sidePanelCollapsed';
+
+function loadCollapsed(): boolean {
+  try {
+    return localStorage.getItem(COLLAPSE_KEY) === '1';
+  } catch {
+    return false;
+  }
 }

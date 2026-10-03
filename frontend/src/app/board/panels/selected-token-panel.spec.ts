@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { Participant, Token } from '../../core/models';
 import { SelectedTokenPanel } from './selected-token-panel';
 
-const alice: Participant = { id: 'alice', displayName: 'Alice', role: 'PLAYER' };
+const alice: Participant = { id: 'alice', displayName: 'Alice', role: 'PLAYER', connected: true };
 
 const npc: Token = {
   id: 'n1',

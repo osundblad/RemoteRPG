@@ -17,6 +17,8 @@ export interface Participant {
   id: string;
   displayName: string;
   role: Role;
+  /** Whether the participant's browser is currently pinging (heartbeat within the last ~30s). */
+  connected: boolean;
 }
 
 /** Whether running a game needs a Google sign-in, and whether this visitor may. */
@@ -168,6 +170,9 @@ export type BoardEventType =
   | 'MAP_REMOVED'
   | 'SETTINGS_CHANGED'
   | 'PARTICIPANT_JOINED'
+  | 'PARTICIPANT_CONNECTED'
+  | 'PARTICIPANT_DISCONNECTED'
+  | 'PARTICIPANT_REMOVED'
   | 'GM_VIEW_REQUEST'
   | 'GM_VIEW';
 

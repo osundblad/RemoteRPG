@@ -153,10 +153,41 @@ describe('applyEvent', () => {
       event({
         type: 'PARTICIPANT_JOINED',
         mapId: null,
-        participant: { id: 'p', displayName: 'Bob', role: 'PLAYER' },
+        participant: { id: 'p', displayName: 'Bob', role: 'PLAYER', connected: false },
       }),
     );
     expect(state.participants).toHaveLength(1);
+    expect(state.participants[0].connected).toBe(true);
+  });
+
+  it('marks participants connected and disconnected, and removes them', () => {
+    const joined = applyEvent(
+      empty,
+      event({
+        type: 'PARTICIPANT_JOINED',
+        mapId: null,
+        participant: { id: 'p', displayName: 'Bob', role: 'PLAYER', connected: false },
+      }),
+    );
+    const gone = applyEvent(
+      joined,
+      event({
+        type: 'PARTICIPANT_DISCONNECTED',
+        mapId: null,
+        participant: { id: 'p', displayName: 'Bob', role: 'PLAYER', connected: false },
+      }),
+    );
+    expect(gone.participants[0].connected).toBe(false);
+
+    const removed = applyEvent(
+      gone,
+      event({
+        type: 'PARTICIPANT_REMOVED',
+        mapId: null,
+        participant: { id: 'p', displayName: 'Bob', role: 'PLAYER', connected: false },
+      }),
+    );
+    expect(removed.participants).toHaveLength(0);
   });
 
   it('does not mutate the previous state', () => {
