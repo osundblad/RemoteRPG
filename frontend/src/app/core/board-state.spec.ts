@@ -18,6 +18,7 @@ const empty: BoardState = {
   sessionName: 'Test',
   joinCode: null,
   mapImageId: null,
+  playersMoveAnyPc: false,
   tokens: [],
   strokes: [],
   participants: [],
@@ -33,6 +34,7 @@ function event(partial: Partial<BoardEvent>): BoardEvent {
     strokeId: null,
     mapImageId: null,
     participant: null,
+    playersMoveAnyPc: false,
     ...partial,
   };
 }
@@ -50,6 +52,19 @@ describe('applyEvent', () => {
       event({ type: 'TOKEN_MOVED', token: { ...token, x: 50, y: 60 } }),
     );
     expect(state.tokens[0]).toMatchObject({ x: 50, y: 60 });
+  });
+
+  it('applies token updates such as a new owner', () => {
+    const state = applyEvent(
+      applyEvent(empty, event({ type: 'TOKEN_ADDED', token: { ...token, ownerParticipantId: null } })),
+      event({ type: 'TOKEN_UPDATED', token }),
+    );
+    expect(state.tokens[0].ownerParticipantId).toBe('p1');
+  });
+
+  it('tracks the move-any-PC option', () => {
+    const state = applyEvent(empty, event({ type: 'SETTINGS_CHANGED', playersMoveAnyPc: true }));
+    expect(state.playersMoveAnyPc).toBe(true);
   });
 
   it('removes a token', () => {

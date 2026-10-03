@@ -5,6 +5,6 @@ import java.util.UUID;
 
 /** Full board state used when joining or reconnecting. {@code joinCode} is only set for the GM. */
 public record BoardSnapshot(UUID sessionId, String sessionName, String joinCode, UUID mapImageId,
-                            List<TokenDto> tokens, List<StrokeDto> strokes,
+                            boolean playersMoveAnyPc, List<TokenDto> tokens, List<StrokeDto> strokes,
                             List<ParticipantDto> participants) {
 }

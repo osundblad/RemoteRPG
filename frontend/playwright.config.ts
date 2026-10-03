@@ -8,6 +8,7 @@ export default defineConfig({
   testDir: './e2e',
   timeout: 60_000,
   use: {
+    screenshot: 'only-on-failure',
     baseURL: process.env['E2E_BASE_URL'] ?? 'http://localhost:4200',
     viewport: { width: 1280, height: 800 },
     launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] },

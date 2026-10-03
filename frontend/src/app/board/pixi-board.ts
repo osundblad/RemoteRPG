@@ -20,6 +20,8 @@ export interface RenderState {
   tokenImageUrl(imageId: string): string;
   myParticipantId: string;
   isGm: boolean;
+  /** GM option: players may move every PC token, not just their own. */
+  playersMoveAnyPc: boolean;
 }
 
 interface TokenView {
@@ -73,6 +75,7 @@ export class PixiBoard {
   private penWidth = 4;
   private canDraw = false;
   private canMoveAnyToken = false;
+  private playersMoveAnyPc = false;
   private myParticipantId = '';
   private selectedId: string | null = null;
 
@@ -148,6 +151,7 @@ export class PixiBoard {
     this.lastState = state;
     this.canDraw = state.isGm;
     this.canMoveAnyToken = state.isGm;
+    this.playersMoveAnyPc = state.playersMoveAnyPc;
     this.myParticipantId = state.myParticipantId;
     this.syncMap(state);
     this.syncStrokes(state);
@@ -486,7 +490,10 @@ export class PixiBoard {
   }
 
   private canDrag(token: Token): boolean {
-    return this.canMoveAnyToken || (token.type === 'PC' && token.ownerParticipantId === this.myParticipantId);
+    return (
+      this.canMoveAnyToken ||
+      (token.type === 'PC' && (this.playersMoveAnyPc || token.ownerParticipantId === this.myParticipantId))
+    );
   }
 
   private applyInteractivity(view: TokenView): void {

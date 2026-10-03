@@ -11,11 +11,13 @@ import org.springframework.stereotype.Controller;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.dto.AddStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
+import se.eris.rrpg.remoterpg.dto.AssignOwnerCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.EraseStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.ErrorMessage;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveTokenCommand;
+import se.eris.rrpg.remoterpg.dto.UpdateSettingsCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.Principals;
 import se.eris.rrpg.remoterpg.service.BoardService;
@@ -47,6 +49,20 @@ public class BoardMessageController {
     public void moveToken(@DestinationVariable UUID sessionId, @Payload MoveTokenCommand cmd, Principal principal) {
         ParticipantPrincipal actor = Principals.from(principal);
         publisher.publish(sessionId, board.moveToken(actor, sessionId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/settings")
+    public void updateSettings(@DestinationVariable UUID sessionId, @Payload UpdateSettingsCommand cmd,
+                               Principal principal) {
+        ParticipantPrincipal actor = Principals.from(principal);
+        publisher.publish(sessionId, board.updateSettings(actor, sessionId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/token/assign")
+    public void assignOwner(@DestinationVariable UUID sessionId, @Payload AssignOwnerCommand cmd,
+                            Principal principal) {
+        ParticipantPrincipal actor = Principals.from(principal);
+        publisher.publish(sessionId, board.assignOwner(actor, sessionId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/token/remove")

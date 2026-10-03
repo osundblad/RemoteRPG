@@ -84,6 +84,7 @@ public class SessionService {
                 session.getName(),
                 actor.isGm() ? session.getJoinCode() : null,
                 session.getMapImageId(),
+                session.isPlayersMoveAnyPc(),
                 tokens.findBySessionIdOrderByCreatedAt(sessionId).stream().map(TokenDto::from).toList(),
                 strokes.findBySessionIdOrderByCreatedAt(sessionId).stream().map(StrokeDto::from).toList(),
                 participants.findBySessionIdOrderByCreatedAt(sessionId).stream().map(ParticipantDto::from).toList());

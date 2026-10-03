@@ -66,6 +66,14 @@ export class BoardStore {
     this.socket.send('token/add', command);
   }
 
+  setPlayersMoveAnyPc(enabled: boolean): void {
+    this.socket.send('settings', { playersMoveAnyPc: enabled });
+  }
+
+  assignOwner(tokenId: string, ownerParticipantId: string | null): void {
+    this.socket.send('token/assign', { tokenId, ownerParticipantId });
+  }
+
   removeToken(tokenId: string): void {
     this.socket.send('token/remove', { tokenId });
   }

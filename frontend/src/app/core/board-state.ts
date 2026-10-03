@@ -17,6 +17,7 @@ export function applyEvent(state: BoardState, event: BoardEvent): BoardState {
   switch (event.type) {
     case 'TOKEN_ADDED':
     case 'TOKEN_MOVED':
+    case 'TOKEN_UPDATED':
       return event.token ? { ...state, tokens: upsert<Token>(state.tokens, event.token) } : state;
     case 'TOKEN_REMOVED':
       return { ...state, tokens: state.tokens.filter((t) => t.id !== event.tokenId) };
@@ -28,6 +29,8 @@ export function applyEvent(state: BoardState, event: BoardEvent): BoardState {
       return { ...state, strokes: [] };
     case 'MAP_CHANGED':
       return { ...state, mapImageId: event.mapImageId };
+    case 'SETTINGS_CHANGED':
+      return { ...state, playersMoveAnyPc: event.playersMoveAnyPc };
     case 'PARTICIPANT_JOINED':
       return event.participant
         ? { ...state, participants: upsert<Participant>(state.participants, event.participant) }

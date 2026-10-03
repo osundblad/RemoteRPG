@@ -31,7 +31,7 @@ test('GM and player share a board and the player moves their own token', async (
 
   // GM adds Alice's PC token and an NPC.
   await gm.getByLabel('Name', { exact: true }).fill('Alice');
-  await gm.getByLabel('Controlled by').selectOption({ label: 'Alice' });
+  // "Controlled by" defaults to the first player, so Alice owns the token without further clicks.
   await gm.getByRole('button', { name: 'Add to board' }).click();
   await gm.getByLabel('Type').selectOption('NPC');
   await gm.getByLabel('Name', { exact: true }).fill('Goblin');
@@ -55,6 +55,47 @@ test('GM and player share a board and the player moves their own token', async (
     .toBeGreaterThan(before.x + 50);
   const goblin = (await boardOf(gm)).tokens.find((t: { label: string }) => t.label === 'Goblin');
   expect(goblin.x).toBe(before.x); // the NPC did not move
+
+  // A PC token nobody controls cannot be moved by a player; the GM can hand it over afterwards.
+  await gm.getByLabel('Type').selectOption('PC');
+  await gm.getByLabel('Name', { exact: true }).fill('Spare');
+  await gm.getByLabel('Controlled by').first().selectOption({ label: 'Nobody (GM only)' });
+  await gm.getByRole('button', { name: 'Add to board' }).click();
+  await expect.poll(async () => (await boardOf(player)).tokens.length).toBe(3);
+  const spare = (await boardOf(player)).tokens.find((t: { label: string }) => t.label === 'Spare');
+  expect(spare.ownerParticipantId).toBeNull();
+
+  // GM selects the spare token (topmost at the centre) and hands it to Alice, who can then drag it.
+  // The canvas has no DOM to wait on, so give the GM's client a moment to render the new token. Clicking too
+  // early would select (and bring to front) the NPC underneath instead.
+  await gm.waitForTimeout(500);
+  await gm.mouse.click(cx, cy);
+  await expect(gm.getByText('Spare (PC)')).toBeVisible();
+  await gm.getByLabel('Controlled by').last().selectOption({ label: 'Alice' });
+  await expect.poll(async () => (await boardOf(player)).tokens.find((t: { label: string }) => t.label === 'Spare').ownerParticipantId).not.toBeNull();
+  await player.mouse.move(cx, cy);
+  await player.mouse.down();
+  await player.mouse.move(cx - 150, cy + 120, { steps: 12 });
+  await player.mouse.up();
+  await expect
+    .poll(async () => (await boardOf(gm)).tokens.find((t: { label: string }) => t.label === 'Spare').x)
+    .toBeLessThan(spare.x - 50);
+
+  // With "Players can move every PC token" on, a player can also move a PC token nobody gave them.
+  await gm.getByLabel('Name', { exact: true }).fill('Free');
+  await gm.getByLabel('Controlled by').first().selectOption({ label: 'Nobody (GM only)' });
+  await gm.getByRole('button', { name: 'Add to board' }).click();
+  await expect.poll(async () => (await boardOf(player)).tokens.length).toBe(4);
+  const free = (await boardOf(player)).tokens.find((t: { label: string }) => t.label === 'Free');
+  await gm.getByLabel('Players can move every PC token').check();
+  await expect.poll(async () => (await boardOf(player)).playersMoveAnyPc).toBe(true);
+  await player.mouse.move(cx, cy);
+  await player.mouse.down();
+  await player.mouse.move(cx + 100, cy - 100, { steps: 10 });
+  await player.mouse.up();
+  await expect
+    .poll(async () => (await boardOf(gm)).tokens.find((t: { label: string }) => t.label === 'Free').x)
+    .toBeGreaterThan(free.x + 50);
 
   // GM draws a line; the player receives it.
   await gm.getByRole('button', { name: 'Draw', exact: true }).click();

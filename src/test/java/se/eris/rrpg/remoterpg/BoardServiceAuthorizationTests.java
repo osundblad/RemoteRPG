@@ -9,12 +9,15 @@ import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.AddStrokeCommand;
+import se.eris.rrpg.remoterpg.dto.AssignOwnerCommand;
 import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
+import se.eris.rrpg.remoterpg.dto.UpdateSettingsCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardService;
 import se.eris.rrpg.remoterpg.service.SessionService;
@@ -96,6 +99,52 @@ class BoardServiceAuthorizationTests {
         assertThatThrownBy(() -> board.moveToken(player, sessionId, new MoveTokenCommand(npcToken, 1, 1, true)))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("403");
+    }
+
+    @Test
+    void gmCanHandOverAnUnownedPcTokenToAPlayer() {
+        UUID unowned = board.addToken(gm, sessionId,
+                new AddTokenCommand(TokenType.PC, "Bob", 0, 0, "#0000ff", null, null)).token().id();
+        assertThatThrownBy(() -> board.moveToken(otherPlayer, sessionId, new MoveTokenCommand(unowned, 1, 1, true)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+
+        BoardEvent event = board.assignOwner(gm, sessionId, new AssignOwnerCommand(unowned, otherPlayer.participantId()));
+
+        assertThat(event.type()).isEqualTo(EventType.TOKEN_UPDATED);
+        board.moveToken(otherPlayer, sessionId, new MoveTokenCommand(unowned, 1, 1, true));
+    }
+
+    @Test
+    void onlyTheGmCanAssignOwnersAndOnlyForPcTokens() {
+        assertThatThrownBy(() -> board.assignOwner(player, sessionId,
+                new AssignOwnerCommand(npcToken, player.participantId())))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        assertThatThrownBy(() -> board.assignOwner(gm, sessionId,
+                new AssignOwnerCommand(npcToken, player.participantId())))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        assertThatThrownBy(() -> board.assignOwner(gm, sessionId,
+                new AssignOwnerCommand(pcToken, gm.participantId())))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+    }
+
+    @Test
+    void gmCanLetPlayersMoveEveryPcTokenButNeverNpcTokens() {
+        assertThatThrownBy(() -> board.moveToken(otherPlayer, sessionId, new MoveTokenCommand(pcToken, 1, 1, true)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+
+        assertThatThrownBy(() -> board.updateSettings(player, sessionId, new UpdateSettingsCommand(true)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        BoardEvent event = board.updateSettings(gm, sessionId, new UpdateSettingsCommand(true));
+        assertThat(event.playersMoveAnyPc()).isTrue();
+        assertThat(sessions.snapshot(player, sessionId).playersMoveAnyPc()).isTrue();
+
+        board.moveToken(otherPlayer, sessionId, new MoveTokenCommand(pcToken, 1, 1, true));
+        assertThatThrownBy(() -> board.moveToken(otherPlayer, sessionId, new MoveTokenCommand(npcToken, 1, 1, true)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+
+        board.updateSettings(gm, sessionId, new UpdateSettingsCommand(false));
+        assertThatThrownBy(() -> board.moveToken(otherPlayer, sessionId, new MoveTokenCommand(pcToken, 2, 2, true)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
     }
 
     @Test

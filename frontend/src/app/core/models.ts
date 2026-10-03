@@ -41,6 +41,8 @@ export interface BoardSnapshot {
   sessionName: string;
   joinCode: string | null;
   mapImageId: string | null;
+  /** GM option: every player may move every PC token. */
+  playersMoveAnyPc: boolean;
   tokens: Token[];
   strokes: Stroke[];
   participants: Participant[];
@@ -49,11 +51,13 @@ export interface BoardSnapshot {
 export type BoardEventType =
   | 'TOKEN_ADDED'
   | 'TOKEN_MOVED'
+  | 'TOKEN_UPDATED'
   | 'TOKEN_REMOVED'
   | 'STROKE_ADDED'
   | 'STROKE_ERASED'
   | 'STROKES_CLEARED'
   | 'MAP_CHANGED'
+  | 'SETTINGS_CHANGED'
   | 'PARTICIPANT_JOINED';
 
 export interface BoardEvent {
@@ -66,6 +70,7 @@ export interface BoardEvent {
   strokeId: string | null;
   mapImageId: string | null;
   participant: Participant | null;
+  playersMoveAnyPc: boolean;
 }
 
 export interface ServerError {

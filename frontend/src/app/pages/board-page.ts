@@ -62,6 +62,15 @@ import { PixiBoard, Tool } from '../board/pixi-board';
 
           @if (store.isGm()) {
             <section>
+              <h3>Rules</h3>
+              <label class="check">
+                <input type="checkbox" [checked]="store.board()?.playersMoveAnyPc"
+                       (change)="setPlayersMoveAnyPc($event)" />
+                Players can move every PC token
+              </label>
+            </section>
+
+            <section>
               <h3>Map</h3>
               <input type="file" accept="image/png,image/jpeg,image/gif,image/webp" (change)="uploadMap($event)" />
             </section>
@@ -83,9 +92,9 @@ import { PixiBoard, Tool } from '../board/pixi-board';
               @if (tokenType() === 'PC') {
                 <label>Controlled by
                   <select (change)="tokenOwner.set(selectValue($event))">
-                    <option value="">Nobody</option>
+                    <option value="" [selected]="ownerChoice() === ''">Nobody (GM only)</option>
                     @for (p of players(); track p.id) {
-                      <option [value]="p.id">{{ p.displayName }}</option>
+                      <option [value]="p.id" [selected]="ownerChoice() === p.id">{{ p.displayName }}</option>
                     }
                   </select>
                 </label>
@@ -100,6 +109,19 @@ import { PixiBoard, Tool } from '../board/pixi-board';
               <h3>Selected token</h3>
               @if (selectedToken(); as t) {
                 <p>{{ t.label }} ({{ t.type }})</p>
+                @if (t.type === 'PC') {
+                  <label>Controlled by
+                    <select (change)="assignOwner(t.id, selectValue($event))">
+                      <option value="" [selected]="!t.ownerParticipantId">Nobody (GM only)</option>
+                      @for (p of players(); track p.id) {
+                        <option [value]="p.id" [selected]="t.ownerParticipantId === p.id">{{ p.displayName }}</option>
+                      }
+                    </select>
+                  </label>
+                  @if (!t.ownerParticipantId) {
+                    <p class="hint">No player can move this token yet.</p>
+                  }
+                }
                 <button type="button" class="danger" (click)="removeSelected()">Remove from board</button>
               } @else {
                 <p class="hint">Click a token to select it.</p>
@@ -128,6 +150,7 @@ import { PixiBoard, Tool } from '../board/pixi-board';
     section { display: flex; flex-direction: column; gap: 0.5rem; border-bottom: 1px solid #ffffff18; padding-bottom: 0.8rem; }
     label { display: flex; flex-direction: column; gap: 0.2rem; font-size: 0.85rem; color: var(--muted); }
     label.inline input { width: 100%; }
+    label.check { flex-direction: row; align-items: center; gap: 0.5rem; color: var(--text); }
     .hint { color: var(--muted); font-size: 0.8rem; margin: 0; }
     button.active { background: var(--accent); color: #fff; }
     button.danger { background: #8b2b2b; color: #fff; }
@@ -152,7 +175,9 @@ export class BoardPage implements OnDestroy {
   protected readonly tokenType = signal<'PC' | 'NPC'>('PC');
   protected readonly tokenLabel = signal('');
   protected readonly tokenColor = signal('#3b82f6');
-  protected readonly tokenOwner = signal('');
+  /** null = untouched: default to the first player; '' = the GM explicitly chose "nobody". */
+  protected readonly tokenOwner = signal<string | null>(null);
+  protected readonly ownerChoice = computed(() => this.tokenOwner() ?? this.players()[0]?.id ?? '');
   private tokenImage: File | null = null;
 
   protected readonly players = computed(() => (this.store.board()?.participants ?? []).filter((p) => p.role === 'PLAYER'));
@@ -176,6 +201,7 @@ export class BoardPage implements OnDestroy {
         tokenImageUrl: (imageId) => this.store.imageUrl(imageId),
         myParticipantId: me.participantId,
         isGm: me.role === 'GM',
+        playersMoveAnyPc: board.playersMoveAnyPc,
       });
     });
 
@@ -265,11 +291,19 @@ export class BoardPage implements OnDestroy {
       x: center.x,
       y: center.y,
       color: this.tokenColor(),
-      ownerParticipantId: this.tokenType() === 'PC' && this.tokenOwner() ? this.tokenOwner() : null,
+      ownerParticipantId: this.tokenType() === 'PC' && this.ownerChoice() ? this.ownerChoice() : null,
       imageId,
     });
     this.tokenLabel.set('');
     this.tokenImage = null;
+  }
+
+  protected setPlayersMoveAnyPc(event: Event): void {
+    this.store.setPlayersMoveAnyPc((event.target as HTMLInputElement).checked);
+  }
+
+  protected assignOwner(tokenId: string, ownerId: string): void {
+    this.store.assignOwner(tokenId, ownerId || null);
   }
 
   protected removeSelected(): void {

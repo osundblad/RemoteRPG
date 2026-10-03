@@ -2,18 +2,22 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.Stroke;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.AddStrokeCommand;
+import se.eris.rrpg.remoterpg.dto.AssignOwnerCommand;
 import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.EraseStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.StrokeDto;
+import se.eris.rrpg.remoterpg.dto.UpdateSettingsCommand;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
+import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.repository.StrokeRepository;
@@ -43,9 +47,11 @@ public class BoardService {
     private final StrokeRepository strokes;
     private final ParticipantRepository participants;
     private final StoredImageRepository images;
+    private final GameSessionRepository sessions;
 
     public BoardService(TokenRepository tokens, StrokeRepository strokes, ParticipantRepository participants,
-                        StoredImageRepository images) {
+                        StoredImageRepository images, GameSessionRepository sessions) {
+        this.sessions = sessions;
         this.tokens = tokens;
         this.strokes = strokes;
         this.participants = participants;
@@ -69,14 +75,7 @@ public class BoardService {
         if (tokens.countBySessionId(sessionId) >= MAX_TOKENS_PER_SESSION) {
             throw Errors.badRequest("Too many tokens");
         }
-        UUID owner = cmd.type() == TokenType.PC ? cmd.ownerParticipantId() : null;
-        if (owner != null) {
-            var participant = participants.findByIdAndSessionId(owner, sessionId)
-                    .orElseThrow(() -> Errors.badRequest("Unknown owner"));
-            if (participant.getRole() != Role.PLAYER) {
-                throw Errors.badRequest("Only players can own a PC token");
-            }
-        }
+        UUID owner = cmd.type() == TokenType.PC ? requireOwner(sessionId, cmd.ownerParticipantId()) : null;
         if (cmd.imageId() != null && !images.existsByIdAndSessionId(cmd.imageId(), sessionId)) {
             throw Errors.badRequest("Unknown image");
         }
@@ -94,8 +93,7 @@ public class BoardService {
         requireCoordinate(cmd.y());
         Token token = tokens.findByIdAndSessionId(cmd.tokenId(), sessionId)
                 .orElseThrow(() -> Errors.notFound("Token not found"));
-        boolean ownsPc = token.getType() == TokenType.PC && actor.participantId().equals(token.getOwnerParticipantId());
-        if (!actor.isGm() && !ownsPc) {
+        if (!actor.isGm() && !mayMove(actor, sessionId, token)) {
             throw Errors.forbidden("You can only move your own PC token");
         }
         if (cmd.done()) {
@@ -107,6 +105,28 @@ public class BoardService {
         TokenDto moved = new TokenDto(token.getId(), token.getType(), token.getLabel(), cmd.x(), cmd.y(),
                 token.getColor(), token.getOwnerParticipantId(), token.getImageId());
         return BoardEvent.tokenMoved(moved, cmd.done());
+    }
+
+    public BoardEvent updateSettings(ParticipantPrincipal actor, UUID sessionId, UpdateSettingsCommand cmd) {
+        Access.requireGm(actor, sessionId);
+        GameSession session = sessions.findById(sessionId)
+                .orElseThrow(() -> Errors.notFound("Session not found"));
+        session.setPlayersMoveAnyPc(cmd.playersMoveAnyPc());
+        return BoardEvent.settingsChanged(session.isPlayersMoveAnyPc());
+    }
+
+    public BoardEvent assignOwner(ParticipantPrincipal actor, UUID sessionId, AssignOwnerCommand cmd) {
+        Access.requireGm(actor, sessionId);
+        if (cmd.tokenId() == null) {
+            throw Errors.badRequest("Token id is required");
+        }
+        Token token = tokens.findByIdAndSessionId(cmd.tokenId(), sessionId)
+                .orElseThrow(() -> Errors.notFound("Token not found"));
+        if (token.getType() != TokenType.PC) {
+            throw Errors.badRequest("Only PC tokens can be controlled by a player");
+        }
+        token.setOwnerParticipantId(requireOwner(sessionId, cmd.ownerParticipantId()));
+        return BoardEvent.tokenUpdated(TokenDto.from(tokens.save(token)));
     }
 
     public BoardEvent removeToken(ParticipantPrincipal actor, UUID sessionId, RemoveTokenCommand cmd) {
@@ -159,6 +179,30 @@ public class BoardService {
     }
 
     // ---- validation ----
+
+    /** A player may move a PC token they own, or any PC token when the GM enabled that option. */
+    private boolean mayMove(ParticipantPrincipal actor, UUID sessionId, Token token) {
+        if (token.getType() != TokenType.PC) {
+            return false;
+        }
+        if (actor.participantId().equals(token.getOwnerParticipantId())) {
+            return true;
+        }
+        return sessions.findById(sessionId).map(GameSession::isPlayersMoveAnyPc).orElse(false);
+    }
+
+    /** Returns the owner id after checking it is a player of this session; null means "nobody". */
+    private UUID requireOwner(UUID sessionId, UUID ownerId) {
+        if (ownerId == null) {
+            return null;
+        }
+        var participant = participants.findByIdAndSessionId(ownerId, sessionId)
+                .orElseThrow(() -> Errors.badRequest("Unknown owner"));
+        if (participant.getRole() != Role.PLAYER) {
+            throw Errors.badRequest("Only players can own a PC token");
+        }
+        return ownerId;
+    }
 
     private static void requireCoordinate(double value) {
         if (!Double.isFinite(value) || Math.abs(value) > MAX_COORDINATE) {
