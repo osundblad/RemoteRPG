@@ -1,10 +1,15 @@
-import { Component, computed, input, linkedSignal, output } from '@angular/core';
+import { Component, computed, effect, input, linkedSignal, output, signal } from '@angular/core';
 import { MapInfo } from '../../core/models';
 
 /** Pixels per board square; the server and the board use the same number. */
 export const SQUARE_PX = 70;
 export const MIN_SQUARES = 5;
 export const MAX_SQUARES = 200;
+/** Image scale slider range in percent; the server accepts the same range. */
+export const MIN_SCALE_PERCENT = 10;
+export const MAX_SCALE_PERCENT = 400;
+/** The picture can be moved this far (in pixels) in each direction; the server accepts the same. */
+export const MAX_IMAGE_OFFSET = 20000;
 
 /** The background picture and the size (in squares) of the map being shown. */
 @Component({
@@ -18,6 +23,67 @@ export const MAX_SQUARES = 200;
       accept="image/png,image/jpeg,image/gif,image/webp"
       (change)="onFile($event)"
     />
+    <label class="field"
+      >Image scale: {{ scalePercent() }}%
+      <input
+        type="range"
+        [min]="minScale"
+        [max]="maxScale"
+        step="1"
+        [value]="scalePercent()"
+        [disabled]="!map()?.mapImageId"
+        (pointerdown)="dragging = true"
+        (pointerup)="dragging = false"
+        (input)="onScale($event)"
+        (change)="dragging = false; onScale($event)"
+      />
+    </label>
+    <button
+      type="button"
+      [disabled]="!map()?.mapImageId || scalePercent() === 100"
+      (click)="resetScale()"
+    >
+      Reset image scale
+    </button>
+    <div class="size">
+      <label class="field"
+        >Image X (px)
+        <input
+          type="number"
+          [min]="-maxOffset"
+          [max]="maxOffset"
+          step="1"
+          aria-label="Image X offset"
+          [value]="offsetX()"
+          [disabled]="!map()?.mapImageId"
+          (focus)="typing = true"
+          (blur)="typing = false"
+          (input)="onOffset('x', $event)"
+        />
+      </label>
+      <label class="field"
+        >Image Y (px)
+        <input
+          type="number"
+          [min]="-maxOffset"
+          [max]="maxOffset"
+          step="1"
+          aria-label="Image Y offset"
+          [value]="offsetY()"
+          [disabled]="!map()?.mapImageId"
+          (focus)="typing = true"
+          (blur)="typing = false"
+          (input)="onOffset('y', $event)"
+        />
+      </label>
+    </div>
+    <button
+      type="button"
+      [disabled]="!map()?.mapImageId || (offsetX() === 0 && offsetY() === 0)"
+      (click)="resetOffset()"
+    >
+      Reset image position
+    </button>
     <label class="field check">
       <input
         type="checkbox"
@@ -91,8 +157,24 @@ export class MapPanel {
   readonly gridChange = output<boolean>();
   /** The chosen color of the grid lines, as #rrggbb. */
   readonly gridColorChange = output<string>();
+  /** The wanted picture scale as a fraction of its natural size (1 = natural). */
+  readonly imageScaleChange = output<number>();
+  /** The wanted position of the picture's top left corner on the board, in pixels. */
+  readonly imageOffsetChange = output<{ x: number; y: number }>();
   /** The wanted board size in pixels. */
   readonly resize = output<{ width: number; height: number }>();
+
+  protected readonly maxOffset = MAX_IMAGE_OFFSET;
+  /** Set while an offset field has focus, so offsets echoed back by the server do not overwrite what is typed. */
+  protected typing = false;
+  protected readonly offsetX = signal(0);
+  protected readonly offsetY = signal(0);
+  protected readonly minScale = MIN_SCALE_PERCENT;
+  protected readonly maxScale = MAX_SCALE_PERCENT;
+  /** Set while the slider is held, so scale values echoed back by the server do not move it under the pointer. */
+  protected dragging = false;
+  protected readonly scalePercent = signal(100);
+  private readonly serverScale = computed(() => Math.round((this.map()?.imageScale ?? 1) * 100));
 
   protected readonly min = MIN_SQUARES;
   protected readonly max = MAX_SQUARES;
@@ -100,6 +182,24 @@ export class MapPanel {
   // The inputs show the map's size and can be edited; a new size from the server (or another map) replaces them.
   protected readonly columns = linkedSignal(() => squaresOf(this.map()?.worldWidth));
   protected readonly rows = linkedSignal(() => squaresOf(this.map()?.worldHeight));
+
+  constructor() {
+    effect(() => {
+      const fromServer = this.serverScale();
+      if (!this.dragging) {
+        this.scalePercent.set(fromServer);
+      }
+    });
+    effect(() => {
+      const m = this.map();
+      const x = m?.imageOffsetX ?? 0;
+      const y = m?.imageOffsetY ?? 0;
+      if (!this.typing) {
+        this.offsetX.set(x);
+        this.offsetY.set(y);
+      }
+    });
+  }
 
   protected readonly canApply = computed(() => {
     const m = this.map();
@@ -115,6 +215,35 @@ export class MapPanel {
 
   protected value(event: Event): string {
     return (event.target as HTMLInputElement).value;
+  }
+
+  protected onScale(event: Event): void {
+    const percent = (event.target as HTMLInputElement).valueAsNumber;
+    if (Number.isFinite(percent) && percent !== this.scalePercent()) {
+      this.scalePercent.set(percent);
+      this.imageScaleChange.emit(percent / 100);
+    }
+  }
+
+  protected onOffset(axis: 'x' | 'y', event: Event): void {
+    const raw = (event.target as HTMLInputElement).valueAsNumber;
+    if (!Number.isFinite(raw)) {
+      return; // an empty or half typed field: wait for a number
+    }
+    const value = Math.max(-MAX_IMAGE_OFFSET, Math.min(MAX_IMAGE_OFFSET, Math.round(raw)));
+    (axis === 'x' ? this.offsetX : this.offsetY).set(value);
+    this.imageOffsetChange.emit({ x: this.offsetX(), y: this.offsetY() });
+  }
+
+  protected resetOffset(): void {
+    this.offsetX.set(0);
+    this.offsetY.set(0);
+    this.imageOffsetChange.emit({ x: 0, y: 0 });
+  }
+
+  protected resetScale(): void {
+    this.scalePercent.set(100);
+    this.imageScaleChange.emit(1);
   }
 
   protected checked(event: Event): boolean {

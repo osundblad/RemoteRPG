@@ -1,4 +1,43 @@
+import { deflateSync } from 'node:zlib';
 import { expect, Page, test } from '@playwright/test';
+
+/** A plain PNG of the given size, made on the spot so the tests need no fixture files. */
+function pngOf(width: number, height: number) {
+  const crcTable = Array.from({ length: 256 }, (_, n) => {
+    let c = n;
+    for (let k = 0; k < 8; k++) {
+      c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    }
+    return c >>> 0;
+  });
+  const crc = (bytes: Buffer) => {
+    let c = 0xffffffff;
+    for (const b of bytes) {
+      c = crcTable[(c ^ b) & 0xff] ^ (c >>> 8);
+    }
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc(body), body.length + 4);
+    return out;
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 2, 0, 0, 0], 8);
+  const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(width * 3, 200)]);
+  const pixels = deflateSync(Buffer.concat(Array.from({ length: height }, () => row)));
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk('IHDR', header),
+    chunk('IDAT', pixels),
+    chunk('IEND', Buffer.alloc(0)),
+  ]);
+}
 
 /** What the server tells this participant, with everything on the board. */
 async function snapshotOf(page: Page) {
@@ -498,6 +537,56 @@ test('the GM chooses the size of the board of each map', async ({ browser }) => 
 
   // Players cannot change it.
   await expect(player.getByRole('button', { name: 'Set board size' })).toHaveCount(0);
+
+  // The picture can be scaled against the grid. Without a picture there is nothing to scale.
+  const scale = gm.getByLabel('Image scale');
+  await expect(scale).toBeDisabled();
+  await gm
+    .locator('input[type=file]')
+    .first()
+    .setInputFiles({
+      name: 'map.png',
+      mimeType: 'image/png',
+      buffer: pngOf(400, 300),
+    });
+  await expect(scale).toBeEnabled();
+  await expect(scale).toHaveValue('100');
+  expect((await snapshotOf(player)).maps[0]).toMatchObject({ imageScale: 1, worldWidth: 400 });
+  await scale.fill('150');
+  await expect
+    .poll(async () => (await snapshotOf(player)).maps[0].imageScale, { timeout: 5000 })
+    .toBe(1.5);
+  await expect(gm.getByText('Image scale: 150%')).toBeVisible();
+  await gm.getByRole('button', { name: 'Reset image scale' }).click();
+  await expect
+    .poll(async () => (await snapshotOf(player)).maps[0].imageScale, { timeout: 5000 })
+    .toBe(1);
+  await scale.fill('50');
+  await expect
+    .poll(async () => (await snapshotOf(player)).maps[0].imageScale, { timeout: 5000 })
+    .toBe(0.5);
+  await expect(player.getByLabel('Image scale')).toHaveCount(0);
+
+  // The picture can also be moved on the board, so its squares can be put exactly on the grid.
+  const offsetX = gm.getByLabel('Image X offset');
+  const offsetY = gm.getByLabel('Image Y offset');
+  await expect(offsetX).toHaveValue('0');
+  expect((await snapshotOf(player)).maps[0]).toMatchObject({ imageOffsetX: 0, imageOffsetY: 0 });
+  await offsetX.fill('140');
+  await offsetY.fill('-70');
+  await expect
+    .poll(async () => (await snapshotOf(player)).maps[0].imageOffsetY, { timeout: 5000 })
+    .toBe(-70);
+  expect((await snapshotOf(player)).maps[0]).toMatchObject({
+    imageOffsetX: 140,
+    imageOffsetY: -70,
+  });
+  await gm.getByRole('button', { name: 'Reset image position' }).click();
+  await expect
+    .poll(async () => (await snapshotOf(player)).maps[0].imageOffsetX, { timeout: 5000 })
+    .toBe(0);
+  expect((await snapshotOf(player)).maps[0].imageOffsetY).toBe(0);
+  await expect(player.getByLabel('Image X offset')).toHaveCount(0);
 
   // The grid over the map is on, and the GM can switch it off per map for everybody.
   const grid = gm.getByLabel('Overlay grid');

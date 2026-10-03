@@ -64,6 +64,11 @@ export interface MapInfo {
   showGrid: boolean;
   /** Color of the grid lines, as #rrggbb. */
   gridColor: string;
+  /** The picture is drawn at this multiple of its natural size (1 = original), from the top left corner. */
+  imageScale: number;
+  /** Where the top left corner of the picture is on the board, in pixels. */
+  imageOffsetX: number;
+  imageOffsetY: number;
   /** Hide unexplored areas, and NPC tokens and drawings the PCs cannot see, from the players. */
   fogEnabled: boolean;
   /** Recalculate field of vision and explored areas whenever PCs or walls change; otherwise only on request. */

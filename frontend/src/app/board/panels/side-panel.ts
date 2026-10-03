@@ -45,6 +45,8 @@ import { SelectedTokenPanel } from './selected-token-panel';
             (resize)="mapResize.emit($event)"
             (gridChange)="gridChange.emit($event)"
             (gridColorChange)="gridColorChange.emit($event)"
+            (imageScaleChange)="imageScaleChange.emit($event)"
+            (imageOffsetChange)="imageOffsetChange.emit($event)"
           />
         </app-fold-section>
       }
@@ -99,6 +101,8 @@ export class SidePanel {
   readonly mapChosen = output<File>();
   readonly gridChange = output<boolean>();
   readonly gridColorChange = output<string>();
+  readonly imageScaleChange = output<number>();
+  readonly imageOffsetChange = output<{ x: number; y: number }>();
   readonly mapResize = output<{ width: number; height: number }>();
   readonly tokenAdded = output<NewToken>();
   readonly ownerChange = output<{ tokenId: string; ownerParticipantId: string | null }>();

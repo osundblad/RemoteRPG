@@ -47,6 +47,17 @@ public class GameMap {
     @Column(nullable = false)
     private boolean showGrid = true;
 
+    /** The picture is drawn at this multiple of its natural size, from the top left corner of the board. */
+    @Column(nullable = false)
+    private double imageScale = 1.0;
+
+    /** Position of the picture's top left corner on the board, in pixels. */
+    @Column(name = "image_offset_x", nullable = false)
+    private int imageOffsetX;
+
+    @Column(name = "image_offset_y", nullable = false)
+    private int imageOffsetY;
+
     /** Color of the grid lines as {@code #rrggbb}. */
     @Column(nullable = false, length = 7)
     private String gridColor = "#ffffff";

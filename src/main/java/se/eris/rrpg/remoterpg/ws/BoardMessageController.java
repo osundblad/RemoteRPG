@@ -20,6 +20,8 @@ import se.eris.rrpg.remoterpg.dto.ErrorMessage;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
 import se.eris.rrpg.remoterpg.dto.GridColorCommand;
 import se.eris.rrpg.remoterpg.dto.GridCommand;
+import se.eris.rrpg.remoterpg.dto.ImageOffsetCommand;
+import se.eris.rrpg.remoterpg.dto.ImageScaleCommand;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RenameMapCommand;
@@ -176,6 +178,18 @@ public class BoardMessageController {
     public void setGridColor(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                              @Payload GridColorCommand cmd, Principal principal) {
         publisher.publish(sessionId, maps.setGridColor(Principals.from(principal), sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/image-scale")
+    public void setImageScale(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                              @Payload ImageScaleCommand cmd, Principal principal) {
+        publisher.publish(sessionId, maps.setImageScale(Principals.from(principal), sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/image-offset")
+    public void setImageOffset(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                               @Payload ImageOffsetCommand cmd, Principal principal) {
+        publisher.publish(sessionId, maps.setImageOffset(Principals.from(principal), sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/size")

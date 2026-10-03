@@ -36,6 +36,11 @@ export interface RenderState {
   showGrid: boolean;
   /** Color of the grid lines, #rrggbb. */
   gridColor: string;
+  /** The picture is drawn at this multiple of its natural size, from the top left corner of the board. */
+  imageScale: number;
+  /** Where the top left corner of the picture is, in board pixels. */
+  imageOffsetX: number;
+  imageOffsetY: number;
   tokens: readonly Token[];
   strokes: readonly Stroke[];
   /** Vision blockers; only the game master has these. */
@@ -237,6 +242,8 @@ export class PixiBoard {
     this.syncWorldSize(state);
     this.grid.visible = state.showGrid;
     this.setGridColor(state.gridColor);
+    this.mapLayer.scale.set(state.imageScale);
+    this.mapLayer.position.set(state.imageOffsetX, state.imageOffsetY);
     this.syncMap(state);
     this.syncStrokes(state);
     this.syncFog(state);

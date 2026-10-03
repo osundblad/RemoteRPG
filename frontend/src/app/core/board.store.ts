@@ -16,6 +16,8 @@ import {
 
 /** How long incoming in-flight updates of a token are ignored after the local user stopped dragging it. */
 const DRAG_GRACE_MS = 3000;
+/** Slider-like controls send at most this often, but always the last value. */
+const THROTTLE_MS = 100;
 
 @Injectable({ providedIn: 'root' })
 export class BoardStore {
@@ -26,6 +28,9 @@ export class BoardStore {
   readonly board = signal<BoardState | null>(null);
   readonly lastError = signal<string | null>(null);
   readonly connection = this.socket.state;
+
+  /** Per destination: a send happened recently, and what is waiting to be sent when the pause is over. */
+  private readonly throttles = new Map<string, { pending: unknown; hasPending: boolean }>();
 
   readonly isGm = computed(() => this.me()?.role === 'GM');
 
@@ -113,6 +118,16 @@ export class BoardStore {
   /** Shows or hides the grid over the shown map, for everybody. */
   setGridVisible(visible: boolean): void {
     this.sendToMap('grid', { visible });
+  }
+
+  /** Scales the picture of the shown map (1 = natural size); see {@link sendThrottled}. */
+  setImageScale(scale: number): void {
+    this.sendThrottled('image-scale', { scale });
+  }
+
+  /** Moves the picture of the shown map on its board, in pixels; see {@link sendThrottled}. */
+  setImageOffset(x: number, y: number): void {
+    this.sendThrottled('image-offset', { x, y });
   }
 
   /** Sets the color of the grid lines over the shown map, for everybody. */
@@ -309,6 +324,25 @@ export class BoardStore {
       clearTimeout(timer);
     }
     this.localDrags.delete(tokenId);
+  }
+
+  /** For controls that change continuously: the first value goes out at once, later ones at most every 100 ms. */
+  private sendThrottled(destination: string, payload: unknown): void {
+    const state = this.throttles.get(destination);
+    if (state) {
+      state.pending = payload;
+      state.hasPending = true;
+      return;
+    }
+    this.sendToMap(destination, payload);
+    const entry = { pending: undefined as unknown, hasPending: false };
+    this.throttles.set(destination, entry);
+    setTimeout(() => {
+      this.throttles.delete(destination);
+      if (entry.hasPending) {
+        this.sendThrottled(destination, entry.pending);
+      }
+    }, THROTTLE_MS);
   }
 
   private sendToMap(path: string, body: unknown = {}): void {

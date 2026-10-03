@@ -9,6 +9,8 @@ import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
 import se.eris.rrpg.remoterpg.dto.GridColorCommand;
 import se.eris.rrpg.remoterpg.dto.GridCommand;
+import se.eris.rrpg.remoterpg.dto.ImageOffsetCommand;
+import se.eris.rrpg.remoterpg.dto.ImageScaleCommand;
 import se.eris.rrpg.remoterpg.dto.MapDto;
 import se.eris.rrpg.remoterpg.dto.RenameMapCommand;
 import se.eris.rrpg.remoterpg.dto.ResizeMapCommand;
@@ -37,6 +39,9 @@ public class MapService {
     static final int MAX_SQUARES = 200;
     static final int MAX_MAPS = 20;
     static final int MAX_NAME_LENGTH = 50;
+    static final int MAX_IMAGE_OFFSET = MAX_WORLD_SIZE;
+    static final double MIN_IMAGE_SCALE = 0.1;
+    static final double MAX_IMAGE_SCALE = 4.0;
     private static final Pattern GRID_COLOR = Pattern.compile("^#[0-9a-fA-F]{6}$");
 
     private final GameMapRepository maps;
@@ -87,6 +92,31 @@ public class MapService {
         return BoardEvent.mapUpdated(MapDto.from(map));
     }
 
+    /** Scales the picture relative to the grid, so it can be lined up with it. The board itself does not change. */
+    public BoardEvent setImageScale(ParticipantPrincipal actor, UUID sessionId, UUID mapId, ImageScaleCommand cmd) {
+        GameMap map = gmMap(actor, sessionId, mapId);
+        if (cmd == null || !Double.isFinite(cmd.scale())
+                || cmd.scale() < MIN_IMAGE_SCALE || cmd.scale() > MAX_IMAGE_SCALE) {
+            throw Errors.badRequest("The picture scale must be between " + Math.round(MIN_IMAGE_SCALE * 100) + "% and "
+                    + Math.round(MAX_IMAGE_SCALE * 100) + "%");
+        }
+        map.setImageScale(Math.round(cmd.scale() * 100) / 100.0);
+        fog.mapChanged(map);
+        return BoardEvent.mapUpdated(MapDto.from(map));
+    }
+
+    /** Moves the picture on the board, so it can be lined up with the grid. The board itself does not change. */
+    public BoardEvent setImageOffset(ParticipantPrincipal actor, UUID sessionId, UUID mapId, ImageOffsetCommand cmd) {
+        GameMap map = gmMap(actor, sessionId, mapId);
+        if (cmd == null || Math.abs(cmd.x()) > MAX_IMAGE_OFFSET || Math.abs(cmd.y()) > MAX_IMAGE_OFFSET) {
+            throw Errors.badRequest("The picture can be moved at most " + MAX_IMAGE_OFFSET + " pixels in each direction");
+        }
+        map.setImageOffsetX(cmd.x());
+        map.setImageOffsetY(cmd.y());
+        fog.mapChanged(map);
+        return BoardEvent.mapUpdated(MapDto.from(map));
+    }
+
     /** Sets the color of the grid lines, for everybody. */
     public BoardEvent setGridColor(ParticipantPrincipal actor, UUID sessionId, UUID mapId, GridColorCommand cmd) {
         GameMap map = gmMap(actor, sessionId, mapId);
@@ -121,6 +151,9 @@ public class MapService {
         }
         FogContext before = fog.context(mapId);
         map.setMapImageId(imageId);
+        map.setImageScale(1.0); // a new picture starts at its natural size and place
+        map.setImageOffsetX(0);
+        map.setImageOffsetY(0);
         map.setWorldWidth(width);
         map.setWorldHeight(height);
         fog.onWorldSizeChanged(map, before);

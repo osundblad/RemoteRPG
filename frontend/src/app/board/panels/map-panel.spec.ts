@@ -12,6 +12,9 @@ describe('MapPanel', () => {
     worldHeight,
     showGrid: true,
     gridColor: '#ffffff',
+    imageScale: 1,
+    imageOffsetX: 0,
+    imageOffsetY: 0,
     fogEnabled: false,
     autoRecalculateFog: false,
     revealed: true,
@@ -24,8 +27,12 @@ describe('MapPanel', () => {
     const emitted: { width: number; height: number }[] = [];
     fixture.componentInstance.resize.subscribe((size) => emitted.push(size));
     const el: HTMLElement = fixture.nativeElement;
-    const numbers = el.querySelectorAll('input[type=number]') as NodeListOf<HTMLInputElement>;
-    const button = el.querySelector('button') as HTMLButtonElement;
+    const numbers = Array.from(el.querySelectorAll('input[type=number]')).filter(
+      (input) => !input.getAttribute('aria-label')?.includes('offset'),
+    ) as HTMLInputElement[];
+    const button = Array.from(el.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Set board size'),
+    ) as HTMLButtonElement;
     const type = (input: HTMLInputElement, value: string) => {
       input.value = value;
       input.dispatchEvent(new Event('input'));
@@ -96,6 +103,151 @@ describe('MapPanel', () => {
     fixture.detectChanges();
     expect(picker.value).toBe('#00ff00');
     expect(picker.disabled).toBe(true); // nothing to color while the grid is hidden
+  });
+
+  describe('image scale', () => {
+    const withPicture = (imageScale = 1): MapInfo => ({
+      ...map(),
+      mapImageId: 'img1',
+      imageScale,
+    });
+    const slider = (el: HTMLElement) => el.querySelector('input[type=range]') as HTMLInputElement;
+    const reset = (el: HTMLElement) =>
+      Array.from(el.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Reset image scale'),
+      ) as HTMLButtonElement;
+
+    it('shows the scale in percent and sends it as a fraction', () => {
+      const { fixture, el } = setup(withPicture(1.5));
+      expect(slider(el).value).toBe('150');
+      expect(el.textContent).toContain('Image scale: 150%');
+      const emitted: number[] = [];
+      fixture.componentInstance.imageScaleChange.subscribe((s) => emitted.push(s));
+
+      slider(el).value = '75';
+      slider(el).dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+
+      expect(emitted).toEqual([0.75]);
+      expect(el.textContent).toContain('Image scale: 75%');
+    });
+
+    it('goes back to the natural size with Reset', () => {
+      const { fixture, el } = setup(withPicture(2));
+      const emitted: number[] = [];
+      fixture.componentInstance.imageScaleChange.subscribe((s) => emitted.push(s));
+
+      reset(el).click();
+
+      expect(emitted).toEqual([1]);
+    });
+
+    it('is disabled until the map has a picture, and Reset has nothing to do at 100%', () => {
+      const { el } = setup(map());
+      expect(slider(el).disabled).toBe(true);
+      expect(reset(el).disabled).toBe(true);
+    });
+
+    it('follows the server, except while the slider is held', () => {
+      const { fixture, el } = setup(withPicture(1));
+      fixture.componentRef.setInput('map', withPicture(2));
+      fixture.detectChanges();
+      expect(slider(el).value).toBe('200');
+
+      slider(el).dispatchEvent(new Event('pointerdown'));
+      fixture.componentRef.setInput('map', withPicture(1.2)); // an older value coming back from the server
+      fixture.detectChanges();
+      expect(slider(el).value).toBe('200');
+
+      slider(el).dispatchEvent(new Event('pointerup'));
+      fixture.componentRef.setInput('map', withPicture(1.3));
+      fixture.detectChanges();
+      expect(slider(el).value).toBe('130');
+    });
+  });
+
+  describe('image position', () => {
+    const withPicture = (imageOffsetX = 0, imageOffsetY = 0): MapInfo => ({
+      ...map(),
+      mapImageId: 'img1',
+      imageOffsetX,
+      imageOffsetY,
+    });
+    const field = (el: HTMLElement, axis: 'X' | 'Y') =>
+      el.querySelector(`input[aria-label="Image ${axis} offset"]`) as HTMLInputElement;
+    const reset = (el: HTMLElement) =>
+      Array.from(el.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes('Reset image position'),
+      ) as HTMLButtonElement;
+    const type = (input: HTMLInputElement, value: string) => {
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    };
+
+    it('shows the position and sends both coordinates when one changes', () => {
+      const { fixture, el } = setup(withPicture(35, -20));
+      expect(field(el, 'X').value).toBe('35');
+      expect(field(el, 'Y').value).toBe('-20');
+      const emitted: { x: number; y: number }[] = [];
+      fixture.componentInstance.imageOffsetChange.subscribe((o) => emitted.push(o));
+
+      type(field(el, 'X'), '70');
+      type(field(el, 'Y'), '-5');
+
+      expect(emitted).toEqual([
+        { x: 70, y: -20 },
+        { x: 70, y: -5 },
+      ]);
+    });
+
+    it('rounds and limits what is typed, and waits while the field is empty', () => {
+      const { fixture, el } = setup(withPicture());
+      const emitted: { x: number; y: number }[] = [];
+      fixture.componentInstance.imageOffsetChange.subscribe((o) => emitted.push(o));
+
+      type(field(el, 'X'), '');
+      type(field(el, 'X'), '12.6');
+      type(field(el, 'Y'), '99999');
+
+      expect(emitted).toEqual([
+        { x: 13, y: 0 },
+        { x: 13, y: 20000 },
+      ]);
+    });
+
+    it('moves the picture back to the corner with Reset', () => {
+      const { fixture, el } = setup(withPicture(70, 140));
+      const emitted: { x: number; y: number }[] = [];
+      fixture.componentInstance.imageOffsetChange.subscribe((o) => emitted.push(o));
+
+      reset(el).click();
+
+      expect(emitted).toEqual([{ x: 0, y: 0 }]);
+    });
+
+    it('is disabled until the map has a picture', () => {
+      const { el } = setup(map());
+      expect(field(el, 'X').disabled).toBe(true);
+      expect(field(el, 'Y').disabled).toBe(true);
+      expect(reset(el).disabled).toBe(true);
+    });
+
+    it('follows the server, except while a field has focus', () => {
+      const { fixture, el } = setup(withPicture(0, 0));
+      fixture.componentRef.setInput('map', withPicture(100, 50));
+      fixture.detectChanges();
+      expect(field(el, 'X').value).toBe('100');
+
+      field(el, 'X').dispatchEvent(new Event('focus'));
+      fixture.componentRef.setInput('map', withPicture(80, 50)); // an older value coming back
+      fixture.detectChanges();
+      expect(field(el, 'X').value).toBe('100');
+
+      field(el, 'X').dispatchEvent(new Event('blur'));
+      fixture.componentRef.setInput('map', withPicture(90, 50));
+      fixture.detectChanges();
+      expect(field(el, 'X').value).toBe('90');
+    });
   });
 
   it('takes over a size that arrives from the server', () => {

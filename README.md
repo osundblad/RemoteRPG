@@ -243,6 +243,15 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
 - **Overlay grid:** the checkbox under **Map** (GM only) shows or hides the square grid over the picture, for the
   GM and the players, per map. It is on by default. Hide it when the picture already has its own grid. **Grid color**
   next to it sets the color of the lines (white by default); pick one that stands out on your picture.
+- **Image scale:** under **Map** (GM only) a slider scales the picture from 10% to 400% of its natural size, with a
+  **Reset image scale** button, so the picture's own squares can be lined up with the overlay grid (70 pixels per
+  square at 100%). The picture grows or shrinks from its own top-left corner, everybody sees the change live, and
+  the board size, tokens and fog stay as they are. Uploading a new picture resets the scale to 100%.
+- **Image position:** the **Image X** and **Image Y** fields under **Map** (GM only) move the picture on the board, in
+  pixels from the board's top-left corner (negative values move it up or left; 70 pixels is one square).
+  **Reset image position** puts it back at the corner. Together with the scale this lets you put the picture's own
+  squares exactly on the overlay grid. Anything of the picture outside the board is cut off at its edge, so enlarge
+  the board if you need more room.
 - **Board size:** every map has its own board size, 30 x 20 squares to begin with. In the right panel under **Map**,
   the GM enters **Width** and **Height** in squares (5 to 200) and presses **Set board size**. This works with or
   without a picture, so you can have a large empty grid. Uploading a picture sets the board to the picture's size
