@@ -12,6 +12,8 @@ public interface StrokeRepository extends JpaRepository<Stroke, UUID> {
 
     long deleteByIdAndMapId(UUID id, UUID mapId);
 
+    long deleteByIdAndMapIdAndPlayerDrawnTrue(UUID id, UUID mapId);
+
     long deleteByMapId(UUID mapId);
 
     long deleteByMapIdAndPlayerDrawnTrue(UUID mapId);

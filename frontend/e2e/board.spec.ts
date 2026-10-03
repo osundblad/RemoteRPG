@@ -225,6 +225,24 @@ test('GM and player share a board and the player moves their own token', async (
   ).toHaveLength(1);
   await expect(clearPlayers).toBeEnabled();
 
+  // Players can erase what players drew, with the Erase tool; the GM's line is not theirs to erase.
+  const drawLine = async () => {
+    await player.getByRole('button', { name: 'Draw', exact: true }).click();
+    await player.mouse.move(cx + 100, cy + 150);
+    await player.mouse.down();
+    await player.mouse.move(cx + 200, cy + 150, { steps: 8 });
+    await player.mouse.up();
+  };
+  await player.getByRole('button', { name: 'Erase', exact: true }).click();
+  await player.mouse.move(cx + 150, cy + 150);
+  await player.mouse.down();
+  await player.mouse.move(cx + 160, cy + 150, { steps: 3 });
+  await player.mouse.up();
+  await expect.poll(async () => (await boardOf(gm)).strokes.length).toBe(1);
+  expect((await boardOf(gm)).strokes[0].playerDrawn).toBe(false); // only the GM's line is left
+  await drawLine();
+  await expect.poll(async () => (await boardOf(gm)).strokes.length).toBe(2);
+
   // Clearing asks for confirmation first; cancelling keeps the drawing.
   await clearPlayers.click();
   await expect(player.getByRole('dialog')).toContainText('Clear player drawings?');

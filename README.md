@@ -185,7 +185,7 @@ Controls:
 | Pan the board   | Drag the background, or hold the right/middle mouse button anywhere.  |
 | Zoom            | Mouse wheel / trackpad scroll.                                        |
 | Draw            | GM, and players when the rule **Players can draw** is on: open **Drawing** in the left menu, select **Draw**, pick color and width, drag on the board. |
-| Erase (GM)      | Select **Erase**, then click or drag over a line, wall or door.       |
+| Erase           | Select **Erase**, then click or drag over a line, wall or door. Players (when they may draw) can only erase drawings made by players, not the GM's drawings, walls or doors. |
 | Clear drawings  | **Clear player drawings** (GM, and players when they may draw) removes everything the players drew. **Clear all drawings** (GM only) removes every drawing. Both ask for confirmation and are greyed out when there is nothing to clear. |
 | Remove a token  | GM: click the token, then "Remove from board".                        |
 | Wall / Door / Secret door (GM) | Open **Walls and doors** in the left menu, pick a tool and drag. Ends snap to half squares (hold Alt to place freely). |

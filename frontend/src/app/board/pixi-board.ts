@@ -362,7 +362,7 @@ export class PixiBoard {
       this.mode = 'wall';
       this.wallDraft = { x1: p.x, y1: p.y, x2: p.x, y2: p.y };
       this.drawWallDraft();
-    } else if (e.button === 0 && this.tool === 'eraser' && this.isGm) {
+    } else if (e.button === 0 && this.tool === 'eraser' && this.canDraw) {
       this.mode = 'erase';
       this.eraseAt(this.world.toLocal(e.global));
     }
@@ -438,7 +438,7 @@ export class PixiBoard {
       cursor = 'grabbing';
     } else if ((this.tool === 'pen' && this.canDraw) || (this.isWallTool() && this.isGm)) {
       cursor = 'crosshair';
-    } else if (this.tool === 'eraser' && this.isGm) {
+    } else if (this.tool === 'eraser' && this.canDraw) {
       cursor = 'cell';
     } else if (this.tool === 'select') {
       cursor = 'grab';
@@ -492,14 +492,15 @@ export class PixiBoard {
 
   private eraseAt(p: Point): void {
     const slack = 8 / this.world.scale.x;
-    for (const wall of this.lastState?.walls ?? []) {
+    // Players only erase drawings made by players; walls and doors are the GM's.
+    for (const wall of this.isGm ? (this.lastState?.walls ?? []) : []) {
       if (distanceToSegment(p.x, p.y, wall.x1, wall.y1, wall.x2, wall.y2) <= slack) {
         this.callbacks.removeWall(wall.id);
       }
     }
     this.strokeViews.forEach((view, id) => {
       const stroke = this.lastState?.strokes.find((s) => s.id === id);
-      if (!stroke || this.erasing.has(id)) {
+      if (!stroke || this.erasing.has(id) || (!this.isGm && !stroke.playerDrawn)) {
         return;
       }
       if (distanceToPolyline(p.x, p.y, stroke.points) <= stroke.width / 2 + slack) {

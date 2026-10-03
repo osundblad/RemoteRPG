@@ -310,12 +310,23 @@ public class BoardService {
         return BoardEvent.strokeAdded(mapId, StrokeDto.from(stroke));
     }
 
+    /**
+     * The GM erases any drawing. Players, when they may draw, erase drawings made by players (any player's), never
+     * the GM's.
+     */
     public BoardEvent eraseStroke(ParticipantPrincipal actor, UUID sessionId, UUID mapId, EraseStrokeCommand cmd) {
-        gmMap(actor, sessionId, mapId);
+        requireMayDraw(actor, sessionId, mapId);
         if (cmd.strokeId() == null) {
             throw Errors.badRequest("Stroke id is required");
         }
-        if (strokes.deleteByIdAndMapId(cmd.strokeId(), mapId) == 0) {
+        if (actor.isGm()) {
+            if (strokes.deleteByIdAndMapId(cmd.strokeId(), mapId) == 0) {
+                throw Errors.notFound("Stroke not found");
+            }
+        } else if (strokes.deleteByIdAndMapIdAndPlayerDrawnTrue(cmd.strokeId(), mapId) == 0) {
+            if (strokes.findById(cmd.strokeId()).filter(s -> s.getMapId().equals(mapId)).isPresent()) {
+                throw Errors.forbidden("Players can only erase drawings made by players");
+            }
             throw Errors.notFound("Stroke not found");
         }
         return BoardEvent.strokeErased(mapId, cmd.strokeId());

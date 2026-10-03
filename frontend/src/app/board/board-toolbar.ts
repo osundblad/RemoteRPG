@@ -37,16 +37,18 @@ import { Tool } from './pixi-board';
           >
             Draw
           </button>
-          @if (isGm()) {
-            <button
-              type="button"
-              [class.active]="tool() === 'eraser'"
-              (click)="tool.set('eraser')"
-              title="Click a drawing, wall or door to erase it"
-            >
-              Erase
-            </button>
-          }
+          <button
+            type="button"
+            [class.active]="tool() === 'eraser'"
+            (click)="tool.set('eraser')"
+            [title]="
+              isGm()
+                ? 'Click a drawing, wall or door to erase it'
+                : 'Click a drawing made by a player to erase it'
+            "
+          >
+            Erase
+          </button>
           <label class="field"
             >Color
             <input type="color" [value]="penColor()" (input)="penColor.set(valueOf($event))" />

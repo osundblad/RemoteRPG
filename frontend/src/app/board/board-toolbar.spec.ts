@@ -63,7 +63,7 @@ describe('BoardToolbar', () => {
     expect(fixture.componentInstance.tool()).toBe('secret');
   });
 
-  it('lets players draw and clear player drawings, but nothing else', () => {
+  it('lets players draw, erase and clear player drawings, but nothing else', () => {
     const { fixture, buttons } = create(false, false);
     const root = fixture.nativeElement as HTMLElement;
 
@@ -73,6 +73,7 @@ describe('BoardToolbar', () => {
     expect(buttons.map((b) => b.textContent?.trim())).toEqual([
       'Move',
       'Draw',
+      'Erase',
       'Clear player drawings',
       'Fit view',
     ]);
@@ -120,6 +121,6 @@ describe('BoardToolbar', () => {
     expect(noDrawing.fixture.nativeElement.querySelectorAll('details')).toHaveLength(0);
     expect(noDrawing.buttons.map((b) => b.textContent?.trim())).toEqual(['Move', 'Fit view']);
 
-    expect(create(false, false, { all: false, players: false }, true).buttons).toHaveLength(4);
+    expect(create(false, false, { all: false, players: false }, true).buttons).toHaveLength(5);
   });
 });

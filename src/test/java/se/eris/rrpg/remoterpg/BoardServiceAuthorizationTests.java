@@ -228,15 +228,38 @@ class BoardServiceAuthorizationTests {
     }
 
     @Test
-    void playersCanDrawButOnlyTheGmCanAddTokensWallsAndErase() {
+    void playersEraseOnlyPlayerDrawingsAndNeverTheGms() {
         allowPlayersToDraw();
         var stroke = new AddStrokeCommand("#000000", 3, List.of(0.0, 0.0, 10.0, 10.0));
-        assertThat(board.addStroke(gm, sessionId, mapId, stroke).stroke().playerDrawn()).isFalse();
-        var drawn = board.addStroke(player, sessionId, mapId, stroke).stroke();
-        assertThat(drawn.playerDrawn()).isTrue();
+        var gmLine = board.addStroke(gm, sessionId, mapId, stroke).stroke();
+        var mine = board.addStroke(player, sessionId, mapId, stroke).stroke();
+        var theirs = board.addStroke(otherPlayer, sessionId, mapId, stroke).stroke();
 
+        assertThatThrownBy(() -> board.eraseStroke(player, sessionId, mapId, new EraseStrokeCommand(gmLine.id())))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        assertThat(board.eraseStroke(player, sessionId, mapId, new EraseStrokeCommand(mine.id())).type())
+                .isEqualTo(EventType.STROKE_ERASED);
+        board.eraseStroke(player, sessionId, mapId, new EraseStrokeCommand(theirs.id()));
+        assertThatThrownBy(() -> board.eraseStroke(player, sessionId, mapId, new EraseStrokeCommand(mine.id())))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
+        assertThat(mapOf(gm).strokes()).singleElement().satisfies(s -> assertThat(s.id()).isEqualTo(gmLine.id()));
+        board.eraseStroke(gm, sessionId, mapId, new EraseStrokeCommand(gmLine.id()));
+        assertThat(mapOf(gm).strokes()).isEmpty();
+    }
+
+    @Test
+    void playersCannotEraseWhenTheyMayNotDraw() {
+        allowPlayersToDraw();
+        var stroke = new AddStrokeCommand("#000000", 3, List.of(0.0, 0.0, 10.0, 10.0));
+        var drawn = board.addStroke(player, sessionId, mapId, stroke).stroke();
+        board.updateSettings(gm, sessionId, new SessionSettings(false, false, false));
         assertThatThrownBy(() -> board.eraseStroke(player, sessionId, mapId, new EraseStrokeCommand(drawn.id())))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+    }
+
+    @Test
+    void playersCanDrawButOnlyTheGmCanAddTokensAndWalls() {
+        allowPlayersToDraw();
         assertThatThrownBy(() -> board.addWall(player, sessionId, mapId, new AddWallCommand(0, 0, 70, 0, WallKind.DOOR)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
         assertThatThrownBy(() -> board.addToken(player, sessionId, mapId,
