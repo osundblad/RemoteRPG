@@ -1,0 +1,229 @@
+# RemoteRPG
+
+A shared tabletop for playing paper RPGs online. One person (the Game Master) hosts the server; everyone else just
+opens a link in a browser.
+
+- The GM uploads a map, draws on the board, and moves PC and NPC tokens.
+- Players move their own PC token. The GM can optionally let players move every PC token.
+- Everything is synced live, so the players can be anywhere on the internet.
+
+Stack: Spring Boot 4.1 (Java 25), WebSocket/STOMP, Postgres, Angular 22 and PixiJS.
+
+## Contents
+
+- [How it fits together](#how-it-fits-together)
+- [Run it for development](#run-it-for-development)
+- [Host a game for friends over the internet](#host-a-game-for-friends-over-the-internet)
+- [Router port forwarding](#router-port-forwarding)
+- [Running without Docker](#running-without-docker)
+- [Playing](#playing)
+- [Configuration](#configuration)
+- [Tests](#tests)
+- [Troubleshooting](#troubleshooting)
+
+## How it fits together
+
+```
+ Players' browsers  --HTTPS/WSS-->  Router  -->  Your computer
+                                    (443, 80)     Caddy (TLS)  -->  Spring Boot (:8080)  -->  Postgres
+```
+
+Only the machine that hosts the game needs to be reachable from the internet. **Players need no router setup,
+no VPN and no software**: their browsers connect outbound to the host's address.
+
+## Run it for development
+
+Prerequisites: Java 25, Node.js 24 or newer, and Docker (Postgres runs in a Testcontainers container).
+
+Use two terminals.
+
+```bash
+# Terminal 1: backend on http://localhost:8080 (starts its own throwaway Postgres in Docker)
+./mvnw spring-boot:test-run
+
+# Terminal 2: Angular dev server on http://localhost:4200 (proxies /api and /ws to the backend)
+cd frontend
+npm install
+npm start
+```
+
+Open <http://localhost:4200>. The data in this mode is not kept between restarts.
+
+To try the GM and a player on one machine, open the GM in a normal window and the player in a private/incognito
+window. Each browser profile holds one login.
+
+## Host a game for friends over the internet
+
+This runs everything (Postgres, the app and an HTTPS reverse proxy) with Docker Compose.
+
+### 1. What you need
+
+- A computer that stays on during the game, with Docker installed.
+- A **domain name** pointing at your home's public IP address, because browsers need HTTPS to talk securely to
+  the server. Free dynamic DNS services work well if your IP changes (for example DuckDNS or No-IP).
+  Create a name such as `myrpg.duckdns.org` and keep it updated with your public IP.
+- [Router port forwarding](#router-port-forwarding) set up as below.
+
+### 2. Start it
+
+```bash
+DOMAIN=myrpg.duckdns.org POSTGRES_PASSWORD='choose-a-long-password' docker compose up -d --build
+```
+
+The first start builds the Angular app and the Spring Boot image, which takes a few minutes. Caddy then gets a
+free HTTPS certificate from Let's Encrypt automatically. That only works once ports 80 and 443 are reachable
+from the internet (see below).
+
+Check that it is up:
+
+```bash
+docker compose ps
+docker compose logs -f app caddy
+```
+
+Open `https://myrpg.duckdns.org`. **Open the public address yourself too** (not `localhost`), because the
+"Copy invite link" button builds the link from the address in your browser's address bar.
+
+Stop and start later:
+
+```bash
+docker compose down        # stop (data is kept in Docker volumes)
+docker compose up -d       # start again
+docker compose down -v     # stop AND delete all data
+```
+
+Use the same `DOMAIN` and `POSTGRES_PASSWORD` values every time, or put them in a `.env` file next to
+`docker-compose.yaml`:
+
+```
+DOMAIN=myrpg.duckdns.org
+POSTGRES_PASSWORD=choose-a-long-password
+```
+
+### Trying it locally with Docker first
+
+`DOMAIN=localhost POSTGRES_PASSWORD=test docker compose up -d --build` serves <https://localhost> using
+Caddy's own local certificate (your browser will warn about it once). Nobody else can reach it this way.
+
+## Router port forwarding
+
+Set these up on your **router** (usually under "Port forwarding", "Virtual servers" or "NAT"), pointing at the
+**LAN IP address of the computer running Docker**. Give that computer a fixed LAN IP or a DHCP reservation, or
+the forwarding will break when its address changes.
+
+| Protocol | External port | Forward to (internal) | Why                                                           |
+|----------|---------------|-----------------------|---------------------------------------------------------------|
+| TCP      | **443**       | `<server LAN IP>:443` | The game itself: the web page and the WebSocket (HTTPS/WSS). |
+| TCP      | **80**        | `<server LAN IP>:80`  | Needed by Let's Encrypt to issue and renew the certificate, and redirects `http://` to `https://`. |
+
+That is all. Notes:
+
+- **Do not forward** 8080 (the app) or 5432 (the database). In the Compose setup they are not published to the
+  host at all, and they should never be reachable from the internet.
+- UDP is not needed. WebSocket traffic runs over the same TCP port 443.
+- Also allow ports 80 and 443 in the host computer's firewall (on macOS: System Settings > Network > Firewall;
+  on Linux: `ufw allow 80/tcp && ufw allow 443/tcp`).
+- If you already run another web server on 80/443 on that machine, stop it or change the published ports in
+  `docker-compose.yaml`.
+- **Test from outside your network**, for example from a phone on mobile data. Opening your public address from
+  inside your own Wi-Fi may fail on some routers (no "NAT loopback"), even if everything is correct.
+- If port forwarding is impossible, you may be behind **CGNAT** (common with mobile broadband, some fibre and
+  cable providers: your router's WAN IP differs from what "what is my IP" sites show). Ask your provider for a
+  public IP, or use a tunnel instead (below).
+
+### Without port forwarding: tunnels and hosted servers
+
+- **Tunnels:** Cloudflare Tunnel or Tailscale Funnel expose the app to the internet without opening router
+  ports and give you HTTPS. Point the tunnel at `http://localhost:8080`; to do that, run the stack without Caddy
+  (see [Running without Docker](#running-without-docker)) or use `docker compose up -d db app` and add a
+  `ports: ["8080:8080"]` entry to the `app` service. Set `SERVER_SERVLET_SESSION_COOKIE_SECURE=true` (already the
+  default in `docker-compose.yaml`) because the tunnel serves HTTPS.
+- **A small VPS:** run the same `docker compose up -d --build` on a cloud server and point your domain at it. Only
+  ports 80 and 443 need to be open in its firewall.
+
+## Running without Docker
+
+Needs Java 25, Node.js, and a Postgres database you provide.
+
+```bash
+# 1. Build the Angular app and let Spring Boot serve it
+cd frontend && npm ci && npx ng build --configuration production && cd ..
+mkdir -p src/main/resources/static
+cp -R frontend/dist/frontend/browser/. src/main/resources/static/
+
+# 2. Build and run
+./mvnw -DskipTests package
+DB_URL=jdbc:postgresql://localhost:5432/remoterpg DB_USER=remoterpg DB_PASSWORD=remoterpg \
+  java -jar target/RemoteRPG-0.0.1-SNAPSHOT.jar
+```
+
+The app listens on port **8080**. The database schema is created automatically.
+
+This serves plain HTTP. That is fine on your own network, but for internet play put it behind HTTPS (Caddy,
+nginx, or a tunnel). If you forward port 8080 directly you get **unencrypted** traffic, including the session
+cookies. Only do that for a quick, private test with people you trust.
+
+## Playing
+
+1. The GM opens the site, enters a campaign name and their name, and clicks **Create game as Game Master**.
+2. The GM sends the **invite link** (button "Copy invite link") or the 8-character **join code** to the players.
+3. Players open the link, or enter the code on the front page, type a name, and join.
+4. The GM uploads a map (right panel > Map), then adds tokens (right panel > Add token). A PC token is
+   given to a player with "Controlled by"; the GM can change that later by selecting the token.
+5. The GM can tick **Players can move every PC token** to ignore ownership.
+
+Controls:
+
+| Action          | How                                                                   |
+|-----------------|-----------------------------------------------------------------------|
+| Move a token    | Drag it (Move tool). Players can drag the tokens they control.        |
+| Pan the board   | Drag the background, or hold the right/middle mouse button anywhere.  |
+| Zoom            | Mouse wheel / trackpad scroll.                                        |
+| Draw (GM)       | Select **Draw**, pick colour and width, drag on the board.            |
+| Erase (GM)      | Select **Erase**, then click or drag over a line.                     |
+| Remove a token  | GM: click the token, then "Remove from board".                        |
+
+Anyone who has the join code can join the game, and there are no accounts. Treat the code like a password and
+share it only with your group.
+
+## Configuration
+
+Environment variables used by the app:
+
+| Variable                  | Default                                      | Purpose                                              |
+|---------------------------|----------------------------------------------|------------------------------------------------------|
+| `DB_URL`                  | `jdbc:postgresql://localhost:5432/remoterpg` | Postgres JDBC URL                                    |
+| `DB_USER`, `DB_PASSWORD`  | `remoterpg`, `remoterpg`                     | Database credentials                                 |
+| `RRPG_ALLOWED_ORIGINS`    | (empty: same origin only)                    | Extra allowed WebSocket origins, comma separated     |
+| `SERVER_SERVLET_SESSION_COOKIE_SECURE` | `false`                         | Set `true` when served over HTTPS (Compose does this)|
+
+Used by `docker-compose.yaml`: `DOMAIN` (default `localhost`) and `POSTGRES_PASSWORD` (required).
+
+Uploaded images are stored in the database, with a limit of 10 MB per file (PNG, JPEG, GIF or WebP). Back up the
+`db-data` Docker volume if you want to keep your campaigns safe.
+
+## Tests
+
+```bash
+./mvnw test                                   # backend (needs Docker for Testcontainers)
+cd frontend && npx ng test --watch=false      # frontend unit tests
+
+# End-to-end browser test (GM + player). Start the backend and `npm start` first:
+cd frontend && npx playwright install chromium   # once
+npm run e2e
+```
+
+## Troubleshooting
+
+- **Browser says the connection is not private / no certificate:** Caddy could not get a certificate. Check
+  `docker compose logs caddy`: ports 80 and 443 must be reachable from the internet and `DOMAIN` must resolve to
+  your public IP.
+- **Works on your Wi-Fi but not for friends:** the router forwarding is missing or wrong, a firewall blocks it,
+  or you are behind CGNAT. Test from mobile data.
+- **Page loads but the status stays "Reconnecting...":** the WebSocket is blocked. A proxy or tunnel in front of the
+  app must allow WebSocket upgrades on `/ws` (Caddy does this by default).
+- **"Port is already allocated" on start:** something else uses 80 or 443 on that machine.
+- **Players cannot move a token and the view pans instead:** the token is not assigned to them. The GM selects the
+  token and picks the player under "Controlled by", or ticks "Players can move every PC token".
+- **Backend fails with `Connection refused` to Postgres:** outside the dev/Compose setups you must start Postgres
+  yourself and set `DB_URL`, `DB_USER` and `DB_PASSWORD`.
