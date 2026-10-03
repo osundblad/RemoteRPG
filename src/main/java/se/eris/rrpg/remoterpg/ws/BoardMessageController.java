@@ -20,6 +20,7 @@ import se.eris.rrpg.remoterpg.dto.ErrorMessage;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
 import se.eris.rrpg.remoterpg.dto.GridColorCommand;
 import se.eris.rrpg.remoterpg.dto.GridCommand;
+import se.eris.rrpg.remoterpg.dto.GridOpacityCommand;
 import se.eris.rrpg.remoterpg.dto.ImageOffsetCommand;
 import se.eris.rrpg.remoterpg.dto.ImageScaleCommand;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
@@ -190,6 +191,12 @@ public class BoardMessageController {
     public void setImageOffset(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                                @Payload ImageOffsetCommand cmd, Principal principal) {
         publisher.publish(sessionId, maps.setImageOffset(Principals.from(principal), sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/grid-opacity")
+    public void setGridOpacity(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                               @Payload GridOpacityCommand cmd, Principal principal) {
+        publisher.publish(sessionId, maps.setGridOpacity(Principals.from(principal), sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/size")

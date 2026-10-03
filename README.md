@@ -240,9 +240,13 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   tokens and walls cannot be found by inspecting the browser. Hiding the map a player is looking at switches them to
   another revealed map. If no map is revealed, players see an empty board with a hint.
 - Each map's token positions, fog and exploration are kept when you switch between maps or hide them.
-- **Overlay grid:** the checkbox under **Map** (GM only) shows or hides the square grid over the picture, for the
+- **Grid:** the **Grid** group under **Map** holds the **Overlay grid** checkbox, **Grid opacity** and **Grid color**. They are
+  greyed out while Overlay grid is unticked. The **Overlay grid** checkbox (GM only) shows or hides the square grid over the picture, for the
   GM and the players, per map. It is on by default. Hide it when the picture already has its own grid. **Grid color**
-  next to it sets the color of the lines (white by default); pick one that stands out on your picture.
+  sets the color of the lines (white by default); pick one that stands out on your picture.
+  **Grid opacity** is a slider (5-100%, 50% by default, per map) that makes the lines fainter or stronger. On top of
+  that the grid fades out by itself when you zoom out: it is fully shown at about 32 pixels per square and gone below
+  about 6, so a zoomed-out board is not covered in lines.
 - **Image scale:** under **Map** (GM only) a slider scales the picture from 10% to 400% of its natural size, with a
   **Reset image scale** button, so the picture's own squares can be lined up with the overlay grid (70 pixels per
   square at 100%). The picture grows or shrinks from its own top-left corner, everybody sees the change live, and
@@ -252,8 +256,8 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   **Reset image position** puts it back at the corner. Together with the scale this lets you put the picture's own
   squares exactly on the overlay grid. Anything of the picture outside the board is cut off at its edge, so enlarge
   the board if you need more room.
-- **Board size:** every map has its own board size, 30 x 20 squares to begin with. In the right panel under **Map**,
-  the GM enters **Width** and **Height** in squares (5 to 200) and presses **Set board size**. This works with or
+- **Board size:** every map has its own board size, 30 x 20 squares to begin with. Under **Map**, just below the
+  background picker, the GM enters **Width** and **Height** in squares (5 to 200) and presses **Set board size**. This works with or
   without a picture, so you can have a large empty grid. Uploading a picture sets the board to the picture's size
   (you can change it afterwards); a picture larger than the board is cut off at its edge. Changing the size restarts
   the fog exploration of that map. Tokens, walls and drawings outside a smaller board are kept, not deleted.

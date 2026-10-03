@@ -58,6 +58,10 @@ public class GameMap {
     @Column(name = "image_offset_y", nullable = false)
     private int imageOffsetY;
 
+    /** How strongly the grid lines show, from 0.05 to 1.0. */
+    @Column(nullable = false)
+    private double gridOpacity = 0.5;
+
     /** Color of the grid lines as {@code #rrggbb}. */
     @Column(nullable = false, length = 7)
     private String gridColor = "#ffffff";

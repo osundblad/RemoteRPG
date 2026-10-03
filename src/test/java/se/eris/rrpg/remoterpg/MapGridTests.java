@@ -13,6 +13,7 @@ import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.GridColorCommand;
 import se.eris.rrpg.remoterpg.dto.GridCommand;
+import se.eris.rrpg.remoterpg.dto.GridOpacityCommand;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
@@ -113,5 +114,33 @@ class MapGridTests {
                     .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
         }
         assertThat(map(gm, town).gridColor()).isEqualTo("#ffffff");
+    }
+
+    @Test
+    void theGridIsHalfOpaqueByDefaultAndTheGmCanChangeIt() {
+        assertThat(map(gm, town).gridOpacity()).isEqualTo(0.5);
+
+        BoardEvent event = maps.setGridOpacity(gm, sessionId, town, new GridOpacityCommand(0.234));
+
+        assertThat(event.map().gridOpacity()).isEqualTo(0.23);
+        assertThat(filter.forPlayers(event)).isEqualTo(event);
+        assertThat(map(player, town).gridOpacity()).isEqualTo(0.23);
+        assertThat(map(gm, dungeon).gridOpacity()).isEqualTo(0.5);
+    }
+
+    @Test
+    void onlyTheGmMayChangeTheGridOpacityAndItIsLimited() {
+        assertThatThrownBy(() -> maps.setGridOpacity(player, sessionId, town, new GridOpacityCommand(0.8)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        for (double bad : new double[]{0, 0.04, 1.01, -1, Double.NaN, Double.POSITIVE_INFINITY}) {
+            assertThatThrownBy(() -> maps.setGridOpacity(gm, sessionId, town, new GridOpacityCommand(bad)))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        }
+        assertThatThrownBy(() -> maps.setGridOpacity(gm, sessionId, town, null))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        maps.setGridOpacity(gm, sessionId, town, new GridOpacityCommand(0.05));
+        assertThat(map(gm, town).gridOpacity()).isEqualTo(0.05);
+        maps.setGridOpacity(gm, sessionId, town, new GridOpacityCommand(1));
+        assertThat(map(gm, town).gridOpacity()).isEqualTo(1.0);
     }
 }

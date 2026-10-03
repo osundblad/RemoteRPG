@@ -10,6 +10,8 @@ export const MIN_SCALE_PERCENT = 10;
 export const MAX_SCALE_PERCENT = 400;
 /** The picture can be moved this far (in pixels) in each direction; the server accepts the same. */
 export const MAX_IMAGE_OFFSET = 20000;
+/** Grid opacity slider range in percent; the server accepts the same range. */
+export const MIN_OPACITY_PERCENT = 5;
 
 /** The background picture and the size (in squares) of the map being shown. */
 @Component({
@@ -23,6 +25,34 @@ export const MAX_IMAGE_OFFSET = 20000;
       accept="image/png,image/jpeg,image/gif,image/webp"
       (change)="onFile($event)"
     />
+    <div class="size">
+      <label class="field"
+        >Width (squares)
+        <input
+          type="number"
+          [min]="min"
+          [max]="max"
+          step="1"
+          [value]="columns()"
+          (input)="columns.set(numberOf($event))"
+        />
+      </label>
+      <label class="field"
+        >Height (squares)
+        <input
+          type="number"
+          [min]="min"
+          [max]="max"
+          step="1"
+          [value]="rows()"
+          (input)="rows.set(numberOf($event))"
+        />
+      </label>
+    </div>
+    <button type="button" [disabled]="!canApply()" (click)="apply()">Set board size</button>
+    <p class="hint">
+      {{ min }} to {{ max }} squares. Setting a size starts the fog exploration of this map over.
+    </p>
     <label class="field"
       >Image scale: {{ scalePercent() }}%
       <input
@@ -84,51 +114,41 @@ export const MAX_IMAGE_OFFSET = 20000;
     >
       Reset image position
     </button>
-    <label class="field check">
-      <input
-        type="checkbox"
-        [checked]="map()?.showGrid ?? true"
-        (change)="gridChange.emit(checked($event))"
-      />
-      Overlay grid
-    </label>
-    <label class="field"
-      >Grid color
-      <input
-        type="color"
-        [value]="map()?.gridColor ?? '#ffffff'"
-        [disabled]="!(map()?.showGrid ?? true)"
-        (change)="gridColorChange.emit(value($event))"
-      />
-    </label>
-    <div class="size">
-      <label class="field"
-        >Width (squares)
+    <fieldset class="grid" [class.off]="!gridOn()">
+      <legend>Grid</legend>
+      <label class="field check">
         <input
-          type="number"
-          [min]="min"
-          [max]="max"
+          type="checkbox"
+          [checked]="map()?.showGrid ?? true"
+          (change)="gridChange.emit(checked($event))"
+        />
+        Overlay grid
+      </label>
+      <label class="field"
+        >Grid opacity: {{ opacityPercent() }}%
+        <input
+          type="range"
+          [min]="minOpacity"
+          max="100"
           step="1"
-          [value]="columns()"
-          (input)="columns.set(numberOf($event))"
+          [value]="opacityPercent()"
+          [disabled]="!gridOn()"
+          (pointerdown)="draggingOpacity = true"
+          (pointerup)="draggingOpacity = false"
+          (input)="onOpacity($event)"
+          (change)="draggingOpacity = false; onOpacity($event)"
         />
       </label>
       <label class="field"
-        >Height (squares)
+        >Grid color
         <input
-          type="number"
-          [min]="min"
-          [max]="max"
-          step="1"
-          [value]="rows()"
-          (input)="rows.set(numberOf($event))"
+          type="color"
+          [value]="map()?.gridColor ?? '#ffffff'"
+          [disabled]="!gridOn()"
+          (change)="gridColorChange.emit(value($event))"
         />
       </label>
-    </div>
-    <button type="button" [disabled]="!canApply()" (click)="apply()">Set board size</button>
-    <p class="hint">
-      {{ min }} to {{ max }} squares. Setting a size starts the fog exploration of this map over.
-    </p>
+    </fieldset>
   `,
   styles: `
     :host {
@@ -142,6 +162,18 @@ export const MAX_IMAGE_OFFSET = 20000;
     }
     .size .field {
       flex: 1;
+    }
+    fieldset.grid {
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+      margin: 0.2rem 0 0;
+      padding: 0.4rem 0.5rem;
+      border: 1px solid #555;
+      border-radius: 4px;
+    }
+    fieldset.grid.off label:not(.check) {
+      opacity: 0.45;
     }
     .size input {
       width: 100%;
@@ -158,12 +190,22 @@ export class MapPanel {
   /** The chosen color of the grid lines, as #rrggbb. */
   readonly gridColorChange = output<string>();
   /** The wanted picture scale as a fraction of its natural size (1 = natural). */
+  /** The wanted grid opacity as a fraction (1 = fully opaque). */
+  readonly gridOpacityChange = output<number>();
   readonly imageScaleChange = output<number>();
   /** The wanted position of the picture's top left corner on the board, in pixels. */
   readonly imageOffsetChange = output<{ x: number; y: number }>();
   /** The wanted board size in pixels. */
   readonly resize = output<{ width: number; height: number }>();
 
+  protected readonly gridOn = computed(() => this.map()?.showGrid ?? true);
+  protected readonly minOpacity = MIN_OPACITY_PERCENT;
+  /** Set while the opacity slider is held, so values echoed back by the server do not move it under the pointer. */
+  protected draggingOpacity = false;
+  protected readonly opacityPercent = signal(50);
+  private readonly serverOpacity = computed(() =>
+    Math.round((this.map()?.gridOpacity ?? 0.5) * 100),
+  );
   protected readonly maxOffset = MAX_IMAGE_OFFSET;
   /** Set while an offset field has focus, so offsets echoed back by the server do not overwrite what is typed. */
   protected typing = false;
@@ -188,6 +230,12 @@ export class MapPanel {
       const fromServer = this.serverScale();
       if (!this.dragging) {
         this.scalePercent.set(fromServer);
+      }
+    });
+    effect(() => {
+      const fromServer = this.serverOpacity();
+      if (!this.draggingOpacity) {
+        this.opacityPercent.set(fromServer);
       }
     });
     effect(() => {
@@ -222,6 +270,14 @@ export class MapPanel {
     if (Number.isFinite(percent) && percent !== this.scalePercent()) {
       this.scalePercent.set(percent);
       this.imageScaleChange.emit(percent / 100);
+    }
+  }
+
+  protected onOpacity(event: Event): void {
+    const percent = (event.target as HTMLInputElement).valueAsNumber;
+    if (Number.isFinite(percent) && percent !== this.opacityPercent()) {
+      this.opacityPercent.set(percent);
+      this.gridOpacityChange.emit(percent / 100);
     }
   }
 

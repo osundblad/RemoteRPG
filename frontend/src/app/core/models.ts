@@ -64,6 +64,8 @@ export interface MapInfo {
   showGrid: boolean;
   /** Color of the grid lines, as #rrggbb. */
   gridColor: string;
+  /** How strongly the grid shows, from 0.05 to 1. */
+  gridOpacity: number;
   /** The picture is drawn at this multiple of its natural size (1 = original), from the top left corner. */
   imageScale: number;
   /** Where the top left corner of the picture is on the board, in pixels. */

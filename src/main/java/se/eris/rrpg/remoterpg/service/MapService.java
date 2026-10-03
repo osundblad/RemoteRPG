@@ -9,6 +9,7 @@ import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
 import se.eris.rrpg.remoterpg.dto.GridColorCommand;
 import se.eris.rrpg.remoterpg.dto.GridCommand;
+import se.eris.rrpg.remoterpg.dto.GridOpacityCommand;
 import se.eris.rrpg.remoterpg.dto.ImageOffsetCommand;
 import se.eris.rrpg.remoterpg.dto.ImageScaleCommand;
 import se.eris.rrpg.remoterpg.dto.MapDto;
@@ -39,6 +40,7 @@ public class MapService {
     static final int MAX_SQUARES = 200;
     static final int MAX_MAPS = 20;
     static final int MAX_NAME_LENGTH = 50;
+    static final double MIN_GRID_OPACITY = 0.05;
     static final int MAX_IMAGE_OFFSET = MAX_WORLD_SIZE;
     static final double MIN_IMAGE_SCALE = 0.1;
     static final double MAX_IMAGE_SCALE = 4.0;
@@ -113,6 +115,18 @@ public class MapService {
         }
         map.setImageOffsetX(cmd.x());
         map.setImageOffsetY(cmd.y());
+        fog.mapChanged(map);
+        return BoardEvent.mapUpdated(MapDto.from(map));
+    }
+
+    /** Sets how strongly the grid lines show, for everybody. */
+    public BoardEvent setGridOpacity(ParticipantPrincipal actor, UUID sessionId, UUID mapId, GridOpacityCommand cmd) {
+        GameMap map = gmMap(actor, sessionId, mapId);
+        if (cmd == null || !Double.isFinite(cmd.opacity()) || cmd.opacity() < MIN_GRID_OPACITY || cmd.opacity() > 1) {
+            throw Errors.badRequest("The grid opacity must be between " + Math.round(MIN_GRID_OPACITY * 100)
+                    + "% and 100%");
+        }
+        map.setGridOpacity(Math.round(cmd.opacity() * 100) / 100.0);
         fog.mapChanged(map);
         return BoardEvent.mapUpdated(MapDto.from(map));
     }

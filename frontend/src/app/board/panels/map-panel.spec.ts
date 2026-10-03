@@ -3,6 +3,14 @@ import { describe, expect, it } from 'vitest';
 import { MapInfo } from '../../core/models';
 import { MapPanel } from './map-panel';
 
+/** The slider inside the label that starts with the given text. */
+function rangeOf(el: HTMLElement, label: string): HTMLInputElement {
+  const field = Array.from(el.querySelectorAll('label')).find((l) =>
+    l.textContent?.trim().startsWith(label),
+  );
+  return field?.querySelector('input[type=range]') as HTMLInputElement;
+}
+
 describe('MapPanel', () => {
   const map = (worldWidth = 2100, worldHeight = 1400): MapInfo => ({
     id: 'm1',
@@ -12,6 +20,7 @@ describe('MapPanel', () => {
     worldHeight,
     showGrid: true,
     gridColor: '#ffffff',
+    gridOpacity: 0.5,
     imageScale: 1,
     imageOffsetX: 0,
     imageOffsetY: 0,
@@ -105,13 +114,58 @@ describe('MapPanel', () => {
     expect(picker.disabled).toBe(true); // nothing to color while the grid is hidden
   });
 
+  describe('grid opacity', () => {
+    const opacity = (el: HTMLElement) => rangeOf(el, 'Grid opacity');
+
+    it('shows the opacity in percent and sends it as a fraction', () => {
+      const { fixture, el } = setup({ ...map(), gridOpacity: 0.3 });
+      expect(opacity(el).value).toBe('30');
+      expect(el.textContent).toContain('Grid opacity: 30%');
+      const emitted: number[] = [];
+      fixture.componentInstance.gridOpacityChange.subscribe((o) => emitted.push(o));
+
+      opacity(el).value = '80';
+      opacity(el).dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+
+      expect(emitted).toEqual([0.8]);
+      expect(el.textContent).toContain('Grid opacity: 80%');
+    });
+
+    it('cannot go to zero, and is disabled while the grid is hidden', () => {
+      const { fixture, el } = setup(map());
+      expect(opacity(el).min).toBe('5');
+      expect(opacity(el).disabled).toBe(false);
+      fixture.componentRef.setInput('map', { ...map(), showGrid: false });
+      fixture.detectChanges();
+      expect(opacity(el).disabled).toBe(true);
+    });
+
+    it('follows the server, except while the slider is held', () => {
+      const { fixture, el } = setup(map());
+      fixture.componentRef.setInput('map', { ...map(), gridOpacity: 0.9 });
+      fixture.detectChanges();
+      expect(opacity(el).value).toBe('90');
+
+      opacity(el).dispatchEvent(new Event('pointerdown'));
+      fixture.componentRef.setInput('map', { ...map(), gridOpacity: 0.7 });
+      fixture.detectChanges();
+      expect(opacity(el).value).toBe('90');
+
+      opacity(el).dispatchEvent(new Event('pointerup'));
+      fixture.componentRef.setInput('map', { ...map(), gridOpacity: 0.6 });
+      fixture.detectChanges();
+      expect(opacity(el).value).toBe('60');
+    });
+  });
+
   describe('image scale', () => {
     const withPicture = (imageScale = 1): MapInfo => ({
       ...map(),
       mapImageId: 'img1',
       imageScale,
     });
-    const slider = (el: HTMLElement) => el.querySelector('input[type=range]') as HTMLInputElement;
+    const slider = (el: HTMLElement) => rangeOf(el, 'Image scale');
     const reset = (el: HTMLElement) =>
       Array.from(el.querySelectorAll('button')).find((b) =>
         b.textContent?.includes('Reset image scale'),

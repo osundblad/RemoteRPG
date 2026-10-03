@@ -147,6 +147,7 @@ public class SessionService {
                 map.getImageScale(),
                 map.getImageOffsetX(),
                 map.getImageOffsetY(),
+                map.getGridOpacity(),
                 tokens.findByMapIdOrderByCreatedAt(mapId).stream()
                         .filter(t -> known.tokenVisible(t.getType(), t.getX(), t.getY()))
                         .map(TokenDto::from).toList(),

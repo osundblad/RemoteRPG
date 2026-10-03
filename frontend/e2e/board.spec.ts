@@ -619,6 +619,19 @@ test('the GM chooses the size of the board of each map', async ({ browser }) => 
   await gm.getByRole('tab', { name: 'Map 1' }).click();
   await expect(gridColor).toHaveValue('#ff8800');
 
+  // How strongly the grid shows is also chosen per map, and is half by default.
+  const gridOpacity = gm.getByLabel('Grid opacity');
+  await expect(gridOpacity).toHaveValue('50');
+  expect((await snapshotOf(player)).maps[0].gridOpacity).toBe(0.5);
+  await gridOpacity.fill('20');
+  await expect
+    .poll(async () => (await snapshotOf(player)).maps[0].gridOpacity, { timeout: 5000 })
+    .toBe(0.2);
+  await gm.getByRole('tab', { name: 'Map 2' }).click();
+  await expect(gridOpacity).toHaveValue('50');
+  await gm.getByRole('tab', { name: 'Map 1' }).click();
+  await expect(gridOpacity).toHaveValue('20');
+
   await gmContext.close();
   await playerContext.close();
 });

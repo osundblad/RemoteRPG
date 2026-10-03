@@ -42,6 +42,7 @@ describe('RulesPanel', () => {
     worldHeight: 1400,
     showGrid: true,
     gridColor: '#ffffff',
+    gridOpacity: 0.5,
     imageScale: 1,
     imageOffsetX: 0,
     imageOffsetY: 0,

@@ -89,6 +89,7 @@ import { MapInfo, NewToken, Participant } from '../core/models';
         (mapChosen)="uploadMap($event)"
         (gridChange)="store.setGridVisible($event)"
         (gridColorChange)="store.setGridColor($event)"
+        (gridOpacityChange)="store.setGridOpacity($event)"
         (imageScaleChange)="store.setImageScale($event)"
         (imageOffsetChange)="store.setImageOffset($event.x, $event.y)"
         (mapResize)="store.resizeMap($event.width, $event.height)"

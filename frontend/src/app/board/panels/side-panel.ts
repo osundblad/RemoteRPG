@@ -45,6 +45,7 @@ import { SelectedTokenPanel } from './selected-token-panel';
             (resize)="mapResize.emit($event)"
             (gridChange)="gridChange.emit($event)"
             (gridColorChange)="gridColorChange.emit($event)"
+            (gridOpacityChange)="gridOpacityChange.emit($event)"
             (imageScaleChange)="imageScaleChange.emit($event)"
             (imageOffsetChange)="imageOffsetChange.emit($event)"
           />
@@ -101,6 +102,7 @@ export class SidePanel {
   readonly mapChosen = output<File>();
   readonly gridChange = output<boolean>();
   readonly gridColorChange = output<string>();
+  readonly gridOpacityChange = output<number>();
   readonly imageScaleChange = output<number>();
   readonly imageOffsetChange = output<{ x: number; y: number }>();
   readonly mapResize = output<{ width: number; height: number }>();

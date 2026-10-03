@@ -125,6 +125,11 @@ export class BoardStore {
     this.sendThrottled('image-scale', { scale });
   }
 
+  /** Sets how strongly the grid shows over the shown map (0.05 to 1); see {@link sendThrottled}. */
+  setGridOpacity(opacity: number): void {
+    this.sendThrottled('grid-opacity', { opacity });
+  }
+
   /** Moves the picture of the shown map on its board, in pixels; see {@link sendThrottled}. */
   setImageOffset(x: number, y: number): void {
     this.sendThrottled('image-offset', { x, y });

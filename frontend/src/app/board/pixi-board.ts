@@ -36,6 +36,8 @@ export interface RenderState {
   showGrid: boolean;
   /** Color of the grid lines, #rrggbb. */
   gridColor: string;
+  /** How strongly the grid shows, 0.05 to 1. It also fades out by itself when zoomed far out. */
+  gridOpacity: number;
   /** The picture is drawn at this multiple of its natural size, from the top left corner of the board. */
   imageScale: number;
   /** Where the top left corner of the picture is, in board pixels. */
@@ -136,6 +138,7 @@ export class PixiBoard {
   /** Zoom the grid lines were drawn for. */
   private gridScale = 0;
   private gridColor = '#ffffff';
+  private gridOpacity = 0.5;
   private worldSize = { ...DEFAULT_WORLD };
   private mapUrl: string | null = null;
   private mapRequest = 0;
@@ -242,6 +245,7 @@ export class PixiBoard {
     this.syncWorldSize(state);
     this.grid.visible = state.showGrid;
     this.setGridColor(state.gridColor);
+    this.setGridOpacity(state.gridOpacity);
     this.mapLayer.scale.set(state.imageScale);
     this.mapLayer.position.set(state.imageOffsetX, state.imageOffsetY);
     this.syncMap(state);
@@ -877,6 +881,21 @@ export class PixiBoard {
     this.drawGrid();
   }
 
+  private setGridOpacity(opacity: number): void {
+    this.gridOpacity = opacity;
+    this.updateGridAlpha();
+  }
+
+  /**
+   * The chosen opacity, faded out further when the squares get small on screen (zoomed out): below about 6 px per
+   * square the lines would only be noise, and they are fully shown from about 32 px.
+   */
+  private updateGridAlpha(): void {
+    const squareOnScreen = GRID_SIZE * this.world.scale.x;
+    const fade = Math.max(0, Math.min(1, (squareOnScreen - 6) / 26));
+    this.grid.alpha = this.gridOpacity * fade;
+  }
+
   private setGridColor(color: string): void {
     if (color !== this.gridColor) {
       this.gridColor = color;
@@ -892,6 +911,7 @@ export class PixiBoard {
    */
   private drawGrid(): void {
     const scale = this.world.scale.x;
+    this.updateGridAlpha();
     if (scale === this.gridScale) {
       return;
     }
