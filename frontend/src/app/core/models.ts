@@ -167,7 +167,17 @@ export type BoardEventType =
   | 'MAP_UPDATED'
   | 'MAP_REMOVED'
   | 'SETTINGS_CHANGED'
-  | 'PARTICIPANT_JOINED';
+  | 'PARTICIPANT_JOINED'
+  | 'GM_VIEW_REQUEST'
+  | 'GM_VIEW';
+
+/** Where the GM is looking: a map and the view onto it, shared with a player who asks to follow. */
+export interface GmView {
+  mapId: string;
+  centerX: number;
+  centerY: number;
+  scale: number;
+}
 
 export interface BoardEvent {
   type: BoardEventType;
@@ -187,6 +197,8 @@ export interface BoardEvent {
   fogUpdate: FogUpdate | null;
   /** Set for MAP_ADDED and MAP_UPDATED. */
   map: MapInfo | null;
+  /** Set for GM_VIEW: where the GM is looking, sent to a player who asked to follow. */
+  gmView: GmView | null;
 }
 
 export interface ServerError {

@@ -1,0 +1,113 @@
+import { computed, Injectable, signal } from '@angular/core';
+
+const STORAGE_KEY = 'rrpg.settings';
+
+/** A shortcut action; which role may use it is decided by the page that dispatches it. */
+export type ActionId = 'move' | 'draw' | 'fit' | 'gmView' | 'walls';
+
+/** Who an action is offered to, used by the settings dialog to show the right rows. */
+export type ActionAudience = 'all' | 'player' | 'gm';
+
+export interface ShortcutAction {
+  id: ActionId;
+  label: string;
+  audience: ActionAudience;
+}
+
+/** The shortcuts, in the order they are shown in the settings dialog. */
+export const SHORTCUT_ACTIONS: readonly ShortcutAction[] = [
+  { id: 'move', label: 'Move', audience: 'all' },
+  { id: 'draw', label: 'Draw', audience: 'all' },
+  { id: 'fit', label: 'Fit to view', audience: 'all' },
+  { id: 'gmView', label: 'Show GM view', audience: 'player' },
+  { id: 'walls', label: 'Walls', audience: 'gm' },
+];
+
+const DEFAULT_SHORTCUTS: Record<ActionId, string> = {
+  move: 'm',
+  draw: 'd',
+  fit: 'f',
+  gmView: 'g',
+  walls: 'w',
+};
+
+const DEFAULT_PALETTE = ['#000000', '#ffffff', '#ff0000', '#008000', '#0000ff'];
+
+interface StoredSettings {
+  shortcuts?: Partial<Record<ActionId, string>>;
+  paletteColors?: string[];
+}
+
+function load(): StoredSettings {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as StoredSettings;
+  } catch {
+    return {};
+  }
+}
+
+/** Remembers the user's keyboard shortcuts and palette colors across page loads. */
+@Injectable({ providedIn: 'root' })
+export class SettingsService {
+  private readonly stored = load();
+
+  private readonly shortcutState = signal<Record<ActionId, string>>({
+    ...DEFAULT_SHORTCUTS,
+    ...(this.stored.shortcuts ?? {}),
+  });
+  private readonly paletteState = signal<string[]>(
+    DEFAULT_PALETTE.map((c, i) => this.stored.paletteColors?.[i] ?? c),
+  );
+
+  readonly shortcuts = this.shortcutState.asReadonly();
+  readonly paletteColors = this.paletteState.asReadonly();
+
+  /** Maps a pressed key (lower-cased) to the action bound to it, or null. */
+  readonly actionForKey = computed<(key: string) => ActionId | null>(() => {
+    const shortcuts = this.shortcutState();
+    const byKey = new Map<string, ActionId>();
+    for (const [action, key] of Object.entries(shortcuts)) {
+      if (key) {
+        byKey.set(key.toLowerCase(), action as ActionId);
+      }
+    }
+    return (key: string) => byKey.get(key.toLowerCase()) ?? null;
+  });
+
+  /** Binds a key to an action. If the key was used by another action, the two swap. */
+  setShortcut(action: ActionId, key: string): void {
+    const normalized = key.toLowerCase();
+    this.shortcutState.update((current) => {
+      const next = { ...current };
+      const previous = next[action];
+      for (const id of Object.keys(next) as ActionId[]) {
+        if (next[id] === normalized) {
+          next[id] = previous; // the other action takes the key this one gave up
+        }
+      }
+      next[action] = normalized;
+      return next;
+    });
+    this.persist();
+  }
+
+  setPaletteColor(index: number, color: string): void {
+    this.paletteState.update((current) => {
+      const next = current.slice();
+      next[index] = color.toLowerCase();
+      return next;
+    });
+    this.persist();
+  }
+
+  private persist(): void {
+    try {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({ shortcuts: this.shortcutState(), paletteColors: this.paletteState() }),
+      );
+    } catch {
+      // Remembering preferences is a convenience only.
+    }
+  }
+}

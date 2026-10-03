@@ -20,27 +20,29 @@ describe('BoardToolbar', () => {
     return { fixture, buttons: buttons as HTMLButtonElement[] };
   }
 
+  const labelled = (buttons: HTMLButtonElement[], text: string) =>
+    buttons.find((b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === text);
+
   it('puts the recalculate button right below Move, and only for the GM', () => {
     const { buttons } = create(true, true);
     expect(buttons[0].textContent).toContain('Move');
-    expect(buttons[1].textContent).toContain('Update fog');
+    // Move and its Fit-view icon share the first row; Update fog follows.
+    expect(buttons[1].getAttribute('aria-label')).toBe('Fit view');
+    expect(buttons[2].textContent).toContain('Update fog');
     expect(create(false, true).buttons.some((b) => b.textContent?.includes('Update fog'))).toBe(
       false,
     );
   });
 
   it('is disabled without fog of war and asks for a recalculation when pressed', () => {
-    expect(create(true, false).buttons[1].disabled).toBe(true);
+    expect(labelled(create(true, false).buttons, 'Update fog')?.disabled).toBe(true);
 
     const { fixture, buttons } = create(true, true);
     let requests = 0;
     fixture.componentInstance.recalculateFog.subscribe(() => requests++);
-    buttons[1].click();
+    labelled(buttons, 'Update fog')!.click();
     expect(requests).toBe(1);
   });
-
-  const labelled = (buttons: HTMLButtonElement[], text: string) =>
-    buttons.find((b) => b.textContent?.trim() === text);
 
   it('keeps the drawing tools in a fold and offers walls, doors and secret doors', () => {
     const { fixture } = create(true, true);
@@ -171,9 +173,11 @@ describe('BoardToolbar', () => {
   it('hides the drawing tools from players until the GM allows drawing', () => {
     const noDrawing = create(false, false, { all: false, players: false }, false);
     expect(noDrawing.fixture.nativeElement.querySelectorAll('details')).toHaveLength(0);
-    expect(noDrawing.buttons.map((b) => b.textContent?.trim())).toEqual(['Move', 'Fit view']);
+    expect(
+      noDrawing.buttons.map((b) => b.getAttribute('aria-label') ?? b.textContent?.trim()),
+    ).toEqual(['Move', 'Fit view']);
 
-    // Move, Draw, Erase, five preset swatches, Clear player drawings and Fit view.
+    // Move, Fit view, Draw, Erase, five preset swatches and Clear player drawings.
     expect(create(false, false, { all: false, players: false }, true).buttons).toHaveLength(10);
   });
 });

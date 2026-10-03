@@ -6,6 +6,7 @@ import { BoardSocketService } from './board-socket.service';
 import {
   AddTokenCommand,
   BoardEvent,
+  GmView,
   MapState,
   Participant,
   ServerError,
@@ -29,6 +30,11 @@ export class BoardStore {
   readonly board = signal<BoardState | null>(null);
   readonly lastError = signal<string | null>(null);
   readonly connection = this.socket.state;
+
+  /** Bumped when a player asks the GM where they are looking; the page responds with the canvas view. */
+  readonly gmViewRequested = signal(0);
+  /** The latest GM view a player received after asking to follow; the page jumps to it. */
+  readonly incomingGmView = signal<GmView | null>(null);
 
   /** Per destination: a send happened recently, and what is waiting to be sent when the pause is over. */
   private readonly throttles = new Map<string, { pending: unknown; hasPending: boolean }>();
@@ -258,6 +264,18 @@ export class BoardStore {
     return this.api.imageUrl(this.requireSessionId(), imageId);
   }
 
+  // ---- show GM view ----
+
+  /** A player asks to jump to where the GM is looking. The GM answers with {@link publishGmView}. */
+  requestGmView(): void {
+    this.socket.send('gm-view/request');
+  }
+
+  /** The GM shares the map and view a player asked for; the server forwards it only if that map is revealed. */
+  publishGmView(view: GmView): void {
+    this.socket.send('gm-view/publish', view);
+  }
+
   dismissError(): void {
     this.lastError.set(null);
   }
@@ -290,6 +308,14 @@ export class BoardStore {
   }
 
   private onEvent(event: BoardEvent): void {
+    if (event.type === 'GM_VIEW_REQUEST') {
+      this.gmViewRequested.update((n) => n + 1); // the GM is asked where they are looking
+      return;
+    }
+    if (event.type === 'GM_VIEW') {
+      this.incomingGmView.set(event.gmView); // a player may now jump to the GM's view
+      return;
+    }
     if (this.buffer) {
       this.buffer.push(event);
       return;

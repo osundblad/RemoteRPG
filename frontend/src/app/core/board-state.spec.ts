@@ -70,6 +70,7 @@ function event(partial: Partial<BoardEvent>): BoardEvent {
     wallId: null,
     fogUpdate: null,
     map: null,
+    gmView: null,
     ...partial,
   };
 }

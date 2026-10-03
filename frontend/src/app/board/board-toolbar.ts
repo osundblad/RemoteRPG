@@ -7,14 +7,41 @@ import { Tool } from './pixi-board';
   selector: 'app-board-toolbar',
   imports: [FoldSection],
   template: `
-    <button
-      type="button"
-      [class.active]="tool() === 'select'"
-      (click)="tool.set('select')"
-      title="Move tokens, pan the board"
-    >
-      Move
-    </button>
+    <div class="tools view-tools">
+      <button
+        type="button"
+        class="grow"
+        [class.active]="tool() === 'select'"
+        (click)="tool.set('select')"
+        title="Move tokens, pan the board"
+      >
+        Move
+      </button>
+      <button
+        type="button"
+        class="icon"
+        aria-label="Fit view"
+        (click)="fitView.emit()"
+        title="Fit the whole board in the window"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          width="18"
+          height="18"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M8 3H5a2 2 0 0 0-2 2v3" />
+          <path d="M16 3h3a2 2 0 0 1 2 2v3" />
+          <path d="M8 21H5a2 2 0 0 1-2-2v-3" />
+          <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
+        </svg>
+      </button>
+    </div>
     @if (isGm()) {
       <button
         type="button"
@@ -93,7 +120,7 @@ import { Tool } from './pixi-board';
             (change)="recordColor(valueOf($event))"
           />
           <div class="palette">
-            @for (c of presetColors; track c) {
+            @for (c of presetColors(); track c) {
               <button
                 type="button"
                 class="swatch"
@@ -182,7 +209,6 @@ import { Tool } from './pixi-board';
         </div>
       </app-fold-section>
     }
-    <button type="button" (click)="fitView.emit()">Fit view</button>
     <p class="hint">Scroll to zoom. Drag the background (or use the right mouse button) to pan.</p>
   `,
   styles: `
@@ -203,6 +229,13 @@ import { Tool } from './pixi-board';
     .tools {
       display: flex;
       gap: 0.4rem;
+    }
+    .view-tools .grow {
+      flex: 1;
+    }
+    .view-tools .icon {
+      flex: 0 0 auto;
+      width: 2.4rem;
     }
     .icon {
       flex: 1;
@@ -255,8 +288,8 @@ export class BoardToolbar {
   readonly fitView = output<void>();
   readonly recalculateFog = output<void>();
 
-  /** Fixed first row of the palette. */
-  protected readonly presetColors = ['#000000', '#ffffff', '#ff0000', '#008000', '#0000ff'];
+  /** First row of the palette; customizable in the settings dialog. */
+  readonly presetColors = input<string[]>(['#000000', '#ffffff', '#ff0000', '#008000', '#0000ff']);
   private readonly recentColors = signal<string[]>([]);
   /** The last five used colors, padded with empty slots to fill the second row. */
   protected readonly recentSlots = computed<(string | null)[]>(() => {

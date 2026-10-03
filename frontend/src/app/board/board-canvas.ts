@@ -151,6 +151,16 @@ export class BoardCanvas implements OnDestroy {
     this.pixi?.resetView();
   }
 
+  /** The current view (map centre and zoom), for sharing the GM's view with players. */
+  getView(): { centerX: number; centerY: number; scale: number } | null {
+    return this.pixi?.getView() ?? null;
+  }
+
+  /** Jumps to a shared view. Used when a player asks to see where the GM is. */
+  applyView(centerX: number, centerY: number, scale: number): void {
+    this.pixi?.applyView(centerX, centerY, scale);
+  }
+
   ngOnDestroy(): void {
     this.destroyed = true;
     this.pixi?.destroy();

@@ -10,73 +10,83 @@ import java.util.UUID;
  */
 public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenId, boolean settled, StrokeDto stroke,
                          UUID strokeId, ParticipantDto participant, SessionSettings settings, WallDto wall,
-                         UUID wallId, FogUpdate fogUpdate, MapDto map) {
+                         UUID wallId, FogUpdate fogUpdate, MapDto map, GmView gmView) {
 
     public static BoardEvent tokenAdded(UUID mapId, TokenDto token) {
-        return new BoardEvent(EventType.TOKEN_ADDED, mapId, token, null, true, null, null, null, null, null, null, null, null);
+        return new BoardEvent(EventType.TOKEN_ADDED, mapId, token, null, true, null, null, null, null, null, null, null, null, null);
     }
 
     public static BoardEvent tokenMoved(UUID mapId, TokenDto token, boolean settled) {
-        return new BoardEvent(EventType.TOKEN_MOVED, mapId, token, null, settled, null, null, null, null, null, null, null, null);
+        return new BoardEvent(EventType.TOKEN_MOVED, mapId, token, null, settled, null, null, null, null, null, null, null, null, null);
     }
 
     public static BoardEvent tokenUpdated(UUID mapId, TokenDto token) {
-        return new BoardEvent(EventType.TOKEN_UPDATED, mapId, token, null, true, null, null, null, null, null, null, null, null);
+        return new BoardEvent(EventType.TOKEN_UPDATED, mapId, token, null, true, null, null, null, null, null, null, null, null, null);
     }
 
     public static BoardEvent tokenRemoved(UUID mapId, UUID tokenId) {
-        return new BoardEvent(EventType.TOKEN_REMOVED, mapId, null, tokenId, true, null, null, null, null, null, null, null, null);
+        return new BoardEvent(EventType.TOKEN_REMOVED, mapId, null, tokenId, true, null, null, null, null, null, null, null, null, null);
     }
 
     public static BoardEvent strokeAdded(UUID mapId, StrokeDto stroke) {
-        return new BoardEvent(EventType.STROKE_ADDED, mapId, null, null, true, stroke, null, null, null, null, null, null, null);
+        return new BoardEvent(EventType.STROKE_ADDED, mapId, null, null, true, stroke, null, null, null, null, null, null, null, null);
     }
 
     public static BoardEvent strokeErased(UUID mapId, UUID strokeId) {
-        return new BoardEvent(EventType.STROKE_ERASED, mapId, null, null, true, null, strokeId, null, null, null, null, null, null);
+        return new BoardEvent(EventType.STROKE_ERASED, mapId, null, null, true, null, strokeId, null, null, null, null, null, null, null);
     }
 
     public static BoardEvent strokesCleared(UUID mapId) {
-        return new BoardEvent(EventType.STROKES_CLEARED, mapId, null, null, true, null, null, null, null, null, null, null, null);
+        return new BoardEvent(EventType.STROKES_CLEARED, mapId, null, null, true, null, null, null, null, null, null, null, null, null);
     }
 
     public static BoardEvent playerStrokesCleared(UUID mapId) {
-        return new BoardEvent(EventType.PLAYER_STROKES_CLEARED, mapId, null, null, true, null, null, null, null, null, null, null, null);
+        return new BoardEvent(EventType.PLAYER_STROKES_CLEARED, mapId, null, null, true, null, null, null, null, null, null, null, null, null);
     }
 
     public static BoardEvent wallAdded(UUID mapId, WallDto wall) {
-        return new BoardEvent(EventType.WALL_ADDED, mapId, null, null, true, null, null, null, null, wall, null, null, null);
+        return new BoardEvent(EventType.WALL_ADDED, mapId, null, null, true, null, null, null, null, wall, null, null, null, null);
     }
 
     public static BoardEvent wallUpdated(UUID mapId, WallDto wall) {
-        return new BoardEvent(EventType.WALL_UPDATED, mapId, null, null, true, null, null, null, null, wall, null, null, null);
+        return new BoardEvent(EventType.WALL_UPDATED, mapId, null, null, true, null, null, null, null, wall, null, null, null, null);
     }
 
     public static BoardEvent wallRemoved(UUID mapId, UUID wallId) {
-        return new BoardEvent(EventType.WALL_REMOVED, mapId, null, null, true, null, null, null, null, null, wallId, null, null);
+        return new BoardEvent(EventType.WALL_REMOVED, mapId, null, null, true, null, null, null, null, null, wallId, null, null, null);
     }
 
     public static BoardEvent fogUpdated(UUID mapId, FogUpdate update) {
-        return new BoardEvent(EventType.FOG_UPDATED, mapId, null, null, true, null, null, null, null, null, null, update, null);
+        return new BoardEvent(EventType.FOG_UPDATED, mapId, null, null, true, null, null, null, null, null, null, update, null, null);
     }
 
     public static BoardEvent mapAdded(MapDto map) {
-        return new BoardEvent(EventType.MAP_ADDED, map.id(), null, null, true, null, null, null, null, null, null, null, map);
+        return new BoardEvent(EventType.MAP_ADDED, map.id(), null, null, true, null, null, null, null, null, null, null, map, null);
     }
 
     public static BoardEvent mapUpdated(MapDto map) {
-        return new BoardEvent(EventType.MAP_UPDATED, map.id(), null, null, true, null, null, null, null, null, null, null, map);
+        return new BoardEvent(EventType.MAP_UPDATED, map.id(), null, null, true, null, null, null, null, null, null, null, map, null);
     }
 
     public static BoardEvent mapRemoved(UUID mapId) {
-        return new BoardEvent(EventType.MAP_REMOVED, mapId, null, null, true, null, null, null, null, null, null, null, null);
+        return new BoardEvent(EventType.MAP_REMOVED, mapId, null, null, true, null, null, null, null, null, null, null, null, null);
     }
 
     public static BoardEvent settingsChanged(SessionSettings settings) {
-        return new BoardEvent(EventType.SETTINGS_CHANGED, null, null, null, true, null, null, null, settings, null, null, null, null);
+        return new BoardEvent(EventType.SETTINGS_CHANGED, null, null, null, true, null, null, null, settings, null, null, null, null, null);
     }
 
     public static BoardEvent participantJoined(ParticipantDto participant) {
-        return new BoardEvent(EventType.PARTICIPANT_JOINED, null, null, null, true, null, null, participant, null, null, null, null, null);
+        return new BoardEvent(EventType.PARTICIPANT_JOINED, null, null, null, true, null, null, participant, null, null, null, null, null, null);
+    }
+
+    /** Asks the game master to share where they are looking (sent only on the GM topic). */
+    public static BoardEvent gmViewRequest() {
+        return new BoardEvent(EventType.GM_VIEW_REQUEST, null, null, null, true, null, null, null, null, null, null, null, null, null);
+    }
+
+    /** The game master's current map and view, forwarded to the players who asked to follow. */
+    public static BoardEvent gmView(GmView view) {
+        return new BoardEvent(EventType.GM_VIEW, view.mapId(), null, null, true, null, null, null, null, null, null, null, null, view);
     }
 }

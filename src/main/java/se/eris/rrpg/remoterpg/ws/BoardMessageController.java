@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.ws;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpStatus;
 import org.springframework.messaging.handler.annotation.DestinationVariable;
 import org.springframework.messaging.handler.annotation.MessageExceptionHandler;
 import org.springframework.messaging.handler.annotation.MessageMapping;
@@ -17,6 +18,7 @@ import se.eris.rrpg.remoterpg.dto.AssignOwnerCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.EraseStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.ErrorMessage;
+import se.eris.rrpg.remoterpg.dto.GmView;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
 import se.eris.rrpg.remoterpg.dto.GridColorCommand;
 import se.eris.rrpg.remoterpg.dto.GridCommand;
@@ -35,10 +37,13 @@ import se.eris.rrpg.remoterpg.dto.WallIdCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.Principals;
 import se.eris.rrpg.remoterpg.service.BoardService;
+import se.eris.rrpg.remoterpg.service.FogService;
 import se.eris.rrpg.remoterpg.service.MapService;
 
 import java.security.Principal;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
 
 /** STOMP commands from clients. Each command is validated by {@link BoardService} and then broadcast. */
 @Controller
@@ -46,13 +51,21 @@ public class BoardMessageController {
 
     private static final Logger log = LoggerFactory.getLogger(BoardMessageController.class);
 
+    /** The game master is not pestered more than this often by players asking to follow their view. */
+    private static final long GM_VIEW_REQUEST_INTERVAL_MS = 1000;
+
     private final BoardService board;
     private final MapService maps;
+    private final FogService fog;
     private final BoardEventPublisher publisher;
 
-    public BoardMessageController(BoardService board, MapService maps, BoardEventPublisher publisher) {
+    /** When the game master was last asked for their view, per session, so the ask stays at most once a second. */
+    private final ConcurrentMap<UUID, Long> lastGmViewRequest = new ConcurrentHashMap<>();
+
+    public BoardMessageController(BoardService board, MapService maps, FogService fog, BoardEventPublisher publisher) {
         this.board = board;
         this.maps = maps;
+        this.fog = fog;
         this.publisher = publisher;
     }
 
@@ -223,6 +236,33 @@ public class BoardMessageController {
     public void removeMap(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                           Principal principal) {
         publisher.publish(sessionId, maps.removeMap(Principals.from(principal), sessionId, mapId));
+    }
+
+    // ---- show GM view ----
+
+    /** A player asks where the game master is looking. Forwarded to the GM, at most once a second per session. */
+    @MessageMapping("/session/{sessionId}/gm-view/request")
+    public void requestGmView(@DestinationVariable UUID sessionId, Principal principal) {
+        Principals.from(principal); // rejects anyone not in the session
+        long now = System.currentTimeMillis();
+        Long previous = lastGmViewRequest.get(sessionId);
+        if (previous != null && now - previous < GM_VIEW_REQUEST_INTERVAL_MS) {
+            return;
+        }
+        lastGmViewRequest.put(sessionId, now);
+        publisher.toGm(sessionId, BoardEvent.gmViewRequest());
+    }
+
+    /** The game master shares their view; forwarded to the players only when that map is revealed to them. */
+    @MessageMapping("/session/{sessionId}/gm-view/publish")
+    public void publishGmView(@DestinationVariable UUID sessionId, @Payload GmView cmd, Principal principal) {
+        ParticipantPrincipal actor = Principals.from(principal);
+        if (!actor.isGm() || !actor.sessionId().equals(sessionId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the game master can share their view");
+        }
+        if (fog.isRevealed(cmd.mapId())) {
+            publisher.toPlayers(sessionId, BoardEvent.gmView(cmd));
+        }
     }
 
     @MessageExceptionHandler(ResponseStatusException.class)

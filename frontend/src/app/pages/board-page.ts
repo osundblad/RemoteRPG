@@ -1,4 +1,13 @@
-import { Component, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  HostListener,
+  inject,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import { Router } from '@angular/router';
 import { BoardCanvas, StrokeDraft, TokenMove } from '../board/board-canvas';
 import { BoardHeader } from '../board/board-header';
@@ -7,9 +16,11 @@ import { ConfirmDialog } from '../board/confirm-dialog';
 import { ErrorBanner } from '../board/error-banner';
 import { MapTabs } from '../board/map-tabs';
 import { Tool } from '../board/pixi-board';
+import { SettingsDialog } from '../board/settings-dialog';
 import { SidePanel } from '../board/panels/side-panel';
 import { BoardStore } from '../core/board.store';
 import { ImportableToken, MapInfo, NewToken, Participant, Token } from '../core/models';
+import { ActionId, SettingsService } from '../core/settings.service';
 
 /** Columns a copied or multi-added token is nudged by, so several do not land exactly on top of each other. */
 const SPREAD = 80;
@@ -17,7 +28,16 @@ const SPREAD = 80;
 /** The game screen. Wires the board components to the store; contains no markup of its own beyond the layout. */
 @Component({
   selector: 'app-board-page',
-  imports: [BoardHeader, ErrorBanner, MapTabs, BoardToolbar, BoardCanvas, SidePanel, ConfirmDialog],
+  imports: [
+    BoardHeader,
+    ErrorBanner,
+    MapTabs,
+    BoardToolbar,
+    BoardCanvas,
+    SidePanel,
+    ConfirmDialog,
+    SettingsDialog,
+  ],
   template: `
     <app-board-header
       [sessionName]="store.board()?.sessionName ?? store.me()?.sessionName ?? ''"
@@ -26,6 +46,7 @@ const SPREAD = 80;
       [joinCode]="store.board()?.joinCode ?? null"
       [connection]="store.connection()"
       (leave)="leave()"
+      (openSettings)="settingsOpen.set(true)"
     />
 
     @if (store.lastError(); as message) {
@@ -54,6 +75,7 @@ const SPREAD = 80;
         [(tool)]="tool"
         [(penColor)]="penColor"
         [(penWidth)]="penWidth"
+        [presetColors]="settings.paletteColors()"
         [hasDrawings]="hasDrawings()"
         [hasPlayerDrawings]="hasPlayerDrawings()"
         (clearPlayerDrawings)="confirmClear.set('players')"
@@ -129,6 +151,16 @@ const SPREAD = 80;
       (confirmed)="deleteMap()"
       (cancelled)="mapToDelete.set(null)"
     />
+
+    <app-settings-dialog
+      [open]="settingsOpen()"
+      [isGm]="store.isGm()"
+      [shortcuts]="settings.shortcuts()"
+      [paletteColors]="settings.paletteColors()"
+      (shortcutChange)="settings.setShortcut($event.action, $event.key)"
+      (paletteColorChange)="settings.setPaletteColor($event.index, $event.color)"
+      (close)="settingsOpen.set(false)"
+    />
   `,
   styles: `
     :host {
@@ -145,6 +177,7 @@ const SPREAD = 80;
 })
 export class BoardPage {
   protected readonly store = inject(BoardStore);
+  protected readonly settings = inject(SettingsService);
   private readonly router = inject(Router);
   protected readonly canvas = viewChild.required(BoardCanvas);
 
@@ -152,6 +185,7 @@ export class BoardPage {
   protected readonly penColor = signal('#ff3b30');
   protected readonly penWidth = signal(4);
   protected readonly selectedId = signal<string | null>(null);
+  protected readonly settingsOpen = signal(false);
 
   protected readonly selectedToken = computed(() => {
     const id = this.selectedId();
@@ -174,6 +208,89 @@ export class BoardPage {
         this.tool.set('select');
       }
     });
+
+    // A player pressed their "show GM view" shortcut: the GM answers with where they are looking.
+    effect(() => {
+      const requested = this.store.gmViewRequested();
+      if (requested === 0) {
+        return;
+      }
+      untracked(() => {
+        if (!this.store.isGm()) {
+          return;
+        }
+        const view = this.canvas().getView();
+        const mapId = this.store.activeMapId();
+        if (view && mapId) {
+          this.store.publishGmView({ mapId, ...view });
+        }
+      });
+    });
+
+    // The GM answered: jump to their map and view, unless it is a map that is hidden from us.
+    effect(() => {
+      const view = this.store.incomingGmView();
+      if (!view) {
+        return;
+      }
+      untracked(() => {
+        const maps = this.store.board()?.maps ?? [];
+        if (!maps.some((m) => m.id === view.mapId)) {
+          return; // the GM is on a map we are not allowed to see
+        }
+        this.store.selectMap(view.mapId);
+        // Apply once the canvas has switched maps (switching resets the view first).
+        setTimeout(() => this.canvas().applyView(view.centerX, view.centerY, view.scale));
+      });
+    });
+  }
+
+  /** Keyboard shortcuts. Ignored while typing or while a dialog is open; modifiers are left to the browser. */
+  @HostListener('document:keydown', ['$event'])
+  protected onKeydown(event: KeyboardEvent): void {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) {
+      return;
+    }
+    if (this.settingsOpen() || this.confirmClear() !== null || this.mapToDelete() !== null) {
+      return;
+    }
+    if (isTyping(event.target)) {
+      return;
+    }
+    const action = this.settings.actionForKey()(event.key);
+    if (action && this.dispatch(action)) {
+      event.preventDefault();
+    }
+  }
+
+  /** Runs a shortcut action, honouring the same permissions as the toolbar. Returns whether it did anything. */
+  private dispatch(action: ActionId): boolean {
+    switch (action) {
+      case 'move':
+        this.tool.set('select');
+        return true;
+      case 'fit':
+        this.canvas().resetView();
+        return true;
+      case 'draw':
+        if (this.canDraw()) {
+          this.tool.set('pen');
+          return true;
+        }
+        return false;
+      case 'walls':
+        if (this.store.isGm()) {
+          this.tool.set('wall');
+          return true;
+        }
+        return false;
+      case 'gmView':
+        if (!this.store.isGm()) {
+          this.store.requestGmView();
+          return true;
+        }
+        return false;
+    }
   }
 
   protected readonly rejoinLink = (participant: Participant): Promise<string> =>
@@ -392,6 +509,16 @@ export class BoardPage {
     await this.store.leave();
     await this.router.navigate(['/']);
   }
+}
+
+/** True when the focus is on a text field, so a keyboard shortcut would get in the way of typing. */
+function isTyping(target: EventTarget | null): boolean {
+  const element = target as HTMLElement | null;
+  if (!element) {
+    return false;
+  }
+  const tag = element.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || element.isContentEditable;
 }
 
 /** The key used to decide if a token is "already" on a map: NPCs by name, PCs by owner (or name if unowned). */

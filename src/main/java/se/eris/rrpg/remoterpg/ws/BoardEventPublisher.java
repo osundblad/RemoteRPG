@@ -44,6 +44,16 @@ public class BoardEventPublisher {
         }
     }
 
+    /** Sends an event only to the game master (e.g. a player's request to follow the GM's view). */
+    public void toGm(UUID sessionId, BoardEvent event) {
+        template.convertAndSend(gmTopic(sessionId), event);
+    }
+
+    /** Sends an event only to the players (e.g. the GM's shared view, after a reveal check). */
+    public void toPlayers(UUID sessionId, BoardEvent event) {
+        template.convertAndSend(playersTopic(sessionId), event);
+    }
+
     /** Fog changes come with a ready-made event per audience. Sent after the change has been committed. */
     @Order(2)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)

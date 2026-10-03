@@ -209,6 +209,24 @@ export class PixiBoard {
     };
   }
 
+  /** The current view: the map point at the centre of the window and the zoom. */
+  getView(): { centerX: number; centerY: number; scale: number } {
+    const p = this.world.toLocal(new Point(this.app.screen.width / 2, this.app.screen.height / 2));
+    return { centerX: p.x, centerY: p.y, scale: this.world.scale.x };
+  }
+
+  /** Moves and zooms the view so that {@code (centerX, centerY)} sits at the centre of the window. */
+  applyView(centerX: number, centerY: number, scale: number): void {
+    const { width, height } = this.app.screen;
+    if (width === 0 || height === 0) {
+      return;
+    }
+    const clamped = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, scale));
+    this.world.scale.set(clamped);
+    this.world.position.set(width / 2 - centerX * clamped, height / 2 - centerY * clamped);
+    this.drawGrid();
+  }
+
   resetView(): void {
     const { width, height } = this.app.screen;
     if (width === 0 || height === 0) {

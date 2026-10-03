@@ -1,0 +1,77 @@
+import { TestBed } from '@angular/core/testing';
+import { describe, expect, it } from 'vitest';
+import { ActionId } from '../core/settings.service';
+import { SettingsDialog } from './settings-dialog';
+
+describe('SettingsDialog', () => {
+  function create(isGm: boolean) {
+    const fixture = TestBed.createComponent(SettingsDialog);
+    fixture.componentRef.setInput('open', true);
+    fixture.componentRef.setInput('isGm', isGm);
+    fixture.componentRef.setInput('shortcuts', {
+      move: 'm',
+      draw: 'd',
+      fit: 'f',
+      gmView: 'g',
+      walls: 'w',
+    });
+    fixture.componentRef.setInput('paletteColors', [
+      '#000000',
+      '#ffffff',
+      '#ff0000',
+      '#008000',
+      '#0000ff',
+    ]);
+    fixture.detectChanges();
+    const shortcutChanges: { action: ActionId; key: string }[] = [];
+    const paletteChanges: { index: number; color: string }[] = [];
+    fixture.componentInstance.shortcutChange.subscribe((e) => shortcutChanges.push(e));
+    fixture.componentInstance.paletteColorChange.subscribe((e) => paletteChanges.push(e));
+    return { fixture, root: fixture.nativeElement as HTMLElement, shortcutChanges, paletteChanges };
+  }
+
+  const rows = (root: HTMLElement) =>
+    [...root.querySelectorAll('.rows li')].map((li) =>
+      li.querySelector('span')?.textContent?.trim(),
+    );
+
+  it('renders nothing while closed', () => {
+    const fixture = TestBed.createComponent(SettingsDialog);
+    fixture.componentRef.setInput('open', false);
+    fixture.componentRef.setInput('isGm', true);
+    fixture.componentRef.setInput('shortcuts', {
+      move: 'm',
+      draw: 'd',
+      fit: 'f',
+      gmView: 'g',
+      walls: 'w',
+    });
+    fixture.componentRef.setInput('paletteColors', ['#000000']);
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).querySelector('[role=dialog]')).toBeNull();
+  });
+
+  it('shows the GM the walls shortcut but not the player-only one', () => {
+    expect(rows(create(true).root)).toEqual(['Move', 'Draw', 'Fit to view', 'Walls']);
+  });
+
+  it('shows a player the GM-view shortcut but not the walls one', () => {
+    expect(rows(create(false).root)).toEqual(['Move', 'Draw', 'Fit to view', 'Show GM view']);
+  });
+
+  it('rebinds a shortcut from the next key press', () => {
+    const { root, shortcutChanges } = create(true);
+    const key = [...root.querySelectorAll('button.key')][0] as HTMLButtonElement;
+    key.click(); // start capturing for "Move"
+    key.dispatchEvent(new KeyboardEvent('keydown', { key: 'q', bubbles: true }));
+    expect(shortcutChanges).toEqual([{ action: 'move', key: 'q' }]);
+  });
+
+  it('emits palette color changes', () => {
+    const { root, paletteChanges } = create(true);
+    const picker = root.querySelectorAll('input[type=color]')[2] as HTMLInputElement;
+    picker.value = '#123456';
+    picker.dispatchEvent(new Event('input'));
+    expect(paletteChanges).toEqual([{ index: 2, color: '#123456' }]);
+  });
+});
