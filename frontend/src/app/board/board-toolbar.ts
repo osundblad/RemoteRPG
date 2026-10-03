@@ -1,4 +1,4 @@
-import { Component, input, model, output } from '@angular/core';
+import { Component, computed, input, model, output, signal } from '@angular/core';
 import { FoldSection } from './panels/fold-section';
 import { Tool } from './pixi-board';
 
@@ -27,32 +27,99 @@ import { Tool } from './pixi-board';
     }
 
     @if (canDraw()) {
-      <app-fold-section heading="Drawing">
+      <app-fold-section heading="Draw">
         <div class="group">
-          <button
-            type="button"
-            [class.active]="tool() === 'pen'"
-            (click)="tool.set('pen')"
-            title="Draw on the board"
-          >
-            Draw
-          </button>
-          <button
-            type="button"
-            [class.active]="tool() === 'eraser'"
-            (click)="tool.set('eraser')"
-            [title]="
-              isGm()
-                ? 'Click a drawing, wall or door to erase it'
-                : 'Click a drawing made by a player to erase it'
-            "
-          >
-            Erase
-          </button>
-          <label class="field"
-            >Color
-            <input type="color" [value]="penColor()" (input)="penColor.set(valueOf($event))" />
-          </label>
+          <div class="tools">
+            <button
+              type="button"
+              class="icon"
+              aria-label="Draw"
+              [class.active]="tool() === 'pen'"
+              (click)="tool.set('pen')"
+              title="Draw on the board"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                width="18"
+                height="18"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M12 20h9" />
+                <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              class="icon"
+              aria-label="Erase"
+              [class.active]="tool() === 'eraser'"
+              (click)="tool.set('eraser')"
+              [title]="
+                isGm()
+                  ? 'Click a drawing, wall or door to erase it'
+                  : 'Click a drawing made by a player to erase it'
+              "
+            >
+              <svg
+                viewBox="0 0 24 24"
+                width="18"
+                height="18"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path
+                  d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"
+                />
+                <path d="M22 21H7" />
+                <path d="m5 11 9 9" />
+              </svg>
+            </button>
+          </div>
+          <input
+            class="color"
+            type="color"
+            aria-label="Color"
+            [value]="penColor()"
+            (input)="penColor.set(valueOf($event))"
+            (change)="recordColor(valueOf($event))"
+          />
+          <div class="palette">
+            @for (c of presetColors; track c) {
+              <button
+                type="button"
+                class="swatch"
+                [class.active]="penColor() === c"
+                [style.background]="c"
+                [attr.aria-label]="'Use color ' + c"
+                [title]="c"
+                (click)="useColor(c)"
+              ></button>
+            }
+            @for (slot of recentSlots(); track $index) {
+              @if (slot) {
+                <button
+                  type="button"
+                  class="swatch"
+                  [class.active]="penColor() === slot"
+                  [style.background]="slot"
+                  [attr.aria-label]="'Use color ' + slot"
+                  [title]="slot"
+                  (click)="useColor(slot)"
+                ></button>
+              } @else {
+                <span class="swatch empty" aria-hidden="true"></span>
+              }
+            }
+          </div>
           <label class="field"
             >Width {{ penWidth() }}
             <input
@@ -133,6 +200,43 @@ import { Tool } from './pixi-board';
       flex-direction: column;
       gap: 0.6rem;
     }
+    .tools {
+      display: flex;
+      gap: 0.4rem;
+    }
+    .icon {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .color {
+      width: 100%;
+      height: 2rem;
+      padding: 0;
+    }
+    .palette {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 0.3rem;
+    }
+    .swatch {
+      width: 100%;
+      aspect-ratio: 1;
+      padding: 0;
+      border: 1px solid var(--border, #888);
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .swatch.active {
+      outline: 2px solid var(--accent, #4a90d9);
+      outline-offset: 1px;
+    }
+    .swatch.empty {
+      background: transparent;
+      border-style: dashed;
+      cursor: default;
+    }
   `,
 })
 export class BoardToolbar {
@@ -150,6 +254,29 @@ export class BoardToolbar {
   readonly clearAllDrawings = output<void>();
   readonly fitView = output<void>();
   readonly recalculateFog = output<void>();
+
+  /** Fixed first row of the palette. */
+  protected readonly presetColors = ['#000000', '#ffffff', '#ff0000', '#008000', '#0000ff'];
+  private readonly recentColors = signal<string[]>([]);
+  /** The last five used colors, padded with empty slots to fill the second row. */
+  protected readonly recentSlots = computed<(string | null)[]>(() => {
+    const recent = this.recentColors();
+    return Array.from({ length: 5 }, (_, i) => recent[i] ?? null);
+  });
+
+  /** Pick a color from the palette: set the selector and remember it. */
+  protected useColor(color: string): void {
+    this.penColor.set(color);
+    this.recordColor(color);
+  }
+
+  /** Remember a color as recently used, most recent first, de-duplicated, max five. */
+  protected recordColor(color: string): void {
+    const normalized = color.toLowerCase();
+    this.recentColors.update((recent) =>
+      [normalized, ...recent.filter((c) => c !== normalized)].slice(0, 5),
+    );
+  }
 
   protected valueOf(event: Event): string {
     return (event.target as HTMLInputElement).value;

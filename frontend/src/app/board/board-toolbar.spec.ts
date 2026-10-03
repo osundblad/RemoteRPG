@@ -46,15 +46,16 @@ describe('BoardToolbar', () => {
     const { fixture } = create(true, true);
     const root = fixture.nativeElement as HTMLElement;
     const headings = [...root.querySelectorAll('summary')].map((s) => s.textContent?.trim());
-    expect(headings).toEqual(['Drawing', 'Walls and doors']);
+    expect(headings).toEqual(['Draw', 'Walls and doors']);
 
     const drawing = root.querySelectorAll('details')[0];
-    expect([...drawing.querySelectorAll('button')].map((b) => b.textContent?.trim())).toEqual([
-      'Draw',
-      'Erase',
-      'Clear player drawings',
-      'Clear all drawings',
-    ]);
+    const labels = [...drawing.querySelectorAll('button')].map(
+      (b) => b.getAttribute('aria-label') ?? b.textContent?.trim(),
+    );
+    expect(labels).toContain('Draw');
+    expect(labels).toContain('Erase');
+    expect(labels).toContain('Clear player drawings');
+    expect(labels).toContain('Clear all drawings');
 
     const secret = [...root.querySelectorAll('button')].find(
       (b) => b.textContent?.trim() === 'Secret door',
@@ -68,15 +69,14 @@ describe('BoardToolbar', () => {
     const root = fixture.nativeElement as HTMLElement;
 
     expect([...root.querySelectorAll('summary')].map((s) => s.textContent?.trim())).toEqual([
-      'Drawing',
-    ]);
-    expect(buttons.map((b) => b.textContent?.trim())).toEqual([
-      'Move',
       'Draw',
-      'Erase',
-      'Clear player drawings',
-      'Fit view',
     ]);
+    const labels = buttons.map((b) => b.getAttribute('aria-label') ?? b.textContent?.trim());
+    expect(labels).toContain('Move');
+    expect(labels).toContain('Draw');
+    expect(labels).toContain('Erase');
+    expect(labels).toContain('Clear player drawings');
+    expect(labels).toContain('Fit view');
   });
 
   it('greys out the clear buttons when there is nothing they could clear', () => {
@@ -111,6 +111,58 @@ describe('BoardToolbar', () => {
     expect(asked).toEqual(['players', 'all']);
   });
 
+  const swatches = (root: HTMLElement) =>
+    [...root.querySelectorAll('button.swatch')] as HTMLButtonElement[];
+
+  it('offers five preset colors on the first palette row and sets the color when one is clicked', () => {
+    const { fixture } = create(true, true);
+    const root = fixture.nativeElement as HTMLElement;
+
+    const preset = swatches(root).map((b) => b.getAttribute('aria-label'));
+    expect(preset).toEqual([
+      'Use color #000000',
+      'Use color #ffffff',
+      'Use color #ff0000',
+      'Use color #008000',
+      'Use color #0000ff',
+    ]);
+
+    swatches(root)[2].click();
+    expect(fixture.componentInstance.penColor()).toBe('#ff0000');
+  });
+
+  it('remembers the last five used colors on the second palette row, newest first', () => {
+    const { fixture } = create(true, true);
+    const root = fixture.nativeElement as HTMLElement;
+
+    // Six different colors picked; only the five most recent are kept.
+    for (const c of ['#111111', '#222222', '#333333', '#444444', '#555555', '#666666']) {
+      fixture.componentInstance['recordColor'](c);
+    }
+    fixture.detectChanges();
+
+    const recent = swatches(root)
+      .slice(5)
+      .map((b) => b.getAttribute('title'));
+    expect(recent).toEqual(['#666666', '#555555', '#444444', '#333333', '#222222']);
+
+    // Re-using a color moves it to the front without duplicating it.
+    fixture.componentInstance['recordColor']('#333333');
+    fixture.detectChanges();
+    const reordered = swatches(root)
+      .slice(5)
+      .map((b) => b.getAttribute('title'));
+    expect(reordered).toEqual(['#333333', '#666666', '#555555', '#444444', '#222222']);
+  });
+
+  it('starts with an empty second palette row', () => {
+    const { fixture } = create(true, true);
+    const root = fixture.nativeElement as HTMLElement;
+    // Only the five preset buttons; the recent slots are rendered as empty spans.
+    expect(swatches(root)).toHaveLength(5);
+    expect(root.querySelectorAll('.swatch.empty')).toHaveLength(5);
+  });
+
   it('shows players no GM controls', () => {
     const { fixture } = create(false, false);
     expect((fixture.nativeElement as HTMLElement).querySelectorAll('details')).toHaveLength(1);
@@ -121,6 +173,7 @@ describe('BoardToolbar', () => {
     expect(noDrawing.fixture.nativeElement.querySelectorAll('details')).toHaveLength(0);
     expect(noDrawing.buttons.map((b) => b.textContent?.trim())).toEqual(['Move', 'Fit view']);
 
-    expect(create(false, false, { all: false, players: false }, true).buttons).toHaveLength(5);
+    // Move, Draw, Erase, five preset swatches, Clear player drawings and Fit view.
+    expect(create(false, false, { all: false, players: false }, true).buttons).toHaveLength(10);
   });
 });
