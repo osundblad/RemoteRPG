@@ -111,6 +111,8 @@ export class BoardCanvas implements OnDestroy {
         mapId: map.id,
         worldWidth: map.worldWidth,
         worldHeight: map.worldHeight,
+        showGrid: map.showGrid,
+        gridColor: map.gridColor,
         tokens: map.tokens,
         strokes: map.strokes,
         walls: map.walls,

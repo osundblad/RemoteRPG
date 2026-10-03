@@ -18,6 +18,23 @@ export const MAX_SQUARES = 200;
       accept="image/png,image/jpeg,image/gif,image/webp"
       (change)="onFile($event)"
     />
+    <label class="field check">
+      <input
+        type="checkbox"
+        [checked]="map()?.showGrid ?? true"
+        (change)="gridChange.emit(checked($event))"
+      />
+      Overlay grid
+    </label>
+    <label class="field"
+      >Grid color
+      <input
+        type="color"
+        [value]="map()?.gridColor ?? '#ffffff'"
+        [disabled]="!(map()?.showGrid ?? true)"
+        (change)="gridColorChange.emit(value($event))"
+      />
+    </label>
     <div class="size">
       <label class="field"
         >Width (squares)
@@ -70,6 +87,10 @@ export class MapPanel {
   /** The map being shown. */
   readonly map = input<MapInfo | null>(null);
   readonly mapChosen = output<File>();
+  /** Show (true) or hide the grid over the map. */
+  readonly gridChange = output<boolean>();
+  /** The chosen color of the grid lines, as #rrggbb. */
+  readonly gridColorChange = output<string>();
   /** The wanted board size in pixels. */
   readonly resize = output<{ width: number; height: number }>();
 
@@ -91,6 +112,14 @@ export class MapPanel {
       (columns !== squaresOf(m.worldWidth) || rows !== squaresOf(m.worldHeight))
     );
   });
+
+  protected value(event: Event): string {
+    return (event.target as HTMLInputElement).value;
+  }
+
+  protected checked(event: Event): boolean {
+    return (event.target as HTMLInputElement).checked;
+  }
 
   protected numberOf(event: Event): number {
     return (event.target as HTMLInputElement).valueAsNumber;

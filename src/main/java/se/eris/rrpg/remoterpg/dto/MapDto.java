@@ -6,10 +6,12 @@ import java.util.UUID;
 
 /** A map of the campaign without its content. */
 public record MapDto(UUID id, String name, UUID mapImageId, boolean fogEnabled, boolean autoRecalculateFog,
-                     boolean revealed, int worldWidth, int worldHeight) {
+                     boolean revealed, int worldWidth, int worldHeight,
+                     boolean showGrid, String gridColor) {
 
     public static MapDto from(GameMap m) {
         return new MapDto(m.getId(), m.getName(), m.getMapImageId(), m.isFogEnabled(), m.isAutoRecalculateFog(),
-                m.isRevealed(), m.getWorldWidth(), m.getWorldHeight());
+                m.isRevealed(), m.getWorldWidth(), m.getWorldHeight(),
+                m.isShowGrid(), m.getGridColor());
     }
 }

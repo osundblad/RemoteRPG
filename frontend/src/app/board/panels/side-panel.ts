@@ -43,6 +43,8 @@ import { SelectedTokenPanel } from './selected-token-panel';
             [map]="map()"
             (mapChosen)="mapChosen.emit($event)"
             (resize)="mapResize.emit($event)"
+            (gridChange)="gridChange.emit($event)"
+            (gridColorChange)="gridColorChange.emit($event)"
           />
         </app-fold-section>
       }
@@ -95,6 +97,8 @@ export class SidePanel {
   readonly fogSettingsChange = output<{ fogEnabled: boolean; autoRecalculateFog: boolean }>();
   readonly visionChange = output<{ tokenId: string; visionRadius: number }>();
   readonly mapChosen = output<File>();
+  readonly gridChange = output<boolean>();
+  readonly gridColorChange = output<string>();
   readonly mapResize = output<{ width: number; height: number }>();
   readonly tokenAdded = output<NewToken>();
   readonly ownerChange = output<{ tokenId: string; ownerParticipantId: string | null }>();

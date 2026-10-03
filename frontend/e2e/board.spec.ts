@@ -499,6 +499,37 @@ test('the GM chooses the size of the board of each map', async ({ browser }) => 
   // Players cannot change it.
   await expect(player.getByRole('button', { name: 'Set board size' })).toHaveCount(0);
 
+  // The grid over the map is on, and the GM can switch it off per map for everybody.
+  const grid = gm.getByLabel('Overlay grid');
+  await expect(grid).toBeChecked();
+  expect((await snapshotOf(player)).maps[0].showGrid).toBe(true);
+  await grid.uncheck();
+  await expect
+    .poll(async () => (await snapshotOf(player)).maps[0].showGrid, { timeout: 5000 })
+    .toBe(false);
+  await gm.getByRole('tab', { name: 'Map 2' }).click();
+  await expect(grid).toBeChecked();
+  await gm.getByRole('tab', { name: 'Map 1' }).click();
+  await expect(grid).not.toBeChecked();
+  await expect(player.getByLabel('Overlay grid')).toHaveCount(0);
+  await grid.check();
+  await expect
+    .poll(async () => (await snapshotOf(player)).maps[0].showGrid, { timeout: 5000 })
+    .toBe(true);
+
+  // The grid color is chosen per map and reaches the players.
+  const gridColor = gm.getByLabel('Grid color');
+  await expect(gridColor).toHaveValue('#ffffff');
+  expect((await snapshotOf(player)).maps[0].gridColor).toBe('#ffffff');
+  await gridColor.fill('#ff8800');
+  await expect
+    .poll(async () => (await snapshotOf(player)).maps[0].gridColor, { timeout: 5000 })
+    .toBe('#ff8800');
+  await gm.getByRole('tab', { name: 'Map 2' }).click();
+  await expect(gridColor).toHaveValue('#ffffff');
+  await gm.getByRole('tab', { name: 'Map 1' }).click();
+  await expect(gridColor).toHaveValue('#ff8800');
+
   await gmContext.close();
   await playerContext.close();
 });

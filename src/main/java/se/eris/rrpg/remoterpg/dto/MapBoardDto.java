@@ -8,7 +8,7 @@ import java.util.UUID;
  * drawings, walls or secret doors.
  */
 public record MapBoardDto(UUID id, String name, UUID mapImageId, boolean fogEnabled, boolean autoRecalculateFog,
-                          boolean revealed, int worldWidth, int worldHeight,
+                          boolean revealed, int worldWidth, int worldHeight, boolean showGrid, String gridColor,
                           List<TokenDto> tokens, List<StrokeDto> strokes, List<WallDto> walls,
                           FogDto fog) {
 }

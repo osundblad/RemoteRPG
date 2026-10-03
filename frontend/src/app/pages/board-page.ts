@@ -87,6 +87,8 @@ import { MapInfo, NewToken, Participant } from '../core/models';
         (fogSettingsChange)="store.updateFogSettings($event.fogEnabled, $event.autoRecalculateFog)"
         (visionChange)="store.setVision($event.tokenId, $event.visionRadius)"
         (mapChosen)="uploadMap($event)"
+        (gridChange)="store.setGridVisible($event)"
+        (gridColorChange)="store.setGridColor($event)"
         (mapResize)="store.resizeMap($event.width, $event.height)"
         (tokenAdded)="addToken($event)"
         (ownerChange)="store.assignOwner($event.tokenId, $event.ownerParticipantId)"

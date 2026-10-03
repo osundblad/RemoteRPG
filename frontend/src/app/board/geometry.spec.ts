@@ -13,7 +13,7 @@ describe('geometry', () => {
     expect(distanceToPolyline(0, 0, [])).toBe(Infinity);
   });
 
-  it('parses colours with and without alpha', () => {
+  it('parses colors with and without alpha', () => {
     expect(parseColor('#ff0000')).toEqual({ color: 0xff0000, alpha: 1 });
     expect(parseColor('#00ff0080').alpha).toBeCloseTo(0.5, 1);
     expect(parseColor('nonsense')).toEqual({ color: 0xffffff, alpha: 1 });

@@ -12,7 +12,7 @@ import { NewToken, Participant, TokenType } from '../../core/models';
 
 /**
  * Form for adding a token. The game master picks type, owner and picture; a player (when the GM allows it) can
- * only name and colour a PC token, which the server assigns to them.
+ * only name and color a PC token, which the server assigns to them.
  */
 @Component({
   selector: 'app-add-token-panel',
@@ -31,7 +31,7 @@ import { NewToken, Participant, TokenType } from '../../core/models';
       <input maxlength="50" [value]="label()" (input)="label.set(inputValue($event))" />
     </label>
     <label class="field"
-      >Colour
+      >Color
       <input type="color" [value]="color()" (input)="color.set(inputValue($event))" />
     </label>
     @if (isGm()) {

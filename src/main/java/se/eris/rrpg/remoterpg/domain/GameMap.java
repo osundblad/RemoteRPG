@@ -43,6 +43,14 @@ public class GameMap {
     @Column(nullable = false)
     private int worldHeight = DEFAULT_HEIGHT;
 
+    /** Whether the square grid is drawn over the map, for everybody. */
+    @Column(nullable = false)
+    private boolean showGrid = true;
+
+    /** Color of the grid lines as {@code #rrggbb}. */
+    @Column(nullable = false, length = 7)
+    private String gridColor = "#ffffff";
+
     /** GM option: hide unexplored areas, and NPC tokens and drawings the PCs cannot see, from the players. */
     @Column(nullable = false)
     private boolean fogEnabled;

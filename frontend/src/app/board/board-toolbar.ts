@@ -48,7 +48,7 @@ import { Tool } from './pixi-board';
             </button>
           }
           <label class="field"
-            >Colour
+            >Color
             <input type="color" [value]="penColor()" (input)="penColor.set(valueOf($event))" />
           </label>
           <label class="field"

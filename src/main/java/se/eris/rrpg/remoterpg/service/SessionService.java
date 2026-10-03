@@ -142,6 +142,8 @@ public class SessionService {
                 map.isRevealed(),
                 map.getWorldWidth(),
                 map.getWorldHeight(),
+                map.isShowGrid(),
+                map.getGridColor(),
                 tokens.findByMapIdOrderByCreatedAt(mapId).stream()
                         .filter(t -> known.tokenVisible(t.getType(), t.getX(), t.getY()))
                         .map(TokenDto::from).toList(),

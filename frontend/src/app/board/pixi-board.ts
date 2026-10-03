@@ -32,6 +32,10 @@ export interface RenderState {
   /** Size of the board in pixels (70 per square); independent of the picture. */
   worldWidth: number;
   worldHeight: number;
+  /** Whether the square grid is drawn over the picture. */
+  showGrid: boolean;
+  /** Color of the grid lines, #rrggbb. */
+  gridColor: string;
   tokens: readonly Token[];
   strokes: readonly Stroke[];
   /** Vision blockers; only the game master has these. */
@@ -124,6 +128,9 @@ export class PixiBoard {
   private wallSignature = '';
   private wallDraft: { x1: number; y1: number; x2: number; y2: number } | null = null;
 
+  /** Zoom the grid lines were drawn for. */
+  private gridScale = 0;
+  private gridColor = '#ffffff';
   private worldSize = { ...DEFAULT_WORLD };
   private mapUrl: string | null = null;
   private mapRequest = 0;
@@ -211,6 +218,7 @@ export class PixiBoard {
       (width - this.worldSize.width * scale) / 2,
       (height - this.worldSize.height * scale) / 2,
     );
+    this.drawGrid();
   }
 
   render(state: RenderState): void {
@@ -227,6 +235,8 @@ export class PixiBoard {
       this.switchMap(state.mapId);
     }
     this.syncWorldSize(state);
+    this.grid.visible = state.showGrid;
+    this.setGridColor(state.gridColor);
     this.syncMap(state);
     this.syncStrokes(state);
     this.syncFog(state);
@@ -308,6 +318,7 @@ export class PixiBoard {
     const ratio = newScale / oldScale;
     this.world.position.set(px - (px - this.world.x) * ratio, py - (py - this.world.y) * ratio);
     this.world.scale.set(newScale);
+    this.drawGrid();
   };
 
   private readonly onPointerDown = (e: FederatedPointerEvent): void => {
@@ -855,6 +866,30 @@ export class PixiBoard {
     this.backdrop.clear().rect(0, 0, width, height).fill(0x2b2d36);
     this.mapMask.clear().rect(0, 0, width, height).fill(0xffffff);
     this.mapLayer.mask = this.mapMask;
+    this.gridScale = 0;
+    this.drawGrid();
+  }
+
+  private setGridColor(color: string): void {
+    if (color !== this.gridColor) {
+      this.gridColor = color;
+      this.gridScale = 0;
+      this.drawGrid();
+    }
+  }
+
+  /**
+   * Draws the grid in the chosen color with a contrasting outline (dark for light colors, light for dark ones), so
+   * it shows on any map. The widths are in screen pixels: the grid is redrawn when the zoom changes so the lines
+   * never fade away or get fat.
+   */
+  private drawGrid(): void {
+    const scale = this.world.scale.x;
+    if (scale === this.gridScale) {
+      return;
+    }
+    this.gridScale = scale;
+    const { width, height } = this.worldSize;
     this.grid.clear();
     for (let x = 0; x <= width; x += GRID_SIZE) {
       this.grid.moveTo(x, 0).lineTo(x, height);
@@ -862,7 +897,22 @@ export class PixiBoard {
     for (let y = 0; y <= height; y += GRID_SIZE) {
       this.grid.moveTo(0, y).lineTo(width, y);
     }
-    this.grid.stroke({ width: 1, color: 0xffffff, alpha: 0.12 });
+    const { color } = parseColor(this.gridColor);
+    const luminance =
+      (0.299 * ((color >> 16) & 0xff) + 0.587 * ((color >> 8) & 0xff) + 0.114 * (color & 0xff)) /
+      255;
+    this.grid.stroke({
+      width: 3 / scale,
+      color: luminance > 0.5 ? 0x000000 : 0xffffff,
+      alpha: 0.35,
+    });
+    for (let x = 0; x <= width; x += GRID_SIZE) {
+      this.grid.moveTo(x, 0).lineTo(x, height);
+    }
+    for (let y = 0; y <= height; y += GRID_SIZE) {
+      this.grid.moveTo(0, y).lineTo(width, y);
+    }
+    this.grid.stroke({ width: 1 / scale, color, alpha: 0.7 });
   }
 
   /** Fetches with the session cookie and decodes manually: image URLs have no file extension for Pixi to sniff. */

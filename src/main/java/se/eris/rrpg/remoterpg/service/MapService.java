@@ -7,6 +7,8 @@ import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
+import se.eris.rrpg.remoterpg.dto.GridColorCommand;
+import se.eris.rrpg.remoterpg.dto.GridCommand;
 import se.eris.rrpg.remoterpg.dto.MapDto;
 import se.eris.rrpg.remoterpg.dto.RenameMapCommand;
 import se.eris.rrpg.remoterpg.dto.ResizeMapCommand;
@@ -17,6 +19,7 @@ import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.util.List;
+import java.util.regex.Pattern;
 import java.util.UUID;
 
 /**
@@ -34,6 +37,7 @@ public class MapService {
     static final int MAX_SQUARES = 200;
     static final int MAX_MAPS = 20;
     static final int MAX_NAME_LENGTH = 50;
+    private static final Pattern GRID_COLOR = Pattern.compile("^#[0-9a-fA-F]{6}$");
 
     private final GameMapRepository maps;
     private final StoredImageRepository images;
@@ -71,6 +75,25 @@ public class MapService {
     public BoardEvent setRevealed(ParticipantPrincipal actor, UUID sessionId, UUID mapId, RevealMapCommand cmd) {
         GameMap map = gmMap(actor, sessionId, mapId);
         map.setRevealed(cmd.revealed());
+        fog.mapChanged(map);
+        return BoardEvent.mapUpdated(MapDto.from(map));
+    }
+
+    /** Shows or hides the square grid over the map, for everybody. */
+    public BoardEvent setGridVisible(ParticipantPrincipal actor, UUID sessionId, UUID mapId, GridCommand cmd) {
+        GameMap map = gmMap(actor, sessionId, mapId);
+        map.setShowGrid(cmd.visible());
+        fog.mapChanged(map);
+        return BoardEvent.mapUpdated(MapDto.from(map));
+    }
+
+    /** Sets the color of the grid lines, for everybody. */
+    public BoardEvent setGridColor(ParticipantPrincipal actor, UUID sessionId, UUID mapId, GridColorCommand cmd) {
+        GameMap map = gmMap(actor, sessionId, mapId);
+        if (cmd == null || cmd.color() == null || !GRID_COLOR.matcher(cmd.color()).matches()) {
+            throw Errors.badRequest("Color must be a hex value like #aabbcc");
+        }
+        map.setGridColor(cmd.color().toLowerCase(java.util.Locale.ROOT));
         fog.mapChanged(map);
         return BoardEvent.mapUpdated(MapDto.from(map));
     }

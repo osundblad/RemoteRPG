@@ -60,6 +60,10 @@ export interface MapInfo {
   /** Size of the board in pixels (70 per square). */
   worldWidth: number;
   worldHeight: number;
+  /** Whether the square grid is drawn over the map. */
+  showGrid: boolean;
+  /** Color of the grid lines, as #rrggbb. */
+  gridColor: string;
   /** Hide unexplored areas, and NPC tokens and drawings the PCs cannot see, from the players. */
   fogEnabled: boolean;
   /** Recalculate field of vision and explored areas whenever PCs or walls change; otherwise only on request. */

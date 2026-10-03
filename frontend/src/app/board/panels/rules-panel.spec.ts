@@ -40,6 +40,8 @@ describe('RulesPanel', () => {
     mapImageId: null,
     worldWidth: 2100,
     worldHeight: 1400,
+    showGrid: true,
+    gridColor: '#ffffff',
     fogEnabled,
     autoRecalculateFog,
     revealed: true,

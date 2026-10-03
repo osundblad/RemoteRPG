@@ -18,6 +18,8 @@ import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.EraseStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.ErrorMessage;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
+import se.eris.rrpg.remoterpg.dto.GridColorCommand;
+import se.eris.rrpg.remoterpg.dto.GridCommand;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RenameMapCommand;
@@ -162,6 +164,18 @@ public class BoardMessageController {
     public void revealMap(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                           @Payload RevealMapCommand cmd, Principal principal) {
         publisher.publish(sessionId, maps.setRevealed(Principals.from(principal), sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/grid")
+    public void setGrid(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                        @Payload GridCommand cmd, Principal principal) {
+        publisher.publish(sessionId, maps.setGridVisible(Principals.from(principal), sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/grid-color")
+    public void setGridColor(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                             @Payload GridColorCommand cmd, Principal principal) {
+        publisher.publish(sessionId, maps.setGridColor(Principals.from(principal), sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/size")

@@ -28,7 +28,7 @@ describe('AddTokenPanel', () => {
     expect(emitted).toMatchObject([{ type: 'PC', label: 'Pip', ownerParticipantId: 'alice' }]);
   });
 
-  it('gives players only a name and colour, and never sends an owner or a type choice', () => {
+  it('gives players only a name and color, and never sends an owner or a type choice', () => {
     const { emitted, root } = setup(false);
     expect(root.textContent).not.toContain('Controlled by');
     expect(root.textContent).not.toContain('Type');

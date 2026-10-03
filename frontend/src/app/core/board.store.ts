@@ -110,6 +110,16 @@ export class BoardStore {
     this.sendToMap('fog-settings', { fogEnabled, autoRecalculateFog });
   }
 
+  /** Shows or hides the grid over the shown map, for everybody. */
+  setGridVisible(visible: boolean): void {
+    this.sendToMap('grid', { visible });
+  }
+
+  /** Sets the color of the grid lines over the shown map, for everybody. */
+  setGridColor(color: string): void {
+    this.sendToMap('grid-color', { color });
+  }
+
   /** Sets the size of the shown map's board, in pixels. */
   resizeMap(width: number, height: number): void {
     this.sendToMap('size', { width, height });

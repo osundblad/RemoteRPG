@@ -35,7 +35,7 @@ export function distanceToPolyline(px: number, py: number, points: readonly numb
   return best;
 }
 
-/** Parses "#rrggbb" or "#rrggbbaa" into a numeric colour and an alpha in 0..1. */
+/** Parses "#rrggbb" or "#rrggbbaa" into a numeric color and an alpha in 0..1. */
 export function parseColor(hex: string): { color: number; alpha: number } {
   const match = /^#([0-9a-fA-F]{6})([0-9a-fA-F]{2})?$/.exec(hex);
   if (!match) {

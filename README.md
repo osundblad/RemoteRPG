@@ -184,7 +184,7 @@ Controls:
 | Move a token    | Drag it (Move tool). Players can drag the tokens they control.        |
 | Pan the board   | Drag the background, or hold the right/middle mouse button anywhere.  |
 | Zoom            | Mouse wheel / trackpad scroll.                                        |
-| Draw            | GM, and players when the rule **Players can draw** is on: open **Drawing** in the left menu, select **Draw**, pick colour and width, drag on the board. |
+| Draw            | GM, and players when the rule **Players can draw** is on: open **Drawing** in the left menu, select **Draw**, pick color and width, drag on the board. |
 | Erase (GM)      | Select **Erase**, then click or drag over a line, wall or door.       |
 | Clear drawings  | **Clear player drawings** (GM, and players when they may draw) removes everything the players drew. **Clear all drawings** (GM only) removes every drawing. Both ask for confirmation and are greyed out when there is nothing to clear. |
 | Remove a token  | GM: click the token, then "Remove from board".                        |
@@ -240,6 +240,9 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   tokens and walls cannot be found by inspecting the browser. Hiding the map a player is looking at switches them to
   another revealed map. If no map is revealed, players see an empty board with a hint.
 - Each map's token positions, fog and exploration are kept when you switch between maps or hide them.
+- **Overlay grid:** the checkbox under **Map** (GM only) shows or hides the square grid over the picture, for the
+  GM and the players, per map. It is on by default. Hide it when the picture already has its own grid. **Grid color**
+  next to it sets the color of the lines (white by default); pick one that stands out on your picture.
 - **Board size:** every map has its own board size, 30 x 20 squares to begin with. In the right panel under **Map**,
   the GM enters **Width** and **Height** in squares (5 to 200) and presses **Set board size**. This works with or
   without a picture, so you can have a large empty grid. Uploading a picture sets the board to the picture's size
