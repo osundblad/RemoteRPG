@@ -36,13 +36,20 @@ export interface Stroke {
   points: number[];
 }
 
+/** GM controlled rules of a game. */
+export interface SessionSettings {
+  /** Every player may move every PC token, not just their own. */
+  playersMoveAnyPc: boolean;
+  /** Players may add PC tokens, which are automatically assigned to them. */
+  playersAddTokens: boolean;
+}
+
 export interface BoardSnapshot {
   sessionId: string;
   sessionName: string;
   joinCode: string | null;
   mapImageId: string | null;
-  /** GM option: every player may move every PC token. */
-  playersMoveAnyPc: boolean;
+  settings: SessionSettings;
   tokens: Token[];
   strokes: Stroke[];
   participants: Participant[];
@@ -70,7 +77,8 @@ export interface BoardEvent {
   strokeId: string | null;
   mapImageId: string | null;
   participant: Participant | null;
-  playersMoveAnyPc: boolean;
+  /** Set for SETTINGS_CHANGED. */
+  settings: SessionSettings | null;
 }
 
 export interface ServerError {
@@ -86,4 +94,14 @@ export interface AddTokenCommand {
   color: string;
   ownerParticipantId: string | null;
   imageId: string | null;
+}
+
+/** What the add-token form produces; the page turns it into an {@link AddTokenCommand}. */
+export interface NewToken {
+  type: TokenType;
+  label: string;
+  color: string;
+  ownerParticipantId: string | null;
+  /** Optional picture to upload first (game master only). */
+  image: File | null;
 }

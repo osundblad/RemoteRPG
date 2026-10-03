@@ -18,7 +18,7 @@ const empty: BoardState = {
   sessionName: 'Test',
   joinCode: null,
   mapImageId: null,
-  playersMoveAnyPc: false,
+  settings: { playersMoveAnyPc: false, playersAddTokens: false },
   tokens: [],
   strokes: [],
   participants: [],
@@ -34,7 +34,7 @@ function event(partial: Partial<BoardEvent>): BoardEvent {
     strokeId: null,
     mapImageId: null,
     participant: null,
-    playersMoveAnyPc: false,
+    settings: null,
     ...partial,
   };
 }
@@ -56,15 +56,24 @@ describe('applyEvent', () => {
 
   it('applies token updates such as a new owner', () => {
     const state = applyEvent(
-      applyEvent(empty, event({ type: 'TOKEN_ADDED', token: { ...token, ownerParticipantId: null } })),
+      applyEvent(
+        empty,
+        event({ type: 'TOKEN_ADDED', token: { ...token, ownerParticipantId: null } }),
+      ),
       event({ type: 'TOKEN_UPDATED', token }),
     );
     expect(state.tokens[0].ownerParticipantId).toBe('p1');
   });
 
-  it('tracks the move-any-PC option', () => {
-    const state = applyEvent(empty, event({ type: 'SETTINGS_CHANGED', playersMoveAnyPc: true }));
-    expect(state.playersMoveAnyPc).toBe(true);
+  it('tracks the game rules', () => {
+    const state = applyEvent(
+      empty,
+      event({
+        type: 'SETTINGS_CHANGED',
+        settings: { playersMoveAnyPc: true, playersAddTokens: true },
+      }),
+    );
+    expect(state.settings).toEqual({ playersMoveAnyPc: true, playersAddTokens: true });
   });
 
   it('removes a token', () => {
@@ -81,14 +90,23 @@ describe('applyEvent', () => {
     expect(state.strokes).toHaveLength(1);
     state = applyEvent(state, event({ type: 'STROKE_ERASED', strokeId: 's1' }));
     expect(state.strokes).toHaveLength(0);
-    state = applyEvent(applyEvent(state, event({ type: 'STROKE_ADDED', stroke })), event({ type: 'STROKES_CLEARED' }));
+    state = applyEvent(
+      applyEvent(state, event({ type: 'STROKE_ADDED', stroke })),
+      event({ type: 'STROKES_CLEARED' }),
+    );
     expect(state.strokes).toHaveLength(0);
   });
 
   it('changes the map and tracks joining participants', () => {
     let state = applyEvent(empty, event({ type: 'MAP_CHANGED', mapImageId: 'img' }));
     expect(state.mapImageId).toBe('img');
-    state = applyEvent(state, event({ type: 'PARTICIPANT_JOINED', participant: { id: 'p', displayName: 'Bob', role: 'PLAYER' } }));
+    state = applyEvent(
+      state,
+      event({
+        type: 'PARTICIPANT_JOINED',
+        participant: { id: 'p', displayName: 'Bob', role: 'PLAYER' },
+      }),
+    );
     expect(state.participants).toHaveLength(1);
   });
 

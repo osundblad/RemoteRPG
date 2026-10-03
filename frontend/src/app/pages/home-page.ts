@@ -22,12 +22,23 @@ import { SessionInfo } from '../core/models';
           <h2>Run a game</h2>
           <label>
             Campaign name
-            <input name="sessionName" maxlength="100" required [value]="sessionName()"
-                   (input)="sessionName.set(value($event))" />
+            <input
+              name="sessionName"
+              maxlength="100"
+              required
+              [value]="sessionName()"
+              (input)="sessionName.set(value($event))"
+            />
           </label>
           <label>
             Your name
-            <input name="gmName" maxlength="50" required [value]="gmName()" (input)="gmName.set(value($event))" />
+            <input
+              name="gmName"
+              maxlength="50"
+              required
+              [value]="gmName()"
+              (input)="gmName.set(value($event))"
+            />
           </label>
           <button type="submit" [disabled]="busy() || !sessionName().trim() || !gmName().trim()">
             Create game as Game Master
@@ -38,13 +49,24 @@ import { SessionInfo } from '../core/models';
           <h2>Join a game</h2>
           <label>
             Join code
-            <input name="joinCode" maxlength="16" required autocapitalize="characters"
-                   [value]="joinCode()" (input)="joinCode.set(value($event))" />
+            <input
+              name="joinCode"
+              maxlength="16"
+              required
+              autocapitalize="characters"
+              [value]="joinCode()"
+              (input)="joinCode.set(value($event))"
+            />
           </label>
           <label>
             Your name
-            <input name="playerName" maxlength="50" required [value]="playerName()"
-                   (input)="playerName.set(value($event))" />
+            <input
+              name="playerName"
+              maxlength="50"
+              required
+              [value]="playerName()"
+              (input)="playerName.set(value($event))"
+            />
           </label>
           <button type="submit" [disabled]="busy() || !joinCode().trim() || !playerName().trim()">
             Join as player
@@ -54,14 +76,47 @@ import { SessionInfo } from '../core/models';
     </main>
   `,
   styles: `
-    .home { max-width: 880px; margin: 0 auto; padding: 3rem 1rem; }
-    h1 { margin-bottom: 0; }
-    .tagline { color: var(--muted); margin-top: 0.25rem; }
-    .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1.5rem; margin-top: 2rem; }
-    .card { display: flex; flex-direction: column; gap: 0.9rem; background: var(--panel); padding: 1.5rem; border-radius: 12px; }
-    .card h2 { margin: 0; }
-    label { display: flex; flex-direction: column; gap: 0.3rem; font-size: 0.9rem; color: var(--muted); }
-    .error { background: #5a1d1d; padding: 0.7rem 1rem; border-radius: 8px; }
+    .home {
+      max-width: 880px;
+      margin: 0 auto;
+      padding: 3rem 1rem;
+    }
+    h1 {
+      margin-bottom: 0;
+    }
+    .tagline {
+      color: var(--muted);
+      margin-top: 0.25rem;
+    }
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 1.5rem;
+      margin-top: 2rem;
+    }
+    .card {
+      display: flex;
+      flex-direction: column;
+      gap: 0.9rem;
+      background: var(--panel);
+      padding: 1.5rem;
+      border-radius: 12px;
+    }
+    .card h2 {
+      margin: 0;
+    }
+    label {
+      display: flex;
+      flex-direction: column;
+      gap: 0.3rem;
+      font-size: 0.9rem;
+      color: var(--muted);
+    }
+    .error {
+      background: #5a1d1d;
+      padding: 0.7rem 1rem;
+      border-radius: 8px;
+    }
   `,
 })
 export class HomePage implements OnInit {
@@ -94,7 +149,9 @@ export class HomePage implements OnInit {
   }
 
   protected create(): Promise<void> {
-    return this.enter(() => this.api.createSession(this.sessionName().trim(), this.gmName().trim()));
+    return this.enter(() =>
+      this.api.createSession(this.sessionName().trim(), this.gmName().trim()),
+    );
   }
 
   protected join(): Promise<void> {

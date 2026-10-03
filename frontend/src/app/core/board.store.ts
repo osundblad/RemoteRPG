@@ -3,7 +3,7 @@ import { firstValueFrom } from 'rxjs';
 import { ApiService } from './api.service';
 import { applyEvent, BoardState, withTokenPosition } from './board-state';
 import { BoardSocketService } from './board-socket.service';
-import { AddTokenCommand, BoardEvent, ServerError, SessionInfo } from './models';
+import { AddTokenCommand, BoardEvent, ServerError, SessionInfo, SessionSettings } from './models';
 
 /** How long incoming in-flight updates of a token are ignored after the local user stopped dragging it. */
 const DRAG_GRACE_MS = 3000;
@@ -66,8 +66,8 @@ export class BoardStore {
     this.socket.send('token/add', command);
   }
 
-  setPlayersMoveAnyPc(enabled: boolean): void {
-    this.socket.send('settings', { playersMoveAnyPc: enabled });
+  updateSettings(settings: SessionSettings): void {
+    this.socket.send('settings', settings);
   }
 
   assignOwner(tokenId: string, ownerParticipantId: string | null): void {

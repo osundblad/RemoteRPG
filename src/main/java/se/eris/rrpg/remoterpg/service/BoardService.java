@@ -15,7 +15,7 @@ import se.eris.rrpg.remoterpg.dto.EraseStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.StrokeDto;
-import se.eris.rrpg.remoterpg.dto.UpdateSettingsCommand;
+import se.eris.rrpg.remoterpg.dto.SessionSettings;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
@@ -41,6 +41,7 @@ public class BoardService {
     static final int MAX_STROKE_VALUES = 4_000;
     static final int MAX_STROKES_PER_SESSION = 5_000;
     static final int MAX_TOKENS_PER_SESSION = 500;
+    public static final int MAX_TOKENS_PER_PLAYER = 10;
     private static final Pattern COLOR = Pattern.compile("^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$");
 
     private final TokenRepository tokens;
@@ -60,10 +61,37 @@ public class BoardService {
 
     // ---- tokens ----
 
+    /**
+     * The GM can add any token. When the GM allows it, a player can add PC tokens for themselves: the type, owner
+     * and picture are then decided by the server, not by the command.
+     */
     public BoardEvent addToken(ParticipantPrincipal actor, UUID sessionId, AddTokenCommand cmd) {
-        Access.requireGm(actor, sessionId);
-        if (cmd.type() == null) {
-            throw Errors.badRequest("Token type is required");
+        Access.requireMember(actor, sessionId);
+        TokenType type;
+        UUID owner;
+        UUID imageId;
+        if (actor.isGm()) {
+            if (cmd.type() == null) {
+                throw Errors.badRequest("Token type is required");
+            }
+            type = cmd.type();
+            owner = type == TokenType.PC ? requireOwner(sessionId, cmd.ownerParticipantId()) : null;
+            imageId = cmd.imageId();
+            if (imageId != null && !images.existsByIdAndSessionId(imageId, sessionId)) {
+                throw Errors.badRequest("Unknown image");
+            }
+        } else {
+            boolean allowed = sessions.findById(sessionId).map(GameSession::isPlayersAddTokens).orElse(false);
+            if (!allowed) {
+                throw Errors.forbidden("The game master has not allowed players to add tokens");
+            }
+            if (tokens.countBySessionIdAndOwnerParticipantId(sessionId, actor.participantId())
+                    >= MAX_TOKENS_PER_PLAYER) {
+                throw Errors.badRequest("You can have at most " + MAX_TOKENS_PER_PLAYER + " tokens");
+            }
+            type = TokenType.PC;
+            owner = actor.participantId();
+            imageId = null;
         }
         String label = cmd.label() == null ? "" : cmd.label().trim();
         if (label.isEmpty() || label.length() > 50) {
@@ -75,12 +103,7 @@ public class BoardService {
         if (tokens.countBySessionId(sessionId) >= MAX_TOKENS_PER_SESSION) {
             throw Errors.badRequest("Too many tokens");
         }
-        UUID owner = cmd.type() == TokenType.PC ? requireOwner(sessionId, cmd.ownerParticipantId()) : null;
-        if (cmd.imageId() != null && !images.existsByIdAndSessionId(cmd.imageId(), sessionId)) {
-            throw Errors.badRequest("Unknown image");
-        }
-        Token token = tokens.save(new Token(sessionId, cmd.type(), label, cmd.x(), cmd.y(), cmd.color(),
-                owner, cmd.imageId()));
+        Token token = tokens.save(new Token(sessionId, type, label, cmd.x(), cmd.y(), cmd.color(), owner, imageId));
         return BoardEvent.tokenAdded(TokenDto.from(token));
     }
 
@@ -107,12 +130,13 @@ public class BoardService {
         return BoardEvent.tokenMoved(moved, cmd.done());
     }
 
-    public BoardEvent updateSettings(ParticipantPrincipal actor, UUID sessionId, UpdateSettingsCommand cmd) {
+    public BoardEvent updateSettings(ParticipantPrincipal actor, UUID sessionId, SessionSettings cmd) {
         Access.requireGm(actor, sessionId);
         GameSession session = sessions.findById(sessionId)
                 .orElseThrow(() -> Errors.notFound("Session not found"));
         session.setPlayersMoveAnyPc(cmd.playersMoveAnyPc());
-        return BoardEvent.settingsChanged(session.isPlayersMoveAnyPc());
+        session.setPlayersAddTokens(cmd.playersAddTokens());
+        return BoardEvent.settingsChanged(new SessionSettings(session.isPlayersMoveAnyPc(), session.isPlayersAddTokens()));
     }
 
     public BoardEvent assignOwner(ParticipantPrincipal actor, UUID sessionId, AssignOwnerCommand cmd) {

@@ -17,7 +17,8 @@ import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
-import se.eris.rrpg.remoterpg.dto.UpdateSettingsCommand;
+import se.eris.rrpg.remoterpg.dto.SessionSettings;
+
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardService;
 import se.eris.rrpg.remoterpg.service.SessionService;
@@ -132,19 +133,55 @@ class BoardServiceAuthorizationTests {
         assertThatThrownBy(() -> board.moveToken(otherPlayer, sessionId, new MoveTokenCommand(pcToken, 1, 1, true)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
 
-        assertThatThrownBy(() -> board.updateSettings(player, sessionId, new UpdateSettingsCommand(true)))
+        assertThatThrownBy(() -> board.updateSettings(player, sessionId, new SessionSettings(true, false)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        BoardEvent event = board.updateSettings(gm, sessionId, new UpdateSettingsCommand(true));
-        assertThat(event.playersMoveAnyPc()).isTrue();
-        assertThat(sessions.snapshot(player, sessionId).playersMoveAnyPc()).isTrue();
+        BoardEvent event = board.updateSettings(gm, sessionId, new SessionSettings(true, false));
+        assertThat(event.settings().playersMoveAnyPc()).isTrue();
+        assertThat(sessions.snapshot(player, sessionId).settings().playersMoveAnyPc()).isTrue();
 
         board.moveToken(otherPlayer, sessionId, new MoveTokenCommand(pcToken, 1, 1, true));
         assertThatThrownBy(() -> board.moveToken(otherPlayer, sessionId, new MoveTokenCommand(npcToken, 1, 1, true)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
 
-        board.updateSettings(gm, sessionId, new UpdateSettingsCommand(false));
+        board.updateSettings(gm, sessionId, new SessionSettings(false, false));
         assertThatThrownBy(() -> board.moveToken(otherPlayer, sessionId, new MoveTokenCommand(pcToken, 2, 2, true)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+    }
+
+    @Test
+    void playersCanAddTheirOwnPcTokensOnlyWhenAllowed() {
+        var request = new AddTokenCommand(TokenType.NPC, "Sneaky", 5, 5, "#123456", otherPlayer.participantId(), null);
+
+        assertThatThrownBy(() -> board.addToken(player, sessionId, request))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+
+        board.updateSettings(gm, sessionId, new SessionSettings(false, true));
+        var added = board.addToken(player, sessionId, request).token();
+
+        // The server overrides what the client asked for: always a PC token owned by the player adding it.
+        assertThat(added.type()).isEqualTo(TokenType.PC);
+        assertThat(added.ownerParticipantId()).isEqualTo(player.participantId());
+        assertThat(added.imageId()).isNull();
+        board.moveToken(player, sessionId, new MoveTokenCommand(added.id(), 9, 9, true));
+        assertThatThrownBy(() -> board.moveToken(otherPlayer, sessionId, new MoveTokenCommand(added.id(), 1, 1, true)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+
+        board.updateSettings(gm, sessionId, new SessionSettings(false, false));
+        assertThatThrownBy(() -> board.addToken(player, sessionId, request))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+    }
+
+    @Test
+    void playersCannotAddUnlimitedTokens() {
+        board.updateSettings(gm, sessionId, new SessionSettings(false, true));
+        var request = new AddTokenCommand(TokenType.PC, "Clone", 5, 5, "#123456", null, null);
+        // Alice already owns one PC token from setUp().
+        for (int i = 1; i < BoardService.MAX_TOKENS_PER_PLAYER; i++) {
+            board.addToken(player, sessionId, request);
+        }
+        assertThatThrownBy(() -> board.addToken(player, sessionId, request))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        board.addToken(otherPlayer, sessionId, request); // the limit is per player
     }
 
     @Test

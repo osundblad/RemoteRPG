@@ -1,4 +1,14 @@
-import { Application, Circle, Container, FederatedPointerEvent, Graphics, Point, Sprite, Text, Texture } from 'pixi.js';
+import {
+  Application,
+  Circle,
+  Container,
+  FederatedPointerEvent,
+  Graphics,
+  Point,
+  Sprite,
+  Text,
+  Texture,
+} from 'pixi.js';
 import { Stroke, Token } from '../core/models';
 import { distanceToPolyline, initials, parseColor } from './geometry';
 
@@ -20,7 +30,7 @@ export interface RenderState {
   tokenImageUrl(imageId: string): string;
   myParticipantId: string;
   isGm: boolean;
-  /** GM option: players may move every PC token, not just their own. */
+  /** GM option: players may move all PC tokens, not just their own. */
   playersMoveAnyPc: boolean;
 }
 
@@ -139,9 +149,18 @@ export class PixiBoard {
     if (width === 0 || height === 0) {
       return;
     }
-    const scale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.min(width / this.worldSize.width, height / this.worldSize.height) * 0.95));
+    const scale = Math.max(
+      MIN_ZOOM,
+      Math.min(
+        MAX_ZOOM,
+        Math.min(width / this.worldSize.width, height / this.worldSize.height) * 0.95,
+      ),
+    );
     this.world.scale.set(scale);
-    this.world.position.set((width - this.worldSize.width * scale) / 2, (height - this.worldSize.height * scale) / 2);
+    this.world.position.set(
+      (width - this.worldSize.width * scale) / 2,
+      (height - this.worldSize.height * scale) / 2,
+    );
   }
 
   render(state: RenderState): void {
@@ -170,7 +189,15 @@ export class PixiBoard {
 
   private setup(): void {
     const { app, world } = this;
-    world.addChild(this.backdrop, this.mapLayer, this.grid, this.strokeLayer, this.tokenLayer, this.fogLayer, this.preview);
+    world.addChild(
+      this.backdrop,
+      this.mapLayer,
+      this.grid,
+      this.strokeLayer,
+      this.tokenLayer,
+      this.fogLayer,
+      this.preview,
+    );
     this.tokenLayer.sortableChildren = false;
     app.stage.addChild(world);
     app.stage.eventMode = 'static';
@@ -193,7 +220,10 @@ export class PixiBoard {
     const px = e.clientX - rect.left;
     const py = e.clientY - rect.top;
     const oldScale = this.world.scale.x;
-    const newScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, oldScale * Math.exp(-e.deltaY * 0.0015)));
+    const newScale = Math.max(
+      MIN_ZOOM,
+      Math.min(MAX_ZOOM, oldScale * Math.exp(-e.deltaY * 0.0015)),
+    );
     const ratio = newScale / oldScale;
     this.world.position.set(px - (px - this.world.x) * ratio, py - (py - this.world.y) * ratio);
     this.world.scale.set(newScale);
@@ -308,7 +338,12 @@ export class PixiBoard {
     }
   }
 
-  private paintStroke(g: Graphics, colorHex: string, width: number, points: readonly number[]): void {
+  private paintStroke(
+    g: Graphics,
+    colorHex: string,
+    width: number,
+    points: readonly number[],
+  ): void {
     const { color, alpha } = parseColor(colorHex);
     if (points.length === 2) {
       g.circle(points[0], points[1], width / 2).fill({ color, alpha });
@@ -444,7 +479,13 @@ export class PixiBoard {
 
     const initialsText = new Text({
       text: initials(token.label),
-      style: { fontFamily: 'system-ui, sans-serif', fontSize: 20, fontWeight: '700', fill: 0xffffff, stroke: { color: 0x000000, width: 3 } },
+      style: {
+        fontFamily: 'system-ui, sans-serif',
+        fontSize: 20,
+        fontWeight: '700',
+        fill: 0xffffff,
+        stroke: { color: 0x000000, width: 3 },
+      },
     });
     initialsText.anchor.set(0.5);
     container.addChild(initialsText);
@@ -455,7 +496,13 @@ export class PixiBoard {
 
     const name = new Text({
       text: token.label,
-      style: { fontFamily: 'system-ui, sans-serif', fontSize: 14, fontWeight: '600', fill: 0xffffff, stroke: { color: 0x000000, width: 4 } },
+      style: {
+        fontFamily: 'system-ui, sans-serif',
+        fontSize: 14,
+        fontWeight: '600',
+        fill: 0xffffff,
+        stroke: { color: 0x000000, width: 4 },
+      },
     });
     name.anchor.set(0.5, 0);
     name.position.set(0, TOKEN_RADIUS + 4);
@@ -467,7 +514,9 @@ export class PixiBoard {
     selection.visible = token.id === this.selectedId;
     container.addChild(selection);
 
-    container.on('pointerdown', (e: FederatedPointerEvent) => this.onTokenPointerDown(token.id, container, e));
+    container.on('pointerdown', (e: FederatedPointerEvent) =>
+      this.onTokenPointerDown(token.id, container, e),
+    );
     return { container, token, signature, selection };
   }
 
@@ -492,7 +541,8 @@ export class PixiBoard {
   private canDrag(token: Token): boolean {
     return (
       this.canMoveAnyToken ||
-      (token.type === 'PC' && (this.playersMoveAnyPc || token.ownerParticipantId === this.myParticipantId))
+      (token.type === 'PC' &&
+        (this.playersMoveAnyPc || token.ownerParticipantId === this.myParticipantId))
     );
   }
 
@@ -530,8 +580,12 @@ export class PixiBoard {
       return;
     }
     const pointer = this.world.toLocal(e.global);
-    const x = Math.round(Math.max(0, Math.min(this.worldSize.width, pointer.x + this.drag.offset.x)));
-    const y = Math.round(Math.max(0, Math.min(this.worldSize.height, pointer.y + this.drag.offset.y)));
+    const x = Math.round(
+      Math.max(0, Math.min(this.worldSize.width, pointer.x + this.drag.offset.x)),
+    );
+    const y = Math.round(
+      Math.max(0, Math.min(this.worldSize.height, pointer.y + this.drag.offset.y)),
+    );
     this.drag.x = x;
     this.drag.y = y;
     view.container.position.set(x, y);

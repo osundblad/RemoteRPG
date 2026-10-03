@@ -1,0 +1,80 @@
+import { Component, computed, input, output } from '@angular/core';
+import { BoardState } from '../../core/board-state';
+import { NewToken, SessionInfo, SessionSettings, Token } from '../../core/models';
+import { AddTokenPanel } from './add-token-panel';
+import { FoldSection } from './fold-section';
+import { MapPanel } from './map-panel';
+import { PeoplePanel } from './people-panel';
+import { RulesPanel } from './rules-panel';
+import { SelectedTokenPanel } from './selected-token-panel';
+
+/** The right-hand column: which panels you see depends on your role and the game's rules. */
+@Component({
+  selector: 'app-side-panel',
+  imports: [FoldSection, PeoplePanel, RulesPanel, MapPanel, AddTokenPanel, SelectedTokenPanel],
+  template: `
+    @if (board(); as b) {
+      <app-fold-section heading="People">
+        <app-people-panel [participants]="b.participants" />
+      </app-fold-section>
+
+      @if (isGm()) {
+        <app-fold-section heading="Rules">
+          <app-rules-panel [settings]="b.settings" (settingsChange)="settingsChange.emit($event)" />
+        </app-fold-section>
+
+        <app-fold-section heading="Map">
+          <app-map-panel (mapChosen)="mapChosen.emit($event)" />
+        </app-fold-section>
+      }
+
+      @if (isGm() || b.settings.playersAddTokens) {
+        <app-fold-section heading="Add token">
+          <app-add-token-panel
+            [isGm]="isGm()"
+            [players]="players()"
+            (tokenAdded)="tokenAdded.emit($event)"
+          />
+        </app-fold-section>
+      }
+
+      @if (isGm()) {
+        <app-fold-section heading="Selected token">
+          <app-selected-token-panel
+            [token]="selectedToken()"
+            [players]="players()"
+            (ownerChange)="ownerChange.emit($event)"
+            (removed)="tokenRemoved.emit($event)"
+          />
+        </app-fold-section>
+      }
+    }
+  `,
+  styles: `
+    :host {
+      display: flex;
+      flex-direction: column;
+      gap: 0.6rem;
+      width: 260px;
+      padding: 0.75rem;
+      background: var(--panel);
+      overflow-y: auto;
+    }
+  `,
+})
+export class SidePanel {
+  readonly board = input.required<BoardState | null>();
+  readonly me = input.required<SessionInfo | null>();
+  readonly selectedToken = input.required<Token | null>();
+
+  readonly settingsChange = output<SessionSettings>();
+  readonly mapChosen = output<File>();
+  readonly tokenAdded = output<NewToken>();
+  readonly ownerChange = output<{ tokenId: string; ownerParticipantId: string | null }>();
+  readonly tokenRemoved = output<string>();
+
+  protected readonly isGm = computed(() => this.me()?.role === 'GM');
+  protected readonly players = computed(() =>
+    (this.board()?.participants ?? []).filter((p) => p.role === 'PLAYER'),
+  );
+}

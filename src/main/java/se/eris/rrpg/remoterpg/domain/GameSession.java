@@ -29,9 +29,13 @@ public class GameSession {
 
     private UUID mapImageId;
 
-    /** GM option: when true every player may move every PC token, regardless of ownership. */
+    /** GM option: when true players may move all PC token, regardless of ownership. */
     @Column(nullable = false)
     private boolean playersMoveAnyPc;
+
+    /** GM option: when true players may add PC tokens, which are automatically assigned to them. */
+    @Column(nullable = false)
+    private boolean playersAddTokens;
 
     @Column(nullable = false)
     private Instant createdAt;

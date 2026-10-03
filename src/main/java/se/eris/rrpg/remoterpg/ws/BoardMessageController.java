@@ -17,7 +17,7 @@ import se.eris.rrpg.remoterpg.dto.EraseStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.ErrorMessage;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveTokenCommand;
-import se.eris.rrpg.remoterpg.dto.UpdateSettingsCommand;
+import se.eris.rrpg.remoterpg.dto.SessionSettings;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.Principals;
 import se.eris.rrpg.remoterpg.service.BoardService;
@@ -52,7 +52,7 @@ public class BoardMessageController {
     }
 
     @MessageMapping("/session/{sessionId}/settings")
-    public void updateSettings(@DestinationVariable UUID sessionId, @Payload UpdateSettingsCommand cmd,
+    public void updateSettings(@DestinationVariable UUID sessionId, @Payload SessionSettings cmd,
                                Principal principal) {
         ParticipantPrincipal actor = Principals.from(principal);
         publisher.publish(sessionId, board.updateSettings(actor, sessionId, cmd));

@@ -1,9 +1,19 @@
 /** Distance from point (px, py) to the segment (ax, ay)-(bx, by). */
-export function distanceToSegment(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+export function distanceToSegment(
+  px: number,
+  py: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+): number {
   const dx = bx - ax;
   const dy = by - ay;
   const lengthSquared = dx * dx + dy * dy;
-  const t = lengthSquared === 0 ? 0 : Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lengthSquared));
+  const t =
+    lengthSquared === 0
+      ? 0
+      : Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / lengthSquared));
   return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
 }
 
@@ -17,7 +27,10 @@ export function distanceToPolyline(px: number, py: number, points: readonly numb
   }
   let best = Infinity;
   for (let i = 0; i + 3 < points.length; i += 2) {
-    best = Math.min(best, distanceToSegment(px, py, points[i], points[i + 1], points[i + 2], points[i + 3]));
+    best = Math.min(
+      best,
+      distanceToSegment(px, py, points[i], points[i + 1], points[i + 2], points[i + 3]),
+    );
   }
   return best;
 }

@@ -1,0 +1,1 @@
+ALTER TABLE game_session ADD COLUMN players_add_tokens BOOLEAN NOT NULL DEFAULT FALSE;

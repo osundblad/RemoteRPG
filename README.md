@@ -4,7 +4,7 @@ A shared tabletop for playing paper RPGs online. One person (the Game Master) ho
 opens a link in a browser.
 
 - The GM uploads a map, draws on the board, and moves PC and NPC tokens.
-- Players move their own PC token. The GM can optionally let players move every PC token.
+- Players move their own PC token. The GM can optionally let players move every PC token and add their own tokens.
 - Everything is synced live, so the players can be anywhere on the internet.
 
 Stack: Spring Boot 4.1 (Java 25), WebSocket/STOMP, Postgres, Angular 22 and PixiJS.
@@ -170,7 +170,9 @@ cookies. Only do that for a quick, private test with people you trust.
 3. Players open the link, or enter the code on the front page, type a name, and join.
 4. The GM uploads a map (right panel > Map), then adds tokens (right panel > Add token). A PC token is
    given to a player with "Controlled by"; the GM can change that later by selecting the token.
-5. The GM can tick **Players can move all PC tokens** to ignore ownership.
+5. Under **Rules** the GM can tick **Players can move all PC tokens** (ignore ownership) and **Players can add
+   tokens**. With the second rule on, players get an "Add token" panel; their tokens are PC tokens that are
+   automatically assigned to them (at most 10 per player). Only the GM can remove tokens or add pictures.
 
 Controls:
 

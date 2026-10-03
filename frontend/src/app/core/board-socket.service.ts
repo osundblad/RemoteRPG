@@ -50,7 +50,8 @@ export class BoardSocketService {
         this.state.set('connecting');
       }
     };
-    client.onStompError = (frame) => handlers.onError({ status: 500, message: frame.headers['message'] ?? 'STOMP error' });
+    client.onStompError = (frame) =>
+      handlers.onError({ status: 500, message: frame.headers['message'] ?? 'STOMP error' });
 
     this.client = client;
     client.activate();

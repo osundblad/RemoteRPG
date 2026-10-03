@@ -33,3 +33,28 @@ button { cursor: pointer; }
 button:hover:not(:disabled) { border-color: var(--accent); }
 button:disabled { opacity: 0.5; cursor: not-allowed; }
 button[type='submit'] { background: var(--accent); border-color: transparent; color: #fff; }
+
+/* Shared by the board components */
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.field.check {
+  flex-direction: row;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--text);
+}
+
+.field input[type='color'],
+.field input[type='range'] { width: 100%; }
+
+.hint { color: var(--muted); font-size: 0.8rem; margin: 0; }
+
+button.active { background: var(--accent); color: #fff; }
+button.danger { background: #8b2b2b; color: #fff; }
+button.small { padding: 0.2rem 0.6rem; font-size: 0.8rem; }

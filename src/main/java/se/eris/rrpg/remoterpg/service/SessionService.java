@@ -10,6 +10,7 @@ import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.ParticipantDto;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
+import se.eris.rrpg.remoterpg.dto.SessionSettings;
 import se.eris.rrpg.remoterpg.dto.StrokeDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
@@ -84,7 +85,7 @@ public class SessionService {
                 session.getName(),
                 actor.isGm() ? session.getJoinCode() : null,
                 session.getMapImageId(),
-                session.isPlayersMoveAnyPc(),
+                new SessionSettings(session.isPlayersMoveAnyPc(), session.isPlayersAddTokens()),
                 tokens.findBySessionIdOrderByCreatedAt(sessionId).stream().map(TokenDto::from).toList(),
                 strokes.findBySessionIdOrderByCreatedAt(sessionId).stream().map(StrokeDto::from).toList(),
                 participants.findBySessionIdOrderByCreatedAt(sessionId).stream().map(ParticipantDto::from).toList());
