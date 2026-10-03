@@ -153,7 +153,7 @@ import { Tool } from './pixi-board';
     }
 
     @if (isGm()) {
-      <app-fold-section heading="Walls and doors">
+      <app-fold-section heading="Walls">
         <div class="group">
           <button
             type="button"

@@ -492,7 +492,7 @@ export class PixiBoard {
 
   private eraseAt(p: Point): void {
     const slack = 8 / this.world.scale.x;
-    // Players only erase drawings made by players; walls and doors are the GM's.
+    // Players only erase drawings made by players; walls are the GM's.
     for (const wall of this.isGm ? (this.lastState?.walls ?? []) : []) {
       if (distanceToSegment(p.x, p.y, wall.x1, wall.y1, wall.x2, wall.y2) <= slack) {
         this.callbacks.removeWall(wall.id);

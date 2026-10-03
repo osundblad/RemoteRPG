@@ -46,7 +46,7 @@ describe('BoardToolbar', () => {
     const { fixture } = create(true, true);
     const root = fixture.nativeElement as HTMLElement;
     const headings = [...root.querySelectorAll('summary')].map((s) => s.textContent?.trim());
-    expect(headings).toEqual(['Draw', 'Walls and doors']);
+    expect(headings).toEqual(['Draw', 'Walls']);
 
     const drawing = root.querySelectorAll('details')[0];
     const labels = [...drawing.querySelectorAll('button')].map(

@@ -253,8 +253,8 @@ Controls:
 | Clear drawings  | **Clear player drawings** (GM, and players when they may draw) removes everything the players drew. **Clear all drawings** (GM only) removes every drawing. Both ask for confirmation and are greyed out when there is nothing to clear. |
 | Edit a token    | Click it; the **Token** panel edits its name, color and picture (the GM also gets description, owner and vision). Players can edit the tokens they control. |
 | Remove a token  | GM: click the token, then "Remove from board".                        |
-| Wall / Door / Secret door (GM) | Open **Walls and doors** in the left menu, pick a tool and drag. Ends snap to half squares (hold Alt to place freely). |
-| Open/close door | GM: click the door with the **Move** tool. **Erase** removes walls and doors. |
+| Wall / Door / Secret door (GM) | Open **Walls** in the left menu, pick a tool and drag. Ends snap to half squares (hold Alt to place freely). |
+| Open/close door | GM: click the door with the **Move** tool. **Erase** removes walls. |
 | Reveal a secret door | GM: click the dashed secret door with the **Move** tool. |
 
 ### Fog of war
