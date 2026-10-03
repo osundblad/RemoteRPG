@@ -3,7 +3,14 @@ import { firstValueFrom } from 'rxjs';
 import { ApiService } from './api.service';
 import { applyEvent, BoardState, withTokenPosition } from './board-state';
 import { BoardSocketService } from './board-socket.service';
-import { AddTokenCommand, BoardEvent, ServerError, SessionInfo, SessionSettings } from './models';
+import {
+  AddTokenCommand,
+  BoardEvent,
+  ServerError,
+  SessionInfo,
+  SessionSettings,
+  WallKind,
+} from './models';
 
 /** How long incoming in-flight updates of a token are ignored after the local user stopped dragging it. */
 const DRAG_GRACE_MS = 3000;
@@ -42,7 +49,7 @@ export class BoardStore {
     this.board.set(null);
     this.buffer = [];
     this.lastError.set(null);
-    this.socket.connect(info.sessionId, {
+    this.socket.connect(info.sessionId, info.role === 'GM', {
       onConnected: () => void this.sync(),
       onEvent: (event) => this.onEvent(event),
       onError: (error) => this.onServerError(error),
@@ -90,6 +97,27 @@ export class BoardStore {
     this.socket.send('stroke/clear');
   }
 
+  setVision(tokenId: string, visionRadius: number): void {
+    this.socket.send('token/vision', { tokenId, visionRadius });
+  }
+
+  /** The "Update fog" button. */
+  recalculateFog(): void {
+    this.socket.send('fog/recalculate');
+  }
+
+  addWall(kind: WallKind, x1: number, y1: number, x2: number, y2: number): void {
+    this.socket.send('wall/add', { kind, x1, y1, x2, y2 });
+  }
+
+  toggleDoor(wallId: string): void {
+    this.socket.send('wall/toggle', { wallId });
+  }
+
+  removeWall(wallId: string): void {
+    this.socket.send('wall/remove', { wallId });
+  }
+
   async uploadImage(file: File): Promise<string> {
     const sessionId = this.requireSessionId();
     return (await firstValueFrom(this.api.uploadImage(sessionId, file))).imageId;
@@ -97,8 +125,9 @@ export class BoardStore {
 
   async setMap(file: File): Promise<void> {
     const sessionId = this.requireSessionId();
+    const { width, height } = await imageSize(file);
     const imageId = await this.uploadImage(file);
-    await firstValueFrom(this.api.setMap(sessionId, imageId));
+    await firstValueFrom(this.api.setMap(sessionId, imageId, width, height));
   }
 
   // ---- commands (GM and players) ----
@@ -184,4 +213,12 @@ export class BoardStore {
     }
     return sessionId;
   }
+}
+
+/** The board is as large as the map image, which the server needs to know for the fog bitmaps. */
+async function imageSize(file: File): Promise<{ width: number; height: number }> {
+  const bitmap = await createImageBitmap(file);
+  const size = { width: bitmap.width, height: bitmap.height };
+  bitmap.close();
+  return size;
 }

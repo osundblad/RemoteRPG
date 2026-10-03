@@ -44,6 +44,7 @@ import { SelectedTokenPanel } from './selected-token-panel';
             [token]="selectedToken()"
             [players]="players()"
             (ownerChange)="ownerChange.emit($event)"
+            (visionChange)="visionChange.emit($event)"
             (removed)="tokenRemoved.emit($event)"
           />
         </app-fold-section>
@@ -68,6 +69,7 @@ export class SidePanel {
   readonly selectedToken = input.required<Token | null>();
 
   readonly settingsChange = output<SessionSettings>();
+  readonly visionChange = output<{ tokenId: string; visionRadius: number }>();
   readonly mapChosen = output<File>();
   readonly tokenAdded = output<NewToken>();
   readonly ownerChange = output<{ tokenId: string; ownerParticipantId: string | null }>();

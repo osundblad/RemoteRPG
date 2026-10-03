@@ -184,6 +184,28 @@ Controls:
 | Draw (GM)       | Select **Draw**, pick colour and width, drag on the board.            |
 | Erase (GM)      | Select **Erase**, then click or drag over a line.                     |
 | Remove a token  | GM: click the token, then "Remove from board".                        |
+| Wall / Door (GM)| Select **Wall** or **Door** and drag. Ends snap to half squares (hold Alt to place freely). |
+| Open/close door | GM: click the door with the **Move** tool. **Erase** removes walls and doors. |
+
+### Fog of war
+
+Tick **Fog of war** under Rules to hide the board from the players:
+
+- **Field of vision** is what the PC tokens see right now. Each PC has a vision radius (default 6 squares; the GM
+  changes it by selecting the token). Walls and closed doors block the view; open doors do not.
+- **Explored** is everything the PCs have ever seen. Explored areas stay on the players' map, dimmed, and so do
+  the drawings in them. NPC tokens are only shown while they stand in the field of vision.
+- The GM sees everything, with the players' fog drawn as a light shade and hidden NPC tokens dimmed.
+
+Players cannot cheat by walking their PCs around: unless **Auto update fog** is ticked, moving
+a PC reveals nothing. The field of vision and explored areas are only updated when the GM presses
+**Update fog** in the left menu, just below Move. With the option on, they follow the PCs, and changes to walls, doors or vision,
+automatically. Auto recalculation is off by default. Changing the map starts a new exploration.
+
+The hiding happens on the server: NPC tokens in the dark, drawings in unexplored areas and the walls are never
+sent to players, so inspecting the browser cannot reveal them. **One exception:** the map picture itself is
+sent in full and only covered by the fog on screen, so a technically skilled player could download it. If that
+matters, split the map into parts or only upload what is already known to the party.
 
 Anyone who has the join code can join the game, and there are no accounts. Treat the code like a password and
 share it only with your group.

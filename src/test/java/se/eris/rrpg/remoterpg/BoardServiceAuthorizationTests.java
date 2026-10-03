@@ -133,9 +133,9 @@ class BoardServiceAuthorizationTests {
         assertThatThrownBy(() -> board.moveToken(otherPlayer, sessionId, new MoveTokenCommand(pcToken, 1, 1, true)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
 
-        assertThatThrownBy(() -> board.updateSettings(player, sessionId, new SessionSettings(true, false)))
+        assertThatThrownBy(() -> board.updateSettings(player, sessionId, new SessionSettings(true, false, false, false)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        BoardEvent event = board.updateSettings(gm, sessionId, new SessionSettings(true, false));
+        BoardEvent event = board.updateSettings(gm, sessionId, new SessionSettings(true, false, false, false));
         assertThat(event.settings().playersMoveAnyPc()).isTrue();
         assertThat(sessions.snapshot(player, sessionId).settings().playersMoveAnyPc()).isTrue();
 
@@ -143,7 +143,7 @@ class BoardServiceAuthorizationTests {
         assertThatThrownBy(() -> board.moveToken(otherPlayer, sessionId, new MoveTokenCommand(npcToken, 1, 1, true)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
 
-        board.updateSettings(gm, sessionId, new SessionSettings(false, false));
+        board.updateSettings(gm, sessionId, new SessionSettings(false, false, false, false));
         assertThatThrownBy(() -> board.moveToken(otherPlayer, sessionId, new MoveTokenCommand(pcToken, 2, 2, true)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
     }
@@ -155,7 +155,7 @@ class BoardServiceAuthorizationTests {
         assertThatThrownBy(() -> board.addToken(player, sessionId, request))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
 
-        board.updateSettings(gm, sessionId, new SessionSettings(false, true));
+        board.updateSettings(gm, sessionId, new SessionSettings(false, true, false, false));
         var added = board.addToken(player, sessionId, request).token();
 
         // The server overrides what the client asked for: always a PC token owned by the player adding it.
@@ -166,14 +166,14 @@ class BoardServiceAuthorizationTests {
         assertThatThrownBy(() -> board.moveToken(otherPlayer, sessionId, new MoveTokenCommand(added.id(), 1, 1, true)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
 
-        board.updateSettings(gm, sessionId, new SessionSettings(false, false));
+        board.updateSettings(gm, sessionId, new SessionSettings(false, false, false, false));
         assertThatThrownBy(() -> board.addToken(player, sessionId, request))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
     }
 
     @Test
     void playersCannotAddUnlimitedTokens() {
-        board.updateSettings(gm, sessionId, new SessionSettings(false, true));
+        board.updateSettings(gm, sessionId, new SessionSettings(false, true, false, false));
         var request = new AddTokenCommand(TokenType.PC, "Clone", 5, 5, "#123456", null, null);
         // Alice already owns one PC token from setUp().
         for (int i = 1; i < BoardService.MAX_TOKENS_PER_PLAYER; i++) {

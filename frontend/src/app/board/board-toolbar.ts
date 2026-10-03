@@ -16,6 +16,14 @@ import { Tool } from './pixi-board';
     @if (isGm()) {
       <button
         type="button"
+        [disabled]="!fogEnabled()"
+        (click)="recalculateFog.emit()"
+        title="Recalculate the field of vision and explored areas from where the PCs stand now (needs Fog of war under Rules)"
+      >
+        Update fog
+      </button>
+      <button
+        type="button"
         [class.active]="tool() === 'pen'"
         (click)="tool.set('pen')"
         title="Draw on the board"
@@ -26,9 +34,25 @@ import { Tool } from './pixi-board';
         type="button"
         [class.active]="tool() === 'eraser'"
         (click)="tool.set('eraser')"
-        title="Click a line to erase it"
+        title="Click a drawing, wall or door to erase it"
       >
         Erase
+      </button>
+      <button
+        type="button"
+        [class.active]="tool() === 'wall'"
+        (click)="tool.set('wall')"
+        title="Drag to draw a wall that blocks vision (hold Alt for free placement)"
+      >
+        Wall
+      </button>
+      <button
+        type="button"
+        [class.active]="tool() === 'door'"
+        (click)="tool.set('door')"
+        title="Drag to draw a door; click it with Move to open or close it"
+      >
+        Door
       </button>
       <label class="field"
         >Colour
@@ -63,11 +87,13 @@ import { Tool } from './pixi-board';
 })
 export class BoardToolbar {
   readonly isGm = input.required<boolean>();
+  readonly fogEnabled = input(false);
   readonly tool = model<Tool>('select');
   readonly penColor = model('#ff3b30');
   readonly penWidth = model(4);
   readonly clearDrawing = output<void>();
   readonly fitView = output<void>();
+  readonly recalculateFog = output<void>();
 
   protected valueOf(event: Event): string {
     return (event.target as HTMLInputElement).value;

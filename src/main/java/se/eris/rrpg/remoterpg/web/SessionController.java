@@ -87,7 +87,7 @@ public class SessionController {
     @PutMapping("/sessions/{sessionId}/map")
     public void setMap(@PathVariable UUID sessionId, @Valid @RequestBody SetMapRequest request,
                        Principal principal) {
-        UUID imageId = sessions.setMap(Principals.from(principal), sessionId, request.imageId());
+        UUID imageId = sessions.setMap(Principals.from(principal), sessionId, request.imageId(), request.width(), request.height());
         publisher.publish(sessionId, BoardEvent.mapChanged(imageId));
     }
 

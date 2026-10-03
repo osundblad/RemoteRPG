@@ -11,6 +11,7 @@ import org.springframework.stereotype.Controller;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.dto.AddStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
+import se.eris.rrpg.remoterpg.dto.AddWallCommand;
 import se.eris.rrpg.remoterpg.dto.AssignOwnerCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.EraseStrokeCommand;
@@ -18,6 +19,8 @@ import se.eris.rrpg.remoterpg.dto.ErrorMessage;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.SessionSettings;
+import se.eris.rrpg.remoterpg.dto.SetVisionCommand;
+import se.eris.rrpg.remoterpg.dto.WallIdCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.Principals;
 import se.eris.rrpg.remoterpg.service.BoardService;
@@ -70,6 +73,35 @@ public class BoardMessageController {
                             Principal principal) {
         ParticipantPrincipal actor = Principals.from(principal);
         publisher.publish(sessionId, board.removeToken(actor, sessionId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/token/vision")
+    public void setVision(@DestinationVariable UUID sessionId, @Payload SetVisionCommand cmd, Principal principal) {
+        ParticipantPrincipal actor = Principals.from(principal);
+        publisher.publish(sessionId, board.setVision(actor, sessionId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/fog/recalculate")
+    public void recalculateFog(@DestinationVariable UUID sessionId, Principal principal) {
+        board.recalculateFog(Principals.from(principal), sessionId);
+    }
+
+    @MessageMapping("/session/{sessionId}/wall/add")
+    public void addWall(@DestinationVariable UUID sessionId, @Payload AddWallCommand cmd, Principal principal) {
+        ParticipantPrincipal actor = Principals.from(principal);
+        publisher.publish(sessionId, board.addWall(actor, sessionId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/wall/toggle")
+    public void toggleDoor(@DestinationVariable UUID sessionId, @Payload WallIdCommand cmd, Principal principal) {
+        ParticipantPrincipal actor = Principals.from(principal);
+        publisher.publish(sessionId, board.toggleDoor(actor, sessionId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/wall/remove")
+    public void removeWall(@DestinationVariable UUID sessionId, @Payload WallIdCommand cmd, Principal principal) {
+        ParticipantPrincipal actor = Principals.from(principal);
+        publisher.publish(sessionId, board.removeWall(actor, sessionId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/stroke/add")

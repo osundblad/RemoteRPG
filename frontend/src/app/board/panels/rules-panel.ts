@@ -24,6 +24,28 @@ import { SessionSettings } from '../../core/models';
     <p class="hint">
       Tokens added by players are PC tokens, assigned to the player who added them.
     </p>
+
+    <label class="field check">
+      <input
+        type="checkbox"
+        [checked]="settings().fogEnabled"
+        (change)="change({ fogEnabled: checked($event) })"
+      />
+      Fog of war
+    </label>
+    <label class="field check">
+      <input
+        type="checkbox"
+        [checked]="settings().autoRecalculateFog"
+        [disabled]="!settings().fogEnabled"
+        (change)="change({ autoRecalculateFog: checked($event) })"
+      />
+      Auto update fog
+    </label>
+    <p class="hint">
+      Players only get what their PCs have seen. Without auto recalculation, moving a PC reveals
+      nothing until you press Update fog in the left menu.
+    </p>
   `,
   styles: `
     :host {

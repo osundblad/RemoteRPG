@@ -10,7 +10,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { BoardState } from '../core/board-state';
-import { SessionInfo } from '../core/models';
+import { SessionInfo, WallKind } from '../core/models';
 import { PixiBoard, Tool } from './pixi-board';
 
 export interface TokenMove {
@@ -25,6 +25,14 @@ export interface StrokeDraft {
   color: string;
   width: number;
   points: number[];
+}
+
+export interface WallDraft {
+  kind: WallKind;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
 }
 
 /**
@@ -63,6 +71,9 @@ export class BoardCanvas implements OnDestroy {
   readonly strokeDrawn = output<StrokeDraft>();
   readonly strokeErased = output<string>();
   readonly tokenSelected = output<string | null>();
+  readonly wallDrawn = output<WallDraft>();
+  readonly doorToggled = output<string>();
+  readonly wallErased = output<string>();
 
   private readonly host = viewChild.required<ElementRef<HTMLElement>>('host');
   private pixi: PixiBoard | null = null;
@@ -80,6 +91,8 @@ export class BoardCanvas implements OnDestroy {
       this.pixi.render({
         tokens: board.tokens,
         strokes: board.strokes,
+        walls: board.walls,
+        fog: board.fog,
         mapUrl: board.mapImageId ? imageUrl(board.mapImageId) : null,
         tokenImageUrl: imageUrl,
         myParticipantId: me.participantId,
@@ -122,6 +135,9 @@ export class BoardCanvas implements OnDestroy {
         this.strokeDrawn.emit({ color: this.penColor(), width: this.penWidth(), points }),
       eraseStroke: (id) => this.strokeErased.emit(id),
       selectToken: (id) => this.tokenSelected.emit(id),
+      addWall: (kind, x1, y1, x2, y2) => this.wallDrawn.emit({ kind, x1, y1, x2, y2 }),
+      toggleDoor: (id) => this.doorToggled.emit(id),
+      removeWall: (id) => this.wallErased.emit(id),
     });
     if (this.destroyed) {
       pixi.destroy();

@@ -26,6 +26,8 @@ export interface Token {
   color: string;
   ownerParticipantId: string | null;
   imageId: string | null;
+  /** How far the token sees, in board squares. Only PC tokens provide vision. */
+  visionRadius: number;
 }
 
 export interface Stroke {
@@ -42,6 +44,41 @@ export interface SessionSettings {
   playersMoveAnyPc: boolean;
   /** Players may add PC tokens, which are automatically assigned to them. */
   playersAddTokens: boolean;
+  /** Hide unexplored areas, and NPC tokens and drawings the PCs cannot see, from the players. */
+  fogEnabled: boolean;
+  /** Recalculate field of vision and explored areas whenever PCs or walls change; otherwise only on request. */
+  autoRecalculateFog: boolean;
+}
+
+export type WallKind = 'WALL' | 'DOOR';
+
+/** A vision blocker. Only the game master receives these. */
+export interface Wall {
+  id: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  kind: WallKind;
+  doorOpen: boolean;
+}
+
+/** Fog bitmaps: bit `row * cols + col` (little-endian, Base64) says whether a cell is visible/explored. */
+export interface Fog {
+  cellSize: number;
+  cols: number;
+  rows: number;
+  visible: string;
+  explored: string;
+}
+
+export interface FogUpdate {
+  /** Null when fog of war was switched off. */
+  fog: Fog | null;
+  revealedTokens: Token[];
+  hiddenTokenIds: string[];
+  revealedStrokes: Stroke[];
+  hiddenStrokeIds: string[];
 }
 
 export interface BoardSnapshot {
@@ -52,6 +89,10 @@ export interface BoardSnapshot {
   settings: SessionSettings;
   tokens: Token[];
   strokes: Stroke[];
+  /** Empty for players. */
+  walls: Wall[];
+  /** Null when fog of war is off. */
+  fog: Fog | null;
   participants: Participant[];
 }
 
@@ -63,6 +104,10 @@ export type BoardEventType =
   | 'STROKE_ADDED'
   | 'STROKE_ERASED'
   | 'STROKES_CLEARED'
+  | 'WALL_ADDED'
+  | 'WALL_UPDATED'
+  | 'WALL_REMOVED'
+  | 'FOG_UPDATED'
   | 'MAP_CHANGED'
   | 'SETTINGS_CHANGED'
   | 'PARTICIPANT_JOINED';
@@ -79,6 +124,9 @@ export interface BoardEvent {
   participant: Participant | null;
   /** Set for SETTINGS_CHANGED. */
   settings: SessionSettings | null;
+  wall: Wall | null;
+  wallId: string | null;
+  fogUpdate: FogUpdate | null;
 }
 
 export interface ServerError {

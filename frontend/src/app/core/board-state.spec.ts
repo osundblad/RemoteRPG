@@ -11,6 +11,7 @@ const token: Token = {
   color: '#ff0000',
   ownerParticipantId: 'p1',
   imageId: null,
+  visionRadius: 6,
 };
 
 const empty: BoardState = {
@@ -18,9 +19,16 @@ const empty: BoardState = {
   sessionName: 'Test',
   joinCode: null,
   mapImageId: null,
-  settings: { playersMoveAnyPc: false, playersAddTokens: false },
+  settings: {
+    playersMoveAnyPc: false,
+    playersAddTokens: false,
+    fogEnabled: false,
+    autoRecalculateFog: false,
+  },
   tokens: [],
   strokes: [],
+  walls: [],
+  fog: null,
   participants: [],
 };
 
@@ -35,6 +43,9 @@ function event(partial: Partial<BoardEvent>): BoardEvent {
     mapImageId: null,
     participant: null,
     settings: null,
+    wall: null,
+    wallId: null,
+    fogUpdate: null,
     ...partial,
   };
 }
@@ -70,10 +81,20 @@ describe('applyEvent', () => {
       empty,
       event({
         type: 'SETTINGS_CHANGED',
-        settings: { playersMoveAnyPc: true, playersAddTokens: true },
+        settings: {
+          playersMoveAnyPc: true,
+          playersAddTokens: true,
+          fogEnabled: true,
+          autoRecalculateFog: false,
+        },
       }),
     );
-    expect(state.settings).toEqual({ playersMoveAnyPc: true, playersAddTokens: true });
+    expect(state.settings).toEqual({
+      playersMoveAnyPc: true,
+      playersAddTokens: true,
+      fogEnabled: true,
+      autoRecalculateFog: false,
+    });
   });
 
   it('removes a token', () => {
@@ -115,5 +136,58 @@ describe('applyEvent', () => {
     const after = withTokenPosition(before, 't1', 9, 9);
     expect(before.tokens[0]).toMatchObject({ x: 1, y: 2 });
     expect(after.tokens[0]).toMatchObject({ x: 9, y: 9 });
+  });
+
+  it('adds, opens and removes walls', () => {
+    const door = { id: 'w1', x1: 0, y1: 0, x2: 70, y2: 0, kind: 'DOOR' as const, doorOpen: false };
+    let state = applyEvent(empty, event({ type: 'WALL_ADDED', wall: door }));
+    expect(state.walls).toEqual([door]);
+    state = applyEvent(state, event({ type: 'WALL_UPDATED', wall: { ...door, doorOpen: true } }));
+    expect(state.walls[0].doorOpen).toBe(true);
+    state = applyEvent(state, event({ type: 'WALL_REMOVED', wallId: 'w1' }));
+    expect(state.walls).toEqual([]);
+  });
+
+  it('applies a fog update: new bitmaps, revealed things appear, hidden things vanish', () => {
+    const goblin: Token = { ...token, id: 'g', type: 'NPC', ownerParticipantId: null };
+    const drawing = { id: 's1', color: '#000000', width: 3, points: [0, 0, 1, 1] };
+    const fog = { cellSize: 14, cols: 1, rows: 1, visible: 'AQ==', explored: 'AQ==' };
+    const before: BoardState = { ...empty, tokens: [token, goblin], strokes: [drawing] };
+
+    const after = applyEvent(
+      before,
+      event({
+        type: 'FOG_UPDATED',
+        fogUpdate: {
+          fog,
+          revealedTokens: [{ ...token, id: 'dragon', type: 'NPC' }],
+          hiddenTokenIds: ['g'],
+          revealedStrokes: [],
+          hiddenStrokeIds: ['s1'],
+        },
+      }),
+    );
+
+    expect(after.fog).toEqual(fog);
+    expect(after.tokens.map((t) => t.id)).toEqual(['t1', 'dragon']);
+    expect(after.strokes).toEqual([]);
+  });
+
+  it('switching fog off clears the bitmaps', () => {
+    const fog = { cellSize: 14, cols: 1, rows: 1, visible: 'AQ==', explored: 'AQ==' };
+    const state = applyEvent(
+      { ...empty, fog },
+      event({
+        type: 'FOG_UPDATED',
+        fogUpdate: {
+          fog: null,
+          revealedTokens: [],
+          hiddenTokenIds: [],
+          revealedStrokes: [],
+          hiddenStrokeIds: [],
+        },
+      }),
+    );
+    expect(state.fog).toBeNull();
   });
 });

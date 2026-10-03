@@ -6,14 +6,21 @@ import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.Stroke;
 import se.eris.rrpg.remoterpg.domain.Token;
+import se.eris.rrpg.remoterpg.domain.Wall;
+import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.AddStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.AssignOwnerCommand;
 import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
+import se.eris.rrpg.remoterpg.dto.AddWallCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.EraseStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveTokenCommand;
+import se.eris.rrpg.remoterpg.dto.SetVisionCommand;
+import se.eris.rrpg.remoterpg.dto.WallDto;
+import se.eris.rrpg.remoterpg.dto.WallIdCommand;
+import se.eris.rrpg.remoterpg.fog.FogContext;
 import se.eris.rrpg.remoterpg.dto.StrokeDto;
 import se.eris.rrpg.remoterpg.dto.SessionSettings;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
@@ -22,6 +29,7 @@ import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.repository.StrokeRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
+import se.eris.rrpg.remoterpg.repository.WallRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.util.List;
@@ -42,6 +50,8 @@ public class BoardService {
     static final int MAX_STROKES_PER_SESSION = 5_000;
     static final int MAX_TOKENS_PER_SESSION = 500;
     public static final int MAX_TOKENS_PER_PLAYER = 10;
+    static final int MAX_WALLS_PER_SESSION = 2_000;
+    static final int MAX_VISION_RADIUS = 30;
     private static final Pattern COLOR = Pattern.compile("^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$");
 
     private final TokenRepository tokens;
@@ -49,10 +59,15 @@ public class BoardService {
     private final ParticipantRepository participants;
     private final StoredImageRepository images;
     private final GameSessionRepository sessions;
+    private final WallRepository walls;
+    private final FogService fog;
 
     public BoardService(TokenRepository tokens, StrokeRepository strokes, ParticipantRepository participants,
-                        StoredImageRepository images, GameSessionRepository sessions) {
+                        StoredImageRepository images, GameSessionRepository sessions, WallRepository walls,
+                        FogService fog) {
         this.sessions = sessions;
+        this.walls = walls;
+        this.fog = fog;
         this.tokens = tokens;
         this.strokes = strokes;
         this.participants = participants;
@@ -104,6 +119,9 @@ public class BoardService {
             throw Errors.badRequest("Too many tokens");
         }
         Token token = tokens.save(new Token(sessionId, type, label, cmd.x(), cmd.y(), cmd.color(), owner, imageId));
+        if (type == TokenType.PC) {
+            fog.autoRecalculate(sessionId);
+        }
         return BoardEvent.tokenAdded(TokenDto.from(token));
     }
 
@@ -123,10 +141,13 @@ public class BoardService {
             token.setX(cmd.x());
             token.setY(cmd.y());
             tokens.save(token);
+            if (token.getType() == TokenType.PC) {
+                fog.autoRecalculate(sessionId);
+            }
         }
         // In-flight drag updates are only relayed; mutating the managed entity would flush them to the database.
         TokenDto moved = new TokenDto(token.getId(), token.getType(), token.getLabel(), cmd.x(), cmd.y(),
-                token.getColor(), token.getOwnerParticipantId(), token.getImageId());
+                token.getColor(), token.getOwnerParticipantId(), token.getImageId(), token.getVisionRadius());
         return BoardEvent.tokenMoved(moved, cmd.done());
     }
 
@@ -134,9 +155,20 @@ public class BoardService {
         Access.requireGm(actor, sessionId);
         GameSession session = sessions.findById(sessionId)
                 .orElseThrow(() -> Errors.notFound("Session not found"));
+        FogContext before = fog.context(sessionId);
+        boolean wasFog = session.isFogEnabled();
+        boolean wasAuto = session.isAutoRecalculateFog();
         session.setPlayersMoveAnyPc(cmd.playersMoveAnyPc());
         session.setPlayersAddTokens(cmd.playersAddTokens());
-        return BoardEvent.settingsChanged(new SessionSettings(session.isPlayersMoveAnyPc(), session.isPlayersAddTokens()));
+        session.setFogEnabled(cmd.fogEnabled());
+        session.setAutoRecalculateFog(cmd.autoRecalculateFog());
+        fog.onSettingsChanged(session, before, wasFog, wasAuto);
+        return BoardEvent.settingsChanged(settingsOf(session));
+    }
+
+    public static SessionSettings settingsOf(GameSession session) {
+        return new SessionSettings(session.isPlayersMoveAnyPc(), session.isPlayersAddTokens(),
+                session.isFogEnabled(), session.isAutoRecalculateFog());
     }
 
     public BoardEvent assignOwner(ParticipantPrincipal actor, UUID sessionId, AssignOwnerCommand cmd) {
@@ -161,7 +193,84 @@ public class BoardService {
         Token token = tokens.findByIdAndSessionId(cmd.tokenId(), sessionId)
                 .orElseThrow(() -> Errors.notFound("Token not found"));
         tokens.delete(token);
+        if (token.getType() == TokenType.PC) {
+            fog.autoRecalculate(sessionId);
+        }
         return BoardEvent.tokenRemoved(token.getId());
+    }
+
+    public BoardEvent setVision(ParticipantPrincipal actor, UUID sessionId, SetVisionCommand cmd) {
+        Access.requireGm(actor, sessionId);
+        if (cmd.tokenId() == null) {
+            throw Errors.badRequest("Token id is required");
+        }
+        if (cmd.visionRadius() < 0 || cmd.visionRadius() > MAX_VISION_RADIUS) {
+            throw Errors.badRequest("Vision must be between 0 and " + MAX_VISION_RADIUS + " squares");
+        }
+        Token token = tokens.findByIdAndSessionId(cmd.tokenId(), sessionId)
+                .orElseThrow(() -> Errors.notFound("Token not found"));
+        token.setVisionRadius(cmd.visionRadius());
+        Token saved = tokens.save(token);
+        fog.autoRecalculate(sessionId);
+        return BoardEvent.tokenUpdated(TokenDto.from(saved));
+    }
+
+    // ---- fog of war ----
+
+    /** The GM's "Update fog" button. The resulting fog update is published by the fog service. */
+    public void recalculateFog(ParticipantPrincipal actor, UUID sessionId) {
+        Access.requireGm(actor, sessionId);
+        fog.recalculateNow(sessionId);
+    }
+
+    public BoardEvent addWall(ParticipantPrincipal actor, UUID sessionId, AddWallCommand cmd) {
+        Access.requireGm(actor, sessionId);
+        if (cmd.kind() == null) {
+            throw Errors.badRequest("Wall kind is required");
+        }
+        requireCoordinate(cmd.x1());
+        requireCoordinate(cmd.y1());
+        requireCoordinate(cmd.x2());
+        requireCoordinate(cmd.y2());
+        if (Math.hypot(cmd.x2() - cmd.x1(), cmd.y2() - cmd.y1()) < 1) {
+            throw Errors.badRequest("Wall is too short");
+        }
+        if (walls.countBySessionId(sessionId) >= MAX_WALLS_PER_SESSION) {
+            throw Errors.badRequest("Too many walls");
+        }
+        Wall wall = walls.save(new Wall(sessionId, round(cmd.x1()), round(cmd.y1()), round(cmd.x2()), round(cmd.y2()),
+                cmd.kind()));
+        fog.autoRecalculate(sessionId);
+        return BoardEvent.wallAdded(WallDto.from(wall));
+    }
+
+    /** Opens a closed door or closes an open one. */
+    public BoardEvent toggleDoor(ParticipantPrincipal actor, UUID sessionId, WallIdCommand cmd) {
+        Access.requireGm(actor, sessionId);
+        Wall wall = findWall(sessionId, cmd);
+        if (wall.getKind() != WallKind.DOOR) {
+            throw Errors.badRequest("Only doors can be opened");
+        }
+        wall.setDoorOpen(!wall.isDoorOpen());
+        Wall saved = walls.save(wall);
+        fog.autoRecalculate(sessionId);
+        return BoardEvent.wallUpdated(WallDto.from(saved));
+    }
+
+    public BoardEvent removeWall(ParticipantPrincipal actor, UUID sessionId, WallIdCommand cmd) {
+        Access.requireGm(actor, sessionId);
+        Wall wall = findWall(sessionId, cmd);
+        walls.delete(wall);
+        fog.autoRecalculate(sessionId);
+        return BoardEvent.wallRemoved(wall.getId());
+    }
+
+    private Wall findWall(UUID sessionId, WallIdCommand cmd) {
+        if (cmd.wallId() == null) {
+            throw Errors.badRequest("Wall id is required");
+        }
+        return walls.findByIdAndSessionId(cmd.wallId(), sessionId)
+                .orElseThrow(() -> Errors.notFound("Wall not found"));
     }
 
     // ---- drawing ----

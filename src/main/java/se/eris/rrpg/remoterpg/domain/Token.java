@@ -46,6 +46,10 @@ public class Token {
 
     private UUID imageId;
 
+    /** How far this token sees, in board grid cells; only PC tokens provide vision. */
+    @Column(nullable = false)
+    private int visionRadius = 6;
+
     @Column(nullable = false)
     private Instant createdAt;
 

@@ -30,6 +30,8 @@ import { NewToken } from '../core/models';
     <div class="body">
       <app-board-toolbar
         [isGm]="store.isGm()"
+        [fogEnabled]="store.board()?.settings?.fogEnabled ?? false"
+        (recalculateFog)="store.recalculateFog()"
         [(tool)]="tool"
         [(penColor)]="penColor"
         [(penWidth)]="penWidth"
@@ -49,6 +51,9 @@ import { NewToken } from '../core/models';
         (tokenMoved)="moveToken($event)"
         (strokeDrawn)="addStroke($event)"
         (strokeErased)="store.eraseStroke($event)"
+        (wallDrawn)="store.addWall($event.kind, $event.x1, $event.y1, $event.x2, $event.y2)"
+        (doorToggled)="store.toggleDoor($event)"
+        (wallErased)="store.removeWall($event)"
       />
 
       <app-side-panel
@@ -56,6 +61,7 @@ import { NewToken } from '../core/models';
         [me]="store.me()"
         [selectedToken]="selectedToken()"
         (settingsChange)="store.updateSettings($event)"
+        (visionChange)="store.setVision($event.tokenId, $event.visionRadius)"
         (mapChosen)="uploadMap($event)"
         (tokenAdded)="addToken($event)"
         (ownerChange)="store.assignOwner($event.tokenId, $event.ownerParticipantId)"

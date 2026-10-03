@@ -24,6 +24,18 @@ import { Participant, Token } from '../../core/models';
           <p class="hint">No player can move this token yet.</p>
         }
       }
+      @if (t.type === 'PC') {
+        <label class="field"
+          >Vision (squares)
+          <input
+            type="number"
+            min="0"
+            max="30"
+            [value]="t.visionRadius"
+            (change)="visionChange.emit({ tokenId: t.id, visionRadius: radiusOf($event) })"
+          />
+        </label>
+      }
       <button type="button" class="danger" (click)="removed.emit(t.id)">Remove from board</button>
     } @else {
       <p class="hint">Click a token to select it.</p>
@@ -44,7 +56,13 @@ export class SelectedTokenPanel {
   readonly token = input.required<Token | null>();
   readonly players = input.required<readonly Participant[]>();
   readonly ownerChange = output<{ tokenId: string; ownerParticipantId: string | null }>();
+  readonly visionChange = output<{ tokenId: string; visionRadius: number }>();
   readonly removed = output<string>();
+
+  protected radiusOf(event: Event): number {
+    const value = Math.round(Number((event.target as HTMLInputElement).value));
+    return Number.isFinite(value) ? Math.max(0, Math.min(30, value)) : 6;
+  }
 
   protected ownerOf(event: Event): string | null {
     return (event.target as HTMLSelectElement).value || null;

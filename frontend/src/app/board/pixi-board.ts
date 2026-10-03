@@ -9,21 +9,29 @@ import {
   Text,
   Texture,
 } from 'pixi.js';
-import { Stroke, Token } from '../core/models';
-import { distanceToPolyline, initials, parseColor } from './geometry';
+import { Fog, Stroke, Token, Wall, WallKind } from '../core/models';
+import { FogMask } from './fog-mask';
+import { distanceToPolyline, distanceToSegment, initials, parseColor } from './geometry';
 
-export type Tool = 'select' | 'pen' | 'eraser';
+export type Tool = 'select' | 'pen' | 'eraser' | 'wall' | 'door';
 
 export interface BoardCallbacks {
   moveToken(id: string, x: number, y: number, done: boolean): void;
   addStroke(points: number[]): void;
   eraseStroke(id: string): void;
   selectToken(id: string | null): void;
+  addWall(kind: WallKind, x1: number, y1: number, x2: number, y2: number): void;
+  toggleDoor(id: string): void;
+  removeWall(id: string): void;
 }
 
 export interface RenderState {
   tokens: readonly Token[];
   strokes: readonly Stroke[];
+  /** Vision blockers; only the game master has these. */
+  walls: readonly Wall[];
+  /** Null when fog of war is off. */
+  fog: Fog | null;
   /** Image URL of the map, or null for an empty board. */
   mapUrl: string | null;
   /** Resolves a token image id to a URL. */
@@ -43,23 +51,28 @@ interface TokenView {
 
 const TOKEN_RADIUS = 28;
 const GRID_SIZE = 70;
+/** Walls snap to half squares so they line up with the grid and with each other. */
+const WALL_SNAP = GRID_SIZE / 2;
 const DEFAULT_WORLD = { width: 2100, height: 1400 };
 const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 5;
 const DRAG_SEND_INTERVAL_MS = 40;
 const MAX_STROKE_POINTS = 1800;
 
-type Mode = 'none' | 'pan' | 'draw' | 'erase' | 'drag';
+type Mode = 'none' | 'pan' | 'draw' | 'erase' | 'drag' | 'wall';
 
 /**
  * PixiJS renderer for the shared board. It is deliberately independent of Angular: it receives plain state via
  * {@link render} and reports user intent through {@link BoardCallbacks}.
  *
- * Layers, bottom to top: backdrop, map, grid, strokes, tokens, fog, live drawing preview.
+ * Layers, bottom to top: backdrop, map, grid, strokes, fog, tokens, walls (game master), live preview.
+ *
+ * The fog only darkens the map; what players must not know (NPC tokens in the dark, unexplored drawings, walls)
+ * is never sent to them by the server in the first place.
  */
 export class PixiBoard {
-  /** Reserved for the fog of war extension: hidden regions are drawn here, above the tokens. */
-  readonly fogLayer = new Container();
+  private readonly fogLayer = new Container();
+  private readonly wallLayer = new Graphics();
 
   private readonly world = new Container();
   private readonly backdrop = new Graphics();
@@ -74,6 +87,11 @@ export class PixiBoard {
   private readonly pendingStrokes = new Set<Graphics>();
   private readonly erasing = new Set<string>();
   private readonly textures = new Map<string, Promise<Texture>>();
+
+  private fogMask: FogMask | null = null;
+  private fogSprite: Sprite | null = null;
+  private wallSignature = '';
+  private wallDraft: { x1: number; y1: number; x2: number; y2: number } | null = null;
 
   private worldSize = { ...DEFAULT_WORLD };
   private mapUrl: string | null = null;
@@ -174,6 +192,8 @@ export class PixiBoard {
     this.myParticipantId = state.myParticipantId;
     this.syncMap(state);
     this.syncStrokes(state);
+    this.syncFog(state);
+    this.syncWalls(state);
     this.syncTokens(state);
     this.updateCursor();
   }
@@ -194,8 +214,9 @@ export class PixiBoard {
       this.mapLayer,
       this.grid,
       this.strokeLayer,
-      this.tokenLayer,
       this.fogLayer,
+      this.tokenLayer,
+      this.wallLayer,
       this.preview,
     );
     this.tokenLayer.sortableChildren = false;
@@ -231,6 +252,13 @@ export class PixiBoard {
 
   private readonly onPointerDown = (e: FederatedPointerEvent): void => {
     const panButton = e.button === 1 || e.button === 2;
+    if (e.button === 0 && this.tool === 'select' && this.canDraw) {
+      const door = this.doorAt(this.world.toLocal(e.global));
+      if (door) {
+        this.callbacks.toggleDoor(door.id);
+        return;
+      }
+    }
     if (panButton || (this.tool === 'select' && e.button === 0)) {
       if (this.tool === 'select' && e.button === 0) {
         this.callbacks.selectToken(null);
@@ -243,6 +271,11 @@ export class PixiBoard {
       this.mode = 'draw';
       this.drawing = [p.x, p.y];
       this.drawPreview();
+    } else if (e.button === 0 && (this.tool === 'wall' || this.tool === 'door') && this.canDraw) {
+      const p = this.snapToWallGrid(this.world.toLocal(e.global), e.altKey);
+      this.mode = 'wall';
+      this.wallDraft = { x1: p.x, y1: p.y, x2: p.x, y2: p.y };
+      this.drawWallDraft();
     } else if (e.button === 0 && this.tool === 'eraser' && this.canDraw) {
       this.mode = 'erase';
       this.eraseAt(this.world.toLocal(e.global));
@@ -277,6 +310,14 @@ export class PixiBoard {
       case 'erase':
         this.eraseAt(this.world.toLocal(e.global));
         break;
+      case 'wall':
+        if (this.wallDraft) {
+          const p = this.snapToWallGrid(this.world.toLocal(e.global), e.altKey);
+          this.wallDraft.x2 = p.x;
+          this.wallDraft.y2 = p.y;
+          this.drawWallDraft();
+        }
+        break;
       case 'drag':
         this.dragTo(e);
         break;
@@ -288,6 +329,13 @@ export class PixiBoard {
   private readonly onPointerUp = (): void => {
     if (this.mode === 'draw') {
       this.finishStroke();
+    } else if (this.mode === 'wall' && this.wallDraft) {
+      const { x1, y1, x2, y2 } = this.wallDraft;
+      if (Math.hypot(x2 - x1, y2 - y1) >= WALL_SNAP / 2) {
+        this.callbacks.addWall(this.tool === 'door' ? 'DOOR' : 'WALL', x1, y1, x2, y2);
+      }
+      this.wallDraft = null;
+      this.preview.clear();
     } else if (this.mode === 'drag' && this.drag) {
       const { id, x, y } = this.drag;
       this.callbacks.moveToken(id, x, y, true);
@@ -302,7 +350,10 @@ export class PixiBoard {
     let cursor = 'default';
     if (this.mode === 'pan') {
       cursor = 'grabbing';
-    } else if (this.tool === 'pen' && this.canDraw) {
+    } else if (
+      (this.tool === 'pen' || this.tool === 'wall' || this.tool === 'door') &&
+      this.canDraw
+    ) {
       cursor = 'crosshair';
     } else if (this.tool === 'eraser' && this.canDraw) {
       cursor = 'cell';
@@ -358,6 +409,11 @@ export class PixiBoard {
 
   private eraseAt(p: Point): void {
     const slack = 8 / this.world.scale.x;
+    for (const wall of this.lastState?.walls ?? []) {
+      if (distanceToSegment(p.x, p.y, wall.x1, wall.y1, wall.x2, wall.y2) <= slack) {
+        this.callbacks.removeWall(wall.id);
+      }
+    }
     this.strokeViews.forEach((view, id) => {
       const stroke = this.lastState?.strokes.find((s) => s.id === id);
       if (!stroke || this.erasing.has(id)) {
@@ -377,6 +433,106 @@ export class PixiBoard {
         }, 2500);
       }
     });
+  }
+
+  // ---- walls ----
+
+  private snapToWallGrid(p: Point, free: boolean): { x: number; y: number } {
+    const clamp = (v: number, max: number) => Math.max(0, Math.min(max, v));
+    const snap = (v: number) => (free ? Math.round(v) : Math.round(v / WALL_SNAP) * WALL_SNAP);
+    return {
+      x: clamp(snap(p.x), this.worldSize.width),
+      y: clamp(snap(p.y), this.worldSize.height),
+    };
+  }
+
+  private drawWallDraft(): void {
+    const d = this.wallDraft;
+    this.preview.clear();
+    if (!d) {
+      return;
+    }
+    this.preview
+      .moveTo(d.x1, d.y1)
+      .lineTo(d.x2, d.y2)
+      .stroke({ width: 4, color: this.tool === 'door' ? 0xffa500 : 0xff4d4d, alpha: 0.8 });
+  }
+
+  private doorAt(p: Point): Wall | undefined {
+    const slack = 10 / this.world.scale.x;
+    return this.lastState?.walls.find(
+      (w) => w.kind === 'DOOR' && distanceToSegment(p.x, p.y, w.x1, w.y1, w.x2, w.y2) <= slack,
+    );
+  }
+
+  /** Walls are for the game master only: they show where vision stops, doors can be clicked to open or close. */
+  private syncWalls(state: RenderState): void {
+    const signature = JSON.stringify(state.walls);
+    if (signature === this.wallSignature) {
+      return;
+    }
+    this.wallSignature = signature;
+    const g = this.wallLayer.clear();
+    for (const wall of state.walls) {
+      g.moveTo(wall.x1, wall.y1).lineTo(wall.x2, wall.y2);
+      if (wall.kind === 'WALL') {
+        g.stroke({ width: 5, color: 0xff4d4d, alpha: 0.9, cap: 'round' });
+      } else if (wall.doorOpen) {
+        g.stroke({ width: 3, color: 0x7ee081, alpha: 0.9, cap: 'round' });
+      } else {
+        g.stroke({ width: 6, color: 0xffa500, alpha: 0.95, cap: 'butt' });
+      }
+    }
+  }
+
+  // ---- fog of war ----
+
+  /**
+   * Draws the fog as one small texture (a pixel per fog cell) stretched over the board, so the soft edge comes
+   * for free. Players get opaque darkness over unexplored areas; the game master sees through it.
+   */
+  private syncFog(state: RenderState): void {
+    const fog = state.fog;
+    if (fog === this.fogMask?.fog || (fog === null && this.fogMask === null)) {
+      return;
+    }
+    this.fogSprite?.destroy({ texture: true, textureSource: true });
+    this.fogSprite = null;
+    this.fogMask = fog ? new FogMask(fog) : null;
+    if (!fog || !this.fogMask) {
+      return;
+    }
+    const unexplored = state.isGm ? 0.55 : 1;
+    const explored = state.isGm ? 0.25 : 0.6;
+    const canvas = document.createElement('canvas');
+    canvas.width = fog.cols;
+    canvas.height = fog.rows;
+    const context = canvas.getContext('2d');
+    if (!context) {
+      return;
+    }
+    const image = context.createImageData(fog.cols, fog.rows);
+    for (let row = 0; row < fog.rows; row++) {
+      for (let col = 0; col < fog.cols; col++) {
+        const alpha = this.fogMask.isVisibleCell(col, row)
+          ? 0
+          : this.fogMask.isExploredCell(col, row)
+            ? explored
+            : unexplored;
+        const offset = (row * fog.cols + col) * 4;
+        image.data[offset] = 8;
+        image.data[offset + 1] = 8;
+        image.data[offset + 2] = 12;
+        image.data[offset + 3] = Math.round(alpha * 255);
+      }
+    }
+    context.putImageData(image, 0, 0);
+    const texture = Texture.from(canvas);
+    texture.source.scaleMode = 'linear';
+    const sprite = new Sprite(texture);
+    sprite.scale.set(fog.cellSize);
+    this.fogLayer.addChild(sprite);
+    this.fogSprite = sprite;
   }
 
   // ---- state sync ----
@@ -449,6 +605,14 @@ export class PixiBoard {
         this.tokenLayer.addChild(view.container);
       }
       view.token = token;
+      // The game master sees every token, but dims the ones the players cannot see.
+      view.container.alpha =
+        state.isGm &&
+        this.fogMask &&
+        token.type === 'NPC' &&
+        !this.fogMask.isVisibleAt(token.x, token.y)
+          ? 0.45
+          : 1;
       if (this.drag?.id !== token.id) {
         view.container.position.set(token.x, token.y);
       }

@@ -20,7 +20,7 @@ export class BoardSocketService {
   private subscriptions: StompSubscription[] = [];
   private sessionId: string | null = null;
 
-  connect(sessionId: string, handlers: SocketHandlers): void {
+  connect(sessionId: string, isGm: boolean, handlers: SocketHandlers): void {
     this.disconnect();
     this.sessionId = sessionId;
     this.state.set('connecting');
@@ -35,8 +35,10 @@ export class BoardSocketService {
 
     client.onConnect = () => {
       this.subscriptions = [
-        client.subscribe(`/topic/session/${sessionId}/board`, (message: IMessage) =>
-          handlers.onEvent(JSON.parse(message.body) as BoardEvent),
+        // The game master's topic carries everything; the players' topic only what the PCs can see.
+        client.subscribe(
+          `/topic/session/${sessionId}/board/${isGm ? 'gm' : 'players'}`,
+          (message: IMessage) => handlers.onEvent(JSON.parse(message.body) as BoardEvent),
         ),
         client.subscribe('/user/queue/errors', (message: IMessage) =>
           handlers.onError(JSON.parse(message.body) as ServerError),

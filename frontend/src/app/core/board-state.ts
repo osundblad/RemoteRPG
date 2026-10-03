@@ -1,4 +1,4 @@
-import { BoardEvent, BoardSnapshot, Participant, Stroke, Token } from './models';
+import { BoardEvent, BoardSnapshot, Participant, Stroke, Token, Wall } from './models';
 
 export type BoardState = BoardSnapshot;
 
@@ -33,6 +33,28 @@ export function applyEvent(state: BoardState, event: BoardEvent): BoardState {
       return { ...state, mapImageId: event.mapImageId };
     case 'SETTINGS_CHANGED':
       return { ...state, settings: event.settings ?? state.settings };
+    case 'WALL_ADDED':
+    case 'WALL_UPDATED':
+      return event.wall ? { ...state, walls: upsert<Wall>(state.walls, event.wall) } : state;
+    case 'WALL_REMOVED':
+      return { ...state, walls: state.walls.filter((w) => w.id !== event.wallId) };
+    case 'FOG_UPDATED': {
+      const update = event.fogUpdate;
+      if (!update) {
+        return state;
+      }
+      const hiddenTokens = new Set(update.hiddenTokenIds);
+      const hiddenStrokes = new Set(update.hiddenStrokeIds);
+      let tokens = state.tokens.filter((t) => !hiddenTokens.has(t.id));
+      for (const token of update.revealedTokens) {
+        tokens = upsert<Token>(tokens, token);
+      }
+      let strokes = state.strokes.filter((s) => !hiddenStrokes.has(s.id));
+      for (const stroke of update.revealedStrokes) {
+        strokes = upsert<Stroke>(strokes, stroke);
+      }
+      return { ...state, fog: update.fog, tokens, strokes };
+    }
     case 'PARTICIPANT_JOINED':
       return event.participant
         ? { ...state, participants: upsert<Participant>(state.participants, event.participant) }

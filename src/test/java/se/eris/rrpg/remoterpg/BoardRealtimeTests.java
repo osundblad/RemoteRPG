@@ -119,9 +119,8 @@ class BoardRealtimeTests {
 
         StompSession gmWs = gm.connect();
         StompSession playerWs = player.connect();
-        String topic = "/topic/session/" + sessionId + "/board";
-        BlockingQueue<JsonNode> gmEvents = subscribe(gmWs, topic);
-        BlockingQueue<JsonNode> playerEvents = subscribe(playerWs, topic);
+        BlockingQueue<JsonNode> gmEvents = subscribe(gmWs, "/topic/session/" + sessionId + "/board/gm");
+        BlockingQueue<JsonNode> playerEvents = subscribe(playerWs, "/topic/session/" + sessionId + "/board/players");
         BlockingQueue<JsonNode> playerErrors = subscribe(playerWs, "/user/queue/errors");
         Thread.sleep(500); // let the subscriptions register
 
@@ -182,10 +181,27 @@ class BoardRealtimeTests {
                 "{\"sessionName\":\"Theirs\",\"displayName\":\"GM\"}").get("sessionId").asString());
 
         StompSession ws = mallory.connect();
-        BlockingQueue<JsonNode> events = subscribe(ws, "/topic/session/" + victimSession + "/board");
+        BlockingQueue<JsonNode> events = subscribe(ws, "/topic/session/" + victimSession + "/board/gm");
         Thread.sleep(500);
         victim.connect().send("/app/session/" + victimSession + "/stroke/clear", "");
 
         assertThat(events.poll(1, TimeUnit.SECONDS)).isNull();
+    }
+
+    @Test
+    void playersCannotListenToTheGmTopic() throws Exception {
+        Client gm = new Client();
+        JsonNode created = gm.post("/api/sessions", "{\"sessionName\":\"Campaign\",\"displayName\":\"GM\"}");
+        UUID sessionId = UUID.fromString(created.get("sessionId").asString());
+        Client player = new Client();
+        player.post("/api/sessions/join",
+                "{\"joinCode\":\"" + created.get("joinCode").asString() + "\",\"displayName\":\"Alice\"}");
+
+        StompSession playerWs = player.connect();
+        BlockingQueue<JsonNode> spied = subscribe(playerWs, "/topic/session/" + sessionId + "/board/gm");
+        Thread.sleep(500);
+        gm.connect().send("/app/session/" + sessionId + "/stroke/clear", "");
+
+        assertThat(spied.poll(1, TimeUnit.SECONDS)).isNull();
     }
 }

@@ -151,3 +151,86 @@ test('GM and player share a board and the player moves their own token', async (
   await gmContext.close();
   await playerContext.close();
 });
+
+test('players cannot uncover the map by walking around; the GM decides when fog is recalculated', async ({
+  browser,
+}) => {
+  const gmContext = await browser.newContext();
+  const playerContext = await browser.newContext();
+  const gm = await gmContext.newPage();
+  const player = await playerContext.newPage();
+
+  await gm.goto('/');
+  await gm.getByLabel('Campaign name').fill('Fog campaign');
+  await gm.getByLabel('Your name').first().fill('Gwen');
+  await gm.getByRole('button', { name: /Create game/ }).click();
+  await expect(gm.getByText('Connected')).toBeVisible();
+  const joinCode = (await gm.locator('.invite code').innerText()).trim();
+  await player.goto(`/#/join/${joinCode}`);
+  await player.getByLabel('Your name').last().fill('Alice');
+  await player.getByRole('button', { name: /Join as player/ }).click();
+  await expect(player.getByText('Connected')).toBeVisible();
+  await expect(gm.getByRole('listitem').filter({ hasText: 'Alice' })).toBeVisible();
+
+  // Alice's PC and a goblin start in the middle of the board.
+  await gm.getByLabel('Name', { exact: true }).fill('Alice');
+  await gm.getByRole('button', { name: 'Add to board' }).click();
+  await gm.getByLabel('Type').selectOption('NPC');
+  await gm.getByLabel('Name', { exact: true }).fill('Goblin');
+  await gm.getByRole('button', { name: 'Add to board' }).click();
+  await expect.poll(async () => (await boardOf(player)).tokens.length).toBe(2);
+
+  // The GM drags the goblin (topmost) well out of Alice's sight.
+  const box = (await player.locator('.canvas canvas').boundingBox())!;
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+  await gm.waitForTimeout(500);
+  await gm.mouse.move(cx, cy);
+  await gm.mouse.down();
+  await gm.mouse.move(cx + 300, cy, { steps: 12 });
+  await gm.mouse.up();
+  await expect
+    .poll(
+      async () => (await boardOf(gm)).tokens.find((t: { label: string }) => t.label === 'Goblin').x,
+    )
+    .toBeGreaterThan(1500);
+
+  // Fog on: the goblin disappears for the player, but not for the GM.
+  await expect(gm.getByRole('button', { name: 'Update fog' })).toBeDisabled();
+  await gm.getByLabel('Fog of war', { exact: true }).check();
+  await expect(gm.getByRole('button', { name: 'Update fog' })).toBeEnabled();
+  await expect
+    .poll(async () => (await boardOf(player)).tokens.map((t: { label: string }) => t.label))
+    .toEqual(['Alice']);
+  expect((await boardOf(gm)).tokens).toHaveLength(2);
+  const hiddenFog = (await boardOf(player)).fog;
+  expect(hiddenFog).not.toBeNull();
+  expect((await boardOf(player)).walls).toEqual([]);
+
+  // Alice walks right up to the goblin. Auto recalculation is off, so she learns nothing.
+  await player.mouse.move(cx, cy);
+  await player.mouse.down();
+  await player.mouse.move(cx + 300, cy, { steps: 12 });
+  await player.mouse.up();
+  await expect
+    .poll(
+      async () => (await boardOf(gm)).tokens.find((t: { label: string }) => t.label === 'Alice').x,
+    )
+    .toBeGreaterThan(1500);
+  await player.waitForTimeout(500);
+  const afterWalk = await boardOf(player);
+  expect(afterWalk.tokens.map((t: { label: string }) => t.label)).toEqual(['Alice']);
+  expect(afterWalk.fog).toEqual(hiddenFog);
+
+  // The GM presses the button and the goblin appears, live, for the player.
+  await gm.getByRole('button', { name: 'Update fog' }).click();
+  await expect
+    .poll(async () => (await boardOf(player)).tokens.map((t: { label: string }) => t.label).sort())
+    .toEqual(['Alice', 'Goblin']);
+  expect((await boardOf(player)).fog.visible).not.toEqual(hiddenFog.visible);
+
+  await gm.screenshot({ path: 'test-results/fog-gm.png' });
+  await player.screenshot({ path: 'test-results/fog-player.png' });
+  await gmContext.close();
+  await playerContext.close();
+});

@@ -38,8 +38,15 @@ public class SubscriptionGuard implements ChannelInterceptor {
             String rest = destination.substring(SESSION_TOPIC_PREFIX.length());
             String sessionPart = rest.contains("/") ? rest.substring(0, rest.indexOf('/')) : rest;
             try {
-                if (UUID.fromString(sessionPart).equals(principal.sessionId())) {
-                    return message;
+                UUID sessionId = UUID.fromString(sessionPart);
+                if (sessionId.equals(principal.sessionId())) {
+                    // The GM topic carries hidden things (walls, NPCs in the dark); only the GM may listen to it.
+                    if (destination.equals(BoardEventPublisher.gmTopic(sessionId)) && principal.isGm()) {
+                        return message;
+                    }
+                    if (destination.equals(BoardEventPublisher.playersTopic(sessionId)) && !principal.isGm()) {
+                        return message;
+                    }
                 }
             } catch (IllegalArgumentException ignored) {
                 // fall through to rejection
