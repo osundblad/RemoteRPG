@@ -98,6 +98,7 @@ export class BoardCanvas implements OnDestroy {
         tokenImageUrl: imageUrl,
         myParticipantId: me.participantId,
         isGm: me.role === 'GM',
+        playersDraw: board.settings.playersDraw,
         playersMoveAnyPc: board.settings.playersMoveAnyPc,
       });
     });

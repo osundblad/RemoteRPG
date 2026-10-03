@@ -1,0 +1,1 @@
+ALTER TABLE game_session ADD COLUMN players_draw BOOLEAN NOT NULL DEFAULT FALSE;

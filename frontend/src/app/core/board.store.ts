@@ -67,7 +67,7 @@ export class BoardStore {
     }
   }
 
-  // ---- commands (GM) ----
+  // ---- commands (GM; players can draw and clear player drawings) ----
 
   addToken(command: AddTokenCommand): void {
     this.socket.send('token/add', command);
@@ -95,6 +95,11 @@ export class BoardStore {
 
   clearStrokes(): void {
     this.socket.send('stroke/clear');
+  }
+
+  /** Removes every drawing made by players. The GM and the players can do this. */
+  clearPlayerStrokes(): void {
+    this.socket.send('stroke/clear-players');
   }
 
   setVision(tokenId: string, visionRadius: number): void {

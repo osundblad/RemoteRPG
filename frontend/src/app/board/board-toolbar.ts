@@ -2,7 +2,7 @@ import { Component, input, model, output } from '@angular/core';
 import { FoldSection } from './panels/fold-section';
 import { Tool } from './pixi-board';
 
-/** Left column: tool choice, pen settings (GM) and view controls. */
+/** Left column: tool choice, drawing (everybody), wall tools (GM) and view controls. */
 @Component({
   selector: 'app-board-toolbar',
   imports: [FoldSection],
@@ -24,6 +24,9 @@ import { Tool } from './pixi-board';
       >
         Update fog
       </button>
+    }
+
+    @if (canDraw()) {
       <app-fold-section heading="Drawing">
         <div class="group">
           <button
@@ -34,14 +37,16 @@ import { Tool } from './pixi-board';
           >
             Draw
           </button>
-          <button
-            type="button"
-            [class.active]="tool() === 'eraser'"
-            (click)="tool.set('eraser')"
-            title="Click a drawing, wall or door to erase it"
-          >
-            Erase
-          </button>
+          @if (isGm()) {
+            <button
+              type="button"
+              [class.active]="tool() === 'eraser'"
+              (click)="tool.set('eraser')"
+              title="Click a drawing, wall or door to erase it"
+            >
+              Erase
+            </button>
+          }
           <label class="field"
             >Colour
             <input type="color" [value]="penColor()" (input)="penColor.set(valueOf($event))" />
@@ -56,10 +61,29 @@ import { Tool } from './pixi-board';
               (input)="penWidth.set(+valueOf($event))"
             />
           </label>
-          <button type="button" (click)="clearDrawing.emit()">Clear drawing</button>
+          <button
+            type="button"
+            [disabled]="!hasPlayerDrawings()"
+            (click)="clearPlayerDrawings.emit()"
+            title="Remove everything the players have drawn"
+          >
+            Clear player drawings
+          </button>
+          @if (isGm()) {
+            <button
+              type="button"
+              [disabled]="!hasDrawings()"
+              (click)="clearAllDrawings.emit()"
+              title="Remove every drawing, yours and the players'"
+            >
+              Clear all drawings
+            </button>
+          }
         </div>
       </app-fold-section>
+    }
 
+    @if (isGm()) {
       <app-fold-section heading="Walls and doors">
         <div class="group">
           <button
@@ -112,10 +136,16 @@ import { Tool } from './pixi-board';
 export class BoardToolbar {
   readonly isGm = input.required<boolean>();
   readonly fogEnabled = input(false);
+  /** The GM can always draw; players only when the rule allows it. */
+  readonly canDraw = input(false);
   readonly tool = model<Tool>('select');
   readonly penColor = model('#ff3b30');
   readonly penWidth = model(4);
-  readonly clearDrawing = output<void>();
+  /** Whether there is anything for the buttons to clear; the buttons are greyed out otherwise. */
+  readonly hasDrawings = input(false);
+  readonly hasPlayerDrawings = input(false);
+  readonly clearPlayerDrawings = output<void>();
+  readonly clearAllDrawings = output<void>();
   readonly fitView = output<void>();
   readonly recalculateFog = output<void>();
 

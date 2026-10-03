@@ -36,6 +36,8 @@ export interface Stroke {
   width: number;
   /** Flat list: x0, y0, x1, y1, ... in map pixel coordinates. */
   points: number[];
+  /** Drawn by a player rather than the GM. */
+  playerDrawn: boolean;
 }
 
 /** GM controlled rules of a game. */
@@ -44,6 +46,8 @@ export interface SessionSettings {
   playersMoveAnyPc: boolean;
   /** Players may add PC tokens, which are automatically assigned to them. */
   playersAddTokens: boolean;
+  /** Players may draw on the board and clear the players' drawings. */
+  playersDraw: boolean;
   /** Hide unexplored areas, and NPC tokens and drawings the PCs cannot see, from the players. */
   fogEnabled: boolean;
   /** Recalculate field of vision and explored areas whenever PCs or walls change; otherwise only on request. */
@@ -112,6 +116,7 @@ export type BoardEventType =
   | 'STROKE_ADDED'
   | 'STROKE_ERASED'
   | 'STROKES_CLEARED'
+  | 'PLAYER_STROKES_CLEARED'
   | 'WALL_ADDED'
   | 'WALL_UPDATED'
   | 'WALL_REMOVED'

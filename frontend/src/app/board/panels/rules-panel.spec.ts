@@ -9,6 +9,7 @@ describe('RulesPanel', () => {
     fixture.componentRef.setInput('settings', {
       playersMoveAnyPc: true,
       playersAddTokens: false,
+      playersDraw: false,
       fogEnabled: false,
       autoRecalculateFog: false,
     } satisfies SessionSettings);
@@ -29,6 +30,7 @@ describe('RulesPanel', () => {
       {
         playersMoveAnyPc: true,
         playersAddTokens: true,
+        playersDraw: false,
         fogEnabled: false,
         autoRecalculateFog: false,
       },
@@ -40,6 +42,7 @@ describe('RulesPanel', () => {
     const settings = (fogEnabled: boolean): SessionSettings => ({
       playersMoveAnyPc: false,
       playersAddTokens: false,
+      playersDraw: false,
       fogEnabled,
       autoRecalculateFog: false,
     });
@@ -50,12 +53,35 @@ describe('RulesPanel', () => {
         'input[type=checkbox]',
       ) as NodeListOf<HTMLInputElement>;
 
-    expect(boxes()[3].disabled).toBe(true);
+    expect(boxes()[4].disabled).toBe(true);
 
     fixture.componentRef.setInput('settings', settings(true));
     fixture.detectChanges();
 
-    expect(boxes()[3].disabled).toBe(false);
-    expect(boxes()[3].checked).toBe(false);
+    expect(boxes()[4].disabled).toBe(false);
+    expect(boxes()[4].checked).toBe(false);
+  });
+
+  it('has a rule for letting players draw', () => {
+    const fixture = TestBed.createComponent(RulesPanel);
+    fixture.componentRef.setInput('settings', {
+      playersMoveAnyPc: false,
+      playersAddTokens: false,
+      playersDraw: false,
+      fogEnabled: false,
+      autoRecalculateFog: false,
+    } satisfies SessionSettings);
+    fixture.detectChanges();
+    const emitted: SessionSettings[] = [];
+    fixture.componentInstance.settingsChange.subscribe((s) => emitted.push(s));
+
+    const box = [...(fixture.nativeElement as HTMLElement).querySelectorAll('label')]
+      .find((l) => l.textContent?.includes('Players can draw'))!
+      .querySelector('input') as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    box.checked = true;
+    box.dispatchEvent(new Event('change'));
+
+    expect(emitted[0].playersDraw).toBe(true);
   });
 });

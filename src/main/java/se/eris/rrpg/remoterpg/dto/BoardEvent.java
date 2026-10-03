@@ -39,6 +39,11 @@ public record BoardEvent(EventType type, TokenDto token, UUID tokenId, boolean s
         return new BoardEvent(EventType.STROKES_CLEARED, null, null, true, null, null, null, null, null, null, null, null);
     }
 
+    public static BoardEvent playerStrokesCleared() {
+        return new BoardEvent(EventType.PLAYER_STROKES_CLEARED, null, null, true, null, null, null, null, null, null,
+                null, null);
+    }
+
     public static BoardEvent mapChanged(UUID mapImageId) {
         return new BoardEvent(EventType.MAP_CHANGED, null, null, true, null, null, mapImageId, null, null, null, null, null);
     }

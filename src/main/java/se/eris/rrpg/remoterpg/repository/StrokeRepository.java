@@ -14,5 +14,9 @@ public interface StrokeRepository extends JpaRepository<Stroke, UUID> {
 
     long deleteBySessionId(UUID sessionId);
 
+    long deleteBySessionIdAndPlayerDrawnTrue(UUID sessionId);
+
+    long countBySessionIdAndPlayerDrawnTrue(UUID sessionId);
+
     long countBySessionId(UUID sessionId);
 }

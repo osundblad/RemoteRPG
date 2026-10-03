@@ -27,7 +27,10 @@ test('GM and player share a board and the player moves their own token', async (
   await expect(gm.getByRole('listitem').filter({ hasText: 'Alice' })).toBeVisible();
 
   // Players get no GM controls.
-  await expect(player.getByRole('button', { name: 'Draw', exact: true })).toHaveCount(0);
+  await expect(player.getByRole('button', { name: 'Draw', exact: true })).toHaveCount(0); // a rule
+  await expect(player.getByRole('button', { name: 'Erase', exact: true })).toHaveCount(0);
+  await expect(player.getByRole('button', { name: 'Wall', exact: true })).toHaveCount(0);
+  await expect(player.getByRole('button', { name: 'Clear all drawings' })).toHaveCount(0);
 
   // Every section of the right-hand panel can be folded and unfolded on its own.
   const addTokenFold = gm
@@ -154,6 +157,44 @@ test('GM and player share a board and the player moves their own token', async (
   await gm.mouse.move(cx - 100, cy - 100, { steps: 8 });
   await gm.mouse.up();
   await expect.poll(async () => (await boardOf(player)).strokes.length).toBe(1);
+
+  // Players can draw too; their drawings are marked as theirs.
+  await gm.getByLabel('Players can draw').check();
+  await expect(player.getByRole('button', { name: 'Draw', exact: true })).toBeVisible();
+  const clearPlayers = player.getByRole('button', { name: 'Clear player drawings' });
+  await expect(clearPlayers).toBeDisabled(); // nothing of theirs to clear yet
+  await player.getByRole('button', { name: 'Draw', exact: true }).click();
+  await player.mouse.move(cx + 100, cy + 150);
+  await player.mouse.down();
+  await player.mouse.move(cx + 200, cy + 150, { steps: 8 });
+  await player.mouse.up();
+  await expect.poll(async () => (await boardOf(gm)).strokes.length).toBe(2);
+  expect(
+    (await boardOf(gm)).strokes.filter((st: { playerDrawn: boolean }) => st.playerDrawn),
+  ).toHaveLength(1);
+  await expect(clearPlayers).toBeEnabled();
+
+  // Clearing asks for confirmation first; cancelling keeps the drawing.
+  await clearPlayers.click();
+  await expect(player.getByRole('dialog')).toContainText('Clear player drawings?');
+  await player.getByRole('button', { name: 'Cancel' }).click();
+  await expect(player.getByRole('dialog')).toHaveCount(0);
+  expect((await boardOf(gm)).strokes).toHaveLength(2);
+
+  await clearPlayers.click();
+  await player.getByRole('dialog').getByRole('button', { name: 'Clear player drawings' }).click();
+  await expect(player.getByRole('dialog')).toHaveCount(0);
+  await expect.poll(async () => (await boardOf(gm)).strokes.length).toBe(1); // the GM's line stays
+  await expect(clearPlayers).toBeDisabled();
+
+  // The GM can clear everything, also after a confirmation.
+  const clearAll = gm.getByRole('button', { name: 'Clear all drawings' });
+  await expect(clearAll).toBeEnabled();
+  await clearAll.click();
+  await gm.getByRole('dialog').getByRole('button', { name: 'Clear all' }).click();
+  await expect(gm.getByRole('dialog')).toHaveCount(0);
+  await expect.poll(async () => (await boardOf(player)).strokes.length).toBe(0);
+  await expect(clearAll).toBeDisabled();
 
   await gm.screenshot({ path: 'test-results/gm-board.png' });
   await player.screenshot({ path: 'test-results/player-board.png' });

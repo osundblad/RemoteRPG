@@ -194,8 +194,8 @@ public class FogService {
         List<UUID> hiddenStrokes = new ArrayList<>();
         for (Stroke stroke : strokes.findBySessionIdOrderByCreatedAt(sessionId)) {
             StrokeDto dtoStroke = StrokeDto.from(stroke);
-            boolean was = before.strokeVisible(dtoStroke.points());
-            boolean is = after.strokeVisible(dtoStroke.points());
+            boolean was = before.strokeVisible(dtoStroke.playerDrawn(), dtoStroke.points());
+            boolean is = after.strokeVisible(dtoStroke.playerDrawn(), dtoStroke.points());
             if (!was && is) {
                 revealedStrokes.add(dtoStroke);
             } else if (was && !is) {

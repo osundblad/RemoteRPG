@@ -80,7 +80,7 @@ class FogOfWarTests {
     }
 
     private void settings(boolean fogEnabled, boolean auto) {
-        board.updateSettings(gm, sessionId, new SessionSettings(false, false, fogEnabled, auto));
+        board.updateSettings(gm, sessionId, new SessionSettings(false, false, false, fogEnabled, auto));
     }
 
     private List<UUID> tokenIdsSeenBy(ParticipantPrincipal who) {
@@ -175,6 +175,17 @@ class FogOfWarTests {
         assertThat(filter.forPlayers(sessionId, far)).isNull();
         assertThat(sessions.snapshot(player, sessionId).strokes()).isEmpty();
         assertThat(sessions.snapshot(gm, sessionId).strokes()).hasSize(1);
+    }
+
+    @Test
+    void playerDrawingsAreNeverHiddenByFog() {
+        board.updateSettings(gm, sessionId, new SessionSettings(false, false, true, true, false));
+
+        BoardEvent far = board.addStroke(player, sessionId, new AddStrokeCommand("#000000", 3,
+                List.of(1500.0, 1000.0, 1600.0, 1000.0)));
+
+        assertThat(filter.forPlayers(sessionId, far)).isEqualTo(far);
+        assertThat(sessions.snapshot(player, sessionId).strokes()).hasSize(1);
     }
 
     @Test
@@ -318,7 +329,7 @@ class FogOfWarTests {
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
         assertThatThrownBy(() -> board.setVision(player, sessionId, new SetVisionCommand(pc, 30)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> board.updateSettings(player, sessionId, new SessionSettings(false, false, false, false)))
+        assertThatThrownBy(() -> board.updateSettings(player, sessionId, new SessionSettings(false, false, false, false, false)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
     }
 

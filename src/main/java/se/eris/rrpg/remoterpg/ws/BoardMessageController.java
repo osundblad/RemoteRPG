@@ -131,6 +131,12 @@ public class BoardMessageController {
         publisher.publish(sessionId, event);
     }
 
+    @MessageMapping("/session/{sessionId}/stroke/clear-players")
+    public void clearPlayerStrokes(@DestinationVariable UUID sessionId, Principal principal) {
+        ParticipantPrincipal actor = Principals.from(principal);
+        publisher.publish(sessionId, board.clearPlayerStrokes(actor, sessionId));
+    }
+
     @MessageExceptionHandler(ResponseStatusException.class)
     @SendToUser("/queue/errors")
     public ErrorMessage onRejected(ResponseStatusException e) {

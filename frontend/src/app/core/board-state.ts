@@ -29,6 +29,8 @@ export function applyEvent(state: BoardState, event: BoardEvent): BoardState {
       return { ...state, strokes: state.strokes.filter((s) => s.id !== event.strokeId) };
     case 'STROKES_CLEARED':
       return { ...state, strokes: [] };
+    case 'PLAYER_STROKES_CLEARED':
+      return { ...state, strokes: state.strokes.filter((s) => !s.playerDrawn) };
     case 'MAP_CHANGED':
       return { ...state, mapImageId: event.mapImageId };
     case 'SETTINGS_CHANGED':

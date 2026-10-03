@@ -23,9 +23,12 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored) {
         return !enabled || type == TokenType.PC || visible.at(x, y);
     }
 
-    /** A drawing is known once any part of it lies in explored territory. */
-    public boolean strokeVisible(List<Double> points) {
-        if (!enabled) {
+    /**
+     * A drawing by the GM is known once any part of it lies in explored territory. Player drawings are the
+     * players' own and always visible to them.
+     */
+    public boolean strokeVisible(boolean playerDrawn, List<Double> points) {
+        if (!enabled || playerDrawn) {
             return true;
         }
         for (int i = 0; i + 1 < points.size(); i += 2) {

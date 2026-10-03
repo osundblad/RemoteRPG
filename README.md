@@ -170,8 +170,8 @@ cookies. Only do that for a quick, private test with people you trust.
 3. Players open the link, or enter the code on the front page, type a name, and join.
 4. The GM uploads a map (right panel > Map), then adds tokens (right panel > Add token). A PC token is
    given to a player with "Controlled by"; the GM can change that later by selecting the token.
-5. Under **Rules** the GM can tick **Players can move all PC tokens** (ignore ownership) and **Players can add
-   tokens**. With the second rule on, players get an "Add token" panel; their tokens are PC tokens that are
+5. Under **Rules** the GM can tick **Players can move all PC tokens** (ignore ownership), **Players can add
+   tokens** and **Players can draw**. With **Players can add tokens** on, players get an "Add token" panel; their tokens are PC tokens that are
    automatically assigned to them (at most 10 per player). Only the GM can remove tokens or add pictures.
 
 Controls:
@@ -181,8 +181,9 @@ Controls:
 | Move a token    | Drag it (Move tool). Players can drag the tokens they control.        |
 | Pan the board   | Drag the background, or hold the right/middle mouse button anywhere.  |
 | Zoom            | Mouse wheel / trackpad scroll.                                        |
-| Draw (GM)       | Select **Draw**, pick colour and width, drag on the board.            |
-| Erase (GM)      | Select **Erase**, then click or drag over a line.                     |
+| Draw            | GM, and players when the rule **Players can draw** is on: open **Drawing** in the left menu, select **Draw**, pick colour and width, drag on the board. |
+| Erase (GM)      | Select **Erase**, then click or drag over a line, wall or door.       |
+| Clear drawings  | **Clear player drawings** (GM, and players when they may draw) removes everything the players drew. **Clear all drawings** (GM only) removes every drawing. Both ask for confirmation and are greyed out when there is nothing to clear. |
 | Remove a token  | GM: click the token, then "Remove from board".                        |
 | Wall / Door / Secret door (GM) | Open **Walls and doors** in the left menu, pick a tool and drag. Ends snap to half squares (hold Alt to place freely). |
 | Open/close door | GM: click the door with the **Move** tool. **Erase** removes walls and doors. |
@@ -207,7 +208,8 @@ Walls, doors and secret doors all block the view:
   as GM *reveals* it: from then on it works as an ordinary door (players see it once the centre has been seen, and
   you open and close it by clicking), but it stays dashed, orange when closed and green when open.
 
-The drawing tools and the wall tools sit in foldable sections of the left menu.
+The drawing tools and the wall tools sit in foldable sections of the left menu. With the rule on, players can draw, but they
+cannot build walls or doors, and their drawings are never hidden by the fog.
 
 Players cannot cheat by walking their PCs around: unless **Auto update fog** is ticked, moving
 a PC reveals nothing. The field of vision and explored areas are only updated when the GM presses

@@ -48,7 +48,7 @@ public class PlayerFilter {
                         : null;
             }
             case STROKE_ADDED:
-                return fog.context(sessionId).strokeVisible(event.stroke().points()) ? event : null;
+                return fog.context(sessionId).strokeVisible(event.stroke().playerDrawn(), event.stroke().points()) ? event : null;
             default:
                 return event;
         }

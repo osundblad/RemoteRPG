@@ -141,11 +141,29 @@ class BoardRealtimeTests {
         assertThat(moved.get("token").get("x").asDouble()).isEqualTo(42);
         next(playerEvents);
 
-        // The player may not draw: they get an error and nothing is broadcast.
+        // The player may not build walls: they get an error and nothing is broadcast.
+        playerWs.send("/app/session/" + sessionId + "/wall/add", json.readTree(
+                "{\"kind\":\"WALL\",\"x1\":0,\"y1\":0,\"x2\":100,\"y2\":0}"));
+        assertThat(next(playerErrors).get("status").asInt()).isEqualTo(403);
+        assertThat(gmEvents.poll(500, TimeUnit.MILLISECONDS)).isNull();
+
+        // Drawing is a rule: first refused, then allowed by the GM.
         playerWs.send("/app/session/" + sessionId + "/stroke/add", json.readTree(
                 "{\"color\":\"#000000\",\"width\":3,\"points\":[0,0,5,5]}"));
         assertThat(next(playerErrors).get("status").asInt()).isEqualTo(403);
-        assertThat(gmEvents.poll(500, TimeUnit.MILLISECONDS)).isNull();
+        gmWs.send("/app/session/" + sessionId + "/settings", json.readTree(
+                "{\"playersMoveAnyPc\":false,\"playersAddTokens\":false,\"playersDraw\":true,"
+                        + "\"fogEnabled\":false,\"autoRecalculateFog\":false}"));
+        assertThat(next(gmEvents).get("type").asString()).isEqualTo("SETTINGS_CHANGED");
+        assertThat(next(playerEvents).get("settings").get("playersDraw").asBoolean()).isTrue();
+
+        // The player may draw, and everybody sees it, marked as a player drawing.
+        playerWs.send("/app/session/" + sessionId + "/stroke/add", json.readTree(
+                "{\"color\":\"#000000\",\"width\":3,\"points\":[0,0,5,5]}"));
+        JsonNode playerStroke = next(gmEvents);
+        assertThat(playerStroke.get("type").asString()).isEqualTo("STROKE_ADDED");
+        assertThat(playerStroke.get("stroke").get("playerDrawn").asBoolean()).isTrue();
+        next(playerEvents);
 
         // The GM draws; the player sees it.
         gmWs.send("/app/session/" + sessionId + "/stroke/add", json.readTree(
@@ -158,7 +176,7 @@ class BoardRealtimeTests {
                 HttpResponse.BodyHandlers.ofString());
         JsonNode body = json.readTree(snapshot.body());
         assertThat(body.get("tokens")).hasSize(1);
-        assertThat(body.get("strokes")).hasSize(1);
+        assertThat(body.get("strokes")).hasSize(2);
         assertThat(body.get("joinCode").isNull()).isTrue();
 
         gmWs.disconnect();

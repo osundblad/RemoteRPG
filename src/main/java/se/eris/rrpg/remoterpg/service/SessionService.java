@@ -103,7 +103,7 @@ public class SessionService {
                         .map(TokenDto::from).toList(),
                 strokes.findBySessionIdOrderByCreatedAt(sessionId).stream()
                         .map(StrokeDto::from)
-                        .filter(s -> known.strokeVisible(s.points()))
+                        .filter(s -> known.strokeVisible(s.playerDrawn(), s.points()))
                         .toList(),
                 walls.findBySessionIdOrderByCreatedAt(sessionId).stream()
                         .map(WallDto::from)

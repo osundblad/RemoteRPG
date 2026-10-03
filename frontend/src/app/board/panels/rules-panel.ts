@@ -24,6 +24,14 @@ import { SessionSettings } from '../../core/models';
     <p class="hint">
       Tokens added by players are PC tokens, assigned to the player who added them.
     </p>
+    <label class="field check">
+      <input
+        type="checkbox"
+        [checked]="settings().playersDraw"
+        (change)="change({ playersDraw: checked($event) })"
+      />
+      Players can draw
+    </label>
 
     <label class="field check">
       <input

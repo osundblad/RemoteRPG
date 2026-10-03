@@ -39,6 +39,8 @@ export interface RenderState {
   tokenImageUrl(imageId: string): string;
   myParticipantId: string;
   isGm: boolean;
+  /** GM option: players may draw. */
+  playersDraw: boolean;
   /** GM option: players may move all PC tokens, not just their own. */
   playersMoveAnyPc: boolean;
 }
@@ -123,6 +125,7 @@ export class PixiBoard {
   private tool: Tool = 'select';
   private penColor = '#ff3b30';
   private penWidth = 4;
+  private isGm = false;
   private canDraw = false;
   private canMoveAnyToken = false;
   private playersMoveAnyPc = false;
@@ -208,7 +211,8 @@ export class PixiBoard {
       return;
     }
     this.lastState = state;
-    this.canDraw = state.isGm;
+    this.isGm = state.isGm;
+    this.canDraw = state.isGm || state.playersDraw;
     this.canMoveAnyToken = state.isGm;
     this.playersMoveAnyPc = state.playersMoveAnyPc;
     this.myParticipantId = state.myParticipantId;
@@ -274,7 +278,7 @@ export class PixiBoard {
 
   private readonly onPointerDown = (e: FederatedPointerEvent): void => {
     const panButton = e.button === 1 || e.button === 2;
-    if (e.button === 0 && this.tool === 'select' && this.canDraw) {
+    if (e.button === 0 && this.tool === 'select' && this.isGm) {
       const door = this.doorAt(this.world.toLocal(e.global));
       if (door) {
         if (door.kind === 'SECRET_DOOR' && !door.revealed) {
@@ -297,12 +301,12 @@ export class PixiBoard {
       this.mode = 'draw';
       this.drawing = [p.x, p.y];
       this.drawPreview();
-    } else if (e.button === 0 && this.isWallTool() && this.canDraw) {
+    } else if (e.button === 0 && this.isWallTool() && this.isGm) {
       const p = this.snapToWallGrid(this.world.toLocal(e.global), e.altKey);
       this.mode = 'wall';
       this.wallDraft = { x1: p.x, y1: p.y, x2: p.x, y2: p.y };
       this.drawWallDraft();
-    } else if (e.button === 0 && this.tool === 'eraser' && this.canDraw) {
+    } else if (e.button === 0 && this.tool === 'eraser' && this.isGm) {
       this.mode = 'erase';
       this.eraseAt(this.world.toLocal(e.global));
     }
@@ -376,9 +380,9 @@ export class PixiBoard {
     let cursor = 'default';
     if (this.mode === 'pan') {
       cursor = 'grabbing';
-    } else if ((this.tool === 'pen' || this.isWallTool()) && this.canDraw) {
+    } else if ((this.tool === 'pen' && this.canDraw) || (this.isWallTool() && this.isGm)) {
       cursor = 'crosshair';
-    } else if (this.tool === 'eraser' && this.canDraw) {
+    } else if (this.tool === 'eraser' && this.isGm) {
       cursor = 'cell';
     } else if (this.tool === 'select') {
       cursor = 'grab';

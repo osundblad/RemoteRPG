@@ -48,6 +48,7 @@ public class BoardService {
     static final double MAX_COORDINATE = 100_000;
     static final int MAX_STROKE_VALUES = 4_000;
     static final int MAX_STROKES_PER_SESSION = 5_000;
+    static final int MAX_PLAYER_STROKES_PER_SESSION = 1_000;
     static final int MAX_TOKENS_PER_SESSION = 500;
     public static final int MAX_TOKENS_PER_PLAYER = 10;
     static final int MAX_WALLS_PER_SESSION = 2_000;
@@ -160,6 +161,7 @@ public class BoardService {
         boolean wasAuto = session.isAutoRecalculateFog();
         session.setPlayersMoveAnyPc(cmd.playersMoveAnyPc());
         session.setPlayersAddTokens(cmd.playersAddTokens());
+        session.setPlayersDraw(cmd.playersDraw());
         session.setFogEnabled(cmd.fogEnabled());
         session.setAutoRecalculateFog(cmd.autoRecalculateFog());
         fog.onSettingsChanged(session, before, wasFog, wasAuto);
@@ -167,7 +169,7 @@ public class BoardService {
     }
 
     public static SessionSettings settingsOf(GameSession session) {
-        return new SessionSettings(session.isPlayersMoveAnyPc(), session.isPlayersAddTokens(),
+        return new SessionSettings(session.isPlayersMoveAnyPc(), session.isPlayersAddTokens(), session.isPlayersDraw(),
                 session.isFogEnabled(), session.isAutoRecalculateFog());
     }
 
@@ -286,8 +288,12 @@ public class BoardService {
 
     // ---- drawing ----
 
+    /**
+     * The GM can always draw; players only when the GM allows it. What a player draws is marked as theirs so it
+     * can be cleared separately.
+     */
     public BoardEvent addStroke(ParticipantPrincipal actor, UUID sessionId, AddStrokeCommand cmd) {
-        Access.requireGm(actor, sessionId);
+        requireMayDraw(actor, sessionId);
         requireColor(cmd.color());
         if (!(cmd.width() >= 0.5 && cmd.width() <= 100)) {
             throw Errors.badRequest("Stroke width must be between 0.5 and 100");
@@ -300,8 +306,11 @@ public class BoardService {
         if (strokes.countBySessionId(sessionId) >= MAX_STROKES_PER_SESSION) {
             throw Errors.badRequest("Too many strokes; clear the drawing first");
         }
+        if (!actor.isGm() && strokes.countBySessionIdAndPlayerDrawnTrue(sessionId) >= MAX_PLAYER_STROKES_PER_SESSION) {
+            throw Errors.badRequest("Too many player drawings; clear them first");
+        }
         String serialized = points.stream().map(d -> Double.toString(round(d))).collect(Collectors.joining(","));
-        Stroke stroke = strokes.save(new Stroke(sessionId, cmd.color(), cmd.width(), serialized));
+        Stroke stroke = strokes.save(new Stroke(sessionId, cmd.color(), cmd.width(), serialized, !actor.isGm()));
         return BoardEvent.strokeAdded(StrokeDto.from(stroke));
     }
 
@@ -316,10 +325,18 @@ public class BoardService {
         return BoardEvent.strokeErased(cmd.strokeId());
     }
 
+    /** GM only: removes every drawing, the GM's and the players'. */
     public BoardEvent clearStrokes(ParticipantPrincipal actor, UUID sessionId) {
         Access.requireGm(actor, sessionId);
         strokes.deleteBySessionId(sessionId);
         return BoardEvent.strokesCleared();
+    }
+
+    /** The GM, and players when they may draw: removes all drawings made by players, and nothing else. */
+    public BoardEvent clearPlayerStrokes(ParticipantPrincipal actor, UUID sessionId) {
+        requireMayDraw(actor, sessionId);
+        strokes.deleteBySessionIdAndPlayerDrawnTrue(sessionId);
+        return BoardEvent.playerStrokesCleared();
     }
 
     // ---- validation ----
@@ -333,6 +350,13 @@ public class BoardService {
             return true;
         }
         return sessions.findById(sessionId).map(GameSession::isPlayersMoveAnyPc).orElse(false);
+    }
+
+    private void requireMayDraw(ParticipantPrincipal actor, UUID sessionId) {
+        Access.requireMember(actor, sessionId);
+        if (!actor.isGm() && !sessions.findById(sessionId).map(GameSession::isPlayersDraw).orElse(false)) {
+            throw Errors.forbidden("The game master has not allowed players to draw");
+        }
     }
 
     /** Returns the owner id after checking it is a player of this session; null means "nobody". */

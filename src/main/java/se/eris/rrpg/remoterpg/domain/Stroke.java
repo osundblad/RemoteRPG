@@ -11,7 +11,7 @@ import lombok.Setter;
 import java.time.Instant;
 import java.util.UUID;
 
-/** A freehand line drawn by the GM. Points are stored as a flat "x,y,x,y,..." string. */
+/** A freehand line drawn by the GM or, marked as {@code playerDrawn}, by a player. Points are stored as a flat "x,y,x,y,..." string. */
 @Entity
 @Table(name = "stroke")
 @Getter
@@ -34,10 +34,15 @@ public class Stroke {
     @Column(nullable = false, columnDefinition = "text")
     private String points;
 
+    /** Drawn by a player rather than the GM; players can clear these, and they are never hidden by fog. */
+    @Column(nullable = false)
+    private boolean playerDrawn;
+
     @Column(nullable = false)
     private Instant createdAt;
 
-    public Stroke(UUID sessionId, String color, double width, String points) {
+    public Stroke(UUID sessionId, String color, double width, String points, boolean playerDrawn) {
+        this.playerDrawn = playerDrawn;
         this.id = UUID.randomUUID();
         this.sessionId = sessionId;
         this.color = color;

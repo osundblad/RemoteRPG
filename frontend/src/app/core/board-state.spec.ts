@@ -22,6 +22,7 @@ const empty: BoardState = {
   settings: {
     playersMoveAnyPc: false,
     playersAddTokens: false,
+    playersDraw: false,
     fogEnabled: false,
     autoRecalculateFog: false,
   },
@@ -84,6 +85,7 @@ describe('applyEvent', () => {
         settings: {
           playersMoveAnyPc: true,
           playersAddTokens: true,
+          playersDraw: false,
           fogEnabled: true,
           autoRecalculateFog: false,
         },
@@ -92,6 +94,7 @@ describe('applyEvent', () => {
     expect(state.settings).toEqual({
       playersMoveAnyPc: true,
       playersAddTokens: true,
+      playersDraw: false,
       fogEnabled: true,
       autoRecalculateFog: false,
     });
@@ -106,7 +109,13 @@ describe('applyEvent', () => {
   });
 
   it('adds, erases and clears strokes', () => {
-    const stroke = { id: 's1', color: '#000000', width: 3, points: [0, 0, 1, 1] };
+    const stroke = {
+      id: 's1',
+      color: '#000000',
+      width: 3,
+      points: [0, 0, 1, 1],
+      playerDrawn: false,
+    };
     let state = applyEvent(empty, event({ type: 'STROKE_ADDED', stroke }));
     expect(state.strokes).toHaveLength(1);
     state = applyEvent(state, event({ type: 'STROKE_ERASED', strokeId: 's1' }));
@@ -159,7 +168,13 @@ describe('applyEvent', () => {
 
   it('applies a fog update: new bitmaps, revealed things appear, hidden things vanish', () => {
     const goblin: Token = { ...token, id: 'g', type: 'NPC', ownerParticipantId: null };
-    const drawing = { id: 's1', color: '#000000', width: 3, points: [0, 0, 1, 1] };
+    const drawing = {
+      id: 's1',
+      color: '#000000',
+      width: 3,
+      points: [0, 0, 1, 1],
+      playerDrawn: false,
+    };
     const fog = { cellSize: 14, cols: 1, rows: 1, visible: 'AQ==', explored: 'AQ==' };
     const door = {
       id: 'd1',
@@ -219,5 +234,23 @@ describe('applyEvent', () => {
       }),
     );
     expect(state.fog).toBeNull();
+  });
+
+  it('clears only the player drawings', () => {
+    const gmLine = {
+      id: 'g',
+      color: '#000000',
+      width: 3,
+      points: [0, 0, 1, 1],
+      playerDrawn: false,
+    };
+    const playerLine = { ...gmLine, id: 'p', playerDrawn: true };
+
+    const state = applyEvent(
+      { ...empty, strokes: [gmLine, playerLine] },
+      event({ type: 'PLAYER_STROKES_CLEARED' }),
+    );
+
+    expect(state.strokes).toEqual([gmLine]);
   });
 });
