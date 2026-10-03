@@ -18,10 +18,11 @@ const npc: Token = {
   visionRadius: 6,
 };
 
-function setup(token: Token | null) {
+function setup(token: Token | null, isGm = true) {
   const fixture = TestBed.createComponent(SelectedTokenPanel);
   fixture.componentRef.setInput('token', token);
   fixture.componentRef.setInput('players', [alice]);
+  fixture.componentRef.setInput('isGm', isGm);
   fixture.detectChanges();
   return { fixture, el: fixture.nativeElement as HTMLElement };
 }
@@ -81,6 +82,38 @@ describe('SelectedTokenPanel', () => {
         (b) => b.textContent?.trim() === 'Remove picture',
       ),
     ).toBe(false);
+  });
+
+  it('emits the chosen color when the color picker changes', () => {
+    const { fixture, el } = setup(npc);
+    const colors: { tokenId: string; color: string }[] = [];
+    fixture.componentInstance.colorChange.subscribe((c) => colors.push(c));
+    const color = field(el, 'Color') as HTMLInputElement;
+    expect(color.value).toBe('#00ff00');
+    color.value = '#ff00ff';
+    color.dispatchEvent(new Event('change'));
+    expect(colors).toEqual([{ tokenId: 'n1', color: '#ff00ff' }]);
+  });
+
+  it('lets a player edit the name, color and picture but hides GM-only controls', () => {
+    const { el } = setup(
+      { ...npc, type: 'PC', ownerParticipantId: 'alice', imageId: 'img1' },
+      false,
+    );
+    expect(field(el, 'Name')).toBeTruthy();
+    expect(field(el, 'Color')).toBeTruthy();
+    expect(field(el, 'Picture')).toBeTruthy();
+    // No description, no "Controlled by", no vision, no remove-from-board for a player.
+    expect(field(el, 'Description')).toBeFalsy();
+    expect(field(el, 'Controlled by')).toBeFalsy();
+    expect(field(el, 'Vision')).toBeFalsy();
+    expect([...el.querySelectorAll('button')].map((b) => b.textContent?.trim())).not.toContain(
+      'Remove from board',
+    );
+    // They can still clear their own picture.
+    expect(
+      [...el.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Remove picture'),
+    ).toBe(true);
   });
 
   it('prompts to select when nothing is selected', () => {

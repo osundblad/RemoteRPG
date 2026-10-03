@@ -27,7 +27,8 @@ public class ImageService {
     }
 
     public UUID store(ParticipantPrincipal actor, UUID sessionId, MultipartFile file) {
-        Access.requireGm(actor, sessionId);
+        // Players may upload too, so they can set a picture on their own token.
+        Access.requireMember(actor, sessionId);
         if (file == null || file.isEmpty()) {
             throw Errors.badRequest("Empty file");
         }

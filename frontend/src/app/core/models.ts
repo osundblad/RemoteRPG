@@ -195,11 +195,15 @@ export interface AddTokenCommand {
   imageId: string | null;
 }
 
-/** GM only: changes a token's name, description and picture. A null imageId removes the picture. */
+/**
+ * Changes a token's name, description, color and picture. A null imageId removes the picture. The GM may edit any
+ * token; a player may edit a token they own (the server keeps the description GM-only).
+ */
 export interface UpdateTokenCommand {
   tokenId: string;
   label: string;
   description: string;
+  color: string;
   imageId: string | null;
 }
 

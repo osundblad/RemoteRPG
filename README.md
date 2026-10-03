@@ -175,12 +175,12 @@ cookies. Only do that for a quick, private test with people you trust.
    given to a player with "Controlled by"; the GM can change that later by selecting the token.
 5. Under **Rules** the GM can tick **Players can move all PC tokens** (ignore ownership), **Players can add
    tokens** and **Players can draw**. With **Players can add tokens** on, players get the "Token" panel; their tokens are PC tokens that are
-   automatically assigned to them (at most 10 per player). Only the GM can remove tokens or add pictures.
+   automatically assigned to them (at most 10 per player). Only the GM can remove tokens.
 
 ### The Token panel
 
-The right-hand **Token** panel shows the selected token's details when one is selected (GM only), and the
-add-token form otherwise:
+The right-hand **Token** panel shows the selected token's details when one is selected, and the add-token form
+otherwise. The GM can select and edit any token; a player can select a token they control and edit it too:
 
 - **Add a token (GM):** pick the type (PC or NPC), a name, a color, the controlling player (for PCs) and an
   optional picture, then **Add to board**. Players, when allowed, only get a name and color; their token is a PC
@@ -191,9 +191,11 @@ add-token form otherwise:
 - **Copy tokens from other maps (GM):** under **Copy from other maps**, tick tokens that live on other maps and
   press **Copy to this map**. A token already on this map is not offered again (NPCs are matched by name, a
   player's PC by its owner). Copies keep the look, owner, picture and description of the original.
-- **Edit the selected token (GM):** change its **Name**, **Description** and **Picture** (or **Remove picture**),
-  the controlling player and vision (PCs), or **Remove from board**. The description is the GM's private note: it
-  is never sent to the players.
+- **Edit the selected token (GM):** change its **Name**, **Description**, **Color** and **Picture** (or **Remove
+  picture**), the controlling player and vision (PCs), or **Remove from board**. The description is the GM's
+  private note: it is never sent to the players.
+- **Edit your own token (player):** a player who selects a token they control can change its **Name**, **Color**
+  and **Picture**. The description, owner, vision and removal stay with the GM.
 
 Controls:
 
@@ -205,7 +207,7 @@ Controls:
 | Draw            | GM, and players when the rule **Players can draw** is on: open **Drawing** in the left menu, select **Draw**, pick color and width, drag on the board. |
 | Erase           | Select **Erase**, then click or drag over a line, wall or door. Players (when they may draw) can only erase drawings made by players, not the GM's drawings, walls or doors. |
 | Clear drawings  | **Clear player drawings** (GM, and players when they may draw) removes everything the players drew. **Clear all drawings** (GM only) removes every drawing. Both ask for confirmation and are greyed out when there is nothing to clear. |
-| Edit a token (GM) | Click the token; the **Token** panel shows its name, description, picture, owner and vision. |
+| Edit a token    | Click it; the **Token** panel edits its name, color and picture (the GM also gets description, owner and vision). Players can edit the tokens they control. |
 | Remove a token  | GM: click the token, then "Remove from board".                        |
 | Wall / Door / Secret door (GM) | Open **Walls and doors** in the left menu, pick a tool and drag. Ends snap to half squares (hold Alt to place freely). |
 | Open/close door | GM: click the door with the **Move** tool. **Erase** removes walls and doors. |

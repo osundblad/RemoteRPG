@@ -2,8 +2,8 @@ import { Component, effect, ElementRef, input, output, signal, viewChild } from 
 import { Participant, Token } from '../../core/models';
 
 /**
- * Editor for the token the GM has selected: its name, description and picture, plus (for PCs) the controlling
- * player and vision, and a remove button.
+ * Editor for the selected token: its name, color and picture. The GM additionally edits the description and, for
+ * PC tokens, the controlling player, vision and a remove button. A player only ever sees this for a token they own.
  */
 @Component({
   selector: 'app-selected-token-panel',
@@ -20,16 +20,26 @@ import { Participant, Token } from '../../core/models';
           (change)="onName($event)"
         />
       </label>
+      @if (isGm()) {
+        <label class="field"
+          >Description
+          <textarea
+            rows="3"
+            maxlength="2000"
+            [value]="description()"
+            (focus)="typing = true"
+            (blur)="typing = false"
+            (change)="onDescription($event)"
+          ></textarea>
+        </label>
+      }
       <label class="field"
-        >Description
-        <textarea
-          rows="3"
-          maxlength="2000"
-          [value]="description()"
-          (focus)="typing = true"
-          (blur)="typing = false"
-          (change)="onDescription($event)"
-        ></textarea>
+        >Color
+        <input
+          type="color"
+          [value]="t.color"
+          (change)="colorChange.emit({ tokenId: t.id, color: colorOf($event) })"
+        />
       </label>
       <label class="field"
         >Picture
@@ -43,7 +53,7 @@ import { Participant, Token } from '../../core/models';
       @if (t.imageId) {
         <button type="button" (click)="pictureCleared.emit(t.id)">Remove picture</button>
       }
-      @if (t.type === 'PC') {
+      @if (isGm() && t.type === 'PC') {
         <label class="field"
           >Controlled by
           <select
@@ -71,7 +81,9 @@ import { Participant, Token } from '../../core/models';
           />
         </label>
       }
-      <button type="button" class="danger" (click)="removed.emit(t.id)">Remove from board</button>
+      @if (isGm()) {
+        <button type="button" class="danger" (click)="removed.emit(t.id)">Remove from board</button>
+      }
     } @else {
       <p class="hint">Click a token to select it.</p>
     }
@@ -97,8 +109,11 @@ import { Participant, Token } from '../../core/models';
 export class SelectedTokenPanel {
   readonly token = input.required<Token | null>();
   readonly players = input.required<readonly Participant[]>();
+  /** The GM edits every field; a player only ever sees this for their own token and cannot edit the description. */
+  readonly isGm = input(false);
   readonly ownerChange = output<{ tokenId: string; ownerParticipantId: string | null }>();
   readonly visionChange = output<{ tokenId: string; visionRadius: number }>();
+  readonly colorChange = output<{ tokenId: string; color: string }>();
   /** The token's name and description together, so one does not overwrite the other with a stale value. */
   readonly edited = output<{ tokenId: string; label: string; description: string }>();
   /** A new picture to upload and set on the token. */
@@ -167,5 +182,9 @@ export class SelectedTokenPanel {
 
   protected ownerOf(event: Event): string | null {
     return (event.target as HTMLSelectElement).value || null;
+  }
+
+  protected colorOf(event: Event): string {
+    return (event.target as HTMLInputElement).value;
   }
 }

@@ -93,7 +93,7 @@ test('GM and player share a board and the player moves their own token', async (
   // The drawing tools in the left menu can be folded away.
   const drawingFold = gm
     .locator('details.fold')
-    .filter({ has: gm.locator('summary', { hasText: /^Drawing$/ }) });
+    .filter({ has: gm.locator('summary', { hasText: /^Draw$/ }) });
   await expect(gm.getByRole('button', { name: 'Draw', exact: true })).toBeVisible();
   await drawingFold.locator('summary').click();
   await expect(gm.getByRole('button', { name: 'Draw', exact: true })).toBeHidden();
@@ -734,6 +734,53 @@ test('the GM batch-adds NPCs by range, edits a token, and copies tokens between 
   await expect(gm.getByRole('checkbox', { name: /Orc 4/ })).toBeVisible();
   await expect(gm.getByRole('checkbox', { name: /Orc boss/ })).toHaveCount(0);
   await expect(gm.getByRole('checkbox', { name: /Orc 3/ })).toHaveCount(0);
+
+  await gmContext.close();
+  await playerContext.close();
+});
+
+test('a player edits the name and color of the token they control', async ({ browser }) => {
+  const gmContext = await browser.newContext();
+  const playerContext = await browser.newContext();
+  const gm = await gmContext.newPage();
+  const player = await playerContext.newPage();
+
+  await gm.goto('/');
+  await gm.getByLabel('Campaign name').fill('Player edit campaign');
+  await gm.getByLabel('Your name').first().fill('Gwen');
+  await gm.getByRole('button', { name: /Create game/ }).click();
+  await expect(gm.getByText('Connected')).toBeVisible();
+  const joinCode = (await gm.locator('.invite code').innerText()).trim();
+  await player.goto(`/#/join/${joinCode}`);
+  await player.getByLabel('Your name').last().fill('Alice');
+  await player.getByRole('button', { name: /Join as player/ }).click();
+  await expect(player.getByText('Connected')).toBeVisible();
+  await expect(gm.getByRole('listitem').filter({ hasText: 'Alice' })).toBeVisible();
+
+  // The GM gives Alice a PC token, which is controlled by her by default.
+  await gm.getByLabel('Name', { exact: true }).fill('Alice');
+  await gm.getByRole('button', { name: 'Add to board' }).click();
+  await expect.poll(async () => (await boardOf(player)).tokens.length).toBe(1);
+
+  // Alice selects her token; the editor appears for her even though she may not add tokens.
+  const box = (await player.locator('.canvas canvas').boundingBox())!;
+  await player.waitForTimeout(300);
+  await player.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(player.getByText('Alice (PC)')).toBeVisible();
+
+  // She gets name, color and picture, but none of the GM-only controls.
+  await expect(player.getByLabel('Color')).toBeVisible();
+  await expect(player.getByLabel('Picture')).toBeVisible();
+  await expect(player.getByLabel('Description')).toHaveCount(0);
+  await expect(player.getByLabel('Controlled by')).toHaveCount(0);
+  await expect(player.getByRole('button', { name: 'Remove from board' })).toHaveCount(0);
+
+  // Renaming her own token sticks, and the GM sees it.
+  await player.getByLabel('Name', { exact: true }).fill('Sir Alice');
+  await player.getByLabel('Name', { exact: true }).blur();
+  await expect
+    .poll(async () => (await boardOf(gm)).tokens[0].label, { timeout: 5000 })
+    .toBe('Sir Alice');
 
   await gmContext.close();
   await playerContext.close();

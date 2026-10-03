@@ -70,40 +70,67 @@ class TokenEditTests {
     }
 
     @Test
-    void theGmRenamesAndDescribesAndPicturesAToken() {
+    void theGmRenamesAndDescribesAndRecolorsAndPicturesAToken() {
         var updated = board.updateToken(gm, sessionId, mapId,
-                new UpdateTokenCommand(npcToken, "Orc", "Angry now", null)).token();
+                new UpdateTokenCommand(npcToken, "Orc", "Angry now", "#112233", null)).token();
         assertThat(updated.label()).isEqualTo("Orc");
         assertThat(updated.description()).isEqualTo("Angry now");
+        assertThat(updated.color()).isEqualTo("#112233");
         assertThat(tokenOf(gm).label()).isEqualTo("Orc");
         assertThat(tokenOf(gm).description()).isEqualTo("Angry now");
+        assertThat(tokenOf(gm).color()).isEqualTo("#112233");
     }
 
     @Test
     void aBlankNameIsRejected() {
         assertThatThrownBy(() -> board.updateToken(gm, sessionId, mapId,
-                new UpdateTokenCommand(npcToken, "   ", "x", null)))
+                new UpdateTokenCommand(npcToken, "   ", "x", "#00ff00", null)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+    }
+
+    @Test
+    void aBadColorIsRejected() {
+        assertThatThrownBy(() -> board.updateToken(gm, sessionId, mapId,
+                new UpdateTokenCommand(npcToken, "Orc", "x", "not-a-color", null)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
     }
 
     @Test
     void anUnknownPictureIsRejected() {
         assertThatThrownBy(() -> board.updateToken(gm, sessionId, mapId,
-                new UpdateTokenCommand(npcToken, "Orc", "", UUID.randomUUID())))
+                new UpdateTokenCommand(npcToken, "Orc", "", "#00ff00", UUID.randomUUID())))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
     }
 
     @Test
-    void playersCannotEditTokens() {
+    void playersCannotEditTokensTheyDoNotOwn() {
         assertThatThrownBy(() -> board.updateToken(player, sessionId, mapId,
-                new UpdateTokenCommand(npcToken, "Hacked", "", null)))
+                new UpdateTokenCommand(npcToken, "Hacked", "", "#00ff00", null)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+    }
+
+    @Test
+    void aPlayerEditsTheirOwnTokensNameAndColorButNotItsDescription() {
+        UUID pcToken = board.addToken(gm, sessionId, mapId,
+                new AddTokenCommand(TokenType.PC, "Alice", "secret", 10, 10, "#0000ff",
+                        player.participantId(), null)).token().id();
+
+        board.updateToken(player, sessionId, mapId,
+                new UpdateTokenCommand(pcToken, "Sir Alice", "I am sneaky", "#ff00ff", null));
+
+        TokenDto forGm = sessions.snapshot(gm, sessionId).maps().stream()
+                .filter(m -> m.id().equals(mapId)).findFirst().orElseThrow()
+                .tokens().stream().filter(t -> t.id().equals(pcToken)).findFirst().orElseThrow();
+        assertThat(forGm.label()).isEqualTo("Sir Alice");
+        assertThat(forGm.color()).isEqualTo("#ff00ff");
+        // The player cannot touch the GM-only description; the original is kept.
+        assertThat(forGm.description()).isEqualTo("secret");
     }
 
     @Test
     void theDescriptionIsCappedAtTwoThousandCharacters() {
         var updated = board.updateToken(gm, sessionId, mapId,
-                new UpdateTokenCommand(npcToken, "Orc", "x".repeat(5000), null)).token();
+                new UpdateTokenCommand(npcToken, "Orc", "x".repeat(5000), "#00ff00", null)).token();
         assertThat(updated.description()).hasSize(2000);
     }
 }

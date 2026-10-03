@@ -53,14 +53,16 @@ import { SelectedTokenPanel } from './selected-token-panel';
         </app-fold-section>
       }
 
-      @if (isGm() || b.settings.playersAddTokens) {
+      @if (isGm() || b.settings.playersAddTokens || canEditSelected()) {
         <app-fold-section heading="Token">
-          @if (isGm() && selectedToken()) {
+          @if (canEditSelected()) {
             <app-selected-token-panel
               [token]="selectedToken()"
               [players]="players()"
+              [isGm]="isGm()"
               (ownerChange)="ownerChange.emit($event)"
               (visionChange)="visionChange.emit($event)"
+              (colorChange)="tokenColorChange.emit($event)"
               (edited)="tokenEdited.emit($event)"
               (pictureChosen)="tokenPictureChosen.emit($event)"
               (pictureCleared)="tokenPictureCleared.emit($event)"
@@ -115,6 +117,7 @@ export class SidePanel {
   readonly tokenAdded = output<NewToken>();
   readonly tokensImported = output<string[]>();
   readonly ownerChange = output<{ tokenId: string; ownerParticipantId: string | null }>();
+  readonly tokenColorChange = output<{ tokenId: string; color: string }>();
   readonly tokenEdited = output<{ tokenId: string; label: string; description: string }>();
   readonly tokenPictureChosen = output<{ tokenId: string; file: File }>();
   readonly tokenPictureCleared = output<string>();
@@ -124,4 +127,13 @@ export class SidePanel {
   protected readonly players = computed(() =>
     (this.board()?.participants ?? []).filter((p) => p.role === 'PLAYER'),
   );
+
+  /** The editor is shown for the GM's selection, and for a player when they selected a token they own. */
+  protected readonly canEditSelected = computed(() => {
+    const token = this.selectedToken();
+    if (!token) {
+      return false;
+    }
+    return this.isGm() || token.ownerParticipantId === this.me()?.participantId;
+  });
 }

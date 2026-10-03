@@ -100,6 +100,7 @@ const SPREAD = 80;
         (tokenAdded)="addToken($event)"
         (tokensImported)="importTokens($event)"
         (ownerChange)="store.assignOwner($event.tokenId, $event.ownerParticipantId)"
+        (tokenColorChange)="setTokenColor($event.tokenId, $event.color)"
         (tokenEdited)="editToken($event.tokenId, $event.label, $event.description)"
         (tokenPictureChosen)="setTokenPicture($event.tokenId, $event.file)"
         (tokenPictureCleared)="clearTokenPicture($event)"
@@ -297,7 +298,26 @@ export class BoardPage {
   protected editToken(tokenId: string, label: string, description: string): void {
     const token = this.selectedToken();
     if (token) {
-      this.store.updateToken({ tokenId, label, description, imageId: token.imageId });
+      this.store.updateToken({
+        tokenId,
+        label,
+        description,
+        color: token.color,
+        imageId: token.imageId,
+      });
+    }
+  }
+
+  protected setTokenColor(tokenId: string, color: string): void {
+    const token = this.selectedToken();
+    if (token) {
+      this.store.updateToken({
+        tokenId,
+        label: token.label,
+        description: token.description ?? '',
+        color,
+        imageId: token.imageId,
+      });
     }
   }
 
@@ -312,6 +332,7 @@ export class BoardPage {
         tokenId,
         label: token.label,
         description: token.description ?? '',
+        color: token.color,
         imageId,
       });
     } catch {
@@ -326,6 +347,7 @@ export class BoardPage {
         tokenId,
         label: token.label,
         description: token.description ?? '',
+        color: token.color,
         imageId: null,
       });
     }

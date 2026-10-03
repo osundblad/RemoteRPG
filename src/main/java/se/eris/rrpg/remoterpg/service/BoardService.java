@@ -187,24 +187,34 @@ public class BoardService {
         return BoardEvent.tokenUpdated(mapId, TokenDto.from(tokens.save(token)));
     }
 
-    /** GM only: renames a token and sets its description and picture. */
+    /**
+     * Renames a token and sets its color and picture. The GM may edit any token and also its description; a player
+     * may edit a token they own (name, color, picture), but never its GM-only description.
+     */
     public BoardEvent updateToken(ParticipantPrincipal actor, UUID sessionId, UUID mapId, UpdateTokenCommand cmd) {
-        gmMap(actor, sessionId, mapId);
+        mapFor(actor, sessionId, mapId);
         if (cmd.tokenId() == null) {
             throw Errors.badRequest("Token id is required");
         }
         Token token = tokens.findByIdAndMapId(cmd.tokenId(), mapId)
                 .orElseThrow(() -> Errors.notFound("Token not found"));
+        if (!actor.isGm() && !actor.participantId().equals(token.getOwnerParticipantId())) {
+            throw Errors.forbidden("You can only edit your own token");
+        }
         String label = cmd.label() == null ? "" : cmd.label().trim();
         if (label.isEmpty() || label.length() > 50) {
             throw Errors.badRequest("Token label must be 1-50 characters");
         }
+        requireColor(cmd.color());
         if (cmd.imageId() != null && !images.existsByIdAndSessionId(cmd.imageId(), sessionId)) {
             throw Errors.badRequest("Unknown image");
         }
         token.setLabel(label);
-        token.setDescription(description(cmd.description()));
+        token.setColor(cmd.color());
         token.setImageId(cmd.imageId());
+        if (actor.isGm()) {
+            token.setDescription(description(cmd.description()));
+        }
         return BoardEvent.tokenUpdated(mapId, TokenDto.from(tokens.save(token)));
     }
 
