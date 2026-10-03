@@ -19,6 +19,16 @@ export interface Participant {
   role: Role;
 }
 
+/** Whether running a game needs a Google sign-in, and whether this visitor may. */
+export interface AuthStatus {
+  /** True when hosting requires a Google sign-in (the prod gate is on). */
+  loginRequired: boolean;
+  /** True when this visitor is allowed to create a game. */
+  canHost: boolean;
+  /** The signed-in Google email, when known. */
+  email: string | null;
+}
+
 export interface Token {
   id: string;
   type: TokenType;

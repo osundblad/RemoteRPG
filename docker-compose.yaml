@@ -4,6 +4,10 @@
 #   DOMAIN=rpg.example.com POSTGRES_PASSWORD=change-me docker compose up -d --build
 #
 # For a local trial without a domain, use DOMAIN=localhost (Caddy issues a local certificate).
+#
+# Settings are usually kept in a .env file next to this one (see .env.example). To restrict who can
+# run a game, set SPRING_PROFILES_ACTIVE=prod with GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and
+# RRPG_GM_ALLOWLIST; hosting then requires a Google sign-in from an allowlisted email.
 services:
   db:
     image: postgres:18-alpine
@@ -29,6 +33,12 @@ services:
       DB_PASSWORD: ${POSTGRES_PASSWORD}
       SERVER_FORWARD_HEADERS_STRATEGY: framework
       SERVER_SERVLET_SESSION_COOKIE_SECURE: "true"
+      # Set SPRING_PROFILES_ACTIVE=prod (in .env) to require a Google sign-in for hosting a game.
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      # Comma-separated emails allowed to run games (only used with the prod profile).
+      RRPG_GM_ALLOWLIST: ${RRPG_GM_ALLOWLIST:-}
 
   caddy:
     image: caddy:2-alpine

@@ -1,3 +1,6 @@
 # Used with `ng serve` (http://localhost:4200) proxying to this server.
 rrpg:
   allowed-origins: http://localhost:4200
+  auth:
+    # Development never requires a Google sign-in, so you can run a game straight away.
+    require-google-login: false

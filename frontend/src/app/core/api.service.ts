@@ -1,12 +1,20 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
-import { BoardSnapshot, SessionInfo } from './models';
+import { AuthStatus, BoardSnapshot, SessionInfo } from './models';
+
+/** Where the browser is sent to start the Google sign-in (a server redirect, not an XHR). */
+export const GOOGLE_LOGIN_URL = '/oauth2/authorization/google';
 
 /** REST API. The XSRF cookie/header handshake with Spring Security is handled by HttpClient itself. */
 @Injectable({ providedIn: 'root' })
 export class ApiService {
   private readonly http = inject(HttpClient);
+
+  /** Whether hosting needs a Google sign-in and whether the caller may host. */
+  authStatus(): Observable<AuthStatus> {
+    return this.http.get<AuthStatus>('/api/auth/status');
+  }
 
   createSession(sessionName: string, displayName: string): Observable<SessionInfo> {
     return this.http.post<SessionInfo>('/api/sessions', { sessionName, displayName });

@@ -120,6 +120,13 @@ class BoardRealtimeTests {
     }
 
     @Test
+    void hostingIsOpenByDefault() throws Exception {
+        JsonNode status = new Client().get("/api/auth/status");
+        assertThat(status.get("loginRequired").asBoolean()).isFalse();
+        assertThat(status.get("canHost").asBoolean()).isTrue();
+    }
+
+    @Test
     void gmAndPlayerShareTheBoard() throws Exception {
         Client gm = new Client();
         JsonNode created = gm.post("/api/sessions", "{\"sessionName\":\"Campaign\",\"displayName\":\"GM\"}");

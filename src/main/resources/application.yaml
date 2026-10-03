@@ -36,3 +36,9 @@ management:
 rrpg:
   # Extra allowed WebSocket origins (patterns). Same-origin is always allowed.
   allowed-origins: ${RRPG_ALLOWED_ORIGINS:}
+  auth:
+    # Off by default: anyone can run a game (development and tests need no Google setup).
+    # The prod profile turns this on and wires Google sign-in (see application-prod.yaml).
+    require-google-login: false
+    # Emails allowed to host, when require-google-login is on. Comma-separated via RRPG_GM_ALLOWLIST.
+    gm-allowlist: ${RRPG_GM_ALLOWLIST:}

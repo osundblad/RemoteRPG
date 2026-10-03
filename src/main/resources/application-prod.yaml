@@ -1,0 +1,17 @@
+# Production profile: hosting a game requires a Google sign-in from an allowlisted email.
+# Activate with SPRING_PROFILES_ACTIVE=prod and provide the Google client credentials and the
+# allowlist (see .env / docker-compose.yaml). Joining a game never requires a login.
+spring:
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            client-id: ${GOOGLE_CLIENT_ID}
+            client-secret: ${GOOGLE_CLIENT_SECRET}
+            scope: openid, email, profile
+
+rrpg:
+  auth:
+    require-google-login: true
+    gm-allowlist: ${RRPG_GM_ALLOWLIST:}

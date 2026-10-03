@@ -2,9 +2,9 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, input, OnInit, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { ApiService } from '../core/api.service';
+import { ApiService, GOOGLE_LOGIN_URL } from '../core/api.service';
 import { BoardStore } from '../core/board.store';
-import { SessionInfo } from '../core/models';
+import { AuthStatus, SessionInfo } from '../core/models';
 import { RejoinKeysService, RememberedParticipant } from '../core/rejoin-keys.service';
 
 @Component({
@@ -19,32 +19,45 @@ import { RejoinKeysService, RememberedParticipant } from '../core/rejoin-keys.se
       }
 
       <div class="cards">
-        <form class="card" (submit)="$event.preventDefault(); create()">
-          <h2>Run a game</h2>
-          <label>
-            Campaign name
-            <input
-              name="sessionName"
-              maxlength="100"
-              required
-              [value]="sessionName()"
-              (input)="sessionName.set(value($event))"
-            />
-          </label>
-          <label>
-            Your name
-            <input
-              name="gmName"
-              maxlength="50"
-              required
-              [value]="gmName()"
-              (input)="gmName.set(value($event))"
-            />
-          </label>
-          <button type="submit" [disabled]="busy() || !sessionName().trim() || !gmName().trim()">
-            Create game as Game Master
-          </button>
-        </form>
+        @if (needsSignIn()) {
+          <section class="card">
+            <h2>Run a game</h2>
+            <p class="hint">
+              Running a game is restricted. Sign in with an approved Google account.
+            </p>
+            <a class="button" [href]="googleLoginUrl">Sign in with Google</a>
+          </section>
+        } @else {
+          <form class="card" (submit)="$event.preventDefault(); create()">
+            <h2>Run a game</h2>
+            @if (auth()?.email; as email) {
+              <p class="hint">Signed in as {{ email }}.</p>
+            }
+            <label>
+              Campaign name
+              <input
+                name="sessionName"
+                maxlength="100"
+                required
+                [value]="sessionName()"
+                (input)="sessionName.set(value($event))"
+              />
+            </label>
+            <label>
+              Your name
+              <input
+                name="gmName"
+                maxlength="50"
+                required
+                [value]="gmName()"
+                (input)="gmName.set(value($event))"
+              />
+            </label>
+            <button type="submit" [disabled]="busy() || !sessionName().trim() || !gmName().trim()">
+              Create game as Game Master
+            </button>
+          </form>
+        }
 
         <form class="card" (submit)="$event.preventDefault(); join()">
           <h2>Join a game</h2>
@@ -129,6 +142,20 @@ import { RejoinKeysService, RememberedParticipant } from '../core/rejoin-keys.se
       padding: 0.7rem 1rem;
       border-radius: 8px;
     }
+    a.button {
+      display: inline-block;
+      text-align: center;
+      text-decoration: none;
+      font: inherit;
+      padding: 0.5rem 0.7rem;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: var(--accent);
+      color: #fff;
+    }
+    a.button:hover {
+      filter: brightness(1.1);
+    }
   `,
 })
 export class HomePage implements OnInit {
@@ -151,9 +178,18 @@ export class HomePage implements OnInit {
   protected readonly error = signal<string | null>(null);
   /** Who this browser was in the game with the entered join code, if it has been there before. */
   protected readonly returning = signal<RememberedParticipant | null>(null);
+  /** Whether hosting needs a Google sign-in and whether this visitor may; null until loaded. */
+  protected readonly auth = signal<AuthStatus | null>(null);
+  protected readonly googleLoginUrl = GOOGLE_LOGIN_URL;
   private linkKey: string | null = null;
 
   async ngOnInit(): Promise<void> {
+    // A failed Google sign-in bounces back here with ?denied.
+    if (typeof window !== 'undefined' && window.location.search.includes('denied')) {
+      this.error.set('That Google account is not allowed to run games.');
+    }
+    await this.loadAuthStatus();
+
     const code = this.code();
     if (code) {
       this.joinCode.set(code.toUpperCase());
@@ -171,6 +207,21 @@ export class HomePage implements OnInit {
     this.onJoinCode(this.joinCode());
     if (await this.store.restore()) {
       await this.router.navigate(['/board']);
+    }
+  }
+
+  /** Hosting is blocked until the visitor signs in with an approved Google account. */
+  protected needsSignIn(): boolean {
+    const auth = this.auth();
+    return auth !== null && auth.loginRequired && !auth.canHost;
+  }
+
+  private async loadAuthStatus(): Promise<void> {
+    try {
+      this.auth.set(await firstValueFrom(this.api.authStatus()));
+    } catch {
+      // If we cannot ask, assume hosting is open; the server still enforces the real rule.
+      this.auth.set({ loginRequired: false, canHost: true, email: null });
     }
   }
 

@@ -69,8 +69,10 @@ This runs everything (Postgres, the app and an HTTPS reverse proxy) with Docker 
 
 ### 2. Start it
 
+Put your settings in `.env.prod` (see [env files](#choosing-an-env-file) below), then:
+
 ```bash
-DOMAIN=myrpg.duckdns.org POSTGRES_PASSWORD='choose-a-long-password' docker compose up -d --build
+docker compose --env-file .env.prod up -d --build
 ```
 
 The first start builds the Angular app and the Spring Boot image, which takes a few minutes. Caddy then gets a
@@ -90,23 +92,65 @@ Open `https://myrpg.duckdns.org`. **Open the public address yourself too** (not 
 Stop and start later:
 
 ```bash
-docker compose down        # stop (data is kept in Docker volumes)
-docker compose up -d       # start again
-docker compose down -v     # stop AND delete all data
+docker compose --env-file .env.prod down        # stop (data is kept in Docker volumes)
+docker compose --env-file .env.prod up -d       # start again
+docker compose --env-file .env.prod down -v     # stop AND delete all data
 ```
 
-Use the same `DOMAIN` and `POSTGRES_PASSWORD` values every time, or put them in a `.env` file next to
-`docker-compose.yaml`:
+### Choosing an env file
+
+Rather than repeating `DOMAIN` and `POSTGRES_PASSWORD` every time, keep them in an env file and point Compose at
+it with `--env-file`. The repo ships two profiles:
+
+- **`.env.dev`** — committed, safe defaults for a local trial (`DOMAIN=localhost`, hosting gate off).
+- **`.env.prod`** — your real production settings and secrets. Create it from the template and keep it out of git
+  (`.env` and `.env.prod` are gitignored): `cp .env.example .env.prod`, then edit it.
+
+```bash
+# Production (your domain + secrets):
+docker compose --env-file .env.prod up -d --build
+
+# Local trial on https://localhost:
+docker compose --env-file .env.dev up -d --build
+```
+
+A minimal `.env.prod`:
 
 ```
 DOMAIN=myrpg.duckdns.org
 POSTGRES_PASSWORD=choose-a-long-password
 ```
 
+The `--env-file` flag must come **before** the subcommand (`docker compose --env-file .env.prod up`). Without the
+flag, Compose falls back to a `.env` file in this directory, if present. Use the same file for every
+`up`/`down`/`logs` command so they target the same stack.
+
+### Restricting who can run a game
+
+By default anyone who can reach the site can create a game (joining is always open). To limit hosting to specific
+people, turn on the Google sign-in gate: only an allowlisted Google account may create a game. Players still join
+with just a join code and never sign in.
+
+1. Create an OAuth 2.0 **Web application** client at
+   <https://console.cloud.google.com/apis/credentials>. Set the authorized redirect URI to
+   `https://<DOMAIN>/login/oauth2/code/google`.
+2. Add these to your `.env.prod`:
+
+```
+SPRING_PROFILES_ACTIVE=prod
+GOOGLE_CLIENT_ID=your-google-client-id
+GOOGLE_CLIENT_SECRET=your-google-client-secret
+RRPG_GM_ALLOWLIST=olle@eris.se,other-gm@example.com
+```
+
+Now the home page shows **Sign in with Google** instead of the create form until an allowlisted account signs in.
+Anyone else is refused. Leaving `SPRING_PROFILES_ACTIVE` unset keeps hosting open to everyone (as in `.env.dev`).
+The gate is also off in development (`-Pdev` / `ng serve`) and in the tests.
+
 ### Trying it locally with Docker first
 
-`DOMAIN=localhost POSTGRES_PASSWORD=test docker compose up -d --build` serves <https://localhost> using
-Caddy's own local certificate (your browser will warn about it once). Nobody else can reach it this way.
+`docker compose --env-file .env.dev up -d --build` serves <https://localhost> using Caddy's own local
+certificate (your browser will warn about it once). Nobody else can reach it this way.
 
 ## Router port forwarding
 
@@ -307,8 +351,17 @@ Environment variables used by the app:
 | `DB_USER`, `DB_PASSWORD`  | `remoterpg`, `remoterpg`                     | Database credentials                                 |
 | `RRPG_ALLOWED_ORIGINS`    | (empty: same origin only)                    | Extra allowed WebSocket origins, comma separated     |
 | `SERVER_SERVLET_SESSION_COOKIE_SECURE` | `false`                         | Set `true` when served over HTTPS (Compose does this)|
+| `RRPG_GM_ALLOWLIST`       | (empty)                                      | Emails allowed to host, comma separated (prod profile)|
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | (empty)                     | Google OAuth client, used by the `prod` profile      |
 
-Used by `docker-compose.yaml`: `DOMAIN` (default `localhost`) and `POSTGRES_PASSWORD` (required).
+The Google sign-in gate for hosting is on only with the `prod` profile (`SPRING_PROFILES_ACTIVE=prod`); see
+[Restricting who can run a game](#restricting-who-can-run-a-game).
+
+Used by `docker-compose.yaml`: `DOMAIN` (default `localhost`) and `POSTGRES_PASSWORD` (required);
+optionally `SPRING_PROFILES_ACTIVE`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `RRPG_GM_ALLOWLIST`. Supply
+them with an env file: `docker compose --env-file .env.prod up -d --build` (or `--env-file .env.dev` for a local
+trial). Compose reads the env file only for its own `${...}` substitution; nothing here is a Docker build
+argument, so the same image works for every environment.
 
 Uploaded images are stored in the database, with a limit of 10 MB per file (PNG, JPEG, GIF or WebP). Back up the
 `db-data` Docker volume if you want to keep your campaigns safe.

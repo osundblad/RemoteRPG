@@ -1,11 +1,28 @@
 package se.eris.rrpg.remoterpg.config;
 
+import java.util.ArrayList;
+import java.util.List;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserRequest;
+import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.client.userinfo.OAuth2UserService;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
+import org.springframework.security.oauth2.core.OAuth2Error;
+import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
+import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
@@ -15,15 +32,33 @@ import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
 import se.eris.rrpg.remoterpg.security.CsrfCookieFilter;
 
 @Configuration
+@EnableConfigurationProperties(RrpgAuthProperties.class)
 class SecurityConfig {
 
+    private static final Logger log = LoggerFactory.getLogger(SecurityConfig.class);
+
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, RrpgAuthProperties auth,
+                                            ObjectProvider<ClientRegistrationRepository> clientRegistrations)
+            throws Exception {
+        boolean gateHosting = auth.requireGoogleLogin();
+        boolean googleAvailable = clientRegistrations.getIfAvailable() != null;
+
         http
-                .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.POST, "/api/sessions", "/api/sessions/join").permitAll()
-                        .requestMatchers("/api/**", "/ws/**").authenticated()
-                        .anyRequest().permitAll())
+                .authorizeHttpRequests(requests -> {
+                    if (gateHosting) {
+                        // Only an allowlisted, signed-in host may create a game; joining stays open to everyone.
+                        requests.requestMatchers(HttpMethod.POST, "/api/sessions")
+                                .hasRole(RrpgAuthProperties.HOST_ROLE);
+                    } else {
+                        requests.requestMatchers(HttpMethod.POST, "/api/sessions").permitAll();
+                    }
+                    requests
+                            .requestMatchers(HttpMethod.POST, "/api/sessions/join").permitAll()
+                            .requestMatchers("/api/auth/**", "/oauth2/**", "/login/**").permitAll()
+                            .requestMatchers("/api/**", "/ws/**").authenticated()
+                            .anyRequest().permitAll();
+                })
                 // The Angular app reads the XSRF-TOKEN cookie and echoes it in X-XSRF-TOKEN.
                 .csrf(csrf -> csrf
                         .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
@@ -34,6 +69,36 @@ class SecurityConfig {
                         .logoutUrl("/api/logout")
                         .logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler()))
                 .headers(Customizer.withDefaults());
+
+        if (gateHosting && googleAvailable) {
+            http.oauth2Login(oauth -> oauth
+                    .userInfoEndpoint(info -> info.oidcUserService(oidcUserService(auth)))
+                    .defaultSuccessUrl("/", true)
+                    .failureUrl("/?denied"));
+        } else if (gateHosting) {
+            // Fail safe: hosting is gated but no Google client is configured, so nobody can create games.
+            log.warn("rrpg.auth.require-google-login is true but no OAuth2 client is configured; "
+                    + "hosting is locked. Set the Google client-id/secret (prod profile) to enable sign-in.");
+        }
         return http.build();
+    }
+
+    /**
+     * Loads the Google user, rejects anyone not on the allowlist, and grants allowlisted hosts the host role so
+     * {@code POST /api/sessions} is permitted.
+     */
+    private OAuth2UserService<OidcUserRequest, OidcUser> oidcUserService(RrpgAuthProperties auth) {
+        OidcUserService delegate = new OidcUserService();
+        return request -> {
+            OidcUser user = delegate.loadUser(request);
+            if (!auth.allows(user.getEmail())) {
+                throw new OAuth2AuthenticationException(new OAuth2Error("not_allowed"),
+                        "This Google account may not host games");
+            }
+            List<GrantedAuthority> authorities = new ArrayList<>(user.getAuthorities());
+            authorities.add(new SimpleGrantedAuthority("ROLE_" + RrpgAuthProperties.HOST_ROLE));
+            // Identify the user by the stable OIDC "sub" claim (the default).
+            return new DefaultOidcUser(authorities, user.getIdToken(), user.getUserInfo());
+        };
     }
 }

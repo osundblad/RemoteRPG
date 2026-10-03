@@ -34,3 +34,8 @@ build/
 
 ### Generated frontend bundle (built into the Docker image) ###
 src/main/resources/static/
+
+### docker compose env files with real secrets (templates .env.example and .env.dev are committed) ###
+.env
+.env.prod
+.env.*.local
