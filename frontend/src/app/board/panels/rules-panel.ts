@@ -49,11 +49,11 @@ import { MapInfo, SessionSettings } from '../../core/models';
           [disabled]="!m.fogEnabled"
           (change)="changeFog({ autoRecalculateFog: checked($event) })"
         />
-        Auto update fog
+        Auto Update FoW
       </label>
       <p class="hint">
         Fog is set per map ({{ m.name }}). Players only get what their PCs have seen. Without auto
-        update, moving a PC reveals nothing until you press Update fog in the left menu.
+        update, moving a PC reveals nothing until you press Update FoW in the left menu.
       </p>
     }
   `,

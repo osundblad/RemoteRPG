@@ -214,7 +214,7 @@ export class BoardStore {
     this.sendToMap('token/vision', { tokenId, visionRadius });
   }
 
-  /** The "Update fog" button. */
+  /** The "Update FoW" button. */
   recalculateFog(): void {
     this.sendToMap('fog/recalculate');
   }

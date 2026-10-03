@@ -279,9 +279,9 @@ Walls, doors and secret doors all block the view:
 The drawing tools and the wall tools sit in foldable sections of the left menu. With the rule on, players can draw, but they
 cannot build walls or doors, and their drawings are never hidden by the fog.
 
-Players cannot cheat by walking their PCs around: unless **Auto update fog** is ticked, moving
+Players cannot cheat by walking their PCs around: unless **Auto Update FoW** is ticked, moving
 a PC reveals nothing. The field of vision and explored areas are only updated when the GM presses
-**Update fog** in the left menu, just below Move. With the option on, they follow the PCs, and changes to walls, doors or vision,
+**Update FoW** in the left menu, just below Move. With the option on, they follow the PCs, and changes to walls, doors or vision,
 automatically. Auto recalculation is off by default. Changing a map's picture or board size starts a new exploration on that map.
 
 The hiding happens on the server: NPC tokens in the dark, drawings in unexplored areas, walls, secret doors and unexplored doors are never

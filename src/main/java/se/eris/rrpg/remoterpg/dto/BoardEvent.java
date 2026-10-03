@@ -10,7 +10,7 @@ import java.util.UUID;
  */
 public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenId, boolean settled, StrokeDto stroke,
                          UUID strokeId, ParticipantDto participant, SessionSettings settings, WallDto wall,
-                         UUID wallId, FogUpdate fogUpdate, MapDto map, GmView gmView) {
+                         UUID wallId, FogUpdate FoWUpdate, MapDto map, GmView gmView) {
 
     public static BoardEvent tokenAdded(UUID mapId, TokenDto token) {
         return new BoardEvent(EventType.TOKEN_ADDED, mapId, token, null, true, null, null, null, null, null, null, null, null, null);

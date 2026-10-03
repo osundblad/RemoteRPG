@@ -250,7 +250,7 @@ public class BoardService {
 
     // ---- fog of war ----
 
-    /** The GM's "Update fog" button. The resulting fog update is published by the fog service. */
+    /** The GM's "Update FoW" button. The resulting fog update is published by the fog service. */
     public void recalculateFog(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
         gmMap(actor, sessionId, mapId);
         fog.recalculateNow(mapId);

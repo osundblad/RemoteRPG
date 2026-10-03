@@ -324,9 +324,9 @@ test('players cannot uncover the map by walking around; the GM decides when fog 
     .toBeGreaterThan(1500);
 
   // Fog on: the goblin disappears for the player, but not for the GM.
-  await expect(gm.getByRole('button', { name: 'Update fog' })).toBeDisabled();
+  await expect(gm.getByRole('button', { name: 'Update FoW' })).toBeDisabled();
   await gm.getByLabel('Fog of war', { exact: true }).check();
-  await expect(gm.getByRole('button', { name: 'Update fog' })).toBeEnabled();
+  await expect(gm.getByRole('button', { name: 'Update FoW' })).toBeEnabled();
   await expect
     .poll(async () => (await boardOf(player)).tokens.map((t: { label: string }) => t.label))
     .toEqual(['Alice']);
@@ -351,7 +351,7 @@ test('players cannot uncover the map by walking around; the GM decides when fog 
   expect(afterWalk.fog).toEqual(hiddenFog);
 
   // The GM presses the button and the goblin appears, live, for the player.
-  await gm.getByRole('button', { name: 'Update fog' }).click();
+  await gm.getByRole('button', { name: 'Update FoW' }).click();
   await expect
     .poll(async () => (await boardOf(player)).tokens.map((t: { label: string }) => t.label).sort())
     .toEqual(['Alice', 'Goblin']);

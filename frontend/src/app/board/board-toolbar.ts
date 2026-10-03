@@ -49,7 +49,7 @@ import { Tool } from './pixi-board';
         (click)="recalculateFog.emit()"
         title="Recalculate the field of vision and explored areas from where the PCs stand now (needs Fog of war under Rules)"
       >
-        Update fog
+        Update FoW
       </button>
     }
 

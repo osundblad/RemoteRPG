@@ -26,21 +26,21 @@ describe('BoardToolbar', () => {
   it('puts the recalculate button right below Move, and only for the GM', () => {
     const { buttons } = create(true, true);
     expect(buttons[0].textContent).toContain('Move');
-    // Move and its Fit-view icon share the first row; Update fog follows.
+    // Move and its Fit-view icon share the first row; Update FoW follows.
     expect(buttons[1].getAttribute('aria-label')).toBe('Fit view');
-    expect(buttons[2].textContent).toContain('Update fog');
-    expect(create(false, true).buttons.some((b) => b.textContent?.includes('Update fog'))).toBe(
+    expect(buttons[2].textContent).toContain('Update FoW');
+    expect(create(false, true).buttons.some((b) => b.textContent?.includes('Update FoW'))).toBe(
       false,
     );
   });
 
   it('is disabled without fog of war and asks for a recalculation when pressed', () => {
-    expect(labelled(create(true, false).buttons, 'Update fog')?.disabled).toBe(true);
+    expect(labelled(create(true, false).buttons, 'Update FoW')?.disabled).toBe(true);
 
     const { fixture, buttons } = create(true, true);
     let requests = 0;
     fixture.componentInstance.recalculateFog.subscribe(() => requests++);
-    labelled(buttons, 'Update fog')!.click();
+    labelled(buttons, 'Update FoW')!.click();
     expect(requests).toBe(1);
   });
 
