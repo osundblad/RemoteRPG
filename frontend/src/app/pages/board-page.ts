@@ -66,7 +66,7 @@ import { PixiBoard, Tool } from '../board/pixi-board';
               <label class="check">
                 <input type="checkbox" [checked]="store.board()?.playersMoveAnyPc"
                        (change)="setPlayersMoveAnyPc($event)" />
-                Players can move every PC token
+                Players can move all PC tokens
               </label>
             </section>
 

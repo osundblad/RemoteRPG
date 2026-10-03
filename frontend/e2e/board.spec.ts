@@ -81,13 +81,13 @@ test('GM and player share a board and the player moves their own token', async (
     .poll(async () => (await boardOf(gm)).tokens.find((t: { label: string }) => t.label === 'Spare').x)
     .toBeLessThan(spare.x - 50);
 
-  // With "Players can move every PC token" on, a player can also move a PC token nobody gave them.
+  // With "Players can move all PC tokens" on, a player can also move a PC token nobody gave them.
   await gm.getByLabel('Name', { exact: true }).fill('Free');
   await gm.getByLabel('Controlled by').first().selectOption({ label: 'Nobody (GM only)' });
   await gm.getByRole('button', { name: 'Add to board' }).click();
   await expect.poll(async () => (await boardOf(player)).tokens.length).toBe(4);
   const free = (await boardOf(player)).tokens.find((t: { label: string }) => t.label === 'Free');
-  await gm.getByLabel('Players can move every PC token').check();
+  await gm.getByLabel('Players can move all PC tokens').check();
   await expect.poll(async () => (await boardOf(player)).playersMoveAnyPc).toBe(true);
   await player.mouse.move(cx, cy);
   await player.mouse.down();

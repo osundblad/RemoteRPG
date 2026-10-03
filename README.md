@@ -170,7 +170,7 @@ cookies. Only do that for a quick, private test with people you trust.
 3. Players open the link, or enter the code on the front page, type a name, and join.
 4. The GM uploads a map (right panel > Map), then adds tokens (right panel > Add token). A PC token is
    given to a player with "Controlled by"; the GM can change that later by selecting the token.
-5. The GM can tick **Players can move every PC token** to ignore ownership.
+5. The GM can tick **Players can move all PC tokens** to ignore ownership.
 
 Controls:
 
@@ -224,6 +224,6 @@ npm run e2e
   app must allow WebSocket upgrades on `/ws` (Caddy does this by default).
 - **"Port is already allocated" on start:** something else uses 80 or 443 on that machine.
 - **Players cannot move a token and the view pans instead:** the token is not assigned to them. The GM selects the
-  token and picks the player under "Controlled by", or ticks "Players can move every PC token".
+  token and picks the player under "Controlled by", or ticks "Players can move all PC tokens".
 - **Backend fails with `Connection refused` to Postgres:** outside the dev/Compose setups you must start Postgres
   yourself and set `DB_URL`, `DB_USER` and `DB_PASSWORD`.
