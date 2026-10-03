@@ -29,6 +29,9 @@ export interface BoardCallbacks {
 export interface RenderState {
   /** Which map is shown. Switching maps resets the view and drops anything half done. */
   mapId: string;
+  /** Size of the board in pixels (70 per square); independent of the picture. */
+  worldWidth: number;
+  worldHeight: number;
   tokens: readonly Token[];
   strokes: readonly Stroke[];
   /** Vision blockers; only the game master has these. */
@@ -104,6 +107,8 @@ export class PixiBoard {
   private readonly backdrop = new Graphics();
   private readonly grid = new Graphics();
   private readonly mapLayer = new Container();
+  /** The picture is cut off at the edge of the board, so it never shows outside the fog. */
+  private readonly mapMask = new Graphics();
   private readonly strokeLayer = new Container();
   private readonly tokenLayer = new Container();
   private readonly preview = new Graphics();
@@ -122,7 +127,6 @@ export class PixiBoard {
   private worldSize = { ...DEFAULT_WORLD };
   private mapUrl: string | null = null;
   private mapRequest = 0;
-  private hasFitted = false;
   private mapId: string | null = null;
 
   private tool: Tool = 'select';
@@ -222,6 +226,7 @@ export class PixiBoard {
     if (state.mapId !== this.mapId) {
       this.switchMap(state.mapId);
     }
+    this.syncWorldSize(state);
     this.syncMap(state);
     this.syncStrokes(state);
     this.syncFog(state);
@@ -241,7 +246,6 @@ export class PixiBoard {
     this.preview.clear();
     [...this.pendingStrokes].forEach((g) => this.dropPending(g));
     this.erasing.clear();
-    this.hasFitted = false;
     this.resetView();
   }
 
@@ -258,6 +262,7 @@ export class PixiBoard {
     const { app, world } = this;
     world.addChild(
       this.backdrop,
+      this.mapMask,
       this.mapLayer,
       this.grid,
       this.strokeLayer,
@@ -618,6 +623,16 @@ export class PixiBoard {
 
   // ---- state sync ----
 
+  /** The board is as large as the server says, whatever the picture is; a new size is fitted in the window. */
+  private syncWorldSize(state: RenderState): void {
+    if (state.worldWidth === this.worldSize.width && state.worldHeight === this.worldSize.height) {
+      return;
+    }
+    this.worldSize = { width: state.worldWidth, height: state.worldHeight };
+    this.drawWorldBackground();
+    this.resetView();
+  }
+
   private syncMap(state: RenderState): void {
     if (state.mapUrl === this.mapUrl) {
       return;
@@ -626,8 +641,6 @@ export class PixiBoard {
     const request = ++this.mapRequest;
     if (!state.mapUrl) {
       this.mapLayer.removeChildren().forEach((child) => child.destroy());
-      this.worldSize = { ...DEFAULT_WORLD };
-      this.drawWorldBackground();
       return;
     }
     this.loadTexture(state.mapUrl)
@@ -637,12 +650,6 @@ export class PixiBoard {
         }
         this.mapLayer.removeChildren().forEach((child) => child.destroy());
         this.mapLayer.addChild(new Sprite(texture));
-        this.worldSize = { width: texture.width, height: texture.height };
-        this.drawWorldBackground();
-        if (!this.hasFitted) {
-          this.hasFitted = true;
-          this.resetView();
-        }
       })
       .catch((error) => console.error('Could not load map image', error));
   }
@@ -846,6 +853,8 @@ export class PixiBoard {
   private drawWorldBackground(): void {
     const { width, height } = this.worldSize;
     this.backdrop.clear().rect(0, 0, width, height).fill(0x2b2d36);
+    this.mapMask.clear().rect(0, 0, width, height).fill(0xffffff);
+    this.mapLayer.mask = this.mapMask;
     this.grid.clear();
     for (let x = 0; x <= width; x += GRID_SIZE) {
       this.grid.moveTo(x, 0).lineTo(x, height);

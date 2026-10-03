@@ -39,7 +39,11 @@ import { SelectedTokenPanel } from './selected-token-panel';
         </app-fold-section>
 
         <app-fold-section heading="Map">
-          <app-map-panel [mapName]="map()?.name ?? ''" (mapChosen)="mapChosen.emit($event)" />
+          <app-map-panel
+            [map]="map()"
+            (mapChosen)="mapChosen.emit($event)"
+            (resize)="mapResize.emit($event)"
+          />
         </app-fold-section>
       }
 
@@ -91,6 +95,7 @@ export class SidePanel {
   readonly fogSettingsChange = output<{ fogEnabled: boolean; autoRecalculateFog: boolean }>();
   readonly visionChange = output<{ tokenId: string; visionRadius: number }>();
   readonly mapChosen = output<File>();
+  readonly mapResize = output<{ width: number; height: number }>();
   readonly tokenAdded = output<NewToken>();
   readonly ownerChange = output<{ tokenId: string; ownerParticipantId: string | null }>();
   readonly tokenRemoved = output<string>();

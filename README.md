@@ -217,7 +217,7 @@ cannot build walls or doors, and their drawings are never hidden by the fog.
 Players cannot cheat by walking their PCs around: unless **Auto update fog** is ticked, moving
 a PC reveals nothing. The field of vision and explored areas are only updated when the GM presses
 **Update fog** in the left menu, just below Move. With the option on, they follow the PCs, and changes to walls, doors or vision,
-automatically. Auto recalculation is off by default. Changing a map's picture starts a new exploration on that map.
+automatically. Auto recalculation is off by default. Changing a map's picture or board size starts a new exploration on that map.
 
 The hiding happens on the server: NPC tokens in the dark, drawings in unexplored areas, walls, secret doors and unexplored doors are never
 sent to players, so inspecting the browser cannot reveal them. **One exception:** the map picture itself is
@@ -240,6 +240,11 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   tokens and walls cannot be found by inspecting the browser. Hiding the map a player is looking at switches them to
   another revealed map. If no map is revealed, players see an empty board with a hint.
 - Each map's token positions, fog and exploration are kept when you switch between maps or hide them.
+- **Board size:** every map has its own board size, 30 x 20 squares to begin with. In the right panel under **Map**,
+  the GM enters **Width** and **Height** in squares (5 to 200) and presses **Set board size**. This works with or
+  without a picture, so you can have a large empty grid. Uploading a picture sets the board to the picture's size
+  (you can change it afterwards); a picture larger than the board is cut off at its edge. Changing the size restarts
+  the fog exploration of that map. Tokens, walls and drawings outside a smaller board are kept, not deleted.
 
 ## Rejoining
 

@@ -109,6 +109,8 @@ export class BoardCanvas implements OnDestroy {
       }
       this.pixi.render({
         mapId: map.id,
+        worldWidth: map.worldWidth,
+        worldHeight: map.worldHeight,
         tokens: map.tokens,
         strokes: map.strokes,
         walls: map.walls,

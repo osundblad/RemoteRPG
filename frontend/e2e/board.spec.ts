@@ -449,3 +449,56 @@ test('a player gets their own characters back after leaving, and on a new device
   await playerContext.close();
   await phoneContext.close();
 });
+
+test('the GM chooses the size of the board of each map', async ({ browser }) => {
+  const gmContext = await browser.newContext();
+  const playerContext = await browser.newContext();
+  const gm = await gmContext.newPage();
+  const player = await playerContext.newPage();
+
+  await gm.goto('/');
+  await gm.getByLabel('Campaign name').fill('Size campaign');
+  await gm.getByLabel('Your name').first().fill('Gwen');
+  await gm.getByRole('button', { name: /Create game/ }).click();
+  await expect(gm.getByText('Connected')).toBeVisible();
+  const joinCode = (await gm.locator('.invite code').innerText()).trim();
+  await player.goto(`/#/join/${joinCode}`);
+  await player.getByLabel('Your name').last().fill('Alice');
+  await player.getByRole('button', { name: /Join as player/ }).click();
+  await expect(player.getByText('Connected')).toBeVisible();
+
+  const width = gm.getByLabel('Width (squares)');
+  const height = gm.getByLabel('Height (squares)');
+  const apply = gm.getByRole('button', { name: 'Set board size' });
+  await expect(width).toHaveValue('30');
+  await expect(height).toHaveValue('20');
+  await expect(apply).toBeDisabled();
+  expect((await snapshotOf(player)).maps[0]).toMatchObject({ worldWidth: 2100, worldHeight: 1400 });
+
+  // Out of range values cannot be sent.
+  await width.fill('500');
+  await expect(apply).toBeDisabled();
+
+  await width.fill('40');
+  await height.fill('25');
+  await apply.click();
+  await expect
+    .poll(async () => (await snapshotOf(player)).maps[0].worldWidth, { timeout: 5000 })
+    .toBe(2800);
+  expect((await snapshotOf(player)).maps[0].worldHeight).toBe(1750);
+  await expect(apply).toBeDisabled(); // nothing left to apply
+
+  // The size belongs to the map: a new map starts at the default size, and the old one keeps its own.
+  await gm.getByRole('button', { name: 'Add map' }).click();
+  await expect(gm.getByRole('tab', { name: 'Map 2' })).toHaveAttribute('aria-selected', 'true');
+  await expect(width).toHaveValue('30');
+  await gm.getByRole('tab', { name: 'Map 1' }).click();
+  await expect(width).toHaveValue('40');
+  await expect(height).toHaveValue('25');
+
+  // Players cannot change it.
+  await expect(player.getByRole('button', { name: 'Set board size' })).toHaveCount(0);
+
+  await gmContext.close();
+  await playerContext.close();
+});

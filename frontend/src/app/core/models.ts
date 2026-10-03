@@ -57,6 +57,9 @@ export interface MapInfo {
   id: string;
   name: string;
   mapImageId: string | null;
+  /** Size of the board in pixels (70 per square). */
+  worldWidth: number;
+  worldHeight: number;
   /** Hide unexplored areas, and NPC tokens and drawings the PCs cannot see, from the players. */
   fogEnabled: boolean;
   /** Recalculate field of vision and explored areas whenever PCs or walls change; otherwise only on request. */

@@ -146,8 +146,8 @@ public class FogService {
         }
     }
 
-    /** A new map image has a new size, so the old bitmaps are meaningless: forget them and start over. */
-    public void onMapImageChanged(GameMap map, FogContext before) {
+    /** A new board size makes the old bitmaps meaningless: forget them and start over. */
+    public void onWorldSizeChanged(GameMap map, FogContext before) {
         states.findById(map.getId()).ifPresent(states::delete);
         states.flush();
         if (map.isFogEnabled()) {

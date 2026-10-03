@@ -9,6 +9,7 @@ import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
 import se.eris.rrpg.remoterpg.dto.MapDto;
 import se.eris.rrpg.remoterpg.dto.RenameMapCommand;
+import se.eris.rrpg.remoterpg.dto.ResizeMapCommand;
 import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
 import se.eris.rrpg.remoterpg.fog.FogContext;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
@@ -27,6 +28,10 @@ import java.util.UUID;
 public class MapService {
 
     static final int MAX_WORLD_SIZE = 20_000;
+    /** Pixels per board square. */
+    static final int SQUARE = 70;
+    static final int MIN_SQUARES = 5;
+    static final int MAX_SQUARES = 200;
     static final int MAX_MAPS = 20;
     static final int MAX_NAME_LENGTH = 50;
 
@@ -95,7 +100,26 @@ public class MapService {
         map.setMapImageId(imageId);
         map.setWorldWidth(width);
         map.setWorldHeight(height);
-        fog.onMapImageChanged(map, before);
+        fog.onWorldSizeChanged(map, before);
+        return BoardEvent.mapUpdated(MapDto.from(map));
+    }
+
+    /** Sets the size of the board, independently of the background picture. Exploration starts over. */
+    public BoardEvent resizeMap(ParticipantPrincipal actor, UUID sessionId, UUID mapId, ResizeMapCommand cmd) {
+        GameMap map = gmMap(actor, sessionId, mapId);
+        int min = MIN_SQUARES * SQUARE;
+        int max = MAX_SQUARES * SQUARE;
+        if (cmd == null || cmd.width() < min || cmd.width() > max || cmd.height() < min || cmd.height() > max) {
+            throw Errors.badRequest("The board must be between " + MIN_SQUARES + " and " + MAX_SQUARES
+                    + " squares wide and high");
+        }
+        if (cmd.width() == map.getWorldWidth() && cmd.height() == map.getWorldHeight()) {
+            return BoardEvent.mapUpdated(MapDto.from(map));
+        }
+        FogContext before = fog.context(mapId);
+        map.setWorldWidth(cmd.width());
+        map.setWorldHeight(cmd.height());
+        fog.onWorldSizeChanged(map, before);
         return BoardEvent.mapUpdated(MapDto.from(map));
     }
 

@@ -110,6 +110,11 @@ export class BoardStore {
     this.sendToMap('fog-settings', { fogEnabled, autoRecalculateFog });
   }
 
+  /** Sets the size of the shown map's board, in pixels. */
+  resizeMap(width: number, height: number): void {
+    this.sendToMap('size', { width, height });
+  }
+
   /** Uploads a picture and makes it the background of the shown map. */
   async setMapImage(file: File): Promise<void> {
     const sessionId = this.requireSessionId();

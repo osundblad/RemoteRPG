@@ -140,6 +140,8 @@ public class SessionService {
                 map.isFogEnabled(),
                 map.isAutoRecalculateFog(),
                 map.isRevealed(),
+                map.getWorldWidth(),
+                map.getWorldHeight(),
                 tokens.findByMapIdOrderByCreatedAt(mapId).stream()
                         .filter(t -> known.tokenVisible(t.getType(), t.getX(), t.getY()))
                         .map(TokenDto::from).toList(),

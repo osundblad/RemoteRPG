@@ -21,6 +21,7 @@ import se.eris.rrpg.remoterpg.dto.FogSettings;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RenameMapCommand;
+import se.eris.rrpg.remoterpg.dto.ResizeMapCommand;
 import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
 import se.eris.rrpg.remoterpg.dto.SessionSettings;
 import se.eris.rrpg.remoterpg.dto.SetVisionCommand;
@@ -161,6 +162,12 @@ public class BoardMessageController {
     public void revealMap(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                           @Payload RevealMapCommand cmd, Principal principal) {
         publisher.publish(sessionId, maps.setRevealed(Principals.from(principal), sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/size")
+    public void resizeMap(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                          @Payload ResizeMapCommand cmd, Principal principal) {
+        publisher.publish(sessionId, maps.resizeMap(Principals.from(principal), sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/fog-settings")

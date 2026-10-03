@@ -38,6 +38,8 @@ describe('RulesPanel', () => {
     id: 'm1',
     name: 'Town',
     mapImageId: null,
+    worldWidth: 2100,
+    worldHeight: 1400,
     fogEnabled,
     autoRecalculateFog,
     revealed: true,
