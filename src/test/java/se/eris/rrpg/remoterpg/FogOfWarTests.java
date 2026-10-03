@@ -72,7 +72,7 @@ class FogOfWarTests {
         sessionId = gmInfo.sessionId();
         gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
         mapId = sessions.snapshot(gm, sessionId).maps().get(0).id();
-        SessionInfo p = sessions.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice")).info();
+        SessionInfo p = sessions.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(p.participantId(), sessionId, Role.PLAYER);
 
         // PC at (210,210) sees 6 squares = 420 px.

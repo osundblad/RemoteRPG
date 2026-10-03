@@ -5,6 +5,7 @@ import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { BoardStore } from '../core/board.store';
 import { SessionInfo } from '../core/models';
+import { RejoinKeysService, RememberedParticipant } from '../core/rejoin-keys.service';
 
 @Component({
   selector: 'app-home-page',
@@ -55,9 +56,15 @@ import { SessionInfo } from '../core/models';
               required
               autocapitalize="characters"
               [value]="joinCode()"
-              (input)="joinCode.set(value($event))"
+              (input)="onJoinCode(value($event))"
             />
           </label>
+          @if (returning(); as who) {
+            <p class="hint">
+              {{ who.role === 'GM' ? 'Welcome back, Game Master!' : 'Welcome back!' }} Joining as
+              <strong>{{ who.displayName }}</strong> gives you your own characters again.
+            </p>
+          }
           <label>
             Your name
             <input
@@ -69,7 +76,7 @@ import { SessionInfo } from '../core/models';
             />
           </label>
           <button type="submit" [disabled]="busy() || !joinCode().trim() || !playerName().trim()">
-            Join as player
+            {{ returning()?.role === 'GM' ? 'Rejoin as Game Master' : 'Join as player' }}
           </button>
         </form>
       </div>
@@ -112,6 +119,11 @@ import { SessionInfo } from '../core/models';
       font-size: 0.9rem;
       color: var(--muted);
     }
+    .hint {
+      margin: 0;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
     .error {
       background: #5a1d1d;
       padding: 0.7rem 1rem;
@@ -123,9 +135,13 @@ export class HomePage implements OnInit {
   private readonly api = inject(ApiService);
   private readonly store = inject(BoardStore);
   private readonly router = inject(Router);
+  private readonly rejoinKeys = inject(RejoinKeysService);
 
   /** Bound from the route `join/:code`, so invite links prefill the join form. */
   readonly code = input<string>();
+  /** From a rejoin link (`?key=...&name=...`) the GM sent: brings the player back as themselves. */
+  readonly key = input<string>();
+  readonly name = input<string>();
 
   protected readonly sessionName = signal('');
   protected readonly gmName = signal('');
@@ -133,12 +149,26 @@ export class HomePage implements OnInit {
   protected readonly playerName = signal('');
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
+  /** Who this browser was in the game with the entered join code, if it has been there before. */
+  protected readonly returning = signal<RememberedParticipant | null>(null);
+  private linkKey: string | null = null;
 
   async ngOnInit(): Promise<void> {
     const code = this.code();
     if (code) {
       this.joinCode.set(code.toUpperCase());
     }
+    const key = this.key();
+    if (code && key) {
+      // A rejoin link from the GM wins over whatever this browser is logged in as.
+      this.linkKey = key;
+      this.playerName.set(this.name() ?? '');
+      this.returning.set({ rejoinKey: key, displayName: this.name() ?? '', role: 'PLAYER' });
+      // Not logging in with the existing session, but this call also hands out the CSRF cookie that joining needs.
+      await firstValueFrom(this.api.me()).catch(() => undefined);
+      return;
+    }
+    this.onJoinCode(this.joinCode());
     if (await this.store.restore()) {
       await this.router.navigate(['/board']);
     }
@@ -148,21 +178,52 @@ export class HomePage implements OnInit {
     return (event.target as HTMLInputElement).value;
   }
 
+  /** Typing a join code from a game this browser has been in before offers to come back as the same person. */
+  protected onJoinCode(code: string): void {
+    this.joinCode.set(code);
+    if (this.linkKey) {
+      return; // the link already says who this is
+    }
+    const remembered = this.rejoinKeys.get(code);
+    this.returning.set(remembered);
+    if (remembered && !this.playerName().trim()) {
+      this.playerName.set(remembered.displayName);
+    }
+  }
+
   protected create(): Promise<void> {
-    return this.enter(() =>
-      this.api.createSession(this.sessionName().trim(), this.gmName().trim()),
+    return this.enter(
+      () => this.api.createSession(this.sessionName().trim(), this.gmName().trim()),
+      (info) => info.joinCode,
     );
   }
 
   protected join(): Promise<void> {
-    return this.enter(() => this.api.joinSession(this.joinCode().trim(), this.playerName().trim()));
+    const code = this.joinCode().trim();
+    const key = this.linkKey ?? this.rejoinKeys.get(code)?.rejoinKey ?? null;
+    return this.enter(
+      () => this.api.joinSession(code, this.playerName().trim(), key),
+      () => code,
+    );
   }
 
-  private async enter(request: () => ReturnType<ApiService['me']>): Promise<void> {
+  private async enter(
+    request: () => ReturnType<ApiService['me']>,
+    joinCodeOf: (info: SessionInfo) => string | null,
+  ): Promise<void> {
     this.busy.set(true);
     this.error.set(null);
     try {
       const info: SessionInfo = await firstValueFrom(request());
+      const joinCode = joinCodeOf(info);
+      if (joinCode) {
+        // So that joining again with this code from this browser gives the same person back.
+        this.rejoinKeys.remember(joinCode, {
+          rejoinKey: info.rejoinKey,
+          displayName: info.displayName,
+          role: info.role,
+        });
+      }
       this.store.enter(info);
       await this.router.navigate(['/board']);
     } catch (e) {

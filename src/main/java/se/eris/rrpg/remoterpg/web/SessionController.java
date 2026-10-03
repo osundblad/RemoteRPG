@@ -21,6 +21,7 @@ import se.eris.rrpg.remoterpg.dto.BoardSnapshot;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.ImageUploaded;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
+import se.eris.rrpg.remoterpg.dto.RejoinKeyResponse;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SetMapRequest;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
@@ -85,6 +86,13 @@ public class SessionController {
     @GetMapping("/sessions/{sessionId}/board")
     public BoardSnapshot board(@PathVariable UUID sessionId, Principal principal) {
         return sessions.snapshot(Principals.from(principal), sessionId);
+    }
+
+    /** GM only: the link secret of a player, so the GM can send them a link that restores their identity. */
+    @GetMapping("/sessions/{sessionId}/participants/{participantId}/rejoin-key")
+    public RejoinKeyResponse rejoinKey(@PathVariable UUID sessionId, @PathVariable UUID participantId,
+                                       Principal principal) {
+        return new RejoinKeyResponse(sessions.rejoinKeyOf(Principals.from(principal), sessionId, participantId));
     }
 
     @PutMapping("/sessions/{sessionId}/maps/{mapId}/image")

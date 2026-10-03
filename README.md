@@ -3,7 +3,8 @@
 A shared tabletop for playing paper RPGs online. One person (the Game Master) hosts the server; everyone else just
 opens a link in a browser.
 
-- The GM uploads a map, draws on the board, and moves PC and NPC tokens.
+- The GM uploads maps, draws on the board, and moves PC and NPC tokens. A campaign can have several maps and
+  the GM reveals them to the players one at a time.
 - Players move their own PC token. The GM can optionally let players move every PC token and add their own tokens.
 - Everything is synced live, so the players can be anywhere on the internet.
 
@@ -17,6 +18,8 @@ Stack: Spring Boot 4.1 (Java 25), WebSocket/STOMP, Postgres, Angular 22 and Pixi
 - [Router port forwarding](#router-port-forwarding)
 - [Running without Docker](#running-without-docker)
 - [Playing](#playing)
+- [Maps](#maps)
+- [Rejoining](#rejoining)
 - [Configuration](#configuration)
 - [Tests](#tests)
 - [Troubleshooting](#troubleshooting)
@@ -168,7 +171,7 @@ cookies. Only do that for a quick, private test with people you trust.
 1. The GM opens the site, enters a campaign name and their name, and clicks **Create game as Game Master**.
 2. The GM sends the **invite link** (button "Copy invite link") or the 8-character **join code** to the players.
 3. Players open the link, or enter the code on the front page, type a name, and join.
-4. The GM uploads a map (right panel > Map), then adds tokens (right panel > Add token). A PC token is
+4. The GM uploads a map (right panel > Map, per map), then adds tokens (right panel > Add token). A PC token is
    given to a player with "Controlled by"; the GM can change that later by selecting the token.
 5. Under **Rules** the GM can tick **Players can move all PC tokens** (ignore ownership), **Players can add
    tokens** and **Players can draw**. With **Players can add tokens** on, players get an "Add token" panel; their tokens are PC tokens that are
@@ -191,7 +194,7 @@ Controls:
 
 ### Fog of war
 
-Tick **Fog of war** under Rules to hide the board from the players:
+Fog of war is set per map. Tick **Fog of war** under Rules (for the selected map tab) to hide the board from the players:
 
 - **Field of vision** is what the PC tokens see right now. Each PC has a vision radius (default 6 squares; the GM
   changes it by selecting the token). Walls and closed doors block the view; open doors do not.
@@ -214,7 +217,7 @@ cannot build walls or doors, and their drawings are never hidden by the fog.
 Players cannot cheat by walking their PCs around: unless **Auto update fog** is ticked, moving
 a PC reveals nothing. The field of vision and explored areas are only updated when the GM presses
 **Update fog** in the left menu, just below Move. With the option on, they follow the PCs, and changes to walls, doors or vision,
-automatically. Auto recalculation is off by default. Changing the map starts a new exploration.
+automatically. Auto recalculation is off by default. Changing a map's picture starts a new exploration on that map.
 
 The hiding happens on the server: NPC tokens in the dark, drawings in unexplored areas, walls, secret doors and unexplored doors are never
 sent to players, so inspecting the browser cannot reveal them. **One exception:** the map picture itself is
@@ -223,6 +226,34 @@ matters, split the map into parts or only upload what is already known to the pa
 
 Anyone who has the join code can join the game, and there are no accounts. Treat the code like a password and
 share it only with your group.
+
+## Maps
+
+A campaign has one or more maps, shown as **tabs** along the top of the board:
+
+- Click a tab to look at that map. Tokens, drawings, walls, doors and fog belong to one map; the rules under **Rules**
+  (move all PCs, add tokens, draw) apply to the whole campaign, while **Fog of war** and its options are per map.
+- **+** adds a map (it opens straight away). Double-click a tab to rename it, **×** deletes it and everything on it.
+  A campaign always keeps at least one map and has at most 20.
+- The checkbox on each tab (GM only) **shows or hides the map for the players**. A new map starts hidden, except the
+  first map of a campaign. Players only see the tabs of revealed maps; a hidden map is never sent to them, so its
+  tokens and walls cannot be found by inspecting the browser. Hiding the map a player is looking at switches them to
+  another revealed map. If no map is revealed, players see an empty board with a hint.
+- Each map's token positions, fog and exploration are kept when you switch between maps or hide them.
+
+## Rejoining
+
+Players have no accounts, but each player gets a secret **rejoin key** that proves who they are:
+
+- **Same browser:** the key is remembered in the browser (local storage, per join code). **Leave** or closing the
+  tab does not lose it. Entering the same join code again shows "Welcome back", fills in the name and gives the
+  player back the same identity, including all their PC tokens. This also works for the Game Master (the button says
+  "Rejoin as Game Master" when you enter the code of a game you ran).
+- **New device or cleared browser data:** the GM opens **People** and clicks **Copy rejoin link** next to the player and
+  sends it to them privately. Opening the link (`.../#/join/CODE?key=...`) and pressing **Join** restores the
+  player's identity on that device.
+- The key is only shown to the GM, never broadcast to other players. Treat a rejoin link like a password: whoever
+  opens it becomes that player. A link or key that does not match any player in that game simply joins as a new player.
 
 ## Configuration
 

@@ -1,6 +1,13 @@
 import { Component, computed, input, output } from '@angular/core';
 import { BoardState } from '../../core/board-state';
-import { MapState, NewToken, SessionInfo, SessionSettings, Token } from '../../core/models';
+import {
+  MapState,
+  NewToken,
+  Participant,
+  SessionInfo,
+  SessionSettings,
+  Token,
+} from '../../core/models';
 import { AddTokenPanel } from './add-token-panel';
 import { FoldSection } from './fold-section';
 import { MapPanel } from './map-panel';
@@ -15,7 +22,10 @@ import { SelectedTokenPanel } from './selected-token-panel';
   template: `
     @if (board(); as b) {
       <app-fold-section heading="People">
-        <app-people-panel [participants]="b.participants" />
+        <app-people-panel
+          [participants]="b.participants"
+          [rejoinLink]="isGm() ? rejoinLink() : null"
+        />
       </app-fold-section>
 
       @if (isGm()) {
@@ -73,6 +83,8 @@ export class SidePanel {
   /** The map being shown; per map options (fog, background) apply to it. */
   readonly map = input.required<MapState | null>();
   readonly me = input.required<SessionInfo | null>();
+  /** GM only: creates the personal rejoin link of a player. */
+  readonly rejoinLink = input<((participant: Participant) => Promise<string>) | null>(null);
   readonly selectedToken = input.required<Token | null>();
 
   readonly settingsChange = output<SessionSettings>();

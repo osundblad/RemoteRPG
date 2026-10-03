@@ -27,6 +27,7 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import java.security.SecureRandom;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -72,9 +73,32 @@ public class SessionService {
         String code = request.joinCode().trim().toUpperCase(Locale.ROOT);
         GameSession session = sessions.findByJoinCode(code)
                 .orElseThrow(() -> Errors.notFound("No session with that join code"));
-        Participant player = participants.save(
-                new Participant(session.getId(), request.displayName().trim(), Role.PLAYER));
-        return new JoinResult(info(session, player), ParticipantDto.from(player));
+        String name = request.displayName().trim();
+        Participant participant = rejoining(session, request.rejoinKey())
+                .map(returning -> {
+                    returning.setDisplayName(name); // a returning player may pick a different name
+                    return returning;
+                })
+                .orElseGet(() -> participants.save(new Participant(session.getId(), name, Role.PLAYER)));
+        return new JoinResult(info(session, participant), ParticipantDto.from(participant));
+    }
+
+    private Optional<Participant> rejoining(GameSession session, String rejoinKey) {
+        if (rejoinKey == null || rejoinKey.isBlank()) {
+            return Optional.empty();
+        }
+        // An unknown or stale key is not an error: the person simply joins as a new player.
+        return participants.findBySessionIdAndRejoinKey(session.getId(), rejoinKey.trim());
+    }
+
+    /** GM only: the secret of a player, to hand to that player so they can come back as themselves. */
+    @Transactional(readOnly = true)
+    public String rejoinKeyOf(ParticipantPrincipal actor, UUID sessionId, UUID participantId) {
+        Access.requireGm(actor, sessionId);
+        Participant player = participants.findByIdAndSessionId(participantId, sessionId)
+                .filter(p -> p.getRole() == Role.PLAYER)
+                .orElseThrow(() -> Errors.notFound("Player not found"));
+        return player.getRejoinKey();
     }
 
     @Transactional(readOnly = true)
@@ -137,7 +161,8 @@ public class SessionService {
                 participant.getRole() == Role.GM ? session.getJoinCode() : null,
                 participant.getId(),
                 participant.getDisplayName(),
-                participant.getRole());
+                participant.getRole(),
+                participant.getRejoinKey());
     }
 
     private String newJoinCode() {

@@ -12,4 +12,6 @@ public interface ParticipantRepository extends JpaRepository<Participant, UUID> 
     List<Participant> findBySessionIdOrderByCreatedAt(UUID sessionId);
 
     Optional<Participant> findByIdAndSessionId(UUID id, UUID sessionId);
+
+    Optional<Participant> findBySessionIdAndRejoinKey(UUID sessionId, String rejoinKey);
 }

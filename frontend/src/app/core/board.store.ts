@@ -7,6 +7,7 @@ import {
   AddTokenCommand,
   BoardEvent,
   MapState,
+  Participant,
   ServerError,
   SessionInfo,
   SessionSettings,
@@ -177,6 +178,21 @@ export class BoardStore {
 
   removeWall(wallId: string): void {
     this.sendToMap('wall/remove', { wallId });
+  }
+
+  /**
+   * GM only: a link that brings a player back as themselves (same PCs), on any device. It carries the player's
+   * secret, so it should only be sent to that player.
+   */
+  async rejoinLink(participant: Participant): Promise<string> {
+    const sessionId = this.requireSessionId();
+    const joinCode = this.board()?.joinCode;
+    if (!joinCode) {
+      throw new Error('Only the game master can create rejoin links');
+    }
+    const { rejoinKey } = await firstValueFrom(this.api.rejoinKey(sessionId, participant.id));
+    const query = new URLSearchParams({ key: rejoinKey, name: participant.displayName });
+    return `${location.origin}/#/join/${joinCode}?${query.toString()}`;
   }
 
   async uploadImage(file: File): Promise<string> {

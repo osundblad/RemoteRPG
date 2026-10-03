@@ -72,7 +72,7 @@ class BoardServiceAuthorizationTests {
     }
 
     private ParticipantPrincipal joinAs(String joinCode, String name) {
-        SessionInfo info = sessions.join(new JoinSessionRequest(joinCode, name)).info();
+        SessionInfo info = sessions.join(new JoinSessionRequest(joinCode, name, null)).info();
         return new ParticipantPrincipal(info.participantId(), info.sessionId(), info.role());
     }
 

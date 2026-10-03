@@ -9,7 +9,7 @@ import { MapTabs } from '../board/map-tabs';
 import { Tool } from '../board/pixi-board';
 import { SidePanel } from '../board/panels/side-panel';
 import { BoardStore } from '../core/board.store';
-import { MapInfo, NewToken } from '../core/models';
+import { MapInfo, NewToken, Participant } from '../core/models';
 
 /** The game screen. Wires the board components to the store; contains no markup of its own beyond the layout. */
 @Component({
@@ -81,6 +81,7 @@ import { MapInfo, NewToken } from '../core/models';
         [board]="store.board()"
         [map]="store.activeMap()"
         [me]="store.me()"
+        [rejoinLink]="rejoinLink"
         [selectedToken]="selectedToken()"
         (settingsChange)="store.updateSettings($event)"
         (fogSettingsChange)="store.updateFogSettings($event.fogEnabled, $event.autoRecalculateFog)"
@@ -159,6 +160,9 @@ export class BoardPage {
       }
     });
   }
+
+  protected readonly rejoinLink = (participant: Participant): Promise<string> =>
+    this.store.rejoinLink(participant);
 
   protected readonly imageUrl = (imageId: string): string => this.store.imageUrl(imageId);
 

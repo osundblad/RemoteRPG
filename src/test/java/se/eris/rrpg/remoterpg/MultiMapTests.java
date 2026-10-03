@@ -64,7 +64,7 @@ class MultiMapTests {
         SessionInfo gmInfo = sessions.create(new CreateSessionRequest("Campaign", "GM"));
         sessionId = gmInfo.sessionId();
         gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
-        SessionInfo p = sessions.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice")).info();
+        SessionInfo p = sessions.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(p.participantId(), sessionId, Role.PLAYER);
         town = sessions.snapshot(gm, sessionId).maps().get(0).id();
         dungeon = maps.addMap(gm, sessionId, new AddMapCommand("Dungeon")).map().id();

@@ -10,7 +10,9 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.security.SecureRandom;
 import java.time.Instant;
+import java.util.HexFormat;
 import java.util.UUID;
 
 @Entity
@@ -33,6 +35,14 @@ public class Participant {
     @Column(nullable = false)
     private Role role;
 
+    /**
+     * Secret that proves somebody is this participant. The client keeps it and presents it when joining again, which
+     * gives the same player back their identity (and so their PC tokens) after leaving or on another device.
+     * Never part of what other participants receive.
+     */
+    @Column(nullable = false, unique = true)
+    private String rejoinKey;
+
     @Column(nullable = false)
     private Instant createdAt;
 
@@ -41,6 +51,16 @@ public class Participant {
         this.sessionId = sessionId;
         this.displayName = displayName;
         this.role = role;
+        this.rejoinKey = newRejoinKey();
         this.createdAt = Instant.now();
+    }
+
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    /** 256 random bits as 64 hex characters. */
+    private static String newRejoinKey() {
+        byte[] bytes = new byte[32];
+        RANDOM.nextBytes(bytes);
+        return HexFormat.of().formatHex(bytes);
     }
 }

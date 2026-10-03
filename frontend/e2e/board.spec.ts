@@ -378,3 +378,74 @@ test('the GM reveals maps to the players one by one with the checkbox on the tab
   await gmContext.close();
   await playerContext.close();
 });
+
+test('a player gets their own characters back after leaving, and on a new device through the GM', async ({
+  browser,
+}) => {
+  const gmContext = await browser.newContext({
+    permissions: ['clipboard-read', 'clipboard-write'],
+  });
+  const playerContext = await browser.newContext();
+  const gm = await gmContext.newPage();
+  const player = await playerContext.newPage();
+  const meOf = async (page: Page) => (await page.request.get('/api/me')).json();
+
+  await gm.goto('/');
+  await gm.getByLabel('Campaign name').fill('Rejoin campaign');
+  await gm.getByLabel('Your name').first().fill('Gwen');
+  await gm.getByRole('button', { name: /Create game/ }).click();
+  await expect(gm.getByText('Connected')).toBeVisible();
+  const joinCode = (await gm.locator('.invite code').innerText()).trim();
+  await player.goto(`/#/join/${joinCode}`);
+  await player.getByLabel('Your name').last().fill('Alice');
+  await player.getByRole('button', { name: /Join as player/ }).click();
+  await expect(player.getByText('Connected')).toBeVisible();
+  await expect(gm.getByRole('listitem').filter({ hasText: 'Alice' })).toBeVisible();
+  const alice = await meOf(player);
+
+  // The GM gives Alice a PC ("Controlled by" defaults to the first player).
+  await gm.getByLabel('Name', { exact: true }).fill('Aria');
+  await gm.getByRole('button', { name: 'Add to board' }).click();
+  await expect.poll(async () => (await boardOf(player)).tokens.length).toBe(1);
+  expect((await boardOf(player)).tokens[0].ownerParticipantId).toBe(alice.participantId);
+
+  // Alice leaves and joins again from the same browser with just the code: the form remembers her.
+  await player.getByRole('button', { name: 'Leave' }).click();
+  await expect(player.getByRole('heading', { name: 'Join a game' })).toBeVisible();
+  await player.getByLabel('Join code').fill(joinCode);
+  await expect(player.getByText('Welcome back!')).toBeVisible();
+  await expect(player.getByLabel('Your name').last()).toHaveValue('Alice');
+  await player.getByRole('button', { name: /Join as player/ }).click();
+  await expect(player.getByText('Connected')).toBeVisible();
+  expect((await meOf(player)).participantId).toBe(alice.participantId);
+  expect((await boardOf(player)).tokens[0].ownerParticipantId).toBe(alice.participantId);
+
+  // A different code is a different game: nothing is offered.
+  await player.getByRole('button', { name: 'Leave' }).click();
+  await player.getByLabel('Join code').fill('NOSUCHGM');
+  await expect(player.getByText('Welcome back!')).toHaveCount(0);
+
+  // New device: the GM copies Alice's personal link and she opens it with empty browser storage.
+  await gm.getByRole('button', { name: 'Copy rejoin link for Alice' }).click();
+  await expect(gm.getByRole('button', { name: 'Copy rejoin link for Alice' })).toHaveText('Copied');
+  const link = await gm.evaluate(() => navigator.clipboard.readText());
+  expect(link).toContain(`/#/join/${joinCode}?key=`);
+  await expect(gm.getByRole('button', { name: /Copy rejoin link for Gwen/ })).toHaveCount(0);
+
+  const phoneContext = await browser.newContext();
+  const phone = await phoneContext.newPage();
+  await phone.goto(link);
+  await expect(phone.getByLabel('Your name').last()).toHaveValue('Alice');
+  await phone.getByRole('button', { name: /Join as player/ }).click();
+  await expect(phone.getByText('Connected')).toBeVisible();
+  expect((await meOf(phone)).participantId).toBe(alice.participantId);
+  expect((await boardOf(phone)).tokens[0].ownerParticipantId).toBe(alice.participantId);
+  expect((await boardOf(gm)).participants).toHaveLength(2); // Gwen and Alice, nobody twice
+
+  // Players get no such buttons.
+  await expect(phone.getByRole('button', { name: /Copy rejoin link/ })).toHaveCount(0);
+
+  await gmContext.close();
+  await playerContext.close();
+  await phoneContext.close();
+});

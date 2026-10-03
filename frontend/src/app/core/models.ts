@@ -9,6 +9,8 @@ export interface SessionInfo {
   participantId: string;
   displayName: string;
   role: Role;
+  /** The caller's own secret for coming back as the same participant. Never share it, except via a rejoin link. */
+  rejoinKey: string;
 }
 
 export interface Participant {

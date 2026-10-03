@@ -7,17 +7,27 @@
   color-scheme: dark;
 }
 
-* { box-sizing: border-box; }
+* {
+  box-sizing: border-box;
+}
 
-html, body {
+html,
+body {
   margin: 0;
   height: 100%;
   background: var(--bg);
   color: var(--text);
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
 }
 
-input, select, button {
+input,
+select,
+button {
   font: inherit;
   color: inherit;
   background: #2f323d;
@@ -26,13 +36,30 @@ input, select, button {
   padding: 0.5rem 0.7rem;
 }
 
-input[type='color'] { padding: 0.1rem; height: 2.2rem; }
-input[type='file'] { padding: 0.3rem; font-size: 0.8rem; }
+input[type='color'] {
+  padding: 0.1rem;
+  height: 2.2rem;
+}
+input[type='file'] {
+  padding: 0.3rem;
+  font-size: 0.8rem;
+}
 
-button { cursor: pointer; }
-button:hover:not(:disabled) { border-color: var(--accent); }
-button:disabled { opacity: 0.5; cursor: not-allowed; }
-button[type='submit'] { background: var(--accent); border-color: transparent; color: #fff; }
+button {
+  cursor: pointer;
+}
+button:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+button[type='submit'] {
+  background: var(--accent);
+  border-color: transparent;
+  color: #fff;
+}
 
 /* Shared by the board components */
 .field {
@@ -51,10 +78,25 @@ button[type='submit'] { background: var(--accent); border-color: transparent; co
 }
 
 .field input[type='color'],
-.field input[type='range'] { width: 100%; }
+.field input[type='range'] {
+  width: 100%;
+}
 
-.hint { color: var(--muted); font-size: 0.8rem; margin: 0; }
+.hint {
+  color: var(--muted);
+  font-size: 0.8rem;
+  margin: 0;
+}
 
-button.active { background: var(--accent); color: #fff; }
-button.danger { background: #8b2b2b; color: #fff; }
-button.small { padding: 0.2rem 0.6rem; font-size: 0.8rem; }
+button.active {
+  background: var(--accent);
+  color: #fff;
+}
+button.danger {
+  background: #8b2b2b;
+  color: #fff;
+}
+button.small {
+  padding: 0.2rem 0.6rem;
+  font-size: 0.8rem;
+}
