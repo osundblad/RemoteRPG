@@ -487,11 +487,11 @@ test('a player gets their own characters back after leaving, and on a new device
   await expect(player.getByText('Welcome back!')).toHaveCount(0);
 
   // New device: the GM copies Alice's personal link and she opens it with empty browser storage.
-  await gm.getByRole('button', { name: 'Copy rejoin link for Alice' }).click();
-  await expect(gm.getByRole('button', { name: 'Copy rejoin link for Alice' })).toHaveText('Copied');
+  await gm.getByRole('button', { name: 'link for Alice' }).click();
+  await expect(gm.getByRole('button', { name: 'link for Alice' })).toHaveText('Copied');
   const link = await gm.evaluate(() => navigator.clipboard.readText());
   expect(link).toContain(`/#/join/${joinCode}?key=`);
-  await expect(gm.getByRole('button', { name: /Copy rejoin link for Gwen/ })).toHaveCount(0);
+  await expect(gm.getByRole('button', { name: /link for Gwen/ })).toHaveCount(0);
 
   const phoneContext = await browser.newContext();
   const phone = await phoneContext.newPage();
@@ -504,7 +504,7 @@ test('a player gets their own characters back after leaving, and on a new device
   expect((await boardOf(gm)).participants).toHaveLength(2); // Gwen and Alice, nobody twice
 
   // Players get no such buttons.
-  await expect(phone.getByRole('button', { name: /Copy rejoin link/ })).toHaveCount(0);
+  await expect(phone.getByRole('button', { name: /link/ })).toHaveCount(0);
 
   await gmContext.close();
   await playerContext.close();

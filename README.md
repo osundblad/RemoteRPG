@@ -335,7 +335,7 @@ Players have no accounts, but each player gets a secret **rejoin key** that prov
   tab does not lose it. Entering the same join code again shows "Welcome back", fills in the name and gives the
   player back the same identity, including all their PC tokens. This also works for the Game Master (the button says
   "Rejoin as Game Master" when you enter the code of a game you ran).
-- **New device or cleared browser data:** the GM opens **People** and clicks **Copy rejoin link** next to the player and
+- **New device or cleared browser data:** the GM opens **People** and clicks **link** next to the player and
   sends it to them privately. Opening the link (`.../#/join/CODE?key=...`) and pressing **Join** restores the
   player's identity on that device.
 - The key is only shown to the GM, never broadcast to other players. Treat a rejoin link like a password: whoever

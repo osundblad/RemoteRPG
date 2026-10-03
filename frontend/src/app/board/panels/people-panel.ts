@@ -18,11 +18,11 @@ import { Participant } from '../../core/models';
             <button
               type="button"
               class="small"
-              [attr.aria-label]="'Copy rejoin link for ' + p.displayName"
+              [attr.aria-label]="'link for ' + p.displayName"
               title="Copy a personal link that brings this player back as themselves, with their characters"
               (click)="copyLink(p)"
             >
-              {{ copied() === p.id ? 'Copied' : 'Copy rejoin link' }}
+              {{ copied() === p.id ? 'Copied' : 'link' }}
             </button>
           }
         </li>

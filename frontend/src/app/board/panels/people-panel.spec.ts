@@ -35,7 +35,7 @@ describe('PeoplePanel', () => {
     ) as NodeListOf<HTMLButtonElement>;
 
     expect(buttons).toHaveLength(1);
-    expect(buttons[0].getAttribute('aria-label')).toBe('Copy rejoin link for Alice');
+    expect(buttons[0].getAttribute('aria-label')).toBe('link for Alice');
     buttons[0].click();
     await fixture.whenStable();
     fixture.detectChanges();
