@@ -1,0 +1,86 @@
+import { describe, expect, it } from 'vitest';
+import { applyEvent, BoardState, withTokenPosition } from './board-state';
+import { BoardEvent, Token } from './models';
+
+const token: Token = {
+  id: 't1',
+  type: 'PC',
+  label: 'Alice',
+  x: 1,
+  y: 2,
+  color: '#ff0000',
+  ownerParticipantId: 'p1',
+  imageId: null,
+};
+
+const empty: BoardState = {
+  sessionId: 's',
+  sessionName: 'Test',
+  joinCode: null,
+  mapImageId: null,
+  tokens: [],
+  strokes: [],
+  participants: [],
+};
+
+function event(partial: Partial<BoardEvent>): BoardEvent {
+  return {
+    type: 'TOKEN_ADDED',
+    token: null,
+    tokenId: null,
+    settled: true,
+    stroke: null,
+    strokeId: null,
+    mapImageId: null,
+    participant: null,
+    ...partial,
+  };
+}
+
+describe('applyEvent', () => {
+  it('adds a token only once, even when replayed', () => {
+    const added = event({ type: 'TOKEN_ADDED', token });
+    const state = applyEvent(applyEvent(empty, added), added);
+    expect(state.tokens).toEqual([token]);
+  });
+
+  it('moves a token', () => {
+    const state = applyEvent(
+      applyEvent(empty, event({ type: 'TOKEN_ADDED', token })),
+      event({ type: 'TOKEN_MOVED', token: { ...token, x: 50, y: 60 } }),
+    );
+    expect(state.tokens[0]).toMatchObject({ x: 50, y: 60 });
+  });
+
+  it('removes a token', () => {
+    const state = applyEvent(
+      applyEvent(empty, event({ type: 'TOKEN_ADDED', token })),
+      event({ type: 'TOKEN_REMOVED', tokenId: 't1' }),
+    );
+    expect(state.tokens).toEqual([]);
+  });
+
+  it('adds, erases and clears strokes', () => {
+    const stroke = { id: 's1', color: '#000000', width: 3, points: [0, 0, 1, 1] };
+    let state = applyEvent(empty, event({ type: 'STROKE_ADDED', stroke }));
+    expect(state.strokes).toHaveLength(1);
+    state = applyEvent(state, event({ type: 'STROKE_ERASED', strokeId: 's1' }));
+    expect(state.strokes).toHaveLength(0);
+    state = applyEvent(applyEvent(state, event({ type: 'STROKE_ADDED', stroke })), event({ type: 'STROKES_CLEARED' }));
+    expect(state.strokes).toHaveLength(0);
+  });
+
+  it('changes the map and tracks joining participants', () => {
+    let state = applyEvent(empty, event({ type: 'MAP_CHANGED', mapImageId: 'img' }));
+    expect(state.mapImageId).toBe('img');
+    state = applyEvent(state, event({ type: 'PARTICIPANT_JOINED', participant: { id: 'p', displayName: 'Bob', role: 'PLAYER' } }));
+    expect(state.participants).toHaveLength(1);
+  });
+
+  it('does not mutate the previous state', () => {
+    const before = applyEvent(empty, event({ type: 'TOKEN_ADDED', token }));
+    const after = withTokenPosition(before, 't1', 9, 9);
+    expect(before.tokens[0]).toMatchObject({ x: 1, y: 2 });
+    expect(after.tokens[0]).toMatchObject({ x: 9, y: 9 });
+  });
+});

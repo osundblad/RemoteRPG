@@ -1,0 +1,191 @@
+package se.eris.rrpg.remoterpg;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Import;
+import org.springframework.messaging.converter.JacksonJsonMessageConverter;
+import org.springframework.messaging.simp.stomp.StompFrameHandler;
+import org.springframework.messaging.simp.stomp.StompHeaders;
+import org.springframework.messaging.simp.stomp.StompSession;
+import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter;
+import org.springframework.web.socket.WebSocketHttpHeaders;
+import org.springframework.web.socket.client.standard.StandardWebSocketClient;
+import org.springframework.web.socket.messaging.WebSocketStompClient;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+import java.lang.reflect.Type;
+import java.net.CookieManager;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.util.UUID;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** End to end over real HTTP and WebSocket: login, subscribe, move tokens, receive broadcasts. */
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+class BoardRealtimeTests {
+
+    @LocalServerPort
+    int port;
+
+    private final ObjectMapper json = new ObjectMapper();
+
+    /** Minimal HTTP client that keeps cookies and echoes the XSRF token like the Angular app does. */
+    private class Client {
+        final CookieManager cookies = new CookieManager();
+        final HttpClient http = HttpClient.newBuilder().cookieHandler(cookies).build();
+
+        String xsrf() throws Exception {
+            http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/")).build(),
+                    HttpResponse.BodyHandlers.discarding());
+            return cookies.getCookieStore().getCookies().stream()
+                    .filter(c -> c.getName().equals("XSRF-TOKEN")).findFirst().orElseThrow().getValue();
+        }
+
+        JsonNode post(String path, String body) throws Exception {
+            HttpResponse<String> response = http.send(
+                    HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                            .header("Content-Type", "application/json")
+                            .header("X-XSRF-TOKEN", xsrf())
+                            .POST(HttpRequest.BodyPublishers.ofString(body)).build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+            return json.readTree(response.body());
+        }
+
+        int status(String path) throws Exception {
+            return http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).build(),
+                    HttpResponse.BodyHandlers.discarding()).statusCode();
+        }
+
+        String cookieHeader() {
+            return cookies.getCookieStore().getCookies().stream()
+                    .map(c -> c.getName() + "=" + c.getValue())
+                    .reduce((a, b) -> a + "; " + b).orElse("");
+        }
+
+        StompSession connect() throws Exception {
+            WebSocketStompClient stomp = new WebSocketStompClient(new StandardWebSocketClient());
+            stomp.setMessageConverter(new JacksonJsonMessageConverter());
+            WebSocketHttpHeaders headers = new WebSocketHttpHeaders();
+            headers.add("Cookie", cookieHeader());
+            return stomp.connectAsync("ws://localhost:" + port + "/ws", headers, new StompHeaders(),
+                    new StompSessionHandlerAdapter() {
+                    }).get(10, TimeUnit.SECONDS);
+        }
+    }
+
+    private BlockingQueue<JsonNode> subscribe(StompSession session, String destination) {
+        BlockingQueue<JsonNode> queue = new LinkedBlockingQueue<>();
+        session.subscribe(destination, new StompFrameHandler() {
+            @Override
+            public Type getPayloadType(StompHeaders headers) {
+                return JsonNode.class;
+            }
+
+            @Override
+            public void handleFrame(StompHeaders headers, Object payload) {
+                queue.add((JsonNode) payload);
+            }
+        });
+        return queue;
+    }
+
+    private JsonNode next(BlockingQueue<JsonNode> queue) throws Exception {
+        JsonNode node = queue.poll(10, TimeUnit.SECONDS);
+        assertThat(node).as("expected a message within 10s").isNotNull();
+        return node;
+    }
+
+    @Test
+    void gmAndPlayerShareTheBoard() throws Exception {
+        Client gm = new Client();
+        JsonNode created = gm.post("/api/sessions", "{\"sessionName\":\"Campaign\",\"displayName\":\"GM\"}");
+        UUID sessionId = UUID.fromString(created.get("sessionId").asString());
+        String joinCode = created.get("joinCode").asString();
+
+        Client player = new Client();
+        JsonNode joined = player.post("/api/sessions/join",
+                "{\"joinCode\":\"" + joinCode + "\",\"displayName\":\"Alice\"}");
+        String playerId = joined.get("participantId").asString();
+
+        StompSession gmWs = gm.connect();
+        StompSession playerWs = player.connect();
+        String topic = "/topic/session/" + sessionId + "/board";
+        BlockingQueue<JsonNode> gmEvents = subscribe(gmWs, topic);
+        BlockingQueue<JsonNode> playerEvents = subscribe(playerWs, topic);
+        BlockingQueue<JsonNode> playerErrors = subscribe(playerWs, "/user/queue/errors");
+        Thread.sleep(500); // let the subscriptions register
+
+        // GM adds a PC token for the player; both sides see it.
+        gmWs.send("/app/session/" + sessionId + "/token/add", json.readTree(
+                "{\"type\":\"PC\",\"label\":\"Alice\",\"x\":10,\"y\":10,\"color\":\"#ff0000\","
+                        + "\"ownerParticipantId\":\"" + playerId + "\"}"));
+        JsonNode added = next(playerEvents);
+        assertThat(added.get("type").asString()).isEqualTo("TOKEN_ADDED");
+        assertThat(next(gmEvents).get("type").asString()).isEqualTo("TOKEN_ADDED");
+        String tokenId = added.get("token").get("id").asString();
+
+        // The player moves their token; the GM sees it.
+        playerWs.send("/app/session/" + sessionId + "/token/move", json.readTree(
+                "{\"tokenId\":\"" + tokenId + "\",\"x\":42,\"y\":43,\"done\":true}"));
+        JsonNode moved = next(gmEvents);
+        assertThat(moved.get("type").asString()).isEqualTo("TOKEN_MOVED");
+        assertThat(moved.get("token").get("x").asDouble()).isEqualTo(42);
+        next(playerEvents);
+
+        // The player may not draw: they get an error and nothing is broadcast.
+        playerWs.send("/app/session/" + sessionId + "/stroke/add", json.readTree(
+                "{\"color\":\"#000000\",\"width\":3,\"points\":[0,0,5,5]}"));
+        assertThat(next(playerErrors).get("status").asInt()).isEqualTo(403);
+        assertThat(gmEvents.poll(500, TimeUnit.MILLISECONDS)).isNull();
+
+        // The GM draws; the player sees it.
+        gmWs.send("/app/session/" + sessionId + "/stroke/add", json.readTree(
+                "{\"color\":\"#000000\",\"width\":3,\"points\":[0,0,5,5]}"));
+        assertThat(next(playerEvents).get("type").asString()).isEqualTo("STROKE_ADDED");
+
+        // A reconnecting client gets everything from the snapshot.
+        HttpResponse<String> snapshot = player.http.send(HttpRequest.newBuilder(
+                        URI.create("http://localhost:" + port + "/api/sessions/" + sessionId + "/board")).build(),
+                HttpResponse.BodyHandlers.ofString());
+        JsonNode body = json.readTree(snapshot.body());
+        assertThat(body.get("tokens")).hasSize(1);
+        assertThat(body.get("strokes")).hasSize(1);
+        assertThat(body.get("joinCode").isNull()).isTrue();
+
+        gmWs.disconnect();
+        playerWs.disconnect();
+    }
+
+    @Test
+    void anonymousUsersAreRejected() throws Exception {
+        Client anonymous = new Client();
+        assertThat(anonymous.status("/api/me")).isEqualTo(401);
+        assertThat(anonymous.status("/api/sessions/" + UUID.randomUUID() + "/board")).isEqualTo(401);
+    }
+
+    @Test
+    void cannotSubscribeToAnotherSession() throws Exception {
+        Client mallory = new Client();
+        mallory.post("/api/sessions", "{\"sessionName\":\"Mine\",\"displayName\":\"Mallory\"}");
+        Client victim = new Client();
+        UUID victimSession = UUID.fromString(victim.post("/api/sessions",
+                "{\"sessionName\":\"Theirs\",\"displayName\":\"GM\"}").get("sessionId").asString());
+
+        StompSession ws = mallory.connect();
+        BlockingQueue<JsonNode> events = subscribe(ws, "/topic/session/" + victimSession + "/board");
+        Thread.sleep(500);
+        victim.connect().send("/app/session/" + victimSession + "/stroke/clear", "");
+
+        assertThat(events.poll(1, TimeUnit.SECONDS)).isNull();
+    }
+}

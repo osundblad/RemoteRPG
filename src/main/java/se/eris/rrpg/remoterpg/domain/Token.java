@@ -1,0 +1,65 @@
+package se.eris.rrpg.remoterpg.domain;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+import java.time.Instant;
+import java.util.UUID;
+
+@Entity
+@Table(name = "token")
+@Getter
+@Setter
+@NoArgsConstructor
+public class Token {
+
+    @Id
+    private UUID id;
+
+    @Column(nullable = false)
+    private UUID sessionId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private TokenType type;
+
+    @Column(nullable = false)
+    private String label;
+
+    @Column(nullable = false)
+    private double x;
+
+    @Column(nullable = false)
+    private double y;
+
+    @Column(nullable = false)
+    private String color;
+
+    private UUID ownerParticipantId;
+
+    private UUID imageId;
+
+    @Column(nullable = false)
+    private Instant createdAt;
+
+    public Token(UUID sessionId, TokenType type, String label, double x, double y, String color,
+                 UUID ownerParticipantId, UUID imageId) {
+        this.id = UUID.randomUUID();
+        this.sessionId = sessionId;
+        this.type = type;
+        this.label = label;
+        this.x = x;
+        this.y = y;
+        this.color = color;
+        this.ownerParticipantId = ownerParticipantId;
+        this.imageId = imageId;
+        this.createdAt = Instant.now();
+    }
+}

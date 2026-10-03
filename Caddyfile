@@ -1,0 +1,4 @@
+{$DOMAIN:localhost} {
+	# Caddy upgrades WebSocket connections (/ws) automatically.
+	reverse_proxy app:8080
+}

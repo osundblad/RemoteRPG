@@ -1,0 +1,109 @@
+package se.eris.rrpg.remoterpg.web;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
+import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+import se.eris.rrpg.remoterpg.domain.StoredImage;
+import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.BoardSnapshot;
+import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.ImageUploaded;
+import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
+import se.eris.rrpg.remoterpg.dto.SessionInfo;
+import se.eris.rrpg.remoterpg.dto.SetMapRequest;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.security.Principals;
+import se.eris.rrpg.remoterpg.security.SessionLogin;
+import se.eris.rrpg.remoterpg.service.ImageService;
+import se.eris.rrpg.remoterpg.service.SessionService;
+import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
+
+import java.security.Principal;
+import java.time.Duration;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api")
+public class SessionController {
+
+    private final SessionService sessions;
+    private final ImageService images;
+    private final SessionLogin login;
+    private final BoardEventPublisher publisher;
+
+    public SessionController(SessionService sessions, ImageService images, SessionLogin login,
+                             BoardEventPublisher publisher) {
+        this.sessions = sessions;
+        this.images = images;
+        this.login = login;
+        this.publisher = publisher;
+    }
+
+    /** Creates a session; the caller becomes its game master and is logged in. */
+    @PostMapping("/sessions")
+    public SessionInfo create(@Valid @RequestBody CreateSessionRequest request, HttpServletRequest httpRequest,
+                              HttpServletResponse httpResponse) {
+        SessionInfo info = sessions.create(request);
+        login.login(new ParticipantPrincipal(info.participantId(), info.sessionId(), info.role()),
+                httpRequest, httpResponse);
+        return info;
+    }
+
+    /** Joins a session as a player using the GM's join code. */
+    @PostMapping("/sessions/join")
+    public SessionInfo join(@Valid @RequestBody JoinSessionRequest request, HttpServletRequest httpRequest,
+                            HttpServletResponse httpResponse) {
+        SessionService.JoinResult result = sessions.join(request);
+        SessionInfo info = result.info();
+        login.login(new ParticipantPrincipal(info.participantId(), info.sessionId(), info.role()),
+                httpRequest, httpResponse);
+        publisher.publish(info.sessionId(), BoardEvent.participantJoined(result.participant()));
+        return info;
+    }
+
+    /** Who am I? Lets the SPA resume after a page reload. */
+    @GetMapping("/me")
+    public SessionInfo me(Principal principal) {
+        return sessions.me(Principals.from(principal));
+    }
+
+    @GetMapping("/sessions/{sessionId}/board")
+    public BoardSnapshot board(@PathVariable UUID sessionId, Principal principal) {
+        return sessions.snapshot(Principals.from(principal), sessionId);
+    }
+
+    @PutMapping("/sessions/{sessionId}/map")
+    public void setMap(@PathVariable UUID sessionId, @Valid @RequestBody SetMapRequest request,
+                       Principal principal) {
+        UUID imageId = sessions.setMap(Principals.from(principal), sessionId, request.imageId());
+        publisher.publish(sessionId, BoardEvent.mapChanged(imageId));
+    }
+
+    @PostMapping(value = "/sessions/{sessionId}/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ImageUploaded upload(@PathVariable UUID sessionId, @RequestParam("file") MultipartFile file,
+                                Principal principal) {
+        return new ImageUploaded(images.store(Principals.from(principal), sessionId, file));
+    }
+
+    @GetMapping("/sessions/{sessionId}/images/{imageId}")
+    public ResponseEntity<byte[]> image(@PathVariable UUID sessionId, @PathVariable UUID imageId,
+                                        Principal principal) {
+        StoredImage image = images.get(Principals.from(principal), sessionId, imageId);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(image.getContentType()))
+                .cacheControl(CacheControl.maxAge(Duration.ofDays(1)).cachePrivate().immutable())
+                .body(image.getData());
+    }
+}

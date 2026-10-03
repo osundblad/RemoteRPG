@@ -1,0 +1,48 @@
+# Production-like setup: Postgres, the app, and Caddy providing HTTPS (required for secure WebSockets
+# when players connect from outside your network).
+#
+#   DOMAIN=rpg.example.com POSTGRES_PASSWORD=change-me docker compose up -d --build
+#
+# For a local trial without a domain, use DOMAIN=localhost (Caddy issues a local certificate).
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: remoterpg
+      POSTGRES_USER: remoterpg
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    volumes:
+      - db-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U remoterpg"]
+      interval: 5s
+      retries: 10
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/remoterpg
+      DB_USER: remoterpg
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      SERVER_FORWARD_HEADERS_STRATEGY: framework
+      SERVER_SERVLET_SESSION_COOKIE_SECURE: "true"
+
+  caddy:
+    image: caddy:2-alpine
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+
+volumes:
+  db-data:
+  caddy-data:

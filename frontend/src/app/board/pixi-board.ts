@@ -1,0 +1,571 @@
+import { Application, Circle, Container, FederatedPointerEvent, Graphics, Point, Sprite, Text, Texture } from 'pixi.js';
+import { Stroke, Token } from '../core/models';
+import { distanceToPolyline, initials, parseColor } from './geometry';
+
+export type Tool = 'select' | 'pen' | 'eraser';
+
+export interface BoardCallbacks {
+  moveToken(id: string, x: number, y: number, done: boolean): void;
+  addStroke(points: number[]): void;
+  eraseStroke(id: string): void;
+  selectToken(id: string | null): void;
+}
+
+export interface RenderState {
+  tokens: readonly Token[];
+  strokes: readonly Stroke[];
+  /** Image URL of the map, or null for an empty board. */
+  mapUrl: string | null;
+  /** Resolves a token image id to a URL. */
+  tokenImageUrl(imageId: string): string;
+  myParticipantId: string;
+  isGm: boolean;
+}
+
+interface TokenView {
+  container: Container;
+  token: Token;
+  signature: string;
+  selection: Graphics;
+}
+
+const TOKEN_RADIUS = 28;
+const GRID_SIZE = 70;
+const DEFAULT_WORLD = { width: 2100, height: 1400 };
+const MIN_ZOOM = 0.1;
+const MAX_ZOOM = 5;
+const DRAG_SEND_INTERVAL_MS = 40;
+const MAX_STROKE_POINTS = 1800;
+
+type Mode = 'none' | 'pan' | 'draw' | 'erase' | 'drag';
+
+/**
+ * PixiJS renderer for the shared board. It is deliberately independent of Angular: it receives plain state via
+ * {@link render} and reports user intent through {@link BoardCallbacks}.
+ *
+ * Layers, bottom to top: backdrop, map, grid, strokes, tokens, fog, live drawing preview.
+ */
+export class PixiBoard {
+  /** Reserved for the fog of war extension: hidden regions are drawn here, above the tokens. */
+  readonly fogLayer = new Container();
+
+  private readonly world = new Container();
+  private readonly backdrop = new Graphics();
+  private readonly grid = new Graphics();
+  private readonly mapLayer = new Container();
+  private readonly strokeLayer = new Container();
+  private readonly tokenLayer = new Container();
+  private readonly preview = new Graphics();
+
+  private readonly tokenViews = new Map<string, TokenView>();
+  private readonly strokeViews = new Map<string, Graphics>();
+  private readonly pendingStrokes = new Set<Graphics>();
+  private readonly erasing = new Set<string>();
+  private readonly textures = new Map<string, Promise<Texture>>();
+
+  private worldSize = { ...DEFAULT_WORLD };
+  private mapUrl: string | null = null;
+  private mapRequest = 0;
+  private hasFitted = false;
+
+  private tool: Tool = 'select';
+  private penColor = '#ff3b30';
+  private penWidth = 4;
+  private canDraw = false;
+  private canMoveAnyToken = false;
+  private myParticipantId = '';
+  private selectedId: string | null = null;
+
+  private mode: Mode = 'none';
+  private panStart: { pointer: Point; position: Point } | null = null;
+  private drawing: number[] = [];
+  private drag: { id: string; offset: Point; lastSent: number; x: number; y: number } | null = null;
+  private lastState: RenderState | null = null;
+  private destroyed = false;
+
+  private constructor(
+    private readonly app: Application,
+    private readonly host: HTMLElement,
+    private readonly callbacks: BoardCallbacks,
+  ) {}
+
+  static async create(host: HTMLElement, callbacks: BoardCallbacks): Promise<PixiBoard> {
+    const app = new Application();
+    await app.init({
+      resizeTo: host,
+      background: 0x16171c,
+      antialias: true,
+      autoDensity: true,
+      resolution: window.devicePixelRatio || 1,
+    });
+    host.appendChild(app.canvas);
+    const board = new PixiBoard(app, host, callbacks);
+    board.setup();
+    return board;
+  }
+
+  // ---- public API ----
+
+  setTool(tool: Tool): void {
+    this.tool = tool;
+    this.updateCursor();
+    this.tokenViews.forEach((view) => this.applyInteractivity(view));
+  }
+
+  setPen(color: string, width: number): void {
+    this.penColor = color;
+    this.penWidth = width;
+  }
+
+  setSelected(id: string | null): void {
+    this.selectedId = id;
+    this.tokenViews.forEach((view) => (view.selection.visible = view.token.id === id));
+  }
+
+  /** Centre of the visible area in map coordinates; where newly added tokens appear. */
+  viewCenter(): { x: number; y: number } {
+    const p = this.world.toLocal(new Point(this.app.screen.width / 2, this.app.screen.height / 2));
+    return {
+      x: Math.round(Math.max(0, Math.min(this.worldSize.width, p.x))),
+      y: Math.round(Math.max(0, Math.min(this.worldSize.height, p.y))),
+    };
+  }
+
+  resetView(): void {
+    const { width, height } = this.app.screen;
+    if (width === 0 || height === 0) {
+      return;
+    }
+    const scale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.min(width / this.worldSize.width, height / this.worldSize.height) * 0.95));
+    this.world.scale.set(scale);
+    this.world.position.set((width - this.worldSize.width * scale) / 2, (height - this.worldSize.height * scale) / 2);
+  }
+
+  render(state: RenderState): void {
+    if (this.destroyed) {
+      return;
+    }
+    this.lastState = state;
+    this.canDraw = state.isGm;
+    this.canMoveAnyToken = state.isGm;
+    this.myParticipantId = state.myParticipantId;
+    this.syncMap(state);
+    this.syncStrokes(state);
+    this.syncTokens(state);
+    this.updateCursor();
+  }
+
+  destroy(): void {
+    this.destroyed = true;
+    this.host.removeEventListener('wheel', this.onWheel);
+    this.host.removeEventListener('contextmenu', this.preventContextMenu);
+    this.app.destroy(true, { children: true });
+  }
+
+  // ---- setup & input ----
+
+  private setup(): void {
+    const { app, world } = this;
+    world.addChild(this.backdrop, this.mapLayer, this.grid, this.strokeLayer, this.tokenLayer, this.fogLayer, this.preview);
+    this.tokenLayer.sortableChildren = false;
+    app.stage.addChild(world);
+    app.stage.eventMode = 'static';
+    app.stage.hitArea = app.screen;
+    app.stage.on('pointerdown', this.onPointerDown);
+    app.stage.on('globalpointermove', this.onPointerMove);
+    app.stage.on('pointerup', this.onPointerUp);
+    app.stage.on('pointerupoutside', this.onPointerUp);
+    this.host.addEventListener('wheel', this.onWheel, { passive: false });
+    this.host.addEventListener('contextmenu', this.preventContextMenu);
+    this.drawWorldBackground();
+    this.resetView();
+  }
+
+  private readonly preventContextMenu = (e: Event): void => e.preventDefault();
+
+  private readonly onWheel = (e: WheelEvent): void => {
+    e.preventDefault();
+    const rect = this.app.canvas.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+    const oldScale = this.world.scale.x;
+    const newScale = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, oldScale * Math.exp(-e.deltaY * 0.0015)));
+    const ratio = newScale / oldScale;
+    this.world.position.set(px - (px - this.world.x) * ratio, py - (py - this.world.y) * ratio);
+    this.world.scale.set(newScale);
+  };
+
+  private readonly onPointerDown = (e: FederatedPointerEvent): void => {
+    const panButton = e.button === 1 || e.button === 2;
+    if (panButton || (this.tool === 'select' && e.button === 0)) {
+      if (this.tool === 'select' && e.button === 0) {
+        this.callbacks.selectToken(null);
+      }
+      this.mode = 'pan';
+      this.panStart = { pointer: e.global.clone(), position: this.world.position.clone() };
+      this.updateCursor();
+    } else if (e.button === 0 && this.tool === 'pen' && this.canDraw) {
+      const p = this.world.toLocal(e.global);
+      this.mode = 'draw';
+      this.drawing = [p.x, p.y];
+      this.drawPreview();
+    } else if (e.button === 0 && this.tool === 'eraser' && this.canDraw) {
+      this.mode = 'erase';
+      this.eraseAt(this.world.toLocal(e.global));
+    }
+  };
+
+  private readonly onPointerMove = (e: FederatedPointerEvent): void => {
+    switch (this.mode) {
+      case 'pan':
+        if (this.panStart) {
+          this.world.position.set(
+            this.panStart.position.x + e.global.x - this.panStart.pointer.x,
+            this.panStart.position.y + e.global.y - this.panStart.pointer.y,
+          );
+        }
+        break;
+      case 'draw': {
+        const p = this.world.toLocal(e.global);
+        const n = this.drawing.length;
+        const minDistance = 2 / this.world.scale.x;
+        if (Math.hypot(p.x - this.drawing[n - 2], p.y - this.drawing[n - 1]) >= minDistance) {
+          this.drawing.push(p.x, p.y);
+          this.drawPreview();
+          if (this.drawing.length / 2 >= MAX_STROKE_POINTS) {
+            this.finishStroke();
+            this.mode = 'draw';
+            this.drawing = [p.x, p.y];
+          }
+        }
+        break;
+      }
+      case 'erase':
+        this.eraseAt(this.world.toLocal(e.global));
+        break;
+      case 'drag':
+        this.dragTo(e);
+        break;
+      default:
+        break;
+    }
+  };
+
+  private readonly onPointerUp = (): void => {
+    if (this.mode === 'draw') {
+      this.finishStroke();
+    } else if (this.mode === 'drag' && this.drag) {
+      const { id, x, y } = this.drag;
+      this.callbacks.moveToken(id, x, y, true);
+      this.drag = null;
+    }
+    this.mode = 'none';
+    this.panStart = null;
+    this.updateCursor();
+  };
+
+  private updateCursor(): void {
+    let cursor = 'default';
+    if (this.mode === 'pan') {
+      cursor = 'grabbing';
+    } else if (this.tool === 'pen' && this.canDraw) {
+      cursor = 'crosshair';
+    } else if (this.tool === 'eraser' && this.canDraw) {
+      cursor = 'cell';
+    } else if (this.tool === 'select') {
+      cursor = 'grab';
+    }
+    this.app.canvas.style.cursor = cursor;
+  }
+
+  // ---- drawing ----
+
+  private drawPreview(): void {
+    this.preview.clear();
+    this.paintStroke(this.preview, this.penColor, this.penWidth, this.drawing);
+  }
+
+  private finishStroke(): void {
+    if (this.drawing.length >= 2) {
+      this.callbacks.addStroke(this.drawing.map((v) => Math.round(v * 100) / 100));
+      // Keep the preview on screen until the server echo arrives, so the line does not flicker away.
+      const finished = this.preview.clone();
+      this.strokeLayer.addChild(finished);
+      this.pendingStrokes.add(finished);
+      setTimeout(() => this.dropPending(finished), 3000);
+    }
+    this.preview.clear();
+    this.drawing = [];
+  }
+
+  private dropPending(graphics: Graphics): void {
+    if (this.pendingStrokes.delete(graphics) && !graphics.destroyed) {
+      graphics.destroy();
+    }
+  }
+
+  private paintStroke(g: Graphics, colorHex: string, width: number, points: readonly number[]): void {
+    const { color, alpha } = parseColor(colorHex);
+    if (points.length === 2) {
+      g.circle(points[0], points[1], width / 2).fill({ color, alpha });
+      return;
+    }
+    g.moveTo(points[0], points[1]);
+    for (let i = 2; i + 1 < points.length; i += 2) {
+      g.lineTo(points[i], points[i + 1]);
+    }
+    g.stroke({ width, color, alpha, cap: 'round', join: 'round' });
+  }
+
+  private eraseAt(p: Point): void {
+    const slack = 8 / this.world.scale.x;
+    this.strokeViews.forEach((view, id) => {
+      const stroke = this.lastState?.strokes.find((s) => s.id === id);
+      if (!stroke || this.erasing.has(id)) {
+        return;
+      }
+      if (distanceToPolyline(p.x, p.y, stroke.points) <= stroke.width / 2 + slack) {
+        this.erasing.add(id);
+        view.visible = false;
+        this.callbacks.eraseStroke(id);
+        // If the server rejects the erase, bring the stroke back.
+        setTimeout(() => {
+          this.erasing.delete(id);
+          const existing = this.strokeViews.get(id);
+          if (existing && !existing.destroyed) {
+            existing.visible = true;
+          }
+        }, 2500);
+      }
+    });
+  }
+
+  // ---- state sync ----
+
+  private syncMap(state: RenderState): void {
+    if (state.mapUrl === this.mapUrl) {
+      return;
+    }
+    this.mapUrl = state.mapUrl;
+    const request = ++this.mapRequest;
+    if (!state.mapUrl) {
+      this.mapLayer.removeChildren().forEach((child) => child.destroy());
+      this.worldSize = { ...DEFAULT_WORLD };
+      this.drawWorldBackground();
+      return;
+    }
+    this.loadTexture(state.mapUrl)
+      .then((texture) => {
+        if (this.destroyed || request !== this.mapRequest) {
+          return;
+        }
+        this.mapLayer.removeChildren().forEach((child) => child.destroy());
+        this.mapLayer.addChild(new Sprite(texture));
+        this.worldSize = { width: texture.width, height: texture.height };
+        this.drawWorldBackground();
+        if (!this.hasFitted) {
+          this.hasFitted = true;
+          this.resetView();
+        }
+      })
+      .catch((error) => console.error('Could not load map image', error));
+  }
+
+  private syncStrokes(state: RenderState): void {
+    const seen = new Set<string>();
+    let added = false;
+    for (const stroke of state.strokes) {
+      seen.add(stroke.id);
+      if (!this.strokeViews.has(stroke.id)) {
+        const g = new Graphics();
+        this.paintStroke(g, stroke.color, stroke.width, stroke.points);
+        this.strokeLayer.addChild(g);
+        this.strokeViews.set(stroke.id, g);
+        added = true;
+      }
+    }
+    for (const [id, view] of this.strokeViews) {
+      if (!seen.has(id)) {
+        view.destroy();
+        this.strokeViews.delete(id);
+        this.erasing.delete(id);
+      }
+    }
+    if (added) {
+      // The authoritative strokes have arrived; drop the local stand-ins.
+      [...this.pendingStrokes].forEach((g) => this.dropPending(g));
+    }
+  }
+
+  private syncTokens(state: RenderState): void {
+    const seen = new Set<string>();
+    for (const token of state.tokens) {
+      seen.add(token.id);
+      let view = this.tokenViews.get(token.id);
+      const signature = `${token.type}|${token.label}|${token.color}|${token.imageId ?? ''}`;
+      if (!view || view.signature !== signature) {
+        view?.container.destroy({ children: true });
+        view = this.createTokenView(token, signature, state);
+        this.tokenViews.set(token.id, view);
+        this.tokenLayer.addChild(view.container);
+      }
+      view.token = token;
+      if (this.drag?.id !== token.id) {
+        view.container.position.set(token.x, token.y);
+      }
+      this.applyInteractivity(view);
+    }
+    for (const [id, view] of this.tokenViews) {
+      if (!seen.has(id)) {
+        view.container.destroy({ children: true });
+        this.tokenViews.delete(id);
+        if (this.selectedId === id) {
+          this.callbacks.selectToken(null);
+        }
+      }
+    }
+  }
+
+  private createTokenView(token: Token, signature: string, state: RenderState): TokenView {
+    const { color, alpha } = parseColor(token.color);
+    const container = new Container();
+    container.hitArea = new Circle(0, 0, TOKEN_RADIUS);
+    container.interactiveChildren = false;
+
+    const body = new Graphics()
+      .circle(0, 0, TOKEN_RADIUS)
+      .fill({ color, alpha })
+      .stroke({ width: 4, color: token.type === 'PC' ? 0xffffff : 0x1a1a1a, alpha: 0.95 });
+    container.addChild(body);
+
+    const initialsText = new Text({
+      text: initials(token.label),
+      style: { fontFamily: 'system-ui, sans-serif', fontSize: 20, fontWeight: '700', fill: 0xffffff, stroke: { color: 0x000000, width: 3 } },
+    });
+    initialsText.anchor.set(0.5);
+    container.addChild(initialsText);
+
+    if (token.imageId) {
+      this.addTokenImage(container, state.tokenImageUrl(token.imageId), initialsText);
+    }
+
+    const name = new Text({
+      text: token.label,
+      style: { fontFamily: 'system-ui, sans-serif', fontSize: 14, fontWeight: '600', fill: 0xffffff, stroke: { color: 0x000000, width: 4 } },
+    });
+    name.anchor.set(0.5, 0);
+    name.position.set(0, TOKEN_RADIUS + 4);
+    container.addChild(name);
+
+    const selection = new Graphics()
+      .circle(0, 0, TOKEN_RADIUS + 6)
+      .stroke({ width: 3, color: 0xffd60a });
+    selection.visible = token.id === this.selectedId;
+    container.addChild(selection);
+
+    container.on('pointerdown', (e: FederatedPointerEvent) => this.onTokenPointerDown(token.id, container, e));
+    return { container, token, signature, selection };
+  }
+
+  private addTokenImage(container: Container, url: string, initialsText: Text): void {
+    this.loadTexture(url)
+      .then((texture) => {
+        if (container.destroyed) {
+          return;
+        }
+        const sprite = new Sprite(texture);
+        sprite.anchor.set(0.5);
+        sprite.scale.set((TOKEN_RADIUS * 2) / Math.min(texture.width, texture.height));
+        const mask = new Graphics().circle(0, 0, TOKEN_RADIUS - 2).fill(0xffffff);
+        sprite.mask = mask;
+        container.addChildAt(mask, 1);
+        container.addChildAt(sprite, 2);
+        initialsText.visible = false;
+      })
+      .catch((error) => console.error('Could not load token image', error));
+  }
+
+  private canDrag(token: Token): boolean {
+    return this.canMoveAnyToken || (token.type === 'PC' && token.ownerParticipantId === this.myParticipantId);
+  }
+
+  private applyInteractivity(view: TokenView): void {
+    const interactive = this.tool === 'select' && this.canDrag(view.token);
+    view.container.eventMode = interactive ? 'static' : 'none';
+    view.container.cursor = interactive ? 'grab' : 'default';
+  }
+
+  private onTokenPointerDown(id: string, container: Container, e: FederatedPointerEvent): void {
+    if (e.button !== 0) {
+      return; // let right/middle button bubble up to the stage so the board can still be panned
+    }
+    e.stopPropagation();
+    const pointer = this.world.toLocal(e.global);
+    this.mode = 'drag';
+    this.drag = {
+      id,
+      offset: new Point(container.x - pointer.x, container.y - pointer.y),
+      lastSent: 0,
+      x: container.x,
+      y: container.y,
+    };
+    this.tokenLayer.addChild(container); // bring to front
+    this.callbacks.selectToken(id);
+    this.app.canvas.style.cursor = 'grabbing';
+  }
+
+  private dragTo(e: FederatedPointerEvent): void {
+    if (!this.drag) {
+      return;
+    }
+    const view = this.tokenViews.get(this.drag.id);
+    if (!view) {
+      return;
+    }
+    const pointer = this.world.toLocal(e.global);
+    const x = Math.round(Math.max(0, Math.min(this.worldSize.width, pointer.x + this.drag.offset.x)));
+    const y = Math.round(Math.max(0, Math.min(this.worldSize.height, pointer.y + this.drag.offset.y)));
+    this.drag.x = x;
+    this.drag.y = y;
+    view.container.position.set(x, y);
+    const now = performance.now();
+    if (now - this.drag.lastSent >= DRAG_SEND_INTERVAL_MS) {
+      this.drag.lastSent = now;
+      this.callbacks.moveToken(this.drag.id, x, y, false);
+    }
+  }
+
+  // ---- helpers ----
+
+  private drawWorldBackground(): void {
+    const { width, height } = this.worldSize;
+    this.backdrop.clear().rect(0, 0, width, height).fill(0x2b2d36);
+    this.grid.clear();
+    for (let x = 0; x <= width; x += GRID_SIZE) {
+      this.grid.moveTo(x, 0).lineTo(x, height);
+    }
+    for (let y = 0; y <= height; y += GRID_SIZE) {
+      this.grid.moveTo(0, y).lineTo(width, y);
+    }
+    this.grid.stroke({ width: 1, color: 0xffffff, alpha: 0.12 });
+  }
+
+  /** Fetches with the session cookie and decodes manually: image URLs have no file extension for Pixi to sniff. */
+  private loadTexture(url: string): Promise<Texture> {
+    let texture = this.textures.get(url);
+    if (!texture) {
+      texture = fetch(url, { credentials: 'same-origin' })
+        .then((response) => {
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+          }
+          return response.blob();
+        })
+        .then((blob) => createImageBitmap(blob))
+        .then((bitmap) => Texture.from(bitmap));
+      texture.catch(() => this.textures.delete(url));
+      this.textures.set(url, texture);
+    }
+    return texture;
+  }
+}
