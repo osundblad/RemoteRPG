@@ -114,6 +114,11 @@ export class BoardStore {
     this.socket.send('wall/toggle', { wallId });
   }
 
+  /** Turns a secret door into an ordinary door that players can see. */
+  revealSecretDoor(wallId: string): void {
+    this.socket.send('wall/reveal', { wallId });
+  }
+
   removeWall(wallId: string): void {
     this.socket.send('wall/remove', { wallId });
   }

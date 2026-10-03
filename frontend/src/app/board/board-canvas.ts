@@ -73,6 +73,7 @@ export class BoardCanvas implements OnDestroy {
   readonly tokenSelected = output<string | null>();
   readonly wallDrawn = output<WallDraft>();
   readonly doorToggled = output<string>();
+  readonly secretRevealed = output<string>();
   readonly wallErased = output<string>();
 
   private readonly host = viewChild.required<ElementRef<HTMLElement>>('host');
@@ -137,6 +138,7 @@ export class BoardCanvas implements OnDestroy {
       selectToken: (id) => this.tokenSelected.emit(id),
       addWall: (kind, x1, y1, x2, y2) => this.wallDrawn.emit({ kind, x1, y1, x2, y2 }),
       toggleDoor: (id) => this.doorToggled.emit(id),
+      revealSecretDoor: (id) => this.secretRevealed.emit(id),
       removeWall: (id) => this.wallErased.emit(id),
     });
     if (this.destroyed) {

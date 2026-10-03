@@ -184,8 +184,9 @@ Controls:
 | Draw (GM)       | Select **Draw**, pick colour and width, drag on the board.            |
 | Erase (GM)      | Select **Erase**, then click or drag over a line.                     |
 | Remove a token  | GM: click the token, then "Remove from board".                        |
-| Wall / Door (GM)| Select **Wall** or **Door** and drag. Ends snap to half squares (hold Alt to place freely). |
+| Wall / Door / Secret door (GM) | Open **Walls and doors** in the left menu, pick a tool and drag. Ends snap to half squares (hold Alt to place freely). |
 | Open/close door | GM: click the door with the **Move** tool. **Erase** removes walls and doors. |
+| Reveal a secret door | GM: click the dashed secret door with the **Move** tool. |
 
 ### Fog of war
 
@@ -197,12 +198,22 @@ Tick **Fog of war** under Rules to hide the board from the players:
   the drawings in them. NPC tokens are only shown while they stand in the field of vision.
 - The GM sees everything, with the players' fog drawn as a light shade and hidden NPC tokens dimmed.
 
+Walls, doors and secret doors all block the view:
+
+- **Wall** (solid red): only the GM sees it.
+- **Door** (orange; green when open): players see it once the centre of the door has been seen, but it blocks their view
+  until the GM opens it by clicking it.
+- **Secret door** (dashed purple): blocks the view like a wall and is completely hidden from players. Clicking it
+  as GM *reveals* it, which turns it into an ordinary closed door.
+
+The drawing tools and the wall tools sit in foldable sections of the left menu.
+
 Players cannot cheat by walking their PCs around: unless **Auto update fog** is ticked, moving
 a PC reveals nothing. The field of vision and explored areas are only updated when the GM presses
 **Update fog** in the left menu, just below Move. With the option on, they follow the PCs, and changes to walls, doors or vision,
 automatically. Auto recalculation is off by default. Changing the map starts a new exploration.
 
-The hiding happens on the server: NPC tokens in the dark, drawings in unexplored areas and the walls are never
+The hiding happens on the server: NPC tokens in the dark, drawings in unexplored areas, walls, secret doors and unexplored doors are never
 sent to players, so inspecting the browser cannot reveal them. **One exception:** the map picture itself is
 sent in full and only covered by the fog on screen, so a technically skilled player could download it. If that
 matters, split the map into parts or only upload what is already known to the party.

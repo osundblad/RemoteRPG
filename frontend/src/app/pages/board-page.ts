@@ -53,6 +53,7 @@ import { NewToken } from '../core/models';
         (strokeErased)="store.eraseStroke($event)"
         (wallDrawn)="store.addWall($event.kind, $event.x1, $event.y1, $event.x2, $event.y2)"
         (doorToggled)="store.toggleDoor($event)"
+        (secretRevealed)="store.revealSecretDoor($event)"
         (wallErased)="store.removeWall($event)"
       />
 

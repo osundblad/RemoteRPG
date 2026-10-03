@@ -40,6 +40,16 @@ test('GM and player share a board and the player moves their own token', async (
   await addTokenFold.locator('summary').click();
   await expect(gm.getByRole('button', { name: 'Add to board' })).toBeVisible();
 
+  // The drawing tools in the left menu can be folded away.
+  const drawingFold = gm
+    .locator('details.fold')
+    .filter({ has: gm.locator('summary', { hasText: /^Drawing$/ }) });
+  await expect(gm.getByRole('button', { name: 'Draw', exact: true })).toBeVisible();
+  await drawingFold.locator('summary').click();
+  await expect(gm.getByRole('button', { name: 'Draw', exact: true })).toBeHidden();
+  await drawingFold.locator('summary').click();
+  await expect(gm.getByRole('button', { name: 'Draw', exact: true })).toBeVisible();
+
   // GM adds Alice's PC token and an NPC.
   await gm.getByLabel('Name', { exact: true }).fill('Alice');
   // "Controlled by" defaults to the first player, so Alice owns the token without further clicks.

@@ -4,6 +4,7 @@ import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
+import se.eris.rrpg.remoterpg.dto.WallDto;
 import se.eris.rrpg.remoterpg.fog.FogContext;
 import se.eris.rrpg.remoterpg.service.FogService;
 
@@ -12,7 +13,7 @@ import java.util.UUID;
 /**
  * Decides what part of a board event the players may receive. Hidden things never leave the server: with fog of
  * war on, NPC tokens outside the field of vision and drawings in unexplored areas are simply not sent, and the
- * walls are only ever sent to the game master.
+ * walls and secret doors are only ever sent to the game master.
  */
 @Component
 public class PlayerFilter {
@@ -26,8 +27,14 @@ public class PlayerFilter {
     /** @return the event to send to the players, or null if they should not get it */
     public BoardEvent forPlayers(UUID sessionId, BoardEvent event) {
         switch (event.type()) {
-            case WALL_ADDED, WALL_UPDATED, WALL_REMOVED:
-                return null;
+            case WALL_ADDED, WALL_UPDATED: {
+                // Doors in explored areas are known to the players (also when opened, closed or revealed).
+                // Walls and secret doors never are; doors elsewhere arrive with the fog update that explores them.
+                WallDto wall = event.wall();
+                return fog.context(sessionId).doorVisible(wall.kind(), wall.x1(), wall.y1(), wall.x2(), wall.y2())
+                        ? event
+                        : null;
+            }
             case TOKEN_ADDED, TOKEN_MOVED, TOKEN_UPDATED: {
                 FogContext context = fog.context(sessionId);
                 TokenDto token = event.token();

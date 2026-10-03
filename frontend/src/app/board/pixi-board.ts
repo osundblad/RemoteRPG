@@ -13,7 +13,7 @@ import { Fog, Stroke, Token, Wall, WallKind } from '../core/models';
 import { FogMask } from './fog-mask';
 import { distanceToPolyline, distanceToSegment, initials, parseColor } from './geometry';
 
-export type Tool = 'select' | 'pen' | 'eraser' | 'wall' | 'door';
+export type Tool = 'select' | 'pen' | 'eraser' | 'wall' | 'door' | 'secret';
 
 export interface BoardCallbacks {
   moveToken(id: string, x: number, y: number, done: boolean): void;
@@ -22,6 +22,7 @@ export interface BoardCallbacks {
   selectToken(id: string | null): void;
   addWall(kind: WallKind, x1: number, y1: number, x2: number, y2: number): void;
   toggleDoor(id: string): void;
+  revealSecretDoor(id: string): void;
   removeWall(id: string): void;
 }
 
@@ -58,6 +59,27 @@ const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 5;
 const DRAG_SEND_INTERVAL_MS = 40;
 const MAX_STROKE_POINTS = 1800;
+
+const WALL_COLOR = 0xff4d4d;
+const DOOR_COLOR = 0xffa500;
+const OPEN_DOOR_COLOR = 0x7ee081;
+const SECRET_COLOR = 0xd36bff;
+const DASH = 12;
+const GAP = 9;
+
+/** Adds a dashed line to the path of {@code g}; the caller strokes it. */
+function dashedLine(g: Graphics, x1: number, y1: number, x2: number, y2: number): void {
+  const length = Math.hypot(x2 - x1, y2 - y1);
+  if (length === 0) {
+    return;
+  }
+  const ux = (x2 - x1) / length;
+  const uy = (y2 - y1) / length;
+  for (let at = 0; at < length; at += DASH + GAP) {
+    const end = Math.min(at + DASH, length);
+    g.moveTo(x1 + ux * at, y1 + uy * at).lineTo(x1 + ux * end, y1 + uy * end);
+  }
+}
 
 type Mode = 'none' | 'pan' | 'draw' | 'erase' | 'drag' | 'wall';
 
@@ -255,7 +277,11 @@ export class PixiBoard {
     if (e.button === 0 && this.tool === 'select' && this.canDraw) {
       const door = this.doorAt(this.world.toLocal(e.global));
       if (door) {
-        this.callbacks.toggleDoor(door.id);
+        if (door.kind === 'SECRET_DOOR') {
+          this.callbacks.revealSecretDoor(door.id);
+        } else {
+          this.callbacks.toggleDoor(door.id);
+        }
         return;
       }
     }
@@ -271,7 +297,7 @@ export class PixiBoard {
       this.mode = 'draw';
       this.drawing = [p.x, p.y];
       this.drawPreview();
-    } else if (e.button === 0 && (this.tool === 'wall' || this.tool === 'door') && this.canDraw) {
+    } else if (e.button === 0 && this.isWallTool() && this.canDraw) {
       const p = this.snapToWallGrid(this.world.toLocal(e.global), e.altKey);
       this.mode = 'wall';
       this.wallDraft = { x1: p.x, y1: p.y, x2: p.x, y2: p.y };
@@ -332,7 +358,7 @@ export class PixiBoard {
     } else if (this.mode === 'wall' && this.wallDraft) {
       const { x1, y1, x2, y2 } = this.wallDraft;
       if (Math.hypot(x2 - x1, y2 - y1) >= WALL_SNAP / 2) {
-        this.callbacks.addWall(this.tool === 'door' ? 'DOOR' : 'WALL', x1, y1, x2, y2);
+        this.callbacks.addWall(this.wallKindOfTool(), x1, y1, x2, y2);
       }
       this.wallDraft = null;
       this.preview.clear();
@@ -350,10 +376,7 @@ export class PixiBoard {
     let cursor = 'default';
     if (this.mode === 'pan') {
       cursor = 'grabbing';
-    } else if (
-      (this.tool === 'pen' || this.tool === 'wall' || this.tool === 'door') &&
-      this.canDraw
-    ) {
+    } else if ((this.tool === 'pen' || this.isWallTool()) && this.canDraw) {
       cursor = 'crosshair';
     } else if (this.tool === 'eraser' && this.canDraw) {
       cursor = 'cell';
@@ -446,26 +469,42 @@ export class PixiBoard {
     };
   }
 
+  private isWallTool(): boolean {
+    return this.tool === 'wall' || this.tool === 'door' || this.tool === 'secret';
+  }
+
+  private wallKindOfTool(): WallKind {
+    return this.tool === 'door' ? 'DOOR' : this.tool === 'secret' ? 'SECRET_DOOR' : 'WALL';
+  }
+
   private drawWallDraft(): void {
     const d = this.wallDraft;
     this.preview.clear();
     if (!d) {
       return;
     }
-    this.preview
-      .moveTo(d.x1, d.y1)
-      .lineTo(d.x2, d.y2)
-      .stroke({ width: 4, color: this.tool === 'door' ? 0xffa500 : 0xff4d4d, alpha: 0.8 });
+    const color =
+      this.tool === 'door' ? DOOR_COLOR : this.tool === 'secret' ? SECRET_COLOR : WALL_COLOR;
+    if (this.tool === 'secret') {
+      dashedLine(this.preview, d.x1, d.y1, d.x2, d.y2);
+    } else {
+      this.preview.moveTo(d.x1, d.y1).lineTo(d.x2, d.y2);
+    }
+    this.preview.stroke({ width: 4, color, alpha: 0.8 });
   }
 
   private doorAt(p: Point): Wall | undefined {
     const slack = 10 / this.world.scale.x;
     return this.lastState?.walls.find(
-      (w) => w.kind === 'DOOR' && distanceToSegment(p.x, p.y, w.x1, w.y1, w.x2, w.y2) <= slack,
+      (w) => w.kind !== 'WALL' && distanceToSegment(p.x, p.y, w.x1, w.y1, w.x2, w.y2) <= slack,
     );
   }
 
-  /** Walls are for the game master only: they show where vision stops, doors can be clicked to open or close. */
+  /**
+   * Walls (solid red), doors (orange when closed, green when open) and secret doors (dashed purple). The game
+   * master gets all of them and can click a door to open or close it, or a secret door to reveal it. Players only
+   * receive ordinary doors in explored areas.
+   */
   private syncWalls(state: RenderState): void {
     const signature = JSON.stringify(state.walls);
     if (signature === this.wallSignature) {
@@ -474,13 +513,18 @@ export class PixiBoard {
     this.wallSignature = signature;
     const g = this.wallLayer.clear();
     for (const wall of state.walls) {
+      if (wall.kind === 'SECRET_DOOR') {
+        dashedLine(g, wall.x1, wall.y1, wall.x2, wall.y2);
+        g.stroke({ width: 5, color: SECRET_COLOR, alpha: 0.95 });
+        continue;
+      }
       g.moveTo(wall.x1, wall.y1).lineTo(wall.x2, wall.y2);
       if (wall.kind === 'WALL') {
-        g.stroke({ width: 5, color: 0xff4d4d, alpha: 0.9, cap: 'round' });
+        g.stroke({ width: 5, color: WALL_COLOR, alpha: 0.9, cap: 'round' });
       } else if (wall.doorOpen) {
-        g.stroke({ width: 3, color: 0x7ee081, alpha: 0.9, cap: 'round' });
+        g.stroke({ width: 3, color: OPEN_DOOR_COLOR, alpha: 0.9, cap: 'round' });
       } else {
-        g.stroke({ width: 6, color: 0xffa500, alpha: 0.95, cap: 'butt' });
+        g.stroke({ width: 6, color: DOOR_COLOR, alpha: 0.95, cap: 'butt' });
       }
     }
   }

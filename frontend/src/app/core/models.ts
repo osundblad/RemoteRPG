@@ -50,9 +50,13 @@ export interface SessionSettings {
   autoRecalculateFog: boolean;
 }
 
-export type WallKind = 'WALL' | 'DOOR';
+/**
+ * WALL: solid, only the GM sees it. DOOR: players see it once explored; blocks vision until opened.
+ * SECRET_DOOR: blocks like a wall and is hidden from players until the GM reveals it (it then becomes a DOOR).
+ */
+export type WallKind = 'WALL' | 'DOOR' | 'SECRET_DOOR';
 
-/** A vision blocker. Only the game master receives these. */
+/** A vision blocker. The game master gets all of them, players only the doors in explored areas. */
 export interface Wall {
   id: string;
   x1: number;
@@ -79,6 +83,8 @@ export interface FogUpdate {
   hiddenTokenIds: string[];
   revealedStrokes: Stroke[];
   hiddenStrokeIds: string[];
+  revealedDoors: Wall[];
+  hiddenDoorIds: string[];
 }
 
 export interface BoardSnapshot {
@@ -89,7 +95,7 @@ export interface BoardSnapshot {
   settings: SessionSettings;
   tokens: Token[];
   strokes: Stroke[];
-  /** Empty for players. */
+  /** For players only the doors in explored areas. */
   walls: Wall[];
   /** Null when fog of war is off. */
   fog: Fog | null;

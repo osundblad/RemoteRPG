@@ -30,4 +30,29 @@ describe('BoardToolbar', () => {
     buttons[1].click();
     expect(requests).toBe(1);
   });
+
+  it('keeps the drawing tools in a fold and offers walls, doors and secret doors', () => {
+    const { fixture } = create(true, true);
+    const root = fixture.nativeElement as HTMLElement;
+    const headings = [...root.querySelectorAll('summary')].map((s) => s.textContent?.trim());
+    expect(headings).toEqual(['Drawing', 'Walls and doors']);
+
+    const drawing = root.querySelectorAll('details')[0];
+    expect([...drawing.querySelectorAll('button')].map((b) => b.textContent?.trim())).toEqual([
+      'Draw',
+      'Erase',
+      'Clear drawing',
+    ]);
+
+    const secret = [...root.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Secret door',
+    ) as HTMLButtonElement;
+    secret.click();
+    expect(fixture.componentInstance.tool()).toBe('secret');
+  });
+
+  it('shows players no fold sections', () => {
+    const { fixture } = create(false, false);
+    expect((fixture.nativeElement as HTMLElement).querySelectorAll('details')).toHaveLength(0);
+  });
 });

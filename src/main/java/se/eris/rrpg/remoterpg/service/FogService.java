@@ -18,6 +18,7 @@ import se.eris.rrpg.remoterpg.dto.FogDto;
 import se.eris.rrpg.remoterpg.dto.FogUpdate;
 import se.eris.rrpg.remoterpg.dto.StrokeDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
+import se.eris.rrpg.remoterpg.dto.WallDto;
 import se.eris.rrpg.remoterpg.fog.FogContext;
 import se.eris.rrpg.remoterpg.fog.FogGrid;
 import se.eris.rrpg.remoterpg.fog.Segment;
@@ -176,7 +177,7 @@ public class FogService {
                 BoardEvent.fogUpdated(diff(id, before, after, dto))));
     }
 
-    /** Which tokens and drawings the players gain or lose when going from one state to the other. */
+    /** Which tokens, drawings and doors the players gain or lose when going from one state to the other. */
     private FogUpdate diff(UUID sessionId, FogContext before, FogContext after, FogDto dto) {
         List<TokenDto> revealedTokens = new ArrayList<>();
         List<UUID> hiddenTokens = new ArrayList<>();
@@ -201,7 +202,19 @@ public class FogService {
                 hiddenStrokes.add(stroke.getId());
             }
         }
-        return new FogUpdate(dto, revealedTokens, hiddenTokens, revealedStrokes, hiddenStrokes);
+        List<WallDto> revealedDoors = new ArrayList<>();
+        List<UUID> hiddenDoors = new ArrayList<>();
+        for (Wall wall : walls.findBySessionIdOrderByCreatedAt(sessionId)) {
+            boolean was = before.doorVisible(wall.getKind(), wall.getX1(), wall.getY1(), wall.getX2(), wall.getY2());
+            boolean is = after.doorVisible(wall.getKind(), wall.getX1(), wall.getY1(), wall.getX2(), wall.getY2());
+            if (!was && is) {
+                revealedDoors.add(WallDto.from(wall));
+            } else if (was && !is) {
+                hiddenDoors.add(wall.getId());
+            }
+        }
+        return new FogUpdate(dto, revealedTokens, hiddenTokens, revealedStrokes, hiddenStrokes, revealedDoors,
+                hiddenDoors);
     }
 
     private FogContext load(GameSession session) {

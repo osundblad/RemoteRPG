@@ -1,9 +1,11 @@
 import { Component, input, model, output } from '@angular/core';
+import { FoldSection } from './panels/fold-section';
 import { Tool } from './pixi-board';
 
 /** Left column: tool choice, pen settings (GM) and view controls. */
 @Component({
   selector: 'app-board-toolbar',
+  imports: [FoldSection],
   template: `
     <button
       type="button"
@@ -22,53 +24,70 @@ import { Tool } from './pixi-board';
       >
         Update fog
       </button>
-      <button
-        type="button"
-        [class.active]="tool() === 'pen'"
-        (click)="tool.set('pen')"
-        title="Draw on the board"
-      >
-        Draw
-      </button>
-      <button
-        type="button"
-        [class.active]="tool() === 'eraser'"
-        (click)="tool.set('eraser')"
-        title="Click a drawing, wall or door to erase it"
-      >
-        Erase
-      </button>
-      <button
-        type="button"
-        [class.active]="tool() === 'wall'"
-        (click)="tool.set('wall')"
-        title="Drag to draw a wall that blocks vision (hold Alt for free placement)"
-      >
-        Wall
-      </button>
-      <button
-        type="button"
-        [class.active]="tool() === 'door'"
-        (click)="tool.set('door')"
-        title="Drag to draw a door; click it with Move to open or close it"
-      >
-        Door
-      </button>
-      <label class="field"
-        >Colour
-        <input type="color" [value]="penColor()" (input)="penColor.set(valueOf($event))" />
-      </label>
-      <label class="field"
-        >Width {{ penWidth() }}
-        <input
-          type="range"
-          min="1"
-          max="30"
-          [value]="penWidth()"
-          (input)="penWidth.set(+valueOf($event))"
-        />
-      </label>
-      <button type="button" (click)="clearDrawing.emit()">Clear drawing</button>
+      <app-fold-section heading="Drawing">
+        <div class="group">
+          <button
+            type="button"
+            [class.active]="tool() === 'pen'"
+            (click)="tool.set('pen')"
+            title="Draw on the board"
+          >
+            Draw
+          </button>
+          <button
+            type="button"
+            [class.active]="tool() === 'eraser'"
+            (click)="tool.set('eraser')"
+            title="Click a drawing, wall or door to erase it"
+          >
+            Erase
+          </button>
+          <label class="field"
+            >Colour
+            <input type="color" [value]="penColor()" (input)="penColor.set(valueOf($event))" />
+          </label>
+          <label class="field"
+            >Width {{ penWidth() }}
+            <input
+              type="range"
+              min="1"
+              max="30"
+              [value]="penWidth()"
+              (input)="penWidth.set(+valueOf($event))"
+            />
+          </label>
+          <button type="button" (click)="clearDrawing.emit()">Clear drawing</button>
+        </div>
+      </app-fold-section>
+
+      <app-fold-section heading="Walls and doors">
+        <div class="group">
+          <button
+            type="button"
+            [class.active]="tool() === 'wall'"
+            (click)="tool.set('wall')"
+            title="Drag to draw a wall that blocks vision (hold Alt for free placement)"
+          >
+            Wall
+          </button>
+          <button
+            type="button"
+            [class.active]="tool() === 'door'"
+            (click)="tool.set('door')"
+            title="Drag to draw a door. Players see it once it is explored; click it with Move to open or close it"
+          >
+            Door
+          </button>
+          <button
+            type="button"
+            [class.active]="tool() === 'secret'"
+            (click)="tool.set('secret')"
+            title="Drag to draw a secret door (dashed). Hidden from players until you click it with Move to reveal it"
+          >
+            Secret door
+          </button>
+        </div>
+      </app-fold-section>
     }
     <button type="button" (click)="fitView.emit()">Fit view</button>
     <p class="hint">Scroll to zoom. Drag the background (or use the right mouse button) to pan.</p>
@@ -82,6 +101,11 @@ import { Tool } from './pixi-board';
       padding: 0.75rem;
       background: var(--panel);
       overflow-y: auto;
+    }
+    .group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.6rem;
     }
   `,
 })

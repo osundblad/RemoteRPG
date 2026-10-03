@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.fog;
 
 import se.eris.rrpg.remoterpg.domain.TokenType;
+import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.dto.FogDto;
 
 import java.util.List;
@@ -33,6 +34,28 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored) {
             }
         }
         return false;
+    }
+
+    /**
+     * Players only know about ordinary doors, and only once the centre of the door has been explored. Walls and
+     * secret doors are never theirs to see.
+     */
+    public boolean doorVisible(WallKind kind, double x1, double y1, double x2, double y2) {
+        if (kind != WallKind.DOOR) {
+            return false;
+        }
+        if (!enabled) {
+            return true;
+        }
+        // Only the centre of the door counts. A closed door blocks the view, so the cell it runs through is often
+        // in its own shadow: also look at the cells right next to the centre on either side of the door.
+        double length = Math.hypot(x2 - x1, y2 - y1);
+        double step = explored.cell();
+        double cx = (x1 + x2) / 2;
+        double cy = (y1 + y2) / 2;
+        double nx = length == 0 ? 0 : -(y2 - y1) / length * step;
+        double ny = length == 0 ? 0 : (x2 - x1) / length * step;
+        return explored.at(cx, cy) || explored.at(cx + nx, cy + ny) || explored.at(cx - nx, cy - ny);
     }
 
     public FogDto toDto() {

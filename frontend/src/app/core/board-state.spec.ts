@@ -152,7 +152,14 @@ describe('applyEvent', () => {
     const goblin: Token = { ...token, id: 'g', type: 'NPC', ownerParticipantId: null };
     const drawing = { id: 's1', color: '#000000', width: 3, points: [0, 0, 1, 1] };
     const fog = { cellSize: 14, cols: 1, rows: 1, visible: 'AQ==', explored: 'AQ==' };
-    const before: BoardState = { ...empty, tokens: [token, goblin], strokes: [drawing] };
+    const door = { id: 'd1', x1: 0, y1: 0, x2: 70, y2: 0, kind: 'DOOR' as const, doorOpen: false };
+    const old = { ...door, id: 'old' };
+    const before: BoardState = {
+      ...empty,
+      tokens: [token, goblin],
+      strokes: [drawing],
+      walls: [old],
+    };
 
     const after = applyEvent(
       before,
@@ -164,6 +171,8 @@ describe('applyEvent', () => {
           hiddenTokenIds: ['g'],
           revealedStrokes: [],
           hiddenStrokeIds: ['s1'],
+          revealedDoors: [door],
+          hiddenDoorIds: ['old'],
         },
       }),
     );
@@ -171,6 +180,7 @@ describe('applyEvent', () => {
     expect(after.fog).toEqual(fog);
     expect(after.tokens.map((t) => t.id)).toEqual(['t1', 'dragon']);
     expect(after.strokes).toEqual([]);
+    expect(after.walls).toEqual([door]);
   });
 
   it('switching fog off clears the bitmaps', () => {
@@ -185,6 +195,8 @@ describe('applyEvent', () => {
           hiddenTokenIds: [],
           revealedStrokes: [],
           hiddenStrokeIds: [],
+          revealedDoors: [],
+          hiddenDoorIds: [],
         },
       }),
     );

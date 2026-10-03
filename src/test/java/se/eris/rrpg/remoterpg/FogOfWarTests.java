@@ -22,6 +22,7 @@ import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SessionSettings;
 import se.eris.rrpg.remoterpg.dto.SetVisionCommand;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
+import se.eris.rrpg.remoterpg.dto.WallDto;
 import se.eris.rrpg.remoterpg.dto.WallIdCommand;
 import se.eris.rrpg.remoterpg.fog.FogContext;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
@@ -204,6 +205,94 @@ class FogOfWarTests {
 
         board.removeWall(gm, sessionId, new WallIdCommand(door));
         assertThat(tokenIdsSeenBy(player)).contains(nearNpc);
+    }
+
+    private List<UUID> wallIdsSeenBy(ParticipantPrincipal who) {
+        return sessions.snapshot(who, sessionId).walls().stream().map(WallDto::id).toList();
+    }
+
+    @Test
+    void playersOnlyKnowDoorsInExploredAreas() {
+        UUID near = board.addWall(gm, sessionId, new AddWallCommand(100, 100, 100, 300, WallKind.DOOR)).wall().id();
+        UUID far = board.addWall(gm, sessionId, new AddWallCommand(1500, 1000, 1500, 1100, WallKind.DOOR))
+                .wall().id();
+        UUID wall = board.addWall(gm, sessionId, new AddWallCommand(700, 700, 700, 800, WallKind.WALL)).wall().id();
+        assertThat(wallIdsSeenBy(player)).containsExactlyInAnyOrder(near, far); // no fog: all doors, never walls
+
+        settings(true, false);
+
+        assertThat(wallIdsSeenBy(player)).containsExactly(near);
+        assertThat(wallIdsSeenBy(gm)).containsExactlyInAnyOrder(near, far, wall);
+
+        // Exploring the far door makes it known, and the update says so.
+        board.moveToken(gm, sessionId, new MoveTokenCommand(pc, 1500, 1050, true));
+        board.recalculateFog(gm, sessionId);
+        assertThat(wallIdsSeenBy(player)).containsExactlyInAnyOrder(near, far);
+
+        // Opening a known door is shown to the players; walls never are.
+        BoardEvent opened = board.toggleDoor(gm, sessionId, new WallIdCommand(near));
+        assertThat(filter.forPlayers(sessionId, opened)).isEqualTo(opened);
+        BoardEvent newWall = board.addWall(gm, sessionId, new AddWallCommand(0, 0, 0, 70, WallKind.WALL));
+        assertThat(filter.forPlayers(sessionId, newWall)).isNull();
+    }
+
+    @Test
+    void aDoorIsOnlyKnownOnceItsCentreHasBeenSeen() {
+        // The PC at (210,210) sees 420 px. This door's upper end is in sight, its centre (210,780) is not.
+        UUID longDoor = board.addWall(gm, sessionId, new AddWallCommand(210, 560, 210, 1000, WallKind.DOOR))
+                .wall().id();
+        // This one's centre (210,480) is within sight.
+        UUID shortDoor = board.addWall(gm, sessionId, new AddWallCommand(210, 400, 210, 560, WallKind.DOOR))
+                .wall().id();
+
+        settings(true, false);
+
+        assertThat(wallIdsSeenBy(player)).containsExactly(shortDoor).doesNotContain(longDoor);
+    }
+
+    @Test
+    void secretDoorsAreHiddenUntilTheGmRevealsThemAndThenBehaveLikeDoors() {
+        settings(true, true);
+        UUID secret = board.addWall(gm, sessionId, new AddWallCommand(280, 100, 280, 400, WallKind.SECRET_DOOR))
+                .wall().id();
+
+        // It blocks the view like a wall, and the players know nothing about it.
+        assertThat(tokenIdsSeenBy(player)).doesNotContain(nearNpc);
+        assertThat(wallIdsSeenBy(player)).isEmpty();
+        assertThat(wallIdsSeenBy(gm)).containsExactly(secret);
+        assertThatThrownBy(() -> board.toggleDoor(gm, sessionId, new WallIdCommand(secret)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        assertThatThrownBy(() -> board.revealSecretDoor(player, sessionId, new WallIdCommand(secret)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+
+        // Revealed, it is an ordinary closed door in an explored area: seen, but still blocking.
+        BoardEvent revealed = board.revealSecretDoor(gm, sessionId, new WallIdCommand(secret));
+        assertThat(revealed.wall().kind()).isEqualTo(WallKind.DOOR);
+        assertThat(revealed.wall().doorOpen()).isFalse();
+        assertThat(filter.forPlayers(sessionId, revealed)).isEqualTo(revealed);
+        assertThat(wallIdsSeenBy(player)).containsExactly(secret);
+        assertThat(tokenIdsSeenBy(player)).doesNotContain(nearNpc);
+
+        board.toggleDoor(gm, sessionId, new WallIdCommand(secret));
+        assertThat(tokenIdsSeenBy(player)).contains(nearNpc);
+        assertThatThrownBy(() -> board.revealSecretDoor(gm, sessionId, new WallIdCommand(secret)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+    }
+
+    @Test
+    void aSecretDoorRevealedInUnexploredTerritoryAppearsWhenItGetsExplored() {
+        settings(true, false);
+        UUID secret = board.addWall(gm, sessionId, new AddWallCommand(1500, 1000, 1500, 1100, WallKind.SECRET_DOOR))
+                .wall().id();
+        BoardEvent revealed = board.revealSecretDoor(gm, sessionId, new WallIdCommand(secret));
+
+        assertThat(filter.forPlayers(sessionId, revealed)).isNull();
+        assertThat(wallIdsSeenBy(player)).isEmpty();
+
+        board.moveToken(gm, sessionId, new MoveTokenCommand(pc, 1450, 1050, true));
+        board.recalculateFog(gm, sessionId);
+
+        assertThat(wallIdsSeenBy(player)).containsExactly(secret);
     }
 
     @Test

@@ -98,6 +98,13 @@ public class BoardMessageController {
         publisher.publish(sessionId, board.toggleDoor(actor, sessionId, cmd));
     }
 
+    @MessageMapping("/session/{sessionId}/wall/reveal")
+    public void revealSecretDoor(@DestinationVariable UUID sessionId, @Payload WallIdCommand cmd,
+                                 Principal principal) {
+        ParticipantPrincipal actor = Principals.from(principal);
+        publisher.publish(sessionId, board.revealSecretDoor(actor, sessionId, cmd));
+    }
+
     @MessageMapping("/session/{sessionId}/wall/remove")
     public void removeWall(@DestinationVariable UUID sessionId, @Payload WallIdCommand cmd, Principal principal) {
         ParticipantPrincipal actor = Principals.from(principal);

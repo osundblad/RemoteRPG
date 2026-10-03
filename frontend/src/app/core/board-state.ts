@@ -53,7 +53,12 @@ export function applyEvent(state: BoardState, event: BoardEvent): BoardState {
       for (const stroke of update.revealedStrokes) {
         strokes = upsert<Stroke>(strokes, stroke);
       }
-      return { ...state, fog: update.fog, tokens, strokes };
+      const hiddenDoors = new Set(update.hiddenDoorIds);
+      let walls = state.walls.filter((w) => !hiddenDoors.has(w.id));
+      for (const door of update.revealedDoors) {
+        walls = upsert<Wall>(walls, door);
+      }
+      return { ...state, fog: update.fog, tokens, strokes, walls };
     }
     case 'PARTICIPANT_JOINED':
       return event.participant

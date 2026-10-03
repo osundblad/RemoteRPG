@@ -249,12 +249,23 @@ public class BoardService {
         Access.requireGm(actor, sessionId);
         Wall wall = findWall(sessionId, cmd);
         if (wall.getKind() != WallKind.DOOR) {
-            throw Errors.badRequest("Only doors can be opened");
+            throw Errors.badRequest("Only doors can be opened; reveal a secret door first");
         }
         wall.setDoorOpen(!wall.isDoorOpen());
         Wall saved = walls.save(wall);
         fog.autoRecalculate(sessionId);
         return BoardEvent.wallUpdated(WallDto.from(saved));
+    }
+
+    /** Turns a secret door into an ordinary door, which players then see as soon as its area is explored. */
+    public BoardEvent revealSecretDoor(ParticipantPrincipal actor, UUID sessionId, WallIdCommand cmd) {
+        Access.requireGm(actor, sessionId);
+        Wall wall = findWall(sessionId, cmd);
+        if (wall.getKind() != WallKind.SECRET_DOOR) {
+            throw Errors.badRequest("Only secret doors can be revealed");
+        }
+        wall.reveal();
+        return BoardEvent.wallUpdated(WallDto.from(walls.save(wall)));
     }
 
     public BoardEvent removeWall(ParticipantPrincipal actor, UUID sessionId, WallIdCommand cmd) {

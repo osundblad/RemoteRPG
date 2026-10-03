@@ -89,8 +89,8 @@ public class SessionService {
         Access.requireMember(actor, sessionId);
         GameSession session = sessions.findById(sessionId)
                 .orElseThrow(() -> Errors.notFound("Session not found"));
-        // The GM sees everything; players only what the fog lets through. Hidden things are left out here,
-        // never sent and hidden by the client.
+        // The GM sees everything; players only what the fog lets through (and only doors, never walls). Hidden
+        // things are left out here: they are never sent and then hidden by the client.
         FogContext known = actor.isGm() ? FogContext.disabled() : fog.context(sessionId);
         return new BoardSnapshot(
                 session.getId(),
@@ -105,9 +105,11 @@ public class SessionService {
                         .map(StrokeDto::from)
                         .filter(s -> known.strokeVisible(s.points()))
                         .toList(),
-                actor.isGm()
-                        ? walls.findBySessionIdOrderByCreatedAt(sessionId).stream().map(WallDto::from).toList()
-                        : List.of(),
+                walls.findBySessionIdOrderByCreatedAt(sessionId).stream()
+                        .map(WallDto::from)
+                        .filter(w -> actor.isGm()
+                                || known.doorVisible(w.kind(), w.x1(), w.y1(), w.x2(), w.y2()))
+                        .toList(),
                 fog.context(sessionId).toDto(),
                 participants.findBySessionIdOrderByCreatedAt(sessionId).stream().map(ParticipantDto::from).toList());
     }

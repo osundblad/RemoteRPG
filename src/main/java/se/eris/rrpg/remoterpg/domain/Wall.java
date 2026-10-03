@@ -14,7 +14,10 @@ import se.eris.rrpg.remoterpg.fog.Segment;
 import java.time.Instant;
 import java.util.UUID;
 
-/** A line that blocks vision: a solid wall, or a door that only blocks while closed. Only the GM sees these. */
+/**
+ * A line that blocks vision: a solid wall, a door that only blocks while closed, or a secret door. Players only
+ * ever learn about doors, and only about those in explored areas.
+ */
 @Entity
 @Table(name = "wall")
 @Getter
@@ -62,7 +65,15 @@ public class Wall {
     }
 
     public boolean blocksVision() {
-        return kind == WallKind.WALL || !doorOpen;
+        return kind != WallKind.DOOR || !doorOpen;
+    }
+
+    /** Turns a secret door into an ordinary, closed door. */
+    public void reveal() {
+        if (kind == WallKind.SECRET_DOOR) {
+            kind = WallKind.DOOR;
+            doorOpen = false;
+        }
     }
 
     public Segment segment() {
