@@ -171,11 +171,29 @@ cookies. Only do that for a quick, private test with people you trust.
 1. The GM opens the site, enters a campaign name and their name, and clicks **Create game as Game Master**.
 2. The GM sends the **invite link** (button "Copy invite link") or the 8-character **join code** to the players.
 3. Players open the link, or enter the code on the front page, type a name, and join.
-4. The GM uploads a map (right panel > Map, per map), then adds tokens (right panel > Add token). A PC token is
+4. The GM uploads a map (right panel > Map, per map), then adds tokens (right panel > Token). A PC token is
    given to a player with "Controlled by"; the GM can change that later by selecting the token.
 5. Under **Rules** the GM can tick **Players can move all PC tokens** (ignore ownership), **Players can add
-   tokens** and **Players can draw**. With **Players can add tokens** on, players get an "Add token" panel; their tokens are PC tokens that are
+   tokens** and **Players can draw**. With **Players can add tokens** on, players get the "Token" panel; their tokens are PC tokens that are
    automatically assigned to them (at most 10 per player). Only the GM can remove tokens or add pictures.
+
+### The Token panel
+
+The right-hand **Token** panel shows the selected token's details when one is selected (GM only), and the
+add-token form otherwise:
+
+- **Add a token (GM):** pick the type (PC or NPC), a name, a color, the controlling player (for PCs) and an
+  optional picture, then **Add to board**. Players, when allowed, only get a name and color; their token is a PC
+  assigned to them.
+- **Add several NPCs at once (GM):** put a range like `[2-5]` in an NPC's name, for example `Orc [2-5]`, to add
+  one token per number: Orc 2, Orc 3, Orc 4 and Orc 5. They are spread out so they do not land on top of each
+  other. Ascending ranges up to 51 wide only; anything else is treated as a plain name.
+- **Copy tokens from other maps (GM):** under **Copy from other maps**, tick tokens that live on other maps and
+  press **Copy to this map**. A token already on this map is not offered again (NPCs are matched by name, a
+  player's PC by its owner). Copies keep the look, owner, picture and description of the original.
+- **Edit the selected token (GM):** change its **Name**, **Description** and **Picture** (or **Remove picture**),
+  the controlling player and vision (PCs), or **Remove from board**. The description is the GM's private note: it
+  is never sent to the players.
 
 Controls:
 
@@ -187,6 +205,7 @@ Controls:
 | Draw            | GM, and players when the rule **Players can draw** is on: open **Drawing** in the left menu, select **Draw**, pick color and width, drag on the board. |
 | Erase           | Select **Erase**, then click or drag over a line, wall or door. Players (when they may draw) can only erase drawings made by players, not the GM's drawings, walls or doors. |
 | Clear drawings  | **Clear player drawings** (GM, and players when they may draw) removes everything the players drew. **Clear all drawings** (GM only) removes every drawing. Both ask for confirmation and are greyed out when there is nothing to clear. |
+| Edit a token (GM) | Click the token; the **Token** panel shows its name, description, picture, owner and vision. |
 | Remove a token  | GM: click the token, then "Remove from board".                        |
 | Wall / Door / Secret door (GM) | Open **Walls and doors** in the left menu, pick a tool and drag. Ends snap to half squares (hold Alt to place freely). |
 | Open/close door | GM: click the door with the **Move** tool. **Erase** removes walls and doors. |

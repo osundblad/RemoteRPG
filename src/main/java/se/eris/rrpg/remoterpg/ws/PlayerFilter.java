@@ -54,7 +54,12 @@ public class PlayerFilter {
                 FogContext context = fog.context(mapId);
                 TokenDto token = event.token();
                 if (context.tokenVisible(token.type(), token.x(), token.y())) {
-                    return event;
+                    // Players never see the GM's private description.
+                    return switch (event.type()) {
+                        case TOKEN_ADDED -> BoardEvent.tokenAdded(mapId, token.redacted());
+                        case TOKEN_UPDATED -> BoardEvent.tokenUpdated(mapId, token.redacted());
+                        default -> BoardEvent.tokenMoved(mapId, token.redacted(), event.settled());
+                    };
                 }
                 // An NPC dropped outside the field of vision disappears for the players. Drag updates are not
                 // repeated for hidden tokens to avoid noise.

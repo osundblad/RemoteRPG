@@ -9,7 +9,10 @@ import { MapTabs } from '../board/map-tabs';
 import { Tool } from '../board/pixi-board';
 import { SidePanel } from '../board/panels/side-panel';
 import { BoardStore } from '../core/board.store';
-import { MapInfo, NewToken, Participant } from '../core/models';
+import { ImportableToken, MapInfo, NewToken, Participant, Token } from '../core/models';
+
+/** Columns a copied or multi-added token is nudged by, so several do not land exactly on top of each other. */
+const SPREAD = 80;
 
 /** The game screen. Wires the board components to the store; contains no markup of its own beyond the layout. */
 @Component({
@@ -83,6 +86,7 @@ import { MapInfo, NewToken, Participant } from '../core/models';
         [me]="store.me()"
         [rejoinLink]="rejoinLink"
         [selectedToken]="selectedToken()"
+        [importable]="importableTokens()"
         (settingsChange)="store.updateSettings($event)"
         (fogSettingsChange)="store.updateFogSettings($event.fogEnabled, $event.autoRecalculateFog)"
         (visionChange)="store.setVision($event.tokenId, $event.visionRadius)"
@@ -94,7 +98,11 @@ import { MapInfo, NewToken, Participant } from '../core/models';
         (imageOffsetChange)="store.setImageOffset($event.x, $event.y)"
         (mapResize)="store.resizeMap($event.width, $event.height)"
         (tokenAdded)="addToken($event)"
+        (tokensImported)="importTokens($event)"
         (ownerChange)="store.assignOwner($event.tokenId, $event.ownerParticipantId)"
+        (tokenEdited)="editToken($event.tokenId, $event.label, $event.description)"
+        (tokenPictureChosen)="setTokenPicture($event.tokenId, $event.file)"
+        (tokenPictureCleared)="clearTokenPicture($event)"
         (tokenRemoved)="removeToken($event)"
       />
     </div>
@@ -251,16 +259,76 @@ export class BoardPage {
       }
     }
     const center = this.canvas().viewCenter();
-    this.store.addToken({
-      type: token.type,
-      label: token.label,
-      x: center.x,
-      y: center.y,
-      color: token.color,
-      // The server assigns players' own tokens to them whatever is sent here.
-      ownerParticipantId: token.ownerParticipantId,
-      imageId,
+    // A GM naming an NPC "Orc [2-5]" adds one token per number in the range.
+    const labels = token.type === 'NPC' ? expandRange(token.label) : [token.label];
+    labels.forEach((label, i) => {
+      this.store.addToken({
+        type: token.type,
+        label,
+        description: null,
+        x: center.x + i * SPREAD,
+        y: center.y,
+        color: token.color,
+        // The server assigns players' own tokens to them whatever is sent here.
+        ownerParticipantId: token.ownerParticipantId,
+        imageId,
+      });
     });
+  }
+
+  /** Copies the chosen tokens from other maps onto the shown one, keeping their look, owner and description. */
+  protected importTokens(ids: string[]): void {
+    const sources = this.allTokens().filter((t) => ids.includes(t.id));
+    const center = this.canvas().viewCenter();
+    sources.forEach((t, i) => {
+      this.store.addToken({
+        type: t.type,
+        label: t.label,
+        description: t.description,
+        x: center.x + i * SPREAD,
+        y: center.y,
+        color: t.color,
+        ownerParticipantId: t.ownerParticipantId,
+        imageId: t.imageId,
+      });
+    });
+  }
+
+  protected editToken(tokenId: string, label: string, description: string): void {
+    const token = this.selectedToken();
+    if (token) {
+      this.store.updateToken({ tokenId, label, description, imageId: token.imageId });
+    }
+  }
+
+  protected async setTokenPicture(tokenId: string, file: File): Promise<void> {
+    const token = this.selectedToken();
+    if (!token) {
+      return;
+    }
+    try {
+      const imageId = await this.store.uploadImage(file);
+      this.store.updateToken({
+        tokenId,
+        label: token.label,
+        description: token.description ?? '',
+        imageId,
+      });
+    } catch {
+      this.store.lastError.set('Could not upload the token picture.');
+    }
+  }
+
+  protected clearTokenPicture(tokenId: string): void {
+    const token = this.selectedToken();
+    if (token) {
+      this.store.updateToken({
+        tokenId,
+        label: token.label,
+        description: token.description ?? '',
+        imageId: null,
+      });
+    }
   }
 
   protected removeToken(tokenId: string): void {
@@ -268,8 +336,68 @@ export class BoardPage {
     this.selectedId.set(null);
   }
 
+  /** Every token on every map the caller has (the GM has them all). */
+  private allTokens(): Token[] {
+    return (this.store.board()?.maps ?? []).flatMap((m) => m.tokens);
+  }
+
+  /** Tokens on other maps that are not already on the shown one; NPCs matched by name, PCs by owner (or name). */
+  protected readonly importableTokens = computed<ImportableToken[]>(() => {
+    const active = this.store.activeMap();
+    if (!active || !this.store.isGm()) {
+      return [];
+    }
+    const here = new Set(active.tokens.map(tokenKey));
+    const seen = new Set<string>();
+    const result: ImportableToken[] = [];
+    for (const map of this.store.board()?.maps ?? []) {
+      if (map.id === active.id) {
+        continue;
+      }
+      for (const token of map.tokens) {
+        const key = tokenKey(token);
+        if (here.has(key) || seen.has(key)) {
+          continue;
+        }
+        seen.add(key);
+        result.push({ id: token.id, label: token.label, type: token.type, mapName: map.name });
+      }
+    }
+    return result;
+  });
+
   protected async leave(): Promise<void> {
     await this.store.leave();
     await this.router.navigate(['/']);
   }
+}
+
+/** The key used to decide if a token is "already" on a map: NPCs by name, PCs by owner (or name if unowned). */
+export function tokenKey(token: Token): string {
+  if (token.type === 'PC' && token.ownerParticipantId) {
+    return `PC:owner:${token.ownerParticipantId}`;
+  }
+  return `${token.type}:name:${token.label.trim().toLowerCase()}`;
+}
+
+/**
+ * Expands a name like "Orc [2-5]" into ["Orc 2", "Orc 3", "Orc 4", "Orc 5"]. Returns the original label (trimmed)
+ * when there is no valid ascending range. The count is capped so a huge range cannot flood the board.
+ */
+export function expandRange(label: string): string[] {
+  const match = label.match(/^(.*?)\[(\d+)-(\d+)\](.*)$/);
+  if (!match) {
+    return [label.trim()];
+  }
+  const [, before, fromText, toText, after] = match;
+  const from = Number(fromText);
+  const to = Number(toText);
+  if (to < from || to - from > 50) {
+    return [label.trim()];
+  }
+  const names: string[] = [];
+  for (let n = from; n <= to; n++) {
+    names.push(`${before}${n}${after}`.trim());
+  }
+  return names;
 }

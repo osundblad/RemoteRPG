@@ -6,6 +6,7 @@ const token: Token = {
   id: 't1',
   type: 'PC',
   label: 'Alice',
+  description: null,
   x: 1,
   y: 2,
   color: '#ff0000',

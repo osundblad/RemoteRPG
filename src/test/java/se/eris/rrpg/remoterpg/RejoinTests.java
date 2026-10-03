@@ -65,7 +65,7 @@ class RejoinTests {
     void aReturningPlayerIsTheSameParticipantAndKeepsTheirPcs() {
         SessionInfo alice = join("Alice", null);
         UUID pc = board.addToken(gm, sessionId, mapId,
-                new AddTokenCommand(TokenType.PC, "Aria", 10, 10, "#ff0000", alice.participantId(), null)).token().id();
+                new AddTokenCommand(TokenType.PC, "Aria", null, 10, 10, "#ff0000", alice.participantId(), null)).token().id();
 
         SessionInfo again = join("Alice", alice.rejoinKey());
 

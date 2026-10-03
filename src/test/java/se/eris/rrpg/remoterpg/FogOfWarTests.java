@@ -77,12 +77,12 @@ class FogOfWarTests {
 
         // PC at (210,210) sees 6 squares = 420 px.
         pc = board.addToken(gm, sessionId, mapId,
-                new AddTokenCommand(TokenType.PC, "Alice", 210, 210, "#ff0000", player.participantId(), null))
+                new AddTokenCommand(TokenType.PC, "Alice", null, 210, 210, "#ff0000", player.participantId(), null))
                 .token().id();
         nearNpc = board.addToken(gm, sessionId, mapId,
-                new AddTokenCommand(TokenType.NPC, "Near goblin", 350, 210, "#00ff00", null, null)).token().id();
+                new AddTokenCommand(TokenType.NPC, "Near goblin", null, 350, 210, "#00ff00", null, null)).token().id();
         farNpc = board.addToken(gm, sessionId, mapId,
-                new AddTokenCommand(TokenType.NPC, "Far dragon", 1800, 1200, "#00ff00", null, null)).token().id();
+                new AddTokenCommand(TokenType.NPC, "Far dragon", null, 1800, 1200, "#00ff00", null, null)).token().id();
     }
 
     private void settings(boolean fogEnabled, boolean auto) {
@@ -125,7 +125,8 @@ class FogOfWarTests {
         assertThat(filter.forPlayers(hiddenDrop).type()).isEqualTo(EventType.TOKEN_REMOVED);
 
         BoardEvent intoView = board.moveToken(gm, sessionId, mapId, new MoveTokenCommand(farNpc, 300, 300, true));
-        assertThat(filter.forPlayers(intoView)).isEqualTo(intoView);
+        // Passed through, but without the GM's private description.
+        assertThat(filter.forPlayers(intoView)).isEqualTo(BoardEvent.tokenMoved(mapId, intoView.token().redacted(), true));
     }
 
     @Test

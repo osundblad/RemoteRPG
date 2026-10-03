@@ -19,6 +19,7 @@ import se.eris.rrpg.remoterpg.dto.EraseStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.SetVisionCommand;
+import se.eris.rrpg.remoterpg.dto.UpdateTokenCommand;
 import se.eris.rrpg.remoterpg.dto.WallDto;
 import se.eris.rrpg.remoterpg.dto.WallIdCommand;
 import se.eris.rrpg.remoterpg.dto.StrokeDto;
@@ -122,7 +123,9 @@ public class BoardService {
         if (tokens.countByMapId(mapId) >= MAX_TOKENS_PER_MAP) {
             throw Errors.badRequest("Too many tokens");
         }
-        Token token = tokens.save(new Token(sessionId, mapId, type, label, cmd.x(), cmd.y(), cmd.color(), owner, imageId));
+        Token token = new Token(sessionId, mapId, type, label, cmd.x(), cmd.y(), cmd.color(), owner, imageId);
+        token.setDescription(actor.isGm() ? description(cmd.description()) : "");
+        token = tokens.save(token);
         if (type == TokenType.PC) {
             fog.autoRecalculate(mapId);
         }
@@ -150,8 +153,9 @@ public class BoardService {
             }
         }
         // In-flight drag updates are only relayed; mutating the managed entity would flush them to the database.
-        TokenDto moved = new TokenDto(token.getId(), token.getType(), token.getLabel(), cmd.x(), cmd.y(),
-                token.getColor(), token.getOwnerParticipantId(), token.getImageId(), token.getVisionRadius());
+        TokenDto moved = new TokenDto(token.getId(), token.getType(), token.getLabel(), token.getDescription(),
+                cmd.x(), cmd.y(), token.getColor(), token.getOwnerParticipantId(), token.getImageId(),
+                token.getVisionRadius());
         return BoardEvent.tokenMoved(mapId, moved, cmd.done());
     }
 
@@ -180,6 +184,27 @@ public class BoardService {
             throw Errors.badRequest("Only PC tokens can be controlled by a player");
         }
         token.setOwnerParticipantId(requireOwner(sessionId, cmd.ownerParticipantId()));
+        return BoardEvent.tokenUpdated(mapId, TokenDto.from(tokens.save(token)));
+    }
+
+    /** GM only: renames a token and sets its description and picture. */
+    public BoardEvent updateToken(ParticipantPrincipal actor, UUID sessionId, UUID mapId, UpdateTokenCommand cmd) {
+        gmMap(actor, sessionId, mapId);
+        if (cmd.tokenId() == null) {
+            throw Errors.badRequest("Token id is required");
+        }
+        Token token = tokens.findByIdAndMapId(cmd.tokenId(), mapId)
+                .orElseThrow(() -> Errors.notFound("Token not found"));
+        String label = cmd.label() == null ? "" : cmd.label().trim();
+        if (label.isEmpty() || label.length() > 50) {
+            throw Errors.badRequest("Token label must be 1-50 characters");
+        }
+        if (cmd.imageId() != null && !images.existsByIdAndSessionId(cmd.imageId(), sessionId)) {
+            throw Errors.badRequest("Unknown image");
+        }
+        token.setLabel(label);
+        token.setDescription(description(cmd.description()));
+        token.setImageId(cmd.imageId());
         return BoardEvent.tokenUpdated(mapId, TokenDto.from(tokens.save(token)));
     }
 
@@ -400,6 +425,15 @@ public class BoardService {
         if (!Double.isFinite(value) || Math.abs(value) > MAX_COORDINATE) {
             throw Errors.badRequest("Coordinate out of range");
         }
+    }
+
+    /** Trims a description and caps it at 2000 characters (the database column limit). */
+    private static String description(String value) {
+        if (value == null) {
+            return "";
+        }
+        String trimmed = value.strip();
+        return trimmed.length() > 2000 ? trimmed.substring(0, 2000) : trimmed;
     }
 
     private static void requireColor(String color) {

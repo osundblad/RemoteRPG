@@ -30,6 +30,7 @@ import se.eris.rrpg.remoterpg.dto.ResizeMapCommand;
 import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
 import se.eris.rrpg.remoterpg.dto.SessionSettings;
 import se.eris.rrpg.remoterpg.dto.SetVisionCommand;
+import se.eris.rrpg.remoterpg.dto.UpdateTokenCommand;
 import se.eris.rrpg.remoterpg.dto.WallIdCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.Principals;
@@ -79,6 +80,13 @@ public class BoardMessageController {
                             Principal principal) {
         ParticipantPrincipal actor = Principals.from(principal);
         publisher.publish(sessionId, board.assignOwner(actor, sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/token/update")
+    public void updateToken(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload UpdateTokenCommand cmd,
+                            Principal principal) {
+        ParticipantPrincipal actor = Principals.from(principal);
+        publisher.publish(sessionId, board.updateToken(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/token/remove")

@@ -23,6 +23,8 @@ export interface Token {
   id: string;
   type: TokenType;
   label: string;
+  /** GM-only free text about the token. Null for players (the server never sends it to them). */
+  description: string | null;
   x: number;
   y: number;
   color: string;
@@ -185,11 +187,29 @@ export interface ServerError {
 export interface AddTokenCommand {
   type: TokenType;
   label: string;
+  description: string | null;
   x: number;
   y: number;
   color: string;
   ownerParticipantId: string | null;
   imageId: string | null;
+}
+
+/** GM only: changes a token's name, description and picture. A null imageId removes the picture. */
+export interface UpdateTokenCommand {
+  tokenId: string;
+  label: string;
+  description: string;
+  imageId: string | null;
+}
+
+/** A token on another map that can be copied onto the current one (GM only). */
+export interface ImportableToken {
+  id: string;
+  label: string;
+  type: TokenType;
+  /** The map the token comes from, shown to the GM. */
+  mapName: string;
 }
 
 /** What the add-token form produces; the page turns it into an {@link AddTokenCommand}. */

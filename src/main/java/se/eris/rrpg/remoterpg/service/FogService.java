@@ -205,7 +205,8 @@ public class FogService {
             boolean was = before.tokenVisible(token.getType(), token.getX(), token.getY());
             boolean is = after.tokenVisible(token.getType(), token.getX(), token.getY());
             if (!was && is) {
-                revealedTokens.add(TokenDto.from(token));
+                // Fog updates are only sent to players, who never see the GM's private description.
+                revealedTokens.add(TokenDto.from(token).redacted());
             } else if (was && !is) {
                 hiddenTokens.add(token.getId());
             }

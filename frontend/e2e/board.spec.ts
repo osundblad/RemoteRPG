@@ -82,7 +82,7 @@ test('GM and player share a board and the player moves their own token', async (
   // Every section of the right-hand panel can be folded and unfolded on its own.
   const addTokenFold = gm
     .locator('details.fold')
-    .filter({ has: gm.locator('summary', { hasText: /^Add token$/ }) });
+    .filter({ has: gm.locator('summary', { hasText: /^Token$/ }) });
   await expect(gm.getByRole('button', { name: 'Add to board' })).toBeVisible();
   await addTokenFold.locator('summary').click();
   await expect(gm.getByRole('button', { name: 'Add to board' })).toBeHidden();
@@ -136,7 +136,7 @@ test('GM and player share a board and the player moves their own token', async (
   // A PC token nobody controls cannot be moved by a player; the GM can hand it over afterwards.
   await gm.getByLabel('Type').selectOption('PC');
   await gm.getByLabel('Name', { exact: true }).fill('Spare');
-  await gm.getByLabel('Controlled by').first().selectOption({ label: 'Nobody (GM only)' });
+  await gm.getByLabel('Controlled by').selectOption({ label: 'Nobody (GM only)' });
   await gm.getByRole('button', { name: 'Add to board' }).click();
   await expect.poll(async () => (await boardOf(player)).tokens.length).toBe(3);
   const spare = (await boardOf(player)).tokens.find((t: { label: string }) => t.label === 'Spare');
@@ -148,7 +148,7 @@ test('GM and player share a board and the player moves their own token', async (
   await gm.waitForTimeout(500);
   await gm.mouse.click(gx, gy);
   await expect(gm.getByText('Spare (PC)')).toBeVisible();
-  await gm.getByLabel('Controlled by').last().selectOption({ label: 'Alice' });
+  await gm.getByLabel('Controlled by').selectOption({ label: 'Alice' });
   await expect
     .poll(
       async () =>
@@ -167,8 +167,12 @@ test('GM and player share a board and the player moves their own token', async (
     .toBeLessThan(spare.x - 50);
 
   // With "Players can move all PC tokens" on, a player can also move a PC token nobody gave them.
+  // The spare token is still selected, so deselect it (click an empty corner) to get the add form back.
+  await gm.mouse.click(gmBox.x + 20, gmBox.y + 20);
+  await expect(gm.getByLabel('Type')).toBeVisible();
+  await gm.getByLabel('Type').selectOption('PC');
   await gm.getByLabel('Name', { exact: true }).fill('Free');
-  await gm.getByLabel('Controlled by').first().selectOption({ label: 'Nobody (GM only)' });
+  await gm.getByLabel('Controlled by').selectOption({ label: 'Nobody (GM only)' });
   await gm.getByRole('button', { name: 'Add to board' }).click();
   await expect.poll(async () => (await boardOf(player)).tokens.length).toBe(4);
   const free = (await boardOf(player)).tokens.find((t: { label: string }) => t.label === 'Free');
@@ -649,6 +653,87 @@ test('the GM chooses the size of the board of each map', async ({ browser }) => 
   await expect(gridOpacity).toHaveValue('50');
   await gm.getByRole('tab', { name: 'Map 1' }).click();
   await expect(gridOpacity).toHaveValue('20');
+
+  await gmContext.close();
+  await playerContext.close();
+});
+
+test('the GM batch-adds NPCs by range, edits a token, and copies tokens between maps', async ({
+  browser,
+}) => {
+  const gmContext = await browser.newContext();
+  const playerContext = await browser.newContext();
+  const gm = await gmContext.newPage();
+  const player = await playerContext.newPage();
+
+  await gm.goto('/');
+  await gm.getByLabel('Campaign name').fill('Token campaign');
+  await gm.getByLabel('Your name').first().fill('Gwen');
+  await gm.getByRole('button', { name: /Create game/ }).click();
+  await expect(gm.getByText('Connected')).toBeVisible();
+  const joinCode = (await gm.locator('.invite code').innerText()).trim();
+  await player.goto(`/#/join/${joinCode}`);
+  await player.getByLabel('Your name').last().fill('Alice');
+  await player.getByRole('button', { name: /Join as player/ }).click();
+  await expect(player.getByText('Connected')).toBeVisible();
+
+  // A name like "Orc [2-4]" adds one NPC per number in the range.
+  await gm.getByLabel('Type').selectOption('NPC');
+  await gm.getByLabel('Name', { exact: true }).fill('Orc [2-4]');
+  await gm.getByRole('button', { name: 'Add to board' }).click();
+  await expect.poll(async () => (await boardOf(gm)).tokens.length).toBe(3);
+  const orcNames = (await boardOf(gm)).tokens.map((t: { label: string }) => t.label).sort();
+  expect(orcNames).toEqual(['Orc 2', 'Orc 3', 'Orc 4']);
+
+  // The GM selects one orc and gives it a name and a private description.
+  const gmBox = (await gm.locator('.canvas canvas').boundingBox())!;
+  await gm.waitForTimeout(300);
+  await gm.mouse.click(gmBox.x + gmBox.width / 2, gmBox.y + gmBox.height / 2);
+  await expect(gm.getByText(/Orc \d \(NPC\)/)).toBeVisible();
+  await gm.getByLabel('Name', { exact: true }).fill('Orc boss');
+  await gm.getByLabel('Name', { exact: true }).blur();
+  await gm.getByLabel('Description').fill('Hates the party');
+  await gm.getByLabel('Description').blur();
+  await expect
+    .poll(
+      async () =>
+        (await boardOf(gm)).tokens.find((t: { label: string }) => t.label === 'Orc boss')
+          ?.description,
+      { timeout: 5000 },
+    )
+    .toBe('Hates the party');
+
+  // The description is the GM's alone: fog is off on the first map, so the player sees the token but no text.
+  const bossForPlayer = (await boardOf(player)).tokens.find(
+    (t: { label: string }) => t.label === 'Orc boss',
+  );
+  expect(bossForPlayer.description).toBeNull();
+
+  // On a second map, the GM copies the orcs over from the first one.
+  await gm.getByRole('button', { name: 'Add map' }).click();
+  await expect(gm.getByRole('tab', { name: 'Map 2' })).toHaveAttribute('aria-selected', 'true');
+  await expect(gm.getByText('Copy from other maps')).toBeVisible();
+  // The renamed orc (which used to be "Orc 2") and one plain orc are copied over.
+  await gm.getByRole('checkbox', { name: /Orc boss/ }).check();
+  await gm.getByRole('checkbox', { name: /Orc 3/ }).check();
+  await gm.getByRole('button', { name: 'Copy to this map' }).click();
+  await expect
+    .poll(async () => (await snapshotOf(gm)).maps[1].tokens.length, { timeout: 5000 })
+    .toBe(2);
+  const copied = (await snapshotOf(gm)).maps[1].tokens
+    .map((t: { label: string }) => t.label)
+    .sort();
+  expect(copied).toEqual(['Orc 3', 'Orc boss']);
+  // The copied boss keeps its description.
+  const copiedBoss = (await snapshotOf(gm)).maps[1].tokens.find(
+    (t: { label: string }) => t.label === 'Orc boss',
+  );
+  expect(copiedBoss.description).toBe('Hates the party');
+
+  // Those two are now "already here", so they drop off the list; the other orc is still offered.
+  await expect(gm.getByRole('checkbox', { name: /Orc 4/ })).toBeVisible();
+  await expect(gm.getByRole('checkbox', { name: /Orc boss/ })).toHaveCount(0);
+  await expect(gm.getByRole('checkbox', { name: /Orc 3/ })).toHaveCount(0);
 
   await gmContext.close();
   await playerContext.close();

@@ -36,6 +36,10 @@ public class Token {
     @Column(nullable = false)
     private String label;
 
+    /** Free text about the token; GM only, never sent to players. */
+    @Column(nullable = false)
+    private String description = "";
+
     @Column(nullable = false)
     private double x;
 

@@ -150,7 +150,7 @@ public class SessionService {
                 map.getGridOpacity(),
                 tokens.findByMapIdOrderByCreatedAt(mapId).stream()
                         .filter(t -> known.tokenVisible(t.getType(), t.getX(), t.getY()))
-                        .map(TokenDto::from).toList(),
+                        .map(t -> actor.isGm() ? TokenDto.from(t) : TokenDto.from(t).redacted()).toList(),
                 strokes.findByMapIdOrderByCreatedAt(mapId).stream()
                         .map(StrokeDto::from)
                         .filter(s -> known.strokeVisible(s.playerDrawn(), s.points()))

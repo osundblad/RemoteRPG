@@ -1,0 +1,90 @@
+import { TestBed } from '@angular/core/testing';
+import { describe, expect, it } from 'vitest';
+import { Participant, Token } from '../../core/models';
+import { SelectedTokenPanel } from './selected-token-panel';
+
+const alice: Participant = { id: 'alice', displayName: 'Alice', role: 'PLAYER' };
+
+const npc: Token = {
+  id: 'n1',
+  type: 'NPC',
+  label: 'Goblin',
+  description: 'Guards the gate',
+  x: 0,
+  y: 0,
+  color: '#00ff00',
+  ownerParticipantId: null,
+  imageId: null,
+  visionRadius: 6,
+};
+
+function setup(token: Token | null) {
+  const fixture = TestBed.createComponent(SelectedTokenPanel);
+  fixture.componentRef.setInput('token', token);
+  fixture.componentRef.setInput('players', [alice]);
+  fixture.detectChanges();
+  return { fixture, el: fixture.nativeElement as HTMLElement };
+}
+
+const field = (el: HTMLElement, label: string) => {
+  const wrap = Array.from(el.querySelectorAll('label')).find((l) =>
+    l.textContent?.trim().startsWith(label),
+  );
+  return wrap?.querySelector('input, textarea') as HTMLInputElement | HTMLTextAreaElement;
+};
+
+describe('SelectedTokenPanel', () => {
+  it('prefills the name and description and emits both together on change', () => {
+    const { fixture, el } = setup(npc);
+    const edits: { tokenId: string; label: string; description: string }[] = [];
+    fixture.componentInstance.edited.subscribe((e) => edits.push(e));
+
+    const name = field(el, 'Name') as HTMLInputElement;
+    expect(name.value).toBe('Goblin');
+    name.value = 'Orc';
+    name.dispatchEvent(new Event('change'));
+    expect(edits).toEqual([{ tokenId: 'n1', label: 'Orc', description: 'Guards the gate' }]);
+
+    const desc = field(el, 'Description') as HTMLTextAreaElement;
+    expect(desc.value).toBe('Guards the gate');
+    desc.value = 'Angry';
+    desc.dispatchEvent(new Event('change'));
+    expect(edits[1]).toEqual({ tokenId: 'n1', label: 'Orc', description: 'Angry' });
+  });
+
+  it('does not emit when nothing changed, and ignores a blank name', () => {
+    const { fixture, el } = setup(npc);
+    const edits: unknown[] = [];
+    fixture.componentInstance.edited.subscribe((e) => edits.push(e));
+    const name = field(el, 'Name') as HTMLInputElement;
+    name.value = 'Goblin';
+    name.dispatchEvent(new Event('change'));
+    name.value = '   ';
+    name.dispatchEvent(new Event('change'));
+    expect(edits).toEqual([]);
+  });
+
+  it('offers to clear the picture only when there is one', () => {
+    const withPic = setup({ ...npc, imageId: 'img1' });
+    const cleared: string[] = [];
+    withPic.fixture.componentInstance.pictureCleared.subscribe((id) => cleared.push(id));
+    const button = [...withPic.el.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Remove picture',
+    ) as HTMLButtonElement;
+    expect(button).toBeTruthy();
+    button.click();
+    expect(cleared).toEqual(['n1']);
+
+    const noPic = setup(npc);
+    expect(
+      [...noPic.el.querySelectorAll('button')].some(
+        (b) => b.textContent?.trim() === 'Remove picture',
+      ),
+    ).toBe(false);
+  });
+
+  it('prompts to select when nothing is selected', () => {
+    const { el } = setup(null);
+    expect(el.textContent).toContain('Click a token to select it');
+  });
+});

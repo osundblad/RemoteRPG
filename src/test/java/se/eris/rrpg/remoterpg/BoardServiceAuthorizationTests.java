@@ -60,10 +60,10 @@ class BoardServiceAuthorizationTests {
         otherPlayer = joinAs(gmInfo.joinCode(), "Bob");
 
         pcToken = board.addToken(gm, sessionId, mapId,
-                new AddTokenCommand(TokenType.PC, "Alice", 10, 10, "#ff0000", player.participantId(), null))
+                new AddTokenCommand(TokenType.PC, "Alice", null, 10, 10, "#ff0000", player.participantId(), null))
                 .token().id();
         npcToken = board.addToken(gm, sessionId, mapId,
-                new AddTokenCommand(TokenType.NPC, "Goblin", 50, 50, "#00ff00", null, null)).token().id();
+                new AddTokenCommand(TokenType.NPC, "Goblin", null, 50, 50, "#00ff00", null, null)).token().id();
     }
 
     private MapBoardDto mapOf(ParticipantPrincipal who) {
@@ -116,7 +116,7 @@ class BoardServiceAuthorizationTests {
     @Test
     void gmCanHandOverAnUnownedPcTokenToAPlayer() {
         UUID unowned = board.addToken(gm, sessionId, mapId,
-                new AddTokenCommand(TokenType.PC, "Bob", 0, 0, "#0000ff", null, null)).token().id();
+                new AddTokenCommand(TokenType.PC, "Bob", null, 0, 0, "#0000ff", null, null)).token().id();
         assertThatThrownBy(() -> board.moveToken(otherPlayer, sessionId, mapId, new MoveTokenCommand(unowned, 1, 1, true)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
 
@@ -161,7 +161,7 @@ class BoardServiceAuthorizationTests {
 
     @Test
     void playersCanAddTheirOwnPcTokensOnlyWhenAllowed() {
-        var request = new AddTokenCommand(TokenType.NPC, "Sneaky", 5, 5, "#123456", otherPlayer.participantId(), null);
+        var request = new AddTokenCommand(TokenType.NPC, "Sneaky", null, 5, 5, "#123456", otherPlayer.participantId(), null);
 
         assertThatThrownBy(() -> board.addToken(player, sessionId, mapId, request))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
@@ -185,7 +185,7 @@ class BoardServiceAuthorizationTests {
     @Test
     void playersCannotAddUnlimitedTokens() {
         board.updateSettings(gm, sessionId, new SessionSettings(false, true, false));
-        var request = new AddTokenCommand(TokenType.PC, "Clone", 5, 5, "#123456", null, null);
+        var request = new AddTokenCommand(TokenType.PC, "Clone", null, 5, 5, "#123456", null, null);
         // Alice already owns one PC token from setUp().
         for (int i = 1; i < BoardService.MAX_TOKENS_PER_PLAYER; i++) {
             board.addToken(player, sessionId, mapId, request);
@@ -263,7 +263,7 @@ class BoardServiceAuthorizationTests {
         assertThatThrownBy(() -> board.addWall(player, sessionId, mapId, new AddWallCommand(0, 0, 70, 0, WallKind.DOOR)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
         assertThatThrownBy(() -> board.addToken(player, sessionId, mapId,
-                new AddTokenCommand(TokenType.NPC, "Cheat", 0, 0, "#000000", null, null)))
+                new AddTokenCommand(TokenType.NPC, "Cheat", null, 0, 0, "#000000", null, null)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
     }
 

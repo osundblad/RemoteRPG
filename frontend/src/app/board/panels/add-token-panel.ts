@@ -8,11 +8,11 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { NewToken, Participant, TokenType } from '../../core/models';
+import { ImportableToken, NewToken, Participant, TokenType } from '../../core/models';
 
 /**
  * Form for adding a token. The game master picks type, owner and picture; a player (when the GM allows it) can
- * only name and color a PC token, which the server assigns to them.
+ * only name and color a PC token, which the server assigns to them. The GM can also copy tokens from other maps.
  */
 @Component({
   selector: 'app-add-token-panel',
@@ -60,7 +60,31 @@ import { NewToken, Participant, TokenType } from '../../core/models';
     } @else {
       <p class="hint">The token is yours: only you (and the game master) can move it.</p>
     }
+    @if (isGm() && type() === 'NPC') {
+      <p class="hint">
+        Tip: name an NPC like "Orc [2-5]" to add several at once (Orc 2, Orc 3, Orc 4, Orc 5).
+      </p>
+    }
     <button type="button" [disabled]="!label().trim()" (click)="submit()">Add to board</button>
+
+    @if (isGm() && importable().length) {
+      <fieldset class="import">
+        <legend>Copy from other maps</legend>
+        @for (t of importable(); track t.id) {
+          <label class="field check">
+            <input
+              type="checkbox"
+              [checked]="chosen().has(t.id)"
+              (change)="toggle(t.id, checked($event))"
+            />
+            {{ t.label }} ({{ t.type }}) &mdash; {{ t.mapName }}
+          </label>
+        }
+        <button type="button" [disabled]="!chosen().size" (click)="importChosen()">
+          Copy to this map
+        </button>
+      </fieldset>
+    }
   `,
   styles: `
     :host {
@@ -68,12 +92,51 @@ import { NewToken, Participant, TokenType } from '../../core/models';
       flex-direction: column;
       gap: 0.5rem;
     }
+    fieldset.import {
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+      margin: 0.2rem 0 0;
+      padding: 0.4rem 0.5rem;
+      border: 1px solid #555;
+      border-radius: 4px;
+    }
   `,
 })
 export class AddTokenPanel {
   readonly isGm = input.required<boolean>();
   readonly players = input.required<readonly Participant[]>();
+  /** Tokens on other maps that are not already on this one (GM only). */
+  readonly importable = input<readonly ImportableToken[]>([]);
   readonly tokenAdded = output<NewToken>();
+  /** The ids of the tokens the GM chose to copy onto this map. */
+  readonly tokensImported = output<string[]>();
+
+  protected readonly chosen = signal(new Set<string>());
+
+  protected toggle(id: string, on: boolean): void {
+    this.chosen.update((set) => {
+      const next = new Set(set);
+      if (on) {
+        next.add(id);
+      } else {
+        next.delete(id);
+      }
+      return next;
+    });
+  }
+
+  protected checked(event: Event): boolean {
+    return (event.target as HTMLInputElement).checked;
+  }
+
+  protected importChosen(): void {
+    const ids = [...this.chosen()];
+    if (ids.length) {
+      this.tokensImported.emit(ids);
+      this.chosen.set(new Set());
+    }
+  }
 
   protected readonly type = signal<TokenType>('PC');
   protected readonly label = signal('');

@@ -109,7 +109,7 @@ class MultiMapTests {
 
     @Test
     void revealingAndHidingAMapChangesWhatPlayersGet() {
-        board.addToken(gm, sessionId, dungeon, new AddTokenCommand(TokenType.NPC, "Rat", 10, 10, "#00ff00", null, null));
+        board.addToken(gm, sessionId, dungeon, new AddTokenCommand(TokenType.NPC, "Rat", null, 10, 10, "#00ff00", null, null));
 
         reveal(dungeon, true);
         assertThat(mapsSeenBy(player)).containsExactly(town, dungeon);
@@ -123,14 +123,14 @@ class MultiMapTests {
     @Test
     void playersCannotTouchAMapThatIsHidden() {
         UUID rat = board.addToken(gm, sessionId, dungeon,
-                new AddTokenCommand(TokenType.NPC, "Rat", 10, 10, "#00ff00", null, null)).token().id();
+                new AddTokenCommand(TokenType.NPC, "Rat", null, 10, 10, "#00ff00", null, null)).token().id();
         board.updateSettings(gm, sessionId, new se.eris.rrpg.remoterpg.dto.SessionSettings(true, true, true));
 
         // Indistinguishable from a map that does not exist.
         assertThatThrownBy(() -> board.moveToken(player, sessionId, dungeon, new MoveTokenCommand(rat, 1, 1, true)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
         assertThatThrownBy(() -> board.addToken(player, sessionId, dungeon,
-                new AddTokenCommand(TokenType.PC, "Sneak", 1, 1, "#000000", null, null)))
+                new AddTokenCommand(TokenType.PC, "Sneak", null, 1, 1, "#000000", null, null)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
         assertThatThrownBy(() -> board.addStroke(player, sessionId, dungeon,
                 new AddStrokeCommand("#000000", 3, List.of(0.0, 0.0, 1.0, 1.0))))
@@ -148,8 +148,8 @@ class MultiMapTests {
     @Test
     void everythingBelongsToExactlyOneMap() {
         UUID pc = board.addToken(gm, sessionId, town,
-                new AddTokenCommand(TokenType.PC, "Alice", 10, 10, "#ff0000", player.participantId(), null)).token().id();
-        board.addToken(gm, sessionId, dungeon, new AddTokenCommand(TokenType.NPC, "Rat", 10, 10, "#00ff00", null, null));
+                new AddTokenCommand(TokenType.PC, "Alice", null, 10, 10, "#ff0000", player.participantId(), null)).token().id();
+        board.addToken(gm, sessionId, dungeon, new AddTokenCommand(TokenType.NPC, "Rat", null, 10, 10, "#00ff00", null, null));
         board.addWall(gm, sessionId, dungeon, new AddWallCommand(0, 0, 100, 0, WallKind.DOOR));
         board.addStroke(gm, sessionId, dungeon, new AddStrokeCommand("#000000", 3, List.of(0.0, 0.0, 1.0, 1.0)));
 
@@ -173,7 +173,7 @@ class MultiMapTests {
 
     @Test
     void fogIsConfiguredPerMap() {
-        board.addToken(gm, sessionId, dungeon, new AddTokenCommand(TokenType.NPC, "Rat", 900, 900, "#00ff00", null, null));
+        board.addToken(gm, sessionId, dungeon, new AddTokenCommand(TokenType.NPC, "Rat", null, 900, 900, "#00ff00", null, null));
         reveal(dungeon, true);
 
         maps.updateFogSettings(gm, sessionId, dungeon, new FogSettings(true, false));
@@ -189,22 +189,23 @@ class MultiMapTests {
     @Test
     void eventsForHiddenMapsNeverReachPlayers() {
         BoardEvent hiddenToken = board.addToken(gm, sessionId, dungeon,
-                new AddTokenCommand(TokenType.NPC, "Rat", 10, 10, "#00ff00", null, null));
+                new AddTokenCommand(TokenType.NPC, "Rat", null, 10, 10, "#00ff00", null, null));
         BoardEvent hiddenStroke = board.addStroke(gm, sessionId, dungeon,
                 new AddStrokeCommand("#000000", 3, List.of(0.0, 0.0, 1.0, 1.0)));
         BoardEvent hiddenClear = board.clearStrokes(gm, sessionId, dungeon);
         BoardEvent shownToken = board.addToken(gm, sessionId, town,
-                new AddTokenCommand(TokenType.NPC, "Dog", 10, 10, "#00ff00", null, null));
+                new AddTokenCommand(TokenType.NPC, "Dog", null, 10, 10, "#00ff00", null, null));
 
         assertThat(filter.forPlayers(hiddenToken)).isNull();
         assertThat(filter.forPlayers(hiddenStroke)).isNull();
         assertThat(filter.forPlayers(hiddenClear)).isNull();
-        assertThat(filter.forPlayers(shownToken)).isEqualTo(shownToken);
+        // Token events reach players without the GM's private description.
+        assertThat(filter.forPlayers(shownToken)).isEqualTo(BoardEvent.tokenAdded(town, shownToken.token().redacted()));
 
         // Hiding a map that was shown tells players to drop it; revealing tells them it exists.
         BoardEvent shown = maps.setRevealed(gm, sessionId, dungeon, new RevealMapCommand(true));
         assertThat(filter.forPlayers(shown)).isEqualTo(shown);
-        assertThat(filter.forPlayers(hiddenToken)).isEqualTo(hiddenToken);
+        assertThat(filter.forPlayers(hiddenToken)).isEqualTo(BoardEvent.tokenAdded(dungeon, hiddenToken.token().redacted()));
         BoardEvent hidden = maps.setRevealed(gm, sessionId, dungeon, new RevealMapCommand(false));
         BoardEvent forPlayers = filter.forPlayers(hidden);
         assertThat(forPlayers.type()).isEqualTo(EventType.MAP_REMOVED);
@@ -238,7 +239,7 @@ class MultiMapTests {
         assertThatThrownBy(() -> maps.renameMap(gm, sessionId, dungeon, new RenameMapCommand(" ")))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
 
-        board.addToken(gm, sessionId, dungeon, new AddTokenCommand(TokenType.NPC, "Rat", 10, 10, "#00ff00", null, null));
+        board.addToken(gm, sessionId, dungeon, new AddTokenCommand(TokenType.NPC, "Rat", null, 10, 10, "#00ff00", null, null));
         BoardEvent removed = maps.removeMap(gm, sessionId, dungeon);
         assertThat(removed.type()).isEqualTo(EventType.MAP_REMOVED);
         assertThat(mapsSeenBy(gm)).containsExactly(town);
@@ -269,7 +270,7 @@ class MultiMapTests {
         assertThatThrownBy(() -> maps.removeMap(mallory, sessionId, town))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
         assertThatThrownBy(() -> board.addToken(mallory, other.sessionId(), town,
-                new AddTokenCommand(TokenType.NPC, "X", 1, 1, "#000000", null, null)))
+                new AddTokenCommand(TokenType.NPC, "X", null, 1, 1, "#000000", null, null)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
     }
 }

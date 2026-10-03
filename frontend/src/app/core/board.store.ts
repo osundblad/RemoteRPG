@@ -11,6 +11,7 @@ import {
   ServerError,
   SessionInfo,
   SessionSettings,
+  UpdateTokenCommand,
   WallKind,
 } from './models';
 
@@ -166,6 +167,11 @@ export class BoardStore {
 
   assignOwner(tokenId: string, ownerParticipantId: string | null): void {
     this.sendToMap('token/assign', { tokenId, ownerParticipantId });
+  }
+
+  /** GM only: renames the token and sets its description and picture. */
+  updateToken(command: UpdateTokenCommand): void {
+    this.sendToMap('token/update', command);
   }
 
   removeToken(tokenId: string): void {

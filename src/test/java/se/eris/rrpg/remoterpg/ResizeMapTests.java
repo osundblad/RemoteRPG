@@ -106,7 +106,7 @@ class ResizeMapTests {
     @Test
     void resizingStartsANewExplorationOnThatMap() {
         board.addToken(gm, sessionId, town,
-                new AddTokenCommand(TokenType.PC, "Aria", 700, 700, "#ff0000", player.participantId(), null));
+                new AddTokenCommand(TokenType.PC, "Aria", null, 700, 700, "#ff0000", player.participantId(), null));
         maps.updateFogSettings(gm, sessionId, town, new FogSettings(true, false));
         assertThat(map(player, town).fog().cols() * map(player, town).fog().cellSize()).isGreaterThanOrEqualTo(2100);
 

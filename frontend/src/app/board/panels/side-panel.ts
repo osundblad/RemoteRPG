@@ -1,6 +1,7 @@
 import { Component, computed, input, output } from '@angular/core';
 import { BoardState } from '../../core/board-state';
 import {
+  ImportableToken,
   MapState,
   NewToken,
   Participant,
@@ -53,24 +54,27 @@ import { SelectedTokenPanel } from './selected-token-panel';
       }
 
       @if (isGm() || b.settings.playersAddTokens) {
-        <app-fold-section heading="Add token">
-          <app-add-token-panel
-            [isGm]="isGm()"
-            [players]="players()"
-            (tokenAdded)="tokenAdded.emit($event)"
-          />
-        </app-fold-section>
-      }
-
-      @if (isGm()) {
-        <app-fold-section heading="Selected token">
-          <app-selected-token-panel
-            [token]="selectedToken()"
-            [players]="players()"
-            (ownerChange)="ownerChange.emit($event)"
-            (visionChange)="visionChange.emit($event)"
-            (removed)="tokenRemoved.emit($event)"
-          />
+        <app-fold-section heading="Token">
+          @if (isGm() && selectedToken()) {
+            <app-selected-token-panel
+              [token]="selectedToken()"
+              [players]="players()"
+              (ownerChange)="ownerChange.emit($event)"
+              (visionChange)="visionChange.emit($event)"
+              (edited)="tokenEdited.emit($event)"
+              (pictureChosen)="tokenPictureChosen.emit($event)"
+              (pictureCleared)="tokenPictureCleared.emit($event)"
+              (removed)="tokenRemoved.emit($event)"
+            />
+          } @else {
+            <app-add-token-panel
+              [isGm]="isGm()"
+              [players]="players()"
+              [importable]="importable()"
+              (tokenAdded)="tokenAdded.emit($event)"
+              (tokensImported)="tokensImported.emit($event)"
+            />
+          }
         </app-fold-section>
       }
     }
@@ -95,6 +99,8 @@ export class SidePanel {
   /** GM only: creates the personal rejoin link of a player. */
   readonly rejoinLink = input<((participant: Participant) => Promise<string>) | null>(null);
   readonly selectedToken = input.required<Token | null>();
+  /** Tokens on other maps that can be copied onto the shown one (GM only). */
+  readonly importable = input<readonly ImportableToken[]>([]);
 
   readonly settingsChange = output<SessionSettings>();
   readonly fogSettingsChange = output<{ fogEnabled: boolean; autoRecalculateFog: boolean }>();
@@ -107,7 +113,11 @@ export class SidePanel {
   readonly imageOffsetChange = output<{ x: number; y: number }>();
   readonly mapResize = output<{ width: number; height: number }>();
   readonly tokenAdded = output<NewToken>();
+  readonly tokensImported = output<string[]>();
   readonly ownerChange = output<{ tokenId: string; ownerParticipantId: string | null }>();
+  readonly tokenEdited = output<{ tokenId: string; label: string; description: string }>();
+  readonly tokenPictureChosen = output<{ tokenId: string; file: File }>();
+  readonly tokenPictureCleared = output<string>();
   readonly tokenRemoved = output<string>();
 
   protected readonly isGm = computed(() => this.me()?.role === 'GM');
