@@ -109,9 +109,12 @@ import { SelectedTokenPanel } from './selected-token-panel';
               [isGm]="isGm()"
               (ownerChange)="ownerChange.emit($event)"
               (visionChange)="visionChange.emit($event)"
+              [loadTokenImages]="loadTokenImages()"
+              [imageUrl]="imageUrl()"
               (colorChange)="tokenColorChange.emit($event)"
               (edited)="tokenEdited.emit($event)"
               (pictureChosen)="tokenPictureChosen.emit($event)"
+              (pictureImageChosen)="tokenPictureImageChosen.emit($event)"
               (pictureCleared)="tokenPictureCleared.emit($event)"
               (removed)="tokenRemoved.emit($event)"
             />
@@ -120,6 +123,8 @@ import { SelectedTokenPanel } from './selected-token-panel';
               [isGm]="isGm()"
               [players]="players()"
               [importable]="importable()"
+              [loadTokenImages]="loadTokenImages()"
+              [imageUrl]="imageUrl()"
               (tokenAdded)="tokenAdded.emit($event)"
               (tokensImported)="tokensImported.emit($event)"
             />
@@ -167,7 +172,9 @@ export class SidePanel {
   readonly importable = input<readonly ImportableToken[]>([]);
   /** Loads the campaign's background images on demand, for the map background search. */
   readonly loadBackgrounds = input<() => Promise<readonly ImageInfo[]>>(() => Promise.resolve([]));
-  /** Builds the URL for an image's bytes, for the background search thumbnails. */
+  /** Loads the campaign's token images on demand, for the token picture search. */
+  readonly loadTokenImages = input<() => Promise<readonly ImageInfo[]>>(() => Promise.resolve([]));
+  /** Builds the URL for an image's bytes, for the image search thumbnails. */
   readonly imageUrl = input<(imageId: string) => string>(() => '');
 
   readonly settingsChange = output<SessionSettings>();
@@ -188,6 +195,7 @@ export class SidePanel {
   readonly tokenColorChange = output<{ tokenId: string; color: string }>();
   readonly tokenEdited = output<{ tokenId: string; label: string; description: string }>();
   readonly tokenPictureChosen = output<{ tokenId: string; file: File }>();
+  readonly tokenPictureImageChosen = output<{ tokenId: string; imageId: string }>();
   readonly tokenPictureCleared = output<string>();
   readonly tokenRemoved = output<string>();
   /** GM only: asks to remove a player from the game. */

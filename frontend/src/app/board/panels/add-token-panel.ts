@@ -1,14 +1,6 @@
-import {
-  Component,
-  computed,
-  effect,
-  ElementRef,
-  input,
-  output,
-  signal,
-  viewChild,
-} from '@angular/core';
-import { ImportableToken, NewToken, Participant, TokenType } from '../../core/models';
+import { Component, computed, effect, input, output, signal } from '@angular/core';
+import { ImageInfo, ImportableToken, NewToken, Participant, TokenType } from '../../core/models';
+import { ImageSelector } from '../image-selector';
 
 /**
  * Form for adding a token. The game master picks type, owner and picture; a player (when the GM allows it) can
@@ -16,6 +8,7 @@ import { ImportableToken, NewToken, Participant, TokenType } from '../../core/mo
  */
 @Component({
   selector: 'app-add-token-panel',
+  imports: [ImageSelector],
   template: `
     @if (isGm()) {
       <label class="field"
@@ -48,15 +41,15 @@ import { ImportableToken, NewToken, Participant, TokenType } from '../../core/mo
           </select>
         </label>
       }
-      <label class="field"
-        >Picture (optional)
-        <input
-          #picture
-          type="file"
-          accept="image/png,image/jpeg,image/gif,image/webp"
-          (change)="image = fileOf($event)"
-        />
-      </label>
+      <app-image-selector
+        imageType="TOKEN"
+        title="Picture (optional)"
+        [loadImages]="loadTokenImages()"
+        [imageUrl]="imageUrl()"
+        [resetKey]="resetKey()"
+        (fileChosen)="image = $event; imageId = null"
+        (imageChosen)="imageId = $event.id; image = null"
+      />
     } @else {
       <p class="hint">The token is yours: only you (and the game master) can move it.</p>
     }
@@ -108,6 +101,10 @@ export class AddTokenPanel {
   readonly players = input.required<readonly Participant[]>();
   /** Tokens on other maps that are not already on this one (GM only). */
   readonly importable = input<readonly ImportableToken[]>([]);
+  /** Loads the campaign's token images on demand, for reusing an existing picture. */
+  readonly loadTokenImages = input<() => Promise<readonly ImageInfo[]>>(() => Promise.resolve([]));
+  /** Builds the URL for an image's bytes, for the picture search thumbnails. */
+  readonly imageUrl = input<(imageId: string) => string>(() => '');
   readonly tokenAdded = output<NewToken>();
   /** The ids of the tokens the GM chose to copy onto this map. */
   readonly tokensImported = output<string[]>();
@@ -145,8 +142,11 @@ export class AddTokenPanel {
   protected readonly owner = signal<string | null>(null);
   protected readonly ownerChoice = computed(() => this.owner() ?? this.players()[0]?.id ?? '');
 
+  /** A new picture to upload, or an existing token image to reuse; only one is kept at a time (GM only). */
   protected image: File | null = null;
-  private readonly picture = viewChild<ElementRef<HTMLInputElement>>('picture');
+  protected imageId: string | null = null;
+  /** Bumped after each add, so the image selector forgets the name it was showing. */
+  protected readonly resetKey = signal(0);
 
   constructor() {
     // A player cannot choose a type: make sure a leftover GM choice never applies.
@@ -166,13 +166,12 @@ export class AddTokenPanel {
       ownerParticipantId:
         gm && this.type() === 'PC' && this.ownerChoice() ? this.ownerChoice() : null,
       image: gm ? this.image : null,
+      imageId: gm ? this.imageId : null,
     });
     this.label.set('');
     this.image = null;
-    const input = this.picture();
-    if (input) {
-      input.nativeElement.value = '';
-    }
+    this.imageId = null;
+    this.resetKey.update((n) => n + 1);
   }
 
   protected inputValue(event: Event): string {
@@ -181,9 +180,5 @@ export class AddTokenPanel {
 
   protected selectValue(event: Event): string {
     return (event.target as HTMLSelectElement).value;
-  }
-
-  protected fileOf(event: Event): File | null {
-    return (event.target as HTMLInputElement).files?.[0] ?? null;
   }
 }

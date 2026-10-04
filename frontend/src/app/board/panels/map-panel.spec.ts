@@ -378,34 +378,34 @@ describe('MapPanel', () => {
     it('filters the backgrounds by a regular expression on the name', async () => {
       const { el, type } = await searchSetup();
       type('^d');
-      const items = Array.from(el.querySelectorAll('ul.backgrounds li'));
+      const items = Array.from(el.querySelectorAll('ul.images li'));
       expect(items.map((li) => li.textContent?.trim())).toEqual(['Dark Cave', 'Dungeon Entrance']);
     });
 
     it('reports an invalid pattern without crashing', async () => {
       const { el, type } = await searchSetup();
       type('(');
-      expect(el.querySelector('ul.backgrounds')).toBeNull();
+      expect(el.querySelector('ul.images')).toBeNull();
       expect(el.textContent).toContain('Invalid search pattern.');
     });
 
     it('emits the chosen background image id', async () => {
       const { el, chosen, type } = await searchSetup();
       type('forest');
-      (el.querySelector('ul.backgrounds button') as HTMLButtonElement).click();
+      (el.querySelector('ul.images button') as HTMLButtonElement).click();
       expect(chosen).toEqual(['b2']);
     });
 
     it('shows nothing until something is typed', async () => {
       const { el } = await searchSetup();
-      expect(el.querySelector('ul.backgrounds')).toBeNull();
+      expect(el.querySelector('ul.images')).toBeNull();
     });
 
     it('adds the chosen background name to the heading', async () => {
       const { fixture, el, type } = await searchSetup();
       expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Background of Town');
       type('forest');
-      (el.querySelector('ul.backgrounds button') as HTMLButtonElement).click();
+      (el.querySelector('ul.images button') as HTMLButtonElement).click();
       fixture.detectChanges();
       expect(el.querySelector('.hint')?.textContent?.trim()).toBe(
         'Background of Town: Forest Clearing',

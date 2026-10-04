@@ -151,7 +151,7 @@ describe('SelectedTokenPanel', () => {
     );
     expect(field(el, 'Name')).toBeTruthy();
     expect(field(el, 'Color')).toBeTruthy();
-    expect(field(el, 'Picture')).toBeTruthy();
+    expect(el.querySelector('app-image-selector input[type=file]')).toBeTruthy();
     // No description, no "Controlled by", no vision, no remove-from-board for a player.
     expect(field(el, 'Description')).toBeFalsy();
     expect(field(el, 'Controlled by')).toBeFalsy();

@@ -75,9 +75,9 @@ export class ApiService {
     return `/api/admin/sessions/${sessionId}/images/${imageId}/data`;
   }
 
-  /** The campaign's background images, for choosing an existing background for a map. */
-  backgroundImages(sessionId: string): Observable<ImageInfo[]> {
-    return this.http.get<ImageInfo[]>(`/api/sessions/${sessionId}/images`);
+  /** The campaign's images of one type, for choosing an existing background for a map or a picture for a token. */
+  sessionImages(sessionId: string, type: ImageType): Observable<ImageInfo[]> {
+    return this.http.get<ImageInfo[]>(`/api/sessions/${sessionId}/images?type=${type}`);
   }
 
   board(sessionId: string): Observable<BoardSnapshot> {

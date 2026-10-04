@@ -65,13 +65,19 @@ public class ImageService {
                 .orElseThrow(() -> Errors.notFound("Image not found"));
     }
 
+    /** The actor's own campaign images of one type, newest first, for reuse (a map background or a token picture). */
+    @Transactional(readOnly = true)
+    public List<ImageDto> listByType(ParticipantPrincipal actor, UUID sessionId, ImageType type) {
+        Access.requireGm(actor, sessionId);
+        return images.findBySessionIdAndTypeOrderByCreatedAtDesc(sessionId, type).stream()
+                .map(ImageDto::from)
+                .toList();
+    }
+
     /** The background images of the actor's own campaign, newest first, for reuse as a map background. */
     @Transactional(readOnly = true)
     public List<ImageDto> listBackgrounds(ParticipantPrincipal actor, UUID sessionId) {
-        Access.requireGm(actor, sessionId);
-        return images.findBySessionIdAndTypeOrderByCreatedAtDesc(sessionId, ImageType.BACKGROUND).stream()
-                .map(ImageDto::from)
-                .toList();
+        return listByType(actor, sessionId, ImageType.BACKGROUND);
     }
 
     /** Renames an image. Available to game masters only. */

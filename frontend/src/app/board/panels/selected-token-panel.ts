@@ -1,5 +1,6 @@
-import { Component, effect, ElementRef, input, output, signal, viewChild } from '@angular/core';
-import { Participant, Token } from '../../core/models';
+import { Component, effect, input, output, signal } from '@angular/core';
+import { ImageInfo, Participant, Token } from '../../core/models';
+import { ImageSelector } from '../image-selector';
 
 /**
  * Editor for the selected token: its name, color and picture. The GM additionally edits the description and, for
@@ -7,6 +8,7 @@ import { Participant, Token } from '../../core/models';
  */
 @Component({
   selector: 'app-selected-token-panel',
+  imports: [ImageSelector],
   template: `
     @if (token(); as t) {
       <p class="title">{{ t.label }} ({{ t.type }})</p>
@@ -41,15 +43,16 @@ import { Participant, Token } from '../../core/models';
           (change)="colorChange.emit({ tokenId: t.id, color: colorOf($event) })"
         />
       </label>
-      <label class="field"
-        >Picture
-        <input
-          #picture
-          type="file"
-          accept="image/png,image/jpeg,image/gif,image/webp"
-          (change)="onPicture($event)"
-        />
-      </label>
+      <app-image-selector
+        imageType="TOKEN"
+        title="Picture"
+        [loadImages]="loadTokenImages()"
+        [imageUrl]="imageUrl()"
+        [currentImageId]="t.imageId"
+        [resetKey]="t.id"
+        (fileChosen)="pictureChosen.emit({ tokenId: t.id, file: $event })"
+        (imageChosen)="pictureImageChosen.emit({ tokenId: t.id, imageId: $event.id })"
+      />
       @if (t.imageId) {
         <button type="button" (click)="pictureCleared.emit(t.id)">Remove picture</button>
       }
@@ -120,6 +123,10 @@ export class SelectedTokenPanel {
   readonly players = input.required<readonly Participant[]>();
   /** The GM edits every field; a player only ever sees this for their own token and cannot edit the description. */
   readonly isGm = input(false);
+  /** Loads the campaign's token images on demand, for reusing an existing picture. */
+  readonly loadTokenImages = input<() => Promise<readonly ImageInfo[]>>(() => Promise.resolve([]));
+  /** Builds the URL for an image's bytes, for the picture search thumbnails. */
+  readonly imageUrl = input<(imageId: string) => string>(() => '');
   readonly ownerChange = output<{ tokenId: string; ownerParticipantId: string | null }>();
   readonly visionChange = output<{ tokenId: string; visionRadius: number }>();
   readonly colorChange = output<{ tokenId: string; color: string }>();
@@ -127,6 +134,8 @@ export class SelectedTokenPanel {
   readonly edited = output<{ tokenId: string; label: string; description: string }>();
   /** A new picture to upload and set on the token. */
   readonly pictureChosen = output<{ tokenId: string; file: File }>();
+  /** An existing token image to reuse as the token's picture. */
+  readonly pictureImageChosen = output<{ tokenId: string; imageId: string }>();
   /** Clears the token's picture. */
   readonly pictureCleared = output<string>();
   readonly removed = output<string>();
@@ -135,7 +144,6 @@ export class SelectedTokenPanel {
   protected typing = false;
   protected readonly name = signal('');
   protected readonly description = signal('');
-  private readonly picture = viewChild<ElementRef<HTMLInputElement>>('picture');
 
   constructor() {
     // Follow the selected token (and server edits), but never yank text away while it is being edited.
@@ -170,18 +178,6 @@ export class SelectedTokenPanel {
       return;
     }
     this.edited.emit({ tokenId: token.id, label, description });
-  }
-
-  protected onPicture(event: Event): void {
-    const token = this.token();
-    const file = (event.target as HTMLInputElement).files?.[0];
-    if (token && file) {
-      this.pictureChosen.emit({ tokenId: token.id, file });
-    }
-    const input = this.picture();
-    if (input) {
-      input.nativeElement.value = '';
-    }
   }
 
   protected radiusOf(event: Event): number {

@@ -161,6 +161,18 @@ class AdminSessionTests {
     }
 
     @Test
+    void onlyTokenImagesAreListedForReuse() {
+        ParticipantPrincipal gm = new ParticipantPrincipal(target.participantId(), target.sessionId(), Role.GM);
+        imageRepository.save(new StoredImage(target.sessionId(), "cave", ImageType.BACKGROUND, "image/png", new byte[]{1}));
+        UUID token = imageRepository.save(
+                new StoredImage(target.sessionId(), "goblin", ImageType.TOKEN, "image/png", new byte[]{1})).getId();
+
+        assertThat(images.listByType(gm, target.sessionId(), ImageType.TOKEN))
+                .extracting(image -> image.id())
+                .containsExactly(token);
+    }
+
+    @Test
     void playersCannotListOrDeleteSessions() {
         assertThatThrownBy(() -> sessions.listAll(player)).isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("403");

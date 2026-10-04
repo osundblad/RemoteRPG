@@ -116,10 +116,12 @@ public class SessionController {
         return new ImageUploaded(images.store(Principals.from(principal), sessionId, file, type));
     }
 
-    /** The campaign's background images, for a game master choosing an existing background for a map. */
+    /** The campaign's images of one type, for a game master reusing an existing background or token picture. */
     @GetMapping("/sessions/{sessionId}/images")
-    public List<ImageDto> backgrounds(@PathVariable UUID sessionId, Principal principal) {
-        return images.listBackgrounds(Principals.from(principal), sessionId);
+    public List<ImageDto> images(@PathVariable UUID sessionId,
+                                 @RequestParam(value = "type", defaultValue = "BACKGROUND") ImageType type,
+                                 Principal principal) {
+        return images.listByType(Principals.from(principal), sessionId, type);
     }
 
     @GetMapping("/sessions/{sessionId}/images/{imageId}")

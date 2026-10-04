@@ -185,7 +185,12 @@ export class BoardStore {
 
   /** The campaign's background images, for picking an existing background. */
   listBackgroundImages(): Promise<ImageInfo[]> {
-    return firstValueFrom(this.api.backgroundImages(this.requireSessionId()));
+    return firstValueFrom(this.api.sessionImages(this.requireSessionId(), 'BACKGROUND'));
+  }
+
+  /** The campaign's token images, for picking an existing picture for a token. */
+  listTokenImages(): Promise<ImageInfo[]> {
+    return firstValueFrom(this.api.sessionImages(this.requireSessionId(), 'TOKEN'));
   }
 
   // ---- commands on the shown map (GM; players can draw and clear player drawings) ----

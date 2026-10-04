@@ -1,0 +1,240 @@
+import { Component, computed, effect, input, output, signal } from '@angular/core';
+import { ImageInfo, ImageType } from '../core/models';
+
+/**
+ * Picks an image either by uploading a file or by reusing one already stored for the campaign. The search lists only
+ * images of the given {@link imageType} (backgrounds for a map, token pictures for a token). The parent supplies a
+ * loader and a URL builder and decides what to do with the choice; this component only shows the picker and reports
+ * what was chosen, keeping the just-picked name visible for the heading until a {@link resetKey} change forgets it.
+ */
+@Component({
+  selector: 'app-image-selector',
+  template: `
+    @if (heading(); as h) {
+      <p class="hint">{{ h }}</p>
+    }
+    <label class="file">
+      <span class="file-button">Select File…</span>
+      <input
+        type="file"
+        accept="image/png,image/jpeg,image/gif,image/webp"
+        [attr.aria-label]="fileLabel()"
+        (change)="onFile($event)"
+      />
+    </label>
+    <input
+      type="search"
+      [attr.aria-label]="searchLabel()"
+      [placeholder]="searchLabel()"
+      [value]="search()"
+      (focus)="ensureLoaded()"
+      (input)="search.set(value($event))"
+    />
+    @if (search()) {
+      @if (invalidRegex()) {
+        <p class="hint error">Invalid search pattern.</p>
+      } @else if (matches().length === 0) {
+        <p class="hint">No matching images.</p>
+      } @else {
+        <ul class="images">
+          @for (image of matches(); track image.id) {
+            <li>
+              <button type="button" (click)="chooseExisting(image)">
+                <img [src]="urlFor(image.id)" [alt]="image.name" />
+                <span>{{ image.name }}</span>
+              </button>
+            </li>
+          }
+        </ul>
+      }
+    }
+  `,
+  styles: `
+    :host {
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+    }
+    .hint.error {
+      color: #ff8a8a;
+    }
+    .file input[type='file'] {
+      display: none;
+    }
+    .file-button {
+      display: inline-block;
+      padding: 0.25rem 0.5rem;
+      border: 1px solid #555;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    ul.images {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+      max-height: 14rem;
+      overflow-y: auto;
+    }
+    ul.images button {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      width: 100%;
+      padding: 0.25rem;
+      text-align: left;
+      cursor: pointer;
+    }
+    ul.images img {
+      width: 2.5rem;
+      height: 2.5rem;
+      object-fit: cover;
+      border-radius: 3px;
+      flex: none;
+    }
+    ul.images span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  `,
+})
+export class ImageSelector {
+  /** The heading shown above the picker; the chosen image name is appended after a colon. Null hides the heading. */
+  readonly title = input<string | null>(null);
+  /** Which kind of image the search looks through, used for the search label. */
+  readonly imageType = input.required<ImageType>();
+  /** Loads the campaign's images of this type on demand, for the search. */
+  readonly loadImages = input<() => Promise<readonly ImageInfo[]>>(() => Promise.resolve([]));
+  /** Builds the URL for an image's bytes, for the search thumbnails. */
+  readonly imageUrl = input<(imageId: string) => string>(() => '');
+  /** The id of the image already in use, so its name can show in the heading once the list is loaded. */
+  readonly currentImageId = input<string | null>(null);
+  /** A picked name is forgotten when this changes to a different value (e.g. a new map, or a reset form). */
+  readonly resetKey = input<string | number | null>(null);
+
+  /** A file to upload for this image. */
+  readonly fileChosen = output<File>();
+  /** An existing image chosen from the search. */
+  readonly imageChosen = output<ImageInfo>();
+
+  /** The campaign's images, loaded lazily when the search is first used (or when a current image needs naming). */
+  private readonly images = signal<readonly ImageInfo[]>([]);
+  private loaded = false;
+  protected readonly search = signal('');
+
+  /** The name picked here (an uploaded file or a chosen image); survives the brief resync a save can cause. */
+  private readonly chosenName = signal<string | null>(null);
+  private lastKey: string | number | null = null;
+
+  protected readonly searchLabel = computed(() =>
+    this.imageType() === 'BACKGROUND'
+      ? 'Search backgrounds (regexp), e.g. ^dungeon|cave'
+      : 'Search token images (regexp), e.g. ^goblin|orc',
+  );
+  protected readonly fileLabel = computed(() =>
+    this.imageType() === 'BACKGROUND' ? 'Choose background image' : 'Choose token image',
+  );
+
+  /** The compiled search pattern, or null when the field is empty or the pattern is invalid. */
+  private readonly pattern = computed(() => {
+    const text = this.search().trim();
+    if (!text) {
+      return null;
+    }
+    try {
+      return new RegExp(text, 'i');
+    } catch {
+      return null;
+    }
+  });
+  protected readonly invalidRegex = computed(
+    () => this.search().trim().length > 0 && !this.pattern(),
+  );
+  protected readonly matches = computed(() => {
+    const pattern = this.pattern();
+    if (!pattern) {
+      return [];
+    }
+    return this.images().filter((image) => pattern.test(image.name));
+  });
+
+  /** The chosen image's name: picked here, or resolved from the loaded list for the current image. */
+  private readonly selectedName = computed(() => {
+    const chosen = this.chosenName();
+    if (chosen) {
+      return chosen;
+    }
+    const id = this.currentImageId();
+    return id ? (this.images().find((image) => image.id === id)?.name ?? null) : null;
+  });
+
+  /** The heading, e.g. "Background of Cave" or "Background of Cave: Big Cave" once the name is known. */
+  protected readonly heading = computed(() => {
+    const title = this.title();
+    if (!title) {
+      return null;
+    }
+    const name = this.selectedName();
+    return name ? `${title}: ${name}` : title;
+  });
+
+  constructor() {
+    // Load the list once a current image is set, so its name can show in the heading right away.
+    effect(() => {
+      if (this.currentImageId()) {
+        void this.ensureLoaded();
+      }
+    });
+    // Forget a name picked here only when the context actually changes (a new map, a reset form). A momentary null
+    // key (the resync after a save) keeps the previous key, so the just-picked name survives.
+    effect(() => {
+      const key = this.resetKey();
+      if (key !== null && key !== this.lastKey) {
+        if (this.lastKey !== null) {
+          this.chosenName.set(null);
+        }
+        this.lastKey = key;
+      }
+    });
+  }
+
+  protected value(event: Event): string {
+    return (event.target as HTMLInputElement).value;
+  }
+
+  /** Loads the image list once, the first time the search field is used (or a current image needs naming). */
+  protected async ensureLoaded(): Promise<void> {
+    if (this.loaded) {
+      return;
+    }
+    this.loaded = true;
+    try {
+      this.images.set(await this.loadImages()());
+    } catch {
+      this.loaded = false; // let a later focus try again
+    }
+  }
+
+  protected urlFor(imageId: string): string {
+    return this.imageUrl()(imageId);
+  }
+
+  /** Reuse an existing image, remembering its name for the heading. */
+  protected chooseExisting(image: ImageInfo): void {
+    this.chosenName.set(image.name);
+    this.imageChosen.emit(image);
+  }
+
+  protected onFile(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (file) {
+      this.chosenName.set(file.name);
+      this.fileChosen.emit(file);
+    }
+    input.value = '';
+  }
+}

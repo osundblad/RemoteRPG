@@ -322,4 +322,6 @@ export interface NewToken {
   ownerParticipantId: string | null;
   /** Optional picture to upload first (game master only). */
   image: File | null;
+  /** Optional existing token image to reuse instead of uploading (game master only). */
+  imageId: string | null;
 }

@@ -137,6 +137,7 @@ function randomDrawColor(): string {
         [selectedToken]="selectedToken()"
         [importable]="importableTokens()"
         [loadBackgrounds]="loadBackgrounds"
+        [loadTokenImages]="loadTokenImages"
         [imageUrl]="imageUrl"
         (settingsChange)="store.updateSettings($event)"
         (fogSettingsChange)="store.updateFogSettings($event.fogEnabled, $event.autoRecalculateFog)"
@@ -155,6 +156,7 @@ function randomDrawColor(): string {
         (tokenColorChange)="setTokenColor($event.tokenId, $event.color)"
         (tokenEdited)="editToken($event.tokenId, $event.label, $event.description)"
         (tokenPictureChosen)="setTokenPicture($event.tokenId, $event.file)"
+        (tokenPictureImageChosen)="setTokenImage($event.tokenId, $event.imageId)"
         (tokenPictureCleared)="clearTokenPicture($event)"
         (tokenRemoved)="removeToken($event)"
         (removeParticipant)="participantToRemove.set($event)"
@@ -411,6 +413,9 @@ export class BoardPage {
   protected readonly loadBackgrounds = (): Promise<readonly ImageInfo[]> =>
     this.store.listBackgroundImages();
 
+  protected readonly loadTokenImages = (): Promise<readonly ImageInfo[]> =>
+    this.store.listTokenImages();
+
   protected moveToken(move: TokenMove): void {
     this.store.moveToken(move.tokenId, move.x, move.y, move.done);
   }
@@ -542,7 +547,7 @@ export class BoardPage {
   }
 
   protected async addToken(token: NewToken): Promise<void> {
-    let imageId: string | null = null;
+    let imageId: string | null = token.imageId;
     if (token.image) {
       try {
         imageId = await this.store.uploadImage(token.image);
@@ -629,6 +634,20 @@ export class BoardPage {
       });
     } catch {
       this.store.lastError.set('Could not upload the token picture.');
+    }
+  }
+
+  /** Reuses an already stored token image as the selected token's picture (no re-upload). */
+  protected setTokenImage(tokenId: string, imageId: string): void {
+    const token = this.selectedToken();
+    if (token) {
+      this.store.updateToken({
+        tokenId,
+        label: token.label,
+        description: token.description ?? '',
+        color: token.color,
+        imageId,
+      });
     }
   }
 
