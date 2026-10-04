@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg;
 
+import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -101,12 +102,12 @@ class BoardRealtimeTests {
         BlockingQueue<JsonNode> queue = new LinkedBlockingQueue<>();
         session.subscribe(destination, new StompFrameHandler() {
             @Override
-            public Type getPayloadType(StompHeaders headers) {
+            public @NonNull Type getPayloadType(@NonNull StompHeaders headers) {
                 return JsonNode.class;
             }
 
             @Override
-            public void handleFrame(StompHeaders headers, Object payload) {
+            public void handleFrame(@NonNull StompHeaders headers, Object payload) {
                 queue.add((JsonNode) payload);
             }
         });

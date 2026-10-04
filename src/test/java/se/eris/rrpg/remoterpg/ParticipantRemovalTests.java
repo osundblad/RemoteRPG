@@ -44,7 +44,7 @@ class ParticipantRemovalTests {
         SessionInfo gmInfo = sessions.create(new CreateSessionRequest("Test campaign", "GM"));
         sessionId = gmInfo.sessionId();
         gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
-        mapId = sessions.snapshot(gm, sessionId).maps().get(0).id();
+        mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
         SessionInfo joined = sessions.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(joined.participantId(), sessionId, joined.role());
         pcToken = board.addToken(gm, sessionId, mapId,
@@ -67,7 +67,7 @@ class ParticipantRemovalTests {
         // The participant is gone, but the token stays on the board.
         assertThat(sessions.snapshot(gm, sessionId).participants())
                 .noneMatch(p -> p.id().equals(player.participantId()));
-        assertThat(sessions.snapshot(gm, sessionId).maps().get(0).tokens())
+        assertThat(sessions.snapshot(gm, sessionId).maps().getFirst().tokens())
                 .anyMatch(t -> t.id().equals(pcToken) && t.ownerParticipantId() == null);
     }
 

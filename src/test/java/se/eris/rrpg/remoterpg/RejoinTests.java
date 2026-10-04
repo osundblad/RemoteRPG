@@ -43,7 +43,7 @@ class RejoinTests {
         gmInfo = sessions.create(new CreateSessionRequest("Campaign", "GM"));
         sessionId = gmInfo.sessionId();
         gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
-        mapId = sessions.snapshot(gm, sessionId).maps().get(0).id();
+        mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
     }
 
     private SessionInfo join(String name, String key) {

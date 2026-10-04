@@ -11,4 +11,8 @@ public interface StoredImageRepository extends JpaRepository<StoredImage, UUID> 
     Optional<StoredImage> findByIdAndSessionId(UUID id, UUID sessionId);
 
     boolean existsByIdAndSessionId(UUID id, UUID sessionId);
+
+    long countBySessionId(UUID sessionId);
+
+    long deleteBySessionId(UUID sessionId);
 }

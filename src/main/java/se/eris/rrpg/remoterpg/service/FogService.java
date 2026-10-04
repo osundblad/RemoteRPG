@@ -110,6 +110,11 @@ public class FogService {
         events.publishEvent(new FogChanged(map.getSessionId(), map.getId(), null, null));
     }
 
+    /** Drops cached map visibility after a whole campaign is deleted. */
+    public void removeMaps(List<UUID> mapIds) {
+        mapIds.forEach(cache::remove);
+    }
+
     /** Recalculates when the game master enabled automatic mode and fog is on. Called after PCs, vision or walls change. */
     public void autoRecalculate(UUID mapId) {
         maps.findById(mapId)

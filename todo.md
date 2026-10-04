@@ -2,9 +2,6 @@
 
 * Snap to grid drawing
 
-* Notes on maps
-  * GM part (only for GM)
-  * Player part only revealed when GM publish it.
 * Add objects to maps, eg: tables, pillars, bookcases, etc. (see images below)
 
 * Admin page only for GM

@@ -13,7 +13,7 @@ import java.util.concurrent.ConcurrentMap;
 
 /**
  * Tracks who is present from the heartbeat the clients send every few seconds. A participant is CONNECTED while a
- * ping has arrived within {@link #AWAY_MS}, AWAY once the heartbeat has been quiet for longer (e.g. a backgrounded
+ * ping has arrived within {@link #AWAY_MS}, AWAY once the heartbeat has been quiet for longer (e.g., a backgrounded
  * tab), and DISCONNECTED once it lapses past {@link #TIMEOUT_MS}. A sweep announces the ones whose state changed.
  */
 @Service
@@ -37,8 +37,8 @@ public class PresenceService {
 
     /** Records a heartbeat. Announces the participant as connected whenever that is a change (first ping or a gap). */
     public void ping(UUID sessionId, UUID participantId) {
-        lastSeen.computeIfAbsent(sessionId, s -> new ConcurrentHashMap<>()).put(participantId, now());
-        ConcurrentMap<UUID, Presence> states = announced.computeIfAbsent(sessionId, s -> new ConcurrentHashMap<>());
+        lastSeen.computeIfAbsent(sessionId, _ -> new ConcurrentHashMap<>()).put(participantId, now());
+        ConcurrentMap<UUID, Presence> states = announced.computeIfAbsent(sessionId, _ -> new ConcurrentHashMap<>());
         if (states.put(participantId, Presence.CONNECTED) != Presence.CONNECTED) {
             publisher.publish(sessionId, BoardEvent.participantConnected(stub(participantId)));
         }
@@ -50,7 +50,7 @@ public class PresenceService {
         return seen == null ? Presence.DISCONNECTED : presenceFor(now() - seen);
     }
 
-    /** Forgets a participant (e.g. when the GM removes them), without announcing a disconnect. */
+    /** Forgets a participant (e.g., when the GM removes them), without announcing a disconnect. */
     public void remove(UUID sessionId, UUID participantId) {
         Map<UUID, Long> seen = lastSeen.get(sessionId);
         if (seen != null) {
@@ -60,6 +60,12 @@ public class PresenceService {
         if (states != null) {
             states.remove(participantId);
         }
+    }
+
+    /** Forgets every heartbeat after a campaign is deleted. */
+    public void removeSession(UUID sessionId) {
+        lastSeen.remove(sessionId);
+        announced.remove(sessionId);
     }
 
     /** Announces every participant whose presence has changed since it was last announced. */

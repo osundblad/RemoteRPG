@@ -55,7 +55,7 @@ class BoardServiceAuthorizationTests {
         SessionInfo gmInfo = sessions.create(new CreateSessionRequest("Test campaign", "GM"));
         sessionId = gmInfo.sessionId();
         gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
-        mapId = sessions.snapshot(gm, sessionId).maps().get(0).id();
+        mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
         player = joinAs(gmInfo.joinCode(), "Alice");
         otherPlayer = joinAs(gmInfo.joinCode(), "Bob");
 

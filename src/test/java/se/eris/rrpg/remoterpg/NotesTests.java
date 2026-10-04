@@ -45,7 +45,7 @@ class NotesTests {
         SessionInfo gmInfo = sessions.create(new CreateSessionRequest("Notes campaign", "GM"));
         sessionId = gmInfo.sessionId();
         gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
-        mapId = sessions.snapshot(gm, sessionId).maps().get(0).id();
+        mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
         SessionInfo playerInfo = sessions.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(playerInfo.participantId(), sessionId, Role.PLAYER);
     }
@@ -80,8 +80,8 @@ class NotesTests {
         board.updateNote(gm, sessionId, mapId,
                 new UpdateNoteCommand(note, "Secret door", "A hidden door.", "Trapped!", true));
 
-        NoteDto forGm = notesOf(gm).get(0);
-        NoteDto forPlayer = notesOf(player).get(0);
+        NoteDto forGm = notesOf(gm).getFirst();
+        NoteDto forPlayer = notesOf(player).getFirst();
         assertThat(forGm.gmText()).isEqualTo("Trapped!");
         assertThat(forGm.playerText()).isEqualTo("A hidden door.");
         assertThat(forPlayer.gmText()).isNull();
@@ -92,11 +92,11 @@ class NotesTests {
     void movePersistsOnlyWhenDone() {
         UUID note = addNote();
         board.moveNote(gm, sessionId, mapId, new MoveNoteCommand(note, 10, 10, false));
-        assertThat(notesOf(gm).get(0).x()).isEqualTo(40); // in-flight update is not persisted
+        assertThat(notesOf(gm).getFirst().x()).isEqualTo(40); // in-flight update is not persisted
 
         board.moveNote(gm, sessionId, mapId, new MoveNoteCommand(note, 123, 456, true));
-        assertThat(notesOf(gm).get(0).x()).isEqualTo(123);
-        assertThat(notesOf(gm).get(0).y()).isEqualTo(456);
+        assertThat(notesOf(gm).getFirst().x()).isEqualTo(123);
+        assertThat(notesOf(gm).getFirst().y()).isEqualTo(456);
     }
 
     @Test

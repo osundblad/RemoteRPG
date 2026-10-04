@@ -18,6 +18,11 @@ final class Access {
 
     static void requireGm(ParticipantPrincipal actor, UUID sessionId) {
         requireMember(actor, sessionId);
+        requireGm(actor);
+    }
+
+    /** Requires a game master, without limiting the operation to that game master's current session. */
+    static void requireGm(ParticipantPrincipal actor) {
         if (!actor.isGm()) {
             throw Errors.forbidden("Only the game master can do that");
         }

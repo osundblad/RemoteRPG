@@ -20,6 +20,32 @@ import { ConnectionState } from '../core/board-socket.service';
       {{ connection() === 'connected' ? 'Connected' : 'Reconnecting...' }}
     </span>
     <button type="button" class="small" (click)="leave.emit()">Leave</button>
+    @if (isGm()) {
+      <button
+        type="button"
+        class="icon"
+        aria-label="Admin"
+        title="Admin"
+        (click)="openAdmin.emit()"
+      >
+        <svg
+          viewBox="0 0 24 24"
+          width="18"
+          height="18"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M4 5h16M4 12h16M4 19h16" />
+          <circle cx="7" cy="5" r="1.5" fill="currentColor" />
+          <circle cx="16" cy="12" r="1.5" fill="currentColor" />
+          <circle cx="10" cy="19" r="1.5" fill="currentColor" />
+        </svg>
+      </button>
+    }
     <button
       type="button"
       class="icon"
@@ -86,6 +112,7 @@ export class BoardHeader {
   readonly joinCode = input<string | null>(null);
   readonly connection = input.required<ConnectionState>();
   readonly leave = output<void>();
+  readonly openAdmin = output<void>();
   readonly openSettings = output<void>();
 
   protected readonly copied = signal(false);

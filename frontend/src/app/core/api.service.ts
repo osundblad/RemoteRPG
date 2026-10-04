@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
-import { AuthStatus, BoardSnapshot, SessionInfo } from './models';
+import { AdminSession, AuthStatus, BoardSnapshot, SessionInfo } from './models';
 
 /** Where the browser is sent to start the Google sign-in (a server redirect, not an XHR). */
 export const GOOGLE_LOGIN_URL = '/oauth2/authorization/google';
@@ -48,6 +48,16 @@ export class ApiService {
 
   logout(): Observable<void> {
     return this.http.post<void>('/api/logout', null);
+  }
+
+  /** Every campaign in the installation. The server permits game masters only. */
+  adminSessions(): Observable<AdminSession[]> {
+    return this.http.get<AdminSession[]>('/api/admin/sessions');
+  }
+
+  /** Permanently removes a campaign and everything belonging to it. */
+  deleteAdminSession(sessionId: string): Observable<void> {
+    return this.http.delete<void>(`/api/admin/sessions/${sessionId}`);
   }
 
   board(sessionId: string): Observable<BoardSnapshot> {

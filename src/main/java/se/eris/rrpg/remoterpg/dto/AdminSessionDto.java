@@ -1,0 +1,16 @@
+package se.eris.rrpg.remoterpg.dto;
+
+import java.time.Instant;
+import java.util.UUID;
+
+/** A campaign summary shown to game masters on the administration page. */
+public record AdminSessionDto(
+        UUID id,
+        String name,
+        String joinCode,
+        String gameMaster,
+        long participantCount,
+        long mapCount,
+        long imageCount,
+        Instant createdAt) {
+}

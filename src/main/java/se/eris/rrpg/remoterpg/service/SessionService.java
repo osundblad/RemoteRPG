@@ -7,6 +7,7 @@ import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.Participant;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.Token;
+import se.eris.rrpg.remoterpg.dto.AdminSessionDto;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.BoardSnapshot;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
@@ -27,6 +28,7 @@ import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.StrokeRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
+import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.ws.PresenceService;
 
@@ -53,14 +55,17 @@ public class SessionService {
     private final GameMapRepository maps;
     private final WallRepository walls;
     private final NoteRepository notes;
+    private final StoredImageRepository images;
     private final FogService fog;
     private final PresenceService presence;
 
     public SessionService(GameSessionRepository sessions, ParticipantRepository participants,
                           TokenRepository tokens, StrokeRepository strokes, GameMapRepository maps,
-                          WallRepository walls, NoteRepository notes, FogService fog, PresenceService presence) {
+                          WallRepository walls, NoteRepository notes, StoredImageRepository images,
+                          FogService fog, PresenceService presence) {
         this.walls = walls;
         this.notes = notes;
+        this.images = images;
         this.fog = fog;
         this.presence = presence;
         this.sessions = sessions;
@@ -68,6 +73,42 @@ public class SessionService {
         this.tokens = tokens;
         this.strokes = strokes;
         this.maps = maps;
+    }
+
+    /** Every campaign in the installation, newest first. Available to game masters only. */
+    @Transactional(readOnly = true)
+    public List<AdminSessionDto> listAll(ParticipantPrincipal actor) {
+        Access.requireGm(actor);
+        return sessions.findAllByOrderByCreatedAtDesc().stream().map(session -> {
+            List<Participant> members = participants.findBySessionIdOrderByCreatedAt(session.getId());
+            String gameMaster = members.stream()
+                    .filter(member -> member.getRole() == Role.GM)
+                    .map(Participant::getDisplayName)
+                    .findFirst()
+                    .orElse("Unknown");
+            return new AdminSessionDto(
+                    session.getId(),
+                    session.getName(),
+                    session.getJoinCode(),
+                    gameMaster,
+                    members.size(),
+                    maps.countBySessionId(session.getId()),
+                    images.countBySessionId(session.getId()),
+                    session.getCreatedAt());
+        }).toList();
+    }
+
+    /** Deletes a campaign and all of its data. Database cascades handle every relational child. */
+    public void delete(ParticipantPrincipal actor, UUID sessionId) {
+        Access.requireGm(actor);
+        GameSession session = sessions.findById(sessionId)
+                .orElseThrow(() -> Errors.notFound("Session not found"));
+        List<UUID> mapIds = maps.findBySessionIdOrderBySortOrder(sessionId).stream().map(GameMap::getId).toList();
+        images.deleteBySessionId(sessionId); // images predate the foreign-key cascades and have no session FK
+        sessions.delete(session);
+        sessions.flush();
+        fog.removeMaps(mapIds);
+        presence.removeSession(sessionId);
     }
 
     public SessionInfo create(CreateSessionRequest request) {

@@ -298,7 +298,7 @@ public class BoardMessageController {
 
     /**
      * A player asks where the game master is looking. The asker is remembered so the GM's answer reaches only them;
-     * the GM is nudged at most once a second per session so a flurry of asks is a single prompt.
+     * the GM is nudged at most once a second per session, so a flurry of asks is a single prompt.
      */
     @MessageMapping("/session/{sessionId}/gm-view/request")
     public void requestGmView(@DestinationVariable UUID sessionId, Principal principal) {
@@ -307,7 +307,7 @@ public class BoardMessageController {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not a participant of this session");
         }
         // Remember the asker even when the GM is not nudged again, so they still get the next shared view.
-        pendingGmViewRequests.computeIfAbsent(sessionId, k -> ConcurrentHashMap.newKeySet()).add(actor.participantId());
+        pendingGmViewRequests.computeIfAbsent(sessionId, _ -> ConcurrentHashMap.newKeySet()).add(actor.participantId());
         long now = System.currentTimeMillis();
         Long previous = lastGmViewRequest.get(sessionId);
         if (previous != null && now - previous < GM_VIEW_REQUEST_INTERVAL_MS) {
@@ -318,7 +318,7 @@ public class BoardMessageController {
     }
 
     /**
-     * The game master shares their view. It is delivered privately to each player who asked to follow (and only when
+     * The game master shares their view. It is delivered privately to each player who is asked to follow (and only when
      * that map is revealed), so other players stay where they are.
      */
     @MessageMapping("/session/{sessionId}/gm-view/publish")
@@ -328,7 +328,7 @@ public class BoardMessageController {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the game master can share their view");
         }
         if (!fog.isRevealed(cmd.mapId())) {
-            return; // the GM is on a hidden map; leave the askers pending until the GM is on one they may see
+            return; // the GM is on a hidden map; leave the asker pending until the GM is on one they may see
         }
         Set<UUID> waiting = pendingGmViewRequests.remove(sessionId);
         if (waiting == null) {

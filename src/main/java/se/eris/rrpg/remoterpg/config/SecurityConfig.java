@@ -56,6 +56,7 @@ class SecurityConfig {
                     requests
                             .requestMatchers(HttpMethod.POST, "/api/sessions/join").permitAll()
                             .requestMatchers("/api/auth/**", "/oauth2/**", "/login/**").permitAll()
+                            .requestMatchers("/api/admin/**").hasRole("GM")
                             .requestMatchers("/api/**", "/ws/**").authenticated()
                             .anyRequest().permitAll();
                 })

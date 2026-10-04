@@ -48,6 +48,7 @@ const SPREAD = 80;
       [joinCode]="store.board()?.joinCode ?? null"
       [connection]="store.connection()"
       (leave)="leave()"
+      (openAdmin)="router.navigate(['/admin'])"
       (openSettings)="settingsOpen.set(true)"
     />
 
@@ -234,7 +235,7 @@ const SPREAD = 80;
 export class BoardPage {
   protected readonly store = inject(BoardStore);
   protected readonly settings = inject(SettingsService);
-  private readonly router = inject(Router);
+  protected readonly router = inject(Router);
   protected readonly canvas = viewChild.required(BoardCanvas);
 
   protected readonly tool = signal<Tool>('select');

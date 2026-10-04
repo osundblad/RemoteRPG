@@ -37,6 +37,18 @@ export interface AuthStatus {
   email: string | null;
 }
 
+/** A campaign summary available to game masters on the administration page. */
+export interface AdminSession {
+  id: string;
+  name: string;
+  joinCode: string;
+  gameMaster: string;
+  participantCount: number;
+  mapCount: number;
+  imageCount: number;
+  createdAt: string;
+}
+
 export interface Token {
   id: string;
   type: TokenType;
