@@ -1,0 +1,1 @@
+ALTER TABLE token ALTER COLUMN vision_radius SET DEFAULT 0;

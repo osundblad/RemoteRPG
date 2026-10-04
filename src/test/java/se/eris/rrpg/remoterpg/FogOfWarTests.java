@@ -75,10 +75,11 @@ class FogOfWarTests {
         SessionInfo p = sessions.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(p.participantId(), sessionId, Role.PLAYER);
 
-        // PC at (210,210) sees 6 squares = 420 px.
+        // PC at (210,210) is explicitly activated to see 6 squares = 420 px.
         pc = board.addToken(gm, sessionId, mapId,
                 new AddTokenCommand(TokenType.PC, "Alice", null, 210, 210, "#ff0000", player.participantId(), null))
                 .token().id();
+        board.setVision(gm, sessionId, mapId, new SetVisionCommand(pc, 6));
         nearNpc = board.addToken(gm, sessionId, mapId,
                 new AddTokenCommand(TokenType.NPC, "Near goblin", null, 350, 210, "#00ff00", null, null)).token().id();
         farNpc = board.addToken(gm, sessionId, mapId,
@@ -329,6 +330,41 @@ class FogOfWarTests {
 
         board.setVision(gm, sessionId, mapId, new SetVisionCommand(pc, 30));
         assertThat(tokenIdsSeenBy(player)).contains(nearNpc, farNpc);
+    }
+
+    @Test
+    void addingADormantPcDoesNotRevealItsPlacementAreaWithAutomaticFog() {
+        settings(true, true);
+
+        BoardEvent added = board.addToken(gm, sessionId, mapId,
+                new AddTokenCommand(TokenType.PC, "Dormant", null, 1750, 1150, "#0000ff", null, null));
+
+        assertThat(added.token().visionRadius()).isZero();
+        assertThat(tokenIdsSeenBy(player)).doesNotContain(farNpc);
+        assertThat(fog.context(mapId).explored().at(1750, 1150)).isFalse();
+
+        board.setVision(gm, sessionId, mapId, new SetVisionCommand(added.token().id(), 6));
+
+        assertThat(tokenIdsSeenBy(player)).contains(farNpc);
+        assertThat(fog.context(mapId).explored().at(1750, 1150)).isTrue();
+    }
+
+    @Test
+    void activatingADormantPcWaitsForManualFogRecalculation() {
+        settings(true, false);
+        UUID dormant = board.addToken(gm, sessionId, mapId,
+                new AddTokenCommand(TokenType.PC, "Dormant", null, 1750, 1150, "#0000ff", null, null))
+                .token().id();
+
+        board.setVision(gm, sessionId, mapId, new SetVisionCommand(dormant, 6));
+
+        assertThat(tokenIdsSeenBy(player)).doesNotContain(farNpc);
+        assertThat(fog.context(mapId).explored().at(1750, 1150)).isFalse();
+
+        board.recalculateFog(gm, sessionId, mapId);
+
+        assertThat(tokenIdsSeenBy(player)).contains(farNpc);
+        assertThat(fog.context(mapId).explored().at(1750, 1150)).isTrue();
     }
 
     @Test

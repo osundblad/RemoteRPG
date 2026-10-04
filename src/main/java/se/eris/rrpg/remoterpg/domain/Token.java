@@ -55,7 +55,7 @@ public class Token {
 
     /** How far this token sees, in board grid cells; only PC tokens provide vision. */
     @Column(nullable = false)
-    private int visionRadius = 6;
+    private int visionRadius;
 
     @Column(nullable = false)
     private Instant createdAt;

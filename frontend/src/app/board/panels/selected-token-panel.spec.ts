@@ -18,6 +18,13 @@ const npc: Token = {
   visionRadius: 6,
 };
 
+const dormantPc: Token = {
+  ...npc,
+  id: 'pc1',
+  type: 'PC',
+  visionRadius: 0,
+};
+
 function setup(token: Token | null, isGm = true) {
   const fixture = TestBed.createComponent(SelectedTokenPanel);
   fixture.componentRef.setInput('token', token);
@@ -93,6 +100,48 @@ describe('SelectedTokenPanel', () => {
     color.value = '#ff00ff';
     color.dispatchEvent(new Event('change'));
     expect(colors).toEqual([{ tokenId: 'n1', color: '#ff00ff' }]);
+  });
+
+  it('lets the GM activate standard vision for a dormant PC', () => {
+    const { fixture, el } = setup(dormantPc);
+    const changes: { tokenId: string; visionRadius: number }[] = [];
+    fixture.componentInstance.visionChange.subscribe((change) => changes.push(change));
+
+    expect(el.textContent).toContain('Vision is inactive while the radius is 0.');
+    const activate = [...el.querySelectorAll('button')].find(
+      (button) => button.textContent?.trim() === 'Activate vision (6 squares)',
+    ) as HTMLButtonElement;
+    expect(activate).toBeTruthy();
+
+    activate.click();
+    expect(changes).toEqual([{ tokenId: 'pc1', visionRadius: 6 }]);
+  });
+
+  it('only offers dormant vision activation to the GM for a zero-vision PC', () => {
+    const active = setup({ ...dormantPc, visionRadius: 6 });
+    expect(active.el.textContent).not.toContain('Vision is inactive');
+    expect(active.el.textContent).not.toContain('Activate vision');
+
+    const player = setup(dormantPc, false);
+    expect(player.el.textContent).not.toContain('Vision is inactive');
+    expect(player.el.textContent).not.toContain('Activate vision');
+  });
+
+  it('keeps the numeric vision field available for custom radii and deactivation', () => {
+    const { fixture, el } = setup({ ...dormantPc, visionRadius: 6 });
+    const changes: { tokenId: string; visionRadius: number }[] = [];
+    fixture.componentInstance.visionChange.subscribe((change) => changes.push(change));
+    const vision = field(el, 'Vision') as HTMLInputElement;
+
+    vision.value = '12';
+    vision.dispatchEvent(new Event('change'));
+    vision.value = '0';
+    vision.dispatchEvent(new Event('change'));
+
+    expect(changes).toEqual([
+      { tokenId: 'pc1', visionRadius: 12 },
+      { tokenId: 'pc1', visionRadius: 0 },
+    ]);
   });
 
   it('lets a player edit the name, color and picture but hides GM-only controls', () => {

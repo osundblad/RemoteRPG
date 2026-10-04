@@ -80,6 +80,15 @@ import { Participant, Token } from '../../core/models';
             (change)="visionChange.emit({ tokenId: t.id, visionRadius: radiusOf($event) })"
           />
         </label>
+        @if (t.visionRadius === 0) {
+          <p class="hint">Vision is inactive while the radius is 0.</p>
+          <button
+            type="button"
+            (click)="visionChange.emit({ tokenId: t.id, visionRadius: 6 })"
+          >
+            Activate vision (6 squares)
+          </button>
+        }
       }
       @if (isGm()) {
         <button type="button" class="danger" (click)="removed.emit(t.id)">Remove from board</button>

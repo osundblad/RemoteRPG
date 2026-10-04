@@ -86,6 +86,14 @@ class BoardServiceAuthorizationTests {
     }
 
     @Test
+    void newlyCreatedPcsStartWithoutVision() {
+        assertThat(mapOf(gm).tokens())
+                .filteredOn(token -> token.id().equals(pcToken))
+                .singleElement()
+                .satisfies(token -> assertThat(token.visionRadius()).isZero());
+    }
+
+    @Test
     void playerCanMoveOwnPcToken() {
         BoardEvent event = board.moveToken(player, sessionId, mapId, new MoveTokenCommand(pcToken, 20, 30, true));
 
