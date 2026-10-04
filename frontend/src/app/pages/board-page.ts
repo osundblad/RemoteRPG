@@ -338,6 +338,13 @@ export class BoardPage {
     if (isTyping(event.target)) {
       return;
     }
+    // Escape always ends wall drawing, regardless of the configured shortcut.
+    if (event.key === 'Escape') {
+      if (this.canvas().endWallChain()) {
+        event.preventDefault();
+      }
+      return;
+    }
     const action = this.settings.actionForKey()(event.key);
     if (action && this.dispatch(action)) {
       event.preventDefault();
@@ -365,6 +372,9 @@ export class BoardPage {
           return true;
         }
         return false;
+      case 'endWall':
+        // Only swallows the key when a wall chain was actually in progress.
+        return this.canvas().endWallChain();
       case 'gmView':
         if (!this.store.isGm()) {
           this.store.requestGmView();

@@ -14,6 +14,7 @@ describe('SettingsDialog', () => {
       fit: 'f',
       gmView: 'g',
       walls: 'w',
+      endWall: ' ',
     });
     fixture.componentRef.setInput('paletteColors', [
       '#000000',
@@ -54,6 +55,7 @@ describe('SettingsDialog', () => {
       fit: 'f',
       gmView: 'g',
       walls: 'w',
+      endWall: ' ',
     });
     fixture.componentRef.setInput('paletteColors', ['#000000']);
     fixture.componentRef.setInput('maxPenWidth', 100);
@@ -62,7 +64,13 @@ describe('SettingsDialog', () => {
   });
 
   it('shows the GM the walls shortcut but not the player-only one', () => {
-    expect(rows(create(true).root)).toEqual(['Move', 'Draw', 'Fit to view', 'Walls']);
+    expect(rows(create(true).root)).toEqual([
+      'Move',
+      'Draw',
+      'Fit to view',
+      'Walls',
+      'End wall drawing',
+    ]);
   });
 
   it('shows a player the GM-view shortcut but not the walls one', () => {

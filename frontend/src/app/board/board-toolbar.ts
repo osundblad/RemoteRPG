@@ -182,7 +182,7 @@ import {Tool} from './pixi-board';
             type="button"
             [class.active]="tool() === 'wall'"
             (click)="tool.set('wall')"
-            title="Drag to draw a wall that blocks vision (hold Alt for free placement)"
+            title="Click to drop connected wall segments that block vision; press Escape or your end-wall key (Space by default) to finish (hold Alt for free placement). Each segment can be erased on its own"
           >
             Wall
           </button>

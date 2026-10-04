@@ -198,6 +198,9 @@ export class SettingsDialog {
   );
 
   protected keyLabel(key: string): string {
+    if (key === ' ') {
+      return 'Space';
+    }
     return key ? key.toUpperCase() : 'Unset';
   }
 

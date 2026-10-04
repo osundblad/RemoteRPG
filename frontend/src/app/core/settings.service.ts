@@ -3,7 +3,7 @@ import {computed, Injectable, signal} from '@angular/core';
 const STORAGE_KEY = 'rrpg.settings';
 
 /** A shortcut action; which role may use it is decided by the page that dispatches it. */
-export type ActionId = 'move' | 'draw' | 'fit' | 'gmView' | 'walls';
+export type ActionId = 'move' | 'draw' | 'fit' | 'gmView' | 'walls' | 'endWall';
 
 /** Who an action is offered to, used by the settings dialog to show the right rows. */
 export type ActionAudience = 'all' | 'player' | 'gm';
@@ -21,6 +21,7 @@ export const SHORTCUT_ACTIONS: readonly ShortcutAction[] = [
   {id: 'fit', label: 'Fit to view', audience: 'all'},
   {id: 'gmView', label: 'Show GM view', audience: 'player'},
   {id: 'walls', label: 'Walls', audience: 'gm'},
+  {id: 'endWall', label: 'End wall drawing', audience: 'gm'},
 ];
 
 const DEFAULT_SHORTCUTS: Record<ActionId, string> = {
@@ -29,6 +30,7 @@ const DEFAULT_SHORTCUTS: Record<ActionId, string> = {
   fit: 'f',
   gmView: 'g',
   walls: 'w',
+  endWall: ' ',
 };
 
 const DEFAULT_PALETTE = ['#000000', '#ffffff', '#ff0000', '#008000', '#0000ff'];

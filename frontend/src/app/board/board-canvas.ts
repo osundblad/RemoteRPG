@@ -170,6 +170,11 @@ export class BoardCanvas implements OnDestroy {
     this.pixi?.resetView();
   }
 
+  /** Ends an in-progress wall polyline. Returns whether a chain was open, so the caller can swallow the key. */
+  endWallChain(): boolean {
+    return this.pixi?.endWallChain() ?? false;
+  }
+
   /** The current view (map centre and zoom), for sharing the GM's view with players. */
   getView(): { centerX: number; centerY: number; scale: number } | null {
     return this.pixi?.getView() ?? null;

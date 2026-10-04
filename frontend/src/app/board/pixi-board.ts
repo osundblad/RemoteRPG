@@ -177,6 +177,11 @@ export class PixiBoard {
   private fogSprite: Sprite | null = null;
   private wallSignature = '';
   private wallDraft: { x1: number; y1: number; x2: number; y2: number } | null = null;
+  /**
+   * The running end of a wall polyline: each click drops a connected segment from here, so the GM keeps building
+   * a wall without re-clicking the start. Null when no chain is in progress. Escape or Space ends the chain.
+   */
+  private wallAnchor: { x: number; y: number } | null = null;
 
   /** Zoom the grid lines were drawn for. */
   private gridScale = 0;
@@ -240,8 +245,25 @@ export class PixiBoard {
 
   // ---- public API ----
 
+  /**
+   * Ends the running wall polyline, dropping the dangling preview without adding a segment. Returns whether a chain
+   * was actually open, so the caller can decide to swallow the key press that triggered it.
+   */
+  endWallChain(): boolean {
+    if (!this.wallAnchor) {
+      return false;
+    }
+    this.wallAnchor = null;
+    this.wallDraft = null;
+    this.preview.clear();
+    return true;
+  }
+
   setTool(tool: Tool): void {
     this.tool = tool;
+    if (tool !== 'wall') {
+      this.endWallChain();
+    }
     this.updateCursor();
     this.tokenViews.forEach((view) => this.applyInteractivity(view));
     this.noteViews.forEach((view) => this.applyNoteInteractivity(view));
@@ -372,6 +394,7 @@ export class PixiBoard {
     this.noteClickId = null;
     this.drawing = [];
     this.wallDraft = null;
+    this.wallAnchor = null;
     this.preview.clear();
     [...this.pendingStrokes].forEach((g) => this.dropPending(g));
     this.erasing.clear();
@@ -473,6 +496,16 @@ export class PixiBoard {
       this.mode = 'draw';
       this.drawing = [p.x, p.y];
       this.drawPreview();
+    } else if (e.button === 0 && this.tool === 'wall' && this.isGm) {
+      // A wall is a connected chain: each click drops a segment from the previous point and keeps going until the
+      // GM presses Escape or Space. No drag mode, so the chain survives the pointer release.
+      const p = this.snapToWallGrid(this.world.toLocal(e.global), e.altKey);
+      if (this.wallAnchor && Math.hypot(p.x - this.wallAnchor.x, p.y - this.wallAnchor.y) >= WALL_SNAP / 2) {
+        this.callbacks.addWall('WALL', this.wallAnchor.x, this.wallAnchor.y, p.x, p.y);
+      }
+      this.wallAnchor = p;
+      this.wallDraft = {x1: p.x, y1: p.y, x2: p.x, y2: p.y};
+      this.drawWallDraft();
     } else if (e.button === 0 && this.isWallTool() && this.isGm) {
       const p = this.snapToWallGrid(this.world.toLocal(e.global), e.altKey);
       this.mode = 'wall';
@@ -493,6 +526,13 @@ export class PixiBoard {
   };
 
   private readonly onPointerMove = (e: FederatedPointerEvent): void => {
+    // While a wall chain is open the preview rubber-bands from the last point to the cursor, with no button held.
+    if (this.mode === 'none' && this.tool === 'wall' && this.wallAnchor) {
+      const p = this.snapToWallGrid(this.world.toLocal(e.global), e.altKey);
+      this.wallDraft = {x1: this.wallAnchor.x, y1: this.wallAnchor.y, x2: p.x, y2: p.y};
+      this.drawWallDraft();
+      return;
+    }
     switch (this.mode) {
       case 'pan':
         if (this.panStart) {
