@@ -160,6 +160,7 @@ export class PixiBoard {
   private drag: { id: string; offset: Point; lastSent: number; x: number; y: number } | null = null;
   private lastState: RenderState | null = null;
   private destroyed = false;
+  private resizeObserver: ResizeObserver | null = null;
 
   private constructor(
     private readonly app: Application,
@@ -290,6 +291,8 @@ export class PixiBoard {
 
   destroy(): void {
     this.destroyed = true;
+    this.resizeObserver?.disconnect();
+    this.resizeObserver = null;
     this.host.removeEventListener('wheel', this.onWheel);
     this.host.removeEventListener('contextmenu', this.preventContextMenu);
     this.app.destroy(true, { children: true });
@@ -330,6 +333,10 @@ export class PixiBoard {
       world.position.y += (height - previous.height) / 2;
       previous = { width, height };
     });
+    // Pixi's resizeTo only reacts to window resizes; watch the host too so folding the side panel (or showing the
+    // tab bar) lets the board reclaim the freed space instead of leaving it blank.
+    this.resizeObserver = new ResizeObserver(() => app.resize());
+    this.resizeObserver.observe(this.host);
   }
 
   private readonly preventContextMenu = (e: Event): void => e.preventDefault();
