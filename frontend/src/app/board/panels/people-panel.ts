@@ -1,10 +1,10 @@
 import { Component, input, output, signal } from '@angular/core';
-import { Participant } from '../../core/models';
+import { Participant, Presence } from '../../core/models';
 
 /**
- * Who is in the game. For the GM every player has a button that copies a personal link; opening it brings that
- * player back as themselves (same PC tokens), for example on a new device. The GM also sees who is online and can
- * remove a player who has gone.
+ * Who is in the game. Everyone sees a connection dot for every other participant (green while connected, yellow when
+ * the heartbeat has gone quiet, grey once disconnected) and a button that copies their own personal rejoin link.
+ * The GM additionally gets a link button for each player and can remove a player who has gone.
  */
 @Component({
   selector: 'app-people-panel',
@@ -15,25 +15,40 @@ import { Participant } from '../../core/models';
           <span class="name">
             {{ p.displayName }} <small>{{ p.role === 'GM' ? 'GM' : '' }}</small>
           </span>
-          @if (rejoinLink() && p.role === 'PLAYER') {
-            <span class="actions">
-              <button
-                type="button"
-                class="small"
-                [attr.aria-label]="'link for ' + p.displayName"
-                title="Copy a personal link that brings this player back as themselves, with their characters"
-                (click)="copyLink(p)"
-              >
-                {{ copied() === p.id ? 'Copied' : 'link' }}
-              </button>
-              @if (p.connected) {
-                <span
-                  class="dot"
-                  role="img"
-                  [attr.aria-label]="p.displayName + ' is connected'"
-                  title="Connected"
-                ></span>
-              } @else {
+          <span class="actions">
+            @if (p.id === selfId()) {
+              @if (rejoinLink()) {
+                <button
+                  type="button"
+                  class="small"
+                  [attr.aria-label]="'link for ' + p.displayName"
+                  title="Copy a personal link that brings you back as yourself, with your characters"
+                  (click)="copyLink(p)"
+                >
+                  {{ copied() === p.id ? 'Copied' : 'link' }}
+                </button>
+              }
+            } @else {
+              @if (isGm() && rejoinLink() && p.role === 'PLAYER') {
+                <button
+                  type="button"
+                  class="small"
+                  [attr.aria-label]="'link for ' + p.displayName"
+                  title="Copy a personal link that brings this player back as themselves, with their characters"
+                  (click)="copyLink(p)"
+                >
+                  {{ copied() === p.id ? 'Copied' : 'link' }}
+                </button>
+              }
+              <span
+                class="dot"
+                [class.away]="p.presence === 'AWAY'"
+                [class.offline]="p.presence === 'DISCONNECTED'"
+                role="img"
+                [attr.aria-label]="p.displayName + ' is ' + presenceLabel(p.presence)"
+                [title]="presenceTitle(p.presence)"
+              ></span>
+              @if (isGm() && p.role === 'PLAYER' && p.presence === 'DISCONNECTED') {
                 <button
                   type="button"
                   class="icon trash"
@@ -60,8 +75,8 @@ import { Participant } from '../../core/models';
                   </svg>
                 </button>
               }
-            </span>
-          }
+            }
+          </span>
         </li>
       }
     </ul>
@@ -97,6 +112,14 @@ import { Participant } from '../../core/models';
       background: #46c46a;
       box-shadow: 0 0 0 2px #46c46a40;
     }
+    .dot.away {
+      background: #e6b33a;
+      box-shadow: 0 0 0 2px #e6b33a40;
+    }
+    .dot.offline {
+      background: var(--muted);
+      box-shadow: none;
+    }
     .icon {
       display: inline-flex;
       align-items: center;
@@ -113,12 +136,28 @@ import { Participant } from '../../core/models';
 })
 export class PeoplePanel {
   readonly participants = input.required<readonly Participant[]>();
-  /** GM only: creates the personal rejoin link of a player. Without it no buttons are shown. */
+  /** The viewer's own participant id, so their row shows a self link instead of a connection dot. */
+  readonly selfId = input<string | null>(null);
+  /** Whether the viewer is the game master, who also gets per-player link and remove controls. */
+  readonly isGm = input<boolean>(false);
+  /** Creates a personal rejoin link for a participant (the viewer's own, or any player's for the GM). */
   readonly rejoinLink = input<((participant: Participant) => Promise<string>) | null>(null);
   /** GM only: asks to remove a player (the page confirms first). */
   readonly remove = output<Participant>();
 
   protected readonly copied = signal<string | null>(null);
+
+  protected presenceLabel(presence: Presence): string {
+    return presence === 'CONNECTED' ? 'connected' : presence === 'AWAY' ? 'away' : 'disconnected';
+  }
+
+  protected presenceTitle(presence: Presence): string {
+    return presence === 'CONNECTED'
+      ? 'Connected'
+      : presence === 'AWAY'
+        ? 'No heartbeat for a while'
+        : 'Disconnected';
+  }
 
   protected async copyLink(participant: Participant): Promise<void> {
     const create = this.rejoinLink();

@@ -88,11 +88,14 @@ public class SessionController {
         return sessions.snapshot(Principals.from(principal), sessionId);
     }
 
-    /** GM only: the link secret of a player, so the GM can send them a link that restores their identity. */
+    /**
+     * The link secret for a participant, with the join code, so a rejoin link can be built. A participant may ask for
+     * their own; the game master may ask for any participant's (to hand a player a link that restores their identity).
+     */
     @GetMapping("/sessions/{sessionId}/participants/{participantId}/rejoin-key")
     public RejoinKeyResponse rejoinKey(@PathVariable UUID sessionId, @PathVariable UUID participantId,
                                        Principal principal) {
-        return new RejoinKeyResponse(sessions.rejoinKeyOf(Principals.from(principal), sessionId, participantId));
+        return sessions.rejoinKeyOf(Principals.from(principal), sessionId, participantId);
     }
 
     @PutMapping("/sessions/{sessionId}/maps/{mapId}/image")

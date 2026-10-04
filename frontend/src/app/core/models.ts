@@ -1,6 +1,12 @@
 export type Role = 'GM' | 'PLAYER';
 export type TokenType = 'PC' | 'NPC';
 
+/**
+ * How present a participant is, from their heartbeat: CONNECTED while pinging, AWAY once the heartbeat has been quiet
+ * for a while (e.g. a backgrounded tab), DISCONNECTED once it lapses.
+ */
+export type Presence = 'CONNECTED' | 'AWAY' | 'DISCONNECTED';
+
 export interface SessionInfo {
   sessionId: string;
   sessionName: string;
@@ -17,8 +23,8 @@ export interface Participant {
   id: string;
   displayName: string;
   role: Role;
-  /** Whether the participant's browser is currently pinging (heartbeat within the last ~30s). */
-  connected: boolean;
+  /** How present the participant is, from their heartbeat (within ~15s, ~30s, or longer ago). */
+  presence: Presence;
 }
 
 /** Whether running a game needs a Google sign-in, and whether this visitor may. */
@@ -171,6 +177,7 @@ export type BoardEventType =
   | 'SETTINGS_CHANGED'
   | 'PARTICIPANT_JOINED'
   | 'PARTICIPANT_CONNECTED'
+  | 'PARTICIPANT_AWAY'
   | 'PARTICIPANT_DISCONNECTED'
   | 'PARTICIPANT_REMOVED'
   | 'GM_VIEW_REQUEST'

@@ -129,16 +129,25 @@ class RejoinTests {
     }
 
     @Test
-    void onlyTheGmCanFetchAPlayersKey() {
+    void aParticipantCanFetchOnlyTheirOwnKeyWhileTheGmCanFetchAny() {
         SessionInfo alice = join("Alice", null);
         SessionInfo bob = join("Bob", null);
+        var aliceAsPrincipal = new ParticipantPrincipal(alice.participantId(), sessionId, Role.PLAYER);
         var bobAsPrincipal = new ParticipantPrincipal(bob.participantId(), sessionId, Role.PLAYER);
 
-        assertThat(sessions.rejoinKeyOf(gm, sessionId, alice.participantId())).isEqualTo(alice.rejoinKey());
+        // The GM may fetch any participant's key, including their own.
+        assertThat(sessions.rejoinKeyOf(gm, sessionId, alice.participantId()).rejoinKey()).isEqualTo(alice.rejoinKey());
+        assertThat(sessions.rejoinKeyOf(gm, sessionId, gmInfo.participantId()).rejoinKey()).isEqualTo(gmInfo.rejoinKey());
+        // A player may fetch their own key, so they can save their own rejoin link.
+        assertThat(sessions.rejoinKeyOf(aliceAsPrincipal, sessionId, alice.participantId()).rejoinKey())
+                .isEqualTo(alice.rejoinKey());
+        // The response carries the join code so the client can build a full link.
+        assertThat(sessions.rejoinKeyOf(aliceAsPrincipal, sessionId, alice.participantId()).joinCode())
+                .isEqualTo(gmInfo.joinCode());
+
+        // ...but not another participant's.
         assertThatThrownBy(() -> sessions.rejoinKeyOf(bobAsPrincipal, sessionId, alice.participantId()))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> sessions.rejoinKeyOf(gm, sessionId, gmInfo.participantId()))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
         assertThatThrownBy(() -> sessions.rejoinKeyOf(gm, sessionId, UUID.randomUUID()))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
 

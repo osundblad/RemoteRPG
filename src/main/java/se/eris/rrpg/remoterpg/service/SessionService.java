@@ -13,6 +13,7 @@ import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.ParticipantDto;
+import se.eris.rrpg.remoterpg.dto.RejoinKeyResponse;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.WallDto;
 import se.eris.rrpg.remoterpg.fog.FogContext;
@@ -97,14 +98,21 @@ public class SessionService {
         return participants.findBySessionIdAndRejoinKey(session.getId(), rejoinKey.trim());
     }
 
-    /** GM only: the secret of a player, to hand to that player so they can come back as themselves. */
+    /**
+     * The secret that lets a participant come back as themselves, with the session's join code so a full rejoin link
+     * can be built. Anyone may ask for their own; only the game master may ask for another participant's.
+     */
     @Transactional(readOnly = true)
-    public String rejoinKeyOf(ParticipantPrincipal actor, UUID sessionId, UUID participantId) {
-        Access.requireGm(actor, sessionId);
-        Participant player = participants.findByIdAndSessionId(participantId, sessionId)
-                .filter(p -> p.getRole() == Role.PLAYER)
-                .orElseThrow(() -> Errors.notFound("Player not found"));
-        return player.getRejoinKey();
+    public RejoinKeyResponse rejoinKeyOf(ParticipantPrincipal actor, UUID sessionId, UUID participantId) {
+        Access.requireMember(actor, sessionId);
+        if (!actor.participantId().equals(participantId)) {
+            Access.requireGm(actor, sessionId);
+        }
+        Participant participant = participants.findByIdAndSessionId(participantId, sessionId)
+                .orElseThrow(() -> Errors.notFound("Participant not found"));
+        GameSession session = sessions.findById(sessionId)
+                .orElseThrow(() -> Errors.notFound("Session not found"));
+        return new RejoinKeyResponse(participant.getRejoinKey(), session.getJoinCode());
     }
 
     /**
@@ -157,7 +165,7 @@ public class SessionService {
                 BoardService.settingsOf(session),
                 boards,
                 participants.findBySessionIdOrderByCreatedAt(sessionId).stream()
-                        .map(p -> ParticipantDto.from(p, presence.isConnected(sessionId, p.getId())))
+                        .map(p -> ParticipantDto.from(p, presence.presenceOf(sessionId, p.getId())))
                         .toList());
     }
 

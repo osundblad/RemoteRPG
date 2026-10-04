@@ -1,9 +1,11 @@
 import {
   BoardEvent,
+  BoardEventType,
   BoardSnapshot,
   MapInfo,
   MapState,
   Participant,
+  Presence,
   Stroke,
   Token,
   Wall,
@@ -26,6 +28,7 @@ const CAMPAIGN_EVENTS = new Set([
   'SETTINGS_CHANGED',
   'PARTICIPANT_JOINED',
   'PARTICIPANT_CONNECTED',
+  'PARTICIPANT_AWAY',
   'PARTICIPANT_DISCONNECTED',
   'PARTICIPANT_REMOVED',
 ]);
@@ -73,19 +76,20 @@ function applyCampaignEvent(state: BoardState, event: BoardEvent): BoardState {
             ...state,
             participants: upsert<Participant>(state.participants, {
               ...event.participant,
-              connected: true,
+              presence: 'CONNECTED',
             }),
           }
         : state;
     case 'PARTICIPANT_CONNECTED':
+    case 'PARTICIPANT_AWAY':
     case 'PARTICIPANT_DISCONNECTED':
       return event.participant
         ? {
             ...state,
-            participants: setConnected(
+            participants: setPresence(
               state.participants,
               event.participant.id,
-              event.type === 'PARTICIPANT_CONNECTED',
+              presenceFromEvent(event.type),
             ),
           }
         : state;
@@ -101,13 +105,21 @@ function applyCampaignEvent(state: BoardState, event: BoardEvent): BoardState {
   }
 }
 
-/** Marks a participant connected or not, leaving the rest of the list untouched. */
-function setConnected(
+/** The presence a PARTICIPANT_* presence event announces. */
+function presenceFromEvent(type: BoardEventType): Presence {
+  if (type === 'PARTICIPANT_CONNECTED') {
+    return 'CONNECTED';
+  }
+  return type === 'PARTICIPANT_AWAY' ? 'AWAY' : 'DISCONNECTED';
+}
+
+/** Sets a participant's presence, leaving the rest of the list untouched. */
+function setPresence(
   participants: readonly Participant[],
   id: string,
-  connected: boolean,
+  presence: Presence,
 ): Participant[] {
-  return participants.map((p) => (p.id === id ? { ...p, connected } : p));
+  return participants.map((p) => (p.id === id ? { ...p, presence } : p));
 }
 
 function applyMapEvent(state: BoardState, event: BoardEvent): BoardState {

@@ -29,9 +29,15 @@ export class ApiService {
     return this.http.post<SessionInfo>('/api/sessions/join', { joinCode, displayName, rejoinKey });
   }
 
-  /** GM only: the secret that lets a player come back as themselves. */
-  rejoinKey(sessionId: string, participantId: string): Observable<{ rejoinKey: string }> {
-    return this.http.get<{ rejoinKey: string }>(
+  /**
+   * The secret that lets a participant come back as themselves, with the join code so a full link can be built. A
+   * participant may ask for their own; the game master may ask for anyone's.
+   */
+  rejoinKey(
+    sessionId: string,
+    participantId: string,
+  ): Observable<{ rejoinKey: string; joinCode: string }> {
+    return this.http.get<{ rejoinKey: string; joinCode: string }>(
       `/api/sessions/${sessionId}/participants/${participantId}/rejoin-key`,
     );
   }

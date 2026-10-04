@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ImportableToken, NewToken, Participant } from '../../core/models';
 import { AddTokenPanel } from './add-token-panel';
 
-const alice: Participant = { id: 'alice', displayName: 'Alice', role: 'PLAYER', connected: true };
+const alice: Participant = { id: 'alice', displayName: 'Alice', role: 'PLAYER', presence: 'CONNECTED' };
 
 function setup(isGm: boolean) {
   const fixture = TestBed.createComponent(AddTokenPanel);

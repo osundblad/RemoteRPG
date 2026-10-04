@@ -153,40 +153,28 @@ describe('applyEvent', () => {
       event({
         type: 'PARTICIPANT_JOINED',
         mapId: null,
-        participant: { id: 'p', displayName: 'Bob', role: 'PLAYER', connected: false },
+        participant: { id: 'p', displayName: 'Bob', role: 'PLAYER', presence: 'DISCONNECTED' },
       }),
     );
     expect(state.participants).toHaveLength(1);
-    expect(state.participants[0].connected).toBe(true);
+    expect(state.participants[0].presence).toBe('CONNECTED');
   });
 
-  it('marks participants connected and disconnected, and removes them', () => {
-    const joined = applyEvent(
-      empty,
-      event({
-        type: 'PARTICIPANT_JOINED',
-        mapId: null,
-        participant: { id: 'p', displayName: 'Bob', role: 'PLAYER', connected: false },
-      }),
-    );
-    const gone = applyEvent(
-      joined,
-      event({
-        type: 'PARTICIPANT_DISCONNECTED',
-        mapId: null,
-        participant: { id: 'p', displayName: 'Bob', role: 'PLAYER', connected: false },
-      }),
-    );
-    expect(gone.participants[0].connected).toBe(false);
+  it('tracks participant presence through away, disconnected and back, and removes them', () => {
+    const bob = { id: 'p', displayName: 'Bob', role: 'PLAYER', presence: 'DISCONNECTED' } as const;
+    const joined = applyEvent(empty, event({ type: 'PARTICIPANT_JOINED', mapId: null, participant: bob }));
+    expect(joined.participants[0].presence).toBe('CONNECTED');
 
-    const removed = applyEvent(
-      gone,
-      event({
-        type: 'PARTICIPANT_REMOVED',
-        mapId: null,
-        participant: { id: 'p', displayName: 'Bob', role: 'PLAYER', connected: false },
-      }),
-    );
+    const away = applyEvent(joined, event({ type: 'PARTICIPANT_AWAY', mapId: null, participant: bob }));
+    expect(away.participants[0].presence).toBe('AWAY');
+
+    const gone = applyEvent(away, event({ type: 'PARTICIPANT_DISCONNECTED', mapId: null, participant: bob }));
+    expect(gone.participants[0].presence).toBe('DISCONNECTED');
+
+    const back = applyEvent(gone, event({ type: 'PARTICIPANT_CONNECTED', mapId: null, participant: bob }));
+    expect(back.participants[0].presence).toBe('CONNECTED');
+
+    const removed = applyEvent(back, event({ type: 'PARTICIPANT_REMOVED', mapId: null, participant: bob }));
     expect(removed.participants).toHaveLength(0);
   });
 

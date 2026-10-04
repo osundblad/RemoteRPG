@@ -85,6 +85,11 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
         return new BoardEvent(EventType.PARTICIPANT_CONNECTED, null, null, null, true, null, null, participant, null, null, null, null, null, null);
     }
 
+    /** A participant's browser has not pinged for a while (e.g. a backgrounded tab), but is not yet considered gone. */
+    public static BoardEvent participantAway(ParticipantDto participant) {
+        return new BoardEvent(EventType.PARTICIPANT_AWAY, null, null, null, true, null, null, participant, null, null, null, null, null, null);
+    }
+
     /** A participant's browser stopped pinging long enough to be considered gone. */
     public static BoardEvent participantDisconnected(ParticipantDto participant) {
         return new BoardEvent(EventType.PARTICIPANT_DISCONNECTED, null, null, null, true, null, null, participant, null, null, null, null, null, null);
