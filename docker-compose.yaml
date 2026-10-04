@@ -11,6 +11,8 @@
 services:
   db:
     image: postgres:18-alpine
+    ports:
+      - "5432:5432"  # Expose Postgres port for external access (locally)
     environment:
       POSTGRES_DB: remoterpg
       POSTGRES_USER: remoterpg
