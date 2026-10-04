@@ -207,6 +207,32 @@ class BoardRealtimeTests {
     }
 
     @Test
+    void fogUpdatesUseTheClientFieldName() throws Exception {
+        Client gm = new Client();
+        JsonNode created = gm.post("/api/sessions", "{\"sessionName\":\"Campaign\",\"displayName\":\"GM\"}");
+        UUID sessionId = UUID.fromString(created.get("sessionId").asString());
+        UUID mapId = gm.firstMapId(sessionId);
+
+        StompSession gmWs = gm.connect();
+        BlockingQueue<JsonNode> gmEvents = subscribe(gmWs, "/topic/session/" + sessionId + "/board/gm");
+        Thread.sleep(500); // let the subscription register
+
+        gmWs.send("/app/session/" + sessionId + "/map/" + mapId + "/fog-settings",
+                json.readTree("{\"fogEnabled\":true,\"autoRecalculateFog\":false}"));
+        JsonNode enabled = next(gmEvents);
+        assertThat(enabled.get("type").asString()).isEqualTo("FOG_UPDATED");
+        assertThat(enabled.get("fogUpdate")).isNotNull();
+        assertThat(next(gmEvents).get("type").asString()).isEqualTo("MAP_UPDATED");
+
+        gmWs.send("/app/session/" + sessionId + "/map/" + mapId + "/fog/recalculate", "");
+        JsonNode recalculated = next(gmEvents);
+        assertThat(recalculated.get("type").asString()).isEqualTo("FOG_UPDATED");
+        assertThat(recalculated.get("fogUpdate")).isNotNull();
+
+        gmWs.disconnect();
+    }
+
+    @Test
     void theGmViewGoesOnlyToThePlayerWhoAskedToFollow() throws Exception {
         Client gm = new Client();
         JsonNode created = gm.post("/api/sessions", "{\"sessionName\":\"Campaign\",\"displayName\":\"GM\"}");

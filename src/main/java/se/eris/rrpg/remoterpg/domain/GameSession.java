@@ -46,6 +46,9 @@ public class GameSession {
         this.id = UUID.randomUUID();
         this.name = name;
         this.joinCode = joinCode;
+        this.playersMoveAnyPc = true;
+        this.playersAddTokens = true;
+        this.playersDraw = true;
         this.createdAt = Instant.now();
     }
 }

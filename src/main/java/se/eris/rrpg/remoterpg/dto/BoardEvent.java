@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 import java.util.UUID;
 
 /**
@@ -9,8 +11,9 @@ import java.util.UUID;
  * The GM topic gets every event; the players topic gets a filtered view (see PlayerFilter).
  */
 public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenId, boolean settled, StrokeDto stroke,
-                         UUID strokeId, ParticipantDto participant, SessionSettings settings, WallDto wall,
-                         UUID wallId, FogUpdate FoWUpdate, MapDto map, GmView gmView, NoteDto note, UUID noteId) {
+                          UUID strokeId, ParticipantDto participant, SessionSettings settings, WallDto wall,
+                          UUID wallId, @JsonProperty("fogUpdate") FogUpdate FoWUpdate, MapDto map, GmView gmView,
+                          NoteDto note, UUID noteId) {
 
     public static BoardEvent tokenAdded(UUID mapId, TokenDto token) {
         return new BoardEvent(EventType.TOKEN_ADDED, mapId, token, null, true, null, null, null, null, null, null, null, null, null, null, null);
