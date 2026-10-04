@@ -52,7 +52,13 @@ async function render(campaigns: AdminSession[] = [campaign]) {
     providers: [
       {
         provide: ApiService,
-        useValue: { adminSessions: () => of(campaigns), deleteAdminSession, adminSessionImages, renameImage },
+        useValue: {
+          adminSessions: () => of(campaigns),
+          deleteAdminSession,
+          adminSessionImages,
+          renameImage,
+          adminImageUrl: (sessionId: string, imageId: string) => `/img/${sessionId}/${imageId}`,
+        },
       },
       { provide: BoardStore, useValue: { me, leave: vi.fn(async () => undefined) } },
       { provide: Router, useValue: { navigate } },
@@ -135,24 +141,56 @@ describe('AdminPage', () => {
     fixture.detectChanges();
   }
 
-  it('lists a campaign images when expanded', async () => {
+  /** The input and its Save button for the image whose current value matches the given name. */
+  function imageRow(root: HTMLElement, name: string) {
+    const input = [...root.querySelectorAll('tr.images-row li input')].find(
+      (el) => (el as HTMLInputElement).value === name,
+    ) as HTMLInputElement;
+    const save = input.parentElement?.querySelector('button') as HTMLButtonElement;
+    return { input, save };
+  }
+
+  it('groups images by type in independently foldable sections with previews', async () => {
     const { fixture, root, adminSessionImages } = await render();
     await openImages(root, fixture);
 
     expect(adminSessionImages).toHaveBeenCalledWith('session-2');
-    const row = root.querySelector('tr.images-row') as HTMLElement;
-    const names = [...row.querySelectorAll('input')].map((input) => input.value);
-    expect(names).toEqual(['Goblin', 'Cave']);
-    expect(row.textContent).toContain('TOKEN');
-    expect(row.textContent).toContain('BACKGROUND');
+    const groups = [...root.querySelectorAll('tr.images-row details.group')];
+    expect(groups.map((g) => g.querySelector('summary')?.textContent?.trim())).toEqual([
+      'Backgrounds (1)',
+      'Tokens (1)',
+    ]);
+    // Each group can be folded on its own.
+    expect(groups.every((g) => (g as HTMLDetailsElement).open)).toBe(true);
+
+    // Every row has a thumbnail whose src points at the admin image bytes.
+    const thumbs = [...root.querySelectorAll('tr.images-row img.thumb')] as HTMLImageElement[];
+    expect(thumbs).toHaveLength(2);
+    expect(thumbs.some((img) => img.getAttribute('src') === '/img/session-2/img-2')).toBe(true);
+  });
+
+  it('shows a larger preview while a thumbnail is hovered', async () => {
+    const { fixture, root } = await render();
+    await openImages(root, fixture);
+
+    const thumb = root.querySelector('tr.images-row img.thumb') as HTMLImageElement;
+    thumb.dispatchEvent(new Event('mouseenter'));
+    fixture.detectChanges();
+
+    const overlay = root.querySelector('.preview-overlay') as HTMLElement;
+    expect(overlay).not.toBeNull();
+    expect(overlay.querySelector('img')?.getAttribute('src')).toBe(thumb.getAttribute('src'));
+
+    thumb.dispatchEvent(new Event('mouseleave'));
+    fixture.detectChanges();
+    expect(root.querySelector('.preview-overlay')).toBeNull();
   });
 
   it('renames an image and keeps the new name', async () => {
     const { fixture, root, renameImage } = await render();
     await openImages(root, fixture);
 
-    const input = root.querySelector('tr.images-row input') as HTMLInputElement;
-    const save = root.querySelector('tr.images-row button') as HTMLButtonElement;
+    const { input, save } = imageRow(root, 'Goblin');
     expect(save.disabled).toBe(true); // nothing changed yet
 
     input.value = 'Hobgoblin';
@@ -165,7 +203,7 @@ describe('AdminPage', () => {
     fixture.detectChanges();
 
     expect(renameImage).toHaveBeenCalledWith('session-2', 'img-1', 'Hobgoblin');
-    expect((root.querySelector('tr.images-row input') as HTMLInputElement).value).toBe('Hobgoblin');
-    expect(save.disabled).toBe(true); // the edit now matches the saved name
+    expect(imageRow(root, 'Hobgoblin').input.value).toBe('Hobgoblin');
+    expect(imageRow(root, 'Hobgoblin').save.disabled).toBe(true); // matches the saved name
   });
 });

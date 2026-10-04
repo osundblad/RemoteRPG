@@ -117,6 +117,17 @@ class AdminSessionTests {
     }
 
     @Test
+    void gameMastersCanFetchAnyCampaignsImageBytesButPlayersCannot() {
+        UUID id = imageRepository.save(
+                new StoredImage(target.sessionId(), "cave", ImageType.BACKGROUND, "image/png", new byte[]{1, 2, 3}))
+                .getId();
+
+        assertThat(images.getForAdmin(admin, target.sessionId(), id).getData()).containsExactly(1, 2, 3);
+        assertThatThrownBy(() -> images.getForAdmin(player, target.sessionId(), id))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+    }
+
+    @Test
     void renamingToABlankNameIsRejected() {
         UUID id = imageRepository.save(
                 new StoredImage(target.sessionId(), "old", ImageType.TOKEN, "image/png", new byte[]{1})).getId();

@@ -57,6 +57,14 @@ public class ImageService {
         return images.findBySessionIdOrderByCreatedAtDesc(sessionId).stream().map(ImageDto::from).toList();
     }
 
+    /** The bytes of any campaign's image, for the administration page. Available to game masters only. */
+    @Transactional(readOnly = true)
+    public StoredImage getForAdmin(ParticipantPrincipal actor, UUID sessionId, UUID imageId) {
+        Access.requireGm(actor);
+        return images.findByIdAndSessionId(imageId, sessionId)
+                .orElseThrow(() -> Errors.notFound("Image not found"));
+    }
+
     /** The background images of the actor's own campaign, newest first, for reuse as a map background. */
     @Transactional(readOnly = true)
     public List<ImageDto> listBackgrounds(ParticipantPrincipal actor, UUID sessionId) {

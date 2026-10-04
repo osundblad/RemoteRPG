@@ -1,6 +1,9 @@
 package se.eris.rrpg.remoterpg.web;
 
 import jakarta.validation.Valid;
+import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -8,6 +11,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import se.eris.rrpg.remoterpg.domain.StoredImage;
 import se.eris.rrpg.remoterpg.dto.AdminSessionDto;
 import se.eris.rrpg.remoterpg.dto.ImageDto;
 import se.eris.rrpg.remoterpg.dto.RenameImageRequest;
@@ -16,6 +20,7 @@ import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
 import java.security.Principal;
+import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 
@@ -51,5 +56,15 @@ public class AdminSessionController {
     public ImageDto renameImage(@PathVariable UUID sessionId, @PathVariable UUID imageId,
                                 @Valid @RequestBody RenameImageRequest request, Principal principal) {
         return images.rename(Principals.from(principal), sessionId, imageId, request.name());
+    }
+
+    @GetMapping("/{sessionId}/images/{imageId}/data")
+    public ResponseEntity<byte[]> imageData(@PathVariable UUID sessionId, @PathVariable UUID imageId,
+                                            Principal principal) {
+        StoredImage image = images.getForAdmin(Principals.from(principal), sessionId, imageId);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(image.getContentType()))
+                .cacheControl(CacheControl.maxAge(Duration.ofDays(1)).cachePrivate().immutable())
+                .body(image.getData());
     }
 }

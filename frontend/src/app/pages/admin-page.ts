@@ -86,25 +86,43 @@ import { AdminSession, ImageInfo } from '../core/models';
                       } @else if (images().length === 0) {
                         <p class="empty">This campaign has no images.</p>
                       } @else {
-                        <ul class="images">
-                          @for (image of images(); track image.id) {
-                            <li>
-                              <span class="type">{{ image.type }}</span>
-                              <input
-                                [value]="draftFor(image)"
-                                maxlength="100"
-                                (input)="setDraft(image.id, $event)"
-                              />
-                              <button
-                                type="button"
-                                [disabled]="!canSave(image)"
-                                (click)="saveName(session.id, image)"
-                              >
-                                Save
-                              </button>
-                            </li>
-                          }
-                        </ul>
+                        @for (group of groups(); track group.type) {
+                          <details class="group" open>
+                            <summary>{{ group.label }} ({{ group.images.length }})</summary>
+                            @if (group.images.length === 0) {
+                              <p class="empty">No {{ group.label.toLowerCase() }}.</p>
+                            } @else {
+                              <ul class="images">
+                                @for (image of group.images; track image.id) {
+                                  <li>
+                                    <img
+                                      class="thumb"
+                                      tabindex="0"
+                                      [src]="imageSrc(session.id, image.id)"
+                                      [alt]="image.name"
+                                      (mouseenter)="showPreview(session.id, image)"
+                                      (mouseleave)="hidePreview()"
+                                      (focus)="showPreview(session.id, image)"
+                                      (blur)="hidePreview()"
+                                    />
+                                    <input
+                                      [value]="draftFor(image)"
+                                      maxlength="100"
+                                      (input)="setDraft(image.id, $event)"
+                                    />
+                                    <button
+                                      type="button"
+                                      [disabled]="!canSave(image)"
+                                      (click)="saveName(session.id, image)"
+                                    >
+                                      Save
+                                    </button>
+                                  </li>
+                                }
+                              </ul>
+                            }
+                          </details>
+                        }
                       }
                     </td>
                   </tr>
@@ -130,6 +148,13 @@ import { AdminSession, ImageInfo } from '../core/models';
       (confirmed)="deleteSession()"
       (cancelled)="sessionToDelete.set(null)"
     />
+
+    @if (preview(); as p) {
+      <div class="preview-overlay" aria-hidden="true">
+        <img [src]="p.src" [alt]="p.name" />
+        <span>{{ p.name }}</span>
+      </div>
+    }
   `,
   styles: `
     main {
@@ -216,9 +241,24 @@ import { AdminSession, ImageInfo } from '../core/models';
       white-space: normal;
       background: #ffffff08;
     }
+    details.group {
+      border: 1px solid #ffffff18;
+      border-radius: 8px;
+      padding: 0.4rem 0.6rem;
+      margin-bottom: 0.5rem;
+    }
+    details.group > summary {
+      cursor: pointer;
+      font-weight: 600;
+      user-select: none;
+      padding: 0.15rem 0;
+    }
+    details.group > summary:hover {
+      color: var(--accent);
+    }
     ul.images {
       list-style: none;
-      margin: 0;
+      margin: 0.4rem 0 0;
       padding: 0;
       display: flex;
       flex-direction: column;
@@ -229,14 +269,52 @@ import { AdminSession, ImageInfo } from '../core/models';
       align-items: center;
       gap: 0.5rem;
     }
-    ul.images .type {
-      min-width: 6rem;
-      color: var(--muted);
-      font-size: 0.8rem;
+    img.thumb {
+      width: 2.5rem;
+      height: 2.5rem;
+      object-fit: cover;
+      border-radius: 4px;
+      background: #00000033;
+      cursor: zoom-in;
+      flex: none;
+    }
+    img.thumb:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
     }
     ul.images input {
       flex: 1;
       max-width: 24rem;
+    }
+    .preview-overlay {
+      position: fixed;
+      right: 1.5rem;
+      bottom: 1.5rem;
+      z-index: 50;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.6rem;
+      background: var(--panel);
+      border: 1px solid #ffffff33;
+      border-radius: 10px;
+      box-shadow: 0 10px 30px #000000aa;
+      pointer-events: none;
+    }
+    .preview-overlay img {
+      max-width: min(40vw, 480px);
+      max-height: min(60vh, 480px);
+      object-fit: contain;
+      border-radius: 6px;
+    }
+    .preview-overlay span {
+      color: var(--muted);
+      font-size: 0.85rem;
+      max-width: 40vw;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
     .sr-only {
       position: absolute;
@@ -270,6 +348,17 @@ export class AdminPage implements OnInit {
   protected readonly imagesError = signal<string | null>(null);
   /** Edited-but-unsaved names, keyed by image id. */
   private readonly drafts = signal<Record<string, string>>({});
+  /** The image shown enlarged while a thumbnail is hovered or focused. */
+  protected readonly preview = signal<{ src: string; name: string } | null>(null);
+
+  /** The images split into independently foldable groups, backgrounds first. */
+  protected readonly groups = computed(() => {
+    const all = this.images();
+    return [
+      { type: 'BACKGROUND', label: 'Backgrounds', images: all.filter((i) => i.type === 'BACKGROUND') },
+      { type: 'TOKEN', label: 'Tokens', images: all.filter((i) => i.type === 'TOKEN') },
+    ];
+  });
 
   async ngOnInit(): Promise<void> {
     try {
@@ -323,6 +412,18 @@ export class AdminPage implements OnInit {
     } finally {
       this.imagesLoading.set(false);
     }
+  }
+
+  protected imageSrc(sessionId: string, imageId: string): string {
+    return this.api.adminImageUrl(sessionId, imageId);
+  }
+
+  protected showPreview(sessionId: string, image: ImageInfo): void {
+    this.preview.set({ src: this.imageSrc(sessionId, image.id), name: image.name });
+  }
+
+  protected hidePreview(): void {
+    this.preview.set(null);
   }
 
   protected draftFor(image: ImageInfo): string {

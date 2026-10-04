@@ -70,6 +70,11 @@ export class ApiService {
     return this.http.patch<ImageInfo>(`/api/admin/sessions/${sessionId}/images/${imageId}`, { name });
   }
 
+  /** The bytes of any campaign's image, for the admin page previews. The server permits game masters only. */
+  adminImageUrl(sessionId: string, imageId: string): string {
+    return `/api/admin/sessions/${sessionId}/images/${imageId}/data`;
+  }
+
   /** The campaign's background images, for choosing an existing background for a map. */
   backgroundImages(sessionId: string): Observable<ImageInfo[]> {
     return this.http.get<ImageInfo[]>(`/api/sessions/${sessionId}/images`);
