@@ -55,7 +55,7 @@ describe('BoardToolbar', () => {
       (b) => b.getAttribute('aria-label') ?? b.textContent?.trim(),
     );
     expect(labels).toContain('Draw');
-    expect(labels).toContain('Erase');
+    expect(labels).toContain('Erase drawings');
     expect(labels).toContain('Clear player drawings');
     expect(labels).toContain('Clear all drawings');
 
@@ -64,6 +64,13 @@ describe('BoardToolbar', () => {
     ) as HTMLButtonElement;
     secret.click();
     expect(fixture.componentInstance.tool()).toBe('secret');
+
+    const walls = root.querySelectorAll('details')[1];
+    const wallEraser = [...walls.querySelectorAll('button')].find(
+      (b) => b.getAttribute('aria-label') === 'Erase walls',
+    ) as HTMLButtonElement;
+    wallEraser.click();
+    expect(fixture.componentInstance.tool()).toBe('wall-eraser');
 
     const addNote = [...root.querySelectorAll('button')].find(
       (b) => b.textContent?.trim() === 'Add note',
@@ -82,7 +89,7 @@ describe('BoardToolbar', () => {
     const labels = buttons.map((b) => b.getAttribute('aria-label') ?? b.textContent?.trim());
     expect(labels).toContain('Move');
     expect(labels).toContain('Draw');
-    expect(labels).toContain('Erase');
+    expect(labels).toContain('Erase drawings');
     expect(labels).toContain('Clear player drawings');
     expect(labels).toContain('Fit view');
   });

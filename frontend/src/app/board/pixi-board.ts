@@ -10,27 +10,46 @@ import {
   Text,
   Texture,
 } from 'pixi.js';
-import { Fog, Note, Stroke, Token, Wall, WallKind } from '../core/models';
-import { FogMask } from './fog-mask';
-import { distanceToPolyline, distanceToSegment, initials, parseColor } from './geometry';
+import {Fog, Note, Stroke, Token, Wall, WallKind} from '../core/models';
+import {FogMask} from './fog-mask';
+import {distanceToPolyline, distanceToSegment, initials, parseColor} from './geometry';
 
-export type Tool = 'select' | 'pen' | 'eraser' | 'wall' | 'door' | 'secret' | 'note';
+export type Tool =
+  | 'select'
+  | 'pen'
+  | 'eraser'
+  | 'wall'
+  | 'door'
+  | 'secret'
+  | 'wall-eraser'
+  | 'note';
 
 export interface BoardCallbacks {
   moveToken(id: string, x: number, y: number, done: boolean): void;
+
   addStroke(points: number[]): void;
+
   eraseStroke(id: string): void;
+
   selectToken(id: string | null): void;
+
   addWall(kind: WallKind, x1: number, y1: number, x2: number, y2: number): void;
+
   toggleDoor(id: string): void;
+
   revealSecretDoor(id: string): void;
+
   removeWall(id: string): void;
+
   /** GM dropped the note tool on an empty spot: create a note there. */
   placeNote(x: number, y: number): void;
+
   /** GM drags a note's booklet. */
   moveNote(id: string, x: number, y: number, done: boolean): void;
+
   /** A booklet was clicked: open its window (reader for players, editor for the GM). */
   openNote(id: string): void;
+
   /** The pointer entered a booklet (id + page coordinates) or left it (null), for a title tooltip. */
   hoverNote(id: string | null, clientX: number, clientY: number): void;
 }
@@ -62,8 +81,10 @@ export interface RenderState {
   fog: Fog | null;
   /** Image URL of the map, or null for an empty board. */
   mapUrl: string | null;
+
   /** Resolves a token image id to a URL. */
   tokenImageUrl(imageId: string): string;
+
   myParticipantId: string;
   isGm: boolean;
   /** GM option: players may draw. */
@@ -92,7 +113,7 @@ const NOTE_DRAG_THRESHOLD = 4;
 const GRID_SIZE = 70;
 /** Walls snap to half squares so they line up with the grid and with each other. */
 const WALL_SNAP = GRID_SIZE / 2;
-const DEFAULT_WORLD = { width: 2100, height: 1400 };
+const DEFAULT_WORLD = {width: 2100, height: 1400};
 const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 5;
 const DRAG_SEND_INTERVAL_MS = 40;
@@ -161,7 +182,7 @@ export class PixiBoard {
   private gridScale = 0;
   private gridColor = '#ffffff';
   private gridOpacity = 0.5;
-  private worldSize = { ...DEFAULT_WORLD };
+  private worldSize = {...DEFAULT_WORLD};
   private mapUrl: string | null = null;
   private mapRequest = 0;
   private mapId: string | null = null;
@@ -199,7 +220,8 @@ export class PixiBoard {
     private readonly app: Application,
     private readonly host: HTMLElement,
     private readonly callbacks: BoardCallbacks,
-  ) {}
+  ) {
+  }
 
   static async create(host: HTMLElement, callbacks: BoardCallbacks): Promise<PixiBoard> {
     const app = new Application();
@@ -247,7 +269,7 @@ export class PixiBoard {
   /** The current view: the map point at the centre of the window and the zoom. */
   getView(): { centerX: number; centerY: number; scale: number } {
     const p = this.world.toLocal(new Point(this.app.screen.width / 2, this.app.screen.height / 2));
-    return { centerX: p.x, centerY: p.y, scale: this.world.scale.x };
+    return {centerX: p.x, centerY: p.y, scale: this.world.scale.x};
   }
 
   /**
@@ -260,13 +282,13 @@ export class PixiBoard {
       this.pendingView = null;
       this.applyView(centerX, centerY, scale);
     } else {
-      this.pendingView = { mapId, centerX, centerY, scale };
+      this.pendingView = {mapId, centerX, centerY, scale};
     }
   }
 
   /** Moves and zooms the view so that {@code (centerX, centerY)} sits at the centre of the window. */
   applyView(centerX: number, centerY: number, scale: number): void {
-    const { width, height } = this.app.screen;
+    const {width, height} = this.app.screen;
     if (width === 0 || height === 0) {
       return;
     }
@@ -277,7 +299,7 @@ export class PixiBoard {
   }
 
   resetView(): void {
-    const { width, height } = this.app.screen;
+    const {width, height} = this.app.screen;
     if (width === 0 || height === 0) {
       return;
     }
@@ -330,7 +352,7 @@ export class PixiBoard {
       this.app.screen.width > 0 &&
       this.app.screen.height > 0
     ) {
-      const { centerX, centerY, scale } = this.pendingView;
+      const {centerX, centerY, scale} = this.pendingView;
       this.pendingView = null;
       this.applyView(centerX, centerY, scale);
     }
@@ -362,13 +384,13 @@ export class PixiBoard {
     this.resizeObserver = null;
     this.host.removeEventListener('wheel', this.onWheel);
     this.host.removeEventListener('contextmenu', this.preventContextMenu);
-    this.app.destroy(true, { children: true });
+    this.app.destroy(true, {children: true});
   }
 
   // ---- setup & input ----
 
   private setup(): void {
-    const { app, world } = this;
+    const {app, world} = this;
     world.addChild(
       this.backdrop,
       this.mapMask,
@@ -390,17 +412,17 @@ export class PixiBoard {
     app.stage.on('globalpointermove', this.onPointerMove);
     app.stage.on('pointerup', this.onPointerUp);
     app.stage.on('pointerupoutside', this.onPointerUp);
-    this.host.addEventListener('wheel', this.onWheel, { passive: false });
+    this.host.addEventListener('wheel', this.onWheel, {passive: false});
     this.host.addEventListener('contextmenu', this.preventContextMenu);
     this.drawWorldBackground();
     this.resetView();
     // When the board gets more or less room (a tab bar appears, the window changes) the middle of the view stays
     // put instead of the top left corner.
-    let previous = { width: app.screen.width, height: app.screen.height };
+    let previous = {width: app.screen.width, height: app.screen.height};
     app.renderer.on('resize', (width: number, height: number) => {
       world.position.x += (width - previous.width) / 2;
       world.position.y += (height - previous.height) / 2;
-      previous = { width, height };
+      previous = {width, height};
     });
     // Pixi's resizeTo only reacts to window resizes; watch the host too so folding the side panel (or showing the
     // tab bar) lets the board reclaim the freed space instead of leaving it blank.
@@ -444,7 +466,7 @@ export class PixiBoard {
         this.callbacks.selectToken(null);
       }
       this.mode = 'pan';
-      this.panStart = { pointer: e.global.clone(), position: this.world.position.clone() };
+      this.panStart = {pointer: e.global.clone(), position: this.world.position.clone()};
       this.updateCursor();
     } else if (e.button === 0 && this.tool === 'pen' && this.canDraw) {
       const p = this.world.toLocal(e.global);
@@ -454,14 +476,17 @@ export class PixiBoard {
     } else if (e.button === 0 && this.isWallTool() && this.isGm) {
       const p = this.snapToWallGrid(this.world.toLocal(e.global), e.altKey);
       this.mode = 'wall';
-      this.wallDraft = { x1: p.x, y1: p.y, x2: p.x, y2: p.y };
+      this.wallDraft = {x1: p.x, y1: p.y, x2: p.x, y2: p.y};
       this.drawWallDraft();
     } else if (e.button === 0 && this.tool === 'note' && this.isGm) {
       const p = this.world.toLocal(e.global);
       const x = Math.round(Math.max(0, Math.min(this.worldSize.width, p.x)));
       const y = Math.round(Math.max(0, Math.min(this.worldSize.height, p.y)));
       this.callbacks.placeNote(x, y);
-    } else if (e.button === 0 && this.tool === 'eraser' && this.canDraw) {
+    } else if (
+      e.button === 0 &&
+      ((this.tool === 'eraser' && this.canDraw) || (this.tool === 'wall-eraser' && this.isGm))
+    ) {
       this.mode = 'erase';
       this.eraseAt(this.world.toLocal(e.global));
     }
@@ -518,19 +543,19 @@ export class PixiBoard {
     if (this.mode === 'draw') {
       this.finishStroke();
     } else if (this.mode === 'wall' && this.wallDraft) {
-      const { x1, y1, x2, y2 } = this.wallDraft;
+      const {x1, y1, x2, y2} = this.wallDraft;
       if (Math.hypot(x2 - x1, y2 - y1) >= WALL_SNAP / 2) {
         this.callbacks.addWall(this.wallKindOfTool(), x1, y1, x2, y2);
       }
       this.wallDraft = null;
       this.preview.clear();
     } else if (this.mode === 'drag' && this.drag) {
-      const { id, x, y } = this.drag;
+      const {id, x, y} = this.drag;
       this.callbacks.moveToken(id, x, y, true);
       this.drag = null;
     } else if (this.mode === 'noteDrag' && this.noteDrag) {
       // A click (no real movement) opens the note; an actual drag settles its new position.
-      const { id, x, y, moved } = this.noteDrag;
+      const {id, x, y, moved} = this.noteDrag;
       if (moved) {
         this.callbacks.moveNote(id, x, y, true);
       } else {
@@ -558,7 +583,10 @@ export class PixiBoard {
       (this.tool === 'note' && this.isGm)
     ) {
       cursor = 'crosshair';
-    } else if (this.tool === 'eraser' && this.canDraw) {
+    } else if (
+      (this.tool === 'eraser' && this.canDraw) ||
+      (this.tool === 'wall-eraser' && this.isGm)
+    ) {
       cursor = 'cell';
     } else if (this.tool === 'select') {
       cursor = 'grab';
@@ -598,26 +626,30 @@ export class PixiBoard {
     width: number,
     points: readonly number[],
   ): void {
-    const { color, alpha } = parseColor(colorHex);
+    const {color, alpha} = parseColor(colorHex);
     if (points.length === 2) {
-      g.circle(points[0], points[1], width / 2).fill({ color, alpha });
+      g.circle(points[0], points[1], width / 2).fill({color, alpha});
       return;
     }
     g.moveTo(points[0], points[1]);
     for (let i = 2; i + 1 < points.length; i += 2) {
       g.lineTo(points[i], points[i + 1]);
     }
-    g.stroke({ width, color, alpha, cap: 'round', join: 'round' });
+    g.stroke({width, color, alpha, cap: 'round', join: 'round'});
   }
 
   private eraseAt(p: Point): void {
     const slack = 8 / this.world.scale.x;
-    // Players only erase drawings made by players; walls are the GM's.
-    for (const wall of this.isGm ? (this.lastState?.walls ?? []) : []) {
-      if (distanceToSegment(p.x, p.y, wall.x1, wall.y1, wall.x2, wall.y2) <= slack) {
-        this.callbacks.removeWall(wall.id);
+    if (this.tool === 'wall-eraser') {
+      for (const wall of this.lastState?.walls ?? []) {
+        if (distanceToSegment(p.x, p.y, wall.x1, wall.y1, wall.x2, wall.y2) <= slack) {
+          this.callbacks.removeWall(wall.id);
+        }
       }
+      return;
     }
+
+    // Players only erase drawings made by players.
     this.strokeViews.forEach((view, id) => {
       const stroke = this.lastState?.strokes.find((s) => s.id === id);
       if (!stroke || this.erasing.has(id) || (!this.isGm && !stroke.playerDrawn)) {
@@ -671,7 +703,7 @@ export class PixiBoard {
     } else {
       this.preview.moveTo(d.x1, d.y1).lineTo(d.x2, d.y2);
     }
-    this.preview.stroke({ width: 4, color, alpha: 0.8 });
+    this.preview.stroke({width: 4, color, alpha: 0.8});
   }
 
   private doorAt(p: Point): Wall | undefined {
@@ -702,14 +734,14 @@ export class PixiBoard {
         g.moveTo(wall.x1, wall.y1).lineTo(wall.x2, wall.y2);
       }
       if (wall.kind === 'WALL') {
-        g.stroke({ width: 5, color: WALL_COLOR, alpha: 0.9, cap: 'round' });
+        g.stroke({width: 5, color: WALL_COLOR, alpha: 0.9, cap: 'round'});
       } else if (secret && !wall.revealed) {
-        g.stroke({ width: 5, color: SECRET_COLOR, alpha: 0.95 });
+        g.stroke({width: 5, color: SECRET_COLOR, alpha: 0.95});
       } else if (wall.doorOpen) {
         // Revealed secret doors keep their dashes, so everybody can tell them from ordinary doors.
-        g.stroke({ width: 3, color: OPEN_DOOR_COLOR, alpha: 0.9, cap: secret ? 'butt' : 'round' });
+        g.stroke({width: 3, color: OPEN_DOOR_COLOR, alpha: 0.9, cap: secret ? 'butt' : 'round'});
       } else {
-        g.stroke({ width: 6, color: DOOR_COLOR, alpha: 0.95, cap: 'butt' });
+        g.stroke({width: 6, color: DOOR_COLOR, alpha: 0.95, cap: 'butt'});
       }
     }
   }
@@ -725,7 +757,7 @@ export class PixiBoard {
     if (fog === this.fogMask?.fog || (fog === null && this.fogMask === null)) {
       return;
     }
-    this.fogSprite?.destroy({ texture: true, textureSource: true });
+    this.fogSprite?.destroy({texture: true, textureSource: true});
     this.fogSprite = null;
     this.fogMask = fog ? new FogMask(fog) : null;
     if (!fog || !this.fogMask) {
@@ -771,7 +803,7 @@ export class PixiBoard {
     if (state.worldWidth === this.worldSize.width && state.worldHeight === this.worldSize.height) {
       return;
     }
-    this.worldSize = { width: state.worldWidth, height: state.worldHeight };
+    this.worldSize = {width: state.worldWidth, height: state.worldHeight};
     this.drawWorldBackground();
     this.resetView();
   }
@@ -830,7 +862,7 @@ export class PixiBoard {
       let view = this.tokenViews.get(token.id);
       const signature = `${token.type}|${token.label}|${token.color}|${token.imageId ?? ''}`;
       if (!view || view.signature !== signature) {
-        view?.container.destroy({ children: true });
+        view?.container.destroy({children: true});
         view = this.createTokenView(token, signature, state);
         this.tokenViews.set(token.id, view);
         this.tokenLayer.addChild(view.container);
@@ -851,7 +883,7 @@ export class PixiBoard {
     }
     for (const [id, view] of this.tokenViews) {
       if (!seen.has(id)) {
-        view.container.destroy({ children: true });
+        view.container.destroy({children: true});
         this.tokenViews.delete(id);
         if (this.selectedId === id) {
           this.callbacks.selectToken(null);
@@ -861,15 +893,15 @@ export class PixiBoard {
   }
 
   private createTokenView(token: Token, signature: string, state: RenderState): TokenView {
-    const { color, alpha } = parseColor(token.color);
+    const {color, alpha} = parseColor(token.color);
     const container = new Container();
     container.hitArea = new Circle(0, 0, TOKEN_RADIUS);
     container.interactiveChildren = false;
 
     const body = new Graphics()
       .circle(0, 0, TOKEN_RADIUS)
-      .fill({ color, alpha })
-      .stroke({ width: 4, color: token.type === 'PC' ? 0xffffff : 0x1a1a1a, alpha: 0.95 });
+      .fill({color, alpha})
+      .stroke({width: 4, color: token.type === 'PC' ? 0xffffff : 0x1a1a1a, alpha: 0.95});
     container.addChild(body);
 
     const initialsText = new Text({
@@ -879,7 +911,7 @@ export class PixiBoard {
         fontSize: 20,
         fontWeight: '700',
         fill: 0xffffff,
-        stroke: { color: 0x000000, width: 3 },
+        stroke: {color: 0x000000, width: 3},
       },
     });
     initialsText.anchor.set(0.5);
@@ -896,7 +928,7 @@ export class PixiBoard {
         fontSize: 14,
         fontWeight: '600',
         fill: 0xffffff,
-        stroke: { color: 0x000000, width: 4 },
+        stroke: {color: 0x000000, width: 4},
       },
     });
     name.anchor.set(0.5, 0);
@@ -905,14 +937,14 @@ export class PixiBoard {
 
     const selection = new Graphics()
       .circle(0, 0, TOKEN_RADIUS + 6)
-      .stroke({ width: 3, color: 0xffd60a });
+      .stroke({width: 3, color: 0xffd60a});
     selection.visible = token.id === this.selectedId;
     container.addChild(selection);
 
     container.on('pointerdown', (e: FederatedPointerEvent) =>
       this.onTokenPointerDown(token.id, container, e),
     );
-    return { container, token, signature, selection };
+    return {container, token, signature, selection};
   }
 
   private addTokenImage(container: Container, url: string, initialsText: Text): void {
@@ -1013,7 +1045,7 @@ export class PixiBoard {
     }
     for (const [id, view] of this.noteViews) {
       if (!seen.has(id)) {
-        view.container.destroy({ children: true });
+        view.container.destroy({children: true});
         this.noteViews.delete(id);
       }
     }
@@ -1029,7 +1061,7 @@ export class PixiBoard {
     );
     container.on('pointerover', (e: FederatedPointerEvent) => this.onNoteHover(note.id, e));
     container.on('pointerout', () => this.callbacks.hoverNote(null, 0, 0));
-    return { container, note };
+    return {container, note};
   }
 
   /** Draws a booklet icon, with a dark outline so it stands out on any map. */
@@ -1038,14 +1070,14 @@ export class PixiBoard {
     const h = NOTE_HEIGHT;
     const outline = new Graphics()
       .roundRect(-w / 2, -h / 2, w, h, 4)
-      .stroke({ width: 4, color: 0x000000, alpha: 0.35 });
+      .stroke({width: 4, color: 0x000000, alpha: 0.35});
     container.addChild(outline);
     const book = new Graphics();
-    book.roundRect(-w / 2, -h / 2, w, h, 4).fill({ color: 0xf4e9c1 }).stroke({ width: 2, color: 0x6b4f1d });
-    book.moveTo(-w / 2 + 6, -h / 2 + 1).lineTo(-w / 2 + 6, h / 2 - 1).stroke({ width: 2, color: 0x6b4f1d, alpha: 0.7 });
+    book.roundRect(-w / 2, -h / 2, w, h, 4).fill({color: 0xf4e9c1}).stroke({width: 2, color: 0x6b4f1d});
+    book.moveTo(-w / 2 + 6, -h / 2 + 1).lineTo(-w / 2 + 6, h / 2 - 1).stroke({width: 2, color: 0x6b4f1d, alpha: 0.7});
     for (let i = 0; i < 3; i++) {
       const y = -h / 2 + 12 + i * 7;
-      book.moveTo(-w / 2 + 11, y).lineTo(w / 2 - 5, y).stroke({ width: 1.5, color: 0x6b4f1d, alpha: 0.6 });
+      book.moveTo(-w / 2 + 11, y).lineTo(w / 2 - 5, y).stroke({width: 1.5, color: 0x6b4f1d, alpha: 0.6});
     }
     container.addChild(book);
   }
@@ -1120,7 +1152,7 @@ export class PixiBoard {
   // ---- helpers ----
 
   private drawWorldBackground(): void {
-    const { width, height } = this.worldSize;
+    const {width, height} = this.worldSize;
     this.backdrop.clear().rect(0, 0, width, height).fill(0x2b2d36);
     this.mapMask.clear().rect(0, 0, width, height).fill(0xffffff);
     this.mapLayer.mask = this.mapMask;
@@ -1163,7 +1195,7 @@ export class PixiBoard {
       return;
     }
     this.gridScale = scale;
-    const { width, height } = this.worldSize;
+    const {width, height} = this.worldSize;
     this.grid.clear();
     for (let x = 0; x <= width; x += GRID_SIZE) {
       this.grid.moveTo(x, 0).lineTo(x, height);
@@ -1171,7 +1203,7 @@ export class PixiBoard {
     for (let y = 0; y <= height; y += GRID_SIZE) {
       this.grid.moveTo(0, y).lineTo(width, y);
     }
-    const { color } = parseColor(this.gridColor);
+    const {color} = parseColor(this.gridColor);
     const luminance =
       (0.299 * ((color >> 16) & 0xff) + 0.587 * ((color >> 8) & 0xff) + 0.114 * (color & 0xff)) /
       255;
@@ -1186,14 +1218,14 @@ export class PixiBoard {
     for (let y = 0; y <= height; y += GRID_SIZE) {
       this.grid.moveTo(0, y).lineTo(width, y);
     }
-    this.grid.stroke({ width: 1 / scale, color, alpha: 0.7 });
+    this.grid.stroke({width: 1 / scale, color, alpha: 0.7});
   }
 
   /** Fetches with the session cookie and decodes manually: image URLs have no file extension for Pixi to sniff. */
   private loadTexture(url: string): Promise<Texture> {
     let texture = this.textures.get(url);
     if (!texture) {
-      texture = fetch(url, { credentials: 'same-origin' })
+      texture = fetch(url, {credentials: 'same-origin'})
         .then((response) => {
           if (!response.ok) {
             throw new Error(`HTTP ${response.status}`);
