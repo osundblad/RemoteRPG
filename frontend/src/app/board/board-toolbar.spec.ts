@@ -133,7 +133,9 @@ describe('BoardToolbar', () => {
     const {fixture} = create(true, true);
     const root = fixture.nativeElement as HTMLElement;
 
-    const preset = swatches(root).map((b) => b.getAttribute('aria-label'));
+    const preset = swatches(root)
+      .slice(0, 5)
+      .map((b) => b.getAttribute('aria-label'));
     expect(preset).toEqual([
       'Use color #000000',
       'Use color #ffffff',
@@ -181,12 +183,28 @@ describe('BoardToolbar', () => {
     expect(reordered).toEqual(['#333333', '#666666', '#555555', '#444444', '#222222']);
   });
 
-  it('starts with an empty second palette row', () => {
+  it('seeds the second palette row with the starting color', () => {
     const {fixture} = create(true, true);
     const root = fixture.nativeElement as HTMLElement;
-    // Only the five preset buttons; the recent slots are rendered as empty spans.
-    expect(swatches(root)).toHaveLength(5);
-    expect(root.querySelectorAll('.swatch.empty')).toHaveLength(5);
+    // Five preset buttons plus the one starting color; four slots stay empty.
+    expect(swatches(root)).toHaveLength(6);
+    expect(root.querySelectorAll('.swatch.empty')).toHaveLength(4);
+    const recent = swatches(root)
+      .slice(5)
+      .map((b) => b.getAttribute('title'));
+    expect(recent).toEqual(['#ff3b30']);
+  });
+
+  it('never keeps a preset color in the recent row', () => {
+    const {fixture} = create(true, true);
+    const root = fixture.nativeElement as HTMLElement;
+    fixture.componentInstance['recordColor']('#FF0000'); // a preset, in any case
+    fixture.detectChanges();
+    const recent = swatches(root)
+      .slice(5)
+      .map((b) => b.getAttribute('title'));
+    // Still only the (non-preset) starting color; the preset was ignored.
+    expect(recent).toEqual(['#ff3b30']);
   });
 
   it('shows players no GM controls', () => {
@@ -201,7 +219,7 @@ describe('BoardToolbar', () => {
       noDrawing.buttons.map((b) => b.getAttribute('aria-label') ?? b.textContent?.trim()),
     ).toEqual(['Move', 'Fit view']);
 
-    // Move, Fit view, Draw, Erase, five preset swatches and Clear player drawings.
-    expect(create(false, false, {all: false, players: false}, true).buttons).toHaveLength(10);
+    // Move, Fit view, Draw, Erase, five preset swatches, the seeded starting-color swatch and Clear player drawings.
+    expect(create(false, false, {all: false, players: false}, true).buttons).toHaveLength(11);
   });
 });

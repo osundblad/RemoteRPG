@@ -26,6 +26,25 @@ import {ActionId, SettingsService} from '../core/settings.service';
 /** Columns a copied or multi-added token is nudged by, so several do not land exactly on top of each other. */
 const SPREAD = 80;
 
+/** A saturated, mid-lightness random color so each player starts drawing in their own hue (never a dull near-black). */
+function randomDrawColor(): string {
+  const hue = Math.floor(Math.random() * 360);
+  const saturation = 0.7;
+  const lightness = 0.5;
+  const chroma = (1 - Math.abs(2 * lightness - 1)) * saturation;
+  const x = chroma * (1 - Math.abs(((hue / 60) % 2) - 1));
+  const m = lightness - chroma / 2;
+  const [r, g, b] =
+    hue < 60 ? [chroma, x, 0]
+    : hue < 120 ? [x, chroma, 0]
+    : hue < 180 ? [0, chroma, x]
+    : hue < 240 ? [0, x, chroma]
+    : hue < 300 ? [x, 0, chroma]
+    : [chroma, 0, x];
+  const toHex = (v: number) => Math.round((v + m) * 255).toString(16).padStart(2, '0');
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
 /** The game screen. Wires the board components to the store; contains no markup of its own beyond the layout. */
 @Component({
   selector: 'app-board-page',
@@ -242,7 +261,7 @@ export class BoardPage {
   protected readonly canvas = viewChild.required(BoardCanvas);
 
   protected readonly tool = signal<Tool>('select');
-  protected readonly penColor = signal('#ff3b30');
+  protected readonly penColor = signal(randomDrawColor());
   protected readonly penWidth = signal(4);
   protected readonly selectedId = signal<string | null>(null);
   protected readonly settingsOpen = signal(false);

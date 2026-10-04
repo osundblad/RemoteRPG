@@ -1,4 +1,4 @@
-import {Component, computed, input, model, output, signal} from '@angular/core';
+import {Component, computed, effect, input, model, output, signal} from '@angular/core';
 import {FoldSection} from './panels/fold-section';
 import {Tool} from './pixi-board';
 
@@ -345,6 +345,19 @@ export class BoardToolbar {
     return Array.from({length: 5}, (_, i) => recent[i] ?? null);
   });
 
+  constructor() {
+    // The selector starts on a per-player random color; seed it as the first "recently used" swatch so it can be
+    // reused at once. Seeded once, from the first color the parent provides.
+    let seeded = false;
+    effect(() => {
+      const color = this.penColor();
+      if (!seeded) {
+        seeded = true;
+        this.recordColor(color);
+      }
+    });
+  }
+
   /** Pick a color from the palette: set the selector and remember it. */
   protected useColor(color: string): void {
     this.penColor.set(color);
@@ -354,6 +367,10 @@ export class BoardToolbar {
   /** Remember a color as recently used, most recent first, de-duplicated, max five. */
   protected recordColor(color: string): void {
     const normalized = color.toLowerCase();
+    // The preset swatches already have permanent slots, so they never take a spot in the recent row.
+    if (this.presetColors().some((preset) => preset.toLowerCase() === normalized)) {
+      return;
+    }
     this.recentColors.update((recent) =>
       [normalized, ...recent.filter((c) => c !== normalized)].slice(0, 5),
     );
