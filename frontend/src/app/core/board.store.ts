@@ -1,17 +1,20 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService } from './api.service';
-import { applyEvent, BoardState, needsSync, withTokenPosition } from './board-state';
+import { applyEvent, BoardState, needsSync, withNotePosition, withTokenPosition } from './board-state';
 import { BoardSocketService } from './board-socket.service';
 import {
+  AddNoteCommand,
   AddTokenCommand,
   BoardEvent,
   GmView,
   MapState,
+  Note,
   Participant,
   ServerError,
   SessionInfo,
   SessionSettings,
+  UpdateNoteCommand,
   UpdateTokenCommand,
   WallKind,
 } from './models';
@@ -214,6 +217,79 @@ export class BoardStore {
     this.sendToMap('token/vision', { tokenId, visionRadius });
   }
 
+  // ---- notes (GM) ----
+
+  /** Places a new booklet (optimistically, so it and its editor can appear at once) and tells the server. */
+  addNote(command: AddNoteCommand): void {
+    const mapId = this.activeMap()?.id;
+    if (!mapId) {
+      return;
+    }
+    const note: Note = {
+      id: command.id,
+      title: command.title,
+      playerText: '',
+      gmText: '',
+      x: command.x,
+      y: command.y,
+      revealed: false,
+    };
+    this.updateNotes(mapId, (notes) => [...notes.filter((n) => n.id !== note.id), note]);
+    this.sendToMap('note/add', command);
+  }
+
+  /** Moves a note locally right away and relays it; {@code done} persists the position on the server. */
+  moveNote(noteId: string, x: number, y: number, done: boolean): void {
+    const mapId = this.activeMap()?.id;
+    if (!mapId) {
+      return;
+    }
+    this.board.update((board) => (board ? withNotePosition(board, mapId, noteId, x, y) : board));
+    this.markLocalDrag(noteId, done);
+    this.sendToMap('note/move', { noteId, x, y, done });
+  }
+
+  updateNote(command: UpdateNoteCommand): void {
+    const mapId = this.activeMap()?.id;
+    if (!mapId) {
+      return;
+    }
+    this.updateNotes(mapId, (notes) =>
+      notes.map((n) =>
+        n.id === command.noteId
+          ? {
+              ...n,
+              title: command.title,
+              playerText: command.playerText,
+              gmText: command.gmText,
+              revealed: command.revealed,
+            }
+          : n,
+      ),
+    );
+    this.sendToMap('note/update', command);
+  }
+
+  removeNote(noteId: string): void {
+    const mapId = this.activeMap()?.id;
+    if (!mapId) {
+      return;
+    }
+    this.updateNotes(mapId, (notes) => notes.filter((n) => n.id !== noteId));
+    this.sendToMap('note/remove', { noteId });
+  }
+
+  private updateNotes(mapId: string, change: (notes: Note[]) => Note[]): void {
+    this.board.update((board) =>
+      board
+        ? {
+            ...board,
+            maps: board.maps.map((m) => (m.id === mapId ? { ...m, notes: change(m.notes) } : m)),
+          }
+        : board,
+    );
+  }
+
   /** The "Update FoW" button. */
   recalculateFog(): void {
     this.sendToMap('fog/recalculate');
@@ -348,6 +424,13 @@ export class BoardStore {
       // Our own echo (or a concurrent move): the local position wins until the final position is acknowledged.
       if (event.settled) {
         this.clearLocalDrag(event.token.id);
+      } else {
+        return;
+      }
+    }
+    if (event.type === 'NOTE_MOVED' && event.note && this.localDrags.has(event.note.id)) {
+      if (event.settled) {
+        this.clearLocalDrag(event.note.id);
       } else {
         return;
       }

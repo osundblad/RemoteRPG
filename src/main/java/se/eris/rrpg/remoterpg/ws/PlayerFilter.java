@@ -73,6 +73,16 @@ public class PlayerFilter {
             }
             case STROKE_ADDED:
                 return fog.context(mapId).strokeVisible(event.stroke().playerDrawn(), event.stroke().points()) ? event : null;
+            case NOTE_ADDED:
+                // A hidden note does not exist for players; a revealed one arrives without its GM section.
+                return event.note().revealed() ? BoardEvent.noteAdded(mapId, event.note().redacted()) : null;
+            case NOTE_MOVED:
+                return event.note().revealed() ? BoardEvent.noteMoved(mapId, event.note().redacted(), event.settled()) : null;
+            case NOTE_UPDATED:
+                // Unrevealing a note makes it disappear for players, just like hiding a map.
+                return event.note().revealed()
+                        ? BoardEvent.noteUpdated(mapId, event.note().redacted())
+                        : BoardEvent.noteRemoved(mapId, event.note().id());
             default:
                 return event;
         }

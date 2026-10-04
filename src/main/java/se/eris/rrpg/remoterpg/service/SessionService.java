@@ -12,6 +12,7 @@ import se.eris.rrpg.remoterpg.dto.BoardSnapshot;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
+import se.eris.rrpg.remoterpg.dto.NoteDto;
 import se.eris.rrpg.remoterpg.dto.ParticipantDto;
 import se.eris.rrpg.remoterpg.dto.RejoinKeyResponse;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
@@ -21,6 +22,7 @@ import se.eris.rrpg.remoterpg.repository.WallRepository;
 import se.eris.rrpg.remoterpg.dto.StrokeDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
+import se.eris.rrpg.remoterpg.repository.NoteRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.StrokeRepository;
@@ -50,13 +52,15 @@ public class SessionService {
     private final StrokeRepository strokes;
     private final GameMapRepository maps;
     private final WallRepository walls;
+    private final NoteRepository notes;
     private final FogService fog;
     private final PresenceService presence;
 
     public SessionService(GameSessionRepository sessions, ParticipantRepository participants,
                           TokenRepository tokens, StrokeRepository strokes, GameMapRepository maps,
-                          WallRepository walls, FogService fog, PresenceService presence) {
+                          WallRepository walls, NoteRepository notes, FogService fog, PresenceService presence) {
         this.walls = walls;
+        this.notes = notes;
         this.fog = fog;
         this.presence = presence;
         this.sessions = sessions;
@@ -198,6 +202,10 @@ public class SessionService {
                 walls.findByMapIdOrderByCreatedAt(mapId).stream()
                         .map(WallDto::from)
                         .filter(w -> actor.isGm() || known.doorVisible(w))
+                        .toList(),
+                notes.findByMapIdOrderByCreatedAt(mapId).stream()
+                        .filter(n -> actor.isGm() || n.isRevealed())
+                        .map(n -> actor.isGm() ? NoteDto.from(n) : NoteDto.from(n).redacted())
                         .toList(),
                 fog.context(mapId).toDto());
     }

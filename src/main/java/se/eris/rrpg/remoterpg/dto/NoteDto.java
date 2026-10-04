@@ -1,0 +1,18 @@
+package se.eris.rrpg.remoterpg.dto;
+
+import se.eris.rrpg.remoterpg.domain.Note;
+
+import java.util.UUID;
+
+public record NoteDto(UUID id, String title, String playerText, String gmText, double x, double y, boolean revealed) {
+
+    public static NoteDto from(Note n) {
+        return new NoteDto(n.getId(), n.getTitle(), n.getPlayerText(), n.getGmText(), n.getX(), n.getY(),
+                n.isRevealed());
+    }
+
+    /** The same note without its GM section, for players (the GM section is never revealed). */
+    public NoteDto redacted() {
+        return new NoteDto(id, title, playerText, null, x, y, revealed);
+    }
+}

@@ -5,15 +5,16 @@ import {
   FederatedPointerEvent,
   Graphics,
   Point,
+  Rectangle,
   Sprite,
   Text,
   Texture,
 } from 'pixi.js';
-import { Fog, Stroke, Token, Wall, WallKind } from '../core/models';
+import { Fog, Note, Stroke, Token, Wall, WallKind } from '../core/models';
 import { FogMask } from './fog-mask';
 import { distanceToPolyline, distanceToSegment, initials, parseColor } from './geometry';
 
-export type Tool = 'select' | 'pen' | 'eraser' | 'wall' | 'door' | 'secret';
+export type Tool = 'select' | 'pen' | 'eraser' | 'wall' | 'door' | 'secret' | 'note';
 
 export interface BoardCallbacks {
   moveToken(id: string, x: number, y: number, done: boolean): void;
@@ -24,6 +25,14 @@ export interface BoardCallbacks {
   toggleDoor(id: string): void;
   revealSecretDoor(id: string): void;
   removeWall(id: string): void;
+  /** GM dropped the note tool on an empty spot: create a note there. */
+  placeNote(x: number, y: number): void;
+  /** GM drags a note's booklet. */
+  moveNote(id: string, x: number, y: number, done: boolean): void;
+  /** A booklet was clicked: open its window (reader for players, editor for the GM). */
+  openNote(id: string): void;
+  /** The pointer entered a booklet (id + page coordinates) or left it (null), for a title tooltip. */
+  hoverNote(id: string | null, clientX: number, clientY: number): void;
 }
 
 export interface RenderState {
@@ -47,6 +56,8 @@ export interface RenderState {
   strokes: readonly Stroke[];
   /** Vision blockers; only the game master has these. */
   walls: readonly Wall[];
+  /** GM gets every note; players only the revealed ones. */
+  notes: readonly Note[];
   /** Null when fog of war is off. */
   fog: Fog | null;
   /** Image URL of the map, or null for an empty board. */
@@ -68,7 +79,16 @@ interface TokenView {
   selection: Graphics;
 }
 
+interface NoteView {
+  container: Container;
+  note: Note;
+}
+
 const TOKEN_RADIUS = 28;
+const NOTE_WIDTH = 30;
+const NOTE_HEIGHT = 38;
+/** How far (board pixels) the pointer must travel before a note press counts as a drag rather than a click. */
+const NOTE_DRAG_THRESHOLD = 4;
 const GRID_SIZE = 70;
 /** Walls snap to half squares so they line up with the grid and with each other. */
 const WALL_SNAP = GRID_SIZE / 2;
@@ -99,7 +119,7 @@ function dashedLine(g: Graphics, x1: number, y1: number, x2: number, y2: number)
   }
 }
 
-type Mode = 'none' | 'pan' | 'draw' | 'erase' | 'drag' | 'wall';
+type Mode = 'none' | 'pan' | 'draw' | 'erase' | 'drag' | 'wall' | 'noteDrag' | 'notePress';
 
 /**
  * PixiJS renderer for the shared board. It is deliberately independent of Angular: it receives plain state via
@@ -122,9 +142,11 @@ export class PixiBoard {
   private readonly mapMask = new Graphics();
   private readonly strokeLayer = new Container();
   private readonly tokenLayer = new Container();
+  private readonly noteLayer = new Container();
   private readonly preview = new Graphics();
 
   private readonly tokenViews = new Map<string, TokenView>();
+  private readonly noteViews = new Map<string, NoteView>();
   private readonly strokeViews = new Map<string, Graphics>();
   private readonly pendingStrokes = new Set<Graphics>();
   private readonly erasing = new Set<string>();
@@ -158,6 +180,15 @@ export class PixiBoard {
   private panStart: { pointer: Point; position: Point } | null = null;
   private drawing: number[] = [];
   private drag: { id: string; offset: Point; lastSent: number; x: number; y: number } | null = null;
+  private noteDrag: {
+    id: string;
+    offset: Point;
+    lastSent: number;
+    x: number;
+    y: number;
+    moved: boolean;
+  } | null = null;
+  private noteClickId: string | null = null;
   private lastState: RenderState | null = null;
   private destroyed = false;
   private resizeObserver: ResizeObserver | null = null;
@@ -189,6 +220,7 @@ export class PixiBoard {
     this.tool = tool;
     this.updateCursor();
     this.tokenViews.forEach((view) => this.applyInteractivity(view));
+    this.noteViews.forEach((view) => this.applyNoteInteractivity(view));
   }
 
   setPen(color: string, width: number): void {
@@ -272,6 +304,7 @@ export class PixiBoard {
     this.syncFog(state);
     this.syncWalls(state);
     this.syncTokens(state);
+    this.syncNotes(state);
     this.updateCursor();
   }
 
@@ -281,6 +314,8 @@ export class PixiBoard {
     this.mode = 'none';
     this.panStart = null;
     this.drag = null;
+    this.noteDrag = null;
+    this.noteClickId = null;
     this.drawing = [];
     this.wallDraft = null;
     this.preview.clear();
@@ -311,9 +346,11 @@ export class PixiBoard {
       this.fogLayer,
       this.tokenLayer,
       this.wallLayer,
+      this.noteLayer,
       this.preview,
     );
     this.tokenLayer.sortableChildren = false;
+    this.noteLayer.sortableChildren = false;
     app.stage.addChild(world);
     app.stage.eventMode = 'static';
     app.stage.hitArea = app.screen;
@@ -387,6 +424,11 @@ export class PixiBoard {
       this.mode = 'wall';
       this.wallDraft = { x1: p.x, y1: p.y, x2: p.x, y2: p.y };
       this.drawWallDraft();
+    } else if (e.button === 0 && this.tool === 'note' && this.isGm) {
+      const p = this.world.toLocal(e.global);
+      const x = Math.round(Math.max(0, Math.min(this.worldSize.width, p.x)));
+      const y = Math.round(Math.max(0, Math.min(this.worldSize.height, p.y)));
+      this.callbacks.placeNote(x, y);
     } else if (e.button === 0 && this.tool === 'eraser' && this.canDraw) {
       this.mode = 'erase';
       this.eraseAt(this.world.toLocal(e.global));
@@ -432,6 +474,9 @@ export class PixiBoard {
       case 'drag':
         this.dragTo(e);
         break;
+      case 'noteDrag':
+        this.dragNoteTo(e);
+        break;
       default:
         break;
     }
@@ -451,6 +496,20 @@ export class PixiBoard {
       const { id, x, y } = this.drag;
       this.callbacks.moveToken(id, x, y, true);
       this.drag = null;
+    } else if (this.mode === 'noteDrag' && this.noteDrag) {
+      // A click (no real movement) opens the note; an actual drag settles its new position.
+      const { id, x, y, moved } = this.noteDrag;
+      if (moved) {
+        this.callbacks.moveNote(id, x, y, true);
+      } else {
+        this.callbacks.openNote(id);
+      }
+      this.noteDrag = null;
+    } else if (this.mode === 'notePress') {
+      if (this.noteClickId) {
+        this.callbacks.openNote(this.noteClickId);
+      }
+      this.noteClickId = null;
     }
     this.mode = 'none';
     this.panStart = null;
@@ -461,7 +520,11 @@ export class PixiBoard {
     let cursor = 'default';
     if (this.mode === 'pan') {
       cursor = 'grabbing';
-    } else if ((this.tool === 'pen' && this.canDraw) || (this.isWallTool() && this.isGm)) {
+    } else if (
+      (this.tool === 'pen' && this.canDraw) ||
+      (this.isWallTool() && this.isGm) ||
+      (this.tool === 'note' && this.isGm)
+    ) {
       cursor = 'crosshair';
     } else if (this.tool === 'eraser' && this.canDraw) {
       cursor = 'cell';
@@ -894,6 +957,132 @@ export class PixiBoard {
       this.drag.lastSent = now;
       this.callbacks.moveToken(this.drag.id, x, y, false);
     }
+  }
+
+  // ---- notes ----
+
+  private syncNotes(state: RenderState): void {
+    const seen = new Set<string>();
+    for (const note of state.notes) {
+      seen.add(note.id);
+      let view = this.noteViews.get(note.id);
+      if (!view) {
+        view = this.createNoteView(note);
+        this.noteViews.set(note.id, view);
+        this.noteLayer.addChild(view.container);
+      }
+      view.note = note;
+      // The GM sees notes that are still hidden from the players dimmed; players only ever receive revealed ones.
+      view.container.alpha = !note.revealed && state.isGm ? 0.5 : 1;
+      if (this.noteDrag?.id !== note.id) {
+        view.container.position.set(note.x, note.y);
+      }
+      this.applyNoteInteractivity(view);
+    }
+    for (const [id, view] of this.noteViews) {
+      if (!seen.has(id)) {
+        view.container.destroy({ children: true });
+        this.noteViews.delete(id);
+      }
+    }
+  }
+
+  private createNoteView(note: Note): NoteView {
+    const container = new Container();
+    container.hitArea = new Rectangle(-NOTE_WIDTH / 2, -NOTE_HEIGHT / 2, NOTE_WIDTH, NOTE_HEIGHT);
+    container.interactiveChildren = false;
+    this.drawBooklet(container);
+    container.on('pointerdown', (e: FederatedPointerEvent) =>
+      this.onNotePointerDown(note.id, container, e),
+    );
+    container.on('pointerover', (e: FederatedPointerEvent) => this.onNoteHover(note.id, e));
+    container.on('pointerout', () => this.callbacks.hoverNote(null, 0, 0));
+    return { container, note };
+  }
+
+  /** Draws a booklet icon, with a dark outline so it stands out on any map. */
+  private drawBooklet(container: Container): void {
+    const w = NOTE_WIDTH;
+    const h = NOTE_HEIGHT;
+    const outline = new Graphics()
+      .roundRect(-w / 2, -h / 2, w, h, 4)
+      .stroke({ width: 4, color: 0x000000, alpha: 0.35 });
+    container.addChild(outline);
+    const book = new Graphics();
+    book.roundRect(-w / 2, -h / 2, w, h, 4).fill({ color: 0xf4e9c1 }).stroke({ width: 2, color: 0x6b4f1d });
+    book.moveTo(-w / 2 + 6, -h / 2 + 1).lineTo(-w / 2 + 6, h / 2 - 1).stroke({ width: 2, color: 0x6b4f1d, alpha: 0.7 });
+    for (let i = 0; i < 3; i++) {
+      const y = -h / 2 + 12 + i * 7;
+      book.moveTo(-w / 2 + 11, y).lineTo(w / 2 - 5, y).stroke({ width: 1.5, color: 0x6b4f1d, alpha: 0.6 });
+    }
+    container.addChild(book);
+  }
+
+  private applyNoteInteractivity(view: NoteView): void {
+    // Notes are clickable (and, for the GM, draggable) with the select tool. The note tool is only for placing new ones.
+    const interactive = this.tool === 'select';
+    view.container.eventMode = interactive ? 'static' : 'none';
+    view.container.cursor = interactive ? 'pointer' : 'default';
+  }
+
+  private onNotePointerDown(id: string, container: Container, e: FederatedPointerEvent): void {
+    if (e.button !== 0) {
+      return; // let right/middle button bubble up so the board can still be panned
+    }
+    e.stopPropagation();
+    if (this.isGm) {
+      const pointer = this.world.toLocal(e.global);
+      this.mode = 'noteDrag';
+      this.noteDrag = {
+        id,
+        offset: new Point(container.x - pointer.x, container.y - pointer.y),
+        lastSent: 0,
+        x: container.x,
+        y: container.y,
+        moved: false,
+      };
+      this.noteLayer.addChild(container); // bring to front
+      this.app.canvas.style.cursor = 'grabbing';
+    } else {
+      this.mode = 'notePress';
+      this.noteClickId = id;
+    }
+  }
+
+  private dragNoteTo(e: FederatedPointerEvent): void {
+    if (!this.noteDrag) {
+      return;
+    }
+    const view = this.noteViews.get(this.noteDrag.id);
+    if (!view) {
+      return;
+    }
+    const pointer = this.world.toLocal(e.global);
+    const x = Math.round(
+      Math.max(0, Math.min(this.worldSize.width, pointer.x + this.noteDrag.offset.x)),
+    );
+    const y = Math.round(
+      Math.max(0, Math.min(this.worldSize.height, pointer.y + this.noteDrag.offset.y)),
+    );
+    if (
+      !this.noteDrag.moved &&
+      Math.hypot(x - this.noteDrag.x, y - this.noteDrag.y) >= NOTE_DRAG_THRESHOLD
+    ) {
+      this.noteDrag.moved = true;
+    }
+    this.noteDrag.x = x;
+    this.noteDrag.y = y;
+    view.container.position.set(x, y);
+    const now = performance.now();
+    if (this.noteDrag.moved && now - this.noteDrag.lastSent >= DRAG_SEND_INTERVAL_MS) {
+      this.noteDrag.lastSent = now;
+      this.callbacks.moveNote(this.noteDrag.id, x, y, false);
+    }
+  }
+
+  private onNoteHover(id: string, e: FederatedPointerEvent): void {
+    const rect = this.app.canvas.getBoundingClientRect();
+    this.callbacks.hoverNote(id, rect.left + e.global.x, rect.top + e.global.y);
   }
 
   // ---- helpers ----

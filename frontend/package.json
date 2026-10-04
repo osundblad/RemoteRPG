@@ -19,6 +19,8 @@
     "@angular/platform-browser": "^22.2.0",
     "@angular/router": "^22.2.0",
     "@stomp/stompjs": "^7.3.0",
+    "dompurify": "^3.4.16",
+    "marked": "^18.0.14",
     "pixi.js": "^8.22.0",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0"

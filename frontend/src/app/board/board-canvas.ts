@@ -34,6 +34,20 @@ export interface WallDraft {
   y2: number;
 }
 
+export interface NoteMove {
+  noteId: string;
+  x: number;
+  y: number;
+  done: boolean;
+}
+
+/** A booklet hovered (id with page coordinates for the tooltip) or left (null). */
+export interface NoteHover {
+  noteId: string | null;
+  x: number;
+  y: number;
+}
+
 /**
  * Hosts the PixiJS board. It only knows how to show one map and to report what the user did;
  * what happens next (network, permissions) is up to the parent.
@@ -92,6 +106,10 @@ export class BoardCanvas implements OnDestroy {
   readonly doorToggled = output<string>();
   readonly secretRevealed = output<string>();
   readonly wallErased = output<string>();
+  readonly notePlaced = output<{ x: number; y: number }>();
+  readonly noteMoved = output<NoteMove>();
+  readonly noteOpened = output<string>();
+  readonly noteHovered = output<NoteHover>();
 
   private readonly host = viewChild.required<ElementRef<HTMLElement>>('host');
   private pixi: PixiBoard | null = null;
@@ -120,6 +138,7 @@ export class BoardCanvas implements OnDestroy {
         tokens: map.tokens,
         strokes: map.strokes,
         walls: map.walls,
+        notes: map.notes,
         fog: map.fog,
         mapUrl: map.mapImageId ? imageUrl(map.mapImageId) : null,
         tokenImageUrl: imageUrl,
@@ -178,6 +197,11 @@ export class BoardCanvas implements OnDestroy {
       toggleDoor: (id) => this.doorToggled.emit(id),
       revealSecretDoor: (id) => this.secretRevealed.emit(id),
       removeWall: (id) => this.wallErased.emit(id),
+      placeNote: (x, y) => this.notePlaced.emit({ x, y }),
+      moveNote: (noteId, x, y, done) => this.noteMoved.emit({ noteId, x, y, done }),
+      openNote: (id) => this.noteOpened.emit(id),
+      hoverNote: (noteId, clientX, clientY) =>
+        this.noteHovered.emit({ noteId, x: clientX, y: clientY }),
     });
     if (this.destroyed) {
       pixi.destroy();

@@ -9,17 +9,18 @@ import {
   viewChild,
 } from '@angular/core';
 import { Router } from '@angular/router';
-import { BoardCanvas, StrokeDraft, TokenMove } from '../board/board-canvas';
+import { BoardCanvas, NoteHover, NoteMove, StrokeDraft, TokenMove } from '../board/board-canvas';
 import { BoardHeader } from '../board/board-header';
 import { BoardToolbar } from '../board/board-toolbar';
 import { ConfirmDialog } from '../board/confirm-dialog';
 import { ErrorBanner } from '../board/error-banner';
 import { MapTabs } from '../board/map-tabs';
+import { NoteEdit, NoteWindow } from '../board/note-window';
 import { Tool } from '../board/pixi-board';
 import { SettingsDialog } from '../board/settings-dialog';
 import { SidePanel } from '../board/panels/side-panel';
 import { BoardStore } from '../core/board.store';
-import { ImportableToken, MapInfo, NewToken, Participant, Token } from '../core/models';
+import { ImportableToken, MapInfo, NewToken, Note, Participant, Token } from '../core/models';
 import { ActionId, SettingsService } from '../core/settings.service';
 
 /** Columns a copied or multi-added token is nudged by, so several do not land exactly on top of each other. */
@@ -37,6 +38,7 @@ const SPREAD = 80;
     SidePanel,
     ConfirmDialog,
     SettingsDialog,
+    NoteWindow,
   ],
   template: `
     <app-board-header
@@ -100,6 +102,10 @@ const SPREAD = 80;
         (doorToggled)="store.toggleDoor($event)"
         (secretRevealed)="store.revealSecretDoor($event)"
         (wallErased)="store.removeWall($event)"
+        (notePlaced)="placeNote($event)"
+        (noteMoved)="moveNote($event)"
+        (noteOpened)="openNote($event)"
+        (noteHovered)="hoverNote($event)"
       />
 
       <app-side-panel
@@ -130,6 +136,24 @@ const SPREAD = 80;
         (removeParticipant)="participantToRemove.set($event)"
       />
     </div>
+
+    @for (note of openNotes(); track note.id) {
+      <app-note-window
+        [note]="note"
+        [isGm]="store.isGm()"
+        [startX]="windowStart(note.id).x"
+        [startY]="windowStart(note.id).y"
+        (changed)="saveNote(note.id, $event)"
+        (deleteRequested)="deleteNote(note.id)"
+        (closed)="closeNote(note.id)"
+      />
+    }
+
+    @if (noteTooltip(); as tip) {
+      <div class="note-tooltip" [style.left.px]="tip.x + 14" [style.top.px]="tip.y + 14">
+        {{ tip.title }}
+      </div>
+    }
 
     <app-confirm-dialog
       [open]="confirmClear() !== null"
@@ -186,6 +210,20 @@ const SPREAD = 80;
       flex: 1;
       min-height: 0;
     }
+    .note-tooltip {
+      position: fixed;
+      z-index: 60;
+      max-width: 260px;
+      padding: 0.25rem 0.5rem;
+      background: rgba(0, 0, 0, 0.85);
+      color: #fff;
+      border-radius: 4px;
+      font-size: 0.85rem;
+      pointer-events: none;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
   `,
 })
 export class BoardPage {
@@ -200,9 +238,22 @@ export class BoardPage {
   protected readonly selectedId = signal<string | null>(null);
   protected readonly settingsOpen = signal(false);
 
+  /** Ids of the notes whose windows are open, oldest first (used for staggering their start position). */
+  protected readonly openNoteIds = signal<readonly string[]>([]);
+  /** The note title shown while the pointer rests on a booklet, with the pointer position. */
+  protected readonly noteTooltip = signal<{ title: string; x: number; y: number } | null>(null);
+
   protected readonly selectedToken = computed(() => {
     const id = this.selectedId();
     return this.store.activeMap()?.tokens.find((t) => t.id === id) ?? null;
+  });
+
+  /** The notes to show windows for: the open ids resolved against the current map, dropping any that are gone. */
+  protected readonly openNotes = computed<Note[]>(() => {
+    const notes = this.store.activeMap()?.notes ?? [];
+    return this.openNoteIds()
+      .map((id) => notes.find((n) => n.id === id))
+      .filter((n): n is Note => !!n);
   });
 
   /** The map waiting for the user to confirm its deletion. */
@@ -212,10 +263,14 @@ export class BoardPage {
   protected readonly participantToRemove = signal<Participant | null>(null);
 
   constructor() {
-    // What is selected on one map means nothing on another.
+    // What is selected (or has an open note window) on one map means nothing on another.
     effect(() => {
       this.store.activeMapId();
-      untracked(() => this.selectedId.set(null));
+      untracked(() => {
+        this.selectedId.set(null);
+        this.openNoteIds.set([]);
+        this.noteTooltip.set(null);
+      });
     });
 
     // A player who is sitting on the pen when the GM switches drawing off goes back to moving tokens.
@@ -316,6 +371,52 @@ export class BoardPage {
 
   protected moveToken(move: TokenMove): void {
     this.store.moveToken(move.tokenId, move.x, move.y, move.done);
+  }
+
+  /** The GM dropped the note tool: create a note and open its editor straight away. */
+  protected placeNote(pos: { x: number; y: number }): void {
+    const id = crypto.randomUUID();
+    this.store.addNote({ id, title: '', x: pos.x, y: pos.y });
+    this.openNote(id);
+    // Go back to the move tool so the new note can be dragged or clicked right away.
+    this.tool.set('select');
+  }
+
+  protected moveNote(move: NoteMove): void {
+    this.store.moveNote(move.noteId, move.x, move.y, move.done);
+  }
+
+  /** Opens (or focuses) a note's window: the GM gets the editor, players the reader. */
+  protected openNote(id: string): void {
+    this.openNoteIds.update((ids) => (ids.includes(id) ? ids : [...ids, id]));
+  }
+
+  protected closeNote(id: string): void {
+    this.openNoteIds.update((ids) => ids.filter((x) => x !== id));
+  }
+
+  protected saveNote(id: string, edit: NoteEdit): void {
+    this.store.updateNote({ noteId: id, ...edit });
+  }
+
+  protected deleteNote(id: string): void {
+    this.store.removeNote(id);
+    this.closeNote(id);
+  }
+
+  /** Where a note window first appears, staggered so several do not stack exactly on top of each other. */
+  protected windowStart(id: string): { x: number; y: number } {
+    const index = Math.max(0, this.openNoteIds().indexOf(id));
+    return { x: 140 + index * 28, y: 120 + index * 28 };
+  }
+
+  protected hoverNote(hover: NoteHover): void {
+    if (!hover.noteId) {
+      this.noteTooltip.set(null);
+      return;
+    }
+    const note = this.store.activeMap()?.notes.find((n) => n.id === hover.noteId);
+    this.noteTooltip.set({ title: note?.title || 'Note', x: hover.x, y: hover.y });
   }
 
   protected addStroke(draft: StrokeDraft): void {

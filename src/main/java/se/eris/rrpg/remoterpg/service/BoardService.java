@@ -4,6 +4,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.GameSession;
+import se.eris.rrpg.remoterpg.domain.Note;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.Stroke;
 import se.eris.rrpg.remoterpg.domain.Token;
@@ -14,10 +15,15 @@ import se.eris.rrpg.remoterpg.dto.AddStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.AssignOwnerCommand;
 import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.AddWallCommand;
+import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.EraseStrokeCommand;
+import se.eris.rrpg.remoterpg.dto.MoveNoteCommand;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
+import se.eris.rrpg.remoterpg.dto.NoteDto;
+import se.eris.rrpg.remoterpg.dto.RemoveNoteCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveTokenCommand;
+import se.eris.rrpg.remoterpg.dto.UpdateNoteCommand;
 import se.eris.rrpg.remoterpg.dto.SetVisionCommand;
 import se.eris.rrpg.remoterpg.dto.UpdateTokenCommand;
 import se.eris.rrpg.remoterpg.dto.WallDto;
@@ -27,6 +33,7 @@ import se.eris.rrpg.remoterpg.dto.SessionSettings;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
+import se.eris.rrpg.remoterpg.repository.NoteRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.repository.StrokeRepository;
@@ -55,6 +62,9 @@ public class BoardService {
     public static final int MAX_TOKENS_PER_PLAYER = 10;
     static final int MAX_WALLS_PER_MAP = 2_000;
     static final int MAX_VISION_RADIUS = 30;
+    static final int MAX_NOTES_PER_MAP = 200;
+    static final int MAX_NOTE_TITLE = 100;
+    static final int MAX_NOTE_TEXT = 10_000;
     private static final Pattern COLOR = Pattern.compile("^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$");
 
     private final TokenRepository tokens;
@@ -64,14 +74,16 @@ public class BoardService {
     private final GameSessionRepository sessions;
     private final GameMapRepository maps;
     private final WallRepository walls;
+    private final NoteRepository notes;
     private final FogService fog;
 
     public BoardService(TokenRepository tokens, StrokeRepository strokes, ParticipantRepository participants,
                         StoredImageRepository images, GameSessionRepository sessions, GameMapRepository maps,
-                        WallRepository walls, FogService fog) {
+                        WallRepository walls, NoteRepository notes, FogService fog) {
         this.sessions = sessions;
         this.maps = maps;
         this.walls = walls;
+        this.notes = notes;
         this.fog = fog;
         this.tokens = tokens;
         this.strokes = strokes;
@@ -246,6 +258,91 @@ public class BoardService {
         Token saved = tokens.save(token);
         fog.autoRecalculate(mapId);
         return BoardEvent.tokenUpdated(mapId, TokenDto.from(saved));
+    }
+
+    // ---- notes (GM only) ----
+
+    /** Places a new booklet on the map. The client supplies the id so it can open the editor immediately. */
+    public BoardEvent addNote(ParticipantPrincipal actor, UUID sessionId, UUID mapId, AddNoteCommand cmd) {
+        gmMap(actor, sessionId, mapId);
+        if (cmd.id() == null) {
+            throw Errors.badRequest("Note id is required");
+        }
+        if (notes.findByIdAndMapId(cmd.id(), mapId).isPresent()) {
+            throw Errors.badRequest("Note already exists");
+        }
+        requireCoordinate(cmd.x());
+        requireCoordinate(cmd.y());
+        if (notes.countByMapId(mapId) >= MAX_NOTES_PER_MAP) {
+            throw Errors.badRequest("Too many notes");
+        }
+        Note note = notes.save(new Note(cmd.id(), sessionId, mapId, noteTitle(cmd.title()), cmd.x(), cmd.y()));
+        return BoardEvent.noteAdded(mapId, NoteDto.from(note));
+    }
+
+    public BoardEvent moveNote(ParticipantPrincipal actor, UUID sessionId, UUID mapId, MoveNoteCommand cmd) {
+        gmMap(actor, sessionId, mapId);
+        if (cmd.noteId() == null) {
+            throw Errors.badRequest("Note id is required");
+        }
+        requireCoordinate(cmd.x());
+        requireCoordinate(cmd.y());
+        Note note = notes.findByIdAndMapId(cmd.noteId(), mapId)
+                .orElseThrow(() -> Errors.notFound("Note not found"));
+        if (cmd.done()) {
+            note.setX(cmd.x());
+            note.setY(cmd.y());
+            notes.save(note);
+        }
+        // In-flight drag updates are only relayed; mutating the managed entity would flush them to the database.
+        NoteDto moved = new NoteDto(note.getId(), note.getTitle(), note.getPlayerText(), note.getGmText(),
+                cmd.x(), cmd.y(), note.isRevealed());
+        return BoardEvent.noteMoved(mapId, moved, cmd.done());
+    }
+
+    /** Sets a note's title, its player and GM markdown sections, and whether the players can see it yet. */
+    public BoardEvent updateNote(ParticipantPrincipal actor, UUID sessionId, UUID mapId, UpdateNoteCommand cmd) {
+        gmMap(actor, sessionId, mapId);
+        if (cmd.noteId() == null) {
+            throw Errors.badRequest("Note id is required");
+        }
+        Note note = notes.findByIdAndMapId(cmd.noteId(), mapId)
+                .orElseThrow(() -> Errors.notFound("Note not found"));
+        note.setTitle(noteTitle(cmd.title()));
+        note.setPlayerText(noteText(cmd.playerText()));
+        note.setGmText(noteText(cmd.gmText()));
+        note.setRevealed(cmd.revealed());
+        return BoardEvent.noteUpdated(mapId, NoteDto.from(notes.save(note)));
+    }
+
+    public BoardEvent removeNote(ParticipantPrincipal actor, UUID sessionId, UUID mapId, RemoveNoteCommand cmd) {
+        gmMap(actor, sessionId, mapId);
+        if (cmd.noteId() == null) {
+            throw Errors.badRequest("Note id is required");
+        }
+        Note note = notes.findByIdAndMapId(cmd.noteId(), mapId)
+                .orElseThrow(() -> Errors.notFound("Note not found"));
+        notes.delete(note);
+        return BoardEvent.noteRemoved(mapId, note.getId());
+    }
+
+    private static String noteTitle(String title) {
+        String trimmed = title == null ? "" : title.trim();
+        if (trimmed.isEmpty()) {
+            trimmed = "Note";
+        }
+        if (trimmed.length() > MAX_NOTE_TITLE) {
+            throw Errors.badRequest("Note title must be at most " + MAX_NOTE_TITLE + " characters");
+        }
+        return trimmed;
+    }
+
+    private static String noteText(String text) {
+        String value = text == null ? "" : text;
+        if (value.length() > MAX_NOTE_TEXT) {
+            throw Errors.badRequest("Note text is too long");
+        }
+        return value;
     }
 
     // ---- fog of war ----

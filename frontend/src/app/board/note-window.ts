@@ -1,0 +1,264 @@
+import {
+  Component,
+  effect,
+  HostListener,
+  input,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
+import { MarkdownPipe } from '../core/markdown.pipe';
+import { Note } from '../core/models';
+
+/** What the GM editor sends when any field changes. Matches the server's update command minus the id. */
+export interface NoteEdit {
+  title: string;
+  playerText: string;
+  gmText: string;
+  revealed: boolean;
+}
+
+/**
+ * A draggable floating window for a single note. Players get a read-only view (title + player markdown); the GM gets an
+ * editor with the title, a reveal toggle, the player and GM markdown sections, a live preview and a delete button.
+ */
+@Component({
+  selector: 'app-note-window',
+  imports: [MarkdownPipe],
+  template: `
+    <div class="window" [style.left.px]="x()" [style.top.px]="y()">
+      <div class="titlebar" (pointerdown)="startDrag($event)">
+        <span class="name">{{ note().title || 'Note' }}</span>
+        <button type="button" class="close" aria-label="Close" (click)="closed.emit()">×</button>
+      </div>
+
+      @if (isGm()) {
+        <div class="content">
+          <label class="field">
+            <span>Title</span>
+            <input type="text" maxlength="100" [value]="title()" (input)="onTitle($event)" />
+          </label>
+          <label class="reveal">
+            <input type="checkbox" [checked]="revealed()" (change)="onRevealed($event)" />
+            <span>Revealed to players</span>
+          </label>
+          <label class="field">
+            <span>Player section (markdown, shown when revealed)</span>
+            <textarea rows="5" [value]="playerText()" (input)="onPlayer($event)"></textarea>
+          </label>
+          <label class="field">
+            <span>GM section (markdown, never shown to players)</span>
+            <textarea rows="5" [value]="gmText()" (input)="onGm($event)"></textarea>
+          </label>
+          @if (playerText().trim()) {
+            <div class="preview">
+              <span class="preview-label">Player preview</span>
+              <div class="md" [innerHTML]="playerText() | markdown"></div>
+            </div>
+          }
+          <button type="button" class="delete" (click)="deleteRequested.emit()">Delete note</button>
+        </div>
+      } @else {
+        <div class="content reader">
+          @if (note().title) {
+            <h3 class="reader-title">{{ note().title }}</h3>
+          }
+          <div class="md" [innerHTML]="note().playerText | markdown"></div>
+        </div>
+      }
+    </div>
+  `,
+  styles: `
+    .window {
+      position: fixed;
+      z-index: 50;
+      width: 320px;
+      max-height: 70vh;
+      display: flex;
+      flex-direction: column;
+      background: var(--panel, #1e1e1e);
+      border: 1px solid var(--border, #555);
+      border-radius: 6px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+    .titlebar {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.4rem 0.6rem;
+      background: var(--panel-strong, #2a2a2a);
+      border-bottom: 1px solid var(--border, #555);
+      border-radius: 6px 6px 0 0;
+      cursor: move;
+      touch-action: none;
+      user-select: none;
+    }
+    .name {
+      flex: 1;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .close {
+      flex: 0 0 auto;
+      width: 1.6rem;
+      height: 1.6rem;
+      line-height: 1;
+      padding: 0;
+      font-size: 1.1rem;
+    }
+    .content {
+      display: flex;
+      flex-direction: column;
+      gap: 0.6rem;
+      padding: 0.6rem;
+      overflow-y: auto;
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+      font-size: 0.85rem;
+    }
+    .field input,
+    .field textarea {
+      width: 100%;
+      box-sizing: border-box;
+      font: inherit;
+    }
+    .field textarea {
+      resize: vertical;
+    }
+    .reveal {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      font-size: 0.85rem;
+    }
+    .preview {
+      border: 1px dashed var(--border, #555);
+      border-radius: 4px;
+      padding: 0.4rem;
+    }
+    .preview-label {
+      display: block;
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted, #aaa);
+      margin-bottom: 0.25rem;
+    }
+    .delete {
+      align-self: flex-start;
+      color: #ff6b6b;
+    }
+    .reader-title {
+      margin: 0 0 0.4rem;
+    }
+    .md :first-child {
+      margin-top: 0;
+    }
+    .md :last-child {
+      margin-bottom: 0;
+    }
+    .md img {
+      max-width: 100%;
+    }
+  `,
+})
+export class NoteWindow {
+  readonly note = input.required<Note>();
+  readonly isGm = input.required<boolean>();
+  readonly startX = input(120);
+  readonly startY = input(120);
+
+  readonly changed = output<NoteEdit>();
+  readonly deleteRequested = output<void>();
+  readonly closed = output<void>();
+
+  protected readonly x = signal(0);
+  protected readonly y = signal(0);
+
+  // Editable copies, reseeded only when a different note is shown so the GM's typing is not clobbered by echoes.
+  protected readonly title = signal('');
+  protected readonly playerText = signal('');
+  protected readonly gmText = signal('');
+  protected readonly revealed = signal(false);
+
+  private dragOffset: { x: number; y: number } | null = null;
+
+  constructor() {
+    effect(() => {
+      this.x.set(untracked(this.startX));
+      this.y.set(untracked(this.startY));
+    });
+
+    // Reseed the editor only when the note identity changes.
+    let seededId: string | null = null;
+    effect(() => {
+      const note = this.note();
+      if (note.id === seededId) {
+        return;
+      }
+      seededId = note.id;
+      untracked(() => {
+        this.title.set(note.title);
+        this.playerText.set(note.playerText);
+        this.gmText.set(note.gmText ?? '');
+        this.revealed.set(note.revealed);
+      });
+    });
+  }
+
+  protected startDrag(event: PointerEvent): void {
+    if (event.button !== 0) {
+      return;
+    }
+    this.dragOffset = { x: event.clientX - this.x(), y: event.clientY - this.y() };
+    event.preventDefault();
+  }
+
+  @HostListener('document:pointermove', ['$event'])
+  protected onPointerMove(event: PointerEvent): void {
+    if (!this.dragOffset) {
+      return;
+    }
+    this.x.set(Math.max(0, event.clientX - this.dragOffset.x));
+    this.y.set(Math.max(0, event.clientY - this.dragOffset.y));
+  }
+
+  @HostListener('document:pointerup')
+  protected onPointerUp(): void {
+    this.dragOffset = null;
+  }
+
+  protected onTitle(event: Event): void {
+    this.title.set((event.target as HTMLInputElement).value);
+    this.emit();
+  }
+
+  protected onPlayer(event: Event): void {
+    this.playerText.set((event.target as HTMLTextAreaElement).value);
+    this.emit();
+  }
+
+  protected onGm(event: Event): void {
+    this.gmText.set((event.target as HTMLTextAreaElement).value);
+    this.emit();
+  }
+
+  protected onRevealed(event: Event): void {
+    this.revealed.set((event.target as HTMLInputElement).checked);
+    this.emit();
+  }
+
+  private emit(): void {
+    this.changed.emit({
+      title: this.title(),
+      playerText: this.playerText(),
+      gmText: this.gmText(),
+      revealed: this.revealed(),
+    });
+  }
+}

@@ -10,5 +10,5 @@ import java.util.UUID;
 public record MapBoardDto(UUID id, String name, UUID mapImageId, boolean fogEnabled, boolean autoRecalculateFog,
                           boolean revealed, int worldWidth, int worldHeight, boolean showGrid, String gridColor, double imageScale, int imageOffsetX, int imageOffsetY, double gridOpacity,
                           List<TokenDto> tokens, List<StrokeDto> strokes, List<WallDto> walls,
-                          FogDto fog) {
+                          List<NoteDto> notes, FogDto fog) {
 }

@@ -48,7 +48,7 @@ describe('BoardToolbar', () => {
     const { fixture } = create(true, true);
     const root = fixture.nativeElement as HTMLElement;
     const headings = [...root.querySelectorAll('summary')].map((s) => s.textContent?.trim());
-    expect(headings).toEqual(['Draw', 'Walls']);
+    expect(headings).toEqual(['Draw', 'Walls', 'Notes']);
 
     const drawing = root.querySelectorAll('details')[0];
     const labels = [...drawing.querySelectorAll('button')].map(
@@ -64,6 +64,12 @@ describe('BoardToolbar', () => {
     ) as HTMLButtonElement;
     secret.click();
     expect(fixture.componentInstance.tool()).toBe('secret');
+
+    const addNote = [...root.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Add note',
+    ) as HTMLButtonElement;
+    addNote.click();
+    expect(fixture.componentInstance.tool()).toBe('note');
   });
 
   it('lets players draw, erase and clear player drawings, but nothing else', () => {

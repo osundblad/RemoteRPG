@@ -209,6 +209,21 @@ import { Tool } from './pixi-board';
         </div>
       </app-fold-section>
     }
+
+    @if (isGm()) {
+      <app-fold-section heading="Notes">
+        <div class="group">
+          <button
+            type="button"
+            [class.active]="tool() === 'note'"
+            (click)="tool.set('note')"
+            title="Click the board to drop a note. Notes stay hidden from players until you reveal them"
+          >
+            Add note
+          </button>
+        </div>
+      </app-fold-section>
+    }
     <p class="hint">Scroll to zoom. Drag the background (or use the right mouse button) to pan.</p>
   `,
   styles: `

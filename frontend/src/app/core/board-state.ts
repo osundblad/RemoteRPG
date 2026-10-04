@@ -4,6 +4,7 @@ import {
   BoardSnapshot,
   MapInfo,
   MapState,
+  Note,
   Participant,
   Presence,
   Stroke,
@@ -135,7 +136,7 @@ function applyMapEvent(state: BoardState, event: BoardEvent): BoardState {
         ...state,
         maps: existing
           ? state.maps.map((m) => (m.id === info.id ? mergeInfo(m, info) : m))
-          : [...state.maps, { ...info, tokens: [], strokes: [], walls: [], fog: null }],
+          : [...state.maps, { ...info, tokens: [], strokes: [], walls: [], notes: [], fog: null }],
       };
     }
     case 'MAP_REMOVED':
@@ -170,6 +171,12 @@ function applyMapContentEvent(map: MapState, event: BoardEvent): MapState {
       return event.wall ? { ...map, walls: upsert<Wall>(map.walls, event.wall) } : map;
     case 'WALL_REMOVED':
       return { ...map, walls: map.walls.filter((w) => w.id !== event.wallId) };
+    case 'NOTE_ADDED':
+    case 'NOTE_MOVED':
+    case 'NOTE_UPDATED':
+      return event.note ? { ...map, notes: upsert<Note>(map.notes, event.note) } : map;
+    case 'NOTE_REMOVED':
+      return { ...map, notes: map.notes.filter((n) => n.id !== event.noteId) };
     case 'FOG_UPDATED': {
       const update = event.fogUpdate;
       if (!update) {
@@ -210,6 +217,24 @@ export function withTokenPosition(
     maps: state.maps.map((m) =>
       m.id === mapId
         ? { ...m, tokens: m.tokens.map((t) => (t.id === tokenId ? { ...t, x, y } : t)) }
+        : m,
+    ),
+  };
+}
+
+/** Optimistic local update of a note position (used while the GM drags a booklet). */
+export function withNotePosition(
+  state: BoardState,
+  mapId: string,
+  noteId: string,
+  x: number,
+  y: number,
+): BoardState {
+  return {
+    ...state,
+    maps: state.maps.map((m) =>
+      m.id === mapId
+        ? { ...m, notes: m.notes.map((n) => (n.id === noteId ? { ...n, x, y } : n)) }
         : m,
     ),
   };

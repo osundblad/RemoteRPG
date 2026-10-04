@@ -11,12 +11,16 @@ import org.springframework.messaging.simp.annotation.SendToUser;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
+import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
 import se.eris.rrpg.remoterpg.dto.AddStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.AddWallCommand;
 import se.eris.rrpg.remoterpg.dto.AssignOwnerCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.EraseStrokeCommand;
+import se.eris.rrpg.remoterpg.dto.MoveNoteCommand;
+import se.eris.rrpg.remoterpg.dto.RemoveNoteCommand;
+import se.eris.rrpg.remoterpg.dto.UpdateNoteCommand;
 import se.eris.rrpg.remoterpg.dto.ErrorMessage;
 import se.eris.rrpg.remoterpg.dto.GmView;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
@@ -124,6 +128,28 @@ public class BoardMessageController {
     @MessageMapping("/session/{sessionId}/map/{mapId}/fog/recalculate")
     public void recalculateFog(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, Principal principal) {
         board.recalculateFog(Principals.from(principal), sessionId, mapId);
+    }
+
+    // ---- notes (GM only) ----
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/note/add")
+    public void addNote(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload AddNoteCommand cmd, Principal principal) {
+        publisher.publish(sessionId, board.addNote(Principals.from(principal), sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/note/move")
+    public void moveNote(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload MoveNoteCommand cmd, Principal principal) {
+        publisher.publish(sessionId, board.moveNote(Principals.from(principal), sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/note/update")
+    public void updateNote(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload UpdateNoteCommand cmd, Principal principal) {
+        publisher.publish(sessionId, board.updateNote(Principals.from(principal), sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/note/remove")
+    public void removeNote(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload RemoveNoteCommand cmd, Principal principal) {
+        publisher.publish(sessionId, board.removeNote(Principals.from(principal), sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/wall/add")

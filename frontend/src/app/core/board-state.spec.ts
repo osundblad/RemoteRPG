@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { applyEvent, BoardState, needsSync, withTokenPosition } from './board-state';
-import { BoardEvent, MapState, Token } from './models';
+import { applyEvent, BoardState, needsSync, withNotePosition, withTokenPosition } from './board-state';
+import { BoardEvent, MapState, Note, Token } from './models';
 
 const token: Token = {
   id: 't1',
@@ -33,7 +33,18 @@ const emptyMap: MapState = {
   tokens: [],
   strokes: [],
   walls: [],
+  notes: [],
   fog: null,
+};
+
+const note: Note = {
+  id: 'n1',
+  title: 'Secret',
+  playerText: 'hello',
+  gmText: 'gm only',
+  x: 10,
+  y: 20,
+  revealed: false,
 };
 
 const empty: BoardState = {
@@ -71,6 +82,8 @@ function event(partial: Partial<BoardEvent>): BoardEvent {
     fogUpdate: null,
     map: null,
     gmView: null,
+    note: null,
+    noteId: null,
     ...partial,
   };
 }
@@ -202,6 +215,31 @@ describe('applyEvent', () => {
     expect(town(state).walls[0].doorOpen).toBe(true);
     state = applyEvent(state, event({ type: 'WALL_REMOVED', wallId: 'w1' }));
     expect(town(state).walls).toEqual([]);
+  });
+
+  it('adds, moves, updates (incl. reveal) and removes a note', () => {
+    let state = applyEvent(empty, event({ type: 'NOTE_ADDED', note }));
+    expect(town(state).notes).toEqual([note]);
+    // Replaying the add does not duplicate it.
+    state = applyEvent(state, event({ type: 'NOTE_ADDED', note }));
+    expect(town(state).notes).toEqual([note]);
+
+    state = applyEvent(state, event({ type: 'NOTE_MOVED', note: { ...note, x: 99, y: 88 } }));
+    expect(town(state).notes[0]).toMatchObject({ x: 99, y: 88 });
+
+    state = applyEvent(
+      state,
+      event({ type: 'NOTE_UPDATED', note: { ...note, x: 99, y: 88, revealed: true } }),
+    );
+    expect(town(state).notes[0].revealed).toBe(true);
+
+    state = applyEvent(state, event({ type: 'NOTE_REMOVED', noteId: 'n1' }));
+    expect(town(state).notes).toEqual([]);
+  });
+
+  it('optimistically moves a note by id', () => {
+    const state = withNotePosition(withContent({ notes: [note] }), 'm1', 'n1', 5, 6);
+    expect(town(state).notes[0]).toMatchObject({ x: 5, y: 6 });
   });
 
   it('applies a fog update: new bitmaps, revealed things appear, hidden things vanish', () => {
