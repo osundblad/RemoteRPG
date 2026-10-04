@@ -171,12 +171,16 @@ class BoardRealtimeTests {
         assertThat(next(playerErrors).get("status").asInt()).isEqualTo(403);
         assertThat(gmEvents.poll(500, TimeUnit.MILLISECONDS)).isNull();
 
-        // Drawing is a rule: first refused, then allowed by the GM.
+        // Drawing is a rule: first disabled and refused, then allowed by the GM.
+        gmWs.send("/app/session/" + sessionId + "/settings", json.readTree(
+                "{\"playersMoveAnyPc\":true,\"playersAddTokens\":true,\"playersDraw\":false}"));
+        assertThat(next(gmEvents).get("type").asString()).isEqualTo("SETTINGS_CHANGED");
+        assertThat(next(playerEvents).get("settings").get("playersDraw").asBoolean()).isFalse();
         playerWs.send("/app/session/" + sessionId + "/map/" + mapId + "/stroke/add", json.readTree(
                 "{\"color\":\"#000000\",\"width\":3,\"points\":[0,0,5,5]}"));
         assertThat(next(playerErrors).get("status").asInt()).isEqualTo(403);
         gmWs.send("/app/session/" + sessionId + "/settings", json.readTree(
-                "{\"playersMoveAnyPc\":false,\"playersAddTokens\":false,\"playersDraw\":true}"));
+                "{\"playersMoveAnyPc\":true,\"playersAddTokens\":true,\"playersDraw\":true}"));
         assertThat(next(gmEvents).get("type").asString()).isEqualTo("SETTINGS_CHANGED");
         assertThat(next(playerEvents).get("settings").get("playersDraw").asBoolean()).isTrue();
 
