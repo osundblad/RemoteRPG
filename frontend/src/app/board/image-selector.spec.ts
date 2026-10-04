@@ -71,6 +71,18 @@ describe('ImageSelector', () => {
     expect(files).toEqual(['goblin.png']);
   });
 
+  it('shows an uploaded file under the DB name, without its extension', async () => {
+    const { fixture, el } = await setup((f) => f.componentRef.setInput('title', 'Picture'));
+    const input = el.querySelector('input[type=file]') as HTMLInputElement;
+    Object.defineProperty(input, 'files', {
+      value: [new File(['x'], 'Red Dragon.png', { type: 'image/png' })],
+      configurable: true,
+    });
+    input.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Picture: Red Dragon');
+  });
+
   it('labels the file picker "Select File"', async () => {
     const { el } = await setup();
     expect(el.querySelector('.file-button')?.textContent?.trim().startsWith('Select File')).toBe(

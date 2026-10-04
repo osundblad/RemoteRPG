@@ -232,9 +232,25 @@ export class ImageSelector {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     if (file) {
-      this.chosenName.set(file.name);
+      // Show the name the server will store (the filename without its path or extension), not the raw filename.
+      this.chosenName.set(imageNameFromFilename(file.name));
       this.fileChosen.emit(file);
     }
     input.value = '';
   }
+}
+
+/** The name the server derives from an upload: the filename without its path or extension. Mirrors the backend. */
+function imageNameFromFilename(filename: string): string {
+  let base = filename.substring(filename.lastIndexOf('/') + 1);
+  base = base.substring(base.lastIndexOf('\\') + 1);
+  const dot = base.lastIndexOf('.');
+  if (dot > 0) {
+    base = base.substring(0, dot);
+  }
+  base = base.trim();
+  if (!base) {
+    return 'image';
+  }
+  return base.length > 100 ? base.substring(0, 100) : base;
 }

@@ -71,14 +71,14 @@ describe('MapPanel', () => {
     });
     input.dispatchEvent(new Event('change'));
     fixture.detectChanges();
-    expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Background of Town: cave.png');
+    expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Background of Town: cave');
 
     // The upload makes the board resync: the map briefly drops, then returns as the same map. The name survives.
     fixture.componentRef.setInput('map', null);
     fixture.detectChanges();
     fixture.componentRef.setInput('map', { ...map(), mapImageId: 'uploaded' });
     fixture.detectChanges();
-    expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Background of Town: cave.png');
+    expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Background of Town: cave');
 
     // Switching to a different map forgets it.
     fixture.componentRef.setInput('map', { ...map(), id: 'm2', name: 'Cave' });
