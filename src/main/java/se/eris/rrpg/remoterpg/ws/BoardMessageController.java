@@ -46,6 +46,7 @@ import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
 import java.security.Principal;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -68,6 +69,9 @@ public class BoardMessageController {
 
     /** When the game master was last asked for their view, per session, so the ask stays at most once a second. */
     private final ConcurrentMap<UUID, Long> lastGmViewRequest = new ConcurrentHashMap<>();
+
+    /** Who is waiting to follow the GM's view, per session. The GM's next answer goes to exactly these players. */
+    private final ConcurrentMap<UUID, Set<UUID>> pendingGmViewRequests = new ConcurrentHashMap<>();
 
     public BoardMessageController(BoardService board, MapService maps, FogService fog, SessionService sessions,
                                   PresenceService presence, BoardEventPublisher publisher) {
@@ -292,10 +296,18 @@ public class BoardMessageController {
 
     // ---- show GM view ----
 
-    /** A player asks where the game master is looking. Forwarded to the GM, at most once a second per session. */
+    /**
+     * A player asks where the game master is looking. The asker is remembered so the GM's answer reaches only them;
+     * the GM is nudged at most once a second per session so a flurry of asks is a single prompt.
+     */
     @MessageMapping("/session/{sessionId}/gm-view/request")
     public void requestGmView(@DestinationVariable UUID sessionId, Principal principal) {
-        Principals.from(principal); // rejects anyone not in the session
+        ParticipantPrincipal actor = Principals.from(principal);
+        if (!actor.sessionId().equals(sessionId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Not a participant of this session");
+        }
+        // Remember the asker even when the GM is not nudged again, so they still get the next shared view.
+        pendingGmViewRequests.computeIfAbsent(sessionId, k -> ConcurrentHashMap.newKeySet()).add(actor.participantId());
         long now = System.currentTimeMillis();
         Long previous = lastGmViewRequest.get(sessionId);
         if (previous != null && now - previous < GM_VIEW_REQUEST_INTERVAL_MS) {
@@ -305,16 +317,25 @@ public class BoardMessageController {
         publisher.toGm(sessionId, BoardEvent.gmViewRequest());
     }
 
-    /** The game master shares their view; forwarded to the players only when that map is revealed to them. */
+    /**
+     * The game master shares their view. It is delivered privately to each player who asked to follow (and only when
+     * that map is revealed), so other players stay where they are.
+     */
     @MessageMapping("/session/{sessionId}/gm-view/publish")
     public void publishGmView(@DestinationVariable UUID sessionId, @Payload GmView cmd, Principal principal) {
         ParticipantPrincipal actor = Principals.from(principal);
         if (!actor.isGm() || !actor.sessionId().equals(sessionId)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the game master can share their view");
         }
-        if (fog.isRevealed(cmd.mapId())) {
-            publisher.toPlayers(sessionId, BoardEvent.gmView(cmd));
+        if (!fog.isRevealed(cmd.mapId())) {
+            return; // the GM is on a hidden map; leave the askers pending until the GM is on one they may see
         }
+        Set<UUID> waiting = pendingGmViewRequests.remove(sessionId);
+        if (waiting == null) {
+            return;
+        }
+        BoardEvent event = BoardEvent.gmView(cmd);
+        waiting.forEach(requester -> publisher.gmViewTo(requester, event));
     }
 
     @MessageExceptionHandler(ResponseStatusException.class)

@@ -207,6 +207,46 @@ class BoardRealtimeTests {
     }
 
     @Test
+    void theGmViewGoesOnlyToThePlayerWhoAskedToFollow() throws Exception {
+        Client gm = new Client();
+        JsonNode created = gm.post("/api/sessions", "{\"sessionName\":\"Campaign\",\"displayName\":\"GM\"}");
+        UUID sessionId = UUID.fromString(created.get("sessionId").asString());
+        String joinCode = created.get("joinCode").asString();
+        UUID mapId = gm.firstMapId(sessionId);
+
+        Client asker = new Client();
+        asker.post("/api/sessions/join",
+                "{\"joinCode\":\"" + joinCode + "\",\"displayName\":\"Asker\"}");
+        Client bystander = new Client();
+        bystander.post("/api/sessions/join",
+                "{\"joinCode\":\"" + joinCode + "\",\"displayName\":\"Bystander\"}");
+
+        StompSession gmWs = gm.connect();
+        StompSession askerWs = asker.connect();
+        StompSession bystanderWs = bystander.connect();
+        BlockingQueue<JsonNode> gmEvents = subscribe(gmWs, "/topic/session/" + sessionId + "/board/gm");
+        BlockingQueue<JsonNode> askerView = subscribe(askerWs, "/user/queue/gm-view");
+        BlockingQueue<JsonNode> bystanderView = subscribe(bystanderWs, "/user/queue/gm-view");
+        Thread.sleep(500); // let the subscriptions register
+
+        // The asker requests to follow; the GM is prompted.
+        askerWs.send("/app/session/" + sessionId + "/gm-view/request", "");
+        assertThat(next(gmEvents).get("type").asString()).isEqualTo("GM_VIEW_REQUEST");
+
+        // The GM shares their view; only the asker receives it.
+        gmWs.send("/app/session/" + sessionId + "/gm-view/publish", json.readTree(
+                "{\"mapId\":\"" + mapId + "\",\"centerX\":123,\"centerY\":456,\"scale\":1.5}"));
+        JsonNode shared = next(askerView);
+        assertThat(shared.get("type").asString()).isEqualTo("GM_VIEW");
+        assertThat(shared.get("gmView").get("centerX").asDouble()).isEqualTo(123);
+        assertThat(bystanderView.poll(500, TimeUnit.MILLISECONDS)).isNull();
+
+        gmWs.disconnect();
+        askerWs.disconnect();
+        bystanderWs.disconnect();
+    }
+
+    @Test
     void anonymousUsersAreRejected() throws Exception {
         Client anonymous = new Client();
         assertThat(anonymous.status("/api/me")).isEqualTo(401);

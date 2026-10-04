@@ -54,6 +54,14 @@ public class BoardEventPublisher {
         template.convertAndSend(playersTopic(sessionId), event);
     }
 
+    /**
+     * Sends the GM's shared view to one participant's private queue, so only the player who asked to follow jumps
+     * (not everyone). The client subscribes to {@code /user/queue/gm-view}.
+     */
+    public void gmViewTo(UUID participantId, BoardEvent event) {
+        template.convertAndSendToUser(participantId.toString(), "/queue/gm-view", event);
+    }
+
     /** Fog changes come with a ready-made event per audience. Sent after the change has been committed. */
     @Order(2)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)

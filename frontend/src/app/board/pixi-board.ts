@@ -189,6 +189,8 @@ export class PixiBoard {
     moved: boolean;
   } | null = null;
   private noteClickId: string | null = null;
+  /** A shared view waiting for its map to be shown; applied at the end of render() so a map switch cannot discard it. */
+  private pendingView: { mapId: string; centerX: number; centerY: number; scale: number } | null = null;
   private lastState: RenderState | null = null;
   private destroyed = false;
   private resizeObserver: ResizeObserver | null = null;
@@ -246,6 +248,20 @@ export class PixiBoard {
   getView(): { centerX: number; centerY: number; scale: number } {
     const p = this.world.toLocal(new Point(this.app.screen.width / 2, this.app.screen.height / 2));
     return { centerX: p.x, centerY: p.y, scale: this.world.scale.x };
+  }
+
+  /**
+   * Shows a shared view (the GM's, when a player follows). If it is for the map already shown it is applied at once;
+   * otherwise it is remembered and applied right after the pending map switch, so the default fit does not win the
+   * race. This avoids the "camera moved but stayed on my map" glitch of applying the view on a timer.
+   */
+  showView(mapId: string, centerX: number, centerY: number, scale: number): void {
+    if (mapId === this.mapId) {
+      this.pendingView = null;
+      this.applyView(centerX, centerY, scale);
+    } else {
+      this.pendingView = { mapId, centerX, centerY, scale };
+    }
   }
 
   /** Moves and zooms the view so that {@code (centerX, centerY)} sits at the centre of the window. */
@@ -306,10 +322,26 @@ export class PixiBoard {
     this.syncTokens(state);
     this.syncNotes(state);
     this.updateCursor();
+    // Apply a shared view last, so it overrides the fit that switchMap/syncWorldSize may have just done. If the
+    // window has no size yet (applyView is a no-op) it stays pending and is applied on the next render.
+    if (
+      this.pendingView &&
+      this.pendingView.mapId === state.mapId &&
+      this.app.screen.width > 0 &&
+      this.app.screen.height > 0
+    ) {
+      const { centerX, centerY, scale } = this.pendingView;
+      this.pendingView = null;
+      this.applyView(centerX, centerY, scale);
+    }
   }
 
   /** Another map is shown: forget what the user was in the middle of and fit the new board in the window. */
   private switchMap(mapId: string): void {
+    // A shared view queued for a different map is stale once we switch elsewhere (e.g. the user picked another tab).
+    if (this.pendingView && this.pendingView.mapId !== mapId) {
+      this.pendingView = null;
+    }
     this.mapId = mapId;
     this.mode = 'none';
     this.panStart = null;

@@ -43,6 +43,10 @@ export class BoardSocketService {
         client.subscribe('/user/queue/errors', (message: IMessage) =>
           handlers.onError(JSON.parse(message.body) as ServerError),
         ),
+        // The GM's shared view arrives privately, only for the player who asked to follow it.
+        client.subscribe('/user/queue/gm-view', (message: IMessage) =>
+          handlers.onEvent(JSON.parse(message.body) as BoardEvent),
+        ),
       ];
       this.state.set('connected');
       handlers.onConnected();

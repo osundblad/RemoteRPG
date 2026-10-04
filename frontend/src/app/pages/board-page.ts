@@ -309,9 +309,10 @@ export class BoardPage {
         if (!maps.some((m) => m.id === view.mapId)) {
           return; // the GM is on a map we are not allowed to see
         }
+        // Hand the view to the canvas first so it is applied right after the map switch (not raced on a timer),
+        // then switch the shown map.
+        this.canvas().showView(view.mapId, view.centerX, view.centerY, view.scale);
         this.store.selectMap(view.mapId);
-        // Apply once the canvas has switched maps (switching resets the view first).
-        setTimeout(() => this.canvas().applyView(view.centerX, view.centerY, view.scale));
       });
     });
   }
