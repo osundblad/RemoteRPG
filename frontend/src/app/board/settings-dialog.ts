@@ -1,8 +1,8 @@
-import { Component, computed, input, output, signal } from '@angular/core';
-import { ActionId, SHORTCUT_ACTIONS } from '../core/settings.service';
+import {Component, computed, input, output, signal} from '@angular/core';
+import {ActionId, SHORTCUT_ACTIONS} from '../core/settings.service';
 
 /**
- * A modal settings dialog. Lets the user rebind the keyboard shortcuts and change the palette colors. The parent
+ * A modal settings dialog. Lets the user configure drawing preferences and keyboard shortcuts. The parent
  * owns the settings; this component only reports changes. More settings sections can follow.
  */
 @Component({
@@ -59,6 +59,20 @@ import { ActionId, SHORTCUT_ACTIONS } from '../core/settings.service';
             </div>
           </section>
 
+          <section>
+            <h3>Drawing</h3>
+            <label class="setting-row">
+              <span>Maximum pencil width</span>
+              <span><input
+                type="number"
+                min="1"
+                step="1"
+                [value]="maxPenWidth()"
+                (change)="maxPenWidthChange.emit(numberValueOf($event))"
+              /> px</span>
+            </label>
+          </section>
+
           <div class="buttons">
             <button type="button" (click)="close.emit()">Close</button>
           </div>
@@ -76,6 +90,7 @@ import { ActionId, SHORTCUT_ACTIONS } from '../core/settings.service';
       background: #000000a0;
       z-index: 100;
     }
+
     .dialog {
       width: min(28rem, calc(100vw - 2rem));
       max-height: calc(100vh - 2rem);
@@ -86,18 +101,22 @@ import { ActionId, SHORTCUT_ACTIONS } from '../core/settings.service';
       border-radius: 12px;
       box-shadow: 0 10px 40px #000000b0;
     }
+
     h2 {
       margin: 0 0 1rem;
       font-size: 1.1rem;
     }
+
     h3 {
       margin: 0 0 0.5rem;
       font-size: 0.95rem;
       color: var(--muted);
     }
+
     section {
       margin-bottom: 1.25rem;
     }
+
     .rows {
       list-style: none;
       margin: 0;
@@ -106,30 +125,47 @@ import { ActionId, SHORTCUT_ACTIONS } from '../core/settings.service';
       flex-direction: column;
       gap: 0.5rem;
     }
+
     .rows li {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 1rem;
     }
+
     .key {
       min-width: 7rem;
       text-align: center;
       font-variant: small-caps;
     }
+
+    .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+
+    .setting-row input {
+      width: 5rem;
+    }
+
     .key.capturing {
       outline: 2px solid var(--accent, #4a90d9);
     }
+
     .palette {
       display: grid;
       grid-template-columns: repeat(5, 1fr);
       gap: 0.4rem;
     }
+
     .color {
       width: 100%;
       height: 2.2rem;
       padding: 0;
     }
+
     .buttons {
       display: flex;
       justify-content: flex-end;
@@ -140,10 +176,12 @@ export class SettingsDialog {
   readonly open = input.required<boolean>();
   readonly shortcuts = input.required<Record<ActionId, string>>();
   readonly paletteColors = input.required<readonly string[]>();
+  readonly maxPenWidth = input.required<number>();
   readonly isGm = input(false);
 
   readonly shortcutChange = output<{ action: ActionId; key: string }>();
   readonly paletteColorChange = output<{ index: number; color: string }>();
+  readonly maxPenWidthChange = output<number>();
   readonly close = output<void>();
 
   protected readonly actions = SHORTCUT_ACTIONS;
@@ -182,12 +220,16 @@ export class SettingsDialog {
     // Only accept a single printable character (letters, digits); ignore modifiers and navigation keys.
     if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
       event.preventDefault();
-      this.shortcutChange.emit({ action, key: event.key.toLowerCase() });
+      this.shortcutChange.emit({action, key: event.key.toLowerCase()});
       this.rebinding.set(null);
     }
   }
 
   protected valueOf(event: Event): string {
     return (event.target as HTMLInputElement).value;
+  }
+
+  protected numberValueOf(event: Event): number {
+    return (event.target as HTMLInputElement).valueAsNumber;
   }
 }

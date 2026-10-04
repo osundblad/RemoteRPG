@@ -8,20 +8,20 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { Router } from '@angular/router';
-import { BoardCanvas, NoteHover, NoteMove, StrokeDraft, TokenMove } from '../board/board-canvas';
-import { BoardHeader } from '../board/board-header';
-import { BoardToolbar } from '../board/board-toolbar';
-import { ConfirmDialog } from '../board/confirm-dialog';
-import { ErrorBanner } from '../board/error-banner';
-import { MapTabs } from '../board/map-tabs';
-import { NoteEdit, NoteWindow } from '../board/note-window';
-import { Tool } from '../board/pixi-board';
-import { SettingsDialog } from '../board/settings-dialog';
-import { SidePanel } from '../board/panels/side-panel';
-import { BoardStore } from '../core/board.store';
-import { ImportableToken, MapInfo, NewToken, Note, Participant, Token } from '../core/models';
-import { ActionId, SettingsService } from '../core/settings.service';
+import {Router} from '@angular/router';
+import {BoardCanvas, NoteHover, NoteMove, StrokeDraft, TokenMove} from '../board/board-canvas';
+import {BoardHeader} from '../board/board-header';
+import {BoardToolbar} from '../board/board-toolbar';
+import {ConfirmDialog} from '../board/confirm-dialog';
+import {ErrorBanner} from '../board/error-banner';
+import {MapTabs} from '../board/map-tabs';
+import {NoteEdit, NoteWindow} from '../board/note-window';
+import {Tool} from '../board/pixi-board';
+import {SettingsDialog} from '../board/settings-dialog';
+import {SidePanel} from '../board/panels/side-panel';
+import {BoardStore} from '../core/board.store';
+import {ImportableToken, MapInfo, NewToken, Note, Participant, Token} from '../core/models';
+import {ActionId, SettingsService} from '../core/settings.service';
 
 /** Columns a copied or multi-added token is nudged by, so several do not land exactly on top of each other. */
 const SPREAD = 80;
@@ -52,7 +52,7 @@ const SPREAD = 80;
     />
 
     @if (store.lastError(); as message) {
-      <app-error-banner [message]="message" (dismissed)="store.dismissError()" />
+      <app-error-banner [message]="message" (dismissed)="store.dismissError()"/>
     }
 
     @if (store.isGm() || (store.board()?.maps?.length ?? 0) > 1) {
@@ -77,6 +77,7 @@ const SPREAD = 80;
         [(tool)]="tool"
         [(penColor)]="penColor"
         [(penWidth)]="penWidth"
+        [maxPenWidth]="settings.maxPenWidth()"
         [presetColors]="settings.paletteColors()"
         [hasDrawings]="hasDrawings()"
         [hasPlayerDrawings]="hasPlayerDrawings()"
@@ -194,8 +195,10 @@ const SPREAD = 80;
       [isGm]="store.isGm()"
       [shortcuts]="settings.shortcuts()"
       [paletteColors]="settings.paletteColors()"
+      [maxPenWidth]="settings.maxPenWidth()"
       (shortcutChange)="settings.setShortcut($event.action, $event.key)"
       (paletteColorChange)="settings.setPaletteColor($event.index, $event.color)"
+      (maxPenWidthChange)="settings.setMaxPenWidth($event)"
       (close)="settingsOpen.set(false)"
     />
   `,
@@ -205,11 +208,13 @@ const SPREAD = 80;
       flex-direction: column;
       height: 100vh;
     }
+
     .body {
       display: flex;
       flex: 1;
       min-height: 0;
     }
+
     .note-tooltip {
       position: fixed;
       z-index: 60;
@@ -293,7 +298,7 @@ export class BoardPage {
         const view = this.canvas().getView();
         const mapId = this.store.activeMapId();
         if (view && mapId) {
-          this.store.publishGmView({ mapId, ...view });
+          this.store.publishGmView({mapId, ...view});
         }
       });
     });
@@ -377,7 +382,7 @@ export class BoardPage {
   /** The GM dropped the note tool: create a note and open its editor straight away. */
   protected placeNote(pos: { x: number; y: number }): void {
     const id = crypto.randomUUID();
-    this.store.addNote({ id, title: '', x: pos.x, y: pos.y });
+    this.store.addNote({id, title: '', x: pos.x, y: pos.y});
     this.openNote(id);
     // Go back to the move tool so the new note can be dragged or clicked right away.
     this.tool.set('select');
@@ -397,7 +402,7 @@ export class BoardPage {
   }
 
   protected saveNote(id: string, edit: NoteEdit): void {
-    this.store.updateNote({ noteId: id, ...edit });
+    this.store.updateNote({noteId: id, ...edit});
   }
 
   protected deleteNote(id: string): void {
@@ -408,7 +413,7 @@ export class BoardPage {
   /** Where a note window first appears, staggered so several do not stack exactly on top of each other. */
   protected windowStart(id: string): { x: number; y: number } {
     const index = Math.max(0, this.openNoteIds().indexOf(id));
-    return { x: 140 + index * 28, y: 120 + index * 28 };
+    return {x: 140 + index * 28, y: 120 + index * 28};
   }
 
   protected hoverNote(hover: NoteHover): void {
@@ -417,7 +422,7 @@ export class BoardPage {
       return;
     }
     const note = this.store.activeMap()?.notes.find((n) => n.id === hover.noteId);
-    this.noteTooltip.set({ title: note?.title || 'Note', x: hover.x, y: hover.y });
+    this.noteTooltip.set({title: note?.title || 'Note', x: hover.x, y: hover.y});
   }
 
   protected addStroke(draft: StrokeDraft): void {
@@ -441,16 +446,16 @@ export class BoardPage {
   protected readonly clearTexts = computed(() =>
     this.confirmClear() === 'all'
       ? {
-          heading: 'Clear all drawings?',
-          message:
-            'Every drawing on the board, including the ones made by players, will be removed. This cannot be undone.',
-          confirm: 'Clear all',
-        }
+        heading: 'Clear all drawings?',
+        message:
+          'Every drawing on the board, including the ones made by players, will be removed. This cannot be undone.',
+        confirm: 'Clear all',
+      }
       : {
-          heading: 'Clear player drawings?',
-          message: 'Everything the players have drawn will be removed. This cannot be undone.',
-          confirm: 'Clear player drawings',
-        },
+        heading: 'Clear player drawings?',
+        message: 'Everything the players have drawn will be removed. This cannot be undone.',
+        confirm: 'Clear player drawings',
+      },
   );
 
   protected clearDrawings(): void {
@@ -625,7 +630,7 @@ export class BoardPage {
           continue;
         }
         seen.add(key);
-        result.push({ id: token.id, label: token.label, type: token.type, mapName: map.name });
+        result.push({id: token.id, label: token.label, type: token.type, mapName: map.name});
       }
     }
     return result;

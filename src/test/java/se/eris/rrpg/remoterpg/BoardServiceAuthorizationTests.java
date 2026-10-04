@@ -206,6 +206,13 @@ class BoardServiceAuthorizationTests {
     }
 
     @Test
+    void acceptsStrokeWidthsAboveTheDefaultClientMaximum() {
+        var stroke = new AddStrokeCommand("#000000", 200, List.of(0.0, 0.0, 10.0, 10.0));
+
+        assertThat(board.addStroke(gm, sessionId, mapId, stroke).stroke().width()).isEqualTo(200);
+    }
+
+    @Test
     void playersCannotDrawUntilTheGmAllowsIt() {
         var stroke = new AddStrokeCommand("#000000", 3, List.of(0.0, 0.0, 10.0, 10.0));
         assertThatThrownBy(() -> board.addStroke(player, sessionId, mapId, stroke))

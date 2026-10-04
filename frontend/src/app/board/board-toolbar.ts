@@ -1,6 +1,6 @@
-import { Component, computed, input, model, output, signal } from '@angular/core';
-import { FoldSection } from './panels/fold-section';
-import { Tool } from './pixi-board';
+import {Component, computed, input, model, output, signal} from '@angular/core';
+import {FoldSection} from './panels/fold-section';
+import {Tool} from './pixi-board';
 
 /** Left column: tool choice, drawing (everybody), wall tools (GM) and view controls. */
 @Component({
@@ -35,10 +35,10 @@ import { Tool } from './pixi-board';
           stroke-linejoin="round"
           aria-hidden="true"
         >
-          <path d="M8 3H5a2 2 0 0 0-2 2v3" />
-          <path d="M16 3h3a2 2 0 0 1 2 2v3" />
-          <path d="M8 21H5a2 2 0 0 1-2-2v-3" />
-          <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
+          <path d="M8 3H5a2 2 0 0 0-2 2v3"/>
+          <path d="M16 3h3a2 2 0 0 1 2 2v3"/>
+          <path d="M8 21H5a2 2 0 0 1-2-2v-3"/>
+          <path d="M16 21h3a2 2 0 0 0 2-2v-3"/>
         </svg>
       </button>
     </div>
@@ -76,8 +76,8 @@ import { Tool } from './pixi-board';
                 stroke-linejoin="round"
                 aria-hidden="true"
               >
-                <path d="M12 20h9" />
-                <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                <path d="M12 20h9"/>
+                <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>
               </svg>
             </button>
             <button
@@ -106,8 +106,8 @@ import { Tool } from './pixi-board';
                 <path
                   d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"
                 />
-                <path d="M22 21H7" />
-                <path d="m5 11 9 9" />
+                <path d="M22 21H7"/>
+                <path d="m5 11 9 9"/>
               </svg>
             </button>
           </div>
@@ -148,11 +148,11 @@ import { Tool } from './pixi-board';
             }
           </div>
           <label class="field"
-            >Width {{ penWidth() }}
+          >Width {{ penWidth() }}
             <input
               type="range"
               min="1"
-              max="30"
+              [max]="maxPenWidth()"
               [value]="penWidth()"
               (input)="penWidth.set(+valueOf($event))"
             />
@@ -236,38 +236,46 @@ import { Tool } from './pixi-board';
       background: var(--panel);
       overflow-y: auto;
     }
+
     .group {
       display: flex;
       flex-direction: column;
       gap: 0.6rem;
     }
+
     .tools {
       display: flex;
       gap: 0.4rem;
     }
+
     .view-tools .grow {
       flex: 1;
     }
+
     .view-tools .icon {
       flex: 0 0 auto;
       width: 2.4rem;
     }
+
     .icon {
       flex: 1;
       display: flex;
       align-items: center;
       justify-content: center;
     }
+
     .color {
       width: 100%;
       height: 2rem;
       padding: 0;
     }
+
     .palette {
       display: grid;
       grid-template-columns: repeat(5, 1fr);
       gap: 0.3rem;
     }
+
     .swatch {
       width: 100%;
       aspect-ratio: 1;
@@ -276,10 +284,12 @@ import { Tool } from './pixi-board';
       border-radius: 4px;
       cursor: pointer;
     }
+
     .swatch.active {
       outline: 2px solid var(--accent, #4a90d9);
       outline-offset: 1px;
     }
+
     .swatch.empty {
       background: transparent;
       border-style: dashed;
@@ -295,6 +305,7 @@ export class BoardToolbar {
   readonly tool = model<Tool>('select');
   readonly penColor = model('#ff3b30');
   readonly penWidth = model(4);
+  readonly maxPenWidth = input(100);
   /** Whether there is anything for the buttons to clear; the buttons are greyed out otherwise. */
   readonly hasDrawings = input(false);
   readonly hasPlayerDrawings = input(false);
@@ -309,7 +320,7 @@ export class BoardToolbar {
   /** The last five used colors, padded with empty slots to fill the second row. */
   protected readonly recentSlots = computed<(string | null)[]>(() => {
     const recent = this.recentColors();
-    return Array.from({ length: 5 }, (_, i) => recent[i] ?? null);
+    return Array.from({length: 5}, (_, i) => recent[i] ?? null);
   });
 
   /** Pick a color from the palette: set the selector and remember it. */

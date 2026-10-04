@@ -1,12 +1,12 @@
-import { TestBed } from '@angular/core/testing';
-import { describe, expect, it } from 'vitest';
-import { BoardToolbar } from './board-toolbar';
+import {TestBed} from '@angular/core/testing';
+import {describe, expect, it} from 'vitest';
+import {BoardToolbar} from './board-toolbar';
 
 describe('BoardToolbar', () => {
   function create(
     isGm: boolean,
     fogEnabled: boolean,
-    drawings: { all: boolean; players: boolean } = { all: false, players: false },
+    drawings: { all: boolean; players: boolean } = {all: false, players: false},
     canDraw = true,
   ) {
     const fixture = TestBed.createComponent(BoardToolbar);
@@ -17,14 +17,14 @@ describe('BoardToolbar', () => {
     fixture.componentRef.setInput('hasPlayerDrawings', drawings.players);
     fixture.detectChanges();
     const buttons = [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')];
-    return { fixture, buttons: buttons as HTMLButtonElement[] };
+    return {fixture, buttons: buttons as HTMLButtonElement[]};
   }
 
   const labelled = (buttons: HTMLButtonElement[], text: string) =>
     buttons.find((b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === text);
 
   it('puts the recalculate button right below Move, and only for the GM', () => {
-    const { buttons } = create(true, true);
+    const {buttons} = create(true, true);
     expect(buttons[0].textContent).toContain('Move');
     // Move and its Fit-view icon share the first row; Update FoW follows.
     expect(buttons[1].getAttribute('aria-label')).toBe('Fit view');
@@ -37,7 +37,7 @@ describe('BoardToolbar', () => {
   it('is disabled without fog of war and asks for a recalculation when pressed', () => {
     expect(labelled(create(true, false).buttons, 'Update FoW')?.disabled).toBe(true);
 
-    const { fixture, buttons } = create(true, true);
+    const {fixture, buttons} = create(true, true);
     let requests = 0;
     fixture.componentInstance.recalculateFog.subscribe(() => requests++);
     labelled(buttons, 'Update FoW')!.click();
@@ -45,7 +45,7 @@ describe('BoardToolbar', () => {
   });
 
   it('keeps the drawing tools in a fold and offers walls, doors and secret doors', () => {
-    const { fixture } = create(true, true);
+    const {fixture} = create(true, true);
     const root = fixture.nativeElement as HTMLElement;
     const headings = [...root.querySelectorAll('summary')].map((s) => s.textContent?.trim());
     expect(headings).toEqual(['Draw', 'Walls', 'Notes']);
@@ -73,7 +73,7 @@ describe('BoardToolbar', () => {
   });
 
   it('lets players draw, erase and clear player drawings, but nothing else', () => {
-    const { fixture, buttons } = create(false, false);
+    const {fixture, buttons} = create(false, false);
     const root = fixture.nativeElement as HTMLElement;
 
     expect([...root.querySelectorAll('summary')].map((s) => s.textContent?.trim())).toEqual([
@@ -88,27 +88,27 @@ describe('BoardToolbar', () => {
   });
 
   it('greys out the clear buttons when there is nothing they could clear', () => {
-    const none = create(true, false, { all: false, players: false }).buttons;
+    const none = create(true, false, {all: false, players: false}).buttons;
     expect(labelled(none, 'Clear player drawings')?.disabled).toBe(true);
     expect(labelled(none, 'Clear all drawings')?.disabled).toBe(true);
 
     // Only GM drawings: the player button has nothing to do, the GM button does.
-    const gmOnly = create(true, false, { all: true, players: false }).buttons;
+    const gmOnly = create(true, false, {all: true, players: false}).buttons;
     expect(labelled(gmOnly, 'Clear player drawings')?.disabled).toBe(true);
     expect(labelled(gmOnly, 'Clear all drawings')?.disabled).toBe(false);
 
-    const mixed = create(true, false, { all: true, players: true }).buttons;
+    const mixed = create(true, false, {all: true, players: true}).buttons;
     expect(labelled(mixed, 'Clear player drawings')?.disabled).toBe(false);
     expect(labelled(mixed, 'Clear all drawings')?.disabled).toBe(false);
 
     expect(
-      labelled(create(false, false, { all: true, players: false }).buttons, 'Clear player drawings')
+      labelled(create(false, false, {all: true, players: false}).buttons, 'Clear player drawings')
         ?.disabled,
     ).toBe(true);
   });
 
   it('asks for the two kinds of clearing separately', () => {
-    const { fixture, buttons } = create(true, false, { all: true, players: true });
+    const {fixture, buttons} = create(true, false, {all: true, players: true});
     const asked: string[] = [];
     fixture.componentInstance.clearPlayerDrawings.subscribe(() => asked.push('players'));
     fixture.componentInstance.clearAllDrawings.subscribe(() => asked.push('all'));
@@ -123,7 +123,7 @@ describe('BoardToolbar', () => {
     [...root.querySelectorAll('button.swatch')] as HTMLButtonElement[];
 
   it('offers five preset colors on the first palette row and sets the color when one is clicked', () => {
-    const { fixture } = create(true, true);
+    const {fixture} = create(true, true);
     const root = fixture.nativeElement as HTMLElement;
 
     const preset = swatches(root).map((b) => b.getAttribute('aria-label'));
@@ -139,8 +139,19 @@ describe('BoardToolbar', () => {
     expect(fixture.componentInstance.penColor()).toBe('#ff0000');
   });
 
+  it('uses the configured maximum pencil width', () => {
+    const {fixture} = create(true, true);
+    fixture.componentRef.setInput('maxPenWidth', 100);
+    fixture.detectChanges();
+
+    const width = (fixture.nativeElement as HTMLElement).querySelector(
+      'input[type=range]',
+    ) as HTMLInputElement;
+    expect(width.max).toBe('100');
+  });
+
   it('remembers the last five used colors on the second palette row, newest first', () => {
-    const { fixture } = create(true, true);
+    const {fixture} = create(true, true);
     const root = fixture.nativeElement as HTMLElement;
 
     // Six different colors picked; only the five most recent are kept.
@@ -164,7 +175,7 @@ describe('BoardToolbar', () => {
   });
 
   it('starts with an empty second palette row', () => {
-    const { fixture } = create(true, true);
+    const {fixture} = create(true, true);
     const root = fixture.nativeElement as HTMLElement;
     // Only the five preset buttons; the recent slots are rendered as empty spans.
     expect(swatches(root)).toHaveLength(5);
@@ -172,18 +183,18 @@ describe('BoardToolbar', () => {
   });
 
   it('shows players no GM controls', () => {
-    const { fixture } = create(false, false);
+    const {fixture} = create(false, false);
     expect((fixture.nativeElement as HTMLElement).querySelectorAll('details')).toHaveLength(1);
   });
 
   it('hides the drawing tools from players until the GM allows drawing', () => {
-    const noDrawing = create(false, false, { all: false, players: false }, false);
+    const noDrawing = create(false, false, {all: false, players: false}, false);
     expect(noDrawing.fixture.nativeElement.querySelectorAll('details')).toHaveLength(0);
     expect(
       noDrawing.buttons.map((b) => b.getAttribute('aria-label') ?? b.textContent?.trim()),
     ).toEqual(['Move', 'Fit view']);
 
     // Move, Fit view, Draw, Erase, five preset swatches and Clear player drawings.
-    expect(create(false, false, { all: false, players: false }, true).buttons).toHaveLength(10);
+    expect(create(false, false, {all: false, players: false}, true).buttons).toHaveLength(10);
   });
 });

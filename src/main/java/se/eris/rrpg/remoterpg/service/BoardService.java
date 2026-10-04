@@ -423,8 +423,8 @@ public class BoardService {
     public BoardEvent addStroke(ParticipantPrincipal actor, UUID sessionId, UUID mapId, AddStrokeCommand cmd) {
         requireMayDraw(actor, sessionId, mapId);
         requireColor(cmd.color());
-        if (!(cmd.width() >= 0.5 && cmd.width() <= 100)) {
-            throw Errors.badRequest("Stroke width must be between 0.5 and 100");
+        if (!Double.isFinite(cmd.width()) || cmd.width() < 0.5) {
+            throw Errors.badRequest("Stroke width must be at least 0.5");
         }
         List<Double> points = cmd.points();
         if (points == null || points.size() < 2 || points.size() % 2 != 0 || points.size() > MAX_STROKE_VALUES) {

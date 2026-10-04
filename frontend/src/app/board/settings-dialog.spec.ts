@@ -1,7 +1,7 @@
-import { TestBed } from '@angular/core/testing';
-import { describe, expect, it } from 'vitest';
-import { ActionId } from '../core/settings.service';
-import { SettingsDialog } from './settings-dialog';
+import {TestBed} from '@angular/core/testing';
+import {describe, expect, it} from 'vitest';
+import {ActionId} from '../core/settings.service';
+import {SettingsDialog} from './settings-dialog';
 
 describe('SettingsDialog', () => {
   function create(isGm: boolean) {
@@ -22,12 +22,21 @@ describe('SettingsDialog', () => {
       '#008000',
       '#0000ff',
     ]);
+    fixture.componentRef.setInput('maxPenWidth', 100);
     fixture.detectChanges();
     const shortcutChanges: { action: ActionId; key: string }[] = [];
     const paletteChanges: { index: number; color: string }[] = [];
+    const maxPenWidthChanges: number[] = [];
     fixture.componentInstance.shortcutChange.subscribe((e) => shortcutChanges.push(e));
     fixture.componentInstance.paletteColorChange.subscribe((e) => paletteChanges.push(e));
-    return { fixture, root: fixture.nativeElement as HTMLElement, shortcutChanges, paletteChanges };
+    fixture.componentInstance.maxPenWidthChange.subscribe((value) => maxPenWidthChanges.push(value));
+    return {
+      fixture,
+      root: fixture.nativeElement as HTMLElement,
+      shortcutChanges,
+      paletteChanges,
+      maxPenWidthChanges,
+    };
   }
 
   const rows = (root: HTMLElement) =>
@@ -47,6 +56,7 @@ describe('SettingsDialog', () => {
       walls: 'w',
     });
     fixture.componentRef.setInput('paletteColors', ['#000000']);
+    fixture.componentRef.setInput('maxPenWidth', 100);
     fixture.detectChanges();
     expect((fixture.nativeElement as HTMLElement).querySelector('[role=dialog]')).toBeNull();
   });
@@ -60,18 +70,28 @@ describe('SettingsDialog', () => {
   });
 
   it('rebinds a shortcut from the next key press', () => {
-    const { root, shortcutChanges } = create(true);
+    const {root, shortcutChanges} = create(true);
     const key = [...root.querySelectorAll('button.key')][0] as HTMLButtonElement;
     key.click(); // start capturing for "Move"
-    key.dispatchEvent(new KeyboardEvent('keydown', { key: 'q', bubbles: true }));
-    expect(shortcutChanges).toEqual([{ action: 'move', key: 'q' }]);
+    key.dispatchEvent(new KeyboardEvent('keydown', {key: 'q', bubbles: true}));
+    expect(shortcutChanges).toEqual([{action: 'move', key: 'q'}]);
   });
 
   it('emits palette color changes', () => {
-    const { root, paletteChanges } = create(true);
+    const {root, paletteChanges} = create(true);
     const picker = root.querySelectorAll('input[type=color]')[2] as HTMLInputElement;
     picker.value = '#123456';
     picker.dispatchEvent(new Event('input'));
-    expect(paletteChanges).toEqual([{ index: 2, color: '#123456' }]);
+    expect(paletteChanges).toEqual([{index: 2, color: '#123456'}]);
+  });
+
+  it('emits maximum pencil width changes', () => {
+    const {root, maxPenWidthChanges} = create(true);
+    const input = root.querySelector('input[type=number]') as HTMLInputElement;
+    expect(input.value).toBe('100');
+
+    input.value = '150';
+    input.dispatchEvent(new Event('change'));
+    expect(maxPenWidthChanges).toEqual([150]);
   });
 });

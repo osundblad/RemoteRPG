@@ -1,4 +1,4 @@
-import { computed, Injectable, signal } from '@angular/core';
+import {computed, Injectable, signal} from '@angular/core';
 
 const STORAGE_KEY = 'rrpg.settings';
 
@@ -16,11 +16,11 @@ export interface ShortcutAction {
 
 /** The shortcuts, in the order they are shown in the settings dialog. */
 export const SHORTCUT_ACTIONS: readonly ShortcutAction[] = [
-  { id: 'move', label: 'Move', audience: 'all' },
-  { id: 'draw', label: 'Draw', audience: 'all' },
-  { id: 'fit', label: 'Fit to view', audience: 'all' },
-  { id: 'gmView', label: 'Show GM view', audience: 'player' },
-  { id: 'walls', label: 'Walls', audience: 'gm' },
+  {id: 'move', label: 'Move', audience: 'all'},
+  {id: 'draw', label: 'Draw', audience: 'all'},
+  {id: 'fit', label: 'Fit to view', audience: 'all'},
+  {id: 'gmView', label: 'Show GM view', audience: 'player'},
+  {id: 'walls', label: 'Walls', audience: 'gm'},
 ];
 
 const DEFAULT_SHORTCUTS: Record<ActionId, string> = {
@@ -32,10 +32,12 @@ const DEFAULT_SHORTCUTS: Record<ActionId, string> = {
 };
 
 const DEFAULT_PALETTE = ['#000000', '#ffffff', '#ff0000', '#008000', '#0000ff'];
+const DEFAULT_MAX_PEN_WIDTH = 100;
 
 interface StoredSettings {
   shortcuts?: Partial<Record<ActionId, string>>;
   paletteColors?: string[];
+  maxPenWidth?: number;
 }
 
 function load(): StoredSettings {
@@ -47,7 +49,7 @@ function load(): StoredSettings {
 }
 
 /** Remembers the user's keyboard shortcuts and palette colors across page loads. */
-@Injectable({ providedIn: 'root' })
+@Injectable({providedIn: 'root'})
 export class SettingsService {
   private readonly stored = load();
 
@@ -58,9 +60,13 @@ export class SettingsService {
   private readonly paletteState = signal<string[]>(
     DEFAULT_PALETTE.map((c, i) => this.stored.paletteColors?.[i] ?? c),
   );
+  private readonly maxPenWidthState = signal(
+    normalizeMaxPenWidth(this.stored.maxPenWidth ?? DEFAULT_MAX_PEN_WIDTH),
+  );
 
   readonly shortcuts = this.shortcutState.asReadonly();
   readonly paletteColors = this.paletteState.asReadonly();
+  readonly maxPenWidth = this.maxPenWidthState.asReadonly();
 
   /** Maps a pressed key (lower-cased) to the action bound to it, or null. */
   readonly actionForKey = computed<(key: string) => ActionId | null>(() => {
@@ -78,7 +84,7 @@ export class SettingsService {
   setShortcut(action: ActionId, key: string): void {
     const normalized = key.toLowerCase();
     this.shortcutState.update((current) => {
-      const next = { ...current };
+      const next = {...current};
       const previous = next[action];
       for (const id of Object.keys(next) as ActionId[]) {
         if (next[id] === normalized) {
@@ -100,14 +106,27 @@ export class SettingsService {
     this.persist();
   }
 
+  setMaxPenWidth(width: number): void {
+    this.maxPenWidthState.set(normalizeMaxPenWidth(width));
+    this.persist();
+  }
+
   private persist(): void {
     try {
       localStorage.setItem(
         STORAGE_KEY,
-        JSON.stringify({ shortcuts: this.shortcutState(), paletteColors: this.paletteState() }),
+        JSON.stringify({
+          shortcuts: this.shortcutState(),
+          paletteColors: this.paletteState(),
+          maxPenWidth: this.maxPenWidthState(),
+        }),
       );
     } catch {
       // Remembering preferences is a convenience only.
     }
   }
+}
+
+function normalizeMaxPenWidth(width: number): number {
+  return Number.isFinite(width) ? Math.max(1, Math.round(width)) : DEFAULT_MAX_PEN_WIDTH;
 }
