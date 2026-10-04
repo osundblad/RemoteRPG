@@ -17,24 +17,26 @@ export const MIN_OPACITY_PERCENT = 5;
 @Component({
   selector: 'app-map-panel',
   template: `
-    @if (map(); as m) {
-      <p class="hint">Background of {{ m.name }}</p>
+    @if (backgroundHeading(); as heading) {
+      <p class="hint">{{ heading }}</p>
     }
-    <input
-      type="file"
-      accept="image/png,image/jpeg,image/gif,image/webp"
-      (change)="onFile($event)"
-    />
-    <label class="field"
-      >Search backgrounds (regexp)
+    <label class="file">
+      <span class="file-button">Select File…</span>
       <input
-        type="search"
-        placeholder="e.g. ^dungeon|cave"
-        [value]="search()"
-        (focus)="ensureLoaded()"
-        (input)="search.set(value($event))"
+        type="file"
+        accept="image/png,image/jpeg,image/gif,image/webp"
+        aria-label="Choose background image"
+        (change)="onFile($event)"
       />
     </label>
+    <input
+      type="search"
+      aria-label="Search backgrounds (regexp)"
+      placeholder="Search backgrounds (regexp), e.g. ^dungeon|cave"
+      [value]="search()"
+      (focus)="ensureLoaded()"
+      (input)="search.set(value($event))"
+    />
     @if (search()) {
       @if (invalidRegex()) {
         <p class="hint error">Invalid search pattern.</p>
@@ -44,7 +46,7 @@ export const MIN_OPACITY_PERCENT = 5;
         <ul class="backgrounds">
           @for (image of matches(); track image.id) {
             <li>
-              <button type="button" (click)="backgroundChosen.emit(image.id)">
+              <button type="button" (click)="chooseBackground(image)">
                 <img [src]="urlFor(image.id)" [alt]="image.name" />
                 <span>{{ image.name }}</span>
               </button>
@@ -210,6 +212,16 @@ export const MIN_OPACITY_PERCENT = 5;
     .hint.error {
       color: #ff8a8a;
     }
+    .file input[type='file'] {
+      display: none;
+    }
+    .file-button {
+      display: inline-block;
+      padding: 0.25rem 0.5rem;
+      border: 1px solid #555;
+      border-radius: 4px;
+      cursor: pointer;
+    }
     ul.backgrounds {
       list-style: none;
       margin: 0;
@@ -314,6 +326,33 @@ export class MapPanel {
     return this.backgrounds().filter((image) => pattern.test(image.name));
   });
 
+  /**
+   * The background name picked here (a chosen background or an uploaded file). Shown in the heading; an uploaded
+   * file keeps its own name because it is not yet in the searchable list. Cleared only when the GM switches to a
+   * different map (see the effect below) — not on the brief resync an upload causes, which would wipe the name.
+   */
+  private readonly chosenName = signal<string | null>(null);
+  /** The map a {@link chosenName} belongs to, so a transient null map during a resync does not clear it. */
+  private lastMapId: string | null = null;
+  /** The current background's name: picked here, or resolved from the loaded background list. */
+  private readonly backgroundName = computed(() => {
+    const chosen = this.chosenName();
+    if (chosen) {
+      return chosen;
+    }
+    const id = this.map()?.mapImageId;
+    return id ? (this.backgrounds().find((image) => image.id === id)?.name ?? null) : null;
+  });
+  /** The heading, e.g. "Background of Cave" or "Background of Cave: Big Cave" once the name is known. */
+  protected readonly backgroundHeading = computed(() => {
+    const m = this.map();
+    if (!m) {
+      return null;
+    }
+    const name = this.backgroundName();
+    return name ? `Background of ${m.name}: ${name}` : `Background of ${m.name}`;
+  });
+
   // The inputs show the map's size and can be edited; a new size from the server (or another map) replaces them.
   protected readonly columns = linkedSignal(() => squaresOf(this.map()?.worldWidth));
   protected readonly rows = linkedSignal(() => squaresOf(this.map()?.worldHeight));
@@ -338,6 +377,23 @@ export class MapPanel {
       if (!this.typing) {
         this.offsetX.set(x);
         this.offsetY.set(y);
+      }
+    });
+    // Load the background list once a map has a background, so its name can show in the heading right away.
+    effect(() => {
+      if (this.map()?.mapImageId) {
+        void this.ensureLoaded();
+      }
+    });
+    // Forget a name picked here only when the GM actually switches to another map. A momentary null map (the resync
+    // after an upload) keeps the same id, so the just-picked file name survives.
+    effect(() => {
+      const id = this.map()?.id ?? null;
+      if (id !== null && id !== this.lastMapId) {
+        if (this.lastMapId !== null) {
+          this.chosenName.set(null);
+        }
+        this.lastMapId = id;
       }
     });
   }
@@ -426,10 +482,17 @@ export class MapPanel {
     return this.imageUrl()(imageId);
   }
 
+  /** Reuse an existing background, remembering its name for the heading. */
+  protected chooseBackground(image: ImageInfo): void {
+    this.chosenName.set(image.name);
+    this.backgroundChosen.emit(image.id);
+  }
+
   protected onFile(event: Event): void {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     if (file) {
+      this.chosenName.set(file.name);
       this.mapChosen.emit(file);
     }
     input.value = '';

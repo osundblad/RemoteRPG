@@ -50,6 +50,42 @@ describe('MapPanel', () => {
     return { fixture, el, emitted, width: numbers[0], height: numbers[1], button, type };
   }
 
+  it('heads the panel with the map name, without a background yet', () => {
+    const { el } = setup(map());
+    expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Background of Town');
+  });
+
+  it('labels the file picker "Select File"', () => {
+    const { el } = setup(map());
+    expect(el.querySelector('.file-button')?.textContent?.trim().startsWith('Select File')).toBe(
+      true,
+    );
+  });
+
+  it('keeps an uploaded file name in the heading through the resync, until the map changes', () => {
+    const { fixture, el } = setup(map());
+    const input = el.querySelector('input[type=file]') as HTMLInputElement;
+    Object.defineProperty(input, 'files', {
+      value: [new File(['x'], 'cave.png', { type: 'image/png' })],
+      configurable: true,
+    });
+    input.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Background of Town: cave.png');
+
+    // The upload makes the board resync: the map briefly drops, then returns as the same map. The name survives.
+    fixture.componentRef.setInput('map', null);
+    fixture.detectChanges();
+    fixture.componentRef.setInput('map', { ...map(), mapImageId: 'uploaded' });
+    fixture.detectChanges();
+    expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Background of Town: cave.png');
+
+    // Switching to a different map forgets it.
+    fixture.componentRef.setInput('map', { ...map(), id: 'm2', name: 'Cave' });
+    fixture.detectChanges();
+    expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Background of Cave');
+  });
+
   it('shows the size of the map in squares and has nothing to apply yet', () => {
     const { width, height, button } = setup(map());
     expect(width.value).toBe('30');
@@ -363,6 +399,30 @@ describe('MapPanel', () => {
     it('shows nothing until something is typed', async () => {
       const { el } = await searchSetup();
       expect(el.querySelector('ul.backgrounds')).toBeNull();
+    });
+
+    it('adds the chosen background name to the heading', async () => {
+      const { fixture, el, type } = await searchSetup();
+      expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Background of Town');
+      type('forest');
+      (el.querySelector('ul.backgrounds button') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      expect(el.querySelector('.hint')?.textContent?.trim()).toBe(
+        'Background of Town: Forest Clearing',
+      );
+    });
+
+    it('names the current background in the heading once the list is loaded', async () => {
+      const fixture = TestBed.createComponent(MapPanel);
+      fixture.componentRef.setInput('map', { ...map(), mapImageId: 'b3' });
+      fixture.componentRef.setInput('loadBackgrounds', () => Promise.resolve(backgrounds));
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const el: HTMLElement = fixture.nativeElement;
+      expect(el.querySelector('.hint')?.textContent?.trim()).toBe(
+        'Background of Town: Dungeon Entrance',
+      );
     });
   });
 });
