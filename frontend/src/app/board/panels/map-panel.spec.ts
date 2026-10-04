@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
-import { MapInfo } from '../../core/models';
+import { ImageInfo, MapInfo } from '../../core/models';
 import { MapPanel } from './map-panel';
 
 /** The slider inside the label that starts with the given text. */
@@ -309,5 +309,60 @@ describe('MapPanel', () => {
     fixture.componentRef.setInput('map', map(2800, 1750));
     fixture.detectChanges();
     expect(width.value).toBe('40');
+  });
+
+  describe('background search', () => {
+    const backgrounds: ImageInfo[] = [
+      { id: 'b1', name: 'Dark Cave', type: 'BACKGROUND', contentType: 'image/png', createdAt: '' },
+      { id: 'b2', name: 'Forest Clearing', type: 'BACKGROUND', contentType: 'image/png', createdAt: '' },
+      { id: 'b3', name: 'Dungeon Entrance', type: 'BACKGROUND', contentType: 'image/png', createdAt: '' },
+    ];
+
+    async function searchSetup() {
+      const fixture = TestBed.createComponent(MapPanel);
+      fixture.componentRef.setInput('map', map());
+      fixture.componentRef.setInput('loadBackgrounds', () => Promise.resolve(backgrounds));
+      fixture.componentRef.setInput('imageUrl', (id: string) => `/img/${id}`);
+      fixture.detectChanges();
+      const chosen: string[] = [];
+      fixture.componentInstance.backgroundChosen.subscribe((id) => chosen.push(id));
+      const el: HTMLElement = fixture.nativeElement;
+      const field = el.querySelector('input[type=search]') as HTMLInputElement;
+      field.dispatchEvent(new Event('focus'));
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const type = (value: string) => {
+        field.value = value;
+        field.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+      };
+      return { fixture, el, chosen, type };
+    }
+
+    it('filters the backgrounds by a regular expression on the name', async () => {
+      const { el, type } = await searchSetup();
+      type('^d');
+      const items = Array.from(el.querySelectorAll('ul.backgrounds li'));
+      expect(items.map((li) => li.textContent?.trim())).toEqual(['Dark Cave', 'Dungeon Entrance']);
+    });
+
+    it('reports an invalid pattern without crashing', async () => {
+      const { el, type } = await searchSetup();
+      type('(');
+      expect(el.querySelector('ul.backgrounds')).toBeNull();
+      expect(el.textContent).toContain('Invalid search pattern.');
+    });
+
+    it('emits the chosen background image id', async () => {
+      const { el, chosen, type } = await searchSetup();
+      type('forest');
+      (el.querySelector('ul.backgrounds button') as HTMLButtonElement).click();
+      expect(chosen).toEqual(['b2']);
+    });
+
+    it('shows nothing until something is typed', async () => {
+      const { el } = await searchSetup();
+      expect(el.querySelector('ul.backgrounds')).toBeNull();
+    });
   });
 });

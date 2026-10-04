@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
-import { AdminSession, AuthStatus, BoardSnapshot, SessionInfo } from './models';
+import { AdminSession, AuthStatus, BoardSnapshot, ImageInfo, ImageType, SessionInfo } from './models';
 
 /** Where the browser is sent to start the Google sign-in (a server redirect, not an XHR). */
 export const GOOGLE_LOGIN_URL = '/oauth2/authorization/google';
@@ -60,14 +60,36 @@ export class ApiService {
     return this.http.delete<void>(`/api/admin/sessions/${sessionId}`);
   }
 
+  /** Every image of a campaign, for the admin page. The server permits game masters only. */
+  adminSessionImages(sessionId: string): Observable<ImageInfo[]> {
+    return this.http.get<ImageInfo[]>(`/api/admin/sessions/${sessionId}/images`);
+  }
+
+  /** Renames a stored image. The server permits game masters only. */
+  renameImage(sessionId: string, imageId: string, name: string): Observable<ImageInfo> {
+    return this.http.patch<ImageInfo>(`/api/admin/sessions/${sessionId}/images/${imageId}`, { name });
+  }
+
+  /** The campaign's background images, for choosing an existing background for a map. */
+  backgroundImages(sessionId: string): Observable<ImageInfo[]> {
+    return this.http.get<ImageInfo[]>(`/api/sessions/${sessionId}/images`);
+  }
+
   board(sessionId: string): Observable<BoardSnapshot> {
     return this.http.get<BoardSnapshot>(`/api/sessions/${sessionId}/board`);
   }
 
-  uploadImage(sessionId: string, file: File): Observable<{ imageId: string }> {
+  uploadImage(
+    sessionId: string,
+    file: File,
+    type: ImageType = 'TOKEN',
+  ): Observable<{ imageId: string }> {
     const body = new FormData();
     body.append('file', file);
-    return this.http.post<{ imageId: string }>(`/api/sessions/${sessionId}/images`, body);
+    return this.http.post<{ imageId: string }>(
+      `/api/sessions/${sessionId}/images?type=${type}`,
+      body,
+    );
   }
 
   setMapImage(

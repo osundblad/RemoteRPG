@@ -4,7 +4,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 import se.eris.rrpg.remoterpg.domain.GameMap;
+import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.StoredImage;
+import se.eris.rrpg.remoterpg.dto.ImageDto;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
@@ -26,7 +28,10 @@ public class ImageService {
         this.maps = maps;
     }
 
-    public UUID store(ParticipantPrincipal actor, UUID sessionId, MultipartFile file) {
+    /** The longest name we keep; also the database column width. */
+    private static final int MAX_NAME_LENGTH = 100;
+
+    public UUID store(ParticipantPrincipal actor, UUID sessionId, MultipartFile file, ImageType type) {
         // Players may upload too, so they can set a picture on their own token.
         Access.requireMember(actor, sessionId);
         if (file == null || file.isEmpty()) {
@@ -38,10 +43,61 @@ public class ImageService {
             if (contentType == null) {
                 throw Errors.badRequest("Only PNG, JPEG, GIF and WebP images are supported");
             }
-            return images.save(new StoredImage(sessionId, contentType, data)).getId();
+            String name = nameFromFilename(file.getOriginalFilename());
+            return images.save(new StoredImage(sessionId, name, type, contentType, data)).getId();
         } catch (IOException e) {
             throw Errors.badRequest("Could not read upload");
         }
+    }
+
+    /** Every image of a campaign, newest first. Available to game masters only. */
+    @Transactional(readOnly = true)
+    public List<ImageDto> list(ParticipantPrincipal actor, UUID sessionId) {
+        Access.requireGm(actor);
+        return images.findBySessionIdOrderByCreatedAtDesc(sessionId).stream().map(ImageDto::from).toList();
+    }
+
+    /** The background images of the actor's own campaign, newest first, for reuse as a map background. */
+    @Transactional(readOnly = true)
+    public List<ImageDto> listBackgrounds(ParticipantPrincipal actor, UUID sessionId) {
+        Access.requireGm(actor, sessionId);
+        return images.findBySessionIdAndTypeOrderByCreatedAtDesc(sessionId, ImageType.BACKGROUND).stream()
+                .map(ImageDto::from)
+                .toList();
+    }
+
+    /** Renames an image. Available to game masters only. */
+    public ImageDto rename(ParticipantPrincipal actor, UUID sessionId, UUID imageId, String name) {
+        Access.requireGm(actor);
+        String trimmed = name == null ? "" : name.trim();
+        if (trimmed.isEmpty()) {
+            throw Errors.badRequest("The image name cannot be empty");
+        }
+        if (trimmed.length() > MAX_NAME_LENGTH) {
+            throw Errors.badRequest("The image name is too long");
+        }
+        StoredImage image = images.findByIdAndSessionId(imageId, sessionId)
+                .orElseThrow(() -> Errors.notFound("Image not found"));
+        image.setName(trimmed);
+        return ImageDto.from(image);
+    }
+
+    /** The filename without its extension, trimmed to the stored length; a blank or missing name becomes "image". */
+    static String nameFromFilename(String filename) {
+        if (filename == null || filename.isBlank()) {
+            return "image";
+        }
+        String base = filename.substring(filename.lastIndexOf('/') + 1);
+        base = base.substring(base.lastIndexOf('\\') + 1);
+        int dot = base.lastIndexOf('.');
+        if (dot > 0) {
+            base = base.substring(0, dot);
+        }
+        base = base.trim();
+        if (base.isEmpty()) {
+            return "image";
+        }
+        return base.length() > MAX_NAME_LENGTH ? base.substring(0, MAX_NAME_LENGTH) : base;
     }
 
     @Transactional(readOnly = true)

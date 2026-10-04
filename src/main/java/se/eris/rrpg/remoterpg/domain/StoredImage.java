@@ -2,6 +2,8 @@ package se.eris.rrpg.remoterpg.domain;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Getter;
@@ -25,6 +27,13 @@ public class StoredImage {
     private UUID sessionId;
 
     @Column(nullable = false)
+    private String name;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private ImageType type;
+
+    @Column(nullable = false)
     private String contentType;
 
     @Column(nullable = false)
@@ -33,9 +42,11 @@ public class StoredImage {
     @Column(nullable = false)
     private Instant createdAt;
 
-    public StoredImage(UUID sessionId, String contentType, byte[] data) {
+    public StoredImage(UUID sessionId, String name, ImageType type, String contentType, byte[] data) {
         this.id = UUID.randomUUID();
         this.sessionId = sessionId;
+        this.name = name;
+        this.type = type;
         this.contentType = contentType;
         this.data = data;
         this.createdAt = Instant.now();

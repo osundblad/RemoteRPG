@@ -1,5 +1,15 @@
 export type Role = 'GM' | 'PLAYER';
 export type TokenType = 'PC' | 'NPC';
+export type ImageType = 'TOKEN' | 'BACKGROUND';
+
+/** Metadata about a stored image, without its bytes. */
+export interface ImageInfo {
+  id: string;
+  name: string;
+  type: ImageType;
+  contentType: string;
+  createdAt: string;
+}
 
 /**
  * How present a participant is, from their heartbeat: CONNECTED while pinging, AWAY once the heartbeat has been quiet

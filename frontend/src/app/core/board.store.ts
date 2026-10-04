@@ -8,6 +8,8 @@ import {
   AddTokenCommand,
   BoardEvent,
   GmView,
+  ImageInfo,
+  ImageType,
   MapState,
   Note,
   Participant,
@@ -169,8 +171,21 @@ export class BoardStore {
     const sessionId = this.requireSessionId();
     const mapId = this.requireMapId();
     const { width, height } = await imageSize(file);
-    const imageId = await this.uploadImage(file);
+    const imageId = await this.uploadImage(file, 'BACKGROUND');
     await firstValueFrom(this.api.setMapImage(sessionId, mapId, imageId, width, height));
+  }
+
+  /** Reuses an already stored background image as the shown map's background (no re-upload). */
+  async setMapImageFromExisting(imageId: string): Promise<void> {
+    const sessionId = this.requireSessionId();
+    const mapId = this.requireMapId();
+    const { width, height } = await imageSizeFromUrl(this.imageUrl(imageId));
+    await firstValueFrom(this.api.setMapImage(sessionId, mapId, imageId, width, height));
+  }
+
+  /** The campaign's background images, for picking an existing background. */
+  listBackgroundImages(): Promise<ImageInfo[]> {
+    return firstValueFrom(this.api.backgroundImages(this.requireSessionId()));
   }
 
   // ---- commands on the shown map (GM; players can draw and clear player drawings) ----
@@ -325,9 +340,9 @@ export class BoardStore {
     return `${location.origin}/#/join/${joinCode}?${query.toString()}`;
   }
 
-  async uploadImage(file: File): Promise<string> {
+  async uploadImage(file: File, type: ImageType = 'TOKEN'): Promise<string> {
     const sessionId = this.requireSessionId();
-    return (await firstValueFrom(this.api.uploadImage(sessionId, file))).imageId;
+    return (await firstValueFrom(this.api.uploadImage(sessionId, file, type))).imageId;
   }
 
   // ---- commands (GM and players) ----
@@ -519,4 +534,14 @@ async function imageSize(file: File): Promise<{ width: number; height: number }>
   const size = { width: bitmap.width, height: bitmap.height };
   bitmap.close();
   return size;
+}
+
+/** The natural size of an already stored image, read from its URL, for reusing it as a background. */
+function imageSizeFromUrl(url: string): Promise<{ width: number; height: number }> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve({ width: image.naturalWidth, height: image.naturalHeight });
+    image.onerror = () => reject(new Error('Could not load image'));
+    image.src = url;
+  });
 }

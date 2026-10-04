@@ -15,10 +15,12 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.StoredImage;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.BoardSnapshot;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.ImageDto;
 import se.eris.rrpg.remoterpg.dto.ImageUploaded;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.RejoinKeyResponse;
@@ -34,6 +36,7 @@ import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 
 import java.security.Principal;
 import java.time.Duration;
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -108,8 +111,15 @@ public class SessionController {
 
     @PostMapping(value = "/sessions/{sessionId}/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ImageUploaded upload(@PathVariable UUID sessionId, @RequestParam("file") MultipartFile file,
+                                @RequestParam(value = "type", defaultValue = "TOKEN") ImageType type,
                                 Principal principal) {
-        return new ImageUploaded(images.store(Principals.from(principal), sessionId, file));
+        return new ImageUploaded(images.store(Principals.from(principal), sessionId, file, type));
+    }
+
+    /** The campaign's background images, for a game master choosing an existing background for a map. */
+    @GetMapping("/sessions/{sessionId}/images")
+    public List<ImageDto> backgrounds(@PathVariable UUID sessionId, Principal principal) {
+        return images.listBackgrounds(Principals.from(principal), sessionId);
     }
 
     @GetMapping("/sessions/{sessionId}/images/{imageId}")

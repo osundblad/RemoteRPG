@@ -20,7 +20,7 @@ import {Tool} from '../board/pixi-board';
 import {SettingsDialog} from '../board/settings-dialog';
 import {SidePanel} from '../board/panels/side-panel';
 import {BoardStore} from '../core/board.store';
-import {ImportableToken, MapInfo, NewToken, Note, Participant, Token} from '../core/models';
+import {ImageInfo, ImportableToken, MapInfo, NewToken, Note, Participant, Token} from '../core/models';
 import {ActionId, SettingsService} from '../core/settings.service';
 
 /** Columns a copied or multi-added token is nudged by, so several do not land exactly on top of each other. */
@@ -117,10 +117,13 @@ const SPREAD = 80;
         [rejoinLink]="rejoinLink"
         [selectedToken]="selectedToken()"
         [importable]="importableTokens()"
+        [loadBackgrounds]="loadBackgrounds"
+        [imageUrl]="imageUrl"
         (settingsChange)="store.updateSettings($event)"
         (fogSettingsChange)="store.updateFogSettings($event.fogEnabled, $event.autoRecalculateFog)"
         (visionChange)="store.setVision($event.tokenId, $event.visionRadius)"
         (mapChosen)="uploadMap($event)"
+        (backgroundChosen)="chooseBackground($event)"
         (gridChange)="store.setGridVisible($event)"
         (gridColorChange)="store.setGridColor($event)"
         (gridOpacityChange)="store.setGridOpacity($event)"
@@ -376,6 +379,9 @@ export class BoardPage {
 
   protected readonly imageUrl = (imageId: string): string => this.store.imageUrl(imageId);
 
+  protected readonly loadBackgrounds = (): Promise<readonly ImageInfo[]> =>
+    this.store.listBackgroundImages();
+
   protected moveToken(move: TokenMove): void {
     this.store.moveToken(move.tokenId, move.x, move.y, move.done);
   }
@@ -495,6 +501,14 @@ export class BoardPage {
       this.store.lastError.set(
         'Could not upload the map. Use a PNG, JPEG, GIF or WebP image under 10 MB.',
       );
+    }
+  }
+
+  protected async chooseBackground(imageId: string): Promise<void> {
+    try {
+      await this.store.setMapImageFromExisting(imageId);
+    } catch {
+      this.store.lastError.set('Could not set the background from the chosen image.');
     }
   }
 

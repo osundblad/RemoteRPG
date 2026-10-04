@@ -5,7 +5,7 @@ import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiService } from '../core/api.service';
 import { BoardStore } from '../core/board.store';
-import { AdminSession, SessionInfo } from '../core/models';
+import { AdminSession, ImageInfo, SessionInfo } from '../core/models';
 import { AdminPage } from './admin-page';
 
 const campaign: AdminSession = {
@@ -27,8 +27,17 @@ const currentCampaign: AdminSession = {
   gameMaster: 'Admin',
 };
 
+const images: ImageInfo[] = [
+  { id: 'img-1', name: 'Goblin', type: 'TOKEN', contentType: 'image/png', createdAt: '' },
+  { id: 'img-2', name: 'Cave', type: 'BACKGROUND', contentType: 'image/png', createdAt: '' },
+];
+
 async function render(campaigns: AdminSession[] = [campaign]) {
   const deleteAdminSession = vi.fn(() => of(void 0));
+  const adminSessionImages = vi.fn(() => of(images));
+  const renameImage = vi.fn((_sessionId: string, imageId: string, name: string) =>
+    of({ ...images.find((i) => i.id === imageId)!, name }),
+  );
   const navigate = vi.fn(async () => true);
   const me = signal<SessionInfo | null>({
     sessionId: 'session-1',
@@ -43,7 +52,7 @@ async function render(campaigns: AdminSession[] = [campaign]) {
     providers: [
       {
         provide: ApiService,
-        useValue: { adminSessions: () => of(campaigns), deleteAdminSession },
+        useValue: { adminSessions: () => of(campaigns), deleteAdminSession, adminSessionImages, renameImage },
       },
       { provide: BoardStore, useValue: { me, leave: vi.fn(async () => undefined) } },
       { provide: Router, useValue: { navigate } },
@@ -53,7 +62,13 @@ async function render(campaigns: AdminSession[] = [campaign]) {
   fixture.detectChanges();
   await fixture.whenStable();
   fixture.detectChanges();
-  return { fixture, root: fixture.nativeElement as HTMLElement, deleteAdminSession };
+  return {
+    fixture,
+    root: fixture.nativeElement as HTMLElement,
+    deleteAdminSession,
+    adminSessionImages,
+    renameImage,
+  };
 }
 
 describe('AdminPage', () => {
@@ -77,7 +92,11 @@ describe('AdminPage', () => {
 
     expect(currentRow.classList.contains('current')).toBe(true);
     expect(currentRow.querySelector('.current-label')?.textContent?.trim()).toBe('Current');
-    (currentRow.querySelector('button') as HTMLButtonElement).click();
+    (
+      [...currentRow.querySelectorAll('button')].find(
+        (button) => button.textContent?.trim() === 'Delete',
+      ) as HTMLButtonElement
+    ).click();
     fixture.detectChanges();
 
     const dialog = root.querySelector('[role="dialog"]') as HTMLElement;
@@ -103,5 +122,50 @@ describe('AdminPage', () => {
 
     expect(deleteAdminSession).toHaveBeenCalledWith('session-2');
     expect(root.textContent).not.toContain('The Lost Mine');
+  });
+
+  async function openImages(root: HTMLElement, fixture: { detectChanges: () => void; whenStable: () => Promise<unknown> }) {
+    (
+      [...root.querySelectorAll('button')].find((button) =>
+        button.textContent?.includes('(manage)'),
+      ) as HTMLButtonElement
+    ).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
+  it('lists a campaign images when expanded', async () => {
+    const { fixture, root, adminSessionImages } = await render();
+    await openImages(root, fixture);
+
+    expect(adminSessionImages).toHaveBeenCalledWith('session-2');
+    const row = root.querySelector('tr.images-row') as HTMLElement;
+    const names = [...row.querySelectorAll('input')].map((input) => input.value);
+    expect(names).toEqual(['Goblin', 'Cave']);
+    expect(row.textContent).toContain('TOKEN');
+    expect(row.textContent).toContain('BACKGROUND');
+  });
+
+  it('renames an image and keeps the new name', async () => {
+    const { fixture, root, renameImage } = await render();
+    await openImages(root, fixture);
+
+    const input = root.querySelector('tr.images-row input') as HTMLInputElement;
+    const save = root.querySelector('tr.images-row button') as HTMLButtonElement;
+    expect(save.disabled).toBe(true); // nothing changed yet
+
+    input.value = 'Hobgoblin';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(save.disabled).toBe(false);
+
+    save.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(renameImage).toHaveBeenCalledWith('session-2', 'img-1', 'Hobgoblin');
+    expect((root.querySelector('tr.images-row input') as HTMLInputElement).value).toBe('Hobgoblin');
+    expect(save.disabled).toBe(true); // the edit now matches the saved name
   });
 });

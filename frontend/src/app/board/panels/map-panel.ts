@@ -1,5 +1,5 @@
 import { Component, computed, effect, input, linkedSignal, output, signal } from '@angular/core';
-import { MapInfo } from '../../core/models';
+import { ImageInfo, MapInfo } from '../../core/models';
 
 /** Pixels per board square; the server and the board use the same number. */
 export const SQUARE_PX = 70;
@@ -25,6 +25,34 @@ export const MIN_OPACITY_PERCENT = 5;
       accept="image/png,image/jpeg,image/gif,image/webp"
       (change)="onFile($event)"
     />
+    <label class="field"
+      >Search backgrounds (regexp)
+      <input
+        type="search"
+        placeholder="e.g. ^dungeon|cave"
+        [value]="search()"
+        (focus)="ensureLoaded()"
+        (input)="search.set(value($event))"
+      />
+    </label>
+    @if (search()) {
+      @if (invalidRegex()) {
+        <p class="hint error">Invalid search pattern.</p>
+      } @else if (matches().length === 0) {
+        <p class="hint">No matching backgrounds.</p>
+      } @else {
+        <ul class="backgrounds">
+          @for (image of matches(); track image.id) {
+            <li>
+              <button type="button" (click)="backgroundChosen.emit(image.id)">
+                <img [src]="urlFor(image.id)" [alt]="image.name" />
+                <span>{{ image.name }}</span>
+              </button>
+            </li>
+          }
+        </ul>
+      }
+    }
     <div class="size">
       <label class="field"
         >Width (squares)
@@ -179,12 +207,52 @@ export const MIN_OPACITY_PERCENT = 5;
       width: 100%;
       box-sizing: border-box;
     }
+    .hint.error {
+      color: #ff8a8a;
+    }
+    ul.backgrounds {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+      max-height: 14rem;
+      overflow-y: auto;
+    }
+    ul.backgrounds button {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      width: 100%;
+      padding: 0.25rem;
+      text-align: left;
+      cursor: pointer;
+    }
+    ul.backgrounds img {
+      width: 2.5rem;
+      height: 2.5rem;
+      object-fit: cover;
+      border-radius: 3px;
+      flex: none;
+    }
+    ul.backgrounds span {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
   `,
 })
 export class MapPanel {
   /** The map being shown. */
   readonly map = input<MapInfo | null>(null);
+  /** Loads the campaign's background images on demand, for the search. */
+  readonly loadBackgrounds = input<() => Promise<readonly ImageInfo[]>>(() => Promise.resolve([]));
+  /** Builds the URL for an image's bytes, for the search thumbnails. */
+  readonly imageUrl = input<(imageId: string) => string>(() => '');
   readonly mapChosen = output<File>();
+  /** An existing background image chosen from the search, to reuse as this map's background. */
+  readonly backgroundChosen = output<string>();
   /** Show (true) or hide the grid over the map. */
   readonly gridChange = output<boolean>();
   /** The chosen color of the grid lines, as #rrggbb. */
@@ -220,6 +288,31 @@ export class MapPanel {
 
   protected readonly min = MIN_SQUARES;
   protected readonly max = MAX_SQUARES;
+
+  /** The campaign's background images, loaded lazily when the search is first used. */
+  private readonly backgrounds = signal<readonly ImageInfo[]>([]);
+  private loaded = false;
+  protected readonly search = signal('');
+  /** The compiled search pattern, or null when the field is empty or the pattern is invalid. */
+  private readonly pattern = computed(() => {
+    const text = this.search().trim();
+    if (!text) {
+      return null;
+    }
+    try {
+      return new RegExp(text, 'i');
+    } catch {
+      return null;
+    }
+  });
+  protected readonly invalidRegex = computed(() => this.search().trim().length > 0 && !this.pattern());
+  protected readonly matches = computed(() => {
+    const pattern = this.pattern();
+    if (!pattern) {
+      return [];
+    }
+    return this.backgrounds().filter((image) => pattern.test(image.name));
+  });
 
   // The inputs show the map's size and can be edited; a new size from the server (or another map) replaces them.
   protected readonly columns = linkedSignal(() => squaresOf(this.map()?.worldWidth));
@@ -314,6 +407,23 @@ export class MapPanel {
     if (this.canApply()) {
       this.resize.emit({ width: this.columns() * SQUARE_PX, height: this.rows() * SQUARE_PX });
     }
+  }
+
+  /** Loads the background list once, the first time the search field is used. */
+  protected async ensureLoaded(): Promise<void> {
+    if (this.loaded) {
+      return;
+    }
+    this.loaded = true;
+    try {
+      this.backgrounds.set(await this.loadBackgrounds()());
+    } catch {
+      this.loaded = false; // let a later focus try again
+    }
+  }
+
+  protected urlFor(imageId: string): string {
+    return this.imageUrl()(imageId);
   }
 
   protected onFile(event: Event): void {

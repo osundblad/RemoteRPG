@@ -1,6 +1,7 @@
 import { Component, computed, input, output, signal } from '@angular/core';
 import { BoardState } from '../../core/board-state';
 import {
+  ImageInfo,
   ImportableToken,
   MapState,
   NewToken,
@@ -85,7 +86,10 @@ import { SelectedTokenPanel } from './selected-token-panel';
         <app-fold-section heading="Map">
           <app-map-panel
             [map]="map()"
+            [loadBackgrounds]="loadBackgrounds()"
+            [imageUrl]="imageUrl()"
             (mapChosen)="mapChosen.emit($event)"
+            (backgroundChosen)="backgroundChosen.emit($event)"
             (resize)="mapResize.emit($event)"
             (gridChange)="gridChange.emit($event)"
             (gridColorChange)="gridColorChange.emit($event)"
@@ -161,11 +165,17 @@ export class SidePanel {
   readonly selectedToken = input.required<Token | null>();
   /** Tokens on other maps that can be copied onto the shown one (GM only). */
   readonly importable = input<readonly ImportableToken[]>([]);
+  /** Loads the campaign's background images on demand, for the map background search. */
+  readonly loadBackgrounds = input<() => Promise<readonly ImageInfo[]>>(() => Promise.resolve([]));
+  /** Builds the URL for an image's bytes, for the background search thumbnails. */
+  readonly imageUrl = input<(imageId: string) => string>(() => '');
 
   readonly settingsChange = output<SessionSettings>();
   readonly fogSettingsChange = output<{ fogEnabled: boolean; autoRecalculateFog: boolean }>();
   readonly visionChange = output<{ tokenId: string; visionRadius: number }>();
   readonly mapChosen = output<File>();
+  /** An existing background image chosen from the search, to reuse as the shown map's background. */
+  readonly backgroundChosen = output<string>();
   readonly gridChange = output<boolean>();
   readonly gridColorChange = output<string>();
   readonly gridOpacityChange = output<number>();

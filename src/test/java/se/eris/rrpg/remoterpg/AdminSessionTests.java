@@ -5,7 +5,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.StoredImage;
 import se.eris.rrpg.remoterpg.domain.TokenType;
@@ -20,6 +22,7 @@ import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardService;
+import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
 import java.util.UUID;
@@ -35,6 +38,8 @@ class AdminSessionTests {
     SessionService sessions;
     @Autowired
     BoardService board;
+    @Autowired
+    ImageService images;
     @Autowired
     GameSessionRepository sessionRepository;
     @Autowired
@@ -66,7 +71,7 @@ class AdminSessionTests {
 
     @Test
     void gameMastersCanListEverySessionWithDetails() {
-        imageRepository.save(new StoredImage(target.sessionId(), "image/png", new byte[]{1}));
+        imageRepository.save(new StoredImage(target.sessionId(), "goblin", ImageType.TOKEN, "image/png", new byte[]{1}));
 
         assertThat(sessions.listAll(admin))
                 .filteredOn(summary -> summary.id().equals(target.sessionId()))
@@ -80,6 +85,68 @@ class AdminSessionTests {
                     assertThat(summary.imageCount()).isEqualTo(1);
                     assertThat(summary.createdAt()).isNotNull();
                 });
+    }
+
+    @Test
+    void uploadingDerivesTheNameFromTheFilenameWithoutExtension() {
+        byte[] png = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0};
+        ParticipantPrincipal gm = new ParticipantPrincipal(target.participantId(), target.sessionId(), Role.GM);
+        UUID id = images.store(gm, target.sessionId(),
+                new MockMultipartFile("file", "Red Dragon.png", "image/png", png), ImageType.TOKEN);
+
+        assertThat(images.list(admin, target.sessionId()))
+                .filteredOn(image -> image.id().equals(id))
+                .singleElement()
+                .satisfies(image -> {
+                    assertThat(image.name()).isEqualTo("Red Dragon");
+                    assertThat(image.type()).isEqualTo(ImageType.TOKEN);
+                });
+    }
+
+    @Test
+    void gameMastersCanListAndRenameImages() {
+        UUID id = imageRepository.save(
+                new StoredImage(target.sessionId(), "old", ImageType.BACKGROUND, "image/png", new byte[]{1})).getId();
+
+        assertThat(images.list(admin, target.sessionId()))
+                .extracting(image -> image.id())
+                .contains(id);
+
+        assertThat(images.rename(admin, target.sessionId(), id, "  Throne Room  ").name()).isEqualTo("Throne Room");
+        assertThat(imageRepository.findById(id)).get().extracting(StoredImage::getName).isEqualTo("Throne Room");
+    }
+
+    @Test
+    void renamingToABlankNameIsRejected() {
+        UUID id = imageRepository.save(
+                new StoredImage(target.sessionId(), "old", ImageType.TOKEN, "image/png", new byte[]{1})).getId();
+
+        assertThatThrownBy(() -> images.rename(admin, target.sessionId(), id, "   "))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("400");
+    }
+
+    @Test
+    void playersCannotListOrRenameImages() {
+        UUID id = imageRepository.save(
+                new StoredImage(target.sessionId(), "old", ImageType.TOKEN, "image/png", new byte[]{1})).getId();
+
+        assertThatThrownBy(() -> images.list(player, target.sessionId()))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        assertThatThrownBy(() -> images.rename(player, target.sessionId(), id, "New"))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+    }
+
+    @Test
+    void onlyBackgroundImagesAreListedForReuse() {
+        ParticipantPrincipal gm = new ParticipantPrincipal(target.participantId(), target.sessionId(), Role.GM);
+        UUID background = imageRepository.save(
+                new StoredImage(target.sessionId(), "cave", ImageType.BACKGROUND, "image/png", new byte[]{1})).getId();
+        imageRepository.save(new StoredImage(target.sessionId(), "goblin", ImageType.TOKEN, "image/png", new byte[]{1}));
+
+        assertThat(images.listBackgrounds(gm, target.sessionId()))
+                .extracting(image -> image.id())
+                .containsExactly(background);
     }
 
     @Test
@@ -98,7 +165,8 @@ class AdminSessionTests {
                 target.sessionId(), targetMap,
                 new AddTokenCommand(TokenType.NPC, "Goblin", null, 10, 10, "#00ff00", null, null))
                 .token().id();
-        UUID imageId = imageRepository.save(new StoredImage(target.sessionId(), "image/png", new byte[]{1})).getId();
+        UUID imageId = imageRepository.save(
+                new StoredImage(target.sessionId(), "goblin", ImageType.TOKEN, "image/png", new byte[]{1})).getId();
 
         sessions.delete(admin, target.sessionId());
 

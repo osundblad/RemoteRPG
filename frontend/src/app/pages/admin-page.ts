@@ -5,7 +5,7 @@ import { firstValueFrom } from 'rxjs';
 import { ConfirmDialog } from '../board/confirm-dialog';
 import { ApiService } from '../core/api.service';
 import { BoardStore } from '../core/board.store';
-import { AdminSession } from '../core/models';
+import { AdminSession, ImageInfo } from '../core/models';
 
 /** GM-only overview and deletion of every campaign stored by this installation. */
 @Component({
@@ -58,7 +58,12 @@ import { AdminSession } from '../core/models';
                   <td><code>{{ session.joinCode }}</code></td>
                   <td>{{ session.participantCount }}</td>
                   <td>{{ session.mapCount }}</td>
-                  <td>{{ session.imageCount }}</td>
+                  <td>
+                    <button type="button" class="link" (click)="toggleImages(session.id)">
+                      {{ session.imageCount }}
+                      {{ expandedId() === session.id ? '(hide)' : '(manage)' }}
+                    </button>
+                  </td>
                   <td>{{ session.createdAt | date: 'medium' }}</td>
                   <td>
                     <button
@@ -71,6 +76,39 @@ import { AdminSession } from '../core/models';
                     </button>
                   </td>
                 </tr>
+                @if (expandedId() === session.id) {
+                  <tr class="images-row">
+                    <td colspan="8">
+                      @if (imagesLoading()) {
+                        <p class="empty">Loading images...</p>
+                      } @else if (imagesError(); as message) {
+                        <p class="error" role="alert">{{ message }}</p>
+                      } @else if (images().length === 0) {
+                        <p class="empty">This campaign has no images.</p>
+                      } @else {
+                        <ul class="images">
+                          @for (image of images(); track image.id) {
+                            <li>
+                              <span class="type">{{ image.type }}</span>
+                              <input
+                                [value]="draftFor(image)"
+                                maxlength="100"
+                                (input)="setDraft(image.id, $event)"
+                              />
+                              <button
+                                type="button"
+                                [disabled]="!canSave(image)"
+                                (click)="saveName(session.id, image)"
+                              >
+                                Save
+                              </button>
+                            </li>
+                          }
+                        </ul>
+                      }
+                    </td>
+                  </tr>
+                }
               }
             </tbody>
           </table>
@@ -166,6 +204,40 @@ import { AdminSession } from '../core/models';
       margin-bottom: 1rem;
       color: #ff8a8a;
     }
+    button.link {
+      background: none;
+      border: 0;
+      padding: 0;
+      color: var(--accent);
+      cursor: pointer;
+      font: inherit;
+    }
+    tr.images-row td {
+      white-space: normal;
+      background: #ffffff08;
+    }
+    ul.images {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+    }
+    ul.images li {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    ul.images .type {
+      min-width: 6rem;
+      color: var(--muted);
+      font-size: 0.8rem;
+    }
+    ul.images input {
+      flex: 1;
+      max-width: 24rem;
+    }
     .sr-only {
       position: absolute;
       width: 1px;
@@ -190,6 +262,14 @@ export class AdminPage implements OnInit {
   protected readonly deleting = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly currentSessionId = computed(() => this.store.me()?.sessionId ?? null);
+
+  /** The campaign whose images are shown, or null when none is expanded. */
+  protected readonly expandedId = signal<string | null>(null);
+  protected readonly images = signal<readonly ImageInfo[]>([]);
+  protected readonly imagesLoading = signal(false);
+  protected readonly imagesError = signal<string | null>(null);
+  /** Edited-but-unsaved names, keyed by image id. */
+  private readonly drafts = signal<Record<string, string>>({});
 
   async ngOnInit(): Promise<void> {
     try {
@@ -221,6 +301,57 @@ export class AdminPage implements OnInit {
       this.error.set('Could not delete the game session.');
     } finally {
       this.deleting.set(false);
+    }
+  }
+
+  protected async toggleImages(sessionId: string): Promise<void> {
+    if (this.expandedId() === sessionId) {
+      this.expandedId.set(null);
+      return;
+    }
+    this.expandedId.set(sessionId);
+    this.images.set([]);
+    this.drafts.set({});
+    this.imagesError.set(null);
+    this.imagesLoading.set(true);
+    try {
+      const loaded = await firstValueFrom(this.api.adminSessionImages(sessionId));
+      this.images.set(loaded);
+      this.drafts.set(Object.fromEntries(loaded.map((image) => [image.id, image.name])));
+    } catch {
+      this.imagesError.set('Could not load the images.');
+    } finally {
+      this.imagesLoading.set(false);
+    }
+  }
+
+  protected draftFor(image: ImageInfo): string {
+    return this.drafts()[image.id] ?? image.name;
+  }
+
+  protected setDraft(imageId: string, event: Event): void {
+    const value = (event.target as HTMLInputElement).value;
+    this.drafts.update((all) => ({ ...all, [imageId]: value }));
+  }
+
+  /** A name may be saved when it is non-blank and differs from the stored one. */
+  protected canSave(image: ImageInfo): boolean {
+    const draft = this.draftFor(image).trim();
+    return draft.length > 0 && draft !== image.name;
+  }
+
+  protected async saveName(sessionId: string, image: ImageInfo): Promise<void> {
+    if (!this.canSave(image)) {
+      return;
+    }
+    const name = this.draftFor(image).trim();
+    this.imagesError.set(null);
+    try {
+      const updated = await firstValueFrom(this.api.renameImage(sessionId, image.id, name));
+      this.images.update((all) => all.map((item) => (item.id === image.id ? updated : item)));
+      this.drafts.update((all) => ({ ...all, [image.id]: updated.name }));
+    } catch {
+      this.imagesError.set('Could not rename the image.');
     }
   }
 }
