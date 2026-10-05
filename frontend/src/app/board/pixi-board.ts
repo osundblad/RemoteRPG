@@ -177,6 +177,20 @@ function dashedRectangle(g: Graphics, c: number[]): void {
   dashedLine(g, c[6], c[7], c[0], c[1]);
 }
 
+/**
+ * Marks a (revealed) secret door so it stands apart from an ordinary door: a thick purple dashed outline around
+ * the given door rectangle and a small purple diamond at its centre. Both are in {@link SECRET_COLOR}, independent
+ * of the door's open/closed fill, so the "secret" cue reads at any zoom. Caller has already filled the body.
+ */
+function secretDoorMark(g: Graphics, corners: number[], thickness: number): void {
+  dashedRectangle(g, corners);
+  g.stroke({width: 3, color: SECRET_COLOR, alpha: 1});
+  const cx = (corners[0] + corners[2] + corners[4] + corners[6]) / 4;
+  const cy = (corners[1] + corners[3] + corners[5] + corners[7]) / 4;
+  const r = Math.max(5, thickness * 0.45);
+  g.poly([cx, cy - r, cx + r, cy, cx, cy + r, cx - r, cy]).fill({color: SECRET_COLOR, alpha: 1});
+}
+
 type Mode = 'none' | 'pan' | 'draw' | 'erase' | 'drag' | 'wall' | 'noteDrag' | 'notePress';
 
 /**
@@ -776,20 +790,22 @@ export class PixiBoard {
     if (!d) {
       return;
     }
-    // A door is previewed as the rectangle it will become; walls and (still hidden) secret doors stay lines.
+    // A door is previewed as the rectangle it will become; a secret door as the revealed-door look it takes on
+    // (so its distinctive marking is clear up front); a plain wall stays a line.
     if (this.tool === 'door') {
       const corners = doorRectangle(d.x1, d.y1, d.x2, d.y2, this.doorThickness);
       this.preview.poly(corners).fill({color: DOOR_COLOR, alpha: 0.5});
       this.preview.poly(corners).stroke({width: 2, color: DOOR_COLOR, alpha: 0.85});
       return;
     }
-    const color = this.tool === 'secret' ? SECRET_COLOR : WALL_COLOR;
     if (this.tool === 'secret') {
-      dashedLine(this.preview, d.x1, d.y1, d.x2, d.y2);
-    } else {
-      this.preview.moveTo(d.x1, d.y1).lineTo(d.x2, d.y2);
+      const corners = doorRectangle(d.x1, d.y1, d.x2, d.y2, this.doorThickness);
+      this.preview.poly(corners).fill({color: DOOR_COLOR, alpha: 0.5});
+      secretDoorMark(this.preview, corners, this.doorThickness);
+      return;
     }
-    this.preview.stroke({width: 4, color, alpha: 0.8});
+    this.preview.moveTo(d.x1, d.y1).lineTo(d.x2, d.y2);
+    this.preview.stroke({width: 4, color: WALL_COLOR, alpha: 0.8});
   }
 
   private doorAt(p: Point): Wall | undefined {
@@ -801,9 +817,10 @@ export class PixiBoard {
 
   /**
    * Walls (solid red for the GM, black for players), doors (orange when closed, green when open) and secret doors
-   * (dashed: purple while hidden, orange or green like a door once revealed). The game master gets all of them and
-   * can click a door to open or close it, or a hidden secret door to reveal it. Players receive doors (also revealed
-   * secret doors) whose centre they have seen, and, when fog of war is off, the plain walls too.
+   * (a purple dashed line while hidden; once revealed, an orange/green door marked with a purple dashed outline and
+   * a centre diamond). The game master gets all of them and can click a door to open or close it, or a hidden secret
+   * door to reveal it. Players receive doors (also revealed secret doors) whose centre they have seen, and, when fog
+   * of war is off, the plain walls too.
    */
   private syncWalls(state: RenderState): void {
     // The door thickness is part of the signature so changing it in the rules redraws the doors.
@@ -829,9 +846,9 @@ export class PixiBoard {
         const corners = doorRectangle(wall.x1, wall.y1, wall.x2, wall.y2, state.doorThickness);
         g.poly(corners).fill({color, alpha: 0.9});
         if (secret) {
-          // Revealed secret doors keep a dashed outline, so everybody can tell them from ordinary doors.
-          dashedRectangle(g, corners);
-          g.stroke({width: 2, color, alpha: 0.95});
+          // A revealed secret door keeps the open/closed fill, but a purple dashed outline and a purple diamond
+          // at its centre set it apart from an ordinary door, for everybody.
+          secretDoorMark(g, corners, state.doorThickness);
         } else {
           g.poly(corners).stroke({width: 2, color, alpha: 0.95});
         }
