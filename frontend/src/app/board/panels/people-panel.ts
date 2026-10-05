@@ -1,5 +1,6 @@
 import { Component, input, output, signal } from '@angular/core';
 import { Participant, Presence } from '../../core/models';
+import { Icon } from '../../ui/icon';
 
 /**
  * Who is in the game. Everyone sees a connection dot for every other participant (green while connected, yellow when
@@ -8,6 +9,7 @@ import { Participant, Presence } from '../../core/models';
  */
 @Component({
   selector: 'app-people-panel',
+  imports: [Icon],
   template: `
     <ul>
       @for (p of participants(); track p.id) {
@@ -56,23 +58,7 @@ import { Participant, Presence } from '../../core/models';
                   title="Remove this player; their tokens become GM tokens"
                   (click)="remove.emit(p)"
                 >
-                  <svg
-                    viewBox="0 0 24 24"
-                    width="16"
-                    height="16"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M3 6h18" />
-                    <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-                    <path d="M10 11v6" />
-                    <path d="M14 11v6" />
-                  </svg>
+                  <app-icon name="trash" [size]="16" />
                 </button>
               }
             }

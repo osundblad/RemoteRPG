@@ -1,0 +1,117 @@
+/**
+ * Shared, inline SVG icon set. Icons are defined as plain data (path/circle/line primitives) and rendered by the
+ * {@link Icon} component, so the same drawing can be reused across components without copying markup. All icons use
+ * the Lucide/Feather convention the app already follows: a 24x24 viewBox, {@code fill="none"}, round caps/joins and a
+ * stroke of {@code currentColor} (so they take the colour of the surrounding text). Individual shapes may override the
+ * stroke or fill when an icon is intentionally multi-colour (see {@code update-fog}) or solid (see {@code admin}).
+ */
+
+/** A single {@code <path>}; {@code stroke}/{@code fill} override the inherited {@code currentColor}/{@code none}. */
+export interface IconPath {
+  d: string;
+  stroke?: string;
+  fill?: string;
+}
+
+/** A single {@code <circle>}; {@code fill} override turns the outline into a solid dot. */
+export interface IconCircle {
+  cx: number;
+  cy: number;
+  r: number;
+  fill?: string;
+}
+
+/** A single straight {@code <line>}. */
+export interface IconLine {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
+/** One icon: its primitives, drawn paths-then-circles-then-lines. A bare string is shorthand for a path's {@code d}. */
+export interface IconDef {
+  viewBox?: string;
+  paths?: readonly (string | IconPath)[];
+  circles?: readonly IconCircle[];
+  lines?: readonly IconLine[];
+}
+
+/** The accent blue used for the "active signal" waves of the fog-recalculate icon; themeable via {@code --accent}. */
+const ACCENT = 'var(--accent, #4a90d9)';
+
+export const ICONS = {
+  'fit-view': {
+    paths: [
+      'M8 3H5a2 2 0 0 0-2 2v3',
+      'M16 3h3a2 2 0 0 1 2 2v3',
+      'M8 21H5a2 2 0 0 1-2-2v-3',
+      'M16 21h3a2 2 0 0 0 2-2v-3',
+    ],
+  },
+  draw: {
+    paths: ['M12 20h9', 'M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z'],
+  },
+  eraser: {
+    paths: [
+      'm7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21',
+      'M22 21H7',
+      'm5 11 9 9',
+    ],
+  },
+  /** Eye with radar waves: recalculate fog of war ("Update FoW"). The waves are in the accent blue. */
+  'update-fog': {
+    paths: [
+      'M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z',
+      { d: 'M16.36 8.96A4 4 0 0 0 13.54 6.14', stroke: ACCENT },
+      { d: 'M18.78 8.32A6.5 6.5 0 0 0 14.18 3.72', stroke: ACCENT },
+      { d: 'M21.19 7.67A9 9 0 0 0 14.83 1.31', stroke: ACCENT },
+    ],
+    circles: [{ cx: 12, cy: 12, r: 3 }],
+  },
+  /** Eye with a slash: forget exploration ("Reset FoW"). */
+  'reset-fog': {
+    paths: [
+      'M9.88 9.88a3 3 0 1 0 4.24 4.24',
+      'M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68',
+      'M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61',
+    ],
+    lines: [{ x1: 2, y1: 2, x2: 22, y2: 22 }],
+  },
+  admin: {
+    paths: ['M4 5h16M4 12h16M4 19h16'],
+    circles: [
+      { cx: 7, cy: 5, r: 1.5, fill: 'currentColor' },
+      { cx: 16, cy: 12, r: 1.5, fill: 'currentColor' },
+      { cx: 10, cy: 19, r: 1.5, fill: 'currentColor' },
+    ],
+  },
+  settings: {
+    paths: [
+      'M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z',
+    ],
+    circles: [{ cx: 12, cy: 12, r: 3 }],
+  },
+  menu: {
+    lines: [
+      { x1: 3, y1: 6, x2: 21, y2: 6 },
+      { x1: 3, y1: 12, x2: 21, y2: 12 },
+      { x1: 3, y1: 18, x2: 21, y2: 18 },
+    ],
+  },
+  'chevron-right': {
+    paths: ['M9 18l6-6-6-6'],
+  },
+  trash: {
+    paths: [
+      'M3 6h18',
+      'M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2',
+      'M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6',
+      'M10 11v6',
+      'M14 11v6',
+    ],
+  },
+} satisfies Record<string, IconDef>;
+
+/** The name of any icon in {@link ICONS}; using it as an input type makes typos a compile error. */
+export type IconName = keyof typeof ICONS;

@@ -28,10 +28,10 @@ describe('BoardToolbar', () => {
     expect(buttons[0].textContent).toContain('Move');
     // Move and its Fit-view icon share the first row; Update FoW follows.
     expect(buttons[1].getAttribute('aria-label')).toBe('Fit view');
-    expect(buttons[2].textContent).toContain('Update FoW');
-    expect(create(false, true).buttons.some((b) => b.textContent?.includes('Update FoW'))).toBe(
-      false,
-    );
+    expect(buttons[2].getAttribute('aria-label')).toBe('Update FoW');
+    expect(
+      create(false, true).buttons.some((b) => b.getAttribute('aria-label') === 'Update FoW'),
+    ).toBe(false);
   });
 
   it('is disabled without fog of war and asks for a recalculation when pressed', () => {
@@ -47,11 +47,11 @@ describe('BoardToolbar', () => {
   it('offers Reset FoW next to Update FoW, disabled without fog, and asks to reset when pressed', () => {
     const {buttons} = create(true, true);
     // Move, Fit view, Update FoW, then Reset FoW.
-    expect(buttons[3].textContent).toContain('Reset FoW');
+    expect(buttons[3].getAttribute('aria-label')).toBe('Reset FoW');
     expect(labelled(create(true, false).buttons, 'Reset FoW')?.disabled).toBe(true);
-    expect(create(false, true).buttons.some((b) => b.textContent?.includes('Reset FoW'))).toBe(
-      false,
-    );
+    expect(
+      create(false, true).buttons.some((b) => b.getAttribute('aria-label') === 'Reset FoW'),
+    ).toBe(false);
 
     const {fixture, buttons: on} = create(true, true);
     let resets = 0;

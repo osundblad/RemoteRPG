@@ -1,11 +1,12 @@
-import {Component, computed, effect, input, model, output, signal} from '@angular/core';
-import {FoldSection} from './panels/fold-section';
-import {Tool} from './pixi-board';
+import { Component, computed, effect, input, model, output, signal } from '@angular/core';
+import { Icon } from '../ui/icon';
+import { FoldSection } from './panels/fold-section';
+import { Tool } from './pixi-board';
 
 /** Left column: tool choice, drawing (everybody), wall tools (GM) and view controls. */
 @Component({
   selector: 'app-board-toolbar',
-  imports: [FoldSection],
+  imports: [FoldSection, Icon],
   template: `
     <div class="tools view-tools">
       <button
@@ -24,41 +25,30 @@ import {Tool} from './pixi-board';
         (click)="fitView.emit()"
         title="Fit the whole board in the window"
       >
-        <svg
-          viewBox="0 0 24 24"
-          width="18"
-          height="18"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M8 3H5a2 2 0 0 0-2 2v3"/>
-          <path d="M16 3h3a2 2 0 0 1 2 2v3"/>
-          <path d="M8 21H5a2 2 0 0 1-2-2v-3"/>
-          <path d="M16 21h3a2 2 0 0 0 2-2v-3"/>
-        </svg>
+        <app-icon name="fit-view" />
       </button>
     </div>
     @if (isGm()) {
       <div class="tools fow-tools">
         <button
           type="button"
+          class="icon"
+          aria-label="Update FoW"
           [disabled]="!fogEnabled()"
           (click)="recalculateFog.emit()"
           title="Recalculate the field of vision and explored areas from where the PCs stand now (needs Fog of war under Rules)"
         >
-          Update FoW
+          <app-icon name="update-fog" />
         </button>
         <button
           type="button"
+          class="icon"
+          aria-label="Reset FoW"
           [disabled]="!fogEnabled()"
           (click)="resetExploration.emit()"
           title="Forget everything the players have explored; they keep only what the PCs can see right now (needs Fog of war under Rules)"
         >
-          Reset FoW
+          <app-icon name="reset-fog" />
         </button>
       </div>
     }
@@ -75,20 +65,7 @@ import {Tool} from './pixi-board';
               (click)="tool.set('pen')"
               title="Draw on the board"
             >
-              <svg
-                viewBox="0 0 24 24"
-                width="18"
-                height="18"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M12 20h9"/>
-                <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>
-              </svg>
+              <app-icon name="draw" />
             </button>
             <button
               type="button"
@@ -96,25 +73,13 @@ import {Tool} from './pixi-board';
               aria-label="Erase drawings"
               [class.active]="tool() === 'eraser'"
               (click)="tool.set('eraser')"
-              [title]="isGm() ? 'Click a drawing to erase it' : 'Click a drawing made by a player to erase it'"
+              [title]="
+                isGm()
+                  ? 'Click a drawing to erase it'
+                  : 'Click a drawing made by a player to erase it'
+              "
             >
-              <svg
-                viewBox="0 0 24 24"
-                width="18"
-                height="18"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                aria-hidden="true"
-              >
-                <path
-                  d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"
-                />
-                <path d="M22 21H7"/>
-                <path d="m5 11 9 9"/>
-              </svg>
+              <app-icon name="eraser" />
             </button>
           </div>
           <input
@@ -154,7 +119,7 @@ import {Tool} from './pixi-board';
             }
           </div>
           <label class="field"
-          >Width {{ penWidth() }}
+            >Width {{ penWidth() }}
             <input
               type="range"
               min="1"
@@ -220,23 +185,7 @@ import {Tool} from './pixi-board';
             (click)="tool.set('wall-eraser')"
             title="Click a wall or door to erase it"
           >
-            <svg
-              viewBox="0 0 24 24"
-              width="18"
-              height="18"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path
-                d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"
-              />
-              <path d="M22 21H7"/>
-              <path d="m5 11 9 9"/>
-            </svg>
+            <app-icon name="eraser" />
           </button>
         </div>
       </app-fold-section>
@@ -358,7 +307,7 @@ export class BoardToolbar {
   /** The last five used colors, padded with empty slots to fill the second row. */
   protected readonly recentSlots = computed<(string | null)[]>(() => {
     const recent = this.recentColors();
-    return Array.from({length: 5}, (_, i) => recent[i] ?? null);
+    return Array.from({ length: 5 }, (_, i) => recent[i] ?? null);
   });
 
   constructor() {

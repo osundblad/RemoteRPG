@@ -16,11 +16,20 @@ import { MapPanel } from './map-panel';
 import { PeoplePanel } from './people-panel';
 import { RulesPanel } from './rules-panel';
 import { SelectedTokenPanel } from './selected-token-panel';
+import { Icon } from '../../ui/icon';
 
 /** The right-hand column: which panels you see depends on your role and the game's rules. */
 @Component({
   selector: 'app-side-panel',
-  imports: [FoldSection, PeoplePanel, RulesPanel, MapPanel, AddTokenPanel, SelectedTokenPanel],
+  imports: [
+    FoldSection,
+    PeoplePanel,
+    RulesPanel,
+    MapPanel,
+    AddTokenPanel,
+    SelectedTokenPanel,
+    Icon,
+  ],
   template: `
     <button
       type="button"
@@ -30,35 +39,9 @@ import { SelectedTokenPanel } from './selected-token-panel';
       (click)="toggleCollapsed()"
     >
       @if (collapsed()) {
-        <svg
-          viewBox="0 0 24 24"
-          width="18"
-          height="18"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <line x1="3" y1="6" x2="21" y2="6" />
-          <line x1="3" y1="12" x2="21" y2="12" />
-          <line x1="3" y1="18" x2="21" y2="18" />
-        </svg>
+        <app-icon name="menu" />
       } @else {
-        <svg
-          viewBox="0 0 24 24"
-          width="18"
-          height="18"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M9 18l6-6-6-6" />
-        </svg>
+        <app-icon name="chevron-right" />
       }
     </button>
 
