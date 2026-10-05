@@ -222,11 +222,11 @@ function randomDrawColor(): string {
       [shortcuts]="settings.shortcuts()"
       [paletteColors]="settings.paletteColors()"
       [maxPenWidth]="settings.maxPenWidth()"
-      [doorDepth]="store.board()?.settings?.doorDepth ?? 16"
+      [doorThickness]="store.board()?.settings?.doorThickness ?? 16"
       (shortcutChange)="settings.setShortcut($event.action, $event.key)"
       (paletteColorChange)="settings.setPaletteColor($event.index, $event.color)"
       (maxPenWidthChange)="settings.setMaxPenWidth($event)"
-      (doorDepthChange)="setDoorDepth($event)"
+      (doorThicknessChange)="setDoorThickness($event)"
       (close)="settingsOpen.set(false)"
     />
   `,
@@ -271,11 +271,11 @@ export class BoardPage {
   protected readonly selectedId = signal<string | null>(null);
   protected readonly settingsOpen = signal(false);
 
-  /** GM changed the door thickness: keep the rest of the campaign rules and broadcast the new depth. */
-  protected setDoorDepth(doorDepth: number): void {
+  /** GM changed the door thickness: keep the rest of the campaign rules and broadcast the new value. */
+  protected setDoorThickness(doorThickness: number): void {
     const settings = this.store.board()?.settings;
     if (settings) {
-      this.store.updateSettings({ ...settings, doorDepth });
+      this.store.updateSettings({ ...settings, doorThickness });
     }
   }
 

@@ -39,9 +39,9 @@ public class GameSession {
     @Column(nullable = false)
     private boolean playersDraw;
 
-    /** GM option: how deep (in world pixels) doors are drawn as rectangles. Campaign-wide. */
+    /** GM option: how thick (in world pixels) doors are drawn as rectangles. Campaign-wide. */
     @Column(nullable = false)
-    private int doorDepth;
+    private int doorThickness;
 
     @Column(nullable = false)
     private Instant createdAt;
@@ -53,7 +53,7 @@ public class GameSession {
         this.playersMoveAnyPc = true;
         this.playersAddTokens = true;
         this.playersDraw = true;
-        this.doorDepth = 16;
+        this.doorThickness = 16;
         this.createdAt = Instant.now();
     }
 }

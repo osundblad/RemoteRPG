@@ -109,8 +109,8 @@ export interface SessionSettings {
   playersAddTokens: boolean;
   /** Players may draw on the board and clear the players' drawings. */
   playersDraw: boolean;
-  /** How deep (in world pixels) doors are drawn as rectangles. */
-  doorDepth: number;
+  /** How thick (in world pixels) doors are drawn as rectangles. */
+  doorThickness: number;
 }
 
 /** A map of the campaign, without its content. */

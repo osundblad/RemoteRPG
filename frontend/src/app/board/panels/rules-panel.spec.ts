@@ -10,7 +10,7 @@ describe('RulesPanel', () => {
       playersMoveAnyPc: true,
       playersAddTokens: false,
       playersDraw: false,
-      doorDepth: 16,
+      doorThickness: 16,
     } satisfies SessionSettings);
     fixture.componentRef.setInput('map', map(false));
     fixture.detectChanges();
@@ -31,7 +31,7 @@ describe('RulesPanel', () => {
         playersMoveAnyPc: true,
         playersAddTokens: true,
         playersDraw: false,
-        doorDepth: 16,
+        doorThickness: 16,
       },
     ]);
   });
@@ -57,7 +57,7 @@ describe('RulesPanel', () => {
     playersMoveAnyPc: false,
     playersAddTokens: false,
     playersDraw: false,
-    doorDepth: 16,
+    doorThickness: 16,
   };
 
   it('only offers automatic recalculation once fog of war is on, and defaults it to off', () => {
@@ -105,7 +105,7 @@ describe('RulesPanel', () => {
       playersMoveAnyPc: false,
       playersAddTokens: false,
       playersDraw: false,
-      doorDepth: 16,
+      doorThickness: 16,
     } satisfies SessionSettings);
     fixture.detectChanges();
     const emitted: SessionSettings[] = [];

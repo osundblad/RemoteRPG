@@ -81,13 +81,13 @@ import {ActionId, SHORTCUT_ACTIONS} from '../core/settings.service';
                 <span
                   ><input
                     type="range"
-                    [min]="minDoorDepth"
-                    [max]="maxDoorDepth"
+                    [min]="minDoorThickness"
+                    [max]="maxDoorThickness"
                     step="1"
-                    [value]="doorDepth()"
-                    (input)="doorDepthChange.emit(numberValueOf($event))"
+                    [value]="doorThickness()"
+                    (input)="doorThicknessChange.emit(numberValueOf($event))"
                   />
-                  {{ doorDepth() }} px</span
+                  {{ doorThickness() }} px</span
                 >
               </label>
               <p class="hint">How thick doors are drawn on the board, for everyone.</p>
@@ -204,19 +204,19 @@ export class SettingsDialog {
   readonly shortcuts = input.required<Record<ActionId, string>>();
   readonly paletteColors = input.required<readonly string[]>();
   readonly maxPenWidth = input.required<number>();
-  /** Campaign-wide depth (world pixels) doors are drawn at; the GM sets it for everyone. */
-  readonly doorDepth = input(16);
+  /** Campaign-wide thickness (world pixels) doors are drawn at; the GM sets it for everyone. */
+  readonly doorThickness = input(16);
   readonly isGm = input(false);
 
   readonly shortcutChange = output<{ action: ActionId; key: string }>();
   readonly paletteColorChange = output<{ index: number; color: string }>();
   readonly maxPenWidthChange = output<number>();
-  readonly doorDepthChange = output<number>();
+  readonly doorThicknessChange = output<number>();
   readonly close = output<void>();
 
-  /** The server accepts a door depth in this range (world pixels). */
-  protected readonly minDoorDepth = 4;
-  protected readonly maxDoorDepth = 40;
+  /** The server accepts a door thickness in this range (world pixels). */
+  protected readonly minDoorThickness = 4;
+  protected readonly maxDoorThickness = 40;
 
   protected readonly actions = SHORTCUT_ACTIONS;
   protected readonly rebinding = signal<ActionId | null>(null);

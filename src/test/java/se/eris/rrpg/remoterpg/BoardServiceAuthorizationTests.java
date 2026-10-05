@@ -180,12 +180,12 @@ class BoardServiceAuthorizationTests {
     }
 
     @Test
-    void gmSetsTheDoorDepthWithinRangeAndItReachesEverybody() {
-        assertThat(sessions.snapshot(player, sessionId).settings().doorDepth()).isEqualTo(16); // the default
+    void gmSetsTheDoorThicknessWithinRangeAndItReachesEverybody() {
+        assertThat(sessions.snapshot(player, sessionId).settings().doorThickness()).isEqualTo(16); // the default
 
         BoardEvent event = board.updateSettings(gm, sessionId, new SessionSettings(true, true, true, 28));
-        assertThat(event.settings().doorDepth()).isEqualTo(28);
-        assertThat(sessions.snapshot(player, sessionId).settings().doorDepth()).isEqualTo(28);
+        assertThat(event.settings().doorThickness()).isEqualTo(28);
+        assertThat(sessions.snapshot(player, sessionId).settings().doorThickness()).isEqualTo(28);
 
         // Out-of-range values are refused, and only the GM may change the rules at all.
         assertThatThrownBy(() -> board.updateSettings(gm, sessionId, new SessionSettings(true, true, true, 1)))

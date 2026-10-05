@@ -91,8 +91,8 @@ export interface RenderState {
   playersDraw: boolean;
   /** GM option: players may move all PC tokens, not just their own. */
   playersMoveAnyPc: boolean;
-  /** GM option: how deep (board pixels) doors are drawn as rectangles. */
-  doorDepth: number;
+  /** GM option: how thick (board pixels) doors are drawn as rectangles. */
+  doorThickness: number;
 }
 
 interface TokenView {
@@ -146,11 +146,11 @@ function dashedLine(g: Graphics, x1: number, y1: number, x2: number, y2: number)
 const DOOR_END_INSET = 6;
 
 /**
- * The four corners of a door drawn as a rectangle: centred on the segment, as deep as {@code depth}, and trimmed by
- * {@link DOOR_END_INSET} at each end (purely cosmetic; vision and exploration still use the full segment). Returned
+ * The four corners of a door drawn as a rectangle: centred on the segment, as thick as {@code thickness}, and trimmed
+ * by {@link DOOR_END_INSET} at each end (purely cosmetic; vision and exploration still use the full segment). Returned
  * flat as [x0,y0, x1,y1, x2,y2, x3,y3] for {@link Graphics.poly}.
  */
-function doorRectangle(x1: number, y1: number, x2: number, y2: number, depth: number): number[] {
+function doorRectangle(x1: number, y1: number, x2: number, y2: number, thickness: number): number[] {
   const length = Math.hypot(x2 - x1, y2 - y1);
   // Unit vector along the segment; zero-length doors collapse to a point so there is nothing to trim.
   const ux = length === 0 ? 0 : (x2 - x1) / length;
@@ -161,9 +161,9 @@ function doorRectangle(x1: number, y1: number, x2: number, y2: number, depth: nu
   const ay = y1 + uy * inset;
   const bx = x2 - ux * inset;
   const by = y2 - uy * inset;
-  // Perpendicular unit vector, scaled to half the depth.
-  const hx = -uy * (depth / 2);
-  const hy = ux * (depth / 2);
+  // Perpendicular unit vector, scaled to half the thickness.
+  const hx = -uy * (thickness / 2);
+  const hy = ux * (thickness / 2);
   return [ax + hx, ay + hy, bx + hx, by + hy, bx - hx, by - hy, ax - hx, ay - hy];
 }
 
@@ -235,8 +235,8 @@ export class PixiBoard {
   private canMoveAnyToken = false;
   private playersMoveAnyPc = false;
   private myParticipantId = '';
-  /** GM option: how deep (board pixels) doors are drawn as rectangles. */
-  private doorDepth = 16;
+  /** GM option: how thick (board pixels) doors are drawn as rectangles. */
+  private doorThickness = 16;
   private selectedId: string | null = null;
 
   private mode: Mode = 'none';
@@ -386,7 +386,7 @@ export class PixiBoard {
     this.canDraw = state.isGm || state.playersDraw;
     this.canMoveAnyToken = state.isGm;
     this.playersMoveAnyPc = state.playersMoveAnyPc;
-    this.doorDepth = state.doorDepth;
+    this.doorThickness = state.doorThickness;
     this.myParticipantId = state.myParticipantId;
     if (state.mapId !== this.mapId) {
       this.switchMap(state.mapId);
@@ -776,7 +776,7 @@ export class PixiBoard {
     }
     // A door is previewed as the rectangle it will become; walls and (still hidden) secret doors stay lines.
     if (this.tool === 'door') {
-      const corners = doorRectangle(d.x1, d.y1, d.x2, d.y2, this.doorDepth);
+      const corners = doorRectangle(d.x1, d.y1, d.x2, d.y2, this.doorThickness);
       this.preview.poly(corners).fill({color: DOOR_COLOR, alpha: 0.5});
       this.preview.poly(corners).stroke({width: 2, color: DOOR_COLOR, alpha: 0.85});
       return;
@@ -804,8 +804,8 @@ export class PixiBoard {
    * centre they have seen.
    */
   private syncWalls(state: RenderState): void {
-    // The door depth is part of the signature so changing it in the rules redraws the doors.
-    const signature = JSON.stringify({walls: state.walls, doorDepth: state.doorDepth});
+    // The door thickness is part of the signature so changing it in the rules redraws the doors.
+    const signature = JSON.stringify({walls: state.walls, doorThickness: state.doorThickness});
     if (signature === this.wallSignature) {
       return;
     }
@@ -822,9 +822,9 @@ export class PixiBoard {
         dashedLine(g, wall.x1, wall.y1, wall.x2, wall.y2);
         g.stroke({width: 5, color: SECRET_COLOR, alpha: 0.95});
       } else {
-        // A door (or a revealed secret door) is a rectangle: as long as the opening, as deep as the GM chose.
+        // A door (or a revealed secret door) is a rectangle: as long as the opening, as thick as the GM chose.
         const color = wall.doorOpen ? OPEN_DOOR_COLOR : DOOR_COLOR;
-        const corners = doorRectangle(wall.x1, wall.y1, wall.x2, wall.y2, state.doorDepth);
+        const corners = doorRectangle(wall.x1, wall.y1, wall.x2, wall.y2, state.doorThickness);
         g.poly(corners).fill({color, alpha: 0.9});
         if (secret) {
           // Revealed secret doors keep a dashed outline, so everybody can tell them from ordinary doors.

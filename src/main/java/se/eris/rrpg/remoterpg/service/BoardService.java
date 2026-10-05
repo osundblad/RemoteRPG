@@ -171,27 +171,27 @@ public class BoardService {
         return BoardEvent.tokenMoved(mapId, moved, cmd.done());
     }
 
-    static final int MIN_DOOR_DEPTH = 4;
-    static final int MAX_DOOR_DEPTH = 40;
+    static final int MIN_DOOR_THICKNESS = 4;
+    static final int MAX_DOOR_THICKNESS = 40;
 
     public BoardEvent updateSettings(ParticipantPrincipal actor, UUID sessionId, SessionSettings cmd) {
         Access.requireGm(actor, sessionId);
-        if (cmd.doorDepth() < MIN_DOOR_DEPTH || cmd.doorDepth() > MAX_DOOR_DEPTH) {
-            throw Errors.badRequest("The door depth must be between " + MIN_DOOR_DEPTH + " and " + MAX_DOOR_DEPTH
-                    + " pixels");
+        if (cmd.doorThickness() < MIN_DOOR_THICKNESS || cmd.doorThickness() > MAX_DOOR_THICKNESS) {
+            throw Errors.badRequest("The door thickness must be between " + MIN_DOOR_THICKNESS + " and "
+                    + MAX_DOOR_THICKNESS + " pixels");
         }
         GameSession session = sessions.findById(sessionId)
                 .orElseThrow(() -> Errors.notFound("Session not found"));
         session.setPlayersMoveAnyPc(cmd.playersMoveAnyPc());
         session.setPlayersAddTokens(cmd.playersAddTokens());
         session.setPlayersDraw(cmd.playersDraw());
-        session.setDoorDepth(cmd.doorDepth());
+        session.setDoorThickness(cmd.doorThickness());
         return BoardEvent.settingsChanged(settingsOf(session));
     }
 
     public static SessionSettings settingsOf(GameSession session) {
         return new SessionSettings(session.isPlayersMoveAnyPc(), session.isPlayersAddTokens(), session.isPlayersDraw(),
-                session.getDoorDepth());
+                session.getDoorThickness());
     }
 
     public BoardEvent assignOwner(ParticipantPrincipal actor, UUID sessionId, UUID mapId, AssignOwnerCommand cmd) {
