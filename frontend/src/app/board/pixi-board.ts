@@ -142,16 +142,29 @@ function dashedLine(g: Graphics, x1: number, y1: number, x2: number, y2: number)
   }
 }
 
+/** Cosmetic gap, in world pixels, left at each end of a drawn door so it clearly does not touch the walls. */
+const DOOR_END_INSET = 6;
+
 /**
- * The four corners of a door drawn as a rectangle: as long as the segment, as deep as {@code depth}, centred on the
- * segment. Returned flat as [x0,y0, x1,y1, x2,y2, x3,y3] for {@link Graphics.poly}.
+ * The four corners of a door drawn as a rectangle: centred on the segment, as deep as {@code depth}, and trimmed by
+ * {@link DOOR_END_INSET} at each end (purely cosmetic; vision and exploration still use the full segment). Returned
+ * flat as [x0,y0, x1,y1, x2,y2, x3,y3] for {@link Graphics.poly}.
  */
 function doorRectangle(x1: number, y1: number, x2: number, y2: number, depth: number): number[] {
   const length = Math.hypot(x2 - x1, y2 - y1);
-  // Perpendicular unit vector, scaled to half the depth; zero-length doors collapse to the segment.
-  const hx = length === 0 ? 0 : (-(y2 - y1) / length) * (depth / 2);
-  const hy = length === 0 ? 0 : ((x2 - x1) / length) * (depth / 2);
-  return [x1 + hx, y1 + hy, x2 + hx, y2 + hy, x2 - hx, y2 - hy, x1 - hx, y1 - hy];
+  // Unit vector along the segment; zero-length doors collapse to a point so there is nothing to trim.
+  const ux = length === 0 ? 0 : (x2 - x1) / length;
+  const uy = length === 0 ? 0 : (y2 - y1) / length;
+  // Pull each end in by the inset, but never past the midpoint of a very short door.
+  const inset = Math.min(DOOR_END_INSET, length / 2);
+  const ax = x1 + ux * inset;
+  const ay = y1 + uy * inset;
+  const bx = x2 - ux * inset;
+  const by = y2 - uy * inset;
+  // Perpendicular unit vector, scaled to half the depth.
+  const hx = -uy * (depth / 2);
+  const hy = ux * (depth / 2);
+  return [ax + hx, ay + hy, bx + hx, by + hy, bx - hx, by - hy, ax - hx, ay - hy];
 }
 
 /** Adds the four edges of a rectangle (flat corners) as dashed lines to the path of {@code g}; caller strokes. */

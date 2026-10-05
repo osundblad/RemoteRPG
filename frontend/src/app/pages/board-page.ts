@@ -222,9 +222,11 @@ function randomDrawColor(): string {
       [shortcuts]="settings.shortcuts()"
       [paletteColors]="settings.paletteColors()"
       [maxPenWidth]="settings.maxPenWidth()"
+      [doorDepth]="store.board()?.settings?.doorDepth ?? 16"
       (shortcutChange)="settings.setShortcut($event.action, $event.key)"
       (paletteColorChange)="settings.setPaletteColor($event.index, $event.color)"
       (maxPenWidthChange)="settings.setMaxPenWidth($event)"
+      (doorDepthChange)="setDoorDepth($event)"
       (close)="settingsOpen.set(false)"
     />
   `,
@@ -268,6 +270,14 @@ export class BoardPage {
   protected readonly penWidth = signal(4);
   protected readonly selectedId = signal<string | null>(null);
   protected readonly settingsOpen = signal(false);
+
+  /** GM changed the door thickness: keep the rest of the campaign rules and broadcast the new depth. */
+  protected setDoorDepth(doorDepth: number): void {
+    const settings = this.store.board()?.settings;
+    if (settings) {
+      this.store.updateSettings({ ...settings, doorDepth });
+    }
+  }
 
   /** Ids of the notes whose windows are open, oldest first (used for staggering their start position). */
   protected readonly openNoteIds = signal<readonly string[]>([]);

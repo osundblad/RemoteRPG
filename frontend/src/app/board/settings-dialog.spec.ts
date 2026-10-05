@@ -24,21 +24,30 @@ describe('SettingsDialog', () => {
       '#0000ff',
     ]);
     fixture.componentRef.setInput('maxPenWidth', 100);
+    fixture.componentRef.setInput('doorDepth', 16);
     fixture.detectChanges();
     const shortcutChanges: { action: ActionId; key: string }[] = [];
     const paletteChanges: { index: number; color: string }[] = [];
     const maxPenWidthChanges: number[] = [];
+    const doorDepthChanges: number[] = [];
     fixture.componentInstance.shortcutChange.subscribe((e) => shortcutChanges.push(e));
     fixture.componentInstance.paletteColorChange.subscribe((e) => paletteChanges.push(e));
     fixture.componentInstance.maxPenWidthChange.subscribe((value) => maxPenWidthChanges.push(value));
+    fixture.componentInstance.doorDepthChange.subscribe((value) => doorDepthChanges.push(value));
     return {
       fixture,
       root: fixture.nativeElement as HTMLElement,
       shortcutChanges,
       paletteChanges,
       maxPenWidthChanges,
+      doorDepthChanges,
     };
   }
+
+  const doorInput = (root: HTMLElement) =>
+    [...root.querySelectorAll('label')]
+      .find((l) => l.textContent?.includes('Door thickness'))
+      ?.querySelector('input[type=range]') as HTMLInputElement | undefined;
 
   const rows = (root: HTMLElement) =>
     [...root.querySelectorAll('.rows li')].map((li) =>
@@ -102,5 +111,19 @@ describe('SettingsDialog', () => {
     input.value = '150';
     input.dispatchEvent(new Event('change'));
     expect(maxPenWidthChanges).toEqual([150]);
+  });
+
+  it('lets the GM set the door thickness', () => {
+    const { root, doorDepthChanges } = create(true);
+    const depth = doorInput(root)!;
+    expect(depth.value).toBe('16');
+
+    depth.value = '28';
+    depth.dispatchEvent(new Event('input'));
+    expect(doorDepthChanges).toEqual([28]);
+  });
+
+  it('hides the door thickness control from players', () => {
+    expect(doorInput(create(false).root)).toBeUndefined();
   });
 });

@@ -73,6 +73,27 @@ import {ActionId, SHORTCUT_ACTIONS} from '../core/settings.service';
             </label>
           </section>
 
+          @if (isGm()) {
+            <section>
+              <h3>Doors</h3>
+              <label class="setting-row">
+                <span>Door thickness</span>
+                <span
+                  ><input
+                    type="range"
+                    [min]="minDoorDepth"
+                    [max]="maxDoorDepth"
+                    step="1"
+                    [value]="doorDepth()"
+                    (input)="doorDepthChange.emit(numberValueOf($event))"
+                  />
+                  {{ doorDepth() }} px</span
+                >
+              </label>
+              <p class="hint">How thick doors are drawn on the board, for everyone.</p>
+            </section>
+          }
+
           <div class="buttons">
             <button type="button" (click)="close.emit()">Close</button>
           </div>
@@ -146,8 +167,14 @@ import {ActionId, SHORTCUT_ACTIONS} from '../core/settings.service';
       gap: 1rem;
     }
 
-    .setting-row input {
+    .setting-row input[type='number'] {
       width: 5rem;
+    }
+
+    .hint {
+      margin: 0.35rem 0 0;
+      font-size: 0.8rem;
+      color: var(--muted);
     }
 
     .key.capturing {
@@ -177,12 +204,19 @@ export class SettingsDialog {
   readonly shortcuts = input.required<Record<ActionId, string>>();
   readonly paletteColors = input.required<readonly string[]>();
   readonly maxPenWidth = input.required<number>();
+  /** Campaign-wide depth (world pixels) doors are drawn at; the GM sets it for everyone. */
+  readonly doorDepth = input(16);
   readonly isGm = input(false);
 
   readonly shortcutChange = output<{ action: ActionId; key: string }>();
   readonly paletteColorChange = output<{ index: number; color: string }>();
   readonly maxPenWidthChange = output<number>();
+  readonly doorDepthChange = output<number>();
   readonly close = output<void>();
+
+  /** The server accepts a door depth in this range (world pixels). */
+  protected readonly minDoorDepth = 4;
+  protected readonly maxDoorDepth = 40;
 
   protected readonly actions = SHORTCUT_ACTIONS;
   protected readonly rebinding = signal<ActionId | null>(null);
