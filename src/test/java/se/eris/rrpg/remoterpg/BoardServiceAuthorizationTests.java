@@ -180,6 +180,23 @@ class BoardServiceAuthorizationTests {
     }
 
     @Test
+    void gmSetsTheDoorDepthWithinRangeAndItReachesEverybody() {
+        assertThat(sessions.snapshot(player, sessionId).settings().doorDepth()).isEqualTo(16); // the default
+
+        BoardEvent event = board.updateSettings(gm, sessionId, new SessionSettings(true, true, true, 28));
+        assertThat(event.settings().doorDepth()).isEqualTo(28);
+        assertThat(sessions.snapshot(player, sessionId).settings().doorDepth()).isEqualTo(28);
+
+        // Out-of-range values are refused, and only the GM may change the rules at all.
+        assertThatThrownBy(() -> board.updateSettings(gm, sessionId, new SessionSettings(true, true, true, 1)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        assertThatThrownBy(() -> board.updateSettings(gm, sessionId, new SessionSettings(true, true, true, 41)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        assertThatThrownBy(() -> board.updateSettings(player, sessionId, new SessionSettings(true, true, true, 20)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+    }
+
+    @Test
     void playersCanAddTheirOwnPcTokensOnlyWhenAllowed() {
         var request = new AddTokenCommand(TokenType.NPC, "Sneaky", null, 5, 5, "#123456", otherPlayer.participantId(), null);
 

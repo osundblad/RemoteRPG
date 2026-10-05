@@ -91,6 +91,8 @@ export interface RenderState {
   playersDraw: boolean;
   /** GM option: players may move all PC tokens, not just their own. */
   playersMoveAnyPc: boolean;
+  /** GM option: how deep (board pixels) doors are drawn as rectangles. */
+  doorDepth: number;
 }
 
 interface TokenView {
@@ -138,6 +140,26 @@ function dashedLine(g: Graphics, x1: number, y1: number, x2: number, y2: number)
     const end = Math.min(at + DASH, length);
     g.moveTo(x1 + ux * at, y1 + uy * at).lineTo(x1 + ux * end, y1 + uy * end);
   }
+}
+
+/**
+ * The four corners of a door drawn as a rectangle: as long as the segment, as deep as {@code depth}, centred on the
+ * segment. Returned flat as [x0,y0, x1,y1, x2,y2, x3,y3] for {@link Graphics.poly}.
+ */
+function doorRectangle(x1: number, y1: number, x2: number, y2: number, depth: number): number[] {
+  const length = Math.hypot(x2 - x1, y2 - y1);
+  // Perpendicular unit vector, scaled to half the depth; zero-length doors collapse to the segment.
+  const hx = length === 0 ? 0 : (-(y2 - y1) / length) * (depth / 2);
+  const hy = length === 0 ? 0 : ((x2 - x1) / length) * (depth / 2);
+  return [x1 + hx, y1 + hy, x2 + hx, y2 + hy, x2 - hx, y2 - hy, x1 - hx, y1 - hy];
+}
+
+/** Adds the four edges of a rectangle (flat corners) as dashed lines to the path of {@code g}; caller strokes. */
+function dashedRectangle(g: Graphics, c: number[]): void {
+  dashedLine(g, c[0], c[1], c[2], c[3]);
+  dashedLine(g, c[2], c[3], c[4], c[5]);
+  dashedLine(g, c[4], c[5], c[6], c[7]);
+  dashedLine(g, c[6], c[7], c[0], c[1]);
 }
 
 type Mode = 'none' | 'pan' | 'draw' | 'erase' | 'drag' | 'wall' | 'noteDrag' | 'notePress';
@@ -200,6 +222,8 @@ export class PixiBoard {
   private canMoveAnyToken = false;
   private playersMoveAnyPc = false;
   private myParticipantId = '';
+  /** GM option: how deep (board pixels) doors are drawn as rectangles. */
+  private doorDepth = 16;
   private selectedId: string | null = null;
 
   private mode: Mode = 'none';
@@ -349,6 +373,7 @@ export class PixiBoard {
     this.canDraw = state.isGm || state.playersDraw;
     this.canMoveAnyToken = state.isGm;
     this.playersMoveAnyPc = state.playersMoveAnyPc;
+    this.doorDepth = state.doorDepth;
     this.myParticipantId = state.myParticipantId;
     if (state.mapId !== this.mapId) {
       this.switchMap(state.mapId);
@@ -736,8 +761,14 @@ export class PixiBoard {
     if (!d) {
       return;
     }
-    const color =
-      this.tool === 'door' ? DOOR_COLOR : this.tool === 'secret' ? SECRET_COLOR : WALL_COLOR;
+    // A door is previewed as the rectangle it will become; walls and (still hidden) secret doors stay lines.
+    if (this.tool === 'door') {
+      const corners = doorRectangle(d.x1, d.y1, d.x2, d.y2, this.doorDepth);
+      this.preview.poly(corners).fill({color: DOOR_COLOR, alpha: 0.5});
+      this.preview.poly(corners).stroke({width: 2, color: DOOR_COLOR, alpha: 0.85});
+      return;
+    }
+    const color = this.tool === 'secret' ? SECRET_COLOR : WALL_COLOR;
     if (this.tool === 'secret') {
       dashedLine(this.preview, d.x1, d.y1, d.x2, d.y2);
     } else {
@@ -760,7 +791,8 @@ export class PixiBoard {
    * centre they have seen.
    */
   private syncWalls(state: RenderState): void {
-    const signature = JSON.stringify(state.walls);
+    // The door depth is part of the signature so changing it in the rules redraws the doors.
+    const signature = JSON.stringify({walls: state.walls, doorDepth: state.doorDepth});
     if (signature === this.wallSignature) {
       return;
     }
@@ -768,20 +800,26 @@ export class PixiBoard {
     const g = this.wallLayer.clear();
     for (const wall of state.walls) {
       const secret = wall.kind === 'SECRET_DOOR';
-      if (secret) {
-        dashedLine(g, wall.x1, wall.y1, wall.x2, wall.y2);
-      } else {
-        g.moveTo(wall.x1, wall.y1).lineTo(wall.x2, wall.y2);
-      }
       if (wall.kind === 'WALL') {
-        g.stroke({width: 5, color: WALL_COLOR, alpha: 0.9, cap: 'round'});
+        g.moveTo(wall.x1, wall.y1)
+          .lineTo(wall.x2, wall.y2)
+          .stroke({width: 5, color: WALL_COLOR, alpha: 0.9, cap: 'round'});
       } else if (secret && !wall.revealed) {
+        // A hidden secret door blocks like a wall and is shown to the GM as a dashed line.
+        dashedLine(g, wall.x1, wall.y1, wall.x2, wall.y2);
         g.stroke({width: 5, color: SECRET_COLOR, alpha: 0.95});
-      } else if (wall.doorOpen) {
-        // Revealed secret doors keep their dashes, so everybody can tell them from ordinary doors.
-        g.stroke({width: 3, color: OPEN_DOOR_COLOR, alpha: 0.9, cap: secret ? 'butt' : 'round'});
       } else {
-        g.stroke({width: 6, color: DOOR_COLOR, alpha: 0.95, cap: 'butt'});
+        // A door (or a revealed secret door) is a rectangle: as long as the opening, as deep as the GM chose.
+        const color = wall.doorOpen ? OPEN_DOOR_COLOR : DOOR_COLOR;
+        const corners = doorRectangle(wall.x1, wall.y1, wall.x2, wall.y2, state.doorDepth);
+        g.poly(corners).fill({color, alpha: 0.9});
+        if (secret) {
+          // Revealed secret doors keep a dashed outline, so everybody can tell them from ordinary doors.
+          dashedRectangle(g, corners);
+          g.stroke({width: 2, color, alpha: 0.95});
+        } else {
+          g.poly(corners).stroke({width: 2, color, alpha: 0.95});
+        }
       }
     }
   }

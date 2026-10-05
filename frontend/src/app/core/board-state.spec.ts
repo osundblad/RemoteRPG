@@ -51,7 +51,7 @@ const empty: BoardState = {
   sessionId: 's',
   sessionName: 'Test',
   joinCode: null,
-  settings: { playersMoveAnyPc: false, playersAddTokens: false, playersDraw: false },
+  settings: { playersMoveAnyPc: false, playersAddTokens: false, playersDraw: false, doorDepth: 16 },
   maps: [emptyMap],
   participants: [],
 };
@@ -123,6 +123,7 @@ describe('applyEvent', () => {
           playersMoveAnyPc: true,
           playersAddTokens: true,
           playersDraw: false,
+          doorDepth: 24,
         },
       }),
     );
@@ -130,6 +131,7 @@ describe('applyEvent', () => {
       playersMoveAnyPc: true,
       playersAddTokens: true,
       playersDraw: false,
+      doorDepth: 24,
     });
   });
 

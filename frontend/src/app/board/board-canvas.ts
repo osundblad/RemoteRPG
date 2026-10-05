@@ -146,6 +146,7 @@ export class BoardCanvas implements OnDestroy {
         isGm: me.role === 'GM',
         playersDraw: settings.playersDraw,
         playersMoveAnyPc: settings.playersMoveAnyPc,
+        doorDepth: settings.doorDepth,
       });
     });
 

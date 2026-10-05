@@ -10,6 +10,7 @@ describe('RulesPanel', () => {
       playersMoveAnyPc: true,
       playersAddTokens: false,
       playersDraw: false,
+      doorDepth: 16,
     } satisfies SessionSettings);
     fixture.componentRef.setInput('map', map(false));
     fixture.detectChanges();
@@ -30,6 +31,7 @@ describe('RulesPanel', () => {
         playersMoveAnyPc: true,
         playersAddTokens: true,
         playersDraw: false,
+        doorDepth: 16,
       },
     ]);
   });
@@ -55,6 +57,7 @@ describe('RulesPanel', () => {
     playersMoveAnyPc: false,
     playersAddTokens: false,
     playersDraw: false,
+    doorDepth: 16,
   };
 
   it('only offers automatic recalculation once fog of war is on, and defaults it to off', () => {
@@ -102,6 +105,7 @@ describe('RulesPanel', () => {
       playersMoveAnyPc: false,
       playersAddTokens: false,
       playersDraw: false,
+      doorDepth: 16,
     } satisfies SessionSettings);
     fixture.detectChanges();
     const emitted: SessionSettings[] = [];
@@ -115,5 +119,24 @@ describe('RulesPanel', () => {
     box.dispatchEvent(new Event('change'));
 
     expect(emitted[0].playersDraw).toBe(true);
+  });
+
+  it('lets the GM set the door depth, emitting the complete settings', () => {
+    const fixture = TestBed.createComponent(RulesPanel);
+    fixture.componentRef.setInput('settings', rules);
+    fixture.detectChanges();
+    const emitted: SessionSettings[] = [];
+    fixture.componentInstance.settingsChange.subscribe((s) => emitted.push(s));
+
+    const depth = [...(fixture.nativeElement as HTMLElement).querySelectorAll('label')]
+      .find((l) => l.textContent?.includes('Door depth'))!
+      .querySelector('input[type=range]') as HTMLInputElement;
+    expect(depth.value).toBe('16');
+    depth.value = '28';
+    depth.dispatchEvent(new Event('input'));
+
+    expect(emitted).toEqual([
+      { playersMoveAnyPc: false, playersAddTokens: false, playersDraw: false, doorDepth: 28 },
+    ]);
   });
 });

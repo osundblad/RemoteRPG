@@ -33,6 +33,19 @@ import { MapInfo, SessionSettings } from '../../core/models';
       Players can draw
     </label>
 
+    <label class="field"
+      >Door depth: {{ settings().doorDepth }} px
+      <input
+        type="range"
+        [min]="minDoorDepth"
+        [max]="maxDoorDepth"
+        step="1"
+        [value]="settings().doorDepth"
+        (input)="change({ doorDepth: numberOf($event) })"
+      />
+    </label>
+    <p class="hint">How thick doors are drawn on the board, for everyone.</p>
+
     @if (map(); as m) {
       <label class="field check">
         <input
@@ -72,8 +85,16 @@ export class RulesPanel {
   readonly settingsChange = output<SessionSettings>();
   readonly fogSettingsChange = output<{ fogEnabled: boolean; autoRecalculateFog: boolean }>();
 
+  /** The server accepts a door depth in this range (world pixels). */
+  protected readonly minDoorDepth = 4;
+  protected readonly maxDoorDepth = 40;
+
   protected checked(event: Event): boolean {
     return (event.target as HTMLInputElement).checked;
+  }
+
+  protected numberOf(event: Event): number {
+    return (event.target as HTMLInputElement).valueAsNumber;
   }
 
   protected change(update: Partial<SessionSettings>): void {
