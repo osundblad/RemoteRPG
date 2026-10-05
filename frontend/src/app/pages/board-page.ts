@@ -94,6 +94,7 @@ function randomDrawColor(): string {
         [canDraw]="canDraw()"
         [fogEnabled]="store.activeMap()?.fogEnabled ?? false"
         (recalculateFog)="store.recalculateFog()"
+        (resetExploration)="store.resetExploration()"
         [(tool)]="tool"
         [(penColor)]="penColor"
         [(penWidth)]="penWidth"
@@ -399,6 +400,12 @@ export class BoardPage {
       case 'gmView':
         if (!this.store.isGm()) {
           this.store.requestGmView();
+          return true;
+        }
+        return false;
+      case 'recalculateFog':
+        if (this.store.isGm() && this.store.activeMap()?.fogEnabled) {
+          this.store.recalculateFog();
           return true;
         }
         return false;

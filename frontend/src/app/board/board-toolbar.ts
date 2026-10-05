@@ -43,14 +43,24 @@ import {Tool} from './pixi-board';
       </button>
     </div>
     @if (isGm()) {
-      <button
-        type="button"
-        [disabled]="!fogEnabled()"
-        (click)="recalculateFog.emit()"
-        title="Recalculate the field of vision and explored areas from where the PCs stand now (needs Fog of war under Rules)"
-      >
-        Update FoW
-      </button>
+      <div class="tools fow-tools">
+        <button
+          type="button"
+          [disabled]="!fogEnabled()"
+          (click)="recalculateFog.emit()"
+          title="Recalculate the field of vision and explored areas from where the PCs stand now (needs Fog of war under Rules)"
+        >
+          Update FoW
+        </button>
+        <button
+          type="button"
+          [disabled]="!fogEnabled()"
+          (click)="resetExploration.emit()"
+          title="Forget everything the players have explored; they keep only what the PCs can see right now (needs Fog of war under Rules)"
+        >
+          Reset FoW
+        </button>
+      </div>
     }
 
     @if (canDraw()) {
@@ -274,6 +284,11 @@ import {Tool} from './pixi-board';
       flex: 1;
     }
 
+    .fow-tools button {
+      flex: 1;
+      min-width: 0;
+    }
+
     .view-tools .icon {
       flex: 0 0 auto;
       width: 2.4rem;
@@ -335,6 +350,7 @@ export class BoardToolbar {
   readonly clearAllDrawings = output<void>();
   readonly fitView = output<void>();
   readonly recalculateFog = output<void>();
+  readonly resetExploration = output<void>();
 
   /** First row of the palette; customizable in the settings dialog. */
   readonly presetColors = input<string[]>(['#000000', '#ffffff', '#ff0000', '#008000', '#0000ff']);

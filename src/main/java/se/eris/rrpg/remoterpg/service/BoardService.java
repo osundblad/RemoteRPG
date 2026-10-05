@@ -353,6 +353,12 @@ public class BoardService {
         fog.recalculateNow(mapId);
     }
 
+    /** The GM's "Reset FoW" button: forgets all exploration. The resulting fog update is published by the fog service. */
+    public void resetExploration(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
+        gmMap(actor, sessionId, mapId);
+        fog.resetExploration(mapId);
+    }
+
     public BoardEvent addWall(ParticipantPrincipal actor, UUID sessionId, UUID mapId, AddWallCommand cmd) {
         gmMap(actor, sessionId, mapId);
         if (cmd.kind() == null) {

@@ -70,6 +70,7 @@ describe('SettingsDialog', () => {
       'Fit to view',
       'Walls',
       'End wall drawing',
+      'Update FoW',
     ]);
   });
 

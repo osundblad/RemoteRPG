@@ -134,6 +134,11 @@ public class BoardMessageController {
         board.recalculateFog(Principals.from(principal), sessionId, mapId);
     }
 
+    @MessageMapping("/session/{sessionId}/map/{mapId}/fog/reset")
+    public void resetExploration(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, Principal principal) {
+        board.resetExploration(Principals.from(principal), sessionId, mapId);
+    }
+
     // ---- notes (GM only) ----
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/note/add")

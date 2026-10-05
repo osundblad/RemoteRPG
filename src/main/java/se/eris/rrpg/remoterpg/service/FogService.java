@@ -132,6 +132,22 @@ public class FogService {
     }
 
     /**
+     * The GM's "reset exploration" button: forgets everything the players have ever seen and starts over from what
+     * the PCs can see right now. Drops the stored bitmaps so the recalculation rebuilds the explored area from
+     * scratch, then broadcasts the loss of the areas that are no longer visible.
+     */
+    public void resetExploration(UUID mapId) {
+        GameMap map = maps.findById(mapId).orElseThrow(() -> Errors.notFound("Map not found"));
+        if (!map.isFogEnabled()) {
+            throw Errors.badRequest("Fog of war is not enabled");
+        }
+        FogContext before = context(mapId);
+        states.findById(mapId).ifPresent(states::delete);
+        states.flush();
+        recalculate(map, before);
+    }
+
+    /**
      * Reacts to changed fog rules. {@code before} is what the players saw before the change, captured by the caller
      * before it modified the map.
      */

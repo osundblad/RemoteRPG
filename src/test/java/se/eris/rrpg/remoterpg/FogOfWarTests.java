@@ -368,10 +368,30 @@ class FogOfWarTests {
     }
 
     @Test
+    void resettingExplorationForgetsEverythingButTheCurrentView() {
+        settings(true, false);
+        // The starting spot is explored as soon as fog is turned on.
+        assertThat(fog.context(mapId).explored().at(210, 210)).isTrue();
+
+        // Walk the PC to the far corner and reveal it: now both areas are explored.
+        board.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, 1750, 1150, true));
+        board.recalculateFog(gm, sessionId, mapId);
+        assertThat(fog.context(mapId).explored().at(210, 210)).isTrue();
+        assertThat(fog.context(mapId).explored().at(1750, 1150)).isTrue();
+
+        // Reset: only what the PC can see from where it stands now survives.
+        board.resetExploration(gm, sessionId, mapId);
+        assertThat(fog.context(mapId).explored().at(1750, 1150)).isTrue();
+        assertThat(fog.context(mapId).explored().at(210, 210)).isFalse();
+    }
+
+    @Test
     void onlyTheGmControlsFogWallsAndVision() {
         settings(true, false);
 
         assertThatThrownBy(() -> board.recalculateFog(player, sessionId, mapId)).isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("403");
+        assertThatThrownBy(() -> board.resetExploration(player, sessionId, mapId)).isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("403");
         assertThatThrownBy(() -> board.addWall(player, sessionId, mapId, new AddWallCommand(0, 0, 100, 0, WallKind.WALL)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
@@ -384,6 +404,8 @@ class FogOfWarTests {
     @Test
     void recalculatingWithoutFogIsRejected() {
         assertThatThrownBy(() -> board.recalculateFog(gm, sessionId, mapId)).isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("400");
+        assertThatThrownBy(() -> board.resetExploration(gm, sessionId, mapId)).isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("400");
     }
 

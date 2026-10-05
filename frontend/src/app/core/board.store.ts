@@ -315,6 +315,11 @@ export class BoardStore {
     this.sendToMap('fog/recalculate');
   }
 
+  /** The "Reset FoW" button: forgets everything the players have explored. */
+  resetExploration(): void {
+    this.sendToMap('fog/reset');
+  }
+
   addWall(kind: WallKind, x1: number, y1: number, x2: number, y2: number): void {
     this.sendToMap('wall/add', { kind, x1, y1, x2, y2 });
   }

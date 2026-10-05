@@ -44,6 +44,22 @@ describe('BoardToolbar', () => {
     expect(requests).toBe(1);
   });
 
+  it('offers Reset FoW next to Update FoW, disabled without fog, and asks to reset when pressed', () => {
+    const {buttons} = create(true, true);
+    // Move, Fit view, Update FoW, then Reset FoW.
+    expect(buttons[3].textContent).toContain('Reset FoW');
+    expect(labelled(create(true, false).buttons, 'Reset FoW')?.disabled).toBe(true);
+    expect(create(false, true).buttons.some((b) => b.textContent?.includes('Reset FoW'))).toBe(
+      false,
+    );
+
+    const {fixture, buttons: on} = create(true, true);
+    let resets = 0;
+    fixture.componentInstance.resetExploration.subscribe(() => resets++);
+    labelled(on, 'Reset FoW')!.click();
+    expect(resets).toBe(1);
+  });
+
   it('keeps the drawing tools in a fold and offers walls, doors and secret doors', () => {
     const {fixture} = create(true, true);
     const root = fixture.nativeElement as HTMLElement;
