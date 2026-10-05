@@ -215,6 +215,23 @@ class FogOfWarTests {
     }
 
     @Test
+    void withoutFogPlayersAlsoSeePlainWalls() {
+        // The map starts without fog, so a plain wall is shared with the players (they draw it as a black line).
+        BoardEvent wall = board.addWall(gm, sessionId, mapId, new AddWallCommand(280, 100, 280, 400, WallKind.WALL));
+        assertThat(filter.forPlayers(wall)).isEqualTo(wall);
+        assertThat(wallIdsSeenBy(player)).containsExactly(wall.wall().id());
+
+        // Turning fog on takes the plain walls back from the players; the GM keeps them.
+        settings(true, false);
+        assertThat(wallIdsSeenBy(player)).isEmpty();
+        assertThat(wallIdsSeenBy(gm)).containsExactly(wall.wall().id());
+
+        // A wall added while fog is on is not relayed to the players either.
+        BoardEvent another = board.addWall(gm, sessionId, mapId, new AddWallCommand(0, 0, 0, 70, WallKind.WALL));
+        assertThat(filter.forPlayers(another)).isNull();
+    }
+
+    @Test
     void doorsBlockOnlyWhileClosed() {
         settings(true, true);
         UUID door = board.addWall(gm, sessionId, mapId, new AddWallCommand(280, 100, 280, 400, WallKind.DOOR))
@@ -241,7 +258,7 @@ class FogOfWarTests {
         UUID far = board.addWall(gm, sessionId, mapId, new AddWallCommand(1500, 1000, 1500, 1100, WallKind.DOOR))
                 .wall().id();
         UUID wall = board.addWall(gm, sessionId, mapId, new AddWallCommand(700, 700, 700, 800, WallKind.WALL)).wall().id();
-        assertThat(wallIdsSeenBy(player)).containsExactlyInAnyOrder(near, far); // no fog: all doors, never walls
+        assertThat(wallIdsSeenBy(player)).containsExactlyInAnyOrder(near, far, wall); // no fog: doors and plain walls
 
         settings(true, false);
 

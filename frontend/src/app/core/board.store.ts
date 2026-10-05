@@ -468,6 +468,15 @@ export class BoardStore {
       void this.sync(); // the GM revealed a map: its content comes with a snapshot
       return;
     }
+    // Turning fog on or off changes which walls a player may see (plain walls show as black lines without fog).
+    // Those walls are not carried by the fog update, so reload the map's content from a snapshot.
+    if (event.type === 'MAP_UPDATED' && event.map && !this.isGm()) {
+      const known = board?.maps.find((m) => m.id === event.map!.id);
+      if (known && known.fogEnabled !== event.map.fogEnabled) {
+        void this.sync();
+        return;
+      }
+    }
     this.board.update((current) => (current ? applyEvent(current, event) : current));
   }
 

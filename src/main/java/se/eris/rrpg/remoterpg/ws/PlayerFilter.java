@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.ws;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.EventType;
+import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.WallDto;
 import se.eris.rrpg.remoterpg.fog.FogContext;
@@ -13,7 +14,8 @@ import java.util.UUID;
 /**
  * Decides what part of a board event the players may receive. Hidden things never leave the server: nothing
  * on a map the GM has not revealed, and with fog of war on, NPC tokens outside the field of vision and drawings
- * in unexplored areas are simply not sent. Walls and secret doors are only ever sent to the game master.
+ * in unexplored areas are simply not sent. With fog on, walls are only ever sent to the game master; with fog off
+ * players also get the plain walls. Still hidden secret doors are only ever sent to the game master.
  */
 @Component
 public class PlayerFilter {
@@ -47,10 +49,12 @@ public class PlayerFilter {
         }
         switch (event.type()) {
             case WALL_ADDED, WALL_UPDATED: {
-                // Doors in explored areas are known to the players (also when opened, closed or revealed).
-                // Walls and secret doors never are; doors elsewhere arrive with the fog update that explores them.
+                // Doors in explored areas are known to the players (also when opened, closed or revealed); doors
+                // elsewhere arrive with the fog update that explores them. With fog off the players also get plain
+                // walls (shown as black lines). Still hidden secret doors are never theirs to see.
                 WallDto wall = event.wall();
-                return fog.context(mapId).doorVisible(wall)
+                FogContext context = fog.context(mapId);
+                return context.doorVisible(wall) || (!context.enabled() && wall.kind() == WallKind.WALL)
                         ? event
                         : null;
             }

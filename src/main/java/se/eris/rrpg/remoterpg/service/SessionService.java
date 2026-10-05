@@ -17,6 +17,7 @@ import se.eris.rrpg.remoterpg.dto.NoteDto;
 import se.eris.rrpg.remoterpg.dto.ParticipantDto;
 import se.eris.rrpg.remoterpg.dto.RejoinKeyResponse;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
+import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.dto.WallDto;
 import se.eris.rrpg.remoterpg.fog.FogContext;
 import se.eris.rrpg.remoterpg.repository.WallRepository;
@@ -216,7 +217,8 @@ public class SessionService {
 
     private MapBoardDto mapBoard(ParticipantPrincipal actor, GameMap map) {
         UUID mapId = map.getId();
-        // Players only get what the fog lets through (and only doors, never walls); hidden things are never sent.
+        // Players get what the fog lets through (doors in explored areas); with fog off they also get plain walls,
+        // drawn as black lines. Still hidden secret doors are never sent.
         FogContext known = actor.isGm() ? FogContext.disabled() : fog.context(mapId);
         return new MapBoardDto(
                 mapId,
@@ -242,7 +244,8 @@ public class SessionService {
                         .toList(),
                 walls.findByMapIdOrderByCreatedAt(mapId).stream()
                         .map(WallDto::from)
-                        .filter(w -> actor.isGm() || known.doorVisible(w))
+                        .filter(w -> actor.isGm() || known.doorVisible(w)
+                                || (!map.isFogEnabled() && w.kind() == WallKind.WALL))
                         .toList(),
                 notes.findByMapIdOrderByCreatedAt(mapId).stream()
                         .filter(n -> actor.isGm() || n.isRevealed())

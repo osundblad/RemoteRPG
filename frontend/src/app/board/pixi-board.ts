@@ -73,7 +73,7 @@ export interface RenderState {
   imageOffsetY: number;
   tokens: readonly Token[];
   strokes: readonly Stroke[];
-  /** Vision blockers; only the game master has these. */
+  /** Vision blockers. The GM has all of them; players only get doors (and plain walls when fog is off). */
   walls: readonly Wall[];
   /** GM gets every note; players only the revealed ones. */
   notes: readonly Note[];
@@ -122,6 +122,8 @@ const DRAG_SEND_INTERVAL_MS = 40;
 const MAX_STROKE_POINTS = 1800;
 
 const WALL_COLOR = 0xff4d4d;
+/** Without fog of war, players see the plain walls as black lines (the GM keeps the red ones). */
+const PLAYER_WALL_COLOR = 0x000000;
 const DOOR_COLOR = 0xffa500;
 const OPEN_DOOR_COLOR = 0x7ee081;
 const SECRET_COLOR = 0xd36bff;
@@ -183,8 +185,8 @@ type Mode = 'none' | 'pan' | 'draw' | 'erase' | 'drag' | 'wall' | 'noteDrag' | '
  *
  * Layers, bottom to top: backdrop, map, grid, strokes, fog, tokens, walls (game master), live preview.
  *
- * The fog only darkens the map; what players must not know (NPC tokens in the dark, unexplored drawings, walls)
- * is never sent to them by the server in the first place.
+ * The fog only darkens the map; what players must not know (NPC tokens in the dark, unexplored drawings, and the
+ * walls while fog is on) is never sent to them by the server in the first place.
  */
 export class PixiBoard {
   private readonly fogLayer = new Container();
@@ -798,10 +800,10 @@ export class PixiBoard {
   }
 
   /**
-   * Walls (solid red), doors (orange when closed, green when open) and secret doors (dashed: purple while hidden,
-   * orange or green like a door once revealed). The game master gets all of them and can click a door to open or
-   * close it, or a hidden secret door to reveal it. Players only receive doors (also revealed secret doors) whose
-   * centre they have seen.
+   * Walls (solid red for the GM, black for players), doors (orange when closed, green when open) and secret doors
+   * (dashed: purple while hidden, orange or green like a door once revealed). The game master gets all of them and
+   * can click a door to open or close it, or a hidden secret door to reveal it. Players receive doors (also revealed
+   * secret doors) whose centre they have seen, and, when fog of war is off, the plain walls too.
    */
   private syncWalls(state: RenderState): void {
     // The door thickness is part of the signature so changing it in the rules redraws the doors.
@@ -816,7 +818,7 @@ export class PixiBoard {
       if (wall.kind === 'WALL') {
         g.moveTo(wall.x1, wall.y1)
           .lineTo(wall.x2, wall.y2)
-          .stroke({width: 5, color: WALL_COLOR, alpha: 0.9, cap: 'round'});
+          .stroke({width: 5, color: this.isGm ? WALL_COLOR : PLAYER_WALL_COLOR, alpha: 0.9, cap: 'round'});
       } else if (secret && !wall.revealed) {
         // A hidden secret door blocks like a wall and is shown to the GM as a dashed line.
         dashedLine(g, wall.x1, wall.y1, wall.x2, wall.y2);
