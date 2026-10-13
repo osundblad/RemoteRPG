@@ -218,7 +218,7 @@ public class FogService {
                 BoardEvent.fogUpdated(id, diff(id, before, after, dto))));
     }
 
-    /** Which tokens, drawings and doors the players gain or lose when going from one state to the other. */
+    /** Which tokens, drawings and walls the players gain or lose when going from one state to the other. */
     private FogUpdate diff(UUID mapId, FogContext before, FogContext after, FogDto dto) {
         List<TokenDto> revealedTokens = new ArrayList<>();
         List<UUID> hiddenTokens = new ArrayList<>();
@@ -244,20 +244,22 @@ public class FogService {
                 hiddenStrokes.add(stroke.getId());
             }
         }
-        List<WallDto> revealedDoors = new ArrayList<>();
-        List<UUID> hiddenDoors = new ArrayList<>();
+        // A wall can also change its look without appearing or disappearing: a found secret door stops being shown
+        // as a plain wall once its centre is explored.
+        List<WallDto> revealedWalls = new ArrayList<>();
+        List<UUID> hiddenWalls = new ArrayList<>();
         for (Wall wall : walls.findByMapIdOrderByCreatedAt(mapId)) {
-            WallDto door = WallDto.from(wall);
-            boolean was = before.doorVisible(door);
-            boolean is = after.doorVisible(door);
-            if (!was && is) {
-                revealedDoors.add(door);
-            } else if (was && !is) {
-                hiddenDoors.add(wall.getId());
+            WallDto full = WallDto.from(wall);
+            WallDto was = before.playerView(full);
+            WallDto is = after.playerView(full);
+            if (is != null && !is.equals(was)) {
+                revealedWalls.add(is);
+            } else if (was != null && is == null) {
+                hiddenWalls.add(wall.getId());
             }
         }
-        return new FogUpdate(dto, revealedTokens, hiddenTokens, revealedStrokes, hiddenStrokes, revealedDoors,
-                hiddenDoors);
+        return new FogUpdate(dto, revealedTokens, hiddenTokens, revealedStrokes, hiddenStrokes, revealedWalls,
+                hiddenWalls);
     }
 
     private FogContext load(GameMap map) {

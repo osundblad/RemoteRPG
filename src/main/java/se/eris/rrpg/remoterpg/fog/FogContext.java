@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.fog;
 
 import se.eris.rrpg.remoterpg.domain.TokenType;
+import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.dto.FogDto;
 import se.eris.rrpg.remoterpg.dto.WallDto;
 
@@ -40,29 +41,46 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored) {
     }
 
     /**
-     * Players only know about doors (including revealed secret doors), and only once the centre of the door has
-     * been explored. Walls and still hidden secret doors are never theirs to see.
+     * What the players know about a wall, or null when they know nothing. Without fog they know everything. With
+     * fog, a door (including a revealed secret door) is known once its centre has been explored, and a plain wall
+     * once any part of it has. A still hidden secret door, or a revealed one whose centre is still unexplored, is
+     * shown as a plain wall wherever a wall would be, so a gap in the line never gives it away.
      */
-    public boolean doorVisible(WallDto wall) {
-        if (!wall.isDoor()) {
-            return false;
+    public WallDto playerView(WallDto wall) {
+        if (wall.isDoor() && (!enabled || centreExplored(wall))) {
+            return wall;
         }
-        double x1 = wall.x1();
-        double y1 = wall.y1();
-        double x2 = wall.x2();
-        double y2 = wall.y2();
-        if (!enabled) {
-            return true;
+        if (wall.kind() == WallKind.DOOR || (enabled && !anyPartExplored(wall))) {
+            return null;
         }
-        // Only the centre of the door counts. A closed door blocks the view, so the cell it runs through is often
-        // in its own shadow: also look at the cells right next to the centre on either side of the door.
-        double length = Math.hypot(x2 - x1, y2 - y1);
+        return wall.kind() == WallKind.WALL ? wall : wall.asPlainWall();
+    }
+
+    private boolean centreExplored(WallDto wall) {
+        // A closed door blocks the view, so the cell it runs through is often in its own shadow: also look at the
+        // cells right next to the centre on either side of the door.
+        return exploredNear(wall, (wall.x1() + wall.x2()) / 2, (wall.y1() + wall.y2()) / 2);
+    }
+
+    private boolean anyPartExplored(WallDto wall) {
+        double length = Math.hypot(wall.x2() - wall.x1(), wall.y2() - wall.y1());
+        int steps = Math.max(1, (int) Math.ceil(length / explored.cell()));
+        for (int i = 0; i <= steps; i++) {
+            double t = (double) i / steps;
+            if (exploredNear(wall, wall.x1() + (wall.x2() - wall.x1()) * t, wall.y1() + (wall.y2() - wall.y1()) * t)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether the cell at the point, or the cell on either side of the wall next to it, has been explored. */
+    private boolean exploredNear(WallDto wall, double x, double y) {
+        double length = Math.hypot(wall.x2() - wall.x1(), wall.y2() - wall.y1());
         double step = explored.cell();
-        double cx = (x1 + x2) / 2;
-        double cy = (y1 + y2) / 2;
-        double nx = length == 0 ? 0 : -(y2 - y1) / length * step;
-        double ny = length == 0 ? 0 : (x2 - x1) / length * step;
-        return explored.at(cx, cy) || explored.at(cx + nx, cy + ny) || explored.at(cx - nx, cy - ny);
+        double nx = length == 0 ? 0 : -(wall.y2() - wall.y1()) / length * step;
+        double ny = length == 0 ? 0 : (wall.x2() - wall.x1()) / length * step;
+        return explored.at(x, y) || explored.at(x + nx, y + ny) || explored.at(x - nx, y - ny);
     }
 
     public FogDto toDto() {

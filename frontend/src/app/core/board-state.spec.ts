@@ -277,8 +277,8 @@ describe('applyEvent', () => {
           hiddenTokenIds: ['g'],
           revealedStrokes: [],
           hiddenStrokeIds: ['s1'],
-          revealedDoors: [door],
-          hiddenDoorIds: ['old'],
+          revealedWalls: [door],
+          hiddenWallIds: ['old'],
         },
       }),
     );
@@ -301,8 +301,8 @@ describe('applyEvent', () => {
           hiddenTokenIds: [],
           revealedStrokes: [],
           hiddenStrokeIds: [],
-          revealedDoors: [],
-          hiddenDoorIds: [],
+          revealedWalls: [],
+          hiddenWallIds: [],
         },
       }),
     );

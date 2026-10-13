@@ -192,10 +192,10 @@ function applyMapContentEvent(map: MapState, event: BoardEvent): MapState {
       for (const stroke of update.revealedStrokes) {
         strokes = upsert<Stroke>(strokes, stroke);
       }
-      const hiddenDoors = new Set(update.hiddenDoorIds);
-      let walls = map.walls.filter((w) => !hiddenDoors.has(w.id));
-      for (const door of update.revealedDoors) {
-        walls = upsert<Wall>(walls, door);
+      const hiddenWalls = new Set(update.hiddenWallIds);
+      let walls = map.walls.filter((w) => !hiddenWalls.has(w.id));
+      for (const wall of update.revealedWalls) {
+        walls = upsert<Wall>(walls, wall);
       }
       return { ...map, fog: update.fog, tokens, strokes, walls };
     }

@@ -175,8 +175,9 @@ export interface FogUpdate {
   hiddenTokenIds: string[];
   revealedStrokes: Stroke[];
   hiddenStrokeIds: string[];
-  revealedDoors: Wall[];
-  hiddenDoorIds: string[];
+  /** Walls and doors that just became known, or that replace a known one with a new look (a found secret door). */
+  revealedWalls: Wall[];
+  hiddenWallIds: string[];
 }
 
 /** A map with everything on it. */

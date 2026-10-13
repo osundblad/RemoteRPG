@@ -73,7 +73,7 @@ export interface RenderState {
   imageOffsetY: number;
   tokens: readonly Token[];
   strokes: readonly Stroke[];
-  /** Vision blockers. The GM has all of them; players only get doors (and plain walls when fog is off). */
+  /** Vision blockers. The GM has all of them; with fog on, players only get the ones they have explored. */
   walls: readonly Wall[];
   /** GM gets every note; players only the revealed ones. */
   notes: readonly Note[];
@@ -122,8 +122,13 @@ const DRAG_SEND_INTERVAL_MS = 40;
 const MAX_STROKE_POINTS = 1800;
 
 const WALL_COLOR = 0xff4d4d;
-/** Without fog of war, players see the plain walls as black lines (the GM keeps the red ones). */
-const PLAYER_WALL_COLOR = 0x000000;
+/** The darkness of the fog of war. */
+const FOG_COLOR = 0x08080c;
+/**
+ * Players see the plain walls as dark lines (the GM keeps the red ones). Drawn opaque in exactly the fog's colour,
+ * the part of a wall that runs on into unexplored darkness blends into it.
+ */
+const PLAYER_WALL_COLOR = FOG_COLOR;
 const DOOR_COLOR = 0xffa500;
 const OPEN_DOOR_COLOR = 0x7ee081;
 const SECRET_COLOR = 0xd36bff;
@@ -197,10 +202,11 @@ type Mode = 'none' | 'pan' | 'draw' | 'erase' | 'drag' | 'wall' | 'noteDrag' | '
  * PixiJS renderer for the shared board. It is deliberately independent of Angular: it receives plain state via
  * {@link render} and reports user intent through {@link BoardCallbacks}.
  *
- * Layers, bottom to top: backdrop, map, grid, strokes, fog, tokens, walls (game master), live preview.
+ * Layers, bottom to top: backdrop, map, grid, strokes, fog, tokens, walls, live preview. Walls sit above the fog so
+ * they keep a sharp edge where the soft fog fades out.
  *
- * The fog only darkens the map; what players must not know (NPC tokens in the dark, unexplored drawings, and the
- * walls while fog is on) is never sent to them by the server in the first place.
+ * The fog only darkens the map; what players must not know (NPC tokens in the dark, unexplored drawings, walls
+ * and doors) is never sent to them by the server in the first place.
  */
 export class PixiBoard {
   private readonly fogLayer = new Container();
@@ -819,8 +825,8 @@ export class PixiBoard {
    * Walls (solid red for the GM, black for players), doors (orange when closed, green when open) and secret doors
    * (a purple dashed line while hidden; once revealed, an orange/green door marked with a purple dashed outline and
    * a centre diamond). The game master gets all of them and can click a door to open or close it, or a hidden secret
-   * door to reveal it. Players receive doors (also revealed secret doors) whose centre they have seen, and, when fog
-   * of war is off, the plain walls too.
+   * door to reveal it. With fog of war on, players receive the walls they have explored and the doors (also revealed
+   * secret doors) whose centre they have seen; a secret door they have not found arrives as a plain wall.
    */
   private syncWalls(state: RenderState): void {
     // The door thickness is part of the signature so changing it in the rules redraws the doors.
@@ -835,7 +841,12 @@ export class PixiBoard {
       if (wall.kind === 'WALL') {
         g.moveTo(wall.x1, wall.y1)
           .lineTo(wall.x2, wall.y2)
-          .stroke({width: 5, color: this.isGm ? WALL_COLOR : PLAYER_WALL_COLOR, alpha: 0.9, cap: 'round'});
+          .stroke({
+            width: 5,
+            color: this.isGm ? WALL_COLOR : PLAYER_WALL_COLOR,
+            alpha: this.isGm ? 0.9 : 1,
+            cap: 'round',
+          });
       } else if (secret && !wall.revealed) {
         // A hidden secret door blocks like a wall and is shown to the GM as a dashed line.
         dashedLine(g, wall.x1, wall.y1, wall.x2, wall.y2);
@@ -891,9 +902,9 @@ export class PixiBoard {
             ? explored
             : unexplored;
         const offset = (row * fog.cols + col) * 4;
-        image.data[offset] = 8;
-        image.data[offset + 1] = 8;
-        image.data[offset + 2] = 12;
+        image.data[offset] = (FOG_COLOR >> 16) & 0xff;
+        image.data[offset + 1] = (FOG_COLOR >> 8) & 0xff;
+        image.data[offset + 2] = FOG_COLOR & 0xff;
         image.data[offset + 3] = Math.round(alpha * 255);
       }
     }

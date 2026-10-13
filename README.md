@@ -269,10 +269,10 @@ Fog of war is set per map. Tick **Fog of war** under Rules (for the selected map
 
 Walls, doors and secret doors all block the view:
 
-- **Wall** (solid red): only the GM sees it.
+- **Wall** (solid red for the GM): players see it as a sharp black line once any part of it has been seen.
 - **Door** (orange; green when open): players see it once the centre of the door has been seen, but it blocks their view
   until the GM opens it by clicking it.
-- **Secret door** (dashed purple): blocks the view like a wall and is completely hidden from players. Clicking it
+- **Secret door** (dashed purple): blocks the view like a wall, and players see it as just that, a plain wall. Clicking it
   as GM *reveals* it: from then on it works as an ordinary door (players see it once the centre has been seen, and
   you open and close it by clicking), but it stays dashed, orange when closed and green when open.
 
@@ -284,8 +284,9 @@ a PC reveals nothing. The field of vision and explored areas are only updated wh
 **Update FoW** in the left menu, just below Move. With the option on, they follow the PCs, and changes to walls, doors or vision,
 automatically. Auto recalculation is off by default. Changing a map's picture or board size starts a new exploration on that map.
 
-The hiding happens on the server: NPC tokens in the dark, drawings in unexplored areas, walls, secret doors and unexplored doors are never
-sent to players, so inspecting the browser cannot reveal them. **One exception:** the map picture itself is
+The hiding happens on the server: NPC tokens in the dark, drawings, walls and doors in unexplored areas are never
+sent to players, and unfound secret doors only ever reach them as plain walls, so inspecting the browser cannot
+reveal them. **One exception:** the map picture itself is
 sent in full and only covered by the fog on screen, so a technically skilled player could download it. If that
 matters, split the map into parts or only upload what is already known to the party.
 
