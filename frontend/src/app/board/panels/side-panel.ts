@@ -90,6 +90,7 @@ import { Icon } from '../../ui/icon';
               [token]="selectedToken()"
               [players]="players()"
               [isGm]="isGm()"
+              [canRemove]="canRemoveSelected()"
               (ownerChange)="ownerChange.emit($event)"
               (visionChange)="visionChange.emit($event)"
               [loadTokenImages]="loadTokenImages()"
@@ -209,6 +210,21 @@ export class SidePanel {
       return false;
     }
     return this.isGm() || token.ownerParticipantId === this.me()?.participantId;
+  });
+
+  /** The GM removes any token; a player only one they own, and only while players may add tokens. */
+  protected readonly canRemoveSelected = computed(() => {
+    const token = this.selectedToken();
+    if (!token) {
+      return false;
+    }
+    if (this.isGm()) {
+      return true;
+    }
+    return (
+      token.ownerParticipantId === this.me()?.participantId &&
+      (this.board()?.settings.playersAddTokens ?? false)
+    );
   });
 }
 

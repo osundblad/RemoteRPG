@@ -25,11 +25,12 @@ const dormantPc: Token = {
   visionRadius: 0,
 };
 
-function setup(token: Token | null, isGm = true) {
+function setup(token: Token | null, isGm = true, canRemove = isGm) {
   const fixture = TestBed.createComponent(SelectedTokenPanel);
   fixture.componentRef.setInput('token', token);
   fixture.componentRef.setInput('players', [alice]);
   fixture.componentRef.setInput('isGm', isGm);
+  fixture.componentRef.setInput('canRemove', canRemove);
   fixture.detectChanges();
   return { fixture, el: fixture.nativeElement as HTMLElement };
 }
@@ -163,6 +164,24 @@ describe('SelectedTokenPanel', () => {
     expect(
       [...el.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Remove picture'),
     ).toBe(true);
+  });
+
+  it('offers a player the remove button when they may remove the token', () => {
+    const { fixture, el } = setup(
+      { ...npc, type: 'PC', ownerParticipantId: 'alice' },
+      false,
+      true,
+    );
+    const removed: string[] = [];
+    fixture.componentInstance.removed.subscribe((id) => removed.push(id));
+    const button = [...el.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Remove from board',
+    ) as HTMLButtonElement;
+
+    button.click();
+
+    expect(removed).toEqual(['n1']);
+    expect(field(el, 'Description')).toBeFalsy();
   });
 
   it('prompts to select when nothing is selected', () => {

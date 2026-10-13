@@ -20,6 +20,7 @@ import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
+import se.eris.rrpg.remoterpg.dto.RemoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SessionSettings;
 
@@ -237,6 +238,31 @@ class BoardServiceAuthorizationTests {
     void gmCanMoveAnyToken() {
         board.moveToken(gm, sessionId, mapId, new MoveTokenCommand(npcToken, 5, 5, true));
         board.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pcToken, 6, 6, true));
+    }
+
+    @Test
+    void playersRemoveOnlyTheirOwnTokensAndOnlyWhileTheyMayAddTokens() {
+        board.updateSettings(gm, sessionId, new SessionSettings(true, false, false));
+        assertThatThrownBy(() -> board.removeToken(player, sessionId, mapId, new RemoveTokenCommand(pcToken)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+
+        board.updateSettings(gm, sessionId, new SessionSettings(true, true, false));
+        assertThatThrownBy(() -> board.removeToken(otherPlayer, sessionId, mapId, new RemoveTokenCommand(pcToken)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        assertThatThrownBy(() -> board.removeToken(player, sessionId, mapId, new RemoveTokenCommand(npcToken)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+
+        BoardEvent event = board.removeToken(player, sessionId, mapId, new RemoveTokenCommand(pcToken));
+        assertThat(event.type()).isEqualTo(EventType.TOKEN_REMOVED);
+        assertThat(mapOf(gm).tokens()).noneSatisfy(t -> assertThat(t.id()).isEqualTo(pcToken));
+    }
+
+    @Test
+    void gmCanRemoveAnyTokenRegardlessOfPlayerRules() {
+        board.updateSettings(gm, sessionId, new SessionSettings(false, false, false));
+        board.removeToken(gm, sessionId, mapId, new RemoveTokenCommand(pcToken));
+        board.removeToken(gm, sessionId, mapId, new RemoveTokenCommand(npcToken));
+        assertThat(mapOf(gm).tokens()).isEmpty();
     }
 
     private void allowPlayersToDraw() {

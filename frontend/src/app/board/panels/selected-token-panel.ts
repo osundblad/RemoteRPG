@@ -4,7 +4,8 @@ import { ImageSelector } from '../image-selector';
 
 /**
  * Editor for the selected token: its name, color and picture. The GM additionally edits the description and, for
- * PC tokens, the controlling player, vision and a remove button. A player only ever sees this for a token they own.
+ * PC tokens, the controlling player and vision. A player only ever sees this for a token they own, and may remove it
+ * when the GM lets players add tokens.
  */
 @Component({
   selector: 'app-selected-token-panel',
@@ -93,7 +94,7 @@ import { ImageSelector } from '../image-selector';
           </button>
         }
       }
-      @if (isGm()) {
+      @if (canRemove()) {
         <button type="button" class="danger" (click)="removed.emit(t.id)">Remove from board</button>
       }
     } @else {
@@ -123,6 +124,8 @@ export class SelectedTokenPanel {
   readonly players = input.required<readonly Participant[]>();
   /** The GM edits every field; a player only ever sees this for their own token and cannot edit the description. */
   readonly isGm = input(false);
+  /** The GM may remove any token; a player only their own, and only while players may add tokens. */
+  readonly canRemove = input(false);
   /** Loads the campaign's token images on demand, for reusing an existing picture. */
   readonly loadTokenImages = input<() => Promise<readonly ImageInfo[]>>(() => Promise.resolve([]));
   /** Builds the URL for an image's bytes, for the picture search thumbnails. */

@@ -239,13 +239,20 @@ public class BoardService {
         return BoardEvent.tokenUpdated(mapId, TokenDto.from(tokens.save(token)));
     }
 
+    /** The GM may remove any token; a player only one they own, and only while players may add tokens. */
     public BoardEvent removeToken(ParticipantPrincipal actor, UUID sessionId, UUID mapId, RemoveTokenCommand cmd) {
-        gmMap(actor, sessionId, mapId);
+        mapFor(actor, sessionId, mapId);
         if (cmd.tokenId() == null) {
             throw Errors.badRequest("Token id is required");
         }
         Token token = tokens.findByIdAndMapId(cmd.tokenId(), mapId)
                 .orElseThrow(() -> Errors.notFound("Token not found"));
+        if (!actor.isGm()) {
+            boolean addAllowed = sessions.findById(sessionId).map(GameSession::isPlayersAddTokens).orElse(false);
+            if (!addAllowed || !actor.participantId().equals(token.getOwnerParticipantId())) {
+                throw Errors.forbidden("You can only remove a token you own");
+            }
+        }
         tokens.delete(token);
         if (token.getType() == TokenType.PC) {
             fog.autoRecalculate(mapId);

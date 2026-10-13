@@ -762,18 +762,17 @@ test('a player edits the name and color of the token they control', async ({ bro
   await gm.getByRole('button', { name: 'Add to board' }).click();
   await expect.poll(async () => (await boardOf(player)).tokens.length).toBe(1);
 
-  // Alice selects her token; the editor appears for her even though she may not add tokens.
+  // Alice selects her token and the editor appears for her.
   const box = (await player.locator('.canvas canvas').boundingBox())!;
   await player.waitForTimeout(300);
   await player.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await expect(player.getByText('Alice (PC)')).toBeVisible();
 
   // She gets name, color and picture, but none of the GM-only controls.
-  await expect(player.getByLabel('Color')).toBeVisible();
-  await expect(player.getByLabel('Picture')).toBeVisible();
+  await expect(player.locator('app-selected-token-panel').getByLabel('Color')).toBeVisible();
+  await expect(player.getByText('Picture', { exact: true })).toBeVisible();
   await expect(player.getByLabel('Description')).toHaveCount(0);
   await expect(player.getByLabel('Controlled by')).toHaveCount(0);
-  await expect(player.getByRole('button', { name: 'Remove from board' })).toHaveCount(0);
 
   // Renaming her own token sticks, and the GM sees it.
   await player.getByLabel('Name', { exact: true }).fill('Sir Alice');
@@ -781,6 +780,29 @@ test('a player edits the name and color of the token they control', async ({ bro
   await expect
     .poll(async () => (await boardOf(gm)).tokens[0].label, { timeout: 5000 })
     .toBe('Sir Alice');
+
+  // While players may add tokens, she may also remove her own, after confirming.
+  await gm.getByLabel('Players can add tokens').check();
+  await expect.poll(async () => (await boardOf(player)).settings.playersAddTokens).toBe(true);
+  await player.getByRole('button', { name: 'Remove from board' }).click();
+  await expect(player.getByRole('dialog')).toContainText('Sir Alice will be removed');
+  await player.getByRole('button', { name: 'Cancel' }).click();
+  await expect(player.getByRole('dialog')).toHaveCount(0);
+  expect((await boardOf(gm)).tokens).toHaveLength(1);
+
+  await player.getByRole('button', { name: 'Remove from board' }).click();
+  await player.getByRole('dialog').getByRole('button', { name: 'Remove from board' }).click();
+  await expect.poll(async () => (await boardOf(gm)).tokens.length).toBe(0);
+
+  // Without that permission the button is gone.
+  await gm.getByLabel('Name', { exact: true }).fill('Alice');
+  await gm.getByRole('button', { name: 'Add to board' }).click();
+  await expect.poll(async () => (await boardOf(player)).tokens.length).toBe(1);
+  await gm.getByLabel('Players can add tokens').uncheck();
+  await expect.poll(async () => (await boardOf(player)).settings.playersAddTokens).toBe(false);
+  await player.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(player.getByText('Alice (PC)')).toBeVisible();
+  await expect(player.getByRole('button', { name: 'Remove from board' })).toHaveCount(0);
 
   await gmContext.close();
   await playerContext.close();

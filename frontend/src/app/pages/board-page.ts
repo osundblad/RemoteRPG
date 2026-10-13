@@ -216,6 +216,17 @@ function randomDrawColor(): string {
       (cancelled)="participantToRemove.set(null)"
     />
 
+    <app-confirm-dialog
+      [open]="tokenToRemove() !== null"
+      heading="Remove token?"
+      [message]="
+        (tokenToRemove()?.label ?? '') + ' will be removed from the board. This cannot be undone.'
+      "
+      confirmLabel="Remove from board"
+      (confirmed)="confirmRemoveToken()"
+      (cancelled)="tokenToRemove.set(null)"
+    />
+
     <app-settings-dialog
       [open]="settingsOpen()"
       [isGm]="store.isGm()"
@@ -303,6 +314,9 @@ export class BoardPage {
   /** The player waiting for the GM to confirm their removal. */
   protected readonly participantToRemove = signal<Participant | null>(null);
 
+  /** The token a player is about to remove, waiting for their confirmation. */
+  protected readonly tokenToRemove = signal<Token | null>(null);
+
   constructor() {
     // What is selected (or has an open note window) on one map means nothing on another.
     effect(() => {
@@ -364,7 +378,12 @@ export class BoardPage {
     if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) {
       return;
     }
-    if (this.settingsOpen() || this.confirmClear() !== null || this.mapToDelete() !== null) {
+    if (
+      this.settingsOpen() ||
+      this.confirmClear() !== null ||
+      this.mapToDelete() !== null ||
+      this.tokenToRemove() !== null
+    ) {
       return;
     }
     if (isTyping(event.target)) {
@@ -681,9 +700,23 @@ export class BoardPage {
     }
   }
 
+  /** The GM removes at once; a player confirms first, since they may not be able to get the token back as it was. */
   protected removeToken(tokenId: string): void {
-    this.store.removeToken(tokenId);
-    this.selectedId.set(null);
+    if (this.store.isGm()) {
+      this.store.removeToken(tokenId);
+      this.selectedId.set(null);
+      return;
+    }
+    this.tokenToRemove.set(this.allTokens().find((t) => t.id === tokenId) ?? null);
+  }
+
+  protected confirmRemoveToken(): void {
+    const token = this.tokenToRemove();
+    if (token) {
+      this.store.removeToken(token.id);
+      this.selectedId.set(null);
+    }
+    this.tokenToRemove.set(null);
   }
 
   /** Every token on every map the caller has (the GM has them all). */
