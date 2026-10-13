@@ -6,17 +6,15 @@ import se.eris.rrpg.remoterpg.dto.FogDto;
 import se.eris.rrpg.remoterpg.dto.WallDto;
 
 import java.util.List;
-import java.util.Set;
-import java.util.UUID;
 
 /**
- * What the players are allowed to know about a session: the visible and explored bitmaps, the walls the PCs have
- * looked at and their exact fields of vision (Base64 encoded {@link Sights}), or nothing at all when fog of war is
- * off (then they may see everything).
+ * What the players are allowed to know about a session: the visible and explored bitmaps, the parts of walls the PCs
+ * have looked at and their exact fields of vision (Base64 encoded {@link Sights}), or nothing at all when fog of war
+ * is off (then they may see everything).
  */
-public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, Set<UUID> seenWalls, String sight) {
+public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, SeenWalls seenWalls, String sight) {
 
-    private static final FogContext DISABLED = new FogContext(false, null, null, Set.of(), "");
+    private static final FogContext DISABLED = new FogContext(false, null, null, SeenWalls.none(), "");
 
     public static FogContext disabled() {
         return DISABLED;
@@ -47,17 +45,24 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, Set
      * What the players know about a wall, or null when they know nothing. Without fog they know everything. With
      * fog, a door (including a revealed secret door) is known once its centre has been explored, and a plain wall
      * once a PC has looked at it: a wall that only touches the explored area, like the side of a passage behind a
-     * closed secret door, stays unknown. A still hidden secret door, or a revealed one whose centre is still
-     * unexplored, is shown as a plain wall once looked at, so a gap in the line never gives it away.
+     * closed secret door, stays unknown. Only the seen part of a wall is sent, from the first to the last seen
+     * {@link SeenWalls#PIECE piece}, so a long wall does not give away how far it runs. A still hidden secret door,
+     * or a revealed one whose centre is still unexplored, is shown as a plain wall once looked at, so a gap in the
+     * line never gives it away.
      */
     public WallDto playerView(WallDto wall) {
         if (wall.isDoor() && (!enabled || centreExplored(wall))) {
             return wall;
         }
-        if (wall.kind() == WallKind.DOOR || (enabled && !seenWalls.contains(wall.id()))) {
+        if (wall.kind() == WallKind.DOOR) {
             return null;
         }
-        return wall.kind() == WallKind.WALL ? wall : wall.asPlainWall();
+        WallDto plain = wall.kind() == WallKind.WALL ? wall : wall.asPlainWall();
+        if (!enabled) {
+            return plain;
+        }
+        double[] extent = seenWalls.extent(wall.id(), Math.hypot(wall.x2() - wall.x1(), wall.y2() - wall.y1()));
+        return extent == null ? null : plain.between(extent[0], extent[1]);
     }
 
     private boolean centreExplored(WallDto wall) {

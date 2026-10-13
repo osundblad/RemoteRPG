@@ -2,7 +2,6 @@ package se.eris.rrpg.remoterpg.fog;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.BitSet;
 import java.util.List;
 
 /**
@@ -19,14 +18,21 @@ public final class Visibility {
     }
 
     /**
-     * What the origin sees: the visible polygon, and which of the walls it actually looked at.
+     * What the origin sees: the visible polygon, and which parts of the walls it actually looked at.
      *
-     * @param polygon flat list x0, y0, x1, y1, ... clipped to the square around the origin with the given radius
-     *                (callers also apply the circle)
-     * @param seen    indexes into the given walls of those with part of their face in view, within the radius. A
-     *                wall that only touches the view at a point, like one running away behind a corner, is not seen.
+     * @param polygon  flat list x0, y0, x1, y1, ... clipped to the square around the origin with the given radius
+     *                 (callers also apply the circle)
+     * @param glimpses the stretches of wall face in view, within the radius. A wall that only touches the view at a
+     *                 point, like one running away behind a corner, is not seen at all.
      */
-    public record Sight(double[] polygon, BitSet seen) {
+    public record Sight(double[] polygon, List<Glimpse> glimpses) {
+    }
+
+    /**
+     * Part of a wall in view: {@code wall} indexes into the given walls, {@code from} and {@code to} run along it
+     * from 0 at its first end to 1 at its second, with {@code from <= to}.
+     */
+    public record Glimpse(int wall, double from, double to) {
     }
 
     public static double[] polygon(double ox, double oy, double radius, List<Segment> walls) {
@@ -84,19 +90,58 @@ public final class Visibility {
 
         // No wall endpoint lies strictly between two neighbouring rays, so the nearest wall stays the same across
         // the gap: when both rays hit the same wall, the stretch of its face between the two hits is in view.
-        BitSet seen = new BitSet();
+        List<Glimpse> glimpses = new ArrayList<>();
         for (int i = 0; i < n; i++) {
             int j = (i + 1) % n;
             if (hit[i] != hit[j] || hit[i] >= wallIndexes.size()) {
                 continue;
             }
-            Segment face = new Segment(polygon[2 * i], polygon[2 * i + 1], polygon[2 * j], polygon[2 * j + 1]);
-            if (Math.hypot(face.x2() - face.x1(), face.y2() - face.y1()) >= MIN_SEEN_LENGTH
-                    && distanceToSegment(ox, oy, face) <= radius) {
-                seen.set(wallIndexes.get(hit[i]));
+            Segment face = insideCircle(
+                    new Segment(polygon[2 * i], polygon[2 * i + 1], polygon[2 * j], polygon[2 * j + 1]), ox, oy, radius);
+            if (face == null || Math.hypot(face.x2() - face.x1(), face.y2() - face.y1()) < MIN_SEEN_LENGTH) {
+                continue;
             }
+            int index = wallIndexes.get(hit[i]);
+            Segment wall = walls.get(index);
+            double a = along(wall, face.x1(), face.y1());
+            double b = along(wall, face.x2(), face.y2());
+            glimpses.add(new Glimpse(index, Math.min(a, b), Math.max(a, b)));
         }
-        return new Sight(polygon, seen);
+        return new Sight(polygon, glimpses);
+    }
+
+    /** Where a point on the wall lies along it: 0 at its first end, 1 at its second. */
+    private static double along(Segment wall, double x, double y) {
+        double dx = wall.x2() - wall.x1();
+        double dy = wall.y2() - wall.y1();
+        double lengthSquared = dx * dx + dy * dy;
+        return lengthSquared == 0 ? 0
+                : Math.max(0, Math.min(1, ((x - wall.x1()) * dx + (y - wall.y1()) * dy) / lengthSquared));
+    }
+
+    /** The part of the segment within the circle, or null if none of it is. */
+    private static Segment insideCircle(Segment s, double cx, double cy, double radius) {
+        double dx = s.x2() - s.x1();
+        double dy = s.y2() - s.y1();
+        double fx = s.x1() - cx;
+        double fy = s.y1() - cy;
+        double a = dx * dx + dy * dy;
+        double b = 2 * (fx * dx + fy * dy);
+        double c = fx * fx + fy * fy - radius * radius;
+        if (a == 0) {
+            return c <= 0 ? s : null;
+        }
+        double discriminant = b * b - 4 * a * c;
+        if (discriminant < 0) {
+            return null;
+        }
+        double root = Math.sqrt(discriminant);
+        double from = Math.max(0, (-b - root) / (2 * a));
+        double to = Math.min(1, (-b + root) / (2 * a));
+        if (from > to) {
+            return null;
+        }
+        return new Segment(s.x1() + dx * from, s.y1() + dy * from, s.x1() + dx * to, s.y1() + dy * to);
     }
 
     /** Even-odd test of a point against a flat polygon. */
@@ -159,14 +204,5 @@ public final class Visibility {
             return null;
         }
         return new Segment(s.x1() + dx * from, s.y1() + dy * from, s.x1() + dx * to, s.y1() + dy * to);
-    }
-
-    static double distanceToSegment(double px, double py, Segment s) {
-        double dx = s.x2() - s.x1();
-        double dy = s.y2() - s.y1();
-        double lengthSquared = dx * dx + dy * dy;
-        double t = lengthSquared == 0 ? 0
-                : Math.max(0, Math.min(1, ((px - s.x1()) * dx + (py - s.y1()) * dy) / lengthSquared));
-        return Math.hypot(px - (s.x1() + t * dx), py - (s.y1() + t * dy));
     }
 }

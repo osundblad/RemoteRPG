@@ -28,7 +28,7 @@ public class FogState {
     @Column(nullable = false)
     private byte[] explored;
 
-    /** Ids of the walls the PCs have looked at, as 16-byte values one after another. */
+    /** Which parts of which walls the PCs have looked at, see {@code SeenWalls}. */
     @Column(nullable = false)
     private byte[] seenWalls;
 

@@ -1,0 +1,95 @@
+package se.eris.rrpg.remoterpg.fog;
+
+import java.nio.ByteBuffer;
+import java.util.BitSet;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * Which parts of which walls the PCs have looked at. Each wall is cut into pieces of {@link #PIECE} board pixels
+ * (half a square, the step walls snap to), and a piece counts as seen once any of it has been in view.
+ *
+ * <p>Stored as, for each wall: its 16-byte id, a 2-byte length, and that many bytes of piece bits
+ * ({@link BitSet#toByteArray()}).
+ */
+public final class SeenWalls {
+
+    public static final double PIECE = 35;
+
+    private final Map<UUID, BitSet> pieces;
+
+    private SeenWalls(Map<UUID, BitSet> pieces) {
+        this.pieces = pieces;
+    }
+
+    public static SeenWalls none() {
+        return new SeenWalls(new HashMap<>());
+    }
+
+    /** Marks the part of the wall from {@code from} to {@code to} (0 at its first end, 1 at its second) as seen. */
+    public void mark(UUID wall, double length, double from, double to) {
+        int count = count(length);
+        int first = Math.clamp((int) Math.floor(from * length / PIECE), 0, count - 1);
+        int last = Math.clamp((int) Math.ceil(to * length / PIECE) - 1, first, count - 1);
+        pieces.computeIfAbsent(wall, id -> new BitSet()).set(first, last + 1);
+    }
+
+    /**
+     * The seen part of the wall as {from, to} along it, running from the start of the first seen piece to the end
+     * of the last; null when none of it has been seen.
+     */
+    public double[] extent(UUID wall, double length) {
+        BitSet bits = pieces.get(wall);
+        if (bits == null || bits.isEmpty()) {
+            return null;
+        }
+        int count = count(length);
+        int first = Math.min(bits.nextSetBit(0), count - 1);
+        int last = Math.min(bits.length() - 1, count - 1);
+        return length == 0 ? new double[]{0, 1}
+                : new double[]{first * PIECE / length, Math.min(1, (last + 1) * PIECE / length)};
+    }
+
+    /** Forgets walls that no longer exist. */
+    public void retain(Set<UUID> walls) {
+        pieces.keySet().retainAll(walls);
+    }
+
+    private static int count(double length) {
+        return Math.max(1, (int) Math.ceil(length / PIECE));
+    }
+
+    public byte[] toBytes() {
+        int size = 0;
+        Map<UUID, byte[]> encoded = new HashMap<>();
+        for (Map.Entry<UUID, BitSet> entry : pieces.entrySet()) {
+            byte[] bits = entry.getValue().toByteArray();
+            encoded.put(entry.getKey(), bits);
+            size += 16 + 2 + bits.length;
+        }
+        ByteBuffer buffer = ByteBuffer.allocate(size);
+        for (Map.Entry<UUID, byte[]> entry : encoded.entrySet()) {
+            buffer.putLong(entry.getKey().getMostSignificantBits()).putLong(entry.getKey().getLeastSignificantBits());
+            buffer.putShort((short) entry.getValue().length).put(entry.getValue());
+        }
+        return buffer.array();
+    }
+
+    public static SeenWalls fromBytes(byte[] data) {
+        Map<UUID, BitSet> pieces = new HashMap<>();
+        ByteBuffer buffer = ByteBuffer.wrap(data);
+        while (buffer.remaining() >= 18) {
+            UUID id = new UUID(buffer.getLong(), buffer.getLong());
+            int length = Short.toUnsignedInt(buffer.getShort());
+            if (length > buffer.remaining()) {
+                break;
+            }
+            byte[] bits = new byte[length];
+            buffer.get(bits);
+            pieces.put(id, BitSet.valueOf(bits));
+        }
+        return new SeenWalls(pieces);
+    }
+}

@@ -3,8 +3,11 @@ package se.eris.rrpg.remoterpg.fog;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 
 class VisibilityTests {
 
@@ -76,20 +79,26 @@ class VisibilityTests {
                 new Segment(400, 300, 600, 300)); // 2: also in view, above
         Visibility.Sight sight = Visibility.sight(500, 500, 300, walls);
 
-        assertThat(sight.seen().stream().boxed().toList()).containsExactlyInAnyOrder(0, 2);
+        assertThat(seen(sight)).containsExactlyInAnyOrder(0, 2);
     }
 
     @Test
-    void aLongWallRunningFarOutOfSightIsSeen() {
-        List<Segment> walls = List.of(new Segment(550, 400, 3000, 400));
-        assertThat(Visibility.sight(500, 500, 300, walls).seen().get(0)).isTrue();
+    void onlyThePartOfALongWallWithinTheRadiusIsSeen() {
+        // 100 px above the origin, the circle of 300 px meets the wall at x = 500 +- 283.
+        List<Segment> walls = List.of(new Segment(0, 400, 3000, 400));
+        List<Visibility.Glimpse> glimpses = Visibility.sight(500, 500, 300, walls).glimpses();
+
+        double from = glimpses.stream().mapToDouble(Visibility.Glimpse::from).min().orElseThrow() * 3000;
+        double to = glimpses.stream().mapToDouble(Visibility.Glimpse::to).max().orElseThrow() * 3000;
+        assertThat(from).isCloseTo(217, within(1.0));
+        assertThat(to).isCloseTo(783, within(1.0));
     }
 
     @Test
     void aWallOutsideTheRadiusIsNotSeen() {
         // Within the square the rays are cast in, but beyond the circle of vision.
         List<Segment> walls = List.of(new Segment(760, 760, 790, 740));
-        assertThat(Visibility.sight(500, 500, 300, walls).seen().isEmpty()).isTrue();
+        assertThat(Visibility.sight(500, 500, 300, walls).glimpses()).isEmpty();
     }
 
     @Test
@@ -103,6 +112,10 @@ class VisibilityTests {
                 new Segment(600, 550, 800, 550)); // 4: passage, lower side
         Visibility.Sight sight = Visibility.sight(500, 500, 300, walls);
 
-        assertThat(sight.seen().stream().boxed().toList()).containsExactlyInAnyOrder(0, 1, 2);
+        assertThat(seen(sight)).containsExactlyInAnyOrder(0, 1, 2);
+    }
+
+    private static Set<Integer> seen(Visibility.Sight sight) {
+        return sight.glimpses().stream().map(Visibility.Glimpse::wall).collect(Collectors.toSet());
     }
 }

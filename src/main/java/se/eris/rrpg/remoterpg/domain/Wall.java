@@ -92,4 +92,8 @@ public class Wall {
     public Segment segment() {
         return new Segment(x1, y1, x2, y2);
     }
+
+    public double length() {
+        return Math.hypot(x2 - x1, y2 - y1);
+    }
 }

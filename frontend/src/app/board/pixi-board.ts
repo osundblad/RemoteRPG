@@ -126,11 +126,8 @@ const WALL_COLOR = 0xff4d4d;
 const FOG_COLOR = 0x08080c;
 /** Longest side, in texture pixels, of the fog picture with the sharp fields of vision cut out. */
 const MAX_FOG_TEXTURE = 2048;
-/**
- * Players see the plain walls as dark lines (the GM keeps the red ones). Drawn opaque in exactly the fog's colour,
- * the part of a wall that runs on into unexplored darkness blends into it.
- */
-const PLAYER_WALL_COLOR = FOG_COLOR;
+/** Players see the plain walls as brown lines (the GM keeps the red ones). */
+const PLAYER_WALL_COLOR = 0x8b5a2b;
 const DOOR_COLOR = 0xffa500;
 const OPEN_DOOR_COLOR = 0x7ee081;
 const SECRET_COLOR = 0xd36bff;

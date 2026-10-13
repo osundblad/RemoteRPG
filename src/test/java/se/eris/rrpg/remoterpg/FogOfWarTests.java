@@ -243,7 +243,18 @@ class FogOfWarTests {
 
         settings(true, false);
 
-        assertThat(wallIdsSeenBy(player)).containsExactly(wall);
+        // The players only get the part in sight: up to x = 210 + sqrt(420² - 110²) = 615, rounded up to the end
+        // of that 35 px piece of wall.
+        assertThat(mapOf(player).walls()).containsExactly(
+                new WallDto(wall, 400, 100, 645, 100, WallKind.WALL, false, false));
+        assertThat(mapOf(gm).walls()).extracting(WallDto::x2).containsExactly(1600.0);
+
+        // Seeing the other end too makes the whole wall known; the fog update sends it again, now in full.
+        board.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, 1400, 210, true));
+        board.recalculateFog(gm, sessionId, mapId);
+        WallDto full = new WallDto(wall, 400, 100, 1600, 100, WallKind.WALL, false, false);
+        assertThat(lastPlayerFogUpdate().revealedWalls()).containsExactly(full);
+        assertThat(mapOf(player).walls()).containsExactly(full);
     }
 
     @Test

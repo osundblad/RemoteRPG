@@ -22,6 +22,16 @@ public record WallDto(UUID id, double x1, double y1, double x2, double y2, WallK
         return new WallDto(id, x1, y1, x2, y2, WallKind.WALL, false, false);
     }
 
+    /** The part of this wall from {@code from} to {@code to} along it (0 at its first end, 1 at its second). */
+    public WallDto between(double from, double to) {
+        if (from <= 0 && to >= 1) {
+            return this;
+        }
+        double dx = x2 - x1;
+        double dy = y2 - y1;
+        return new WallDto(id, x1 + dx * from, y1 + dy * from, x1 + dx * to, y1 + dy * to, kind, doorOpen, revealed);
+    }
+
     /** Whether this can be opened and closed, as opposed to a wall or a still hidden secret door. */
     public boolean isDoor() {
         return kind == WallKind.DOOR || (kind == WallKind.SECRET_DOOR && revealed);
