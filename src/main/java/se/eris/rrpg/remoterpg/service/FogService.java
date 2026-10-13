@@ -22,7 +22,9 @@ import se.eris.rrpg.remoterpg.dto.WallDto;
 import se.eris.rrpg.remoterpg.fog.FogContext;
 import se.eris.rrpg.remoterpg.fog.FogGrid;
 import se.eris.rrpg.remoterpg.fog.Segment;
+import se.eris.rrpg.remoterpg.fog.Sights;
 import se.eris.rrpg.remoterpg.fog.Visibility;
+import se.eris.rrpg.remoterpg.fog.WallIds;
 import se.eris.rrpg.remoterpg.repository.FogStateRepository;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.StrokeRepository;
@@ -31,10 +33,14 @@ import se.eris.rrpg.remoterpg.repository.WallRepository;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Base64;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.stream.Collectors;
 
 /**
  * Fog of war: calculates what the PCs see right now (field of vision) and what they have ever seen (explored),
@@ -190,29 +196,36 @@ public class FogService {
         FogGrid explored = state == null ? FogGrid.empty(width, height)
                 : FogGrid.fromBytes(width, height, state.getExplored());
         FogGrid visible = FogGrid.empty(width, height);
+        Set<UUID> seenWalls = state == null ? new HashSet<>() : WallIds.fromBytes(state.getSeenWalls());
 
-        List<Segment> blockers = walls.findByMapIdOrderByCreatedAt(id).stream()
-                .filter(Wall::blocksVision)
-                .map(Wall::segment)
-                .toList();
+        List<Wall> all = walls.findByMapIdOrderByCreatedAt(id);
+        seenWalls.retainAll(all.stream().map(Wall::getId).collect(Collectors.toSet())); // forget deleted walls
+        List<Wall> blocking = all.stream().filter(Wall::blocksVision).toList();
+        List<Segment> blockers = blocking.stream().map(Wall::segment).toList();
+        List<Sights.View> views = new ArrayList<>();
         for (Token token : tokens.findByMapIdOrderByCreatedAt(id)) {
             if (token.getType() == TokenType.PC && token.getVisionRadius() > 0) {
                 double radius = (double) token.getVisionRadius() * GRID;
-                double[] polygon = Visibility.polygon(token.getX(), token.getY(), radius, blockers);
-                visible.addPolygon(polygon, token.getX(), token.getY(), radius);
+                Visibility.Sight sight = Visibility.sight(token.getX(), token.getY(), radius, blockers);
+                visible.addPolygon(sight.polygon(), token.getX(), token.getY(), radius);
+                sight.seen().stream().forEach(i -> seenWalls.add(blocking.get(i).getId()));
+                views.add(new Sights.View(token.getX(), token.getY(), radius, sight.polygon()));
             }
         }
         explored.or(visible);
+        byte[] sight = Sights.encode(views);
 
         if (state == null) {
-            states.save(new FogState(id, visible.toBytes(), explored.toBytes()));
+            states.save(new FogState(id, visible.toBytes(), explored.toBytes(), WallIds.toBytes(seenWalls), sight));
         } else {
             state.setVisible(visible.toBytes());
             state.setExplored(explored.toBytes());
+            state.setSeenWalls(WallIds.toBytes(seenWalls));
+            state.setSight(sight);
             state.setUpdatedAt(Instant.now());
         }
 
-        FogContext after = new FogContext(true, visible, explored);
+        FogContext after = new FogContext(true, visible, explored, seenWalls, Base64.getEncoder().encodeToString(sight));
         FogDto dto = after.toDto();
         events.publishEvent(new FogChanged(map.getSessionId(), id, BoardEvent.fogUpdated(id, FogUpdate.stateOnly(dto)),
                 BoardEvent.fogUpdated(id, diff(id, before, after, dto))));
@@ -270,7 +283,9 @@ public class FogService {
         int height = map.getWorldHeight();
         return states.findById(map.getId())
                 .map(state -> new FogContext(true, FogGrid.fromBytes(width, height, state.getVisible()),
-                        FogGrid.fromBytes(width, height, state.getExplored())))
-                .orElseGet(() -> new FogContext(true, FogGrid.empty(width, height), FogGrid.empty(width, height)));
+                        FogGrid.fromBytes(width, height, state.getExplored()), WallIds.fromBytes(state.getSeenWalls()),
+                        Base64.getEncoder().encodeToString(state.getSight())))
+                .orElseGet(() -> new FogContext(true, FogGrid.empty(width, height), FogGrid.empty(width, height),
+                        Set.of(), ""));
     }
 }

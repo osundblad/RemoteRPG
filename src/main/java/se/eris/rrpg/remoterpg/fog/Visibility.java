@@ -2,7 +2,7 @@ package se.eris.rrpg.remoterpg.fog;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collection;
+import java.util.BitSet;
 import java.util.List;
 
 /**
@@ -12,23 +12,40 @@ import java.util.List;
 public final class Visibility {
 
     private static final double EPSILON = 1e-5;
+    /** How much of a wall's face (board pixels) must be in view for the wall to count as seen. */
+    private static final double MIN_SEEN_LENGTH = 1;
 
     private Visibility() {
     }
 
     /**
-     * @return the visible polygon as a flat list x0, y0, x1, y1, ... clipped to the square around the origin
-     * with the given radius (callers also apply the circle)
+     * What the origin sees: the visible polygon, and which of the walls it actually looked at.
+     *
+     * @param polygon flat list x0, y0, x1, y1, ... clipped to the square around the origin with the given radius
+     *                (callers also apply the circle)
+     * @param seen    indexes into the given walls of those with part of their face in view, within the radius. A
+     *                wall that only touches the view at a point, like one running away behind a corner, is not seen.
      */
-    public static double[] polygon(double ox, double oy, double radius, Collection<Segment> walls) {
+    public record Sight(double[] polygon, BitSet seen) {
+    }
+
+    public static double[] polygon(double ox, double oy, double radius, List<Segment> walls) {
+        return sight(ox, oy, radius, walls).polygon();
+    }
+
+    public static Sight sight(double ox, double oy, double radius, List<Segment> walls) {
+        // The box guarantees every ray hits something. Walls are cut off at it, so a ray also passes where a wall
+        // leaves the box: otherwise the nearest hit could switch from the wall to the box between two rays.
+        double r = radius * 1.5;
         List<Segment> segments = new ArrayList<>();
-        for (Segment wall : walls) {
-            if (distanceToSegment(ox, oy, wall) <= radius * 1.5) {
-                segments.add(wall);
+        List<Integer> wallIndexes = new ArrayList<>();
+        for (int i = 0; i < walls.size(); i++) {
+            Segment clipped = clip(walls.get(i), ox - r, oy - r, ox + r, oy + r);
+            if (clipped != null) {
+                segments.add(clipped);
+                wallIndexes.add(i);
             }
         }
-        // The box guarantees every ray hits something.
-        double r = radius * 1.5;
         segments.add(new Segment(ox - r, oy - r, ox + r, oy - r));
         segments.add(new Segment(ox + r, oy - r, ox + r, oy + r));
         segments.add(new Segment(ox + r, oy + r, ox - r, oy + r));
@@ -49,21 +66,37 @@ public final class Visibility {
         Arrays.sort(angles, 0, n);
 
         double[] polygon = new double[n * 2];
-        int p = 0;
+        int[] hit = new int[n];
         for (int i = 0; i < n; i++) {
             double dx = Math.cos(angles[i]);
             double dy = Math.sin(angles[i]);
             double nearest = Double.POSITIVE_INFINITY;
-            for (Segment s : segments) {
-                double t = rayHit(ox, oy, dx, dy, s);
+            for (int s = 0; s < segments.size(); s++) {
+                double t = rayHit(ox, oy, dx, dy, segments.get(s));
                 if (t < nearest) {
                     nearest = t;
+                    hit[i] = s;
                 }
             }
-            polygon[p++] = ox + dx * nearest;
-            polygon[p++] = oy + dy * nearest;
+            polygon[2 * i] = ox + dx * nearest;
+            polygon[2 * i + 1] = oy + dy * nearest;
         }
-        return Arrays.copyOf(polygon, p);
+
+        // No wall endpoint lies strictly between two neighbouring rays, so the nearest wall stays the same across
+        // the gap: when both rays hit the same wall, the stretch of its face between the two hits is in view.
+        BitSet seen = new BitSet();
+        for (int i = 0; i < n; i++) {
+            int j = (i + 1) % n;
+            if (hit[i] != hit[j] || hit[i] >= wallIndexes.size()) {
+                continue;
+            }
+            Segment face = new Segment(polygon[2 * i], polygon[2 * i + 1], polygon[2 * j], polygon[2 * j + 1]);
+            if (Math.hypot(face.x2() - face.x1(), face.y2() - face.y1()) >= MIN_SEEN_LENGTH
+                    && distanceToSegment(ox, oy, face) <= radius) {
+                seen.set(wallIndexes.get(hit[i]));
+            }
+        }
+        return new Sight(polygon, seen);
     }
 
     /** Even-odd test of a point against a flat polygon. */
@@ -98,6 +131,34 @@ public final class Visibility {
             return Double.POSITIVE_INFINITY;
         }
         return t;
+    }
+
+    /** The part of the segment inside the box (Liang-Barsky), or null if none of it is. */
+    private static Segment clip(Segment s, double minX, double minY, double maxX, double maxY) {
+        double dx = s.x2() - s.x1();
+        double dy = s.y2() - s.y1();
+        double[] p = {-dx, dx, -dy, dy};
+        double[] q = {s.x1() - minX, maxX - s.x1(), s.y1() - minY, maxY - s.y1()};
+        double from = 0;
+        double to = 1;
+        for (int i = 0; i < 4; i++) {
+            if (p[i] == 0) {
+                if (q[i] < 0) {
+                    return null;
+                }
+            } else {
+                double t = q[i] / p[i];
+                if (p[i] < 0) {
+                    from = Math.max(from, t);
+                } else {
+                    to = Math.min(to, t);
+                }
+            }
+        }
+        if (from > to) {
+            return null;
+        }
+        return new Segment(s.x1() + dx * from, s.y1() + dy * from, s.x1() + dx * to, s.y1() + dy * to);
     }
 
     static double distanceToSegment(double px, double py, Segment s) {

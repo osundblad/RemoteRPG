@@ -6,14 +6,17 @@ import se.eris.rrpg.remoterpg.dto.FogDto;
 import se.eris.rrpg.remoterpg.dto.WallDto;
 
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 
 /**
- * What the players are allowed to know about a session: the visible and explored bitmaps, or nothing at all
- * when fog of war is off (then they may see everything).
+ * What the players are allowed to know about a session: the visible and explored bitmaps, the walls the PCs have
+ * looked at and their exact fields of vision (Base64 encoded {@link Sights}), or nothing at all when fog of war is
+ * off (then they may see everything).
  */
-public record FogContext(boolean enabled, FogGrid visible, FogGrid explored) {
+public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, Set<UUID> seenWalls, String sight) {
 
-    private static final FogContext DISABLED = new FogContext(false, null, null);
+    private static final FogContext DISABLED = new FogContext(false, null, null, Set.of(), "");
 
     public static FogContext disabled() {
         return DISABLED;
@@ -43,14 +46,15 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored) {
     /**
      * What the players know about a wall, or null when they know nothing. Without fog they know everything. With
      * fog, a door (including a revealed secret door) is known once its centre has been explored, and a plain wall
-     * once any part of it has. A still hidden secret door, or a revealed one whose centre is still unexplored, is
-     * shown as a plain wall wherever a wall would be, so a gap in the line never gives it away.
+     * once a PC has looked at it: a wall that only touches the explored area, like the side of a passage behind a
+     * closed secret door, stays unknown. A still hidden secret door, or a revealed one whose centre is still
+     * unexplored, is shown as a plain wall once looked at, so a gap in the line never gives it away.
      */
     public WallDto playerView(WallDto wall) {
         if (wall.isDoor() && (!enabled || centreExplored(wall))) {
             return wall;
         }
-        if (wall.kind() == WallKind.DOOR || (enabled && !anyPartExplored(wall))) {
+        if (wall.kind() == WallKind.DOOR || (enabled && !seenWalls.contains(wall.id()))) {
             return null;
         }
         return wall.kind() == WallKind.WALL ? wall : wall.asPlainWall();
@@ -59,34 +63,20 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored) {
     private boolean centreExplored(WallDto wall) {
         // A closed door blocks the view, so the cell it runs through is often in its own shadow: also look at the
         // cells right next to the centre on either side of the door.
-        return exploredNear(wall, (wall.x1() + wall.x2()) / 2, (wall.y1() + wall.y2()) / 2);
-    }
-
-    private boolean anyPartExplored(WallDto wall) {
-        double length = Math.hypot(wall.x2() - wall.x1(), wall.y2() - wall.y1());
-        int steps = Math.max(1, (int) Math.ceil(length / explored.cell()));
-        for (int i = 0; i <= steps; i++) {
-            double t = (double) i / steps;
-            if (exploredNear(wall, wall.x1() + (wall.x2() - wall.x1()) * t, wall.y1() + (wall.y2() - wall.y1()) * t)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /** Whether the cell at the point, or the cell on either side of the wall next to it, has been explored. */
-    private boolean exploredNear(WallDto wall, double x, double y) {
         double length = Math.hypot(wall.x2() - wall.x1(), wall.y2() - wall.y1());
         double step = explored.cell();
+        double cx = (wall.x1() + wall.x2()) / 2;
+        double cy = (wall.y1() + wall.y2()) / 2;
         double nx = length == 0 ? 0 : -(wall.y2() - wall.y1()) / length * step;
         double ny = length == 0 ? 0 : (wall.x2() - wall.x1()) / length * step;
-        return explored.at(x, y) || explored.at(x + nx, y + ny) || explored.at(x - nx, y - ny);
+        return explored.at(cx, cy) || explored.at(cx + nx, cy + ny) || explored.at(cx - nx, cy - ny);
     }
 
     public FogDto toDto() {
         if (!enabled) {
             return null;
         }
-        return new FogDto(visible.cell(), visible.cols(), visible.rows(), visible.toBase64(), explored.toBase64());
+        return new FogDto(visible.cell(), visible.cols(), visible.rows(), visible.toBase64(), explored.toBase64(),
+                sight);
     }
 }

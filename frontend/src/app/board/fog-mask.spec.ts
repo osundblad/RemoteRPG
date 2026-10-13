@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FogMask } from './fog-mask';
+import { decodeSights, FogMask } from './fog-mask';
 
 /** 4 x 2 cells of 10 px; visible: (1,0) and (3,1); explored: the whole top row plus (3,1). */
 const fog = {
@@ -8,6 +8,7 @@ const fog = {
   rows: 2,
   visible: btoa(String.fromCharCode(0b10000010)),
   explored: btoa(String.fromCharCode(0b10001111)),
+  sight: '',
 };
 
 describe('FogMask', () => {
@@ -34,5 +35,27 @@ describe('FogMask', () => {
     expect(mask.isVisibleAt(-1, 5)).toBe(false);
     expect(mask.isVisibleAt(500, 5)).toBe(false);
     expect(new FogMask({ ...fog, visible: '' }).isVisibleCell(1, 0)).toBe(false);
+  });
+});
+
+describe('decodeSights', () => {
+  function encode(values: number[]): string {
+    const view = new DataView(new ArrayBuffer(values.length * 4));
+    values.forEach((v, i) => view.setFloat32(i * 4, v)); // big-endian, as Java writes it
+    return btoa(String.fromCharCode(...new Uint8Array(view.buffer)));
+  }
+
+  it('reads each PC position, radius and polygon', () => {
+    const sights = decodeSights(encode([210, 210, 420, 3, 0, 0, 400, 0, 400, 300, 50, 60, 70, 1, 1.5, 2.5]));
+
+    expect(sights).toHaveLength(2);
+    expect(sights[0]).toMatchObject({ x: 210, y: 210, radius: 420 });
+    expect([...sights[0].polygon]).toEqual([0, 0, 400, 0, 400, 300]);
+    expect(sights[1]).toMatchObject({ x: 50, y: 60, radius: 70 });
+    expect([...sights[1].polygon]).toEqual([1.5, 2.5]);
+  });
+
+  it('has nothing for fog saved without fields of vision', () => {
+    expect(decodeSights('')).toEqual([]);
   });
 });

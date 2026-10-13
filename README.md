@@ -269,7 +269,8 @@ Fog of war is set per map. Tick **Fog of war** under Rules (for the selected map
 
 Walls, doors and secret doors all block the view:
 
-- **Wall** (solid red for the GM): players see it as a sharp black line once any part of it has been seen.
+- **Wall** (solid red for the GM): players see it as a sharp dark line once a PC has looked at it. A wall that only
+  touches the seen area, like the side of a passage behind a closed secret door, stays unknown.
 - **Door** (orange; green when open): players see it once the centre of the door has been seen, but it blocks their view
   until the GM opens it by clicking it.
 - **Secret door** (dashed purple): blocks the view like a wall, and players see it as just that, a plain wall. Clicking it

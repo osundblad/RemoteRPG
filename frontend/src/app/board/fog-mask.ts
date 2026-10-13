@@ -33,6 +33,39 @@ export class FogMask {
   }
 }
 
+/** One PC's field of vision: the polygon it sees, cut off by the circle of its radius. */
+export interface Sight {
+  x: number;
+  y: number;
+  radius: number;
+  /** Flat list x0, y0, x1, y1, ... in board pixels. */
+  polygon: Float32Array;
+}
+
+/**
+ * Big-endian 32-bit floats, Base64 encoded: for each PC its x, y, radius and point count, followed by that many
+ * x, y pairs.
+ */
+export function decodeSights(base64: string): Sight[] {
+  const bytes = decodeBits(base64);
+  const view = new DataView(bytes.buffer);
+  const sights: Sight[] = [];
+  let offset = 0;
+  while (offset + 16 <= bytes.length) {
+    const x = view.getFloat32(offset);
+    const y = view.getFloat32(offset + 4);
+    const radius = view.getFloat32(offset + 8);
+    const count = view.getFloat32(offset + 12);
+    offset += 16;
+    const polygon = new Float32Array(count * 2);
+    for (let i = 0; i < polygon.length && offset + 4 <= bytes.length; i++, offset += 4) {
+      polygon[i] = view.getFloat32(offset);
+    }
+    sights.push({ x, y, radius, polygon });
+  }
+  return sights;
+}
+
 /** Little-endian bit array, as produced by java.util.BitSet#toByteArray and Base64 encoded. */
 export function decodeBits(base64: string): Uint8Array {
   const binary = atob(base64);

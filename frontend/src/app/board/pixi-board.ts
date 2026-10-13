@@ -11,7 +11,7 @@ import {
   Texture,
 } from 'pixi.js';
 import {Fog, Note, Stroke, Token, Wall, WallKind} from '../core/models';
-import {FogMask} from './fog-mask';
+import {decodeSights, FogMask} from './fog-mask';
 import {distanceToPolyline, distanceToSegment, initials, parseColor} from './geometry';
 
 export type Tool =
@@ -124,6 +124,8 @@ const MAX_STROKE_POINTS = 1800;
 const WALL_COLOR = 0xff4d4d;
 /** The darkness of the fog of war. */
 const FOG_COLOR = 0x08080c;
+/** Longest side, in texture pixels, of the fog picture with the sharp fields of vision cut out. */
+const MAX_FOG_TEXTURE = 2048;
 /**
  * Players see the plain walls as dark lines (the GM keeps the red ones). Drawn opaque in exactly the fog's colour,
  * the part of a wall that runs on into unexplored darkness blends into it.
@@ -870,8 +872,10 @@ export class PixiBoard {
   // ---- fog of war ----
 
   /**
-   * Draws the fog as one small texture (a pixel per fog cell) stretched over the board, so the soft edge comes
-   * for free. Players get opaque darkness over unexplored areas; the game master sees through it.
+   * Draws the fog over the board. The explored and unexplored shades come from a small picture with a pixel per
+   * fog cell, stretched so the edge between them is soft. The PCs' fields of vision are then cut out exactly along
+   * their polygons, so the view ends sharply at the walls instead of fading out a cell short of them. Players get
+   * opaque darkness over unexplored areas; the game master sees through it.
    */
   private syncFog(state: RenderState): void {
     const fog = state.fog;
@@ -886,17 +890,19 @@ export class PixiBoard {
     }
     const unexplored = state.isGm ? 0.55 : 1;
     const explored = state.isGm ? 0.25 : 0.6;
-    const canvas = document.createElement('canvas');
-    canvas.width = fog.cols;
-    canvas.height = fog.rows;
-    const context = canvas.getContext('2d');
+    // Fog saved before the exact fields of vision existed has none: then the visible cells are cleared instead.
+    const sights = decodeSights(fog.sight);
+    const cells = document.createElement('canvas');
+    cells.width = fog.cols;
+    cells.height = fog.rows;
+    const context = cells.getContext('2d');
     if (!context) {
       return;
     }
     const image = context.createImageData(fog.cols, fog.rows);
     for (let row = 0; row < fog.rows; row++) {
       for (let col = 0; col < fog.cols; col++) {
-        const alpha = this.fogMask.isVisibleCell(col, row)
+        const alpha = this.fogMask.isVisibleCell(col, row) && sights.length === 0
           ? 0
           : this.fogMask.isExploredCell(col, row)
             ? explored
@@ -909,10 +915,47 @@ export class PixiBoard {
       }
     }
     context.putImageData(image, 0, 0);
+    if (sights.length === 0) {
+      const texture = Texture.from(cells);
+      texture.source.scaleMode = 'linear';
+      const sprite = new Sprite(texture);
+      sprite.scale.set(fog.cellSize);
+      this.fogLayer.addChild(sprite);
+      this.fogSprite = sprite;
+      return;
+    }
+
+    const width = fog.cols * fog.cellSize;
+    const height = fog.rows * fog.cellSize;
+    const scale = Math.min(1, MAX_FOG_TEXTURE / Math.max(width, height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.ceil(width * scale);
+    canvas.height = Math.ceil(height * scale);
+    const board = canvas.getContext('2d');
+    if (!board) {
+      return;
+    }
+    board.imageSmoothingEnabled = true;
+    board.drawImage(cells, 0, 0, canvas.width, canvas.height);
+    board.globalCompositeOperation = 'destination-out';
+    board.scale(scale, scale);
+    for (const sight of sights) {
+      board.save();
+      board.beginPath();
+      board.arc(sight.x, sight.y, sight.radius, 0, Math.PI * 2);
+      board.clip();
+      board.beginPath();
+      for (let i = 0; i + 1 < sight.polygon.length; i += 2) {
+        board.lineTo(sight.polygon[i], sight.polygon[i + 1]);
+      }
+      board.closePath();
+      board.fill();
+      board.restore();
+    }
     const texture = Texture.from(canvas);
     texture.source.scaleMode = 'linear';
     const sprite = new Sprite(texture);
-    sprite.scale.set(fog.cellSize);
+    sprite.scale.set(1 / scale);
     this.fogLayer.addChild(sprite);
     this.fogSprite = sprite;
   }

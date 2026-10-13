@@ -28,13 +28,23 @@ public class FogState {
     @Column(nullable = false)
     private byte[] explored;
 
+    /** Ids of the walls the PCs have looked at, as 16-byte values one after another. */
+    @Column(nullable = false)
+    private byte[] seenWalls;
+
+    /** The PCs' exact fields of vision at the last recalculation, see {@code Sights}. */
+    @Column(nullable = false)
+    private byte[] sight;
+
     @Column(nullable = false)
     private Instant updatedAt;
 
-    public FogState(UUID mapId, byte[] visible, byte[] explored) {
+    public FogState(UUID mapId, byte[] visible, byte[] explored, byte[] seenWalls, byte[] sight) {
         this.mapId = mapId;
         this.visible = visible;
         this.explored = explored;
+        this.seenWalls = seenWalls;
+        this.sight = sight;
         this.updatedAt = Instant.now();
     }
 }

@@ -166,6 +166,8 @@ export interface Fog {
   rows: number;
   visible: string;
   explored: string;
+  /** The PCs' exact fields of vision (Base64, see `decodeSights`), so the edge of the view can be drawn sharply. */
+  sight: string;
 }
 
 export interface FogUpdate {

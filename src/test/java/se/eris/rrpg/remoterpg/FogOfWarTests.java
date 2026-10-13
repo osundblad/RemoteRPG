@@ -236,14 +236,30 @@ class FogOfWarTests {
     }
 
     @Test
-    void aWallIsKnownOnceAnyPartOfItHasBeenSeen() {
+    void aWallIsKnownOnceAPartOfItHasBeenSeen() {
         // The PC at (210,210) sees 420 px: this wall starts in sight and runs far out of it.
-        UUID wall = board.addWall(gm, sessionId, mapId, new AddWallCommand(400, 210, 1600, 210, WallKind.WALL))
+        UUID wall = board.addWall(gm, sessionId, mapId, new AddWallCommand(400, 100, 1600, 100, WallKind.WALL))
                 .wall().id();
 
         settings(true, false);
 
         assertThat(wallIdsSeenBy(player)).containsExactly(wall);
+    }
+
+    @Test
+    void aPassageBehindAClosedSecretDoorStaysUnknown() {
+        settings(true, false);
+        // The PC's room has its right wall at x=280, with a secret door from y=150 to 270 and a passage behind it.
+        UUID above = board.addWall(gm, sessionId, mapId, new AddWallCommand(280, 0, 280, 150, WallKind.WALL)).wall().id();
+        UUID secret = board.addWall(gm, sessionId, mapId, new AddWallCommand(280, 150, 280, 270, WallKind.SECRET_DOOR))
+                .wall().id();
+        UUID below = board.addWall(gm, sessionId, mapId, new AddWallCommand(280, 270, 280, 560, WallKind.WALL)).wall().id();
+        board.addWall(gm, sessionId, mapId, new AddWallCommand(280, 150, 560, 150, WallKind.WALL));
+        board.addWall(gm, sessionId, mapId, new AddWallCommand(280, 270, 560, 270, WallKind.WALL));
+
+        board.recalculateFog(gm, sessionId, mapId);
+
+        assertThat(wallIdsSeenBy(player)).containsExactlyInAnyOrder(above, secret, below);
     }
 
     @Test
@@ -390,9 +406,11 @@ class FogOfWarTests {
     @Test
     void aSecretDoorSeenAsAWallTurnsIntoADoorWhenFoundAndExplored() {
         settings(true, false);
-        // The PC at (210,210) sees 420 px: the upper end is in sight, the centre (210,780) is not.
+        // The PC at (210,210) sees 420 px: the upper end is in sight, the centre (250,780) is not.
         BoardEvent added = board.addWall(gm, sessionId, mapId,
-                new AddWallCommand(210, 560, 210, 1000, WallKind.SECRET_DOOR));
+                new AddWallCommand(250, 560, 250, 1000, WallKind.SECRET_DOOR));
+        board.recalculateFog(gm, sessionId, mapId);
+        added = BoardEvent.wallAdded(mapId, added.wall());
         UUID secret = added.wall().id();
         assertThat(filter.forPlayers(added).wall().kind()).isEqualTo(WallKind.WALL);
 
