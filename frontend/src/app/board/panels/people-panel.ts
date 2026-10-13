@@ -17,52 +17,50 @@ import { Icon } from '../../ui/icon';
           <span class="name">
             {{ p.displayName }} <small>{{ p.role === 'GM' ? 'GM' : '' }}</small>
           </span>
-          <span class="actions">
-            @if (p.id === selfId()) {
-              @if (rejoinLink()) {
-                <button
-                  type="button"
-                  class="small"
-                  [attr.aria-label]="'link for ' + p.displayName"
-                  title="Copy a personal link that brings you back as yourself, with your characters"
-                  (click)="copyLink(p)"
-                >
-                  {{ copied() === p.id ? 'Copied' : 'link' }}
-                </button>
-              }
-            } @else {
-              @if (isGm() && rejoinLink() && p.role === 'PLAYER') {
-                <button
-                  type="button"
-                  class="small"
-                  [attr.aria-label]="'link for ' + p.displayName"
-                  title="Copy a personal link that brings this player back as themselves, with their characters"
-                  (click)="copyLink(p)"
-                >
-                  {{ copied() === p.id ? 'Copied' : 'link' }}
-                </button>
-              }
-              <span
-                class="dot"
-                [class.away]="p.presence === 'AWAY'"
-                [class.offline]="p.presence === 'DISCONNECTED'"
-                role="img"
-                [attr.aria-label]="p.displayName + ' is ' + presenceLabel(p.presence)"
-                [title]="presenceTitle(p.presence)"
-              ></span>
-              @if (isGm() && p.role === 'PLAYER' && p.presence === 'DISCONNECTED') {
-                <button
-                  type="button"
-                  class="icon trash"
-                  [attr.aria-label]="'remove ' + p.displayName"
-                  title="Remove this player; their tokens become GM tokens"
-                  (click)="remove.emit(p)"
-                >
-                  <app-icon name="trash" [size]="16" />
-                </button>
-              }
+          @if (p.id === selfId()) {
+            @if (rejoinLink()) {
+              <button
+                type="button"
+                class="small link"
+                [attr.aria-label]="'link for ' + p.displayName"
+                title="Copy a personal link that brings you back as yourself, with your characters"
+                (click)="copyLink(p)"
+              >
+                {{ copied() === p.id ? 'Copied' : 'link' }}
+              </button>
             }
-          </span>
+          } @else {
+            @if (isGm() && rejoinLink() && p.role === 'PLAYER') {
+              <button
+                type="button"
+                class="small link"
+                [attr.aria-label]="'link for ' + p.displayName"
+                title="Copy a personal link that brings this player back as themselves, with their characters"
+                (click)="copyLink(p)"
+              >
+                {{ copied() === p.id ? 'Copied' : 'link' }}
+              </button>
+            }
+            <span
+              class="dot"
+              [class.away]="p.presence === 'AWAY'"
+              [class.offline]="p.presence === 'DISCONNECTED'"
+              role="img"
+              [attr.aria-label]="p.displayName + ' is ' + presenceLabel(p.presence)"
+              [title]="presenceTitle(p.presence)"
+            ></span>
+            @if (isGm() && p.role === 'PLAYER' && p.presence === 'DISCONNECTED') {
+              <button
+                type="button"
+                class="icon trash"
+                [attr.aria-label]="'remove ' + p.displayName"
+                title="Remove this player; their tokens become GM tokens"
+                (click)="remove.emit(p)"
+              >
+                <app-icon name="trash" [size]="16" />
+              </button>
+            }
+          }
         </li>
       }
     </ul>
@@ -72,24 +70,30 @@ import { Icon } from '../../ui/icon';
       margin: 0;
       padding: 0;
       list-style: none;
-      display: flex;
-      flex-direction: column;
-      gap: 0.35rem;
+      display: grid;
+      grid-template-columns: 1fr auto auto auto;
+      column-gap: 0.4rem;
+      row-gap: 0.35rem;
     }
     li {
-      display: flex;
+      display: grid;
+      grid-column: 1 / -1;
+      grid-template-columns: subgrid;
       align-items: center;
-      justify-content: space-between;
-      gap: 0.5rem;
     }
     .name {
+      grid-column: 1;
       overflow-wrap: anywhere;
     }
-    .actions {
-      display: flex;
-      align-items: center;
-      gap: 0.4rem;
-      flex-shrink: 0;
+    .link {
+      grid-column: 2;
+    }
+    .dot {
+      grid-column: 3;
+      justify-self: center;
+    }
+    .trash {
+      grid-column: 4;
     }
     .dot {
       width: 0.7rem;
