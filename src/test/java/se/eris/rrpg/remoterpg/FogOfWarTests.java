@@ -246,13 +246,13 @@ class FogOfWarTests {
         // The players only get the part in sight: up to x = 210 + sqrt(420² - 110²) = 615, rounded up to the end
         // of that 35 px piece of wall.
         assertThat(mapOf(player).walls()).containsExactly(
-                new WallDto(wall, 400, 100, 645, 100, WallKind.WALL, false, false));
+                new WallDto(wall, 400, 100, 645, 100, WallKind.WALL, false, false, null));
         assertThat(mapOf(gm).walls()).extracting(WallDto::x2).containsExactly(1600.0);
 
         // Seeing the other end too makes the whole wall known; the fog update sends it again, now in full.
         board.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, 1400, 210, true));
         board.recalculateFog(gm, sessionId, mapId);
-        WallDto full = new WallDto(wall, 400, 100, 1600, 100, WallKind.WALL, false, false);
+        WallDto full = new WallDto(wall, 400, 100, 1600, 100, WallKind.WALL, false, false, null);
         assertThat(lastPlayerFogUpdate().revealedWalls()).containsExactly(full);
         assertThat(mapOf(player).walls()).containsExactly(full);
     }
@@ -271,6 +271,24 @@ class FogOfWarTests {
         board.recalculateFog(gm, sessionId, mapId);
 
         assertThat(wallIdsSeenBy(player)).containsExactlyInAnyOrder(above, secret, below);
+    }
+
+    @Test
+    void wallsKeepTheirColourAndASecretDoorShownAsAWallKeepsItsOwn() {
+        settings(true, true);
+        BoardEvent wall = board.addWall(gm, sessionId, mapId,
+                new AddWallCommand(280, 0, 280, 150, WallKind.WALL, "#8B8680"));
+        UUID secret = board.addWall(gm, sessionId, mapId,
+                new AddWallCommand(280, 150, 280, 270, WallKind.SECRET_DOOR, "#8b8680")).wall().id();
+
+        assertThat(wall.wall().color()).isEqualTo("#8b8680");
+        assertThat(mapOf(player).walls()).extracting(WallDto::color).containsOnly("#8b8680");
+        assertThat(mapOf(player).walls()).filteredOn(w -> w.id().equals(secret))
+                .extracting(WallDto::kind).containsExactly(WallKind.WALL);
+
+        assertThatThrownBy(() -> board.addWall(gm, sessionId, mapId,
+                new AddWallCommand(0, 0, 70, 0, WallKind.WALL, "brown")))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
     }
 
     @Test
@@ -376,7 +394,7 @@ class FogOfWarTests {
         // It blocks the view like a wall, and to the players it is just that: a plain wall.
         assertThat(tokenIdsSeenBy(player)).doesNotContain(nearNpc);
         assertThat(mapOf(player).walls()).containsExactly(
-                new WallDto(secret, 280, 100, 280, 400, WallKind.WALL, false, false));
+                new WallDto(secret, 280, 100, 280, 400, WallKind.WALL, false, false, null));
         assertThat(wallIdsSeenBy(gm)).containsExactly(secret);
         assertThatThrownBy(() -> board.toggleDoor(gm, sessionId, mapId, new WallIdCommand(secret)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");

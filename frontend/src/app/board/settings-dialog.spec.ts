@@ -126,4 +126,25 @@ describe('SettingsDialog', () => {
   it('hides the door thickness control from players', () => {
     expect(doorInput(create(false).root)).toBeUndefined();
   });
+
+  const headings = (root: HTMLElement) => [...root.querySelectorAll('h3')].map((h) => h.textContent?.trim());
+
+  it('lets the GM set the wall palette, just above the door thickness', () => {
+    const {fixture, root} = create(true);
+    fixture.componentRef.setInput('wallPaletteColors', ['#000000', '#8b8680', '#c19a49', '#6b4f2a', '#4a4f55']);
+    fixture.detectChanges();
+    const changes: { index: number; color: string }[] = [];
+    fixture.componentInstance.wallPaletteColorChange.subscribe((e) => changes.push(e));
+
+    expect(headings(root)).toEqual(['Keyboard shortcuts', 'Draw palette', 'Drawing', 'Wall palette', 'Doors']);
+    const picker = root.querySelector('[aria-label="Wall palette color 4"]') as HTMLInputElement;
+    expect(picker.value).toBe('#6b4f2a');
+    picker.value = '#123456';
+    picker.dispatchEvent(new Event('input'));
+    expect(changes).toEqual([{index: 3, color: '#123456'}]);
+  });
+
+  it('shows players only the draw palette', () => {
+    expect(headings(create(false).root)).toEqual(['Keyboard shortcuts', 'Draw palette', 'Drawing']);
+  });
 });

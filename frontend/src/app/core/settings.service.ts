@@ -36,11 +36,14 @@ const DEFAULT_SHORTCUTS: Record<ActionId, string> = {
 };
 
 const DEFAULT_PALETTE = ['#000000', '#ffffff', '#ff0000', '#008000', '#0000ff'];
+/** Black, stone grey, farmhouse ochre, earth brown and iron. */
+export const DEFAULT_WALL_PALETTE = ['#000000', '#8b8680', '#c19a49', '#6b4f2a', '#4a4f55'];
 const DEFAULT_MAX_PEN_WIDTH = 100;
 
 interface StoredSettings {
   shortcuts?: Partial<Record<ActionId, string>>;
   paletteColors?: string[];
+  wallPaletteColors?: string[];
   maxPenWidth?: number;
 }
 
@@ -52,7 +55,7 @@ function load(): StoredSettings {
   }
 }
 
-/** Remembers the user's keyboard shortcuts and palette colors across page loads. */
+/** Remembers the user's keyboard shortcuts and draw and wall palette colors across page loads. */
 @Injectable({providedIn: 'root'})
 export class SettingsService {
   private readonly stored = load();
@@ -64,12 +67,17 @@ export class SettingsService {
   private readonly paletteState = signal<string[]>(
     DEFAULT_PALETTE.map((c, i) => this.stored.paletteColors?.[i] ?? c),
   );
+  private readonly wallPaletteState = signal<string[]>(
+    DEFAULT_WALL_PALETTE.map((c, i) => this.stored.wallPaletteColors?.[i] ?? c),
+  );
   private readonly maxPenWidthState = signal(
     normalizeMaxPenWidth(this.stored.maxPenWidth ?? DEFAULT_MAX_PEN_WIDTH),
   );
 
   readonly shortcuts = this.shortcutState.asReadonly();
   readonly paletteColors = this.paletteState.asReadonly();
+  /** The GM's colors for walls, doors and secret doors. */
+  readonly wallPaletteColors = this.wallPaletteState.asReadonly();
   readonly maxPenWidth = this.maxPenWidthState.asReadonly();
 
   /** Maps a pressed key (lower-cased) to the action bound to it, or null. */
@@ -102,11 +110,12 @@ export class SettingsService {
   }
 
   setPaletteColor(index: number, color: string): void {
-    this.paletteState.update((current) => {
-      const next = current.slice();
-      next[index] = color.toLowerCase();
-      return next;
-    });
+    this.paletteState.update((current) => withColor(current, index, color));
+    this.persist();
+  }
+
+  setWallPaletteColor(index: number, color: string): void {
+    this.wallPaletteState.update((current) => withColor(current, index, color));
     this.persist();
   }
 
@@ -122,6 +131,7 @@ export class SettingsService {
         JSON.stringify({
           shortcuts: this.shortcutState(),
           paletteColors: this.paletteState(),
+          wallPaletteColors: this.wallPaletteState(),
           maxPenWidth: this.maxPenWidthState(),
         }),
       );
@@ -129,6 +139,12 @@ export class SettingsService {
       // Remembering preferences is a convenience only.
     }
   }
+}
+
+function withColor(colors: string[], index: number, color: string): string[] {
+  const next = colors.slice();
+  next[index] = color.toLowerCase();
+  return next;
 }
 
 function normalizeMaxPenWidth(width: number): number {

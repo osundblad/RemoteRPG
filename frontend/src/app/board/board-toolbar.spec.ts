@@ -1,6 +1,8 @@
 import {TestBed} from '@angular/core/testing';
+import {By} from '@angular/platform-browser';
 import {describe, expect, it} from 'vitest';
 import {BoardToolbar} from './board-toolbar';
+import {ColorPalette} from './color-palette';
 
 describe('BoardToolbar', () => {
   function create(
@@ -142,8 +144,13 @@ describe('BoardToolbar', () => {
     expect(asked).toEqual(['players', 'all']);
   });
 
+  /** The swatches of the Draw section (the GM also has a wall palette further down). */
   const swatches = (root: HTMLElement) =>
-    [...root.querySelectorAll('button.swatch')] as HTMLButtonElement[];
+    [...root.querySelectorAll('details')[0].querySelectorAll('button.swatch')] as HTMLButtonElement[];
+
+  /** The draw palette, whose recently used colors the tests feed directly. */
+  const drawPalette = (fixture: ReturnType<typeof create>['fixture']) =>
+    fixture.debugElement.queryAll(By.directive(ColorPalette))[0].componentInstance as ColorPalette;
 
   it('offers five preset colors on the first palette row and sets the color when one is clicked', () => {
     const {fixture} = create(true, true);
@@ -181,7 +188,7 @@ describe('BoardToolbar', () => {
 
     // Six different colors picked; only the five most recent are kept.
     for (const c of ['#111111', '#222222', '#333333', '#444444', '#555555', '#666666']) {
-      fixture.componentInstance['recordColor'](c);
+      drawPalette(fixture)['recordColor'](c);
     }
     fixture.detectChanges();
 
@@ -191,7 +198,7 @@ describe('BoardToolbar', () => {
     expect(recent).toEqual(['#666666', '#555555', '#444444', '#333333', '#222222']);
 
     // Re-using a color moves it to the front without duplicating it.
-    fixture.componentInstance['recordColor']('#333333');
+    drawPalette(fixture)['recordColor']('#333333');
     fixture.detectChanges();
     const reordered = swatches(root)
       .slice(5)
@@ -204,7 +211,7 @@ describe('BoardToolbar', () => {
     const root = fixture.nativeElement as HTMLElement;
     // Five preset buttons plus the one starting color; four slots stay empty.
     expect(swatches(root)).toHaveLength(6);
-    expect(root.querySelectorAll('.swatch.empty')).toHaveLength(4);
+    expect(root.querySelectorAll('details')[0].querySelectorAll('.swatch.empty')).toHaveLength(4);
     const recent = swatches(root)
       .slice(5)
       .map((b) => b.getAttribute('title'));
@@ -214,13 +221,32 @@ describe('BoardToolbar', () => {
   it('never keeps a preset color in the recent row', () => {
     const {fixture} = create(true, true);
     const root = fixture.nativeElement as HTMLElement;
-    fixture.componentInstance['recordColor']('#FF0000'); // a preset, in any case
+    drawPalette(fixture)['recordColor']('#FF0000'); // a preset, in any case
     fixture.detectChanges();
     const recent = swatches(root)
       .slice(5)
       .map((b) => b.getAttribute('title'));
     // Still only the (non-preset) starting color; the preset was ignored.
     expect(recent).toEqual(['#ff3b30']);
+  });
+
+  it('offers the GM a wall palette, defaulting to the first wall color', () => {
+    const {fixture} = create(true, true);
+    const walls = (fixture.nativeElement as HTMLElement).querySelectorAll('details')[1];
+    const wallSwatches = [...walls.querySelectorAll('button.swatch')] as HTMLButtonElement[];
+
+    expect(wallSwatches.map((b) => b.getAttribute('title'))).toEqual([
+      '#000000',
+      '#8b8680',
+      '#c19a49',
+      '#6b4f2a',
+      '#4a4f55',
+    ]);
+    expect(fixture.componentInstance.wallColor()).toBe('#000000');
+
+    wallSwatches[3].click();
+    expect(fixture.componentInstance.wallColor()).toBe('#6b4f2a');
+    expect(fixture.componentInstance.penColor()).toBe('#ff3b30'); // the drawing color is separate
   });
 
   it('shows players no GM controls', () => {

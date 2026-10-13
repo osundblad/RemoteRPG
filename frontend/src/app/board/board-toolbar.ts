@@ -1,12 +1,14 @@
-import { Component, computed, effect, input, model, output, signal } from '@angular/core';
+import { Component, input, model, output } from '@angular/core';
+import { DEFAULT_WALL_PALETTE } from '../core/settings.service';
 import { Icon } from '../ui/icon';
+import { ColorPalette } from './color-palette';
 import { FoldSection } from './panels/fold-section';
 import { Tool } from './pixi-board';
 
 /** Left column: tool choice, drawing (everybody), wall tools (GM) and view controls. */
 @Component({
   selector: 'app-board-toolbar',
-  imports: [FoldSection, Icon],
+  imports: [ColorPalette, FoldSection, Icon],
   template: `
     <div class="tools view-tools">
       <button
@@ -82,42 +84,7 @@ import { Tool } from './pixi-board';
               <app-icon name="eraser" />
             </button>
           </div>
-          <input
-            class="color"
-            type="color"
-            aria-label="Color"
-            [value]="penColor()"
-            (input)="penColor.set(valueOf($event))"
-            (change)="recordColor(valueOf($event))"
-          />
-          <div class="palette">
-            @for (c of presetColors(); track c) {
-              <button
-                type="button"
-                class="swatch"
-                [class.active]="penColor() === c"
-                [style.background]="c"
-                [attr.aria-label]="'Use color ' + c"
-                [title]="c"
-                (click)="useColor(c)"
-              ></button>
-            }
-            @for (slot of recentSlots(); track $index) {
-              @if (slot) {
-                <button
-                  type="button"
-                  class="swatch"
-                  [class.active]="penColor() === slot"
-                  [style.background]="slot"
-                  [attr.aria-label]="'Use color ' + slot"
-                  [title]="slot"
-                  (click)="useColor(slot)"
-                ></button>
-              } @else {
-                <span class="swatch empty" aria-hidden="true"></span>
-              }
-            }
-          </div>
+          <app-color-palette [(color)]="penColor" [presetColors]="presetColors()" />
           <label class="field"
             >Width {{ penWidth() }}
             <input
@@ -187,6 +154,11 @@ import { Tool } from './pixi-board';
           >
             <app-icon name="eraser" />
           </button>
+          <app-color-palette
+            label="Wall color"
+            [(color)]="wallColor"
+            [presetColors]="wallPresetColors()"
+          />
         </div>
       </app-fold-section>
     }
@@ -249,38 +221,6 @@ import { Tool } from './pixi-board';
       align-items: center;
       justify-content: center;
     }
-
-    .color {
-      width: 100%;
-      height: 2rem;
-      padding: 0;
-    }
-
-    .palette {
-      display: grid;
-      grid-template-columns: repeat(5, 1fr);
-      gap: 0.3rem;
-    }
-
-    .swatch {
-      width: 100%;
-      aspect-ratio: 1;
-      padding: 0;
-      border: 1px solid var(--border, #888);
-      border-radius: 4px;
-      cursor: pointer;
-    }
-
-    .swatch.active {
-      outline: 2px solid var(--accent, #4a90d9);
-      outline-offset: 1px;
-    }
-
-    .swatch.empty {
-      background: transparent;
-      border-style: dashed;
-      cursor: default;
-    }
   `,
 })
 export class BoardToolbar {
@@ -301,45 +241,12 @@ export class BoardToolbar {
   readonly recalculateFog = output<void>();
   readonly resetExploration = output<void>();
 
-  /** First row of the palette; customizable in the settings dialog. */
-  readonly presetColors = input<string[]>(['#000000', '#ffffff', '#ff0000', '#008000', '#0000ff']);
-  private readonly recentColors = signal<string[]>([]);
-  /** The last five used colors, padded with empty slots to fill the second row. */
-  protected readonly recentSlots = computed<(string | null)[]>(() => {
-    const recent = this.recentColors();
-    return Array.from({ length: 5 }, (_, i) => recent[i] ?? null);
-  });
-
-  constructor() {
-    // The selector starts on a per-player random color; seed it as the first "recently used" swatch so it can be
-    // reused at once. Seeded once, from the first color the parent provides.
-    let seeded = false;
-    effect(() => {
-      const color = this.penColor();
-      if (!seeded) {
-        seeded = true;
-        this.recordColor(color);
-      }
-    });
-  }
-
-  /** Pick a color from the palette: set the selector and remember it. */
-  protected useColor(color: string): void {
-    this.penColor.set(color);
-    this.recordColor(color);
-  }
-
-  /** Remember a color as recently used, most recent first, de-duplicated, max five. */
-  protected recordColor(color: string): void {
-    const normalized = color.toLowerCase();
-    // The preset swatches already have permanent slots, so they never take a spot in the recent row.
-    if (this.presetColors().some((preset) => preset.toLowerCase() === normalized)) {
-      return;
-    }
-    this.recentColors.update((recent) =>
-      [normalized, ...recent.filter((c) => c !== normalized)].slice(0, 5),
-    );
-  }
+  /** First row of the draw palette; customizable in the settings dialog. */
+  readonly presetColors = input<readonly string[]>(['#000000', '#ffffff', '#ff0000', '#008000', '#0000ff']);
+  /** GM only: the color new walls, doors and secret doors are drawn in. */
+  readonly wallColor = model(DEFAULT_WALL_PALETTE[0]);
+  /** First row of the wall palette; customizable in the settings dialog. */
+  readonly wallPresetColors = input<readonly string[]>(DEFAULT_WALL_PALETTE);
 
   protected valueOf(event: Event): string {
     return (event.target as HTMLInputElement).value;

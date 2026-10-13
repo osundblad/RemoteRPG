@@ -210,6 +210,7 @@ describe('applyEvent', () => {
       kind: 'DOOR' as const,
       doorOpen: false,
       revealed: false,
+      color: '#6b4f2a',
     };
     let state = applyEvent(empty, event({ type: 'WALL_ADDED', wall: door }));
     expect(town(state).walls).toEqual([door]);
@@ -263,6 +264,7 @@ describe('applyEvent', () => {
       kind: 'DOOR' as const,
       doorOpen: false,
       revealed: false,
+      color: null,
     };
     const old = { ...door, id: 'old' };
     const before = withContent({ tokens: [token, goblin], strokes: [drawing], walls: [old] });

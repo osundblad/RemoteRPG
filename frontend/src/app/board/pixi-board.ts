@@ -250,6 +250,7 @@ export class PixiBoard {
 
   private tool: Tool = 'select';
   private penColor = '#ff3b30';
+  private wallColor = '#000000';
   private penWidth = 4;
   private isGm = false;
   private canDraw = false;
@@ -330,6 +331,10 @@ export class PixiBoard {
   setPen(color: string, width: number): void {
     this.penColor = color;
     this.penWidth = width;
+  }
+
+  setWallColor(color: string): void {
+    this.wallColor = color;
   }
 
   setSelected(id: string | null): void {
@@ -797,20 +802,21 @@ export class PixiBoard {
     }
     // A door is previewed as the rectangle it will become; a secret door as the revealed-door look it takes on
     // (so its distinctive marking is clear up front); a plain wall stays a line.
+    const color = this.wallColor;
     if (this.tool === 'door') {
       const corners = doorRectangle(d.x1, d.y1, d.x2, d.y2, this.doorThickness);
-      this.preview.poly(corners).fill({color: DOOR_COLOR, alpha: 0.5});
-      this.preview.poly(corners).stroke({width: 2, color: DOOR_COLOR, alpha: 0.85});
+      this.preview.poly(corners).fill({color, alpha: 0.5});
+      this.preview.poly(corners).stroke({width: 2, color, alpha: 0.85});
       return;
     }
     if (this.tool === 'secret') {
       const corners = doorRectangle(d.x1, d.y1, d.x2, d.y2, this.doorThickness);
-      this.preview.poly(corners).fill({color: DOOR_COLOR, alpha: 0.5});
+      this.preview.poly(corners).fill({color, alpha: 0.5});
       secretDoorMark(this.preview, corners, this.doorThickness);
       return;
     }
     this.preview.moveTo(d.x1, d.y1).lineTo(d.x2, d.y2);
-    this.preview.stroke({width: 4, color: WALL_COLOR, alpha: 0.8});
+    this.preview.stroke({width: 5, color, alpha: 0.8, cap: 'round'});
   }
 
   private doorAt(p: Point): Wall | undefined {
@@ -821,11 +827,14 @@ export class PixiBoard {
   }
 
   /**
-   * Walls (solid red for the GM, black for players), doors (orange when closed, green when open) and secret doors
-   * (a purple dashed line while hidden; once revealed, an orange/green door marked with a purple dashed outline and
-   * a centre diamond). The game master gets all of them and can click a door to open or close it, or a hidden secret
-   * door to reveal it. With fog of war on, players receive the walls they have explored and the doors (also revealed
-   * secret doors) whose centre they have seen; a secret door they have not found arrives as a plain wall.
+   * Walls, doors and secret doors in the color the GM drew them in: a wall as a solid line, a door as a rectangle
+   * (filled when closed, a faint fill with a solid outline when open) and a secret door as a dashed line while
+   * hidden; once revealed, as a door marked with a purple dashed outline and a centre diamond. Walls drawn before
+   * colors existed keep the old look: red for the GM and brown for players, doors orange when closed and green when
+   * open, hidden secret doors purple. The game master gets all of them and can click a door to open or close it, or
+   * a hidden secret door to reveal it. With fog of war on, players receive the walls they have explored and the
+   * doors (also revealed secret doors) whose centre they have seen; a secret door they have not found arrives as a
+   * plain wall.
    */
   private syncWalls(state: RenderState): void {
     // The door thickness is part of the signature so changing it in the rules redraws the doors.
@@ -842,19 +851,20 @@ export class PixiBoard {
           .lineTo(wall.x2, wall.y2)
           .stroke({
             width: 5,
-            color: this.isGm ? WALL_COLOR : PLAYER_WALL_COLOR,
-            alpha: this.isGm ? 0.9 : 1,
+            color: wall.color ?? (this.isGm ? WALL_COLOR : PLAYER_WALL_COLOR),
+            alpha: wall.color || !this.isGm ? 1 : 0.9,
             cap: 'round',
           });
       } else if (secret && !wall.revealed) {
         // A hidden secret door blocks like a wall and is shown to the GM as a dashed line.
         dashedLine(g, wall.x1, wall.y1, wall.x2, wall.y2);
-        g.stroke({width: 5, color: SECRET_COLOR, alpha: 0.95});
+        g.stroke({width: 5, color: wall.color ?? SECRET_COLOR, alpha: 0.95});
       } else {
         // A door (or a revealed secret door) is a rectangle: as long as the opening, as thick as the GM chose.
-        const color = wall.doorOpen ? OPEN_DOOR_COLOR : DOOR_COLOR;
+        // In its own color an open door is only outlined, so open and closed still tell apart.
+        const color = wall.color ?? (wall.doorOpen ? OPEN_DOOR_COLOR : DOOR_COLOR);
         const corners = doorRectangle(wall.x1, wall.y1, wall.x2, wall.y2, state.doorThickness);
-        g.poly(corners).fill({color, alpha: 0.9});
+        g.poly(corners).fill({color, alpha: wall.color && wall.doorOpen ? 0.25 : 0.9});
         if (secret) {
           // A revealed secret door keeps the open/closed fill, but a purple dashed outline and a purple diamond
           // at its centre set it apart from an ordinary door, for everybody.

@@ -253,7 +253,7 @@ Controls:
 | Clear drawings  | **Clear player drawings** (GM, and players when they may draw) removes everything the players drew. **Clear all drawings** (GM only) removes every drawing. Both ask for confirmation and are greyed out when there is nothing to clear. |
 | Edit a token    | Click it; the **Token** panel edits its name, color and picture (the GM also gets description, owner and vision). Players can edit the tokens they control. |
 | Remove a token  | GM: click the token, then "Remove from board".                        |
-| Wall / Door / Secret door (GM) | Open **Walls** in the left menu, pick a tool and drag. Ends snap to half squares (hold Alt to place freely). |
+| Wall / Door / Secret door (GM) | Open **Walls** in the left menu, pick a tool and a color, and drag. Ends snap to half squares (hold Alt to place freely). The five preset colors (black, stone grey, farmhouse ochre, earth brown and iron) can be changed under **Wall palette** in the settings; the drawing colors are under **Draw palette**. |
 | Open/close door | GM: click the door with the **Move** tool. **Erase** removes walls. |
 | Reveal a secret door | GM: click the dashed secret door with the **Move** tool. |
 
@@ -267,16 +267,20 @@ Fog of war is set per map. Tick **Fog of war** under Rules (for the selected map
   the drawings in them. NPC tokens are only shown while they stand in the field of vision.
 - The GM sees everything, with the players' fog drawn as a light shade and hidden NPC tokens dimmed.
 
-Walls, doors and secret doors all block the view:
+Walls, doors and secret doors all block the view. Each is drawn in the color the GM picked for it:
 
-- **Wall** (solid red for the GM): players see it as a sharp brown line once a PC has looked at it, and only the part
+- **Wall** (a solid line): players see it as a sharp line once a PC has looked at it, and only the part
   that has been in view (in steps of half a square), so a long wall does not give away how far it runs. A wall that
   only touches the seen area, like the side of a passage behind a closed secret door, stays unknown.
-- **Door** (orange; green when open): players see it once the centre of the door has been seen, but it blocks their view
-  until the GM opens it by clicking it.
-- **Secret door** (dashed purple): blocks the view like a wall, and players see it as just that, a plain wall. Clicking it
-  as GM *reveals* it: from then on it works as an ordinary door (players see it once the centre has been seen, and
-  you open and close it by clicking), but it stays dashed, orange when closed and green when open.
+- **Door** (a filled rectangle; only outlined when open): players see it once the centre of the door has been seen, but
+  it blocks their view until the GM opens it by clicking it.
+- **Secret door** (dashed for the GM): blocks the view like a wall, and players see it as just that, a plain wall in the
+  secret door's color, so draw it in the color of the wall around it. Clicking it as GM *reveals* it: from then on it
+  works as an ordinary door (players see it once the centre has been seen, and you open and close it by clicking),
+  marked with a purple dashed outline.
+
+Walls drawn before wall colors existed keep the old look: red for the GM and brown for players, doors orange (green when
+open), hidden secret doors dashed purple.
 
 The drawing tools and the wall tools sit in foldable sections of the left menu. With the rule on, players can draw, but they
 cannot build walls or doors, and their drawings are never hidden by the fog.

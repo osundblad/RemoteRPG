@@ -45,13 +45,13 @@ import {ActionId, SHORTCUT_ACTIONS} from '../core/settings.service';
           </section>
 
           <section>
-            <h3>Palette colors</h3>
+            <h3>Draw palette</h3>
             <div class="palette">
               @for (color of paletteColors(); track $index) {
                 <input
                   type="color"
                   class="color"
-                  [attr.aria-label]="'Palette color ' + ($index + 1)"
+                  [attr.aria-label]="'Draw palette color ' + ($index + 1)"
                   [value]="color"
                   (input)="paletteColorChange.emit({ index: $index, color: valueOf($event) })"
                 />
@@ -74,6 +74,22 @@ import {ActionId, SHORTCUT_ACTIONS} from '../core/settings.service';
           </section>
 
           @if (isGm()) {
+            <section>
+              <h3>Wall palette</h3>
+              <div class="palette">
+                @for (color of wallPaletteColors(); track $index) {
+                  <input
+                    type="color"
+                    class="color"
+                    [attr.aria-label]="'Wall palette color ' + ($index + 1)"
+                    [value]="color"
+                    (input)="wallPaletteColorChange.emit({ index: $index, color: valueOf($event) })"
+                  />
+                }
+              </div>
+              <p class="hint">The colors offered for walls, doors and secret doors.</p>
+            </section>
+
             <section>
               <h3>Doors</h3>
               <label class="setting-row">
@@ -203,6 +219,8 @@ export class SettingsDialog {
   readonly open = input.required<boolean>();
   readonly shortcuts = input.required<Record<ActionId, string>>();
   readonly paletteColors = input.required<readonly string[]>();
+  /** GM only: the colors offered for walls, doors and secret doors. */
+  readonly wallPaletteColors = input<readonly string[]>([]);
   readonly maxPenWidth = input.required<number>();
   /** Campaign-wide thickness (world pixels) doors are drawn at; the GM sets it for everyone. */
   readonly doorThickness = input(16);
@@ -210,6 +228,7 @@ export class SettingsDialog {
 
   readonly shortcutChange = output<{ action: ActionId; key: string }>();
   readonly paletteColorChange = output<{ index: number; color: string }>();
+  readonly wallPaletteColorChange = output<{ index: number; color: string }>();
   readonly maxPenWidthChange = output<number>();
   readonly doorThicknessChange = output<number>();
   readonly close = output<void>();

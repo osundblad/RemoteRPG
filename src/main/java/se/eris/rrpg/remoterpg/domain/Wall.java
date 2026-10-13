@@ -57,6 +57,9 @@ public class Wall {
     @Column(nullable = false)
     private boolean revealed;
 
+    /** The colour the GM drew it in ({@code #rrggbb}); null for the default look. */
+    private String color;
+
     @Column(nullable = false)
     private Instant createdAt;
 

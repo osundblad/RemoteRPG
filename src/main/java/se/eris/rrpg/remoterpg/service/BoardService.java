@@ -42,6 +42,7 @@ import se.eris.rrpg.remoterpg.repository.WallRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -387,11 +388,16 @@ public class BoardService {
         if (Math.hypot(cmd.x2() - cmd.x1(), cmd.y2() - cmd.y1()) < 1) {
             throw Errors.badRequest("Wall is too short");
         }
+        if (cmd.color() != null) {
+            requireColor(cmd.color());
+        }
         if (walls.countByMapId(mapId) >= MAX_WALLS_PER_MAP) {
             throw Errors.badRequest("Too many walls");
         }
-        Wall wall = walls.save(new Wall(sessionId, mapId, round(cmd.x1()), round(cmd.y1()), round(cmd.x2()), round(cmd.y2()),
-                cmd.kind()));
+        Wall draft = new Wall(sessionId, mapId, round(cmd.x1()), round(cmd.y1()), round(cmd.x2()), round(cmd.y2()),
+                cmd.kind());
+        draft.setColor(cmd.color() == null ? null : cmd.color().toLowerCase(Locale.ROOT));
+        Wall wall = walls.save(draft);
         fog.autoRecalculate(mapId);
         return BoardEvent.wallAdded(mapId, WallDto.from(wall));
     }

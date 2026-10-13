@@ -100,6 +100,8 @@ function randomDrawColor(): string {
         [(penWidth)]="penWidth"
         [maxPenWidth]="settings.maxPenWidth()"
         [presetColors]="settings.paletteColors()"
+        [(wallColor)]="wallColor"
+        [wallPresetColors]="settings.wallPaletteColors()"
         [hasDrawings]="hasDrawings()"
         [hasPlayerDrawings]="hasPlayerDrawings()"
         (clearPlayerDrawings)="confirmClear.set('players')"
@@ -115,12 +117,13 @@ function randomDrawColor(): string {
         [tool]="tool()"
         [penColor]="penColor()"
         [penWidth]="penWidth()"
+        [wallColor]="wallColor()"
         [selectedTokenId]="selectedId()"
         (tokenSelected)="selectedId.set($event)"
         (tokenMoved)="moveToken($event)"
         (strokeDrawn)="addStroke($event)"
         (strokeErased)="store.eraseStroke($event)"
-        (wallDrawn)="store.addWall($event.kind, $event.x1, $event.y1, $event.x2, $event.y2)"
+        (wallDrawn)="store.addWall($event.kind, $event.x1, $event.y1, $event.x2, $event.y2, wallColor())"
         (doorToggled)="store.toggleDoor($event)"
         (secretRevealed)="store.revealSecretDoor($event)"
         (wallErased)="store.removeWall($event)"
@@ -232,10 +235,12 @@ function randomDrawColor(): string {
       [isGm]="store.isGm()"
       [shortcuts]="settings.shortcuts()"
       [paletteColors]="settings.paletteColors()"
+      [wallPaletteColors]="settings.wallPaletteColors()"
       [maxPenWidth]="settings.maxPenWidth()"
       [doorThickness]="store.board()?.settings?.doorThickness ?? 16"
       (shortcutChange)="settings.setShortcut($event.action, $event.key)"
       (paletteColorChange)="settings.setPaletteColor($event.index, $event.color)"
+      (wallPaletteColorChange)="settings.setWallPaletteColor($event.index, $event.color)"
       (maxPenWidthChange)="settings.setMaxPenWidth($event)"
       (doorThicknessChange)="setDoorThickness($event)"
       (close)="settingsOpen.set(false)"
@@ -279,6 +284,8 @@ export class BoardPage {
   protected readonly tool = signal<Tool>('select');
   protected readonly penColor = signal(randomDrawColor());
   protected readonly penWidth = signal(4);
+  /** GM only: the color new walls, doors and secret doors are drawn in. */
+  protected readonly wallColor = signal(this.settings.wallPaletteColors()[0]);
   protected readonly selectedId = signal<string | null>(null);
   protected readonly settingsOpen = signal(false);
 

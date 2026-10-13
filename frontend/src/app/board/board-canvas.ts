@@ -96,6 +96,8 @@ export class BoardCanvas implements OnDestroy {
   readonly tool = input<Tool>('select');
   readonly penColor = input('#ff3b30');
   readonly penWidth = input(4);
+  /** The color walls being drawn are previewed in. */
+  readonly wallColor = input('#000000');
   readonly selectedTokenId = input<string | null>(null);
 
   readonly tokenMoved = output<TokenMove>();
@@ -155,6 +157,7 @@ export class BoardCanvas implements OnDestroy {
         return;
       }
       this.pixi.setPen(this.penColor(), this.penWidth());
+      this.pixi.setWallColor(this.wallColor());
       this.pixi.setSelected(this.selectedTokenId());
       this.pixi.setTool(this.tool());
     });

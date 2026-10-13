@@ -7,19 +7,23 @@ import java.util.UUID;
 
 /**
  * {@code revealed} only matters for secret doors. Players never receive a secret door before it is revealed; they
- * get it disguised as a plain wall instead.
+ * get it disguised as a plain wall instead. {@code color} is the colour the GM drew it in, or null for the default
+ * look.
  */
 public record WallDto(UUID id, double x1, double y1, double x2, double y2, WallKind kind, boolean doorOpen,
-                      boolean revealed) {
+                      boolean revealed, String color) {
 
     public static WallDto from(Wall w) {
         return new WallDto(w.getId(), w.getX1(), w.getY1(), w.getX2(), w.getY2(), w.getKind(), w.isDoorOpen(),
-                w.isRevealed());
+                w.isRevealed(), w.getColor());
     }
 
-    /** The same segment as a closed plain wall, giving away nothing about what it really is. */
+    /**
+     * The same segment as a closed plain wall, giving away nothing about what it really is. It keeps its colour: the
+     * GM draws a secret door in the colour of the wall around it to hide it.
+     */
     public WallDto asPlainWall() {
-        return new WallDto(id, x1, y1, x2, y2, WallKind.WALL, false, false);
+        return new WallDto(id, x1, y1, x2, y2, WallKind.WALL, false, false, color);
     }
 
     /** The part of this wall from {@code from} to {@code to} along it (0 at its first end, 1 at its second). */
@@ -29,7 +33,8 @@ public record WallDto(UUID id, double x1, double y1, double x2, double y2, WallK
         }
         double dx = x2 - x1;
         double dy = y2 - y1;
-        return new WallDto(id, x1 + dx * from, y1 + dy * from, x1 + dx * to, y1 + dy * to, kind, doorOpen, revealed);
+        return new WallDto(id, x1 + dx * from, y1 + dy * from, x1 + dx * to, y1 + dy * to, kind, doorOpen, revealed,
+                color);
     }
 
     /** Whether this can be opened and closed, as opposed to a wall or a still hidden secret door. */

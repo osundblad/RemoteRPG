@@ -157,6 +157,8 @@ export interface Wall {
   doorOpen: boolean;
   /** Secret doors only: revealed by the GM, so it now works (and is shown to players) as a door, but stays dashed. */
   revealed: boolean;
+  /** The color the GM drew it in (`#rrggbb`); null for walls drawn before colors existed, which keep the old look. */
+  color: string | null;
 }
 
 /** Fog bitmaps: bit `row * cols + col` (little-endian, Base64) says whether a cell is visible/explored. */
