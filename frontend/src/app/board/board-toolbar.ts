@@ -75,7 +75,7 @@ import { Tool } from './pixi-board';
               aria-label="Line"
               [class.active]="tool() === 'line'"
               (click)="tool.set('line')"
-              title="Straight lines: click to drop connected segments; press Escape or your end-line key (Space by default) to finish (hold Shift to snap to the grid)"
+              title="Straight lines: click to drop connected segments; press Escape or your end-line key (Space by default) to finish (hold Alt to snap to the grid, Shift for horizontal, vertical and 45° lines)"
             >
               <app-icon name="line" />
             </button>
@@ -85,7 +85,7 @@ import { Tool } from './pixi-board';
               aria-label="Grid line"
               [class.active]="tool() === 'grid-line'"
               (click)="tool.set('grid-line')"
-              title="Grid lines: click to drop connected straight segments that snap to the grid like walls; press Escape or your end-line key (Space by default) to finish (hold Alt for free placement)"
+              title="Grid lines: click to drop connected straight segments that snap to the grid like walls; press Escape or your end-line key (Space by default) to finish (hold Alt for free placement, Alt and Shift for free horizontal, vertical and 45° lines)"
             >
               <app-icon name="grid-line" />
             </button>

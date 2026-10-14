@@ -846,10 +846,29 @@ export class PixiBoard {
     return this.tool === 'line' || this.tool === 'grid-line';
   }
 
-  /** Where a straight line point lands: on the half-square grid for Line while Shift is held, for Grid line unless Alt is. */
+  /**
+   * Where a straight line point lands. Alt flips the tool's snapping: Line snaps to the half-square grid while it is
+   * held, Grid line places freely. A point that is not snapped keeps the segment horizontal, vertical or at 45° while
+   * Shift is held; snapping wins when both apply.
+   */
   private linePoint(e: FederatedPointerEvent): { x: number; y: number } {
-    const free = this.tool === 'line' ? !e.shiftKey : e.altKey;
-    return this.snapToWallGrid(this.world.toLocal(e.global), free);
+    const p = this.world.toLocal(e.global);
+    const snap = (this.tool === 'grid-line') !== e.altKey;
+    if (!snap && e.shiftKey && this.wallAnchor) {
+      return this.lockAngle(this.wallAnchor, p);
+    }
+    return this.snapToWallGrid(p, !snap);
+  }
+
+  /** {@code p} moved onto the nearest horizontal, vertical or 45° line through {@code from}. */
+  private lockAngle(from: { x: number; y: number }, p: { x: number; y: number }): { x: number; y: number } {
+    const step = Math.PI / 4;
+    const angle = Math.round(Math.atan2(p.y - from.y, p.x - from.x) / step) * step;
+    const length = (p.x - from.x) * Math.cos(angle) + (p.y - from.y) * Math.sin(angle);
+    return {
+      x: this.clampX(Math.round(from.x + Math.cos(angle) * length)),
+      y: this.clampY(Math.round(from.y + Math.sin(angle) * length)),
+    };
   }
 
   private isWallTool(): boolean {
