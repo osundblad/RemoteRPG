@@ -193,14 +193,16 @@ import { Tool } from './pixi-board';
 
     @if (isGm()) {
       <app-fold-section heading="Notes">
-        <div class="group">
+        <div class="tools compact">
           <button
             type="button"
+            class="icon single"
+            aria-label="Add note"
             [class.active]="tool() === 'note'"
             (click)="tool.set('note')"
-            title="Click the board to drop a note. Notes stay hidden from players until you reveal them"
+            title="Add note: click the board to drop a note. Notes stay hidden from players until you reveal them"
           >
-            Add note
+            <app-icon name="note" />
           </button>
         </div>
       </app-fold-section>
@@ -257,6 +259,11 @@ import { Tool } from './pixi-board';
       display: flex;
       align-items: center;
       justify-content: center;
+    }
+
+    /* A lone tool button, as wide as one of the four in the Draw and Walls rows. */
+    .compact .single {
+      flex: 0 0 calc((100% - 0.75rem) / 4);
     }
   `,
 })

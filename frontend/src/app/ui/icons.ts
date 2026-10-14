@@ -158,6 +158,17 @@ export const ICONS = {
       { x1: 3, y1: 12, x2: 21, y2: 12 },
     ],
   },
+  /** A page with a folded corner and lines of text, with the drawing pen writing on it: a GM note. */
+  note: {
+    paths: [
+      'M18 9.5V7l-5-5H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h3.5',
+      'M13 2v5h5',
+      'M8 8h2',
+      'M8 12h6',
+      'M8 16h3',
+      'M19.6 12.1a1.27 1.27 0 0 1 1.8 1.8l-7.5 7.5-2.4.6.6-2.4Z',
+    ],
+  },
   trash: {
     paths: [
       'M3 6h18',

@@ -90,7 +90,7 @@ describe('BoardToolbar', () => {
     expect(fixture.componentInstance.tool()).toBe('wall-eraser');
 
     const addNote = [...root.querySelectorAll('button')].find(
-      (b) => b.textContent?.trim() === 'Add note',
+      (b) => b.getAttribute('aria-label') === 'Add note',
     ) as HTMLButtonElement;
     addNote.click();
     expect(fixture.componentInstance.tool()).toBe('note');
