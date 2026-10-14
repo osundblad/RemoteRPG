@@ -11,6 +11,8 @@ export interface IconPath {
   d: string;
   stroke?: string;
   fill?: string;
+  /** A {@code stroke-dasharray}, for dashed outlines. */
+  dash?: string;
 }
 
 /** A single {@code <circle>}; {@code fill} override turns the outline into a solid dot. */
@@ -101,6 +103,35 @@ export const ICONS = {
   },
   'chevron-right': {
     paths: ['M9 18l6-6-6-6'],
+  },
+  /** Three solid bars, like stacked bricks. */
+  wall: {
+    paths: [
+      { d: 'M3 4.5h18v2H3Z', fill: 'currentColor' },
+      { d: 'M3 11h18v2H3Z', fill: 'currentColor' },
+      { d: 'M3 17.5h18v2H3Z', fill: 'currentColor' },
+    ],
+  },
+  /** A closed door in its frame, with a knob. */
+  door: {
+    paths: ['M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16', 'M3 21h18'],
+    circles: [{ cx: 15, cy: 12.5, r: 1, fill: 'currentColor' }],
+  },
+  /** The door with a dashed frame and an S, as secret doors are marked on dungeon maps. */
+  'secret-door': {
+    paths: [
+      { d: 'M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16', dash: '2 2.5' },
+      'M3 21h18',
+      'M14.5 10a2.5 2 0 0 0-5 0c0 2 5 2 5 4a2.5 2 0 0 1-5 0',
+    ],
+  },
+  /** A four-paned window. */
+  window: {
+    paths: ['M6 3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3Z'],
+    lines: [
+      { x1: 12, y1: 3, x2: 12, y2: 21 },
+      { x1: 3, y1: 12, x2: 21, y2: 12 },
+    ],
   },
   trash: {
     paths: [

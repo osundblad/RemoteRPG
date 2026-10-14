@@ -78,7 +78,7 @@ describe('BoardToolbar', () => {
     expect(labels).toContain('Clear all drawings');
 
     const secret = [...root.querySelectorAll('button')].find(
-      (b) => b.textContent?.trim() === 'Secret door',
+      (b) => b.getAttribute('aria-label') === 'Secret door',
     ) as HTMLButtonElement;
     secret.click();
     expect(fixture.componentInstance.tool()).toBe('secret');

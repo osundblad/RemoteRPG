@@ -25,7 +25,12 @@ import { ICONS, IconDef, IconName, IconPath } from './icons';
       aria-hidden="true"
     >
       @for (p of paths(); track $index) {
-        <path [attr.d]="p.d" [attr.stroke]="p.stroke ?? null" [attr.fill]="p.fill ?? null" />
+        <path
+          [attr.d]="p.d"
+          [attr.stroke]="p.stroke ?? null"
+          [attr.fill]="p.fill ?? null"
+          [attr.stroke-dasharray]="p.dash ?? null"
+        />
       }
       @for (c of def().circles ?? []; track $index) {
         <circle [attr.cx]="c.cx" [attr.cy]="c.cy" [attr.r]="c.r" [attr.fill]="c.fill ?? null" />

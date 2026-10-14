@@ -120,40 +120,48 @@ import { Tool } from './pixi-board';
     @if (isGm()) {
       <app-fold-section heading="Walls">
         <div class="group">
-          <button
-            type="button"
-            [class.active]="tool() === 'wall'"
-            (click)="tool.set('wall')"
-            title="Click to drop connected wall segments that block vision; press Escape or your end-wall key (Space by default) to finish (hold Alt for free placement). Each segment can be erased on its own"
-          >
-            Wall
-          </button>
-          <button
-            type="button"
-            [class.active]="tool() === 'door'"
-            (click)="tool.set('door')"
-            title="Drag to draw a door. Players see it once it is explored; click it with Move to open or close it"
-          >
-            Door
-          </button>
-          <button
-            type="button"
-            [class.active]="tool() === 'secret'"
-            (click)="tool.set('secret')"
-            title="Drag to draw a secret door (dashed). Hidden from players until you click it with Move to reveal it; it then works as a door but stays dashed"
-          >
-            Secret door
-          </button>
-          <button
-            type="button"
-            class="icon"
-            aria-label="Erase walls"
-            [class.active]="tool() === 'wall-eraser'"
-            (click)="tool.set('wall-eraser')"
-            title="Click a wall or door to erase it"
-          >
-            <app-icon name="eraser" />
-          </button>
+          <div class="tools wall-tools">
+            <button
+              type="button"
+              class="icon"
+              aria-label="Wall"
+              [class.active]="tool() === 'wall'"
+              (click)="tool.set('wall')"
+              title="Wall: click to drop connected wall segments that block vision; press Escape or your end-wall key (Space by default) to finish (hold Alt for free placement). Each segment can be erased on its own"
+            >
+              <app-icon name="wall" />
+            </button>
+            <button
+              type="button"
+              class="icon"
+              aria-label="Door"
+              [class.active]="tool() === 'door'"
+              (click)="tool.set('door')"
+              title="Door: drag to draw a door. Players see it once it is explored; click it with Move to open or close it"
+            >
+              <app-icon name="door" />
+            </button>
+            <button
+              type="button"
+              class="icon"
+              aria-label="Secret door"
+              [class.active]="tool() === 'secret'"
+              (click)="tool.set('secret')"
+              title="Secret door: drag to draw a secret door (dashed). Hidden from players until you click it with Move to reveal it; it then works as a door but stays dashed"
+            >
+              <app-icon name="secret-door" />
+            </button>
+            <button
+              type="button"
+              class="icon"
+              aria-label="Erase walls"
+              [class.active]="tool() === 'wall-eraser'"
+              (click)="tool.set('wall-eraser')"
+              title="Click a wall or door to erase it"
+            >
+              <app-icon name="eraser" />
+            </button>
+          </div>
           <app-color-palette
             label="Wall color"
             [(color)]="wallColor"
@@ -213,6 +221,15 @@ import { Tool } from './pixi-board';
     .view-tools .icon {
       flex: 0 0 auto;
       width: 2.4rem;
+    }
+
+    .wall-tools {
+      gap: 0.25rem;
+    }
+
+    .wall-tools button {
+      min-width: 0;
+      padding-inline: 0;
     }
 
     .icon {
