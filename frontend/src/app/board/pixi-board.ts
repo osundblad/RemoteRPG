@@ -18,6 +18,7 @@ import {distanceToPolyline, distanceToSegment, initials, parseColor} from './geo
 export type Tool =
   | 'select'
   | 'pen'
+  | 'line'
   | 'eraser'
   | 'wall'
   | 'door'
@@ -238,8 +239,8 @@ export class PixiBoard {
   private wallSignature = '';
   private wallDraft: { x1: number; y1: number; x2: number; y2: number } | null = null;
   /**
-   * The running end of a wall polyline: each click drops a connected segment from here, so the GM keeps building
-   * a wall without re-clicking the start. Null when no chain is in progress. Escape or Space ends the chain.
+   * The running end of a wall or straight-line polyline: each click drops a connected segment from here, so the
+   * chain keeps going without re-clicking the start. Null when no chain is in progress. Escape or Space ends it.
    */
   private wallAnchor: { x: number; y: number } | null = null;
 
@@ -309,7 +310,7 @@ export class PixiBoard {
   // ---- public API ----
 
   /**
-   * Ends the running wall polyline, dropping the dangling preview without adding a segment. Returns whether a chain
+   * Ends the running wall or line polyline, dropping the dangling preview without adding a segment. Returns whether a chain
    * was actually open, so the caller can decide to swallow the key press that triggered it.
    */
   endWallChain(): boolean {
@@ -323,8 +324,9 @@ export class PixiBoard {
   }
 
   setTool(tool: Tool): void {
+    const changed = tool !== this.tool;
     this.tool = tool;
-    if (tool !== 'wall') {
+    if (changed || !this.isChainTool()) {
       this.endWallChain();
     }
     this.updateCursor();
@@ -602,6 +604,17 @@ export class PixiBoard {
       this.mode = 'draw';
       this.drawing = [p.x, p.y];
       this.drawPreview();
+    } else if (e.button === 0 && this.tool === 'line' && this.canDraw) {
+      // Like a wall chain: each click drops a straight, grid-snapped segment from the previous point.
+      const p = this.snapToWallGrid(this.world.toLocal(e.global), e.altKey);
+      if (this.wallAnchor && Math.hypot(p.x - this.wallAnchor.x, p.y - this.wallAnchor.y) >= WALL_SNAP / 2) {
+        this.drawing = [this.wallAnchor.x, this.wallAnchor.y, p.x, p.y];
+        this.drawPreview();
+        this.finishStroke();
+      }
+      this.wallAnchor = p;
+      this.wallDraft = {x1: p.x, y1: p.y, x2: p.x, y2: p.y};
+      this.drawWallDraft();
     } else if (e.button === 0 && this.tool === 'wall' && this.isGm) {
       // A wall is a connected chain: each click drops a segment from the previous point and keeps going until the
       // GM presses Escape or Space. No drag mode, so the chain survives the pointer release.
@@ -631,7 +644,7 @@ export class PixiBoard {
 
   private readonly onPointerMove = (e: FederatedPointerEvent): void => {
     // While a wall chain is open the preview rubber-bands from the last point to the cursor, with no button held.
-    if (this.mode === 'none' && this.tool === 'wall' && this.wallAnchor) {
+    if (this.mode === 'none' && this.isChainTool() && this.wallAnchor) {
       const p = this.snapToWallGrid(this.world.toLocal(e.global), e.altKey);
       this.wallDraft = {x1: this.wallAnchor.x, y1: this.wallAnchor.y, x2: p.x, y2: p.y};
       this.drawWallDraft();
@@ -722,7 +735,7 @@ export class PixiBoard {
     if (this.mode === 'pan') {
       cursor = 'grabbing';
     } else if (
-      (this.tool === 'pen' && this.canDraw) ||
+      ((this.tool === 'pen' || this.tool === 'line') && this.canDraw) ||
       (this.isWallTool() && this.isGm) ||
       (this.tool === 'note' && this.isGm)
     ) {
@@ -822,6 +835,11 @@ export class PixiBoard {
     return {x: this.clampX(snap(p.x)), y: this.clampY(snap(p.y))};
   }
 
+  /** Tools that build a connected chain of segments, one click per point. */
+  private isChainTool(): boolean {
+    return this.tool === 'wall' || this.tool === 'line';
+  }
+
   private isWallTool(): boolean {
     return this.tool === 'wall' || this.tool === 'door' || this.tool === 'secret';
   }
@@ -834,6 +852,10 @@ export class PixiBoard {
     const d = this.wallDraft;
     this.preview.clear();
     if (!d) {
+      return;
+    }
+    if (this.tool === 'line') {
+      this.paintStroke(this.preview, this.penColor, this.penWidth, [d.x1, d.y1, d.x2, d.y2]);
       return;
     }
     // A door is previewed as the rectangle it will become; a secret door as the revealed-door look it takes on

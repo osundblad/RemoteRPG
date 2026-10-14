@@ -21,7 +21,7 @@ export const SHORTCUT_ACTIONS: readonly ShortcutAction[] = [
   {id: 'fit', label: 'Fit to view', audience: 'all'},
   {id: 'gmView', label: 'Show GM view', audience: 'player'},
   {id: 'walls', label: 'Walls', audience: 'gm'},
-  {id: 'endWall', label: 'End wall drawing', audience: 'gm'},
+  {id: 'endWall', label: 'End line or wall drawing', audience: 'all'},
   {id: 'recalculateFog', label: 'Update FoW', audience: 'gm'},
 ];
 

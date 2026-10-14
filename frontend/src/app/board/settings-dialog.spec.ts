@@ -78,13 +78,19 @@ describe('SettingsDialog', () => {
       'Draw',
       'Fit to view',
       'Walls',
-      'End wall drawing',
+      'End line or wall drawing',
       'Update FoW',
     ]);
   });
 
   it('shows a player the GM-view shortcut but not the walls one', () => {
-    expect(rows(create(false).root)).toEqual(['Move', 'Draw', 'Fit to view', 'Show GM view']);
+    expect(rows(create(false).root)).toEqual([
+      'Move',
+      'Draw',
+      'Fit to view',
+      'Show GM view',
+      'End line or wall drawing',
+    ]);
   });
 
   it('rebinds a shortcut from the next key press', () => {

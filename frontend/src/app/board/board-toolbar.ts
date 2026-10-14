@@ -65,9 +65,19 @@ import { Tool } from './pixi-board';
               aria-label="Draw"
               [class.active]="tool() === 'pen'"
               (click)="tool.set('pen')"
-              title="Draw on the board"
+              title="Draw freehand on the board"
             >
               <app-icon name="draw" />
+            </button>
+            <button
+              type="button"
+              class="icon"
+              aria-label="Line"
+              [class.active]="tool() === 'line'"
+              (click)="tool.set('line')"
+              title="Straight lines: click to drop connected segments that snap to the grid; press Escape or your end-line key (Space by default) to finish (hold Alt for free placement)"
+            >
+              <app-icon name="line" />
             </button>
             <button
               type="button"

@@ -341,7 +341,7 @@ export class BoardPage {
 
     // A player who is sitting on the pen when the GM switches drawing off goes back to moving tokens.
     effect(() => {
-      if (!this.canDraw() && this.tool() === 'pen') {
+      if (!this.canDraw() && (this.tool() === 'pen' || this.tool() === 'line')) {
         this.tool.set('select');
       }
     });
@@ -400,7 +400,7 @@ export class BoardPage {
     if (isTyping(event.target)) {
       return;
     }
-    // Escape always ends wall drawing, regardless of the configured shortcut.
+    // Escape always ends wall and line drawing, regardless of the configured shortcut.
     if (event.key === 'Escape') {
       if (this.canvas().endWallChain()) {
         event.preventDefault();
@@ -435,7 +435,7 @@ export class BoardPage {
         }
         return false;
       case 'endWall':
-        // Only swallows the key when a wall chain was actually in progress.
+        // Only swallows the key when a wall or line chain was actually in progress.
         return this.canvas().endWallChain();
       case 'gmView':
         if (!this.store.isGm()) {

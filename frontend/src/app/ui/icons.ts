@@ -51,7 +51,12 @@ export const ICONS = {
       'M16 21h3a2 2 0 0 0 2-2v-3',
     ],
   },
+  /** A pen over a wavy line: freehand drawing. */
   draw: {
+    paths: ['M12 20c1.5-1.6 3-1.6 4.5 0s3 1.6 4.5 0', 'M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z'],
+  },
+  /** A pen over a straight line: straight, grid-snapped lines. */
+  line: {
     paths: ['M12 20h9', 'M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z'],
   },
   eraser: {
