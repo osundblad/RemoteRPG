@@ -178,6 +178,14 @@ export const ICONS = {
       'M14 11v6',
     ],
   },
+  /** An arrow down into a tray: download a campaign as a file. */
+  export: {
+    paths: ['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'M7 10l5 5 5-5', 'M12 15V3'],
+  },
+  /** An arrow up out of a tray: upload a campaign file. */
+  import: {
+    paths: ['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'M17 8l-5-5-5 5', 'M12 3v12'],
+  },
 } satisfies Record<string, IconDef>;
 
 /** The name of any icon in {@link ICONS}; using it as an input type makes typos a compile error. */

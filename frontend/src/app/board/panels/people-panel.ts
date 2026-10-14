@@ -52,7 +52,7 @@ import { Icon } from '../../ui/icon';
             @if (isGm() && p.role === 'PLAYER' && p.presence === 'DISCONNECTED') {
               <button
                 type="button"
-                class="icon trash"
+                class="trash"
                 [attr.aria-label]="'remove ' + p.displayName"
                 title="Remove this player; their tokens become GM tokens"
                 (click)="remove.emit(p)"
@@ -109,18 +109,6 @@ import { Icon } from '../../ui/icon';
     .dot.offline {
       background: var(--muted);
       box-shadow: none;
-    }
-    .icon {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      padding: 0.2rem;
-    }
-    .trash {
-      color: var(--muted);
-    }
-    .trash:hover {
-      color: #e5534b;
     }
   `,
 })

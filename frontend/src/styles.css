@@ -96,6 +96,17 @@ button.danger {
   background: #8b2b2b;
   color: #fff;
 }
+/* The trashcan that removes something, with <app-icon name="trash" [size]="16" />; looks the same everywhere. */
+button.trash {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.2rem;
+  color: var(--muted);
+}
+button.trash:hover:not(:disabled) {
+  color: #e5534b;
+}
 button.small {
   padding: 0.2rem 0.6rem;
   font-size: 0.8rem;

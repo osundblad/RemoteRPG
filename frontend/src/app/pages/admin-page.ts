@@ -8,11 +8,12 @@ import { ApiService } from '../core/api.service';
 import { BoardStore } from '../core/board.store';
 import { AdminSession, ImageInfo, SessionInfo } from '../core/models';
 import { RejoinKeysService } from '../core/rejoin-keys.service';
+import { Icon } from '../ui/icon';
 
 /** GM-only overview, export, import and deletion of every campaign stored by this installation. */
 @Component({
   selector: 'app-admin-page',
-  imports: [DatePipe, ConfirmDialog],
+  imports: [DatePipe, ConfirmDialog, Icon],
   template: `
     <main>
       <header>
@@ -32,10 +33,12 @@ import { RejoinKeysService } from '../core/rejoin-keys.service';
           />
           <button
             type="button"
+            class="with-icon"
             [disabled]="importing()"
             title="Create a new campaign from a file made with Export"
             (click)="importInput.click()"
           >
+            <app-icon name="import" [size]="16" />
             {{ importing() ? 'Importing...' : 'Import campaign' }}
           </button>
           <button type="button" (click)="router.navigate(['/board'])">Back to board</button>
@@ -99,19 +102,23 @@ import { RejoinKeysService } from '../core/rejoin-keys.service';
                   <td>
                     <div class="actions">
                       <a
-                        class="button"
+                        class="export"
                         [href]="exportUrl(session.id)"
                         download
+                        [attr.aria-label]="'Export ' + session.name"
                         title="Download the campaign and its images as a file"
-                        >Export</a
                       >
+                        <app-icon name="export" [size]="16" />
+                      </a>
                       <button
                         type="button"
-                        class="danger"
+                        class="trash"
                         [disabled]="deleting()"
+                        [attr.aria-label]="'Delete ' + session.name"
+                        title="Delete the campaign"
                         (click)="sessionToDelete.set(session)"
                       >
-                        Delete
+                        <app-icon name="trash" [size]="16" />
                       </button>
                     </div>
                   </td>
@@ -231,17 +238,25 @@ import { RejoinKeysService } from '../core/rejoin-keys.service';
       gap: 0.5rem;
       align-items: center;
     }
-    a.button {
-      display: inline-block;
-      padding: 0.5rem 0.7rem;
+    .with-icon {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+    /* A link dressed like the trashcan button next to it. */
+    a.export {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0.2rem;
       border: 1px solid #ffffff22;
       border-radius: 8px;
       background: #2f323d;
-      color: inherit;
-      text-decoration: none;
+      color: var(--muted);
     }
-    a.button:hover {
+    a.export:hover {
       border-color: var(--accent);
+      color: var(--text);
     }
     header p,
     .empty {

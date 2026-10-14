@@ -118,9 +118,7 @@ describe('AdminPage', () => {
   it('offers every campaign as a download', async () => {
     const { root } = await render();
 
-    const link = [...root.querySelectorAll('tbody a')].find(
-      (a) => a.textContent?.trim() === 'Export',
-    ) as HTMLAnchorElement;
+    const link = root.querySelector('a[aria-label="Export The Lost Mine"]') as HTMLAnchorElement;
     expect(link.getAttribute('href')).toBe('/export/session-2');
     expect(link.hasAttribute('download')).toBe(true);
   });
@@ -157,11 +155,7 @@ describe('AdminPage', () => {
 
     expect(currentRow.classList.contains('current')).toBe(true);
     expect(currentRow.querySelector('.current-label')?.textContent?.trim()).toBe('Current');
-    (
-      [...currentRow.querySelectorAll('button')].find(
-        (button) => button.textContent?.trim() === 'Delete',
-      ) as HTMLButtonElement
-    ).click();
+    (currentRow.querySelector('button[aria-label="Delete Current campaign"]') as HTMLButtonElement).click();
     fixture.detectChanges();
 
     const dialog = root.querySelector('[role="dialog"]') as HTMLElement;
@@ -172,8 +166,7 @@ describe('AdminPage', () => {
   it('requires confirmation before deleting and removes the deleted row', async () => {
     const { fixture, root, deleteAdminSession } = await render();
 
-    ([...root.querySelectorAll('button')].find((button) => button.textContent?.trim() === 'Delete') as HTMLButtonElement)
-      .click();
+    (root.querySelector('button[aria-label="Delete The Lost Mine"]') as HTMLButtonElement).click();
     fixture.detectChanges();
     expect(root.querySelector('[role="dialog"]')?.textContent).toContain('The Lost Mine');
 

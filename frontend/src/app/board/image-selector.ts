@@ -29,7 +29,7 @@ import { ConfirmDialog } from './confirm-dialog';
       @if (clearable()) {
         <button
           type="button"
-          class="icon trash"
+          class="trash"
           [attr.aria-label]="clearTexts().label"
           [title]="clearTexts().label"
           (click)="confirmingClear.set(true)"
@@ -89,18 +89,6 @@ import { ConfirmDialog } from './confirm-dialog';
     }
     .file input[type='file'] {
       display: none;
-    }
-    .icon {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      padding: 0.2rem;
-    }
-    .trash {
-      color: var(--muted);
-    }
-    .trash:hover {
-      color: #e5534b;
     }
     .file-button {
       display: inline-block;
