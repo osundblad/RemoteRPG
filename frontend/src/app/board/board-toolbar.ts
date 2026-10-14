@@ -75,7 +75,7 @@ import { Tool } from './pixi-board';
               aria-label="Line"
               [class.active]="tool() === 'line'"
               (click)="tool.set('line')"
-              title="Straight lines: click to drop connected segments; press Escape or your end-line key (Space by default) to finish"
+              title="Straight lines: click to drop connected segments; press Escape or your end-line key (Space by default) to finish (hold Shift to snap to the grid)"
             >
               <app-icon name="line" />
             </button>

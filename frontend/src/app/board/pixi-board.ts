@@ -846,9 +846,10 @@ export class PixiBoard {
     return this.tool === 'line' || this.tool === 'grid-line';
   }
 
-  /** Where a straight line point lands: on the half-square grid for Grid line (unless Alt is held), else as is. */
+  /** Where a straight line point lands: on the half-square grid for Line while Shift is held, for Grid line unless Alt is. */
   private linePoint(e: FederatedPointerEvent): { x: number; y: number } {
-    return this.snapToWallGrid(this.world.toLocal(e.global), this.tool === 'line' || e.altKey);
+    const free = this.tool === 'line' ? !e.shiftKey : e.altKey;
+    return this.snapToWallGrid(this.world.toLocal(e.global), free);
   }
 
   private isWallTool(): boolean {
