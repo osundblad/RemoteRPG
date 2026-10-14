@@ -1,5 +1,7 @@
 import { Component, computed, effect, input, output, signal } from '@angular/core';
 import { ImageInfo, ImageType } from '../core/models';
+import { Icon } from '../ui/icon';
+import { ConfirmDialog } from './confirm-dialog';
 
 /**
  * Picks an image either by uploading a file or by reusing one already stored for the campaign. The search lists only
@@ -9,19 +11,41 @@ import { ImageInfo, ImageType } from '../core/models';
  */
 @Component({
   selector: 'app-image-selector',
+  imports: [Icon, ConfirmDialog],
   template: `
     @if (heading(); as h) {
       <p class="hint">{{ h }}</p>
     }
-    <label class="file">
-      <span class="file-button">Select File…</span>
-      <input
-        type="file"
-        accept="image/png,image/jpeg,image/gif,image/webp"
-        [attr.aria-label]="fileLabel()"
-        (change)="onFile($event)"
-      />
-    </label>
+    <div class="file-row">
+      <label class="file">
+        <span class="file-button">Select File…</span>
+        <input
+          type="file"
+          accept="image/png,image/jpeg,image/gif,image/webp"
+          [attr.aria-label]="fileLabel()"
+          (change)="onFile($event)"
+        />
+      </label>
+      @if (clearable()) {
+        <button
+          type="button"
+          class="icon trash"
+          [attr.aria-label]="clearTexts().label"
+          [title]="clearTexts().label"
+          (click)="confirmingClear.set(true)"
+        >
+          <app-icon name="trash" [size]="16" />
+        </button>
+      }
+    </div>
+    <app-confirm-dialog
+      [open]="confirmingClear()"
+      [heading]="clearTexts().heading"
+      [message]="clearTexts().message"
+      [confirmLabel]="clearTexts().label"
+      (confirmed)="clear()"
+      (cancelled)="confirmingClear.set(false)"
+    />
     <input
       type="search"
       [attr.aria-label]="searchLabel()"
@@ -58,8 +82,25 @@ import { ImageInfo, ImageType } from '../core/models';
     .hint.error {
       color: #ff8a8a;
     }
+    .file-row {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
     .file input[type='file'] {
       display: none;
+    }
+    .icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0.2rem;
+    }
+    .trash {
+      color: var(--muted);
+    }
+    .trash:hover {
+      color: #e5534b;
     }
     .file-button {
       display: inline-block;
@@ -119,6 +160,25 @@ export class ImageSelector {
   readonly fileChosen = output<File>();
   /** An existing image chosen from the search. */
   readonly imageChosen = output<ImageInfo>();
+  /** Shows the trashcan, for removing the image currently in use. */
+  readonly clearable = input(false);
+  /** The user confirmed removing the image currently in use. */
+  readonly cleared = output<void>();
+
+  protected readonly confirmingClear = signal(false);
+  protected readonly clearTexts = computed(() =>
+    this.imageType() === 'BACKGROUND'
+      ? {
+          label: 'Remove background',
+          heading: 'Remove background?',
+          message: 'The background picture will be removed from this map. The board keeps its size.',
+        }
+      : {
+          label: 'Remove picture',
+          heading: 'Remove picture?',
+          message: 'The picture will be removed from this token, which then shows its color and initials.',
+        },
+  );
 
   /** The campaign's images, loaded lazily when the search is first used (or when a current image needs naming). */
   private readonly images = signal<readonly ImageInfo[]>([]);
@@ -226,6 +286,12 @@ export class ImageSelector {
   protected chooseExisting(image: ImageInfo): void {
     this.chosenName.set(image.name);
     this.imageChosen.emit(image);
+  }
+
+  protected clear(): void {
+    this.confirmingClear.set(false);
+    this.chosenName.set(null);
+    this.cleared.emit();
   }
 
   protected onFile(event: Event): void {

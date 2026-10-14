@@ -167,6 +167,34 @@ class MapImageScaleTests {
     }
 
     @Test
+    void theGmRemovesThePictureAndTheBoardKeepsItsSize() {
+        byte[] png = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0};
+        UUID image = images.store(gm, sessionId, new MockMultipartFile("file", "m.png", "image/png", png),
+                ImageType.BACKGROUND);
+        maps.setImage(gm, sessionId, town, image, 1000, 800);
+        maps.setImageScale(gm, sessionId, town, new ImageScaleCommand(2));
+        maps.setImageOffset(gm, sessionId, town, new ImageOffsetCommand(30, 40));
+
+        BoardEvent event = maps.clearImage(gm, sessionId, town);
+
+        assertThat(event.type()).isEqualTo(EventType.MAP_UPDATED);
+        assertThat(filter.forPlayers(event)).isEqualTo(event);
+        MapBoardDto cleared = map(player, town);
+        assertThat(cleared.mapImageId()).isNull();
+        assertThat(cleared.imageScale()).isEqualTo(1.0);
+        assertThat(cleared.imageOffsetX()).isZero();
+        assertThat(cleared.imageOffsetY()).isZero();
+        assertThat(cleared.worldWidth()).isEqualTo(1000);
+        assertThat(cleared.worldHeight()).isEqualTo(800);
+    }
+
+    @Test
+    void onlyTheGmMayRemoveThePicture() {
+        assertThatThrownBy(() -> maps.clearImage(player, sessionId, town))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+    }
+
+    @Test
     void aHiddenMapsMoveIsNotSentToPlayers() {
         BoardEvent event = maps.setImageOffset(gm, sessionId, dungeon, new ImageOffsetCommand(5, 5));
         assertThat(filter.forPlayers(event).type()).isEqualTo(EventType.MAP_REMOVED);

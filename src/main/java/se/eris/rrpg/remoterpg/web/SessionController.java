@@ -6,6 +6,7 @@ import jakarta.validation.Valid;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -107,6 +108,11 @@ public class SessionController {
         BoardEvent event = maps.setImage(Principals.from(principal), sessionId, mapId, request.imageId(),
                 request.width(), request.height());
         publisher.publish(sessionId, event);
+    }
+
+    @DeleteMapping("/sessions/{sessionId}/maps/{mapId}/image")
+    public void clearMapImage(@PathVariable UUID sessionId, @PathVariable UUID mapId, Principal principal) {
+        publisher.publish(sessionId, maps.clearImage(Principals.from(principal), sessionId, mapId));
     }
 
     @PostMapping(value = "/sessions/{sessionId}/images", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

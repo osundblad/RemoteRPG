@@ -51,12 +51,11 @@ import { ImageSelector } from '../image-selector';
         [imageUrl]="imageUrl()"
         [currentImageId]="t.imageId"
         [resetKey]="t.id"
+        [clearable]="!!t.imageId"
         (fileChosen)="pictureChosen.emit({ tokenId: t.id, file: $event })"
         (imageChosen)="pictureImageChosen.emit({ tokenId: t.id, imageId: $event.id })"
+        (cleared)="pictureCleared.emit(t.id)"
       />
-      @if (t.imageId) {
-        <button type="button" (click)="pictureCleared.emit(t.id)">Remove picture</button>
-      }
       @if (isGm() && t.type === 'PC') {
         <label class="field"
           >Controlled by

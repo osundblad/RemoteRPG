@@ -76,6 +76,7 @@ import { Icon } from '../../ui/icon';
             [contentBounds]="contentBounds()"
             (mapChosen)="mapChosen.emit($event)"
             (backgroundChosen)="backgroundChosen.emit($event)"
+            (backgroundCleared)="backgroundCleared.emit()"
             (grow)="mapGrow.emit($event)"
             (gridChange)="gridChange.emit($event)"
             (gridColorChange)="gridColorChange.emit($event)"
@@ -172,6 +173,8 @@ export class SidePanel {
   readonly mapChosen = output<File>();
   /** An existing background image chosen from the search, to reuse as the shown map's background. */
   readonly backgroundChosen = output<string>();
+  /** Removes the shown map's background picture. */
+  readonly backgroundCleared = output<void>();
   readonly gridChange = output<boolean>();
   readonly gridColorChange = output<string>();
   readonly gridOpacityChange = output<number>();

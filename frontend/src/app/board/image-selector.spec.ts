@@ -127,6 +127,39 @@ describe('ImageSelector', () => {
     expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Picture');
   });
 
+  it('shows the trashcan only when the image can be cleared', async () => {
+    const { fixture, el } = await setup();
+    expect(el.querySelector('button.trash')).toBeNull();
+    fixture.componentRef.setInput('clearable', true);
+    fixture.detectChanges();
+    expect(el.querySelector('.file-row button.trash')).toBeTruthy();
+  });
+
+  it('clears the image only after the warning is confirmed', async () => {
+    const { fixture, el } = await setup((f) => {
+      f.componentRef.setInput('imageType', 'BACKGROUND');
+      f.componentRef.setInput('clearable', true);
+    });
+    let cleared = 0;
+    fixture.componentInstance.cleared.subscribe(() => cleared++);
+    const dialog = () => el.querySelector('[role=dialog]');
+
+    (el.querySelector('button.trash') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(dialog()?.textContent).toContain('Remove background?');
+    (dialog()?.querySelector('button:not(.danger)') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(dialog()).toBeNull();
+    expect(cleared).toBe(0);
+
+    (el.querySelector('button.trash') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    (dialog()?.querySelector('button.danger') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(dialog()).toBeNull();
+    expect(cleared).toBe(1);
+  });
+
   it('names the current image in the heading once the list is loaded', async () => {
     const fixture = TestBed.createComponent(ImageSelector);
     fixture.componentRef.setInput('imageType', 'TOKEN');

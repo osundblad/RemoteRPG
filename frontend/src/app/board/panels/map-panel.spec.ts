@@ -77,6 +77,19 @@ describe('MapPanel', () => {
     );
   });
 
+  it('removes the background with the trashcan after confirming, only when there is one', () => {
+    expect(setup(map()).el.querySelector('button.trash')).toBeNull();
+
+    const { fixture, el } = setup({ ...map(), mapImageId: 'img1' });
+    let cleared = 0;
+    fixture.componentInstance.backgroundCleared.subscribe(() => cleared++);
+    (el.querySelector('button.trash') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(cleared).toBe(0);
+    (el.querySelector('[role=dialog] button.danger') as HTMLButtonElement).click();
+    expect(cleared).toBe(1);
+  });
+
   it('keeps an uploaded file name in the heading through the resync, until the map changes', () => {
     const { fixture, el } = setup(map());
     const input = el.querySelector('input[type=file]') as HTMLInputElement;

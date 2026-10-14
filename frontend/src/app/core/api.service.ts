@@ -111,6 +111,10 @@ export class ApiService {
     });
   }
 
+  clearMapImage(sessionId: string, mapId: string): Observable<void> {
+    return this.http.delete<void>(`/api/sessions/${sessionId}/maps/${mapId}/image`);
+  }
+
   imageUrl(sessionId: string, imageId: string): string {
     return `/api/sessions/${sessionId}/images/${imageId}`;
   }

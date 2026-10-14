@@ -32,8 +32,10 @@ export const MIN_OPACITY_PERCENT = 5;
       [imageUrl]="imageUrl()"
       [currentImageId]="map()?.mapImageId ?? null"
       [resetKey]="map()?.id ?? null"
+      [clearable]="!!map()?.mapImageId"
       (fileChosen)="mapChosen.emit($event)"
       (imageChosen)="backgroundChosen.emit($event.id)"
+      (cleared)="backgroundCleared.emit()"
     />
     <div class="size">
       <label class="field"
@@ -257,6 +259,8 @@ export class MapPanel {
   readonly mapChosen = output<File>();
   /** An existing background image chosen from the search, to reuse as this map's background. */
   readonly backgroundChosen = output<string>();
+  /** Removes the map's background picture. */
+  readonly backgroundCleared = output<void>();
   /** Show (true) or hide the grid over the map. */
   readonly gridChange = output<boolean>();
   /** The chosen color of the grid lines, as #rrggbb. */

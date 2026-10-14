@@ -175,6 +175,16 @@ public class MapService {
         return BoardEvent.mapUpdated(MapDto.from(map));
     }
 
+    /** Removes the background image. The board keeps its size, so nothing on it moves. */
+    public BoardEvent clearImage(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
+        GameMap map = gmMap(actor, sessionId, mapId);
+        map.setMapImageId(null);
+        map.setImageScale(1.0);
+        map.setImageOffsetX(0);
+        map.setImageOffsetY(0);
+        return BoardEvent.mapUpdated(MapDto.from(map));
+    }
+
     /**
      * Grows the board by whole squares on the chosen sides, independently of the background picture. Growing up or
      * left moves the board's corner, so tokens, walls, drawings and the picture stay where they are, and so does

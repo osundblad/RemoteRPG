@@ -73,23 +73,20 @@ describe('SelectedTokenPanel', () => {
     expect(edits).toEqual([]);
   });
 
-  it('offers to clear the picture only when there is one', () => {
+  it('offers to clear the picture only when there is one, after confirming', () => {
     const withPic = setup({ ...npc, imageId: 'img1' });
     const cleared: string[] = [];
     withPic.fixture.componentInstance.pictureCleared.subscribe((id) => cleared.push(id));
-    const button = [...withPic.el.querySelectorAll('button')].find(
-      (b) => b.textContent?.trim() === 'Remove picture',
-    ) as HTMLButtonElement;
-    expect(button).toBeTruthy();
-    button.click();
+    const trash = withPic.el.querySelector('button.trash') as HTMLButtonElement;
+    expect(trash.getAttribute('aria-label')).toBe('Remove picture');
+    trash.click();
+    withPic.fixture.detectChanges();
+    expect(cleared).toEqual([]);
+    (withPic.el.querySelector('[role=dialog] button.danger') as HTMLButtonElement).click();
     expect(cleared).toEqual(['n1']);
 
     const noPic = setup(npc);
-    expect(
-      [...noPic.el.querySelectorAll('button')].some(
-        (b) => b.textContent?.trim() === 'Remove picture',
-      ),
-    ).toBe(false);
+    expect(noPic.el.querySelector('button.trash')).toBeNull();
   });
 
   it('emits the chosen color when the color picker changes', () => {
@@ -161,9 +158,7 @@ describe('SelectedTokenPanel', () => {
       'Remove from board',
     );
     // They can still clear their own picture.
-    expect(
-      [...el.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Remove picture'),
-    ).toBe(true);
+    expect(el.querySelector('button.trash')).toBeTruthy();
   });
 
   it('offers a player the remove button when they may remove the token', () => {

@@ -184,6 +184,11 @@ export class BoardStore {
     await firstValueFrom(this.api.setMapImage(sessionId, mapId, imageId, width, height));
   }
 
+  /** Removes the shown map's background picture; the board keeps its size. */
+  async clearMapImage(): Promise<void> {
+    await firstValueFrom(this.api.clearMapImage(this.requireSessionId(), this.requireMapId()));
+  }
+
   /** The campaign's background images, for picking an existing background. */
   listBackgroundImages(): Promise<ImageInfo[]> {
     return firstValueFrom(this.api.sessionImages(this.requireSessionId(), 'BACKGROUND'));

@@ -150,6 +150,7 @@ function randomDrawColor(): string {
         (visionChange)="store.setVision($event.tokenId, $event.visionRadius)"
         (mapChosen)="uploadMap($event)"
         (backgroundChosen)="chooseBackground($event)"
+        (backgroundCleared)="clearBackground()"
         (gridChange)="store.setGridVisible($event)"
         (gridColorChange)="store.setGridColor($event)"
         (gridOpacityChange)="store.setGridOpacity($event)"
@@ -591,6 +592,14 @@ export class BoardPage {
       await this.store.setMapImageFromExisting(imageId);
     } catch {
       this.store.lastError.set('Could not set the background from the chosen image.');
+    }
+  }
+
+  protected async clearBackground(): Promise<void> {
+    try {
+      await this.store.clearMapImage();
+    } catch {
+      this.store.lastError.set('Could not remove the background.');
     }
   }
 
