@@ -248,7 +248,7 @@ Controls:
 | Move a token    | Drag it (Move tool). Players can drag the tokens they control.        |
 | Pan the board   | Drag the background, or hold the right/middle mouse button anywhere.  |
 | Zoom            | Mouse wheel / trackpad scroll.                                        |
-| Draw            | GM, and players when the rule **Players can draw** is on: open **Drawing** in the left menu, select **Draw**, pick color and width, drag on the board. Or select **Line** (next to Draw) and click to drop straight, connected segments that snap to half squares like walls (hold Alt to place freely); Escape or the end-line key (Space by default) finishes. |
+| Draw            | GM, and players when the rule **Players can draw** is on: open **Drawing** in the left menu, select **Draw**, pick color and width, drag on the board. Or select **Line** (next to Draw) and click to drop straight, connected segments, or **Grid line** to have them snap to half squares like walls (hold Alt to place freely); Escape or the end-line key (Space by default) finishes. |
 | Erase           | Select **Erase**, then click or drag over a line, wall or door. Players (when they may draw) can only erase drawings made by players, not the GM's drawings, walls or doors. |
 | Clear drawings  | **Clear player drawings** (GM, and players when they may draw) removes everything the players drew. **Clear all drawings** (GM only) removes every drawing. Both ask for confirmation and are greyed out when there is nothing to clear. |
 | Edit a token    | Click it; the **Token** panel edits its name, color and picture (the GM also gets description, owner and vision). Players can edit the tokens they control. |

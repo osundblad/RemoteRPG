@@ -13,6 +13,9 @@ export interface IconPath {
   fill?: string;
   /** A {@code stroke-dasharray}, for dashed outlines. */
   dash?: string;
+  /** Overrides the icon's stroke width, e.g. for faint background detail. */
+  width?: number;
+  opacity?: number;
 }
 
 /** A single {@code <circle>}; {@code fill} override turns the outline into a solid dot. */
@@ -55,9 +58,17 @@ export const ICONS = {
   draw: {
     paths: ['M12 20c1.5-1.6 3-1.6 4.5 0s3 1.6 4.5 0', 'M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z'],
   },
-  /** A pen over a straight line: straight, grid-snapped lines. */
+  /** A pen over a straight line: straight lines placed freely. */
   line: {
     paths: ['M12 20h9', 'M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z'],
+  },
+  /** The straight-line pen over a faint grid: straight lines that snap to the grid. */
+  'grid-line': {
+    paths: [
+      { d: 'M1 6h22M1 12h22M1 18h22M6 1v22M12 1v22M18 1v22', width: 1, opacity: 0.4 },
+      'M12 20h9',
+      'M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z',
+    ],
   },
   eraser: {
     paths: [

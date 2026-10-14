@@ -58,7 +58,7 @@ import { Tool } from './pixi-board';
     @if (canDraw()) {
       <app-fold-section heading="Draw">
         <div class="group">
-          <div class="tools">
+          <div class="tools compact">
             <button
               type="button"
               class="icon"
@@ -75,9 +75,19 @@ import { Tool } from './pixi-board';
               aria-label="Line"
               [class.active]="tool() === 'line'"
               (click)="tool.set('line')"
-              title="Straight lines: click to drop connected segments that snap to the grid; press Escape or your end-line key (Space by default) to finish (hold Alt for free placement)"
+              title="Straight lines: click to drop connected segments; press Escape or your end-line key (Space by default) to finish"
             >
               <app-icon name="line" />
+            </button>
+            <button
+              type="button"
+              class="icon"
+              aria-label="Grid line"
+              [class.active]="tool() === 'grid-line'"
+              (click)="tool.set('grid-line')"
+              title="Grid lines: click to drop connected straight segments that snap to the grid like walls; press Escape or your end-line key (Space by default) to finish (hold Alt for free placement)"
+            >
+              <app-icon name="grid-line" />
             </button>
             <button
               type="button"
@@ -130,7 +140,7 @@ import { Tool } from './pixi-board';
     @if (isGm()) {
       <app-fold-section heading="Walls">
         <div class="group">
-          <div class="tools wall-tools">
+          <div class="tools compact">
             <button
               type="button"
               class="icon"
@@ -233,11 +243,11 @@ import { Tool } from './pixi-board';
       width: 2.4rem;
     }
 
-    .wall-tools {
+    .compact {
       gap: 0.25rem;
     }
 
-    .wall-tools button {
+    .compact button {
       min-width: 0;
       padding-inline: 0;
     }

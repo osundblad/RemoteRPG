@@ -72,7 +72,7 @@ describe('BoardToolbar', () => {
     const labels = [...drawing.querySelectorAll('button')].map(
       (b) => b.getAttribute('aria-label') ?? b.textContent?.trim(),
     );
-    expect(labels.slice(0, 3)).toEqual(['Draw', 'Line', 'Erase drawings']);
+    expect(labels.slice(0, 4)).toEqual(['Draw', 'Line', 'Grid line', 'Erase drawings']);
     expect(labels).toContain('Clear player drawings');
     expect(labels).toContain('Clear all drawings');
 
@@ -260,8 +260,8 @@ describe('BoardToolbar', () => {
       noDrawing.buttons.map((b) => b.getAttribute('aria-label') ?? b.textContent?.trim()),
     ).toEqual(['Move', 'Fit view']);
 
-    // Move, Fit view, Draw, Line, Erase, five preset swatches, the seeded starting-color swatch and Clear player
-    // drawings.
-    expect(create(false, false, {all: false, players: false}, true).buttons).toHaveLength(12);
+    // Move, Fit view, Draw, Line, Grid line, Erase, five preset swatches, the seeded starting-color swatch and Clear
+    // player drawings.
+    expect(create(false, false, {all: false, players: false}, true).buttons).toHaveLength(13);
   });
 });

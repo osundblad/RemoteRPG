@@ -341,7 +341,7 @@ export class BoardPage {
 
     // A player who is sitting on the pen when the GM switches drawing off goes back to moving tokens.
     effect(() => {
-      if (!this.canDraw() && (this.tool() === 'pen' || this.tool() === 'line')) {
+      if (!this.canDraw() && ['pen', 'line', 'grid-line'].includes(this.tool())) {
         this.tool.set('select');
       }
     });

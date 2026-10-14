@@ -19,6 +19,7 @@ export type Tool =
   | 'select'
   | 'pen'
   | 'line'
+  | 'grid-line'
   | 'eraser'
   | 'wall'
   | 'door'
@@ -604,10 +605,11 @@ export class PixiBoard {
       this.mode = 'draw';
       this.drawing = [p.x, p.y];
       this.drawPreview();
-    } else if (e.button === 0 && this.tool === 'line' && this.canDraw) {
-      // Like a wall chain: each click drops a straight, grid-snapped segment from the previous point.
-      const p = this.snapToWallGrid(this.world.toLocal(e.global), e.altKey);
-      if (this.wallAnchor && Math.hypot(p.x - this.wallAnchor.x, p.y - this.wallAnchor.y) >= WALL_SNAP / 2) {
+    } else if (e.button === 0 && this.isLineTool() && this.canDraw) {
+      // Like a wall chain: each click drops a straight segment from the previous point (grid-snapped for Grid line).
+      const p = this.linePoint(e);
+      const minLength = this.tool === 'grid-line' ? WALL_SNAP / 2 : 4 / this.world.scale.x;
+      if (this.wallAnchor && Math.hypot(p.x - this.wallAnchor.x, p.y - this.wallAnchor.y) >= minLength) {
         this.drawing = [this.wallAnchor.x, this.wallAnchor.y, p.x, p.y];
         this.drawPreview();
         this.finishStroke();
@@ -645,7 +647,7 @@ export class PixiBoard {
   private readonly onPointerMove = (e: FederatedPointerEvent): void => {
     // While a wall chain is open the preview rubber-bands from the last point to the cursor, with no button held.
     if (this.mode === 'none' && this.isChainTool() && this.wallAnchor) {
-      const p = this.snapToWallGrid(this.world.toLocal(e.global), e.altKey);
+      const p = this.isLineTool() ? this.linePoint(e) : this.snapToWallGrid(this.world.toLocal(e.global), e.altKey);
       this.wallDraft = {x1: this.wallAnchor.x, y1: this.wallAnchor.y, x2: p.x, y2: p.y};
       this.drawWallDraft();
       return;
@@ -735,7 +737,7 @@ export class PixiBoard {
     if (this.mode === 'pan') {
       cursor = 'grabbing';
     } else if (
-      ((this.tool === 'pen' || this.tool === 'line') && this.canDraw) ||
+      ((this.tool === 'pen' || this.isLineTool()) && this.canDraw) ||
       (this.isWallTool() && this.isGm) ||
       (this.tool === 'note' && this.isGm)
     ) {
@@ -837,7 +839,16 @@ export class PixiBoard {
 
   /** Tools that build a connected chain of segments, one click per point. */
   private isChainTool(): boolean {
-    return this.tool === 'wall' || this.tool === 'line';
+    return this.tool === 'wall' || this.isLineTool();
+  }
+
+  private isLineTool(): boolean {
+    return this.tool === 'line' || this.tool === 'grid-line';
+  }
+
+  /** Where a straight line point lands: on the half-square grid for Grid line (unless Alt is held), else as is. */
+  private linePoint(e: FederatedPointerEvent): { x: number; y: number } {
+    return this.snapToWallGrid(this.world.toLocal(e.global), this.tool === 'line' || e.altKey);
   }
 
   private isWallTool(): boolean {
@@ -854,7 +865,7 @@ export class PixiBoard {
     if (!d) {
       return;
     }
-    if (this.tool === 'line') {
+    if (this.isLineTool()) {
       this.paintStroke(this.preview, this.penColor, this.penWidth, [d.x1, d.y1, d.x2, d.y2]);
       return;
     }
