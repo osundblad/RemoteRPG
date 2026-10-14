@@ -46,6 +46,31 @@ class FogGridTests {
     }
 
     @Test
+    void aGridCanStartLeftOfAndAboveTheOriginalCorner() {
+        FogGrid grid = FogGrid.empty(-140, -70, 1000, 1000);
+        grid.addPolygon(Visibility.polygon(-100, -50, 30, List.of()), -100, -50, 30);
+
+        assertThat(grid.at(-100, -50)).isTrue();
+        assertThat(grid.at(-141, -50)).isFalse();
+        assertThat(grid.at(500, 500)).isFalse();
+    }
+
+    @Test
+    void movingToALargerBoardKeepsEveryCellExactly() {
+        FogGrid grid = FogGrid.empty(2100, 1400);
+        grid.addPolygon(Visibility.polygon(300, 300, 140, List.of()), 300, 300, 140);
+        grid.addPolygon(Visibility.polygon(2090, 1390, 30, List.of()), 2090, 1390, 30);
+
+        FogGrid moved = grid.movedTo(-210, -140, 2100 + 420, 1400 + 280);
+
+        assertThat(moved.cell()).isEqualTo(grid.cell());
+        assertThat(moved.cardinality()).isEqualTo(grid.cardinality());
+        assertThat(moved.at(300, 300)).isTrue();
+        assertThat(moved.at(2090, 1390)).isTrue();
+        assertThat(moved.at(-100, -100)).isFalse();
+    }
+
+    @Test
     void hugeMapsGetCoarserCellsInsteadOfHugeBitmaps() {
         FogGrid grid = FogGrid.empty(20_000, 20_000);
 

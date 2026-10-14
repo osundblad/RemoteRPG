@@ -5,7 +5,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
@@ -18,8 +20,12 @@ import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.ResizeMapCommand;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
+import se.eris.rrpg.remoterpg.dto.SetVisionCommand;
+import se.eris.rrpg.remoterpg.fog.FogContext;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardService;
+import se.eris.rrpg.remoterpg.service.FogService;
+import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.ws.PlayerFilter;
@@ -29,7 +35,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** The GM chooses how large the board of a map is, independently of its picture. */
+/** The GM grows the board of a map by whole squares on any side, independently of its picture. */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
 class ResizeMapTests {
@@ -42,6 +48,10 @@ class ResizeMapTests {
     MapService maps;
     @Autowired
     PlayerFilter filter;
+    @Autowired
+    FogService fog;
+    @Autowired
+    ImageService images;
 
     ParticipantPrincipal gm;
     ParticipantPrincipal player;
@@ -73,11 +83,12 @@ class ResizeMapTests {
     }
 
     @Test
-    void theGmResizesOneMapAndPlayersSeeIt() {
-        BoardEvent event = maps.resizeMap(gm, sessionId, town, new ResizeMapCommand(2800, 1750));
+    void theGmGrowsOneMapToTheRightAndDownAndPlayersSeeIt() {
+        BoardEvent event = maps.resizeMap(gm, sessionId, town, new ResizeMapCommand(0, 0, 10, 5));
 
         assertThat(event.type()).isEqualTo(EventType.MAP_UPDATED);
         assertThat(event.map().worldWidth()).isEqualTo(2800);
+        assertThat(event.map().originX()).isZero();
         assertThat(filter.forPlayers(event)).isEqualTo(event);
         assertThat(map(player, town).worldWidth()).isEqualTo(2800);
         assertThat(map(player, town).worldHeight()).isEqualTo(1750);
@@ -85,47 +96,87 @@ class ResizeMapTests {
     }
 
     @Test
+    void growingUpAndLeftMovesTheCornerAndLeavesTheContentWhereItIs() {
+        board.addToken(gm, sessionId, town,
+                new AddTokenCommand(TokenType.NPC, "Orc", null, 105, 105, "#00ff00", null, null));
+
+        maps.resizeMap(gm, sessionId, town, new ResizeMapCommand(2, 3, 1, 0));
+
+        MapBoardDto grown = map(gm, town);
+        assertThat(grown.originX()).isEqualTo(-140);
+        assertThat(grown.originY()).isEqualTo(-210);
+        assertThat(grown.worldWidth()).isEqualTo(2100 + 3 * 70);
+        assertThat(grown.worldHeight()).isEqualTo(1400 + 3 * 70);
+        assertThat(grown.tokens().get(0).x()).isEqualTo(105);
+        assertThat(grown.tokens().get(0).y()).isEqualTo(105);
+    }
+
+    @Test
     void onlyTheGmMayResize() {
-        assertThatThrownBy(() -> maps.resizeMap(player, sessionId, town, new ResizeMapCommand(2800, 1750)))
+        assertThatThrownBy(() -> maps.resizeMap(player, sessionId, town, new ResizeMapCommand(0, 0, 1, 1)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
     }
 
     @Test
-    void theSizeIsLimited() {
-        assertThatThrownBy(() -> maps.resizeMap(gm, sessionId, town, new ResizeMapCommand(349, 1400)))
+    void theBoardOnlyGrowsAndUpToTwoHundredSquares() {
+        assertThatThrownBy(() -> maps.resizeMap(gm, sessionId, town, new ResizeMapCommand(-1, 0, 0, 0)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
-        assertThatThrownBy(() -> maps.resizeMap(gm, sessionId, town, new ResizeMapCommand(2100, 14_001)))
+        assertThatThrownBy(() -> maps.resizeMap(gm, sessionId, town, new ResizeMapCommand(0, 90, 0, 91)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
         assertThatThrownBy(() -> maps.resizeMap(gm, sessionId, town, null))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
-        maps.resizeMap(gm, sessionId, town, new ResizeMapCommand(350, 14_000));
-        assertThat(map(gm, town).worldWidth()).isEqualTo(350);
+        maps.resizeMap(gm, sessionId, town, new ResizeMapCommand(100, 90, 70, 90));
+        assertThat(map(gm, town).worldWidth()).isEqualTo(14_000);
         assertThat(map(gm, town).worldHeight()).isEqualTo(14_000);
     }
 
     @Test
-    void resizingStartsANewExplorationOnThatMap() {
-        board.addToken(gm, sessionId, town,
-                new AddTokenCommand(TokenType.PC, "Aria", null, 700, 700, "#ff0000", player.participantId(), null));
+    void growingKeepsWhatThePcsHaveExploredAndRevealsNothingNew() {
+        UUID pc = board.addToken(gm, sessionId, town,
+                new AddTokenCommand(TokenType.PC, "Aria", null, 700, 700, "#ff0000", player.participantId(), null))
+                .token().id();
+        board.setVision(gm, sessionId, town, new SetVisionCommand(pc, 6));
         maps.updateFogSettings(gm, sessionId, town, new FogSettings(true, false));
-        assertThat(map(player, town).fog().cols() * map(player, town).fog().cellSize()).isGreaterThanOrEqualTo(2100);
+        FogContext before = fog.context(town);
+        assertThat(before.explored().at(700, 700)).isTrue();
+        int exploredCells = before.explored().cardinality();
 
-        maps.resizeMap(gm, sessionId, town, new ResizeMapCommand(4200, 2800));
+        maps.resizeMap(gm, sessionId, town, new ResizeMapCommand(3, 2, 3, 2));
 
-        var fog = map(player, town).fog();
-        assertThat(fog.cols() * fog.cellSize()).isGreaterThanOrEqualTo(4200);
-        assertThat(fog.rows() * fog.cellSize()).isGreaterThanOrEqualTo(2800);
+        var dto = map(player, town).fog();
+        assertThat(dto.originX()).isEqualTo(-210);
+        assertThat(dto.originY()).isEqualTo(-140);
+        assertThat(dto.cols() * dto.cellSize()).isGreaterThanOrEqualTo(2100 + 6 * 70);
+        FogContext after = fog.context(town);
+        assertThat(after.explored().at(700, 700)).isTrue();
+        assertThat(after.visible().at(700, 700)).isTrue();
+        assertThat(after.explored().at(-100, -100)).isFalse();
+        assertThat(after.explored().cardinality()).isEqualTo(exploredCells);
     }
 
     @Test
-    void resizingToTheSameSizeChangesNothing() {
-        BoardEvent event = maps.resizeMap(gm, sessionId, town, new ResizeMapCommand(2100, 1400));
+    void growingByNothingChangesNothing() {
+        BoardEvent event = maps.resizeMap(gm, sessionId, town, new ResizeMapCommand(0, 0, 0, 0));
         assertThat(event.map().worldWidth()).isEqualTo(2100);
+        assertThat(event.map().originX()).isZero();
+    }
+
+    @Test
+    void anewPictureMakesTheBoardThePictureAgain() {
+        maps.resizeMap(gm, sessionId, town, new ResizeMapCommand(2, 2, 0, 0));
+        byte[] png = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0};
+        UUID image = images.store(gm, sessionId, new MockMultipartFile("file", "m.png", "image/png", png),
+                ImageType.BACKGROUND);
+
+        maps.setImage(gm, sessionId, town, image, 1400, 700);
+
+        assertThat(map(gm, town).originX()).isZero();
+        assertThat(map(gm, town).originY()).isZero();
     }
 
     @Test
     void resizingAHiddenMapIsNotSentToPlayers() {
-        BoardEvent event = maps.resizeMap(gm, sessionId, dungeon, new ResizeMapCommand(2800, 1750));
+        BoardEvent event = maps.resizeMap(gm, sessionId, dungeon, new ResizeMapCommand(0, 0, 10, 5));
         assertThat(filter.forPlayers(event).type()).isEqualTo(EventType.MAP_REMOVED);
     }
 }

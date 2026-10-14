@@ -40,6 +40,8 @@ describe('RulesPanel', () => {
     id: 'm1',
     name: 'Town',
     mapImageId: null,
+    originX: 0,
+    originY: 0,
     worldWidth: 2100,
     worldHeight: 1400,
     showGrid: true,

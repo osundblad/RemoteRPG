@@ -36,7 +36,6 @@ public class MapService {
     static final int MAX_WORLD_SIZE = 20_000;
     /** Pixels per board square. */
     static final int SQUARE = 70;
-    static final int MIN_SQUARES = 5;
     static final int MAX_SQUARES = 200;
     static final int MAX_MAPS = 20;
     static final int MAX_NAME_LENGTH = 50;
@@ -168,28 +167,42 @@ public class MapService {
         map.setImageScale(1.0); // a new picture starts at its natural size and place
         map.setImageOffsetX(0);
         map.setImageOffsetY(0);
+        map.setOriginX(0); // the board becomes the picture again
+        map.setOriginY(0);
         map.setWorldWidth(width);
         map.setWorldHeight(height);
         fog.onWorldSizeChanged(map, before);
         return BoardEvent.mapUpdated(MapDto.from(map));
     }
 
-    /** Sets the size of the board, independently of the background picture. Exploration starts over. */
+    /**
+     * Grows the board by whole squares on the chosen sides, independently of the background picture. Growing up or
+     * left moves the board's corner, so tokens, walls, drawings and the picture stay where they are, and so does
+     * what the PCs have explored.
+     */
     public BoardEvent resizeMap(ParticipantPrincipal actor, UUID sessionId, UUID mapId, ResizeMapCommand cmd) {
         GameMap map = gmMap(actor, sessionId, mapId);
-        int min = MIN_SQUARES * SQUARE;
-        int max = MAX_SQUARES * SQUARE;
-        if (cmd == null || cmd.width() < min || cmd.width() > max || cmd.height() < min || cmd.height() > max) {
-            throw Errors.badRequest("The board must be between " + MIN_SQUARES + " and " + MAX_SQUARES
-                    + " squares wide and high");
+        if (cmd == null || cmd.left() < 0 || cmd.top() < 0 || cmd.right() < 0 || cmd.bottom() < 0) {
+            throw Errors.badRequest("The board can only grow");
         }
-        if (cmd.width() == map.getWorldWidth() && cmd.height() == map.getWorldHeight()) {
+        long width = map.getWorldWidth() + ((long) cmd.left() + cmd.right()) * SQUARE;
+        long height = map.getWorldHeight() + ((long) cmd.top() + cmd.bottom()) * SQUARE;
+        if (Math.round((double) width / SQUARE) > MAX_SQUARES || Math.round((double) height / SQUARE) > MAX_SQUARES) {
+            throw Errors.badRequest("The board can be at most " + MAX_SQUARES + " squares wide and high");
+        }
+        if (width == map.getWorldWidth() && height == map.getWorldHeight()) {
             return BoardEvent.mapUpdated(MapDto.from(map));
         }
         FogContext before = fog.context(mapId);
-        map.setWorldWidth(cmd.width());
-        map.setWorldHeight(cmd.height());
-        fog.onWorldSizeChanged(map, before);
+        int oldOriginX = map.getOriginX();
+        int oldOriginY = map.getOriginY();
+        int oldWidth = map.getWorldWidth();
+        int oldHeight = map.getWorldHeight();
+        map.setOriginX(oldOriginX - cmd.left() * SQUARE);
+        map.setOriginY(oldOriginY - cmd.top() * SQUARE);
+        map.setWorldWidth((int) width);
+        map.setWorldHeight((int) height);
+        fog.onBoardGrown(map, before, oldOriginX, oldOriginY, oldWidth, oldHeight);
         return BoardEvent.mapUpdated(MapDto.from(map));
     }
 

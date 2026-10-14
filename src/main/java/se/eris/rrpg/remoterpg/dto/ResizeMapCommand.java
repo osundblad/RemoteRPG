@@ -1,5 +1,5 @@
 package se.eris.rrpg.remoterpg.dto;
 
-/** The new size of the board in pixels (70 per square). */
-public record ResizeMapCommand(int width, int height) {
+/** How many whole squares (70 pixels each) to add on each side of the board. The board never shrinks. */
+public record ResizeMapCommand(int left, int top, int right, int bottom) {
 }

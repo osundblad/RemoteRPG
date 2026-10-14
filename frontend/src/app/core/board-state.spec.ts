@@ -19,6 +19,8 @@ const emptyMap: MapState = {
   id: 'm1',
   name: 'Town',
   mapImageId: null,
+  originX: 0,
+  originY: 0,
   worldWidth: 2100,
   worldHeight: 1400,
   showGrid: true,
@@ -254,7 +256,7 @@ describe('applyEvent', () => {
       points: [0, 0, 1, 1],
       playerDrawn: false,
     };
-    const fog = { cellSize: 14, cols: 1, rows: 1, visible: 'AQ==', explored: 'AQ==', sight: '' };
+    const fog = { originX: 0, originY: 0, cellSize: 14, cols: 1, rows: 1, visible: 'AQ==', explored: 'AQ==', sight: '' };
     const door = {
       id: 'd1',
       x1: 0,
@@ -292,7 +294,7 @@ describe('applyEvent', () => {
   });
 
   it('switching fog off clears the bitmaps', () => {
-    const fog = { cellSize: 14, cols: 1, rows: 1, visible: 'AQ==', explored: 'AQ==', sight: '' };
+    const fog = { originX: 0, originY: 0, cellSize: 14, cols: 1, rows: 1, visible: 'AQ==', explored: 'AQ==', sight: '' };
     const state = applyEvent(
       withContent({ fog }),
       event({
@@ -334,6 +336,8 @@ describe('applyEvent', () => {
       id: 'm2',
       name: 'Dungeon',
       mapImageId: null,
+      originX: 0,
+      originY: 0,
       worldWidth: 2100,
       worldHeight: 1400,
       showGrid: true,

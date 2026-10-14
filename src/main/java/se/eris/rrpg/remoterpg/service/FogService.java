@@ -182,18 +182,54 @@ public class FogService {
         }
     }
 
+    /**
+     * The board grew by whole squares and now covers {@code map}'s new area; it used to start at {@code (oldOriginX,
+     * oldOriginY)} and be {@code oldWidth} by {@code oldHeight}. Nothing on the board moved, so what the PCs have seen
+     * and explored is carried over to the new bitmaps; the new squares start unexplored. The fields of vision are not
+     * recalculated, so growing the board never reveals anything new.
+     */
+    public void onBoardGrown(GameMap map, FogContext before, int oldOriginX, int oldOriginY, int oldWidth,
+                             int oldHeight) {
+        UUID id = map.getId();
+        FogState state = states.lockByMapId(id).orElse(null);
+        if (state == null) {
+            onWorldSizeChanged(map, before);
+            return;
+        }
+        int originX = map.getOriginX();
+        int originY = map.getOriginY();
+        int width = map.getWorldWidth();
+        int height = map.getWorldHeight();
+        FogGrid visible = FogGrid.fromBytes(oldOriginX, oldOriginY, oldWidth, oldHeight, state.getVisible())
+                .movedTo(originX, originY, width, height);
+        FogGrid explored = FogGrid.fromBytes(oldOriginX, oldOriginY, oldWidth, oldHeight, state.getExplored())
+                .movedTo(originX, originY, width, height);
+        state.setVisible(visible.toBytes());
+        state.setExplored(explored.toBytes());
+        state.setUpdatedAt(Instant.now());
+        if (!map.isFogEnabled()) {
+            events.publishEvent(new FogChanged(map.getSessionId(), id, null, null));
+            return;
+        }
+        FogContext after = new FogContext(true, visible, explored, SeenWalls.fromBytes(state.getSeenWalls()),
+                Base64.getEncoder().encodeToString(state.getSight()));
+        publish(map, before, after);
+    }
+
     // ---- the calculation ----
 
     private void recalculate(GameMap map, FogContext before) {
         UUID id = map.getId();
+        int originX = map.getOriginX();
+        int originY = map.getOriginY();
         int width = map.getWorldWidth();
         int height = map.getWorldHeight();
 
         // Lock the row so two simultaneous recalculations cannot overwrite each other's explored cells.
         FogState state = states.lockByMapId(id).orElse(null);
-        FogGrid explored = state == null ? FogGrid.empty(width, height)
-                : FogGrid.fromBytes(width, height, state.getExplored());
-        FogGrid visible = FogGrid.empty(width, height);
+        FogGrid explored = state == null ? FogGrid.empty(originX, originY, width, height)
+                : FogGrid.fromBytes(originX, originY, width, height, state.getExplored());
+        FogGrid visible = FogGrid.empty(originX, originY, width, height);
         SeenWalls seenWalls = state == null ? SeenWalls.none() : SeenWalls.fromBytes(state.getSeenWalls());
 
         List<Wall> all = walls.findByMapIdOrderByCreatedAt(id);
@@ -227,6 +263,12 @@ public class FogService {
         }
 
         FogContext after = new FogContext(true, visible, explored, seenWalls, Base64.getEncoder().encodeToString(sight));
+        publish(map, before, after);
+    }
+
+    /** Sends the new fog to the GM, and to the players together with what they gain or lose by the change. */
+    private void publish(GameMap map, FogContext before, FogContext after) {
+        UUID id = map.getId();
         FogDto dto = after.toDto();
         events.publishEvent(new FogChanged(map.getSessionId(), id, BoardEvent.fogUpdated(id, FogUpdate.stateOnly(dto)),
                 BoardEvent.fogUpdated(id, diff(id, before, after, dto))));
@@ -280,13 +322,15 @@ public class FogService {
         if (!map.isFogEnabled()) {
             return FogContext.disabled();
         }
+        int x = map.getOriginX();
+        int y = map.getOriginY();
         int width = map.getWorldWidth();
         int height = map.getWorldHeight();
         return states.findById(map.getId())
-                .map(state -> new FogContext(true, FogGrid.fromBytes(width, height, state.getVisible()),
-                        FogGrid.fromBytes(width, height, state.getExplored()), SeenWalls.fromBytes(state.getSeenWalls()),
-                        Base64.getEncoder().encodeToString(state.getSight())))
-                .orElseGet(() -> new FogContext(true, FogGrid.empty(width, height), FogGrid.empty(width, height),
-                        SeenWalls.none(), ""));
+                .map(state -> new FogContext(true, FogGrid.fromBytes(x, y, width, height, state.getVisible()),
+                        FogGrid.fromBytes(x, y, width, height, state.getExplored()),
+                        SeenWalls.fromBytes(state.getSeenWalls()), Base64.getEncoder().encodeToString(state.getSight())))
+                .orElseGet(() -> new FogContext(true, FogGrid.empty(x, y, width, height),
+                        FogGrid.empty(x, y, width, height), SeenWalls.none(), ""));
     }
 }

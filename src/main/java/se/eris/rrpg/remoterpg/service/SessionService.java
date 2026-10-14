@@ -227,6 +227,8 @@ public class SessionService {
                 map.isFogEnabled(),
                 map.isAutoRecalculateFog(),
                 map.isRevealed(),
+                map.getOriginX(),
+                map.getOriginY(),
                 map.getWorldWidth(),
                 map.getWorldHeight(),
                 map.isShowGrid(),

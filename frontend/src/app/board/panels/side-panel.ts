@@ -1,6 +1,7 @@
 import { Component, computed, input, output, signal } from '@angular/core';
 import { BoardState } from '../../core/board-state';
 import {
+  BoardGrowth,
   ImageInfo,
   ImportableToken,
   MapState,
@@ -10,6 +11,7 @@ import {
   SessionSettings,
   Token,
 } from '../../core/models';
+import { Bounds } from '../board-growth';
 import { AddTokenPanel } from './add-token-panel';
 import { FoldSection } from './fold-section';
 import { MapPanel } from './map-panel';
@@ -71,9 +73,10 @@ import { Icon } from '../../ui/icon';
             [map]="map()"
             [loadBackgrounds]="loadBackgrounds()"
             [imageUrl]="imageUrl()"
+            [contentBounds]="contentBounds()"
             (mapChosen)="mapChosen.emit($event)"
             (backgroundChosen)="backgroundChosen.emit($event)"
-            (resize)="mapResize.emit($event)"
+            (grow)="mapGrow.emit($event)"
             (gridChange)="gridChange.emit($event)"
             (gridColorChange)="gridColorChange.emit($event)"
             (gridOpacityChange)="gridOpacityChange.emit($event)"
@@ -160,6 +163,8 @@ export class SidePanel {
   readonly loadTokenImages = input<() => Promise<readonly ImageInfo[]>>(() => Promise.resolve([]));
   /** Builds the URL for an image's bytes, for the image search thumbnails. */
   readonly imageUrl = input<(imageId: string) => string>(() => '');
+  /** The area covered by everything on the shown map, for Fit to content. */
+  readonly contentBounds = input<() => Bounds | null>(() => null);
 
   readonly settingsChange = output<SessionSettings>();
   readonly fogSettingsChange = output<{ fogEnabled: boolean; autoRecalculateFog: boolean }>();
@@ -172,7 +177,7 @@ export class SidePanel {
   readonly gridOpacityChange = output<number>();
   readonly imageScaleChange = output<number>();
   readonly imageOffsetChange = output<{ x: number; y: number }>();
-  readonly mapResize = output<{ width: number; height: number }>();
+  readonly mapGrow = output<BoardGrowth>();
   readonly tokenAdded = output<NewToken>();
   readonly tokensImported = output<string[]>();
   readonly ownerChange = output<{ tokenId: string; ownerParticipantId: string | null }>();

@@ -73,9 +73,17 @@ test('GM and player share a board and the player moves their own token', async (
   await expect(player.getByText('Connected')).toBeVisible();
   await expect(gm.getByRole('listitem').filter({ hasText: 'Alice' })).toBeVisible();
 
+  // New campaigns let players move any PC, add tokens and draw; the GM takes that away to show each rule.
+  await gm.getByLabel('Players can move all PC tokens').uncheck();
+  await gm.getByLabel('Players can add tokens').uncheck();
+  await gm.getByLabel('Players can draw').uncheck();
+  await expect
+    .poll(async () => (await boardOf(player)).settings)
+    .toMatchObject({ playersMoveAnyPc: false, playersAddTokens: false, playersDraw: false });
+
   // Players get no GM controls.
   await expect(player.getByRole('button', { name: 'Draw', exact: true })).toHaveCount(0); // a rule
-  await expect(player.getByRole('button', { name: 'Erase', exact: true })).toHaveCount(0);
+  await expect(player.getByRole('button', { name: 'Erase drawings', exact: true })).toHaveCount(0);
   await expect(player.getByRole('button', { name: 'Wall', exact: true })).toHaveCount(0);
   await expect(player.getByRole('button', { name: 'Clear all drawings' })).toHaveCount(0);
 
@@ -237,7 +245,7 @@ test('GM and player share a board and the player moves their own token', async (
     await player.mouse.move(cx + 200, cy + 150, { steps: 8 });
     await player.mouse.up();
   };
-  await player.getByRole('button', { name: 'Erase', exact: true }).click();
+  await player.getByRole('button', { name: 'Erase drawings', exact: true }).click();
   await player.mouse.move(cx + 150, cy + 150);
   await player.mouse.down();
   await player.mouse.move(cx + 160, cy + 150, { steps: 3 });
@@ -322,6 +330,18 @@ test('players cannot uncover the map by walking around; the GM decides when fog 
       async () => (await boardOf(gm)).tokens.find((t: { label: string }) => t.label === 'Goblin').x,
     )
     .toBeGreaterThan(1500);
+
+  // New PCs see nothing until the GM turns their vision on; Alice is the token left in the middle.
+  await gm.mouse.click(gx, gy);
+  await expect(gm.getByText('Alice (PC)')).toBeVisible();
+  await gm.getByRole('button', { name: 'Activate vision (6 squares)' }).click();
+  await expect
+    .poll(
+      async () =>
+        (await boardOf(gm)).tokens.find((t: { label: string }) => t.label === 'Alice').visionRadius,
+    )
+    .toBe(6);
+  await gm.mouse.click(gmBox.x + 20, gmBox.y + 20);
 
   // Fog on: the goblin disappears for the player, but not for the GM.
   await expect(gm.getByRole('button', { name: 'Update FoW' })).toBeDisabled();
@@ -491,7 +511,7 @@ test('a player gets their own characters back after leaving, and on a new device
   await expect(gm.getByRole('button', { name: 'link for Alice' })).toHaveText('Copied');
   const link = await gm.evaluate(() => navigator.clipboard.readText());
   expect(link).toContain(`/#/join/${joinCode}?key=`);
-  await expect(gm.getByRole('button', { name: /link for Gwen/ })).toHaveCount(0);
+  await expect(gm.getByRole('button', { name: 'link for Gwen' })).toBeVisible(); // the GM's own link
 
   const phoneContext = await browser.newContext();
   const phone = await phoneContext.newPage();
@@ -503,8 +523,9 @@ test('a player gets their own characters back after leaving, and on a new device
   expect((await boardOf(phone)).tokens[0].ownerParticipantId).toBe(alice.participantId);
   expect((await boardOf(gm)).participants).toHaveLength(2); // Gwen and Alice, nobody twice
 
-  // Players get no such buttons.
-  await expect(phone.getByRole('button', { name: /link/ })).toHaveCount(0);
+  // Players only get a link for themselves.
+  await expect(phone.getByRole('button', { name: /^link for/ })).toHaveText(['link']);
+  await expect(phone.getByRole('button', { name: 'link for Alice' })).toBeVisible();
 
   await gmContext.close();
   await playerContext.close();
@@ -536,25 +557,40 @@ test('the GM chooses the size of the board of each map', async ({ browser }) => 
   await expect(apply).toBeDisabled();
   expect((await snapshotOf(player)).maps[0]).toMatchObject({ worldWidth: 2100, worldHeight: 1400 });
 
-  // Out of range values cannot be sent.
+  // Out of range values cannot be sent, and the board cannot shrink.
   await width.fill('500');
   await expect(apply).toBeDisabled();
+  await width.fill('29');
+  await expect(apply).toBeDisabled();
+  await expect(gm.getByText('The board can only grow, not shrink.')).toBeVisible();
 
+  // By default the centre stays in place and the board grows on all sides; an odd number of new squares puts the
+  // extra one at the bottom. The corner moves, not the content.
   await width.fill('40');
   await height.fill('25');
   await apply.click();
   await expect
     .poll(async () => (await snapshotOf(player)).maps[0].worldWidth, { timeout: 5000 })
     .toBe(2800);
-  expect((await snapshotOf(player)).maps[0].worldHeight).toBe(1750);
+  expect((await snapshotOf(player)).maps[0]).toMatchObject({ worldHeight: 1750, originX: -350, originY: -140 });
   await expect(apply).toBeDisabled(); // nothing left to apply
+
+  // Anchored at the top left, the board grows right and down only.
+  await gm.getByRole('button', { name: 'Keep top left in place' }).click();
+  await width.fill('43');
+  await apply.click();
+  await expect
+    .poll(async () => (await snapshotOf(player)).maps[0].worldWidth, { timeout: 5000 })
+    .toBe(3010);
+  expect((await snapshotOf(player)).maps[0]).toMatchObject({ originX: -350, originY: -140 });
+  await expect(width).toHaveValue('43');
 
   // The size belongs to the map: a new map starts at the default size, and the old one keeps its own.
   await gm.getByRole('button', { name: 'Add map' }).click();
   await expect(gm.getByRole('tab', { name: 'Map 2' })).toHaveAttribute('aria-selected', 'true');
   await expect(width).toHaveValue('30');
   await gm.getByRole('tab', { name: 'Map 1' }).click();
-  await expect(width).toHaveValue('40');
+  await expect(width).toHaveValue('43');
   await expect(height).toHaveValue('25');
 
   // Players cannot change it.
@@ -609,6 +645,22 @@ test('the GM chooses the size of the board of each map', async ({ browser }) => 
     .toBe(0);
   expect((await snapshotOf(player)).maps[0].imageOffsetY).toBe(0);
   await expect(player.getByLabel('Image X offset')).toHaveCount(0);
+
+  // Fit to content grows the board, by whole squares, on the sides where the picture sticks out. The picture is
+  // 400 x 300 at 50%: moved 100 px left it sticks out 2 squares (rounded up) past the left edge.
+  const fit = gm.getByRole('button', { name: 'Fit to content' });
+  await fit.click();
+  await expect(gm.getByText('Everything already fits on the board.')).toBeVisible();
+  await offsetX.fill('-100');
+  await expect
+    .poll(async () => (await snapshotOf(player)).maps[0].imageOffsetX, { timeout: 5000 })
+    .toBe(-100);
+  await fit.click();
+  await expect
+    .poll(async () => (await snapshotOf(player)).maps[0].originX, { timeout: 5000 })
+    .toBe(-140);
+  expect((await snapshotOf(player)).maps[0]).toMatchObject({ worldWidth: 540, originY: 0 });
+  await expect(player.getByRole('button', { name: 'Fit to content' })).toHaveCount(0);
 
   // The grid over the map is on, and the GM can switch it off per map for everybody.
   const grid = gm.getByLabel('Overlay grid');

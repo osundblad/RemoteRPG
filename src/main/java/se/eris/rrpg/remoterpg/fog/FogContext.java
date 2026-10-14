@@ -81,7 +81,7 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, See
         if (!enabled) {
             return null;
         }
-        return new FogDto(visible.cell(), visible.cols(), visible.rows(), visible.toBase64(), explored.toBase64(),
+        return new FogDto(visible.originX(), visible.originY(), visible.cell(), visible.cols(), visible.rows(), visible.toBase64(), explored.toBase64(),
                 sight);
     }
 }

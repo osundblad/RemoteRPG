@@ -118,6 +118,12 @@ export interface MapInfo {
   id: string;
   name: string;
   mapImageId: string | null;
+  /**
+   * The board's top left corner in pixels, always whole squares. It is negative once the board has grown up or left;
+   * everything on the board keeps its coordinates.
+   */
+  originX: number;
+  originY: number;
   /** Size of the board in pixels (70 per square). */
   worldWidth: number;
   worldHeight: number;
@@ -138,6 +144,14 @@ export interface MapInfo {
   autoRecalculateFog: boolean;
   /** Whether the players know about this map. The GM can hide and show maps. */
   revealed: boolean;
+}
+
+/** How many whole squares to add on each side of a board. Boards only grow. */
+export interface BoardGrowth {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
 }
 
 /**
@@ -161,8 +175,13 @@ export interface Wall {
   color: string | null;
 }
 
-/** Fog bitmaps: bit `row * cols + col` (little-endian, Base64) says whether a cell is visible/explored. */
+/**
+ * Fog bitmaps: bit `row * cols + col` (little-endian, Base64) says whether a cell is visible/explored. Cell (0, 0)
+ * starts at the board's top left corner `(originX, originY)`.
+ */
 export interface Fog {
+  originX: number;
+  originY: number;
   cellSize: number;
   cols: number;
   rows: number;

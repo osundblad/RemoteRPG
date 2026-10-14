@@ -4,20 +4,25 @@ import java.util.Base64;
 import java.util.BitSet;
 
 /**
- * A coarse bitmap over the board in world pixels. Cells are about 14 px (a fifth of a board square); on very
- * large maps the cells grow so a bitmap never exceeds {@value #MAX_CELLS} bits.
+ * A coarse bitmap over the board in world pixels, starting at the board's top left corner {@code (originX,
+ * originY)}. Cells are about 14 px (a fifth of a board square); on very large maps the cells grow so a bitmap never
+ * exceeds {@value #MAX_CELLS} bits.
  */
 public final class FogGrid {
 
     public static final int BASE_CELL = 14;
     static final int MAX_CELLS = 100_000;
 
+    private final int originX;
+    private final int originY;
     private final int cell;
     private final int cols;
     private final int rows;
     private final BitSet bits;
 
-    private FogGrid(int cell, int cols, int rows, BitSet bits) {
+    private FogGrid(int originX, int originY, int cell, int cols, int rows, BitSet bits) {
+        this.originX = originX;
+        this.originY = originY;
         this.cell = cell;
         this.cols = cols;
         this.rows = rows;
@@ -33,13 +38,21 @@ public final class FogGrid {
     }
 
     public static FogGrid empty(int width, int height) {
+        return empty(0, 0, width, height);
+    }
+
+    public static FogGrid empty(int originX, int originY, int width, int height) {
         int cell = cellSizeFor(width, height);
-        return new FogGrid(cell, count(width, cell), count(height, cell), new BitSet());
+        return new FogGrid(originX, originY, cell, count(width, cell), count(height, cell), new BitSet());
     }
 
     public static FogGrid fromBytes(int width, int height, byte[] data) {
+        return fromBytes(0, 0, width, height, data);
+    }
+
+    public static FogGrid fromBytes(int originX, int originY, int width, int height, byte[] data) {
         int cell = cellSizeFor(width, height);
-        return new FogGrid(cell, count(width, cell), count(height, cell), BitSet.valueOf(data));
+        return new FogGrid(originX, originY, cell, count(width, cell), count(height, cell), BitSet.valueOf(data));
     }
 
     private static int count(int length, int cell) {
@@ -47,7 +60,24 @@ public final class FogGrid {
     }
 
     public FogGrid copy() {
-        return new FogGrid(cell, cols, rows, (BitSet) bits.clone());
+        return new FogGrid(originX, originY, cell, cols, rows, (BitSet) bits.clone());
+    }
+
+    /**
+     * This grid carried over to a board that covers another area: a cell is set when the old grid has the point at
+     * its centre set. With the same cell size and a shift of whole squares (a whole number of cells) that is exact.
+     */
+    public FogGrid movedTo(int newOriginX, int newOriginY, int width, int height) {
+        FogGrid moved = empty(newOriginX, newOriginY, width, height);
+        for (int row = 0; row < moved.rows; row++) {
+            double y = newOriginY + (row + 0.5) * moved.cell;
+            for (int col = 0; col < moved.cols; col++) {
+                if (at(newOriginX + (col + 0.5) * moved.cell, y)) {
+                    moved.set(col, row);
+                }
+            }
+        }
+        return moved;
     }
 
     /** Adds all cells set in {@code other}, which must cover the same board. */
@@ -57,8 +87,8 @@ public final class FogGrid {
 
     /** Whether the cell containing the world position is set; false outside the board. */
     public boolean at(double x, double y) {
-        int col = (int) Math.floor(x / cell);
-        int row = (int) Math.floor(y / cell);
+        int col = (int) Math.floor((x - originX) / cell);
+        int row = (int) Math.floor((y - originY) / cell);
         return get(col, row);
     }
 
@@ -74,14 +104,14 @@ public final class FogGrid {
 
     /** Sets every cell whose centre lies inside both the polygon and the circle around the origin. */
     public void addPolygon(double[] polygon, double ox, double oy, double radius) {
-        int minCol = Math.max(0, (int) Math.floor((ox - radius) / cell));
-        int maxCol = Math.min(cols - 1, (int) Math.floor((ox + radius) / cell));
-        int minRow = Math.max(0, (int) Math.floor((oy - radius) / cell));
-        int maxRow = Math.min(rows - 1, (int) Math.floor((oy + radius) / cell));
+        int minCol = Math.max(0, (int) Math.floor((ox - radius - originX) / cell));
+        int maxCol = Math.min(cols - 1, (int) Math.floor((ox + radius - originX) / cell));
+        int minRow = Math.max(0, (int) Math.floor((oy - radius - originY) / cell));
+        int maxRow = Math.min(rows - 1, (int) Math.floor((oy + radius - originY) / cell));
         for (int row = minRow; row <= maxRow; row++) {
-            double cy = (row + 0.5) * cell;
+            double cy = originY + (row + 0.5) * cell;
             for (int col = minCol; col <= maxCol; col++) {
-                double cx = (col + 0.5) * cell;
+                double cx = originX + (col + 0.5) * cell;
                 double dx = cx - ox;
                 double dy = cy - oy;
                 if (dx * dx + dy * dy <= radius * radius && Visibility.contains(polygon, cx, cy)) {
@@ -90,7 +120,7 @@ public final class FogGrid {
             }
         }
         // A token always sees the square it stands on, even when it is pressed against a wall.
-        set((int) Math.floor(ox / cell), (int) Math.floor(oy / cell));
+        set((int) Math.floor((ox - originX) / cell), (int) Math.floor((oy - originY) / cell));
     }
 
     public byte[] toBytes() {
@@ -99,6 +129,14 @@ public final class FogGrid {
 
     public String toBase64() {
         return Base64.getEncoder().encodeToString(bits.toByteArray());
+    }
+
+    public int originX() {
+        return originX;
+    }
+
+    public int originY() {
+        return originY;
     }
 
     public int cell() {

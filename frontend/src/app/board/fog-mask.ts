@@ -20,7 +20,8 @@ export class FogMask {
 
   /** Whether the PCs see this board position right now. */
   isVisibleAt(x: number, y: number): boolean {
-    return this.isVisibleCell(Math.floor(x / this.fog.cellSize), Math.floor(y / this.fog.cellSize));
+    const { originX, originY, cellSize } = this.fog;
+    return this.isVisibleCell(Math.floor((x - originX) / cellSize), Math.floor((y - originY) / cellSize));
   }
 
   private bit(bits: Uint8Array, col: number, row: number): boolean {

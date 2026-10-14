@@ -10,6 +10,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { MapState, SessionInfo, SessionSettings, WallKind } from '../core/models';
+import { Bounds } from './board-growth';
 import { PixiBoard, Tool } from './pixi-board';
 
 export interface TokenMove {
@@ -129,6 +130,8 @@ export class BoardCanvas implements OnDestroy {
       }
       this.pixi.render({
         mapId: map.id,
+        originX: map.originX,
+        originY: map.originY,
         worldWidth: map.worldWidth,
         worldHeight: map.worldHeight,
         showGrid: map.showGrid,
@@ -172,6 +175,11 @@ export class BoardCanvas implements OnDestroy {
 
   resetView(): void {
     this.pixi?.resetView();
+  }
+
+  /** The area covered by everything on the shown map, the picture included, or null when it is empty. */
+  contentBounds(): Bounds | null {
+    return this.pixi?.contentBounds() ?? null;
   }
 
   /** Ends an in-progress wall polyline. Returns whether a chain was open, so the caller can swallow the key. */

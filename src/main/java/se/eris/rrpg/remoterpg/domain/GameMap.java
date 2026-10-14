@@ -43,6 +43,16 @@ public class GameMap {
     @Column(nullable = false)
     private int worldHeight = DEFAULT_HEIGHT;
 
+    /**
+     * Position of the board's top left corner, in pixels and always whole squares. It is negative once the board has
+     * grown up or left; tokens, walls, drawings and the picture keep their coordinates.
+     */
+    @Column(name = "origin_x", nullable = false)
+    private int originX;
+
+    @Column(name = "origin_y", nullable = false)
+    private int originY;
+
     /** Whether the square grid is drawn over the map, for everybody. */
     @Column(nullable = false)
     private boolean showGrid = true;

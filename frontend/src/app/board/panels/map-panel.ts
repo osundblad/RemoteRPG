@@ -1,10 +1,16 @@
 import { Component, computed, effect, input, linkedSignal, output, signal } from '@angular/core';
-import { ImageInfo, MapInfo } from '../../core/models';
+import { BoardGrowth, ImageInfo, MapInfo } from '../../core/models';
+import {
+  Anchor,
+  Bounds,
+  growthForAnchor,
+  growthToFit,
+  isGrowing,
+  SQUARE_PX,
+} from '../board-growth';
 import { ImageSelector } from '../image-selector';
 
-/** Pixels per board square; the server and the board use the same number. */
-export const SQUARE_PX = 70;
-export const MIN_SQUARES = 5;
+export { SQUARE_PX } from '../board-growth';
 export const MAX_SQUARES = 200;
 /** Image scale slider range in percent; the server accepts the same range. */
 export const MIN_SCALE_PERCENT = 10;
@@ -34,7 +40,7 @@ export const MIN_OPACITY_PERCENT = 5;
         >Width (squares)
         <input
           type="number"
-          [min]="min"
+          [min]="currentColumns()"
           [max]="max"
           step="1"
           [value]="columns()"
@@ -45,7 +51,7 @@ export const MIN_OPACITY_PERCENT = 5;
         >Height (squares)
         <input
           type="number"
-          [min]="min"
+          [min]="currentRows()"
           [max]="max"
           step="1"
           [value]="rows()"
@@ -53,9 +59,33 @@ export const MIN_OPACITY_PERCENT = 5;
         />
       </label>
     </div>
-    <button type="button" [disabled]="!canApply()" (click)="apply()">Set board size</button>
-    <p class="hint">
-      {{ min }} to {{ max }} squares. Setting a size starts the fog exploration of this map over.
+    <div class="grow">
+      <div class="anchor" role="group" aria-label="Part of the board that stays in place">
+        @for (cell of anchorCells; track cell.label) {
+          <button
+            type="button"
+            class="cell"
+            [class.selected]="isAnchor(cell)"
+            [attr.aria-label]="'Keep ' + cell.label + ' in place'"
+            [attr.aria-pressed]="isAnchor(cell)"
+            [title]="'Grow away from the ' + cell.label"
+            (click)="anchor.set(cell)"
+          ></button>
+        }
+      </div>
+      <div class="grow-actions">
+        <button type="button" [disabled]="!canApply()" (click)="apply()">Set board size</button>
+        <button type="button" [disabled]="!map()" (click)="fit()">Fit to content</button>
+      </div>
+    </div>
+    <p class="hint" [class.error]="shrinking()">
+      @if (shrinking()) {
+        The board can only grow, not shrink.
+      } @else if (fitMessage()) {
+        {{ fitMessage() }}
+      } @else {
+        Up to {{ max }} squares. The marked part stays in place; whole squares are added on the other sides.
+      }
     </p>
     <label class="field"
       >Image scale: {{ scalePercent() }}%
@@ -167,6 +197,35 @@ export const MIN_OPACITY_PERCENT = 5;
     .size .field {
       flex: 1;
     }
+    .grow {
+      display: flex;
+      gap: 0.6rem;
+      align-items: center;
+    }
+    .anchor {
+      display: grid;
+      grid-template-columns: repeat(3, 1.3rem);
+      grid-template-rows: repeat(3, 1.3rem);
+      gap: 2px;
+      flex: none;
+    }
+    .anchor .cell {
+      padding: 0;
+      min-width: 0;
+      border: 1px solid #666;
+      border-radius: 2px;
+      background: transparent;
+    }
+    .anchor .cell.selected {
+      background: #8ab4f8;
+      border-color: #8ab4f8;
+    }
+    .grow-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 0.3rem;
+      flex: 1;
+    }
     fieldset.grid {
       display: flex;
       flex-direction: column;
@@ -208,8 +267,10 @@ export class MapPanel {
   readonly imageScaleChange = output<number>();
   /** The wanted position of the picture's top left corner on the board, in pixels. */
   readonly imageOffsetChange = output<{ x: number; y: number }>();
-  /** The wanted board size in pixels. */
-  readonly resize = output<{ width: number; height: number }>();
+  /** The area covered by everything on the board, picture included, for Fit to content. */
+  readonly contentBounds = input<() => Bounds | null>(() => null);
+  /** Whole squares to add on each side of the board. */
+  readonly grow = output<BoardGrowth>();
 
   protected readonly gridOn = computed(() => this.map()?.showGrid ?? true);
   protected readonly minOpacity = MIN_OPACITY_PERCENT;
@@ -231,8 +292,15 @@ export class MapPanel {
   protected readonly scalePercent = signal(100);
   private readonly serverScale = computed(() => Math.round((this.map()?.imageScale ?? 1) * 100));
 
-  protected readonly min = MIN_SQUARES;
   protected readonly max = MAX_SQUARES;
+  protected readonly anchorCells: readonly AnchorCell[] = ANCHOR_CELLS;
+  /** The part of the board that stays in place when it grows; the centre by default, so it grows on all sides. */
+  protected readonly anchor = signal<AnchorCell>(ANCHOR_CELLS[4]);
+  /** Shown after Fit to content when there was nothing to do; cleared by the next change to the map. */
+  protected readonly fitMessage = linkedSignal<MapInfo | null, string | null>({
+    source: () => this.map(),
+    computation: () => null,
+  });
 
   /** The heading for the background picker, e.g. "Background of Cave"; the image selector appends the image name. */
   protected readonly title = computed(() => {
@@ -241,8 +309,13 @@ export class MapPanel {
   });
 
   // The inputs show the map's size and can be edited; a new size from the server (or another map) replaces them.
-  protected readonly columns = linkedSignal(() => squaresOf(this.map()?.worldWidth));
-  protected readonly rows = linkedSignal(() => squaresOf(this.map()?.worldHeight));
+  protected readonly currentColumns = computed(() => squaresOf(this.map()?.worldWidth));
+  protected readonly currentRows = computed(() => squaresOf(this.map()?.worldHeight));
+  protected readonly columns = linkedSignal(() => this.currentColumns());
+  protected readonly rows = linkedSignal(() => this.currentRows());
+  protected readonly shrinking = computed(
+    () => this.columns() < this.currentColumns() || this.rows() < this.currentRows(),
+  );
 
   constructor() {
     effect(() => {
@@ -269,16 +342,21 @@ export class MapPanel {
   }
 
   protected readonly canApply = computed(() => {
-    const m = this.map();
     const columns = this.columns();
     const rows = this.rows();
     return (
-      m !== null &&
+      this.map() !== null &&
       valid(columns) &&
       valid(rows) &&
-      (columns !== squaresOf(m.worldWidth) || rows !== squaresOf(m.worldHeight))
+      !this.shrinking() &&
+      (columns !== this.currentColumns() || rows !== this.currentRows())
     );
   });
+
+  protected isAnchor(cell: AnchorCell): boolean {
+    const anchor = this.anchor();
+    return anchor.column === cell.column && anchor.row === cell.row;
+  }
 
   protected value(event: Event): string {
     return (event.target as HTMLInputElement).value;
@@ -331,15 +409,59 @@ export class MapPanel {
 
   protected apply(): void {
     if (this.canApply()) {
-      this.resize.emit({ width: this.columns() * SQUARE_PX, height: this.rows() * SQUARE_PX });
+      this.fitMessage.set(null);
+      this.grow.emit(
+        growthForAnchor(
+          this.columns() - this.currentColumns(),
+          this.rows() - this.currentRows(),
+          this.anchor(),
+        ),
+      );
     }
   }
+
+  /** Grows the board on whichever sides something sticks out, so that everything on the map is on the board. */
+  protected fit(): void {
+    const m = this.map();
+    if (!m) {
+      return;
+    }
+    const growth = growthToFit(m, this.contentBounds()());
+    if (!isGrowing(growth)) {
+      this.fitMessage.set('Everything already fits on the board.');
+      return;
+    }
+    const columns = squaresOf(m.worldWidth) + growth.left + growth.right;
+    const rows = squaresOf(m.worldHeight) + growth.top + growth.bottom;
+    if (columns > MAX_SQUARES || rows > MAX_SQUARES) {
+      this.fitMessage.set(`The content does not fit on ${MAX_SQUARES} by ${MAX_SQUARES} squares.`);
+      return;
+    }
+    this.fitMessage.set(null);
+    this.grow.emit(growth);
+  }
 }
+
+interface AnchorCell extends Anchor {
+  label: string;
+}
+
+const ANCHOR_CELLS: readonly AnchorCell[] = [
+  { column: 0, row: 0, label: 'top left' },
+  { column: 1, row: 0, label: 'top' },
+  { column: 2, row: 0, label: 'top right' },
+  { column: 0, row: 1, label: 'left' },
+  { column: 1, row: 1, label: 'centre' },
+  { column: 2, row: 1, label: 'right' },
+  { column: 0, row: 2, label: 'bottom left' },
+  { column: 1, row: 2, label: 'bottom' },
+  { column: 2, row: 2, label: 'bottom right' },
+];
 
 function squaresOf(pixels: number | undefined): number {
   return pixels === undefined ? 0 : Math.round(pixels / SQUARE_PX);
 }
 
 function valid(squares: number): boolean {
-  return Number.isInteger(squares) && squares >= MIN_SQUARES && squares <= MAX_SQUARES;
+  return Number.isInteger(squares) && squares <= MAX_SQUARES;
 }

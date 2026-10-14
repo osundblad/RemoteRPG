@@ -11,6 +11,7 @@ import {
   Texture,
 } from 'pixi.js';
 import {Fog, Note, Stroke, Token, Wall, WallKind} from '../core/models';
+import {Bounds} from './board-growth';
 import {decodeSights, FogMask} from './fog-mask';
 import {distanceToPolyline, distanceToSegment, initials, parseColor} from './geometry';
 
@@ -57,6 +58,9 @@ export interface BoardCallbacks {
 export interface RenderState {
   /** Which map is shown. Switching maps resets the view and drops anything half done. */
   mapId: string;
+  /** The board's top left corner in pixels; negative once it has grown up or left. */
+  originX: number;
+  originY: number;
   /** Size of the board in pixels (70 per square); independent of the picture. */
   worldWidth: number;
   worldHeight: number;
@@ -115,7 +119,7 @@ const NOTE_DRAG_THRESHOLD = 4;
 const GRID_SIZE = 70;
 /** Walls snap to half squares so they line up with the grid and with each other. */
 const WALL_SNAP = GRID_SIZE / 2;
-const DEFAULT_WORLD = {width: 2100, height: 1400};
+const DEFAULT_WORLD = {x: 0, y: 0, width: 2100, height: 1400};
 const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 5;
 const DRAG_SEND_INTERVAL_MS = 40;
@@ -345,10 +349,50 @@ export class PixiBoard {
   /** Centre of the visible area in map coordinates; where newly added tokens appear. */
   viewCenter(): { x: number; y: number } {
     const p = this.world.toLocal(new Point(this.app.screen.width / 2, this.app.screen.height / 2));
-    return {
-      x: Math.round(Math.max(0, Math.min(this.worldSize.width, p.x))),
-      y: Math.round(Math.max(0, Math.min(this.worldSize.height, p.y))),
+    return {x: Math.round(this.clampX(p.x)), y: Math.round(this.clampY(p.y))};
+  }
+
+  /**
+   * The area covered by everything on the board: tokens, notes, walls, drawings and the picture as it is scaled and
+   * placed. Null when the board is empty.
+   */
+  contentBounds(): Bounds | null {
+    const state = this.lastState;
+    if (!state) {
+      return null;
+    }
+    let bounds: Bounds | null = null;
+    const add = (minX: number, minY: number, maxX: number, maxY: number): void => {
+      bounds = bounds
+        ? {
+          minX: Math.min(bounds.minX, minX),
+          minY: Math.min(bounds.minY, minY),
+          maxX: Math.max(bounds.maxX, maxX),
+          maxY: Math.max(bounds.maxY, maxY),
+        }
+        : {minX, minY, maxX, maxY};
     };
+    for (const token of state.tokens) {
+      add(token.x - TOKEN_RADIUS, token.y - TOKEN_RADIUS, token.x + TOKEN_RADIUS, token.y + TOKEN_RADIUS);
+    }
+    for (const note of state.notes) {
+      add(note.x - NOTE_WIDTH / 2, note.y - NOTE_HEIGHT / 2, note.x + NOTE_WIDTH / 2, note.y + NOTE_HEIGHT / 2);
+    }
+    for (const wall of state.walls) {
+      add(Math.min(wall.x1, wall.x2), Math.min(wall.y1, wall.y2), Math.max(wall.x1, wall.x2), Math.max(wall.y1, wall.y2));
+    }
+    for (const stroke of state.strokes) {
+      for (let i = 0; i + 1 < stroke.points.length; i += 2) {
+        add(stroke.points[i], stroke.points[i + 1], stroke.points[i], stroke.points[i + 1]);
+      }
+    }
+    const picture = this.mapLayer.children[0];
+    if (picture instanceof Sprite) {
+      const x = state.imageOffsetX;
+      const y = state.imageOffsetY;
+      add(x, y, x + picture.texture.width * state.imageScale, y + picture.texture.height * state.imageScale);
+    }
+    return bounds;
   }
 
   /** The current view: the map point at the centre of the window and the zoom. */
@@ -388,17 +432,15 @@ export class PixiBoard {
     if (width === 0 || height === 0) {
       return;
     }
+    const board = this.worldSize;
     const scale = Math.max(
       MIN_ZOOM,
-      Math.min(
-        MAX_ZOOM,
-        Math.min(width / this.worldSize.width, height / this.worldSize.height) * 0.95,
-      ),
+      Math.min(MAX_ZOOM, Math.min(width / board.width, height / board.height) * 0.95),
     );
     this.world.scale.set(scale);
     this.world.position.set(
-      (width - this.worldSize.width * scale) / 2,
-      (height - this.worldSize.height * scale) / 2,
+      (width - board.width * scale) / 2 - board.x * scale,
+      (height - board.height * scale) / 2 - board.y * scale,
     );
     this.drawGrid();
   }
@@ -577,9 +619,7 @@ export class PixiBoard {
       this.drawWallDraft();
     } else if (e.button === 0 && this.tool === 'note' && this.isGm) {
       const p = this.world.toLocal(e.global);
-      const x = Math.round(Math.max(0, Math.min(this.worldSize.width, p.x)));
-      const y = Math.round(Math.max(0, Math.min(this.worldSize.height, p.y)));
-      this.callbacks.placeNote(x, y);
+      this.callbacks.placeNote(Math.round(this.clampX(p.x)), Math.round(this.clampY(p.y)));
     } else if (
       e.button === 0 &&
       ((this.tool === 'eraser' && this.canDraw) || (this.tool === 'wall-eraser' && this.isGm))
@@ -778,12 +818,8 @@ export class PixiBoard {
   // ---- walls ----
 
   private snapToWallGrid(p: Point, free: boolean): { x: number; y: number } {
-    const clamp = (v: number, max: number) => Math.max(0, Math.min(max, v));
     const snap = (v: number) => (free ? Math.round(v) : Math.round(v / WALL_SNAP) * WALL_SNAP);
-    return {
-      x: clamp(snap(p.x), this.worldSize.width),
-      y: clamp(snap(p.y), this.worldSize.height),
-    };
+    return {x: this.clampX(snap(p.x)), y: this.clampY(snap(p.y))};
   }
 
   private isWallTool(): boolean {
@@ -927,6 +963,7 @@ export class PixiBoard {
       texture.source.scaleMode = 'linear';
       const sprite = new Sprite(texture);
       sprite.scale.set(fog.cellSize);
+      sprite.position.set(fog.originX, fog.originY);
       this.fogLayer.addChild(sprite);
       this.fogSprite = sprite;
       return;
@@ -946,6 +983,7 @@ export class PixiBoard {
     board.drawImage(cells, 0, 0, canvas.width, canvas.height);
     board.globalCompositeOperation = 'destination-out';
     board.scale(scale, scale);
+    board.translate(-fog.originX, -fog.originY);
     for (const sight of sights) {
       board.save();
       board.beginPath();
@@ -963,6 +1001,7 @@ export class PixiBoard {
     texture.source.scaleMode = 'linear';
     const sprite = new Sprite(texture);
     sprite.scale.set(1 / scale);
+    sprite.position.set(fog.originX, fog.originY);
     this.fogLayer.addChild(sprite);
     this.fogSprite = sprite;
   }
@@ -971,10 +1010,16 @@ export class PixiBoard {
 
   /** The board is as large as the server says, whatever the picture is; a new size is fitted in the window. */
   private syncWorldSize(state: RenderState): void {
-    if (state.worldWidth === this.worldSize.width && state.worldHeight === this.worldSize.height) {
+    const board = this.worldSize;
+    if (
+      state.originX === board.x &&
+      state.originY === board.y &&
+      state.worldWidth === board.width &&
+      state.worldHeight === board.height
+    ) {
       return;
     }
-    this.worldSize = {width: state.worldWidth, height: state.worldHeight};
+    this.worldSize = {x: state.originX, y: state.originY, width: state.worldWidth, height: state.worldHeight};
     this.drawWorldBackground();
     this.resetView();
   }
@@ -1178,12 +1223,8 @@ export class PixiBoard {
       return;
     }
     const pointer = this.world.toLocal(e.global);
-    const x = Math.round(
-      Math.max(0, Math.min(this.worldSize.width, pointer.x + this.drag.offset.x)),
-    );
-    const y = Math.round(
-      Math.max(0, Math.min(this.worldSize.height, pointer.y + this.drag.offset.y)),
-    );
+    const x = Math.round(this.clampX(pointer.x + this.drag.offset.x));
+    const y = Math.round(this.clampY(pointer.y + this.drag.offset.y));
     this.drag.x = x;
     this.drag.y = y;
     view.container.position.set(x, y);
@@ -1293,12 +1334,8 @@ export class PixiBoard {
       return;
     }
     const pointer = this.world.toLocal(e.global);
-    const x = Math.round(
-      Math.max(0, Math.min(this.worldSize.width, pointer.x + this.noteDrag.offset.x)),
-    );
-    const y = Math.round(
-      Math.max(0, Math.min(this.worldSize.height, pointer.y + this.noteDrag.offset.y)),
-    );
+    const x = Math.round(this.clampX(pointer.x + this.noteDrag.offset.x));
+    const y = Math.round(this.clampY(pointer.y + this.noteDrag.offset.y));
     if (
       !this.noteDrag.moved &&
       Math.hypot(x - this.noteDrag.x, y - this.noteDrag.y) >= NOTE_DRAG_THRESHOLD
@@ -1322,10 +1359,19 @@ export class PixiBoard {
 
   // ---- helpers ----
 
+  /** Keeps a board x coordinate on the board. */
+  private clampX(x: number): number {
+    return Math.max(this.worldSize.x, Math.min(this.worldSize.x + this.worldSize.width, x));
+  }
+
+  private clampY(y: number): number {
+    return Math.max(this.worldSize.y, Math.min(this.worldSize.y + this.worldSize.height, y));
+  }
+
   private drawWorldBackground(): void {
-    const {width, height} = this.worldSize;
-    this.backdrop.clear().rect(0, 0, width, height).fill(0x2b2d36);
-    this.mapMask.clear().rect(0, 0, width, height).fill(0xffffff);
+    const {x, y, width, height} = this.worldSize;
+    this.backdrop.clear().rect(x, y, width, height).fill(0x2b2d36);
+    this.mapMask.clear().rect(x, y, width, height).fill(0xffffff);
     this.mapLayer.mask = this.mapMask;
     this.gridScale = 0;
     this.drawGrid();
@@ -1366,14 +1412,17 @@ export class PixiBoard {
       return;
     }
     this.gridScale = scale;
-    const {width, height} = this.worldSize;
+    const lines = (): void => {
+      const {x: left, y: top, width, height} = this.worldSize;
+      for (let x = left; x <= left + width; x += GRID_SIZE) {
+        this.grid.moveTo(x, top).lineTo(x, top + height);
+      }
+      for (let y = top; y <= top + height; y += GRID_SIZE) {
+        this.grid.moveTo(left, y).lineTo(left + width, y);
+      }
+    };
     this.grid.clear();
-    for (let x = 0; x <= width; x += GRID_SIZE) {
-      this.grid.moveTo(x, 0).lineTo(x, height);
-    }
-    for (let y = 0; y <= height; y += GRID_SIZE) {
-      this.grid.moveTo(0, y).lineTo(width, y);
-    }
+    lines();
     const {color} = parseColor(this.gridColor);
     const luminance =
       (0.299 * ((color >> 16) & 0xff) + 0.587 * ((color >> 8) & 0xff) + 0.114 * (color & 0xff)) /
@@ -1383,12 +1432,7 @@ export class PixiBoard {
       color: luminance > 0.5 ? 0x000000 : 0xffffff,
       alpha: 0.35,
     });
-    for (let x = 0; x <= width; x += GRID_SIZE) {
-      this.grid.moveTo(x, 0).lineTo(x, height);
-    }
-    for (let y = 0; y <= height; y += GRID_SIZE) {
-      this.grid.moveTo(0, y).lineTo(width, y);
-    }
+    lines();
     this.grid.stroke({width: 1 / scale, color, alpha: 0.7});
   }
 

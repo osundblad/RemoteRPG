@@ -7,6 +7,7 @@ import {
   AddNoteCommand,
   AddTokenCommand,
   BoardEvent,
+  BoardGrowth,
   GmView,
   ImageInfo,
   ImageType,
@@ -161,9 +162,9 @@ export class BoardStore {
     this.sendToMap('grid-color', { color });
   }
 
-  /** Sets the size of the shown map's board, in pixels. */
-  resizeMap(width: number, height: number): void {
-    this.sendToMap('size', { width, height });
+  /** Grows the shown map's board by whole squares on each side. */
+  growMap(sides: BoardGrowth): void {
+    this.sendToMap('size', sides);
   }
 
   /** Uploads a picture and makes it the background of the shown map. */

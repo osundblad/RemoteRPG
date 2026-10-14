@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
-import { ImageInfo, MapInfo } from '../../core/models';
+import { BoardGrowth, ImageInfo, MapInfo } from '../../core/models';
+import { Bounds } from '../board-growth';
 import { MapPanel } from './map-panel';
 
 /** The slider inside the label that starts with the given text. */
@@ -16,6 +17,8 @@ describe('MapPanel', () => {
     id: 'm1',
     name: 'Town',
     mapImageId: null,
+    originX: 0,
+    originY: 0,
     worldWidth,
     worldHeight,
     showGrid: true,
@@ -29,25 +32,37 @@ describe('MapPanel', () => {
     revealed: true,
   });
 
-  function setup(info: MapInfo) {
+  function setup(info: MapInfo, content: Bounds | null = null) {
     const fixture = TestBed.createComponent(MapPanel);
     fixture.componentRef.setInput('map', info);
+    fixture.componentRef.setInput('contentBounds', () => content);
     fixture.detectChanges();
-    const emitted: { width: number; height: number }[] = [];
-    fixture.componentInstance.resize.subscribe((size) => emitted.push(size));
+    const emitted: BoardGrowth[] = [];
+    fixture.componentInstance.grow.subscribe((growth) => emitted.push(growth));
     const el: HTMLElement = fixture.nativeElement;
     const numbers = Array.from(el.querySelectorAll('input[type=number]')).filter(
       (input) => !input.getAttribute('aria-label')?.includes('offset'),
     ) as HTMLInputElement[];
-    const button = Array.from(el.querySelectorAll('button')).find((b) =>
-      b.textContent?.includes('Set board size'),
-    ) as HTMLButtonElement;
+    const buttonNamed = (text: string) =>
+      Array.from(el.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes(text),
+      ) as HTMLButtonElement;
+    const button = buttonNamed('Set board size');
+    const fit = buttonNamed('Fit to content');
+    const anchor = (label: string) => {
+      (el.querySelector(`button[aria-label="Keep ${label} in place"]`) as HTMLButtonElement).click();
+      fixture.detectChanges();
+    };
     const type = (input: HTMLInputElement, value: string) => {
       input.value = value;
       input.dispatchEvent(new Event('input'));
       fixture.detectChanges();
     };
-    return { fixture, el, emitted, width: numbers[0], height: numbers[1], button, type };
+    const hint = () =>
+      Array.from(el.querySelectorAll('.hint'))
+        .map((h) => h.textContent?.trim())
+        .join(' | ');
+    return { fixture, el, emitted, width: numbers[0], height: numbers[1], button, fit, anchor, type, hint };
   }
 
   it('heads the panel with the map name, without a background yet', () => {
@@ -93,18 +108,49 @@ describe('MapPanel', () => {
     expect(button.disabled).toBe(true);
   });
 
-  it('emits the new size in pixels', () => {
+  it('grows on all sides by default, keeping the centre in place', () => {
     const { emitted, width, height, button, type } = setup(map());
     type(width, '40');
     type(height, '25');
     expect(button.disabled).toBe(false);
     button.click();
-    expect(emitted).toEqual([{ width: 2800, height: 1750 }]);
+    expect(emitted).toEqual([{ left: 5, top: 2, right: 5, bottom: 3 }]);
   });
 
-  it('refuses sizes outside the limits and empty values', () => {
+  it('grows away from the chosen anchor, splitting whole squares around the centre', () => {
+    const { emitted, width, height, button, type, anchor } = setup(map());
+    type(width, '33');
+    type(height, '24');
+
+    button.click();
+    anchor('top left');
+    button.click();
+    anchor('bottom right');
+    button.click();
+    anchor('top');
+    button.click();
+
+    expect(emitted).toEqual([
+      { left: 1, top: 2, right: 2, bottom: 2 },
+      { left: 0, top: 0, right: 3, bottom: 4 },
+      { left: 3, top: 4, right: 0, bottom: 0 },
+      { left: 1, top: 0, right: 2, bottom: 4 },
+    ]);
+  });
+
+  it('cannot shrink the board, and says so', () => {
+    const { emitted, width, height, button, type, hint } = setup(map());
+    type(width, '29');
+    type(height, '25');
+    expect(button.disabled).toBe(true);
+    expect(hint()).toContain('The board can only grow');
+    button.click();
+    expect(emitted).toEqual([]);
+  });
+
+  it('refuses sizes over the limit and empty values', () => {
     const { emitted, width, button, type } = setup(map());
-    for (const bad of ['4', '201', '', '12.5']) {
+    for (const bad of ['201', '', '32.5']) {
       type(width, bad);
       expect(button.disabled, bad).toBe(true);
     }
@@ -112,6 +158,37 @@ describe('MapPanel', () => {
     expect(emitted).toEqual([]);
     type(width, '200');
     expect(button.disabled).toBe(false);
+  });
+
+  describe('fit to content', () => {
+    it('grows on every side where something sticks out, by whole squares', () => {
+      const { emitted, fit } = setup(map(), { minX: -100, minY: 10, maxX: 2101, maxY: 1540 });
+      fit.click();
+      expect(emitted).toEqual([{ left: 2, top: 0, right: 1, bottom: 2 }]);
+    });
+
+    it('measures from the corner of a board that has already grown', () => {
+      const grown = { ...map(), originX: -140, originY: -70 };
+      const { emitted, fit } = setup(grown, { minX: -150, minY: -70, maxX: 1900, maxY: 1330 });
+      fit.click();
+      expect(emitted).toEqual([{ left: 1, top: 0, right: 0, bottom: 0 }]);
+    });
+
+    it('says so when everything already fits', () => {
+      const { fixture, emitted, fit, hint } = setup(map(), { minX: 0, minY: 0, maxX: 2100, maxY: 1400 });
+      fit.click();
+      fixture.detectChanges();
+      expect(emitted).toEqual([]);
+      expect(hint()).toContain('Everything already fits on the board.');
+    });
+
+    it('does nothing on an empty board', () => {
+      const { fixture, emitted, fit, hint } = setup(map(), null);
+      fit.click();
+      fixture.detectChanges();
+      expect(emitted).toEqual([]);
+      expect(hint()).toContain('Everything already fits');
+    });
   });
 
   it('has an Overlay grid checkbox that follows the map and reports changes', () => {

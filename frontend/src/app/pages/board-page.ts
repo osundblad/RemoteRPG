@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import {Router} from '@angular/router';
 import {BoardCanvas, NoteHover, NoteMove, StrokeDraft, TokenMove} from '../board/board-canvas';
+import {Bounds} from '../board/board-growth';
 import {BoardHeader} from '../board/board-header';
 import {BoardToolbar} from '../board/board-toolbar';
 import {ConfirmDialog} from '../board/confirm-dialog';
@@ -143,6 +144,7 @@ function randomDrawColor(): string {
         [loadBackgrounds]="loadBackgrounds"
         [loadTokenImages]="loadTokenImages"
         [imageUrl]="imageUrl"
+        [contentBounds]="contentBounds"
         (settingsChange)="store.updateSettings($event)"
         (fogSettingsChange)="store.updateFogSettings($event.fogEnabled, $event.autoRecalculateFog)"
         (visionChange)="store.setVision($event.tokenId, $event.visionRadius)"
@@ -153,7 +155,7 @@ function randomDrawColor(): string {
         (gridOpacityChange)="store.setGridOpacity($event)"
         (imageScaleChange)="store.setImageScale($event)"
         (imageOffsetChange)="store.setImageOffset($event.x, $event.y)"
-        (mapResize)="store.resizeMap($event.width, $event.height)"
+        (mapGrow)="store.growMap($event)"
         (tokenAdded)="addToken($event)"
         (tokensImported)="importTokens($event)"
         (ownerChange)="store.assignOwner($event.tokenId, $event.ownerParticipantId)"
@@ -452,6 +454,7 @@ export class BoardPage {
     this.store.rejoinLink(participant);
 
   protected readonly imageUrl = (imageId: string): string => this.store.imageUrl(imageId);
+  protected readonly contentBounds = (): Bounds | null => this.canvas().contentBounds();
 
   protected readonly loadBackgrounds = (): Promise<readonly ImageInfo[]> =>
     this.store.listBackgroundImages();

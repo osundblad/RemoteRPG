@@ -288,7 +288,7 @@ cannot build walls or doors, and their drawings are never hidden by the fog.
 Players cannot cheat by walking their PCs around: unless **Auto Update FoW** is ticked, moving
 a PC reveals nothing. The field of vision and explored areas are only updated when the GM presses
 **Update FoW** in the left menu, just below Move. With the option on, they follow the PCs, and changes to walls, doors or vision,
-automatically. Auto recalculation is off by default. Changing a map's picture or board size starts a new exploration on that map.
+automatically. Auto recalculation is off by default. Changing a map's picture starts a new exploration on that map; growing the board keeps what has been explored.
 
 The hiding happens on the server: NPC tokens in the dark, drawings, walls and doors in unexplored areas are never
 sent to players, and unfound secret doors only ever reach them as plain walls, so inspecting the browser cannot
@@ -324,15 +324,23 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   square at 100%). The picture grows or shrinks from its own top-left corner, everybody sees the change live, and
   the board size, tokens and fog stay as they are. Uploading a new picture resets the scale to 100%.
 - **Image position:** the **Image X** and **Image Y** fields under **Map** (GM only) move the picture on the board, in
-  pixels from the board's top-left corner (negative values move it up or left; 70 pixels is one square).
-  **Reset image position** puts it back at the corner. Together with the scale this lets you put the picture's own
-  squares exactly on the overlay grid. Anything of the picture outside the board is cut off at its edge, so enlarge
-  the board if you need more room.
+  pixels from the board's original top-left corner (negative values move it up or left; 70 pixels is one square).
+  The position does not change when the board grows up or left. **Reset image position** puts it back at the
+  original corner. Together with the scale this lets you put the picture's own squares exactly on the overlay grid.
+  Anything of the picture outside the board is cut off at its edge, so enlarge the board (or use **Fit to content**)
+  if you need more room.
 - **Board size:** every map has its own board size, 30 x 20 squares to begin with. Under **Map**, just below the
-  background picker, the GM enters **Width** and **Height** in squares (5 to 200) and presses **Set board size**. This works with or
-  without a picture, so you can have a large empty grid. Uploading a picture sets the board to the picture's size
-  (you can change it afterwards); a picture larger than the board is cut off at its edge. Changing the size restarts
-  the fog exploration of that map. Tokens, walls and drawings outside a smaller board are kept, not deleted.
+  background picker, the GM enters **Width** and **Height** in squares (up to 200) and presses **Set board size**. This works with or
+  without a picture, so you can have a large empty grid. The board can only grow, not shrink. The 3 x 3 grid of
+  buttons next to it picks the part of the board that stays in place: with the centre (the default) it grows the same
+  on all sides, with the top left the board grows right and down, with the bottom right it grows up and left, and so
+  on. Only whole squares are added, so with the centre picked and an odd number of new squares, the extra one goes
+  right (or down). Growing never moves tokens, walls, doors, drawings, notes or the picture, and walls stay on the grid.
+  **Fit to content** grows the board, by whole squares, on each side where something sticks out past the edge: the
+  picture as scaled and placed, tokens, notes, walls and drawings. Uploading a picture sets the board to the
+  picture's size (you can change it afterwards); a picture larger than the board is cut off at its edge. Growing keeps
+  what the PCs have explored (the new squares start unexplored) and reveals nothing new; uploading a picture restarts
+  the fog exploration of that map.
 
 ## Rejoining
 

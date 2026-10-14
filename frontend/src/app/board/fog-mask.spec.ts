@@ -3,6 +3,8 @@ import { decodeSights, FogMask } from './fog-mask';
 
 /** 4 x 2 cells of 10 px; visible: (1,0) and (3,1); explored: the whole top row plus (3,1). */
 const fog = {
+  originX: 0,
+  originY: 0,
   cellSize: 10,
   cols: 4,
   rows: 2,
@@ -29,6 +31,12 @@ describe('FogMask', () => {
     expect(mask.isVisibleAt(15, 5)).toBe(true);
     expect(mask.isVisibleAt(35, 15)).toBe(true);
     expect(mask.isVisibleAt(5, 5)).toBe(false);
+  });
+
+  it('counts the cells from the corner of a board that has grown up or left', () => {
+    const grown = new FogMask({ ...fog, originX: -70, originY: -70 });
+    expect(grown.isVisibleAt(-55, -65)).toBe(true);
+    expect(grown.isVisibleAt(15, 5)).toBe(false);
   });
 
   it('treats everything outside the board and missing bytes as dark', () => {

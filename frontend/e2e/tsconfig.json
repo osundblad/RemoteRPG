@@ -1,0 +1,10 @@
+/* The Playwright tests run in Node, not in the browser: they get Node's types instead of the Angular app's. */
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "types": ["node"]
+  },
+  "include": ["**/*.ts", "../playwright.config.ts"]
+}
