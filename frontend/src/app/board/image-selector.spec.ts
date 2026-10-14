@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 import { ImageInfo } from '../core/models';
+import { chooseFile, clearImage } from '../../testing/dom-helpers';
 import { ImageSelector } from './image-selector';
 
 const images: ImageInfo[] = [
@@ -62,23 +63,13 @@ describe('ImageSelector', () => {
 
   it('emits an uploaded file', async () => {
     const { el, files } = await setup();
-    const input = el.querySelector('input[type=file]') as HTMLInputElement;
-    Object.defineProperty(input, 'files', {
-      value: [new File(['x'], 'goblin.png', { type: 'image/png' })],
-      configurable: true,
-    });
-    input.dispatchEvent(new Event('change'));
+    chooseFile(el, 'goblin.png');
     expect(files).toEqual(['goblin.png']);
   });
 
   it('shows an uploaded file under the DB name, without its extension', async () => {
     const { fixture, el } = await setup((f) => f.componentRef.setInput('title', 'Picture'));
-    const input = el.querySelector('input[type=file]') as HTMLInputElement;
-    Object.defineProperty(input, 'files', {
-      value: [new File(['x'], 'Red Dragon.png', { type: 'image/png' })],
-      configurable: true,
-    });
-    input.dispatchEvent(new Event('change'));
+    chooseFile(el, 'Red Dragon.png');
     fixture.detectChanges();
     expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Picture: Red Dragon');
   });
@@ -152,10 +143,7 @@ describe('ImageSelector', () => {
     expect(dialog()).toBeNull();
     expect(cleared).toBe(0);
 
-    (el.querySelector('button.trash') as HTMLButtonElement).click();
-    fixture.detectChanges();
-    (dialog()?.querySelector('button.danger') as HTMLButtonElement).click();
-    fixture.detectChanges();
+    clearImage(fixture);
     expect(dialog()).toBeNull();
     expect(cleared).toBe(1);
   });

@@ -1,0 +1,20 @@
+import { ComponentFixture } from '@angular/core/testing';
+
+/** Picks a file in the first file input under {@code el}, as if the user had chosen it in the browser's dialog. */
+export function chooseFile(el: HTMLElement, filename: string): void {
+  const input = el.querySelector('input[type=file]') as HTMLInputElement;
+  Object.defineProperty(input, 'files', {
+    value: [new File(['x'], filename, { type: 'image/png' })],
+    configurable: true,
+  });
+  input.dispatchEvent(new Event('change'));
+}
+
+/** Clicks the image selector's trashcan and confirms the warning that follows. */
+export function clearImage(fixture: ComponentFixture<unknown>): void {
+  const el: HTMLElement = fixture.nativeElement;
+  (el.querySelector('button.trash') as HTMLButtonElement).click();
+  fixture.detectChanges();
+  (el.querySelector('[role=dialog] button.danger') as HTMLButtonElement).click();
+  fixture.detectChanges();
+}

@@ -5,9 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
-import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.server.ResponseStatusException;
-import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
@@ -164,9 +162,7 @@ class ResizeMapTests {
     @Test
     void anewPictureMakesTheBoardThePictureAgain() {
         maps.resizeMap(gm, sessionId, town, new ResizeMapCommand(2, 2, 0, 0));
-        byte[] png = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0};
-        UUID image = images.store(gm, sessionId, new MockMultipartFile("file", "m.png", "image/png", png),
-                ImageType.BACKGROUND);
+        UUID image = TestImages.storeBackground(images, gm, sessionId);
 
         maps.setImage(gm, sessionId, town, image, 1400, 700);
 

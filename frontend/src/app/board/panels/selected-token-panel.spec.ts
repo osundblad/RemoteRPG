@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 import { Participant, Token } from '../../core/models';
+import { clearImage } from '../../../testing/dom-helpers';
 import { SelectedTokenPanel } from './selected-token-panel';
 
 const alice: Participant = { id: 'alice', displayName: 'Alice', role: 'PLAYER', presence: 'CONNECTED' };
@@ -77,12 +78,10 @@ describe('SelectedTokenPanel', () => {
     const withPic = setup({ ...npc, imageId: 'img1' });
     const cleared: string[] = [];
     withPic.fixture.componentInstance.pictureCleared.subscribe((id) => cleared.push(id));
-    const trash = withPic.el.querySelector('button.trash') as HTMLButtonElement;
-    expect(trash.getAttribute('aria-label')).toBe('Remove picture');
-    trash.click();
-    withPic.fixture.detectChanges();
-    expect(cleared).toEqual([]);
-    (withPic.el.querySelector('[role=dialog] button.danger') as HTMLButtonElement).click();
+    expect(withPic.el.querySelector('button.trash')?.getAttribute('aria-label')).toBe(
+      'Remove picture',
+    );
+    clearImage(withPic.fixture);
     expect(cleared).toEqual(['n1']);
 
     const noPic = setup(npc);

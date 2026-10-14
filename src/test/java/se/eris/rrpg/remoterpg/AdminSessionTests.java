@@ -5,7 +5,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
-import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.Role;
@@ -89,10 +88,8 @@ class AdminSessionTests {
 
     @Test
     void uploadingDerivesTheNameFromTheFilenameWithoutExtension() {
-        byte[] png = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0};
         ParticipantPrincipal gm = new ParticipantPrincipal(target.participantId(), target.sessionId(), Role.GM);
-        UUID id = images.store(gm, target.sessionId(),
-                new MockMultipartFile("file", "Red Dragon.png", "image/png", png), ImageType.TOKEN);
+        UUID id = images.store(gm, target.sessionId(), TestImages.png("Red Dragon.png"), ImageType.TOKEN);
 
         assertThat(images.list(admin, target.sessionId()))
                 .filteredOn(image -> image.id().equals(id))

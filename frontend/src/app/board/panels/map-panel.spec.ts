@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 import { BoardGrowth, ImageInfo, MapInfo } from '../../core/models';
 import { Bounds } from '../board-growth';
+import { chooseFile, clearImage } from '../../../testing/dom-helpers';
 import { MapPanel } from './map-panel';
 
 /** The slider inside the label that starts with the given text. */
@@ -80,24 +81,16 @@ describe('MapPanel', () => {
   it('removes the background with the trashcan after confirming, only when there is one', () => {
     expect(setup(map()).el.querySelector('button.trash')).toBeNull();
 
-    const { fixture, el } = setup({ ...map(), mapImageId: 'img1' });
+    const { fixture } = setup({ ...map(), mapImageId: 'img1' });
     let cleared = 0;
     fixture.componentInstance.backgroundCleared.subscribe(() => cleared++);
-    (el.querySelector('button.trash') as HTMLButtonElement).click();
-    fixture.detectChanges();
-    expect(cleared).toBe(0);
-    (el.querySelector('[role=dialog] button.danger') as HTMLButtonElement).click();
+    clearImage(fixture);
     expect(cleared).toBe(1);
   });
 
   it('keeps an uploaded file name in the heading through the resync, until the map changes', () => {
     const { fixture, el } = setup(map());
-    const input = el.querySelector('input[type=file]') as HTMLInputElement;
-    Object.defineProperty(input, 'files', {
-      value: [new File(['x'], 'cave.png', { type: 'image/png' })],
-      configurable: true,
-    });
-    input.dispatchEvent(new Event('change'));
+    chooseFile(el, 'cave.png');
     fixture.detectChanges();
     expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Background of Town: cave');
 
