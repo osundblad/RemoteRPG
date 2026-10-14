@@ -1,5 +1,11 @@
 import {Component, computed, input, output, signal} from '@angular/core';
-import {ActionId, SHORTCUT_ACTIONS} from '../core/settings.service';
+import {
+  ActionId,
+  DEFAULT_PALETTE,
+  DEFAULT_WALL_PALETTE,
+  SHORTCUT_ACTIONS,
+} from '../core/settings.service';
+import {Icon} from '../ui/icon';
 
 /**
  * A modal settings dialog. Lets the user configure drawing preferences and keyboard shortcuts. The parent
@@ -7,6 +13,7 @@ import {ActionId, SHORTCUT_ACTIONS} from '../core/settings.service';
  */
 @Component({
   selector: 'app-settings-dialog',
+  imports: [Icon],
   template: `
     @if (open()) {
       <div class="backdrop" (click)="close.emit()" (keydown.escape)="cancelRebind()">
@@ -46,21 +53,32 @@ import {ActionId, SHORTCUT_ACTIONS} from '../core/settings.service';
 
           <section>
             <h3>Draw palette</h3>
-            <div class="palette">
-              @for (color of paletteColors(); track $index) {
-                <input
-                  type="color"
-                  class="color"
-                  [attr.aria-label]="'Draw palette color ' + ($index + 1)"
-                  [value]="color"
-                  (input)="paletteColorChange.emit({ index: $index, color: valueOf($event) })"
-                />
-              }
+            <div class="palette-row">
+              <div class="palette">
+                @for (color of paletteColors(); track $index) {
+                  <input
+                    type="color"
+                    class="color"
+                    [attr.aria-label]="'Draw palette color ' + ($index + 1)"
+                    [value]="color"
+                    (input)="paletteColorChange.emit({ index: $index, color: valueOf($event) })"
+                  />
+                }
+              </div>
+              <button
+                type="button"
+                class="reset"
+                aria-label="Reset draw palette"
+                title="Back to the default draw colors"
+                [disabled]="isDefault(paletteColors(), defaultPalette)"
+                (click)="paletteReset.emit()"
+              >
+                <app-icon name="reset" />
+              </button>
             </div>
           </section>
 
           <section>
-            <h3>Drawing</h3>
             <label class="setting-row">
               <span>Maximum pencil width</span>
               <span><input
@@ -75,38 +93,68 @@ import {ActionId, SHORTCUT_ACTIONS} from '../core/settings.service';
 
           @if (isGm()) {
             <section>
-              <h3>Wall palette</h3>
-              <div class="palette">
-                @for (color of wallPaletteColors(); track $index) {
-                  <input
-                    type="color"
-                    class="color"
-                    [attr.aria-label]="'Wall palette color ' + ($index + 1)"
-                    [value]="color"
-                    (input)="wallPaletteColorChange.emit({ index: $index, color: valueOf($event) })"
-                  />
-                }
+              <div class="heading">
+                <h3>Wall palette</h3>
+                <span class="info" tabindex="0" aria-label="About the wall palette"
+                  ><app-icon name="info" [size]="14" /><span
+                    class="tooltip"
+                    id="wall-palette-info"
+                    role="tooltip"
+                    >The colors offered for walls, doors and secret doors.</span
+                  ></span
+                >
               </div>
-              <p class="hint">The colors offered for walls, doors and secret doors.</p>
+              <div class="palette-row">
+                <div class="palette" role="group" aria-label="Wall palette" aria-describedby="wall-palette-info">
+                  @for (color of wallPaletteColors(); track $index) {
+                    <input
+                      type="color"
+                      class="color"
+                      [attr.aria-label]="'Wall palette color ' + ($index + 1)"
+                      [value]="color"
+                      (input)="wallPaletteColorChange.emit({ index: $index, color: valueOf($event) })"
+                    />
+                  }
+                </div>
+                <button
+                  type="button"
+                  class="reset"
+                  aria-label="Reset wall palette"
+                  title="Back to the default wall colors"
+                  [disabled]="isDefault(wallPaletteColors(), defaultWallPalette)"
+                  (click)="wallPaletteReset.emit()"
+                >
+                  <app-icon name="reset" />
+                </button>
+              </div>
             </section>
 
             <section>
-              <h3>Doors</h3>
               <label class="setting-row">
-                <span>Door thickness</span>
+                <span
+                  >Door thickness
+                  <span class="info" tabindex="0" aria-label="About door thickness"
+                    ><app-icon name="info" [size]="14" /><span
+                      class="tooltip"
+                      id="door-thickness-info"
+                      role="tooltip"
+                      >How thick doors are drawn on the board, for everyone.</span
+                    ></span
+                  ></span
+                >
                 <span
                   ><input
                     type="range"
                     [min]="minDoorThickness"
                     [max]="maxDoorThickness"
                     step="1"
+                    aria-describedby="door-thickness-info"
                     [value]="doorThickness()"
                     (input)="doorThicknessChange.emit(numberValueOf($event))"
                   />
                   {{ doorThickness() }} px</span
                 >
               </label>
-              <p class="hint">How thick doors are drawn on the board, for everyone.</p>
             </section>
           }
 
@@ -193,8 +241,77 @@ import {ActionId, SHORTCUT_ACTIONS} from '../core/settings.service';
       color: var(--muted);
     }
 
+    .heading {
+      display: flex;
+      align-items: center;
+      margin-bottom: 0.5rem;
+    }
+
+    .heading h3 {
+      margin: 0;
+    }
+
+    .info {
+      position: relative;
+      display: inline-flex;
+      vertical-align: middle;
+      margin-left: 0.2rem;
+      color: var(--muted);
+      cursor: help;
+      outline: none;
+    }
+
+    .info:hover,
+    .info:focus-visible {
+      color: inherit;
+    }
+
+    .tooltip {
+      position: absolute;
+      left: -0.5rem;
+      bottom: calc(100% + 0.4rem);
+      width: max-content;
+      max-width: 16rem;
+      padding: 0.35rem 0.55rem;
+      font-size: 0.8rem;
+      line-height: 1.3;
+      color: #fff;
+      background: #111318;
+      border: 1px solid #ffffff22;
+      border-radius: 6px;
+      box-shadow: 0 4px 14px #00000080;
+      pointer-events: none;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity 0.12s;
+      z-index: 1;
+    }
+
+    .info:hover .tooltip,
+    .info:focus-visible .tooltip {
+      opacity: 1;
+      visibility: visible;
+    }
+
     .key.capturing {
       outline: 2px solid var(--accent, #4a90d9);
+    }
+
+    .palette-row {
+      display: flex;
+      gap: 0.4rem;
+    }
+
+    .palette-row .palette {
+      flex: 1;
+    }
+
+    .reset {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 2.2rem;
+      padding: 0 0.6rem;
     }
 
     .palette {
@@ -229,6 +346,8 @@ export class SettingsDialog {
   readonly shortcutChange = output<{ action: ActionId; key: string }>();
   readonly paletteColorChange = output<{ index: number; color: string }>();
   readonly wallPaletteColorChange = output<{ index: number; color: string }>();
+  readonly paletteReset = output<void>();
+  readonly wallPaletteReset = output<void>();
   readonly maxPenWidthChange = output<number>();
   readonly doorThicknessChange = output<number>();
   readonly close = output<void>();
@@ -236,6 +355,9 @@ export class SettingsDialog {
   /** The server accepts a door thickness in this range (world pixels). */
   protected readonly minDoorThickness = 4;
   protected readonly maxDoorThickness = 40;
+
+  protected readonly defaultPalette = DEFAULT_PALETTE;
+  protected readonly defaultWallPalette = DEFAULT_WALL_PALETTE;
 
   protected readonly actions = SHORTCUT_ACTIONS;
   protected readonly rebinding = signal<ActionId | null>(null);
@@ -279,6 +401,10 @@ export class SettingsDialog {
       this.shortcutChange.emit({action, key: event.key.toLowerCase()});
       this.rebinding.set(null);
     }
+  }
+
+  protected isDefault(colors: readonly string[], defaults: readonly string[]): boolean {
+    return colors.length === defaults.length && colors.every((c, i) => c.toLowerCase() === defaults[i]);
   }
 
   protected valueOf(event: Event): string {

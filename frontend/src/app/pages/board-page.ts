@@ -243,6 +243,8 @@ function randomDrawColor(): string {
       (shortcutChange)="settings.setShortcut($event.action, $event.key)"
       (paletteColorChange)="settings.setPaletteColor($event.index, $event.color)"
       (wallPaletteColorChange)="settings.setWallPaletteColor($event.index, $event.color)"
+      (paletteReset)="settings.resetPalette()"
+      (wallPaletteReset)="settings.resetWallPalette()"
       (maxPenWidthChange)="settings.setMaxPenWidth($event)"
       (doorThicknessChange)="setDoorThickness($event)"
       (close)="settingsOpen.set(false)"

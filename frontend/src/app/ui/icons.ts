@@ -104,6 +104,15 @@ export const ICONS = {
   'chevron-right': {
     paths: ['M9 18l6-6-6-6'],
   },
+  /** An "i" in a circle: more about a setting. */
+  info: {
+    paths: ['M12 16v-4', 'M12 8h.01'],
+    circles: [{ cx: 12, cy: 12, r: 10 }],
+  },
+  /** A counter-clockwise arrow: back to the defaults. */
+  reset: {
+    paths: ['M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8', 'M3 3v5h5'],
+  },
   /** Three solid bars, like stacked bricks. */
   wall: {
     paths: [

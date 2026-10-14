@@ -35,7 +35,7 @@ const DEFAULT_SHORTCUTS: Record<ActionId, string> = {
   recalculateFog: 'u',
 };
 
-const DEFAULT_PALETTE = ['#000000', '#ffffff', '#ff0000', '#008000', '#0000ff'];
+export const DEFAULT_PALETTE = ['#000000', '#ffffff', '#ff0000', '#008000', '#0000ff'];
 /** Black, stone grey, farmhouse ochre, earth brown and iron. */
 export const DEFAULT_WALL_PALETTE = ['#000000', '#8b8680', '#c19a49', '#6b4f2a', '#4a4f55'];
 const DEFAULT_MAX_PEN_WIDTH = 100;
@@ -116,6 +116,16 @@ export class SettingsService {
 
   setWallPaletteColor(index: number, color: string): void {
     this.wallPaletteState.update((current) => withColor(current, index, color));
+    this.persist();
+  }
+
+  resetPalette(): void {
+    this.paletteState.set([...DEFAULT_PALETTE]);
+    this.persist();
+  }
+
+  resetWallPalette(): void {
+    this.wallPaletteState.set([...DEFAULT_WALL_PALETTE]);
     this.persist();
   }
 

@@ -103,6 +103,28 @@ describe('SettingsDialog', () => {
     expect(paletteChanges).toEqual([{index: 2, color: '#123456'}]);
   });
 
+  it('resets each palette from the button to its right, offered only when the colors differ from the defaults', () => {
+    const {fixture, root} = create(true);
+    fixture.componentRef.setInput('wallPaletteColors', ['#000000', '#8b8680', '#c19a49', '#6b4f2a', '#4a4f55']);
+    fixture.detectChanges();
+    let drawResets = 0;
+    let wallResets = 0;
+    fixture.componentInstance.paletteReset.subscribe(() => drawResets++);
+    fixture.componentInstance.wallPaletteReset.subscribe(() => wallResets++);
+    const drawReset = root.querySelector('[aria-label="Reset draw palette"]') as HTMLButtonElement;
+    const wallReset = root.querySelector('[aria-label="Reset wall palette"]') as HTMLButtonElement;
+    expect(drawReset.disabled).toBe(true);
+    expect(wallReset.disabled).toBe(true);
+
+    fixture.componentRef.setInput('paletteColors', ['#123456', '#ffffff', '#ff0000', '#008000', '#0000ff']);
+    fixture.detectChanges();
+    expect(drawReset.disabled).toBe(false);
+    expect(wallReset.disabled).toBe(true);
+    drawReset.click();
+    expect(drawResets).toBe(1);
+    expect(wallResets).toBe(0);
+  });
+
   it('emits maximum pencil width changes', () => {
     const {root, maxPenWidthChanges} = create(true);
     const input = root.querySelector('input[type=number]') as HTMLInputElement;
@@ -117,6 +139,8 @@ describe('SettingsDialog', () => {
     const { root, doorThicknessChanges } = create(true);
     const thickness = doorInput(root)!;
     expect(thickness.value).toBe('16');
+    const info = root.querySelector('#' + thickness.getAttribute('aria-describedby'));
+    expect(info?.textContent?.trim()).toBe('How thick doors are drawn on the board, for everyone.');
 
     thickness.value = '28';
     thickness.dispatchEvent(new Event('input'));
@@ -136,15 +160,18 @@ describe('SettingsDialog', () => {
     const changes: { index: number; color: string }[] = [];
     fixture.componentInstance.wallPaletteColorChange.subscribe((e) => changes.push(e));
 
-    expect(headings(root)).toEqual(['Keyboard shortcuts', 'Draw palette', 'Drawing', 'Wall palette', 'Doors']);
+    expect(headings(root)).toEqual(['Keyboard shortcuts', 'Draw palette', 'Wall palette']);
     const picker = root.querySelector('[aria-label="Wall palette color 4"]') as HTMLInputElement;
     expect(picker.value).toBe('#6b4f2a');
+    const palette = root.querySelector('[role=group][aria-label="Wall palette"]')!;
+    const info = root.querySelector('#' + palette.getAttribute('aria-describedby'));
+    expect(info?.textContent?.trim()).toBe('The colors offered for walls, doors and secret doors.');
     picker.value = '#123456';
     picker.dispatchEvent(new Event('input'));
     expect(changes).toEqual([{index: 3, color: '#123456'}]);
   });
 
   it('shows players only the draw palette', () => {
-    expect(headings(create(false).root)).toEqual(['Keyboard shortcuts', 'Draw palette', 'Drawing']);
+    expect(headings(create(false).root)).toEqual(['Keyboard shortcuts', 'Draw palette']);
   });
 });
