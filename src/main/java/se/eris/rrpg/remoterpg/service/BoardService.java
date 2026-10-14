@@ -343,7 +343,7 @@ public class BoardService {
         return BoardEvent.noteRemoved(mapId, note.getId());
     }
 
-    private static String noteTitle(String title) {
+    static String noteTitle(String title) {
         String trimmed = title == null ? "" : title.trim();
         if (trimmed.isEmpty()) {
             trimmed = "Note";
@@ -354,7 +354,7 @@ public class BoardService {
         return trimmed;
     }
 
-    private static String noteText(String text) {
+    static String noteText(String text) {
         String value = text == null ? "" : text;
         if (value.length() > MAX_NOTE_TEXT) {
             throw Errors.badRequest("Note text is too long");
@@ -556,14 +556,14 @@ public class BoardService {
         return ownerId;
     }
 
-    private static void requireCoordinate(double value) {
+    static void requireCoordinate(double value) {
         if (!Double.isFinite(value) || Math.abs(value) > MAX_COORDINATE) {
             throw Errors.badRequest("Coordinate out of range");
         }
     }
 
     /** Trims a description and caps it at 2000 characters (the database column limit). */
-    private static String description(String value) {
+    static String description(String value) {
         if (value == null) {
             return "";
         }
@@ -571,13 +571,13 @@ public class BoardService {
         return trimmed.length() > 2000 ? trimmed.substring(0, 2000) : trimmed;
     }
 
-    private static void requireColor(String color) {
+    static void requireColor(String color) {
         if (color == null || !COLOR.matcher(color).matches()) {
             throw Errors.badRequest("Color must be a hex value like #aabbcc");
         }
     }
 
-    private static double round(double value) {
+    static double round(double value) {
         return Math.round(value * 100.0) / 100.0;
     }
 }

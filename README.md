@@ -378,8 +378,13 @@ them with an env file: `docker compose --env-file .env.prod up -d --build` (or `
 trial). Compose reads the env file only for its own `${...}` substitution; nothing here is a Docker build
 argument, so the same image works for every environment.
 
-Uploaded images are stored in the database, with a limit of 10 MB per file (PNG, JPEG, GIF or WebP). Back up the
+Uploaded images are stored in the database, with a limit of 100 MB per file (PNG, JPEG, GIF or WebP). Back up the
 `db-data` Docker volume if you want to keep your campaigns safe.
+
+A single campaign can also be saved from the **Game sessions** page: **Export** downloads a `.rrpg.zip` holding a
+`campaign.json` (settings, maps, tokens, walls, drawings, notes and fog of war) and every image as a file. **Import
+campaign** turns such a file (up to 100 MB) into a new campaign on this or another server, with you as its game
+master; players join it with its new join code. Participants are not exported, so PC tokens come back unassigned.
 
 ## Tests
 

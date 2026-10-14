@@ -6,6 +6,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { ApiService } from '../core/api.service';
 import { BoardStore } from '../core/board.store';
 import { AdminSession, ImageInfo, SessionInfo } from '../core/models';
+import { RejoinKeysService } from '../core/rejoin-keys.service';
+import { chooseFile } from '../../testing/dom-helpers';
 import { AdminPage } from './admin-page';
 
 const campaign: AdminSession = {
@@ -32,7 +34,21 @@ const images: ImageInfo[] = [
   { id: 'img-2', name: 'Cave', type: 'BACKGROUND', contentType: 'image/png', createdAt: '' },
 ];
 
+const importedInfo: SessionInfo = {
+  sessionId: 'session-3',
+  sessionName: 'The Lost Mine',
+  joinCode: 'NEWCODE2',
+  participantId: 'gm-3',
+  displayName: 'Admin',
+  role: 'GM',
+  rejoinKey: 'new-key',
+};
+
 async function render(campaigns: AdminSession[] = [campaign]) {
+  const importSession = vi.fn(() => of(importedInfo));
+  const joinSession = vi.fn(() => of(importedInfo));
+  const enter = vi.fn();
+  const remember = vi.fn();
   const deleteAdminSession = vi.fn(() => of(void 0));
   const adminSessionImages = vi.fn(() => of(images));
   const renameImage = vi.fn((_sessionId: string, imageId: string, name: string) =>
@@ -58,9 +74,13 @@ async function render(campaigns: AdminSession[] = [campaign]) {
           adminSessionImages,
           renameImage,
           adminImageUrl: (sessionId: string, imageId: string) => `/img/${sessionId}/${imageId}`,
+          exportSessionUrl: (sessionId: string) => `/export/${sessionId}`,
+          importSession,
+          joinSession,
         },
       },
-      { provide: BoardStore, useValue: { me, leave: vi.fn(async () => undefined) } },
+      { provide: BoardStore, useValue: { me, enter, leave: vi.fn(async () => undefined) } },
+      { provide: RejoinKeysService, useValue: { remember } },
       { provide: Router, useValue: { navigate } },
     ],
   });
@@ -74,6 +94,11 @@ async function render(campaigns: AdminSession[] = [campaign]) {
     deleteAdminSession,
     adminSessionImages,
     renameImage,
+    importSession,
+    joinSession,
+    enter,
+    remember,
+    navigate,
   };
 }
 
@@ -88,6 +113,40 @@ describe('AdminPage', () => {
     expect(root.querySelector('tbody')?.textContent).toContain('4');
     expect(root.querySelector('tbody')?.textContent).toContain('3');
     expect(root.querySelector('tbody')?.textContent).toContain('7');
+  });
+
+  it('offers every campaign as a download', async () => {
+    const { root } = await render();
+
+    const link = [...root.querySelectorAll('tbody a')].find(
+      (a) => a.textContent?.trim() === 'Export',
+    ) as HTMLAnchorElement;
+    expect(link.getAttribute('href')).toBe('/export/session-2');
+    expect(link.hasAttribute('download')).toBe(true);
+  });
+
+  it('imports a campaign, remembers the game master and can open it', async () => {
+    const { fixture, root, importSession, joinSession, enter, remember, navigate } = await render();
+
+    chooseFile(root, 'lost-mine.rrpg.zip');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(importSession).toHaveBeenCalledWith(expect.objectContaining({ name: 'lost-mine.rrpg.zip' }));
+    expect(remember).toHaveBeenCalledWith('NEWCODE2', {
+      rejoinKey: 'new-key',
+      displayName: 'Admin',
+      role: 'GM',
+    });
+    const notice = root.querySelector('[role="status"]') as HTMLElement;
+    expect(notice.textContent).toContain('NEWCODE2');
+
+    (notice.querySelector('button') as HTMLButtonElement).click();
+    await fixture.whenStable();
+
+    expect(joinSession).toHaveBeenCalledWith('NEWCODE2', 'Admin', 'new-key');
+    expect(enter).toHaveBeenCalledWith(importedInfo);
+    expect(navigate).toHaveBeenCalledWith(['/board']);
   });
 
   it('marks the current campaign and warns that deleting it removes the GM from the game', async () => {

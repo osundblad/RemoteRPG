@@ -1,24 +1,36 @@
 package se.eris.rrpg.remoterpg.web;
 
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.CacheControl;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 import se.eris.rrpg.remoterpg.domain.StoredImage;
 import se.eris.rrpg.remoterpg.dto.AdminSessionDto;
 import se.eris.rrpg.remoterpg.dto.ImageDto;
 import se.eris.rrpg.remoterpg.dto.RenameImageRequest;
+import se.eris.rrpg.remoterpg.dto.SessionInfo;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.Principals;
+import se.eris.rrpg.remoterpg.service.ArchiveService;
 import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.security.Principal;
 import java.time.Duration;
 import java.util.List;
@@ -31,10 +43,12 @@ public class AdminSessionController {
 
     private final SessionService sessions;
     private final ImageService images;
+    private final ArchiveService archives;
 
-    public AdminSessionController(SessionService sessions, ImageService images) {
+    public AdminSessionController(SessionService sessions, ImageService images, ArchiveService archives) {
         this.sessions = sessions;
         this.images = images;
+        this.archives = archives;
     }
 
     @GetMapping
@@ -45,6 +59,29 @@ public class AdminSessionController {
     @DeleteMapping("/{sessionId}")
     public void delete(@PathVariable UUID sessionId, Principal principal) {
         sessions.delete(Principals.from(principal), sessionId);
+    }
+
+    /** Downloads the campaign as a ZIP archive: a campaign.json and every image. */
+    @GetMapping("/{sessionId}/export")
+    public void export(@PathVariable UUID sessionId, Principal principal, HttpServletResponse response)
+            throws IOException {
+        ParticipantPrincipal actor = Principals.from(principal);
+        String name = archives.exportName(actor, sessionId);
+        response.setContentType("application/zip");
+        response.setHeader(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                .filename(ArchiveService.fileName(name), StandardCharsets.UTF_8)
+                .build()
+                .toString());
+        archives.export(actor, sessionId, response.getOutputStream());
+    }
+
+    /** Creates a new campaign from an exported archive, with the caller as its game master. */
+    @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public SessionInfo importArchive(@RequestParam("file") MultipartFile file, Principal principal)
+            throws IOException {
+        try (InputStream in = file.getInputStream()) {
+            return archives.importArchive(Principals.from(principal), in);
+        }
     }
 
     @GetMapping("/{sessionId}/images")

@@ -60,6 +60,21 @@ export class ApiService {
     return this.http.delete<void>(`/api/admin/sessions/${sessionId}`);
   }
 
+  /** Downloads a campaign as a ZIP archive, for a plain link. The server permits game masters only. */
+  exportSessionUrl(sessionId: string): string {
+    return `/api/admin/sessions/${sessionId}/export`;
+  }
+
+  /**
+   * Creates a new campaign from an exported archive, with the caller as its game master. The result is the caller's
+   * identity in the new campaign, so they can enter it with its join code and rejoin key.
+   */
+  importSession(file: File): Observable<SessionInfo> {
+    const body = new FormData();
+    body.append('file', file);
+    return this.http.post<SessionInfo>('/api/admin/sessions/import', body);
+  }
+
   /** Every image of a campaign, for the admin page. The server permits game masters only. */
   adminSessionImages(sessionId: string): Observable<ImageInfo[]> {
     return this.http.get<ImageInfo[]>(`/api/admin/sessions/${sessionId}/images`);

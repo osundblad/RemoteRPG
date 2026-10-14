@@ -57,6 +57,18 @@ public final class SeenWalls {
         pieces.keySet().retainAll(walls);
     }
 
+    /** The same pieces under new wall ids; walls missing from {@code ids} are forgotten. */
+    public SeenWalls renamed(Map<UUID, UUID> ids) {
+        Map<UUID, BitSet> renamed = new HashMap<>();
+        pieces.forEach((wall, bits) -> {
+            UUID id = ids.get(wall);
+            if (id != null) {
+                renamed.put(id, bits);
+            }
+        });
+        return new SeenWalls(renamed);
+    }
+
     private static int count(double length) {
         return Math.max(1, (int) Math.ceil(length / PIECE));
     }

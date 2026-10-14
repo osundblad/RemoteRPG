@@ -298,7 +298,7 @@ export class MapPanel {
 
   protected readonly max = MAX_SQUARES;
   protected readonly anchorCells: readonly AnchorCell[] = ANCHOR_CELLS;
-  /** The part of the board that stays in place when it grows; the centre by default, so it grows on all sides. */
+  /** The part of the board that stays in place when it grows; the center by default, so it grows on all sides. */
   protected readonly anchor = signal<AnchorCell>(ANCHOR_CELLS[4]);
   /** Shown after Fit to content when there was nothing to do; cleared by the next change to the map. */
   protected readonly fitMessage = linkedSignal<MapInfo | null, string | null>({
@@ -385,7 +385,7 @@ export class MapPanel {
   protected onOffset(axis: 'x' | 'y', event: Event): void {
     const raw = (event.target as HTMLInputElement).valueAsNumber;
     if (!Number.isFinite(raw)) {
-      return; // an empty or half typed field: wait for a number
+      return; // an empty or half-typed field: wait for a number
     }
     const value = Math.max(-MAX_IMAGE_OFFSET, Math.min(MAX_IMAGE_OFFSET, Math.round(raw)));
     (axis === 'x' ? this.offsetX : this.offsetY).set(value);

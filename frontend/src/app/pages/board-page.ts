@@ -582,7 +582,7 @@ export class BoardPage {
       await this.store.setMapImage(file);
     } catch {
       this.store.lastError.set(
-        'Could not upload the map. Use a PNG, JPEG, GIF or WebP image under 10 MB.',
+        'Could not upload the map. Use a PNG, JPEG, GIF or WebP image under 100 MB.',
       );
     }
   }

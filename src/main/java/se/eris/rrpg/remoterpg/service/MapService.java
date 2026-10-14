@@ -43,7 +43,7 @@ public class MapService {
     static final int MAX_IMAGE_OFFSET = MAX_WORLD_SIZE;
     static final double MIN_IMAGE_SCALE = 0.1;
     static final double MAX_IMAGE_SCALE = 4.0;
-    private static final Pattern GRID_COLOR = Pattern.compile("^#[0-9a-fA-F]{6}$");
+    static final Pattern GRID_COLOR = Pattern.compile("^#[0-9a-fA-F]{6}$");
 
     private final GameMapRepository maps;
     private final StoredImageRepository images;

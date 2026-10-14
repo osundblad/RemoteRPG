@@ -256,7 +256,7 @@ public class SessionService {
                 fog.context(mapId).toDto());
     }
 
-    private SessionInfo info(GameSession session, Participant participant) {
+    static SessionInfo info(GameSession session, Participant participant) {
         return new SessionInfo(
                 session.getId(),
                 session.getName(),
@@ -267,7 +267,8 @@ public class SessionService {
                 participant.getRejoinKey());
     }
 
-    private String newJoinCode() {
+    /** A join code no session uses yet. */
+    public String newJoinCode() {
         String code;
         do {
             StringBuilder sb = new StringBuilder(CODE_LENGTH);

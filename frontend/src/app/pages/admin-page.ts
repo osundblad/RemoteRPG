@@ -1,13 +1,15 @@
 import { DatePipe } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { ConfirmDialog } from '../board/confirm-dialog';
 import { ApiService } from '../core/api.service';
 import { BoardStore } from '../core/board.store';
-import { AdminSession, ImageInfo } from '../core/models';
+import { AdminSession, ImageInfo, SessionInfo } from '../core/models';
+import { RejoinKeysService } from '../core/rejoin-keys.service';
 
-/** GM-only overview and deletion of every campaign stored by this installation. */
+/** GM-only overview, export, import and deletion of every campaign stored by this installation. */
 @Component({
   selector: 'app-admin-page',
   imports: [DatePipe, ConfirmDialog],
@@ -18,11 +20,40 @@ import { AdminSession, ImageInfo } from '../core/models';
           <h1>Game sessions</h1>
           <p>All campaigns stored on this RemoteRPG server.</p>
         </div>
-        <button type="button" (click)="router.navigate(['/board'])">Back to board</button>
+        <div class="header-actions">
+          <input
+            #importInput
+            type="file"
+            class="sr-only"
+            accept=".zip,application/zip"
+            tabindex="-1"
+            aria-hidden="true"
+            (change)="importFile($event)"
+          />
+          <button
+            type="button"
+            [disabled]="importing()"
+            title="Create a new campaign from a file made with Export"
+            (click)="importInput.click()"
+          >
+            {{ importing() ? 'Importing...' : 'Import campaign' }}
+          </button>
+          <button type="button" (click)="router.navigate(['/board'])">Back to board</button>
+        </div>
       </header>
 
       @if (error(); as message) {
         <p class="error" role="alert">{{ message }}</p>
+      }
+
+      @if (imported(); as info) {
+        <p class="notice" role="status">
+          Imported {{ info.sessionName }} with you as its game master. Players join with code
+          <code>{{ info.joinCode }}</code>.
+          <button type="button" class="small" [disabled]="opening()" (click)="openImported(info)">
+            Open it now
+          </button>
+        </p>
       }
 
       @if (loading()) {
@@ -66,14 +97,23 @@ import { AdminSession, ImageInfo } from '../core/models';
                   </td>
                   <td>{{ session.createdAt | date: 'medium' }}</td>
                   <td>
-                    <button
-                      type="button"
-                      class="danger"
-                      [disabled]="deleting()"
-                      (click)="sessionToDelete.set(session)"
-                    >
-                      Delete
-                    </button>
+                    <div class="actions">
+                      <a
+                        class="button"
+                        [href]="exportUrl(session.id)"
+                        download
+                        title="Download the campaign and its images as a file"
+                        >Export</a
+                      >
+                      <button
+                        type="button"
+                        class="danger"
+                        [disabled]="deleting()"
+                        (click)="sessionToDelete.set(session)"
+                      >
+                        Delete
+                      </button>
+                    </div>
                   </td>
                 </tr>
                 @if (expandedId() === session.id) {
@@ -172,6 +212,36 @@ import { AdminSession, ImageInfo } from '../core/models';
     h1,
     p {
       margin: 0;
+    }
+    .header-actions {
+      display: flex;
+      gap: 0.5rem;
+    }
+    .notice {
+      margin-bottom: 1rem;
+      padding: 0.6rem 0.9rem;
+      border-radius: 8px;
+      background: #1f3a2a;
+    }
+    .notice code {
+      font-weight: 600;
+    }
+    .actions {
+      display: flex;
+      gap: 0.5rem;
+      align-items: center;
+    }
+    a.button {
+      display: inline-block;
+      padding: 0.5rem 0.7rem;
+      border: 1px solid #ffffff22;
+      border-radius: 8px;
+      background: #2f323d;
+      color: inherit;
+      text-decoration: none;
+    }
+    a.button:hover {
+      border-color: var(--accent);
     }
     header p,
     .empty {
@@ -332,6 +402,7 @@ import { AdminSession, ImageInfo } from '../core/models';
 export class AdminPage implements OnInit {
   private readonly api = inject(ApiService);
   private readonly store = inject(BoardStore);
+  private readonly rejoinKeys = inject(RejoinKeysService);
   protected readonly router = inject(Router);
 
   protected readonly sessions = signal<readonly AdminSession[]>([]);
@@ -339,6 +410,10 @@ export class AdminPage implements OnInit {
   protected readonly loading = signal(true);
   protected readonly deleting = signal(false);
   protected readonly error = signal<string | null>(null);
+  protected readonly importing = signal(false);
+  protected readonly opening = signal(false);
+  /** The caller's identity in the campaign imported last, so they can enter it. */
+  protected readonly imported = signal<SessionInfo | null>(null);
   protected readonly currentSessionId = computed(() => this.store.me()?.sessionId ?? null);
 
   /** The campaign whose images are shown, or null when none is expanded. */
@@ -367,6 +442,63 @@ export class AdminPage implements OnInit {
       this.error.set('Could not load game sessions.');
     } finally {
       this.loading.set(false);
+    }
+  }
+
+  protected exportUrl(sessionId: string): string {
+    return this.api.exportSessionUrl(sessionId);
+  }
+
+  protected async importFile(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = ''; // so choosing the same file again imports it again
+    if (!file || this.importing()) {
+      return;
+    }
+    this.importing.set(true);
+    this.error.set(null);
+    this.imported.set(null);
+    try {
+      const info = await firstValueFrom(this.api.importSession(file));
+      if (info.joinCode) {
+        // Joining with the new code from this browser then gives back the game master, not a new player.
+        this.rejoinKeys.remember(info.joinCode, {
+          rejoinKey: info.rejoinKey,
+          displayName: info.displayName,
+          role: info.role,
+        });
+      }
+      this.imported.set(info);
+      this.sessions.set(await firstValueFrom(this.api.adminSessions()));
+    } catch (e) {
+      this.error.set(
+        e instanceof HttpErrorResponse && e.status === 413
+          ? 'The file is too large to import; the limit is 100 MB.'
+          : 'Could not import the campaign. Choose a file made with Export.',
+      );
+    } finally {
+      this.importing.set(false);
+    }
+  }
+
+  /** Switches to the imported campaign as its game master. */
+  protected async openImported(info: SessionInfo): Promise<void> {
+    if (!info.joinCode || this.opening()) {
+      return;
+    }
+    this.opening.set(true);
+    this.error.set(null);
+    try {
+      const entered = await firstValueFrom(
+        this.api.joinSession(info.joinCode, info.displayName, info.rejoinKey),
+      );
+      this.store.enter(entered);
+      await this.router.navigate(['/board']);
+    } catch {
+      this.error.set('Could not open the imported campaign.');
+    } finally {
+      this.opening.set(false);
     }
   }
 
