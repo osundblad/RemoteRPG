@@ -178,6 +178,14 @@ export const ICONS = {
       'M14 11v6',
     ],
   },
+  /** A framed picture with a sun over a mountain: pick an image file. */
+  image: {
+    paths: [
+      'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z',
+      'm21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21',
+    ],
+    circles: [{ cx: 9, cy: 9, r: 2 }],
+  },
   /** An arrow down into a tray: download a campaign as a file. */
   export: {
     paths: ['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'M7 10l5 5 5-5', 'M12 15V3'],

@@ -71,11 +71,10 @@ describe('MapPanel', () => {
     expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Background of Town');
   });
 
-  it('labels the file picker "Select File"', () => {
+  it('shows the file picker as an image icon titled "Select File"', () => {
     const { el } = setup(map());
-    expect(el.querySelector('.file-button')?.textContent?.trim().startsWith('Select File')).toBe(
-      true,
-    );
+    expect(el.querySelector('.file-button app-icon')).toBeTruthy();
+    expect(el.querySelector('label.file')?.getAttribute('title')).toBe('Select File…');
   });
 
   it('removes the background with the trashcan after confirming, only when there is one', () => {

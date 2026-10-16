@@ -17,8 +17,8 @@ import { ConfirmDialog } from './confirm-dialog';
       <p class="hint">{{ h }}</p>
     }
     <div class="file-row">
-      <label class="file">
-        <span class="file-button">Select File…</span>
+      <label class="file" title="Select File…">
+        <span class="file-button"><app-icon name="image" [size]="16" /></span>
         <input
           type="file"
           accept="image/png,image/jpeg,image/gif,image/webp"
@@ -26,6 +26,15 @@ import { ConfirmDialog } from './confirm-dialog';
           (change)="onFile($event)"
         />
       </label>
+      <input
+        type="search"
+        class="search"
+        [attr.aria-label]="searchLabel()"
+        [placeholder]="searchLabel()"
+        [value]="search()"
+        (focus)="ensureLoaded()"
+        (input)="search.set(value($event))"
+      />
       @if (clearable()) {
         <button
           type="button"
@@ -45,14 +54,6 @@ import { ConfirmDialog } from './confirm-dialog';
       [confirmLabel]="clearTexts().label"
       (confirmed)="clear()"
       (cancelled)="confirmingClear.set(false)"
-    />
-    <input
-      type="search"
-      [attr.aria-label]="searchLabel()"
-      [placeholder]="searchLabel()"
-      [value]="search()"
-      (focus)="ensureLoaded()"
-      (input)="search.set(value($event))"
     />
     @if (search()) {
       @if (invalidRegex()) {
@@ -87,11 +88,16 @@ import { ConfirmDialog } from './confirm-dialog';
       align-items: center;
       gap: 0.4rem;
     }
+    .file-row .search {
+      flex: 1;
+      min-width: 0;
+    }
     .file input[type='file'] {
       display: none;
     }
     .file-button {
-      display: inline-block;
+      display: inline-flex;
+      align-items: center;
       padding: 0.25rem 0.5rem;
       border: 1px solid #555;
       border-radius: 4px;

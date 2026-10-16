@@ -74,11 +74,10 @@ describe('ImageSelector', () => {
     expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Picture: Red Dragon');
   });
 
-  it('labels the file picker "Select File"', async () => {
+  it('shows the file picker as an image icon titled "Select File"', async () => {
     const { el } = await setup();
-    expect(el.querySelector('.file-button')?.textContent?.trim().startsWith('Select File')).toBe(
-      true,
-    );
+    expect(el.querySelector('.file-button app-icon')).toBeTruthy();
+    expect(el.querySelector('label.file')?.getAttribute('title')).toBe('Select File…');
   });
 
   it('shows no heading without a title', async () => {
