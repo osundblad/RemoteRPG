@@ -1,4 +1,4 @@
-import { Component, computed, effect, input, model, signal } from '@angular/core';
+import { Component, computed, effect, input, model, output, signal } from '@angular/core';
 
 /**
  * A color picker with two rows of swatches: the preset colors (configured in the settings dialog) and the five most
@@ -12,7 +12,7 @@ import { Component, computed, effect, input, model, signal } from '@angular/core
       type="color"
       [attr.aria-label]="label()"
       [value]="color()"
-      (input)="color.set(valueOf($event))"
+      (input)="chooseColor(valueOf($event))"
       (change)="recordColor(valueOf($event))"
     />
     <div class="palette">
@@ -90,6 +90,8 @@ export class ColorPalette {
   readonly presetColors = input.required<readonly string[]>();
   /** Accessible name of the color selector. */
   readonly label = input('Color');
+  /** The user picked a color, from a swatch or the selector. */
+  readonly picked = output<string>();
 
   private readonly recentColors = signal<string[]>([]);
   /** The last five used colors, padded with empty slots to fill the second row. */
@@ -115,6 +117,12 @@ export class ColorPalette {
   protected useColor(color: string): void {
     this.color.set(color);
     this.recordColor(color);
+    this.picked.emit(color);
+  }
+
+  protected chooseColor(color: string): void {
+    this.color.set(color);
+    this.picked.emit(color);
   }
 
   /** Remember a color as recently used, most recent first, de-duplicated, max five. */

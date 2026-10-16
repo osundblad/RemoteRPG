@@ -248,6 +248,50 @@ describe('BoardToolbar', () => {
     expect(fixture.componentInstance.penColor()).toBe('#ff3b30'); // the drawing color is separate
   });
 
+  it('takes the freehand tool when a drawing color is picked and no draw tool was used yet', () => {
+    const {fixture} = create(true, true);
+    swatches(fixture.nativeElement)[2].click();
+    expect(fixture.componentInstance.tool()).toBe('pen');
+  });
+
+  it('takes the last used draw tool when a drawing color is picked, also from the eraser', () => {
+    const {fixture, buttons} = create(true, true);
+    const root = fixture.nativeElement as HTMLElement;
+    labelled(buttons, 'Grid line')!.click();
+    fixture.detectChanges();
+    labelled(buttons, 'Erase drawings')!.click();
+    fixture.detectChanges();
+
+    swatches(root)[1].click();
+    expect(fixture.componentInstance.tool()).toBe('grid-line');
+
+    // A draw tool already in hand is kept.
+    labelled(buttons, 'Line')!.click();
+    fixture.detectChanges();
+    swatches(root)[0].click();
+    expect(fixture.componentInstance.tool()).toBe('line');
+  });
+
+  it('takes the last used wall tool when a wall color is picked', () => {
+    const {fixture, buttons} = create(true, true);
+    const wallSwatches = () =>
+      [
+        ...(fixture.nativeElement as HTMLElement)
+          .querySelectorAll('details')[1]
+          .querySelectorAll('button.swatch'),
+      ] as HTMLButtonElement[];
+
+    wallSwatches()[1].click();
+    expect(fixture.componentInstance.tool()).toBe('wall');
+
+    labelled(buttons, 'Door')!.click();
+    fixture.detectChanges();
+    labelled(buttons, 'Erase walls')!.click();
+    fixture.detectChanges();
+    wallSwatches()[2].click();
+    expect(fixture.componentInstance.tool()).toBe('door');
+  });
+
   it('shows players no GM controls', () => {
     const {fixture} = create(false, false);
     expect((fixture.nativeElement as HTMLElement).querySelectorAll('details')).toHaveLength(1);

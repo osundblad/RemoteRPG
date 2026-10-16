@@ -1,9 +1,12 @@
-import { Component, input, model, output } from '@angular/core';
+import { Component, effect, input, model, output } from '@angular/core';
 import { DEFAULT_WALL_PALETTE } from '../core/settings.service';
 import { Icon } from '../ui/icon';
 import { ColorPalette } from './color-palette';
 import { FoldSection } from './panels/fold-section';
 import { Tool } from './pixi-board';
+
+const DRAW_TOOLS: readonly Tool[] = ['pen', 'line', 'grid-line'];
+const WALL_TOOLS: readonly Tool[] = ['wall', 'door', 'secret'];
 
 /** Left column: tool choice, drawing (everybody), wall tools (GM) and view controls. */
 @Component({
@@ -104,7 +107,11 @@ import { Tool } from './pixi-board';
               <app-icon name="eraser" />
             </button>
           </div>
-          <app-color-palette [(color)]="penColor" [presetColors]="presetColors()" />
+          <app-color-palette
+            [(color)]="penColor"
+            [presetColors]="presetColors()"
+            (picked)="pickDrawTool()"
+          />
           <label class="field"
             >Width {{ penWidth() }}
             <input
@@ -186,6 +193,7 @@ import { Tool } from './pixi-board';
             label="Wall color"
             [(color)]="wallColor"
             [presetColors]="wallPresetColors()"
+            (picked)="pickWallTool()"
           />
         </div>
       </app-fold-section>
@@ -291,6 +299,35 @@ export class BoardToolbar {
   readonly wallColor = model(DEFAULT_WALL_PALETTE[0]);
   /** First row of the wall palette; customizable in the settings dialog. */
   readonly wallPresetColors = input<readonly string[]>(DEFAULT_WALL_PALETTE);
+
+  /** The draw and wall tools a color pick switches back to; the erasers do not count. */
+  private lastDrawTool: Tool = 'pen';
+  private lastWallTool: Tool = 'wall';
+
+  constructor() {
+    effect(() => {
+      const tool = this.tool();
+      if (DRAW_TOOLS.includes(tool)) {
+        this.lastDrawTool = tool;
+      } else if (WALL_TOOLS.includes(tool)) {
+        this.lastWallTool = tool;
+      }
+    });
+  }
+
+  /** Picking a drawing color means drawing: unless a draw tool is already in hand, take the last one used. */
+  protected pickDrawTool(): void {
+    if (!DRAW_TOOLS.includes(this.tool())) {
+      this.tool.set(this.lastDrawTool);
+    }
+  }
+
+  /** Picking a wall color means building: unless a wall tool is already in hand, take the last one used. */
+  protected pickWallTool(): void {
+    if (!WALL_TOOLS.includes(this.tool())) {
+      this.tool.set(this.lastWallTool);
+    }
+  }
 
   protected valueOf(event: Event): string {
     return (event.target as HTMLInputElement).value;
