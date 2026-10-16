@@ -23,14 +23,14 @@ const DRAW_BUTTONS: readonly ToolButton[] = [
     label: 'Line',
     icon: 'line',
     title:
-      'Straight lines: click to drop connected segments; press Escape or your end-line key (Space by default) to finish (hold Alt to snap to the grid, Shift for horizontal, vertical and 45° lines)',
+      'Straight lines: click to drop connected segments; press Escape or your end-line key (Space by default) to finish (hold Alt to snap to the grid, Shift for horizontal, vertical and 45° lines, Ctrl to snap to the end of a line)',
   },
   {
     tool: 'grid-line',
     label: 'Grid line',
     icon: 'grid-line',
     title:
-      'Grid lines: click to drop connected straight segments that snap to the grid like walls; press Escape or your end-line key (Space by default) to finish (hold Alt for free placement, Alt and Shift for free horizontal, vertical and 45° lines)',
+      'Grid lines: click to drop connected straight segments that snap to the grid like walls; press Escape or your end-line key (Space by default) to finish (hold Alt for free placement, Alt and Shift for free horizontal, vertical and 45° lines, Ctrl to snap to the end of a line)',
   },
 ];
 

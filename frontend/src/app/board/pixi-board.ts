@@ -121,6 +121,9 @@ const NOTE_DRAG_THRESHOLD = 4;
 const GRID_SIZE = 70;
 /** Walls snap to half squares so they line up with the grid and with each other. */
 const WALL_SNAP = GRID_SIZE / 2;
+/** How close (screen pixels) the pointer must be to a line's end for Ctrl to snap onto it. */
+const LINE_END_SNAP_PX = 12;
+const SNAP_RING_COLOR = 0x4a90d9;
 const DEFAULT_WORLD = {x: 0, y: 0, width: 2100, height: 1400};
 const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 5;
@@ -244,6 +247,8 @@ export class PixiBoard {
    * chain keeps going without re-clicking the start. Null when no chain is in progress. Escape or Space ends it.
    */
   private wallAnchor: { x: number; y: number } | null = null;
+  /** The line end the next straight-line point snaps to while Ctrl is held; ringed in the preview. */
+  private lineSnap: { x: number; y: number } | null = null;
 
   /** Zoom the grid lines were drawn for. */
   private gridScale = 0;
@@ -320,6 +325,7 @@ export class PixiBoard {
     }
     this.wallAnchor = null;
     this.wallDraft = null;
+    this.lineSnap = null;
     this.preview.clear();
     return true;
   }
@@ -329,6 +335,10 @@ export class PixiBoard {
     this.tool = tool;
     if (changed || !this.isChainTool()) {
       this.endWallChain();
+    }
+    if (changed && this.lineSnap) {
+      this.lineSnap = null;
+      this.preview.clear();
     }
     this.updateCursor();
     this.tokenViews.forEach((view) => this.applyInteractivity(view));
@@ -652,6 +662,13 @@ export class PixiBoard {
       this.drawWallDraft();
       return;
     }
+    // Before the first point of a line, still show which end Ctrl would start it from.
+    if (this.mode === 'none' && this.isLineTool() && this.canDraw) {
+      this.linePoint(e);
+      this.preview.clear();
+      this.drawSnapRing();
+      return;
+    }
     switch (this.mode) {
       case 'pan':
         if (this.panStart) {
@@ -847,17 +864,56 @@ export class PixiBoard {
   }
 
   /**
-   * Where a straight line point lands. Alt flips the tool's snapping: Line snaps to the half-square grid while it is
-   * held, Grid line places freely. A point that is not snapped keeps the segment horizontal, vertical or at 45° while
-   * Shift is held; snapping wins when both apply.
+   * Where a straight line point lands. Ctrl (Cmd on a Mac) puts it exactly on the end of a nearby line, before any
+   * other snapping. Alt flips the tool's snapping: Line snaps to the half-square grid while it is held, Grid line
+   * places freely. A point that is not snapped keeps the segment horizontal, vertical or at 45° while Shift is held;
+   * snapping wins when both apply.
    */
   private linePoint(e: FederatedPointerEvent): { x: number; y: number } {
     const p = this.world.toLocal(e.global);
+    this.lineSnap =
+      e.ctrlKey || e.metaKey ? this.nearestLineEnd(p, LINE_END_SNAP_PX / this.world.scale.x) : null;
+    if (this.lineSnap) {
+      return this.lineSnap;
+    }
     const snap = (this.tool === 'grid-line') !== e.altKey;
     if (!snap && e.shiftKey && this.wallAnchor) {
       return this.lockAngle(this.wallAnchor, p);
     }
     return this.snapToWallGrid(p, !snap);
+  }
+
+  /** The end of a drawn line within {@code radius} of {@code p}, nearest first; never the point being drawn from. */
+  private nearestLineEnd(p: Point, radius: number): { x: number; y: number } | null {
+    const anchor = this.wallAnchor;
+    let best: { x: number; y: number } | null = null;
+    let bestDistance = radius;
+    for (const stroke of this.lastState?.strokes ?? []) {
+      const n = stroke.points.length;
+      for (const i of [0, n - 2]) {
+        const x = stroke.points[i];
+        const y = stroke.points[i + 1];
+        if (anchor && Math.hypot(x - anchor.x, y - anchor.y) < 0.5) {
+          continue;
+        }
+        const distance = Math.hypot(p.x - x, p.y - y);
+        if (distance <= bestDistance) {
+          best = {x, y};
+          bestDistance = distance;
+        }
+      }
+    }
+    return best;
+  }
+
+  /** Rings the line end the next point will snap to, on top of whatever the preview shows. */
+  private drawSnapRing(): void {
+    if (this.lineSnap) {
+      const scale = this.world.scale.x;
+      this.preview
+        .circle(this.lineSnap.x, this.lineSnap.y, 8 / scale)
+        .stroke({width: 2 / scale, color: SNAP_RING_COLOR});
+    }
   }
 
   /** {@code p} moved onto the nearest horizontal, vertical or 45° line through {@code from}. */
@@ -887,6 +943,7 @@ export class PixiBoard {
     }
     if (this.isLineTool()) {
       this.paintStroke(this.preview, this.penColor, this.penWidth, [d.x1, d.y1, d.x2, d.y2]);
+      this.drawSnapRing();
       return;
     }
     // A door is previewed as the rectangle it will become; a secret door as the revealed-door look it takes on
