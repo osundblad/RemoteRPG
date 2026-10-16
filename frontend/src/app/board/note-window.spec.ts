@@ -1,0 +1,83 @@
+import { TestBed } from '@angular/core/testing';
+import { describe, expect, it } from 'vitest';
+import { Note } from '../core/models';
+import { NoteWindow } from './note-window';
+
+describe('NoteWindow', () => {
+  function setup(note: Partial<Note>) {
+    const fixture = TestBed.createComponent(NoteWindow);
+    fixture.componentRef.setInput('note', {
+      id: 'n1',
+      title: '',
+      playerText: '',
+      gmText: '',
+      x: 0,
+      y: 0,
+      revealed: false,
+      ...note,
+    });
+    fixture.componentRef.setInput('isGm', true);
+    fixture.detectChanges();
+    let deletes = 0;
+    fixture.componentInstance.deleteRequested.subscribe(() => deletes++);
+    const el = fixture.nativeElement as HTMLElement;
+    const trash = () => el.querySelector('button[aria-label="Delete note"]') as HTMLButtonElement;
+    const dialogButton = (text: string) =>
+      [...el.querySelectorAll('[role=dialog] button')].find(
+        (b) => b.textContent?.trim() === text,
+      ) as HTMLButtonElement | undefined;
+    return { fixture, el, trash, dialogButton, deletes: () => deletes };
+  }
+
+  it('puts the cursor in the title when asked to, and only then', async () => {
+    const titleOf = (el: HTMLElement) => el.querySelector('input[type=text]');
+
+    const plain = setup({});
+    document.body.appendChild(plain.el);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(document.activeElement).not.toBe(titleOf(plain.el));
+    plain.el.remove();
+
+    const fixture = TestBed.createComponent(NoteWindow);
+    fixture.componentRef.setInput('note', {
+      id: 'n2', title: '', playerText: '', gmText: '', x: 0, y: 0, revealed: false,
+    });
+    fixture.componentRef.setInput('isGm', true);
+    fixture.componentRef.setInput('focusTitle', true);
+    const el = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(el);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(document.activeElement).toBe(titleOf(el));
+    el.remove();
+  });
+
+  it('deletes an empty note without asking', () => {
+    const { el, trash, deletes } = setup({ title: '  ' });
+    trash().click();
+    expect(deletes()).toBe(1);
+    expect(el.querySelector('[role=dialog]')).toBeNull();
+  });
+
+  it('asks before deleting a note with any text, and deletes only when confirmed', () => {
+    for (const text of [{ title: 'Trap' }, { playerText: 'A lever' }, { gmText: 'Deadly' }]) {
+      const { fixture, el, trash, dialogButton, deletes } = setup(text);
+      trash().click();
+      fixture.detectChanges();
+      expect(el.querySelector('[role=dialog] h2')?.textContent?.trim()).toBe('Delete note?');
+      expect(deletes()).toBe(0);
+
+      dialogButton('Cancel')!.click();
+      fixture.detectChanges();
+      expect(el.querySelector('[role=dialog]')).toBeNull();
+      expect(deletes()).toBe(0);
+
+      trash().click();
+      fixture.detectChanges();
+      dialogButton('Delete note')!.click();
+      fixture.detectChanges();
+      expect(deletes()).toBe(1);
+      expect(el.querySelector('[role=dialog]')).toBeNull();
+    }
+  });
+});

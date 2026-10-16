@@ -1,14 +1,18 @@
 import {
   Component,
   effect,
+  ElementRef,
   HostListener,
   input,
   output,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { MarkdownPipe } from '../core/markdown.pipe';
 import { Note } from '../core/models';
+import { Icon } from '../ui/icon';
+import { ConfirmDialog } from './confirm-dialog';
 
 /** What the GM editor sends when any field changes. Matches the server's update command minus the id. */
 export interface NoteEdit {
@@ -24,7 +28,7 @@ export interface NoteEdit {
  */
 @Component({
   selector: 'app-note-window',
-  imports: [MarkdownPipe],
+  imports: [MarkdownPipe, Icon, ConfirmDialog],
   template: `
     <div class="window" [style.left.px]="x()" [style.top.px]="y()">
       <div class="titlebar" (pointerdown)="startDrag($event)">
@@ -36,7 +40,13 @@ export interface NoteEdit {
         <div class="content">
           <label class="field">
             <span>Title</span>
-            <input type="text" maxlength="100" [value]="title()" (input)="onTitle($event)" />
+            <input
+              #titleInput
+              type="text"
+              maxlength="100"
+              [value]="title()"
+              (input)="onTitle($event)"
+            />
           </label>
           <label class="reveal">
             <input type="checkbox" [checked]="revealed()" (change)="onRevealed($event)" />
@@ -56,8 +66,24 @@ export interface NoteEdit {
               <div class="md" [innerHTML]="playerText() | markdown"></div>
             </div>
           }
-          <button type="button" class="delete" (click)="deleteRequested.emit()">Delete note</button>
+          <button
+            type="button"
+            class="trash delete"
+            aria-label="Delete note"
+            title="Delete note"
+            (click)="requestDelete()"
+          >
+            <app-icon name="trash" [size]="16" />
+          </button>
         </div>
+        <app-confirm-dialog
+          [open]="confirmingDelete()"
+          heading="Delete note?"
+          message="The note and everything written in it will be deleted."
+          confirmLabel="Delete note"
+          (confirmed)="confirmDelete()"
+          (cancelled)="confirmingDelete.set(false)"
+        />
       } @else {
         <div class="content reader">
           @if (note().title) {
@@ -151,7 +177,6 @@ export interface NoteEdit {
     }
     .delete {
       align-self: flex-start;
-      color: #ff6b6b;
     }
     .reader-title {
       margin: 0 0 0.4rem;
@@ -172,6 +197,8 @@ export class NoteWindow {
   readonly isGm = input.required<boolean>();
   readonly startX = input(120);
   readonly startY = input(120);
+  /** Put the cursor in the title when the window opens, e.g. for a note just placed. */
+  readonly focusTitle = input(false);
 
   readonly changed = output<NoteEdit>();
   readonly deleteRequested = output<void>();
@@ -185,10 +212,20 @@ export class NoteWindow {
   protected readonly playerText = signal('');
   protected readonly gmText = signal('');
   protected readonly revealed = signal(false);
+  protected readonly confirmingDelete = signal(false);
 
   private dragOffset: { x: number; y: number } | null = null;
+  private readonly titleInput = viewChild<ElementRef<HTMLInputElement>>('titleInput');
 
   constructor() {
+    effect(() => {
+      const input = this.titleInput()?.nativeElement;
+      if (input && this.focusTitle()) {
+        // Wait for the click that placed the note to finish, or its mousedown takes the focus straight back.
+        setTimeout(() => input.focus());
+      }
+    });
+
     effect(() => {
       this.x.set(untracked(this.startX));
       this.y.set(untracked(this.startY));
@@ -251,6 +288,20 @@ export class NoteWindow {
   protected onRevealed(event: Event): void {
     this.revealed.set((event.target as HTMLInputElement).checked);
     this.emit();
+  }
+
+  /** An empty note goes at once; one with any text asks first. */
+  protected requestDelete(): void {
+    if ([this.title(), this.playerText(), this.gmText()].some((text) => text.trim())) {
+      this.confirmingDelete.set(true);
+    } else {
+      this.deleteRequested.emit();
+    }
+  }
+
+  protected confirmDelete(): void {
+    this.confirmingDelete.set(false);
+    this.deleteRequested.emit();
   }
 
   private emit(): void {

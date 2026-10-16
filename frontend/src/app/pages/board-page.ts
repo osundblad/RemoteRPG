@@ -176,6 +176,7 @@ function randomDrawColor(): string {
         [isGm]="store.isGm()"
         [startX]="windowStart(note.id).x"
         [startY]="windowStart(note.id).y"
+        [focusTitle]="note.id === placedNoteId()"
         (changed)="saveNote(note.id, $event)"
         (deleteRequested)="deleteNote(note.id)"
         (closed)="closeNote(note.id)"
@@ -304,6 +305,8 @@ export class BoardPage {
 
   /** Ids of the notes whose windows are open, oldest first (used for staggering their start position). */
   protected readonly openNoteIds = signal<readonly string[]>([]);
+  /** The note placed last, whose window opens with the cursor in the title. */
+  protected readonly placedNoteId = signal<string | null>(null);
   /** The note title shown while the pointer rests on a booklet, with the pointer position. */
   protected readonly noteTooltip = signal<{ title: string; x: number; y: number } | null>(null);
 
@@ -473,6 +476,7 @@ export class BoardPage {
   protected placeNote(pos: { x: number; y: number }): void {
     const id = crypto.randomUUID();
     this.store.addNote({id, title: '', x: pos.x, y: pos.y});
+    this.placedNoteId.set(id);
     this.openNote(id);
     // Go back to the move tool so the new note can be dragged or clicked right away.
     this.tool.set('select');
