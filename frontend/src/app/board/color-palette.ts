@@ -16,18 +16,7 @@ import { Component, computed, effect, input, model, output, signal } from '@angu
       (change)="recordColor(valueOf($event))"
     />
     <div class="palette">
-      @for (c of presetColors(); track $index) {
-        <button
-          type="button"
-          class="swatch"
-          [class.active]="color() === c"
-          [style.background]="c"
-          [attr.aria-label]="'Use color ' + c"
-          [title]="c"
-          (click)="useColor(c)"
-        ></button>
-      }
-      @for (slot of recentSlots(); track $index) {
+      @for (slot of swatches(); track $index) {
         @if (slot) {
           <button
             type="button"
@@ -94,10 +83,10 @@ export class ColorPalette {
   readonly picked = output<string>();
 
   private readonly recentColors = signal<string[]>([]);
-  /** The last five used colors, padded with empty slots to fill the second row. */
-  protected readonly recentSlots = computed<(string | null)[]>(() => {
+  /** The presets, then the last five used colors padded with empty slots to fill the second row. */
+  protected readonly swatches = computed<(string | null)[]>(() => {
     const recent = this.recentColors();
-    return Array.from({ length: 5 }, (_, i) => recent[i] ?? null);
+    return [...this.presetColors(), ...Array.from({ length: 5 }, (_, i) => recent[i] ?? null)];
   });
 
   constructor() {

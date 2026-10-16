@@ -1,17 +1,86 @@
-import { Component, effect, input, model, output } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { Component, computed, effect, input, model, output } from '@angular/core';
 import { DEFAULT_WALL_PALETTE } from '../core/settings.service';
 import { Icon } from '../ui/icon';
+import { IconName } from '../ui/icons';
 import { ColorPalette } from './color-palette';
 import { FoldSection } from './panels/fold-section';
 import { Tool } from './pixi-board';
 
-const DRAW_TOOLS: readonly Tool[] = ['pen', 'line', 'grid-line'];
-const WALL_TOOLS: readonly Tool[] = ['wall', 'door', 'secret'];
+/** A button that picks a board tool. */
+interface ToolButton {
+  tool: Tool;
+  label: string;
+  icon: IconName;
+  title: string;
+}
+
+/** The tools that draw; the eraser is added after them. */
+const DRAW_BUTTONS: readonly ToolButton[] = [
+  { tool: 'pen', label: 'Draw', icon: 'draw', title: 'Draw freehand on the board' },
+  {
+    tool: 'line',
+    label: 'Line',
+    icon: 'line',
+    title:
+      'Straight lines: click to drop connected segments; press Escape or your end-line key (Space by default) to finish (hold Alt to snap to the grid, Shift for horizontal, vertical and 45° lines)',
+  },
+  {
+    tool: 'grid-line',
+    label: 'Grid line',
+    icon: 'grid-line',
+    title:
+      'Grid lines: click to drop connected straight segments that snap to the grid like walls; press Escape or your end-line key (Space by default) to finish (hold Alt for free placement, Alt and Shift for free horizontal, vertical and 45° lines)',
+  },
+];
+
+/** The tools that build walls and doors; the wall eraser is added after them. */
+const WALL_BUTTONS: readonly ToolButton[] = [
+  {
+    tool: 'wall',
+    label: 'Wall',
+    icon: 'wall',
+    title:
+      'Wall: click to drop connected wall segments that block vision; press Escape or your end-wall key (Space by default) to finish (hold Alt for free placement). Each segment can be erased on its own',
+  },
+  {
+    tool: 'door',
+    label: 'Door',
+    icon: 'door',
+    title:
+      'Door: drag to draw a door. Players see it once it is explored; click it with Move to open or close it',
+  },
+  {
+    tool: 'secret',
+    label: 'Secret door',
+    icon: 'secret-door',
+    title:
+      'Secret door: drag to draw a secret door (dashed). Hidden from players until you click it with Move to reveal it; it then works as a door but stays dashed',
+  },
+];
+
+const WALL_ERASER: ToolButton = {
+  tool: 'wall-eraser',
+  label: 'Erase walls',
+  icon: 'eraser',
+  title: 'Click a wall or door to erase it',
+};
+
+const NOTE_BUTTON: ToolButton = {
+  tool: 'note',
+  label: 'Add note',
+  icon: 'note',
+  title:
+    'Add note: click the board to drop a note. Notes stay hidden from players until you reveal them',
+};
+
+const DRAW_TOOLS: readonly Tool[] = DRAW_BUTTONS.map((b) => b.tool);
+const WALL_TOOLS: readonly Tool[] = WALL_BUTTONS.map((b) => b.tool);
 
 /** Left column: tool choice, drawing (everybody), wall tools (GM) and view controls. */
 @Component({
   selector: 'app-board-toolbar',
-  imports: [ColorPalette, FoldSection, Icon],
+  imports: [ColorPalette, FoldSection, Icon, NgTemplateOutlet],
   template: `
     <div class="tools view-tools">
       <button
@@ -62,50 +131,9 @@ const WALL_TOOLS: readonly Tool[] = ['wall', 'door', 'secret'];
       <app-fold-section heading="Draw">
         <div class="group">
           <div class="tools compact">
-            <button
-              type="button"
-              class="icon"
-              aria-label="Draw"
-              [class.active]="tool() === 'pen'"
-              (click)="tool.set('pen')"
-              title="Draw freehand on the board"
-            >
-              <app-icon name="draw" />
-            </button>
-            <button
-              type="button"
-              class="icon"
-              aria-label="Line"
-              [class.active]="tool() === 'line'"
-              (click)="tool.set('line')"
-              title="Straight lines: click to drop connected segments; press Escape or your end-line key (Space by default) to finish (hold Alt to snap to the grid, Shift for horizontal, vertical and 45° lines)"
-            >
-              <app-icon name="line" />
-            </button>
-            <button
-              type="button"
-              class="icon"
-              aria-label="Grid line"
-              [class.active]="tool() === 'grid-line'"
-              (click)="tool.set('grid-line')"
-              title="Grid lines: click to drop connected straight segments that snap to the grid like walls; press Escape or your end-line key (Space by default) to finish (hold Alt for free placement, Alt and Shift for free horizontal, vertical and 45° lines)"
-            >
-              <app-icon name="grid-line" />
-            </button>
-            <button
-              type="button"
-              class="icon"
-              aria-label="Erase drawings"
-              [class.active]="tool() === 'eraser'"
-              (click)="tool.set('eraser')"
-              [title]="
-                isGm()
-                  ? 'Click a drawing to erase it'
-                  : 'Click a drawing made by a player to erase it'
-              "
-            >
-              <app-icon name="eraser" />
-            </button>
+            @for (b of drawButtons(); track b.tool) {
+              <ng-container *ngTemplateOutlet="toolButton; context: { $implicit: b }" />
+            }
           </div>
           <app-color-palette
             [(color)]="penColor"
@@ -148,46 +176,9 @@ const WALL_TOOLS: readonly Tool[] = ['wall', 'door', 'secret'];
       <app-fold-section heading="Walls">
         <div class="group">
           <div class="tools compact">
-            <button
-              type="button"
-              class="icon"
-              aria-label="Wall"
-              [class.active]="tool() === 'wall'"
-              (click)="tool.set('wall')"
-              title="Wall: click to drop connected wall segments that block vision; press Escape or your end-wall key (Space by default) to finish (hold Alt for free placement). Each segment can be erased on its own"
-            >
-              <app-icon name="wall" />
-            </button>
-            <button
-              type="button"
-              class="icon"
-              aria-label="Door"
-              [class.active]="tool() === 'door'"
-              (click)="tool.set('door')"
-              title="Door: drag to draw a door. Players see it once it is explored; click it with Move to open or close it"
-            >
-              <app-icon name="door" />
-            </button>
-            <button
-              type="button"
-              class="icon"
-              aria-label="Secret door"
-              [class.active]="tool() === 'secret'"
-              (click)="tool.set('secret')"
-              title="Secret door: drag to draw a secret door (dashed). Hidden from players until you click it with Move to reveal it; it then works as a door but stays dashed"
-            >
-              <app-icon name="secret-door" />
-            </button>
-            <button
-              type="button"
-              class="icon"
-              aria-label="Erase walls"
-              [class.active]="tool() === 'wall-eraser'"
-              (click)="tool.set('wall-eraser')"
-              title="Click a wall or door to erase it"
-            >
-              <app-icon name="eraser" />
-            </button>
+            @for (b of wallButtons; track b.tool) {
+              <ng-container *ngTemplateOutlet="toolButton; context: { $implicit: b }" />
+            }
           </div>
           <app-color-palette
             label="Wall color"
@@ -202,20 +193,25 @@ const WALL_TOOLS: readonly Tool[] = ['wall', 'door', 'secret'];
     @if (isGm()) {
       <app-fold-section heading="Notes">
         <div class="tools compact">
-          <button
-            type="button"
-            class="icon single"
-            aria-label="Add note"
-            [class.active]="tool() === 'note'"
-            (click)="tool.set('note')"
-            title="Add note: click the board to drop a note. Notes stay hidden from players until you reveal them"
-          >
-            <app-icon name="note" />
-          </button>
+          <ng-container *ngTemplateOutlet="toolButton; context: { $implicit: noteButton, single: true }" />
         </div>
       </app-fold-section>
     }
     <p class="hint">Scroll to zoom. Drag the background (or use the right mouse button) to pan.</p>
+
+    <ng-template #toolButton let-b let-single="single">
+      <button
+        type="button"
+        class="icon"
+        [class.single]="single"
+        [attr.aria-label]="b.label"
+        [class.active]="tool() === b.tool"
+        (click)="tool.set(b.tool)"
+        [title]="b.title"
+      >
+        <app-icon [name]="b.icon" />
+      </button>
+    </ng-template>
   `,
   styles: `
     :host {
@@ -299,6 +295,20 @@ export class BoardToolbar {
   readonly wallColor = model(DEFAULT_WALL_PALETTE[0]);
   /** First row of the wall palette; customizable in the settings dialog. */
   readonly wallPresetColors = input<readonly string[]>(DEFAULT_WALL_PALETTE);
+
+  protected readonly drawButtons = computed<readonly ToolButton[]>(() => [
+    ...DRAW_BUTTONS,
+    {
+      tool: 'eraser',
+      label: 'Erase drawings',
+      icon: 'eraser',
+      title: this.isGm()
+        ? 'Click a drawing to erase it'
+        : 'Click a drawing made by a player to erase it',
+    },
+  ]);
+  protected readonly wallButtons: readonly ToolButton[] = [...WALL_BUTTONS, WALL_ERASER];
+  protected readonly noteButton = NOTE_BUTTON;
 
   /** The draw and wall tools a color pick switches back to; the erasers do not count. */
   private lastDrawTool: Tool = 'pen';
