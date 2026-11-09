@@ -5,7 +5,7 @@ import { Icon } from '../ui/icon';
 import { IconName } from '../ui/icons';
 import { ColorPalette } from './color-palette';
 import { FoldSection } from './panels/fold-section';
-import { Tool } from './pixi-board';
+import { ctrlSnapTarget, snapsToGridByDefault, Tool } from './pixi-board';
 
 /** A button that picks a board tool. */
 interface ToolButton {
@@ -15,6 +15,15 @@ interface ToolButton {
   title: string;
 }
 
+/** The modifier keys of a line, wall or door tool, in parentheses, worded from the board's own snapping rules. */
+export function modifierHint(tool: Tool, plural: string): string {
+  const angle = `horizontal, vertical and 45° ${plural}`;
+  const ctrl = `Ctrl to snap to the end of a ${ctrlSnapTarget(tool)}`;
+  return snapsToGridByDefault(tool)
+    ? `(hold Alt for free placement, Alt and Shift for free ${angle}, ${ctrl})`
+    : `(hold Alt to snap to the grid, Shift for ${angle}, ${ctrl})`;
+}
+
 /** The tools that draw; the eraser is added after them. */
 const DRAW_BUTTONS: readonly ToolButton[] = [
   { tool: 'pen', label: 'Draw', icon: 'draw', title: 'Draw freehand on the board' },
@@ -22,15 +31,13 @@ const DRAW_BUTTONS: readonly ToolButton[] = [
     tool: 'line',
     label: 'Line',
     icon: 'line',
-    title:
-      'Straight lines: click to drop connected segments; press Escape or your end-line key (Space by default) to finish (hold Alt to snap to the grid, Shift for horizontal, vertical and 45° lines, Ctrl to snap to the end of a line)',
+    title: `Straight lines: click to drop connected segments; press Escape or your end-line key (Space by default) to finish ${modifierHint('line', 'lines')}`,
   },
   {
     tool: 'grid-line',
     label: 'Grid line',
     icon: 'grid-line',
-    title:
-      'Grid lines: click to drop connected straight segments that snap to the grid like walls; press Escape or your end-line key (Space by default) to finish (hold Alt for free placement, Alt and Shift for free horizontal, vertical and 45° lines, Ctrl to snap to the end of a line)',
+    title: `Grid lines: click to drop connected straight segments that snap to the grid like walls; press Escape or your end-line key (Space by default) to finish ${modifierHint('grid-line', 'lines')}`,
   },
 ];
 
@@ -40,22 +47,31 @@ const WALL_BUTTONS: readonly ToolButton[] = [
     tool: 'wall',
     label: 'Wall',
     icon: 'wall',
-    title:
-      'Wall: click to drop connected wall segments that block vision; press Escape or your end-wall key (Space by default) to finish (hold Alt for free placement). Each segment can be erased on its own',
+    title: `Wall: click to drop connected wall segments that block vision; press Escape or your end-wall key (Space by default) to finish ${modifierHint('wall', 'walls')}. Each segment can be erased on its own`,
+  },
+  {
+    tool: 'circle-wall',
+    label: 'Circle wall',
+    icon: 'circle-wall',
+    title: `Circle wall: click the centre, then a point on the edge; press Escape or your end-wall key (Space by default) to cancel (hold Alt for free placement, Ctrl to snap to the end of a wall). The ring is made of wall segments that can be erased on their own, e.g. for a doorway`,
   },
   {
     tool: 'door',
     label: 'Door',
     icon: 'door',
-    title:
-      'Door: drag to draw a door. Players see it once it is explored; click it with Move to open or close it',
+    title: `Door: click where it starts and where it ends; press Escape or your end-wall key (Space by default) to cancel ${modifierHint('door', 'doors')}. Players see it once it is explored; click it with Move to open or close it`,
   },
   {
     tool: 'secret',
     label: 'Secret door',
     icon: 'secret-door',
-    title:
-      'Secret door: drag to draw a secret door (dashed). Hidden from players until you click it with Move to reveal it; it then works as a door but stays dashed',
+    title: `Secret door: click where it starts and where it ends, like a door ${modifierHint('secret', 'doors')}; it is drawn dashed. Hidden from players until you click it with Move to reveal it; it then works as a door but stays dashed`,
+  },
+  {
+    tool: 'window',
+    label: 'Window',
+    icon: 'window',
+    title: `Window: click where it starts and where it ends, like a door ${modifierHint('window', 'windows')}. Players see it once it is explored; click it with Move to open it (vision passes through) or close its shutters (vision is blocked)`,
   },
 ];
 
@@ -63,7 +79,8 @@ const WALL_ERASER: ToolButton = {
   tool: 'wall-eraser',
   label: 'Erase walls',
   icon: 'eraser',
-  title: 'Click a wall or door to erase it',
+  title:
+    'Click a wall or door to erase it; hold Shift to erase only the stretch of a wall between the walls crossing it (doors and windows are left alone). While building walls or doors, hold your end-wall key (Space by default) to erase until you let go, with or without Shift',
 };
 
 const NOTE_BUTTON: ToolButton = {
@@ -77,6 +94,17 @@ const NOTE_BUTTON: ToolButton = {
 const DRAW_TOOLS: readonly Tool[] = DRAW_BUTTONS.map((b) => b.tool);
 const WALL_TOOLS: readonly Tool[] = WALL_BUTTONS.map((b) => b.tool);
 
+/** The eraser that holding the end-line key swaps to from {@code tool}, or null outside the draw and wall tools. */
+export function heldEraserFor(tool: Tool, canDraw: boolean, seesAsGm: boolean): Tool | null {
+  if (DRAW_TOOLS.includes(tool) && canDraw) {
+    return 'eraser';
+  }
+  if (WALL_TOOLS.includes(tool) && seesAsGm) {
+    return 'wall-eraser';
+  }
+  return null;
+}
+
 /** Left column: tool choice, drawing (everybody), wall tools (GM) and view controls. */
 @Component({
   selector: 'app-board-toolbar',
@@ -88,7 +116,11 @@ const WALL_TOOLS: readonly Tool[] = WALL_BUTTONS.map((b) => b.tool);
         class="grow"
         [class.active]="tool() === 'select'"
         (click)="tool.set('select')"
-        title="Move tokens, pan the board"
+        [title]="
+          isGm()
+            ? 'Move tokens, pan the board. Press Alt while dragging to snap to the grid. Hold or Alt+click to ping; add Shift to pull everyone there'
+            : 'Move tokens, pan the board. Press Alt while dragging to snap to the grid. Hold or Alt+click to ping'
+        "
       >
         Move
       </button>
@@ -120,7 +152,7 @@ const WALL_TOOLS: readonly Tool[] = WALL_BUTTONS.map((b) => b.tool);
           aria-label="Reset FoW"
           [disabled]="!fogEnabled()"
           (click)="resetExploration.emit()"
-          title="Forget everything the players have explored; they keep only what the PCs can see right now (needs Fog of war under Rules)"
+          title="Forget everything the players have explored. With Auto update they keep what the PCs can see right now; without it they see nothing until you press Update FoW (needs Fog of war under Rules)"
         >
           <app-icon name="reset-fog" />
         </button>
@@ -133,6 +165,38 @@ const WALL_TOOLS: readonly Tool[] = WALL_BUTTONS.map((b) => b.tool);
           <div class="tools compact">
             @for (b of drawButtons(); track b.tool) {
               <ng-container *ngTemplateOutlet="toolButton; context: { $implicit: b }" />
+            }
+            <button
+              type="button"
+              class="icon"
+              aria-label="Clear my drawings"
+              [disabled]="!hasMyDrawings()"
+              (click)="clearMyDrawings.emit()"
+              title="Clear my drawings: remove everything you have drawn on this map"
+            >
+              <app-icon name="clear-mine" />
+            </button>
+            <button
+              type="button"
+              class="icon"
+              aria-label="Clear player drawings"
+              [disabled]="!hasPlayerDrawings()"
+              (click)="clearPlayerDrawings.emit()"
+              title="Clear player drawings: remove everything the players have drawn on this map"
+            >
+              <app-icon name="clear-players" />
+            </button>
+            @if (isGm()) {
+              <button
+                type="button"
+                class="icon"
+                aria-label="Clear all drawings"
+                [disabled]="!hasDrawings()"
+                (click)="clearAllDrawings.emit()"
+                title="Clear all drawings: remove every drawing on this map, yours and the players'"
+              >
+                <app-icon name="clear-all" />
+              </button>
             }
           </div>
           <app-color-palette
@@ -150,24 +214,6 @@ const WALL_TOOLS: readonly Tool[] = WALL_BUTTONS.map((b) => b.tool);
               (input)="penWidth.set(+valueOf($event))"
             />
           </label>
-          <button
-            type="button"
-            [disabled]="!hasPlayerDrawings()"
-            (click)="clearPlayerDrawings.emit()"
-            title="Remove everything the players have drawn"
-          >
-            Clear player drawings
-          </button>
-          @if (isGm()) {
-            <button
-              type="button"
-              [disabled]="!hasDrawings()"
-              (click)="clearAllDrawings.emit()"
-              title="Remove every drawing, yours and the players'"
-            >
-              Clear all drawings
-            </button>
-          }
         </div>
       </app-fold-section>
     }
@@ -193,17 +239,16 @@ const WALL_TOOLS: readonly Tool[] = WALL_BUTTONS.map((b) => b.tool);
     @if (isGm()) {
       <app-fold-section heading="Notes">
         <div class="tools compact">
-          <ng-container *ngTemplateOutlet="toolButton; context: { $implicit: noteButton, single: true }" />
+          <ng-container *ngTemplateOutlet="toolButton; context: { $implicit: noteButton }" />
         </div>
       </app-fold-section>
     }
     <p class="hint">Scroll to zoom. Drag the background (or use the right mouse button) to pan.</p>
 
-    <ng-template #toolButton let-b let-single="single">
+    <ng-template #toolButton let-b>
       <button
         type="button"
         class="icon"
-        [class.single]="single"
         [attr.aria-label]="b.label"
         [class.active]="tool() === b.tool"
         (click)="tool.set(b.tool)"
@@ -218,7 +263,8 @@ const WALL_TOOLS: readonly Tool[] = WALL_BUTTONS.map((b) => b.tool);
       display: flex;
       flex-direction: column;
       gap: 0.6rem;
-      width: 150px;
+      width: var(--toolbar-width, 150px);
+      flex-shrink: 0;
       padding: 0.75rem;
       background: var(--panel);
       overflow-y: auto;
@@ -249,11 +295,14 @@ const WALL_TOOLS: readonly Tool[] = WALL_BUTTONS.map((b) => b.tool);
       width: 2.4rem;
     }
 
+    /* Tool rows hold four equal buttons and wrap onto more lines when there are more. */
     .compact {
+      flex-wrap: wrap;
       gap: 0.25rem;
     }
 
     .compact button {
+      flex: 0 0 calc((100% - 0.75rem) / 4);
       min-width: 0;
       padding-inline: 0;
     }
@@ -263,11 +312,6 @@ const WALL_TOOLS: readonly Tool[] = WALL_BUTTONS.map((b) => b.tool);
       display: flex;
       align-items: center;
       justify-content: center;
-    }
-
-    /* A lone tool button, as wide as one of the four in the Draw and Walls rows. */
-    .compact .single {
-      flex: 0 0 calc((100% - 0.75rem) / 4);
     }
   `,
 })
@@ -283,17 +327,25 @@ export class BoardToolbar {
   /** Whether there is anything for the buttons to clear; the buttons are greyed out otherwise. */
   readonly hasDrawings = input(false);
   readonly hasPlayerDrawings = input(false);
+  readonly hasMyDrawings = input(false);
+  readonly clearMyDrawings = output<void>();
   readonly clearPlayerDrawings = output<void>();
   readonly clearAllDrawings = output<void>();
   readonly fitView = output<void>();
   readonly recalculateFog = output<void>();
   readonly resetExploration = output<void>();
 
-  /** First row of the draw palette; customizable in the settings dialog. */
-  readonly presetColors = input<readonly string[]>(['#000000', '#ffffff', '#ff0000', '#008000', '#0000ff']);
+  /** First row of the draw palette; customizable on the settings page. */
+  readonly presetColors = input<readonly string[]>([
+    '#000000',
+    '#ffffff',
+    '#ff0000',
+    '#008000',
+    '#0000ff',
+  ]);
   /** GM only: the color new walls, doors and secret doors are drawn in. */
   readonly wallColor = model(DEFAULT_WALL_PALETTE[0]);
-  /** First row of the wall palette; customizable in the settings dialog. */
+  /** First row of the wall palette; customizable on the settings page. */
   readonly wallPresetColors = input<readonly string[]>(DEFAULT_WALL_PALETTE);
 
   protected readonly drawButtons = computed<readonly ToolButton[]>(() => [
@@ -302,9 +354,11 @@ export class BoardToolbar {
       tool: 'eraser',
       label: 'Erase drawings',
       icon: 'eraser',
-      title: this.isGm()
-        ? 'Click a drawing to erase it'
-        : 'Click a drawing made by a player to erase it',
+      title:
+        (this.isGm()
+          ? 'Click a drawing to erase it'
+          : 'Click a drawing made by a player to erase it') +
+        '. While drawing, hold your end-line key (Space by default) to erase until you let go',
     },
   ]);
   protected readonly wallButtons: readonly ToolButton[] = [...WALL_BUTTONS, WALL_ERASER];

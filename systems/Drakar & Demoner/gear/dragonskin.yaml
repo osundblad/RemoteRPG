@@ -1,0 +1,8 @@
+dragonskin:
+  ap:
+    all: 2
+    3: 6
+    4: 6
+  stats:
+    KAR: -4
+    STY: 2

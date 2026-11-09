@@ -22,6 +22,7 @@ import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
+import se.eris.rrpg.remoterpg.dto.RevealTokenCommand;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SessionSettings;
 import se.eris.rrpg.remoterpg.dto.SetVisionCommand;
@@ -94,6 +95,8 @@ class FogOfWarTests {
                 new AddTokenCommand(TokenType.NPC, "Near goblin", null, 350, 210, "#00ff00", null, null)).token().id();
         farNpc = board.addToken(gm, sessionId, mapId,
                 new AddTokenCommand(TokenType.NPC, "Far dragon", null, 1800, 1200, "#00ff00", null, null)).token().id();
+        board.setTokenRevealed(gm, sessionId, mapId, new RevealTokenCommand(nearNpc, true));
+        board.setTokenRevealed(gm, sessionId, mapId, new RevealTokenCommand(farNpc, true));
     }
 
     private void settings(boolean fogEnabled, boolean auto) {
@@ -145,8 +148,8 @@ class FogOfWarTests {
         assertThat(filter.forPlayers(hiddenDrop).type()).isEqualTo(EventType.TOKEN_REMOVED);
 
         BoardEvent intoView = board.moveToken(gm, sessionId, mapId, new MoveTokenCommand(farNpc, 300, 300, true));
-        // Passed through, but without the GM's private description.
-        assertThat(filter.forPlayers(intoView)).isEqualTo(BoardEvent.tokenMoved(mapId, intoView.token().redacted(), true));
+        // Passed through, but without the character id.
+        assertThat(filter.forPlayers(intoView)).isEqualTo(BoardEvent.tokenMoved(mapId, intoView.token().redacted(true), true));
     }
 
     @Test
@@ -342,6 +345,34 @@ class FogOfWarTests {
         assertThat(tokenIdsSeenBy(player)).contains(nearNpc);
     }
 
+    @Test
+    void windowsBlockOnlyWhileClosed() {
+        settings(true, true);
+        UUID window = board.addWall(gm, sessionId, mapId, new AddWallCommand(280, 100, 280, 400, WallKind.WINDOW))
+                .wall().id();
+        assertThat(tokenIdsSeenBy(player)).doesNotContain(nearNpc);
+
+        BoardEvent opened = board.toggleDoor(gm, sessionId, mapId, new WallIdCommand(window));
+        assertThat(opened.wall().doorOpen()).isTrue();
+        assertThat(tokenIdsSeenBy(player)).contains(nearNpc);
+
+        board.toggleDoor(gm, sessionId, mapId, new WallIdCommand(window));
+        assertThat(tokenIdsSeenBy(player)).doesNotContain(nearNpc);
+    }
+
+    @Test
+    void playersOnlyKnowWindowsOnceTheirCentreHasBeenSeen() {
+        UUID near = board.addWall(gm, sessionId, mapId, new AddWallCommand(210, 400, 210, 560, WallKind.WINDOW))
+                .wall().id();
+        UUID far = board.addWall(gm, sessionId, mapId, new AddWallCommand(1500, 1000, 1500, 1100, WallKind.WINDOW))
+                .wall().id();
+
+        settings(true, false);
+
+        assertThat(wallIdsSeenBy(player)).containsExactly(near).doesNotContain(far);
+        assertThat(mapOf(player).walls()).extracting(WallDto::kind).containsExactly(WallKind.WINDOW);
+    }
+
     private List<UUID> wallIdsSeenBy(ParticipantPrincipal who) {
         return mapOf(who).walls().stream().map(WallDto::id).toList();
     }
@@ -502,7 +533,7 @@ class FogOfWarTests {
     }
 
     @Test
-    void resettingExplorationForgetsEverythingButTheCurrentView() {
+    void resettingExplorationHidesEverythingUntilTheGmRecalculates() {
         settings(true, false);
         // The starting spot is explored as soon as fog is turned on.
         assertThat(fog.context(mapId).explored().at(210, 210)).isTrue();
@@ -513,7 +544,25 @@ class FogOfWarTests {
         assertThat(fog.context(mapId).explored().at(210, 210)).isTrue();
         assertThat(fog.context(mapId).explored().at(1750, 1150)).isTrue();
 
-        // Reset: only what the PC can see from where it stands now survives.
+        // Reset: the players see nothing at all until the GM recalculates.
+        board.resetExploration(gm, sessionId, mapId);
+        assertThat(fog.context(mapId).explored().at(1750, 1150)).isFalse();
+        assertThat(fog.context(mapId).visible().at(1750, 1150)).isFalse();
+        assertThat(tokenIdsSeenBy(player)).doesNotContain(farNpc);
+
+        // Then only what the PC can see from where it stands now comes back.
+        board.recalculateFog(gm, sessionId, mapId);
+        assertThat(fog.context(mapId).explored().at(1750, 1150)).isTrue();
+        assertThat(fog.context(mapId).explored().at(210, 210)).isFalse();
+        assertThat(tokenIdsSeenBy(player)).contains(farNpc);
+    }
+
+    @Test
+    void withAutoRecalculationResettingExplorationKeepsTheCurrentView() {
+        settings(true, true);
+        board.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, 1750, 1150, true));
+        assertThat(fog.context(mapId).explored().at(210, 210)).isTrue();
+
         board.resetExploration(gm, sessionId, mapId);
         assertThat(fog.context(mapId).explored().at(1750, 1150)).isTrue();
         assertThat(fog.context(mapId).explored().at(210, 210)).isFalse();

@@ -1,0 +1,104 @@
+package se.eris.rrpg.remoterpg;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.domain.TokenType;
+import se.eris.rrpg.remoterpg.dto.AddMapCommand;
+import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
+import se.eris.rrpg.remoterpg.dto.AddStrokeCommand;
+import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
+import se.eris.rrpg.remoterpg.dto.BoardSnapshot;
+import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.EraseStrokeCommand;
+import se.eris.rrpg.remoterpg.dto.EventType;
+import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
+import se.eris.rrpg.remoterpg.dto.MapBoardDto;
+import se.eris.rrpg.remoterpg.dto.SessionInfo;
+import se.eris.rrpg.remoterpg.dto.SessionSettings;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.BoardService;
+import se.eris.rrpg.remoterpg.service.MapService;
+import se.eris.rrpg.remoterpg.service.SessionService;
+
+import java.util.List;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** The GM looking at the board as the players see it. */
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest
+class PlayerViewTests {
+
+    @Autowired
+    SessionService sessions;
+    @Autowired
+    BoardService board;
+    @Autowired
+    MapService maps;
+
+    ParticipantPrincipal gm;
+    ParticipantPrincipal player;
+    UUID sessionId;
+    UUID mapId;
+
+    @BeforeEach
+    void setUp() {
+        SessionInfo gmInfo = sessions.create(new CreateSessionRequest("Preview campaign", "GM"));
+        sessionId = gmInfo.sessionId();
+        gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
+        mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
+        SessionInfo playerInfo = sessions.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
+        player = new ParticipantPrincipal(playerInfo.participantId(), sessionId, Role.PLAYER);
+    }
+
+    @Test
+    void theGmCanGetExactlyWhatThePlayersGet() {
+        board.addToken(gm, sessionId, mapId,
+                new AddTokenCommand(TokenType.PC, "Alice", "Secretly cursed", 10, 10, "#ff0000", player.participantId(), null));
+        board.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Lurker", null, 20, 20, "#00ff00", null, null));
+        board.addNote(gm, sessionId, mapId, new AddNoteCommand(UUID.randomUUID(), "Trap", 40, 40));
+        maps.addMap(gm, sessionId, new AddMapCommand("Hidden cellar"));
+
+        BoardSnapshot asGm = sessions.snapshot(gm, sessionId);
+        BoardSnapshot asPlayers = sessions.snapshot(gm, sessionId, true);
+        BoardSnapshot ofPlayer = sessions.snapshot(player, sessionId);
+
+        assertThat(asGm.maps()).hasSize(2);
+        assertThat(asPlayers.maps()).extracting(MapBoardDto::id).containsExactly(mapId);
+        MapBoardDto previewed = asPlayers.maps().getFirst();
+        MapBoardDto real = ofPlayer.maps().getFirst();
+        assertThat(previewed.tokens()).isEqualTo(real.tokens());
+        assertThat(previewed.tokens()).singleElement()
+                .satisfies(t -> assertThat(t.description()).isEqualTo("Secretly cursed"));
+        assertThat(previewed.notes()).isEqualTo(real.notes()).isEmpty();
+        assertThat(previewed.walls()).isEqualTo(real.walls());
+        // The GM keeps the join code; it is part of the header, not of the board.
+        assertThat(asPlayers.joinCode()).isEqualTo(asGm.joinCode()).isNotNull();
+    }
+
+    @Test
+    void theFlagChangesNothingForPlayers() {
+        board.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Lurker", null, 20, 20, "#00ff00", null, null));
+
+        assertThat(sessions.snapshot(player, sessionId, false)).isEqualTo(sessions.snapshot(player, sessionId, true));
+    }
+
+    @Test
+    void theGmCanDrawLikeAPlayer() {
+        board.updateSettings(gm, sessionId, new SessionSettings(false, false, true));
+        List<Double> points = List.of(0.0, 0.0, 10.0, 10.0);
+
+        var asPlayer = board.addStroke(gm, sessionId, mapId, new AddStrokeCommand("#000000", 3, points, true)).stroke();
+        var asGm = board.addStroke(gm, sessionId, mapId, new AddStrokeCommand("#000000", 3, points)).stroke();
+
+        assertThat(asPlayer.playerDrawn()).isTrue();
+        assertThat(asGm.playerDrawn()).isFalse();
+        assertThat(board.eraseStroke(player, sessionId, mapId, new EraseStrokeCommand(asPlayer.id())).type())
+                .isEqualTo(EventType.STROKE_ERASED);
+    }
+}

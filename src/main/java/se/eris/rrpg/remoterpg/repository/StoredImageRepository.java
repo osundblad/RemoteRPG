@@ -15,12 +15,13 @@ public interface StoredImageRepository extends JpaRepository<StoredImage, UUID> 
 
     Optional<StoredImage> findByIdAndSessionId(UUID id, UUID sessionId);
 
+    @SuppressWarnings("BooleanMethodIsAlwaysInverted")
     boolean existsByIdAndSessionId(UUID id, UUID sessionId);
 
     List<StoredImage> findBySessionIdOrderByCreatedAtDesc(UUID sessionId);
 
     /** Like {@link #findBySessionIdOrderByCreatedAtDesc} but without loading the bytes, oldest first. */
-    @Query("select new se.eris.rrpg.remoterpg.dto.ImageDto(i.id, i.name, i.type, i.contentType, i.createdAt)"
+    @Query("select new se.eris.rrpg.remoterpg.dto.ImageDto(i.id, i.name, i.folder, i.type, i.contentType, i.createdAt)"
             + " from StoredImage i where i.sessionId = :sessionId order by i.createdAt")
     List<ImageDto> describeBySessionId(@Param("sessionId") UUID sessionId);
 
@@ -28,5 +29,5 @@ public interface StoredImageRepository extends JpaRepository<StoredImage, UUID> 
 
     long countBySessionId(UUID sessionId);
 
-    long deleteBySessionId(UUID sessionId);
+    void deleteBySessionId(UUID sessionId);
 }

@@ -1,0 +1,13 @@
+package se.eris.rrpg.remoterpg.dto;
+
+import java.util.UUID;
+
+/**
+ * GM only: sets an object's name, picture, size, whether players may move it, whether they can see it, whether it
+ * blocks the PCs' view, whether it is round and its color. A round object is {@code width} squares across;
+ * {@code height} is then ignored. A null {@code color} or {@code description} (Markdown) keeps the current one.
+ */
+public record UpdateObjectCommand(UUID objectId, String name, UUID imageId, double width, double height,
+                                  boolean playersCanMove, boolean revealed, boolean blocksVision, boolean round,
+                                  String color, String description) {
+}

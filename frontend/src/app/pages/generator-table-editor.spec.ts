@@ -1,0 +1,97 @@
+import { TestBed } from '@angular/core/testing';
+import { describe, expect, it } from 'vitest';
+import { RandomTable } from '../core/generator';
+import { GeneratorTableEditor } from './generator-table-editor';
+
+const paths: RandomTable = {
+  name: 'paths',
+  entries: [
+    { weight: 3, result: 'turns [direction]' },
+    { weight: 1, result: 'ends' },
+  ],
+  subTables: [{ name: 'direction', entries: [{ result: 'left' }, { result: 'right' }] }],
+};
+
+function render(table: RandomTable = paths, readOnly = false) {
+  const fixture = TestBed.createComponent(GeneratorTableEditor);
+  fixture.componentRef.setInput('table', table);
+  fixture.componentRef.setInput('readOnly', readOnly);
+  const changes: (RandomTable | null)[] = [];
+  fixture.componentInstance.changed.subscribe((t) => changes.push(t));
+  fixture.detectChanges();
+  const root = fixture.nativeElement as HTMLElement;
+  const type = (selector: string, value: string, event = 'input') => {
+    const input = root.querySelector(selector) as HTMLInputElement | HTMLTextAreaElement;
+    input.value = value;
+    input.dispatchEvent(new Event(event));
+  };
+  const button = (label: string) =>
+    [...root.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim().startsWith(label) || b.getAttribute('aria-label') === label,
+    ) as HTMLButtonElement;
+  return { fixture, root, changes, type, button };
+}
+
+describe('GeneratorTableEditor', () => {
+  it('shows the rows with their share and the sub-tables nested', () => {
+    const { root } = render();
+
+    const shares = [...root.querySelectorAll(':scope > ul.rows .share')].map((s) => s.textContent?.trim());
+    expect(shares).toEqual(['75%', '25%']);
+    expect(root.querySelector('details.sub summary')?.textContent?.trim()).toBe('direction');
+    expect(root.querySelectorAll('app-generator-table-editor input.result')).toHaveLength(2);
+  });
+
+  it('sends every change up as a new table', () => {
+    const { changes, type, button } = render();
+
+    type('input[aria-label="Weight of row 2"]', '5');
+    type('input[aria-label="Result of row 1"]', 'goes [direction] far');
+    button('Add row').click();
+
+    expect(changes[0]?.entries?.[1]).toEqual({ weight: 5, result: 'ends' });
+    expect(changes[1]?.entries?.[0].result).toBe('goes [direction] far');
+    expect(changes[2]?.entries).toHaveLength(3);
+  });
+
+  it('marks results and names the server would refuse', () => {
+    const { root, fixture } = render({ name: 'bad name', entries: [{ result: '[two words]' }] });
+    fixture.detectChanges();
+
+    expect(root.querySelector('input[aria-label="Table name"]')?.classList).toContain('invalid');
+    expect(root.querySelector('input.result')?.classList).toContain('invalid');
+  });
+
+  it('edits the extras of a row behind More', () => {
+    const { fixture, changes, type, button } = render();
+
+    button('More of row 1').click();
+    fixture.detectChanges();
+    type('textarea[aria-label="Weight mods of row 1"]', 'ras:alv: *10', 'change');
+    type('input[aria-label="Parameters set by row 1"]', 'vapen, ras:alv', 'change');
+    button('Add expression').click();
+
+    expect(changes[0]?.entries?.[0].weightMods).toEqual({ 'ras:alv': '*10' });
+    expect(changes[1]?.entries?.[0].parameters).toEqual(['vapen', 'ras:alv']);
+    expect(changes[2]?.entries?.[0].expressions).toEqual(['']);
+  });
+
+  it('adds and removes sub-tables', () => {
+    const { root, changes, button } = render();
+
+    button('Add sub-table').click();
+    (root.querySelector('button[aria-label="Remove sub-table direction"]') as HTMLButtonElement).click();
+
+    expect(changes[0]?.subTables?.map((t) => t.name)).toEqual(['direction', 'sub_2']);
+    expect(changes[1]?.subTables).toEqual([]);
+  });
+
+  it('only shows the table in read only mode', () => {
+    const { root } = render(paths, true);
+
+    expect(root.querySelector('input.result')?.hasAttribute('readonly')).toBe(true);
+    const labels = [...root.querySelectorAll('button')].map((b) => b.textContent?.trim());
+    expect(labels).not.toContain('Add row');
+    expect(root.querySelector('button.trash')).toBeNull();
+  });
+});

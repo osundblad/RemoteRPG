@@ -1,0 +1,38 @@
+---
+description: Delete the throwaway campaigns the agent created in the dev database (e2e runs, manual API tests) before finishing a task
+alwaysApply: true
+---
+
+# Clean up test campaigns in the dev database
+
+When a task ran anything that creates campaigns against the running dev stack (`npx playwright test`, curl/HTTP
+calls to `/api/sessions`, clicking through the app in a browser), delete those campaigns before reporting back.
+Unit and Spring tests (`ng test`, `./mvnw test`) use their own throwaway database and need no cleanup.
+
+Only delete what you created. The user's own campaigns live in the same database (e.g. "Sasserine", "C1"):
+
+- Delete a campaign only if you created it during this task: an e2e campaign name (`E2E campaign`, `Fog campaign`,
+  `Map campaign`, `Rejoin campaign`, `Size campaign`, `Token campaign`, `Player edit campaign`, or any other name
+  used in `frontend/e2e/*.spec.ts`) or a name you used yourself, **and** `createdAt` after the task started.
+- If unsure about a campaign, leave it and mention it to the user.
+
+Any game master may list and delete every campaign, so create a temporary GM session for the cleanup, delete the
+test campaigns, then delete the temporary one last:
+
+```bash
+API=http://localhost:4200/api; J=$(mktemp)
+curl -s -c $J -b $J $API/auth/status >/dev/null
+X=$(awk '$6=="XSRF-TOKEN"{print $7}' $J); H="X-XSRF-TOKEN: $X"
+SELF=$(curl -s -c $J -b $J -H "$H" -H 'Content-Type: application/json' \
+  -d '{"sessionName":"zz-agent-cleanup","displayName":"Cleanup"}' $API/sessions \
+  | python3 -c 'import json,sys; print(json.load(sys.stdin)["sessionId"])')
+# 1. Look first: id, createdAt, name, GM
+curl -s -b $J $API/admin/sessions | python3 -c 'import json,sys
+for s in json.load(sys.stdin): print(s["id"], s["createdAt"], repr(s["name"]), s["gameMaster"])'
+# 2. Delete the ids you created, then the cleanup session itself
+for id in <ids> $SELF; do curl -s -o /dev/null -w "$id %{http_code}\n" -X DELETE -b $J -H "$H" $API/admin/sessions/$id; done
+rm -f $J
+```
+
+Every delete should answer 200. List again afterwards and tell the user what was removed and what was kept.
+If the dev stack is not running, nothing was created there and there is nothing to clean up.

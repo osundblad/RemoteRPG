@@ -1,0 +1,237 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { BoardStore } from '../core/board.store';
+import { CharacterSheet, HitPoints } from '../core/models';
+import { HitPointFigure, parseHpChange } from './hit-point-figure';
+
+const hitPoints: HitPoints = {
+  enabled: true,
+  totalHpUsed: true,
+  hitLocationsUsed: true,
+  tables: [
+    {
+      id: 'humanoid',
+      name: 'Humanoid',
+      die: 20,
+      locations: [
+        {
+          id: 'legs',
+          number: 1,
+          name: 'Legs',
+          rollFrom: 1,
+          rollTo: 10,
+          box: { x: 2, y: 6, w: 4, h: 3 },
+        },
+        {
+          id: 'head',
+          number: 2,
+          name: 'Head',
+          rollFrom: 11,
+          rollTo: 19,
+          box: { x: 3, y: 0, w: 2, h: 2 },
+        },
+        { id: 'tail', number: 3, name: 'Tail', rollFrom: 20, rollTo: 20, box: null },
+      ],
+      totalBox: null,
+    },
+  ],
+  locationsReduceTotal: false,
+};
+
+const sheet = (head: number): CharacterSheet => ({
+  characterId: 'c1',
+  tokenIds: ['t1'],
+  stats: [],
+  skills: [],
+  total: { max: 12, current: 12 },
+  locations: [
+    { locationId: 'head', max: 4, current: head },
+    { locationId: 'tail', max: 3, current: 3 },
+  ],
+});
+
+describe('parseHpChange', () => {
+  it('reads damage and healing', () => {
+    expect(parseHpChange('3')).toBe(-3);
+    expect(parseHpChange(' -3 ')).toBe(-3);
+    expect(parseHpChange('+2')).toBe(2);
+    expect(parseHpChange('')).toBeNull();
+    expect(parseHpChange('two')).toBeNull();
+  });
+});
+
+describe('HitPointFigure', () => {
+  let setCurrentHp: ReturnType<typeof vi.fn>;
+  let changedSheet: ReturnType<typeof signal<CharacterSheet | null>>;
+
+  beforeEach(() => {
+    setCurrentHp = vi.fn(async (_t: string, _l: string | null, current: number) => sheet(current));
+    changedSheet = signal<CharacterSheet | null>(null);
+  });
+
+  async function create(campaignHp: HitPoints = hitPoints, loaded: CharacterSheet = sheet(4)) {
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: BoardStore,
+          useValue: {
+            board: signal({ hitPoints: campaignHp }),
+            changedSheet,
+            loadSheet: vi.fn(async () => loaded),
+            setCurrentHp,
+          },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(HitPointFigure);
+    fixture.componentRef.setInput('tokenId', 't1');
+    fixture.componentRef.setInput('label', 'Vasana');
+    fixture.componentRef.setInput('x', 100);
+    fixture.componentRef.setInput('y', 100);
+    const closed = vi.fn();
+    fixture.componentInstance.closed.subscribe(closed);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const settle = async () => {
+      fixture.detectChanges();
+      await fixture.whenStable();
+      await new Promise((r) => setTimeout(r));
+      fixture.detectChanges();
+    };
+    const parts = () =>
+      [...root.querySelectorAll('.part')].map((p) => ({
+        name: p.querySelector('.name')?.textContent?.trim(),
+        numbers: p.querySelector('.numbers')?.textContent?.trim(),
+        crossed: p.querySelectorAll('.pip.crossed').length,
+        pips: p.querySelectorAll('.pip').length,
+        inFigure: !!p.closest('.grid'),
+        classes: ['hurt', 'down', 'maimed'].filter((c) => p.classList.contains(c)),
+      }));
+    const pip = (label: string) =>
+      root.querySelector(`.pip[aria-label="${label}"]`) as HTMLButtonElement;
+    return { fixture, root, settle, parts, pip, closed };
+  }
+
+  it('shows the locations in the figure, then the rest and Total HP, with a box per max HP', async () => {
+    const { parts } = await create();
+    expect(parts()).toEqual([
+      { name: 'Legs', numbers: '-', crossed: 0, pips: 0, inFigure: true, classes: [] },
+      { name: 'Head', numbers: '4/4', crossed: 0, pips: 4, inFigure: true, classes: [] },
+      { name: 'Tail', numbers: '3/3', crossed: 0, pips: 3, inFigure: false, classes: [] },
+      { name: 'Total HP', numbers: '12/12', crossed: 0, pips: 12, inFigure: false, classes: [] },
+    ]);
+  });
+
+  it('draws the figure without the empty grid around its boxes', async () => {
+    const { root } = await create();
+    const grid = root.querySelector('.grid') as HTMLElement;
+    expect(grid.style.gridTemplateColumns).toBe('repeat(8, calc(var(--cell) / 2))');
+    expect(grid.style.gridTemplateRows).toBe('repeat(18, calc(var(--cell) / 2))');
+    const places = [...grid.querySelectorAll<HTMLElement>('.place')].map((p) => [
+      p.style.gridColumn,
+      p.style.gridRow,
+    ]);
+    expect(places).toEqual([
+      ['1 / span 8', '13 / span 6'],
+      ['3 / span 4', '1 / span 4'],
+    ]);
+  });
+
+  it('shows the die range of each location on its HP line, and none for Total HP', async () => {
+    const { root } = await create();
+    const rolls = [...root.querySelectorAll('.part')].map(
+      (p) => p.querySelector('.hp-line .rolls')?.textContent?.trim() ?? null,
+    );
+    expect(rolls).toEqual(['1-10', '11-19', '20', null]);
+  });
+
+  it('shows the armor points at each location, with the gear that is on', async () => {
+    const loaded: CharacterSheet = {
+      ...sheet(4),
+      locations: [
+        { locationId: 'head', max: 4, current: 4, ap: 1 },
+        { locationId: 'tail', max: 3, current: 3 },
+      ],
+      gear: [
+        {
+          id: 'g1',
+          name: 'Helmet',
+          active: true,
+          armor: [{ location: 2, ap: 3 }],
+          stats: [],
+          skills: [],
+        },
+        {
+          id: 'g2',
+          name: 'Cloak',
+          active: false,
+          armor: [{ location: null, ap: 1 }],
+          stats: [],
+          skills: [],
+        },
+      ],
+    };
+    const { root } = await create({ ...hitPoints, armorEnabled: true }, loaded);
+    const ap = [...root.querySelectorAll('.part')].map((p) => p.querySelector('.ap'));
+    // Legs (no HP on the sheet), Head, Tail (no armor), Total HP (armor is at the locations)
+    expect(ap.map((a) => a?.textContent?.trim() ?? null)).toEqual([null, '4 AP', null, null]);
+    expect(ap[1]?.getAttribute('title')).toBe('Armor points: 1 base, Helmet +3');
+  });
+
+  it('groups the boxes in fives, so a line breaks between groups', async () => {
+    const { root } = await create();
+    const total = [...root.querySelectorAll('.part')].at(-1)!;
+    expect([...total.querySelectorAll('.pip-group')].map((g) => g.children.length)).toEqual([
+      5, 5, 2,
+    ]);
+  });
+
+  it('crosses off boxes as damage, heals by clicking a crossed one, and follows changes made elsewhere', async () => {
+    const { pip, settle, parts } = await create();
+    pip('Head: take damage down to 1').click();
+    await settle();
+    expect(setCurrentHp).toHaveBeenLastCalledWith('t1', 'head', 1);
+    expect(parts()[1]).toMatchObject({ numbers: '1/4', crossed: 3, classes: ['hurt'] });
+
+    pip('Head: heal to 3').click();
+    await settle();
+    expect(setCurrentHp).toHaveBeenLastCalledWith('t1', 'head', 3);
+
+    changedSheet.set(sheet(-4));
+    await settle();
+    expect(parts()[1]).toMatchObject({
+      numbers: '-4/4',
+      crossed: 4,
+      classes: ['hurt', 'down', 'maimed'],
+    });
+  });
+
+  it('takes typed damage and healing for the chosen part', async () => {
+    const { root, settle } = await create();
+    (root.querySelectorAll('.name')[3] as HTMLButtonElement).click();
+    await settle();
+    const field = root.querySelector('.change input') as HTMLInputElement;
+    expect(root.querySelector('.change span')?.textContent).toBe('Total HP');
+    field.value = '5';
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await settle();
+    expect(setCurrentHp).toHaveBeenLastCalledWith('t1', null, 7);
+
+    field.value = 'lots';
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await settle();
+    expect(root.querySelector('.problem')?.textContent).toContain('Type damage');
+  });
+
+  it('closes on Escape and on a click beside it', async () => {
+    const { root, closed } = await create();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    (root.querySelector('.backdrop') as HTMLElement).dispatchEvent(
+      new Event('pointerdown', { bubbles: true }),
+    );
+    expect(closed).toHaveBeenCalledTimes(2);
+  });
+});

@@ -45,26 +45,42 @@ function split(added: number, part: AnchorPart): [number, number] {
   return [before, added - before];
 }
 
-/** The whole squares to add on each side so that {@code content} fits on the board. Nothing is ever taken away. */
+/**
+ * The whole squares to change on each side so the board just holds {@code content}: added where something sticks
+ * out, removed (as a negative number) where whole edge rows or columns are empty. At least one square is always kept.
+ * An empty board is left as it is.
+ */
 export function growthToFit(map: MapInfo, content: Bounds | null): BoardGrowth {
   if (!content) {
     return NO_GROWTH;
   }
-  const right = map.originX + map.worldWidth;
-  const bottom = map.originY + map.worldHeight;
-  return {
-    left: squaresBeyond(map.originX - content.minX),
-    top: squaresBeyond(map.originY - content.minY),
-    right: squaresBeyond(content.maxX - right),
-    bottom: squaresBeyond(content.maxY - bottom),
-  };
+  const [left, right] = fitAxis(map.originX, map.worldWidth, content.minX, content.maxX);
+  const [top, bottom] = fitAxis(map.originY, map.worldHeight, content.minY, content.maxY);
+  return { left, top, right, bottom };
 }
 
+function fitAxis(start: number, length: number, min: number, max: number): [number, number] {
+  const end = start + length;
+  let before = squaresBeyond(start - min) || -emptySquares(min - start) || 0;
+  let after = squaresBeyond(max - end) || -emptySquares(end - max) || 0;
+  const missing = Math.ceil((SQUARE_PX - (length + (before + after) * SQUARE_PX)) / SQUARE_PX);
+  if (missing > 0) {
+    const fromAfter = Math.min(missing, -after);
+    after += fromAfter;
+    before += Math.min(missing - fromAfter, -before);
+  }
+  return [before, after];
+}
+
+// A sliver of less than a pixel (rounding in the picture's scale) is not worth a whole square either way.
 function squaresBeyond(pixels: number): number {
-  // A sliver of less than a pixel (rounding in the picture's scale) is not worth a whole square.
   return pixels > 0.5 ? Math.ceil((pixels - 0.5) / SQUARE_PX) : 0;
 }
 
-export function isGrowing(growth: BoardGrowth): boolean {
-  return growth.left + growth.top + growth.right + growth.bottom > 0;
+function emptySquares(pixels: number): number {
+  return pixels >= -0.5 ? Math.floor((pixels + 0.5) / SQUARE_PX) : 0;
+}
+
+export function changesSize(growth: BoardGrowth): boolean {
+  return growth.left !== 0 || growth.top !== 0 || growth.right !== 0 || growth.bottom !== 0;
 }

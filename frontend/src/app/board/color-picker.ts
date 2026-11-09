@@ -1,0 +1,610 @@
+import {
+  afterNextRender,
+  booleanAttribute,
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  ElementRef,
+  HostListener,
+  inject,
+  Injector,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { SettingsService } from '../core/settings.service';
+
+/** A color as hue (0 to 360), saturation and value (both 0 to 1). */
+export interface Hsv {
+  h: number;
+  s: number;
+  v: number;
+}
+
+/** What the EyeDropper API (Chromium only) offers; not in the TypeScript DOM library yet. */
+interface EyeDropperApi {
+  open(): Promise<{ sRGBHex: string }>;
+}
+
+const MARGIN = 8;
+
+/**
+ * A color swatch that opens our own picker below it: the palette swatches, a saturation and brightness area with a hue
+ * slider, and a hex field. Unlike the browser's picker its open state is ours, so Escape, a click elsewhere and a
+ * second click on the swatch all close it, and the next click always opens it again.
+ *
+ * {@link colorInput} follows every change, also while dragging; {@link colorChange} reports the color once it is
+ * picked (a swatch, the end of a drag, an entered hex value), and only when it differs from the last one reported.
+ */
+@Component({
+  selector: 'app-color-picker',
+  host: { '(keydown)': 'onKeydown($event)' },
+  template: `
+    <button
+      #trigger
+      type="button"
+      class="trigger"
+      aria-haspopup="dialog"
+      [attr.name]="name()"
+      [attr.aria-label]="label()"
+      [attr.aria-expanded]="open()"
+      [attr.data-color]="color()"
+      [title]="title() || color()"
+      [disabled]="disabled()"
+      [style.--swatch]="color()"
+      (click)="toggle()"
+    ></button>
+    @if (open()) {
+      <div
+        #panel
+        class="panel"
+        popover="manual"
+        role="dialog"
+        [attr.aria-label]="(label() ?? 'Color') + ' picker'"
+        [style.top.px]="position().top"
+        [style.left.px]="position().left"
+        (click)="keepLabelFromToggling($event)"
+        (focusout)="onFocusOut($event)"
+      >
+        @if (shownSwatches().length) {
+          <div class="swatches">
+            @for (swatch of shownSwatches(); track $index) {
+              <button
+                type="button"
+                class="swatch"
+                [class.active]="swatch.toLowerCase() === current()"
+                [style.background]="swatch"
+                [attr.aria-label]="'Pick ' + swatch"
+                [title]="swatch"
+                (click)="pick(swatch)"
+              ></button>
+            }
+          </div>
+        }
+        <div
+          #area
+          class="area"
+          tabindex="0"
+          role="slider"
+          aria-label="Saturation and brightness"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          [attr.aria-valuenow]="percent(hsv().v)"
+          [attr.aria-valuetext]="
+            'Saturation ' + percent(hsv().s) + '%, brightness ' + percent(hsv().v) + '%'
+          "
+          [style.background-color]="hueColor()"
+          (pointerdown)="startDrag($event)"
+          (pointermove)="drag($event)"
+          (pointerup)="endDrag()"
+          (lostpointercapture)="endDrag()"
+          (keydown)="onAreaKey($event)"
+        >
+          <span
+            class="thumb"
+            [style.left.%]="hsv().s * 100"
+            [style.top.%]="(1 - hsv().v) * 100"
+            [style.background]="current()"
+          ></span>
+        </div>
+        <input
+          type="range"
+          class="hue"
+          min="0"
+          max="359"
+          step="1"
+          aria-label="Hue"
+          [value]="round(hsv().h)"
+          (input)="setHue(numberOf($event))"
+          (change)="commit()"
+        />
+        <div class="row">
+          <span class="preview" [style.background]="current()"></span>
+          <input
+            class="hex"
+            aria-label="Hex color"
+            spellcheck="false"
+            autocomplete="off"
+            maxlength="7"
+            [value]="current()"
+            (change)="onHex($event)"
+            (keydown.enter)="onHexEnter($event)"
+          />
+          @if (eyeDropper) {
+            <button
+              type="button"
+              class="dropper"
+              aria-label="Pick a color from the screen"
+              title="Pick a color from the screen"
+              (click)="useEyeDropper()"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                width="16"
+                height="16"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="m2 22 1-1h3l9-9" />
+                <path d="M3 21v-3l9-9" />
+                <path
+                  d="m15 6 3.4-3.4a2.1 2.1 0 1 1 3 3L18 9l.4.4a2.1 2.1 0 1 1-3 3l-3.8-3.8a2.1 2.1 0 1 1 3-3l.4.4Z"
+                />
+              </svg>
+            </button>
+          }
+        </div>
+      </div>
+    }
+  `,
+  styles: `
+    :host {
+      display: block;
+    }
+    .trigger {
+      display: block;
+      width: 100%;
+      height: 100%;
+      min-height: 2rem;
+      padding: 0.25rem;
+      background:
+        linear-gradient(var(--swatch), var(--swatch)) content-box,
+        #2f323d;
+    }
+    .panel {
+      position: fixed;
+      inset: auto;
+      margin: 0;
+      z-index: 1000;
+      width: 15rem;
+      padding: 0.6rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      overflow: visible;
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid #ffffff33;
+      border-radius: 10px;
+      box-shadow: 0 10px 30px #000000aa;
+      font-size: 0.85rem;
+    }
+    .swatches {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 0.3rem;
+    }
+    .swatch {
+      aspect-ratio: 1;
+      padding: 0;
+      border: 1px solid #888;
+      border-radius: 4px;
+    }
+    .swatch.active {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+    .area {
+      position: relative;
+      height: 9rem;
+      border-radius: 6px;
+      background-image:
+        linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent);
+      cursor: crosshair;
+      touch-action: none;
+    }
+    .area:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    .thumb {
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      border: 2px solid #fff;
+      border-radius: 50%;
+      box-shadow: 0 0 0 1px #000000aa;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+    }
+    .hue {
+      width: 100%;
+      height: 0.9rem;
+      padding: 0;
+      border: 0;
+      border-radius: 999px;
+      appearance: none;
+      background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+      cursor: pointer;
+    }
+    .hue::-webkit-slider-thumb {
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border: 2px solid #000000aa;
+      border-radius: 50%;
+      background: #fff;
+    }
+    .hue::-moz-range-thumb {
+      width: 10px;
+      height: 10px;
+      border: 2px solid #000000aa;
+      border-radius: 50%;
+      background: #fff;
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+    .preview {
+      flex: none;
+      width: 2rem;
+      height: 2rem;
+      border: 1px solid #ffffff33;
+      border-radius: 6px;
+    }
+    .hex {
+      flex: 1;
+      min-width: 0;
+      padding: 0.3rem 0.5rem;
+      font-family: ui-monospace, monospace;
+    }
+    .dropper {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.35rem;
+    }
+  `,
+})
+export class ColorPicker {
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+  private readonly settings = inject(SettingsService);
+
+  /** The current color, as #rrggbb. */
+  readonly color = input.required<string>();
+  /** Accessible name of the swatch; leave it out when a surrounding label names it. */
+  readonly label = input<string | null>(null);
+  /** The swatch's tooltip; the color itself when empty. */
+  readonly title = input('');
+  /** The swatch button's name attribute. */
+  readonly name = input<string | null>(null);
+  readonly disabled = input(false, { transform: booleanAttribute });
+  /** The colors offered for one click; the user's draw palette when not given. */
+  readonly swatches = input<readonly string[] | null>(null);
+
+  /** Every change of the color, also while dragging. */
+  readonly colorInput = output<string>();
+  /** The picked color, once a pick is complete and only when it changed. */
+  readonly colorChange = output<string>();
+
+  private readonly trigger = viewChild.required<ElementRef<HTMLButtonElement>>('trigger');
+  private readonly panel = viewChild<ElementRef<HTMLElement>>('panel');
+  private readonly area = viewChild<ElementRef<HTMLElement>>('area');
+
+  protected readonly open = signal(false);
+  protected readonly position = signal({ top: 0, left: 0 });
+  protected readonly hsv = signal<Hsv>({ h: 0, s: 0, v: 0 });
+  protected readonly current = computed(() => hsvToHex(this.hsv()));
+  protected readonly hueColor = computed(() => hsvToHex({ h: this.hsv().h, s: 1, v: 1 }));
+  protected readonly shownSwatches = computed(
+    () => this.swatches() ?? this.settings.paletteColors(),
+  );
+  protected readonly eyeDropper = typeof window !== 'undefined' && 'EyeDropper' in window;
+
+  /** The color last reported through colorChange, or the one the picker opened with. */
+  private committed = '';
+  private dragging = false;
+  private readonly reposition = () => this.place();
+
+  constructor() {
+    effect(() => {
+      if (this.disabled() && this.open()) {
+        this.close(false);
+      }
+    });
+    inject(DestroyRef).onDestroy(() => this.stopFollowing());
+  }
+
+  protected toggle(): void {
+    if (this.open()) {
+      this.close(false);
+    } else {
+      this.show();
+    }
+  }
+
+  private show(): void {
+    const color = normalizeHex(this.color()) ?? '#000000';
+    this.committed = color;
+    this.hsv.set(hexToHsv(color));
+    const rect = this.trigger().nativeElement.getBoundingClientRect();
+    this.position.set({ top: rect.bottom + 4, left: rect.left });
+    this.open.set(true);
+    afterNextRender(
+      () => {
+        const panel = this.panel()?.nativeElement as
+          (HTMLElement & { showPopover?: () => void }) | undefined;
+        panel?.showPopover?.();
+        this.place();
+      },
+      { injector: this.injector },
+    );
+    window.addEventListener('resize', this.reposition);
+    window.addEventListener('scroll', this.reposition, true);
+  }
+
+  /** Closes the picker, reporting a pick still pending; focus goes back to the swatch when asked. */
+  private close(focusTrigger: boolean): void {
+    if (!this.open()) {
+      return;
+    }
+    this.commit();
+    this.dragging = false;
+    this.open.set(false);
+    this.stopFollowing();
+    if (focusTrigger) {
+      this.trigger().nativeElement.focus();
+    }
+  }
+
+  private stopFollowing(): void {
+    window.removeEventListener('resize', this.reposition);
+    window.removeEventListener('scroll', this.reposition, true);
+  }
+
+  /** Below the swatch, or above it when there is no room below, and always inside the window. */
+  private place(): void {
+    const panel = this.panel()?.nativeElement;
+    if (!panel) {
+      return;
+    }
+    const rect = this.trigger().nativeElement.getBoundingClientRect();
+    const width = panel.offsetWidth;
+    const height = panel.offsetHeight;
+    const left = Math.max(MARGIN, Math.min(rect.left, window.innerWidth - width - MARGIN));
+    let top = rect.bottom + 4;
+    if (top + height > window.innerHeight - MARGIN && rect.top - height - 4 >= MARGIN) {
+      top = rect.top - height - 4;
+    }
+    this.position.set({ top, left });
+  }
+
+  /** Pressing anywhere outside the swatch and its picker closes the picker. */
+  @HostListener('document:pointerdown', ['$event'])
+  protected onDocumentPointerDown(event: PointerEvent): void {
+    if (this.open() && !this.host.nativeElement.contains(event.target as Node)) {
+      this.close(false);
+    }
+  }
+
+  /** Escape closes the picker and is not passed on, so it does not also reach the board's shortcuts. */
+  protected onKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Escape' && this.open()) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.close(true);
+    }
+  }
+
+  /** Escape with the focus elsewhere, e.g. in Safari, which does not focus a clicked button. */
+  @HostListener('document:keydown.escape')
+  protected onDocumentEscape(): void {
+    this.close(false);
+  }
+
+  /** Tabbing out of the picker closes it. */
+  protected onFocusOut(event: FocusEvent): void {
+    const next = event.relatedTarget as Node | null;
+    if (next && !this.host.nativeElement.contains(next)) {
+      this.close(false);
+    }
+  }
+
+  /**
+   * The picker usually sits inside a label, which would hand a click on its plain parts (the color area, the padding)
+   * to the swatch button and so close it. Clicks on its own buttons and fields are left alone.
+   */
+  protected keepLabelFromToggling(event: MouseEvent): void {
+    if (!(event.target as HTMLElement).closest('button, input')) {
+      event.preventDefault();
+    }
+  }
+
+  protected pick(color: string): void {
+    const hex = normalizeHex(color);
+    if (hex) {
+      this.update(hexToHsv(hex));
+      this.close(true);
+    }
+  }
+
+  protected setHue(hue: number): void {
+    this.update({ ...this.hsv(), h: hue });
+  }
+
+  protected startDrag(event: PointerEvent): void {
+    event.preventDefault();
+    const area = event.currentTarget as HTMLElement;
+    area.focus();
+    area.setPointerCapture?.(event.pointerId);
+    this.dragging = true;
+    this.dragTo(event);
+  }
+
+  protected drag(event: PointerEvent): void {
+    if (this.dragging) {
+      this.dragTo(event);
+    }
+  }
+
+  protected endDrag(): void {
+    if (this.dragging) {
+      this.dragging = false;
+      this.commit();
+    }
+  }
+
+  private dragTo(event: PointerEvent): void {
+    const rect = this.area()!.nativeElement.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) {
+      return;
+    }
+    this.update({
+      ...this.hsv(),
+      s: clamp01((event.clientX - rect.left) / rect.width),
+      v: 1 - clamp01((event.clientY - rect.top) / rect.height),
+    });
+  }
+
+  /** Arrow keys move through the area, in steps of 1%, or 10% with Shift. */
+  protected onAreaKey(event: KeyboardEvent): void {
+    const step = event.shiftKey ? 0.1 : 0.01;
+    const { s, v } = this.hsv();
+    const moves: Record<string, Partial<Hsv>> = {
+      ArrowLeft: { s: s - step },
+      ArrowRight: { s: s + step },
+      ArrowUp: { v: v + step },
+      ArrowDown: { v: v - step },
+    };
+    const move = moves[event.key];
+    if (!move) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    const next = { ...this.hsv(), ...move };
+    this.update({ ...next, s: clamp01(next.s), v: clamp01(next.v) });
+    this.commit();
+  }
+
+  /** An entered hex value (#rgb or #rrggbb, the # optional) is picked; anything else puts the current one back. */
+  protected onHex(event: Event): void {
+    const field = event.target as HTMLInputElement;
+    const hex = normalizeHex(field.value);
+    if (hex) {
+      if (hex !== this.current()) {
+        this.update(hexToHsv(hex));
+      }
+      this.commit();
+    }
+    field.value = this.current();
+  }
+
+  protected onHexEnter(event: Event): void {
+    event.preventDefault();
+    this.onHex(event);
+    this.close(true);
+  }
+
+  protected async useEyeDropper(): Promise<void> {
+    const Dropper = (window as unknown as { EyeDropper: new () => EyeDropperApi }).EyeDropper;
+    try {
+      this.pick((await new Dropper().open()).sRGBHex);
+    } catch {
+      // Cancelled with Escape: keep the color.
+    }
+  }
+
+  private update(hsv: Hsv): void {
+    this.hsv.set(hsv);
+    this.colorInput.emit(this.current());
+  }
+
+  /** Reports the current color, unless it is the one reported last. */
+  protected commit(): void {
+    const color = this.current();
+    if (color !== this.committed) {
+      this.committed = color;
+      this.colorChange.emit(color);
+    }
+  }
+
+  protected percent(fraction: number): number {
+    return Math.round(fraction * 100);
+  }
+
+  protected round(value: number): number {
+    return Math.round(value);
+  }
+
+  protected numberOf(event: Event): number {
+    return (event.target as HTMLInputElement).valueAsNumber;
+  }
+}
+
+function clamp01(value: number): number {
+  return Math.max(0, Math.min(1, value));
+}
+
+/** #rgb, #rrggbb (the # optional, any case, an alpha byte dropped) as lower case #rrggbb, or null when not a color. */
+export function normalizeHex(text: string): string | null {
+  let hex = text.trim().toLowerCase();
+  if (!hex.startsWith('#')) {
+    hex = '#' + hex;
+  }
+  if (/^#[0-9a-f]{3}$/.test(hex)) {
+    return '#' + [...hex.slice(1)].map((c) => c + c).join('');
+  }
+  if (/^#[0-9a-f]{6}([0-9a-f]{2})?$/.test(hex)) {
+    return hex.slice(0, 7);
+  }
+  return null;
+}
+
+export function hexToHsv(hex: string): Hsv {
+  const r = parseInt(hex.slice(1, 3), 16) / 255;
+  const g = parseInt(hex.slice(3, 5), 16) / 255;
+  const b = parseInt(hex.slice(5, 7), 16) / 255;
+  const max = Math.max(r, g, b);
+  const d = max - Math.min(r, g, b);
+  let h = 0;
+  if (d > 0) {
+    if (max === r) {
+      h = 60 * (((g - b) / d) % 6);
+    } else if (max === g) {
+      h = 60 * ((b - r) / d + 2);
+    } else {
+      h = 60 * ((r - g) / d + 4);
+    }
+  }
+  return { h: h < 0 ? h + 360 : h, s: max === 0 ? 0 : d / max, v: max };
+}
+
+export function hsvToHex({ h, s, v }: Hsv): string {
+  const channel = (n: number) => {
+    const k = (n + h / 60) % 6;
+    const value = v - v * s * Math.max(0, Math.min(k, 4 - k, 1));
+    return Math.round(value * 255)
+      .toString(16)
+      .padStart(2, '0');
+  };
+  return '#' + channel(5) + channel(3) + channel(1);
+}

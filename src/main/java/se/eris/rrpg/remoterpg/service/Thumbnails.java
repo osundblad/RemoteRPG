@@ -1,0 +1,156 @@
+package se.eris.rrpg.remoterpg.service;
+
+import org.springframework.stereotype.Component;
+import se.eris.rrpg.remoterpg.domain.StoredImage;
+
+import javax.imageio.IIOImage;
+import javax.imageio.ImageIO;
+import javax.imageio.ImageReadParam;
+import javax.imageio.ImageReader;
+import javax.imageio.ImageWriteParam;
+import javax.imageio.ImageWriter;
+import javax.imageio.stream.ImageInputStream;
+import javax.imageio.stream.ImageOutputStream;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * Small copies of stored images for lists (image search, token list, administration), so a search that matches twenty
+ * map backgrounds does not download twenty full-size maps. Stored images never change, so the copies are cached.
+ * WebP, which the JDK cannot decode, and anything that fails to decode are served as the original.
+ */
+@Component
+public class Thumbnails {
+
+    /** The sizes handed out; a request is rounded up to one of them, which keeps the cache small. */
+    static final int[] SIZES = {64, 128, 256, 512};
+    private static final int MAX_CACHED = 1000;
+    private static final float JPEG_QUALITY = 0.85f;
+
+    public record Thumbnail(String contentType, byte[] data) {
+    }
+
+    private record Key(UUID imageId, int size) {
+    }
+
+    private final Map<Key, Thumbnail> cache = new LinkedHashMap<>(64, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<Key, Thumbnail> eldest) {
+            return size() > MAX_CACHED;
+        }
+    };
+
+    /** The image scaled down so its shorter side is about {@code size} pixels; never scaled up. */
+    public Thumbnail of(StoredImage image, int size) {
+        Key key = new Key(image.getId(), snap(size));
+        synchronized (cache) {
+            Thumbnail cached = cache.get(key);
+            if (cached != null) {
+                return cached;
+            }
+        }
+        Thumbnail made = make(image, key.size());
+        synchronized (cache) {
+            cache.put(key, made);
+        }
+        return made;
+    }
+
+    static int snap(int size) {
+        for (int s : SIZES) {
+            if (size <= s) {
+                return s;
+            }
+        }
+        return SIZES[SIZES.length - 1];
+    }
+
+    private static Thumbnail make(StoredImage image, int size) {
+        Thumbnail original = new Thumbnail(image.getContentType(), image.getData());
+        try {
+            BufferedImage source = read(image.getData(), size);
+            if (source == null) {
+                return original;
+            }
+            int shorter = Math.min(source.getWidth(), source.getHeight());
+            double scale = Math.min(1.0, (double) size / shorter);
+            int width = Math.max(1, (int) Math.round(source.getWidth() * scale));
+            int height = Math.max(1, (int) Math.round(source.getHeight() * scale));
+            boolean alpha = source.getColorModel().hasAlpha();
+            BufferedImage scaled = new BufferedImage(width, height,
+                    alpha ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB);
+            Graphics2D g = scaled.createGraphics();
+            try {
+                g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+                g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+                g.drawImage(source, 0, 0, width, height, null);
+            } finally {
+                g.dispose();
+            }
+            byte[] data = alpha ? writePng(scaled) : writeJpeg(scaled);
+            // A tiny original can be smaller than its re-encoded copy.
+            if (data.length >= image.getData().length) {
+                return original;
+            }
+            return new Thumbnail(alpha ? "image/png" : "image/jpeg", data);
+        } catch (IOException | RuntimeException e) {
+            return original;
+        }
+    }
+
+    /**
+     * Decodes the first frame, skipping pixels while reading so that a huge map is never fully held in memory: the
+     * result is at most about twice the wanted size before the final smooth scaling.
+     */
+    private static BufferedImage read(byte[] data, int size) throws IOException {
+        try (ImageInputStream in = ImageIO.createImageInputStream(new ByteArrayInputStream(data))) {
+            if (in == null) {
+                return null;
+            }
+            Iterator<ImageReader> readers = ImageIO.getImageReaders(in);
+            if (!readers.hasNext()) {
+                return null;
+            }
+            ImageReader reader = readers.next();
+            try {
+                reader.setInput(in, true, true);
+                int shorter = Math.min(reader.getWidth(0), reader.getHeight(0));
+                int step = Math.max(1, shorter / (size * 2));
+                ImageReadParam param = reader.getDefaultReadParam();
+                param.setSourceSubsampling(step, step, 0, 0);
+                return reader.read(0, param);
+            } finally {
+                reader.dispose();
+            }
+        }
+    }
+
+    private static byte[] writePng(BufferedImage image) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        ImageIO.write(image, "png", out);
+        return out.toByteArray();
+    }
+
+    private static byte[] writeJpeg(BufferedImage image) throws IOException {
+        ImageWriter writer = ImageIO.getImageWritersByFormatName("jpeg").next();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (ImageOutputStream stream = ImageIO.createImageOutputStream(out)) {
+            writer.setOutput(stream);
+            ImageWriteParam param = writer.getDefaultWriteParam();
+            param.setCompressionMode(ImageWriteParam.MODE_EXPLICIT);
+            param.setCompressionQuality(JPEG_QUALITY);
+            writer.write(null, new IIOImage(image, null, null), param);
+        } finally {
+            writer.dispose();
+        }
+        return out.toByteArray();
+    }
+}

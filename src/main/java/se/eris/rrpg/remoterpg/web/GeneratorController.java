@@ -1,0 +1,154 @@
+package se.eris.rrpg.remoterpg.web;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+import se.eris.rrpg.remoterpg.dto.CreateGeneratorTableRequest;
+import se.eris.rrpg.remoterpg.dto.GeneratorProjectDto;
+import se.eris.rrpg.remoterpg.dto.GeneratorProjectRequest;
+import se.eris.rrpg.remoterpg.dto.GeneratorProjectsDto;
+import se.eris.rrpg.remoterpg.dto.GeneratorRollRequest;
+import se.eris.rrpg.remoterpg.dto.GeneratorRollResultDto;
+import se.eris.rrpg.remoterpg.dto.GeneratorTableDto;
+import se.eris.rrpg.remoterpg.dto.GeneratorTableSummaryDto;
+import se.eris.rrpg.remoterpg.dto.GeneratorUploadResult;
+import se.eris.rrpg.remoterpg.generator.TableJson;
+import se.eris.rrpg.remoterpg.security.GeneratorOwner;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.security.Principals;
+import se.eris.rrpg.remoterpg.service.GeneratorService;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.Principal;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/** The game masters' random table projects (see {@link GeneratorService}). */
+@RestController
+@RequestMapping("/api/generator")
+public class GeneratorController {
+
+    private final GeneratorService generator;
+    private final GeneratorOwner owners;
+
+    public GeneratorController(GeneratorService generator, GeneratorOwner owners) {
+        this.generator = generator;
+        this.owners = owners;
+    }
+
+    @GetMapping("/projects")
+    public GeneratorProjectsDto myProjects(Principal principal, HttpServletRequest request) {
+        return generator.myProjects(Principals.from(principal), owners.of(request));
+    }
+
+    @GetMapping("/projects/public")
+    public List<GeneratorProjectDto> searchPublic(@RequestParam(defaultValue = "") String q, Principal principal,
+                                                  HttpServletRequest request) {
+        return generator.searchPublic(Principals.from(principal), owners.of(request), q);
+    }
+
+    @PostMapping("/projects")
+    public GeneratorProjectDto create(@Valid @RequestBody GeneratorProjectRequest body, Principal principal,
+                                      HttpServletRequest request) {
+        return generator.create(Principals.from(principal), owners.of(request), body);
+    }
+
+    @GetMapping("/projects/{projectId}")
+    public GeneratorProjectDto project(@PathVariable UUID projectId, Principal principal,
+                                       HttpServletRequest request) {
+        return generator.project(Principals.from(principal), owners.of(request), projectId);
+    }
+
+    @PutMapping("/projects/{projectId}")
+    public GeneratorProjectDto update(@PathVariable UUID projectId, @Valid @RequestBody GeneratorProjectRequest body,
+                                      Principal principal, HttpServletRequest request) {
+        return generator.update(Principals.from(principal), owners.of(request), projectId, body);
+    }
+
+    @DeleteMapping("/projects/{projectId}")
+    public void delete(@PathVariable UUID projectId, Principal principal, HttpServletRequest request) {
+        generator.delete(Principals.from(principal), owners.of(request), projectId);
+    }
+
+    @GetMapping("/projects/{projectId}/tables")
+    public List<GeneratorTableSummaryDto> tables(@PathVariable UUID projectId, Principal principal,
+                                                 HttpServletRequest request) {
+        return generator.tables(Principals.from(principal), owners.of(request), projectId);
+    }
+
+    @PostMapping("/projects/{projectId}/tables")
+    public GeneratorTableDto createTable(@PathVariable UUID projectId,
+                                         @Valid @RequestBody CreateGeneratorTableRequest body,
+                                         Principal principal, HttpServletRequest request) {
+        return generator.createTable(Principals.from(principal), owners.of(request), projectId, body.name());
+    }
+
+    @GetMapping("/projects/{projectId}/tables/{name}")
+    public GeneratorTableDto table(@PathVariable UUID projectId, @PathVariable String name, Principal principal,
+                                   HttpServletRequest request) {
+        return generator.table(Principals.from(principal), owners.of(request), projectId, name);
+    }
+
+    @PutMapping("/projects/{projectId}/tables/{name}")
+    public GeneratorTableDto saveTable(@PathVariable UUID projectId, @PathVariable String name,
+                                       @RequestBody TableJson body, Principal principal,
+                                       HttpServletRequest request) {
+        return generator.saveTable(Principals.from(principal), owners.of(request), projectId, name, body);
+    }
+
+    @DeleteMapping("/projects/{projectId}/tables/{name}")
+    public void deleteTable(@PathVariable UUID projectId, @PathVariable String name, Principal principal,
+                            HttpServletRequest request) {
+        generator.deleteTable(Principals.from(principal), owners.of(request), projectId, name);
+    }
+
+    @PostMapping(value = "/projects/{projectId}/tables/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public GeneratorUploadResult upload(@PathVariable UUID projectId, @RequestParam("files") List<MultipartFile> files,
+                                        @RequestParam(defaultValue = "false") boolean replace, Principal principal,
+                                        HttpServletRequest request) throws IOException {
+        Map<String, byte[]> contents = new LinkedHashMap<>();
+        for (MultipartFile file : files) {
+            String name = file.getOriginalFilename() == null ? "table.json" : file.getOriginalFilename();
+            contents.put(name, file.getBytes());
+        }
+        return generator.upload(Principals.from(principal), owners.of(request), projectId, contents, replace);
+    }
+
+    /** Every table of the project as magic-item table files in a ZIP. */
+    @GetMapping("/projects/{projectId}/download")
+    public void download(@PathVariable UUID projectId, Principal principal, HttpServletRequest request,
+                         HttpServletResponse response) throws IOException {
+        ParticipantPrincipal actor = Principals.from(principal);
+        String owner = owners.of(request);
+        String name = generator.projectName(actor, owner, projectId);
+        String safe = name.replaceAll("[^\\p{L}\\p{N} _-]+", "_").strip();
+        response.setContentType("application/zip");
+        response.setHeader(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
+                .filename((safe.isEmpty() ? "tables" : safe) + ".tables.zip", StandardCharsets.UTF_8)
+                .build()
+                .toString());
+        generator.download(actor, owner, projectId, response.getOutputStream());
+    }
+
+    @PostMapping("/projects/{projectId}/roll")
+    public List<GeneratorRollResultDto> roll(@PathVariable UUID projectId, @Valid @RequestBody GeneratorRollRequest body,
+                                             Principal principal, HttpServletRequest request) {
+        return generator.roll(Principals.from(principal), owners.of(request), projectId, body);
+    }
+}

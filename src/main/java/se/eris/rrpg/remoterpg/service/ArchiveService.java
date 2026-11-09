@@ -6,28 +6,50 @@ import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.FogState;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.GameSession;
+import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.Note;
 import se.eris.rrpg.remoterpg.domain.Participant;
 import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.domain.StatModifierStyle;
 import se.eris.rrpg.remoterpg.domain.StoredImage;
 import se.eris.rrpg.remoterpg.domain.Stroke;
 import se.eris.rrpg.remoterpg.domain.Token;
+import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.FogEntry;
+import se.eris.rrpg.remoterpg.dto.CampaignArchive.GearEntry;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.ImageEntry;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.MapEntry;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.NoteEntry;
+import se.eris.rrpg.remoterpg.dto.CampaignArchive.ObjectEntry;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.StrokeEntry;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.TokenEntry;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.WallEntry;
 import se.eris.rrpg.remoterpg.dto.ImageDto;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.StrokeDto;
+import se.eris.rrpg.remoterpg.domain.CampaignState;
+import se.eris.rrpg.remoterpg.domain.TokenState;
+import se.eris.rrpg.remoterpg.dto.CampaignArchive.StateEntry;
+import se.eris.rrpg.remoterpg.dto.CampaignArchive.SheetEntry;
+import se.eris.rrpg.remoterpg.dto.CampaignArchive.SkillEntry;
+import se.eris.rrpg.remoterpg.dto.CampaignArchive.StatEntry;
+import se.eris.rrpg.remoterpg.dto.CampaignSkillDto;
+import se.eris.rrpg.remoterpg.dto.CampaignStatDto;
+import se.eris.rrpg.remoterpg.dto.CampaignArchive.HitLocationEntry;
+import se.eris.rrpg.remoterpg.dto.CampaignArchive.HitPointsEntry;
+import se.eris.rrpg.remoterpg.dto.CampaignArchive.TableEntry;
+import se.eris.rrpg.remoterpg.dto.HitLocationDto;
+import se.eris.rrpg.remoterpg.dto.HitLocationTableDto;
+import se.eris.rrpg.remoterpg.dto.HitPointsDto;
+import se.eris.rrpg.remoterpg.dto.CampaignArchive.TokenStateEntry;
+import se.eris.rrpg.remoterpg.dto.CampaignStateDto;
 import se.eris.rrpg.remoterpg.fog.SeenWalls;
 import se.eris.rrpg.remoterpg.repository.FogStateRepository;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
+import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
 import se.eris.rrpg.remoterpg.repository.NoteRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
@@ -48,10 +70,12 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.zip.CRC32;
@@ -93,16 +117,32 @@ public class ArchiveService {
     private final WallRepository walls;
     private final StrokeRepository strokes;
     private final NoteRepository notes;
+    private final MapObjectRepository objects;
     private final StoredImageRepository images;
     private final FogStateRepository fogStates;
+    private final CampaignStates campaignStates;
+    private final HitLocations hitLocations;
+    private final CampaignStats campaignStats;
+    private final CampaignSkills campaignSkills;
+    private final CampaignGears campaignGears;
+    private final CharacterSheets characterSheets;
     private final EntityManager entityManager;
     private final JsonMapper json;
 
     public ArchiveService(SessionService sessionService, GameSessionRepository sessions,
                           ParticipantRepository participants, GameMapRepository maps, TokenRepository tokens,
                           WallRepository walls, StrokeRepository strokes, NoteRepository notes,
-                          StoredImageRepository images, FogStateRepository fogStates, EntityManager entityManager,
-                          JsonMapper json) {
+                          MapObjectRepository objects, StoredImageRepository images, FogStateRepository fogStates,
+                          CampaignStates campaignStates, HitLocations hitLocations, CampaignStats campaignStats,
+                          CharacterSheets characterSheets, CampaignSkills campaignSkills, CampaignGears campaignGears,
+                          EntityManager entityManager, JsonMapper json) {
+        this.campaignGears = campaignGears;
+        this.campaignSkills = campaignSkills;
+        this.campaignStates = campaignStates;
+        this.campaignStats = campaignStats;
+        this.characterSheets = characterSheets;
+        this.hitLocations = hitLocations;
+        this.objects = objects;
         this.sessionService = sessionService;
         this.sessions = sessions;
         this.participants = participants;
@@ -118,6 +158,25 @@ public class ArchiveService {
     }
 
     // ---- export ----
+
+    private static HitPointsEntry hitPointsEntry(HitPointsDto hitPoints) {
+        return new HitPointsEntry(hitPoints.enabled(), hitPoints.totalHpUsed(), hitPoints.hitLocationsUsed(), null,
+                null, hitPoints.locationsReduceTotal(), null, hitPoints.armorEnabled(),
+                hitPoints.tables().stream()
+                        .map(t -> new TableEntry(t.name(), t.die(), t.locations().stream()
+                                .map(l -> new HitLocationEntry(l.name(), l.rollFrom(), l.rollTo(), l.box(),
+                                        l.number()))
+                                .toList(), t.totalBox()))
+                        .toList());
+    }
+
+    private List<GearEntry> gearEntries(UUID sessionId) {
+        Map<UUID, String> abbreviations = campaignStats.list(sessionId).stream()
+                .collect(Collectors.toMap(CampaignStatDto::id, CampaignStatDto::abbreviation));
+        return campaignGears.list(sessionId).stream()
+                .map(g -> CharacterSheets.gearEntry(CampaignGears.toFile(g.name(), null, g.effects(), abbreviations)))
+                .toList();
+    }
 
     /** The name of the campaign about to be exported, after checking the actor may export it. */
     @Transactional(readOnly = true)
@@ -140,12 +199,23 @@ public class ArchiveService {
         List<ImageEntry> imageEntries = images.describeBySessionId(sessionId).stream()
                 .map(ArchiveService::imageEntry)
                 .toList();
+        List<CampaignStateDto> stateList = campaignStates.list(sessionId);
+        Map<UUID, String> stateNames = stateList.stream()
+                .collect(Collectors.toMap(CampaignStateDto::id, CampaignStateDto::name));
         List<MapEntry> mapEntries = maps.findBySessionIdOrderBySortOrder(sessionId).stream()
-                .map(this::mapEntry)
+                .map(map -> mapEntry(map, stateNames))
                 .toList();
         CampaignArchive archive = new CampaignArchive(CampaignArchive.FORMAT_VERSION, Instant.now(),
                 session.getName(), session.isPlayersMoveAnyPc(), session.isPlayersAddTokens(), session.isPlayersDraw(),
-                session.getDoorThickness(), session.getCreatedAt(), imageEntries, mapEntries);
+                session.getDoorThickness(), session.getCreatedAt(), imageEntries, mapEntries,
+                stateList.stream().map(s -> new StateEntry(s.name(), s.icon(), s.hasDuration(), s.mayAct())).toList(),
+                hitPointsEntry(hitLocations.get(sessionId)),
+                campaignStats.list(sessionId).stream().map(s -> new StatEntry(s.name(), s.abbreviation())).toList(),
+                characterSheets.archived(sessionId),
+                campaignSkills.list(sessionId).stream().map(s -> new SkillEntry(s.name(), s.group())).toList(),
+                session.isTrackExperience(),
+                session.getStatModifierStyle(),
+                gearEntries(sessionId));
 
         ZipOutputStream zip = new ZipOutputStream(out);
         zip.putNextEntry(new ZipEntry(CAMPAIGN_FILE));
@@ -164,7 +234,7 @@ public class ArchiveService {
     }
 
     private static ImageEntry imageEntry(ImageDto image) {
-        return new ImageEntry(image.id(), image.name(), image.type(), image.contentType(),
+        return new ImageEntry(image.id(), image.name(), image.folder(), image.type(), image.contentType(),
                 "images/" + image.id() + extensionOf(image.contentType()), image.createdAt());
     }
 
@@ -178,7 +248,7 @@ public class ArchiveService {
         };
     }
 
-    private MapEntry mapEntry(GameMap map) {
+    private MapEntry mapEntry(GameMap map, Map<UUID, String> stateNames) {
         UUID mapId = map.getId();
         return new MapEntry(
                 mapId,
@@ -201,7 +271,10 @@ public class ArchiveService {
                 map.getCreatedAt(),
                 tokens.findByMapIdOrderByCreatedAt(mapId).stream()
                         .map(t -> new TokenEntry(t.getType(), t.getLabel(), t.getDescription(), t.getX(), t.getY(),
-                                t.getColor(), t.getImageId(), t.getVisionRadius(), t.getCreatedAt()))
+                                t.getColor(), t.getImageId(), t.getVisionRadius(), t.getCreatedAt(), t.isRevealed(),
+                                t.getCharacterId(), t.getRotation(), t.isActed(), t.getStates().stream()
+                                .map(s -> new TokenStateEntry(stateNames.get(s.getStateId()), s.getTurnsLeft()))
+                                .toList()))
                         .toList(),
                 walls.findByMapIdOrderByCreatedAt(mapId).stream()
                         .map(w -> new WallEntry(w.getId(), w.getX1(), w.getY1(), w.getX2(), w.getY2(), w.getKind(),
@@ -218,7 +291,18 @@ public class ArchiveService {
                 fogStates.findById(mapId)
                         .map(f -> new FogEntry(base64(f.getVisible()), base64(f.getExplored()),
                                 base64(f.getSeenWalls()), base64(f.getSight())))
-                        .orElse(null));
+                        .orElse(null),
+                objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(mapId).stream()
+                        .map(o -> new ObjectEntry(o.getName(), o.getImageId(), o.getX(), o.getY(), o.getWidth(),
+                                o.getHeight(), o.getRotation(), o.isPlayersCanMove(), o.isRevealed(),
+                                o.getCreatedAt(), o.isBlocksVision(), o.isRound(), o.getColor(), o.getDescription()))
+                        .toList(),
+                map.getBackgroundColor(),
+                map.getDefaultVisionRadius(),
+                map.isTurnsEnabled(),
+                map.getTurn(),
+                map.isStatesEnabled(),
+                map.isStateTurnsGmOnly());
     }
 
     private static ZipEntry uncompressed(String name, byte[] data) {
@@ -257,8 +341,20 @@ public class ArchiveService {
                     + BoardService.MAX_DOOR_THICKNESS + " pixels");
         }
         session.setDoorThickness(archive.doorThickness());
+        HitPointsEntry hitPoints = archive.hitPoints();
+        session.setHitPointsEnabled(hitPoints != null && hitPoints.enabled());
+        session.setArmorEnabled(hitPoints != null && hitPoints.enabled()
+                && Boolean.TRUE.equals(hitPoints.armorEnabled()));
+        session.setTotalHpUsed(hitPoints == null || hitPoints.totalHpUsed());
+        session.setHitLocationsUsed(hitPoints == null || !Boolean.FALSE.equals(hitPoints.hitLocationsUsed()));
+        session.setLocationsReduceTotal(hitPoints != null && Boolean.TRUE.equals(hitPoints.locationsReduceTotal()));
+        session.setTrackExperience(Boolean.TRUE.equals(archive.trackExperience()));
+        session.setStatModifierStyle(archive.statModifierStyle() == null
+                ? StatModifierStyle.CHEVRON : archive.statModifierStyle());
+        List<HitLocationTableDto> tableList = hitLocationTables(hitPoints);
         sessions.save(session);
         UUID sessionId = session.getId();
+        hitLocations.addAll(sessionId, tableList);
 
         String gmName = participants.findById(actor.participantId())
                 .map(Participant::getDisplayName)
@@ -266,6 +362,25 @@ public class ArchiveService {
         Participant gm = participants.save(new Participant(sessionId, gmName, Role.GM));
 
         Map<UUID, UUID> imageIds = importImages(sessionId, listOf(archive.images()), contents.files());
+        campaignStats.addAll(sessionId, archive.stats() == null
+                ? CampaignStats.DEFAULTS
+                : archive.stats().stream()
+                        .map(s -> s == null ? null : new CampaignStatDto(null, s.name(), s.abbreviation()))
+                        .toList());
+        campaignSkills.addAll(sessionId, listOf(archive.skills()).stream()
+                .map(s -> s == null ? null : new CampaignSkillDto(null, s.name(), s.group()))
+                .toList());
+        Map<String, UUID> statIds = campaignStats.list(sessionId).stream()
+                .collect(Collectors.toMap(s -> s.abbreviation().toLowerCase(Locale.ROOT), CampaignStatDto::id,
+                        (a, b) -> a));
+        campaignGears.addAll(sessionId, CampaignGears.fromFile(listOf(archive.gear()).stream()
+                .map(CharacterSheets::gearInput).toList(), statIds, false));
+        Map<String, CampaignState> states = campaignStates.addAll(sessionId, archive.states() == null
+                ? CampaignStates.DEFAULTS
+                : archive.states().stream()
+                        .map(s -> s == null ? null : new CampaignStateDto(null, s.name(), s.icon(), s.hasDuration(),
+                                s.mayAct() != null ? s.mayAct() : !CampaignStates.NO_ACTION_ICONS.contains(s.icon())))
+                        .toList());
 
         List<MapEntry> mapEntries = new ArrayList<>(listOf(archive.maps()));
         if (mapEntries.isEmpty() || mapEntries.stream().anyMatch(Objects::isNull)) {
@@ -275,10 +390,47 @@ public class ArchiveService {
             throw Errors.badRequest("A campaign can have at most " + MapService.MAX_MAPS + " maps");
         }
         mapEntries.sort(Comparator.comparingInt(MapEntry::sortOrder));
+        // Copies of a character live on different maps, so their new character ids are shared across the maps.
+        Map<UUID, UUID> characterIds = new HashMap<>();
         for (int i = 0; i < mapEntries.size(); i++) {
-            importMap(sessionId, i, mapEntries.get(i), imageIds);
+            importMap(sessionId, i, mapEntries.get(i), imageIds, characterIds, states);
         }
+        tokens.flush();
+        Set<UUID> sheeted = new HashSet<>();
+        for (SheetEntry sheet : listOf(archive.sheets())) {
+            UUID characterId = sheet == null ? null : characterIds.get(sheet.characterId());
+            if (characterId != null && sheeted.add(characterId)) {
+                characterSheets.restore(sessionId, characterId, sheet);
+            }
+        }
+        characterSheets.refreshWounds(sessionId);
         return SessionService.info(session, gm);
+    }
+
+    /**
+     * The hit location tables of an archive: the default one when it has no hit points, and a single one called
+     * {@value HitPointsDto#DEFAULT_TABLE} when it was made before there could be several.
+     */
+    private static List<HitLocationTableDto> hitLocationTables(HitPointsEntry hitPoints) {
+        if (hitPoints == null) {
+            return List.of(HitLocations.DEFAULT_TABLE);
+        }
+        if (hitPoints.tables() == null) {
+            return List.of(new HitLocationTableDto(null, HitPointsDto.DEFAULT_TABLE,
+                    hitPoints.die() == null ? HitLocations.DEFAULT_DIE : hitPoints.die(),
+                    locationDtos(hitPoints.locations()), hitPoints.totalBox()));
+        }
+        return hitPoints.tables().stream()
+                .map(t -> t == null ? null
+                        : new HitLocationTableDto(null, t.name(), t.die(), locationDtos(t.locations()), t.totalBox()))
+                .toList();
+    }
+
+    private static List<HitLocationDto> locationDtos(List<HitLocationEntry> entries) {
+        return listOf(entries).stream()
+                .map(l -> l == null ? null
+                        : new HitLocationDto(null, l.name(), l.rollFrom(), l.rollTo(), l.box(), l.number()))
+                .toList();
     }
 
     private record Contents(byte[] campaign, Map<String, byte[]> files) {
@@ -321,7 +473,7 @@ public class ArchiveService {
         return new Contents(campaign, files);
     }
 
-    private static byte[] readAtMost(InputStream in, long max, String name) throws IOException {
+    static byte[] readAtMost(InputStream in, long max, String name) throws IOException {
         ByteArrayOutputStream buffer = new ByteArrayOutputStream();
         byte[] chunk = new byte[64 * 1024];
         long size = 0;
@@ -376,13 +528,15 @@ public class ArchiveService {
                 name = name.substring(0, MAX_IMAGE_NAME);
             }
             StoredImage image = new StoredImage(sessionId, name, entry.type(), contentType, data);
+            image.setFolder(ImageService.folder(entry.folder()));
             image.setCreatedAt(createdAt(entry.createdAt()));
             ids.put(entry.id(), images.save(image).getId());
         }
         return ids;
     }
 
-    private void importMap(UUID sessionId, int sortOrder, MapEntry entry, Map<UUID, UUID> imageIds) {
+    private void importMap(UUID sessionId, int sortOrder, MapEntry entry, Map<UUID, UUID> imageIds,
+                           Map<UUID, UUID> characterIds, Map<String, CampaignState> states) {
         String name = text(entry.name(), MapService.MAX_NAME_LENGTH, "Map name");
         GameMap map = new GameMap(sessionId, name, sortOrder, entry.revealed());
         if (entry.worldWidth() < 100 || entry.worldHeight() < 100 || entry.worldWidth() > MapService.MAX_WORLD_SIZE
@@ -409,6 +563,16 @@ public class ArchiveService {
         if (entry.gridColor() == null || !MapService.GRID_COLOR.matcher(entry.gridColor()).matches()) {
             throw Errors.badRequest("Grid color must be a hex value like #aabbcc");
         }
+        String backgroundColor = entry.backgroundColor() == null ? GameMap.DEFAULT_BACKGROUND_COLOR
+                : entry.backgroundColor();
+        if (!MapService.GRID_COLOR.matcher(backgroundColor).matches()) {
+            throw Errors.badRequest("Background color must be a hex value like #aabbcc");
+        }
+        int defaultVision = entry.defaultVisionRadius() == null ? GameMap.DEFAULT_VISION_RADIUS
+                : entry.defaultVisionRadius();
+        MapService.requireDefaultVision(defaultVision);
+        int turn = entry.turn() == null ? 1 : entry.turn();
+        BoardService.requireTurn(turn);
         map.setMapImageId(imageId(entry.mapImageId(), imageIds));
         map.setWorldWidth(entry.worldWidth());
         map.setWorldHeight(entry.worldHeight());
@@ -420,21 +584,29 @@ public class ArchiveService {
         map.setImageOffsetY(entry.imageOffsetY());
         map.setGridOpacity(entry.gridOpacity());
         map.setGridColor(entry.gridColor().toLowerCase(Locale.ROOT));
+        map.setBackgroundColor(backgroundColor.toLowerCase(Locale.ROOT));
         map.setFogEnabled(entry.fogEnabled());
         map.setAutoRecalculateFog(entry.autoRecalculateFog());
+        map.setDefaultVisionRadius(defaultVision);
+        map.setTurnsEnabled(Boolean.TRUE.equals(entry.turnsEnabled()));
+        map.setTurn(turn);
+        map.setStatesEnabled(Boolean.TRUE.equals(entry.statesEnabled()));
+        map.setStateTurnsGmOnly(!Boolean.FALSE.equals(entry.stateTurnsGmOnly()));
         map.setCreatedAt(createdAt(entry.createdAt()));
         UUID mapId = maps.save(map).getId();
 
-        importTokens(sessionId, mapId, listOf(entry.tokens()), imageIds);
+        importTokens(sessionId, mapId, listOf(entry.tokens()), imageIds, characterIds, states);
         Map<UUID, UUID> wallIds = importWalls(sessionId, mapId, listOf(entry.walls()));
         importStrokes(sessionId, mapId, listOf(entry.strokes()));
         importNotes(sessionId, mapId, listOf(entry.notes()));
+        importObjects(sessionId, mapId, listOf(entry.objects()), imageIds);
         if (entry.fog() != null) {
             importFog(mapId, entry.fog(), wallIds);
         }
     }
 
-    private void importTokens(UUID sessionId, UUID mapId, List<TokenEntry> entries, Map<UUID, UUID> imageIds) {
+    private void importTokens(UUID sessionId, UUID mapId, List<TokenEntry> entries, Map<UUID, UUID> imageIds,
+                              Map<UUID, UUID> characterIds, Map<String, CampaignState> states) {
         limit(entries, BoardService.MAX_TOKENS_PER_MAP, "tokens");
         for (TokenEntry entry : entries) {
             if (entry.type() == null) {
@@ -447,10 +619,32 @@ public class ArchiveService {
             if (entry.visionRadius() < 0 || entry.visionRadius() > BoardService.MAX_VISION_RADIUS) {
                 throw Errors.badRequest("Vision must be between 0 and " + BoardService.MAX_VISION_RADIUS + " squares");
             }
+            if (entry.rotation() != null && !Double.isFinite(entry.rotation())) {
+                throw Errors.badRequest("Rotation out of range");
+            }
             Token token = new Token(sessionId, mapId, entry.type(), label, entry.x(), entry.y(), entry.color(), null,
                     imageId(entry.imageId(), imageIds));
             token.setDescription(BoardService.description(entry.description()));
             token.setVisionRadius(entry.visionRadius());
+            token.setRotation(entry.rotation() == null ? 0 : BoardService.rotation(entry.rotation()));
+            token.setRevealed(entry.type() == TokenType.PC || !Boolean.FALSE.equals(entry.revealed()));
+            token.setActed(Boolean.TRUE.equals(entry.acted()));
+            for (TokenStateEntry s : listOf(entry.states())) {
+                CampaignState state = s == null ? null : states.get(s.name());
+                if (state == null) {
+                    throw Errors.badRequest("Token " + label + " is in a state the campaign does not have");
+                }
+                Integer turns = state.isHasDuration() ? s.turnsLeft() : null;
+                if (turns != null && (turns < 1 || turns > BoardService.MAX_STATE_TURNS)) {
+                    throw Errors.badRequest("Turns must be between 1 and " + BoardService.MAX_STATE_TURNS);
+                }
+                if (token.getStates().stream().noneMatch(t -> t.getStateId().equals(state.getId()))) {
+                    token.getStates().add(new TokenState(state.getId(), turns));
+                }
+            }
+            if (entry.characterId() != null) {
+                token.setCharacterId(characterIds.computeIfAbsent(entry.characterId(), id -> token.getId()));
+            }
             token.setCreatedAt(createdAt(entry.createdAt()));
             tokens.save(token);
         }
@@ -521,6 +715,35 @@ public class ArchiveService {
             note.setRevealed(entry.revealed());
             note.setCreatedAt(createdAt(entry.createdAt()));
             notes.save(note);
+        }
+    }
+
+    private void importObjects(UUID sessionId, UUID mapId, List<ObjectEntry> entries, Map<UUID, UUID> imageIds) {
+        limit(entries, BoardService.MAX_OBJECTS_PER_MAP, "objects");
+        int stackOrder = 0;
+        for (ObjectEntry entry : entries) {
+            stackOrder++; // exported in drawing order, the bottom one first
+            BoardService.requireCoordinate(entry.x());
+            BoardService.requireCoordinate(entry.y());
+            if (!Double.isFinite(entry.rotation())) {
+                throw Errors.badRequest("Rotation out of range");
+            }
+            boolean round = Boolean.TRUE.equals(entry.round());
+            String color = entry.color() == null ? MapObject.DEFAULT_COLOR : entry.color();
+            BoardService.requireColor(color);
+            double width = BoardService.objectSize(entry.width());
+            MapObject object = new MapObject(sessionId, mapId, BoardService.objectName(entry.name()),
+                    imageId(entry.imageId(), imageIds), entry.x(), entry.y(), width,
+                    round ? width : BoardService.objectSize(entry.height()), stackOrder);
+            object.setRound(round);
+            object.setColor(color.toLowerCase(Locale.ROOT));
+            object.setDescription(BoardService.description(entry.description()));
+            object.setRotation(BoardService.rotation(entry.rotation()));
+            object.setPlayersCanMove(entry.playersCanMove());
+            object.setRevealed(entry.revealed());
+            object.setBlocksVision(Boolean.TRUE.equals(entry.blocksVision()));
+            object.setCreatedAt(createdAt(entry.createdAt()));
+            objects.save(object);
         }
     }
 

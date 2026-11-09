@@ -1,4 +1,5 @@
 import {
+  afterNextRender,
   Component,
   effect,
   ElementRef,
@@ -12,6 +13,7 @@ import {
 import { MarkdownPipe } from '../core/markdown.pipe';
 import { Note } from '../core/models';
 import { Icon } from '../ui/icon';
+import { fitInViewport } from '../ui/viewport';
 import { ConfirmDialog } from './confirm-dialog';
 
 /** What the GM editor sends when any field changes. Matches the server's update command minus the id. */
@@ -30,7 +32,14 @@ export interface NoteEdit {
   selector: 'app-note-window',
   imports: [MarkdownPipe, Icon, ConfirmDialog],
   template: `
-    <div class="window" [style.left.px]="x()" [style.top.px]="y()">
+    <div
+      #window
+      class="window"
+      [style.left.px]="x()"
+      [style.top.px]="y()"
+      [style.z-index]="zIndex()"
+      (pointerdown)="focused.emit()"
+    >
       <div class="titlebar" (pointerdown)="startDrag($event)">
         <span class="name">{{ note().title || 'Note' }}</span>
         <button type="button" class="close" aria-label="Close" (click)="closed.emit()">×</button>
@@ -97,7 +106,6 @@ export interface NoteEdit {
   styles: `
     .window {
       position: fixed;
-      z-index: 50;
       width: 320px;
       max-height: 70vh;
       display: flex;
@@ -199,10 +207,14 @@ export class NoteWindow {
   readonly startY = input(120);
   /** Put the cursor in the title when the window opens, e.g. for a note just placed. */
   readonly focusTitle = input(false);
+  /** Stacking order among the open note windows; the most recently used one is in front. */
+  readonly zIndex = input(50);
 
   readonly changed = output<NoteEdit>();
   readonly deleteRequested = output<void>();
   readonly closed = output<void>();
+  /** The window was pressed somewhere, so it should come to the front. */
+  readonly focused = output<void>();
 
   protected readonly x = signal(0);
   protected readonly y = signal(0);
@@ -216,6 +228,7 @@ export class NoteWindow {
 
   private dragOffset: { x: number; y: number } | null = null;
   private readonly titleInput = viewChild<ElementRef<HTMLInputElement>>('titleInput');
+  private readonly window = viewChild.required<ElementRef<HTMLElement>>('window');
 
   constructor() {
     effect(() => {
@@ -230,6 +243,7 @@ export class NoteWindow {
       this.x.set(untracked(this.startX));
       this.y.set(untracked(this.startY));
     });
+    afterNextRender(() => this.moveTo(this.x(), this.y()));
 
     // Reseed the editor only when the note identity changes.
     let seededId: string | null = null;
@@ -261,8 +275,20 @@ export class NoteWindow {
     if (!this.dragOffset) {
       return;
     }
-    this.x.set(Math.max(0, event.clientX - this.dragOffset.x));
-    this.y.set(Math.max(0, event.clientY - this.dragOffset.y));
+    this.moveTo(event.clientX - this.dragOffset.x, event.clientY - this.dragOffset.y);
+  }
+
+  @HostListener('window:resize')
+  protected onResize(): void {
+    this.moveTo(this.x(), this.y());
+  }
+
+  /** Moves the window as close to (x, y) as it can be while staying inside the browser window. */
+  private moveTo(x: number, y: number): void {
+    const { width, height } = this.window().nativeElement.getBoundingClientRect();
+    const fitted = fitInViewport(x, y, width, height);
+    this.x.set(fitted.x);
+    this.y.set(fitted.y);
   }
 
   @HostListener('document:pointerup')

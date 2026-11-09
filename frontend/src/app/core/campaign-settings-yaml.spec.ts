@@ -1,0 +1,739 @@
+import { describe, expect, it } from 'vitest';
+import {
+  campaignSettingsFromYaml,
+  campaignSettingsToYaml,
+  hitLocationTableFromYaml,
+  hitLocationTableToYaml,
+  matchedToCampaign,
+} from './campaign-settings-yaml';
+import {
+  CampaignSkill,
+  CampaignStat,
+  CampaignState,
+  Gear,
+  HitLocationTable,
+  HitPoints,
+} from './models';
+
+const ICONS = ['stunned', 'prone', 'dead'];
+const stats: CampaignStat[] = [
+  { id: 't1', name: 'Strength', abbreviation: 'STR' },
+  { id: 't2', name: 'Agility', abbreviation: 'AGI' },
+];
+const skills: CampaignSkill[] = [
+  { id: 'k1', name: 'Uppfatning', group: true },
+  { id: 'k2', name: 'Finna Ting', group: false },
+  { id: 'k3', name: 'Lyssna', group: false },
+  { id: 'k4', name: 'Tjuvfärdigheter', group: true },
+  { id: 'k5', name: 'Smyga', group: false },
+  { id: 'k6', name: 'Övrigt', group: true },
+];
+const states: CampaignState[] = [
+  { id: 's1', name: 'Stunned', icon: 'stunned', hasDuration: true, mayAct: false },
+  { id: 's2', name: 'Dead', icon: 'dead', hasDuration: false, mayAct: false },
+];
+const hitPoints: HitPoints = {
+  enabled: true,
+  totalHpUsed: true,
+  hitLocationsUsed: true,
+  tables: [
+    {
+      id: 'h',
+      name: 'Humanoid',
+      die: 20,
+      // Moved since they were numbered: the file keeps the campaign's order.
+      locations: [
+        { id: 'l1', number: 2, name: 'Legs', rollFrom: 1, rollTo: 9, box: null },
+        { id: 'l2', number: 1, name: 'Head', rollFrom: 20, rollTo: 20, box: null },
+      ],
+      totalBox: null,
+    },
+  ],
+  locationsReduceTotal: false,
+  armorEnabled: false,
+};
+const beast: HitLocationTable = {
+  id: 'b',
+  name: 'Four-legged animal',
+  die: 10,
+  locations: [
+    { id: 'b1', number: 1, name: 'Hind legs', rollFrom: 1, rollTo: 4, box: null },
+    { id: 'b2', number: 2, name: 'Head', rollFrom: 5, rollTo: 10, box: { x: 0, y: 0, w: 2, h: 2 } },
+  ],
+  totalBox: { x: 6, y: 0, w: 2, h: 2 },
+};
+
+/** The hit points without ids, as read from a file. */
+function withoutIds(hp: HitPoints): HitPoints {
+  return {
+    ...hp,
+    tables: hp.tables.map((t) => ({
+      ...t,
+      id: null,
+      locations: t.locations.map((l) => ({ ...l, id: null })),
+    })),
+  };
+}
+
+describe('hit location table files', () => {
+  const withoutTableIds = (t: HitLocationTable): HitLocationTable => ({
+    ...t,
+    id: null,
+    locations: t.locations.map((l) => ({ ...l, id: null })),
+  });
+
+  it('are the table keyed by its name, as among the tables of a settings file, and read back without the ids', () => {
+    const text = hitLocationTableToYaml(beast);
+    expect(text).toBe(
+      [
+        'Four-legged animal:',
+        '  die: 10',
+        '  total hp box: 6,0,2,2',
+        '  locations:',
+        '    1:',
+        '      name: Hind legs',
+        '      rolls: 1-4',
+        '    2:',
+        '      name: Head',
+        '      rolls: 5-10',
+        '      box: 0,0,2,2',
+        '',
+      ].join('\n'),
+    );
+    expect(campaignSettingsToYaml([], [], [], { ...hitPoints, tables: [beast] })).toContain(
+      text.replace(/^/gm, '    ').replace(/ +$/, ''),
+    );
+    expect(hitLocationTableFromYaml(text)).toEqual({
+      ok: true,
+      table: withoutTableIds(beast),
+      ignored: [],
+    });
+  });
+
+  it('read the table of the given name from a file of several, or a settings file, else the first', () => {
+    const settings = campaignSettingsToYaml([], [], [], {
+      ...hitPoints,
+      tables: [hitPoints.tables[0], beast],
+    });
+    const read = hitLocationTableFromYaml(settings, ' four-legged ANIMAL ');
+    expect(read.ok && read.table).toEqual(withoutTableIds(beast));
+    expect(read.ok && read.ignored).toEqual(['table Humanoid']);
+
+    const both = hitLocationTableToYaml(beast) + hitLocationTableToYaml(hitPoints.tables[0]);
+    const first = hitLocationTableFromYaml(both, 'Bird');
+    expect(first.ok && first.table.name).toBe('Four-legged animal');
+    expect(first.ok && first.ignored).toEqual(['table Humanoid']);
+  });
+
+  it('leave out what a table cannot use, and refuse a file without a table', () => {
+    const read = hitLocationTableFromYaml(
+      'Bird:\n  die: 6\n  wings: 2\n  locations:\n    1: { name: Wing, rolls: 1-3 }\n    2: { name: Tail, rolls: 9 }\n',
+    );
+    expect(read.ok && read.table.locations.map((l) => l.name)).toEqual(['Wing']);
+    expect(read.ok && read.ignored).toEqual(['Bird wings', 'location 2 Tail 9']);
+    expect(hitLocationTableFromYaml('- a list')).toEqual({
+      ok: false,
+      problems: ['The file must give a hit location table.'],
+    });
+    expect(hitLocationTableFromYaml('hit points:\n  track: true\n').ok).toBe(false);
+    expect(hitLocationTableFromYaml('a: [').ok).toBe(false);
+  });
+});
+
+describe('campaign settings files', () => {
+  it('are written as YAML and read back without the ids', () => {
+    const text = campaignSettingsToYaml(stats, skills, states, hitPoints);
+    expect(text).toBe(
+      [
+        'stats:',
+        '  STR: Strength',
+        '  AGI: Agility',
+        'skills:',
+        '  # Uppfatning',
+        '  - Finna Ting',
+        '  - Lyssna',
+        '  # Tjuvfärdigheter',
+        '  - Smyga',
+        '  # Övrigt',
+        'states:',
+        '  Stunned:',
+        '    icon: stunned',
+        '    turns: true',
+        '    may act: false',
+        '  Dead:',
+        '    icon: dead',
+        '    turns: false',
+        '    may act: false',
+        'hit points:',
+        '  track: true',
+        '  total hp: true',
+        '  hit locations: true',
+        '  locations reduce total: false',
+        '  tables:',
+        '    Humanoid:',
+        '      die: 20',
+        '      locations:',
+        '        2:',
+        '          name: Legs',
+        '          rolls: 1-9',
+        '        1:',
+        '          name: Head',
+        '          rolls: 20',
+        '',
+      ].join('\n'),
+    );
+    expect(campaignSettingsFromYaml(text, ICONS)).toEqual({
+      ok: true,
+      trackExperience: false,
+      statModifierStyle: 'CHEVRON',
+      stats: stats.map((s) => ({ ...s, id: null })),
+      skills: skills.map((s) => ({ ...s, id: null })),
+      states: states.map((s) => ({ ...s, id: null })),
+      hitPoints: withoutIds(hitPoints),
+      gear: [],
+      ignored: [],
+    });
+  });
+
+  it('write empty lists as nothing, not {}', () => {
+    const text = campaignSettingsToYaml([], [], [], {
+      ...hitPoints,
+      tables: [{ ...hitPoints.tables[0], locations: [] }],
+    });
+    expect(text).not.toContain('{}');
+    expect(text).toContain('stats:\n');
+    expect(text).toContain('skills:\n');
+    expect(text).toContain('states:\n');
+    expect(text).toContain('      locations:\n');
+    expect(campaignSettingsToYaml([], [], [], { ...hitPoints, tables: [] })).toContain(
+      '  tables:\n',
+    );
+  });
+
+  it('write and read back several tables in their order, each with its die, locations and Total HP box', () => {
+    const both: HitPoints = { ...hitPoints, tables: [beast, hitPoints.tables[0]] };
+    const text = campaignSettingsToYaml([], [], [], both);
+    expect(text).toContain(
+      '  tables:\n    Four-legged animal:\n      die: 10\n      total hp box: 6,0,2,2\n      locations:\n' +
+        '        1:\n          name: Hind legs\n          rolls: 1-4\n        2:\n          name: Head\n' +
+        '          rolls: 5-10\n          box: 0,0,2,2\n    Humanoid:\n      die: 20\n',
+    );
+    const read = campaignSettingsFromYaml(text, ICONS);
+    expect(read.ok && read.hitPoints).toEqual(withoutIds(both));
+    expect(read.ok && read.ignored).toEqual([]);
+  });
+
+  it('leave out tables named twice or without a name, and what a table cannot use', () => {
+    const read = campaignSettingsFromYaml(
+      [
+        'hit points:',
+        '  total hp: true',
+        '  die: 12',
+        '  tables:',
+        '    Beast:',
+        '      die: 6',
+        '      colour: red',
+        '      locations:',
+        '        1: { name: Legs, rolls: 1-3 }',
+        '        2: { name: Head, rolls: 5-9 }',
+        '    beast:',
+        '      die: 8',
+        '    Bird: wings',
+        '    Fish:',
+      ].join('\n'),
+      ICONS,
+    );
+    if (!read.ok) {
+      throw new Error('not read');
+    }
+    expect(read.hitPoints.tables).toEqual([
+      {
+        id: null,
+        name: 'Beast',
+        die: 6,
+        locations: [{ id: null, number: 1, name: 'Legs', rollFrom: 1, rollTo: 3, box: null }],
+        totalBox: null,
+      },
+      { id: null, name: 'Fish', die: 20, locations: [], totalBox: null },
+    ]);
+    expect(read.ignored).toEqual([
+      'hit points die',
+      'Beast colour',
+      'location 2 Head 5-9',
+      'table beast',
+      'table Bird',
+    ]);
+  });
+
+  it('empty what the file leaves out', () => {
+    expect(campaignSettingsFromYaml('states:\n', ICONS)).toEqual({
+      ok: true,
+      trackExperience: false,
+      statModifierStyle: 'CHEVRON',
+      stats: [],
+      skills: [],
+      states: [],
+      hitPoints: {
+        enabled: false,
+        totalHpUsed: false,
+        hitLocationsUsed: false,
+        tables: [],
+        locationsReduceTotal: false,
+        armorEnabled: false,
+      },
+      gear: [],
+      ignored: [],
+    });
+  });
+
+  it('leave out what cannot be used and say what it was', () => {
+    const read = campaignSettingsFromYaml(
+      [
+        'stats:',
+        '  STR: Strength',
+        '  str: Stamina',
+        '  AGI:',
+        '  POW: Strength',
+        '  TOOLONGABBR: Wisdom',
+        '  CON: 12',
+        'states:',
+        '  Prone:',
+        '  Burning:',
+        '    icon: fire',
+        '    turns: maybe',
+        '    colour: red',
+        '  prone:',
+        '    icon: dead',
+        'hit points:',
+        '  track: true',
+        '  die: 6',
+        '  locations:',
+        '    Legs: 1-3',
+        '    Arms: 3-4',
+        '    Head: 6-9',
+        '    Tail: x',
+        '    Body: 5',
+        'extra: 1',
+      ].join('\n'),
+      ICONS,
+    );
+    expect(read).toEqual({
+      ok: true,
+      trackExperience: false,
+      statModifierStyle: 'CHEVRON',
+      stats: [{ id: null, name: 'Strength', abbreviation: 'STR' }],
+      skills: [],
+      states: [
+        { id: null, name: 'Prone', icon: 'stunned', hasDuration: true, mayAct: true },
+        { id: null, name: 'Burning', icon: 'stunned', hasDuration: true, mayAct: true },
+      ],
+      hitPoints: {
+        enabled: false,
+        totalHpUsed: false,
+        hitLocationsUsed: false,
+        // A file from before there were several tables has a single one, called Humanoid.
+        tables: [
+          {
+            id: null,
+            name: 'Humanoid',
+            die: 6,
+            locations: [
+              { id: null, number: null, name: 'Legs', rollFrom: 1, rollTo: 3, box: null },
+              { id: null, number: null, name: 'Body', rollFrom: 5, rollTo: 5, box: null },
+            ],
+            totalBox: null,
+          },
+        ],
+        locationsReduceTotal: false,
+        armorEnabled: false,
+      },
+      gear: [],
+      ignored: expect.any(Array),
+    });
+    if (read.ok) {
+      expect(read.ignored).toEqual([
+        'extra',
+        'stat str Stamina',
+        'stat AGI',
+        'stat POW Strength',
+        'stat TOOLONGABBR Wisdom',
+        'stat CON 12',
+        'Burning colour',
+        'Burning icon fire',
+        'Burning turns maybe',
+        'state prone',
+        'Arms 3-4',
+        'Head 6-9',
+        'Tail x',
+        'hit points track (needs Total HP or a hit location)',
+      ]);
+    }
+  });
+
+  it('keep where the locations are in the figure, and whether their damage comes off Total HP', () => {
+    const placed: HitPoints = {
+      ...hitPoints,
+      locationsReduceTotal: true,
+      tables: [
+        {
+          id: null,
+          name: 'Humanoid',
+          die: 20,
+          locations: [
+            {
+              id: null,
+              number: 1,
+              name: 'Legs',
+              rollFrom: 1,
+              rollTo: 9,
+              box: { x: 2, y: 6, w: 4, h: 3 },
+            },
+            { id: null, number: 2, name: 'Head', rollFrom: 20, rollTo: 20, box: null },
+          ],
+          totalBox: null,
+        },
+      ],
+    };
+    const text = campaignSettingsToYaml([], [], [], placed);
+    expect(text).toContain(
+      '  locations reduce total: true\n  tables:\n    Humanoid:\n      die: 20\n      locations:\n' +
+        '        1:\n          name: Legs\n          rolls: 1-9\n          box: 2,6,4,3\n' +
+        '        2:\n          name: Head\n          rolls: 20\n',
+    );
+    const read = campaignSettingsFromYaml(text, ICONS);
+    expect(read.ok && read.hitPoints).toEqual(placed);
+  });
+
+  it('keep a location whose box is outside the figure or on another box, without the box', () => {
+    const read = campaignSettingsFromYaml(
+      [
+        'hit points:',
+        '  total hp: true',
+        '  locations:',
+        '    Legs:',
+        '      rolls: 1-9',
+        '      box: 0,0,2,2',
+        '    Arms:',
+        '      rolls: 10-12',
+        '      box: 1,1,1,1',
+        '    Head:',
+        '      rolls: 20',
+        '      box: 13,9,2,1',
+        '      colour: red',
+        '    Tail:',
+        '      rolls: 13',
+        '      box: left',
+      ].join('\n'),
+      ICONS,
+    );
+    if (!read.ok) {
+      throw new Error('not read');
+    }
+    expect(read.hitPoints.tables[0].locations.map((l) => [l.name, l.box])).toEqual([
+      ['Legs', { x: 0, y: 0, w: 2, h: 2 }],
+      ['Arms', null],
+      ['Head', null],
+      ['Tail', null],
+    ]);
+    expect(read.ignored).toEqual([
+      'Arms box 1,1,1,1',
+      'Head colour',
+      'Head box 13,9,2,1',
+      'Tail box left',
+    ]);
+  });
+
+  it('refuse a file that is not a list of entries', () => {
+    expect(campaignSettingsFromYaml('- a\n- b', ICONS)).toEqual({
+      ok: false,
+      problems: ['The file must list stats, states and hit points.'],
+    });
+    expect(campaignSettingsFromYaml('a: [', ICONS).ok).toBe(false);
+  });
+
+  it('leave out numbered locations without a name, numbered twice or off 1 to 999', () => {
+    const read = campaignSettingsFromYaml(
+      [
+        'hit points:',
+        '  total hp: true',
+        '  locations:',
+        '    3:',
+        '      name: Legs',
+        '      rolls: 1-9',
+        '    4:',
+        '      rolls: 10',
+        '    3:',
+        '      name: Arms',
+        '      rolls: 11',
+        '    0:',
+        '      name: Tail',
+        '      rolls: 12',
+        '    5: 13',
+      ].join('\n'),
+      ICONS,
+    );
+    if (!read.ok) {
+      throw new Error('not read');
+    }
+    expect(read.hitPoints.tables[0].locations.map((l) => [l.number, l.name])).toEqual([
+      [3, 'Legs'],
+    ]);
+    expect(read.ignored).toEqual([
+      'location 4 10',
+      'location 3 Arms 11',
+      'location 0 Tail 12',
+      'location 5',
+    ]);
+  });
+
+  it('keep the ids of the locations of the same numbers, whatever they are called now', () => {
+    const read = campaignSettingsFromYaml(
+      'hit points:\n  locations:\n    1:\n      name: Skull\n      rolls: 20\n    9:\n      name: Tail\n      rolls: 1-5\n',
+      ICONS,
+    );
+    if (!read.ok) {
+      throw new Error('not read');
+    }
+    const matched = matchedToCampaign(read.stats, read.skills, read.states, read.hitPoints, {
+      stats,
+      skills,
+      states,
+      hitPoints,
+    });
+    expect(matched.hitPoints.tables[0].id).toBe('h');
+    expect(matched.hitPoints.tables[0].locations.map((l) => [l.id, l.number, l.name])).toEqual([
+      ['l2', 1, 'Skull'],
+      [null, 9, 'Tail'],
+    ]);
+  });
+
+  it('keep the ids of the tables of the same names, and of the locations of the same numbers in them', () => {
+    const read = campaignSettingsFromYaml(
+      [
+        'hit points:',
+        '  tables:',
+        '    four-legged animal:',
+        '      die: 10',
+        '      locations:',
+        '        1: { name: Hind legs, rolls: 1-4 }',
+        '    Bird:',
+        '      die: 6',
+        '      locations:',
+        '        1: { name: Wings, rolls: 1-6 }',
+        '    Humanoid:',
+        '      locations:',
+        '        2: { name: Legs, rolls: 1-9 }',
+      ].join('\n'),
+      ICONS,
+    );
+    if (!read.ok) {
+      throw new Error('not read');
+    }
+    const matched = matchedToCampaign(read.stats, read.skills, read.states, read.hitPoints, {
+      stats,
+      skills,
+      states,
+      hitPoints: { ...hitPoints, tables: [hitPoints.tables[0], beast] },
+    });
+    expect(
+      matched.hitPoints.tables.map((t) => [t.id, t.name, t.locations.map((l) => l.id)]),
+    ).toEqual([
+      ['b', 'four-legged animal', ['b1']],
+      [null, 'Bird', [null]],
+      ['h', 'Humanoid', ['l1']],
+    ]);
+  });
+
+  it('keep the ids of the stats, states and locations that stay, matched by abbreviation and name', () => {
+    const read = campaignSettingsFromYaml(
+      'stats:\n  agi: Agility\n  INT: Intelligence\nstates:\n  stunned:\n  Hidden:\nhit points:\n  die: 20\n  locations:\n    head: 20\n    Arm: 1-5\n',
+      ICONS,
+    );
+    if (!read.ok) {
+      throw new Error('not read');
+    }
+    const matched = matchedToCampaign(read.stats, read.skills, read.states, read.hitPoints, {
+      stats,
+      skills,
+      states,
+      hitPoints,
+    });
+    expect(matched.stats.map((s) => s.id)).toEqual(['t2', null]);
+    expect(matched.states.map((s) => s.id)).toEqual(['s1', null]);
+    expect(matched.hitPoints.tables[0].locations.map((l) => l.id)).toEqual(['l2', null]);
+  });
+
+  it('read skill groups from the comments among the skills, however far they are indented', () => {
+    const read = campaignSettingsFromYaml(
+      [
+        'stats:',
+        '  STR: Strength',
+        'skills:',
+        '    # Uppfatning',
+        '  - Finna Ting',
+        '  - Lyssna # not a group',
+        '',
+        '# Tjuvfärdigheter',
+        '  - Smyga',
+        '  - "Gömma: Sig"',
+        '  #',
+        '  # Sist',
+        '# Not about skills',
+        'states:',
+      ].join('\n'),
+      ICONS,
+    );
+    expect(read.ok && read.skills).toEqual([
+      { id: null, name: 'Uppfatning', group: true },
+      { id: null, name: 'Finna Ting', group: false },
+      { id: null, name: 'Lyssna', group: false },
+      { id: null, name: 'Tjuvfärdigheter', group: true },
+      { id: null, name: 'Smyga', group: false },
+      { id: null, name: 'Gömma: Sig', group: false },
+      { id: null, name: 'Sist', group: true },
+    ]);
+  });
+
+  it('leave out skills used twice or that are not names, and keep groups of the same name', () => {
+    const read = campaignSettingsFromYaml(
+      'skills:\n  # Same\n  - Climb\n  - climb\n  - a: b\n  -\n  - 12\n  # Same\n  - ' +
+        'x'.repeat(41) +
+        '\n',
+      ICONS,
+    );
+    if (!read.ok) {
+      throw new Error('not read');
+    }
+    expect(read.skills.map((s) => [s.name, s.group])).toEqual([
+      ['Same', true],
+      ['Climb', false],
+      ['12', false],
+      ['Same', true],
+    ]);
+    expect(read.ignored).toEqual([
+      'skill climb',
+      'skill {"a":"b"}',
+      'skill null',
+      `skill ${'x'.repeat(41)}`,
+    ]);
+    expect(campaignSettingsFromYaml('skills: Climb\n', ICONS)).toMatchObject({
+      skills: [],
+      ignored: ['skills'],
+    });
+  });
+
+  it('write and read back a list of only groups', () => {
+    const only: CampaignSkill[] = [{ id: null, name: 'Later', group: true }];
+    const text = campaignSettingsToYaml([], only, [], { ...hitPoints, tables: [] });
+    expect(campaignSettingsFromYaml(text, ICONS)).toMatchObject({ ok: true, skills: only });
+  });
+
+  it('keep the ids of the skills and groups of the same names', () => {
+    const read = campaignSettingsFromYaml(
+      'skills:\n  # uppfatning\n  - lyssna\n  - Simma\n',
+      ICONS,
+    );
+    if (!read.ok) {
+      throw new Error('not read');
+    }
+    const matched = matchedToCampaign(read.stats, read.skills, read.states, read.hitPoints, {
+      stats,
+      skills,
+      states,
+      hitPoints,
+    });
+    expect(matched.skills.map((s) => s.id)).toEqual(['k1', 'k3', null]);
+  });
+
+  it('write and read whether experience is tracked', () => {
+    const text = campaignSettingsToYaml(stats, skills, states, hitPoints, true);
+    expect(text).toContain('  # Övrigt\ntrack experience: true\nstates:');
+    expect(campaignSettingsFromYaml(text, ICONS)).toMatchObject({
+      ok: true,
+      trackExperience: true,
+    });
+    expect(campaignSettingsFromYaml('track experience: often\n', ICONS)).toMatchObject({
+      trackExperience: false,
+      ignored: ['track experience often'],
+    });
+  });
+
+  it('write and read how modified stats are shown, chevron being left out', () => {
+    expect(campaignSettingsToYaml(stats, skills, states, hitPoints)).not.toContain('stat modifier');
+    const text = campaignSettingsToYaml(stats, skills, states, hitPoints, false, 'DELTA');
+    expect(text).toContain('stat modifier style: delta\nskills:');
+    expect(campaignSettingsFromYaml(text, ICONS)).toMatchObject({ statModifierStyle: 'DELTA' });
+    expect(campaignSettingsFromYaml('stat modifier style: Struck\n', ICONS)).toMatchObject({
+      statModifierStyle: 'STRUCK',
+      ignored: [],
+    });
+    expect(campaignSettingsFromYaml('stat modifier style: arrows\n', ICONS)).toMatchObject({
+      statModifierStyle: 'CHEVRON',
+      ignored: ['stat modifier style arrows'],
+    });
+  });
+
+  it('write and read armor and the library of gear, with stats by abbreviation', () => {
+    const gear: Gear[] = [
+      {
+        id: 'g1',
+        name: 'Leather',
+        active: null,
+        armor: [
+          { location: null, ap: 2 },
+          { location: 7, ap: 1 },
+        ],
+        stats: [],
+        skills: [],
+      },
+      {
+        id: 'g2',
+        name: 'Strength stone',
+        active: null,
+        armor: [],
+        stats: [{ statId: 't1', change: 2 }],
+        skills: [],
+      },
+    ];
+    expect(campaignSettingsToYaml(stats, skills, states, hitPoints)).not.toContain('armor');
+    const text = campaignSettingsToYaml(
+      stats,
+      skills,
+      states,
+      { ...hitPoints, armorEnabled: true },
+      false,
+      'CHEVRON',
+      gear,
+    );
+    expect(text).toContain('  locations reduce total: false\n  armor: true\n  tables:\n');
+    expect(text).toContain(
+      'gear:\n  Leather: { ap: { all: 2, 7: 1 } }\n  Strength stone: { stats: { STR: 2 } }\n',
+    );
+    expect(campaignSettingsFromYaml(text, ICONS)).toMatchObject({
+      hitPoints: { armorEnabled: true },
+      gear: [
+        { name: 'Leather', ap: 2, locationAp: { 7: 1 } },
+        { name: 'Strength stone', stats: { STR: 2 } },
+      ],
+      ignored: [],
+    });
+  });
+
+  it('leave out armor without hit points, and gear on or used twice', () => {
+    const read = campaignSettingsFromYaml(
+      [
+        'hit points:',
+        '  armor: true',
+        'gear:',
+        '  Leather: { ap: 2, on: true }',
+        '  leather: { ap: 3 }',
+      ].join('\n'),
+      ICONS,
+    );
+    expect(read).toMatchObject({
+      hitPoints: { armorEnabled: false },
+      gear: [{ name: 'Leather', ap: 2 }],
+      ignored: ['hit points armor (needs hit points tracked)', 'Leather on', 'gear leather'],
+    });
+  });
+});

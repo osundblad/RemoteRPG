@@ -1,9 +1,7 @@
 package se.eris.rrpg.remoterpg.web;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
-import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -17,9 +15,23 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import se.eris.rrpg.remoterpg.domain.ImageType;
-import se.eris.rrpg.remoterpg.domain.StoredImage;
+import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.BoardSnapshot;
+import se.eris.rrpg.remoterpg.dto.CampaignStateDto;
+import se.eris.rrpg.remoterpg.dto.CampaignSkillDto;
+import se.eris.rrpg.remoterpg.dto.CampaignStatDto;
+import se.eris.rrpg.remoterpg.dto.CampaignStatsDto;
+import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
+import se.eris.rrpg.remoterpg.dto.GearDto;
+import se.eris.rrpg.remoterpg.dto.SetCurrentHpRequest;
+import se.eris.rrpg.remoterpg.dto.SetExperienceRequest;
+import se.eris.rrpg.remoterpg.dto.SheetGearRequest;
+import se.eris.rrpg.remoterpg.dto.SheetInput;
+import se.eris.rrpg.remoterpg.dto.UpdateCampaignGearRequest;
+import se.eris.rrpg.remoterpg.dto.UpdateCampaignSkillsRequest;
+import se.eris.rrpg.remoterpg.dto.SetStatModifierRequest;
+import se.eris.rrpg.remoterpg.dto.UpdateCampaignStatsRequest;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.ImageDto;
 import se.eris.rrpg.remoterpg.dto.ImageUploaded;
@@ -27,17 +39,26 @@ import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.RejoinKeyResponse;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SetMapRequest;
+import se.eris.rrpg.remoterpg.dto.UpdateCampaignStatesRequest;
+import se.eris.rrpg.remoterpg.dto.HitPointsDto;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.Principals;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
+import se.eris.rrpg.remoterpg.service.CampaignGears;
+import se.eris.rrpg.remoterpg.service.CampaignStates;
+import se.eris.rrpg.remoterpg.service.CampaignSkills;
+import se.eris.rrpg.remoterpg.service.CampaignStats;
+import se.eris.rrpg.remoterpg.service.CharacterSheets;
+import se.eris.rrpg.remoterpg.service.HitLocations;
 import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.SessionService;
+import se.eris.rrpg.remoterpg.service.Thumbnails;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 
 import java.security.Principal;
-import java.time.Duration;
 import java.util.List;
+import java.util.ArrayList;
 import java.util.UUID;
 
 @RestController
@@ -49,34 +70,47 @@ public class SessionController {
     private final ImageService images;
     private final SessionLogin login;
     private final BoardEventPublisher publisher;
+    private final Thumbnails thumbnails;
+    private final CampaignStates campaignStates;
+    private final HitLocations hitLocations;
+    private final CampaignStats campaignStats;
+    private final CharacterSheets characterSheets;
+    private final CampaignSkills campaignSkills;
+    private final CampaignGears campaignGears;
 
     public SessionController(SessionService sessions, MapService maps, ImageService images, SessionLogin login,
-                             BoardEventPublisher publisher) {
+                             BoardEventPublisher publisher, Thumbnails thumbnails, CampaignStates campaignStates,
+                             HitLocations hitLocations, CampaignStats campaignStats,
+                             CharacterSheets characterSheets, CampaignSkills campaignSkills,
+                             CampaignGears campaignGears) {
+        this.campaignGears = campaignGears;
+        this.campaignSkills = campaignSkills;
+        this.campaignStates = campaignStates;
+        this.campaignStats = campaignStats;
+        this.characterSheets = characterSheets;
+        this.hitLocations = hitLocations;
         this.sessions = sessions;
         this.maps = maps;
         this.images = images;
         this.login = login;
         this.publisher = publisher;
+        this.thumbnails = thumbnails;
     }
 
     /** Creates a session; the caller becomes its game master and is logged in. */
     @PostMapping("/sessions")
-    public SessionInfo create(@Valid @RequestBody CreateSessionRequest request, HttpServletRequest httpRequest,
-                              HttpServletResponse httpResponse) {
+    public SessionInfo create(@Valid @RequestBody CreateSessionRequest request, HttpServletRequest httpRequest) {
         SessionInfo info = sessions.create(request);
-        login.login(new ParticipantPrincipal(info.participantId(), info.sessionId(), info.role()),
-                httpRequest, httpResponse);
+        login.login(new ParticipantPrincipal(info.participantId(), info.sessionId(), info.role()), httpRequest);
         return info;
     }
 
     /** Joins a session as a player using the GM's join code. */
     @PostMapping("/sessions/join")
-    public SessionInfo join(@Valid @RequestBody JoinSessionRequest request, HttpServletRequest httpRequest,
-                            HttpServletResponse httpResponse) {
+    public SessionInfo join(@Valid @RequestBody JoinSessionRequest request, HttpServletRequest httpRequest) {
         SessionService.JoinResult result = sessions.join(request);
         SessionInfo info = result.info();
-        login.login(new ParticipantPrincipal(info.participantId(), info.sessionId(), info.role()),
-                httpRequest, httpResponse);
+        login.login(new ParticipantPrincipal(info.participantId(), info.sessionId(), info.role()), httpRequest);
         publisher.publish(info.sessionId(), BoardEvent.participantJoined(result.participant()));
         return info;
     }
@@ -87,9 +121,31 @@ public class SessionController {
         return sessions.me(Principals.from(principal));
     }
 
+    /** Every campaign this browser is logged in to, the latest first, for choosing one in a new tab. */
+    @GetMapping("/me/logins")
+    public List<SessionInfo> logins(HttpServletRequest request) {
+        List<SessionInfo> infos = new ArrayList<>();
+        for (ParticipantPrincipal principal : login.all(request)) {
+            try {
+                infos.add(sessions.me(principal));
+            } catch (ResponseStatusException gone) {
+                // the campaign or the participant was deleted
+            }
+        }
+        return infos;
+    }
+
+    /** Logs the tab's campaign login out; the browser's other campaigns stay logged in. */
+    @PostMapping("/logout")
+    public void logout(Principal principal, HttpServletRequest request) {
+        login.logout(Principals.from(principal).participantId(), request);
+    }
+
     @GetMapping("/sessions/{sessionId}/board")
-    public BoardSnapshot board(@PathVariable UUID sessionId, Principal principal) {
-        return sessions.snapshot(Principals.from(principal), sessionId);
+    public BoardSnapshot board(@PathVariable UUID sessionId,
+                               @RequestParam(name = "view", required = false) String view,
+                               Principal principal) {
+        return sessions.snapshot(Principals.from(principal), sessionId, "players".equals(view));
     }
 
     /**
@@ -100,6 +156,143 @@ public class SessionController {
     public RejoinKeyResponse rejoinKey(@PathVariable UUID sessionId, @PathVariable UUID participantId,
                                        Principal principal) {
         return sessions.rejoinKeyOf(Principals.from(principal), sessionId, participantId);
+    }
+
+    /** GM: saves the campaign's list of PC/NPC states and returns it as stored. */
+    @PutMapping("/sessions/{sessionId}/states")
+    public List<CampaignStateDto> updateStates(@PathVariable UUID sessionId,
+                                               @RequestBody UpdateCampaignStatesRequest request, Principal principal) {
+        List<BoardEvent> events = campaignStates.update(Principals.from(principal), sessionId, request);
+        events.forEach(event -> publisher.publish(sessionId, event));
+        return events.getFirst().states();
+    }
+
+    /** GM: saves the campaign's hit point settings and returns them as stored. */
+    @PutMapping("/sessions/{sessionId}/hit-points")
+    public HitPointsDto updateHitPoints(@PathVariable UUID sessionId, @RequestBody HitPointsDto request,
+                                        Principal principal) {
+        BoardEvent event = hitLocations.update(Principals.from(principal), sessionId, request);
+        publisher.publish(sessionId, event);
+        characterSheets.refreshWounds(sessionId).forEach(e -> publisher.publish(sessionId, e));
+        return event.hitPoints();
+    }
+
+    /** GM: the campaign's stats, with how many sheets have a value for each. */
+    @GetMapping("/sessions/{sessionId}/stats")
+    public CampaignStatsDto stats(@PathVariable UUID sessionId, Principal principal) {
+        return campaignStats.withCounts(Principals.from(principal), sessionId);
+    }
+
+    /** GM: saves the campaign's list of stats and returns it as stored. */
+    @PutMapping("/sessions/{sessionId}/stats")
+    public List<CampaignStatDto> updateStats(@PathVariable UUID sessionId,
+                                             @RequestBody UpdateCampaignStatsRequest request, Principal principal) {
+        BoardEvent event = campaignStats.update(Principals.from(principal), sessionId, request);
+        publisher.publish(sessionId, event);
+        return event.stats();
+    }
+
+    /** GM: saves the campaign's list of skills and returns it as stored; renamed skills are renamed on the sheets. */
+    @PutMapping("/sessions/{sessionId}/skills")
+    public List<CampaignSkillDto> updateSkills(@PathVariable UUID sessionId,
+                                               @RequestBody UpdateCampaignSkillsRequest request, Principal principal) {
+        CampaignSkills.Update update = campaignSkills.update(Principals.from(principal), sessionId, request);
+        publisher.publish(sessionId, update.event());
+        update.sheets().forEach(publisher::publishSheet);
+        return update.event().skills();
+    }
+
+    /** GM: saves the campaign's library of gear and returns it as stored; sheets keep their copies. */
+    @PutMapping("/sessions/{sessionId}/gear")
+    public List<GearDto> updateGear(@PathVariable UUID sessionId, @RequestBody UpdateCampaignGearRequest request,
+                                    Principal principal) {
+        BoardEvent event = campaignGears.update(Principals.from(principal), sessionId, request);
+        publisher.publish(sessionId, event);
+        return event.gear();
+    }
+
+    /** The sheets the viewer may see: the GM every one, a player those of the PCs they control. */
+    @GetMapping("/sessions/{sessionId}/sheets")
+    public List<CharacterSheetDto> sheets(@PathVariable UUID sessionId, Principal principal) {
+        return characterSheets.visible(Principals.from(principal), sessionId);
+    }
+
+    /** The sheet of a token's character: the GM may see any, a player those of the PCs they control. */
+    @GetMapping("/sessions/{sessionId}/tokens/{tokenId}/sheet")
+    public CharacterSheetDto sheet(@PathVariable UUID sessionId, @PathVariable UUID tokenId, Principal principal) {
+        return characterSheets.get(Principals.from(principal), sessionId, tokenId);
+    }
+
+    /** Replaces the sheet of a token's character with the one from a sheet file; returns it as stored. */
+    @PutMapping("/sessions/{sessionId}/tokens/{tokenId}/sheet")
+    public CharacterSheetDto uploadSheet(@PathVariable UUID sessionId, @PathVariable UUID tokenId,
+                                         @RequestBody SheetInput request, Principal principal) {
+        ParticipantPrincipal actor = Principals.from(principal);
+        CharacterSheets.Change change = characterSheets.replace(actor, sessionId, tokenId, request);
+        publisher.publishSheet(change);
+        return change.sheetFor(actor);
+    }
+
+    /** Sets the current HP of a token's character at a hit location, or its Total HP; returns the sheet. */
+    @PutMapping("/sessions/{sessionId}/tokens/{tokenId}/sheet/hp")
+    public CharacterSheetDto setCurrentHp(@PathVariable UUID sessionId, @PathVariable UUID tokenId,
+                                          @RequestBody SetCurrentHpRequest request, Principal principal) {
+        ParticipantPrincipal actor = Principals.from(principal);
+        CharacterSheets.Change change = characterSheets.setCurrentHp(actor, sessionId, tokenId, request);
+        publisher.publishSheet(change);
+        return change.sheetFor(actor);
+    }
+
+    /**
+     * Sets the experience a token's character has collected in one of its skills; returns the sheet. The GM's changes
+     * are held until granted.
+     */
+    @PutMapping("/sessions/{sessionId}/tokens/{tokenId}/sheet/experience")
+    public CharacterSheetDto setExperience(@PathVariable UUID sessionId, @PathVariable UUID tokenId,
+                                           @RequestBody SetExperienceRequest request, Principal principal) {
+        ParticipantPrincipal actor = Principals.from(principal);
+        CharacterSheets.Change change = characterSheets.setExperience(actor, sessionId, tokenId, request);
+        publisher.publishSheet(change);
+        return change.sheetFor(actor);
+    }
+
+    /** Sets the temporary modifier of one of a token's character's stats; returns the sheet. */
+    @PutMapping("/sessions/{sessionId}/tokens/{tokenId}/sheet/stat-modifier")
+    public CharacterSheetDto setStatModifier(@PathVariable UUID sessionId, @PathVariable UUID tokenId,
+                                             @RequestBody SetStatModifierRequest request, Principal principal) {
+        ParticipantPrincipal actor = Principals.from(principal);
+        CharacterSheets.Change change = characterSheets.setStatModifier(actor, sessionId, tokenId, request);
+        publisher.publishSheet(change);
+        return change.sheetFor(actor);
+    }
+
+    /** Puts a copy of the campaign's gear on a token's character's sheet, or turns its gear on or off. */
+    @PutMapping("/sessions/{sessionId}/tokens/{tokenId}/sheet/gear")
+    public CharacterSheetDto setGear(@PathVariable UUID sessionId, @PathVariable UUID tokenId,
+                                     @RequestBody SheetGearRequest request, Principal principal) {
+        ParticipantPrincipal actor = Principals.from(principal);
+        CharacterSheets.Change change = characterSheets.setGear(actor, sessionId, tokenId, request);
+        publisher.publishSheet(change);
+        return change.sheetFor(actor);
+    }
+
+    /** GM: grants the experience held in the skills of a token's character; returns the sheet. */
+    @PostMapping("/sessions/{sessionId}/tokens/{tokenId}/sheet/experience/grant")
+    public CharacterSheetDto grantHeldExperience(@PathVariable UUID sessionId, @PathVariable UUID tokenId,
+                                                 Principal principal) {
+        ParticipantPrincipal actor = Principals.from(principal);
+        CharacterSheets.Change change = characterSheets.grantHeldExperience(actor, sessionId, tokenId);
+        publisher.publishSheet(change);
+        return change.sheetFor(actor);
+    }
+
+    /** GM: grants the experience held in the skills of every character in the campaign; returns how many had some. */
+    @PostMapping("/sessions/{sessionId}/experience/grant")
+    public int grantAllHeldExperience(@PathVariable UUID sessionId, Principal principal) {
+        List<CharacterSheets.Change> changes =
+                characterSheets.grantAllHeldExperience(Principals.from(principal), sessionId);
+        changes.forEach(publisher::publishSheet);
+        return changes.size();
     }
 
     @PutMapping("/sessions/{sessionId}/maps/{mapId}/image")
@@ -130,13 +323,10 @@ public class SessionController {
         return images.listByType(Principals.from(principal), sessionId, type);
     }
 
+    /** An image's bytes; with {@code size}, a small copy for lists (its shorter side about that many pixels). */
     @GetMapping("/sessions/{sessionId}/images/{imageId}")
     public ResponseEntity<byte[]> image(@PathVariable UUID sessionId, @PathVariable UUID imageId,
-                                        Principal principal) {
-        StoredImage image = images.get(Principals.from(principal), sessionId, imageId);
-        return ResponseEntity.ok()
-                .contentType(MediaType.parseMediaType(image.getContentType()))
-                .cacheControl(CacheControl.maxAge(Duration.ofDays(1)).cachePrivate().immutable())
-                .body(image.getData());
+                                        @RequestParam(required = false) Integer size, Principal principal) {
+        return ImageResponses.of(images.get(Principals.from(principal), sessionId, imageId), size, thumbnails);
     }
 }

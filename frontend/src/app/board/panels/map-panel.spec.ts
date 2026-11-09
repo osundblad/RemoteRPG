@@ -1,8 +1,9 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 import { BoardGrowth, ImageInfo, MapInfo } from '../../core/models';
+import { DEFAULT_GRID_PALETTE, SettingsService } from '../../core/settings.service';
 import { Bounds } from '../board-growth';
-import { chooseFile, clearImage } from '../../../testing/dom-helpers';
+import { chooseFile, clearImage, pickColor } from '../../../testing/dom-helpers';
 import { MapPanel } from './map-panel';
 
 /** The slider inside the label that starts with the given text. */
@@ -24,12 +25,19 @@ describe('MapPanel', () => {
     worldHeight,
     showGrid: true,
     gridColor: '#ffffff',
+    backgroundColor: '#2b2d36',
     gridOpacity: 0.5,
     imageScale: 1,
     imageOffsetX: 0,
     imageOffsetY: 0,
     fogEnabled: false,
     autoRecalculateFog: false,
+    defaultVisionRadius: 6,
+    turnsEnabled: false,
+    turn: 1,
+    statesEnabled: false,
+    stateTurnsGmOnly: true,
+    sortOrder: 0,
     revealed: true,
   });
 
@@ -51,7 +59,9 @@ describe('MapPanel', () => {
     const button = buttonNamed('Set board size');
     const fit = buttonNamed('Fit to content');
     const anchor = (label: string) => {
-      (el.querySelector(`button[aria-label="Keep ${label} in place"]`) as HTMLButtonElement).click();
+      (
+        el.querySelector(`button[aria-label="Keep ${label} in place"]`) as HTMLButtonElement
+      ).click();
       fixture.detectChanges();
     };
     const type = (input: HTMLInputElement, value: string) => {
@@ -63,12 +73,23 @@ describe('MapPanel', () => {
       Array.from(el.querySelectorAll('.hint'))
         .map((h) => h.textContent?.trim())
         .join(' | ');
-    return { fixture, el, emitted, width: numbers[0], height: numbers[1], button, fit, anchor, type, hint };
+    return {
+      fixture,
+      el,
+      emitted,
+      width: numbers[0],
+      height: numbers[1],
+      button,
+      fit,
+      anchor,
+      type,
+      hint,
+    };
   }
 
-  it('heads the panel with the map name, without a background yet', () => {
+  it('shows no image heading without a background', () => {
     const { el } = setup(map());
-    expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Background of Town');
+    expect(el.querySelector('.hint')).toBeNull();
   });
 
   it('shows the file picker as an image icon titled "Select File"', () => {
@@ -91,19 +112,19 @@ describe('MapPanel', () => {
     const { fixture, el } = setup(map());
     chooseFile(el, 'cave.png');
     fixture.detectChanges();
-    expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Background of Town: cave');
+    expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Image: cave');
 
     // The upload makes the board resync: the map briefly drops, then returns as the same map. The name survives.
     fixture.componentRef.setInput('map', null);
     fixture.detectChanges();
     fixture.componentRef.setInput('map', { ...map(), mapImageId: 'uploaded' });
     fixture.detectChanges();
-    expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Background of Town: cave');
+    expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Image: cave');
 
     // Switching to a different map forgets it.
     fixture.componentRef.setInput('map', { ...map(), id: 'm2', name: 'Cave' });
     fixture.detectChanges();
-    expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Background of Cave');
+    expect(el.querySelector('.hint')).toBeNull();
   });
 
   it('shows the size of the map in squares and has nothing to apply yet', () => {
@@ -148,7 +169,7 @@ describe('MapPanel', () => {
     type(width, '29');
     type(height, '25');
     expect(button.disabled).toBe(true);
-    expect(hint()).toContain('The board can only grow');
+    expect(hint()).toContain('Set board size can only grow the board');
     button.click();
     expect(emitted).toEqual([]);
   });
@@ -179,12 +200,39 @@ describe('MapPanel', () => {
       expect(emitted).toEqual([{ left: 1, top: 0, right: 0, bottom: 0 }]);
     });
 
-    it('says so when everything already fits', () => {
-      const { fixture, emitted, fit, hint } = setup(map(), { minX: 0, minY: 0, maxX: 2100, maxY: 1400 });
+    it('removes whole empty rows and columns at the edges', () => {
+      // 150 px empty on the left is two whole squares; 69 px on the right is less than one, so it stays.
+      const { emitted, fit } = setup(map(), { minX: 150, minY: 700, maxX: 2031, maxY: 1050 });
+      fit.click();
+      expect(emitted).toEqual([{ left: -2, top: -10, right: 0, bottom: -5 }]);
+    });
+
+    it('grows on one side while shrinking on another', () => {
+      const grown = { ...map(), originX: -140, originY: -70 };
+      const { emitted, fit } = setup(grown, { minX: -280, minY: 0, maxX: 1500, maxY: 1330 });
+      fit.click();
+      expect(emitted).toEqual([{ left: 2, top: -1, right: -6, bottom: 0 }]);
+    });
+
+    it('always keeps at least one square', () => {
+      // A dot right on a square corner would otherwise leave nothing on either side of it.
+      const small = { ...map(140, 140) };
+      const { emitted, fit } = setup(small, { minX: 70, minY: 70, maxX: 70, maxY: 70 });
+      fit.click();
+      expect(emitted).toEqual([{ left: -1, top: -1, right: 0, bottom: 0 }]);
+    });
+
+    it('says so when the board already fits the content', () => {
+      const { fixture, emitted, fit, hint } = setup(map(), {
+        minX: 0,
+        minY: 0,
+        maxX: 2100,
+        maxY: 1400,
+      });
       fit.click();
       fixture.detectChanges();
       expect(emitted).toEqual([]);
-      expect(hint()).toContain('Everything already fits on the board.');
+      expect(hint()).toContain('The board already fits the content.');
     });
 
     it('does nothing on an empty board', () => {
@@ -192,7 +240,7 @@ describe('MapPanel', () => {
       fit.click();
       fixture.detectChanges();
       expect(emitted).toEqual([]);
-      expect(hint()).toContain('Everything already fits');
+      expect(hint()).toContain('The board already fits the content.');
     });
   });
 
@@ -213,23 +261,51 @@ describe('MapPanel', () => {
     expect(box.checked).toBe(false);
   });
 
+  it('has a Background color picker that follows the map and reports the chosen color', () => {
+    const { fixture, el } = setup({ ...map(), backgroundColor: '#3a5f0b' });
+    const picker = el.querySelector('button[name=backgroundColor]') as HTMLButtonElement;
+    expect(el.textContent).toContain('Background color');
+    expect(picker.dataset['color']).toBe('#3a5f0b');
+    const emitted: string[] = [];
+    fixture.componentInstance.backgroundColorChange.subscribe((c) => emitted.push(c));
+
+    pickColor(fixture, picker, '#000000');
+    expect(emitted).toEqual(['#000000']);
+  });
+
   it('has a Grid color picker that follows the map and reports the chosen color', () => {
     const { fixture, el } = setup({ ...map(), gridColor: '#ff8800' });
-    const picker = el.querySelector('input[type=color]') as HTMLInputElement;
+    const picker = el.querySelector('button[name=gridColor]') as HTMLButtonElement;
     expect(el.textContent).toContain('Grid color');
-    expect(picker.value).toBe('#ff8800');
+    expect(picker.dataset['color']).toBe('#ff8800');
     expect(picker.disabled).toBe(false);
     const emitted: string[] = [];
     fixture.componentInstance.gridColorChange.subscribe((c) => emitted.push(c));
 
-    picker.value = '#0000ff';
-    picker.dispatchEvent(new Event('change'));
+    pickColor(fixture, picker, '#0000ff');
     expect(emitted).toEqual(['#0000ff']);
 
     fixture.componentRef.setInput('map', { ...map(), showGrid: false, gridColor: '#00ff00' });
     fixture.detectChanges();
-    expect(picker.value).toBe('#00ff00');
+    expect(picker.dataset['color']).toBe('#00ff00');
     expect(picker.disabled).toBe(true); // nothing to color while the grid is hidden
+  });
+
+  it('offers the grid palette from the settings in the Grid color picker', () => {
+    localStorage.clear();
+    TestBed.inject(SettingsService).setPaletteColor('grid', 1, '#123456');
+    const { fixture, el } = setup(map());
+    (el.querySelector('button[name=gridColor]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    const swatches = [...el.querySelectorAll('[role=dialog] button[aria-label^="Pick "]')].map(
+      (b) => b.getAttribute('aria-label')!.slice('Pick '.length),
+    );
+    expect(swatches).toEqual([
+      DEFAULT_GRID_PALETTE[0],
+      '#123456',
+      ...DEFAULT_GRID_PALETTE.slice(2),
+    ]);
+    localStorage.clear();
   });
 
   describe('grid opacity', () => {
@@ -283,11 +359,9 @@ describe('MapPanel', () => {
       mapImageId: 'img1',
       imageScale,
     });
-    const slider = (el: HTMLElement) => rangeOf(el, 'Image scale');
+    const slider = (el: HTMLElement) => el.querySelector('#map-image-scale') as HTMLInputElement;
     const reset = (el: HTMLElement) =>
-      Array.from(el.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('Reset image scale'),
-      ) as HTMLButtonElement;
+      el.querySelector('button[aria-label="Reset image scale"]') as HTMLButtonElement;
 
     it('shows the scale in percent and sends it as a fraction', () => {
       const { fixture, el } = setup(withPicture(1.5));
@@ -336,6 +410,78 @@ describe('MapPanel', () => {
       fixture.detectChanges();
       expect(slider(el).value).toBe('130');
     });
+
+    const exact = (el: HTMLElement) =>
+      el.querySelector('input[aria-label="Exact image scale"]') as HTMLInputElement;
+    const squares = (el: HTMLElement) =>
+      el.querySelector('input[aria-label="Image width in squares"]') as HTMLInputElement;
+    it('takes an exact scale in hundredths of a percent', () => {
+      const { fixture, el, type } = setup(withPicture(1));
+      const emitted: number[] = [];
+      fixture.componentInstance.imageScaleChange.subscribe((s) => emitted.push(s));
+
+      type(exact(el), '123.456');
+
+      expect(emitted).toEqual([1.2346]);
+      expect(el.textContent).toContain('Image scale: 123.46%');
+    });
+
+    it('waits while the exact scale is out of range, and shows the scale again on blur', () => {
+      const { fixture, el, type } = setup(withPicture(1));
+      const emitted: number[] = [];
+      fixture.componentInstance.imageScaleChange.subscribe((s) => emitted.push(s));
+
+      exact(el).dispatchEvent(new Event('focus'));
+      type(exact(el), '1'); // on the way to 150
+      expect(emitted).toEqual([]);
+      expect(exact(el).value).toBe('1');
+
+      exact(el).dispatchEvent(new Event('blur'));
+      expect(exact(el).value).toBe('100');
+    });
+
+    it('shows the picture width in squares at the current scale', () => {
+      const { fixture, el } = setup(withPicture(1.5));
+      fixture.componentRef.setInput('pictureSize', () => ({ width: 2800, height: 2000 }));
+      fixture.detectChanges();
+
+      expect(squares(el).value).toBe('60'); // 2800 px × 1.5 / 70 px per square
+    });
+
+    it('scales the picture to the width typed in squares', () => {
+      const { fixture, el, type } = setup(withPicture(1));
+      fixture.componentRef.setInput('pictureSize', () => ({ width: 2800, height: 2000 }));
+      fixture.detectChanges();
+      const emitted: number[] = [];
+      fixture.componentInstance.imageScaleChange.subscribe((s) => emitted.push(s));
+
+      squares(el).dispatchEvent(new Event('focus'));
+      type(squares(el), '32');
+
+      expect(emitted).toEqual([0.8]);
+      expect(el.textContent).toContain('Image scale: 80%');
+      expect(exact(el).value).toBe('80');
+      expect(squares(el).value).toBe('32');
+    });
+
+    it('explains on blur when the typed squares need a scale outside the range', () => {
+      const { fixture, el, type } = setup(withPicture(1));
+      fixture.componentRef.setInput('pictureSize', () => ({ width: 100, height: 100 }));
+      fixture.detectChanges();
+      const emitted: number[] = [];
+      fixture.componentInstance.imageScaleChange.subscribe((s) => emitted.push(s));
+
+      squares(el).dispatchEvent(new Event('focus'));
+      type(squares(el), '10');
+      expect(el.textContent).not.toContain('That needs a scale');
+
+      squares(el).dispatchEvent(new Event('blur'));
+      fixture.detectChanges();
+
+      expect(emitted).toEqual([]);
+      expect(el.textContent).toContain('That needs a scale of 700%');
+      expect(squares(el).value).toBe('1.43'); // back to the actual width: 100 px / 70
+    });
   });
 
   describe('image position', () => {
@@ -348,9 +494,7 @@ describe('MapPanel', () => {
     const field = (el: HTMLElement, axis: 'X' | 'Y') =>
       el.querySelector(`input[aria-label="Image ${axis} offset"]`) as HTMLInputElement;
     const reset = (el: HTMLElement) =>
-      Array.from(el.querySelectorAll('button')).find((b) =>
-        b.textContent?.includes('Reset image position'),
-      ) as HTMLButtonElement;
+      el.querySelector('button[aria-label="Reset image position"]') as HTMLButtonElement;
     const type = (input: HTMLInputElement, value: string) => {
       input.value = value;
       input.dispatchEvent(new Event('input'));
@@ -431,9 +575,30 @@ describe('MapPanel', () => {
 
   describe('background search', () => {
     const backgrounds: ImageInfo[] = [
-      { id: 'b1', name: 'Dark Cave', type: 'BACKGROUND', contentType: 'image/png', createdAt: '' },
-      { id: 'b2', name: 'Forest Clearing', type: 'BACKGROUND', contentType: 'image/png', createdAt: '' },
-      { id: 'b3', name: 'Dungeon Entrance', type: 'BACKGROUND', contentType: 'image/png', createdAt: '' },
+      {
+        id: 'b1',
+        name: 'Dark Cave',
+        folder: '',
+        type: 'BACKGROUND',
+        contentType: 'image/png',
+        createdAt: '',
+      },
+      {
+        id: 'b2',
+        name: 'Forest Clearing',
+        folder: '',
+        type: 'BACKGROUND',
+        contentType: 'image/png',
+        createdAt: '',
+      },
+      {
+        id: 'b3',
+        name: 'Dungeon Entrance',
+        folder: '',
+        type: 'BACKGROUND',
+        contentType: 'image/png',
+        createdAt: '',
+      },
     ];
 
     async function searchSetup() {
@@ -485,13 +650,11 @@ describe('MapPanel', () => {
 
     it('adds the chosen background name to the heading', async () => {
       const { fixture, el, type } = await searchSetup();
-      expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Background of Town');
+      expect(el.querySelector('.hint')).toBeNull();
       type('forest');
       (el.querySelector('ul.images button') as HTMLButtonElement).click();
       fixture.detectChanges();
-      expect(el.querySelector('.hint')?.textContent?.trim()).toBe(
-        'Background of Town: Forest Clearing',
-      );
+      expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Image: Forest Clearing');
     });
 
     it('names the current background in the heading once the list is loaded', async () => {
@@ -502,9 +665,7 @@ describe('MapPanel', () => {
       await fixture.whenStable();
       fixture.detectChanges();
       const el: HTMLElement = fixture.nativeElement;
-      expect(el.querySelector('.hint')?.textContent?.trim()).toBe(
-        'Background of Town: Dungeon Entrance',
-      );
+      expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Image: Dungeon Entrance');
     });
   });
 });

@@ -1,7 +1,8 @@
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/core';
 import { provideRouter, withComponentInputBinding, withHashLocation } from '@angular/router';
 import { routes } from './app.routes';
+import { tabLoginInterceptor } from './core/tab-login';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -9,6 +10,7 @@ export const appConfig: ApplicationConfig = {
     // Hash routing means the Spring Boot server needs no fallback rule for client-side routes.
     provideRouter(routes, withHashLocation(), withComponentInputBinding()),
     // Angular echoes the XSRF-TOKEN cookie in the X-XSRF-TOKEN header, which is what Spring Security expects.
-    provideHttpClient(),
+    // Each tab names the campaign login it uses, so tabs can be in different campaigns.
+    provideHttpClient(withInterceptors([tabLoginInterceptor])),
   ],
 };

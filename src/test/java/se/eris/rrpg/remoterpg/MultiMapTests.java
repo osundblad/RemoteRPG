@@ -14,6 +14,7 @@ import se.eris.rrpg.remoterpg.dto.AddStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.AddWallCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.CopyTokensCommand;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
@@ -21,8 +22,11 @@ import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RenameMapCommand;
+import se.eris.rrpg.remoterpg.dto.ReorderMapsCommand;
 import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
+import se.eris.rrpg.remoterpg.dto.RevealTokenCommand;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
+import se.eris.rrpg.remoterpg.dto.UpdateTokenCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardService;
 import se.eris.rrpg.remoterpg.service.ImageService;
@@ -108,7 +112,9 @@ class MultiMapTests {
 
     @Test
     void revealingAndHidingAMapChangesWhatPlayersGet() {
-        board.addToken(gm, sessionId, dungeon, new AddTokenCommand(TokenType.NPC, "Rat", null, 10, 10, "#00ff00", null, null));
+        UUID rat = board.addToken(gm, sessionId, dungeon,
+                new AddTokenCommand(TokenType.NPC, "Rat", null, 10, 10, "#00ff00", null, null)).token().id();
+        board.setTokenRevealed(gm, sessionId, dungeon, new RevealTokenCommand(rat, true));
 
         reveal(dungeon, true);
         assertThat(mapsSeenBy(player)).containsExactly(town, dungeon);
@@ -142,6 +148,39 @@ class MultiMapTests {
         reveal(dungeon, true);
         assertThat(board.addStroke(player, sessionId, dungeon,
                 new AddStrokeCommand("#000000", 3, List.of(0.0, 0.0, 1.0, 1.0))).stroke().playerDrawn()).isTrue();
+    }
+
+    @Test
+    void aCopiedTokenIsTheSameCharacterWhateverItIsRenamedTo() {
+        UUID aria = board.addToken(gm, sessionId, town, new AddTokenCommand(TokenType.PC, "Aria", "Brave", 10, 10,
+                "#ff0000", player.participantId(), null)).token().id();
+        UUID hireling = board.addToken(gm, sessionId, town, new AddTokenCommand(TokenType.PC, "Hireling", null, 90, 10,
+                "#00ff00", player.participantId(), null)).token().id();
+        assertThat(map(gm, town).tokens()).extracting(t -> t.characterId()).containsExactly(aria, hireling);
+
+        // Both PCs of one player are copied, side by side, with their look, owner and description.
+        List<BoardEvent> copied = board.copyTokens(gm, sessionId, dungeon,
+                new CopyTokensCommand(List.of(aria, hireling), 100, 200));
+        assertThat(copied).extracting(e -> e.token().label()).containsExactly("Aria", "Hireling");
+        assertThat(copied).extracting(e -> e.token().x()).containsExactly(100.0, 180.0);
+        var ariaCopy = copied.getFirst().token();
+        assertThat(ariaCopy.id()).isNotEqualTo(aria);
+        assertThat(ariaCopy.characterId()).isEqualTo(aria);
+        assertThat(ariaCopy.ownerParticipantId()).isEqualTo(player.participantId());
+        assertThat(ariaCopy.description()).isEqualTo("Brave");
+        assertThat(ariaCopy.color()).isEqualTo("#ff0000");
+
+        // Renamed, the copy is still the same character, so it is not copied again; players never see the link.
+        board.updateToken(gm, sessionId, dungeon,
+                new UpdateTokenCommand(ariaCopy.id(), "Aria the Bold", "", "#ff0000", null));
+        assertThat(board.copyTokens(gm, sessionId, dungeon, new CopyTokensCommand(List.of(aria), 0, 0))).isEmpty();
+        assertThat(map(gm, dungeon).tokens()).hasSize(2);
+        reveal(dungeon, true);
+        assertThat(map(player, dungeon).tokens()).extracting(t -> t.characterId()).containsOnlyNulls();
+
+        assertThatThrownBy(() -> board.copyTokens(player, sessionId, dungeon,
+                new CopyTokensCommand(List.of(hireling), 0, 0)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
     }
 
     @Test
@@ -188,23 +227,23 @@ class MultiMapTests {
     @Test
     void eventsForHiddenMapsNeverReachPlayers() {
         BoardEvent hiddenToken = board.addToken(gm, sessionId, dungeon,
-                new AddTokenCommand(TokenType.NPC, "Rat", null, 10, 10, "#00ff00", null, null));
+                new AddTokenCommand(TokenType.PC, "Rat", null, 10, 10, "#00ff00", null, null));
         BoardEvent hiddenStroke = board.addStroke(gm, sessionId, dungeon,
                 new AddStrokeCommand("#000000", 3, List.of(0.0, 0.0, 1.0, 1.0)));
         BoardEvent hiddenClear = board.clearStrokes(gm, sessionId, dungeon);
         BoardEvent shownToken = board.addToken(gm, sessionId, town,
-                new AddTokenCommand(TokenType.NPC, "Dog", null, 10, 10, "#00ff00", null, null));
+                new AddTokenCommand(TokenType.PC, "Dog", null, 10, 10, "#00ff00", null, null));
 
         assertThat(filter.forPlayers(hiddenToken)).isNull();
         assertThat(filter.forPlayers(hiddenStroke)).isNull();
         assertThat(filter.forPlayers(hiddenClear)).isNull();
-        // Token events reach players without the GM's private description.
-        assertThat(filter.forPlayers(shownToken)).isEqualTo(BoardEvent.tokenAdded(town, shownToken.token().redacted()));
+        // Token events reach players without the character id.
+        assertThat(filter.forPlayers(shownToken)).isEqualTo(BoardEvent.tokenAdded(town, shownToken.token().redacted(true)));
 
         // Hiding a map that was shown tells players to drop it; revealing tells them it exists.
         BoardEvent shown = maps.setRevealed(gm, sessionId, dungeon, new RevealMapCommand(true));
         assertThat(filter.forPlayers(shown)).isEqualTo(shown);
-        assertThat(filter.forPlayers(hiddenToken)).isEqualTo(BoardEvent.tokenAdded(dungeon, hiddenToken.token().redacted()));
+        assertThat(filter.forPlayers(hiddenToken)).isEqualTo(BoardEvent.tokenAdded(dungeon, hiddenToken.token().redacted(true)));
         BoardEvent hidden = maps.setRevealed(gm, sessionId, dungeon, new RevealMapCommand(false));
         BoardEvent forPlayers = filter.forPlayers(hidden);
         assertThat(forPlayers.type()).isEqualTo(EventType.MAP_REMOVED);
@@ -215,6 +254,40 @@ class MultiMapTests {
         assertThat(filter.forPlayers(renamedHidden).type()).isEqualTo(EventType.MAP_REMOVED);
         BoardEvent added = maps.addMap(gm, sessionId, new AddMapCommand("Secret"));
         assertThat(filter.forPlayers(added)).isNull();
+    }
+
+    @Test
+    void theGmPutsTheMapTabsInAnotherOrder() {
+        UUID cave = maps.addMap(gm, sessionId, new AddMapCommand("Cave")).map().id();
+        reveal(cave, true);
+
+        List<BoardEvent> events = maps.reorderMaps(gm, sessionId, new ReorderMapsCommand(List.of(cave, town, dungeon)));
+
+        assertThat(mapsSeenBy(gm)).containsExactly(cave, town, dungeon);
+        assertThat(mapsSeenBy(player)).containsExactly(cave, town);
+        assertThat(events).extracting(e -> e.map().id()).containsExactlyInAnyOrder(cave, town, dungeon);
+        assertThat(events).extracting(e -> e.map().sortOrder()).containsExactlyInAnyOrder(0, 1, 2);
+        // The hidden map's new place does not tell the players it exists.
+        BoardEvent dungeonMoved = events.stream().filter(e -> e.mapId().equals(dungeon)).findFirst().orElseThrow();
+        assertThat(filter.forPlayers(dungeonMoved).type()).isEqualTo(EventType.MAP_REMOVED);
+
+        assertThat(maps.reorderMaps(gm, sessionId, new ReorderMapsCommand(List.of(cave, town, dungeon)))).isEmpty();
+        assertThat(maps.reorderMaps(gm, sessionId, new ReorderMapsCommand(List.of(cave, dungeon, town))))
+                .extracting(BoardEvent::mapId).containsExactlyInAnyOrder(dungeon, town);
+    }
+
+    @Test
+    void theMapOrderMustListEveryMapAndOnlyTheGmChangesIt() {
+        assertThatThrownBy(() -> maps.reorderMaps(player, sessionId, new ReorderMapsCommand(List.of(dungeon, town))))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        assertThatThrownBy(() -> maps.reorderMaps(gm, sessionId, new ReorderMapsCommand(List.of(dungeon))))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("out of date");
+        assertThatThrownBy(() -> maps.reorderMaps(gm, sessionId,
+                new ReorderMapsCommand(List.of(dungeon, town, UUID.randomUUID()))))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("out of date");
+        assertThatThrownBy(() -> maps.reorderMaps(gm, sessionId, new ReorderMapsCommand(List.of(dungeon, dungeon))))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("out of date");
+        assertThat(mapsSeenBy(gm)).containsExactly(town, dungeon);
     }
 
     @Test

@@ -1,16 +1,23 @@
 package se.eris.rrpg.remoterpg.domain;
 
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 @Entity
@@ -22,6 +29,10 @@ public class Token {
 
     @Id
     private UUID id;
+
+    /** Shared by a token and its copies on other maps; a new token starts its own (its id). */
+    @Column(nullable = false)
+    private UUID characterId;
 
     @Column(nullable = false)
     private UUID sessionId;
@@ -46,6 +57,10 @@ public class Token {
     @Column(nullable = false)
     private double y;
 
+    /** The way the token faces: clockwise, in degrees from 0 (inclusive) to 360 (exclusive). */
+    @Column(nullable = false)
+    private double rotation;
+
     @Column(nullable = false)
     private String color;
 
@@ -57,12 +72,32 @@ public class Token {
     @Column(nullable = false)
     private int visionRadius;
 
+    /** Whether the players may know about this token. NPCs start hidden until the GM reveals them; PCs are always known. */
+    @Column(nullable = false)
+    private boolean revealed;
+
+    /** Whether the token has acted in its map's current turn; cleared by a new turn. */
+    @Column(nullable = false)
+    private boolean acted;
+
+    /** The campaign states it is in, in the order they were set. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "token_state", joinColumns = @JoinColumn(name = "token_id"))
+    private List<TokenState> states = new ArrayList<>();
+
+    /** Which hit locations (or Total HP) of its character's sheet are hurt, in the campaign's order. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "token_wound", joinColumns = @JoinColumn(name = "token_id"))
+    @OrderColumn(name = "sort_order")
+    private List<TokenWound> wounds = new ArrayList<>();
+
     @Column(nullable = false)
     private Instant createdAt;
 
     public Token(UUID sessionId, UUID mapId, TokenType type, String label, double x, double y, String color,
                  UUID ownerParticipantId, UUID imageId) {
         this.id = UUID.randomUUID();
+        this.characterId = id;
         this.sessionId = sessionId;
         this.mapId = mapId;
         this.type = type;
@@ -72,6 +107,7 @@ public class Token {
         this.color = color;
         this.ownerParticipantId = ownerParticipantId;
         this.imageId = imageId;
+        this.revealed = type == TokenType.PC;
         this.createdAt = Instant.now();
     }
 }

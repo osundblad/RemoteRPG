@@ -6,6 +6,7 @@ import { ApiService, GOOGLE_LOGIN_URL } from '../core/api.service';
 import { BoardStore } from '../core/board.store';
 import { AuthStatus, SessionInfo } from '../core/models';
 import { RejoinKeysService, RememberedParticipant } from '../core/rejoin-keys.service';
+import { tabParticipant } from '../core/tab-login';
 
 @Component({
   selector: 'app-home-page',
@@ -19,6 +20,33 @@ import { RejoinKeysService, RememberedParticipant } from '../core/rejoin-keys.se
       }
 
       <div class="cards">
+        @if (logins().length) {
+          <section class="card continue">
+            <h2>Continue</h2>
+            <p class="hint">This browser is in these games. Each tab can be in a different one.</p>
+            <ul>
+              @for (login of logins(); track login.participantId) {
+                <li>
+                  <span class="who">
+                    <strong>{{ login.sessionName }}</strong>
+                    <span class="hint"
+                      >{{ login.displayName }} ({{
+                        login.role === 'GM' ? 'Game Master' : 'player'
+                      }})</span
+                    >
+                  </span>
+                  <button
+                    type="button"
+                    [attr.aria-label]="'Open ' + login.sessionName + ' as ' + login.displayName"
+                    (click)="open(login)"
+                  >
+                    Open
+                  </button>
+                </li>
+              }
+            </ul>
+          </section>
+        }
         @if (needsSignIn()) {
           <section class="card">
             <h2>Run a game</h2>
@@ -137,6 +165,28 @@ import { RejoinKeysService, RememberedParticipant } from '../core/rejoin-keys.se
       font-size: 0.85rem;
       color: var(--muted);
     }
+    .continue {
+      grid-column: 1 / -1;
+    }
+    .continue ul {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+    .continue li {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+    .who {
+      display: flex;
+      flex-direction: column;
+      gap: 0.1rem;
+    }
     .error {
       background: #5a1d1d;
       padding: 0.7rem 1rem;
@@ -180,6 +230,8 @@ export class HomePage implements OnInit {
   protected readonly returning = signal<RememberedParticipant | null>(null);
   /** Whether hosting needs a Google sign-in and whether this visitor may; null until loaded. */
   protected readonly auth = signal<AuthStatus | null>(null);
+  /** The games this browser is logged in to, offered to a tab that is in none yet. */
+  protected readonly logins = signal<SessionInfo[]>([]);
   protected readonly googleLoginUrl = GOOGLE_LOGIN_URL;
   private linkKey: string | null = null;
 
@@ -205,9 +257,21 @@ export class HomePage implements OnInit {
       return;
     }
     this.onJoinCode(this.joinCode());
-    if (await this.store.restore()) {
+    // A tab that is in a game goes back to it (e.g. on reload); a new tab may pick one, or join or create another.
+    if (tabParticipant() && (await this.store.restore())) {
       await this.router.navigate(['/board']);
+      return;
     }
+    try {
+      this.logins.set(await firstValueFrom(this.api.logins()));
+    } catch {
+      this.logins.set([]);
+    }
+  }
+
+  protected async open(login: SessionInfo): Promise<void> {
+    this.store.enter(login);
+    await this.router.navigate(['/board']);
   }
 
   /** Hosting is blocked until the visitor signs in with an approved Google account. */

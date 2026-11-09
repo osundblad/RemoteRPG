@@ -43,6 +43,13 @@ class BoardRealtimeTests {
     private class Client {
         final CookieManager cookies = new CookieManager();
         final HttpClient http = HttpClient.newBuilder().cookieHandler(cookies).build();
+        /** The campaign login this "tab" uses, by participant id; null uses the latest. */
+        String participant;
+
+        HttpRequest.Builder request(String path) {
+            HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path));
+            return participant == null ? builder : builder.header("X-Participant-Id", participant);
+        }
 
         String xsrf() throws Exception {
             http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/")).build(),
@@ -53,7 +60,7 @@ class BoardRealtimeTests {
 
         JsonNode post(String path, String body) throws Exception {
             HttpResponse<String> response = http.send(
-                    HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
+                    request(path)
                             .header("Content-Type", "application/json")
                             .header("X-XSRF-TOKEN", xsrf())
                             .POST(HttpRequest.BodyPublishers.ofString(body)).build(),
@@ -63,8 +70,7 @@ class BoardRealtimeTests {
         }
 
         JsonNode get(String path) throws Exception {
-            HttpResponse<String> response = http.send(
-                    HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).build(),
+            HttpResponse<String> response = http.send(request(path).build(),
                     HttpResponse.BodyHandlers.ofString());
             assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
             return json.readTree(response.body());
@@ -77,8 +83,7 @@ class BoardRealtimeTests {
         }
 
         int status(String path) throws Exception {
-            return http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + path)).build(),
-                    HttpResponse.BodyHandlers.discarding()).statusCode();
+            return http.send(request(path).build(), HttpResponse.BodyHandlers.discarding()).statusCode();
         }
 
         String cookieHeader() {
@@ -92,7 +97,8 @@ class BoardRealtimeTests {
             stomp.setMessageConverter(new JacksonJsonMessageConverter());
             WebSocketHttpHeaders headers = new WebSocketHttpHeaders();
             headers.add("Cookie", cookieHeader());
-            return stomp.connectAsync("ws://localhost:" + port + "/ws", headers, new StompHeaders(),
+            String query = participant == null ? "" : "?participant=" + participant;
+            return stomp.connectAsync("ws://localhost:" + port + "/ws" + query, headers, new StompHeaders(),
                     new StompSessionHandlerAdapter() {
                     }).get(10, TimeUnit.SECONDS);
         }
@@ -278,6 +284,39 @@ class BoardRealtimeTests {
     }
 
     @Test
+    void aPingReachesEverybodyAndRapidRepeatsAreDropped() throws Exception {
+        Client gm = new Client();
+        JsonNode created = gm.post("/api/sessions", "{\"sessionName\":\"Campaign\",\"displayName\":\"GM\"}");
+        UUID sessionId = UUID.fromString(created.get("sessionId").asString());
+        UUID mapId = gm.firstMapId(sessionId);
+        Client player = new Client();
+        String playerId = player.post("/api/sessions/join",
+                "{\"joinCode\":\"" + created.get("joinCode").asString() + "\",\"displayName\":\"Alice\"}")
+                .get("participantId").asString();
+
+        StompSession gmWs = gm.connect();
+        StompSession playerWs = player.connect();
+        BlockingQueue<JsonNode> gmEvents = subscribe(gmWs, "/topic/session/" + sessionId + "/board/gm");
+        BlockingQueue<JsonNode> playerEvents = subscribe(playerWs, "/topic/session/" + sessionId + "/board/players");
+        Thread.sleep(500); // let the subscriptions register
+
+        String destination = "/app/session/" + sessionId + "/map/" + mapId + "/ping";
+        playerWs.send(destination, json.readTree("{\"x\":30,\"y\":40}"));
+        playerWs.send(destination, json.readTree("{\"x\":31,\"y\":41}")); // too soon after the other: dropped
+
+        // Inbound messages are handled on a thread pool, so either ping may be the one that gets through.
+        JsonNode ping = next(gmEvents);
+        assertThat(ping.get("type").asString()).isEqualTo("PING");
+        assertThat(ping.get("ping").get("participantId").asString()).isEqualTo(playerId);
+        assertThat(ping.get("ping").get("x").asDouble()).isIn(30.0, 31.0);
+        assertThat(next(playerEvents).get("type").asString()).isEqualTo("PING");
+        assertThat(gmEvents.poll(500, TimeUnit.MILLISECONDS)).isNull();
+
+        gmWs.disconnect();
+        playerWs.disconnect();
+    }
+
+    @Test
     void anonymousUsersAreRejected() throws Exception {
         Client anonymous = new Client();
         assertThat(anonymous.status("/api/me")).isEqualTo(401);
@@ -316,5 +355,43 @@ class BoardRealtimeTests {
         gm.connect().send("/app/session/" + sessionId + "/map/" + gm.firstMapId(sessionId) + "/stroke/clear", "");
 
         assertThat(spied.poll(1, TimeUnit.SECONDS)).isNull();
+    }
+
+    @Test
+    void eachTabOfABrowserCanBeInACampaignOfItsOwn() throws Exception {
+        Client browser = new Client();
+        JsonNode first = browser.post("/api/sessions", "{\"sessionName\":\"First\",\"displayName\":\"GM\"}");
+        JsonNode second = browser.post("/api/sessions", "{\"sessionName\":\"Second\",\"displayName\":\"GM\"}");
+        String firstGm = first.get("participantId").asString();
+        String secondGm = second.get("participantId").asString();
+        UUID firstSession = UUID.fromString(first.get("sessionId").asString());
+
+        assertThat(browser.get("/api/me").get("sessionName").asString()).isEqualTo("Second");
+        assertThat(browser.get("/api/me/logins").findValuesAsString("sessionName"))
+                .containsExactly("Second", "First");
+        browser.participant = firstGm;
+        assertThat(browser.get("/api/me").get("sessionName").asString()).isEqualTo("First");
+        assertThat(browser.get("/api/sessions/" + firstSession + "/board").get("sessionName").asString())
+                .isEqualTo("First");
+
+        // The first campaign's tab gets its board over the WebSocket, though Second was joined later.
+        StompSession ws = browser.connect();
+        BlockingQueue<JsonNode> events = subscribe(ws, "/topic/session/" + firstSession + "/board/gm");
+        Thread.sleep(500);
+        ws.send("/app/session/" + firstSession + "/settings", json.readTree(
+                "{\"playersMoveAnyPc\":true,\"playersAddTokens\":true,\"playersDraw\":true}"));
+        assertThat(next(events).get("type").asString()).isEqualTo("SETTINGS_CHANGED");
+        ws.disconnect();
+
+        // Logging out of one campaign keeps the other.
+        browser.participant = secondGm;
+        browser.post("/api/logout", "");
+        assertThat(browser.status("/api/me")).isEqualTo(401);
+        browser.participant = firstGm;
+        assertThat(browser.get("/api/me").get("sessionName").asString()).isEqualTo("First");
+        browser.participant = null;
+        assertThat(browser.get("/api/me").get("sessionName").asString()).isEqualTo("First");
+        browser.participant = UUID.randomUUID().toString();
+        assertThat(browser.status("/api/me")).isEqualTo(401);
     }
 }

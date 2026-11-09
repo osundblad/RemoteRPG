@@ -41,6 +41,9 @@ public class Stroke {
     @Column(nullable = false)
     private boolean playerDrawn;
 
+    /** Who drew it; null for strokes drawn before this was recorded, and for imported ones. */
+    private UUID authorParticipantId;
+
     @Column(nullable = false)
     private Instant createdAt;
 

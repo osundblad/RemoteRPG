@@ -1,0 +1,54 @@
+type: NPC
+name: Reptil-Elitvakt
+stats:
+  STY: 18
+  SMI: 16
+  FYS: 15
+  STO: 12
+  INT: 9
+  PSY: 10
+  KAR: 8
+skills:
+  # Vapen
+  Krokodilsabel T10: 13
+  Blåsrör: 15
+  # Uppfatning
+  Lyssna: 9
+  Upptäcka fara: 8
+  # Tjuvfärdigheter
+  Smyga: 16
+  Smyga Osedd: 16
+  Gömma Sig: 16
+hp:
+  total: 14
+  locations:
+    1:
+      name: Höger ben
+      hp: 5
+      ap: 1
+    2:
+      name: Vänster ben
+      hp: 5
+      ap: 1
+    3:
+      name: Mage
+      hp: 5
+      ap: 1
+    4:
+      name: Bröstkorg
+      hp: 6
+      ap: 1
+    5:
+      name: Höger arm
+      hp: 4
+      ap: 1
+    6:
+      name: Vänster arm
+      hp: 4
+      ap: 1
+    7:
+      name: Huvud
+      hp: 5
+      ap: 1
+gear:
+  Krokodilpansar: { ap: { all: 5 } }

@@ -1,0 +1,429 @@
+import { Component, ElementRef, input, model, viewChildren } from '@angular/core';
+import { MAX_GEAR_CHANGE, MAX_GEAR_NAME } from '../core/gear';
+import { CampaignStat, Gear, GearArmor, HitLocation } from '../core/models';
+import { Icon } from './icon';
+
+/** The server takes at most this many pieces of gear, in the library and on a sheet. */
+export const MAX_GEAR = 100;
+
+/** Why a list of gear cannot be saved (a missing or repeated name), or null. */
+export function gearProblem(list: readonly Gear[]): string | null {
+  const names = new Set<string>();
+  for (const g of list) {
+    const name = g.name.trim().toLowerCase();
+    if (!name) {
+      return 'Every piece of gear needs a name.';
+    }
+    if (names.has(name)) {
+      return `There are two pieces of gear called ${g.name.trim()}.`;
+    }
+    names.add(name);
+    if (g.skills.some((s) => !s.name.trim())) {
+      return `A skill change of ${g.name.trim()} needs the skill's name.`;
+    }
+    if (new Set(g.armor.map((a) => a.location)).size < g.armor.length) {
+      return `${g.name.trim()} has armor points at the same place twice.`;
+    }
+  }
+  return null;
+}
+
+/**
+ * The gear with its names trimmed, for saving: a stat or skill changed twice keeps the first change, and stats the
+ * campaign no longer has, and armor of 0 points, are left out.
+ */
+export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[]): Gear[] {
+  const statIds = new Set(stats.map((s) => s.id));
+  return list.map((g) => ({
+    ...g,
+    name: g.name.trim(),
+    armor: g.armor.filter((a) => a.ap),
+    stats: g.stats.filter(
+      (s, i, all) => statIds.has(s.statId) && all.findIndex((o) => o.statId === s.statId) === i,
+    ),
+    skills: g.skills
+      .map((s) => ({ ...s, name: s.name.trim() }))
+      .filter(
+        (s, i, all) => all.findIndex((o) => o.name.toLowerCase() === s.name.toLowerCase()) === i,
+      ),
+  }));
+}
+
+/**
+ * Edits a list of gear: each piece's name, armor points (with armor) at every location or at chosen hit locations,
+ * and changes to stats and skills. With {@code showActive} each piece has an On box too (a sheet's gear).
+ */
+@Component({
+  selector: 'app-gear-editor',
+  imports: [Icon],
+  template: `
+    <ul class="gear" aria-label="Gear">
+      @for (g of gear(); track $index; let i = $index) {
+        <li>
+          <div class="head">
+            @if (showActive()) {
+              <label class="on" title="Its changes only apply while it is on">
+                <input
+                  type="checkbox"
+                  [checked]="g.active !== false"
+                  (change)="edit(i, { active: checked($event) })"
+                />
+                On
+              </label>
+            }
+            <input
+              #name
+              type="text"
+              class="name"
+              placeholder="Gear"
+              aria-label="Gear name"
+              [maxLength]="maxName"
+              [value]="g.name"
+              (input)="edit(i, { name: text($event) })"
+            />
+            <button
+              type="button"
+              class="icon"
+              [attr.aria-label]="'Remove ' + (g.name || 'gear')"
+              (click)="remove(i)"
+            >
+              <app-icon name="trash" [size]="14" />
+            </button>
+          </div>
+          <ul class="changes">
+            @if (armor()) {
+              @for (a of g.armor; track $index; let j = $index) {
+                <li>
+                  @if (locations().length || a.location !== null) {
+                    <select
+                      [attr.aria-label]="'Where the armor of ' + (g.name || 'the gear') + ' is'"
+                      (change)="editArmor(i, j, { location: locationOf($event) })"
+                    >
+                      <option value="" [selected]="a.location === null">Everywhere</option>
+                      @for (l of locations(); track l.id) {
+                        <option [value]="l.number" [selected]="l.number === a.location">
+                          {{ l.name }}
+                        </option>
+                      }
+                      @if (a.location !== null && !hasLocation(a.location)) {
+                        <option [value]="a.location" selected>Location {{ a.location }}</option>
+                      }
+                    </select>
+                  } @else {
+                    <span class="where">Total HP</span>
+                  }
+                  <input
+                    type="number"
+                    [min]="-maxChange"
+                    [max]="maxChange"
+                    [attr.aria-label]="'AP of ' + (g.name || 'the gear') + ' at ' + whereName(a)"
+                    [value]="a.ap"
+                    (input)="setNumber($event, (ap) => editArmor(i, j, { ap }))"
+                  />
+                  <span class="unit">AP</span>
+                  <button
+                    type="button"
+                    class="icon"
+                    aria-label="Remove the armor points"
+                    (click)="removeArmor(i, j)"
+                  >
+                    <app-icon name="trash" [size]="14" />
+                  </button>
+                </li>
+              }
+            }
+            @for (s of g.stats; track $index; let j = $index) {
+              <li>
+                <select
+                  [attr.aria-label]="'Stat changed by ' + (g.name || 'the gear')"
+                  (change)="editStat(i, j, { statId: text($event) })"
+                >
+                  @for (stat of stats(); track stat.id) {
+                    <option [value]="stat.id" [selected]="stat.id === s.statId">
+                      {{ stat.abbreviation }}
+                    </option>
+                  }
+                </select>
+                <input
+                  type="number"
+                  [min]="-maxChange"
+                  [max]="maxChange"
+                  [attr.aria-label]="'Change of the stat by ' + (g.name || 'the gear')"
+                  [value]="s.change"
+                  (input)="setNumber($event, (change) => editStat(i, j, { change }))"
+                />
+                <button
+                  type="button"
+                  class="icon"
+                  aria-label="Remove the stat change"
+                  (click)="removeStat(i, j)"
+                >
+                  <app-icon name="trash" [size]="14" />
+                </button>
+              </li>
+            }
+            @for (s of g.skills; track $index; let j = $index) {
+              <li>
+                <input
+                  type="text"
+                  class="skill"
+                  placeholder="Skill"
+                  [attr.list]="skillNames().length ? 'gear-skill-names' : null"
+                  [attr.aria-label]="'Skill changed by ' + (g.name || 'the gear')"
+                  [maxLength]="maxName"
+                  [value]="s.name"
+                  (input)="editSkill(i, j, { name: text($event) })"
+                />
+                <input
+                  type="number"
+                  [min]="-maxChange"
+                  [max]="maxChange"
+                  [attr.aria-label]="
+                    'Change of ' + (s.name || 'the skill') + ' by ' + (g.name || 'the gear')
+                  "
+                  [value]="s.change"
+                  (input)="setNumber($event, (change) => editSkill(i, j, { change }))"
+                />
+                <button
+                  type="button"
+                  class="icon"
+                  aria-label="Remove the skill change"
+                  (click)="removeSkill(i, j)"
+                >
+                  <app-icon name="trash" [size]="14" />
+                </button>
+              </li>
+            }
+          </ul>
+          <div class="add-change">
+            @if (armor()) {
+              <button
+                type="button"
+                class="small"
+                [disabled]="freeLocation(g) === undefined"
+                (click)="addArmor(i)"
+              >
+                Add AP
+              </button>
+            }
+            @if (stats().length) {
+              <button type="button" class="small" (click)="addStat(i)">Add stat change</button>
+            }
+            <button type="button" class="small" (click)="addSkill(i)">Add skill change</button>
+          </div>
+        </li>
+      } @empty {
+        <li class="empty">{{ emptyText() }}</li>
+      }
+    </ul>
+    @if (skillNames().length) {
+      <datalist id="gear-skill-names">
+        @for (name of skillNames(); track name) {
+          <option [value]="name"></option>
+        }
+      </datalist>
+    }
+    <div class="add">
+      <button type="button" class="small" [disabled]="gear().length >= maxGear" (click)="add()">
+        {{ addLabel() }}
+      </button>
+      <ng-content />
+    </div>
+  `,
+  styles: `
+    .gear,
+    .changes {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.3rem;
+    }
+    .gear > li {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+      padding: 0.3rem;
+      border: 1px solid #444;
+      border-radius: 4px;
+    }
+    .gear > li.empty {
+      border: none;
+      padding: 0;
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+    .head,
+    .changes li,
+    .add-change {
+      display: flex;
+      align-items: center;
+      gap: 0.3rem;
+    }
+    .name,
+    .skill {
+      flex: 1;
+      min-width: 0;
+    }
+    input[type='number'] {
+      width: 3.6rem;
+    }
+    .where,
+    .unit,
+    .on {
+      display: flex;
+      align-items: center;
+      gap: 0.2rem;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .changes {
+      padding-left: 0.8rem;
+      font-size: 0.85rem;
+    }
+    .icon {
+      display: inline-flex;
+      padding: 0.2rem;
+    }
+    .add {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      margin-top: 0.3rem;
+    }
+  `,
+})
+export class GearEditor {
+  /** The list being edited. */
+  readonly gear = model.required<Gear[]>();
+  readonly stats = input.required<readonly CampaignStat[]>();
+  /** The hit locations armor can be at; none when the campaign does not use them. */
+  readonly locations = input<readonly HitLocation[]>([]);
+  /** Suggested skill names. */
+  readonly skillNames = input<readonly string[]>([]);
+  /** The campaign has armor points: gear has AP. */
+  readonly armor = input(false);
+  /** Each piece has an On box (gear on a sheet). */
+  readonly showActive = input(false);
+  readonly emptyText = input('No gear.');
+  /** The button adding a new, empty piece; what is put inside the editor goes next to it. */
+  readonly addLabel = input('Add gear');
+
+  protected readonly maxName = MAX_GEAR_NAME;
+  protected readonly maxChange = MAX_GEAR_CHANGE;
+  protected readonly maxGear = MAX_GEAR;
+
+  private readonly nameInputs = viewChildren<ElementRef<HTMLInputElement>>('name');
+
+  protected text(event: Event): string {
+    return (event.target as HTMLInputElement).value;
+  }
+
+  protected checked(event: Event): boolean {
+    return (event.target as HTMLInputElement).checked;
+  }
+
+  /** Takes a typed whole number within the limits; anything else (e.g. a lone minus sign) is still being typed. */
+  protected setNumber(event: Event, set: (value: number) => void): void {
+    const text = this.text(event).trim();
+    const value = Number(text);
+    if (text && Number.isInteger(value) && Math.abs(value) <= MAX_GEAR_CHANGE) {
+      set(value);
+    } else if (!text) {
+      set(0);
+    }
+  }
+
+  protected edit(index: number, change: Partial<Gear>): void {
+    this.gear.update((list) => list.map((g, i) => (i === index ? { ...g, ...change } : g)));
+  }
+
+  protected add(): void {
+    this.gear.update((list) => [
+      ...list,
+      {
+        id: null,
+        name: '',
+        active: this.showActive() ? true : null,
+        armor: [],
+        stats: [],
+        skills: [],
+      },
+    ]);
+    setTimeout(() => this.nameInputs().at(-1)?.nativeElement.focus());
+  }
+
+  protected remove(index: number): void {
+    this.gear.update((list) => list.filter((_, i) => i !== index));
+  }
+
+  protected hasLocation(number: number): boolean {
+    return this.locations().some((l) => l.number === number);
+  }
+
+  protected whereName(a: GearArmor): string {
+    if (a.location === null) {
+      return this.locations().length ? 'every location' : 'Total HP';
+    }
+    return this.locations().find((l) => l.number === a.location)?.name ?? `location ${a.location}`;
+  }
+
+  protected locationOf(event: Event): number | null {
+    const value = this.text(event);
+    return value ? Number(value) : null;
+  }
+
+  /** Where new armor points go: every location first, then the first hit location without any; undefined: none. */
+  protected freeLocation(g: Gear): number | null | undefined {
+    const places = [null, ...this.locations().map((l) => l.number!)];
+    return places.find((p) => !g.armor.some((a) => a.location === p));
+  }
+
+  protected addArmor(index: number): void {
+    const g = this.gear()[index];
+    const location = this.freeLocation(g);
+    if (location !== undefined) {
+      this.edit(index, { armor: [...g.armor, { location, ap: 0 }] });
+    }
+  }
+
+  protected editArmor(index: number, j: number, change: Partial<GearArmor>): void {
+    const g = this.gear()[index];
+    this.edit(index, { armor: g.armor.map((a, k) => (k === j ? { ...a, ...change } : a)) });
+  }
+
+  protected removeArmor(index: number, j: number): void {
+    this.edit(index, { armor: this.gear()[index].armor.filter((_, k) => k !== j) });
+  }
+
+  protected addStat(index: number): void {
+    const g = this.gear()[index];
+    const unused =
+      this.stats().find((s) => !g.stats.some((c) => c.statId === s.id)) ?? this.stats()[0];
+    this.edit(index, { stats: [...g.stats, { statId: unused.id!, change: 0 }] });
+  }
+
+  protected editStat(index: number, j: number, change: Partial<Gear['stats'][number]>): void {
+    const g = this.gear()[index];
+    this.edit(index, { stats: g.stats.map((s, k) => (k === j ? { ...s, ...change } : s)) });
+  }
+
+  protected removeStat(index: number, j: number): void {
+    this.edit(index, { stats: this.gear()[index].stats.filter((_, k) => k !== j) });
+  }
+
+  protected addSkill(index: number): void {
+    const g = this.gear()[index];
+    this.edit(index, { skills: [...g.skills, { name: '', change: 0 }] });
+  }
+
+  protected editSkill(index: number, j: number, change: Partial<Gear['skills'][number]>): void {
+    const g = this.gear()[index];
+    this.edit(index, { skills: g.skills.map((s, k) => (k === j ? { ...s, ...change } : s)) });
+  }
+
+  protected removeSkill(index: number, j: number): void {
+    this.edit(index, { skills: this.gear()[index].skills.filter((_, k) => k !== j) });
+  }
+}

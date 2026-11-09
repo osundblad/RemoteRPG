@@ -1,19 +1,19 @@
-import { DatePipe } from '@angular/common';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { ConfirmDialog } from '../board/confirm-dialog';
-import { ApiService } from '../core/api.service';
+import { ApiService, THUMBNAIL_SIZE } from '../core/api.service';
 import { BoardStore } from '../core/board.store';
-import { AdminSession, ImageInfo, SessionInfo } from '../core/models';
+import { AdminSession, ImageInfo, ImageType, SessionInfo } from '../core/models';
 import { RejoinKeysService } from '../core/rejoin-keys.service';
 import { Icon } from '../ui/icon';
 
 /** GM-only overview, export, import and deletion of every campaign stored by this installation. */
 @Component({
   selector: 'app-admin-page',
-  imports: [DatePipe, ConfirmDialog, Icon],
+  imports: [DatePipe, NgTemplateOutlet, ConfirmDialog, Icon],
   template: `
     <main>
       <header>
@@ -41,7 +41,15 @@ import { Icon } from '../ui/icon';
             <app-icon name="import" [size]="16" />
             {{ importing() ? 'Importing...' : 'Import campaign' }}
           </button>
-          <button type="button" (click)="router.navigate(['/board'])">Back to board</button>
+          <button
+            type="button"
+            class="icon"
+            aria-label="Back to board"
+            title="Back to board"
+            (click)="router.navigate(['/board'])"
+          >
+            <app-icon name="back" />
+          </button>
         </div>
       </header>
 
@@ -52,7 +60,8 @@ import { Icon } from '../ui/icon';
       @if (imported(); as info) {
         <p class="notice" role="status">
           Imported {{ info.sessionName }} with you as its game master. Players join with code
-          <code>{{ info.joinCode }}</code>.
+          <code>{{ info.joinCode }}</code
+          >.
           <button type="button" class="small" [disabled]="opening()" (click)="openImported(info)">
             Open it now
           </button>
@@ -89,7 +98,9 @@ import { Icon } from '../ui/icon';
                     <code class="id">{{ session.id }}</code>
                   </td>
                   <td>{{ session.gameMaster }}</td>
-                  <td><code>{{ session.joinCode }}</code></td>
+                  <td>
+                    <code>{{ session.joinCode }}</code>
+                  </td>
                   <td>{{ session.participantCount }}</td>
                   <td>{{ session.mapCount }}</td>
                   <td>
@@ -98,9 +109,23 @@ import { Icon } from '../ui/icon';
                       {{ expandedId() === session.id ? '(hide)' : '(manage)' }}
                     </button>
                   </td>
-                  <td>{{ session.createdAt | date: 'medium' }}</td>
+                  <td>{{ session.createdAt | date: 'yyyy-MM-dd HH:mm' }}</td>
                   <td>
                     <div class="actions">
+                      <button
+                        type="button"
+                        class="swap"
+                        [disabled]="opening() || session.id === currentSessionId()"
+                        [attr.aria-label]="'Switch to ' + session.name"
+                        [title]="
+                          session.id === currentSessionId()
+                            ? 'This is your current campaign'
+                            : 'Switch to this campaign as its game master'
+                        "
+                        (click)="switchTo(session)"
+                      >
+                        <app-icon name="swap" [size]="16" />
+                      </button>
                       <a
                         class="export"
                         [href]="exportUrl(session.id)"
@@ -130,43 +155,66 @@ import { Icon } from '../ui/icon';
                         <p class="empty">Loading images...</p>
                       } @else if (imagesError(); as message) {
                         <p class="error" role="alert">{{ message }}</p>
-                      } @else if (images().length === 0) {
-                        <p class="empty">This campaign has no images.</p>
                       } @else {
                         @for (group of groups(); track group.type) {
                           <details class="group" open>
-                            <summary>{{ group.label }} ({{ group.images.length }})</summary>
-                            @if (group.images.length === 0) {
+                            <summary>{{ group.label }} ({{ group.count }})</summary>
+                            @if (group.type === 'TOKEN') {
+                              <div class="group-actions">
+                                <input
+                                  #libraryInput
+                                  type="file"
+                                  class="sr-only"
+                                  accept=".zip,application/zip"
+                                  tabindex="-1"
+                                  aria-hidden="true"
+                                  (change)="importLibrary(session.id, $event)"
+                                />
+                                <button
+                                  type="button"
+                                  class="with-icon"
+                                  [disabled]="importingImages()"
+                                  title="Add every image in a ZIP file as a token image; the folders in the file become image folders"
+                                  (click)="libraryInput.click()"
+                                >
+                                  <app-icon name="import" [size]="16" />
+                                  {{
+                                    importingImages() ? 'Importing...' : 'Import token images (zip)'
+                                  }}
+                                </button>
+                                @if (libraryNotice(); as notice) {
+                                  <span class="library-notice" role="status">{{ notice }}</span>
+                                }
+                                @if (libraryError(); as message) {
+                                  <span class="library-error" role="alert">{{ message }}</span>
+                                }
+                              </div>
+                            }
+                            @if (group.count === 0) {
                               <p class="empty">No {{ group.label.toLowerCase() }}.</p>
                             } @else {
-                              <ul class="images">
-                                @for (image of group.images; track image.id) {
-                                  <li>
-                                    <img
-                                      class="thumb"
-                                      tabindex="0"
-                                      [src]="imageSrc(session.id, image.id)"
-                                      [alt]="image.name"
-                                      (mouseenter)="showPreview(session.id, image)"
-                                      (mouseleave)="hidePreview()"
-                                      (focus)="showPreview(session.id, image)"
-                                      (blur)="hidePreview()"
+                              @for (folder of group.folders; track folder.name) {
+                                @if (folder.name) {
+                                  <details class="folder">
+                                    <summary>
+                                      {{ folder.name }} ({{ folder.images.length }})
+                                    </summary>
+                                    <ng-container
+                                      *ngTemplateOutlet="
+                                        imageList;
+                                        context: { $implicit: folder.images, sessionId: session.id }
+                                      "
                                     />
-                                    <input
-                                      [value]="draftFor(image)"
-                                      maxlength="100"
-                                      (input)="setDraft(image.id, $event)"
-                                    />
-                                    <button
-                                      type="button"
-                                      [disabled]="!canSave(image)"
-                                      (click)="saveName(session.id, image)"
-                                    >
-                                      Save
-                                    </button>
-                                  </li>
+                                  </details>
+                                } @else {
+                                  <ng-container
+                                    *ngTemplateOutlet="
+                                      imageList;
+                                      context: { $implicit: folder.images, sessionId: session.id }
+                                    "
+                                  />
                                 }
-                              </ul>
+                              }
                             }
                           </details>
                         }
@@ -195,6 +243,29 @@ import { Icon } from '../ui/icon';
       (confirmed)="deleteSession()"
       (cancelled)="sessionToDelete.set(null)"
     />
+
+    <ng-template #imageList let-images let-sessionId="sessionId">
+      <ul class="images">
+        @for (image of images; track image.id) {
+          <li>
+            <img
+              class="thumb"
+              tabindex="0"
+              [src]="imageSrc(sessionId, image.id)"
+              [alt]="image.name"
+              (mouseenter)="showPreview(sessionId, image)"
+              (mouseleave)="hidePreview()"
+              (focus)="showPreview(sessionId, image)"
+              (blur)="hidePreview()"
+            />
+            <input [value]="draftFor(image)" maxlength="100" (input)="setDraft(image.id, $event)" />
+            <button type="button" [disabled]="!canSave(image)" (click)="saveName(sessionId, image)">
+              Save
+            </button>
+          </li>
+        }
+      </ul>
+    </ng-template>
 
     @if (preview(); as p) {
       <div class="preview-overlay" aria-hidden="true">
@@ -238,6 +309,12 @@ import { Icon } from '../ui/icon';
       gap: 0.5rem;
       align-items: center;
     }
+    .header-actions .icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0.35rem 0.6rem;
+    }
     .with-icon {
       display: inline-flex;
       align-items: center;
@@ -256,6 +333,16 @@ import { Icon } from '../ui/icon';
     }
     a.export:hover {
       border-color: var(--accent);
+      color: var(--text);
+    }
+    button.swap {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0.2rem;
+      color: var(--muted);
+    }
+    button.swap:hover:not(:disabled) {
       color: var(--text);
     }
     header p,
@@ -339,6 +426,32 @@ import { Icon } from '../ui/icon';
       padding: 0.15rem 0;
     }
     details.group > summary:hover {
+      color: var(--accent);
+    }
+    .group-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.6rem;
+      margin: 0.4rem 0;
+    }
+    .library-notice {
+      color: #46c46a;
+    }
+    .library-error {
+      color: #ff8a8a;
+    }
+    details.folder {
+      margin: 0.3rem 0 0 0.25rem;
+      padding-left: 0.6rem;
+      border-left: 1px solid #ffffff18;
+    }
+    details.folder > summary {
+      cursor: pointer;
+      color: var(--muted);
+      user-select: none;
+    }
+    details.folder > summary:hover {
       color: var(--accent);
     }
     ul.images {
@@ -440,14 +553,18 @@ export class AdminPage implements OnInit {
   private readonly drafts = signal<Record<string, string>>({});
   /** The image shown enlarged while a thumbnail is hovered or focused. */
   protected readonly preview = signal<{ src: string; name: string } | null>(null);
+  protected readonly importingImages = signal(false);
+  /** The outcome of the last token image import, for the campaign whose images are shown. */
+  protected readonly libraryNotice = signal<string | null>(null);
+  protected readonly libraryError = signal<string | null>(null);
 
-  /** The images split into independently foldable groups, backgrounds first. */
+  /** The images split into independently foldable groups, backgrounds first, each sorted into folders. */
   protected readonly groups = computed(() => {
     const all = this.images();
-    return [
-      { type: 'BACKGROUND', label: 'Backgrounds', images: all.filter((i) => i.type === 'BACKGROUND') },
-      { type: 'TOKEN', label: 'Tokens', images: all.filter((i) => i.type === 'TOKEN') },
-    ];
+    return IMAGE_GROUPS.map(({ type, label }) => {
+      const images = all.filter((i) => i.type === type);
+      return { type, label, count: images.length, folders: byFolder(images) };
+    });
   });
 
   async ngOnInit(): Promise<void> {
@@ -505,16 +622,42 @@ export class AdminPage implements OnInit {
     this.opening.set(true);
     this.error.set(null);
     try {
-      const entered = await firstValueFrom(
-        this.api.joinSession(info.joinCode, info.displayName, info.rejoinKey),
-      );
-      this.store.enter(entered);
-      await this.router.navigate(['/board']);
+      await this.enterAs(info.joinCode, info);
     } catch {
       this.error.set('Could not open the imported campaign.');
     } finally {
       this.opening.set(false);
     }
+  }
+
+  /** Switches to another campaign as its game master, and remembers that game master in this browser. */
+  protected async switchTo(session: AdminSession): Promise<void> {
+    if (this.opening() || session.id === this.currentSessionId()) {
+      return;
+    }
+    this.opening.set(true);
+    this.error.set(null);
+    try {
+      const gm = await firstValueFrom(this.api.adminGameMaster(session.id));
+      this.rejoinKeys.remember(session.joinCode, {
+        rejoinKey: gm.rejoinKey,
+        displayName: gm.displayName,
+        role: gm.role,
+      });
+      await this.enterAs(session.joinCode, gm);
+    } catch {
+      this.error.set(`Could not switch to ${session.name}.`);
+    } finally {
+      this.opening.set(false);
+    }
+  }
+
+  private async enterAs(joinCode: string, info: SessionInfo): Promise<void> {
+    const entered = await firstValueFrom(
+      this.api.joinSession(joinCode, info.displayName, info.rejoinKey),
+    );
+    this.store.enter(entered);
+    await this.router.navigate(['/board']);
   }
 
   protected async deleteSession(): Promise<void> {
@@ -549,6 +692,8 @@ export class AdminPage implements OnInit {
     this.images.set([]);
     this.drafts.set({});
     this.imagesError.set(null);
+    this.libraryNotice.set(null);
+    this.libraryError.set(null);
     this.imagesLoading.set(true);
     try {
       const loaded = await firstValueFrom(this.api.adminSessionImages(sessionId));
@@ -561,12 +706,58 @@ export class AdminPage implements OnInit {
     }
   }
 
+  /** Adds the images in a ZIP file to the campaign as token images, each in the folder it has in the file. */
+  protected async importLibrary(sessionId: string, event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = ''; // so choosing the same file again imports it again
+    if (!file || this.importingImages()) {
+      return;
+    }
+    this.importingImages.set(true);
+    this.libraryNotice.set(null);
+    this.libraryError.set(null);
+    try {
+      const result = await firstValueFrom(this.api.importImages(sessionId, file));
+      const added = result.images;
+      if (this.expandedId() === sessionId) {
+        this.images.update((all) => [...added, ...all]);
+        this.drafts.update((all) => ({
+          ...all,
+          ...Object.fromEntries(added.map((image) => [image.id, image.name])),
+        }));
+      }
+      this.sessions.update((all) =>
+        all.map((s) =>
+          s.id === sessionId ? { ...s, imageCount: s.imageCount + added.length } : s,
+        ),
+      );
+      const skipped = result.skipped
+        ? `; skipped ${result.skipped} ${result.skipped === 1 ? 'file that is' : 'files that are'} not an image`
+        : '';
+      this.libraryNotice.set(
+        `Imported ${added.length} token ${added.length === 1 ? 'image' : 'images'}${skipped}.`,
+      );
+    } catch (e) {
+      this.libraryError.set(
+        e instanceof HttpErrorResponse && e.status === 413
+          ? 'The file is too large to import; the limit is 100 MB.'
+          : 'Could not import the images. Choose a ZIP file with PNG, JPEG, GIF or WebP images.',
+      );
+    } finally {
+      this.importingImages.set(false);
+    }
+  }
+
   protected imageSrc(sessionId: string, imageId: string): string {
-    return this.api.adminImageUrl(sessionId, imageId);
+    return this.api.adminImageUrl(sessionId, imageId, THUMBNAIL_SIZE);
   }
 
   protected showPreview(sessionId: string, image: ImageInfo): void {
-    this.preview.set({ src: this.imageSrc(sessionId, image.id), name: image.name });
+    this.preview.set({
+      src: this.api.adminImageUrl(sessionId, image.id, PREVIEW_SIZE),
+      name: image.name,
+    });
   }
 
   protected hidePreview(): void {
@@ -602,4 +793,30 @@ export class AdminPage implements OnInit {
       this.imagesError.set('Could not rename the image.');
     }
   }
+}
+
+/** Pixels asked for the hover preview, which is shown at most 480 CSS pixels wide. */
+const PREVIEW_SIZE = 512;
+
+const IMAGE_GROUPS: readonly { type: ImageType; label: string }[] = [
+  { type: 'BACKGROUND', label: 'Backgrounds' },
+  { type: 'TOKEN', label: 'Tokens' },
+  { type: 'OBJECT', label: 'Objects' },
+];
+
+/** The images by folder, the images in no folder first and the folders in alphabetical order. */
+function byFolder(images: readonly ImageInfo[]): { name: string; images: ImageInfo[] }[] {
+  const folders = new Map<string, ImageInfo[]>();
+  for (const image of images) {
+    const name = image.folder ?? '';
+    const list = folders.get(name);
+    if (list) {
+      list.push(image);
+    } else {
+      folders.set(name, [image]);
+    }
+  }
+  return [...folders]
+    .map(([name, list]) => ({ name, images: list }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 }

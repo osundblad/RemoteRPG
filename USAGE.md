@@ -1,0 +1,307 @@
+# RemoteRPG — Usage
+
+A shared tabletop for playing paper RPGs online. One person (the Game Master) hosts the server; everyone else just
+opens a link in a browser.
+
+- The GM uploads maps, draws on the board, and moves PC and NPC tokens. A campaign can have several maps, and
+  the GM reveals them to the players one at a time.
+- Players move their own PC token. The GM can optionally let players move all PC token and also add own tokens.
+- Everything is synced live, so the players can be anywhere on the internet.
+
+This file contains usage instructions for RemoteRPG, if you want information on how to set it up go to [README.md](README.md).
+
+## Contents
+
+- [Playing a game](#playing)
+- [Maps](#maps)
+- [Rejoining a game](#rejoining)
+- [Random tables (GM)](#random-tables-gm)
+
+## Playing
+
+1. The GM opens the site, enters a campaign name and their name, and clicks **Create game as Game Master**.
+2. The GM sends the **invite link** (button "Copy invite link") or the 8-character **join code** to the players.
+3. Players open the link, or enter the code on the front page, type a name, and join.
+4. The GM uploads a map (right panel > Map, per map), then adds tokens (right panel > Tokens). A PC token is
+   given to a player with "Controlled by"; the GM can change that later by selecting the token.
+5. Under **Rules**, in the **Players** box, the GM can tick **Can move all PC tokens** (ignore ownership), **Can add
+   tokens** and **Can draw**. With **Can add tokens** on, players get the add form in the "Tokens" panel; their tokens are PC tokens that are
+   automatically assigned to them (at most 10 per player), and they may delete their own PCs.
+
+The sections of the right-hand panel (People, Rules, Map, Tokens, Objects) fold open and closed by clicking their heading.
+Drag a heading up or down to put the sections in the order you like, or focus the grip at the right of the heading and
+use the arrow keys. The order and the folds are remembered in your browser.
+
+### The PC/NPC panel
+
+The right-hand **PC/NPC** panel lists every token on the shown map that you can see, PCs first and then NPCs, each
+sorted by name. Resting the pointer on a row (or tabbing to it) pops up the token's description, formatted, with who
+controls it at the bottom ("Controlled by you" for your own, "the GM" for NPCs), and the GM sees a slashed eye on PCs
+whose vision is inactive (only with fog of war on). Click a row to select the token (the view stays where it is) and
+see its formatted description below the list; double-click it to also center the map on the token. With more than 10
+tokens a search field appears.
+
+The buttons at the end of a row:
+
+- **Eye (GM, NPCs only):** reveal the NPC to the players, or hide it again. New NPCs start hidden: players see
+  neither the token on the board nor its row in their list, and the GM sees it dimmed. With fog of war on, a revealed
+  NPC still only shows for the players while it is in their PCs' field of vision.
+- **Pencil:** open the token's editor below the list (and select the token). The GM gets it on every token, a player
+  on the PCs they control. Press it again, press **Done** or select something else to close the editor.
+- **Cross hairs:** center the map view on the token.
+- **Trash:** delete the token, after confirming. The GM can delete any token; a player can delete the PCs they
+  control while **Can add tokens** is on.
+
+Below the list, the panel shows the selected token's name and formatted description, its editor once the pencil is
+pressed, and the add-token form while one of the buttons below opens it:
+
+- **+ PC / + NPC:** the buttons below the list clear the selection and open the add form with that type, with the
+  cursor in the name. The button stays pressed while its form is open; press it again to close the form and save
+  space. Selecting a token also closes it. Players who may add PC tokens get **+ PC** only.
+- **Add a token (GM):** pick the type (PC or NPC), a name, a color, the controlling player (for PCs) and an
+  optional picture, then **Add to board**. Players, when allowed, only get a name and color; their token is a PC
+  assigned to them. New tokens start with the first color of the **Token palette**, and the color picker offers
+  its five colors; change them on the **Tokens** tab of the settings page (the GM also finds the
+  **Object palette** for objects there).
+- **Add several NPCs at once (GM):** put a range like `[1-12]` in an NPC's name, for example `Orc [2-5]`, to add
+  one token per number: Orc 2, Orc 3, Orc 4 and Orc 5. They are spread out so they do not land on top of each
+  other. Ascending ranges up to 50 wide only; anything else is treated as a plain name. To exclude the numbers from the
+  name add a `!` before the range, for example `Orc[!1-3]`, to add all the NPCs with the name `Orc`.
+- **Copy PCs/NPCs from other maps (GM):** press **Copy from map** (after **+ NPC**; greyed out when other maps have
+  nothing to copy; press it again to close). The **Copy from other maps** box takes the place of the token details or 
+  the add form: tick tokens that live on other maps and press **Copy to this map**. A token already on this map is not 
+  offered again (a copy stays the same character as its original, even when either is renamed or given another owner). 
+  Copies keep the look, owner, picture and description of the original; copied NPCs start hidden from the players.
+- **Edit a PC/NPC (GM):** press its pencil to change its **Name**, **Description**, **Color** and **Image** (or
+  **Remove image**), the controlling player and, on maps with fog of war, vision (PCs).
+- **Edit your own PC (player):** press the pencil on a PC you control to change its **Name**, **Description**,
+  **Color** and **Image**. The owner and vision stay with the GM.
+- **Descriptions** are written in Markdown (`**bold**`, `*italic*`, `- lists`, `[links](https://...)`) and are
+  shown to everybody who can see the token. Descriptions written before they became public (when they were the GM's
+  private notes) are now visible to the players too, so check them.
+
+### The Objects panel
+
+The right-hand **Objects** panel lists the objects on the shown map, the one drawn on top first. The GM sees all of
+them, dimmed when hidden from the players; players see the objects revealed to them (with fog of war on, only those
+in view). Resting the pointer on a row pops up the object's formatted description. Click a row to select the object
+and see its name and formatted description below the list; double-click it to also center the map on it. The buttons
+at the end of a row:
+
+- **Grip (GM):** drag a row up or down (or focus the grip and use the arrow keys) to draw the object above or below
+  others.
+- **Eye (GM):** reveal the object to the players, or hide it again. New objects start hidden.
+- **Pencil (GM):** open the object's editor below the list: **Name**, **Description** (Markdown, shown to the players
+  once the object is revealed), image or color, shape and size, rotation, and whether players can move it, see it,
+  and whether it blocks the field of vision. Press it again, press **Done** or select something else to close it.
+- **Cross hairs:** center the map view on the object.
+- **Trash (GM):** delete the object, after confirming.
+
+Below the list the GM also finds:
+
+- **+ Object:** clears the selection and opens the add form. The button stays pressed while its form is open; press
+  it again to close the form. Selecting an object also closes it.
+- **Add several Objects at once:** put a range like `[1-12]` in an object name, for example `Chair [2-5]`, to add
+  one object per number: Chair 2, Chair 3, Chair 4 and Chair 5. Ascending ranges up to 50 wide only; anything else is
+  treated as a plain name. To exclude the numbers from the name add a `!` before the range, for example `Chair[!1-3]`,
+  to add all the objects with just the name `Chair`.
+
+### Controls:
+
+| Action                                  | How                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+|-----------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Move a token                            | Drag it (Move tool). Players can drag the tokens they control. Press Alt once you are dragging to snap it to half squares, like walls and grid lines; objects snap with their edges on grid lines or halfway between them (when turned by whole quarter turns; a round object snaps its centre to half squares, like a token) and turn in whole 15° steps. The turn keys (Q and E by default) also turn to the next whole 15°, so 12° becomes 15°, then 30°. Alt held already when you press is an Alt+click, which pings. |
+| Pan the board                           | Drag the background, or hold the right/middle mouse button anywhere.                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Zoom                                    | Mouse wheel / trackpad scroll.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Draw                                    | GM, and players when the rule **Players can draw** is on: open **Drawing** in the left menu, select **Draw**, pick color and width, drag on the board. Or select **Line** (next to Draw) and click to drop straight, connected segments, or **Grid line** to have them snap to half squares like walls. Alt flips the snapping (Line snaps, Grid line places freely), and Shift keeps an unsnapped segment horizontal, vertical or at 45°; Escape or the end-line key (Space by default) finishes.                         |
+| Erase                                   | Select **Erase**, then click or drag over a line, wall or door. Players (when they may draw) can only erase drawings made by players, not the GM's drawings, walls or doors. While drawing or building, holding the end-line key (Space by default) erases until you let go. GM: hold **Shift** too (or Shift with **Erase walls**) to erase only the stretch of a wall between the walls, doors or windows crossing it; the stretch is highlighted before you click, and doors and windows are left alone.                                                                                                                                                                                                                                                                                                                                               |
+| Clear drawings                          | **Clear player drawings** (GM, and players when they may draw) removes everything the players drew. **Clear all drawings** (GM only) removes every drawing. Both ask for confirmation and are greyed out when there is nothing to clear.                                                                                                                                                                                                                                                                                   |
+| Edit a token                            | Press the pencil on its row in the **Tokens** list; the panel edits its name, description, color and picture (the GM also gets owner and vision). Players can edit the PCs they control. Selecting a token only shows its description.                                                                                                                                                                                                                                                                                      |
+| Remove a token                          | Click the trash button on its row in the **Tokens** list and confirm.                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Wall / Door / Secret door / Window (GM) | Open **Walls** in the left menu, pick a tool and a color, and drag. Ends snap to half squares (hold Alt to place freely). The five preset colors (black, stone grey, farmhouse ochre, earth brown and iron) can be changed under **Wall palette** on the **Draw** tab of the settings page; the drawing colors are under **Draw palette**.                                                                                                                                                                                                          |
+| Open/close door or window               | GM: click the door or window with the **Move** tool. **Erase** removes walls.                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Reveal a secret door                    | GM: click the dashed secret door with the **Move** tool.                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+
+### Fog of war
+
+Fog of war is set per map. Tick **Enable** in the **Fog of war** box under Rules (for the selected map
+tab) to hide the board from the players:
+
+- **Field of vision** is what the PC tokens see right now. Each PC has a vision radius (the GM changes it by
+  selecting the token). A PC without vision gets the map's **Default vision** when the GM activates it; that is 6
+  squares unless the GM changes it in the Fog of war box, for example less for a dark dungeon lit by torches. Walls
+  and closed doors and windows block the view; open ones do not.
+- **Explored** is everything the PCs have ever seen. Explored areas stay on the players' map, dimmed, and so do
+  the drawings in them. NPC tokens are only shown while they stand in the field of vision.
+- The GM sees everything, with the players' fog drawn as a light shade and hidden NPC tokens dimmed.
+
+Walls, doors, secret doors and windows all block the view (doors and windows only while closed). Each is drawn in the
+color the GM picked for it:
+
+- **Wall** (a solid line): players see it as a sharp line once a PC has looked at it, and only the part
+  that has been in view (in steps of half a square), so a long wall does not give away how far it runs. A wall that
+  only touches the seen area, like the side of a passage behind a closed secret door, stays unknown.
+- **Door** (a filled rectangle; only outlined when open): players see it once the centre of the door has been seen, but
+  it blocks their view until the GM opens it by clicking it.
+- **Secret door** (dashed for the GM): blocks the view like a wall, and players see it as just that, a plain wall in the
+  secret door's color, so draw it in the color of the wall around it. Clicking it as GM *reveals* it: from then on it
+  works as an ordinary door (players see it once the centre has been seen, and you open and close it by clicking),
+  marked with a purple dashed outline.
+- **Window** (a thin rectangle, half as thick as a door): open, it is pale glass with a pane line down the middle and
+  the PCs see through it; closed (shutters or curtains), it is filled with slats across and blocks the view. Players see
+  it once its centre has been seen, like a door, and the GM opens and closes it by clicking it.
+
+Walls drawn before wall colors existed keep the old look: red for the GM and brown for players, doors orange (green when
+open), hidden secret doors dashed purple.
+
+The drawing tools and the wall tools sit in foldable sections of the left menu. With the rule on, players can draw, but they
+cannot build walls or doors, and their drawings are never hidden by the fog.
+
+Players cannot cheat by walking their PCs around: unless **Auto update** (in the Fog of war box) is ticked, moving
+a PC reveals nothing. The field of vision and explored areas are only updated when the GM presses
+**Update FoW** in the left menu, just below Move. With the option on, they follow the PCs, and changes to walls, doors or vision,
+automatically. Auto recalculation is off by default. **Reset FoW** forgets everything the players have explored:
+with **Auto update** they keep what the PCs can see right now, without it they see nothing until the GM presses
+**Update FoW**. Changing a map's picture starts a new exploration on that map; growing or shrinking the board keeps what has been explored on the squares that remain.
+
+The hiding happens on the server: NPC tokens in the dark, drawings, walls and doors in unexplored areas are never
+sent to players, and unfound secret doors only ever reach them as plain walls, so inspecting the browser cannot
+reveal them. **One exception:** the map picture itself is
+sent in full and only covered by the fog on screen, so a technically skilled player could download it. If that
+matters, split the map into parts or only upload what is already known to the party.
+
+Anyone who has the join code can join the game, and there are no accounts. Treat the code like a password and
+share it only with your group.
+
+### Player view (GM)
+
+**Player view** in the top bar (shortcut `P`, changeable on the **Keyboard shortcuts** tab of the settings page) shows the GM the board exactly as the players
+get it from the server: only the revealed maps, the fog fully dark, NPCs only where the PCs can see them, walls as far
+as they have been explored and unfound secret doors as plain walls. A colored strip and border remind you that you
+are in it; **Back to GM view** in the top bar (or the shortcut again) returns.
+
+In the player view the GM tools are gone (walls, notes, Update FoW, Rules, Map, hidden map tabs) and you get the players'
+controls: you can move every PC token and draw. What you draw there counts as a player drawing, so it is never hidden
+by the fog and **Clear player drawings** removes it. The view is remembered in the browser tab until you switch back.
+
+### Pinging a spot
+
+To show the others what you are talking about, **press and hold** on the map for half a second without moving
+(touch works too), or **Alt+click**, with the Move tool. Everybody on that map sees rings pulse at that spot for
+a few seconds, in your colour (the GM is always gold) and with your name. When the spot is outside someone's view, an
+arrow at the edge of their window points to it. Anyone may ping, a few times a second at most.
+
+The GM can also **Shift+hold** or **Shift+Alt+click** to ping and pull: everybody else's view jumps to the spot (on that
+map, if they may see it). The GM's own view stays put. A player's Shift ping is an ordinary ping.
+
+A ping on another map makes that map's tab blink in the pinger's colour for a few seconds. Players never get pings
+from maps that are hidden from them.
+
+## Maps
+
+A campaign has one or more maps, shown as **tabs** along the top of the board:
+
+- Click a tab to look at that map. Tokens, drawings, walls, doors and fog belong to one map; the rules under **Rules**
+  (move all PCs, add tokens, draw) apply to the whole campaign, while the **Fog of war** box is per map.
+- **+** adds a map (it opens straight away). Double-click a tab to rename it, **×** deletes it and everything on it.
+  A campaign always keeps at least one map and has at most 20.
+- Drag a tab onto another one to move it there (GM only), or press **Alt+←/→** on the focused tab. The players see
+  the new order right away.
+- The checkbox on each tab (GM only) **shows or hides the map for the players**. A new map starts hidden, except the
+  first map of a campaign. Players only see the tabs of revealed maps; a hidden map is never sent to them, so its
+  tokens and walls cannot be found by inspecting the browser. Hiding the map a player is looking at switches them to
+  another revealed map. If no map is revealed, players see an empty board with a hint.
+- Each map's token positions, fog and exploration are kept when you switch between maps or hide them.
+- **Background color:** the **Background** group under **Map** (GM only) sets the color of the board, dark grey by
+  default. It fills the board and the space around it, so it shows wherever the picture does not cover. It is per
+  map, shown to everybody and kept in campaign archives. The five colors offered in its picker are the
+  **Background palette** on the **Map** tab of the settings page.
+- **Grid:** the **Grid** group under **Map** holds the **Overlay grid** checkbox, **Grid opacity** and **Grid color**. They are
+  greyed out while Overlay grid is unticked. The **Overlay grid** checkbox (GM only) shows or hides the square grid over the picture, for the
+  GM and the players, per map. It is on by default. Hide it when the picture already has its own grid. **Grid color**
+  sets the color of the lines (white by default); pick one that stands out on your picture. The five colors offered
+  in its picker are the **Grid palette** on the **Map** tab of the settings page.
+  **Grid opacity** is a slider (5-100%, 50% by default, per map) that makes the lines fainter or stronger. On top of
+  that the grid fades out by itself when you zoom out: it is fully shown at about 32 pixels per square and gone below
+  about 6, so a zoomed-out board is not covered in lines.
+- **Image scale:** under **Map** (GM only) a slider scales the picture from 10% to 400% of its natural size, with a
+  reset icon at the end of its label, so the picture's own squares can be lined up with the overlay grid (70 pixels per
+  square at 100%). The **Exact scale** field next to it takes the scale in 0.01% steps. The **Squares** field shows
+  how many squares wide the picture is at the current scale; type the number of squares the picture should cover and
+  the scale follows (70 × squares ÷ the picture's width in pixels). The picture grows or shrinks from its own top-left corner, everybody sees
+  the change live, and the board size, tokens and fog stay as they are. Uploading a new picture resets the scale to
+  100%.
+- **Image position:** the **X** and **Y** fields under **Offset (px)** in **Map** (GM only) move the picture on the board, in
+  pixels from the board's original top-left corner (negative values move it up or left; 70 pixels is one square).
+  The position does not change when the board grows up or left. The reset icon after the **X** and
+  **Y** fields puts it back at the original corner. Together with the scale this lets you put the picture's own squares exactly on the overlay grid.
+  Anything of the picture outside the board is cut off at its edge, so enlarge the board (or use **Fit to content**)
+  if you need more room.
+- **Board size:** every map has its own board size, 30 x 20 squares to begin with. In the **Size** box under **Map**, the GM enters **Width** and **Height** in squares (up to 200) and presses **Set board size**. This works with or
+  without a picture, so you can have a large empty grid. **Set board size** can only grow the board. The 3 x 3 grid of
+  buttons next to it picks the part of the board that stays in place: with the centre (the default) it grows the same
+  on all sides, with the top left the board grows right and down, with the bottom right it grows up and left, and so
+  on. Only whole squares are added, so with the centre picked and an odd number of new squares, the extra one goes
+  right (or down). Growing never moves tokens, walls, doors, drawings, notes or the picture, and walls stay on the grid.
+  **Fit to content** fits the board, by whole squares, to everything on it: the picture as scaled and placed,
+  tokens, notes, walls and drawings. It grows the board on each side where something sticks out past the edge, and
+  removes whole rows and columns at the edges that have nothing in them (at least one square is always kept; an
+  empty board is left as it is). Uploading a picture sets the board to the picture's size (you can change it
+  afterwards); a picture larger than the board is cut off at its edge. Growing or shrinking keeps what the PCs have
+  explored on the squares that remain (new squares start unexplored) and reveals nothing new; uploading a picture
+  restarts the fog exploration of that map.
+
+## Rejoining
+
+Players have no accounts, but each player gets a secret **rejoin key** that proves who they are:
+
+- **Same browser:** the key is remembered in the browser (local storage, per join code). **Leave** or closing the
+  tab does not lose it. Entering the same join code again shows "Welcome back", fills in the name and gives the
+  player back the same identity, including all their PC tokens. This also works for the Game Master (the button says
+  "Rejoin as Game Master" when you enter the code of a game you ran).
+- **New device or cleared browser data:** the GM opens **People** and clicks **link** next to the player and
+  sends it to them privately. Opening the link (`.../#/join/CODE?key=...`) and pressing **Join** restores the
+  player's identity on that device.
+- The key is only shown to the GM, never broadcast to other players. Treat a rejoin link like a password: whoever
+  opens it becomes that player. A link or key that does not match any player in that game simply joins as a new player.
+
+## Random tables (GM)
+
+The die button in the top bar (GM only) opens **Random tables**: projects of tables to roll on, apart from any
+campaign. The players never see them.
+
+- **Projects** belong to the Google account you signed in with to host (without the Google sign-in, as in
+  development, every GM shares one local owner). Create as many as you like; tick **Public** to let every other GM
+  use and download a project, read only. **Public projects** finds other GMs' public projects by name, description or
+  GM.
+- In a project, the **tables** are listed on the left. **Add** creates an empty table, **Upload** adds table files
+  (`.json`, the format of the magic-item project, or a ZIP of them; tables that exist are replaced after asking), and
+  **Download** / **Download all** write them back. Sample tables are in `systems/Drakar & Demoner/tables/`.
+- The **editor** shows the table's rows (weight, its share of the table, result) and its sub-tables below. Drag a
+  row's handle (or Alt+Up/Down) to move it. **Save** stores the changes; problems the server finds (a negative
+  weight, a stray bracket) are shown above the table, warnings (a `[name]` no table answers to) do not stop the save.
+- **Roll** (right) rolls a table 1-100 times, with optional starting parameters, and shows the results as JSON
+  (the result text and the attributes collected along the way). It rolls the saved tables.
+
+### The table format
+
+```json
+{"table": {"name": "paths", "entries": [
+  {"weight": 3, "result": "turns [direction] ${1}m", "expressions": ["d(9)*100"], "attributes": {"kind": ["path"]}},
+  {"weight": 1, "result": "ends"}
+], "subTables": [
+  {"name": "direction", "entries": [{"result": "left"}, {"result": "right"}]}
+]}}
+```
+
+- `[name]` in a result rolls that table: a sub-table of the table (or of a table around it) first, then a table of
+  the project. Names are letters, digits and `_`.
+- `weight` (1 if left out) is the row's chance relative to the other rows.
+- `expressions` are evaluated and replace `${1}`, `${2}`, ... in the result and the attributes: numbers, `+ - * /`,
+  parentheses, `'text'`, `d(6)`, `d2()` to `d1000()`, `nd(3, 6)` (3d6), `floor`, `ceil`, `round`, `abs`, `min`, `max`.
+- `attributes` are collected along all the tables rolled and come with the result.
+- `parameters` are set when the row is rolled; `weightMods` change a row's weight while a parameter is set:
+  `=N`, `*N`, `*N/M`, `/N`, `+N`, `-N` or `X` (never), applied in that order. Example:
+  `"weightMods": {"ras:alv": "*10", "ras:orch": "=1"}`.
+- `limit` caps how often the row comes up in one roll; `limits` share a cap between rows: `{"a": 1}` (or `t:a`)
+  within the table, `{"g:a": 1}` across all tables.

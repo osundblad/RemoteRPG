@@ -9,6 +9,7 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 import se.eris.rrpg.remoterpg.domain.FogState;
 import se.eris.rrpg.remoterpg.domain.GameMap;
+import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.Stroke;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenType;
@@ -16,6 +17,7 @@ import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.FogDto;
 import se.eris.rrpg.remoterpg.dto.FogUpdate;
+import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.StrokeDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.WallDto;
@@ -27,6 +29,7 @@ import se.eris.rrpg.remoterpg.fog.Visibility;
 import se.eris.rrpg.remoterpg.fog.SeenWalls;
 import se.eris.rrpg.remoterpg.repository.FogStateRepository;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
+import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
 import se.eris.rrpg.remoterpg.repository.StrokeRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.repository.WallRepository;
@@ -34,7 +37,9 @@ import se.eris.rrpg.remoterpg.repository.WallRepository;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -60,22 +65,28 @@ public class FogService {
     private final WallRepository walls;
     private final TokenRepository tokens;
     private final StrokeRepository strokes;
+    private final MapObjectRepository objects;
     private final ApplicationEventPublisher events;
 
     /** What players currently know, per map. Rebuilt from the database after every committed change. */
     private final ConcurrentMap<UUID, Known> cache = new ConcurrentHashMap<>();
 
-    /** Whether the players know about a map, and the fog state they see on it. */
-    private record Known(boolean revealed, FogContext fog) {
+    /**
+     * Whether the players know about a map, the fog state they see on it, and whether the turns left on states are
+     * kept from them.
+     */
+    private record Known(boolean revealed, FogContext fog, boolean stateTurnsHidden) {
     }
 
     public FogService(GameMapRepository maps, FogStateRepository states, WallRepository walls,
-                      TokenRepository tokens, StrokeRepository strokes, ApplicationEventPublisher events) {
+                      TokenRepository tokens, StrokeRepository strokes, MapObjectRepository objects,
+                      ApplicationEventPublisher events) {
         this.maps = maps;
         this.states = states;
         this.walls = walls;
         this.tokens = tokens;
         this.strokes = strokes;
+        this.objects = objects;
         this.events = events;
     }
 
@@ -91,13 +102,19 @@ public class FogService {
         return known(mapId).revealed();
     }
 
+    /** Whether the players are not told how many turns the states on the map's PCs and NPCs have left. */
+    @Transactional(readOnly = true)
+    public boolean stateTurnsHidden(UUID mapId) {
+        return known(mapId).stateTurnsHidden();
+    }
+
     private Known known(UUID mapId) {
         Known cached = cache.get(mapId);
         if (cached != null) {
             return cached;
         }
-        Known loaded = maps.findById(mapId).map(map -> new Known(map.isRevealed(), load(map)))
-                .orElse(new Known(false, FogContext.disabled()));
+        Known loaded = maps.findById(mapId).map(map -> new Known(map.isRevealed(), load(map), map.isStateTurnsGmOnly()))
+                .orElse(new Known(false, FogContext.disabled(), true));
         cache.put(mapId, loaded);
         return loaded;
     }
@@ -119,7 +136,10 @@ public class FogService {
         mapIds.forEach(cache::remove);
     }
 
-    /** Recalculates when the game master enabled automatic mode and fog is on. Called after PCs, vision or walls change. */
+    /**
+     * Recalculates when the game master enabled automatic mode and fog is on. Called after PCs, vision, walls or
+     * blocking objects change.
+     */
     public void autoRecalculate(UUID mapId) {
         maps.findById(mapId)
                 .filter(map -> map.isFogEnabled() && map.isAutoRecalculateFog())
@@ -136,9 +156,9 @@ public class FogService {
     }
 
     /**
-     * The GM's "reset exploration" button: forgets everything the players have ever seen and starts over from what
-     * the PCs can see right now. Drops the stored bitmaps so the recalculation rebuilds the explored area from
-     * scratch, then broadcasts the loss of the areas that are no longer visible.
+     * The GM's "reset exploration" button: forgets everything the players have ever seen. With automatic
+     * recalculation the fog starts over from what the PCs can see right now; without it the players see nothing
+     * until the GM recalculates. Drops the stored bitmaps, then broadcasts the loss of what is no longer visible.
      */
     public void resetExploration(UUID mapId) {
         GameMap map = maps.findById(mapId).orElseThrow(() -> Errors.notFound("Map not found"));
@@ -148,7 +168,11 @@ public class FogService {
         FogContext before = context(mapId);
         states.findById(mapId).ifPresent(states::delete);
         states.flush();
-        recalculate(map, before);
+        if (map.isAutoRecalculateFog()) {
+            recalculate(map, before);
+        } else {
+            publish(map, before, load(map));
+        }
     }
 
     /**
@@ -163,7 +187,7 @@ public class FogService {
             recalculate(map, before);
         } else if (!fog && wasFog) {
             // Everything is revealed again.
-            FogUpdate update = diff(id, before, FogContext.disabled(), null);
+            FogUpdate update = diff(id, before, FogContext.disabled(), null, map.isStateTurnsGmOnly());
             events.publishEvent(new FogChanged(sessionId, id, BoardEvent.fogUpdated(id, FogUpdate.stateOnly(null)),
                     BoardEvent.fogUpdated(id, update)));
         } else {
@@ -183,12 +207,12 @@ public class FogService {
     }
 
     /**
-     * The board grew by whole squares and now covers {@code map}'s new area; it used to start at {@code (oldOriginX,
-     * oldOriginY)} and be {@code oldWidth} by {@code oldHeight}. Nothing on the board moved, so what the PCs have seen
-     * and explored is carried over to the new bitmaps; the new squares start unexplored. The fields of vision are not
-     * recalculated, so growing the board never reveals anything new.
+     * The board grew or shrank by whole squares and now covers {@code map}'s new area; it used to start at {@code
+     * (oldOriginX, oldOriginY)} and be {@code oldWidth} by {@code oldHeight}. Nothing on the board moved, so what the
+     * PCs have seen and explored on the kept part is carried over to the new bitmaps; new squares start unexplored.
+     * The fields of vision are not recalculated, so resizing the board never reveals anything new.
      */
-    public void onBoardGrown(GameMap map, FogContext before, int oldOriginX, int oldOriginY, int oldWidth,
+    public void onBoardResized(GameMap map, FogContext before, int oldOriginX, int oldOriginY, int oldWidth,
                              int oldHeight) {
         UUID id = map.getId();
         FogState state = states.lockByMapId(id).orElse(null);
@@ -235,19 +259,58 @@ public class FogService {
         List<Wall> all = walls.findByMapIdOrderByCreatedAt(id);
         seenWalls.retain(all.stream().map(Wall::getId).collect(Collectors.toSet())); // forget deleted walls
         List<Wall> blocking = all.stream().filter(Wall::blocksVision).toList();
-        List<Segment> blockers = blocking.stream().map(Wall::segment).toList();
+        List<Segment> wallSegments = blocking.stream().map(Wall::segment).toList();
+        List<double[]> outlines = objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(id).stream()
+                .filter(MapObject::isBlocksVision).map(o -> o.outline(GRID)).toList();
+        Set<Integer> seenObjects = new LinkedHashSet<>();
         List<Sights.View> views = new ArrayList<>();
         for (Token token : tokens.findByMapIdOrderByCreatedAt(id)) {
             if (token.getType() == TokenType.PC && token.getVisionRadius() > 0) {
                 double radius = (double) token.getVisionRadius() * GRID;
+                // A PC standing on a blocking object looks out over it.
+                List<Segment> blockers = new ArrayList<>(wallSegments);
+                List<Integer> blockerObjects = new ArrayList<>();
+                for (int i = 0; i < outlines.size(); i++) {
+                    double[] outline = outlines.get(i);
+                    if (!Visibility.contains(outline, token.getX(), token.getY())) {
+                        int corners = outline.length / 2;
+                        for (int corner = 0; corner < corners; corner++) {
+                            int next = (corner + 1) % corners;
+                            blockers.add(new Segment(outline[2 * corner], outline[2 * corner + 1], outline[2 * next],
+                                    outline[2 * next + 1]));
+                            blockerObjects.add(i);
+                        }
+                    }
+                }
                 Visibility.Sight sight = Visibility.sight(token.getX(), token.getY(), radius, blockers);
                 visible.addPolygon(sight.polygon(), token.getX(), token.getY(), radius);
                 for (Visibility.Glimpse glimpse : sight.glimpses()) {
-                    Wall wall = blocking.get(glimpse.wall());
-                    seenWalls.mark(wall.getId(), wall.length(), glimpse.from(), glimpse.to());
+                    if (glimpse.wall() < blocking.size()) {
+                        Wall wall = blocking.get(glimpse.wall());
+                        seenWalls.mark(wall.getId(), wall.length(), glimpse.from(), glimpse.to());
+                    } else {
+                        seenObjects.add(blockerObjects.get(glimpse.wall() - blocking.size()));
+                    }
                 }
                 views.add(new Sights.View(token.getX(), token.getY(), radius, sight.polygon()));
             }
+        }
+        // A blocking object hides what lies behind it, not itself: once a PC sees one of its sides, all of it is in view.
+        for (int i : seenObjects) {
+            double[] outline = outlines.get(i);
+            int corners = outline.length / 2;
+            double cx = 0;
+            double cy = 0;
+            for (int corner = 0; corner < corners; corner++) {
+                cx += outline[2 * corner] / corners;
+                cy += outline[2 * corner + 1] / corners;
+            }
+            double reach = 0;
+            for (int corner = 0; corner < corners; corner++) {
+                reach = Math.max(reach, Math.hypot(outline[2 * corner] - cx, outline[2 * corner + 1] - cy));
+            }
+            visible.addPolygon(outline, cx, cy, reach);
+            views.add(new Sights.View(cx, cy, reach, outline));
         }
         explored.or(visible);
         byte[] sight = Sights.encode(views);
@@ -271,19 +334,19 @@ public class FogService {
         UUID id = map.getId();
         FogDto dto = after.toDto();
         events.publishEvent(new FogChanged(map.getSessionId(), id, BoardEvent.fogUpdated(id, FogUpdate.stateOnly(dto)),
-                BoardEvent.fogUpdated(id, diff(id, before, after, dto))));
+                BoardEvent.fogUpdated(id, diff(id, before, after, dto, map.isStateTurnsGmOnly()))));
     }
 
     /** Which tokens, drawings and walls the players gain or lose when going from one state to the other. */
-    private FogUpdate diff(UUID mapId, FogContext before, FogContext after, FogDto dto) {
+    private FogUpdate diff(UUID mapId, FogContext before, FogContext after, FogDto dto, boolean hideStateTurns) {
         List<TokenDto> revealedTokens = new ArrayList<>();
         List<UUID> hiddenTokens = new ArrayList<>();
         for (Token token : tokens.findByMapIdOrderByCreatedAt(mapId)) {
-            boolean was = before.tokenVisible(token.getType(), token.getX(), token.getY());
-            boolean is = after.tokenVisible(token.getType(), token.getX(), token.getY());
+            boolean was = before.tokenVisible(token.getType(), token.isRevealed(), token.getX(), token.getY());
+            boolean is = after.tokenVisible(token.getType(), token.isRevealed(), token.getX(), token.getY());
             if (!was && is) {
-                // Fog updates are only sent to players, who never see the GM's private description.
-                revealedTokens.add(TokenDto.from(token).redacted());
+                // Fog updates are only sent to players, who never see the character id.
+                revealedTokens.add(TokenDto.from(token).redacted(hideStateTurns));
             } else if (was && !is) {
                 hiddenTokens.add(token.getId());
             }
@@ -314,8 +377,19 @@ public class FogService {
                 hiddenWalls.add(wall.getId());
             }
         }
+        List<MapObjectDto> revealedObjects = new ArrayList<>();
+        List<UUID> hiddenObjects = new ArrayList<>();
+        for (MapObject object : objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(mapId)) {
+            boolean was = before.objectVisible(object.isRevealed(), object.getX(), object.getY());
+            boolean is = after.objectVisible(object.isRevealed(), object.getX(), object.getY());
+            if (!was && is) {
+                revealedObjects.add(MapObjectDto.from(object));
+            } else if (was && !is) {
+                hiddenObjects.add(object.getId());
+            }
+        }
         return new FogUpdate(dto, revealedTokens, hiddenTokens, revealedStrokes, hiddenStrokes, revealedWalls,
-                hiddenWalls);
+                hiddenWalls, revealedObjects, hiddenObjects);
     }
 
     private FogContext load(GameMap map) {

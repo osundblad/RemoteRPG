@@ -1,10 +1,33 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
-import { AdminSession, AuthStatus, BoardSnapshot, ImageInfo, ImageType, SessionInfo } from './models';
+import {
+  AdminSession,
+  AuthStatus,
+  BoardSnapshot,
+  CampaignSkill,
+  CampaignStat,
+  CampaignState,
+  CharacterSheet,
+  Gear,
+  HitPoints,
+  ImageImportResult,
+  ImageInfo,
+  ImageType,
+  SessionInfo,
+  SheetInput,
+  StatModifierStyle,
+} from './models';
 
 /** Where the browser is sent to start the Google sign-in (a server redirect, not an XHR). */
 export const GOOGLE_LOGIN_URL = '/oauth2/authorization/google';
+
+/** Pixels asked for list thumbnails shown at 2.5rem (40 CSS pixels), sharp on high density screens too. */
+export const THUMBNAIL_SIZE = 128;
+
+function sizeQuery(size: number | undefined): string {
+  return size ? `?size=${size}` : '';
+}
 
 /** REST API. The XSRF cookie/header handshake with Spring Security is handled by HttpClient itself. */
 @Injectable({ providedIn: 'root' })
@@ -46,6 +69,11 @@ export class ApiService {
     return this.http.get<SessionInfo>('/api/me');
   }
 
+  /** Every campaign this browser is logged in to, the latest first. */
+  logins(): Observable<SessionInfo[]> {
+    return this.http.get<SessionInfo[]>('/api/me/logins');
+  }
+
   logout(): Observable<void> {
     return this.http.post<void>('/api/logout', null);
   }
@@ -58,6 +86,11 @@ export class ApiService {
   /** Permanently removes a campaign and everything belonging to it. */
   deleteAdminSession(sessionId: string): Observable<void> {
     return this.http.delete<void>(`/api/admin/sessions/${sessionId}`);
+  }
+
+  /** A campaign's game master with their rejoin key; joining with it switches to that campaign. */
+  adminGameMaster(sessionId: string): Observable<SessionInfo> {
+    return this.http.get<SessionInfo>(`/api/admin/sessions/${sessionId}/game-master`);
   }
 
   /** Downloads a campaign as a ZIP archive, for a plain link. The server permits game masters only. */
@@ -80,14 +113,33 @@ export class ApiService {
     return this.http.get<ImageInfo[]>(`/api/admin/sessions/${sessionId}/images`);
   }
 
+  /**
+   * Adds every image in a ZIP archive to a campaign; the folders inside the archive become the images' folders. The
+   * server permits game masters only.
+   */
+  importImages(
+    sessionId: string,
+    file: File,
+    type: ImageType = 'TOKEN',
+  ): Observable<ImageImportResult> {
+    const body = new FormData();
+    body.append('file', file);
+    return this.http.post<ImageImportResult>(
+      `/api/admin/sessions/${sessionId}/images/import?type=${type}`,
+      body,
+    );
+  }
+
   /** Renames a stored image. The server permits game masters only. */
   renameImage(sessionId: string, imageId: string, name: string): Observable<ImageInfo> {
-    return this.http.patch<ImageInfo>(`/api/admin/sessions/${sessionId}/images/${imageId}`, { name });
+    return this.http.patch<ImageInfo>(`/api/admin/sessions/${sessionId}/images/${imageId}`, {
+      name,
+    });
   }
 
   /** The bytes of any campaign's image, for the admin page previews. The server permits game masters only. */
-  adminImageUrl(sessionId: string, imageId: string): string {
-    return `/api/admin/sessions/${sessionId}/images/${imageId}/data`;
+  adminImageUrl(sessionId: string, imageId: string, size?: number): string {
+    return `/api/admin/sessions/${sessionId}/images/${imageId}/data${sizeQuery(size)}`;
   }
 
   /** The campaign's images of one type, for choosing an existing background for a map or a picture for a token. */
@@ -95,8 +147,11 @@ export class ApiService {
     return this.http.get<ImageInfo[]>(`/api/sessions/${sessionId}/images?type=${type}`);
   }
 
-  board(sessionId: string): Observable<BoardSnapshot> {
-    return this.http.get<BoardSnapshot>(`/api/sessions/${sessionId}/board`);
+  /** The board; with {@code asPlayers} the GM gets exactly what the players get. */
+  board(sessionId: string, asPlayers = false): Observable<BoardSnapshot> {
+    return this.http.get<BoardSnapshot>(`/api/sessions/${sessionId}/board`, {
+      params: asPlayers ? { view: 'players' } : {},
+    });
   }
 
   uploadImage(
@@ -126,11 +181,154 @@ export class ApiService {
     });
   }
 
+  /** GM: saves the campaign's whole list of PC/NPC states, in order, and returns it as stored. */
+  saveCampaignStates(sessionId: string, states: CampaignState[]): Observable<CampaignState[]> {
+    return this.http.put<CampaignState[]>(`/api/sessions/${sessionId}/states`, { states });
+  }
+
+  saveHitPoints(sessionId: string, hitPoints: HitPoints): Observable<HitPoints> {
+    return this.http.put<HitPoints>(`/api/sessions/${sessionId}/hit-points`, hitPoints);
+  }
+
+  /** GM: the campaign's stats, with how many sheets have a value for each, by stat id. */
+  campaignStats(
+    sessionId: string,
+  ): Observable<{ stats: CampaignStat[]; sheetCounts: Record<string, number> }> {
+    return this.http.get<{ stats: CampaignStat[]; sheetCounts: Record<string, number> }>(
+      `/api/sessions/${sessionId}/stats`,
+    );
+  }
+
+  /** GM: saves the campaign's whole list of stats, in order, and returns it as stored. */
+  /** {@code statModifierStyle} undefined leaves it as it is. */
+  saveCampaignStats(
+    sessionId: string,
+    stats: CampaignStat[],
+    statModifierStyle?: StatModifierStyle,
+  ): Observable<CampaignStat[]> {
+    return this.http.put<CampaignStat[]>(`/api/sessions/${sessionId}/stats`, {
+      stats,
+      statModifierStyle,
+    });
+  }
+
+  /** {@code trackExperience} undefined leaves it as it is. */
+  saveCampaignSkills(
+    sessionId: string,
+    skills: CampaignSkill[],
+    trackExperience?: boolean,
+  ): Observable<CampaignSkill[]> {
+    return this.http.put<CampaignSkill[]>(`/api/sessions/${sessionId}/skills`, {
+      skills,
+      trackExperience,
+    });
+  }
+
+  /** The sheet of a token's character (the GM any, a player those of the PCs they control). */
+  /** Every sheet the viewer may see: the GM all, a player those of the PCs they control. */
+  sheets(sessionId: string): Observable<CharacterSheet[]> {
+    return this.http.get<CharacterSheet[]>(`/api/sessions/${sessionId}/sheets`);
+  }
+
+  sheet(sessionId: string, tokenId: string): Observable<CharacterSheet> {
+    return this.http.get<CharacterSheet>(`/api/sessions/${sessionId}/tokens/${tokenId}/sheet`);
+  }
+
+  uploadSheet(sessionId: string, tokenId: string, sheet: SheetInput): Observable<CharacterSheet> {
+    return this.http.put<CharacterSheet>(
+      `/api/sessions/${sessionId}/tokens/${tokenId}/sheet`,
+      sheet,
+    );
+  }
+
+  /** Sets the experience collected in one of the skills of a token's character; the GM's is held until granted. */
+  setExperience(
+    sessionId: string,
+    tokenId: string,
+    skill: string,
+    experience: number,
+  ): Observable<CharacterSheet> {
+    return this.http.put<CharacterSheet>(
+      `/api/sessions/${sessionId}/tokens/${tokenId}/sheet/experience`,
+      { skill, experience },
+    );
+  }
+
+  /** Sets the temporary modifier of one of the stats of a token's character; 0 takes it away. */
+  setStatModifier(
+    sessionId: string,
+    tokenId: string,
+    statId: string,
+    modifier: number,
+  ): Observable<CharacterSheet> {
+    return this.http.put<CharacterSheet>(
+      `/api/sessions/${sessionId}/tokens/${tokenId}/sheet/stat-modifier`,
+      { statId, modifier },
+    );
+  }
+
+  /** GM: saves the campaign's whole library of gear, in order, and returns it as stored. */
+  saveCampaignGear(sessionId: string, gear: Gear[]): Observable<Gear[]> {
+    return this.http.put<Gear[]>(`/api/sessions/${sessionId}/gear`, { gear });
+  }
+
+  /** Turns a piece of the gear on a token's character's sheet on or off. */
+  setSheetGear(
+    sessionId: string,
+    tokenId: string,
+    change: { gearId: string; active: boolean },
+  ): Observable<CharacterSheet> {
+    return this.http.put<CharacterSheet>(
+      `/api/sessions/${sessionId}/tokens/${tokenId}/sheet/gear`,
+      change,
+    );
+  }
+
+  /** Adds experience (negative: takes some away) to one of the skills of a token's character; it stays 0 or up. */
+  addExperience(
+    sessionId: string,
+    tokenId: string,
+    skill: string,
+    add: number,
+  ): Observable<CharacterSheet> {
+    return this.http.put<CharacterSheet>(
+      `/api/sessions/${sessionId}/tokens/${tokenId}/sheet/experience`,
+      { skill, add },
+    );
+  }
+
+  /** GM: grants the experience held in the skills of a token's character. */
+  grantHeldExperience(sessionId: string, tokenId: string): Observable<CharacterSheet> {
+    return this.http.post<CharacterSheet>(
+      `/api/sessions/${sessionId}/tokens/${tokenId}/sheet/experience/grant`,
+      null,
+    );
+  }
+
+  /** GM: grants the experience held on every sheet of the campaign; tells how many characters had some. */
+  grantAllHeldExperience(sessionId: string): Observable<number> {
+    return this.http.post<number>(`/api/sessions/${sessionId}/experience/grant`, null);
+  }
+
+  /** Sets the current HP at a hit location, or the Total HP when {@code locationId} is null. */
+  setCurrentHp(
+    sessionId: string,
+    tokenId: string,
+    locationId: string | null,
+    current: number,
+  ): Observable<CharacterSheet> {
+    return this.http.put<CharacterSheet>(`/api/sessions/${sessionId}/tokens/${tokenId}/sheet/hp`, {
+      locationId,
+      current,
+    });
+  }
+
   clearMapImage(sessionId: string, mapId: string): Observable<void> {
     return this.http.delete<void>(`/api/sessions/${sessionId}/maps/${mapId}/image`);
   }
 
-  imageUrl(sessionId: string, imageId: string): string {
-    return `/api/sessions/${sessionId}/images/${imageId}`;
+  /** An image's bytes, or with {@code size} a small copy for lists (its shorter side about that many pixels). */
+  imageUrl(sessionId: string, imageId: string, size?: number): string {
+    return `/api/sessions/${sessionId}/images/${imageId}${sizeQuery(size)}`;
   }
 }

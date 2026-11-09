@@ -1,7 +1,102 @@
 import { describe, expect, it } from 'vitest';
-import { distanceToPolyline, distanceToSegment, initials, parseColor } from './geometry';
+import {
+  circleSegments,
+  distanceToPolyline,
+  distanceToSegment,
+  initials,
+  parseColor,
+  nextRotationStep,
+  snapObjectCentre,
+  snapToHalfSquares,
+  wallPieceAt,
+} from './geometry';
 
 describe('geometry', () => {
+  describe('circleSegments', () => {
+    it('is a closed ring of segments on the circle', () => {
+      const ring = circleSegments(100, 200, 140, 35);
+      expect(ring.length % 4).toBe(0);
+      ring.forEach((s, i) => {
+        expect(Math.hypot(s.x1 - 100, s.y1 - 200)).toBeCloseTo(140);
+        expect(Math.hypot(s.x2 - 100, s.y2 - 200)).toBeCloseTo(140);
+        const next = ring[(i + 1) % ring.length];
+        expect([next.x1, next.y1]).toEqual([s.x2, s.y2]);
+      });
+      expect([ring[0].x1, ring[0].y1]).toEqual([240, 200]);
+    });
+
+    it('scales the number of segments with the size, within limits', () => {
+      expect(circleSegments(0, 0, 10, 35)).toHaveLength(16);
+      expect(circleSegments(0, 0, 210, 35)).toHaveLength(36);
+      expect(circleSegments(0, 0, 5000, 35)).toHaveLength(64);
+    });
+  });
+
+  describe('wallPieceAt', () => {
+    const wall = { x1: 0, y1: 0, x2: 400, y2: 0 };
+    const vertical = (x: number, y1 = -50, y2 = 50) => ({ x1: x, y1, x2: x, y2 });
+
+    it('is the whole wall when nothing crosses it', () => {
+      expect(wallPieceAt(wall, [], 120, 3)).toEqual(wall);
+      expect(wallPieceAt(wall, [{ x1: 0, y1: 50, x2: 400, y2: 50 }], 120, 0)).toEqual(wall);
+      expect(wallPieceAt(wall, [vertical(100, 10, 80)], 120, 0)).toEqual(wall);
+    });
+
+    it('is the stretch between the crossings around the point', () => {
+      const crossings = [vertical(100), vertical(300)];
+      expect(wallPieceAt(wall, crossings, 50, 0)).toEqual({ x1: 0, y1: 0, x2: 100, y2: 0 });
+      expect(wallPieceAt(wall, crossings, 200, 5)).toEqual({ x1: 100, y1: 0, x2: 300, y2: 0 });
+      expect(wallPieceAt(wall, crossings, 500, 0)).toEqual({ x1: 300, y1: 0, x2: 400, y2: 0 });
+    });
+
+    it('is cut by a wall ending on it and by a door lying on it, but not at its own corner', () => {
+      expect(wallPieceAt(wall, [vertical(200, 0, 90)], 150, 0)).toEqual({
+        x1: 0,
+        y1: 0,
+        x2: 200,
+        y2: 0,
+      });
+      expect(wallPieceAt(wall, [vertical(400, 0, 90)], 150, 0)).toEqual(wall);
+      const door = { x1: 180, y1: 0, x2: 220, y2: 0 };
+      const underDoor = wallPieceAt(wall, [door], 200, 0);
+      expect(underDoor.x1).toBeCloseTo(180);
+      expect(underDoor.x2).toBeCloseTo(220);
+    });
+  });
+
+  it('snaps to the nearest half square, also left of and above the origin', () => {
+    expect(snapToHalfSquares(50, 20, 70)).toEqual({ x: 35, y: 35 });
+    expect(snapToHalfSquares(60, 110, 70)).toEqual({ x: 70, y: 105 });
+    expect(snapToHalfSquares(-20, -60, 70)).toEqual({ x: -35, y: -70 });
+  });
+
+  it('turns to the next whole step, from an odd angle or from a step', () => {
+    expect(nextRotationStep(12, 1, 15)).toBe(15);
+    expect(nextRotationStep(15, 1, 15)).toBe(30);
+    expect(nextRotationStep(12, -1, 15)).toBe(0);
+    expect(nextRotationStep(15, -1, 15)).toBe(0);
+    expect(nextRotationStep(0, -1, 15)).toBe(-15);
+    expect(nextRotationStep(359.5, 1, 15)).toBe(360);
+    expect(nextRotationStep(29.999999, 1, 15)).toBe(45);
+  });
+
+  it('snaps the edges of an upright or quarter-turned object to grid lines or halfway between them', () => {
+    // 2 by 1: the edges go on the nearest half-square lines, here a grid line on the left and the middle of a row
+    // at the top.
+    expect(snapObjectCentre(130, 120, 2, 1, 0, 70)).toEqual({ x: 140, y: 105 });
+    expect(snapObjectCentre(160, 140, 2, 1, 0, 70)).toEqual({ x: 175, y: 140 });
+    // Turned a quarter, it is 1 wide and 2 high.
+    expect(snapObjectCentre(160, 140, 2, 1, 90, 70)).toEqual({ x: 175, y: 140 });
+    expect(snapObjectCentre(160, 140, 2, 1, 270, 70)).toEqual({ x: 175, y: 140 });
+    expect(snapObjectCentre(160, 140, 2, 1, 180, 70)).toEqual({ x: 175, y: 140 });
+    // Half a square wide: its left edge goes on a half-square line.
+    expect(snapObjectCentre(80, 80, 0.5, 0.5, 0, 70)).toEqual({ x: 87.5, y: 87.5 });
+  });
+
+  it('snaps the centre of an object turned at an angle to half squares', () => {
+    expect(snapObjectCentre(50, 20, 2, 1, 45, 70)).toEqual({ x: 35, y: 35 });
+  });
+
   it('measures the distance to a segment, including past its ends', () => {
     expect(distanceToSegment(5, 3, 0, 0, 10, 0)).toBe(3);
     expect(distanceToSegment(13, 4, 0, 0, 10, 0)).toBe(5);

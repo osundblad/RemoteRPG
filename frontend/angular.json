@@ -25,13 +25,8 @@
                 "input": "public"
               }
             ],
-            "styles": [
-              "src/styles.css"
-            ],
-            "allowedCommonJsDependencies": [
-              "@stomp/stompjs",
-              "@xmldom/xmldom"
-            ]
+            "styles": ["src/styles.css"],
+            "allowedCommonJsDependencies": ["@stomp/stompjs", "@xmldom/xmldom"]
           },
           "configurations": {
             "production": {

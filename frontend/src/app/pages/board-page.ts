@@ -8,24 +8,97 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import {Router} from '@angular/router';
-import {BoardCanvas, NoteHover, NoteMove, StrokeDraft, TokenMove} from '../board/board-canvas';
-import {Bounds} from '../board/board-growth';
-import {BoardHeader} from '../board/board-header';
-import {BoardToolbar} from '../board/board-toolbar';
-import {ConfirmDialog} from '../board/confirm-dialog';
-import {ErrorBanner} from '../board/error-banner';
-import {MapTabs} from '../board/map-tabs';
-import {NoteEdit, NoteWindow} from '../board/note-window';
-import {Tool} from '../board/pixi-board';
-import {SettingsDialog} from '../board/settings-dialog';
-import {SidePanel} from '../board/panels/side-panel';
-import {BoardStore} from '../core/board.store';
-import {ImageInfo, ImportableToken, MapInfo, NewToken, Note, Participant, Token} from '../core/models';
-import {ActionId, SettingsService} from '../core/settings.service';
-
+import { HttpErrorResponse } from '@angular/common/http';
+import { Router } from '@angular/router';
+import {
+  BoardCanvas,
+  NoteHover,
+  NoteMove,
+  StrokeDraft,
+  TokenHover,
+  TokenMove,
+} from '../board/board-canvas';
+import { Bounds } from '../board/board-growth';
+import { BoardHeader } from '../board/board-header';
+import { BoardToolbar, heldEraserFor } from '../board/board-toolbar';
+import { ConfirmDialog } from '../board/confirm-dialog';
+import { ErrorBanner } from '../board/error-banner';
+import { MapTabs } from '../board/map-tabs';
+import { NoteEdit, NoteWindow } from '../board/note-window';
+import { nextRotationStep } from '../board/geometry';
+import { normalizeDegrees, Tool } from '../board/pixi-board';
+import { NewObject, ObjectPictureFile } from '../board/panels/object-panel';
+import { SidePanel } from '../board/panels/side-panel';
+import { StateChange, StateMenu } from '../board/state-menu';
+import { StatesTip } from '../board/states-tip';
+import { HitPointFigure } from '../board/hit-point-figure';
+import { controllerName, shownStates } from '../board/token-states';
+import { BoardStore } from '../core/board.store';
+import {
+  ImageInfo,
+  ImportableToken,
+  MapInfo,
+  MapObject,
+  MapState,
+  NewToken,
+  Note,
+  Participant,
+  Ping,
+  Token,
+  TokenState,
+} from '../core/models';
+import { ActionId, SettingsService } from '../core/settings.service';
+import { pingColor } from '../board/ping-color';
+import { PanelResizer } from '../ui/panel-resizer';
+/** How long a map's tab blinks after a ping on it while another map was shown. */
+const PINGED_TAB_MS = 6000;
 /** Columns a copied or multi-added token is nudged by, so several do not land exactly on top of each other. */
 const SPREAD = 80;
+/** Tools only the GM's own view offers. */
+const GM_TOOLS: readonly Tool[] = [
+  'wall',
+  'circle-wall',
+  'door',
+  'secret',
+  'window',
+  'wall-eraser',
+  'note',
+];
+/** The character of a punctuation key without Shift, by its position (US layout), for shortcuts pressed with Shift. */
+const UNSHIFTED_PUNCTUATION: Readonly<Record<string, string>> = {
+  Minus: '-',
+  Equal: '=',
+  BracketLeft: '[',
+  BracketRight: ']',
+  Backslash: '\\',
+  Semicolon: ';',
+  Quote: "'",
+  Comma: ',',
+  Period: '.',
+  Slash: '/',
+  Backquote: '`',
+};
+
+const PANEL_WIDTHS_KEY = 'rrpg.panelWidths';
+/** The widths, in pixels, the tools panel (left) and the side panel (right) start at and may be dragged between. */
+const PANEL_WIDTHS = {
+  toolbar: { default: 150, min: 120, max: 360 },
+  sidePanel: { default: 260, min: 200, max: 640 },
+} as const;
+
+function storedWidth(panel: keyof typeof PANEL_WIDTHS): number {
+  const { default: fallback, min, max } = PANEL_WIDTHS[panel];
+  try {
+    const width = (
+      JSON.parse(localStorage.getItem(PANEL_WIDTHS_KEY) ?? '{}') as Record<string, unknown>
+    )[panel];
+    return typeof width === 'number' && Number.isFinite(width)
+      ? Math.min(max, Math.max(min, width))
+      : fallback;
+  } catch {
+    return fallback;
+  }
+}
 
 /** A saturated, mid-lightness random color so each player starts drawing in their own hue (never a dull near-black). */
 function randomDrawColor(): string {
@@ -36,13 +109,21 @@ function randomDrawColor(): string {
   const x = chroma * (1 - Math.abs(((hue / 60) % 2) - 1));
   const m = lightness - chroma / 2;
   const [r, g, b] =
-    hue < 60 ? [chroma, x, 0]
-    : hue < 120 ? [x, chroma, 0]
-    : hue < 180 ? [0, chroma, x]
-    : hue < 240 ? [0, x, chroma]
-    : hue < 300 ? [x, 0, chroma]
-    : [chroma, 0, x];
-  const toHex = (v: number) => Math.round((v + m) * 255).toString(16).padStart(2, '0');
+    hue < 60
+      ? [chroma, x, 0]
+      : hue < 120
+        ? [x, chroma, 0]
+        : hue < 180
+          ? [0, chroma, x]
+          : hue < 240
+            ? [0, x, chroma]
+            : hue < 300
+              ? [x, 0, chroma]
+              : [chroma, 0, x];
+  const toHex = (v: number) =>
+    Math.round((v + m) * 255)
+      .toString(16)
+      .padStart(2, '0');
   return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
 }
 
@@ -57,8 +138,11 @@ function randomDrawColor(): string {
     BoardCanvas,
     SidePanel,
     ConfirmDialog,
-    SettingsDialog,
     NoteWindow,
+    StateMenu,
+    StatesTip,
+    HitPointFigure,
+    PanelResizer,
   ],
   template: `
     <app-board-header
@@ -67,31 +151,45 @@ function randomDrawColor(): string {
       [isGm]="store.isGm()"
       [joinCode]="store.board()?.joinCode ?? null"
       [connection]="store.connection()"
+      [viewAsPlayers]="store.viewAsPlayers()"
+      (viewAsPlayersChange)="store.setViewAsPlayers($event)"
       (leave)="leave()"
       (openAdmin)="router.navigate(['/admin'])"
-      (openSettings)="settingsOpen.set(true)"
+      (openGenerator)="router.navigate(['/generator'])"
+      (openSettings)="router.navigate(['/settings'])"
     />
 
     @if (store.lastError(); as message) {
-      <app-error-banner [message]="message" (dismissed)="store.dismissError()"/>
+      <app-error-banner [message]="message" (dismissed)="store.dismissError()" />
     }
 
-    @if (store.isGm() || (store.board()?.maps?.length ?? 0) > 1) {
+    @if (store.viewAsPlayers()) {
+      <div class="player-view" role="status">Player view: the board as the players see it.</div>
+    }
+
+    @if (store.seesAsGm() || (store.board()?.maps?.length ?? 0) > 1) {
       <app-map-tabs
         [maps]="store.board()?.maps ?? []"
         [activeId]="store.activeMap()?.id ?? null"
-        [isGm]="store.isGm()"
+        [isGm]="store.seesAsGm()"
+        [pinged]="pingedMaps()"
         (selected)="store.selectMap($event)"
         (revealedChange)="store.setMapRevealed($event.id, $event.revealed)"
         (added)="addMap()"
         (renamed)="store.renameMap($event.id, $event.name)"
+        (reordered)="store.reorderMaps($event)"
         (removeRequested)="mapToDelete.set($event)"
       />
     }
 
-    <div class="body">
+    <div
+      class="body"
+      [class.previewing]="store.viewAsPlayers()"
+      [style.--toolbar-width.px]="toolbarWidth()"
+      [style.--side-panel-width.px]="sidePanelWidth()"
+    >
       <app-board-toolbar
-        [isGm]="store.isGm()"
+        [isGm]="store.seesAsGm()"
         [canDraw]="canDraw()"
         [fogEnabled]="store.activeMap()?.fogEnabled ?? false"
         (recalculateFog)="store.recalculateFog()"
@@ -105,39 +203,75 @@ function randomDrawColor(): string {
         [wallPresetColors]="settings.wallPaletteColors()"
         [hasDrawings]="hasDrawings()"
         [hasPlayerDrawings]="hasPlayerDrawings()"
+        [hasMyDrawings]="hasMyDrawings()"
+        (clearMyDrawings)="confirmClear.set('mine')"
         (clearPlayerDrawings)="confirmClear.set('players')"
         (clearAllDrawings)="confirmClear.set('all')"
         (fitView)="canvas().resetView()"
       />
 
+      <app-panel-resizer
+        side="left"
+        label="Resize the tools panel"
+        [(width)]="toolbarWidth"
+        [min]="widths.toolbar.min"
+        [max]="widths.toolbar.max"
+        [defaultWidth]="widths.toolbar.default"
+      />
+
       <app-board-canvas
+        [attr.title]="noteTooltip()"
         [map]="store.activeMap()"
-        [settings]="store.board()?.settings ?? null"
-        [me]="store.me()"
+        [settings]="canvasSettings()"
+        [me]="store.viewer()"
         [imageUrl]="imageUrl"
         [tool]="tool()"
         [penColor]="penColor()"
         [penWidth]="penWidth()"
         [wallColor]="wallColor()"
         [selectedTokenId]="selectedId()"
-        (tokenSelected)="selectedId.set($event)"
+        [selectedObjectId]="selectedObjectId()"
+        (tokenSelected)="selectToken($event)"
+        (objectSelected)="selectObject($event)"
         (tokenMoved)="moveToken($event)"
+        (objectMoved)="
+          store.moveObject($event.objectId, $event.x, $event.y, $event.rotation, $event.done)
+        "
         (strokeDrawn)="addStroke($event)"
         (strokeErased)="store.eraseStroke($event)"
-        (wallDrawn)="store.addWall($event.kind, $event.x1, $event.y1, $event.x2, $event.y2, wallColor())"
+        (wallDrawn)="
+          store.addWall($event.kind, $event.x1, $event.y1, $event.x2, $event.y2, wallColor())
+        "
+        (wallsDrawn)="store.addWalls($event.kind, $event.segments, wallColor())"
         (doorToggled)="store.toggleDoor($event)"
         (secretRevealed)="store.revealSecretDoor($event)"
         (wallErased)="store.removeWall($event)"
+        (wallPieceErased)="store.eraseWallPiece($event.id, $event.x, $event.y)"
         (notePlaced)="placeNote($event)"
         (noteMoved)="moveNote($event)"
         (noteOpened)="openNote($event)"
         (noteHovered)="hoverNote($event)"
+        (pinged)="store.ping($event.x, $event.y, $event.pull)"
+        [campaignStates]="store.board()?.states ?? []"
+        [showStateTurns]="showStateTurns()"
+        (tokenHovered)="tokenHover.set($event)"
+        (statesRequested)="openStates($event.tokenId, $event.clientX, $event.clientY)"
+        (hitPointsRequested)="openHitPoints($event.tokenId, $event.clientX, $event.clientY)"
+      />
+
+      <app-panel-resizer
+        side="right"
+        label="Resize the side panel"
+        [(width)]="sidePanelWidth"
+        [min]="widths.sidePanel.min"
+        [max]="widths.sidePanel.max"
+        [defaultWidth]="widths.sidePanel.default"
       />
 
       <app-side-panel
         [board]="store.board()"
         [map]="store.activeMap()"
-        [me]="store.me()"
+        [me]="store.viewer()"
         [rejoinLink]="rejoinLink"
         [selectedToken]="selectedToken()"
         [importable]="importableTokens()"
@@ -145,14 +279,26 @@ function randomDrawColor(): string {
         [loadTokenImages]="loadTokenImages"
         [imageUrl]="imageUrl"
         [contentBounds]="contentBounds"
+        [pictureSize]="pictureSize"
         (settingsChange)="store.updateSettings($event)"
         (fogSettingsChange)="store.updateFogSettings($event.fogEnabled, $event.autoRecalculateFog)"
+        (defaultVisionChange)="store.setDefaultVision($event)"
+        (turnsEnabledChange)="store.setTurnsEnabled($event)"
+        (statesEnabledChange)="store.setStatesEnabled($event)"
+        (stateTurnsGmOnlyChange)="store.setStateTurnsGmOnly($event)"
+        (actedChange)="store.setActed($event.tokenId, $event.acted)"
+        [sheets]="store.sheets()"
+        (sheetsWanted)="store.ensureSheets($event)"
+        (experienceAdded)="store.addExperience($event.tokenId, $event.skill, $event.add)"
+        (nextTurn)="store.nextTurn()"
+        (turnChange)="store.setTurn($event)"
         (visionChange)="store.setVision($event.tokenId, $event.visionRadius)"
         (mapChosen)="uploadMap($event)"
         (backgroundChosen)="chooseBackground($event)"
         (backgroundCleared)="clearBackground()"
         (gridChange)="store.setGridVisible($event)"
         (gridColorChange)="store.setGridColor($event)"
+        (backgroundColorChange)="store.setBackgroundColor($event)"
         (gridOpacityChange)="store.setGridOpacity($event)"
         (imageScaleChange)="store.setImageScale($event)"
         (imageOffsetChange)="store.setImageOffset($event.x, $event.y)"
@@ -166,27 +312,69 @@ function randomDrawColor(): string {
         (tokenPictureImageChosen)="setTokenImage($event.tokenId, $event.imageId)"
         (tokenPictureCleared)="clearTokenPicture($event)"
         (tokenRemoved)="removeToken($event)"
+        (tokenPicked)="pickToken($event)"
+        (tokenCentered)="centerToken($event)"
+        (tokenRevealChange)="store.setTokenRevealed($event.tokenId, $event.revealed)"
         (removeParticipant)="participantToRemove.set($event)"
+        [selectedObject]="selectedObject()"
+        [loadObjectImages]="loadObjectImages"
+        (objectPicked)="selectObject($event)"
+        (objectCentered)="canvas().centerOn($event.x, $event.y)"
+        (objectRemoved)="objectToRemove.set($event)"
+        (objectAdded)="addObject($event)"
+        (objectChanged)="store.updateObject($event)"
+        (objectRotated)="rotateObjectTo($event.objectId, $event.rotation)"
+        (objectPictureChosen)="setObjectPicture($event)"
+        (objectsReordered)="store.reorderObjects($event)"
       />
     </div>
+
+    @if (statesMenuToken(); as token) {
+      <app-state-menu
+        [states]="store.board()?.states ?? []"
+        [tokenStates]="showStateTurns() ? token.states : withoutTurns(token.states)"
+        [tokenLabel]="token.label"
+        [x]="statesMenu()!.x"
+        [y]="statesMenu()!.y"
+        [turnsAvailable]="!!store.activeMap()?.turnsEnabled"
+        (changed)="setTokenState(token.id, $event)"
+        (closed)="statesMenu.set(null)"
+      />
+    }
+
+    @if (hitPointsToken(); as token) {
+      <app-hit-point-figure
+        [tokenId]="token.id"
+        [label]="token.label"
+        [x]="hitPointsAt()!.x"
+        [y]="hitPointsAt()!.y"
+        (closed)="hitPointsAt.set(null)"
+      />
+    }
+
+    @if (hoverTip(); as tip) {
+      <app-states-tip
+        [states]="tip.states"
+        [wounds]="tip.wounds"
+        [label]="tip.label"
+        [owner]="tip.owner"
+        [anchor]="tip.anchor"
+      />
+    }
 
     @for (note of openNotes(); track note.id) {
       <app-note-window
         [note]="note"
-        [isGm]="store.isGm()"
+        [isGm]="store.seesAsGm()"
         [startX]="windowStart(note.id).x"
         [startY]="windowStart(note.id).y"
         [focusTitle]="note.id === placedNoteId()"
+        [zIndex]="noteZIndex(note.id)"
+        (focused)="bringNoteToFront(note.id)"
         (changed)="saveNote(note.id, $event)"
         (deleteRequested)="deleteNote(note.id)"
         (closed)="closeNote(note.id)"
       />
-    }
-
-    @if (noteTooltip(); as tip) {
-      <div class="note-tooltip" [style.left.px]="tip.x + 14" [style.top.px]="tip.y + 14">
-        {{ tip.title }}
-      </div>
     }
 
     <app-confirm-dialog
@@ -234,22 +422,15 @@ function randomDrawColor(): string {
       (cancelled)="tokenToRemove.set(null)"
     />
 
-    <app-settings-dialog
-      [open]="settingsOpen()"
-      [isGm]="store.isGm()"
-      [shortcuts]="settings.shortcuts()"
-      [paletteColors]="settings.paletteColors()"
-      [wallPaletteColors]="settings.wallPaletteColors()"
-      [maxPenWidth]="settings.maxPenWidth()"
-      [doorThickness]="store.board()?.settings?.doorThickness ?? 16"
-      (shortcutChange)="settings.setShortcut($event.action, $event.key)"
-      (paletteColorChange)="settings.setPaletteColor($event.index, $event.color)"
-      (wallPaletteColorChange)="settings.setWallPaletteColor($event.index, $event.color)"
-      (paletteReset)="settings.resetPalette()"
-      (wallPaletteReset)="settings.resetWallPalette()"
-      (maxPenWidthChange)="settings.setMaxPenWidth($event)"
-      (doorThicknessChange)="setDoorThickness($event)"
-      (close)="settingsOpen.set(false)"
+    <app-confirm-dialog
+      [open]="objectToRemove() !== null"
+      heading="Delete object?"
+      [message]="
+        (objectToRemove()?.name ?? '') + ' will be removed from the map. This cannot be undone.'
+      "
+      confirmLabel="Delete object"
+      (confirmed)="confirmRemoveObject()"
+      (cancelled)="objectToRemove.set(null)"
     />
   `,
   styles: `
@@ -265,19 +446,22 @@ function randomDrawColor(): string {
       min-height: 0;
     }
 
-    .note-tooltip {
-      position: fixed;
-      z-index: 60;
-      max-width: 260px;
-      padding: 0.25rem 0.5rem;
-      background: rgba(0, 0, 0, 0.85);
-      color: #fff;
-      border-radius: 4px;
-      font-size: 0.85rem;
-      pointer-events: none;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
+    /* A collapsed side panel is a thin strip with nothing to resize. */
+    app-panel-resizer:has(+ app-side-panel.collapsed) {
+      display: none;
+    }
+
+    .player-view {
+      text-align: center;
+      padding: 0.3rem 1rem;
+      background: #c08a1e;
+      color: #000;
+      font-size: 0.9rem;
+    }
+
+    .body.previewing {
+      border: 3px solid #c08a1e;
+      border-top: none;
     }
   `,
 })
@@ -293,26 +477,75 @@ export class BoardPage {
   /** GM only: the color new walls, doors and secret doors are drawn in. */
   protected readonly wallColor = signal(this.settings.wallPaletteColors()[0]);
   protected readonly selectedId = signal<string | null>(null);
-  protected readonly settingsOpen = signal(false);
-
-  /** GM changed the door thickness: keep the rest of the campaign rules and broadcast the new value. */
-  protected setDoorThickness(doorThickness: number): void {
-    const settings = this.store.board()?.settings;
-    if (settings) {
-      this.store.updateSettings({ ...settings, doorThickness });
-    }
-  }
+  /** The selected object; only one thing is selected at a time, a token or an object. */
+  protected readonly selectedObjectId = signal<string | null>(null);
+  /** While the end-line key is held in a draw or wall tool: the eraser taken and the tool to return to. */
+  /** The eraser held with the end-line key; {@code code} is that physical key, so releasing it ends the eraser even
+   *  when Shift, pressed or released in between, made it report another character. */
+  private heldEraser: { eraser: Tool; previous: Tool; code?: string } | null = null;
 
   /** Ids of the notes whose windows are open, oldest first (used for staggering their start position). */
   protected readonly openNoteIds = signal<readonly string[]>([]);
+  /** The open notes from back to front: the last one used is drawn on top. */
+  private readonly noteStack = signal<readonly string[]>([]);
   /** The note placed last, whose window opens with the cursor in the title. */
   protected readonly placedNoteId = signal<string | null>(null);
-  /** The note title shown while the pointer rests on a booklet, with the pointer position. */
-  protected readonly noteTooltip = signal<{ title: string; x: number; y: number } | null>(null);
+  /** The title of the note under the pointer, shown as the board's tooltip. */
+  protected readonly noteTooltip = signal<string | null>(null);
+
+  /** Whether the viewer is told how many turns the states have left: the GM, unless they keep it to themselves. */
+  protected readonly showStateTurns = computed(
+    () => this.store.seesAsGm() || !(this.store.activeMap()?.stateTurnsGmOnly ?? true),
+  );
+
+  /** The PC or NPC under the pointer on the board. */
+  protected readonly tokenHover = signal<TokenHover | null>(null);
+  /**
+   * Its name and who controls it, then its states on a map that tracks them and its wounds while the campaign tracks
+   * hit points, beside it; not while its states menu is open.
+   */
+  protected readonly hoverTip = computed(() => {
+    const hover = this.tokenHover();
+    const map = this.store.activeMap();
+    if (!hover || !map || this.statesMenu()) {
+      return null;
+    }
+    const token = map.tokens.find((t) => t.id === hover.tokenId);
+    if (!token) {
+      return null;
+    }
+    const states = map.statesEnabled
+      ? shownStates(token, this.store.board()?.states ?? [], this.showStateTurns())
+      : [];
+    const wounds = this.store.board()?.hitPoints.enabled ? (token.wounds ?? []) : [];
+    const owner = controllerName(token, this.store.board()?.participants ?? []);
+    return { states, wounds, label: token.label, owner, anchor: hover };
+  });
+
+  /** The PC or NPC whose states menu is open, and where. */
+  protected readonly statesMenu = signal<{ tokenId: string; x: number; y: number } | null>(null);
+  /** Closes by itself when the token goes away, its map is left or states are turned off. */
+  /** The PC or NPC whose hit point figure is open (Ctrl/Cmd+click), and where. */
+  protected readonly hitPointsAt = signal<{ tokenId: string; x: number; y: number } | null>(null);
+  protected readonly hitPointsToken = computed(() => {
+    const at = this.hitPointsAt();
+    const tokens = this.store.board()?.hitPoints.enabled ? this.store.activeMap()?.tokens : null;
+    return (at && tokens?.find((t) => t.id === at.tokenId)) || null;
+  });
+  protected readonly statesMenuToken = computed(() => {
+    const menu = this.statesMenu();
+    const map = this.store.activeMap();
+    return (menu && map?.statesEnabled && map.tokens.find((t) => t.id === menu.tokenId)) || null;
+  });
 
   protected readonly selectedToken = computed(() => {
     const id = this.selectedId();
     return this.store.activeMap()?.tokens.find((t) => t.id === id) ?? null;
+  });
+
+  protected readonly selectedObject = computed(() => {
+    const id = this.selectedObjectId();
+    return this.store.activeMap()?.objects.find((o) => o.id === id) ?? null;
   });
 
   /** The notes to show windows for: the open ids resolved against the current map, dropping any that are gone. */
@@ -332,20 +565,59 @@ export class BoardPage {
   /** The token a player is about to remove, waiting for their confirmation. */
   protected readonly tokenToRemove = signal<Token | null>(null);
 
+  /** The object the GM is about to delete, waiting for their confirmation. */
+  protected readonly objectToRemove = signal<MapObject | null>(null);
+
+  /** Maps pinged lately while another one was shown, with the pinger's colour; their tabs blink for a while. */
+  protected readonly pingedMaps = signal<ReadonlyMap<string, string>>(new Map());
+  private readonly pingedTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+  protected readonly widths = PANEL_WIDTHS;
+  /** The widths of the tools panel and the side panel, as dragged; remembered across page loads. */
+  protected readonly toolbarWidth = signal(storedWidth('toolbar'));
+  protected readonly sidePanelWidth = signal(storedWidth('sidePanel'));
+
   constructor() {
+    effect(() => {
+      const widths = { toolbar: this.toolbarWidth(), sidePanel: this.sidePanelWidth() };
+      try {
+        localStorage.setItem(PANEL_WIDTHS_KEY, JSON.stringify(widths));
+      } catch {
+        // Remembering the layout is a convenience only.
+      }
+    });
     // What is selected (or has an open note window) on one map means nothing on another.
     effect(() => {
-      this.store.activeMapId();
+      const mapId = this.store.activeMapId();
       untracked(() => {
+        if (mapId) {
+          this.clearPingedMap(mapId);
+        }
         this.selectedId.set(null);
+        this.selectedObjectId.set(null);
         this.openNoteIds.set([]);
+        this.noteStack.set([]);
         this.noteTooltip.set(null);
       });
     });
 
-    // A player who is sitting on the pen when the GM switches drawing off goes back to moving tokens.
+    // A token selected in one view may not exist, or not be editable, in the other.
     effect(() => {
-      if (!this.canDraw() && ['pen', 'line', 'grid-line'].includes(this.tool())) {
+      this.store.viewAsPlayers();
+      untracked(() => {
+        this.selectedId.set(null);
+        this.selectedObjectId.set(null);
+      });
+    });
+
+    // A player who is sitting on the pen when the GM switches drawing off goes back to moving tokens, and so does
+    // the GM holding a wall or note tool when switching to the player view.
+    effect(() => {
+      const tool = this.tool();
+      if (
+        (!this.canDraw() && ['pen', 'line', 'grid-line'].includes(tool)) ||
+        (!this.store.seesAsGm() && GM_TOOLS.includes(tool))
+      ) {
         this.tool.set('select');
       }
     });
@@ -363,7 +635,7 @@ export class BoardPage {
         const view = this.canvas().getView();
         const mapId = this.store.activeMapId();
         if (view && mapId) {
-          this.store.publishGmView({mapId, ...view});
+          this.store.publishGmView({ mapId, ...view });
         }
       });
     });
@@ -385,6 +657,55 @@ export class BoardPage {
         this.store.selectMap(view.mapId);
       });
     });
+
+    // Someone pinged: pulse on the shown map, follow a GM's pull, or make the other map's tab blink.
+    effect(() => {
+      const incoming = this.store.incomingPing();
+      if (incoming) {
+        untracked(() => this.showPing(incoming.mapId, incoming.ping));
+      }
+    });
+  }
+
+  private showPing(mapId: string, ping: Ping): void {
+    const board = this.store.board();
+    if (!board?.maps.some((m) => m.id === mapId)) {
+      return;
+    }
+    const who = board.participants.find((p) => p.id === ping.participantId);
+    const color = pingColor(ping.participantId, who?.role);
+    const mine = ping.participantId === this.store.me()?.participantId;
+    if (ping.pull && !mine) {
+      // Like following the GM's view: the canvas gets the view first so it survives the map switch.
+      const scale = this.canvas().getView()?.scale ?? 1;
+      this.canvas().showView(mapId, ping.x, ping.y, scale);
+      this.store.selectMap(mapId);
+    } else if (mapId !== this.store.activeMapId()) {
+      this.markPingedMap(mapId, color);
+      return;
+    }
+    this.canvas().showPing(mapId, ping.x, ping.y, color, who?.displayName ?? '');
+  }
+
+  private markPingedMap(mapId: string, color: string): void {
+    clearTimeout(this.pingedTimers.get(mapId));
+    this.pingedMaps.update((current) => new Map(current).set(mapId, color));
+    this.pingedTimers.set(
+      mapId,
+      setTimeout(() => this.clearPingedMap(mapId), PINGED_TAB_MS),
+    );
+  }
+
+  private clearPingedMap(mapId: string): void {
+    clearTimeout(this.pingedTimers.get(mapId));
+    this.pingedTimers.delete(mapId);
+    if (this.pingedMaps().has(mapId)) {
+      this.pingedMaps.update((current) => {
+        const next = new Map(current);
+        next.delete(mapId);
+        return next;
+      });
+    }
   }
 
   /** Keyboard shortcuts. Ignored while typing or while a dialog is open; modifiers are left to the browser. */
@@ -394,10 +715,10 @@ export class BoardPage {
       return;
     }
     if (
-      this.settingsOpen() ||
       this.confirmClear() !== null ||
       this.mapToDelete() !== null ||
-      this.tokenToRemove() !== null
+      this.tokenToRemove() !== null ||
+      this.objectToRemove() !== null
     ) {
       return;
     }
@@ -411,10 +732,58 @@ export class BoardPage {
       }
       return;
     }
-    const action = this.settings.actionForKey()(event.key);
+    const action = this.actionFor(event);
     if (action && this.dispatch(action)) {
+      if (action === 'endWall' && this.heldEraser) {
+        this.heldEraser.code = event.code;
+      }
       event.preventDefault();
     }
+  }
+
+  /**
+   * The shortcut a key press asks for. Shift may be held with any shortcut (Shift with the end-line key erases walls
+   * in pieces), but it turns digits and punctuation into other characters, so those fall back to the unshifted key.
+   */
+  private actionFor(event: KeyboardEvent): ActionId | null {
+    const actionForKey = this.settings.actionForKey();
+    const action = actionForKey(event.key);
+    if (action || !event.shiftKey) {
+      return action;
+    }
+    const unshifted = /^Digit(\d)$/.exec(event.code)?.[1] ?? UNSHIFTED_PUNCTUATION[event.code];
+    return unshifted ? actionForKey(unshifted) : null;
+  }
+
+  /**
+   * Releasing the end-line key goes back from the held eraser (and stops a focused button being clicked by Space);
+   * releasing the turn key hides the rotate handle.
+   */
+  @HostListener('document:keyup', ['$event'])
+  protected onKeyup(event: KeyboardEvent): void {
+    const action = this.actionFor(event);
+    if (this.heldEraser && (action === 'endWall' || event.code === this.heldEraser.code)) {
+      event.preventDefault();
+      this.releaseHeldEraser();
+    }
+    if (action === 'rotateHold') {
+      this.canvas().setRotateHeld(false);
+    }
+  }
+
+  /** A key released outside the window never reaches us, so leaving the window releases the held keys too. */
+  @HostListener('window:blur')
+  protected releaseHeldKeys(): void {
+    this.releaseHeldEraser();
+    this.canvas().setRotateHeld(false);
+  }
+
+  private releaseHeldEraser(): void {
+    // A tool picked by hand while the key was held is kept.
+    if (this.heldEraser && this.tool() === this.heldEraser.eraser) {
+      this.tool.set(this.heldEraser.previous);
+    }
+    this.heldEraser = null;
   }
 
   /** Runs a shortcut action, honouring the same permissions as the toolbar. Returns whether it did anything. */
@@ -433,14 +802,23 @@ export class BoardPage {
         }
         return false;
       case 'walls':
-        if (this.store.isGm()) {
+        if (this.store.seesAsGm()) {
           this.tool.set('wall');
           return true;
         }
         return false;
-      case 'endWall':
-        // Only swallows the key when a wall or line chain was actually in progress.
-        return this.canvas().endWallChain();
+      case 'endWall': {
+        // Ends any wall or line chain; in a draw or wall tool it also erases until the key is released.
+        const ended = this.canvas().endWallChain();
+        const previous = this.tool();
+        const eraser = heldEraserFor(previous, this.canDraw(), this.store.seesAsGm());
+        if (eraser && !this.canvas().isBusy()) {
+          this.heldEraser = { eraser, previous };
+          this.tool.set(eraser);
+          return true;
+        }
+        return ended;
+      }
       case 'gmView':
         if (!this.store.isGm()) {
           this.store.requestGmView();
@@ -448,19 +826,197 @@ export class BoardPage {
         }
         return false;
       case 'recalculateFog':
-        if (this.store.isGm() && this.store.activeMap()?.fogEnabled) {
+        if (this.store.seesAsGm() && this.store.activeMap()?.fogEnabled) {
           this.store.recalculateFog();
           return true;
         }
         return false;
+      case 'playerView':
+        if (this.store.isGm()) {
+          this.store.setViewAsPlayers(!this.store.viewAsPlayers());
+          return true;
+        }
+        return false;
+      case 'rotateLeft':
+      case 'rotateRight': {
+        const direction = action === 'rotateLeft' ? -1 : 1;
+        const token = this.selectedToken();
+        if (token) {
+          if (!this.mayMoveToken(token) || this.canvas().isBusy()) {
+            return false;
+          }
+          this.rotateTokenTo(token.id, nextRotationStep(token.rotation ?? 0, direction, 15));
+          return true;
+        }
+        const object = this.selectedObject();
+        if (
+          !object ||
+          !(this.store.seesAsGm() || object.playersCanMove) ||
+          this.canvas().isBusy()
+        ) {
+          return false;
+        }
+        this.rotateObjectTo(object.id, nextRotationStep(object.rotation, direction, 15));
+        return true;
+      }
+      case 'rotateHold':
+        // Which tokens and objects may be turned is the canvas's call; holding the key only switches what a press does.
+        this.canvas().setRotateHeld(true);
+        return true;
+      case 'acted': {
+        const token = this.selectedToken();
+        if (!token || !this.store.activeMap()?.turnsEnabled || !this.mayMark(token)) {
+          return false;
+        }
+        this.store.setActed(token.id, !token.acted);
+        return true;
+      }
     }
   }
+
+  /** The GM may mark any PC or NPC as acted or in a state; a player only the ones they control. */
+  private mayMark(token: Token): boolean {
+    return (
+      this.store.isGm() ||
+      (!!token.ownerParticipantId &&
+        token.ownerParticipantId === this.store.viewer()?.participantId)
+    );
+  }
+
+  protected openStates(tokenId: string, x: number, y: number): void {
+    const token = this.store.activeMap()?.tokens.find((t) => t.id === tokenId);
+    if (token && this.store.activeMap()?.statesEnabled && this.mayMark(token)) {
+      this.statesMenu.set({ tokenId, x, y });
+    }
+  }
+
+  protected openHitPoints(tokenId: string, x: number, y: number): void {
+    const token = this.store.activeMap()?.tokens.find((t) => t.id === tokenId);
+    if (token && this.store.board()?.hitPoints.enabled && this.mayMark(token)) {
+      this.statesMenu.set(null);
+      this.hitPointsAt.set({ tokenId, x, y });
+    }
+  }
+
+  protected withoutTurns(states: readonly TokenState[]): TokenState[] {
+    return states.map((s) => ({ ...s, turnsLeft: null }));
+  }
+
+  protected setTokenState(tokenId: string, change: StateChange): void {
+    this.store.setTokenState(tokenId, change.stateId, change.on, change.turns);
+  }
+
+  protected selectToken(id: string | null): void {
+    this.selectedId.set(id);
+    this.selectedObjectId.set(null);
+  }
+
+  protected selectObject(id: string | null): void {
+    this.selectedObjectId.set(id);
+    this.selectedId.set(null);
+  }
+
+  /** Turns an object to an absolute angle in degrees, keeping it where it is. */
+  protected rotateObjectTo(objectId: string, rotation: number): void {
+    const object = this.store.activeMap()?.objects.find((o) => o.id === objectId);
+    if (object) {
+      this.store.moveObject(objectId, object.x, object.y, normalizeDegrees(rotation), true);
+    }
+  }
+
+  /** Turns a token to an absolute angle in degrees, keeping it where it is. */
+  protected rotateTokenTo(tokenId: string, rotation: number): void {
+    const token = this.store.activeMap()?.tokens.find((t) => t.id === tokenId);
+    if (token) {
+      this.store.moveToken(tokenId, token.x, token.y, normalizeDegrees(rotation), true);
+    }
+  }
+
+  /** Whoever may drag a token may turn it: the GM, and players their own PCs, or every PC when the GM allows it. */
+  private mayMoveToken(token: Token): boolean {
+    const me = this.store.viewer();
+    return (
+      me?.role === 'GM' ||
+      (token.type === 'PC' &&
+        (!!this.store.board()?.settings.playersMoveAnyPc ||
+          token.ownerParticipantId === me?.participantId))
+    );
+  }
+
+  /** Uploads the image if a new one was chosen, then places the object in the middle of the view. */
+  protected async addObject(object: NewObject): Promise<void> {
+    let imageId = object.imageId;
+    if (object.image) {
+      try {
+        imageId = await this.store.uploadImage(object.image, 'OBJECT');
+      } catch (e) {
+        this.store.lastError.set(uploadFailure('object image', e));
+        return;
+      }
+    }
+    const center = this.canvas().viewCenter();
+    // A GM naming an Object "Chair [1-4]" adds one object per number in the range.
+    const names = expandRange(object.name);
+    names.forEach((name) => {
+      this.store.addObject({
+        name,
+        imageId,
+        x: center.x,
+        y: center.y,
+        width: object.width,
+        height: object.height,
+        round: object.round,
+        color: object.color,
+      });
+    });
+  }
+
+  protected async setObjectPicture({ objectId, file }: ObjectPictureFile): Promise<void> {
+    try {
+      const imageId = await this.store.uploadImage(file, 'OBJECT');
+      const object = this.store.activeMap()?.objects.find((o) => o.id === objectId);
+      if (object) {
+        this.store.updateObject({
+          objectId,
+          name: object.name ?? '',
+          imageId,
+          width: object.width,
+          height: object.height,
+          playersCanMove: object.playersCanMove,
+          revealed: object.revealed,
+          blocksVision: object.blocksVision,
+          round: object.round,
+          color: object.color,
+          description: object.description ?? '',
+        });
+      }
+    } catch (e) {
+      this.store.lastError.set(uploadFailure('object image', e));
+    }
+  }
+
+  protected confirmRemoveObject(): void {
+    const object = this.objectToRemove();
+    if (object) {
+      this.store.removeObject(object.id);
+      if (this.selectedObjectId() === object.id) {
+        this.selectedObjectId.set(null);
+      }
+    }
+    this.objectToRemove.set(null);
+  }
+
+  protected readonly loadObjectImages = (): Promise<readonly ImageInfo[]> =>
+    this.store.listObjectImages();
 
   protected readonly rejoinLink = (participant: Participant): Promise<string> =>
     this.store.rejoinLink(participant);
 
-  protected readonly imageUrl = (imageId: string): string => this.store.imageUrl(imageId);
+  protected readonly imageUrl = (imageId: string, size?: number): string =>
+    this.store.imageUrl(imageId, size);
   protected readonly contentBounds = (): Bounds | null => this.canvas().contentBounds();
+  protected readonly pictureSize = (): { width: number; height: number } | null =>
+    this.canvas().pictureSize();
 
   protected readonly loadBackgrounds = (): Promise<readonly ImageInfo[]> =>
     this.store.listBackgroundImages();
@@ -469,13 +1025,13 @@ export class BoardPage {
     this.store.listTokenImages();
 
   protected moveToken(move: TokenMove): void {
-    this.store.moveToken(move.tokenId, move.x, move.y, move.done);
+    this.store.moveToken(move.tokenId, move.x, move.y, move.rotation, move.done);
   }
 
   /** The GM dropped the note tool: create a note and open its editor straight away. */
   protected placeNote(pos: { x: number; y: number }): void {
     const id = crypto.randomUUID();
-    this.store.addNote({id, title: '', x: pos.x, y: pos.y});
+    this.store.addNote({ id, title: '', x: pos.x, y: pos.y });
     this.placedNoteId.set(id);
     this.openNote(id);
     // Go back to the move tool so the new note can be dragged or clicked right away.
@@ -489,14 +1045,27 @@ export class BoardPage {
   /** Opens (or focuses) a note's window: the GM gets the editor, players the reader. */
   protected openNote(id: string): void {
     this.openNoteIds.update((ids) => (ids.includes(id) ? ids : [...ids, id]));
+    this.bringNoteToFront(id);
   }
 
   protected closeNote(id: string): void {
     this.openNoteIds.update((ids) => ids.filter((x) => x !== id));
+    this.noteStack.update((ids) => ids.filter((x) => x !== id));
+  }
+
+  protected bringNoteToFront(id: string): void {
+    if (this.noteStack().at(-1) !== id) {
+      this.noteStack.update((ids) => [...ids.filter((x) => x !== id), id]);
+    }
+  }
+
+  /** Note windows sit above the board and below dialogs (z-index 100). */
+  protected noteZIndex(id: string): number {
+    return 50 + Math.max(0, this.noteStack().indexOf(id));
   }
 
   protected saveNote(id: string, edit: NoteEdit): void {
-    this.store.updateNote({noteId: id, ...edit});
+    this.store.updateNote({ noteId: id, ...edit });
   }
 
   protected deleteNote(id: string): void {
@@ -507,7 +1076,16 @@ export class BoardPage {
   /** Where a note window first appears, staggered so several do not stack exactly on top of each other. */
   protected windowStart(id: string): { x: number; y: number } {
     const index = Math.max(0, this.openNoteIds().indexOf(id));
-    return {x: 140 + index * 28, y: 120 + index * 28};
+    return { x: 140 + index * 28, y: 120 + index * 28 };
+  }
+
+  /** A token picked in the side panel's list is selected (the view stays put); null clears the selection. */
+  protected pickToken(token: Token | null): void {
+    this.selectToken(token?.id ?? null);
+  }
+
+  protected centerToken(token: Token): void {
+    this.canvas().centerOn(token.x, token.y);
   }
 
   protected hoverNote(hover: NoteHover): void {
@@ -516,16 +1094,28 @@ export class BoardPage {
       return;
     }
     const note = this.store.activeMap()?.notes.find((n) => n.id === hover.noteId);
-    this.noteTooltip.set({title: note?.title || 'Note', x: hover.x, y: hover.y});
+    this.noteTooltip.set(note?.title || 'Note');
   }
 
   protected addStroke(draft: StrokeDraft): void {
     this.store.addStroke(draft.color, draft.width, draft.points);
   }
 
+  /** The GM can always draw, also in the player view. */
   protected readonly canDraw = computed(
     () => this.store.isGm() || (this.store.board()?.settings.playersDraw ?? false),
   );
+
+  /**
+   * The rules the board applies to the viewer. The GM in the player view gets a player's controls, but may still
+   * draw and move every PC (the GM owns none).
+   */
+  protected readonly canvasSettings = computed(() => {
+    const settings = this.store.board()?.settings ?? null;
+    return settings && this.store.viewAsPlayers()
+      ? { ...settings, playersDraw: true, playersMoveAnyPc: true }
+      : settings;
+  });
 
   protected readonly hasDrawings = computed(
     () => (this.store.activeMap()?.strokes.length ?? 0) > 0,
@@ -534,29 +1124,48 @@ export class BoardPage {
     () => this.store.activeMap()?.strokes.some((s) => s.playerDrawn) ?? false,
   );
 
-  /** Which clear action is waiting for the user's confirmation. */
-  protected readonly confirmClear = signal<'players' | 'all' | null>(null);
+  protected readonly hasMyDrawings = computed(() => {
+    const me = this.store.me()?.participantId;
+    return this.store.activeMap()?.strokes.some((s) => s.authorParticipantId === me) ?? false;
+  });
 
-  protected readonly clearTexts = computed(() =>
-    this.confirmClear() === 'all'
-      ? {
-        heading: 'Clear all drawings?',
-        message:
-          'Every drawing on the board, including the ones made by players, will be removed. This cannot be undone.',
-        confirm: 'Clear all',
-      }
-      : {
-        heading: 'Clear player drawings?',
-        message: 'Everything the players have drawn will be removed. This cannot be undone.',
-        confirm: 'Clear player drawings',
-      },
-  );
+  /** Which clear action is waiting for the user's confirmation. */
+  protected readonly confirmClear = signal<'mine' | 'players' | 'all' | null>(null);
+
+  protected readonly clearTexts = computed(() => {
+    switch (this.confirmClear()) {
+      case 'all':
+        return {
+          heading: 'Clear all drawings?',
+          message:
+            'Every drawing on the board, including the ones made by players, will be removed. This cannot be undone.',
+          confirm: 'Clear all',
+        };
+      case 'mine':
+        return {
+          heading: 'Clear my drawings?',
+          message: 'Everything you have drawn on this map will be removed. This cannot be undone.',
+          confirm: 'Clear my drawings',
+        };
+      default:
+        return {
+          heading: 'Clear player drawings?',
+          message: 'Everything the players have drawn will be removed. This cannot be undone.',
+          confirm: 'Clear player drawings',
+        };
+    }
+  });
 
   protected clearDrawings(): void {
-    if (this.confirmClear() === 'all') {
-      this.store.clearStrokes();
-    } else {
-      this.store.clearPlayerStrokes();
+    switch (this.confirmClear()) {
+      case 'all':
+        this.store.clearStrokes();
+        break;
+      case 'mine':
+        this.store.clearMyStrokes();
+        break;
+      default:
+        this.store.clearPlayerStrokes();
     }
     this.confirmClear.set(null);
   }
@@ -612,8 +1221,8 @@ export class BoardPage {
     if (token.image) {
       try {
         imageId = await this.store.uploadImage(token.image);
-      } catch {
-        this.store.lastError.set('Could not upload the token picture.');
+      } catch (e) {
+        this.store.lastError.set(uploadFailure('token image', e));
         return;
       }
     }
@@ -624,33 +1233,22 @@ export class BoardPage {
       this.store.addToken({
         type: token.type,
         label,
-        description: null,
+        description: token.description,
         x: center.x + i * SPREAD,
         y: center.y,
         color: token.color,
         // The server assigns players' own tokens to them whatever is sent here.
         ownerParticipantId: token.ownerParticipantId,
         imageId,
+        sheet: token.sheet ?? null,
       });
     });
   }
 
   /** Copies the chosen tokens from other maps onto the shown one, keeping their look, owner and description. */
   protected importTokens(ids: string[]): void {
-    const sources = this.allTokens().filter((t) => ids.includes(t.id));
     const center = this.canvas().viewCenter();
-    sources.forEach((t, i) => {
-      this.store.addToken({
-        type: t.type,
-        label: t.label,
-        description: t.description,
-        x: center.x + i * SPREAD,
-        y: center.y,
-        color: t.color,
-        ownerParticipantId: t.ownerParticipantId,
-        imageId: t.imageId,
-      });
-    });
+    this.store.copyTokens(ids, center.x, center.y);
   }
 
   protected editToken(tokenId: string, label: string, description: string): void {
@@ -693,8 +1291,8 @@ export class BoardPage {
         color: token.color,
         imageId,
       });
-    } catch {
-      this.store.lastError.set('Could not upload the token picture.');
+    } catch (e) {
+      this.store.lastError.set(uploadFailure('token image', e));
     }
   }
 
@@ -725,13 +1323,8 @@ export class BoardPage {
     }
   }
 
-  /** The GM removes at once; a player confirms first, since they may not be able to get the token back as it was. */
+  /** Removing a token cannot be undone, so it is always confirmed first. */
   protected removeToken(tokenId: string): void {
-    if (this.store.isGm()) {
-      this.store.removeToken(tokenId);
-      this.selectedId.set(null);
-      return;
-    }
     this.tokenToRemove.set(this.allTokens().find((t) => t.id === tokenId) ?? null);
   }
 
@@ -739,7 +1332,9 @@ export class BoardPage {
     const token = this.tokenToRemove();
     if (token) {
       this.store.removeToken(token.id);
-      this.selectedId.set(null);
+      if (this.selectedId() === token.id) {
+        this.selectedId.set(null);
+      }
     }
     this.tokenToRemove.set(null);
   }
@@ -749,29 +1344,12 @@ export class BoardPage {
     return (this.store.board()?.maps ?? []).flatMap((m) => m.tokens);
   }
 
-  /** Tokens on other maps that are not already on the shown one; NPCs matched by name, PCs by owner (or name). */
   protected readonly importableTokens = computed<ImportableToken[]>(() => {
     const active = this.store.activeMap();
-    if (!active || !this.store.isGm()) {
+    if (!active || !this.store.seesAsGm()) {
       return [];
     }
-    const here = new Set(active.tokens.map(tokenKey));
-    const seen = new Set<string>();
-    const result: ImportableToken[] = [];
-    for (const map of this.store.board()?.maps ?? []) {
-      if (map.id === active.id) {
-        continue;
-      }
-      for (const token of map.tokens) {
-        const key = tokenKey(token);
-        if (here.has(key) || seen.has(key)) {
-          continue;
-        }
-        seen.add(key);
-        result.push({id: token.id, label: token.label, type: token.type, mapName: map.name});
-      }
-    }
-    return result;
+    return importableTokens(this.store.board()?.maps ?? [], active.id);
   });
 
   protected async leave(): Promise<void> {
@@ -790,12 +1368,27 @@ function isTyping(target: EventTarget | null): boolean {
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || element.isContentEditable;
 }
 
-/** The key used to decide if a token is "already" on a map: NPCs by name, PCs by owner (or name if unowned). */
-export function tokenKey(token: Token): string {
-  if (token.type === 'PC' && token.ownerParticipantId) {
-    return `PC:owner:${token.ownerParticipantId}`;
+/**
+ * The characters on other maps that are not on the active one yet, one token each, whatever their copies are called.
+ */
+export function importableTokens(maps: MapState[], activeMapId: string): ImportableToken[] {
+  const here = new Set(
+    maps.find((m) => m.id === activeMapId)?.tokens.map((t) => t.characterId ?? t.id),
+  );
+  const result: ImportableToken[] = [];
+  for (const map of maps) {
+    if (map.id === activeMapId) {
+      continue;
+    }
+    for (const token of map.tokens) {
+      const character = token.characterId ?? token.id;
+      if (!here.has(character)) {
+        here.add(character);
+        result.push({ id: token.id, label: token.label, type: token.type, mapName: map.name });
+      }
+    }
   }
-  return `${token.type}:name:${token.label.trim().toLowerCase()}`;
+  return result;
 }
 
 /**
@@ -803,19 +1396,42 @@ export function tokenKey(token: Token): string {
  * when there is no valid ascending range. The count is capped so a huge range cannot flood the board.
  */
 export function expandRange(label: string): string[] {
-  const match = label.match(/^(.*?)\[(\d+)-(\d+)\](.*)$/);
+  const match = label.match(/^(.*?)\[(!)?(\d+)-(\d+)](.*)$/);
   if (!match) {
     return [label.trim()];
   }
-  const [, before, fromText, toText, after] = match;
+  const [, before, hideRange, fromText, toText, after] = match;
   const from = Number(fromText);
   const to = Number(toText);
-  if (to < from || to - from > 50) {
+  if (to < from || to - from >= 50) {
     return [label.trim()];
   }
   const names: string[] = [];
   for (let n = from; n <= to; n++) {
-    names.push(`${before}${n}${after}`.trim());
+    if (hideRange === '!') {
+      names.push(`${before}${after}`.trim());
+    } else {
+      names.push(`${before}${n}${after}`.trim());
+    }
   }
   return names;
+}
+
+/** Why an image upload failed, in the server's words when it gave any, e.g. that the file is not a supported image. */
+export function uploadFailure(what: string, error: unknown): string {
+  let reason: string | undefined;
+  if (error instanceof HttpErrorResponse) {
+    if (error.status === 0) {
+      reason = 'the server cannot be reached';
+    } else if (error.status === 413) {
+      reason = 'the file is larger than 100 MB';
+    } else if (typeof error.error?.message === 'string' && error.error.message) {
+      reason = error.error.message;
+    } else {
+      reason = `the server answered ${error.status}`;
+    }
+  } else if (error instanceof Error && error.message) {
+    reason = error.message;
+  }
+  return reason ? `Could not upload the ${what}: ${reason}` : `Could not upload the ${what}.`;
 }

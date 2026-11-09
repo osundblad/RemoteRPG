@@ -1,0 +1,160 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { BoardStore } from '../core/board.store';
+import { CampaignState, HitPoints } from '../core/models';
+import { CampaignSettingsFile } from './campaign-settings-file';
+
+const stunned: CampaignState = {
+  id: 's1',
+  name: 'Stunned',
+  icon: 'stunned',
+  hasDuration: true,
+  mayAct: false,
+};
+const hitPoints: HitPoints = {
+  enabled: true,
+  totalHpUsed: true,
+  hitLocationsUsed: true,
+  tables: [
+    {
+      id: 'humanoid',
+      name: 'Humanoid',
+      die: 20,
+      locations: [{ id: 'l1', number: 1, name: 'Head', rollFrom: 1, rollTo: 20, box: null }],
+      totalBox: null,
+    },
+  ],
+  locationsReduceTotal: false,
+};
+
+describe('CampaignSettingsFile', () => {
+  let saveCampaignStates: ReturnType<typeof vi.fn>;
+  let saveHitPoints: ReturnType<typeof vi.fn>;
+  let saveCampaignStats: ReturnType<typeof vi.fn>;
+  let saveCampaignSkills: ReturnType<typeof vi.fn>;
+  let saveCampaignGear: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    saveCampaignStats = vi.fn(async () => undefined);
+    saveCampaignSkills = vi.fn(async () => undefined);
+    saveCampaignStates = vi.fn(async () => undefined);
+    saveHitPoints = vi.fn(async () => undefined);
+    saveCampaignGear = vi.fn(async () => undefined);
+  });
+
+  function create() {
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: BoardStore,
+          useValue: {
+            board: signal({
+              sessionName: 'Sasserine',
+              stats: [{ id: 't1', name: 'Strength', abbreviation: 'STR' }],
+              skills: [{ id: 'k1', name: 'Listen', group: false }],
+              states: [stunned],
+              hitPoints,
+            }),
+            saveCampaignStats,
+            saveCampaignSkills,
+            saveCampaignStates,
+            saveHitPoints,
+            saveCampaignGear,
+          },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(CampaignSettingsFile);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const settle = async () => {
+      fixture.detectChanges();
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve));
+      fixture.detectChanges();
+    };
+    const upload = async (text: string) => {
+      const input = root.querySelector<HTMLInputElement>('input[type=file]')!;
+      Object.defineProperty(input, 'files', {
+        configurable: true,
+        value: [new File([text], 'rules.yaml')],
+      });
+      input.dispatchEvent(new Event('change'));
+      await settle();
+    };
+    const button = (label: string) =>
+      [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === label)!;
+    return { root, upload, button, settle };
+  }
+
+  it('asks first, then replaces the stats, skills, states and hit points, emptying what the file leaves out', async () => {
+    const { root, upload, button, settle } = create();
+    await upload(
+      'stats:\n  str: Styrka\n  SMI: Smidighet\nskills:\n  # Perception\n  - listen\nstates:\n  stunned:\n    may act: true\n  Hidden:\n    icon: hidden\nnonsense: 1\n',
+    );
+
+    expect(root.querySelector('[role=dialog]')?.textContent).toContain('rules.yaml');
+    expect(root.querySelector('[role=dialog]')?.textContent).toContain(
+      'Left out of the file: nonsense.',
+    );
+    expect(saveCampaignStates).not.toHaveBeenCalled();
+
+    button('Replace').click();
+    await settle();
+
+    expect(saveCampaignStats).toHaveBeenCalledWith(
+      [
+        { id: 't1', name: 'Styrka', abbreviation: 'str' },
+        { id: null, name: 'Smidighet', abbreviation: 'SMI' },
+      ],
+      'CHEVRON',
+    );
+    expect(saveCampaignSkills).toHaveBeenCalledWith(
+      [
+        { id: null, name: 'Perception', group: true },
+        { id: 'k1', name: 'listen', group: false },
+      ],
+      false,
+    );
+    expect(saveCampaignStates).toHaveBeenCalledWith([
+      { id: 's1', name: 'stunned', icon: 'stunned', hasDuration: true, mayAct: true },
+      { id: null, name: 'Hidden', icon: 'hidden', hasDuration: true, mayAct: true },
+    ]);
+    expect(saveHitPoints).toHaveBeenCalledWith({
+      enabled: false,
+      totalHpUsed: false,
+      hitLocationsUsed: false,
+      tables: [],
+      locationsReduceTotal: false,
+      armorEnabled: false,
+    });
+    expect(saveCampaignGear).toHaveBeenCalledWith([]);
+    expect(root.textContent).toContain('Replaced; left out: nonsense.');
+  });
+
+  it('changes nothing when cancelled, or when the file is not a settings file', async () => {
+    const { root, upload, button, settle } = create();
+    await upload('states:\n');
+    button('Cancel').click();
+    await settle();
+    await upload('- just\n- a list\n');
+    expect(root.textContent).toContain('Not a settings file');
+    expect(saveCampaignStats).not.toHaveBeenCalled();
+    expect(saveCampaignStates).not.toHaveBeenCalled();
+    expect(saveHitPoints).not.toHaveBeenCalled();
+  });
+
+  it('says why the server refused, and then leaves the hit points alone', async () => {
+    saveCampaignStates.mockRejectedValue(
+      new HttpErrorResponse({ status: 400, error: { message: 'Unknown state icon' } }),
+    );
+    const { root, upload, button, settle } = create();
+    await upload('states:\n  Odd:\n');
+    button('Replace').click();
+    await settle();
+    expect(root.textContent).toContain('Unknown state icon');
+    expect(saveHitPoints).not.toHaveBeenCalled();
+  });
+});

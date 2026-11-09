@@ -11,6 +11,8 @@ export default defineConfig({
     screenshot: 'only-on-failure',
     baseURL: process.env['E2E_BASE_URL'] ?? 'http://localhost:4200',
     viewport: { width: 1280, height: 800 },
-    launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] },
+    launchOptions: {
+      args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+    },
   },
 });

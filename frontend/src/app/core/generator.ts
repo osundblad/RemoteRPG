@@ -1,0 +1,235 @@
+/**
+ * Random tables in the JSON format of the magic-item project, and the game masters' projects that hold them. A
+ * result's {@code [name]} rolls the table of that name: a sub-table of the table (or of the tables around it) first,
+ * then a table of the project.
+ */
+
+/** A table project; {@code mine} when the caller owns it, otherwise it is public and read only to them. */
+export interface GeneratorProject {
+  id: string;
+  name: string;
+  description: string;
+  isPublic: boolean;
+  ownerName: string;
+  mine: boolean;
+  tableCount: number;
+  updatedAt: string;
+}
+
+/** {@code canOwn} is false for a game master without a Google sign-in: they can only use public projects. */
+export interface GeneratorProjects {
+  canOwn: boolean;
+  projects: GeneratorProject[];
+}
+
+export interface GeneratorProjectInput {
+  name: string;
+  description: string;
+  isPublic: boolean;
+}
+
+export interface GeneratorTableSummary {
+  name: string;
+  updatedAt: string;
+}
+
+/**
+ * One row. Without a weight it weighs 1. {@code ${n}} in the result and attributes is the n:th expression's value;
+ * {@code parameters} are set when the row is rolled, and {@code weightMods} change its weight while a parameter is
+ * set. {@code limit} caps how often the row comes up in one roll; {@code limits} share a cap between rows ("a" or
+ * "t:a" in the table, "g:a" across all tables).
+ */
+export interface TableEntry {
+  weight?: number;
+  result?: string;
+  attributes?: Record<string, string[]>;
+  weightMods?: Record<string, string>;
+  parameters?: string[];
+  expressions?: string[];
+  limit?: number;
+  limits?: Record<string, number>;
+}
+
+export interface RandomTable {
+  name: string;
+  entries?: TableEntry[];
+  subTables?: RandomTable[];
+}
+
+/** A table with what may not work when it is rolled (for example a {@code [name]} no table answers to). */
+export interface GeneratorTable {
+  name: string;
+  table: RandomTable;
+  warnings: string[];
+  updatedAt: string;
+}
+
+export interface GeneratorRollResult {
+  result: string;
+  attributes: Record<string, string[]>;
+}
+
+export interface GeneratorUploadResult {
+  added: string[];
+  replaced: string[];
+  conflicts: string[];
+  errors: string[];
+}
+
+/** The server rolls a table at most this many times at once. */
+export const MAX_ROLLS = 100;
+
+/** Letters (any language and case), digits and underscores: what {@code [name]} can refer to. */
+export const TABLE_NAME = /^[\p{L}\p{N}_]+$/u;
+
+export function isTableName(name: string): boolean {
+  return TABLE_NAME.test(name);
+}
+
+/** A table name made from free text: spaces and other characters become underscores. */
+export function toTableName(text: string): string {
+  return text
+    .trim()
+    .replace(/[^\p{L}\p{N}_]+/gu, '_')
+    .replace(/^_+|_+$/g, '');
+}
+
+export function weightOf(entry: TableEntry): number {
+  return entry.weight ?? 1;
+}
+
+/** The entry's share of the table's total weight, in percent, or null when the table weighs nothing. */
+export function shareOf(entries: readonly TableEntry[], index: number): number | null {
+  const total = entries.reduce((sum, e) => sum + Math.max(0, weightOf(e)), 0);
+  return total > 0 ? (Math.max(0, weightOf(entries[index])) * 100) / total : null;
+}
+
+/** How many of the extra fields (expressions, attributes, parameters, weight mods, limits) a row uses. */
+export function extrasOf(entry: TableEntry): number {
+  return (
+    (entry.expressions?.length ?? 0) +
+    Object.keys(entry.attributes ?? {}).length +
+    (entry.parameters?.length ?? 0) +
+    Object.keys(entry.weightMods ?? {}).length +
+    (entry.limit !== undefined ? 1 : 0) +
+    Object.keys(entry.limits ?? {}).length
+  );
+}
+
+/** {@code key: value} lines, the editor's text form of a row's weight mods and limits. */
+export function formatPairs(pairs: Record<string, string | number> | undefined): string {
+  return Object.entries(pairs ?? {})
+    .map(([key, value]) => `${key}: ${value}`)
+    .join('\n');
+}
+
+/**
+ * Lines of {@code key: value}; lines without a key are left out. Keys may hold colons themselves (parameters such as
+ * {@code race:elf}, limits such as {@code g:a}), so the value is what follows the last colon.
+ */
+export function parsePairs(text: string): Record<string, string> {
+  return parseLines(text, (line) => line.lastIndexOf(':'));
+}
+
+function parseLines(text: string, colonOf: (line: string) => number): Record<string, string> {
+  const pairs: Record<string, string> = {};
+  for (const line of text.split('\n')) {
+    const colon = colonOf(line);
+    const key = (colon < 0 ? line : line.slice(0, colon)).trim();
+    if (key) {
+      pairs[key] = colon < 0 ? '' : line.slice(colon + 1).trim();
+    }
+  }
+  return pairs;
+}
+
+/** {@code key: v1, v2} lines, the editor's text form of a row's attributes; values may hold colons. */
+export function formatAttributes(attributes: Record<string, string[]> | undefined): string {
+  return Object.entries(attributes ?? {})
+    .map(([key, values]) => `${key}: ${values.join(', ')}`)
+    .join('\n');
+}
+
+export function parseAttributes(text: string): Record<string, string[]> {
+  const attributes: Record<string, string[]> = {};
+  for (const [key, value] of Object.entries(parseLines(text, (line) => line.indexOf(':')))) {
+    attributes[key] = splitList(value);
+  }
+  return attributes;
+}
+
+/** Comma separated values, trimmed, without empty ones. */
+export function splitList(text: string): string[] {
+  return text
+    .split(',')
+    .map((v) => v.trim())
+    .filter((v) => v.length > 0);
+}
+
+/**
+ * The entry with {@code changes} applied; fields that end up empty (no text, an empty list or map) are left out, so
+ * the saved JSON only has what is used.
+ */
+export function updateEntry(entry: TableEntry, changes: Partial<TableEntry>): TableEntry {
+  const next: Record<string, unknown> = { ...entry, ...changes };
+  for (const [key, value] of Object.entries(next)) {
+    const empty =
+      value === undefined ||
+      value === null ||
+      (Array.isArray(value) && value.length === 0) ||
+      (typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === 0);
+    if (empty && key !== 'result' && key !== 'weight') {
+      delete next[key];
+    }
+  }
+  return next as TableEntry;
+}
+
+/** Whether two tables are the same, ignoring the order of fields and fields left empty (as the server drops them). */
+export function sameTable(a: RandomTable, b: RandomTable): boolean {
+  return JSON.stringify(canonical(a)) === JSON.stringify(canonical(b));
+}
+
+function canonical(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(canonical);
+  }
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const key of Object.keys(value).sort()) {
+      const v = canonical((value as Record<string, unknown>)[key]);
+      const empty =
+        v === undefined ||
+        v === null ||
+        v === '' ||
+        (Array.isArray(v) && v.length === 0) ||
+        (typeof v === 'object' && !Array.isArray(v) && Object.keys(v as object).length === 0);
+      if (!empty) {
+        out[key] = v;
+      }
+    }
+    return out;
+  }
+  return value;
+}
+
+/** The table as a magic-item table file. */
+export function tableFileText(table: RandomTable): string {
+  return JSON.stringify({ table }, null, 2) + '\n';
+}
+
+/** A file name for a project's or table's download. */
+export function safeFileName(name: string, fallback: string): string {
+  const safe = name.replace(/[^\p{L}\p{N} _-]+/gu, '_').trim();
+  return safe || fallback;
+}
+
+/** Offers {@code blob} for download as {@code fileName}. */
+export function downloadBlob(fileName: string, blob: Blob): void {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}

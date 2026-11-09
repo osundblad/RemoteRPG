@@ -6,6 +6,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.FogChanged;
 import se.eris.rrpg.remoterpg.service.FogService;
 
@@ -60,6 +61,18 @@ public class BoardEventPublisher {
      */
     public void gmViewTo(UUID participantId, BoardEvent event) {
         template.convertAndSendToUser(participantId.toString(), "/queue/gm-view", event);
+    }
+
+    /**
+     * Sends a changed character sheet to the game master and, on their private queue
+     * ({@code /user/queue/sheet}), to the players controlling the PC (without the held experience); then the token
+     * updates (wounds) to everybody.
+     */
+    public void publishSheet(CharacterSheets.Change change) {
+        toGm(change.sessionId(), change.sheet());
+        change.owners().forEach(owner ->
+                template.convertAndSendToUser(owner.toString(), "/queue/sheet", change.playerSheet()));
+        change.tokens().forEach(event -> publish(change.sessionId(), event));
     }
 
     /** Fog changes come with a ready-made event per audience. Sent after the change has been committed. */

@@ -14,12 +14,19 @@ const maps: MapInfo[] = [
     worldHeight: 1400,
     showGrid: true,
     gridColor: '#ffffff',
+    backgroundColor: '#2b2d36',
     gridOpacity: 0.5,
     imageScale: 1,
     imageOffsetX: 0,
     imageOffsetY: 0,
     fogEnabled: false,
     autoRecalculateFog: false,
+    defaultVisionRadius: 6,
+    turnsEnabled: false,
+    turn: 1,
+    statesEnabled: false,
+    stateTurnsGmOnly: true,
+    sortOrder: 0,
     revealed: true,
   },
   {
@@ -32,12 +39,19 @@ const maps: MapInfo[] = [
     worldHeight: 1400,
     showGrid: true,
     gridColor: '#ffffff',
+    backgroundColor: '#2b2d36',
     gridOpacity: 0.5,
     imageScale: 1,
     imageOffsetX: 0,
     imageOffsetY: 0,
     fogEnabled: false,
     autoRecalculateFog: false,
+    defaultVisionRadius: 6,
+    turnsEnabled: false,
+    turn: 1,
+    statesEnabled: false,
+    stateTurnsGmOnly: true,
+    sortOrder: 1,
     revealed: false,
   },
 ];
@@ -118,5 +132,111 @@ describe('MapTabs', () => {
 
     const single = create(true, [maps[0]]);
     expect(single.root.querySelector('button.close')).toBeNull();
+  });
+
+  describe('moving tabs', () => {
+    const cave: MapInfo = { ...maps[1], id: 'c', name: 'Cave', sortOrder: 2 };
+    const three = [...maps, cave];
+    const tabDivs = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>('.tab')];
+
+    function reorders(isGm: boolean) {
+      const created = create(isGm, three);
+      const orders: string[][] = [];
+      created.fixture.componentInstance.reordered.subscribe((o) => orders.push(o));
+      return { ...created, orders };
+    }
+
+    function dragEvent(type: string, data: DataTransfer, clientX: number): DragEvent {
+      const e = new Event(type, { bubbles: true, cancelable: true }) as DragEvent;
+      Object.defineProperty(e, 'dataTransfer', { value: data });
+      Object.defineProperty(e, 'clientX', { value: clientX });
+      return e;
+    }
+
+    /** jsdom has no DataTransfer; this keeps what is set, like a browser does during one drag. */
+    function transfer(): DataTransfer {
+      const store = new Map<string, string>();
+      return {
+        get types() {
+          return [...store.keys()];
+        },
+        setData: (type: string, value: string) => store.set(type, value),
+        getData: (type: string) => store.get(type) ?? '',
+        effectAllowed: 'all',
+        dropEffect: 'none',
+      } as unknown as DataTransfer;
+    }
+
+    it('lets the GM drop a tab before or after another one', () => {
+      const { fixture, root, orders } = reorders(true);
+      const [town, , caveTab] = tabDivs(root);
+      expect(town.getAttribute('draggable')).toBe('true');
+      // Each tab is 100px wide from x = 0, as far as the drop is concerned.
+      tabDivs(root).forEach(
+        (t) => (t.getBoundingClientRect = () => ({ left: 0, width: 100 }) as DOMRect),
+      );
+
+      const data = transfer();
+      caveTab.dispatchEvent(dragEvent('dragstart', data, 50));
+      town.dispatchEvent(dragEvent('dragover', data, 10));
+      fixture.detectChanges();
+      expect(town.classList).toContain('drop-before');
+      town.dispatchEvent(dragEvent('drop', data, 10));
+      fixture.detectChanges();
+      expect(town.classList).not.toContain('drop-before');
+
+      const again = transfer();
+      town.dispatchEvent(dragEvent('dragstart', again, 50));
+      caveTab.dispatchEvent(dragEvent('drop', again, 90));
+
+      expect(orders).toEqual([
+        ['c', 'a', 'b'],
+        ['b', 'c', 'a'],
+      ]);
+    });
+
+    it('ignores drops that are not map tabs, or that change nothing', () => {
+      const { root, orders } = reorders(true);
+      const [town, dungeon] = tabDivs(root);
+      tabDivs(root).forEach(
+        (t) => (t.getBoundingClientRect = () => ({ left: 0, width: 100 }) as DOMRect),
+      );
+
+      const other = transfer();
+      other.setData('text/plain', 'b');
+      town.dispatchEvent(dragEvent('drop', other, 90));
+      const data = transfer();
+      dungeon.dispatchEvent(dragEvent('dragstart', data, 50));
+      town.dispatchEvent(dragEvent('drop', data, 90));
+
+      expect(orders).toEqual([]);
+    });
+
+    it('lets the GM move the focused tab with Alt and the arrow keys, keeping its focus', async () => {
+      const { fixture, root, orders } = reorders(true);
+      const press = (tab: HTMLElement, key: string) =>
+        tab.dispatchEvent(
+          new KeyboardEvent('keydown', { key, altKey: true, bubbles: true, cancelable: true }),
+        );
+
+      press(tabs(root)[1], 'ArrowLeft');
+      press(tabs(root)[0], 'ArrowLeft'); // already first
+      press(tabs(root)[2], 'ArrowRight'); // already last
+      expect(orders).toEqual([['b', 'a', 'c']]);
+
+      fixture.componentRef.setInput('maps', [three[1], three[0], three[2]]);
+      fixture.detectChanges();
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(document.activeElement?.textContent?.trim()).toBe('Dungeon');
+    });
+
+    it('gives players fixed tabs', () => {
+      const { root, orders } = reorders(false);
+      expect(tabDivs(root)[0].hasAttribute('draggable')).toBe(false);
+      tabs(root)[1].dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowLeft', altKey: true, bubbles: true }),
+      );
+      expect(orders).toEqual([]);
+    });
   });
 });

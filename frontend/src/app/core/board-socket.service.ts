@@ -4,11 +4,16 @@ import { BoardEvent, ServerError } from './models';
 
 export type ConnectionState = 'disconnected' | 'connecting' | 'connected';
 
+/** Where an event came from: the GM's topic, the players' topic, or the participant's private queue. */
+export type EventSource = 'gm' | 'players' | 'private';
+
 export interface SocketHandlers {
   /** Called after every (re)connect once the subscriptions are in place, so the caller can (re)sync. */
   onConnected(): void;
-  onEvent(event: BoardEvent): void;
+  onEvent(event: BoardEvent, source: EventSource): void;
   onError(error: ServerError): void;
+  /** The server refused the connection or a subscription (STOMP ERROR frame); the client keeps reconnecting. */
+  onRefused(message: string): void;
 }
 
 /** STOMP over WebSocket. Reconnects automatically; the caller resyncs from a REST snapshot on every connect. */
@@ -20,32 +25,39 @@ export class BoardSocketService {
   private subscriptions: StompSubscription[] = [];
   private sessionId: string | null = null;
 
-  connect(sessionId: string, isGm: boolean, handlers: SocketHandlers): void {
+  /** Connects as the browser's login of {@code participantId}, so each tab can be in a campaign of its own. */
+  connect(sessionId: string, participantId: string, isGm: boolean, handlers: SocketHandlers): void {
     this.disconnect();
     this.sessionId = sessionId;
     this.state.set('connecting');
 
     const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
     const client = new Client({
-      brokerURL: `${scheme}://${location.host}/ws`,
+      brokerURL: `${scheme}://${location.host}/ws?participant=${encodeURIComponent(participantId)}`,
       reconnectDelay: 3000,
       heartbeatIncoming: 10000,
       heartbeatOutgoing: 10000,
     });
 
     client.onConnect = () => {
+      const board = (source: 'gm' | 'players') =>
+        client.subscribe(`/topic/session/${sessionId}/board/${source}`, (message: IMessage) =>
+          handlers.onEvent(JSON.parse(message.body) as BoardEvent, source),
+        );
       this.subscriptions = [
-        // The game master's topic carries everything; the players' topic only what the PCs can see.
-        client.subscribe(
-          `/topic/session/${sessionId}/board/${isGm ? 'gm' : 'players'}`,
-          (message: IMessage) => handlers.onEvent(JSON.parse(message.body) as BoardEvent),
-        ),
+        // The game master's topic carries everything; the players' topic only what the PCs can see. The GM listens
+        // to both, so they can switch to seeing the board as the players do.
+        ...(isGm ? [board('gm'), board('players')] : [board('players')]),
         client.subscribe('/user/queue/errors', (message: IMessage) =>
           handlers.onError(JSON.parse(message.body) as ServerError),
         ),
         // The GM's shared view arrives privately, only for the player who asked to follow it.
         client.subscribe('/user/queue/gm-view', (message: IMessage) =>
-          handlers.onEvent(JSON.parse(message.body) as BoardEvent),
+          handlers.onEvent(JSON.parse(message.body) as BoardEvent, 'private'),
+        ),
+        // The sheets of the PCs a player controls arrive privately; the GM gets every sheet on the GM topic.
+        client.subscribe('/user/queue/sheet', (message: IMessage) =>
+          handlers.onEvent(JSON.parse(message.body) as BoardEvent, 'private'),
         ),
       ];
       this.state.set('connected');
@@ -56,8 +68,7 @@ export class BoardSocketService {
         this.state.set('connecting');
       }
     };
-    client.onStompError = (frame) =>
-      handlers.onError({ status: 500, message: frame.headers['message'] ?? 'STOMP error' });
+    client.onStompError = (frame) => handlers.onRefused(frame.headers['message'] ?? 'STOMP error');
 
     this.client = client;
     client.activate();

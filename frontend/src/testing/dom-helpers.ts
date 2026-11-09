@@ -10,6 +10,30 @@ export function chooseFile(el: HTMLElement, filename: string): void {
   input.dispatchEvent(new Event('change'));
 }
 
+/** The swatch button of the color picker whose surrounding label starts with {@code label}. */
+export function colorSwatch(el: HTMLElement, label: string): HTMLButtonElement {
+  const wrap = [...el.querySelectorAll('label')].find((l) =>
+    l.textContent?.trim().startsWith(label),
+  );
+  return wrap?.querySelector('app-color-picker button.trigger') as HTMLButtonElement;
+}
+
+/** Opens the color picker of {@code swatch}, types {@code hex} into its hex field and confirms it with Enter. */
+export function pickColor(
+  fixture: ComponentFixture<unknown>,
+  swatch: HTMLButtonElement,
+  hex: string,
+): void {
+  swatch.click();
+  fixture.detectChanges();
+  const field = swatch
+    .closest('app-color-picker')!
+    .querySelector('input[aria-label="Hex color"]') as HTMLInputElement;
+  field.value = hex;
+  field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+  fixture.detectChanges();
+}
+
 /** Clicks the image selector's trashcan and confirms the warning that follows. */
 export function clearImage(fixture: ComponentFixture<unknown>): void {
   const el: HTMLElement = fixture.nativeElement;

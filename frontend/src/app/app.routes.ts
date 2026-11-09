@@ -3,7 +3,10 @@ import { CanActivateFn, Router, Routes } from '@angular/router';
 import { BoardStore } from './core/board.store';
 import { AdminPage } from './pages/admin-page';
 import { BoardPage } from './pages/board-page';
+import { GeneratorPage } from './pages/generator-page';
+import { GeneratorProjectPage, unsavedTableGuard } from './pages/generator-project-page';
 import { HomePage } from './pages/home-page';
+import { SettingsPage } from './pages/settings-page';
 
 const requireLogin: CanActivateFn = async () => {
   const store = inject(BoardStore);
@@ -25,5 +28,13 @@ export const routes: Routes = [
   { path: 'join/:code', component: HomePage },
   { path: 'board', component: BoardPage, canActivate: [requireLogin] },
   { path: 'admin', component: AdminPage, canActivate: [requireGm] },
+  { path: 'settings', component: SettingsPage, canActivate: [requireLogin] },
+  { path: 'generator', component: GeneratorPage, canActivate: [requireGm] },
+  {
+    path: 'generator/:projectId',
+    component: GeneratorProjectPage,
+    canActivate: [requireGm],
+    canDeactivate: [unsavedTableGuard],
+  },
   { path: '**', redirectTo: '' },
 ];

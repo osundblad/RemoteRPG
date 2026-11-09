@@ -1,6 +1,7 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { describe, expect, it } from 'vitest';
-import { Token } from '../core/models';
-import { expandRange, tokenKey } from './board-page';
+import { MapState, Token } from '../core/models';
+import { expandRange, importableTokens, uploadFailure } from './board-page';
 
 const base: Token = {
   id: 't',
@@ -13,6 +14,12 @@ const base: Token = {
   ownerParticipantId: null,
   imageId: null,
   visionRadius: 6,
+  revealed: true,
+  characterId: 't',
+  rotation: 0,
+  acted: false,
+  states: [],
+  wounds: [],
 };
 
 describe('expandRange', () => {
@@ -34,20 +41,59 @@ describe('expandRange', () => {
   });
 });
 
-describe('tokenKey', () => {
-  it('keys NPCs by name, case-insensitively', () => {
-    expect(tokenKey({ ...base, type: 'NPC', label: 'Rat' })).toBe('NPC:name:rat');
+describe('importableTokens', () => {
+  const token = (id: string, label: string, characterId: string): Token => ({
+    ...base,
+    id,
+    label,
+    characterId,
+  });
+  const map = (id: string, tokens: Token[]) => ({ id, name: `Map ${id}`, tokens }) as MapState;
+
+  it('offers the characters of other maps that are not on the active one', () => {
+    const maps = [
+      map('a', [token('a1', 'Aria the Bold', 'aria')]),
+      map('b', [token('b1', 'Aria', 'aria'), token('b2', 'Hireling', 'hireling')]),
+    ];
+    expect(importableTokens(maps, 'a')).toEqual([
+      { id: 'b2', label: 'Hireling', type: 'NPC', mapName: 'Map b' },
+    ]);
   });
 
-  it('keys an owned PC by its owner, so a renamed copy still counts as present', () => {
-    expect(tokenKey({ ...base, type: 'PC', label: 'Aria', ownerParticipantId: 'p1' })).toBe(
-      'PC:owner:p1',
+  it('offers a character found on several maps once', () => {
+    const maps = [
+      map('a', []),
+      map('b', [token('b1', 'Rat', 'rat')]),
+      map('c', [token('c1', 'Rat', 'rat'), token('c2', 'Rat', 'other rat')]),
+    ];
+    expect(importableTokens(maps, 'a').map((t) => t.id)).toEqual(['b1', 'c2']);
+  });
+});
+
+describe('uploadFailure', () => {
+  it("gives the server's reason when it sent one", () => {
+    const rejected = new HttpErrorResponse({
+      status: 400,
+      error: { message: 'Only PNG, JPEG, GIF and WebP images are supported' },
+    });
+    expect(uploadFailure('object image', rejected)).toBe(
+      'Could not upload the object image: Only PNG, JPEG, GIF and WebP images are supported',
     );
   });
 
-  it('keys an unowned PC by name', () => {
-    expect(tokenKey({ ...base, type: 'PC', label: 'Ghost', ownerParticipantId: null })).toBe(
-      'PC:name:ghost',
+  it('explains a file that is too large, a server that is down and other failures', () => {
+    expect(uploadFailure('token image', new HttpErrorResponse({ status: 413 }))).toBe(
+      'Could not upload the token image: the file is larger than 100 MB',
     );
+    expect(uploadFailure('token image', new HttpErrorResponse({ status: 0 }))).toBe(
+      'Could not upload the token image: the server cannot be reached',
+    );
+    expect(uploadFailure('token image', new HttpErrorResponse({ status: 500 }))).toBe(
+      'Could not upload the token image: the server answered 500',
+    );
+    expect(uploadFailure('object image', new Error('Not in a session'))).toBe(
+      'Could not upload the object image: Not in a session',
+    );
+    expect(uploadFailure('object image', 'odd')).toBe('Could not upload the object image.');
   });
 });

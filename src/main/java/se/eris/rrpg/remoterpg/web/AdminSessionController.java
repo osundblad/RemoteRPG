@@ -2,7 +2,6 @@ package se.eris.rrpg.remoterpg.web;
 
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
-import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -17,9 +16,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
-import se.eris.rrpg.remoterpg.domain.StoredImage;
+import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.dto.AdminSessionDto;
 import se.eris.rrpg.remoterpg.dto.ImageDto;
+import se.eris.rrpg.remoterpg.dto.ImageImportResult;
 import se.eris.rrpg.remoterpg.dto.RenameImageRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
@@ -27,12 +27,12 @@ import se.eris.rrpg.remoterpg.security.Principals;
 import se.eris.rrpg.remoterpg.service.ArchiveService;
 import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.SessionService;
+import se.eris.rrpg.remoterpg.service.Thumbnails;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.Principal;
-import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 
@@ -44,11 +44,14 @@ public class AdminSessionController {
     private final SessionService sessions;
     private final ImageService images;
     private final ArchiveService archives;
+    private final Thumbnails thumbnails;
 
-    public AdminSessionController(SessionService sessions, ImageService images, ArchiveService archives) {
+    public AdminSessionController(SessionService sessions, ImageService images, ArchiveService archives,
+                                  Thumbnails thumbnails) {
         this.sessions = sessions;
         this.images = images;
         this.archives = archives;
+        this.thumbnails = thumbnails;
     }
 
     @GetMapping
@@ -59,6 +62,12 @@ public class AdminSessionController {
     @DeleteMapping("/{sessionId}")
     public void delete(@PathVariable UUID sessionId, Principal principal) {
         sessions.delete(Principals.from(principal), sessionId);
+    }
+
+    /** The campaign's game master with their rejoin key; joining with it switches the caller to that campaign. */
+    @GetMapping("/{sessionId}/game-master")
+    public SessionInfo gameMaster(@PathVariable UUID sessionId, Principal principal) {
+        return sessions.gameMasterOf(Principals.from(principal), sessionId);
     }
 
     /** Downloads the campaign as a ZIP archive: a campaign.json and every image. */
@@ -89,6 +98,16 @@ public class AdminSessionController {
         return images.list(Principals.from(principal), sessionId);
     }
 
+    /** Adds every image in a ZIP archive to the campaign, keeping the archive's folders as the images' folders. */
+    @PostMapping(value = "/{sessionId}/images/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ImageImportResult importImages(@PathVariable UUID sessionId, @RequestParam("file") MultipartFile file,
+                                          @RequestParam(defaultValue = "TOKEN") ImageType type, Principal principal)
+            throws IOException {
+        try (InputStream in = file.getInputStream()) {
+            return images.importLibrary(Principals.from(principal), sessionId, in, type);
+        }
+    }
+
     @PatchMapping("/{sessionId}/images/{imageId}")
     public ImageDto renameImage(@PathVariable UUID sessionId, @PathVariable UUID imageId,
                                 @Valid @RequestBody RenameImageRequest request, Principal principal) {
@@ -97,11 +116,7 @@ public class AdminSessionController {
 
     @GetMapping("/{sessionId}/images/{imageId}/data")
     public ResponseEntity<byte[]> imageData(@PathVariable UUID sessionId, @PathVariable UUID imageId,
-                                            Principal principal) {
-        StoredImage image = images.getForAdmin(Principals.from(principal), sessionId, imageId);
-        return ResponseEntity.ok()
-                .contentType(MediaType.parseMediaType(image.getContentType()))
-                .cacheControl(CacheControl.maxAge(Duration.ofDays(1)).cachePrivate().immutable())
-                .body(image.getData());
+                                            @RequestParam(required = false) Integer size, Principal principal) {
+        return ImageResponses.of(images.getForAdmin(Principals.from(principal), sessionId, imageId), size, thumbnails);
     }
 }

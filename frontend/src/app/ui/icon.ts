@@ -32,6 +32,7 @@ import { ICONS, IconDef, IconName, IconPath } from './icons';
           [attr.stroke-dasharray]="p.dash ?? null"
           [attr.stroke-width]="p.width ?? null"
           [attr.stroke-opacity]="p.opacity ?? null"
+          [attr.transform]="p.transform ?? null"
         />
       }
       @for (c of def().circles ?? []; track $index) {

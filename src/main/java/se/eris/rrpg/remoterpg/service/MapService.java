@@ -1,12 +1,13 @@
 package se.eris.rrpg.remoterpg.service;
 
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
+import se.eris.rrpg.remoterpg.dto.BackgroundColorCommand;
+import se.eris.rrpg.remoterpg.dto.DefaultVisionCommand;
 import se.eris.rrpg.remoterpg.dto.GridColorCommand;
 import se.eris.rrpg.remoterpg.dto.GridCommand;
 import se.eris.rrpg.remoterpg.dto.GridOpacityCommand;
@@ -14,6 +15,7 @@ import se.eris.rrpg.remoterpg.dto.ImageOffsetCommand;
 import se.eris.rrpg.remoterpg.dto.ImageScaleCommand;
 import se.eris.rrpg.remoterpg.dto.MapDto;
 import se.eris.rrpg.remoterpg.dto.RenameMapCommand;
+import se.eris.rrpg.remoterpg.dto.ReorderMapsCommand;
 import se.eris.rrpg.remoterpg.dto.ResizeMapCommand;
 import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
 import se.eris.rrpg.remoterpg.fog.FogContext;
@@ -21,9 +23,13 @@ import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
-import java.util.regex.Pattern;
+import java.util.Map;
 import java.util.UUID;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * The maps of a campaign. Only the game master manages them. New maps start hidden: the GM prepares a map and
@@ -48,8 +54,10 @@ public class MapService {
     private final GameMapRepository maps;
     private final StoredImageRepository images;
     private final FogService fog;
+    private final CharacterSheets sheets;
 
-    public MapService(GameMapRepository maps, StoredImageRepository images, FogService fog) {
+    public MapService(GameMapRepository maps, StoredImageRepository images, FogService fog, CharacterSheets sheets) {
+        this.sheets = sheets;
         this.maps = maps;
         this.images = images;
         this.fog = fog;
@@ -68,6 +76,29 @@ public class MapService {
                 .mapToInt(GameMap::getSortOrder).max().orElse(-1) + 1;
         GameMap map = maps.save(new GameMap(sessionId, name, sortOrder, false));
         return BoardEvent.mapAdded(MapDto.from(map));
+    }
+
+    /**
+     * Puts the map tabs in a new order. The command lists every map, the leftmost first; an update goes out for each
+     * map whose place changed.
+     */
+    public List<BoardEvent> reorderMaps(ParticipantPrincipal actor, UUID sessionId, ReorderMapsCommand cmd) {
+        Access.requireGm(actor, sessionId);
+        List<GameMap> all = maps.findBySessionIdOrderBySortOrder(sessionId);
+        List<UUID> leftFirst = cmd == null || cmd.mapIds() == null ? List.of() : cmd.mapIds();
+        Map<UUID, GameMap> byId = all.stream().collect(Collectors.toMap(GameMap::getId, m -> m));
+        if (leftFirst.size() != all.size() || !byId.keySet().equals(new HashSet<>(leftFirst))) {
+            throw Errors.badRequest("The map list is out of date");
+        }
+        List<BoardEvent> events = new ArrayList<>();
+        for (int i = 0; i < leftFirst.size(); i++) {
+            GameMap map = byId.get(leftFirst.get(i));
+            if (map.getSortOrder() != i) {
+                map.setSortOrder(i);
+                events.add(BoardEvent.mapUpdated(MapDto.from(map)));
+            }
+        }
+        return events;
     }
 
     public BoardEvent renameMap(ParticipantPrincipal actor, UUID sessionId, UUID mapId, RenameMapCommand cmd) {
@@ -101,7 +132,7 @@ public class MapService {
             throw Errors.badRequest("The picture scale must be between " + Math.round(MIN_IMAGE_SCALE * 100) + "% and "
                     + Math.round(MAX_IMAGE_SCALE * 100) + "%");
         }
-        map.setImageScale(Math.round(cmd.scale() * 100) / 100.0);
+        map.setImageScale(Math.round(cmd.scale() * 10000) / 10000.0); // 0.01% steps
         fog.mapChanged(map);
         return BoardEvent.mapUpdated(MapDto.from(map));
     }
@@ -141,6 +172,18 @@ public class MapService {
         return BoardEvent.mapUpdated(MapDto.from(map));
     }
 
+    /** Sets the color of the board where the background picture does not cover it, for everybody. */
+    public BoardEvent setBackgroundColor(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                         BackgroundColorCommand cmd) {
+        GameMap map = gmMap(actor, sessionId, mapId);
+        if (cmd == null || cmd.color() == null || !GRID_COLOR.matcher(cmd.color()).matches()) {
+            throw Errors.badRequest("Color must be a hex value like #aabbcc");
+        }
+        map.setBackgroundColor(cmd.color().toLowerCase(java.util.Locale.ROOT));
+        fog.mapChanged(map);
+        return BoardEvent.mapUpdated(MapDto.from(map));
+    }
+
     public BoardEvent updateFogSettings(ParticipantPrincipal actor, UUID sessionId, UUID mapId, FogSettings cmd) {
         GameMap map = gmMap(actor, sessionId, mapId);
         FogContext before = fog.context(mapId);
@@ -150,6 +193,25 @@ public class MapService {
         map.setAutoRecalculateFog(cmd.autoRecalculateFog());
         fog.onSettingsChanged(map, before, wasFog, wasAuto);
         return BoardEvent.mapUpdated(MapDto.from(map));
+    }
+
+    /** Sets the vision PCs on the map get when it is activated. PCs that already see keep their own range. */
+    public BoardEvent setDefaultVision(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                       DefaultVisionCommand cmd) {
+        GameMap map = gmMap(actor, sessionId, mapId);
+        if (cmd == null) {
+            throw Errors.badRequest("Vision is required");
+        }
+        requireDefaultVision(cmd.visionRadius());
+        map.setDefaultVisionRadius(cmd.visionRadius());
+        return BoardEvent.mapUpdated(MapDto.from(map));
+    }
+
+    static void requireDefaultVision(int visionRadius) {
+        if (visionRadius < 1 || visionRadius > BoardService.MAX_VISION_RADIUS) {
+            throw Errors.badRequest("Default vision must be between 1 and " + BoardService.MAX_VISION_RADIUS
+                    + " squares");
+        }
     }
 
     /** Sets the background image. {@code width} and {@code height} are the image's size, which is the board size. */
@@ -186,19 +248,22 @@ public class MapService {
     }
 
     /**
-     * Grows the board by whole squares on the chosen sides, independently of the background picture. Growing up or
-     * left moves the board's corner, so tokens, walls, drawings and the picture stay where they are, and so does
-     * what the PCs have explored.
+     * Grows or shrinks the board by whole squares on the chosen sides, independently of the background picture.
+     * Changing the top or left side moves the board's corner, so tokens, walls, drawings and the picture stay where
+     * they are, and so does what the PCs have explored on the part of the board that is kept.
      */
     public BoardEvent resizeMap(ParticipantPrincipal actor, UUID sessionId, UUID mapId, ResizeMapCommand cmd) {
         GameMap map = gmMap(actor, sessionId, mapId);
-        if (cmd == null || cmd.left() < 0 || cmd.top() < 0 || cmd.right() < 0 || cmd.bottom() < 0) {
-            throw Errors.badRequest("The board can only grow");
+        if (cmd == null) {
+            throw Errors.badRequest("Missing board size");
         }
         long width = map.getWorldWidth() + ((long) cmd.left() + cmd.right()) * SQUARE;
         long height = map.getWorldHeight() + ((long) cmd.top() + cmd.bottom()) * SQUARE;
         if (Math.round((double) width / SQUARE) > MAX_SQUARES || Math.round((double) height / SQUARE) > MAX_SQUARES) {
             throw Errors.badRequest("The board can be at most " + MAX_SQUARES + " squares wide and high");
+        }
+        if (width < SQUARE || height < SQUARE) {
+            throw Errors.badRequest("The board must be at least one square wide and high");
         }
         if (width == map.getWorldWidth() && height == map.getWorldHeight()) {
             return BoardEvent.mapUpdated(MapDto.from(map));
@@ -212,7 +277,7 @@ public class MapService {
         map.setOriginY(oldOriginY - cmd.top() * SQUARE);
         map.setWorldWidth((int) width);
         map.setWorldHeight((int) height);
-        fog.onBoardGrown(map, before, oldOriginX, oldOriginY, oldWidth, oldHeight);
+        fog.onBoardResized(map, before, oldOriginX, oldOriginY, oldWidth, oldHeight);
         return BoardEvent.mapUpdated(MapDto.from(map));
     }
 
@@ -225,6 +290,7 @@ public class MapService {
         }
         maps.delete(map);
         maps.flush();
+        sheets.deleteOrphans(sessionId);
         fog.mapChanged(map);
         return BoardEvent.mapRemoved(mapId);
     }

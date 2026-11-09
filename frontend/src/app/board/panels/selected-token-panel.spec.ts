@@ -1,10 +1,15 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 import { Participant, Token } from '../../core/models';
-import { clearImage } from '../../../testing/dom-helpers';
+import { clearImage, colorSwatch, pickColor } from '../../../testing/dom-helpers';
 import { SelectedTokenPanel } from './selected-token-panel';
 
-const alice: Participant = { id: 'alice', displayName: 'Alice', role: 'PLAYER', presence: 'CONNECTED' };
+const alice: Participant = {
+  id: 'alice',
+  displayName: 'Alice',
+  role: 'PLAYER',
+  presence: 'CONNECTED',
+};
 
 const npc: Token = {
   id: 'n1',
@@ -17,6 +22,12 @@ const npc: Token = {
   ownerParticipantId: null,
   imageId: null,
   visionRadius: 6,
+  revealed: true,
+  characterId: 'n1',
+  rotation: 0,
+  acted: false,
+  states: [],
+  wounds: [],
 };
 
 const dormantPc: Token = {
@@ -24,14 +35,16 @@ const dormantPc: Token = {
   id: 'pc1',
   type: 'PC',
   visionRadius: 0,
+  revealed: true,
 };
 
-function setup(token: Token | null, isGm = true, canRemove = isGm) {
+function setup(token: Token | null, isGm = true, fogEnabled = true, editing = true) {
   const fixture = TestBed.createComponent(SelectedTokenPanel);
   fixture.componentRef.setInput('token', token);
   fixture.componentRef.setInput('players', [alice]);
   fixture.componentRef.setInput('isGm', isGm);
-  fixture.componentRef.setInput('canRemove', canRemove);
+  fixture.componentRef.setInput('fogEnabled', fogEnabled);
+  fixture.componentRef.setInput('editing', editing);
   fixture.detectChanges();
   return { fixture, el: fixture.nativeElement as HTMLElement };
 }
@@ -44,6 +57,31 @@ const field = (el: HTMLElement, label: string) => {
 };
 
 describe('SelectedTokenPanel', () => {
+  it('shows only the formatted description until the editor is opened', () => {
+    const { el } = setup({ ...npc, description: 'Guards the **gate**' }, true, true, false);
+    expect(el.querySelector('legend')?.textContent?.trim()).toBe('Goblin (NPC)');
+    expect(el.querySelector('app-description-view strong')?.textContent).toBe('gate');
+    expect(el.querySelector('input, textarea, select')).toBeNull();
+  });
+
+  it('says so when the token has no description', () => {
+    const { el } = setup({ ...npc, description: '' }, false, true, false);
+    expect(el.textContent).toContain('No description.');
+  });
+
+  it('closes the editor with Done', () => {
+    const { fixture, el } = setup(npc);
+    let done = 0;
+    fixture.componentInstance.done.subscribe(() => done++);
+    expect(el.querySelector('legend')?.textContent?.trim()).toBe('Edit Goblin (NPC)');
+    (
+      [...el.querySelectorAll('button')].find(
+        (b) => b.textContent?.trim() === 'Done',
+      ) as HTMLButtonElement
+    ).click();
+    expect(done).toBe(1);
+  });
+
   it('prefills the name and description and emits both together on change', () => {
     const { fixture, el } = setup(npc);
     const edits: { tokenId: string; label: string; description: string }[] = [];
@@ -79,7 +117,7 @@ describe('SelectedTokenPanel', () => {
     const cleared: string[] = [];
     withPic.fixture.componentInstance.pictureCleared.subscribe((id) => cleared.push(id));
     expect(withPic.el.querySelector('button.trash')?.getAttribute('aria-label')).toBe(
-      'Remove picture',
+      'Remove image',
     );
     clearImage(withPic.fixture);
     expect(cleared).toEqual(['n1']);
@@ -92,10 +130,9 @@ describe('SelectedTokenPanel', () => {
     const { fixture, el } = setup(npc);
     const colors: { tokenId: string; color: string }[] = [];
     fixture.componentInstance.colorChange.subscribe((c) => colors.push(c));
-    const color = field(el, 'Color') as HTMLInputElement;
-    expect(color.value).toBe('#00ff00');
-    color.value = '#ff00ff';
-    color.dispatchEvent(new Event('change'));
+    const color = colorSwatch(el, 'Color');
+    expect(color.dataset['color']).toBe('#00ff00');
+    pickColor(fixture, color, '#ff00ff');
     expect(colors).toEqual([{ tokenId: 'n1', color: '#ff00ff' }]);
   });
 
@@ -114,6 +151,20 @@ describe('SelectedTokenPanel', () => {
     expect(changes).toEqual([{ tokenId: 'pc1', visionRadius: 6 }]);
   });
 
+  it("activates vision with the map's own default range", () => {
+    const { fixture, el } = setup(dormantPc);
+    fixture.componentRef.setInput('defaultVision', 3);
+    fixture.detectChanges();
+    const changes: { tokenId: string; visionRadius: number }[] = [];
+    fixture.componentInstance.visionChange.subscribe((change) => changes.push(change));
+
+    const activate = [...el.querySelectorAll('button')].find(
+      (button) => button.textContent?.trim() === 'Activate vision (3 squares)',
+    ) as HTMLButtonElement;
+    activate.click();
+    expect(changes).toEqual([{ tokenId: 'pc1', visionRadius: 3 }]);
+  });
+
   it('only offers dormant vision activation to the GM for a zero-vision PC', () => {
     const active = setup({ ...dormantPc, visionRadius: 6 });
     expect(active.el.textContent).not.toContain('Vision is inactive');
@@ -122,6 +173,13 @@ describe('SelectedTokenPanel', () => {
     const player = setup(dormantPc, false);
     expect(player.el.textContent).not.toContain('Vision is inactive');
     expect(player.el.textContent).not.toContain('Activate vision');
+  });
+
+  it('hides vision on a map without fog of war', () => {
+    const { el } = setup(dormantPc, true, false);
+    expect(field(el, 'Vision')).toBeUndefined();
+    expect(el.textContent).not.toContain('Vision is inactive');
+    expect(el.textContent).not.toContain('Activate vision');
   });
 
   it('keeps the numeric vision field available for custom radii and deactivation', () => {
@@ -141,41 +199,25 @@ describe('SelectedTokenPanel', () => {
     ]);
   });
 
-  it('lets a player edit the name, color and picture but hides GM-only controls', () => {
-    const { el } = setup(
+  it('lets a player edit the name, description, color and picture but hides GM-only controls', () => {
+    const { fixture, el } = setup(
       { ...npc, type: 'PC', ownerParticipantId: 'alice', imageId: 'img1' },
       false,
     );
+    const edits: { description: string }[] = [];
+    fixture.componentInstance.edited.subscribe((e) => edits.push(e));
     expect(field(el, 'Name')).toBeTruthy();
-    expect(field(el, 'Color')).toBeTruthy();
+    expect(colorSwatch(el, 'Color')).toBeTruthy();
     expect(el.querySelector('app-image-selector input[type=file]')).toBeTruthy();
-    // No description, no "Controlled by", no vision, no remove-from-board for a player.
-    expect(field(el, 'Description')).toBeFalsy();
+    const desc = field(el, 'Description') as HTMLTextAreaElement;
+    desc.value = '  *Sneaky*  ';
+    desc.dispatchEvent(new Event('change'));
+    expect(edits).toMatchObject([{ description: '*Sneaky*' }]);
+    // No "Controlled by" and no vision for a player.
     expect(field(el, 'Controlled by')).toBeFalsy();
     expect(field(el, 'Vision')).toBeFalsy();
-    expect([...el.querySelectorAll('button')].map((b) => b.textContent?.trim())).not.toContain(
-      'Remove from board',
-    );
     // They can still clear their own picture.
     expect(el.querySelector('button.trash')).toBeTruthy();
-  });
-
-  it('offers a player the remove button when they may remove the token', () => {
-    const { fixture, el } = setup(
-      { ...npc, type: 'PC', ownerParticipantId: 'alice' },
-      false,
-      true,
-    );
-    const removed: string[] = [];
-    fixture.componentInstance.removed.subscribe((id) => removed.push(id));
-    const button = [...el.querySelectorAll('button')].find(
-      (b) => b.textContent?.trim() === 'Remove from board',
-    ) as HTMLButtonElement;
-
-    button.click();
-
-    expect(removed).toEqual(['n1']);
-    expect(field(el, 'Description')).toBeFalsy();
   });
 
   it('prompts to select when nothing is selected', () => {

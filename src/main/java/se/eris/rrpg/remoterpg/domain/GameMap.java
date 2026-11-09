@@ -24,6 +24,8 @@ public class GameMap {
 
     public static final int DEFAULT_WIDTH = 2100;
     public static final int DEFAULT_HEIGHT = 1400;
+    public static final String DEFAULT_BACKGROUND_COLOR = "#2b2d36";
+    public static final int DEFAULT_VISION_RADIUS = 6;
 
     @Id
     private UUID id;
@@ -45,7 +47,8 @@ public class GameMap {
 
     /**
      * Position of the board's top left corner, in pixels and always whole squares. It is negative once the board has
-     * grown up or left; tokens, walls, drawings and the picture keep their coordinates.
+     * grown up or left, positive once it has shrunk from there; tokens, walls, drawings and the picture keep their
+     * coordinates.
      */
     @Column(name = "origin_x", nullable = false)
     private int originX;
@@ -76,6 +79,10 @@ public class GameMap {
     @Column(nullable = false, length = 7)
     private String gridColor = "#ffffff";
 
+    /** Color of the board as {@code #rrggbb}, shown wherever the background picture does not cover it. */
+    @Column(nullable = false, length = 7)
+    private String backgroundColor = DEFAULT_BACKGROUND_COLOR;
+
     /** GM option: hide unexplored areas, and NPC tokens and drawings the PCs cannot see, from the players. */
     @Column(nullable = false)
     private boolean fogEnabled;
@@ -83,6 +90,26 @@ public class GameMap {
     /** GM option: recalculate the field of vision and explored areas whenever the PCs or walls change. */
     @Column(nullable = false)
     private boolean autoRecalculateFog;
+
+    /** Vision, in squares, a PC gets when its vision is activated without choosing a range. */
+    @Column(nullable = false)
+    private int defaultVisionRadius = DEFAULT_VISION_RADIUS;
+
+    /** GM option: count turns and mark the PCs and NPCs that have acted in the current one. */
+    @Column(nullable = false)
+    private boolean turnsEnabled;
+
+    /** The current turn, from 1. */
+    @Column(nullable = false)
+    private int turn = 1;
+
+    /** GM option: show the PCs' and NPCs' states (stunned, prone, ...) and let them be set. */
+    @Column(nullable = false)
+    private boolean statesEnabled;
+
+    /** GM option: how many turns a state has left is shown to the GM only, not to the players. */
+    @Column(nullable = false)
+    private boolean stateTurnsGmOnly = true;
 
     /** Whether the players know about this map and can see it. */
     @Column(nullable = false)

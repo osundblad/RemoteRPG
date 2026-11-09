@@ -80,9 +80,9 @@ class MapImageScaleTests {
     }
 
     @Test
-    void theScaleIsRoundedToTwoDecimals() {
-        maps.setImageScale(gm, sessionId, town, new ImageScaleCommand(0.33333));
-        assertThat(map(gm, town).imageScale()).isEqualTo(0.33);
+    void theScaleIsRoundedToAHundredthOfAPercent() {
+        maps.setImageScale(gm, sessionId, town, new ImageScaleCommand(0.333333));
+        assertThat(map(gm, town).imageScale()).isEqualTo(0.3333);
     }
 
     @Test

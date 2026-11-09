@@ -2,13 +2,23 @@ import { Component, input, output, signal } from '@angular/core';
 import { ConnectionState } from '../core/board-socket.service';
 import { Icon } from '../ui/icon';
 
-/** Top bar: campaign, who you are, the invite code (GM), connection status and the leave button. */
+/** Top bar: campaign, who you are, the invite code and player view switch (GM), connection status and leave. */
 @Component({
   selector: 'app-board-header',
   imports: [Icon],
   template: `
     <strong>{{ sessionName() }}</strong>
-    <span class="who">{{ displayName() }} ({{ isGm() ? 'Game Master' : 'Player' }})</span>
+    <span class="who">
+      {{ displayName() }}
+      <span
+        class="role"
+        role="img"
+        [attr.aria-label]="isGm() ? 'Game Master' : 'Player'"
+        [title]="isGm() ? 'Game Master' : 'Player'"
+      >
+        <app-icon [name]="isGm() ? 'game-master' : 'player'" [size]="16" />
+      </span>
+    </span>
     @if (isGm() && joinCode(); as code) {
       <span class="invite">
         Join code <code>{{ code }}</code>
@@ -18,11 +28,36 @@ import { Icon } from '../ui/icon';
       </span>
     }
     <span class="spacer"></span>
+    @if (isGm()) {
+      <button
+        type="button"
+        class="small view-toggle"
+        [class.active]="viewAsPlayers()"
+        [attr.aria-pressed]="viewAsPlayers()"
+        (click)="viewAsPlayersChange.emit(!viewAsPlayers())"
+        [title]="
+          viewAsPlayers()
+            ? 'Back to the GM view, with everything and all GM tools'
+            : 'See the board exactly as the players see it, with their controls'
+        "
+      >
+        {{ viewAsPlayers() ? 'Back to GM view' : 'Player view' }}
+      </button>
+    }
     <span class="conn" [class.ok]="connection() === 'connected'">
       {{ connection() === 'connected' ? 'Connected' : 'Reconnecting...' }}
     </span>
     <button type="button" class="small" (click)="leave.emit()">Leave</button>
     @if (isGm()) {
+      <button
+        type="button"
+        class="icon"
+        aria-label="Random tables"
+        title="Random tables: your table projects and other game masters' public ones"
+        (click)="openGenerator.emit()"
+      >
+        <app-icon name="dice" />
+      </button>
       <button
         type="button"
         class="icon"
@@ -60,6 +95,14 @@ import { Icon } from '../ui/icon';
       color: var(--muted);
       font-size: 0.9rem;
     }
+    .who {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+    .role {
+      display: inline-flex;
+    }
     .conn.ok {
       color: #46c46a;
     }
@@ -68,6 +111,10 @@ import { Icon } from '../ui/icon';
       padding: 0.15rem 0.45rem;
       border-radius: 6px;
       letter-spacing: 0.1em;
+    }
+    .view-toggle.active {
+      background: #c08a1e;
+      color: #000;
     }
     .icon {
       display: inline-flex;
@@ -83,8 +130,12 @@ export class BoardHeader {
   readonly isGm = input.required<boolean>();
   readonly joinCode = input<string | null>(null);
   readonly connection = input.required<ConnectionState>();
+  /** GM only: the board is shown as the players see it. */
+  readonly viewAsPlayers = input(false);
+  readonly viewAsPlayersChange = output<boolean>();
   readonly leave = output<void>();
   readonly openAdmin = output<void>();
+  readonly openGenerator = output<void>();
   readonly openSettings = output<void>();
 
   protected readonly copied = signal(false);

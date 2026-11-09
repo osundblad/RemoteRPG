@@ -1,0 +1,54 @@
+type: NPC
+name: Reptil-Elitvakt
+stats:
+  STY: 21
+  SMI: 13
+  FYS: 18
+  STO: 14
+  INT: 10
+  PSY: 11
+  KAR: 8
+skills:
+  # Vapen
+  Hillebard 2T8: 15
+  Skölpadde sköld: 14
+  # Uppfatning
+  Lyssna: 9
+  Upptäcka fara: 8
+  # Tjuvfärdigheter
+  Smyga: 12
+  Smyga Osedd: 10
+  Gömma Sig: 14
+hp:
+  total: 16
+  locations:
+    1:
+      name: Höger ben
+      hp: 6
+      ap: 1
+    2:
+      name: Vänster ben
+      hp: 6
+      ap: 1
+    3:
+      name: Mage
+      hp: 6
+      ap: 1
+    4:
+      name: Bröstkorg
+      hp: 7
+      ap: 1
+    5:
+      name: Höger arm
+      hp: 5
+      ap: 1
+    6:
+      name: Vänster arm
+      hp: 5
+      ap: 1
+    7:
+      name: Huvud
+      hp: 6
+      ap: 1
+gear:
+  Sködpaddepansar: { ap: { all: 7 } }

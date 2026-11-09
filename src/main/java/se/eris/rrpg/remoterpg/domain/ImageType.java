@@ -5,5 +5,7 @@ public enum ImageType {
     /** A token picture. */
     TOKEN,
     /** A map background picture. */
-    BACKGROUND
+    BACKGROUND,
+    /** The picture of an object placed on a map. */
+    OBJECT
 }

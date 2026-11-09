@@ -1,0 +1,519 @@
+import { NgTemplateOutlet } from '@angular/common';
+import { Component, computed, HostListener, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
+import { PaletteEditor } from '../board/palette-editor';
+import { BoardStore } from '../core/board.store';
+import {
+  ActionId,
+  DEFAULT_PALETTES,
+  PaletteId,
+  SettingsService,
+  SHORTCUT_ACTIONS,
+} from '../core/settings.service';
+import { Icon } from '../ui/icon';
+import { InfoTip } from '../ui/info-tip';
+import { CampaignGearEditor } from './campaign-gear-editor';
+import { CampaignSettingsFile } from './campaign-settings-file';
+import { CampaignStatesEditor } from './campaign-states-editor';
+import { CampaignSkillsEditor } from './campaign-skills-editor';
+import { CampaignStatsEditor } from './campaign-stats-editor';
+import { HitLocationsEditor } from './hit-locations-editor';
+
+export type SettingsTab = 'shortcuts' | 'draw' | 'maps' | 'tokens' | 'campaign';
+
+/** The tabs, in order; the GM-only ones are left out for players. */
+const TABS: readonly { id: SettingsTab; label: string; gmOnly: boolean }[] = [
+  { id: 'shortcuts', label: 'Keyboard shortcuts', gmOnly: false },
+  { id: 'draw', label: 'Draw', gmOnly: false },
+  { id: 'maps', label: 'Maps', gmOnly: true },
+  { id: 'tokens', label: 'Tokens', gmOnly: false },
+  { id: 'campaign', label: 'Campaign', gmOnly: true },
+];
+
+const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: string }> = {
+  draw: { title: 'Draw palette', info: null, reset: 'Back to the default draw colors' },
+  wall: {
+    title: 'Wall palette',
+    info: 'The colors offered for walls, doors and secret doors.',
+    reset: 'Back to the default wall colors',
+  },
+  background: {
+    title: 'Background palette',
+    info: 'The colors offered for the board of a map, wherever its picture does not cover it.',
+    reset: 'Back to the default background colors',
+  },
+  grid: {
+    title: 'Grid palette',
+    info: 'The colors offered for the grid lines of a map.',
+    reset: 'Back to the default grid colors',
+  },
+  token: {
+    title: 'PC/NPC palette',
+    info: 'The colors offered for PC/NPC; a new PC/NPC starts with the first one.',
+    reset: 'Back to the default PC/NPC colors',
+  },
+  object: {
+    title: 'Object palette',
+    info: 'The colors offered for objects without an image; a new object starts with the first one.',
+    reset: 'Back to the default object colors',
+  },
+};
+
+/**
+ * The user's own preferences (shortcuts, the palettes offered in the color pickers, pencil width), kept in this
+ * browser, and for the GM the door thickness and the Campaign tab, which are shared with everybody in the campaign.
+ */
+@Component({
+  selector: 'app-settings-page',
+  imports: [
+    CampaignGearEditor,
+    CampaignSettingsFile,
+    CampaignStatesEditor,
+    CampaignSkillsEditor,
+    CampaignStatsEditor,
+    HitLocationsEditor,
+    Icon,
+    InfoTip,
+    NgTemplateOutlet,
+    PaletteEditor,
+  ],
+  template: `
+    <main>
+      <header>
+        <h1>Settings</h1>
+        <button
+          type="button"
+          class="icon"
+          aria-label="Back to board"
+          title="Back to board"
+          (click)="router.navigate(['/board'])"
+        >
+          <app-icon name="back" />
+        </button>
+      </header>
+
+      <div class="tabs" role="tablist" aria-label="Settings">
+        @for (t of tabs(); track t.id) {
+          <button
+            type="button"
+            role="tab"
+            [id]="'settings-tab-' + t.id"
+            [attr.aria-selected]="tab() === t.id"
+            [attr.aria-controls]="'settings-panel-' + t.id"
+            [tabindex]="tab() === t.id ? 0 : -1"
+            [class.active]="tab() === t.id"
+            (click)="tab.set(t.id)"
+            (keydown)="onTabKey($event)"
+          >
+            {{ t.label }}
+          </button>
+        }
+      </div>
+
+      <div
+        class="panel"
+        role="tabpanel"
+        [id]="'settings-panel-' + tab()"
+        [attr.aria-labelledby]="'settings-tab-' + tab()"
+      >
+        <ng-template #palette let-id>
+          @let p = palettes[asPalette(id)];
+          <section>
+            <div class="heading">
+              <h2>{{ p.title }}</h2>
+              @if (p.info) {
+                <app-info-tip
+                  [tipId]="id + '-palette-info'"
+                  [label]="'About the ' + p.title.toLowerCase()"
+                  [text]="p.info"
+                />
+              }
+            </div>
+            <app-palette-editor
+              [name]="p.title"
+              [resetTitle]="p.reset"
+              [describedBy]="p.info ? id + '-palette-info' : null"
+              [colors]="settings.palette(id)()"
+              [defaults]="defaults[asPalette(id)]"
+              (colorChange)="settings.setPaletteColor(id, $event.index, $event.color)"
+              (reset)="settings.resetPalette(id)"
+            />
+          </section>
+        </ng-template>
+
+        @if (tab() === 'shortcuts') {
+          <section>
+            <ul class="rows">
+              @for (action of visibleActions(); track action.id) {
+                <li>
+                  <span>{{ action.label }}</span>
+                  <button
+                    type="button"
+                    class="key"
+                    [class.capturing]="rebinding() === action.id"
+                    [attr.aria-label]="'Change shortcut for ' + action.label"
+                    (click)="rebinding.set(action.id)"
+                    (keydown)="onKey($event, action.id)"
+                  >
+                    {{
+                      rebinding() === action.id
+                        ? 'Press a key...'
+                        : keyLabel(settings.shortcuts()[action.id])
+                    }}
+                  </button>
+                </li>
+              }
+            </ul>
+          </section>
+        } @else if (tab() === 'draw') {
+          <ng-container *ngTemplateOutlet="palette; context: { $implicit: 'draw' }" />
+
+          <section>
+            <label class="setting-row">
+              <span>Maximum pencil width</span>
+              <span
+                ><input
+                  type="number"
+                  min="1"
+                  step="1"
+                  [value]="settings.maxPenWidth()"
+                  (change)="settings.setMaxPenWidth(numberValueOf($event))"
+                />
+                px</span
+              >
+            </label>
+          </section>
+
+          @if (store.isGm()) {
+            <ng-container *ngTemplateOutlet="palette; context: { $implicit: 'wall' }" />
+
+            <section>
+              <label class="setting-row">
+                <span
+                  >Door thickness
+                  <app-info-tip
+                    tipId="door-thickness-info"
+                    label="About door thickness"
+                    text="How thick doors are drawn on the board, for everyone."
+                /></span>
+                <span
+                  ><input
+                    type="range"
+                    [min]="minDoorThickness"
+                    [max]="maxDoorThickness"
+                    step="1"
+                    aria-describedby="door-thickness-info"
+                    [disabled]="!store.board()"
+                    [value]="doorThickness()"
+                    (input)="setDoorThickness(numberValueOf($event))"
+                  />
+                  {{ doorThickness() }} px</span
+                >
+              </label>
+            </section>
+          }
+        } @else if (tab() === 'maps') {
+          <ng-container *ngTemplateOutlet="palette; context: { $implicit: 'background' }" />
+          <ng-container *ngTemplateOutlet="palette; context: { $implicit: 'grid' }" />
+        } @else if (tab() === 'tokens') {
+          <ng-container *ngTemplateOutlet="palette; context: { $implicit: 'token' }" />
+          @if (store.isGm()) {
+            <ng-container *ngTemplateOutlet="palette; context: { $implicit: 'object' }" />
+          }
+        } @else {
+          <p class="shared">
+            Saved for this campaign and used by everybody in it, unlike the other tabs, which are
+            kept in this browser. The stats, skills, PC/NPC states and hit points can be downloaded
+            as a file, and replaced by uploading one (what it leaves out is emptied).
+          </p>
+          <app-campaign-settings-file />
+          <details class="fold">
+            <summary class="heading">
+              <h2>PC/NPC states</h2>
+              <app-info-tip
+                (click)="$event.preventDefault()"
+                tipId="states-info"
+                label="About PC/NPC states"
+                text="Shift+click a PC or NPC on the board to set its states, on maps with Track states switched on under Rules. States with Turns can be set for a number of turns, which New turn counts down. A PC or NPC in a state without May act is marked as having acted, every turn it is in it."
+              />
+            </summary>
+            <app-campaign-states-editor />
+          </details>
+          <details class="fold">
+            <summary class="heading">
+              <h2>Hit points</h2>
+              <app-info-tip
+                (click)="$event.preventDefault()"
+                tipId="hit-locations-info"
+                label="About hit points"
+                text="Whether PCs and NPCs have Total HP, and their hit locations: a roll of the die picks the location that is hit (RuneQuest style). Total HP without hit locations is D&amp;D style."
+              />
+            </summary>
+            <app-hit-locations-editor />
+          </details>
+          <details class="fold">
+            <summary class="heading">
+              <h2>Stats</h2>
+              <app-info-tip
+                (click)="$event.preventDefault()"
+                tipId="stats-info"
+                label="About stats"
+                text="The stats every character sheet has a value for. Sheet files name them by their abbreviation; select a PC or NPC on the board to see, download or upload its sheet."
+              />
+            </summary>
+            <app-campaign-stats-editor />
+          </details>
+          <details class="fold">
+            <summary class="heading">
+              <h2>Skills</h2>
+              <app-info-tip
+                (click)="$event.preventDefault()"
+                tipId="skills-info"
+                label="About skills"
+                text="The skills every downloaded sheet file lists, also those a PC or NPC has no value in, in this order. Groups go into the files as comments above their skills. Sheets keep their values by skill name: taking a skill off the list leaves it on the sheets, renaming one renames it on them."
+              />
+            </summary>
+            <app-campaign-skills-editor />
+          </details>
+          <details class="fold">
+            <summary class="heading">
+              <h2>Gear</h2>
+              <app-info-tip
+                (click)="$event.preventDefault()"
+                tipId="gear-info"
+                label="About gear"
+                text="Armor, items and effects that change armor points (with armor points switched on under Hit points), stats and skills while they are on. PCs and NPCs get their own copies from this library on their sheets, where they are turned on and off; changing the library leaves those copies as they are."
+              />
+            </summary>
+            <app-campaign-gear-editor />
+          </details>
+        }
+      </div>
+    </main>
+  `,
+  styles: `
+    main {
+      max-width: 40rem;
+      margin: 0 auto;
+      padding: 2rem 1rem;
+    }
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+    }
+    h1 {
+      margin: 0;
+    }
+    header .icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0.35rem 0.6rem;
+    }
+    .tabs {
+      display: flex;
+      gap: 0.25rem;
+      border-bottom: 1px solid #ffffff22;
+    }
+    .tabs button {
+      margin-bottom: -1px;
+      padding: 0.5rem 1rem;
+      border: 1px solid transparent;
+      border-bottom: 0;
+      border-radius: 8px 8px 0 0;
+      background: none;
+      color: var(--muted);
+    }
+    .tabs button:hover {
+      color: var(--text);
+    }
+    .tabs button.active {
+      border-color: #ffffff22;
+      background: var(--panel);
+      color: var(--text);
+    }
+    .panel {
+      padding: 1.25rem;
+      background: var(--panel);
+      border: 1px solid #ffffff22;
+      border-top: 0;
+      border-radius: 0 0 10px 10px;
+    }
+    h2 {
+      margin: 0 0 0.5rem;
+      font-size: 0.95rem;
+      color: var(--muted);
+    }
+    section + section {
+      margin-top: 1.25rem;
+    }
+    .rows {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+    }
+    .rows li {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+    .key {
+      min-width: 7rem;
+      text-align: center;
+      font-variant: small-caps;
+    }
+    .key.capturing {
+      outline: 2px solid var(--accent, #4a90d9);
+    }
+    .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+    .setting-row input[type='number'] {
+      width: 5rem;
+    }
+    .heading {
+      display: flex;
+      align-items: center;
+      margin-bottom: 0.5rem;
+    }
+    .heading h2 {
+      margin: 0;
+    }
+    .fold + .fold {
+      margin-top: 0.75rem;
+    }
+    .fold > summary {
+      cursor: pointer;
+      list-style: none;
+      user-select: none;
+    }
+    .fold > summary::-webkit-details-marker {
+      display: none;
+    }
+    .fold > summary::before {
+      content: '';
+      flex-shrink: 0;
+      width: 0;
+      height: 0;
+      margin-right: 0.45rem;
+      border-left: 0.35rem solid var(--muted);
+      border-top: 0.3rem solid transparent;
+      border-bottom: 0.3rem solid transparent;
+      transition: transform 0.15s;
+    }
+    .fold[open] > summary::before {
+      transform: rotate(90deg);
+    }
+    .fold:not([open]) > summary {
+      margin-bottom: 0;
+    }
+    .shared {
+      margin: 0 0 1.25rem;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+  `,
+})
+export class SettingsPage {
+  protected readonly store = inject(BoardStore);
+  protected readonly settings = inject(SettingsService);
+  protected readonly router = inject(Router);
+
+  protected readonly tabs = computed(() => TABS.filter((t) => !t.gmOnly || this.store.isGm()));
+  protected readonly tab = signal<SettingsTab>('shortcuts');
+  protected readonly palettes = PALETTES;
+  protected readonly defaults = DEFAULT_PALETTES;
+
+  /** The server accepts a door thickness in this range (world pixels). */
+  protected readonly minDoorThickness = 4;
+  protected readonly maxDoorThickness = 40;
+  protected readonly doorThickness = computed(
+    () => this.store.board()?.settings.doorThickness ?? 16,
+  );
+
+  protected readonly rebinding = signal<ActionId | null>(null);
+
+  /** The shortcuts offered to this user: GM-only and player-only rows are filtered by role. */
+  protected readonly visibleActions = computed(() =>
+    SHORTCUT_ACTIONS.filter(
+      (a) =>
+        a.audience === 'all' ||
+        (a.audience === 'gm' && this.store.isGm()) ||
+        (a.audience === 'player' && !this.store.isGm()),
+    ),
+  );
+
+  /** Types the palette id handed to the palette template, whose context is untyped. */
+  protected asPalette(id: PaletteId): PaletteId {
+    return id;
+  }
+
+  protected keyLabel(key: string): string {
+    if (key === ' ') {
+      return 'Space';
+    }
+    return key ? key.toUpperCase() : 'Unset';
+  }
+
+  /** Arrow keys, Home and End move between the tabs, as in any tab list. */
+  protected onTabKey(event: KeyboardEvent): void {
+    const tabs = this.tabs();
+    const index = tabs.findIndex((t) => t.id === this.tab());
+    const next =
+      event.key === 'ArrowRight'
+        ? (index + 1) % tabs.length
+        : event.key === 'ArrowLeft'
+          ? (index - 1 + tabs.length) % tabs.length
+          : event.key === 'Home'
+            ? 0
+            : event.key === 'End'
+              ? tabs.length - 1
+              : -1;
+    if (next < 0) {
+      return;
+    }
+    event.preventDefault();
+    this.tab.set(tabs[next].id);
+    const tablist = (event.target as HTMLElement).parentElement;
+    (tablist?.children[next] as HTMLElement | undefined)?.focus();
+  }
+
+  @HostListener('document:keydown.escape')
+  protected cancelRebind(): void {
+    this.rebinding.set(null);
+  }
+
+  protected onKey(event: KeyboardEvent, action: ActionId): void {
+    if (this.rebinding() !== action) {
+      return;
+    }
+    // Only accept a single printable character (letters, digits); ignore modifiers and navigation keys.
+    if (event.key.length === 1 && !event.ctrlKey && !event.metaKey && !event.altKey) {
+      event.preventDefault();
+      this.settings.setShortcut(action, event.key.toLowerCase());
+      this.rebinding.set(null);
+    }
+  }
+
+  /** Keeps the rest of the campaign rules and broadcasts the new door thickness. */
+  protected setDoorThickness(doorThickness: number): void {
+    const settings = this.store.board()?.settings;
+    if (settings) {
+      this.store.updateSettings({ ...settings, doorThickness });
+    }
+  }
+
+  protected numberValueOf(event: Event): number {
+    return (event.target as HTMLInputElement).valueAsNumber;
+  }
+}

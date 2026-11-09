@@ -1,0 +1,461 @@
+import { describe, expect, it } from 'vitest';
+import {
+  CampaignSkill,
+  CampaignStat,
+  CharacterSheet,
+  HitLocation,
+  HitLocationTable,
+  HitPoints,
+} from './models';
+import {
+  gearFromYaml,
+  sheetFileName,
+  sheetFromYaml,
+  sheetTable,
+  sheetToYaml,
+  withoutUnknownNames,
+} from './sheet-yaml';
+
+const stats: CampaignStat[] = [
+  { id: 's1', name: 'Strength', abbreviation: 'STR' },
+  { id: 's2', name: 'Constitution', abbreviation: 'CON' },
+];
+const skills: CampaignSkill[] = [
+  { id: 'k1', name: 'Combat', group: true },
+  { id: 'k2', name: 'Dodge', group: false },
+  { id: 'k3', name: 'broadsword', group: false },
+  { id: 'k4', name: 'Stealth', group: true },
+  { id: 'k5', name: 'Hide', group: false },
+];
+const locations: HitLocation[] = [
+  { id: 'l1', number: 1, name: 'Right leg', rollFrom: 1, rollTo: 10, box: null },
+  { id: 'l2', number: 7, name: 'Head', rollFrom: 11, rollTo: 20, box: null },
+];
+const hitPoints: HitPoints = {
+  enabled: true,
+  totalHpUsed: true,
+  hitLocationsUsed: true,
+  tables: [{ id: 'humanoid', name: 'Humanoid', die: 20, locations, totalBox: null }],
+  locationsReduceTotal: false,
+};
+
+describe('sheet files', () => {
+  it('write max HP and the values by abbreviation, name and location number, in the campaign order', () => {
+    const sheet: CharacterSheet = {
+      characterId: 'c',
+      tokenIds: ['t'],
+      stats: [
+        { statId: 's2', value: 14 },
+        { statId: 's1', value: 13 },
+      ],
+      skills: [
+        { name: 'Swim', value: 20 },
+        { name: 'Broadsword', value: 75 },
+      ],
+      total: { max: 15, current: 3 },
+      locations: [
+        { locationId: 'l2', max: 5, current: -1 },
+        { locationId: 'l1', max: 4, current: 4 },
+      ],
+    };
+    const text = sheetToYaml('NPC', 'Orc', sheet, stats, skills, hitPoints);
+    expect(text).toBe(
+      [
+        'type: NPC',
+        'name: Orc',
+        'stats:',
+        '  STR: 13',
+        '  CON: 14',
+        'skills:',
+        '  # Combat',
+        '  Dodge:',
+        '  broadsword: 75',
+        '  # Stealth',
+        '  Hide:',
+        '  Swim: 20',
+        'hp:',
+        '  total: 15',
+        '  locations:',
+        '    1:',
+        '      name: Right leg',
+        '      hp: 4',
+        '    7:',
+        '      name: Head',
+        '      hp: 5',
+        '',
+      ].join('\n'),
+    );
+    expect(sheetFromYaml(text)).toEqual({
+      ok: true,
+      type: 'NPC',
+      name: 'Orc',
+      sheet: {
+        stats: { STR: 13, CON: 14 },
+        skills: { broadsword: 75, Swim: 20 },
+        hp: { total: 15, locations: { '1': 4, '7': 5 } },
+      },
+      ignored: [],
+    });
+  });
+
+  it('write and read the table of a sheet not on the first, with the locations of that table', () => {
+    const beast: HitLocationTable = {
+      id: 'beast',
+      name: 'Beast',
+      die: 6,
+      locations: [{ id: 'b1', number: 1, name: 'Hind legs', rollFrom: 1, rollTo: 6, box: null }],
+      totalBox: null,
+    };
+    const both: HitPoints = { ...hitPoints, tables: [...hitPoints.tables, beast] };
+    const sheet: CharacterSheet = {
+      characterId: 'c',
+      tokenIds: ['t'],
+      stats: [],
+      skills: [],
+      total: { max: 15, current: 15 },
+      locations: [{ locationId: 'b1', max: 6, current: 6 }],
+      tableId: 'beast',
+    };
+    const text = sheetToYaml('NPC', 'Wolf', sheet, [], [], both);
+    expect(text).toContain('  table: Beast\n');
+    expect(text).toContain('  locations:\n    1:\n      name: Hind legs\n      hp: 6\n');
+    expect(text).not.toContain('Head');
+    const read = sheetFromYaml(text);
+    expect(read.ok && read.sheet.hp).toEqual({ total: 15, table: 'Beast', locations: { '1': 6 } });
+
+    expect(sheetToYaml('NPC', 'Orc', { ...sheet, tableId: undefined }, [], [], both)).not.toContain(
+      'table',
+    );
+  });
+
+  it('use the table a sheet file names, or the first, dropping a name the campaign does not have', () => {
+    const beast: HitLocationTable = {
+      id: 'beast',
+      name: 'Beast',
+      die: 6,
+      locations: [],
+      totalBox: null,
+    };
+    const both: HitPoints = { ...hitPoints, tables: [...hitPoints.tables, beast] };
+    const input = (table?: string) => ({
+      stats: {},
+      skills: {},
+      hp: { total: 10, locations: {}, ...(table ? { table } : {}) },
+    });
+    expect(sheetTable(input(' beast '), both)).toEqual({
+      sheet: input(' beast '),
+      table: beast,
+      ignored: [],
+    });
+    expect(sheetTable(input(), both)).toEqual({
+      sheet: input(),
+      table: both.tables[0],
+      ignored: [],
+    });
+    expect(sheetTable(input('Bird'), both)).toEqual({
+      sheet: input(),
+      table: both.tables[0],
+      ignored: ['table Bird'],
+    });
+  });
+
+  it('read hit locations by number, ignoring their names, and by name from older files', () => {
+    const read = sheetFromYaml(
+      [
+        'hp:',
+        '  locations:',
+        '    1:',
+        '      name: Whatever it is called',
+        '      hp: 4',
+        '    02: 3',
+        '    7:',
+        '      hp: lots',
+        '      armour: 2',
+        '    Head: 5',
+      ].join('\n'),
+    );
+    expect(read).toMatchObject({
+      ok: true,
+      sheet: { hp: { locations: { '1': 4, '2': 3, Head: 5 } } },
+      ignored: ['location 7 armour', 'location 7 lots'],
+    });
+  });
+
+  it('write an empty sheet as a template, with the stats and hit points the campaign uses left empty', () => {
+    const empty: CharacterSheet = {
+      characterId: 'c',
+      tokenIds: ['t'],
+      stats: [{ statId: 's2', value: 0 }],
+      skills: [],
+      total: null,
+      locations: [],
+    };
+    const text = sheetToYaml('PC', 'Me', empty, stats, [], hitPoints);
+    expect(text).not.toContain('{');
+    expect(text).toBe(
+      [
+        'type: PC',
+        'name: Me',
+        'stats:',
+        '  STR:',
+        '  CON: 0',
+        'skills:',
+        'hp:',
+        '  total:',
+        '  locations:',
+        '    1:',
+        '      name: Right leg',
+        '      hp:',
+        '    7:',
+        '      name: Head',
+        '      hp:',
+        '',
+      ].join('\n'),
+    );
+    expect(sheetFromYaml(text)).toEqual({
+      ok: true,
+      type: 'PC',
+      name: 'Me',
+      sheet: { stats: { CON: 0 }, skills: {}, hp: { total: null, locations: {} } },
+      ignored: [],
+    });
+    const noHp = sheetToYaml('PC', 'Me', empty, [], [], { ...hitPoints, enabled: false });
+    expect(noHp).toBe('type: PC\nname: Me\nstats:\nskills:\nhp:\n');
+  });
+
+  it('read files with parts missing', () => {
+    expect(sheetFromYaml('name: Pip\nstats:\n  str: 9\n')).toEqual({
+      ok: true,
+      type: null,
+      name: 'Pip',
+      sheet: { stats: { str: 9 }, skills: {}, hp: { total: null, locations: {} } },
+      ignored: [],
+    });
+  });
+
+  it('leave out what cannot be used, and refuse only what is not a sheet file', () => {
+    const read = sheetFromYaml(
+      'type: Dragon\nstats:\n  CON: 2.5\n  POW: 12\nweapons: []\nhp:\n  total: -1\n  arms: 2\n',
+    );
+    expect(read).toEqual({
+      ok: true,
+      type: null,
+      name: null,
+      sheet: { stats: { POW: 12 }, skills: {}, hp: { total: null, locations: {} } },
+      ignored: ['weapons', 'type DRAGON', 'CON 2.5', 'hp arms', 'total -1'],
+    });
+    expect(sheetFromYaml('stats: lots\n')).toMatchObject({ ok: true, ignored: ['stats'] });
+    expect(sheetFromYaml('stats:\n  STR: 1\n  STR: 2\n')).toMatchObject({
+      ok: true,
+      sheet: { stats: { STR: 2 } },
+    });
+    expect(sheetFromYaml('- a list')).toEqual({
+      ok: false,
+      problems: ['The file must list type, name, stats, skills and hp.'],
+    });
+    expect(sheetFromYaml('stats: [unclosed').ok).toBe(false);
+  });
+
+  it('leave out the stats and hit locations the campaign does not have', () => {
+    expect(
+      withoutUnknownNames(
+        {
+          stats: { str: 1, LUCK: 2 },
+          skills: { Dodge: 3 },
+          hp: { total: 4, locations: { '7': 5, '9': 1, head: 2, Tail: 6 } },
+        },
+        stats,
+        [{ name: 'Head', number: 7 }],
+      ),
+    ).toEqual({
+      sheet: {
+        stats: { str: 1 },
+        skills: { Dodge: 3 },
+        hp: { total: 4, locations: { '7': 5, head: 2 } },
+      },
+      ignored: ['LUCK', 'location 9', 'Tail'],
+    });
+  });
+
+  it('write and read the armor points and the gear', () => {
+    const sheet: CharacterSheet = {
+      characterId: 'c',
+      tokenIds: ['t'],
+      stats: [],
+      skills: [],
+      total: { max: 15, current: 15 },
+      locations: [{ locationId: 'l2', max: 5, current: 5, ap: 2 }],
+      gear: [
+        {
+          id: 'g1',
+          name: 'Chain byrnie',
+          active: true,
+          armor: [
+            { location: 7, ap: 5 },
+            { location: 1, ap: 4 },
+          ],
+          stats: [],
+          skills: [],
+        },
+        {
+          id: 'g2',
+          name: 'Dragonskin',
+          active: false,
+          armor: [{ location: null, ap: 6 }],
+          stats: [
+            { statId: 's2', change: -4 },
+            { statId: 'gone', change: 1 },
+          ],
+          skills: [{ name: 'Dodge', change: 5 }],
+        },
+      ],
+    };
+    const text = sheetToYaml('PC', 'Lina', sheet, stats, [], {
+      ...hitPoints,
+      armorEnabled: true,
+    });
+    expect(text).toContain(
+      [
+        'hp:',
+        '  total: 15',
+        '  locations:',
+        '    1:',
+        '      name: Right leg',
+        '      hp:',
+        '      ap:',
+        '    7:',
+        '      name: Head',
+        '      hp: 5',
+        '      ap: 2',
+        'gear:',
+        '  Chain byrnie: { ap: { 1: 4, 7: 5 } }',
+        '  Dragonskin: { on: false, ap: 6, stats: { CON: -4 }, skills: { Dodge: 5 } }',
+        '',
+      ].join('\n'),
+    );
+    const read = sheetFromYaml(text);
+    expect(read.ok && read.sheet).toEqual({
+      stats: {},
+      skills: {},
+      hp: { total: 15, locations: { '7': 5 }, locationAp: { '7': 2 } },
+      gear: [
+        { name: 'Chain byrnie', locationAp: { 1: 4, 7: 5 } },
+        { name: 'Dragonskin', on: false, ap: 6, stats: { CON: -4 }, skills: { Dodge: 5 } },
+      ],
+    });
+  });
+
+  it('give Total HP the armor points when the campaign uses no hit locations', () => {
+    const sheet: CharacterSheet = {
+      characterId: 'c',
+      tokenIds: ['t'],
+      stats: [],
+      skills: [],
+      total: { max: 15, current: 15 },
+      locations: [],
+      totalAp: 3,
+    };
+    const campaign = { ...hitPoints, hitLocationsUsed: false, armorEnabled: true };
+    const text = sheetToYaml('PC', 'Lina', sheet, stats, [], campaign);
+    expect(text).toContain('hp:\n  total: 15\n  ap: 3\n');
+    expect(text).not.toContain('gear');
+    const read = sheetFromYaml(text);
+    expect(read.ok && read.sheet.hp).toEqual({ total: 15, locations: {}, ap: 3 });
+    expect(read.ok && 'gear' in read.sheet).toBe(false);
+  });
+
+  it('leave out gear changes that cannot be used, and the stats and locations the campaign does not have', () => {
+    const read = sheetFromYaml(
+      [
+        'gear:',
+        '  Cursed: { ap: -2, on: maybe, stats: { STR: 1000, LUCK: 1, con: -1 }, color: red }',
+        '  Boots: { ap: { all: 1, 9: 2, 7: x, head: 3 } }',
+        '  Old: { ap: 3, locations: [7, 9] }',
+        '  Nothing:',
+      ].join('\n'),
+    );
+    expect(read.ok && read.ignored).toEqual([
+      'Cursed color',
+      'Cursed on maybe',
+      'Cursed STR 1000',
+      'Boots ap 7 x',
+      'Boots ap head',
+    ]);
+    const known = withoutUnknownNames(read.ok ? read.sheet : ({} as never), stats, locations);
+    expect(known.sheet.gear).toEqual([
+      { name: 'Cursed', ap: -2, locationAp: null, stats: { con: -1 } },
+      { name: 'Boots', ap: 1, locationAp: {}, stats: null },
+      { name: 'Old', locationAp: { 7: 3 }, stats: null },
+      { name: 'Nothing', locationAp: null, stats: null },
+    ]);
+    expect(known.ignored).toEqual(['Cursed LUCK', 'Boots location 9', 'Old location 9']);
+  });
+
+  it('get a safe file name', () => {
+    expect(sheetFileName('Orc 2')).toBe('Orc 2.yaml');
+    expect(sheetFileName('a/b:c')).toBe('a_b_c.yaml');
+    expect(sheetFileName('  ')).toBe('character.yaml');
+  });
+
+  it('write and read the experience in skills, as a value and experience only where there is some', () => {
+    const sheet: CharacterSheet = {
+      characterId: 'c',
+      tokenIds: ['t'],
+      stats: [],
+      skills: [
+        { name: 'Dodge', value: 40, experience: 3 },
+        { name: 'Swim', value: 20, experience: 0 },
+      ],
+      total: null,
+      locations: [],
+    };
+    const text = sheetToYaml('PC', 'Jöns', sheet, [], [], { ...hitPoints, enabled: false });
+    expect(text).toContain('  Dodge: { value: 40, experience: 3 }\n  Swim: 20\n');
+    const read = sheetFromYaml(
+      text.replace('  Swim: 20\n', '  Swim: 20\n  Hide: { value: 5, experience: -1, bonus: 2 }\n'),
+    );
+    expect(read).toMatchObject({
+      ok: true,
+      sheet: { skills: { Dodge: 40, Swim: 20, Hide: 5 }, experience: { Dodge: 3 } },
+      ignored: ['Hide bonus', 'Hide experience -1'],
+    });
+  });
+
+  it('write and read the experience the GM holds back', () => {
+    const sheet: CharacterSheet = {
+      characterId: 'c',
+      tokenIds: ['t'],
+      stats: [],
+      skills: [
+        { name: 'Dodge', value: 40, experience: 3, heldExperience: 2 },
+        { name: 'Swim', value: 20, heldExperience: 1 },
+        { name: 'Hide', value: 5, experience: 0, heldExperience: null },
+      ],
+      total: null,
+      locations: [],
+    };
+    const text = sheetToYaml('PC', 'Jöns', sheet, [], [], { ...hitPoints, enabled: false });
+    expect(text).toContain(
+      '  Dodge: { value: 40, experience: 3, held: 2 }\n  Swim: { value: 20, held: 1 }\n  Hide: 5\n',
+    );
+    expect(sheetFromYaml(text.replace('held: 1', 'held: x'))).toMatchObject({
+      ok: true,
+      sheet: { experience: { Dodge: 3 }, heldExperience: { Dodge: 2 } },
+      ignored: ['Swim held x'],
+    });
+  });
+
+  it('reads the gear of a sheet or settings file, or a file of nothing but gear', () => {
+    const ignored: string[] = [];
+    expect(
+      gearFromYaml('type: PC\nname: Jöns\ngear:\n  Ring: { on: false, ap: { 3: 2 } }\n', ignored),
+    ).toEqual({ ok: true, gear: [{ name: 'Ring', on: false, locationAp: { 3: 2 } }] });
+    expect(gearFromYaml('Shield: { ap: 1, glow: 2 }\nCloak:\n', ignored)).toEqual({
+      ok: true,
+      gear: [{ name: 'Shield', ap: 1 }, { name: 'Cloak' }],
+    });
+    expect(ignored).toEqual(['Shield glow']);
+    expect(gearFromYaml('gear:\n', [])).toEqual({ ok: false, problems: ['The file has no gear.'] });
+    expect(gearFromYaml('- Ring', [])).toMatchObject({ ok: false });
+  });
+});

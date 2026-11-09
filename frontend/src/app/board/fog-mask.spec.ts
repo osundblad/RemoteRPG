@@ -54,7 +54,9 @@ describe('decodeSights', () => {
   }
 
   it('reads each PC position, radius and polygon', () => {
-    const sights = decodeSights(encode([210, 210, 420, 3, 0, 0, 400, 0, 400, 300, 50, 60, 70, 1, 1.5, 2.5]));
+    const sights = decodeSights(
+      encode([210, 210, 420, 3, 0, 0, 400, 0, 400, 300, 50, 60, 70, 1, 1.5, 2.5]),
+    );
 
     expect(sights).toHaveLength(2);
     expect(sights[0]).toMatchObject({ x: 210, y: 210, radius: 420 });

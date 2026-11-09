@@ -10,6 +10,8 @@ public interface StrokeRepository extends JpaRepository<Stroke, UUID> {
 
     List<Stroke> findByMapIdOrderByCreatedAt(UUID mapId);
 
+    List<Stroke> findByMapIdAndAuthorParticipantId(UUID mapId, UUID authorParticipantId);
+
     long deleteByIdAndMapId(UUID id, UUID mapId);
 
     long deleteByIdAndMapIdAndPlayerDrawnTrue(UUID id, UUID mapId);

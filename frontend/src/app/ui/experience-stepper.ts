@@ -1,0 +1,77 @@
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+
+/**
+ * Experience in a skill as "- value +": the buttons ask for one less or one more, and the owner saves the change. The
+ * value never goes below 0, so - is off there. The skill (and whose it is) only name the buttons for screen readers:
+ * where it is used, the skill is already shown. Held experience, which the GM gives and the players do not see yet,
+ * is set off in the accent colour.
+ */
+@Component({
+  selector: 'app-experience-stepper',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'xp', '[class.held]': 'held()' },
+  template: `
+    <button
+      type="button"
+      class="xp-step"
+      [attr.aria-label]="'Less ' + what() + ' in ' + of()"
+      [disabled]="value() <= 0"
+      (click)="stepped.emit(-1)"
+    >
+      −
+    </button>
+    <span
+      class="xp-count"
+      [attr.aria-label]="(held() ? 'Held experience' : 'Experience') + ' in ' + of()"
+      >{{ value() }}</span
+    >
+    <button
+      type="button"
+      class="xp-step"
+      [attr.aria-label]="'More ' + what() + ' in ' + of()"
+      (click)="stepped.emit(1)"
+    >
+      +
+    </button>
+  `,
+  styles: `
+    :host {
+      display: inline-flex;
+      flex: none;
+      align-items: center;
+      gap: 0.15rem;
+      color: var(--muted);
+      font-size: 0.75rem;
+    }
+    .xp-count {
+      min-width: 1.4rem;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
+    :host(.held) .xp-count {
+      color: var(--accent);
+    }
+    .xp-step {
+      width: 1.1rem;
+      height: 1.1rem;
+      padding: 0;
+      line-height: 1;
+      font-size: 0.8rem;
+    }
+  `,
+})
+export class ExperienceStepper {
+  readonly value = input.required<number>();
+  readonly skill = input.required<string>();
+  /** Whose skill it is, when there are several of the same skill side by side. */
+  readonly owner = input<string | null>(null);
+  /** The value is experience held by the GM. */
+  readonly held = input(false);
+  readonly stepped = output<1 | -1>();
+
+  protected readonly of = computed(() => {
+    const owner = this.owner();
+    return owner ? `${this.skill()} for ${owner}` : this.skill();
+  });
+  protected readonly what = computed(() => (this.held() ? 'held experience' : 'experience'));
+}

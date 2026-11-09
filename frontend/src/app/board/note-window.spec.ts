@@ -40,7 +40,13 @@ describe('NoteWindow', () => {
 
     const fixture = TestBed.createComponent(NoteWindow);
     fixture.componentRef.setInput('note', {
-      id: 'n2', title: '', playerText: '', gmText: '', x: 0, y: 0, revealed: false,
+      id: 'n2',
+      title: '',
+      playerText: '',
+      gmText: '',
+      x: 0,
+      y: 0,
+      revealed: false,
     });
     fixture.componentRef.setInput('isGm', true);
     fixture.componentRef.setInput('focusTitle', true);
@@ -50,6 +56,19 @@ describe('NoteWindow', () => {
     await new Promise((resolve) => setTimeout(resolve));
     expect(document.activeElement).toBe(titleOf(el));
     el.remove();
+  });
+
+  it('stacks by the z-index it is given and asks to come to the front when pressed anywhere', () => {
+    const { fixture, el } = setup({ title: 'Trap' });
+    let focused = 0;
+    fixture.componentInstance.focused.subscribe(() => focused++);
+    fixture.componentRef.setInput('zIndex', 53);
+    fixture.detectChanges();
+    const window = el.querySelector('.window') as HTMLElement;
+    expect(window.style.zIndex).toBe('53');
+
+    el.querySelector('textarea')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    expect(focused).toBe(1);
   });
 
   it('deletes an empty note without asking', () => {

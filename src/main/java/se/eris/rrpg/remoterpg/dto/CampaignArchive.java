@@ -1,11 +1,13 @@
 package se.eris.rrpg.remoterpg.dto;
 
 import se.eris.rrpg.remoterpg.domain.ImageType;
+import se.eris.rrpg.remoterpg.domain.StatModifierStyle;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.WallKind;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -16,6 +18,15 @@ import java.util.UUID;
  *
  * <p>Kept apart from the board DTOs so the file format can stay stable while the websocket protocol changes.
  * Bump {@link #FORMAT_VERSION} when an exported file would no longer be read correctly.
+ *
+ * <p>{@code states} is missing from archives made before campaigns had PC/NPC states; those get the defaults.
+ * {@code hitPoints} is missing from archives made before campaigns had hit point settings; those get the default
+ * hit locations, with hit points not tracked. {@code stats} and {@code sheets} are missing from archives made before
+ * PCs/NPCs had sheets; those get the default stats and no sheets. {@code skills} is missing from archives made before
+ * campaigns had a list of skills; those get an empty list. {@code trackExperience} is missing from archives made before
+ * skills had experience; those do not track it. {@code statModifierStyle} is missing from archives made before stats
+ * had modifiers; those show them as CHEVRON. {@code gear}, the library of gear, is missing from archives made before
+ * gear; those get none.
  */
 public record CampaignArchive(
         int formatVersion,
@@ -27,15 +38,139 @@ public record CampaignArchive(
         int doorThickness,
         Instant createdAt,
         List<ImageEntry> images,
-        List<MapEntry> maps) {
+        List<MapEntry> maps,
+        List<StateEntry> states,
+        HitPointsEntry hitPoints,
+        List<StatEntry> stats,
+        List<SheetEntry> sheets,
+        List<SkillEntry> skills,
+        Boolean trackExperience,
+        StatModifierStyle statModifierStyle,
+        List<GearEntry> gear) {
 
     public static final int FORMAT_VERSION = 1;
 
-    /** {@code file} is the path of the image's bytes inside the archive. */
-    public record ImageEntry(UUID id, String name, ImageType type, String contentType, String file,
+    /**
+     * The campaign's hit point settings, with the hit location tables in the GM's order. {@code hitLocationsUsed} is
+     * missing (used) in older archives, {@code locationsReduceTotal} (off) in those made before it could be set.
+     * {@code armorEnabled} is missing (off) in archives made before armor. Archives made before there could be several
+     * tables have no {@code tables} but the die, locations and {@code totalBox} of a single one; the others have none of
+     * those.
+     */
+    public record HitPointsEntry(boolean enabled, boolean totalHpUsed, Boolean hitLocationsUsed, Integer die,
+                                 List<HitLocationEntry> locations, Boolean locationsReduceTotal,
+                                 HitLocationDto.Box totalBox, Boolean armorEnabled, List<TableEntry> tables) {
+    }
+
+    /**
+     * A hit location table: the die its locations are rolled with, the locations in the GM's order, and the box of
+     * Total HP in its figure of a body (missing when not placed, and in older archives).
+     */
+    public record TableEntry(String name, int die, List<HitLocationEntry> locations, HitLocationDto.Box totalBox) {
+    }
+
+    /**
+     * A hit location: the rolls {@code rollFrom..rollTo} of the hit die hit it, and its box in the figure of a body
+     * (missing when not placed, and in older archives). {@code number} is what sheets refer to it by; missing from
+     * archives made before locations had numbers, whose locations get 1, 2, ... in order.
+     */
+    public record HitLocationEntry(String name, int rollFrom, int rollTo, HitLocationDto.Box box, Integer number) {
+    }
+
+    /** A stat from the campaign's list; sheets refer to it by abbreviation. */
+    public record StatEntry(String name, String abbreviation) {
+    }
+
+    /** An entry of the campaign's list of skills: a skill, or the name of the group the skills after it are in. */
+    public record SkillEntry(String name, boolean group) {
+    }
+
+    /**
+     * The sheet of the character the tokens with this {@code characterId} belong to: stat values by abbreviation,
+     * skills in order, and max and current HP, in total (null if none) and by hit location. {@code experience} is
+     * the experience in skills by name, only those with some; missing from archives made before skills had it.
+     * {@code heldExperience} is the same for the experience the GM has not granted yet. {@code statModifiers} are the
+     * temporary modifiers of stats by abbreviation, only those with one; missing from archives made before stats had
+     * them. {@code totalAp} is the base armor points of Total HP, and {@code gear} the sheet's gear; both missing from
+     * archives made before armor and gear. {@code table} is the name of the hit location table the character uses;
+     * missing: the campaign's first.
+     */
+    public record SheetEntry(UUID characterId, Map<String, Integer> stats, Map<String, Integer> skills,
+                             Integer totalMax, Integer totalCurrent, List<LocationHpEntry> locations,
+                             Map<String, Integer> experience, Map<String, Integer> heldExperience,
+                             Map<String, Integer> statModifiers, Integer totalAp, List<GearEntry> gear,
+                             String table) {
+
+        public SheetEntry(UUID characterId, Map<String, Integer> stats, Map<String, Integer> skills,
+                          Integer totalMax, Integer totalCurrent, List<LocationHpEntry> locations,
+                          Map<String, Integer> experience, Map<String, Integer> heldExperience,
+                          Map<String, Integer> statModifiers, Integer totalAp, List<GearEntry> gear) {
+            this(characterId, stats, skills, totalMax, totalCurrent, locations, experience, heldExperience,
+                    statModifiers, totalAp, gear, null);
+        }
+    }
+
+    /**
+     * A piece of gear, in the campaign's library or on a sheet ({@code on}, missing in the library): armor points
+     * {@code ap} at every location and {@code locationAp} by hit location number, stat changes by abbreviation and
+     * skill changes by name. Archives made before gear had AP per location have {@code ap} at the {@code locations}
+     * numbers instead (none: every location).
+     */
+    public record GearEntry(String name, Boolean on, Integer ap, Map<Integer, Integer> locationAp,
+                            List<Integer> locations, Map<String, Integer> stats, Map<String, Integer> skills) {
+    }
+
+    /**
+     * The HP at the hit location with this {@code number}; {@code name} is only there to make the file readable.
+     * {@code number} is missing from archives made before locations had numbers; those are matched by name.
+     * {@code ap} is the base armor points there, missing from archives made before armor. {@code table} is the name of
+     * the hit location table the location is in, when that is not the sheet's own; such HP is kept for when the
+     * character uses that table again.
+     */
+    public record LocationHpEntry(String name, int max, int current, Integer number, Integer ap, String table) {
+
+        public LocationHpEntry(String name, int max, int current, Integer number, Integer ap) {
+            this(name, max, current, number, ap, null);
+        }
+
+        public LocationHpEntry(String name, int max, int current, Integer number) {
+            this(name, max, current, number, null, null);
+        }
+
+        /** How a sheet refers to the location: by number, or by name in archives made before locations had numbers. */
+        public String fileKey() {
+            // TODO: drop the name once archives from before location numbers are no longer imported.
+            return number != null ? number.toString() : name;
+        }
+    }
+
+    /**
+     * A state from the campaign's list; tokens refer to it by name. {@code mayAct} is missing from archives made before
+     * states could keep a PC/NPC from acting; those may act, except the default stunned, paralyzed and dead ones.
+     */
+    public record StateEntry(String name, String icon, boolean hasDuration, Boolean mayAct) {
+    }
+
+    /** A state a token is in, by name; {@code turnsLeft} is null when it lasts until cleared. */
+    public record TokenStateEntry(String name, Integer turnsLeft) {
+    }
+
+    /**
+     * {@code file} is the path of the image's bytes inside the archive. {@code folder} is missing from archives made
+     * before images had folders.
+     */
+    public record ImageEntry(UUID id, String name, String folder, ImageType type, String contentType, String file,
                              Instant createdAt) {
     }
 
+    /**
+     * {@code backgroundColor} is missing from archives made before maps had one; they get the default. Likewise
+     * {@code defaultVisionRadius}, missing from archives made before maps had their own, and {@code turnsEnabled} and
+     * {@code turn}, missing from archives made before turns were tracked: those maps get turns off at Turn 1.
+     * {@code statesEnabled} is missing from archives made before PC/NPC states; those maps have them off.
+     * {@code stateTurnsGmOnly} is missing from archives made before it was an option; those maps show the turns left
+     * to the GM only.
+     */
     public record MapEntry(
             UUID id,
             String name,
@@ -59,12 +194,27 @@ public record CampaignArchive(
             List<WallEntry> walls,
             List<StrokeEntry> strokes,
             List<NoteEntry> notes,
-            FogEntry fog) {
+            FogEntry fog,
+            List<ObjectEntry> objects,
+            String backgroundColor,
+            Integer defaultVisionRadius,
+            Boolean turnsEnabled,
+            Integer turn,
+            Boolean statesEnabled,
+            Boolean stateTurnsGmOnly) {
     }
 
-    /** Tokens lose their owner: the players they belonged to are not part of the archive. */
+    /**
+     * Tokens lose their owner: the players they belonged to are not part of the archive. {@code revealed} is missing
+     * from archives made before NPCs could be hidden; those tokens were always visible. Tokens with the same
+     * {@code characterId} are copies of one another; it is missing from archives made before copies were linked, and
+     * each of those tokens is then a character of its own. {@code rotation} is missing from archives made before tokens
+     * could be turned; those tokens face up. {@code acted} is missing from archives made before turns were tracked;
+     * those tokens have not acted. {@code states} is missing from archives made before PC/NPC states.
+     */
     public record TokenEntry(TokenType type, String label, String description, double x, double y, String color,
-                             UUID imageId, int visionRadius, Instant createdAt) {
+                             UUID imageId, int visionRadius, Instant createdAt, Boolean revealed, UUID characterId,
+                             Double rotation, Boolean acted, List<TokenStateEntry> states) {
     }
 
     public record WallEntry(UUID id, double x1, double y1, double x2, double y2, WallKind kind, boolean doorOpen,
@@ -78,6 +228,17 @@ public record CampaignArchive(
 
     public record NoteEntry(String title, String playerText, String gmText, double x, double y, boolean revealed,
                             Instant createdAt) {
+    }
+
+    /**
+     * Missing from archives made before maps had objects. {@code blocksVision} is missing from archives made before
+     * objects could block the view; those objects did not. {@code round} is missing from archives made before round
+     * objects; those objects were rectangles. {@code color} is missing from archives made before objects had one;
+     * those objects were grey. {@code description} is missing from archives made before objects had one.
+     */
+    public record ObjectEntry(String name, UUID imageId, double x, double y, double width, double height,
+                              double rotation, boolean playersCanMove, boolean revealed, Instant createdAt,
+                              Boolean blocksVision, Boolean round, String color, String description) {
     }
 
     /**

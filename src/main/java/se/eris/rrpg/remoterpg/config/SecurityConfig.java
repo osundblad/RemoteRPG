@@ -3,8 +3,7 @@ package se.eris.rrpg.remoterpg.config;
 import java.util.ArrayList;
 import java.util.List;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -13,6 +12,7 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserRequest;
@@ -25,22 +25,21 @@ import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
-import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
+import se.eris.rrpg.remoterpg.security.CampaignLoginFilter;
 import se.eris.rrpg.remoterpg.security.CsrfCookieFilter;
+import se.eris.rrpg.remoterpg.security.SessionLogin;
 
+@Slf4j
 @Configuration
 @EnableConfigurationProperties(RrpgAuthProperties.class)
 class SecurityConfig {
 
-    private static final Logger log = LoggerFactory.getLogger(SecurityConfig.class);
-
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http, RrpgAuthProperties auth,
-                                            ObjectProvider<ClientRegistrationRepository> clientRegistrations)
-            throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http, RrpgAuthProperties auth, SessionLogin logins,
+                                            ObjectProvider<ClientRegistrationRepository> clientRegistrations) {
         boolean gateHosting = auth.requireGoogleLogin();
         boolean googleAvailable = clientRegistrations.getIfAvailable() != null;
 
@@ -55,6 +54,7 @@ class SecurityConfig {
                     }
                     requests
                             .requestMatchers(HttpMethod.POST, "/api/sessions/join").permitAll()
+                            .requestMatchers(HttpMethod.GET, "/api/me/logins").permitAll()
                             .requestMatchers("/api/auth/**", "/oauth2/**", "/login/**").permitAll()
                             .requestMatchers("/api/admin/**").hasRole("GM")
                             .requestMatchers("/api/**", "/ws/**").authenticated()
@@ -65,10 +65,11 @@ class SecurityConfig {
                         .csrfTokenRepository(CookieCsrfTokenRepository.withHttpOnlyFalse())
                         .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
                 .addFilterAfter(new CsrfCookieFilter(), BasicAuthenticationFilter.class)
+                // Each request is the campaign login its tab names; see SessionLogin.
+                .addFilterAfter(new CampaignLoginFilter(logins), BasicAuthenticationFilter.class)
                 .exceptionHandling(ex -> ex.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
-                .logout(logout -> logout
-                        .logoutUrl("/api/logout")
-                        .logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler()))
+                // POST /api/logout (SessionController) logs out only the tab's campaign.
+                .logout(AbstractHttpConfigurer::disable)
                 .headers(Customizer.withDefaults());
 
         if (gateHosting && googleAvailable) {
@@ -77,7 +78,7 @@ class SecurityConfig {
                     .defaultSuccessUrl("/", true)
                     .failureUrl("/?denied"));
         } else if (gateHosting) {
-            // Fail safe: hosting is gated but no Google client is configured, so nobody can create games.
+            // Fail-safe: hosting is gated but no Google client is configured, so nobody can create games.
             log.warn("rrpg.auth.require-google-login is true but no OAuth2 client is configured; "
                     + "hosting is locked. Set the Google client-id/secret (prod profile) to enable sign-in.");
         }

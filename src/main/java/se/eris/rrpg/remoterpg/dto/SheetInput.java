@@ -1,0 +1,54 @@
+package se.eris.rrpg.remoterpg.dto;
+
+import java.util.List;
+import java.util.Map;
+
+/**
+ * A character sheet as written in a sheet file: stat values by the stats' abbreviations, skill values by name (in
+ * order), the experience collected in skills by name (missing: none), and max HP, in total and by hit location number
+ * (e.g. "3"; files from before locations had numbers give the name), with base armor points likewise. Names are
+ * matched ignoring case. Any part may be missing. {@code heldExperience}, the experience the GM has given and not
+ * granted yet, is only taken from the GM; when it is missing, the skills keep what they had. {@code gear} replaces the
+ * sheet's gear; when it is missing, the sheet keeps its gear.
+ */
+public record SheetInput(Map<String, Integer> stats, Map<String, Integer> skills, Hp hp,
+                         Map<String, Integer> experience, Map<String, Integer> heldExperience, List<Gear> gear) {
+
+    public SheetInput(Map<String, Integer> stats, Map<String, Integer> skills, Hp hp) {
+        this(stats, skills, hp, null, null, null);
+    }
+
+    public SheetInput(Map<String, Integer> stats, Map<String, Integer> skills, Hp hp,
+                      Map<String, Integer> experience) {
+        this(stats, skills, hp, experience, null, null);
+    }
+
+    public SheetInput(Map<String, Integer> stats, Map<String, Integer> skills, Hp hp,
+                      Map<String, Integer> experience, Map<String, Integer> heldExperience) {
+        this(stats, skills, hp, experience, heldExperience, null);
+    }
+
+    /**
+     * Max HP, and base armor points: {@code ap} of Total HP and {@code locationAp} by hit location of the hit location
+     * table called {@code table} (ignoring case; missing or unknown: the campaign's first).
+     */
+    public record Hp(Integer total, Map<String, Integer> locations, Integer ap, Map<String, Integer> locationAp,
+                     String table) {
+
+        public Hp(Integer total, Map<String, Integer> locations, Integer ap, Map<String, Integer> locationAp) {
+            this(total, locations, ap, locationAp, null);
+        }
+
+        public Hp(Integer total, Map<String, Integer> locations) {
+            this(total, locations, null, null, null);
+        }
+    }
+
+    /**
+     * A piece of gear as a file gives it: on unless {@code on} is false; armor points {@code ap} at every location (or
+     * Total HP) and {@code locationAp} by hit location number; stat changes by abbreviation and skill changes by name.
+     */
+    public record Gear(String name, Boolean on, Integer ap, Map<Integer, Integer> locationAp,
+                       Map<String, Integer> stats, Map<String, Integer> skills) {
+    }
+}

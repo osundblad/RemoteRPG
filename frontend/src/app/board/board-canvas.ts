@@ -9,7 +9,14 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { MapState, SessionInfo, SessionSettings, WallKind } from '../core/models';
+import {
+  CampaignState,
+  MapState,
+  SessionInfo,
+  SessionSettings,
+  WallKind,
+  WallSegment,
+} from '../core/models';
 import { Bounds } from './board-growth';
 import { PixiBoard, Tool } from './pixi-board';
 
@@ -17,6 +24,8 @@ export interface TokenMove {
   tokenId: string;
   x: number;
   y: number;
+  /** Degrees, clockwise. */
+  rotation: number;
   /** True when the token was dropped; false for in-flight drag updates. */
   done: boolean;
 }
@@ -35,6 +44,11 @@ export interface WallDraft {
   y2: number;
 }
 
+export interface WallsDraft {
+  kind: WallKind;
+  segments: WallSegment[];
+}
+
 export interface NoteMove {
   noteId: string;
   x: number;
@@ -42,7 +56,25 @@ export interface NoteMove {
   done: boolean;
 }
 
+export interface ObjectMove {
+  objectId: string;
+  x: number;
+  y: number;
+  /** Degrees, clockwise. */
+  rotation: number;
+  done: boolean;
+}
+
 /** A booklet hovered (id with page coordinates for the tooltip) or left (null). */
+/** A PC or NPC under the pointer, and the square around it on the screen (viewport pixels). */
+export interface TokenHover {
+  tokenId: string;
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
 export interface NoteHover {
   noteId: string | null;
   x: number;
@@ -100,19 +132,41 @@ export class BoardCanvas implements OnDestroy {
   /** The color walls being drawn are previewed in. */
   readonly wallColor = input('#000000');
   readonly selectedTokenId = input<string | null>(null);
+  readonly selectedObjectId = input<string | null>(null);
+  /** The campaign's states, for the badges on the tokens. */
+  readonly campaignStates = input<readonly CampaignState[]>([]);
+  /** Whether the badges show how many turns the states have left. */
+  readonly showStateTurns = input(true);
 
   readonly tokenMoved = output<TokenMove>();
+  readonly objectSelected = output<string | null>();
+  readonly objectMoved = output<ObjectMove>();
   readonly strokeDrawn = output<StrokeDraft>();
   readonly strokeErased = output<string>();
   readonly tokenSelected = output<string | null>();
   readonly wallDrawn = output<WallDraft>();
+  readonly wallsDrawn = output<WallsDraft>();
   readonly doorToggled = output<string>();
   readonly secretRevealed = output<string>();
   readonly wallErased = output<string>();
+  /** Shift+erase: only the stretch of the wall around the point, between the walls crossing it. */
+  readonly wallPieceErased = output<{ id: string; x: number; y: number }>();
   readonly notePlaced = output<{ x: number; y: number }>();
   readonly noteMoved = output<NoteMove>();
   readonly noteOpened = output<string>();
+  /** Press and hold or Alt+click: point at a spot; {@code pull} when Shift was held too. */
+  readonly pinged = output<{ x: number; y: number; pull: boolean }>();
   readonly noteHovered = output<NoteHover>();
+  /** Shift+click on a PC or NPC: show its states menu, centred on the token (viewport coordinates). */
+  readonly statesRequested = output<{ tokenId: string; clientX: number; clientY: number }>();
+  /** Ctrl/Cmd+click on a PC or NPC: show its hit points, centred on the token (viewport coordinates). */
+  readonly hitPointsRequested = output<{ tokenId: string; clientX: number; clientY: number }>();
+  /** The pointer is on a PC or NPC (null when it left), with the token's place on the screen (viewport pixels). */
+  readonly tokenHovered = output<TokenHover | null>();
+
+  private readonly picture = signal<{ width: number; height: number } | null>(null);
+  /** The background picture's natural size in pixels; null when there is none or it has not loaded yet. */
+  readonly pictureSize = this.picture.asReadonly();
 
   private readonly host = viewChild.required<ElementRef<HTMLElement>>('host');
   private pixi: PixiBoard | null = null;
@@ -125,6 +179,8 @@ export class BoardCanvas implements OnDestroy {
       const settings = this.settings();
       const me = this.me();
       const imageUrl = this.imageUrl();
+      const campaignStates = this.campaignStates();
+      const showStateTurns = this.showStateTurns();
       if (!this.ready() || !map || !settings || !me || !this.pixi) {
         return;
       }
@@ -137,6 +193,7 @@ export class BoardCanvas implements OnDestroy {
         showGrid: map.showGrid,
         gridColor: map.gridColor,
         gridOpacity: map.gridOpacity,
+        backgroundColor: map.backgroundColor,
         imageScale: map.imageScale,
         imageOffsetX: map.imageOffsetX,
         imageOffsetY: map.imageOffsetY,
@@ -144,6 +201,7 @@ export class BoardCanvas implements OnDestroy {
         strokes: map.strokes,
         walls: map.walls,
         notes: map.notes,
+        objects: map.objects,
         fog: map.fog,
         mapUrl: map.mapImageId ? imageUrl(map.mapImageId) : null,
         tokenImageUrl: imageUrl,
@@ -152,6 +210,10 @@ export class BoardCanvas implements OnDestroy {
         playersDraw: settings.playersDraw,
         playersMoveAnyPc: settings.playersMoveAnyPc,
         doorThickness: settings.doorThickness,
+        turnsEnabled: map.turnsEnabled,
+        statesEnabled: map.statesEnabled,
+        campaignStates,
+        showStateTurns,
       });
     });
 
@@ -161,7 +223,7 @@ export class BoardCanvas implements OnDestroy {
       }
       this.pixi.setPen(this.penColor(), this.penWidth());
       this.pixi.setWallColor(this.wallColor());
-      this.pixi.setSelected(this.selectedTokenId());
+      this.pixi.setSelected(this.selectedTokenId() ?? this.selectedObjectId());
       this.pixi.setTool(this.tool());
     });
 
@@ -177,14 +239,34 @@ export class BoardCanvas implements OnDestroy {
     this.pixi?.resetView();
   }
 
+  /** Pans so that the map point sits in the middle of the window, keeping the zoom. */
+  centerOn(x: number, y: number): void {
+    const view = this.pixi?.getView();
+    if (view) {
+      this.pixi?.applyView(x, y, view.scale);
+    }
+  }
+
   /** The area covered by everything on the shown map, the picture included, or null when it is empty. */
   contentBounds(): Bounds | null {
     return this.pixi?.contentBounds() ?? null;
   }
 
+  /**
+   * While the turn key is held, the selected token or object shows its rotate handle and pressing a token or object
+   * turns it.
+   */
+  setRotateHeld(held: boolean): void {
+    this.pixi?.setRotateHeld(held);
+  }
+
   /** Ends an in-progress wall polyline. Returns whether a chain was open, so the caller can swallow the key. */
   endWallChain(): boolean {
     return this.pixi?.endWallChain() ?? false;
+  }
+
+  isBusy(): boolean {
+    return this.pixi?.isBusy() ?? false;
   }
 
   /** The current view (map centre and zoom), for sharing the GM's view with players. */
@@ -200,6 +282,11 @@ export class BoardCanvas implements OnDestroy {
     this.pixi?.showView(mapId, centerX, centerY, scale);
   }
 
+  /** Shows a ping pulse; one for a map not shown yet waits for it. */
+  showPing(mapId: string, x: number, y: number, color: string, name: string): void {
+    this.pixi?.showPing(mapId, x, y, color, name);
+  }
+
   ngOnDestroy(): void {
     this.destroyed = true;
     this.pixi?.destroy();
@@ -208,20 +295,52 @@ export class BoardCanvas implements OnDestroy {
 
   private async init(): Promise<void> {
     const pixi = await PixiBoard.create(this.host().nativeElement, {
-      moveToken: (tokenId, x, y, done) => this.tokenMoved.emit({ tokenId, x, y, done }),
+      moveToken: (tokenId, x, y, rotation, done) =>
+        this.tokenMoved.emit({ tokenId, x, y, rotation, done }),
       addStroke: (points) =>
         this.strokeDrawn.emit({ color: this.penColor(), width: this.penWidth(), points }),
       eraseStroke: (id) => this.strokeErased.emit(id),
       selectToken: (id) => this.tokenSelected.emit(id),
+      selectObject: (id) => this.objectSelected.emit(id),
+      moveObject: (objectId, x, y, rotation, done) =>
+        this.objectMoved.emit({ objectId, x, y, rotation, done }),
       addWall: (kind, x1, y1, x2, y2) => this.wallDrawn.emit({ kind, x1, y1, x2, y2 }),
+      addWalls: (kind, segments) => this.wallsDrawn.emit({ kind, segments }),
       toggleDoor: (id) => this.doorToggled.emit(id),
       revealSecretDoor: (id) => this.secretRevealed.emit(id),
       removeWall: (id) => this.wallErased.emit(id),
+      eraseWallPiece: (id, x, y) => this.wallPieceErased.emit({ id, x, y }),
       placeNote: (x, y) => this.notePlaced.emit({ x, y }),
       moveNote: (noteId, x, y, done) => this.noteMoved.emit({ noteId, x, y, done }),
       openNote: (id) => this.noteOpened.emit(id),
       hoverNote: (noteId, clientX, clientY) =>
         this.noteHovered.emit({ noteId, x: clientX, y: clientY }),
+      pictureChanged: (size) => this.picture.set(size),
+      ping: (x, y, pull) => this.pinged.emit({ x, y, pull }),
+      hoverToken: (tokenId, x, y, radius) => {
+        if (!tokenId) {
+          this.tokenHovered.emit(null);
+          return;
+        }
+        const rect = this.host().nativeElement.getBoundingClientRect();
+        const cx = rect.left + x;
+        const cy = rect.top + y;
+        this.tokenHovered.emit({
+          tokenId,
+          left: cx - radius,
+          top: cy - radius,
+          right: cx + radius,
+          bottom: cy + radius,
+        });
+      },
+      openStates: (tokenId, x, y) => {
+        const rect = this.host().nativeElement.getBoundingClientRect();
+        this.statesRequested.emit({ tokenId, clientX: rect.left + x, clientY: rect.top + y });
+      },
+      openHitPoints: (tokenId, x, y) => {
+        const rect = this.host().nativeElement.getBoundingClientRect();
+        this.hitPointsRequested.emit({ tokenId, clientX: rect.left + x, clientY: rect.top + y });
+      },
     });
     if (this.destroyed) {
       pixi.destroy();

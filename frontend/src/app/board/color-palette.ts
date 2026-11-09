@@ -1,19 +1,21 @@
 import { Component, computed, effect, input, model, output, signal } from '@angular/core';
+import { ColorPicker } from './color-picker';
 
 /**
- * A color picker with two rows of swatches: the preset colors (configured in the settings dialog) and the five most
+ * A color picker with two rows of swatches: the preset colors (configured on the settings page) and the five most
  * recently used other colors.
  */
 @Component({
   selector: 'app-color-palette',
+  imports: [ColorPicker],
   template: `
-    <input
+    <app-color-picker
       class="color"
-      type="color"
-      [attr.aria-label]="label()"
-      [value]="color()"
-      (input)="chooseColor(valueOf($event))"
-      (change)="recordColor(valueOf($event))"
+      [label]="label()"
+      [color]="color()"
+      [swatches]="presetColors()"
+      (colorInput)="chooseColor($event)"
+      (colorChange)="recordColor($event)"
     />
     <div class="palette">
       @for (slot of swatches(); track $index) {
@@ -43,7 +45,6 @@ import { Component, computed, effect, input, model, output, signal } from '@angu
     .color {
       width: 100%;
       height: 2rem;
-      padding: 0;
     }
 
     .palette {
@@ -124,9 +125,5 @@ export class ColorPalette {
     this.recentColors.update((recent) =>
       [normalized, ...recent.filter((c) => c !== normalized)].slice(0, 5),
     );
-  }
-
-  protected valueOf(event: Event): string {
-    return (event.target as HTMLInputElement).value;
   }
 }

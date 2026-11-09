@@ -47,6 +47,8 @@ class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         if (extraAllowedOrigins.length > 0) {
             endpoint.setAllowedOriginPatterns(extraAllowedOrigins);
         }
+        // Each command carries the whole state of what it edits, so an older one applied last would undo a newer one.
+        registry.setPreserveReceiveOrder(true);
     }
 
     @Override
@@ -56,6 +58,7 @@ class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
                 .setTaskScheduler(wsHeartbeatScheduler());
         registry.setApplicationDestinationPrefixes("/app");
         registry.setUserDestinationPrefix("/user");
+        registry.setPreservePublishOrder(true);
     }
 
     @Override

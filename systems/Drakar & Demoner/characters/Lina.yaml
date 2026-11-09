@@ -1,0 +1,54 @@
+type: PC
+name: Lina
+stats:
+  STY: 15
+  SMI: 17
+  FYS: 13
+  STO: 12
+  INT: 11
+  PSY: 15
+  KAR: 17
+skills:
+  # Uppfatning
+  Finna Ting: 14
+  Lyssna: 13
+  Upptäcka fara: 13
+  # Tjuvfärdigheter
+  Smyga:
+  Smyga Osedd:
+  Gömma Sig:
+hp:
+  total: 13
+  locations:
+    1:
+      name: Höger ben
+      hp: 5
+      ap: 2
+    2:
+      name: Vänster ben
+      hp: 5
+      ap: 2
+    3:
+      name: Mage
+      hp: 5
+      ap: 2
+    4:
+      name: Bröstkorg
+      hp: 6
+      ap: 2
+    5:
+      name: Höger arm
+      hp: 4
+      ap: 2
+    6:
+      name: Vänster arm
+      hp: 4
+      ap: 2
+    7:
+      name: Huvud
+      hp: 5
+      ap: 2
+gear:
+  Armskenor (magiska): { ap: { all: 1, 5: 2, 6: 2 } }
+  Fjällpansarhud (formel): { ap: 4, stats: { KAR: -4 } }
+  Skyddad (vild magi): { ap: 2 }

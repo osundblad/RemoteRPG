@@ -3,6 +3,7 @@ import {
   BoardEventType,
   BoardSnapshot,
   MapInfo,
+  MapObject,
   MapState,
   Note,
   Participant,
@@ -24,9 +25,19 @@ function upsert<T extends { id: string }>(list: readonly T[], item: T): T[] {
   return copy;
 }
 
+/** Objects in drawing order, the bottom one first; equal stack orders keep their current order. */
+function stacked(objects: MapObject[]): MapObject[] {
+  return objects.sort((a, b) => a.stackOrder - b.stackOrder);
+}
+
 const MAP_EVENTS = new Set(['MAP_ADDED', 'MAP_UPDATED', 'MAP_REMOVED']);
 const CAMPAIGN_EVENTS = new Set([
   'SETTINGS_CHANGED',
+  'STATES_CHANGED',
+  'HIT_POINTS_CHANGED',
+  'STATS_CHANGED',
+  'SKILLS_CHANGED',
+  'GEAR_CHANGED',
   'PARTICIPANT_JOINED',
   'PARTICIPANT_CONNECTED',
   'PARTICIPANT_AWAY',
@@ -71,6 +82,24 @@ function applyCampaignEvent(state: BoardState, event: BoardEvent): BoardState {
   switch (event.type) {
     case 'SETTINGS_CHANGED':
       return { ...state, settings: event.settings ?? state.settings };
+    case 'STATES_CHANGED':
+      return { ...state, states: event.states ?? state.states };
+    case 'HIT_POINTS_CHANGED':
+      return { ...state, hitPoints: event.hitPoints ?? state.hitPoints };
+    case 'STATS_CHANGED':
+      return {
+        ...state,
+        stats: event.stats ?? state.stats,
+        statModifierStyle: event.statModifierStyle ?? state.statModifierStyle,
+      };
+    case 'SKILLS_CHANGED':
+      return {
+        ...state,
+        skills: event.skills ?? state.skills,
+        trackExperience: event.trackExperience ?? state.trackExperience,
+      };
+    case 'GEAR_CHANGED':
+      return { ...state, gear: event.gear ?? state.gear };
     case 'PARTICIPANT_JOINED':
       return event.participant
         ? {
@@ -134,9 +163,14 @@ function applyMapEvent(state: BoardState, event: BoardEvent): BoardState {
       const existing = state.maps.find((m) => m.id === info.id);
       return {
         ...state,
-        maps: existing
-          ? state.maps.map((m) => (m.id === info.id ? mergeInfo(m, info) : m))
-          : [...state.maps, { ...info, tokens: [], strokes: [], walls: [], notes: [], fog: null }],
+        maps: inTabOrder(
+          existing
+            ? state.maps.map((m) => (m.id === info.id ? mergeInfo(m, info) : m))
+            : [
+                ...state.maps,
+                { ...info, tokens: [], strokes: [], walls: [], notes: [], objects: [], fog: null },
+              ],
+        ),
       };
     }
     case 'MAP_REMOVED':
@@ -148,6 +182,19 @@ function applyMapEvent(state: BoardState, event: BoardEvent): BoardState {
 
 function mergeInfo(map: MapState, info: MapInfo): MapState {
   return { ...map, ...info };
+}
+
+function inTabOrder(maps: MapState[]): MapState[] {
+  return maps.sort((a, b) => a.sortOrder - b.sortOrder);
+}
+
+/** Optimistic local reordering of the map tabs; {@code leftFirst} lists every map. */
+export function withMapOrder(state: BoardState, leftFirst: readonly string[]): BoardState {
+  const place = new Map(leftFirst.map((id, i) => [id, i]));
+  return {
+    ...state,
+    maps: inTabOrder(state.maps.map((m) => ({ ...m, sortOrder: place.get(m.id) ?? m.sortOrder }))),
+  };
 }
 
 function applyMapContentEvent(map: MapState, event: BoardEvent): MapState {
@@ -177,6 +224,14 @@ function applyMapContentEvent(map: MapState, event: BoardEvent): MapState {
       return event.note ? { ...map, notes: upsert<Note>(map.notes, event.note) } : map;
     case 'NOTE_REMOVED':
       return { ...map, notes: map.notes.filter((n) => n.id !== event.noteId) };
+    case 'OBJECT_ADDED':
+    case 'OBJECT_MOVED':
+    case 'OBJECT_UPDATED':
+      return event.object
+        ? { ...map, objects: stacked(upsert<MapObject>(map.objects, event.object)) }
+        : map;
+    case 'OBJECT_REMOVED':
+      return { ...map, objects: map.objects.filter((o) => o.id !== event.objectId) };
     case 'FOG_UPDATED': {
       const update = event.fogUpdate;
       if (!update) {
@@ -197,26 +252,83 @@ function applyMapContentEvent(map: MapState, event: BoardEvent): MapState {
       for (const wall of update.revealedWalls) {
         walls = upsert<Wall>(walls, wall);
       }
-      return { ...map, fog: update.fog, tokens, strokes, walls };
+      const hiddenObjects = new Set(update.hiddenObjectIds ?? []);
+      let objects = map.objects.filter((o) => !hiddenObjects.has(o.id));
+      for (const object of update.revealedObjects ?? []) {
+        objects = upsert<MapObject>(objects, object);
+      }
+      return { ...map, fog: update.fog, tokens, strokes, walls, objects: stacked(objects) };
     }
     default:
       return map;
   }
 }
 
-/** Optimistic local update of a token position (used while dragging). */
+/**
+ * Optimistic local update of a token position and, when given, the way it faces (used while dragging or turning it).
+ */
 export function withTokenPosition(
   state: BoardState,
   mapId: string,
   tokenId: string,
   x: number,
   y: number,
+  rotation?: number,
 ): BoardState {
   return {
     ...state,
     maps: state.maps.map((m) =>
       m.id === mapId
-        ? { ...m, tokens: m.tokens.map((t) => (t.id === tokenId ? { ...t, x, y } : t)) }
+        ? {
+            ...m,
+            tokens: m.tokens.map((t) =>
+              t.id === tokenId ? { ...t, x, y, rotation: rotation ?? t.rotation } : t,
+            ),
+          }
+        : m,
+    ),
+  };
+}
+
+/** Optimistic local update of an object's position and rotation (used while dragging or turning it). */
+export function withObjectPlacement(
+  state: BoardState,
+  mapId: string,
+  objectId: string,
+  x: number,
+  y: number,
+  rotation: number,
+): BoardState {
+  return {
+    ...state,
+    maps: state.maps.map((m) =>
+      m.id === mapId
+        ? {
+            ...m,
+            objects: m.objects.map((o) => (o.id === objectId ? { ...o, x, y, rotation } : o)),
+          }
+        : m,
+    ),
+  };
+}
+
+/** Optimistic local restacking of a map's objects; {@code topFirst} lists them as the GM's list does. */
+export function withObjectOrder(
+  state: BoardState,
+  mapId: string,
+  topFirst: readonly string[],
+): BoardState {
+  const place = new Map(topFirst.map((id, i) => [id, topFirst.length - i]));
+  return {
+    ...state,
+    maps: state.maps.map((m) =>
+      m.id === mapId
+        ? {
+            ...m,
+            objects: stacked(
+              m.objects.map((o) => ({ ...o, stackOrder: place.get(o.id) ?? o.stackOrder })),
+            ),
+          }
         : m,
     ),
   };

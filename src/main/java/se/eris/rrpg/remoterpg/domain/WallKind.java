@@ -9,5 +9,10 @@ public enum WallKind {
      * Blocks vision like a wall and is hidden from players until the GM reveals it. A revealed secret door behaves
      * like a DOOR (players see it, it can be opened and closed) but stays marked as secret.
      */
-    SECRET_DOOR
+    SECRET_DOOR,
+    /**
+     * Seen by players once the area is explored, like a DOOR. Open (no shutters or curtains) it lets vision through;
+     * closed it blocks vision until the GM opens it.
+     */
+    WINDOW
 }

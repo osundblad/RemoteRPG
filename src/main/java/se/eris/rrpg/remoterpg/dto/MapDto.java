@@ -9,13 +9,15 @@ public record MapDto(UUID id, String name, UUID mapImageId, boolean fogEnabled, 
                      boolean revealed, int originX, int originY, int worldWidth, int worldHeight,
                      boolean showGrid, String gridColor,
                      double imageScale, int imageOffsetX, int imageOffsetY,
-                     double gridOpacity) {
+                     double gridOpacity, String backgroundColor, int defaultVisionRadius, int sortOrder,
+                     boolean turnsEnabled, int turn, boolean statesEnabled, boolean stateTurnsGmOnly) {
 
     public static MapDto from(GameMap m) {
         return new MapDto(m.getId(), m.getName(), m.getMapImageId(), m.isFogEnabled(), m.isAutoRecalculateFog(),
                 m.isRevealed(), m.getOriginX(), m.getOriginY(), m.getWorldWidth(), m.getWorldHeight(),
                 m.isShowGrid(), m.getGridColor(),
                 m.getImageScale(), m.getImageOffsetX(), m.getImageOffsetY(),
-                m.getGridOpacity());
+                m.getGridOpacity(), m.getBackgroundColor(), m.getDefaultVisionRadius(), m.getSortOrder(),
+                m.isTurnsEnabled(), m.getTurn(), m.isStatesEnabled(), m.isStateTurnsGmOnly());
     }
 }

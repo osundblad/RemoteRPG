@@ -7,13 +7,22 @@ import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.StoredImage;
 import se.eris.rrpg.remoterpg.dto.ImageDto;
+import se.eris.rrpg.remoterpg.dto.ImageImportResult;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
+import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipException;
+import java.util.zip.ZipInputStream;
 
 /** Stores map and token images. Kept behind this service so the backing store can be swapped (S3, disk). */
 @Service
@@ -22,14 +31,18 @@ public class ImageService {
 
     private final StoredImageRepository images;
     private final GameMapRepository maps;
+    private final GameSessionRepository sessions;
 
-    public ImageService(StoredImageRepository images, GameMapRepository maps) {
+    public ImageService(StoredImageRepository images, GameMapRepository maps, GameSessionRepository sessions) {
         this.images = images;
         this.maps = maps;
+        this.sessions = sessions;
     }
 
     /** The longest name we keep; also the database column width. */
     private static final int MAX_NAME_LENGTH = 100;
+    /** The longest folder path we keep; also the database column width. */
+    private static final int MAX_FOLDER_LENGTH = 255;
 
     public UUID store(ParticipantPrincipal actor, UUID sessionId, MultipartFile file, ImageType type) {
         // Players may upload too, so they can set a picture on their own token.
@@ -48,6 +61,78 @@ public class ImageService {
         } catch (IOException e) {
             throw Errors.badRequest("Could not read upload");
         }
+    }
+
+    /**
+     * Stores every image in a ZIP archive as an image of the given type. Each image is named after its file and put
+     * in the folder it has inside the archive. Files that are not PNG, JPEG, GIF or WebP images are skipped and
+     * counted. Available to game masters only.
+     */
+    public ImageImportResult importLibrary(ParticipantPrincipal actor, UUID sessionId, InputStream in, ImageType type) {
+        Access.requireGm(actor);
+        if (!sessions.existsById(sessionId)) {
+            throw Errors.notFound("Session not found");
+        }
+        List<ImageDto> stored = new ArrayList<>();
+        int skipped = 0;
+        int files = 0;
+        long total = 0;
+        try {
+            ZipInputStream zip = new ZipInputStream(in);
+            ZipEntry entry;
+            while ((entry = zip.getNextEntry()) != null) {
+                String path = entry.getName().replace('\\', '/');
+                if (entry.isDirectory() || isHidden(path)) {
+                    continue;
+                }
+                if (++files > ArchiveService.MAX_FILES) {
+                    throw Errors.badRequest("The archive has more than " + ArchiveService.MAX_FILES + " files");
+                }
+                byte[] data = ArchiveService.readAtMost(zip, ArchiveService.MAX_IMAGE_BYTES, path);
+                total += data.length;
+                if (total > ArchiveService.MAX_TOTAL_BYTES) {
+                    throw Errors.badRequest("The archive is too large when unpacked");
+                }
+                String contentType = detectContentType(data);
+                if (contentType == null) {
+                    skipped++;
+                    continue;
+                }
+                StoredImage image = new StoredImage(sessionId, nameFromFilename(path), type, contentType, data);
+                image.setFolder(folder(path.substring(0, Math.max(0, path.lastIndexOf('/')))));
+                stored.add(ImageDto.from(images.save(image)));
+            }
+        } catch (ZipException e) {
+            throw Errors.badRequest("The file is not a valid ZIP archive");
+        } catch (IllegalArgumentException e) {
+            throw Errors.badRequest("The archive has file names that are not UTF-8");
+        } catch (IOException e) {
+            throw Errors.badRequest("Could not read the archive");
+        }
+        if (stored.isEmpty()) {
+            throw Errors.badRequest("The archive holds no PNG, JPEG, GIF or WebP images");
+        }
+        return new ImageImportResult(stored, skipped);
+    }
+
+    /** macOS resource forks ({@code __MACOSX/}) and dot files such as {@code .DS_Store} are not part of a library. */
+    private static boolean isHidden(String path) {
+        return Arrays.stream(path.split("/")).anyMatch(part -> part.startsWith(".") || part.equals("__MACOSX"));
+    }
+
+    /** A folder path with forward slashes and no blank, "." or ".." parts, trimmed to the stored length. */
+    static String folder(String path) {
+        if (path == null) {
+            return "";
+        }
+        String folder = Arrays.stream(path.replace('\\', '/').split("/"))
+                .map(String::strip)
+                .filter(part -> !part.isEmpty() && !part.equals(".") && !part.equals(".."))
+                .collect(Collectors.joining("/"));
+        if (folder.length() > MAX_FOLDER_LENGTH) {
+            folder = folder.substring(0, MAX_FOLDER_LENGTH).replaceAll("[/\\s]+$", "");
+        }
+        return folder;
     }
 
     /** Every image of a campaign, newest first. Available to game masters only. */

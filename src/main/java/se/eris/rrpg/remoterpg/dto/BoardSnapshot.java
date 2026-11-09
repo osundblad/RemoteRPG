@@ -1,12 +1,20 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import se.eris.rrpg.remoterpg.domain.StatModifierStyle;
+
 import java.util.List;
 import java.util.UUID;
 
 /**
  * Full board state used when joining or reconnecting. The GM gets every map; players only the revealed ones.
- * {@code joinCode} is only set for the GM.
+ * {@code joinCode} is only set for the GM. {@code states} is the campaign's list of PC/NPC states,
+ * {@code hitPoints} its hit point settings, {@code stats} and {@code skills} what character sheets list,
+ * {@code trackExperience} whether PCs/NPCs collect experience in their skills, and {@code statModifierStyle} how
+ * sheets show stats with a temporary modifier. {@code gear} is the campaign's library of gear to copy onto sheets.
  */
 public record BoardSnapshot(UUID sessionId, String sessionName, String joinCode, SessionSettings settings,
-                            List<MapBoardDto> maps, List<ParticipantDto> participants) {
+                            List<MapBoardDto> maps, List<ParticipantDto> participants,
+                            List<CampaignStateDto> states, HitPointsDto hitPoints,
+                            List<CampaignStatDto> stats, List<CampaignSkillDto> skills,
+                            boolean trackExperience, StatModifierStyle statModifierStyle, List<GearDto> gear) {
 }

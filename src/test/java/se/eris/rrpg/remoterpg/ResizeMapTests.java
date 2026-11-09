@@ -33,7 +33,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-/** The GM grows the board of a map by whole squares on any side, independently of its picture. */
+/** The GM grows or shrinks the board of a map by whole squares on any side, independently of its picture. */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
 class ResizeMapTests {
@@ -116,8 +116,8 @@ class ResizeMapTests {
     }
 
     @Test
-    void theBoardOnlyGrowsAndUpToTwoHundredSquares() {
-        assertThatThrownBy(() -> maps.resizeMap(gm, sessionId, town, new ResizeMapCommand(-1, 0, 0, 0)))
+    void theBoardIsAtLeastOneAndAtMostTwoHundredSquares() {
+        assertThatThrownBy(() -> maps.resizeMap(gm, sessionId, town, new ResizeMapCommand(-15, 0, -15, 0)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
         assertThatThrownBy(() -> maps.resizeMap(gm, sessionId, town, new ResizeMapCommand(0, 90, 0, 91)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
@@ -150,6 +150,44 @@ class ResizeMapTests {
         assertThat(after.visible().at(700, 700)).isTrue();
         assertThat(after.explored().at(-100, -100)).isFalse();
         assertThat(after.explored().cardinality()).isEqualTo(exploredCells);
+    }
+
+    @Test
+    void shrinkingFromTheTopAndLeftMovesTheCornerInwardAndLeavesTheContentWhereItIs() {
+        board.addToken(gm, sessionId, town,
+                new AddTokenCommand(TokenType.NPC, "Orc", null, 805, 805, "#00ff00", null, null));
+
+        BoardEvent event = maps.resizeMap(gm, sessionId, town, new ResizeMapCommand(-10, -5, -2, 1));
+
+        assertThat(event.map().originX()).isEqualTo(700);
+        assertThat(event.map().originY()).isEqualTo(350);
+        assertThat(event.map().worldWidth()).isEqualTo(2100 - 12 * 70);
+        assertThat(event.map().worldHeight()).isEqualTo(1400 - 4 * 70);
+        MapBoardDto shrunk = map(player, town);
+        assertThat(shrunk.originX()).isEqualTo(700);
+        assertThat(map(gm, town).tokens().get(0).x()).isEqualTo(805);
+        maps.resizeMap(gm, sessionId, town, new ResizeMapCommand(0, 0, -17, 0)); // leaves exactly one square
+        assertThat(map(gm, town).worldWidth()).isEqualTo(70);
+    }
+
+    @Test
+    void shrinkingKeepsWhatThePcsHaveExploredOnTheRemainingSquares() {
+        UUID pc = board.addToken(gm, sessionId, town,
+                new AddTokenCommand(TokenType.PC, "Aria", null, 700, 700, "#ff0000", player.participantId(), null))
+                .token().id();
+        board.setVision(gm, sessionId, town, new SetVisionCommand(pc, 6));
+        maps.updateFogSettings(gm, sessionId, town, new FogSettings(true, false));
+        assertThat(fog.context(town).explored().at(700, 700)).isTrue();
+
+        maps.resizeMap(gm, sessionId, town, new ResizeMapCommand(-5, -5, 0, 0));
+
+        var dto = map(player, town).fog();
+        assertThat(dto.originX()).isEqualTo(350);
+        assertThat(dto.originY()).isEqualTo(350);
+        FogContext after = fog.context(town);
+        assertThat(after.explored().at(700, 700)).isTrue();
+        assertThat(after.visible().at(700, 700)).isTrue();
+        assertThat(after.explored().at(300, 300)).isFalse(); // no longer on the board
     }
 
     @Test

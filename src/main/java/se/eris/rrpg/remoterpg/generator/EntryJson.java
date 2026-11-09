@@ -1,0 +1,69 @@
+package se.eris.rrpg.remoterpg.generator;
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import se.eris.rrpg.remoterpg.generator.engine.Attributes;
+import se.eris.rrpg.remoterpg.generator.engine.EvaluatableString;
+import se.eris.rrpg.remoterpg.generator.engine.Expressions;
+import se.eris.rrpg.remoterpg.generator.engine.Limit;
+import se.eris.rrpg.remoterpg.generator.engine.Limits;
+import se.eris.rrpg.remoterpg.generator.engine.ModParameters;
+import se.eris.rrpg.remoterpg.generator.engine.TableEntry;
+import se.eris.rrpg.remoterpg.generator.engine.WeightMods;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+/**
+ * One row of a {@link TableJson}. Without a weight it weighs 1. {@code limit} caps how often this row comes up in one
+ * roll; {@code limits} share a cap between rows: {@code "a"} or {@code "t:a"} within the table, {@code "g:a"} across
+ * all tables.
+ */
+@JsonInclude(JsonInclude.Include.NON_EMPTY)
+@JsonIgnoreProperties(ignoreUnknown = true)
+public record EntryJson(Integer weight,
+                        String result,
+                        Map<String, List<String>> attributes,
+                        Map<String, String> weightMods,
+                        List<String> parameters,
+                        List<String> expressions,
+                        Integer limit,
+                        Map<String, Integer> limits) {
+
+    public int weightOrDefault() {
+        return weight == null ? 1 : weight;
+    }
+
+    public TableEntry toModel(String tableId) {
+        String id = UUID.randomUUID().toString();
+        return TableEntry.from(id, weightOrDefault(), new EvaluatableString(result), Attributes.from(attributes),
+                WeightMods.from(weightMods), ModParameters.from(parameters), Expressions.from(expressions),
+                computeLimits(id, tableId));
+    }
+
+    private Limits computeLimits(String id, String tableId) {
+        List<Limit> modelLimits = new ArrayList<>();
+        if (limit != null) {
+            modelLimits.add(Limit.of(id, limit));
+        }
+        if (limits != null) {
+            limits.forEach((key, value) -> {
+                if (value == null) {
+                    return;
+                }
+                String scoped;
+                if (key.startsWith("t:") || key.startsWith("table:")) {
+                    scoped = tableId + key.substring(key.indexOf(':'));
+                } else if (key.startsWith("g:") || key.startsWith("global:")) {
+                    scoped = "global" + key.substring(key.indexOf(':'));
+                } else {
+                    scoped = tableId + ":" + key;
+                }
+                modelLimits.add(Limit.of(scoped, value));
+            });
+        }
+        return Limits.from(modelLimits);
+    }
+}

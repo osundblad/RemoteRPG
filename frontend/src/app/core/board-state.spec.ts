@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { applyEvent, BoardState, needsSync, withNotePosition, withTokenPosition } from './board-state';
-import { BoardEvent, MapState, Note, Token } from './models';
+import {
+  applyEvent,
+  BoardState,
+  needsSync,
+  withNotePosition,
+  withMapOrder,
+  withObjectOrder,
+  withObjectPlacement,
+  withTokenPosition,
+} from './board-state';
+import { BoardEvent, MapObject, MapState, Note, Token } from './models';
 
 const token: Token = {
   id: 't1',
@@ -13,6 +22,12 @@ const token: Token = {
   ownerParticipantId: 'p1',
   imageId: null,
   visionRadius: 6,
+  revealed: true,
+  characterId: 't1',
+  rotation: 0,
+  acted: false,
+  states: [],
+  wounds: [],
 };
 
 const emptyMap: MapState = {
@@ -25,18 +40,44 @@ const emptyMap: MapState = {
   worldHeight: 1400,
   showGrid: true,
   gridColor: '#ffffff',
+  backgroundColor: '#2b2d36',
   gridOpacity: 0.5,
   imageScale: 1,
   imageOffsetX: 0,
   imageOffsetY: 0,
   fogEnabled: false,
   autoRecalculateFog: false,
+  defaultVisionRadius: 6,
+  turnsEnabled: false,
+  turn: 1,
+  statesEnabled: false,
+  stateTurnsGmOnly: true,
+  sortOrder: 0,
   revealed: true,
   tokens: [],
   strokes: [],
   walls: [],
   notes: [],
+  objects: [],
   fog: null,
+};
+
+const table: MapObject = {
+  id: 'o1',
+  name: 'Table',
+  description: '',
+  imageId: 'img',
+  x: 100,
+  y: 100,
+  width: 2,
+  height: 1.33,
+  rotation: 0,
+  playersCanMove: false,
+  revealed: false,
+  blocksVision: false,
+  color: '#808080',
+  round: false,
+  stackOrder: 1,
 };
 
 const note: Note = {
@@ -53,9 +94,24 @@ const empty: BoardState = {
   sessionId: 's',
   sessionName: 'Test',
   joinCode: null,
-  settings: { playersMoveAnyPc: false, playersAddTokens: false, playersDraw: false, doorThickness: 16 },
+  settings: {
+    playersMoveAnyPc: false,
+    playersAddTokens: false,
+    playersDraw: false,
+    doorThickness: 16,
+  },
   maps: [emptyMap],
   participants: [],
+  states: [],
+  hitPoints: {
+    enabled: false,
+    totalHpUsed: true,
+    hitLocationsUsed: true,
+    tables: [],
+    locationsReduceTotal: false,
+  },
+  stats: [],
+  skills: [],
 };
 
 /** The (first) map of a state. */
@@ -137,6 +193,47 @@ describe('applyEvent', () => {
     });
   });
 
+  it('tracks the campaign states', () => {
+    const states = [{ id: 's1', name: 'Prone', icon: 'prone', hasDuration: true, mayAct: true }];
+    const state = applyEvent(empty, event({ type: 'STATES_CHANGED', states }));
+    expect(state.states).toEqual(states);
+  });
+
+  it('tracks the campaign hit points', () => {
+    const hitPoints = {
+      enabled: true,
+      totalHpUsed: false,
+      hitLocationsUsed: true,
+      tables: [
+        {
+          id: 't1',
+          name: 'Humanoid',
+          die: 12,
+          locations: [{ id: 'h1', number: 1, name: 'Head', rollFrom: 11, rollTo: 12, box: null }],
+          totalBox: null,
+        },
+      ],
+      locationsReduceTotal: false,
+    };
+    const state = applyEvent(empty, event({ type: 'HIT_POINTS_CHANGED', hitPoints }));
+    expect(state.hitPoints).toEqual(hitPoints);
+  });
+
+  it('tracks the campaign library of gear', () => {
+    const gear = [
+      {
+        id: 'g1',
+        name: 'Leather',
+        active: null,
+        armor: [{ location: null, ap: 2 }],
+        stats: [],
+        skills: [],
+      },
+    ];
+    const state = applyEvent(empty, event({ type: 'GEAR_CHANGED', gear }));
+    expect(state.gear).toEqual(gear);
+  });
+
   it('removes a token', () => {
     const state = applyEvent(
       applyEvent(empty, event({ type: 'TOKEN_ADDED', token })),
@@ -152,6 +249,7 @@ describe('applyEvent', () => {
       width: 3,
       points: [0, 0, 1, 1],
       playerDrawn: false,
+      authorParticipantId: null,
     };
     let state = applyEvent(empty, event({ type: 'STROKE_ADDED', stroke }));
     expect(town(state).strokes).toHaveLength(1);
@@ -179,19 +277,34 @@ describe('applyEvent', () => {
 
   it('tracks participant presence through away, disconnected and back, and removes them', () => {
     const bob = { id: 'p', displayName: 'Bob', role: 'PLAYER', presence: 'DISCONNECTED' } as const;
-    const joined = applyEvent(empty, event({ type: 'PARTICIPANT_JOINED', mapId: null, participant: bob }));
+    const joined = applyEvent(
+      empty,
+      event({ type: 'PARTICIPANT_JOINED', mapId: null, participant: bob }),
+    );
     expect(joined.participants[0].presence).toBe('CONNECTED');
 
-    const away = applyEvent(joined, event({ type: 'PARTICIPANT_AWAY', mapId: null, participant: bob }));
+    const away = applyEvent(
+      joined,
+      event({ type: 'PARTICIPANT_AWAY', mapId: null, participant: bob }),
+    );
     expect(away.participants[0].presence).toBe('AWAY');
 
-    const gone = applyEvent(away, event({ type: 'PARTICIPANT_DISCONNECTED', mapId: null, participant: bob }));
+    const gone = applyEvent(
+      away,
+      event({ type: 'PARTICIPANT_DISCONNECTED', mapId: null, participant: bob }),
+    );
     expect(gone.participants[0].presence).toBe('DISCONNECTED');
 
-    const back = applyEvent(gone, event({ type: 'PARTICIPANT_CONNECTED', mapId: null, participant: bob }));
+    const back = applyEvent(
+      gone,
+      event({ type: 'PARTICIPANT_CONNECTED', mapId: null, participant: bob }),
+    );
     expect(back.participants[0].presence).toBe('CONNECTED');
 
-    const removed = applyEvent(back, event({ type: 'PARTICIPANT_REMOVED', mapId: null, participant: bob }));
+    const removed = applyEvent(
+      back,
+      event({ type: 'PARTICIPANT_REMOVED', mapId: null, participant: bob }),
+    );
     expect(removed.participants).toHaveLength(0);
   });
 
@@ -242,6 +355,52 @@ describe('applyEvent', () => {
     expect(town(state).notes).toEqual([]);
   });
 
+  it('adds, moves and turns, updates and removes an object', () => {
+    let state = applyEvent(empty, event({ type: 'OBJECT_ADDED', object: table }));
+    state = applyEvent(state, event({ type: 'OBJECT_ADDED', object: table }));
+    expect(town(state).objects).toEqual([table]);
+
+    state = applyEvent(
+      state,
+      event({ type: 'OBJECT_MOVED', object: { ...table, x: 5, y: 6, rotation: 90 } }),
+    );
+    expect(town(state).objects[0]).toMatchObject({ x: 5, y: 6, rotation: 90 });
+
+    state = applyEvent(
+      state,
+      event({ type: 'OBJECT_UPDATED', object: { ...table, revealed: true } }),
+    );
+    expect(town(state).objects[0].revealed).toBe(true);
+
+    state = applyEvent(state, event({ type: 'OBJECT_REMOVED', objectId: 'o1' }));
+    expect(town(state).objects).toEqual([]);
+  });
+
+  it('keeps objects in drawing order, also when they are restacked', () => {
+    const chest = { ...table, id: 'o2', stackOrder: 2 };
+    const cart = { ...table, id: 'o3', stackOrder: 3 };
+    let state = applyEvent(
+      withContent({ objects: [table, cart] }),
+      event({ type: 'OBJECT_ADDED', object: chest }),
+    );
+    expect(town(state).objects.map((o) => o.id)).toEqual(['o1', 'o2', 'o3']);
+
+    state = withObjectOrder(state, 'm1', ['o1', 'o3', 'o2']);
+    expect(town(state).objects.map((o) => o.id)).toEqual(['o2', 'o3', 'o1']);
+
+    // The server's echo of the same restack changes nothing.
+    state = applyEvent(
+      state,
+      event({ type: 'OBJECT_UPDATED', object: { ...table, stackOrder: 3 } }),
+    );
+    expect(town(state).objects.map((o) => o.id)).toEqual(['o2', 'o3', 'o1']);
+  });
+
+  it('optimistically places an object by id', () => {
+    const state = withObjectPlacement(withContent({ objects: [table] }), 'm1', 'o1', 7, 8, 45);
+    expect(town(state).objects[0]).toMatchObject({ x: 7, y: 8, rotation: 45 });
+  });
+
   it('optimistically moves a note by id', () => {
     const state = withNotePosition(withContent({ notes: [note] }), 'm1', 'n1', 5, 6);
     expect(town(state).notes[0]).toMatchObject({ x: 5, y: 6 });
@@ -255,8 +414,18 @@ describe('applyEvent', () => {
       width: 3,
       points: [0, 0, 1, 1],
       playerDrawn: false,
+      authorParticipantId: null,
     };
-    const fog = { originX: 0, originY: 0, cellSize: 14, cols: 1, rows: 1, visible: 'AQ==', explored: 'AQ==', sight: '' };
+    const fog = {
+      originX: 0,
+      originY: 0,
+      cellSize: 14,
+      cols: 1,
+      rows: 1,
+      visible: 'AQ==',
+      explored: 'AQ==',
+      sight: '',
+    };
     const door = {
       id: 'd1',
       x1: 0,
@@ -269,7 +438,12 @@ describe('applyEvent', () => {
       color: null,
     };
     const old = { ...door, id: 'old' };
-    const before = withContent({ tokens: [token, goblin], strokes: [drawing], walls: [old] });
+    const before = withContent({
+      tokens: [token, goblin],
+      strokes: [drawing],
+      walls: [old],
+      objects: [table],
+    });
 
     const after = applyEvent(
       before,
@@ -283,18 +457,30 @@ describe('applyEvent', () => {
           hiddenStrokeIds: ['s1'],
           revealedWalls: [door],
           hiddenWallIds: ['old'],
+          revealedObjects: [{ ...table, id: 'chest', name: null }],
+          hiddenObjectIds: ['o1'],
         },
       }),
     );
 
     expect(town(after).fog).toEqual(fog);
+    expect(town(after).objects.map((o) => o.id)).toEqual(['chest']);
     expect(town(after).tokens.map((t) => t.id)).toEqual(['t1', 'dragon']);
     expect(town(after).strokes).toEqual([]);
     expect(town(after).walls).toEqual([door]);
   });
 
   it('switching fog off clears the bitmaps', () => {
-    const fog = { originX: 0, originY: 0, cellSize: 14, cols: 1, rows: 1, visible: 'AQ==', explored: 'AQ==', sight: '' };
+    const fog = {
+      originX: 0,
+      originY: 0,
+      cellSize: 14,
+      cols: 1,
+      rows: 1,
+      visible: 'AQ==',
+      explored: 'AQ==',
+      sight: '',
+    };
     const state = applyEvent(
       withContent({ fog }),
       event({
@@ -307,6 +493,8 @@ describe('applyEvent', () => {
           hiddenStrokeIds: [],
           revealedWalls: [],
           hiddenWallIds: [],
+          revealedObjects: [],
+          hiddenObjectIds: [],
         },
       }),
     );
@@ -320,6 +508,7 @@ describe('applyEvent', () => {
       width: 3,
       points: [0, 0, 1, 1],
       playerDrawn: false,
+      authorParticipantId: null,
     };
     const playerLine = { ...gmLine, id: 'p', playerDrawn: true };
 
@@ -342,12 +531,19 @@ describe('applyEvent', () => {
       worldHeight: 1400,
       showGrid: true,
       gridColor: '#ffffff',
+      backgroundColor: '#2b2d36',
       gridOpacity: 0.5,
       imageScale: 1,
       imageOffsetX: 0,
       imageOffsetY: 0,
       fogEnabled: false,
       autoRecalculateFog: false,
+      defaultVisionRadius: 6,
+      turnsEnabled: false,
+      turn: 1,
+      statesEnabled: false,
+      stateTurnsGmOnly: true,
+      sortOrder: 1,
       revealed: false,
     };
 
@@ -376,6 +572,28 @@ describe('applyEvent', () => {
       expect(state.maps[1].tokens).toEqual([token]);
     });
 
+    it('keeps the maps in tab order when a map moves or arrives', () => {
+      let state = applyEvent(withDungeon(), event({ type: 'TOKEN_ADDED', mapId: 'm2', token }));
+      state = applyEvent(
+        state,
+        event({ type: 'MAP_UPDATED', mapId: 'm2', map: { ...dungeonInfo, sortOrder: -1 } }),
+      );
+      expect(state.maps.map((m) => m.id)).toEqual(['m2', 'm1']);
+      expect(state.maps[0].tokens).toEqual([token]);
+
+      const cave = { ...dungeonInfo, id: 'm3', name: 'Cave', sortOrder: 0 };
+      state = applyEvent(state, event({ type: 'MAP_ADDED', mapId: 'm3', map: cave }));
+      expect(state.maps.map((m) => m.id)).toEqual(['m2', 'm1', 'm3']);
+    });
+
+    it('reorders the tabs locally right away', () => {
+      const state = withMapOrder(withDungeon(), ['m2', 'm1']);
+      expect(state.maps.map((m) => [m.id, m.sortOrder])).toEqual([
+        ['m2', 0],
+        ['m1', 1],
+      ]);
+    });
+
     it('applies map events only to their own map', () => {
       const state = applyEvent(withDungeon(), event({ type: 'TOKEN_ADDED', mapId: 'm2', token }));
       expect(state.maps[0].tokens).toEqual([]);
@@ -401,6 +619,17 @@ describe('applyEvent', () => {
       expect(withTokenPosition(state, 'm1', 't1', 7, 8).maps[1].tokens[0]).toMatchObject({
         x: 1,
         y: 2,
+      });
+    });
+
+    it('turns a token when given an angle and keeps the way it faces otherwise', () => {
+      const state = applyEvent(withDungeon(), event({ type: 'TOKEN_ADDED', mapId: 'm2', token }));
+      const turned = withTokenPosition(state, 'm2', 't1', 1, 2, 90);
+      expect(turned.maps[1].tokens[0]).toMatchObject({ x: 1, y: 2, rotation: 90 });
+      expect(withTokenPosition(turned, 'm2', 't1', 5, 6).maps[1].tokens[0]).toMatchObject({
+        x: 5,
+        y: 6,
+        rotation: 90,
       });
     });
 

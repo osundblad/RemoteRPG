@@ -21,7 +21,19 @@ export class FogMask {
   /** Whether the PCs see this board position right now. */
   isVisibleAt(x: number, y: number): boolean {
     const { originX, originY, cellSize } = this.fog;
-    return this.isVisibleCell(Math.floor((x - originX) / cellSize), Math.floor((y - originY) / cellSize));
+    return this.isVisibleCell(
+      Math.floor((x - originX) / cellSize),
+      Math.floor((y - originY) / cellSize),
+    );
+  }
+
+  /** Whether the PCs have ever seen this board position. */
+  isExploredAt(x: number, y: number): boolean {
+    const { originX, originY, cellSize } = this.fog;
+    return this.isExploredCell(
+      Math.floor((x - originX) / cellSize),
+      Math.floor((y - originY) / cellSize),
+    );
   }
 
   private bit(bits: Uint8Array, col: number, row: number): boolean {

@@ -1,0 +1,787 @@
+import { Document, isMap, isNode, isPair, isScalar, isSeq, parseDocument } from 'yaml';
+import { gearToInput } from './gear';
+import { inGrid, overlap } from './hit-figure';
+import { DEFAULT_TABLE_NAME } from './hit-tables';
+import { armorEntry, gearValues } from './sheet-yaml';
+import {
+  CampaignSkill,
+  CampaignStat,
+  CampaignState,
+  Gear,
+  GearInput,
+  HitLocation,
+  HitLocationBox,
+  HitLocationTable,
+  HitPoints,
+  StatModifierStyle,
+} from './models';
+import { groupComments, skillsWithGroups } from './skill-groups';
+
+/** The server's limits on the campaign's states and hit points. */
+const MAX_STATS = 24;
+const MAX_SKILLS = 100;
+const MAX_SKILL_ENTRIES = 150;
+const MAX_ABBREVIATION = 8;
+const MAX_STATES = 24;
+const MAX_LOCATIONS = 24;
+const MAX_LOCATION_NUMBER = 999;
+const MAX_NAME = 40;
+const MIN_DIE = 2;
+const MAX_DIE = 100;
+const DEFAULT_DIE = 20;
+const DEFAULT_ICON = 'stunned';
+
+const KEYS = [
+  'stats',
+  'stat modifier style',
+  'skills',
+  'track experience',
+  'states',
+  'hit points',
+  'gear',
+];
+const MAX_GEAR = 100;
+const STAT_MODIFIER_STYLES: readonly StatModifierStyle[] = ['DELTA', 'STRUCK', 'CHEVRON'];
+const STATE_KEYS = ['icon', 'turns', 'may act'];
+const MAX_TABLES = 12;
+const HP_KEYS = ['track', 'total hp', 'hit locations', 'locations reduce total', 'armor', 'tables'];
+const TABLE_KEYS = ['die', 'total hp box', 'locations'];
+/** The keys of the single table of files from before there could be several, given among the hit points. */
+const LEGACY_TABLE_KEYS = TABLE_KEYS;
+const LOCATION_KEYS = ['name', 'rolls', 'box'];
+
+/**
+ * A campaign settings file read: the stats, skills, PC/NPC states and hit points it gives the campaign (without ids), and the entries
+ * left out because they could not be used; or, when it is not a settings file at all, why.
+ */
+export type CampaignSettingsFile =
+  | {
+      ok: true;
+      stats: CampaignStat[];
+      statModifierStyle: StatModifierStyle;
+      skills: CampaignSkill[];
+      trackExperience: boolean;
+      states: CampaignState[];
+      hitPoints: HitPoints;
+      /** The library of gear, with stats by abbreviation: they get ids once the stats are saved. */
+      gear: GearInput[];
+      ignored: string[];
+    }
+  | { ok: false; problems: string[] };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * The campaign's stats, skills, PC/NPC states and hit point settings as a file, e.g.
+ *
+ * <pre>
+ * stats:
+ *   STR: Strength
+ * stat modifier style: delta
+ * skills:
+ *   # Perception
+ *   - Listen
+ *   - Spot Hidden
+ * track experience: true
+ * states:
+ *   Stunned:
+ *     icon: stunned
+ *     turns: true
+ *     may act: false
+ * hit points:
+ *   track: true
+ *   total hp: true
+ *   hit locations: true
+ *   locations reduce total: true
+ *   armor: true
+ *   tables:
+ *     Humanoid:
+ *       die: 20
+ *       total hp box: 0,0,2,2
+ *       locations:
+ *         1:
+ *           name: Right leg
+ *           rolls: 1-3
+ *           box: 2,6,2,2.5
+ *         7:
+ *           name: Head
+ *           rolls: 19-20
+ *     Four-legged animal:
+ *       die: 10
+ *       locations:
+ *         1: { name: Hind legs, rolls: 1-4 }
+ * gear:
+ *   Chain byrnie: { ap: { 3: 5, 4: 5, 5: 4 } }
+ *   Dragonskin: { ap: 6, stats: { CHA: -4 } }
+ * </pre>
+ *
+ * The hit location tables are keyed by name, which sheet files use too; the first is the one of sheets without a
+ * table of their own. A file from before there could be several tables gives the die, total hp box and locations of
+ * a single one among the hit points; that table is called Humanoid. Hit locations are keyed by their number, unique in
+ * the table, which sheet files use too and which stays when a location is renamed or moved. A location placed in the
+ * figure of a body has its box (x, y, width and height in grid cells, in halves), and so may Total HP.
+ * Stats are keyed by abbreviation, as in sheet files. Stat modifier style is how sheets show a stat temporarily
+ * lowered or raised: chevron (the default, left out), delta or struck. A group of skills is a comment above its first skill. Track
+ * experience tells whether PCs/NPCs collect experience in their skills. Stats, states and hit locations are in the campaign's order; a
+ * location hit by a single roll has just that number as its rolls. Armor (armor points; left out when off) needs hit
+ * points. Gear is written as in sheet files, without on.
+ */
+export function campaignSettingsToYaml(
+  stats: readonly CampaignStat[],
+  skills: readonly CampaignSkill[],
+  states: readonly CampaignState[],
+  hitPoints: HitPoints,
+  trackExperience = false,
+  statModifierStyle: StatModifierStyle = 'CHEVRON',
+  gear: readonly Gear[] = [],
+): string {
+  const file = {
+    stats: stats.length ? Object.fromEntries(stats.map((s) => [s.abbreviation, s.name])) : null,
+    ...(statModifierStyle !== 'CHEVRON'
+      ? { 'stat modifier style': statModifierStyle.toLowerCase() }
+      : {}),
+    skills: skills.length ? skills.filter((s) => !s.group).map((s) => s.name) : null,
+    ...(trackExperience ? { 'track experience': true } : {}),
+    states: states.length
+      ? Object.fromEntries(
+          states.map((s) => [s.name, { icon: s.icon, turns: s.hasDuration, 'may act': s.mayAct }]),
+        )
+      : null,
+    'hit points': {
+      track: hitPoints.enabled,
+      'total hp': hitPoints.totalHpUsed,
+      'hit locations': hitPoints.hitLocationsUsed,
+      'locations reduce total': hitPoints.locationsReduceTotal,
+      ...(hitPoints.armorEnabled ? { armor: true } : {}),
+      tables: hitPoints.tables.length
+        ? new Map(hitPoints.tables.map((t) => [t.name, tableEntry(t)]))
+        : null,
+    },
+    ...(gear.length
+      ? {
+          gear: new Map(
+            gear.map((g) => {
+              const { name, ap, locationAp, ...rest } = gearToInput(g, stats, false);
+              return [name, { ...armorEntry(ap, locationAp), ...rest }];
+            }),
+          ),
+        }
+      : {}),
+  };
+  const doc = new Document(file);
+  groupComments(doc.get('skills', true), skills);
+  const gearNode = doc.get('gear', true);
+  if (isMap(gearNode)) {
+    for (const pair of gearNode.items) {
+      if (isPair(pair) && isMap(pair.value)) {
+        pair.value.flow = true;
+      }
+    }
+  }
+  return doc.toString({ nullStr: '' });
+}
+
+/** A table as in the tables of a settings file: its die, Total HP box and locations. */
+function tableEntry(table: HitLocationTable): Record<string, unknown> {
+  return {
+    die: table.die,
+    ...(table.totalBox ? { 'total hp box': boxText(table.totalBox) } : {}),
+    // A Map keeps the table's order; an object would put its number keys in numeric order.
+    locations: table.locations.length
+      ? new Map(
+          table.locations.map((l, i) => {
+            const rolls = l.rollFrom === l.rollTo ? l.rollFrom : `${l.rollFrom}-${l.rollTo}`;
+            const box = l.box && boxText(l.box);
+            return [
+              l.number ?? i + 1,
+              box ? { name: l.name, rolls, box } : { name: l.name, rolls },
+            ];
+          }),
+        )
+      : null,
+  };
+}
+
+/**
+ * A hit location table as a file: the table keyed by its name, as among the tables of a settings file, e.g.
+ *
+ * <pre>
+ * Humanoid:
+ *   die: 20
+ *   total hp box: 0,0,2,2
+ *   locations:
+ *     1: { name: Right leg, rolls: 1-3, box: 2,6,2,2.5 }
+ *     7: { name: Head, rolls: 19-20 }
+ * </pre>
+ */
+export function hitLocationTableToYaml(table: HitLocationTable): string {
+  return new Document(new Map([[table.name.trim(), tableEntry(table)]])).toString({
+    nullStr: '',
+  });
+}
+
+/** A hit location table file read: the table (without ids) and what was left out; or, when it is none, why. */
+export type HitLocationTableFile =
+  { ok: true; table: HitLocationTable; ignored: string[] } | { ok: false; problems: string[] };
+
+/**
+ * Reads a hit location table file, or the tables of a campaign settings file. Of several tables, the one called
+ * {@code preferred} (ignoring case) is read, else the first; the others are left out.
+ */
+export function hitLocationTableFromYaml(text: string, preferred = ''): HitLocationTableFile {
+  const doc = parseDocument(text, { uniqueKeys: false });
+  if (doc.errors.length) {
+    return { ok: false, problems: doc.errors.map((e) => e.message.split('\n')[0]) };
+  }
+  const notATable = { ok: false as const, problems: ['The file must give a hit location table.'] };
+  if (!isMap(doc.contents)) {
+    return notATable;
+  }
+  const file = doc.toJS() as Record<string, unknown>;
+  const ignored: string[] = [];
+  const tables =
+    'hit points' in file
+      ? readHitPoints(doc, file['hit points'], []).tables
+      : readTables(doc, [], file, ignored);
+  if (!tables.length) {
+    return notATable;
+  }
+  const wanted = preferred.trim().toLowerCase();
+  const table = tables.find((t) => t.name.toLowerCase() === wanted) ?? tables[0];
+  ignored.push(...tables.filter((t) => t !== table).map((t) => `table ${t.name}`));
+  return { ok: true, table, ignored };
+}
+
+/** The library of gear; names used twice (ignoring case) or longer than the server takes are left out. */
+function readGear(value: unknown, ignored: string[]): GearInput[] {
+  const names = new Set<string>();
+  const result: GearInput[] = [];
+  for (const g of gearValues(value, ignored)) {
+    const name = g.name.toLowerCase();
+    if (g.name.length > MAX_NAME || names.has(name) || result.length >= MAX_GEAR) {
+      ignored.push(`gear ${g.name}`);
+      continue;
+    }
+    names.add(name);
+    const { on, ...rest } = g;
+    if (on !== undefined) {
+      ignored.push(`${g.name} on`);
+    }
+    result.push(rest);
+  }
+  return result;
+}
+
+/**
+ * Reads a campaign settings file. It replaces the campaign's settings, so what it leaves out is empty: no stats, no states, hit
+ * points not tracked, no Total HP and no hit locations, and experience not tracked. Entries that cannot be used (unknown keys and icons, values of
+ * the wrong kind, names used twice, rolls off the die or shared with an earlier location) are left out; only a file
+ * that is not YAML, or not a list of entries, is refused.
+ */
+export function campaignSettingsFromYaml(
+  text: string,
+  icons: readonly string[],
+): CampaignSettingsFile {
+  const doc = parseDocument(text, { uniqueKeys: false });
+  if (doc.errors.length) {
+    return { ok: false, problems: doc.errors.map((e) => e.message.split('\n')[0]) };
+  }
+  if (!isMap(doc.contents)) {
+    return { ok: false, problems: ['The file must list stats, states and hit points.'] };
+  }
+  const file = doc.toJS() as Record<string, unknown>;
+  const ignored: string[] = Object.keys(file).filter((k) => !KEYS.includes(k));
+  return {
+    ok: true,
+    stats: readStats(file['stats'], ignored),
+    statModifierStyle: readStatModifierStyle(file['stat modifier style'], ignored),
+    skills: readSkills(doc, text, ignored),
+    trackExperience: readTrackExperience(file['track experience'], ignored),
+    states: readStates(file['states'], icons, ignored),
+    hitPoints: readHitPoints(doc, file['hit points'], ignored),
+    gear: readGear(file['gear'], ignored),
+    ignored,
+  };
+}
+
+function readTrackExperience(value: unknown, ignored: string[]): boolean {
+  if (typeof value === 'boolean') {
+    return value;
+  }
+  if (value !== undefined && value !== null) {
+    ignored.push(`track experience ${shown(value)}`);
+  }
+  return false;
+}
+
+/** delta, struck or chevron, ignoring case; CHEVRON when missing or anything else. */
+function readStatModifierStyle(value: unknown, ignored: string[]): StatModifierStyle {
+  const style = typeof value === 'string' ? value.trim().toUpperCase() : '';
+  const known = STAT_MODIFIER_STYLES.find((s) => s === style);
+  if (known) {
+    return known;
+  }
+  if (value !== undefined && value !== null) {
+    ignored.push(`stat modifier style ${shown(value)}`);
+  }
+  return 'CHEVRON';
+}
+
+/** Abbreviation: name; both needed, and neither used twice (ignoring case). */
+function readStats(value: unknown, ignored: string[]): CampaignStat[] {
+  if (value === undefined || value === null) {
+    return [];
+  }
+  if (!isRecord(value)) {
+    ignored.push('stats');
+    return [];
+  }
+  const stats: CampaignStat[] = [];
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+  for (const [key, given] of Object.entries(value)) {
+    const abbreviation = key.trim();
+    const name = typeof given === 'string' ? given.trim() : '';
+    const usable =
+      abbreviation &&
+      abbreviation.length <= MAX_ABBREVIATION &&
+      name &&
+      name.length <= MAX_NAME &&
+      stats.length < MAX_STATS &&
+      !stats.some((s) => same(s.abbreviation, abbreviation) || same(s.name, name));
+    if (usable) {
+      stats.push({ id: null, name, abbreviation });
+    } else {
+      ignored.push(
+        given === null || given === undefined ? `stat ${key}` : `stat ${key} ${shown(given)}`,
+      );
+    }
+  }
+  return stats;
+}
+
+/** Skill names, none used twice (ignoring case), with the groups the comments among them name. */
+function readSkills(doc: Document, text: string, ignored: string[]): CampaignSkill[] {
+  const node = doc.get('skills', true);
+  if (node === undefined || node === null || (isScalar(node) && node.value === null)) {
+    return [];
+  }
+  if (!isSeq(node)) {
+    ignored.push('skills');
+    return [];
+  }
+  const skills: CampaignSkill[] = [];
+  const names = new Set<string>();
+  for (const entry of skillsWithGroups(doc, text)) {
+    const value = entry.name;
+    const name = typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '';
+    const usable =
+      name &&
+      name.length <= MAX_NAME &&
+      skills.length < MAX_SKILL_ENTRIES &&
+      (entry.group || (names.size < MAX_SKILLS && !names.has(name.toLowerCase())));
+    if (usable) {
+      skills.push({ id: null, name, group: entry.group });
+      if (!entry.group) {
+        names.add(name.toLowerCase());
+      }
+    } else {
+      ignored.push(`${entry.group ? 'skill group' : 'skill'} ${shown(value)}`);
+    }
+  }
+  return skills;
+}
+
+function readStates(value: unknown, icons: readonly string[], ignored: string[]): CampaignState[] {
+  if (value === undefined || value === null) {
+    return [];
+  }
+  if (!isRecord(value)) {
+    ignored.push('states');
+    return [];
+  }
+  const states: CampaignState[] = [];
+  const names = new Set<string>();
+  for (const [key, entry] of Object.entries(value)) {
+    const name = key.trim();
+    if (
+      !name ||
+      name.length > MAX_NAME ||
+      names.has(name.toLowerCase()) ||
+      states.length >= MAX_STATES
+    ) {
+      ignored.push(`state ${key}`);
+      continue;
+    }
+    const fields = entry === null ? {} : entry;
+    if (!isRecord(fields)) {
+      ignored.push(`state ${name}`);
+      continue;
+    }
+    ignored.push(
+      ...Object.keys(fields)
+        .filter((k) => !STATE_KEYS.includes(k))
+        .map((k) => `${name} ${k}`),
+    );
+    names.add(name.toLowerCase());
+    let icon = DEFAULT_ICON;
+    if (fields['icon'] !== undefined && fields['icon'] !== null) {
+      const given = String(fields['icon']).trim().toLowerCase();
+      if (icons.includes(given)) {
+        icon = given;
+      } else {
+        ignored.push(`${name} icon ${given}`);
+      }
+    }
+    states.push({
+      id: null,
+      name,
+      icon,
+      hasDuration: flag(fields, 'turns', true, name, ignored),
+      mayAct: flag(fields, 'may act', true, name, ignored),
+    });
+  }
+  return states;
+}
+
+/**
+ * The entries of the map at {@code path} as key and value, in the file's order: read into an object, number keys
+ * would come in numeric order. Null when there is no map there.
+ */
+function entriesAt(doc: Document, path: string[]): [string, unknown][] | null {
+  const node = doc.getIn(path, true);
+  if (!isMap(node)) {
+    return null;
+  }
+  return node.items.map((pair) => [
+    String(isScalar(pair.key) ? pair.key.value : pair.key),
+    isNode(pair.value) ? pair.value.toJS(doc) : (pair.value ?? null),
+  ]);
+}
+
+function readHitPoints(doc: Document, value: unknown, ignored: string[]): HitPoints {
+  const hp: HitPoints = {
+    enabled: false,
+    totalHpUsed: false,
+    hitLocationsUsed: false,
+    tables: [],
+    locationsReduceTotal: false,
+    armorEnabled: false,
+  };
+  if (value === undefined || value === null) {
+    return hp;
+  }
+  if (!isRecord(value)) {
+    ignored.push('hit points');
+    return hp;
+  }
+  const legacy = !('tables' in value) && LEGACY_TABLE_KEYS.some((k) => k in value);
+  ignored.push(
+    ...Object.keys(value)
+      .filter((k) => !HP_KEYS.includes(k) && !(legacy && LEGACY_TABLE_KEYS.includes(k)))
+      .map((k) => `hit points ${k}`),
+  );
+  hp.enabled = flag(value, 'track', false, 'hit points', ignored);
+  hp.totalHpUsed = flag(value, 'total hp', false, 'hit points', ignored);
+  hp.hitLocationsUsed = flag(value, 'hit locations', false, 'hit points', ignored);
+  hp.locationsReduceTotal = flag(value, 'locations reduce total', false, 'hit points', ignored);
+  hp.armorEnabled = flag(value, 'armor', false, 'hit points', ignored);
+  if (legacy) {
+    // TODO: remove reading a single table in place of tables once the files from before tables are converted.
+    hp.tables = [readTable(doc, ['hit points'], DEFAULT_TABLE_NAME, value, '', ignored)];
+  } else {
+    hp.tables = readTables(doc, ['hit points', 'tables'], value['tables'], ignored);
+  }
+  const anyLocation = hp.tables.some((t) => t.locations.length);
+  if (hp.enabled && !hp.totalHpUsed && (!hp.hitLocationsUsed || !anyLocation)) {
+    ignored.push('hit points track (needs Total HP or a hit location)');
+    hp.enabled = false;
+  }
+  if (hp.armorEnabled && !hp.enabled) {
+    ignored.push('hit points armor (needs hit points tracked)');
+    hp.armorEnabled = false;
+  }
+  return hp;
+}
+
+/**
+ * The tables by name at {@code path}, in the file's order; names used twice (ignoring case) or too long are left out.
+ */
+function readTables(
+  doc: Document,
+  path: string[],
+  value: unknown,
+  ignored: string[],
+): HitLocationTable[] {
+  if (value === undefined || value === null) {
+    return [];
+  }
+  if (!isRecord(value)) {
+    ignored.push('hit points tables');
+    return [];
+  }
+  const tables: HitLocationTable[] = [];
+  for (const [key, entry] of entriesAt(doc, path) ?? Object.entries(value)) {
+    const name = key.trim();
+    const fields = entry === null ? {} : entry;
+    if (
+      !name ||
+      name.length > MAX_NAME ||
+      tables.length >= MAX_TABLES ||
+      tables.some((t) => t.name.toLowerCase() === name.toLowerCase()) ||
+      !isRecord(fields)
+    ) {
+      ignored.push(`table ${key}`);
+      continue;
+    }
+    ignored.push(
+      ...Object.keys(fields)
+        .filter((k) => !TABLE_KEYS.includes(k))
+        .map((k) => `${name} ${k}`),
+    );
+    tables.push(readTable(doc, [...path, key], name, fields, `${name} `, ignored));
+  }
+  return tables;
+}
+
+/** A table's die, locations and Total HP box, from {@code fields} at {@code path}; {@code owner} prefixes what is left out. */
+function readTable(
+  doc: Document,
+  path: string[],
+  name: string,
+  fields: Record<string, unknown>,
+  owner: string,
+  ignored: string[],
+): HitLocationTable {
+  const table: HitLocationTable = {
+    id: null,
+    name,
+    die: DEFAULT_DIE,
+    locations: [],
+    totalBox: null,
+  };
+  const die = fields['die'];
+  if (typeof die === 'number' && Number.isInteger(die) && die >= MIN_DIE && die <= MAX_DIE) {
+    table.die = die;
+  } else if (die !== undefined && die !== null) {
+    ignored.push(`${owner}die ${shown(die)}`);
+  }
+  table.locations = readLocations(
+    fields['locations'],
+    entriesAt(doc, [...path, 'locations']),
+    table.die,
+    ignored,
+  );
+  const totalBox = fields['total hp box'];
+  if (totalBox !== undefined && totalBox !== null) {
+    const box = boxOf(totalBox);
+    if (box && !table.locations.some((l) => l.box && overlap(l.box, box))) {
+      table.totalBox = box;
+    } else {
+      ignored.push(`${owner}total hp box ${shown(totalBox)}`);
+    }
+  }
+  return table;
+}
+
+/**
+ * Locations keyed by number, each with its name, rolls and box. A key that is not a number is a location from a file
+ * made before locations had numbers: the key is its name and the value its rolls, or its rolls and box.
+ */
+function readLocations(
+  value: unknown,
+  entries: [string, unknown][] | null,
+  die: number,
+  ignored: string[],
+): HitLocation[] {
+  if (value === undefined || value === null) {
+    return [];
+  }
+  if (!isRecord(value)) {
+    ignored.push('locations');
+    return [];
+  }
+  const locations: HitLocation[] = [];
+  for (const [key, entry] of entries ?? Object.entries(value)) {
+    let number: number | null = null;
+    let name: string;
+    if (/^\s*\d+\s*$/.test(key)) {
+      number = Number(key);
+      const given = isRecord(entry) ? entry['name'] : undefined;
+      name = given === undefined || given === null ? '' : String(given).trim();
+    } else {
+      // TODO: remove reading hit locations keyed by name once the files from before location numbers are converted.
+      name = key.trim();
+    }
+    const label = number === null ? name : `location ${number}${name ? ` ${name}` : ''}`;
+    let rolls = entry;
+    let box: HitLocationBox | null = null;
+    if (isRecord(entry)) {
+      ignored.push(
+        ...Object.keys(entry)
+          .filter((k) => !LOCATION_KEYS.includes(k) || (number === null && k === 'name'))
+          .map((k) => `${label} ${k}`),
+      );
+      rolls = entry['rolls'];
+      if (entry['box'] !== undefined && entry['box'] !== null) {
+        box = boxOf(entry['box']);
+        if (!box || locations.some((l) => l.box && overlap(l.box, box!))) {
+          ignored.push(`${label} box ${shown(entry['box'])}`);
+          box = null;
+        }
+      }
+    } else if (number !== null) {
+      rolls = undefined; // a numbered location needs its name
+    }
+    const range = rollRange(rolls);
+    const usable =
+      name &&
+      name.length <= MAX_NAME &&
+      locations.length < MAX_LOCATIONS &&
+      (number === null ||
+        (number >= 1 &&
+          number <= MAX_LOCATION_NUMBER &&
+          !locations.some((l) => l.number === number))) &&
+      !locations.some((l) => l.name.toLowerCase() === name.toLowerCase()) &&
+      range &&
+      range.from >= 1 &&
+      range.to <= die &&
+      !locations.some((l) => range.from <= l.rollTo && range.to >= l.rollFrom);
+    if (usable) {
+      locations.push({ id: null, number, name, rollFrom: range.from, rollTo: range.to, box });
+    } else {
+      ignored.push(rolls === null || rolls === undefined ? label : `${label} ${shown(rolls)}`);
+    }
+  }
+  return locations;
+}
+
+function boxText(box: HitLocationBox): string {
+  return `${box.x},${box.y},${box.w},${box.h}`;
+}
+
+/** "x,y,w,h" (whole or half cells, such as 2.5) inside the grid, or null. */
+function boxOf(value: unknown): HitLocationBox | null {
+  const parts = typeof value === 'string' ? value.split(',').map((p) => p.trim()) : [];
+  if (parts.length !== 4 || parts.some((p) => !/^\d+(\.\d+)?$/.test(p))) {
+    return null;
+  }
+  const [x, y, w, h] = parts.map(Number);
+  const box = { x, y, w, h };
+  return inGrid(box) ? box : null;
+}
+
+/** A roll (7) or rolls (7-9, lowest first). */
+function rollRange(value: unknown): { from: number; to: number } | null {
+  if (typeof value === 'number' && Number.isInteger(value)) {
+    return { from: value, to: value };
+  }
+  const match = typeof value === 'string' ? /^\s*(\d+)\s*-\s*(\d+)\s*$/.exec(value) : null;
+  if (!match) {
+    return null;
+  }
+  const from = Number(match[1]);
+  const to = Number(match[2]);
+  return from <= to ? { from, to } : null;
+}
+
+/** A yes/no entry: its value, or {@code fallback} when it is missing or not true or false. */
+function flag(
+  fields: Record<string, unknown>,
+  key: string,
+  fallback: boolean,
+  owner: string,
+  ignored: string[],
+): boolean {
+  const value = fields[key];
+  if (typeof value === 'boolean') {
+    return value;
+  }
+  if (value !== undefined && value !== null) {
+    ignored.push(`${owner} ${key} ${shown(value)}`);
+  }
+  return fallback;
+}
+
+function shown(value: unknown): string {
+  return typeof value === 'object' ? JSON.stringify(value) : String(value);
+}
+
+/**
+ * The read settings with the ids of the campaign's stats of the same abbreviation, skills, groups and states of the
+ * same names (ignoring case) and hit locations of the same numbers, so sheets keep their values and HP, and PCs and
+ * NPCs their states, in those that stay; a renamed hit location stays.
+ */
+export function matchedToCampaign(
+  stats: readonly CampaignStat[],
+  skills: readonly CampaignSkill[],
+  states: readonly CampaignState[],
+  hitPoints: HitPoints,
+  current: {
+    stats: readonly CampaignStat[];
+    skills: readonly CampaignSkill[];
+    states: readonly CampaignState[];
+    hitPoints: HitPoints;
+  },
+): {
+  stats: CampaignStat[];
+  skills: CampaignSkill[];
+  states: CampaignState[];
+  hitPoints: HitPoints;
+} {
+  const taken = new Set<string>();
+  const skillId = (skill: CampaignSkill) => {
+    const id =
+      current.skills.find(
+        (c) =>
+          c.id &&
+          !taken.has(c.id) &&
+          c.group === skill.group &&
+          c.name.trim().toLowerCase() === skill.name.toLowerCase(),
+      )?.id ?? null;
+    if (id) {
+      taken.add(id);
+    }
+    return id;
+  };
+  const idOf = (list: readonly { id: string | null; name: string }[], name: string) =>
+    list.find((x) => x.name.trim().toLowerCase() === name.toLowerCase())?.id ?? null;
+  return {
+    stats: stats.map((s) => ({
+      ...s,
+      id:
+        current.stats.find(
+          (c) => c.abbreviation.trim().toLowerCase() === s.abbreviation.toLowerCase(),
+        )?.id ?? null,
+    })),
+    skills: skills.map((s) => ({ ...s, id: skillId(s) })),
+    states: states.map((s) => ({ ...s, id: idOf(current.states, s.name) })),
+    hitPoints: {
+      ...hitPoints,
+      tables: hitPoints.tables.map((t) => {
+        // A single table is the campaign's single table, also when renamed (or read from a file from before tables).
+        const same =
+          current.hitPoints.tables.find(
+            (c) => c.name.trim().toLowerCase() === t.name.toLowerCase(),
+          ) ??
+          (hitPoints.tables.length === 1 && current.hitPoints.tables.length === 1
+            ? current.hitPoints.tables[0]
+            : undefined);
+        const locations = same?.locations ?? [];
+        return {
+          ...t,
+          id: same?.id ?? null,
+          locations: t.locations.map((l) => ({
+            ...l,
+            id:
+              l.number === null
+                ? // TODO: remove matching by name with reading hit locations keyed by name.
+                  idOf(locations, l.name)
+                : (locations.find((c) => c.number === l.number)?.id ?? null),
+          })),
+        };
+      }),
+    },
+  };
+}

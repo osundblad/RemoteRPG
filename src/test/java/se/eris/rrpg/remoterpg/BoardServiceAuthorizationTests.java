@@ -15,6 +15,7 @@ import se.eris.rrpg.remoterpg.dto.EraseStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.AssignOwnerCommand;
 import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.StrokeDto;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
@@ -359,6 +360,29 @@ class BoardServiceAuthorizationTests {
 
         board.clearStrokes(gm, sessionId, mapId);
         assertThat(mapOf(gm).strokes()).isEmpty();
+    }
+
+    @Test
+    void everybodyClearsOnlyTheirOwnDrawingsWithClearMine() {
+        allowPlayersToDraw();
+        var stroke = new AddStrokeCommand("#000000", 3, List.of(0.0, 0.0, 10.0, 10.0));
+        var gmLine = board.addStroke(gm, sessionId, mapId, stroke).stroke();
+        var mine = board.addStroke(player, sessionId, mapId, stroke).stroke();
+        var mineToo = board.addStroke(player, sessionId, mapId, stroke).stroke();
+        var theirs = board.addStroke(otherPlayer, sessionId, mapId, stroke).stroke();
+        assertThat(mine.authorParticipantId()).isEqualTo(player.participantId());
+
+        List<BoardEvent> cleared = board.clearMyStrokes(player, sessionId, mapId);
+        assertThat(cleared).allSatisfy(e -> assertThat(e.type()).isEqualTo(EventType.STROKE_ERASED));
+        assertThat(cleared).extracting(BoardEvent::strokeId).containsExactlyInAnyOrder(mine.id(), mineToo.id());
+        assertThat(mapOf(gm).strokes()).extracting(StrokeDto::id).containsExactlyInAnyOrder(gmLine.id(), theirs.id());
+
+        board.clearMyStrokes(gm, sessionId, mapId);
+        assertThat(mapOf(gm).strokes()).extracting(StrokeDto::id).containsExactly(theirs.id());
+
+        board.updateSettings(gm, sessionId, new SessionSettings(false, false, false));
+        assertThatThrownBy(() -> board.clearMyStrokes(otherPlayer, sessionId, mapId))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
     }
 
     @Test

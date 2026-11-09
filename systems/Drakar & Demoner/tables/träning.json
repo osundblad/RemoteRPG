@@ -1,0 +1,24 @@
+{
+  "table": {
+    "name": "träning",
+    "entries": [
+      {"weight": 100, "result": "[antal] armhävningar"},
+      {"weight": 100, "result": "[antal] situps"},
+      {"weight": 100, "result": "[antal] hantlar"},
+      {"weight": 100, "result": "[träning] och [träning]"}
+    ],
+    "subTables": [
+      {
+        "name": "antal",
+        "entries": [
+          {"weight": 10, "result": "5"},
+          {"weight": 20, "result": "6"},
+          {"weight": 30, "result": "7"},
+          {"weight": 40, "result": "8"},
+          {"weight": 50, "result": "9"},
+          {"weight": 60, "result": "10"}
+        ]
+      }
+    ]
+  }
+}

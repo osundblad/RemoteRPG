@@ -1,0 +1,275 @@
+package se.eris.rrpg.remoterpg;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.GeneratorProjectDto;
+import se.eris.rrpg.remoterpg.dto.GeneratorProjectRequest;
+import se.eris.rrpg.remoterpg.dto.GeneratorRollRequest;
+import se.eris.rrpg.remoterpg.dto.GeneratorRollResultDto;
+import se.eris.rrpg.remoterpg.dto.GeneratorTableDto;
+import se.eris.rrpg.remoterpg.dto.GeneratorUploadResult;
+import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
+import se.eris.rrpg.remoterpg.dto.SessionInfo;
+import se.eris.rrpg.remoterpg.generator.EntryJson;
+import se.eris.rrpg.remoterpg.generator.TableJson;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.GeneratorService;
+import se.eris.rrpg.remoterpg.service.SessionService;
+
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.zip.ZipEntry;
+import java.util.stream.Stream;
+import java.util.zip.ZipInputStream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest
+class GeneratorTests {
+
+    private static final String PATHS = """
+            {"table": {"name": "paths", "entries": [
+              {"weight": 1, "result": "turns [direction] ${1}m", "expressions": ["d(9)*100"],
+               "attributes": {"kind": ["path"]}}
+            ], "subTables": [
+              {"name": "direction", "entries": [{"result": "left"}, {"result": "right"}]}
+            ]}}
+            """;
+
+    @Autowired
+    GeneratorService generator;
+    @Autowired
+    SessionService sessions;
+
+    ParticipantPrincipal aliceGm;
+    ParticipantPrincipal bobGm;
+    ParticipantPrincipal player;
+    String alice;
+    String bob;
+
+    @BeforeEach
+    void setUp() {
+        SessionInfo a = sessions.create(new CreateSessionRequest("Alice campaign", "Alice"));
+        aliceGm = new ParticipantPrincipal(a.participantId(), a.sessionId(), Role.GM);
+        SessionInfo b = sessions.create(new CreateSessionRequest("Bob campaign", "Bob"));
+        bobGm = new ParticipantPrincipal(b.participantId(), b.sessionId(), Role.GM);
+        SessionInfo p = sessions.join(new JoinSessionRequest(a.joinCode(), "Pat", null)).info();
+        player = new ParticipantPrincipal(p.participantId(), a.sessionId(), Role.PLAYER);
+        String unique = UUID.randomUUID().toString();
+        alice = "alice-" + unique + "@example.com";
+        bob = "bob-" + unique + "@example.com";
+    }
+
+    private GeneratorProjectDto project(String name, boolean isPublic) {
+        return generator.create(aliceGm, alice, new GeneratorProjectRequest(name, "Woods and paths", isPublic));
+    }
+
+    private static Map<String, byte[]> files(String... nameAndContent) {
+        Map<String, byte[]> files = new LinkedHashMap<>();
+        for (int i = 0; i < nameAndContent.length; i += 2) {
+            files.put(nameAndContent[i], nameAndContent[i + 1].getBytes(StandardCharsets.UTF_8));
+        }
+        return files;
+    }
+
+    private static HttpStatus status(Throwable e) {
+        return HttpStatus.valueOf(((ResponseStatusException) e).getStatusCode().value());
+    }
+
+    @Test
+    void aGameMasterHasProjectsOfTheirOwn() {
+        GeneratorProjectDto created = project("Enchanted wood", false);
+
+        assertThat(created.mine()).isTrue();
+        assertThat(created.ownerName()).isEqualTo("Alice");
+        assertThat(generator.myProjects(aliceGm, alice).projects()).extracting(GeneratorProjectDto::name)
+                .containsExactly("Enchanted wood");
+        assertThat(generator.myProjects(bobGm, bob).projects()).isEmpty();
+        assertThatThrownBy(() -> project("enchanted WOOD", false))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
+    }
+
+    @Test
+    void withoutAGoogleSignInAGameMasterOwnsNothing() {
+        assertThat(generator.myProjects(aliceGm, null).canOwn()).isFalse();
+        assertThatThrownBy(() -> generator.create(aliceGm, null, new GeneratorProjectRequest("X", "", false)))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+    }
+
+    @Test
+    void playersCannotUseTheGenerator() {
+        assertThatThrownBy(() -> generator.myProjects(player, alice))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+    }
+
+    @Test
+    void publicProjectsAreReadOnlyForOtherGameMasters() {
+        GeneratorProjectDto open = project("Open wood " + alice, true);
+        GeneratorProjectDto closed = project("Closed wood " + alice, false);
+        generator.upload(aliceGm, alice, open.id(), files("paths.json", PATHS), false);
+
+        assertThat(generator.searchPublic(bobGm, bob, "wood " + alice)).extracting(GeneratorProjectDto::id)
+                .containsExactly(open.id());
+        assertThat(generator.searchPublic(aliceGm, alice, "wood " + alice)).isEmpty();
+        assertThat(generator.project(bobGm, bob, open.id()).mine()).isFalse();
+        assertThat(generator.table(bobGm, bob, open.id(), "paths").table().entries()).hasSize(1);
+        assertThat(generator.roll(bobGm, bob, open.id(), new GeneratorRollRequest("paths", 2, List.of())))
+                .hasSize(2);
+
+        assertThatThrownBy(() -> generator.createTable(bobGm, bob, open.id(), "mine"))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+        assertThatThrownBy(() -> generator.update(bobGm, bob, open.id(),
+                new GeneratorProjectRequest("Taken", "", true)))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+        assertThatThrownBy(() -> generator.tables(bobGm, bob, closed.id()))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.NOT_FOUND));
+    }
+
+    @Test
+    void uploadedMagicItemTablesRoll() {
+        GeneratorProjectDto p = project("Upload", false);
+
+        GeneratorUploadResult result = generator.upload(aliceGm, alice, p.id(),
+                files("paths.json", PATHS, "broken.json", "{nope", "list.json", "{\"tables\": [\"a\"]}"), false);
+
+        assertThat(result.added()).containsExactly("paths");
+        assertThat(result.errors()).hasSize(2);
+        List<GeneratorRollResultDto> rolls = generator.roll(aliceGm, alice, p.id(),
+                new GeneratorRollRequest("paths", 20, List.of()));
+        assertThat(rolls).hasSize(20).allSatisfy(roll -> {
+            assertThat(roll.result()).matches("turns (left|right) [1-9]00m");
+            assertThat(roll.attributes()).containsEntry("kind", List.of("path"));
+        });
+    }
+
+    @Test
+    void uploadingATableThatExistsAsksFirst() {
+        GeneratorProjectDto p = project("Again", false);
+        generator.upload(aliceGm, alice, p.id(), files("paths.json", PATHS), false);
+
+        GeneratorUploadResult again = generator.upload(aliceGm, alice, p.id(), files("paths.json", PATHS), false);
+        assertThat(again.conflicts()).containsExactly("paths");
+        assertThat(again.added()).isEmpty();
+
+        assertThat(generator.upload(aliceGm, alice, p.id(), files("paths.json", PATHS), true).replaced())
+                .containsExactly("paths");
+    }
+
+    @Test
+    void savingChecksTheTable() {
+        GeneratorProjectDto p = project("Save", false);
+        generator.createTable(aliceGm, alice, p.id(), "loot");
+
+        GeneratorTableDto saved = generator.saveTable(aliceGm, alice, p.id(), "loot", new TableJson("loot",
+                List.of(new EntryJson(3, "[coins] and [gem]", null, null, null, null, null, null)),
+                List.of(new TableJson("coins",
+                        List.of(new EntryJson(1, "${1} gp", null, null, null, List.of("d(6)*10"), null, null)),
+                        List.of()))));
+        assertThat(saved.warnings()).containsExactly("loot, row 1: no table called gem");
+
+        assertThatThrownBy(() -> generator.saveTable(aliceGm, alice, p.id(), "loot", new TableJson("loot",
+                List.of(new EntryJson(-1, "[bad name]", null, Map.of("x", "%2"), null, null, null, null)),
+                List.of())))
+                .satisfies(e -> {
+                    assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(e.getMessage()).contains("negative").contains("brackets").contains("weight modifier");
+                });
+    }
+
+    @Test
+    void savingUnderAnotherNameRenamesTheTable() {
+        GeneratorProjectDto p = project("Rename", false);
+        generator.createTable(aliceGm, alice, p.id(), "old");
+        generator.createTable(aliceGm, alice, p.id(), "taken");
+
+        generator.saveTable(aliceGm, alice, p.id(), "old", new TableJson("new",
+                List.of(new EntryJson(1, "x", null, null, null, null, null, null)), List.of()));
+
+        assertThat(generator.tables(aliceGm, alice, p.id())).extracting(t -> t.name())
+                .containsExactly("new", "taken");
+        assertThatThrownBy(() -> generator.saveTable(aliceGm, alice, p.id(), "new", new TableJson("taken",
+                List.of(), List.of())))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
+    }
+
+    @Test
+    void theDownloadedZipUploadsAgain() throws Exception {
+        GeneratorProjectDto p = project("Zip", false);
+        generator.upload(aliceGm, alice, p.id(), files("paths.json", PATHS), false);
+
+        ByteArrayOutputStream zip = new ByteArrayOutputStream();
+        generator.download(aliceGm, alice, p.id(), zip);
+
+        List<String> names = new ArrayList<>();
+        try (ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(zip.toByteArray()))) {
+            ZipEntry entry;
+            while ((entry = in.getNextEntry()) != null) {
+                names.add(entry.getName());
+                assertThat(new String(in.readAllBytes(), StandardCharsets.UTF_8))
+                        .contains("\"table\"").contains("\"subTables\"").doesNotContain("null");
+            }
+        }
+        assertThat(names).containsExactly("paths.json");
+
+        GeneratorProjectDto copy = project("Zip copy", false);
+        Map<String, byte[]> upload = new LinkedHashMap<>();
+        upload.put("tables.zip", zip.toByteArray());
+        assertThat(generator.upload(aliceGm, alice, copy.id(), upload, false).added()).containsExactly("paths");
+    }
+
+    /** The magic-item project's tables (in systems/) upload without errors and roll. */
+    @Test
+    void theSampleTablesRoll() throws Exception {
+        Path folder = Path.of("systems", "Drakar & Demoner", "tables");
+        Map<String, byte[]> samples = new LinkedHashMap<>();
+        try (Stream<Path> files = Files.walk(folder)) {
+            for (Path file : files.filter(f -> f.toString().endsWith(".json")).toList()) {
+                samples.put(file.getFileName().toString(), Files.readAllBytes(file));
+            }
+        }
+        GeneratorProjectDto p = project("Samples", false);
+
+        GeneratorUploadResult result = generator.upload(aliceGm, alice, p.id(), samples, false);
+
+        assertThat(result.errors()).isEmpty();
+        assertThat(result.added()).hasSize(samples.size());
+        for (String table : result.added()) {
+            assertThat(generator.roll(aliceGm, alice, p.id(), new GeneratorRollRequest(table, 50, List.of())))
+                    .as(table)
+                    .hasSize(50)
+                    .allSatisfy(roll -> assertThat(roll.result()).doesNotContain("[").doesNotContain("${"));
+        }
+    }
+
+    @Test
+    void rollingReportsBrokenTables() {
+        GeneratorProjectDto p = project("Broken", false);
+        generator.upload(aliceGm, alice, p.id(), files("a.json",
+                "{\"table\": {\"name\": \"a\", \"entries\": [{\"result\": \"[missing]\"}]}}"), false);
+
+        assertThatThrownBy(() -> generator.roll(aliceGm, alice, p.id(), new GeneratorRollRequest("a", 1, null)))
+                .satisfies(e -> {
+                    assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(e.getMessage()).contains("missing");
+                });
+        assertThatThrownBy(() -> generator.roll(aliceGm, alice, p.id(), new GeneratorRollRequest("a", 101, null)))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
+    }
+}

@@ -1,0 +1,11 @@
+{
+  "table": {
+    "name": "magiska_föremål_ålder",
+    "entries": [
+      {"weight": 100, "result": "[magiska_föremål_typ]", "parameters": ["ålder:modern"], "attributes": {"ålder": ["modern"]}},
+      {"weight": 100, "result": "[magiska_föremål_typ]", "parameters": ["ålder:gammal"], "attributes": {"ålder": ["gammal"]}},
+      {"weight": 20, "result": "[magiska_föremål_typ]", "parameters": ["ålder:historisk"], "attributes": {"ålder": ["historisk"]}},
+      {"weight": 1, "result": "[magiska_föremål_typ]", "parameters": ["ålder:uråldrigt"], "attributes": {"ålder": ["uråldrig"]}}
+    ]
+  }
+}

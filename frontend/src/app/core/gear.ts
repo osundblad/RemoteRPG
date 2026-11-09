@@ -1,0 +1,199 @@
+import { CampaignStat, CharacterSheet, Gear, GearInput, HitLocation } from './models';
+
+/** Gear changes AP, stats and skills by at most this much either way; the server's limit. */
+export const MAX_GEAR_CHANGE = 999;
+/** The longest name a piece of gear may have; the server's limit. */
+export const MAX_GEAR_NAME = 40;
+
+/** What the gear that is on changes a value by, and which pieces do it, e.g. "Dragonskin -4". */
+export interface GearChange {
+  change: number;
+  sources: string[];
+}
+
+function signed(n: number): string {
+  return n > 0 ? `+${n}` : String(n);
+}
+
+function key(name: string): string {
+  return name.trim().toLowerCase();
+}
+
+function activeGear(sheet: CharacterSheet | null | undefined): Gear[] {
+  return (sheet?.gear ?? []).filter((g) => g.active);
+}
+
+/** What the sheet's gear that is on changes a stat by. */
+export function statGear(sheet: CharacterSheet | null | undefined, statId: string): GearChange {
+  const result: GearChange = { change: 0, sources: [] };
+  for (const g of activeGear(sheet)) {
+    for (const s of g.stats) {
+      if (s.statId === statId && s.change) {
+        result.change += s.change;
+        result.sources.push(`${g.name} ${signed(s.change)}`);
+      }
+    }
+  }
+  return result;
+}
+
+/** What the sheet's gear that is on changes a skill by; skills are matched by name, ignoring case. */
+export function skillGear(sheet: CharacterSheet | null | undefined, skill: string): GearChange {
+  const result: GearChange = { change: 0, sources: [] };
+  for (const g of activeGear(sheet)) {
+    for (const s of g.skills) {
+      if (key(s.name) === key(skill) && s.change) {
+        result.change += s.change;
+        result.sources.push(`${g.name} ${signed(s.change)}`);
+      }
+    }
+  }
+  return result;
+}
+
+/**
+ * The armor points at a hit location (by number), or of Total HP ({@code locationNumber} null): the base armor
+ * points plus those of the gear that is on there, never below 0. Armor at every location covers Total HP too.
+ */
+export function armorPoints(
+  sheet: CharacterSheet | null | undefined,
+  base: number,
+  locationNumber: number | null,
+): GearChange {
+  const result: GearChange = { change: base, sources: [] };
+  for (const g of activeGear(sheet)) {
+    const ap = g.armor
+      .filter((a) => a.location === null || a.location === locationNumber)
+      .reduce((sum, a) => sum + a.ap, 0);
+    if (ap) {
+      result.change += ap;
+      result.sources.push(`${g.name} ${signed(ap)}`);
+    }
+  }
+  result.change = Math.max(0, result.change);
+  return result;
+}
+
+/** What armor points come from, e.g. "Armor points: 2 base, Leather armor +2". */
+export function armorTitle(base: number, ap: GearChange): string {
+  const parts = [...(base ? [`${base} base`] : []), ...ap.sources];
+  return parts.length ? `Armor points: ${parts.join(', ')}` : 'Armor points';
+}
+
+/** The stat's value with its temporary modifier and the gear that is on, never below 0. */
+export function effectiveStat(
+  sheet: CharacterSheet | null | undefined,
+  stat: { statId: string; value: number; modifier?: number },
+): number {
+  return Math.max(0, stat.value + (stat.modifier ?? 0) + statGear(sheet, stat.statId).change);
+}
+
+/** The skill's value with the gear that is on, never below 0. */
+export function effectiveSkill(
+  sheet: CharacterSheet | null | undefined,
+  skill: { name: string; value: number },
+): number {
+  return Math.max(0, skill.value + skillGear(sheet, skill.name).change);
+}
+
+/**
+ * What a piece of gear does, e.g. "1 AP · 5 AP Arms, Chest · CHA -4 · Dodge +5": armor at every location, then at
+ * locations with the same armor points together. Locations and stats the campaign no longer has are left out.
+ */
+export function describeGear(
+  gear: Gear,
+  stats: readonly CampaignStat[],
+  locations: readonly HitLocation[],
+  armor: boolean,
+): string {
+  const parts: string[] = [];
+  if (armor) {
+    const everywhere = gear.armor.find((a) => a.location === null);
+    if (everywhere?.ap) {
+      parts.push(`${everywhere.ap} AP`);
+    }
+    const byAp = new Map<number, string[]>();
+    for (const a of gear.armor) {
+      const name = locations.find((l) => a.location !== null && l.number === a.location)?.name;
+      if (name && a.ap) {
+        byAp.set(a.ap, [...(byAp.get(a.ap) ?? []), name]);
+      }
+    }
+    byAp.forEach((names, ap) => parts.push(`${ap} AP ${names.join(', ')}`));
+  }
+  for (const s of gear.stats) {
+    const stat = stats.find((c) => c.id === s.statId);
+    if (stat && s.change) {
+      parts.push(`${stat.abbreviation} ${signed(s.change)}`);
+    }
+  }
+  for (const s of gear.skills) {
+    if (s.change) {
+      parts.push(`${s.name} ${signed(s.change)}`);
+    }
+  }
+  return parts.join(' · ');
+}
+
+/** Gear as a file writes it: stats by abbreviation, leaving out what is 0 or empty. */
+export function gearToInput(
+  gear: Gear,
+  stats: readonly CampaignStat[],
+  withOn: boolean,
+): GearInput {
+  const statChanges: Record<string, number> = {};
+  for (const s of gear.stats) {
+    const stat = stats.find((c) => c.id === s.statId);
+    if (stat && !(stat.abbreviation in statChanges)) {
+      statChanges[stat.abbreviation] = s.change;
+    }
+  }
+  const skillChanges: Record<string, number> = {};
+  for (const s of gear.skills) {
+    if (s.name.trim() && !(s.name.trim() in skillChanges)) {
+      skillChanges[s.name.trim()] = s.change;
+    }
+  }
+  const everywhere = gear.armor.find((a) => a.location === null)?.ap ?? 0;
+  const locationAp: Record<number, number> = {};
+  for (const a of gear.armor) {
+    if (a.location !== null && a.ap && !(a.location in locationAp)) {
+      locationAp[a.location] = a.ap;
+    }
+  }
+  return {
+    name: gear.name.trim(),
+    ...(withOn ? { on: gear.active !== false } : {}),
+    ...(everywhere ? { ap: everywhere } : {}),
+    ...(Object.keys(locationAp).length ? { locationAp } : {}),
+    ...(Object.keys(statChanges).length ? { stats: statChanges } : {}),
+    ...(Object.keys(skillChanges).length ? { skills: skillChanges } : {}),
+  };
+}
+
+/**
+ * Gear as a file gives it, with stats by abbreviation, matched to the campaign's stats (ignoring case); on a sheet
+ * it is on unless the file says otherwise. Stats the campaign does not have are left out.
+ */
+export function gearFromInput(
+  input: GearInput,
+  stats: readonly CampaignStat[],
+  onSheet: boolean,
+): Gear {
+  const statIds = new Map(stats.filter((s) => s.id).map((s) => [key(s.abbreviation), s.id!]));
+  return {
+    id: null,
+    name: input.name,
+    active: onSheet ? input.on !== false : null,
+    armor: [
+      ...(input.ap ? [{ location: null, ap: input.ap }] : []),
+      ...Object.entries(input.locationAp ?? {})
+        .filter(([, ap]) => ap)
+        .map(([location, ap]) => ({ location: Number(location), ap })),
+    ],
+    stats: Object.entries(input.stats ?? {})
+      .filter(([abbreviation]) => statIds.has(key(abbreviation)))
+      .map(([abbreviation, change]) => ({ statId: statIds.get(key(abbreviation))!, change })),
+    skills: Object.entries(input.skills ?? {}).map(([name, change]) => ({ name, change })),
+  };
+}

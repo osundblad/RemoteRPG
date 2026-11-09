@@ -17,6 +17,109 @@ export function distanceToSegment(
   return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
 }
 
+export interface Segment {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
+/**
+ * The stretch of {@code wall} around the point nearest to (px, py), between the closest places on either side where
+ * another segment crosses or touches it (or the wall's own ends). Mirrors the server's WallPieces, which decides
+ * what a Shift erase removes; this one only shows it.
+ */
+export function wallPieceAt(
+  wall: Segment,
+  others: readonly Segment[],
+  px: number,
+  py: number,
+): Segment {
+  const dx = wall.x2 - wall.x1;
+  const dy = wall.y2 - wall.y1;
+  const length = Math.hypot(dx, dy);
+  if (length === 0) {
+    return wall;
+  }
+  const tolerance = PIECE_TOLERANCE_PX / length;
+  const cuts = [0, 1];
+  for (const other of others) {
+    cuts.push(...cutsBy(wall, other, length).filter((t) => t > tolerance && t < 1 - tolerance));
+  }
+  cuts.sort((a, b) => a - b);
+  const at = Math.max(
+    0,
+    Math.min(1, ((px - wall.x1) * dx + (py - wall.y1) * dy) / (length * length)),
+  );
+  const from = cuts.filter((t) => t < 1 && t <= at).pop() ?? 0;
+  const to = cuts.find((t) => t > from) ?? 1;
+  return {
+    x1: wall.x1 + from * dx,
+    y1: wall.y1 + from * dy,
+    x2: wall.x1 + to * dx,
+    y2: wall.y1 + to * dy,
+  };
+}
+
+/** How close (in board pixels) another segment has to come to count as touching a wall. */
+const PIECE_TOLERANCE_PX = 0.5;
+
+/** Where along {@code wall} (0 at its start, 1 at its end) {@code other} crosses or touches it. */
+function cutsBy(wall: Segment, other: Segment, length: number): number[] {
+  const rx = wall.x2 - wall.x1;
+  const ry = wall.y2 - wall.y1;
+  const sx = other.x2 - other.x1;
+  const sy = other.y2 - other.y1;
+  const qx = other.x1 - wall.x1;
+  const qy = other.y1 - wall.y1;
+  const otherLength = Math.hypot(sx, sy);
+  if (otherLength === 0) {
+    return [];
+  }
+  const denominator = rx * sy - ry * sx;
+  if (Math.abs(denominator) > 1e-9 * length * otherLength) {
+    const t = (qx * sy - qy * sx) / denominator;
+    const u = (qx * ry - qy * rx) / denominator;
+    const slackT = PIECE_TOLERANCE_PX / length;
+    const slackU = PIECE_TOLERANCE_PX / otherLength;
+    return t >= -slackT && t <= 1 + slackT && u >= -slackU && u <= 1 + slackU ? [t] : [];
+  }
+  // Parallel: only a segment on the same line can touch, and then its ends cut the wall.
+  if (Math.abs(qx * ry - qy * rx) / length > PIECE_TOLERANCE_PX) {
+    return [];
+  }
+  const along = (x: number, y: number) =>
+    ((x - wall.x1) * rx + (y - wall.y1) * ry) / (length * length);
+  return [along(other.x1, other.y1), along(other.x2, other.y2)];
+}
+
+/** The fewest and most segments a circle wall is built from. */
+export const MIN_CIRCLE_SEGMENTS = 16;
+export const MAX_CIRCLE_SEGMENTS = 64;
+
+/**
+ * A closed ring of segments around (cx, cy) at {@code radius}, about {@code segmentLength} long each: a multiple of 4
+ * between {@link MIN_CIRCLE_SEGMENTS} and {@link MAX_CIRCLE_SEGMENTS}, starting due east, so the ring is symmetric
+ * across the grid lines through its centre. Neighbours share their end points exactly.
+ */
+export function circleSegments(
+  cx: number,
+  cy: number,
+  radius: number,
+  segmentLength: number,
+): Segment[] {
+  const wanted = Math.round((2 * Math.PI * radius) / segmentLength / 4) * 4;
+  const count = Math.max(MIN_CIRCLE_SEGMENTS, Math.min(MAX_CIRCLE_SEGMENTS, wanted));
+  const points = Array.from({ length: count }, (_, i) => {
+    const angle = (2 * Math.PI * i) / count;
+    return { x: cx + radius * Math.cos(angle), y: cy + radius * Math.sin(angle) };
+  });
+  return points.map((p, i) => {
+    const next = points[(i + 1) % count];
+    return { x1: p.x, y1: p.y, x2: next.x, y2: next.y };
+  });
+}
+
 /** Distance from a point to a polyline given as a flat list x0, y0, x1, y1, ... */
 export function distanceToPolyline(px: number, py: number, points: readonly number[]): number {
   if (points.length < 2) {
@@ -57,4 +160,54 @@ export function initials(label: string): string {
     return words[0].slice(0, 2).toUpperCase();
   }
   return (words[0][0] + words[1][0]).toUpperCase();
+}
+
+/** The nearest point on the half-square grid (square centres, corners and edge midpoints), squares starting at 0. */
+export function snapToHalfSquares(x: number, y: number, square: number): { x: number; y: number } {
+  const half = square / 2;
+  return { x: Math.round(x / half) * half, y: Math.round(y / half) * half };
+}
+
+/**
+ * The next whole multiple of {@code step} degrees clockwise ({@code direction} 1) or anticlockwise (-1), so a turn
+ * from 12° goes to 15° and then 30°, or back to 0°. Not normalised to 0..360.
+ */
+export function nextRotationStep(rotation: number, direction: 1 | -1, step: number): number {
+  const steps = rotation / step;
+  const nearest = Math.round(steps);
+  const whole =
+    Math.abs(steps - nearest) < 1e-6
+      ? nearest
+      : direction > 0
+        ? Math.floor(steps)
+        : Math.ceil(steps);
+  return (whole + direction) * step;
+}
+
+/**
+ * Where an object centred near (x, y) lands when snapped to the grid. Turned by a quarter turn or not at all, its
+ * nearest edges are put on grid lines or halfway between them, so a 2 by 1 table covers whole or half squares; turned
+ * any other way, its centre snaps to half squares. {@code width} and {@code height} are in squares, {@code rotation}
+ * in degrees.
+ */
+export function snapObjectCentre(
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  rotation: number,
+  square: number,
+): { x: number; y: number } {
+  const quarterTurns = rotation / 90;
+  if (Math.abs(quarterTurns - Math.round(quarterTurns)) > 1e-6) {
+    return snapToHalfSquares(x, y, square);
+  }
+  const sideways = Math.round(quarterTurns) % 2 !== 0;
+  const halfWidth = ((sideways ? height : width) * square) / 2;
+  const halfHeight = ((sideways ? width : height) * square) / 2;
+  const step = square / 2;
+  return {
+    x: Math.round((x - halfWidth) / step) * step + halfWidth,
+    y: Math.round((y - halfHeight) / step) * step + halfHeight,
+  };
 }

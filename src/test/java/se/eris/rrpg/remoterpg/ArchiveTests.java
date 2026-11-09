@@ -8,24 +8,41 @@ import org.springframework.context.annotation.Import;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.domain.StatModifierStyle;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
+import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
 import se.eris.rrpg.remoterpg.dto.AddStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.AddWallCommand;
+import se.eris.rrpg.remoterpg.dto.BackgroundColorCommand;
+import se.eris.rrpg.remoterpg.dto.DefaultVisionCommand;
+import se.eris.rrpg.remoterpg.dto.SetActedCommand;
+import se.eris.rrpg.remoterpg.dto.SetTurnCommand;
+import se.eris.rrpg.remoterpg.dto.TurnsCommand;
+import se.eris.rrpg.remoterpg.dto.CopyTokensCommand;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
+import se.eris.rrpg.remoterpg.dto.MapObjectDto;
+import se.eris.rrpg.remoterpg.dto.MoveObjectCommand;
+import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.NoteDto;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SessionSettings;
 import se.eris.rrpg.remoterpg.dto.SetVisionCommand;
 import se.eris.rrpg.remoterpg.dto.StrokeDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
+import se.eris.rrpg.remoterpg.dto.TokenStateDto;
+import se.eris.rrpg.remoterpg.dto.CampaignStateDto;
+import se.eris.rrpg.remoterpg.dto.SetTokenStateCommand;
+import se.eris.rrpg.remoterpg.dto.StatesCommand;
+import se.eris.rrpg.remoterpg.dto.UpdateCampaignStatesRequest;
 import se.eris.rrpg.remoterpg.dto.UpdateNoteCommand;
+import se.eris.rrpg.remoterpg.dto.UpdateObjectCommand;
 import se.eris.rrpg.remoterpg.dto.WallDto;
 import se.eris.rrpg.remoterpg.fog.SeenWalls;
 import se.eris.rrpg.remoterpg.repository.FogStateRepository;
@@ -34,6 +51,29 @@ import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.ArchiveService;
 import se.eris.rrpg.remoterpg.service.BoardService;
+import se.eris.rrpg.remoterpg.service.CampaignStates;
+import se.eris.rrpg.remoterpg.service.CampaignGears;
+import se.eris.rrpg.remoterpg.service.CampaignSkills;
+import se.eris.rrpg.remoterpg.dto.GearDto;
+import se.eris.rrpg.remoterpg.dto.SheetGearRequest;
+import se.eris.rrpg.remoterpg.dto.UpdateCampaignGearRequest;
+import se.eris.rrpg.remoterpg.domain.GearEffects;
+import se.eris.rrpg.remoterpg.service.CampaignStats;
+import se.eris.rrpg.remoterpg.service.CharacterSheets;
+import se.eris.rrpg.remoterpg.dto.CampaignSkillDto;
+import se.eris.rrpg.remoterpg.dto.CampaignStatDto;
+import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
+import se.eris.rrpg.remoterpg.dto.SetCurrentHpRequest;
+import se.eris.rrpg.remoterpg.dto.SetExperienceRequest;
+import se.eris.rrpg.remoterpg.dto.SetStatModifierRequest;
+import se.eris.rrpg.remoterpg.dto.SheetInput;
+import se.eris.rrpg.remoterpg.dto.UpdateCampaignSkillsRequest;
+import se.eris.rrpg.remoterpg.dto.UpdateCampaignStatsRequest;
+import se.eris.rrpg.remoterpg.dto.WoundDto;
+import se.eris.rrpg.remoterpg.service.HitLocations;
+import se.eris.rrpg.remoterpg.dto.HitLocationDto;
+import se.eris.rrpg.remoterpg.dto.HitLocationTableDto;
+import se.eris.rrpg.remoterpg.dto.HitPointsDto;
 import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.SessionService;
@@ -44,6 +84,7 @@ import tools.jackson.databind.node.ObjectNode;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -54,12 +95,21 @@ import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
 class ArchiveTests {
 
+    @Autowired
+    CampaignStats campaignStats;
+    @Autowired
+    CampaignSkills campaignSkills;
+    @Autowired
+    CampaignGears campaignGears;
+    @Autowired
+    CharacterSheets characterSheets;
     @Autowired
     SessionService sessions;
     @Autowired
@@ -76,6 +126,10 @@ class ArchiveTests {
     ParticipantRepository participantRepository;
     @Autowired
     FogStateRepository fogStates;
+    @Autowired
+    CampaignStates campaignStates;
+    @Autowired
+    HitLocations hitLocations;
 
     private final ObjectMapper json = new ObjectMapper();
 
@@ -97,30 +151,47 @@ class ArchiveTests {
     }
 
     @Test
-    void anExportedCampaignComesBackAsANewCampaignWithEverythingOnIt() throws IOException {
+    void export_anExportedCampaignComesBackAsANewCampaignWithEverythingOnIt() throws IOException {
         board.updateSettings(gm, sessionId, new SessionSettings(false, false, true, 24));
         UUID background = TestImages.storeBackground(images, gm, sessionId);
         maps.setImage(gm, sessionId, mapId, background, 1400, 1050);
+        maps.setBackgroundColor(gm, sessionId, mapId, new BackgroundColorCommand("#123abc"));
+        maps.setDefaultVision(gm, sessionId, mapId, new DefaultVisionCommand(12));
         UUID picture = images.store(gm, sessionId, TestImages.png("Goblin.png"), ImageType.TOKEN);
         UUID pc = board.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.PC, "Hero", "Brave", 105, 105,
                 "#ff0000", player.participantId(), null)).token().id();
         board.setVision(gm, sessionId, mapId, new SetVisionCommand(pc, 6));
-        board.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Goblin", "Sneaky", 600, 300,
-                "#00ff00", null, picture));
+        UUID goblin = board.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Goblin", "Sneaky", 600,
+                300, "#00ff00", null, picture)).token().id();
+        board.moveToken(gm, sessionId, mapId, new MoveTokenCommand(goblin, 600, 300, 90.0, true));
+        board.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true));
+        board.setTurn(gm, sessionId, mapId, new SetTurnCommand(4));
+        board.setActed(gm, sessionId, mapId, new SetActedCommand(goblin, true));
         board.addWall(gm, sessionId, mapId, new AddWallCommand(210, 0, 210, 280, WallKind.DOOR, "#aa0000"));
         board.addWall(gm, sessionId, mapId, new AddWallCommand(0, 280, 210, 280, WallKind.SECRET_DOOR));
+        board.addWall(gm, sessionId, mapId, new AddWallCommand(420, 0, 420, 140, WallKind.WINDOW, "#8b8680"));
         board.addStroke(gm, sessionId, mapId, new AddStrokeCommand("#123456", 3, List.of(10.0, 10.0, 50.5, 60.25)));
         UUID noteId = UUID.randomUUID();
         board.addNote(gm, sessionId, mapId, new AddNoteCommand(noteId, "Clue", 70, 70));
         board.updateNote(gm, sessionId, mapId, new UpdateNoteCommand(noteId, "Clue", "For all", "For the GM", true));
+        UUID table = images.store(gm, sessionId, TestImages.png("Table.png"), ImageType.OBJECT);
+        UUID objectId = board.addObject(gm, sessionId, mapId, new AddObjectCommand("Table", table, 140, 175, 2, 1.33, false, null, "A **sturdy** table"))
+                .object().id();
+        board.moveObject(gm, sessionId, mapId, new MoveObjectCommand(objectId, 150, 180, 45, true));
+        board.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(objectId, "Table", table, 2, 1.33, true, true, true, false, null, null));
+        board.addObject(gm, sessionId, mapId, new AddObjectCommand("Well", table, 350, 175, 1.5, 1.5, true, null, null));
+        board.addObject(gm, sessionId, mapId, new AddObjectCommand("Pillar", null, 420, 175, 1, 1, true, "#aa3300", null));
         maps.updateFogSettings(gm, sessionId, mapId, new FogSettings(true, false));
         board.recalculateFog(gm, sessionId, mapId);
         UUID secondMap = maps.addMap(gm, sessionId, new AddMapCommand("Cellar")).map().id();
         board.addToken(gm, sessionId, secondMap, new AddTokenCommand(TokenType.NPC, "Rat", null, 35, 35, "#777777",
                 null, null));
+        board.copyTokens(gm, sessionId, secondMap, new CopyTokensCommand(List.of(pc), 105, 35));
 
+        // When
         SessionInfo imported = archives.importArchive(gm, new ByteArrayInputStream(export(sessionId)));
 
+        // Then
         assertThat(imported.sessionId()).isNotEqualTo(sessionId);
         assertThat(imported.sessionName()).isEqualTo("Lost Mine");
         assertThat(imported.joinCode()).isNotEqualTo(joinCode);
@@ -143,6 +214,18 @@ class ArchiveTests {
                     .isEqualTo(withoutIds(original.maps().get(i), originalImages));
         }
 
+        // The hero and its copy on the cellar are still one character, under a new character id.
+        UUID heroCharacter = copy.maps().getFirst().tokens().stream().filter(t -> t.label().equals("Hero"))
+                .findFirst().orElseThrow().characterId();
+        assertThat(copy.maps().get(1).tokens()).filteredOn(t -> t.label().equals("Hero")).singleElement()
+                .extracting(TokenDto::characterId).isEqualTo(heroCharacter);
+        assertThat(heroCharacter).isNotEqualTo(original.maps().getFirst().tokens().stream()
+                .filter(t -> t.label().equals("Hero")).findFirst().orElseThrow().characterId());
+        assertThat(copy.maps().get(1).tokens()).filteredOn(t -> t.label().equals("Rat")).singleElement()
+                .extracting(TokenDto::characterId).isNotEqualTo(heroCharacter);
+        assertThat(copy.maps().getFirst().tokens()).filteredOn(t -> t.label().equals("Goblin")).singleElement()
+                .extracting(TokenDto::rotation).isEqualTo(90.0);
+
         // The players' token is GM controlled now, as there are no players yet.
         assertThat(copy.maps().getFirst().tokens()).first().extracting(TokenDto::ownerParticipantId).isNull();
         // The fog still knows which walls the PC has looked at, under their new ids.
@@ -161,16 +244,386 @@ class ArchiveTests {
     }
 
     @Test
-    void theArchiveHoldsTheCampaignAsJsonAndEveryImageAsAFile() throws IOException {
+    void export_theArchiveHoldsTheCampaignAsJsonAndEveryImageAsAFile() throws IOException {
         UUID background = TestImages.storeBackground(images, gm, sessionId);
 
+        // When
         Map<String, byte[]> entries = unzip(export(sessionId));
 
+        // Then
         assertThat(entries).containsOnlyKeys("campaign.json", "images/" + background + ".png");
         JsonNode campaign = json.readTree(entries.get("campaign.json"));
         assertThat(campaign.get("formatVersion").asInt()).isEqualTo(1);
         assertThat(campaign.get("name").asString()).isEqualTo("Lost Mine");
         assertThat(campaign.toString()).doesNotContain(joinCode).doesNotContain("Alice");
+    }
+
+    @Test
+    void importArchive_tokensFromArchivesMadeBeforeTheyCouldBeTurnedFaceUp() throws IOException {
+        UUID goblin = board.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Goblin", null, 100, 100,
+                "#00ff00", null, null)).token().id();
+        board.moveToken(gm, sessionId, mapId, new MoveTokenCommand(goblin, 100, 100, 45.0, true));
+        byte[] archive = rewrite(export(sessionId), campaign -> {
+            campaign.get("maps").forEach(map -> map.get("tokens")
+                    .forEach(token -> ((ObjectNode) token).remove("rotation")));
+            return campaign;
+        });
+
+        // When
+        SessionInfo imported = archives.importArchive(gm, new ByteArrayInputStream(archive));
+
+        // Then
+        ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
+        assertThat(sessions.snapshot(newGm, imported.sessionId()).maps().getFirst().tokens())
+                .singleElement().extracting(TokenDto::rotation).isEqualTo(0.0);
+    }
+
+    @Test
+    void importArchive_objectsFromArchivesMadeBeforeTheyCouldBlockTheViewDoNotBlockIt() throws IOException {
+        UUID table = images.store(gm, sessionId, TestImages.png("Table.png"), ImageType.OBJECT);
+        UUID objectId = board.addObject(gm, sessionId, mapId, new AddObjectCommand("Table", table, 140, 175, 2, 1, false, null, null))
+                .object().id();
+        board.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(objectId, "Table", table, 2, 1, false, true, true, false, null, null));
+        byte[] archive = rewrite(export(sessionId), campaign -> {
+            campaign.get("maps").forEach(map -> map.get("objects")
+                    .forEach(object -> ((ObjectNode) object).remove("blocksVision")));
+            return campaign;
+        });
+
+        // When
+        SessionInfo imported = archives.importArchive(gm, new ByteArrayInputStream(archive));
+
+        // Then
+        ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
+        assertThat(sessions.snapshot(newGm, imported.sessionId()).maps().getFirst().objects())
+                .singleElement().extracting(MapObjectDto::blocksVision).isEqualTo(false);
+    }
+
+    @Test
+    void objectsFromArchivesMadeBeforeObjectsHadAColorAreGrey() throws IOException {
+        board.addObject(gm, sessionId, mapId, new AddObjectCommand("Pillar", null, 140, 175, 1, 1, true, "#aa3300", null));
+        byte[] archive = rewrite(export(sessionId), campaign -> {
+            campaign.get("maps").forEach(map -> map.get("objects")
+                    .forEach(object -> ((ObjectNode) object).remove("color")));
+            return campaign;
+        });
+
+        SessionInfo imported = archives.importArchive(gm, new ByteArrayInputStream(archive));
+
+        ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
+        assertThat(sessions.snapshot(newGm, imported.sessionId()).maps().getFirst().objects())
+                .singleElement().extracting(MapObjectDto::color).isEqualTo("#808080");
+    }
+
+    @Test
+    void objectsFromArchivesMadeBeforeRoundObjectsAreRectangles() throws IOException {
+        UUID table = images.store(gm, sessionId, TestImages.png("Table.png"), ImageType.OBJECT);
+        board.addObject(gm, sessionId, mapId, new AddObjectCommand("Table", table, 140, 175, 2, 1, false, null, null));
+        byte[] archive = rewrite(export(sessionId), campaign -> {
+            campaign.get("maps").forEach(map -> map.get("objects")
+                    .forEach(object -> ((ObjectNode) object).remove("round")));
+            return campaign;
+        });
+
+        SessionInfo imported = archives.importArchive(gm, new ByteArrayInputStream(archive));
+
+        ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
+        assertThat(sessions.snapshot(newGm, imported.sessionId()).maps().getFirst().objects())
+                .singleElement().satisfies(o -> {
+                    assertThat(o.round()).isFalse();
+                    assertThat(o.height()).isEqualTo(1);
+                });
+    }
+
+    @Test
+    void mapsFromArchivesMadeBeforeBackgroundColorsGetTheDefault() throws IOException {
+        maps.setBackgroundColor(gm, sessionId, mapId, new BackgroundColorCommand("#123abc"));
+        byte[] archive = rewrite(export(sessionId), campaign -> {
+            campaign.get("maps").forEach(map -> ((ObjectNode) map).remove("backgroundColor"));
+            return campaign;
+        });
+
+        SessionInfo imported = archives.importArchive(gm, new ByteArrayInputStream(archive));
+
+        ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
+        assertThat(sessions.snapshot(newGm, imported.sessionId()).maps().getFirst().backgroundColor())
+                .isEqualTo("#2b2d36");
+    }
+
+    @Test
+    void mapsFromArchivesMadeBeforeDefaultVisionGetSixSquares() throws IOException {
+        maps.setDefaultVision(gm, sessionId, mapId, new DefaultVisionCommand(12));
+        byte[] archive = rewrite(export(sessionId), campaign -> {
+            campaign.get("maps").forEach(map -> ((ObjectNode) map).remove("defaultVisionRadius"));
+            return campaign;
+        });
+
+        SessionInfo imported = archives.importArchive(gm, new ByteArrayInputStream(archive));
+
+        ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
+        assertThat(sessions.snapshot(newGm, imported.sessionId()).maps().getFirst().defaultVisionRadius())
+                .isEqualTo(6);
+    }
+
+    @Test
+    void mapsFromArchivesMadeBeforeTurnsDoNotTrackThem() throws IOException {
+        UUID orc = board.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Orc", null, 35, 35,
+                "#00ff00", null, null)).token().id();
+        board.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true));
+        board.setTurn(gm, sessionId, mapId, new SetTurnCommand(3));
+        board.setActed(gm, sessionId, mapId, new SetActedCommand(orc, true));
+        byte[] archive = rewrite(export(sessionId), campaign -> {
+            campaign.get("maps").forEach(map -> {
+                ((ObjectNode) map).remove(List.of("turnsEnabled", "turn"));
+                map.get("tokens").forEach(token -> ((ObjectNode) token).remove("acted"));
+            });
+            return campaign;
+        });
+
+        SessionInfo imported = archives.importArchive(gm, new ByteArrayInputStream(archive));
+
+        ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
+        MapBoardDto map = sessions.snapshot(newGm, imported.sessionId()).maps().getFirst();
+        assertThat(map.turnsEnabled()).isFalse();
+        assertThat(map.turn()).isEqualTo(1);
+        assertThat(map.tokens()).extracting(TokenDto::acted).containsOnly(false);
+    }
+
+    @Test
+    void statesComeBackWithTheirTokensByName() throws IOException {
+        UUID orc = board.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Orc", null, 35, 35,
+                "#00ff00", null, null)).token().id();
+        List<CampaignStateDto> defaults = campaignStates.list(sessionId);
+        List<CampaignStateDto> edited = new java.util.ArrayList<>(defaults);
+        edited.add(new CampaignStateDto(null, "Burning", "burning", true));
+        CampaignStateDto burning = campaignStates.update(gm, sessionId, new UpdateCampaignStatesRequest(edited))
+                .getFirst().states().getLast();
+        board.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true));
+        board.setStatesEnabled(gm, sessionId, mapId, new StatesCommand(true, null));
+        board.setTokenState(gm, sessionId, mapId, new SetTokenStateCommand(orc, burning.id(), true, 3));
+        board.setTokenState(gm, sessionId, mapId, new SetTokenStateCommand(orc, defaults.get(1).id(), true, null));
+
+        SessionInfo imported = archives.importArchive(gm, new ByteArrayInputStream(export(sessionId)));
+
+        ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
+        var snapshot = sessions.snapshot(newGm, imported.sessionId());
+        assertThat(snapshot.states()).extracting(CampaignStateDto::name)
+                .containsExactly("Stunned", "Prone", "Blind", "Paralyzed", "Disarmed", "Off balance", "Dead", "Burning");
+        Map<UUID, String> names = new LinkedHashMap<>();
+        snapshot.states().forEach(s -> names.put(s.id(), s.name()));
+        MapBoardDto map = snapshot.maps().getFirst();
+        assertThat(map.statesEnabled()).isTrue();
+        assertThat(map.tokens().getFirst().states())
+                .extracting(s -> names.get(s.stateId()) + ":" + s.turnsLeft())
+                .containsExactly("Burning:3", "Prone:null");
+    }
+
+    @Test
+    void campaignsFromArchivesMadeBeforeStatesGetTheDefaults() throws IOException {
+        byte[] archive = rewrite(export(sessionId), campaign -> {
+            campaign.remove("states");
+            campaign.get("maps").forEach(map -> {
+                ((ObjectNode) map).remove("statesEnabled");
+                map.get("tokens").forEach(token -> ((ObjectNode) token).remove("states"));
+            });
+            return campaign;
+        });
+
+        SessionInfo imported = archives.importArchive(gm, new ByteArrayInputStream(archive));
+
+        ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
+        var snapshot = sessions.snapshot(newGm, imported.sessionId());
+        assertThat(snapshot.states()).extracting(CampaignStateDto::name)
+                .containsExactly("Stunned", "Prone", "Blind", "Paralyzed", "Disarmed", "Off balance", "Dead");
+        assertThat(snapshot.maps().getFirst().statesEnabled()).isFalse();
+    }
+
+    @Test
+    void whetherAStateLetsTokensActComesBackAndOlderArchivesGoByTheIcon() throws IOException {
+        List<CampaignStateDto> edited = campaignStates.list(sessionId).stream()
+                .map(s -> s.name().equals("Prone")
+                        ? new CampaignStateDto(s.id(), s.name(), s.icon(), s.hasDuration(), false) : s)
+                .toList();
+        campaignStates.update(gm, sessionId, new UpdateCampaignStatesRequest(edited));
+        byte[] archive = export(sessionId);
+        byte[] older = rewrite(archive, campaign -> {
+            campaign.get("states").forEach(state -> ((ObjectNode) state).remove("mayAct"));
+            return campaign;
+        });
+
+        assertThat(noActionStates(archive)).containsExactly("Stunned", "Prone", "Paralyzed", "Dead");
+        assertThat(noActionStates(older)).containsExactly("Stunned", "Paralyzed", "Dead");
+    }
+
+    private List<String> noActionStates(byte[] archive) {
+        SessionInfo imported = archives.importArchive(gm, new ByteArrayInputStream(archive));
+        ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
+        return sessions.snapshot(newGm, imported.sessionId()).states().stream()
+                .filter(s -> !s.mayAct()).map(CampaignStateDto::name).toList();
+    }
+
+    @Test
+    void hitPointSettingsComeBackInTheirOrder() throws IOException {
+        hitLocations.update(gm, sessionId, new HitPointsDto(true, true, false, 12, List.of(
+                new HitLocationDto(null, "Tail", 1, 2),
+                new HitLocationDto(null, "Body", 3, 12, new HitLocationDto.Box(1, 2, 3, 4.5))), true,
+                new HitLocationDto.Box(5.5, 0, 2, 1.5)));
+
+        SessionInfo imported = archives.importArchive(gm, new ByteArrayInputStream(export(sessionId)));
+
+        ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
+        HitPointsDto hitPoints = sessions.snapshot(newGm, imported.sessionId()).hitPoints();
+        assertThat(hitPoints.enabled()).isTrue();
+        assertThat(hitPoints.totalHpUsed()).isTrue();
+        assertThat(hitPoints.hitLocationsUsed()).isFalse();
+        assertThat(hitPoints.defaultTable().die()).isEqualTo(12);
+        assertThat(hitPoints.defaultTable().locations()).extracting(l -> l.name() + " " + l.rollFrom() + "-" + l.rollTo())
+                .containsExactly("Tail 1-2", "Body 3-12");
+        assertThat(hitPoints.defaultTable().locations()).extracting(HitLocationDto::box)
+                .containsExactly(null, new HitLocationDto.Box(1, 2, 3, 4.5));
+        assertThat(hitPoints.defaultTable().locations()).extracting(HitLocationDto::number).containsExactly(8, 9); // after 1-7
+        assertThat(hitPoints.locationsReduceTotal()).isTrue();
+        assertThat(hitPoints.defaultTable().totalBox()).isEqualTo(new HitLocationDto.Box(5.5, 0, 2, 1.5));
+    }
+
+    @Test
+    void hitLocationTablesComeBackWithTheSheetsOnThemAndTheirHpAtOtherTables() throws IOException {
+        HitLocationTableDto humanoid = sessions.snapshot(gm, sessionId).hitPoints().defaultTable();
+        HitLocationTableDto beast = new HitLocationTableDto(null, "Beast", 6, List.of(
+                new HitLocationDto(null, "Hind legs", 1, 3, null, 1), new HitLocationDto(null, "Head", 4, 6, null, 2)),
+                new HitLocationDto.Box(0, 0, 1, 1));
+        hitLocations.update(gm, sessionId, new HitPointsDto(true, true, true, List.of(humanoid, beast), false, false));
+        UUID wolf = board.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Wolf", null, 35, 35,
+                "#777777", null, null, new SheetInput(Map.of(), Map.of(), new SheetInput.Hp(10, Map.of("7", 4)))))
+                .token().id();
+        UUID head = humanoid.locations().getLast().id();
+        characterSheets.setCurrentHp(gm, sessionId, wolf, new SetCurrentHpRequest(head, 2));
+        characterSheets.replace(gm, sessionId, wolf, new SheetInput(Map.of(), Map.of(),
+                new SheetInput.Hp(10, Map.of("2", 3), null, null, "Beast")));
+
+        SessionInfo imported = archives.importArchive(gm, new ByteArrayInputStream(export(sessionId)));
+
+        ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
+        var snapshot = sessions.snapshot(newGm, imported.sessionId());
+        assertThat(snapshot.hitPoints().tables()).extracting(HitLocationTableDto::name, HitLocationTableDto::die,
+                HitLocationTableDto::totalBox).containsExactly(
+                tuple("Humanoid", 20, humanoid.totalBox()), tuple("Beast", 6, new HitLocationDto.Box(0, 0, 1, 1)));
+        UUID copy = snapshot.maps().getFirst().tokens().stream().filter(t -> t.label().equals("Wolf")).findFirst()
+                .orElseThrow().id();
+        CharacterSheetDto sheet = characterSheets.get(newGm, imported.sessionId(), copy);
+        assertThat(sheet.tableId()).isEqualTo(snapshot.hitPoints().tables().getLast().id());
+        assertThat(sheet.locations()).extracting(CharacterSheetDto.LocationHp::max).containsExactly(3);
+
+        CharacterSheetDto back = characterSheets.replace(newGm, imported.sessionId(), copy, new SheetInput(Map.of(),
+                Map.of(), new SheetInput.Hp(10, Map.of("7", 4), null, null, "Humanoid"))).sheetFor(newGm);
+        assertThat(back.locations()).extracting(CharacterSheetDto.LocationHp::max, CharacterSheetDto.LocationHp::current)
+                .containsExactly(tuple(4, 2));
+    }
+
+    @Test
+    void archivesMadeBeforeTablesGetTheirLocationsAsTheHumanoidTable() throws IOException {
+        byte[] archive = rewrite(export(sessionId), campaign -> {
+            ObjectNode hitPoints = (ObjectNode) campaign.get("hitPoints");
+            JsonNode table = hitPoints.get("tables").get(0);
+            hitPoints.put("die", 24);
+            hitPoints.set("locations", table.get("locations"));
+            hitPoints.set("totalBox", table.get("totalBox"));
+            hitPoints.remove("tables");
+            return campaign;
+        });
+
+        SessionInfo imported = archives.importArchive(gm, new ByteArrayInputStream(archive));
+
+        ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
+        HitPointsDto hitPoints = sessions.snapshot(newGm, imported.sessionId()).hitPoints();
+        assertThat(hitPoints.tables()).extracting(HitLocationTableDto::name).containsExactly("Humanoid");
+        assertThat(hitPoints.defaultTable().die()).isEqualTo(24);
+        assertThat(hitPoints.defaultTable().locations()).hasSize(7);
+        assertThat(hitPoints.defaultTable().totalBox()).isEqualTo(HitLocations.DEFAULT_TOTAL_BOX);
+    }
+
+    @Test
+    void statsAndSheetsComeBackWithTheirCurrentHp() throws IOException {
+        List<CampaignStatDto> stats = new ArrayList<>(sessions.snapshot(gm, sessionId).stats());
+        stats.set(0, new CampaignStatDto(stats.getFirst().id(), "Might", "MIG"));
+        campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, StatModifierStyle.CHEVRON));
+        campaignSkills.update(gm, sessionId, new UpdateCampaignSkillsRequest(List.of(
+                new CampaignSkillDto(null, "Combat", true), new CampaignSkillDto(null, "Dodge", false)), true));
+        HitLocationTableDto hp = sessions.snapshot(gm, sessionId).hitPoints().defaultTable();
+        hitLocations.update(gm, sessionId, new HitPointsDto(true, true, true, hp.die(), hp.locations(), false, null,
+                true));
+        UUID charisma = stats.getLast().id();
+        GearDto dragonskin = campaignGears.update(gm, sessionId, new UpdateCampaignGearRequest(List.of(
+                new GearDto(null, "Dragonskin", null, DRAGONSKIN_ARMOR, List.of(new GearEffects.StatChange(charisma, -4)),
+                        List.of(new GearEffects.SkillChange("Dodge", -10)))))).gear().getFirst();
+        Map<String, Integer> statValues = new LinkedHashMap<>();
+        statValues.put("MIG", 13);
+        statValues.put("POW", 9);
+        UUID orc = board.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Sheet orc", null, 35, 35,
+                "#00ff00", null, null, new SheetInput(statValues, Map.of("Dodge", 40),
+                new SheetInput.Hp(12, Map.of("Head", 4), 1, Map.of("Head", 2)), Map.of("Dodge", 3)))).token().id();
+        GearDto worn = characterSheets.setGear(gm, sessionId, orc, new SheetGearRequest(dragonskin.id(), null, null))
+                .sheet().sheet().gear().getFirst();
+        characterSheets.setGear(gm, sessionId, orc, new SheetGearRequest(null, worn.id(), false));
+        UUID head = hp.locations().stream().filter(l -> l.name().equals("Head")).findFirst().orElseThrow().id();
+        characterSheets.setCurrentHp(gm, sessionId, orc, new SetCurrentHpRequest(head, -1));
+        characterSheets.setExperience(gm, sessionId, orc, new SetExperienceRequest("dodge", 2));
+        characterSheets.setStatModifier(gm, sessionId, orc,
+                new SetStatModifierRequest(stats.getFirst().id(), -4));
+
+        SessionInfo imported = archives.importArchive(gm, new ByteArrayInputStream(export(sessionId)));
+
+        ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
+        var snapshot = sessions.snapshot(newGm, imported.sessionId());
+        assertThat(snapshot.stats()).extracting(CampaignStatDto::abbreviation)
+                .containsExactly("MIG", "AGI", "CON", "SIZ", "INT", "POW", "CHA");
+        assertThat(snapshot.skills()).extracting(CampaignSkillDto::name, CampaignSkillDto::group)
+                .containsExactly(tuple("Combat", true), tuple("Dodge", false));
+        TokenDto copy = snapshot.maps().stream().flatMap(m -> m.tokens().stream())
+                .filter(t -> t.label().equals("Sheet orc")).findFirst().orElseThrow();
+        assertThat(copy.wounds()).extracting(WoundDto::name, WoundDto::down).containsExactly(tuple("Head", true));
+        CharacterSheetDto sheet = characterSheets.get(newGm, imported.sessionId(), copy.id());
+        assertThat(sheet.stats()).extracting(CharacterSheetDto.StatValue::value).containsExactly(13, 9);
+        assertThat(sheet.stats()).extracting(CharacterSheetDto.StatValue::modifier).containsExactly(-4, 0);
+        assertThat(sheet.stats().getFirst().statId()).isEqualTo(snapshot.stats().getFirst().id());
+        assertThat(snapshot.trackExperience()).isTrue();
+        assertThat(snapshot.statModifierStyle()).isEqualTo(StatModifierStyle.CHEVRON);
+        assertThat(sheet.skills()).containsExactly(new CharacterSheetDto.Skill("Dodge", 40, 3, 2));
+        assertThat(sheet.total()).isEqualTo(new CharacterSheetDto.Hp(12, 12));
+        assertThat(sheet.locations()).extracting(CharacterSheetDto.LocationHp::max, CharacterSheetDto.LocationHp::current,
+                CharacterSheetDto.LocationHp::ap).containsExactly(tuple(4, -1, 2));
+        assertThat(sheet.totalAp()).isEqualTo(1);
+        assertThat(snapshot.hitPoints().armorEnabled()).isTrue();
+        UUID newCharisma = snapshot.stats().getLast().id();
+        GearDto expected = new GearDto(null, "Dragonskin", null, DRAGONSKIN_ARMOR,
+                List.of(new GearEffects.StatChange(newCharisma, -4)), List.of(new GearEffects.SkillChange("Dodge", -10)));
+        assertThat(snapshot.gear()).usingRecursiveFieldByFieldElementComparatorIgnoringFields("id")
+                .containsExactly(expected);
+        assertThat(sheet.gear()).usingRecursiveFieldByFieldElementComparatorIgnoringFields("id")
+                .containsExactly(new GearDto(null, "Dragonskin", false, DRAGONSKIN_ARMOR, expected.stats(),
+                        expected.skills()));
+    }
+
+    private static final List<GearEffects.ArmorChange> DRAGONSKIN_ARMOR = List.of(
+            new GearEffects.ArmorChange(null, 2), new GearEffects.ArmorChange(3, 6), new GearEffects.ArmorChange(4, 6));
+
+    @Test
+    void campaignsFromArchivesMadeBeforeHitPointsGetTheDefaultLocations() throws IOException {
+        byte[] archive = rewrite(export(sessionId), campaign -> {
+            campaign.remove("hitPoints");
+            return campaign;
+        });
+
+        SessionInfo imported = archives.importArchive(gm, new ByteArrayInputStream(archive));
+
+        ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
+        HitPointsDto hitPoints = sessions.snapshot(newGm, imported.sessionId()).hitPoints();
+        assertThat(hitPoints.enabled()).isFalse();
+        assertThat(hitPoints.totalHpUsed()).isTrue();
+        assertThat(hitPoints.hitLocationsUsed()).isTrue();
+        assertThat(hitPoints.defaultTable().die()).isEqualTo(HitLocations.DEFAULT_DIE);
+        assertThat(hitPoints.defaultTable().locations()).extracting(HitLocationDto::name)
+                .containsExactly("Right leg", "Left leg", "Abdomen", "Chest", "Right arm", "Left arm", "Head");
     }
 
     @Test
@@ -236,7 +689,7 @@ class ArchiveTests {
 
     /** What is on a map, with ids left out and images named, so a map and its imported copy compare equal. */
     private record MapContent(MapBoardDto map, List<TokenDto> tokens, List<StrokeDto> strokes, List<WallDto> walls,
-                              List<NoteDto> notes) {
+                              List<NoteDto> notes, List<MapObjectDto> objects) {
     }
 
     private static MapContent withoutIds(MapBoardDto map, Map<UUID, String> imageNames) {
@@ -244,18 +697,25 @@ class ArchiveTests {
         MapBoardDto settings = new MapBoardDto(none, map.name(), map.mapImageId() == null ? null : nameId(
                 imageNames.get(map.mapImageId())), map.fogEnabled(), map.autoRecalculateFog(), map.revealed(),
                 map.originX(), map.originY(), map.worldWidth(), map.worldHeight(), map.showGrid(), map.gridColor(),
-                map.imageScale(), map.imageOffsetX(), map.imageOffsetY(), map.gridOpacity(), List.of(), List.of(),
-                List.of(), List.of(), map.fog());
+                map.imageScale(), map.imageOffsetX(), map.imageOffsetY(), map.gridOpacity(), map.backgroundColor(),
+                map.defaultVisionRadius(), 0, map.turnsEnabled(), map.turn(), map.statesEnabled(), map.stateTurnsGmOnly(),
+                List.of(), List.of(),
+                List.of(), List.of(), List.of(), map.fog());
         return new MapContent(settings,
                 map.tokens().stream().map(t -> new TokenDto(none, t.type(), t.label(), t.description(), t.x(), t.y(),
                         t.color(), null, t.imageId() == null ? null : nameId(imageNames.get(t.imageId())),
-                        t.visionRadius())).toList(),
+                        t.visionRadius(), t.revealed(), null, t.rotation(), t.acted(),
+                        t.states().stream().map(s -> new TokenStateDto(none, s.turnsLeft())).toList())).toList(),
                 map.strokes().stream().map(s -> new StrokeDto(none, s.color(), s.width(), s.points(),
-                        s.playerDrawn())).toList(),
+                        s.playerDrawn(), null)).toList(),
                 map.walls().stream().map(w -> new WallDto(none, w.x1(), w.y1(), w.x2(), w.y2(), w.kind(),
                         w.doorOpen(), w.revealed(), w.color())).toList(),
                 map.notes().stream().map(n -> new NoteDto(none, n.title(), n.playerText(), n.gmText(), n.x(), n.y(),
-                        n.revealed())).toList());
+                        n.revealed())).toList(),
+                map.objects().stream().map(o -> new MapObjectDto(none, o.name(), o.description(),
+                        o.imageId() == null ? null : nameId(imageNames.get(o.imageId())),
+                        o.x(), o.y(), o.width(), o.height(), o.rotation(), o.playersCanMove(), o.revealed(),
+                        o.blocksVision(), o.round(), o.stackOrder(), o.color())).toList());
     }
 
     private static UUID nameId(String name) {

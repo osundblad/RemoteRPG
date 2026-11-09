@@ -1,0 +1,163 @@
+package se.eris.rrpg.remoterpg.service;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import se.eris.rrpg.remoterpg.domain.CampaignStat;
+import se.eris.rrpg.remoterpg.domain.GameSession;
+import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.CampaignStatDto;
+import se.eris.rrpg.remoterpg.dto.CampaignStatsDto;
+import se.eris.rrpg.remoterpg.dto.UpdateCampaignStatsRequest;
+import se.eris.rrpg.remoterpg.repository.CampaignStatRepository;
+import se.eris.rrpg.remoterpg.repository.CharacterSheetRepository;
+import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/**
+ * The campaign's list of stats PCs and NPCs have: the defaults a new campaign starts with, and the GM's edits. Sheets
+ * refer to the stats by id, so renaming one keeps the values; deleting one deletes its values on every sheet.
+ */
+@Service
+@Transactional
+public class CampaignStats {
+
+    public static final int MAX_STATS = 24;
+    public static final int MAX_NAME = 40;
+    public static final int MAX_ABBREVIATION = 8;
+
+    /** What a new campaign starts with. */
+    public static final List<CampaignStatDto> DEFAULTS = List.of(
+            new CampaignStatDto(null, "Strength", "STR"),
+            new CampaignStatDto(null, "Agility", "AGI"),
+            new CampaignStatDto(null, "Constitution", "CON"),
+            new CampaignStatDto(null, "Size", "SIZ"),
+            new CampaignStatDto(null, "Intelligence", "INT"),
+            new CampaignStatDto(null, "Power", "POW"),
+            new CampaignStatDto(null, "Charisma", "CHA"));
+
+    private final CampaignStatRepository stats;
+    private final CharacterSheetRepository sheets;
+    private final GameSessionRepository sessions;
+
+    public CampaignStats(CampaignStatRepository stats, CharacterSheetRepository sheets,
+                         GameSessionRepository sessions) {
+        this.stats = stats;
+        this.sheets = sheets;
+        this.sessions = sessions;
+    }
+
+    /** Gives a new campaign the default stats. */
+    public void addDefaults(UUID sessionId) {
+        addAll(sessionId, DEFAULTS);
+    }
+
+    /** Adds stats to a new (e.g. imported) campaign, after checking them like an edit. */
+    public void addAll(UUID sessionId, List<CampaignStatDto> list) {
+        validate(list);
+        for (int i = 0; i < list.size(); i++) {
+            CampaignStatDto s = list.get(i);
+            stats.save(new CampaignStat(sessionId, s.name().trim(), s.abbreviation().trim(), i));
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public List<CampaignStatDto> list(UUID sessionId) {
+        return stats.findBySessionIdOrderBySortOrder(sessionId).stream().map(CampaignStatDto::from).toList();
+    }
+
+    /** GM: the stats with how many sheets have a value for each. */
+    @Transactional(readOnly = true)
+    public CampaignStatsDto withCounts(ParticipantPrincipal actor, UUID sessionId) {
+        Access.requireGm(actor, sessionId);
+        Map<UUID, Long> counts = new HashMap<>();
+        for (Object[] row : sheets.countStatValues(sessionId)) {
+            counts.put((UUID) row[0], ((Number) row[1]).longValue());
+        }
+        return new CampaignStatsDto(list(sessionId), counts);
+    }
+
+    /**
+     * Replaces the campaign's list (GM), and how modified stats are shown; the values of stats left out are deleted
+     * from every sheet.
+     */
+    public BoardEvent update(ParticipantPrincipal actor, UUID sessionId, UpdateCampaignStatsRequest request) {
+        Access.requireGm(actor, sessionId);
+        if (request == null || request.stats() == null) {
+            throw Errors.badRequest("Stats are required");
+        }
+        List<CampaignStatDto> list = request.stats();
+        validate(list);
+        Map<UUID, CampaignStat> existing = stats.findBySessionIdOrderBySortOrder(sessionId).stream()
+                .collect(Collectors.toMap(CampaignStat::getId, Function.identity()));
+        Set<UUID> kept = new HashSet<>();
+        List<CampaignStat> saved = new ArrayList<>();
+        for (int i = 0; i < list.size(); i++) {
+            CampaignStatDto s = list.get(i);
+            CampaignStat stat;
+            if (s.id() == null) {
+                stat = new CampaignStat(sessionId, s.name().trim(), s.abbreviation().trim(), i);
+            } else {
+                stat = existing.get(s.id());
+                if (stat == null || !kept.add(s.id())) {
+                    throw Errors.badRequest("Unknown stat");
+                }
+                stat.setName(s.name().trim());
+                stat.setAbbreviation(s.abbreviation().trim());
+                stat.setSortOrder(i);
+            }
+            saved.add(stat);
+        }
+        Set<UUID> removed = new HashSet<>(existing.keySet());
+        removed.removeAll(kept);
+        stats.deleteAllById(removed);
+        stats.flush();
+        stats.saveAll(saved);
+        GameSession session = sessions.findById(sessionId).orElseThrow(() -> Errors.notFound("Session not found"));
+        if (request.statModifierStyle() != null) {
+            session.setStatModifierStyle(request.statModifierStyle());
+        }
+        return BoardEvent.statsChanged(saved.stream().map(CampaignStatDto::from).toList(),
+                session.getStatModifierStyle());
+    }
+
+    private static void validate(List<CampaignStatDto> list) {
+        if (list.size() > MAX_STATS) {
+            throw Errors.badRequest("A campaign can have at most " + MAX_STATS + " stats");
+        }
+        Set<String> names = new HashSet<>();
+        Set<String> abbreviations = new HashSet<>();
+        for (CampaignStatDto s : list) {
+            if (s == null || s.name() == null || s.name().isBlank()) {
+                throw Errors.badRequest("Every stat needs a name");
+            }
+            String name = s.name().trim();
+            if (name.length() > MAX_NAME) {
+                throw Errors.badRequest("Stat names can be at most " + MAX_NAME + " characters");
+            }
+            if (!names.add(name.toLowerCase(Locale.ROOT))) {
+                throw Errors.badRequest("There are two stats called " + name);
+            }
+            if (s.abbreviation() == null || s.abbreviation().isBlank()) {
+                throw Errors.badRequest("Every stat needs an abbreviation");
+            }
+            String abbreviation = s.abbreviation().trim();
+            if (abbreviation.length() > MAX_ABBREVIATION) {
+                throw Errors.badRequest("Stat abbreviations can be at most " + MAX_ABBREVIATION + " characters");
+            }
+            if (!abbreviations.add(abbreviation.toLowerCase(Locale.ROOT))) {
+                throw Errors.badRequest("Two stats have the abbreviation " + abbreviation);
+            }
+        }
+    }
+}

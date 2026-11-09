@@ -11,7 +11,7 @@ import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
-import se.eris.rrpg.remoterpg.dto.MapBoardDto;
+import se.eris.rrpg.remoterpg.dto.RevealTokenCommand;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.UpdateTokenCommand;
@@ -44,12 +44,13 @@ class TokenEditTests {
         SessionInfo gmInfo = sessions.create(new CreateSessionRequest("Edit campaign", "GM"));
         sessionId = gmInfo.sessionId();
         gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
-        mapId = sessions.snapshot(gm, sessionId).maps().get(0).id();
+        mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
         player = joinAs(gmInfo.joinCode(), "Alice");
-        // A revealed first map with fog off: the player can see the NPC, so only the description hiding is tested.
+        // A revealed NPC on a revealed first map with fog off: the player can see it.
         npcToken = board.addToken(gm, sessionId, mapId,
                 new AddTokenCommand(TokenType.NPC, "Goblin", "Guards the gate", 50, 50, "#00ff00", null, null))
                 .token().id();
+        board.setTokenRevealed(gm, sessionId, mapId, new RevealTokenCommand(npcToken, true));
     }
 
     private TokenDto tokenOf(ParticipantPrincipal who) {
@@ -58,15 +59,16 @@ class TokenEditTests {
                 .tokens().stream().filter(t -> t.id().equals(npcToken)).findFirst().orElseThrow();
     }
 
+    @SuppressWarnings("SameParameterValue")
     private ParticipantPrincipal joinAs(String joinCode, String name) {
         SessionInfo info = sessions.join(new JoinSessionRequest(joinCode, name, null)).info();
         return new ParticipantPrincipal(info.participantId(), info.sessionId(), info.role());
     }
 
     @Test
-    void theGmSeesTheDescriptionButPlayersNeverDo() {
+    void theGmAndThePlayersSeeTheDescription() {
         assertThat(tokenOf(gm).description()).isEqualTo("Guards the gate");
-        assertThat(tokenOf(player).description()).isNull();
+        assertThat(tokenOf(player).description()).isEqualTo("Guards the gate");
     }
 
     @Test
@@ -110,7 +112,18 @@ class TokenEditTests {
     }
 
     @Test
-    void aPlayerEditsTheirOwnTokensNameAndColorButNotItsDescription() {
+    void playersCannotEditAnotherPlayersPc() {
+        ParticipantPrincipal bob = joinAs(sessions.snapshot(gm, sessionId).joinCode(), "Bob");
+        UUID bobsPc = board.addToken(gm, sessionId, mapId,
+                new AddTokenCommand(TokenType.PC, "Bob", "", 20, 20, "#0000ff", bob.participantId(), null))
+                .token().id();
+        assertThatThrownBy(() -> board.updateToken(player, sessionId, mapId,
+                new UpdateTokenCommand(bobsPc, "Hacked", "", "#00ff00", null)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+    }
+
+    @Test
+    void aPlayerEditsTheirOwnTokensNameColorAndDescription() {
         UUID pcToken = board.addToken(gm, sessionId, mapId,
                 new AddTokenCommand(TokenType.PC, "Alice", "secret", 10, 10, "#0000ff",
                         player.participantId(), null)).token().id();
@@ -123,8 +136,7 @@ class TokenEditTests {
                 .tokens().stream().filter(t -> t.id().equals(pcToken)).findFirst().orElseThrow();
         assertThat(forGm.label()).isEqualTo("Sir Alice");
         assertThat(forGm.color()).isEqualTo("#ff00ff");
-        // The player cannot touch the GM-only description; the original is kept.
-        assertThat(forGm.description()).isEqualTo("secret");
+        assertThat(forGm.description()).isEqualTo("I am sneaky");
     }
 
     @Test

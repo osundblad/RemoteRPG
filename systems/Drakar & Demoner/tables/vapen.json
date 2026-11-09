@@ -1,0 +1,8 @@
+{
+  "table": {
+    "name": "vapen",
+    "entries": [
+      {"weight": 1, "result": "[magiska_föremål_vapen]", "parameters": ["omagiskt"]}
+    ]
+  }
+}

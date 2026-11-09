@@ -1,0 +1,113 @@
+package se.eris.rrpg.remoterpg;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.domain.WallKind;
+import se.eris.rrpg.remoterpg.dto.AddWallsCommand;
+import se.eris.rrpg.remoterpg.dto.AddWallsCommand.WallSegment;
+import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.EventType;
+import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
+import se.eris.rrpg.remoterpg.dto.SessionInfo;
+import se.eris.rrpg.remoterpg.dto.WallDto;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.BoardService;
+import se.eris.rrpg.remoterpg.service.SessionService;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
+
+/** Several wall segments in one command, as a circle wall sends them. */
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest
+class AddWallsTests {
+
+    @Autowired
+    SessionService sessions;
+    @Autowired
+    BoardService board;
+
+    ParticipantPrincipal gm;
+    ParticipantPrincipal player;
+    UUID sessionId;
+    UUID mapId;
+
+    @BeforeEach
+    void setUp() {
+        SessionInfo gmInfo = sessions.create(new CreateSessionRequest("Walls", "GM"));
+        sessionId = gmInfo.sessionId();
+        gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
+        mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
+        SessionInfo p = sessions.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
+        player = new ParticipantPrincipal(p.participantId(), sessionId, Role.PLAYER);
+    }
+
+    private List<WallDto> walls() {
+        return sessions.snapshot(gm, sessionId).maps().getFirst().walls();
+    }
+
+    private static List<WallSegment> square() {
+        return List.of(new WallSegment(0, 0, 70, 0), new WallSegment(70, 0, 70, 70),
+                new WallSegment(70, 70, 0, 70), new WallSegment(0, 70, 0, 0));
+    }
+
+    @Test
+    void addsEverySegmentWithOneEventEach() {
+        List<BoardEvent> events = board.addWalls(gm, sessionId, mapId,
+                new AddWallsCommand(square(), WallKind.WALL, "#ABCDEF"));
+
+        assertThat(events).extracting(BoardEvent::type).containsOnly(EventType.WALL_ADDED).hasSize(4);
+        assertThat(walls()).extracting(WallDto::x1, WallDto::y1, WallDto::x2, WallDto::y2, WallDto::color)
+                .containsExactlyInAnyOrder(
+                        tuple(0.0, 0.0, 70.0, 0.0, "#abcdef"),
+                        tuple(70.0, 0.0, 70.0, 70.0, "#abcdef"),
+                        tuple(70.0, 70.0, 0.0, 70.0, "#abcdef"),
+                        tuple(0.0, 70.0, 0.0, 0.0, "#abcdef"));
+    }
+
+    @Test
+    void onlyTheGmAddsWalls() {
+        assertThatThrownBy(() -> board.addWalls(player, sessionId, mapId,
+                new AddWallsCommand(square(), WallKind.WALL, null)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        assertThat(walls()).isEmpty();
+    }
+
+    @Test
+    void oneBadSegmentRejectsThemAll() {
+        List<WallSegment> segments = new ArrayList<>(square());
+        segments.add(new WallSegment(10, 10, 10.5, 10));
+
+        assertThatThrownBy(() -> board.addWalls(gm, sessionId, mapId,
+                new AddWallsCommand(segments, WallKind.WALL, null)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("too short");
+        assertThat(walls()).isEmpty();
+    }
+
+    @Test
+    void rejectsEmptyAndOversizedCommands() {
+        assertThatThrownBy(() -> board.addWalls(gm, sessionId, mapId,
+                new AddWallsCommand(List.of(), WallKind.WALL, null)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("required");
+
+        List<WallSegment> many = new ArrayList<>();
+        for (int i = 0; i < 129; i++) {
+            many.add(new WallSegment(i * 10, 0, i * 10 + 5, 0));
+        }
+        assertThatThrownBy(() -> board.addWalls(gm, sessionId, mapId,
+                new AddWallsCommand(many, WallKind.WALL, null)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("at once");
+        assertThat(walls()).isEmpty();
+    }
+}

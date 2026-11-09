@@ -15,8 +15,8 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * A line that blocks vision: a solid wall, a door that only blocks while closed, or a secret door. Players only
- * ever learn about doors, and only about those in explored areas.
+ * A line that blocks vision: a solid wall, a door or window that only blocks while closed, or a secret door. Players
+ * only ever learn about doors and windows, and only about those in explored areas.
  */
 @Entity
 @Table(name = "wall")
@@ -76,12 +76,12 @@ public class Wall {
     }
 
     public boolean blocksVision() {
-        return !isDoor() || !doorOpen;
+        return !isOpenable() || !doorOpen;
     }
 
-    /** A door that can be opened and closed: an ordinary door, or a secret door that has been revealed. */
-    public boolean isDoor() {
-        return kind == WallKind.DOOR || (kind == WallKind.SECRET_DOOR && revealed);
+    /** Something that can be opened and closed: a door, a window, or a secret door that has been revealed. */
+    public boolean isOpenable() {
+        return kind == WallKind.DOOR || kind == WallKind.WINDOW || (kind == WallKind.SECRET_DOOR && revealed);
     }
 
     /** Reveals a secret door; it is closed afterwards and works as an ordinary door but stays dashed. */

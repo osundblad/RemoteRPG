@@ -1,0 +1,852 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { HttpErrorResponse } from '@angular/common/http';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { BoardStore } from '../../core/board.store';
+import { CampaignStat, CharacterSheet, Gear, HitPoints, Token } from '../../core/models';
+import { CharacterSheetPanel } from './character-sheet-panel';
+
+const stats: CampaignStat[] = [
+  { id: 's1', name: 'Strength', abbreviation: 'STR' },
+  { id: 's2', name: 'Power', abbreviation: 'POW' },
+];
+
+const hitPoints: HitPoints = {
+  enabled: true,
+  totalHpUsed: true,
+  hitLocationsUsed: true,
+  tables: [
+    {
+      id: 'humanoid',
+      name: 'Humanoid',
+      die: 20,
+      locations: [
+        { id: 'l1', number: 1, name: 'Head', rollFrom: 20, rollTo: 20, box: null },
+        { id: 'l2', number: 2, name: 'Chest', rollFrom: 10, rollTo: 12, box: null },
+      ],
+      totalBox: null,
+    },
+  ],
+  locationsReduceTotal: false,
+};
+
+const token = {
+  id: 't1',
+  type: 'NPC',
+  label: 'Orc 1',
+  characterId: 'c1',
+} as Token;
+
+function sheet(extra: Partial<CharacterSheet> = {}): CharacterSheet {
+  return {
+    characterId: 'c1',
+    tokenIds: ['t1'],
+    stats: [
+      { statId: 's2', value: 9 },
+      { statId: 's1', value: 14 },
+    ],
+    skills: [{ name: 'Broadsword', value: 55 }],
+    total: { max: 12, current: 12 },
+    locations: [
+      { locationId: 'l2', max: 5, current: 0 },
+      { locationId: 'l1', max: 4, current: 3 },
+    ],
+    ...extra,
+  };
+}
+
+const dragonskin: Gear = {
+  id: 'g1',
+  name: 'Dragonskin',
+  active: true,
+  armor: [{ location: null, ap: 6 }],
+  stats: [{ statId: 's1', change: -4 }],
+  skills: [{ name: 'broadsword', change: 5 }],
+};
+
+const armored: HitPoints = { ...hitPoints, armorEnabled: true };
+
+/** A stat's value as shown, its parts (e.g. "12" and "(-4)") apart by a space. */
+function partsOf(dd: Element): string {
+  const parts = dd.querySelectorAll('.modified > *');
+  return parts.length
+    ? [...parts].map((p) => p.textContent?.trim()).join(' ')
+    : (dd.textContent?.trim() ?? '');
+}
+
+describe('CharacterSheetPanel', () => {
+  let changedSheet: ReturnType<typeof signal<CharacterSheet | null>>;
+  let loadSheet: ReturnType<typeof vi.fn>;
+  let setCurrentHp: ReturnType<typeof vi.fn>;
+  let uploadSheet: ReturnType<typeof vi.fn>;
+  let setExperience: ReturnType<typeof vi.fn>;
+  let setStatModifier: ReturnType<typeof vi.fn>;
+  let grantHeldExperience: ReturnType<typeof vi.fn>;
+  let setSheetGearActive: ReturnType<typeof vi.fn>;
+  let isGm: ReturnType<typeof signal<boolean>>;
+
+  beforeEach(() => {
+    isGm = signal(false);
+    setSheetGearActive = vi.fn(async (_token: string, _gearId: string, active: boolean) =>
+      sheet({ gear: [{ ...dragonskin, active }] }),
+    );
+    grantHeldExperience = vi.fn(async () =>
+      sheet({ skills: [{ name: 'Broadsword', value: 55, experience: 3 }] }),
+    );
+    changedSheet = signal<CharacterSheet | null>(null);
+    loadSheet = vi.fn(async () => sheet());
+    setCurrentHp = vi.fn(async () => sheet({ total: { max: 12, current: 7 } }));
+    uploadSheet = vi.fn(async () => sheet({ skills: [] }));
+    setExperience = vi.fn(async (_token: string, name: string, experience: number) =>
+      sheet({ skills: [{ name, value: 55, experience }] }),
+    );
+    setStatModifier = vi.fn(async (_token: string, statId: string, modifier: number) =>
+      sheet({
+        stats: [
+          { statId: 's2', value: 9 },
+          { statId: 's1', value: 14, ...(statId === 's1' ? { modifier } : {}) },
+        ],
+      }),
+    );
+  });
+
+  async function create(campaignHp: HitPoints = hitPoints, trackExperience = false) {
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: BoardStore,
+          useValue: {
+            changedSheet,
+            loadSheet,
+            setCurrentHp,
+            uploadSheet,
+            setExperience,
+            setStatModifier,
+            grantHeldExperience,
+            setSheetGearActive,
+            isGm,
+          },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(CharacterSheetPanel);
+    fixture.componentRef.setInput('token', token);
+    fixture.componentRef.setInput('stats', stats);
+    fixture.componentRef.setInput('hitPoints', campaignHp);
+    fixture.componentRef.setInput('trackExperience', trackExperience);
+    const settle = async () => {
+      fixture.detectChanges();
+      await fixture.whenStable();
+      await new Promise((resolve) => setTimeout(resolve));
+      fixture.detectChanges();
+    };
+    await settle();
+    const root = fixture.nativeElement as HTMLElement;
+    const hp = (name: string) =>
+      root.querySelector(`input[aria-label="Current HP of ${name}"]`) as HTMLInputElement;
+    const upload = async (text: string) => {
+      const input = root.querySelector('.actions input[type=file]') as HTMLInputElement;
+      Object.defineProperty(input, 'files', {
+        value: [new File([text], 'orc.yaml')],
+        configurable: true,
+      });
+      input.dispatchEvent(new Event('change'));
+      await settle();
+    };
+    return { fixture, root, hp, upload, settle };
+  }
+
+  it('shows the stats in campaign order, the skills, and HP by the campaign locations', async () => {
+    const { root, hp } = await create();
+    expect(loadSheet).toHaveBeenCalledWith('t1');
+    expect([...root.querySelectorAll('.stats dt .abbreviation')].map((e) => e.textContent)).toEqual(
+      ['STR', 'POW'],
+    );
+    expect([...root.querySelectorAll('.stats dd')].map((e) => e.textContent?.trim())).toEqual([
+      '14',
+      '9',
+    ]);
+    expect(root.querySelector('.skills')?.textContent).toContain('Broadsword');
+    expect([...root.querySelectorAll('.hp .name')].map((e) => e.textContent)).toEqual([
+      'Total HP',
+      'Head',
+      'Chest',
+    ]);
+    expect(hp('Head').value).toBe('3');
+    // Total HP, then the HP column header above the locations, then Head and Chest.
+    expect(root.querySelector('.hp li:nth-child(2)')?.classList).toContain('hp-columns');
+    expect(root.querySelector('.hp li:nth-child(4)')?.classList).toContain('down');
+  });
+
+  it('lowers and raises a stat with - and +, and resets it by clicking the modified value', async () => {
+    const { root, settle, fixture } = await create();
+    fixture.componentRef.setInput('modifierStyle', 'DELTA');
+    await settle();
+    const button = (label: string) =>
+      root.querySelector(`button[aria-label="${label}"]`) as HTMLButtonElement;
+    const str = () => root.querySelector('.stats div') as HTMLElement;
+    const value = () => partsOf(str().querySelector('dd')!);
+
+    button('Lower Strength').click();
+    button('Lower Strength').click();
+    await settle();
+    expect(setStatModifier.mock.calls).toEqual([
+      ['t1', 's1', -1],
+      ['t1', 's1', -2],
+    ]);
+    expect(str().classList).toContain('lowered');
+    expect(str().title).toBe('Strength: 14 lowered to 12');
+    expect(value()).toBe('12 (-2)');
+
+    (str().querySelector('.modified') as HTMLButtonElement).click();
+    await settle();
+    expect(setStatModifier).toHaveBeenLastCalledWith('t1', 's1', 0);
+    expect(value()).toBe('14');
+
+    button('Raise Strength').click();
+    await settle();
+    expect(str().classList).toContain('raised');
+    expect(value()).toBe('15 (+1)');
+  });
+
+  it('shows a modified stat the way the campaign chose', async () => {
+    loadSheet.mockResolvedValue(
+      sheet({
+        stats: [
+          { statId: 's1', value: 16, modifier: -4 },
+          { statId: 's2', value: 9, modifier: 2 },
+        ],
+      }),
+    );
+    const { fixture, root, settle } = await create();
+    const shown = () => [...root.querySelectorAll('.stats dd')].map(partsOf);
+    expect(shown()).toEqual(['16 ▼ 12', '9 ▲ 11']);
+
+    fixture.componentRef.setInput('modifierStyle', 'STRUCK');
+    await settle();
+    expect(shown()).toEqual(['16 12', '9 11']);
+    expect(root.querySelector('.stats s.base')?.textContent).toBe('16');
+
+    fixture.componentRef.setInput('modifierStyle', 'DELTA');
+    await settle();
+    expect(shown()).toEqual(['12 (-4)', '11 (+2)']);
+  });
+
+  it('leaves out Total HP or the locations the campaign does not use, and all HP when they are off', async () => {
+    const { root } = await create({ ...hitPoints, totalHpUsed: false });
+    expect([...root.querySelectorAll('.hp .name')].map((e) => e.textContent)).toEqual([
+      'Head',
+      'Chest',
+    ]);
+    TestBed.resetTestingModule();
+    const off = await create({ ...hitPoints, enabled: false });
+    expect(off.root.querySelector('.hp')).toBeNull();
+  });
+
+  it('saves changed current HP once it has not been changed for 10 seconds', async () => {
+    const { fixture, hp, root } = await create();
+    vi.useFakeTimers();
+    try {
+      const type = async (name: string, value: string) => {
+        hp(name).value = value;
+        hp(name).dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+        await vi.advanceTimersByTimeAsync(0);
+      };
+      await type('Total HP', '8');
+      await vi.advanceTimersByTimeAsync(6_000);
+      await type('Total HP', '7');
+      await type('Head', '3'); // the stored value: nothing to save
+      expect(root.querySelector('.unsaved-note')).not.toBeNull();
+      await vi.advanceTimersByTimeAsync(9_999);
+      expect(setCurrentHp).not.toHaveBeenCalled();
+
+      await vi.advanceTimersByTimeAsync(1);
+      fixture.detectChanges();
+      expect(setCurrentHp.mock.calls).toEqual([['t1', null, 7]]);
+      expect(hp('Total HP').value).toBe('7');
+      expect(root.querySelector('.unsaved-note')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('saves at once with Save now, and shows why the server refused', async () => {
+    setCurrentHp.mockRejectedValue(
+      new HttpErrorResponse({ status: 400, error: { message: 'Too low' } }),
+    );
+    const { fixture, hp, root, settle } = await create();
+    hp('Head').value = '-5';
+    hp('Head').dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    (root.querySelector('.unsaved-note button') as HTMLButtonElement).click();
+    await settle();
+    expect(setCurrentHp).toHaveBeenCalledWith('t1', 'l1', -5);
+    expect(hp('Head').value).toBe('3');
+    expect(root.querySelector('[role=alert]')?.textContent).toContain('Too low');
+  });
+
+  it('heals all with the button on the Total HP line, the locations first, saved at once', async () => {
+    loadSheet.mockResolvedValue(sheet({ total: { max: 12, current: 5 } }));
+    setCurrentHp.mockImplementation(async () =>
+      sheet({
+        total: { max: 12, current: 12 },
+        locations: [
+          { locationId: 'l2', max: 5, current: 5 },
+          { locationId: 'l1', max: 4, current: 4 },
+        ],
+      }),
+    );
+    const { root, hp, settle } = await create();
+    const heal = () => root.querySelector('button[aria-label="Heal"]') as HTMLButtonElement;
+    expect(heal().closest('li')?.querySelector('.name')?.textContent).toBe('Total HP');
+    expect(heal().disabled).toBe(false);
+
+    heal().click();
+    await settle();
+    expect(setCurrentHp.mock.calls).toEqual([
+      ['t1', 'l1', 4],
+      ['t1', 'l2', 5],
+      ['t1', null, 12],
+    ]);
+    expect(hp('Head').value).toBe('4');
+    expect(heal().disabled).toBe(true);
+  });
+
+  it('puts Heal beside the column headers when the campaign has no Total HP', async () => {
+    const { root } = await create({ ...hitPoints, totalHpUsed: false });
+    const heal = root.querySelector('button[aria-label="Heal"]') as HTMLButtonElement;
+    expect(heal.closest('li')?.classList).toContain('hp-columns');
+  });
+
+  it('refuses current HP outside -999 to max without saving it', async () => {
+    const { fixture, hp, root } = await create();
+    hp('Head').value = '9';
+    hp('Head').dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(root.querySelector('[role=alert]')?.textContent).toContain('from -999 to 4');
+    expect(root.querySelector('.unsaved-note')).toBeNull();
+  });
+
+  it('keeps the sheet when the token moves, and saves changes when another token is selected', async () => {
+    const { fixture, hp, root, settle } = await create();
+    hp('Total HP').value = '5';
+    hp('Total HP').dispatchEvent(new Event('input'));
+    fixture.componentRef.setInput('token', { ...token, x: 3, y: 4 });
+    await settle();
+    expect(loadSheet).toHaveBeenCalledTimes(1);
+    expect(root.querySelector('.hint')).toBeNull();
+    expect(setCurrentHp).not.toHaveBeenCalled();
+
+    fixture.componentRef.setInput('token', { ...token, id: 't2' });
+    await settle();
+    expect(setCurrentHp).toHaveBeenCalledWith('t1', null, 5);
+    expect(loadSheet).toHaveBeenLastCalledWith('t2');
+  });
+
+  it('follows sheet changes for its token from other people', async () => {
+    const { fixture, hp } = await create();
+    changedSheet.set(sheet({ tokenIds: ['t9'], total: { max: 12, current: 1 } }));
+    fixture.detectChanges();
+    expect(hp('Total HP').value).toBe('12');
+    changedSheet.set(sheet({ total: { max: 12, current: 2 } }));
+    fixture.detectChanges();
+    expect(hp('Total HP').value).toBe('2');
+  });
+
+  it('uploads a sheet file, ignoring its name and type', async () => {
+    const { root, upload } = await create();
+    await upload('type: PC\nname: Somebody else\nstats:\n  STR: 15\nhp:\n  total: 13\n');
+    expect(uploadSheet).toHaveBeenCalledWith('t1', {
+      stats: { STR: 15 },
+      skills: {},
+      hp: { total: 13, locations: {} },
+    });
+    expect(root.querySelector('.skills')).toBeNull();
+  });
+
+  it('uploads what it can use from a bad sheet file and says what it left out', async () => {
+    const { root, upload } = await create();
+    await upload(
+      'stats:\n  STR: lots\n  LUCK: 3\n  POW: 11\nhp:\n  locations:\n    Tail: 2\n    head: 4\n',
+    );
+    expect(uploadSheet).toHaveBeenCalledWith('t1', {
+      stats: { POW: 11 },
+      skills: {},
+      hp: { total: null, locations: { head: 4 } },
+    });
+    expect(root.querySelector('.hint[role=status]')?.textContent).toContain(
+      'Left out: STR lots, LUCK, Tail.',
+    );
+  });
+
+  it('changes the experience in a skill with + and - when the campaign tracks it', async () => {
+    const { root } = await create();
+    expect(root.querySelector('.xp')).toBeNull();
+    TestBed.resetTestingModule();
+    loadSheet.mockResolvedValue(
+      sheet({ skills: [{ name: 'Broadsword', value: 55, experience: 1 }] }),
+    );
+    const tracked = await create(hitPoints, true);
+    const step = (label: string) =>
+      tracked.root.querySelector(`button[aria-label="${label}"]`) as HTMLButtonElement;
+    const count = () => tracked.root.querySelector('.xp-count')?.textContent?.trim();
+    expect(count()).toBe('1');
+    step('More experience in Broadsword').click();
+    step('More experience in Broadsword').click();
+    tracked.fixture.detectChanges();
+    expect(count()).toBe('3');
+    await tracked.settle();
+    expect(setExperience.mock.calls).toEqual([
+      ['t1', 'Broadsword', 2],
+      ['t1', 'Broadsword', 3],
+    ]);
+    expect(count()).toBe('3');
+    step('Less experience in Broadsword').click();
+    await tracked.settle();
+    expect(setExperience).toHaveBeenLastCalledWith('t1', 'Broadsword', 2);
+
+    loadSheet.mockResolvedValue(sheet());
+    tracked.fixture.componentRef.setInput('token', { ...token, id: 't2' });
+    await tracked.settle();
+    expect(count()).toBe('0');
+    expect(step('Less experience in Broadsword').disabled).toBe(true);
+  });
+
+  it('changes what is held back from the player for the GM, and grants it', async () => {
+    isGm.set(true);
+    loadSheet.mockResolvedValue(
+      sheet({ skills: [{ name: 'Broadsword', value: 55, experience: 1, heldExperience: 2 }] }),
+    );
+    setExperience.mockImplementation(async (_token: string, name: string, held: number) =>
+      sheet({ skills: [{ name, value: 55, experience: 1, heldExperience: held }] }),
+    );
+    const { root, settle, fixture } = await create(hitPoints, true);
+    const step = (label: string) =>
+      root.querySelector(`button[aria-label="${label}"]`) as HTMLButtonElement;
+    const grant = () =>
+      [...root.querySelectorAll('button')].find(
+        (b) => b.textContent?.trim() === 'Grant held experience',
+      );
+    expect(root.querySelector('[aria-label="Experience in Broadsword"]')?.textContent).toBe('1');
+    expect(root.querySelector('.xp.held .xp-count')?.textContent?.trim()).toBe('2');
+    step('More held experience in Broadsword').click();
+    await settle();
+    expect(setExperience).toHaveBeenLastCalledWith('t1', 'Broadsword', 3);
+    expect(root.querySelector('.xp-count')?.textContent?.trim()).toBe('3');
+
+    grant()!.click();
+    await settle();
+    expect(grantHeldExperience).toHaveBeenCalledWith('t1');
+    expect(root.querySelector('[aria-label="Experience in Broadsword"]')?.textContent).toBe('3');
+    expect(root.querySelector('.xp-count')?.textContent?.trim()).toBe('0');
+    expect(grant()).toBeUndefined();
+    fixture.componentRef.setInput('trackExperience', false);
+    await settle();
+    expect(root.querySelector('.xp')).toBeNull();
+  });
+
+  it('refuses a file that is not a sheet file', async () => {
+    const { root, upload } = await create();
+    await upload('- a list');
+    expect(uploadSheet).not.toHaveBeenCalled();
+    expect(root.querySelector('.problems')?.textContent).toContain('The file must list');
+  });
+
+  it('offers Edit sheet left of Download, and not while editing', async () => {
+    const { root, fixture, settle } = await create();
+    const labels = () =>
+      [...root.querySelectorAll('.actions button')].map((b) => b.textContent?.trim());
+    expect(labels()).toEqual(['Edit sheet', 'Download', 'Upload']);
+    let requested = 0;
+    fixture.componentInstance.editRequested.subscribe(() => requested++);
+    (root.querySelector('.actions button') as HTMLButtonElement).click();
+    expect(requested).toBe(1);
+
+    fixture.componentRef.setInput('editing', true);
+    await settle();
+    expect(labels()).toEqual(['Save', 'Cancel', 'Download', 'Upload']);
+  });
+
+  describe('editing', () => {
+    async function editing(trackExperience = false) {
+      const created = await create(hitPoints, trackExperience);
+      created.fixture.componentRef.setInput('editing', true);
+      await created.settle();
+      const done: unknown[] = [];
+      created.fixture.componentInstance.editingDone.subscribe((e) => done.push(e));
+      const field = (label: string) =>
+        created.root.querySelector(`input[aria-label="${label}"]`) as HTMLInputElement;
+      const type = (input: HTMLInputElement, value: string) => {
+        input.value = value;
+        input.dispatchEvent(new Event('input'));
+        created.fixture.detectChanges();
+      };
+      const button = (label: string) =>
+        [...created.root.querySelectorAll('button')].find(
+          (b) => b.textContent?.trim() === label || b.getAttribute('aria-label') === label,
+        ) as HTMLButtonElement;
+      return { ...created, done, field, type, button };
+    }
+
+    it('shows every campaign stat, the skills and the max HP as fields filled in from the sheet', async () => {
+      const { root, field } = await editing();
+      expect(field('Strength').value).toBe('14');
+      expect(field('Power').value).toBe('9');
+      expect(field('Skill name').value).toBe('Broadsword');
+      expect(field('Max HP of Total HP').value).toBe('12');
+      expect(field('Max HP of Head').value).toBe('4');
+      expect(field('Max HP of Chest').value).toBe('5');
+      expect(root.querySelector('input[aria-label="Current HP of Head"]')).toBeNull();
+    });
+
+    it('saves the values, leaving out empty and invalid ones', async () => {
+      const { field, type, button, settle, done } = await editing();
+      type(field('Strength'), '');
+      type(field('Power'), '1000');
+      type(field('Max HP of Head'), '6');
+      button('Add skill').click();
+      await settle();
+      const names = [
+        ...document.querySelectorAll<HTMLInputElement>('input[aria-label="Skill name"]'),
+      ];
+      type(names[1], 'Dodge');
+      type(field('Value of Dodge'), '40');
+      button('Remove Broadsword').click();
+      await settle();
+      button('Save').click();
+      await settle();
+      expect(uploadSheet).toHaveBeenCalledWith('t1', {
+        stats: {},
+        skills: { Dodge: 40 },
+        hp: { total: 12, locations: { Head: 6, Chest: 5 } },
+      });
+      expect(done).toHaveLength(1);
+    });
+
+    it('picks the hit location table when the campaign has several, and saves it by name', async () => {
+      const beast = {
+        id: 'beast',
+        name: 'Beast',
+        die: 6,
+        locations: [{ id: 'b1', number: 1, name: 'Legs', rollFrom: 1, rollTo: 6, box: null }],
+        totalBox: null,
+      };
+      const { root, fixture, settle } = await create({
+        ...hitPoints,
+        tables: [...hitPoints.tables, beast],
+      });
+      fixture.componentRef.setInput('editing', true);
+      await settle();
+      const select = root.querySelector(
+        'select[aria-label="Hit location table"]',
+      ) as HTMLSelectElement;
+      expect([...select.options].map((o) => [o.textContent?.trim(), o.selected])).toEqual([
+        ['Humanoid', true],
+        ['Beast', false],
+      ]);
+      select.value = 'beast';
+      select.dispatchEvent(new Event('change'));
+      await settle();
+      const field = (label: string) =>
+        root.querySelector(`input[aria-label="${label}"]`) as HTMLInputElement | null;
+      expect(field('Max HP of Head')).toBeNull();
+      field('Max HP of Legs')!.value = '7';
+      field('Max HP of Legs')!.dispatchEvent(new Event('input'));
+      await settle();
+      [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Save')!.click();
+      await settle();
+      expect(uploadSheet).toHaveBeenCalledWith('t1', {
+        stats: { STR: 14, POW: 9 },
+        skills: { Broadsword: 55 },
+        hp: { total: 12, locations: { Legs: 7 }, table: 'Beast' },
+      });
+    });
+
+    it('offers no table to pick when the campaign has one', async () => {
+      const { root } = await editing();
+      expect(root.querySelector('select[aria-label="Hit location table"]')).toBeNull();
+    });
+
+    it('edits and saves the experience in skills when the campaign tracks it', async () => {
+      loadSheet.mockResolvedValue(
+        sheet({ skills: [{ name: 'Broadsword', value: 55, experience: 4 }] }),
+      );
+      const { field, type, button, settle } = await editing(true);
+      expect(field('Experience in Broadsword').value).toBe('4');
+      type(field('Experience in Broadsword'), '7');
+      button('Save').click();
+      await settle();
+      expect(uploadSheet).toHaveBeenCalledWith('t1', {
+        stats: { STR: 14, POW: 9 },
+        skills: { Broadsword: 55 },
+        hp: { total: 12, locations: { Head: 4, Chest: 5 } },
+        experience: { Broadsword: 7 },
+      });
+    });
+
+    it('fills the form from an uploaded file without saving it', async () => {
+      const { root, field, upload, button, settle } = await editing(true);
+      await upload(
+        [
+          'stats:',
+          '  str: 16',
+          'skills:',
+          '  Dodge: { value: 40, experience: 3 }',
+          'hp:',
+          '  total: 15',
+          '  locations:',
+          '    2:',
+          '      name: Chest',
+          '      hp: 7',
+          '    9: 1',
+        ].join('\n'),
+      );
+      expect(uploadSheet).not.toHaveBeenCalled();
+      expect(field('Strength').value).toBe('16');
+      expect(field('Power').value).toBe('');
+      expect(field('Skill name').value).toBe('Dodge');
+      expect(field('Value of Dodge').value).toBe('40');
+      expect(field('Experience in Dodge').value).toBe('3');
+      expect(field('Max HP of Total HP').value).toBe('15');
+      expect(field('Max HP of Head').value).toBe('');
+      expect(field('Max HP of Chest').value).toBe('7');
+      expect(root.querySelector('.hint[role=status]')?.textContent).toContain(
+        'Filled in from orc.yaml; Save keeps it. Left out: location 9.',
+      );
+      button('Save').click();
+      await settle();
+      expect(uploadSheet).toHaveBeenCalledWith('t1', {
+        stats: { STR: 16 },
+        skills: { Dodge: 40 },
+        hp: { total: 15, locations: { Chest: 7 } },
+        experience: { Dodge: 3 },
+      });
+    });
+
+    it('gives the GM the held experience to edit, and keeps it when a file has none', async () => {
+      isGm.set(true);
+      loadSheet.mockResolvedValue(
+        sheet({ skills: [{ name: 'Broadsword', value: 55, experience: 4, heldExperience: 2 }] }),
+      );
+      const { field, type, button, settle, upload } = await editing(true);
+      expect(field('Held experience in Broadsword').value).toBe('2');
+      type(field('Held experience in Broadsword'), '5');
+      button('Save').click();
+      await settle();
+      expect(uploadSheet).toHaveBeenLastCalledWith('t1', {
+        stats: { STR: 14, POW: 9 },
+        skills: { Broadsword: 55 },
+        hp: { total: 12, locations: { Head: 4, Chest: 5 } },
+        experience: { Broadsword: 4 },
+        heldExperience: { Broadsword: 5 },
+      });
+
+      await upload(['skills:', '  Broadsword: { value: 60, experience: 1 }'].join('\n'));
+      expect(field('Held experience in Broadsword').value).toBe('5');
+      await upload(['skills:', '  Broadsword: { value: 60, held: 7 }'].join('\n'));
+      expect(field('Held experience in Broadsword').value).toBe('7');
+      type(field('Held experience in Broadsword'), '');
+      button('Save').click();
+      await settle();
+      expect(uploadSheet.mock.lastCall?.[1].heldExperience).toEqual({});
+    });
+
+    it('closes without saving on Cancel', async () => {
+      const { button, done } = await editing();
+      button('Cancel').click();
+      expect(done).toHaveLength(1);
+      expect(uploadSheet).not.toHaveBeenCalled();
+    });
+
+    it('edits the base armor points and the gear, and saves them', async () => {
+      loadSheet.mockResolvedValue(
+        sheet({
+          locations: [
+            { locationId: 'l2', max: 5, current: 5, ap: 1 },
+            { locationId: 'l1', max: 4, current: 4 },
+          ],
+          gear: [{ ...dragonskin, active: false }],
+        }),
+      );
+      const created = await create(armored);
+      created.fixture.componentRef.setInput('editing', true);
+      await created.settle();
+      const { root, fixture, settle } = created;
+      const field = (label: string) =>
+        root.querySelector(`input[aria-label="${label}"]`) as HTMLInputElement;
+      const type = (input: HTMLInputElement, value: string) => {
+        input.value = value;
+        input.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+      };
+      expect(field('AP of Chest').value).toBe('1');
+      expect(field('AP of Total HP')).toBeNull();
+      type(field('AP of Head'), '2');
+      type(field('AP of Dragonskin at every location'), '5');
+      [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Save')!.click();
+      await settle();
+      expect(uploadSheet).toHaveBeenCalledWith('t1', {
+        stats: { STR: 14, POW: 9 },
+        skills: { Broadsword: 55 },
+        hp: { total: 12, locations: { Head: 4, Chest: 5 }, locationAp: { Head: 2, Chest: 1 } },
+        gear: [
+          {
+            name: 'Dragonskin',
+            on: false,
+            ap: 5,
+            stats: { STR: -4 },
+            skills: { broadsword: 5 },
+          },
+        ],
+      });
+    });
+  });
+
+  describe('armor and gear', () => {
+    it('shows the stats and skills with the gear that is on, the campaign way', async () => {
+      loadSheet.mockResolvedValue(sheet({ gear: [dragonskin] }));
+      const { root, fixture, settle } = await create();
+      fixture.componentRef.setInput('modifierStyle', 'CHEVRON');
+      await settle();
+      const strength = root.querySelectorAll('.stats dd')[0];
+      expect(partsOf(strength)).toBe('14 ▼ 10');
+      expect(strength.getAttribute('aria-label')).toBe(
+        'Strength: 14 lowered to 10 (Dragonskin -4)',
+      );
+      // Gear alone cannot be reset by a click: only temporary modifiers can.
+      expect(strength.querySelector('button.modified')).toBeNull();
+      expect(partsOf(root.querySelector('.skills .value')!)).toBe('55 ▲ 60');
+      expect(root.querySelector('.gear-list')?.textContent).toContain('STR -4 · broadsword +5');
+    });
+
+    it('turns gear on and off, with nothing to add gear outside Edit sheet', async () => {
+      loadSheet.mockResolvedValue(sheet({ gear: [dragonskin] }));
+      const { root, fixture, settle } = await create();
+      fixture.componentRef.setInput('library', [{ ...dragonskin, id: 'lib1', active: null }]);
+      await settle();
+      expect(root.querySelector('select.add-gear')).toBeNull();
+      expect(root.textContent).not.toContain('New gear');
+      const box = root.querySelector('.gear-list input[type=checkbox]') as HTMLInputElement;
+      box.checked = false;
+      box.dispatchEvent(new Event('change'));
+      await settle();
+      expect(setSheetGearActive).toHaveBeenCalledWith('t1', 'g1', false);
+      expect(partsOf(root.querySelectorAll('.stats dd')[0])).toBe('14');
+    });
+
+    it('adds copies from the library and new gear of its own in Edit sheet', async () => {
+      loadSheet.mockResolvedValue(sheet({ gear: [dragonskin] }));
+      const { root, fixture, settle } = await create(armored);
+      fixture.componentRef.setInput('library', [{ ...dragonskin, id: 'lib1', active: null }]);
+      fixture.componentRef.setInput('editing', true);
+      await settle();
+      const button = (label: string) =>
+        [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === label)!;
+      const select = root.querySelector('select.add-gear') as HTMLSelectElement;
+      select.value = 'lib1';
+      select.dispatchEvent(new Event('change'));
+      await settle();
+      expect(select.value).toBe('');
+      button('New gear').click();
+      await settle();
+      const names = root.querySelectorAll<HTMLInputElement>('input[aria-label="Gear name"]');
+      expect([...names].map((n) => n.value)).toEqual(['Dragonskin', 'Dragonskin 2', '']);
+      names[2].value = 'Lucky charm';
+      names[2].dispatchEvent(new Event('input'));
+      await settle();
+      button('Save').click();
+      await settle();
+      const gear = uploadSheet.mock.calls[0][1].gear;
+      expect(gear.map((g: { name: string }) => g.name)).toEqual([
+        'Dragonskin',
+        'Dragonskin 2',
+        'Lucky charm',
+      ]);
+      expect(gear[1]).toEqual({ ...gear[0], name: 'Dragonskin 2' });
+      expect(gear[2]).toEqual({ name: 'Lucky charm', on: true });
+    });
+
+    it('adds the gear in a file in Edit sheet, leaving out what the campaign does not have', async () => {
+      loadSheet.mockResolvedValue(sheet({ gear: [dragonskin] }));
+      const { root, fixture, settle } = await create(armored);
+      expect(root.textContent).not.toContain('Upload gear');
+      fixture.componentRef.setInput('editing', true);
+      await settle();
+      const input = root.querySelector('.gear-edit input[type=file]') as HTMLInputElement;
+      Object.defineProperty(input, 'files', {
+        value: [
+          new File(
+            [
+              'gear:\n  Dragonskin: { ap: 2, stats: { STR: -1, LUCK: 1 } }\n  Ring: { on: false }\n',
+            ],
+            'loot.yaml',
+          ),
+        ],
+        configurable: true,
+      });
+      input.dispatchEvent(new Event('change'));
+      await settle();
+      const names = root.querySelectorAll<HTMLInputElement>('input[aria-label="Gear name"]');
+      expect([...names].map((n) => n.value)).toEqual(['Dragonskin', 'Dragonskin 2', 'Ring']);
+      expect(root.textContent).toContain(
+        'Gear added from loot.yaml; Save keeps it. Left out: Dragonskin LUCK.',
+      );
+      [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Save')!.click();
+      await settle();
+      const gear = uploadSheet.mock.calls[0][1].gear;
+      expect(gear.slice(1)).toEqual([
+        { name: 'Dragonskin 2', on: true, ap: 2, stats: { STR: -1 } },
+        { name: 'Ring', on: false },
+      ]);
+    });
+
+    it('shows armor points with the gear that is on, never below 0', async () => {
+      const cursed: Gear = {
+        ...dragonskin,
+        id: 'g2',
+        name: 'Cursed',
+        armor: [
+          { location: 2, ap: -9 },
+          { location: 1, ap: 1 },
+        ],
+      };
+      loadSheet.mockResolvedValue(
+        sheet({
+          locations: [
+            { locationId: 'l2', max: 5, current: 5, ap: 1 },
+            { locationId: 'l1', max: 4, current: 4, ap: 2 },
+          ],
+          gear: [dragonskin, cursed],
+        }),
+      );
+      const { root } = await create(armored);
+      const ap = (name: string) =>
+        root.querySelector(`.ap[aria-label$="armor points at ${name}"]`)?.textContent?.trim();
+      expect(ap('Head')).toBe('9');
+      expect(ap('Chest')).toBe('0');
+      expect(ap('Total HP')).toBeUndefined();
+      expect(
+        [...root.querySelectorAll('.hp-columns span')].map((s) => s.textContent?.trim()),
+      ).toEqual(['', 'HP', 'AP']);
+      expect(root.querySelector('.hp .ap')?.getAttribute('title')).toBe(
+        'Armor points: 2 base, Dragonskin +6, Cursed +1',
+      );
+    });
+
+    it('gives Total HP the armor points when the campaign uses no hit locations', async () => {
+      loadSheet.mockResolvedValue(sheet({ totalAp: 3, gear: [dragonskin] }));
+      const { root } = await create({ ...armored, hitLocationsUsed: false });
+      expect(root.querySelector('.hp .ap')?.textContent?.trim()).toBe('9');
+    });
+
+    it('shows no armor points when the campaign has none', async () => {
+      loadSheet.mockResolvedValue(sheet({ gear: [dragonskin] }));
+      const { root } = await create();
+      expect(root.querySelector('.hp .ap')).toBeNull();
+      expect(
+        [...root.querySelectorAll('.hp-columns span')].map((s) => s.textContent?.trim()),
+      ).toEqual(['', 'HP']);
+    });
+  });
+});

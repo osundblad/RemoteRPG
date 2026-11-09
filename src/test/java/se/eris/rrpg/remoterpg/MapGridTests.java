@@ -10,7 +10,9 @@ import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.DefaultVisionCommand;
 import se.eris.rrpg.remoterpg.dto.EventType;
+import se.eris.rrpg.remoterpg.dto.BackgroundColorCommand;
 import se.eris.rrpg.remoterpg.dto.GridColorCommand;
 import se.eris.rrpg.remoterpg.dto.GridCommand;
 import se.eris.rrpg.remoterpg.dto.GridOpacityCommand;
@@ -114,6 +116,48 @@ class MapGridTests {
                     .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
         }
         assertThat(map(gm, town).gridColor()).isEqualTo("#ffffff");
+    }
+
+    @Test
+    void theBackgroundColorIsDarkGreyByDefaultAndOnlyTheGmMayChangeIt() {
+        assertThat(map(gm, town).backgroundColor()).isEqualTo("#2b2d36");
+
+        BoardEvent event = maps.setBackgroundColor(gm, sessionId, town, new BackgroundColorCommand("#3A5F0B"));
+
+        assertThat(event.map().backgroundColor()).isEqualTo("#3a5f0b");
+        assertThat(filter.forPlayers(event)).isEqualTo(event);
+        assertThat(map(player, town).backgroundColor()).isEqualTo("#3a5f0b");
+        assertThat(map(gm, dungeon).backgroundColor()).isEqualTo("#2b2d36");
+
+        assertThatThrownBy(() -> maps.setBackgroundColor(player, sessionId, town, new BackgroundColorCommand("#000000")))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        for (String bad : new String[]{null, "red", "#fff", "#ff000080"}) {
+            assertThatThrownBy(() -> maps.setBackgroundColor(gm, sessionId, town, new BackgroundColorCommand(bad)))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        }
+        assertThat(map(gm, town).backgroundColor()).isEqualTo("#3a5f0b");
+    }
+
+    @Test
+    void theDefaultVisionIsSixSquaresAndOnlyTheGmMayChangeIt() {
+        assertThat(map(gm, town).defaultVisionRadius()).isEqualTo(6);
+
+        BoardEvent event = maps.setDefaultVision(gm, sessionId, town, new DefaultVisionCommand(2));
+
+        assertThat(event.map().defaultVisionRadius()).isEqualTo(2);
+        assertThat(filter.forPlayers(event)).isEqualTo(event);
+        assertThat(map(player, town).defaultVisionRadius()).isEqualTo(2);
+        assertThat(map(gm, dungeon).defaultVisionRadius()).isEqualTo(6);
+
+        assertThatThrownBy(() -> maps.setDefaultVision(player, sessionId, town, new DefaultVisionCommand(4)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        for (int bad : new int[]{0, -1, 31}) {
+            assertThatThrownBy(() -> maps.setDefaultVision(gm, sessionId, town, new DefaultVisionCommand(bad)))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        }
+        assertThatThrownBy(() -> maps.setDefaultVision(gm, sessionId, town, null))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        assertThat(map(gm, town).defaultVisionRadius()).isEqualTo(2);
     }
 
     @Test

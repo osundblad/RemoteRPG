@@ -1,10 +1,14 @@
 import { Component, computed, input, output } from '@angular/core';
 import { Icon } from '../ui/icon';
+import { ColorPicker } from './color-picker';
 
-/** A row of editable palette colors with a button to its right that restores the defaults. */
+/**
+ * A row of editable palette colors with a button to its right that restores the defaults. Each color's picker offers
+ * the default colors, so a single slot can be put back.
+ */
 @Component({
   selector: 'app-palette-editor',
-  imports: [Icon],
+  imports: [ColorPicker, Icon],
   template: `
     <div
       class="palette"
@@ -13,19 +17,19 @@ import { Icon } from '../ui/icon';
       [attr.aria-describedby]="describedBy()"
     >
       @for (color of colors(); track $index) {
-        <input
-          type="color"
+        <app-color-picker
           class="color"
-          [attr.aria-label]="name() + ' color ' + ($index + 1)"
-          [value]="color"
-          (input)="colorChange.emit({ index: $index, color: valueOf($event) })"
+          [label]="name() + ' color ' + ($index + 1)"
+          [color]="color"
+          [swatches]="defaults()"
+          (colorChange)="colorChange.emit({ index: $index, color: $event })"
         />
       }
     </div>
     <button
       type="button"
       class="reset"
-      [attr.aria-label]="'Reset ' + name().toLowerCase()"
+      [attr.aria-label]="resetLabel()"
       [title]="resetTitle()"
       [disabled]="isDefault()"
       (click)="reset.emit()"
@@ -49,7 +53,6 @@ import { Icon } from '../ui/icon';
     .color {
       width: 100%;
       height: 2.2rem;
-      padding: 0;
     }
 
     .reset {
@@ -74,13 +77,18 @@ export class PaletteEditor {
   readonly colorChange = output<{ index: number; color: string }>();
   readonly reset = output<void>();
 
+  /** "Reset wall palette"; a name starting with an acronym keeps its capitals ("Reset PC/NPC palette"). */
+  protected readonly resetLabel = computed(() => {
+    const name = this.name();
+    const acronym = /^[A-Z]{2}/.test(name);
+    return 'Reset ' + (acronym ? name : name.charAt(0).toLowerCase() + name.slice(1));
+  });
+
   protected readonly isDefault = computed(() => {
     const colors = this.colors();
     const defaults = this.defaults();
-    return colors.length === defaults.length && colors.every((c, i) => c.toLowerCase() === defaults[i]);
+    return (
+      colors.length === defaults.length && colors.every((c, i) => c.toLowerCase() === defaults[i])
+    );
   });
-
-  protected valueOf(event: Event): string {
-    return (event.target as HTMLInputElement).value;
-  }
 }

@@ -29,6 +29,10 @@ public class StoredImage {
     @Column(nullable = false)
     private String name;
 
+    /** Slash separated, e.g. "Monsters/Undead"; empty when the image is in no folder. */
+    @Column(nullable = false)
+    private String folder = "";
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private ImageType type;

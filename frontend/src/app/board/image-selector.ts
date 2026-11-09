@@ -1,5 +1,14 @@
-import { Component, computed, effect, input, output, signal } from '@angular/core';
-import { ImageInfo, ImageType } from '../core/models';
+import {
+  booleanAttribute,
+  Component,
+  computed,
+  effect,
+  input,
+  output,
+  signal,
+} from '@angular/core';
+import { THUMBNAIL_SIZE } from '../core/api.service';
+import { ImageInfo, ImageType, ImageUrlBuilder } from '../core/models';
 import { Icon } from '../ui/icon';
 import { ConfirmDialog } from './confirm-dialog';
 
@@ -64,8 +73,20 @@ import { ConfirmDialog } from './confirm-dialog';
         <ul class="images">
           @for (image of matches(); track image.id) {
             <li>
-              <button type="button" (click)="chooseExisting(image)">
-                <img [src]="urlFor(image.id)" [alt]="image.name" />
+              <button
+                type="button"
+                [title]="image.folder ? image.folder + '/' + image.name : image.name"
+                (click)="chooseExisting(image)"
+                (dblclick)="search.set('')"
+              >
+                <img
+                  [src]="urlFor(image.id)"
+                  [alt]="image.name"
+                  width="40"
+                  height="40"
+                  loading="lazy"
+                  decoding="async"
+                />
                 <span>{{ image.name }}</span>
               </button>
             </li>
@@ -139,12 +160,14 @@ import { ConfirmDialog } from './confirm-dialog';
 export class ImageSelector {
   /** The heading shown above the picker; the chosen image name is appended after a colon. Null hides the heading. */
   readonly title = input<string | null>(null);
+  /** Show the heading only once an image is chosen, e.g. "Image: Big Cave", instead of the bare title before that. */
+  readonly titleOnlyWithImage = input(false, { transform: booleanAttribute });
   /** Which kind of image the search looks through, used for the search label. */
   readonly imageType = input.required<ImageType>();
   /** Loads the campaign's images of this type on demand, for the search. */
   readonly loadImages = input<() => Promise<readonly ImageInfo[]>>(() => Promise.resolve([]));
   /** Builds the URL for an image's bytes, for the search thumbnails. */
-  readonly imageUrl = input<(imageId: string) => string>(() => '');
+  readonly imageUrl = input<ImageUrlBuilder>(() => '');
   /** The id of the image already in use, so its name can show in the heading once the list is loaded. */
   readonly currentImageId = input<string | null>(null);
   /** A picked name is forgotten when this changes to a different value (e.g. a new map, or a reset form). */
@@ -160,19 +183,30 @@ export class ImageSelector {
   readonly cleared = output<void>();
 
   protected readonly confirmingClear = signal(false);
-  protected readonly clearTexts = computed(() =>
-    this.imageType() === 'BACKGROUND'
-      ? {
+  protected readonly clearTexts = computed(() => {
+    switch (this.imageType()) {
+      case 'BACKGROUND':
+        return {
           label: 'Remove background',
           heading: 'Remove background?',
-          message: 'The background picture will be removed from this map. The board keeps its size.',
-        }
-      : {
-          label: 'Remove picture',
-          heading: 'Remove picture?',
-          message: 'The picture will be removed from this token, which then shows its color and initials.',
-        },
-  );
+          message: 'The background image will be removed from this map. The board keeps its size.',
+        };
+      case 'OBJECT':
+        return {
+          label: 'Remove image',
+          heading: 'Remove image?',
+          message:
+            'The image will be removed from this object, which is then drawn as a plain shape in its color.',
+        };
+      default:
+        return {
+          label: 'Remove image',
+          heading: 'Remove image?',
+          message:
+            'The image will be removed from this token, which then shows its color and initials.',
+        };
+    }
+  });
 
   /** The campaign's images, loaded lazily when the search is first used (or when a current image needs naming). */
   private readonly images = signal<readonly ImageInfo[]>([]);
@@ -183,14 +217,26 @@ export class ImageSelector {
   private readonly chosenName = signal<string | null>(null);
   private lastKey: string | number | null = null;
 
-  protected readonly searchLabel = computed(() =>
-    this.imageType() === 'BACKGROUND'
-      ? 'Search backgrounds (regexp), e.g. ^dungeon|cave'
-      : 'Search token images (regexp), e.g. ^goblin|orc',
-  );
-  protected readonly fileLabel = computed(() =>
-    this.imageType() === 'BACKGROUND' ? 'Choose background image' : 'Choose token image',
-  );
+  protected readonly searchLabel = computed(() => {
+    switch (this.imageType()) {
+      case 'BACKGROUND':
+        return 'Search backgrounds (regexp), e.g. ^dungeon|cave';
+      case 'OBJECT':
+        return 'Search object images (regexp), e.g. ^table|chest';
+      default:
+        return 'Search token images (regexp), e.g. ^goblin|orc';
+    }
+  });
+  protected readonly fileLabel = computed(() => {
+    switch (this.imageType()) {
+      case 'BACKGROUND':
+        return 'Choose background image';
+      case 'OBJECT':
+        return 'Choose object image';
+      default:
+        return 'Choose token image';
+    }
+  });
 
   /** The compiled search pattern, or null when the field is empty or the pattern is invalid. */
   private readonly pattern = computed(() => {
@@ -212,7 +258,9 @@ export class ImageSelector {
     if (!pattern) {
       return [];
     }
-    return this.images().filter((image) => pattern.test(image.name));
+    return this.images().filter(
+      (image) => pattern.test(image.name) || (!!image.folder && pattern.test(image.folder)),
+    );
   });
 
   /** The chosen image's name: picked here, or resolved from the loaded list for the current image. */
@@ -225,14 +273,17 @@ export class ImageSelector {
     return id ? (this.images().find((image) => image.id === id)?.name ?? null) : null;
   });
 
-  /** The heading, e.g. "Background of Cave" or "Background of Cave: Big Cave" once the name is known. */
+  /** The heading, e.g. "Image" or "Image: Big Cave" once the name is known. */
   protected readonly heading = computed(() => {
     const title = this.title();
     if (!title) {
       return null;
     }
     const name = this.selectedName();
-    return name ? `${title}: ${name}` : title;
+    if (name) {
+      return `${title}: ${name}`;
+    }
+    return this.titleOnlyWithImage() ? null : title;
   });
 
   constructor() {
@@ -273,7 +324,7 @@ export class ImageSelector {
   }
 
   protected urlFor(imageId: string): string {
-    return this.imageUrl()(imageId);
+    return this.imageUrl()(imageId, THUMBNAIL_SIZE);
   }
 
   /** Reuse an existing image, remembering its name for the heading. */

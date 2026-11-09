@@ -1,25 +1,49 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService } from './api.service';
-import { applyEvent, BoardState, needsSync, withNotePosition, withTokenPosition } from './board-state';
-import { BoardSocketService } from './board-socket.service';
+import {
+  applyEvent,
+  BoardState,
+  needsSync,
+  withMapOrder,
+  withNotePosition,
+  withObjectOrder,
+  withObjectPlacement,
+  withTokenPosition,
+} from './board-state';
+import { BoardSocketService, EventSource } from './board-socket.service';
+import { setTabParticipant } from './tab-login';
 import {
   AddNoteCommand,
+  AddObjectCommand,
   AddTokenCommand,
   BoardEvent,
   BoardGrowth,
+  CampaignSkill,
+  CampaignStat,
+  StatModifierStyle,
+  Gear,
+  CampaignState,
+  CharacterSheet,
+  HitPoints,
   GmView,
+  Ping,
   ImageInfo,
   ImageType,
+  MapObject,
   MapState,
   Note,
   Participant,
   ServerError,
   SessionInfo,
   SessionSettings,
+  SheetInput,
   UpdateNoteCommand,
+  UpdateObjectCommand,
   UpdateTokenCommand,
   WallKind,
+  WallSegment,
 } from './models';
 
 /** How long incoming in-flight updates of a token are ignored after the local user stopped dragging it. */
@@ -41,11 +65,33 @@ export class BoardStore {
   readonly gmViewRequested = signal(0);
   /** The latest GM view a player received after asking to follow; the page jumps to it. */
   readonly incomingGmView = signal<GmView | null>(null);
+  /** The latest ping on any map; a fresh object every time, so pinging the same spot twice still shows twice. */
+  /** The latest sheet change the viewer may see (the GM any, a player those of the PCs they control). */
+  readonly changedSheet = signal<CharacterSheet | null>(null);
+  /** Every sheet the viewer may see, once {@link ensureSheets} loaded them; kept up to date by sheet changes. */
+  readonly sheets = signal<readonly CharacterSheet[]>([]);
+  /** The tokens there were when the sheets were last loaded; a token not among them may have a sheet not loaded. */
+  private sheetsLoadedFor: ReadonlySet<string> | null = null;
+  private sheetsLoading: Promise<void> | null = null;
+  readonly incomingPing = signal<{ mapId: string; ping: Ping } | null>(null);
 
   /** Per destination: a send happened recently, and what is waiting to be sent when the pause is over. */
   private readonly throttles = new Map<string, { pending: unknown; hasPending: boolean }>();
 
+  /** The real role: decides the join code, admin and the answers to players' requests. */
   readonly isGm = computed(() => this.me()?.role === 'GM');
+
+  /** GM only: the board is shown exactly as the players get it, with the player controls. */
+  readonly viewAsPlayers = signal(false);
+
+  /** Whether the board's tools and panels are the GM's. False for players and for the GM viewing as the players. */
+  readonly seesAsGm = computed(() => this.isGm() && !this.viewAsPlayers());
+
+  /** Who the board is shown for: the GM viewing as the players gets a player's controls (owning no tokens). */
+  readonly viewer = computed<SessionInfo | null>(() => {
+    const me = this.me();
+    return me && me.role === 'GM' && this.viewAsPlayers() ? { ...me, role: 'PLAYER' } : me;
+  });
 
   /** The tab the user picked. Every participant chooses for themselves; the GM does not move the players. */
   private readonly selectedMapId = signal<string | null>(null);
@@ -56,11 +102,13 @@ export class BoardStore {
     return maps.find((m) => m.id === this.selectedMapId()) ?? maps[0] ?? null;
   });
 
-  /** Id of the shown map. Unlike {@link activeMap} it only changes when another map is shown. */
+  /** The id of the active/shown map. Unlike {@link activeMap} it only changes when another map is shown. */
   readonly activeMapId = computed(() => this.activeMap()?.id ?? null);
 
-  /** Events received while a snapshot is being loaded; replayed afterwards (applyEvent is idempotent). */
+  /** Events received while a snapshot is being loaded; replayed afterward (applyEvent is idempotent). */
   private buffer: BoardEvent[] | null = [];
+  /** Counts snapshot loads, so an answer that a newer load has overtaken is dropped. */
+  private syncGeneration = 0;
   private readonly localDrags = new Map<string, ReturnType<typeof setTimeout>>();
 
   /** How often the browser tells the server it is still here, so others see a live presence indicator. */
@@ -75,26 +123,57 @@ export class BoardStore {
     try {
       this.enter(await firstValueFrom(this.api.me()));
       return true;
-    } catch {
+    } catch (e) {
+      if (e instanceof HttpErrorResponse && e.status !== 0) {
+        setTabParticipant(null); // the tab's campaign login is gone, e.g. logged out or expired
+      }
       return false;
     }
   }
 
+  /** Puts this tab in the campaign; the browser's other campaigns stay logged in for other tabs. */
   enter(info: SessionInfo): void {
+    setTabParticipant(info.participantId);
     this.me.set(info);
     this.board.set(null);
+    this.resetSheets();
     this.selectedMapId.set(null);
+    this.viewAsPlayers.set(info.role === 'GM' && loadViewAsPlayers(info.sessionId));
     this.buffer = [];
     this.lastError.set(null);
-    this.socket.connect(info.sessionId, info.role === 'GM', {
+    this.socket.connect(info.sessionId, info.participantId, info.role === 'GM', {
       onConnected: () => {
         this.socket.send('ping'); // announce presence at once, then keep the heartbeat going
         void this.sync();
       },
-      onEvent: (event) => this.onEvent(event),
+      onEvent: (event, source) => this.onEvent(event, source),
       onError: (error) => this.onServerError(error),
+      onRefused: (message) => void this.onRefused(info.sessionId, message),
     });
     this.startHeartbeat();
+  }
+
+  /**
+   * The server refused the board, e.g. because the tab's campaign login was logged out (in another tab) or expired.
+   * Stops reconnecting then, instead of being refused every few seconds.
+   */
+  private async onRefused(sessionId: string, message: string): Promise<void> {
+    let stillIn: boolean;
+    try {
+      stillIn = (await firstValueFrom(this.api.me())).sessionId === sessionId;
+    } catch {
+      stillIn = false;
+    }
+    if (this.me()?.sessionId !== sessionId) {
+      return; // this tab left or switched campaign meanwhile
+    }
+    if (stillIn) {
+      this.lastError.set(message);
+      return;
+    }
+    this.stopHeartbeat();
+    this.socket.disconnect();
+    this.lastError.set('You are no longer in this campaign. Reload the page to join again.');
   }
 
   async leave(): Promise<void> {
@@ -102,11 +181,25 @@ export class BoardStore {
     this.socket.disconnect();
     this.me.set(null);
     this.board.set(null);
+    this.resetSheets();
+    this.viewAsPlayers.set(false);
     try {
       await firstValueFrom(this.api.logout());
     } catch {
       // The local state is already cleared; the server session simply expires.
     }
+    setTabParticipant(null);
+  }
+
+  /** GM only: switches between the GM's board and the board exactly as the players get it. */
+  setViewAsPlayers(on: boolean): void {
+    const me = this.me();
+    if (me?.role !== 'GM' || this.viewAsPlayers() === on) {
+      return;
+    }
+    this.viewAsPlayers.set(on);
+    saveViewAsPlayers(me.sessionId, on);
+    void this.sync();
   }
 
   // ---- maps (GM) ----
@@ -123,6 +216,12 @@ export class BoardStore {
     this.socket.send(`map/${mapId}/rename`, { name });
   }
 
+  /** Puts the map tabs in a new order; {@code leftFirst} lists every map. */
+  reorderMaps(leftFirst: string[]): void {
+    this.board.update((board) => (board ? withMapOrder(board, leftFirst) : board));
+    this.socket.send('maps/reorder', { mapIds: leftFirst });
+  }
+
   /** Shows a map to the players, or hides it again. */
   setMapRevealed(mapId: string, revealed: boolean): void {
     this.socket.send(`map/${mapId}/reveal`, { revealed });
@@ -135,6 +234,45 @@ export class BoardStore {
   /** Fog of war options of the shown map. */
   updateFogSettings(fogEnabled: boolean, autoRecalculateFog: boolean): void {
     this.sendToMap('fog-settings', { fogEnabled, autoRecalculateFog });
+  }
+
+  /** Sets the vision, in squares, PCs on the shown map get when their vision is activated. */
+  setDefaultVision(visionRadius: number): void {
+    this.sendToMap('default-vision', { visionRadius });
+  }
+
+  /** Turns turn tracking on the shown map on (starting at Turn 1) or off. */
+  setTurnsEnabled(enabled: boolean): void {
+    this.sendToMap('turns', { enabled });
+  }
+
+  /** The New turn button: clears who has acted on the shown map and counts the turn on. */
+  nextTurn(): void {
+    this.sendToMap('turn/next');
+  }
+
+  /** Corrects the turn counter of the shown map; who has acted is left alone. */
+  setTurn(turn: number): void {
+    this.sendToMap('turn/set', { turn });
+  }
+
+  setActed(tokenId: string, acted: boolean): void {
+    this.sendToMap('token/acted', { tokenId, acted });
+  }
+
+  /** Shows the PCs' and NPCs' states on the shown map and lets them be set, or not. */
+  setStatesEnabled(enabled: boolean): void {
+    this.sendToMap('states', { enabled });
+  }
+
+  /** Whether the turns left on states are shown to the GM only, on the active map. */
+  setStateTurnsGmOnly(turnsGmOnly: boolean): void {
+    this.sendToMap('states', { turnsGmOnly });
+  }
+
+  /** Puts a token in a campaign state (for {@code turns} turns, or until cleared when null) or takes it out. */
+  setTokenState(tokenId: string, stateId: string, on: boolean, turns: number | null = null): void {
+    this.sendToMap('token/state', { tokenId, stateId, on, turns });
   }
 
   /** Shows or hides the grid over the shown map, for everybody. */
@@ -162,7 +300,12 @@ export class BoardStore {
     this.sendToMap('grid-color', { color });
   }
 
-  /** Grows the shown map's board by whole squares on each side. */
+  /** Sets the color of the shown map's board where the picture does not cover it, for everybody. */
+  setBackgroundColor(color: string): void {
+    this.sendToMap('background-color', { color });
+  }
+
+  /** Grows or shrinks the shown map's board by whole squares on each side. */
   growMap(sides: BoardGrowth): void {
     this.sendToMap('size', sides);
   }
@@ -205,6 +348,11 @@ export class BoardStore {
     this.sendToMap('token/add', command);
   }
 
+  /** GM only: copies tokens from other maps onto the shown one, side by side from (x, y), as the same characters. */
+  copyTokens(tokenIds: string[], x: number, y: number): void {
+    this.sendToMap('token/copy', { tokenIds, x, y });
+  }
+
   updateSettings(settings: SessionSettings): void {
     this.socket.send('settings', settings);
   }
@@ -213,7 +361,7 @@ export class BoardStore {
     this.sendToMap('token/assign', { tokenId, ownerParticipantId });
   }
 
-  /** GM only: renames the token and sets its description and picture. */
+  /** Renames the token and sets its description, color and picture; the GM, or a player for a token they own. */
   updateToken(command: UpdateTokenCommand): void {
     this.sendToMap('token/update', command);
   }
@@ -222,8 +370,14 @@ export class BoardStore {
     this.sendToMap('token/remove', { tokenId });
   }
 
+  /** The GM viewing as the players, draws like a player: the line counts as a player drawing. */
   addStroke(color: string, width: number, points: number[]): void {
-    this.sendToMap('stroke/add', { color, width, points });
+    this.sendToMap('stroke/add', {
+      color,
+      width,
+      points,
+      asPlayer: this.isGm() && this.viewAsPlayers(),
+    });
   }
 
   eraseStroke(strokeId: string): void {
@@ -239,8 +393,18 @@ export class BoardStore {
     this.sendToMap('stroke/clear-players');
   }
 
+  /** Removes every drawing the user made themselves on the active map. */
+  clearMyStrokes(): void {
+    this.sendToMap('stroke/clear-mine');
+  }
+
   setVision(tokenId: string, visionRadius: number): void {
     this.sendToMap('token/vision', { tokenId, visionRadius });
+  }
+
+  /** GM only: shows an NPC to the players or hides it from them again. */
+  setTokenRevealed(tokenId: string, revealed: boolean): void {
+    this.sendToMap('token/reveal', { tokenId, revealed });
   }
 
   // ---- notes (GM) ----
@@ -316,18 +480,96 @@ export class BoardStore {
     );
   }
 
+  // ---- objects ----
+
+  /** GM only: places a picture on the shown map. */
+  addObject(command: AddObjectCommand): void {
+    this.sendToMap('object/add', command);
+  }
+
+  /**
+   * Moves and turns an object locally right away and relays it; {@code done} persists it on the server. The GM may
+   * move any object, players those the GM lets them move.
+   */
+  moveObject(objectId: string, x: number, y: number, rotation: number, done: boolean): void {
+    const mapId = this.activeMap()?.id;
+    if (!mapId) {
+      return;
+    }
+    this.board.update((board) =>
+      board ? withObjectPlacement(board, mapId, objectId, x, y, rotation) : board,
+    );
+    this.markLocalDrag(objectId, done);
+    this.sendToMap('object/move', { objectId, x, y, rotation, done });
+  }
+
+  /** GM only: name, picture, size, whether players may move it and whether they see it. */
+  updateObject(command: UpdateObjectCommand): void {
+    const mapId = this.activeMap()?.id;
+    if (!mapId) {
+      return;
+    }
+    const { objectId, ...fields } = command;
+    this.updateObjects(mapId, (objects) =>
+      objects.map((o) => (o.id === objectId ? { ...o, ...fields } : o)),
+    );
+    this.sendToMap('object/update', command);
+  }
+
+  /** GM only: restacks the shown map's objects; {@code topFirst} lists every one, the top one first. */
+  reorderObjects(topFirst: string[]): void {
+    const mapId = this.activeMap()?.id;
+    if (!mapId) {
+      return;
+    }
+    this.board.update((board) => (board ? withObjectOrder(board, mapId, topFirst) : board));
+    this.sendToMap('object/reorder', { objectIds: topFirst });
+  }
+
+  removeObject(objectId: string): void {
+    const mapId = this.activeMap()?.id;
+    if (!mapId) {
+      return;
+    }
+    this.updateObjects(mapId, (objects) => objects.filter((o) => o.id !== objectId));
+    this.sendToMap('object/remove', { objectId });
+  }
+
+  /** The campaign's object pictures, for picking an existing picture for an object. */
+  listObjectImages(): Promise<ImageInfo[]> {
+    return firstValueFrom(this.api.sessionImages(this.requireSessionId(), 'OBJECT'));
+  }
+
+  private updateObjects(mapId: string, change: (objects: MapObject[]) => MapObject[]): void {
+    this.board.update((board) =>
+      board
+        ? {
+            ...board,
+            maps: board.maps.map((m) =>
+              m.id === mapId ? { ...m, objects: change(m.objects) } : m,
+            ),
+          }
+        : board,
+    );
+  }
+
   /** The "Update FoW" button. */
   recalculateFog(): void {
     this.sendToMap('fog/recalculate');
   }
 
-  /** The "Reset FoW" button: forgets everything the players have explored. */
+  /** The "Reset FoW" button forgets everything the players have explored. */
   resetExploration(): void {
     this.sendToMap('fog/reset');
   }
 
   addWall(kind: WallKind, x1: number, y1: number, x2: number, y2: number, color: string): void {
     this.sendToMap('wall/add', { kind, x1, y1, x2, y2, color });
+  }
+
+  /** Several segments of one kind in one message, so the server recalculates the fog once. */
+  addWalls(kind: WallKind, segments: readonly WallSegment[], color: string): void {
+    this.sendToMap('wall/add-many', { kind, segments, color });
   }
 
   toggleDoor(wallId: string): void {
@@ -341,6 +583,11 @@ export class BoardStore {
 
   removeWall(wallId: string): void {
     this.sendToMap('wall/remove', { wallId });
+  }
+
+  /** Erases the stretch of a plain wall around (x, y), between the walls crossing it. */
+  eraseWallPiece(wallId: string, x: number, y: number): void {
+    this.sendToMap('wall/erase-piece', { wallId, x, y });
   }
 
   /**
@@ -363,19 +610,24 @@ export class BoardStore {
 
   // ---- commands (GM and players) ----
 
-  /** Moves a token locally right away and relays it; {@code done} persists the position on the server. */
-  moveToken(tokenId: string, x: number, y: number, done: boolean): void {
+  /**
+   * Moves and turns a token locally right away and relays it; rotation is in degrees, clockwise. {@code done} persists
+   * it on the server.
+   */
+  moveToken(tokenId: string, x: number, y: number, rotation: number, done: boolean): void {
     const mapId = this.activeMap()?.id;
     if (!mapId) {
       return;
     }
-    this.board.update((board) => (board ? withTokenPosition(board, mapId, tokenId, x, y) : board));
+    this.board.update((board) =>
+      board ? withTokenPosition(board, mapId, tokenId, x, y, rotation) : board,
+    );
     this.markLocalDrag(tokenId, done);
-    this.sendToMap('token/move', { tokenId, x, y, done });
+    this.sendToMap('token/move', { tokenId, x, y, rotation, done });
   }
 
-  imageUrl(imageId: string): string {
-    return this.api.imageUrl(this.requireSessionId(), imageId);
+  imageUrl(imageId: string, size?: number): string {
+    return this.api.imageUrl(this.requireSessionId(), imageId, size);
   }
 
   /** GM only: removes a player and turns their tokens into GM tokens. */
@@ -407,6 +659,187 @@ export class BoardStore {
     this.socket.send('gm-view/publish', view);
   }
 
+  // ---- ping ----
+
+  /** Points at a spot on the shown map for everybody. With {@code pull} the GM also moves everybody's view there. */
+  ping(x: number, y: number, pull: boolean): void {
+    this.sendToMap('ping', { x, y, pull: pull && this.seesAsGm() });
+  }
+
+  /** GM: saves the campaign's list of states. Rejects with the server's error when the list is not accepted. */
+  async saveCampaignStates(states: CampaignState[]): Promise<void> {
+    const sessionId = this.me()?.sessionId;
+    if (!sessionId) {
+      return;
+    }
+    const saved = await firstValueFrom(this.api.saveCampaignStates(sessionId, states));
+    this.board.update((board) => (board ? { ...board, states: saved } : board));
+  }
+
+  async saveHitPoints(hitPoints: HitPoints): Promise<void> {
+    const sessionId = this.me()?.sessionId;
+    if (!sessionId) {
+      return;
+    }
+    const saved = await firstValueFrom(this.api.saveHitPoints(sessionId, hitPoints));
+    this.board.update((board) => (board ? { ...board, hitPoints: saved } : board));
+  }
+
+  /** GM: the campaign's stats with how many sheets have a value for each. */
+  loadCampaignStats(): Promise<{ stats: CampaignStat[]; sheetCounts: Record<string, number> }> {
+    return firstValueFrom(this.api.campaignStats(this.requireSessionId()));
+  }
+
+  /** GM: saves the campaign's list of stats. Rejects with the server's error when the list is not accepted. */
+  async saveCampaignStats(
+    stats: CampaignStat[],
+    statModifierStyle?: StatModifierStyle,
+  ): Promise<void> {
+    const saved = await firstValueFrom(
+      this.api.saveCampaignStats(this.requireSessionId(), stats, statModifierStyle),
+    );
+    this.board.update((board) =>
+      board
+        ? {
+            ...board,
+            stats: saved,
+            statModifierStyle: statModifierStyle ?? board.statModifierStyle,
+          }
+        : board,
+    );
+  }
+
+  /**
+   * GM: saves the campaign's list of skills, and whether experience is tracked (undefined: as it is). Rejects with the
+   * server's error when the list is not accepted.
+   */
+  async saveCampaignSkills(skills: CampaignSkill[], trackExperience?: boolean): Promise<void> {
+    const saved = await firstValueFrom(
+      this.api.saveCampaignSkills(this.requireSessionId(), skills, trackExperience),
+    );
+    this.board.update((board) =>
+      board
+        ? { ...board, skills: saved, trackExperience: trackExperience ?? board.trackExperience }
+        : board,
+    );
+  }
+
+  /**
+   * Loads every sheet the viewer may see into {@link sheets}, unless they were loaded already while all of
+   * {@code tokenIds} existed: a newer token (added, copied, imported) may have a sheet not loaded yet.
+   */
+  ensureSheets(tokenIds: readonly string[]): Promise<void> {
+    const known = this.sheetsLoadedFor;
+    if (this.sheetsLoading || (known && tokenIds.every((id) => known.has(id)))) {
+      return this.sheetsLoading ?? Promise.resolve();
+    }
+    const sessionId = this.requireSessionId();
+    const loadedFor = new Set(this.board()?.maps.flatMap((m) => m.tokens.map((t) => t.id)) ?? []);
+    tokenIds.forEach((id) => loadedFor.add(id));
+    this.sheetsLoading = firstValueFrom(this.api.sheets(sessionId))
+      .then((sheets) => {
+        if (this.me()?.sessionId === sessionId) {
+          this.sheets.set(sheets);
+          this.sheetsLoadedFor = loadedFor;
+        }
+      })
+      .catch(() => {
+        // Searching sheets is a convenience; without them the list just shows no values.
+      })
+      .finally(() => (this.sheetsLoading = null));
+    return this.sheetsLoading;
+  }
+
+  private resetSheets(): void {
+    this.sheets.set([]);
+    this.sheetsLoadedFor = null;
+  }
+
+  loadSheet(tokenId: string): Promise<CharacterSheet> {
+    return firstValueFrom(this.api.sheet(this.requireSessionId(), tokenId));
+  }
+
+  /** Replaces the sheet of a token's character with one from a sheet file; rejects with the server's error. */
+  uploadSheet(tokenId: string, sheet: SheetInput): Promise<CharacterSheet> {
+    return firstValueFrom(this.api.uploadSheet(this.requireSessionId(), tokenId, sheet));
+  }
+
+  setExperience(tokenId: string, skill: string, experience: number): Promise<CharacterSheet> {
+    return firstValueFrom(
+      this.api.setExperience(this.requireSessionId(), tokenId, skill, experience),
+    );
+  }
+
+  /** Sets the temporary modifier of one of the stats of a token's character; rejects with the server's error. */
+  async setStatModifier(
+    tokenId: string,
+    statId: string,
+    modifier: number,
+  ): Promise<CharacterSheet> {
+    const sheet = await firstValueFrom(
+      this.api.setStatModifier(this.requireSessionId(), tokenId, statId, modifier),
+    );
+    this.sheetChanged(sheet);
+    return sheet;
+  }
+
+  /** GM: saves the campaign's library of gear. Rejects with the server's error when it is not accepted. */
+  async saveCampaignGear(gear: Gear[]): Promise<void> {
+    const saved = await firstValueFrom(this.api.saveCampaignGear(this.requireSessionId(), gear));
+    this.board.update((board) => (board ? { ...board, gear: saved } : board));
+  }
+
+  /** Turns a piece of the gear on a token's character's sheet on or off; rejects with the server's error. */
+  async setSheetGearActive(
+    tokenId: string,
+    gearId: string,
+    active: boolean,
+  ): Promise<CharacterSheet> {
+    const sheet = await firstValueFrom(
+      this.api.setSheetGear(this.requireSessionId(), tokenId, { gearId, active }),
+    );
+    this.sheetChanged(sheet);
+    return sheet;
+  }
+
+  /** GM: grants the experience held in the skills of a token's character; rejects with the server's error. */
+  async grantHeldExperience(tokenId: string): Promise<CharacterSheet> {
+    const sheet = await firstValueFrom(
+      this.api.grantHeldExperience(this.requireSessionId(), tokenId),
+    );
+    this.sheetChanged(sheet);
+    return sheet;
+  }
+
+  /** GM: grants the experience held on every sheet; resolves to how many characters had some. */
+  grantAllHeldExperience(): Promise<number> {
+    return firstValueFrom(this.api.grantAllHeldExperience(this.requireSessionId()));
+  }
+
+  /**
+   * Adds experience (negative: takes some away) to a skill of a token's character, held when the GM gives it; says
+   * so when it fails.
+   */
+  async addExperience(tokenId: string, skill: string, add: number): Promise<void> {
+    try {
+      this.sheetChanged(
+        await firstValueFrom(this.api.addExperience(this.requireSessionId(), tokenId, skill, add)),
+      );
+    } catch {
+      this.lastError.set(`Could not change the experience in ${skill}.`);
+    }
+  }
+
+  setCurrentHp(
+    tokenId: string,
+    locationId: string | null,
+    current: number,
+  ): Promise<CharacterSheet> {
+    return firstValueFrom(
+      this.api.setCurrentHp(this.requireSessionId(), tokenId, locationId, current),
+    );
+  }
+
   dismissError(): void {
     this.lastError.set(null);
   }
@@ -418,9 +851,15 @@ export class BoardStore {
     if (!sessionId) {
       return;
     }
+    const generation = ++this.syncGeneration;
     this.buffer = [];
     try {
-      const snapshot = await firstValueFrom(this.api.board(sessionId));
+      const snapshot = await firstValueFrom(
+        this.api.board(sessionId, this.isGm() && this.viewAsPlayers()),
+      );
+      if (generation !== this.syncGeneration) {
+        return; // a newer load is under way, e.g., for the other view
+      }
       const replay = this.buffer ?? [];
       this.buffer = null;
       let unknownMap = false;
@@ -433,18 +872,49 @@ export class BoardStore {
         void this.sync(); // a map was revealed while loading, and the snapshot predates it
       }
     } catch {
+      if (generation !== this.syncGeneration) {
+        return;
+      }
       this.buffer = null;
       this.lastError.set('Could not load the board. Retrying when the connection returns.');
     }
   }
 
-  private onEvent(event: BoardEvent): void {
+  private sheetChanged(sheet: CharacterSheet): void {
+    this.changedSheet.set(sheet);
+    if (this.sheetsLoadedFor) {
+      this.sheets.update((all) => [
+        ...all.filter((s) => s.characterId !== sheet.characterId),
+        sheet,
+      ]);
+    }
+  }
+
+  private onEvent(event: BoardEvent, source: EventSource): void {
+    if (event.type === 'SHEET_CHANGED') {
+      if (event.sheet) {
+        this.sheetChanged(event.sheet);
+      }
+      return;
+    }
     if (event.type === 'GM_VIEW_REQUEST') {
       this.gmViewRequested.update((n) => n + 1); // the GM is asked where they are looking
       return;
     }
     if (event.type === 'GM_VIEW') {
-      this.incomingGmView.set(event.gmView); // a player may now jump to the GM's view
+      if (!this.isGm()) {
+        this.incomingGmView.set(event.gmView); // a player may now jump to the GM's view
+      }
+      return;
+    }
+    // The GM listens to both board topics; only the one for the view being shown counts.
+    if (source !== 'private' && source !== (this.seesAsGm() ? 'gm' : 'players')) {
+      return;
+    }
+    if (event.type === 'PING') {
+      if (event.mapId && event.ping) {
+        this.incomingPing.set({ mapId: event.mapId, ping: event.ping });
+      }
       return;
     }
     if (this.buffer) {
@@ -466,17 +936,24 @@ export class BoardStore {
         return;
       }
     }
-    if (event.type === 'MAP_ADDED' && event.map && this.isGm()) {
+    if (event.type === 'OBJECT_MOVED' && event.object && this.localDrags.has(event.object.id)) {
+      if (event.settled) {
+        this.clearLocalDrag(event.object.id);
+      } else {
+        return;
+      }
+    }
+    if (event.type === 'MAP_ADDED' && event.map && this.seesAsGm()) {
       this.selectedMapId.set(event.map.id); // the GM wants to work on the map just added
     }
     const board = this.board();
-    if (board && needsSync(board, event) && !this.isGm()) {
+    if (board && needsSync(board, event) && !this.seesAsGm()) {
       void this.sync(); // the GM revealed a map: its content comes with a snapshot
       return;
     }
     // Turning fog on or off changes which walls a player may see, and the fog update does not carry that change,
     // so reload the map's content from a snapshot.
-    if (event.type === 'MAP_UPDATED' && event.map && !this.isGm()) {
+    if (event.type === 'MAP_UPDATED' && event.map && !this.seesAsGm()) {
       const known = board?.maps.find((m) => m.id === event.map!.id);
       if (known && known.fogEnabled !== event.map.fogEnabled) {
         void this.sync();
@@ -488,7 +965,7 @@ export class BoardStore {
 
   private onServerError(error: ServerError): void {
     this.lastError.set(error.message);
-    void this.sync(); // our optimistic state may be wrong, e.g. a rejected move
+    void this.sync(); // our optimistic state may be wrong, e.g., a rejected move
   }
 
   private markLocalDrag(tokenId: string, done: boolean): void {
@@ -550,6 +1027,29 @@ export class BoardStore {
       throw new Error('Not in a session');
     }
     return sessionId;
+  }
+}
+
+/** Per browser tab, so a reload keeps the GM in the view they were in. */
+const VIEW_AS_PLAYERS_KEY = 'rrpg.viewAsPlayers';
+
+function loadViewAsPlayers(sessionId: string): boolean {
+  try {
+    return sessionStorage.getItem(VIEW_AS_PLAYERS_KEY) === sessionId;
+  } catch {
+    return false;
+  }
+}
+
+function saveViewAsPlayers(sessionId: string, on: boolean): void {
+  try {
+    if (on) {
+      sessionStorage.setItem(VIEW_AS_PLAYERS_KEY, sessionId);
+    } else {
+      sessionStorage.removeItem(VIEW_AS_PLAYERS_KEY);
+    }
+  } catch {
+    // Remembering the view is a convenience only.
   }
 }
 

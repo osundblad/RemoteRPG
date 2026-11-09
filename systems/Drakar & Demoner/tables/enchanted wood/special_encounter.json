@@ -1,0 +1,48 @@
+{
+  "table": {
+    "name": "special_encounter",
+    "entries": [
+      {"weight": 2, "result": "Faerie Ring", "limit": 1},
+      {"weight": 7, "result": "Haunted Hut", "limit": 1},
+      {"weight": 7, "result": "Glowing Lights"},
+      {"weight": 9, "result": "Iron Axeman", "limit": 1},
+      {"weight": 4, "result": "Obelisk", "limit": 1},
+      {"weight": 4, "result": "Bright Castle (värdshus)", "limit": 1},
+      {"weight": 3, "result": "Floating Treasure Chest", "limit": 1},
+      {"weight": 7, "result": "Pond: [ponds]"},
+      {"weight": 9, "result": "The Ruined Tower", "limit": 1},
+      {"weight": 6, "result": "Ruined Building", "limit": 1},
+      {"weight": 6, "result": "Abandoned Cottage"},
+      {"weight": 6, "result": "Tree Maze", "limit": 1},
+      {"weight": 4, "result": "Pointing Ghost", "limit": 1},
+      {"weight": 3, "result": "Barrow", "limit": 1},
+      {"weight": 3, "result": "Giant Tree", "limit": 1},
+      {"weight": 10, "result": "[magic_path]"},
+      {"weight": 5, "result": "Nympf Stream", "limit": 1},
+      {"weight": 3, "result": "Hovering Grove", "limit": 1},
+      {"weight": 2, "result": "Demon Cat pack"}
+    ],
+    "subTables": [
+      {
+        "name": "ponds",
+        "entries": [
+          {"weight": 1, "result": "The Vile Pond"},
+          {"weight": 1, "result": "Ripples from the Depths"},
+          {"weight": 1, "result": "The Pleasant Pond"},
+          {"weight": 1, "result": "The Frozen Pond"},
+          {"weight": 1, "result": "The Spear in the Pool"}
+        ]
+      },
+      {
+        "name": "magic_path",
+        "entries": [
+          {"weight": 2, "result": "Path of Desire"},
+          {"weight": 2, "result": "Path of Deception"},
+          {"weight": 3, "result": "Path of Good Fortune"},
+          {"weight": 2, "result": "Path of Doom"},
+          {"weight": 1, "result": "Path of Questing"}
+        ]
+      }
+    ]
+  }
+}

@@ -44,7 +44,8 @@ public class SubscriptionGuard implements ChannelInterceptor {
                     if (destination.equals(BoardEventPublisher.gmTopic(sessionId)) && principal.isGm()) {
                         return message;
                     }
-                    if (destination.equals(BoardEventPublisher.playersTopic(sessionId)) && !principal.isGm()) {
+                    // The GM may listen to the players' topic too, to see the board as the players do.
+                    if (destination.equals(BoardEventPublisher.playersTopic(sessionId))) {
                         return message;
                     }
                 }

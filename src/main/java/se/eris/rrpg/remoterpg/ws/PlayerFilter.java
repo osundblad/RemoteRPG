@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.ws;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.EventType;
+import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.WallDto;
 import se.eris.rrpg.remoterpg.fog.FogContext;
@@ -14,7 +15,8 @@ import java.util.UUID;
  * Decides what part of a board event the players may receive. Hidden things never leave the server: nothing
  * on a map the GM has not revealed, and with fog of war on, NPC tokens outside the field of vision and drawings
  * in unexplored areas are simply not sent; neither are walls and doors there. Secret doors the players have not
- * found yet are sent to them disguised as plain walls.
+ * found yet are sent to them disguised as plain walls. Where the GM keeps them to themselves, the turns left on the
+ * tokens' states are left out.
  */
 @Component
 public class PlayerFilter {
@@ -33,11 +35,12 @@ public class PlayerFilter {
                 return event.map().revealed() ? event : null;
             case MAP_UPDATED:
                 return event.map().revealed() ? event : BoardEvent.mapRemoved(event.mapId());
-            case MAP_REMOVED, SETTINGS_CHANGED, PARTICIPANT_JOINED,
-                 PARTICIPANT_CONNECTED, PARTICIPANT_AWAY, PARTICIPANT_DISCONNECTED, PARTICIPANT_REMOVED:
+            case MAP_REMOVED, SETTINGS_CHANGED, STATES_CHANGED, HIT_POINTS_CHANGED, STATS_CHANGED, SKILLS_CHANGED,
+                 GEAR_CHANGED, PARTICIPANT_JOINED, PARTICIPANT_CONNECTED, PARTICIPANT_AWAY, PARTICIPANT_DISCONNECTED, PARTICIPANT_REMOVED:
                 return event;
             // GM-view messages are routed on their own; they must never ride the normal broadcast to players.
-            case GM_VIEW_REQUEST, GM_VIEW:
+            // Sheets go privately to the players they belong to, never on the players topic.
+            case GM_VIEW_REQUEST, GM_VIEW, SHEET_CHANGED:
                 return null;
             default:
                 break;
@@ -62,19 +65,29 @@ public class PlayerFilter {
             case TOKEN_ADDED, TOKEN_MOVED, TOKEN_UPDATED: {
                 FogContext context = fog.context(mapId);
                 TokenDto token = event.token();
-                if (context.tokenVisible(token.type(), token.x(), token.y())) {
-                    // Players never see the GM's private description.
+                if (context.tokenVisible(token.type(), token.revealed(), token.x(), token.y())) {
+                    TokenDto shown = token.redacted(fog.stateTurnsHidden(mapId));
                     return switch (event.type()) {
-                        case TOKEN_ADDED -> BoardEvent.tokenAdded(mapId, token.redacted());
-                        case TOKEN_UPDATED -> BoardEvent.tokenUpdated(mapId, token.redacted());
-                        default -> BoardEvent.tokenMoved(mapId, token.redacted(), event.settled());
+                        case TOKEN_ADDED -> BoardEvent.tokenAdded(mapId, shown);
+                        case TOKEN_UPDATED -> BoardEvent.tokenUpdated(mapId, shown);
+                        default -> BoardEvent.tokenMoved(mapId, shown, event.settled());
                     };
                 }
-                // An NPC dropped outside the field of vision disappears for the players. Drag updates are not
-                // repeated for hidden tokens to avoid noise.
-                return event.type() == EventType.TOKEN_MOVED && event.settled()
-                        ? BoardEvent.tokenRemoved(mapId, token.id())
-                        : null;
+                // An NPC dropped outside the field of vision, or hidden again by the GM, disappears for the players.
+                // Drag updates are not repeated for hidden tokens to avoid noise.
+                boolean gone = event.type() == EventType.TOKEN_UPDATED
+                        || (event.type() == EventType.TOKEN_MOVED && event.settled());
+                return gone ? BoardEvent.tokenRemoved(mapId, token.id()) : null;
+            }
+            case OBJECT_ADDED, OBJECT_MOVED, OBJECT_UPDATED: {
+                MapObjectDto object = event.object();
+                if (fog.context(mapId).objectVisible(object.revealed(), object.x(), object.y())) {
+                    return event;
+                }
+                // Hidden again, or dropped in unexplored territory: the object disappears for the players.
+                boolean gone = event.type() == EventType.OBJECT_UPDATED
+                        || (event.type() == EventType.OBJECT_MOVED && event.settled());
+                return gone ? BoardEvent.objectRemoved(mapId, object.id()) : null;
             }
             case STROKE_ADDED:
                 return fog.context(mapId).strokeVisible(event.stroke().playerDrawn(), event.stroke().points()) ? event : null;

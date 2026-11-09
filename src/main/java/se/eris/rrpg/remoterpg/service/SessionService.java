@@ -13,6 +13,7 @@ import se.eris.rrpg.remoterpg.dto.BoardSnapshot;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
+import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.NoteDto;
 import se.eris.rrpg.remoterpg.dto.ParticipantDto;
 import se.eris.rrpg.remoterpg.dto.RejoinKeyResponse;
@@ -23,6 +24,7 @@ import se.eris.rrpg.remoterpg.repository.WallRepository;
 import se.eris.rrpg.remoterpg.dto.StrokeDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
+import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
 import se.eris.rrpg.remoterpg.repository.NoteRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
@@ -56,16 +58,30 @@ public class SessionService {
     private final GameMapRepository maps;
     private final WallRepository walls;
     private final NoteRepository notes;
+    private final MapObjectRepository objects;
     private final StoredImageRepository images;
     private final FogService fog;
     private final PresenceService presence;
+    private final CampaignStates campaignStates;
+    private final HitLocations hitLocations;
+    private final CampaignStats campaignStats;
+    private final CampaignSkills campaignSkills;
+    private final CampaignGears campaignGears;
 
     public SessionService(GameSessionRepository sessions, ParticipantRepository participants,
                           TokenRepository tokens, StrokeRepository strokes, GameMapRepository maps,
-                          WallRepository walls, NoteRepository notes, StoredImageRepository images,
-                          FogService fog, PresenceService presence) {
+                          WallRepository walls, NoteRepository notes, MapObjectRepository objects,
+                          StoredImageRepository images, FogService fog, PresenceService presence,
+                          CampaignStates campaignStates, HitLocations hitLocations, CampaignStats campaignStats,
+                          CampaignSkills campaignSkills, CampaignGears campaignGears) {
+        this.campaignGears = campaignGears;
+        this.campaignStates = campaignStates;
+        this.campaignStats = campaignStats;
+        this.campaignSkills = campaignSkills;
+        this.hitLocations = hitLocations;
         this.walls = walls;
         this.notes = notes;
+        this.objects = objects;
         this.images = images;
         this.fog = fog;
         this.presence = presence;
@@ -112,9 +128,28 @@ public class SessionService {
         presence.removeSession(sessionId);
     }
 
+    /**
+     * The game master of any campaign, with their rejoin key, so a game master on the admin page can switch to it.
+     * Any game master may already export or delete every campaign, so this gives away nothing more.
+     */
+    @Transactional(readOnly = true)
+    public SessionInfo gameMasterOf(ParticipantPrincipal actor, UUID sessionId) {
+        Access.requireGm(actor);
+        GameSession session = sessions.findById(sessionId)
+                .orElseThrow(() -> Errors.notFound("Session not found"));
+        Participant gm = participants.findBySessionIdOrderByCreatedAt(sessionId).stream()
+                .filter(member -> member.getRole() == Role.GM)
+                .findFirst()
+                .orElseThrow(() -> Errors.notFound("The campaign has no game master"));
+        return info(session, gm);
+    }
+
     public SessionInfo create(CreateSessionRequest request) {
         GameSession session = sessions.save(new GameSession(request.sessionName().trim(), newJoinCode()));
         maps.save(new GameMap(session.getId(), "Map 1", 0, true));
+        campaignStates.addDefaults(session.getId());
+        hitLocations.addDefaults(session.getId());
+        campaignStats.addDefaults(session.getId());
         Participant gm = participants.save(new Participant(session.getId(), request.displayName().trim(), Role.GM));
         return info(session, gm);
     }
@@ -196,13 +231,23 @@ public class SessionService {
 
     @Transactional(readOnly = true)
     public BoardSnapshot snapshot(ParticipantPrincipal actor, UUID sessionId) {
+        return snapshot(actor, sessionId, false);
+    }
+
+    /**
+     * The board as the caller sees it. With {@code asPlayers} the GM gets exactly what the players get, to check
+     * what they can see; for players the flag changes nothing.
+     */
+    @Transactional(readOnly = true)
+    public BoardSnapshot snapshot(ParticipantPrincipal actor, UUID sessionId, boolean asPlayers) {
         Access.requireMember(actor, sessionId);
         GameSession session = sessions.findById(sessionId)
                 .orElseThrow(() -> Errors.notFound("Session not found"));
+        boolean seesAll = actor.isGm() && !asPlayers;
         // The GM gets every map; players only the revealed ones, and on those only what the fog lets through.
         List<MapBoardDto> boards = maps.findBySessionIdOrderBySortOrder(sessionId).stream()
-                .filter(map -> actor.isGm() || map.isRevealed())
-                .map(map -> mapBoard(actor, map))
+                .filter(map -> seesAll || map.isRevealed())
+                .map(map -> mapBoard(seesAll, map))
                 .toList();
         return new BoardSnapshot(
                 session.getId(),
@@ -212,14 +257,21 @@ public class SessionService {
                 boards,
                 participants.findBySessionIdOrderByCreatedAt(sessionId).stream()
                         .map(p -> ParticipantDto.from(p, presence.presenceOf(sessionId, p.getId())))
-                        .toList());
+                        .toList(),
+                campaignStates.list(sessionId),
+                hitLocations.get(sessionId),
+                campaignStats.list(sessionId),
+                campaignSkills.list(sessionId),
+                session.isTrackExperience(),
+                session.getStatModifierStyle(),
+                campaignGears.list(sessionId));
     }
 
-    private MapBoardDto mapBoard(ParticipantPrincipal actor, GameMap map) {
+    private MapBoardDto mapBoard(boolean seesAll, GameMap map) {
         UUID mapId = map.getId();
         // Players get what the fog lets through (walls and doors in explored areas). Secret doors they have not found
         // yet are sent as plain walls.
-        FogContext known = actor.isGm() ? FogContext.disabled() : fog.context(mapId);
+        FogContext known = seesAll ? FogContext.disabled() : fog.context(mapId);
         return new MapBoardDto(
                 mapId,
                 map.getName(),
@@ -237,21 +289,32 @@ public class SessionService {
                 map.getImageOffsetX(),
                 map.getImageOffsetY(),
                 map.getGridOpacity(),
+                map.getBackgroundColor(),
+                map.getDefaultVisionRadius(),
+                map.getSortOrder(),
+                map.isTurnsEnabled(),
+                map.getTurn(),
+                map.isStatesEnabled(),
+                map.isStateTurnsGmOnly(),
                 tokens.findByMapIdOrderByCreatedAt(mapId).stream()
-                        .filter(t -> known.tokenVisible(t.getType(), t.getX(), t.getY()))
-                        .map(t -> actor.isGm() ? TokenDto.from(t) : TokenDto.from(t).redacted()).toList(),
+                        .filter(t -> seesAll || known.tokenVisible(t.getType(), t.isRevealed(), t.getX(), t.getY()))
+                        .map(t -> seesAll ? TokenDto.from(t) : TokenDto.from(t).redacted(map.isStateTurnsGmOnly())).toList(),
                 strokes.findByMapIdOrderByCreatedAt(mapId).stream()
                         .map(StrokeDto::from)
                         .filter(s -> known.strokeVisible(s.playerDrawn(), s.points()))
                         .toList(),
                 walls.findByMapIdOrderByCreatedAt(mapId).stream()
                         .map(WallDto::from)
-                        .map(w -> actor.isGm() ? w : known.playerView(w))
+                        .map(w -> seesAll ? w : known.playerView(w))
                         .filter(Objects::nonNull)
                         .toList(),
                 notes.findByMapIdOrderByCreatedAt(mapId).stream()
-                        .filter(n -> actor.isGm() || n.isRevealed())
-                        .map(n -> actor.isGm() ? NoteDto.from(n) : NoteDto.from(n).redacted())
+                        .filter(n -> seesAll || n.isRevealed())
+                        .map(n -> seesAll ? NoteDto.from(n) : NoteDto.from(n).redacted())
+                        .toList(),
+                objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(mapId).stream()
+                        .filter(o -> seesAll || known.objectVisible(o.isRevealed(), o.getX(), o.getY()))
+                        .map(MapObjectDto::from)
                         .toList(),
                 fog.context(mapId).toDto());
     }

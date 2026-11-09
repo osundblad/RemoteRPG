@@ -1,0 +1,260 @@
+package se.eris.rrpg.remoterpg.generator.engine;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.IntUnaryOperator;
+
+/**
+ * Evaluates the expressions of table entries: numbers, quoted strings, {@code + - * /}, parentheses and the dice
+ * functions {@code d(sides)}, {@code d2()} ... {@code d1000()}, {@code nd(n, sides)}, plus {@code floor}, {@code ceil},
+ * {@code round}, {@code abs}, {@code min} and {@code max}. The syntax is the JavaScript subset the magic-item tables
+ * use, but nothing else is run, so tables written by other game masters are safe to roll on the server.
+ * {@code +} with a string joins text, as in JavaScript; whole numbers print without decimals.
+ */
+public final class DiceExpressions {
+
+    static final int MAX_LENGTH = 500;
+    static final int MAX_DICE = 1000;
+    static final int MAX_SIDES = 1_000_000;
+
+    private final String text;
+    private final IntUnaryOperator random;
+    private int pos;
+
+    private DiceExpressions(String text, IntUnaryOperator random) {
+        this.text = text;
+        this.random = random;
+    }
+
+    /**
+     * @param random gives a number from 1 to its argument
+     * @throws IllegalArgumentException when the expression cannot be evaluated
+     */
+    public static String evaluate(String expression, IntUnaryOperator random) {
+        if (expression == null || expression.isBlank()) {
+            throw new IllegalArgumentException("Empty expression");
+        }
+        if (expression.length() > MAX_LENGTH) {
+            throw new IllegalArgumentException("Expression longer than %d characters".formatted(MAX_LENGTH));
+        }
+        DiceExpressions parser = new DiceExpressions(expression, random);
+        Object value = parser.sum();
+        parser.skipSpace();
+        if (parser.pos < expression.length()) {
+            throw parser.error("Unexpected '%s'".formatted(expression.charAt(parser.pos)));
+        }
+        return format(value);
+    }
+
+    private Object sum() {
+        Object value = product();
+        while (true) {
+            if (accept('+')) {
+                Object right = product();
+                value = value instanceof String || right instanceof String
+                        ? format(value) + format(right)
+                        : number(value) + number(right);
+            } else if (accept('-')) {
+                value = number(value) - number(product());
+            } else {
+                return value;
+            }
+        }
+    }
+
+    private Object product() {
+        Object value = unary();
+        while (true) {
+            if (accept('*')) {
+                value = number(value) * number(unary());
+            } else if (accept('/')) {
+                double divisor = number(unary());
+                if (divisor == 0) {
+                    throw error("Division by zero");
+                }
+                value = number(value) / divisor;
+            } else {
+                return value;
+            }
+        }
+    }
+
+    private Object unary() {
+        if (accept('-')) {
+            return -number(unary());
+        }
+        if (accept('+')) {
+            return number(unary());
+        }
+        return primary();
+    }
+
+    private Object primary() {
+        skipSpace();
+        if (pos >= text.length()) {
+            throw error("Unexpected end");
+        }
+        char c = text.charAt(pos);
+        if (accept('(')) {
+            Object value = sum();
+            expect(')');
+            return value;
+        }
+        if (c == '\'' || c == '"') {
+            return string(c);
+        }
+        if (Character.isDigit(c) || c == '.') {
+            return numberLiteral();
+        }
+        if (Character.isLetter(c)) {
+            return call(identifier());
+        }
+        throw error("Unexpected '%s'".formatted(c));
+    }
+
+    private String string(char quote) {
+        pos++;
+        StringBuilder out = new StringBuilder();
+        while (pos < text.length() && text.charAt(pos) != quote) {
+            char c = text.charAt(pos++);
+            if (c == '\\' && pos < text.length()) {
+                c = text.charAt(pos++);
+            }
+            out.append(c);
+        }
+        if (pos >= text.length()) {
+            throw error("Unterminated string");
+        }
+        pos++;
+        return out.toString();
+    }
+
+    private double numberLiteral() {
+        int start = pos;
+        while (pos < text.length() && (Character.isDigit(text.charAt(pos)) || text.charAt(pos) == '.')) {
+            pos++;
+        }
+        try {
+            return Double.parseDouble(text.substring(start, pos));
+        } catch (NumberFormatException e) {
+            throw error("Bad number '%s'".formatted(text.substring(start, pos)));
+        }
+    }
+
+    private String identifier() {
+        int start = pos;
+        while (pos < text.length() && (Character.isLetterOrDigit(text.charAt(pos)) || text.charAt(pos) == '.')) {
+            pos++;
+        }
+        return text.substring(start, pos);
+    }
+
+    private Object call(String name) {
+        expect('(');
+        List<Double> args = new ArrayList<>();
+        if (!accept(')')) {
+            do {
+                args.add(number(sum()));
+            } while (accept(','));
+            expect(')');
+        }
+        String function = name.startsWith("Math.") ? name.substring(5) : name;
+        if (function.matches("d\\d+")) {
+            arguments(name, args, 0);
+            return roll(Integer.parseInt(function.substring(1)));
+        }
+        return switch (function) {
+            case "d" -> {
+                arguments(name, args, 1);
+                yield roll(whole(args.getFirst()));
+            }
+            case "nd" -> {
+                arguments(name, args, 2);
+                int dice = whole(args.get(0));
+                if (dice > MAX_DICE) {
+                    throw error("At most %d dice".formatted(MAX_DICE));
+                }
+                double total = 0;
+                for (int i = 0; i < dice; i++) {
+                    total += roll(whole(args.get(1)));
+                }
+                yield total;
+            }
+            case "floor" -> Math.floor(single(name, args));
+            case "ceil" -> Math.ceil(single(name, args));
+            case "round" -> (double) Math.round(single(name, args));
+            case "abs" -> Math.abs(single(name, args));
+            case "min" -> args.stream().mapToDouble(Double::doubleValue).min().orElseThrow(() -> error("min() needs a value"));
+            case "max" -> args.stream().mapToDouble(Double::doubleValue).max().orElseThrow(() -> error("max() needs a value"));
+            default -> throw error("Unknown function '%s'".formatted(name));
+        };
+    }
+
+    private double roll(int sides) {
+        if (sides < 1 || sides > MAX_SIDES) {
+            throw error("A die needs 1 to %d sides, not %d".formatted(MAX_SIDES, sides));
+        }
+        return random.applyAsInt(sides);
+    }
+
+    private double single(String name, List<Double> args) {
+        arguments(name, args, 1);
+        return args.getFirst();
+    }
+
+    private void arguments(String name, List<Double> args, int count) {
+        if (args.size() != count) {
+            throw error("%s() takes %d argument%s".formatted(name, count, count == 1 ? "" : "s"));
+        }
+    }
+
+    private int whole(double value) {
+        return (int) Math.floor(value);
+    }
+
+    private double number(Object value) {
+        if (value instanceof Double d) {
+            return d;
+        }
+        try {
+            return Double.parseDouble(((String) value).trim());
+        } catch (NumberFormatException e) {
+            throw error("'%s' is not a number".formatted(value));
+        }
+    }
+
+    private static String format(Object value) {
+        if (value instanceof Double d) {
+            if (d == Math.rint(d) && !Double.isInfinite(d) && Math.abs(d) < 1e15) {
+                return Long.toString(d.longValue());
+            }
+            return Double.toString(d);
+        }
+        return (String) value;
+    }
+
+    private boolean accept(char c) {
+        skipSpace();
+        if (pos < text.length() && text.charAt(pos) == c) {
+            pos++;
+            return true;
+        }
+        return false;
+    }
+
+    private void expect(char c) {
+        if (!accept(c)) {
+            throw error("Expected '%s'".formatted(c));
+        }
+    }
+
+    private void skipSpace() {
+        while (pos < text.length() && Character.isWhitespace(text.charAt(pos))) {
+            pos++;
+        }
+    }
+
+    private IllegalArgumentException error(String message) {
+        return new IllegalArgumentException("%s in expression [%s]".formatted(message, text));
+    }
+}

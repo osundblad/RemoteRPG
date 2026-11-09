@@ -1,0 +1,13 @@
+---
+description: Change files with the edit tools, not shell commands
+alwaysApply: true
+---
+
+# Edit files with the edit tools
+
+Create and change files in this project with the file tools (StrReplace, Write, Delete), avoid shell commands
+(`python3` scripts, `sed -i`, `awk`, `cat >`, heredocs or `echo >`). The file tools need no approval, and their changes
+show as diffs that can be reviewed and undone.
+
+Use the shell only for builds, tests, git, Docker and other commands that are not file edits. For many similar
+changes, make several edit calls at once instead of writing a script.

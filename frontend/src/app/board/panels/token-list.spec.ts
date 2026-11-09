@@ -1,0 +1,692 @@
+import { TestBed } from '@angular/core/testing';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  CampaignStat,
+  CharacterSheet,
+  NewTokenMode,
+  Participant,
+  Token,
+  TokenType,
+} from '../../core/models';
+import { TokenList } from './token-list';
+
+const alice: Participant = {
+  id: 'alice',
+  displayName: 'Alice',
+  role: 'PLAYER',
+  presence: 'CONNECTED',
+};
+
+function token(id: string, label: string, type: TokenType, extra: Partial<Token> = {}): Token {
+  return {
+    id,
+    type,
+    label,
+    description: null,
+    x: 0,
+    y: 0,
+    color: '#ff0000',
+    ownerParticipantId: null,
+    imageId: null,
+    visionRadius: 6,
+    revealed: true,
+    characterId: id,
+    rotation: 0,
+    acted: false,
+    states: [],
+    wounds: [],
+    ...extra,
+  };
+}
+
+function setup(tokens: Token[], inputs: Record<string, unknown> = {}) {
+  const fixture = TestBed.createComponent(TokenList);
+  fixture.componentRef.setInput('tokens', tokens);
+  fixture.componentRef.setInput('participants', [alice]);
+  for (const [name, value] of Object.entries(inputs)) {
+    fixture.componentRef.setInput(name, value);
+  }
+  fixture.detectChanges();
+  const root = fixture.nativeElement as HTMLElement;
+  const picked: Token[] = [];
+  const started: NewTokenMode[] = [];
+  const centered: Token[] = [];
+  const removed: Token[] = [];
+  const reveals: { tokenId: string; revealed: boolean }[] = [];
+  const list = fixture.componentInstance;
+  list.picked.subscribe((t) => picked.push(t));
+  list.newToken.subscribe((t) => started.push(t));
+  list.centered.subscribe((t) => centered.push(t));
+  list.removed.subscribe((t) => removed.push(t));
+  list.revealChange.subscribe((r) => reveals.push(r));
+  const button = (label: string) =>
+    root.querySelector(`[aria-label="${label}"]`) as HTMLButtonElement | null;
+  const groups = () =>
+    [...root.querySelectorAll('[role=list]')].map((g) => ({
+      label: g.getAttribute('aria-label'),
+      names: [...g.querySelectorAll('.name')].map((n) => n.textContent?.trim()),
+    }));
+  return { fixture, root, picked, started, centered, removed, reveals, button, groups };
+}
+
+describe('TokenList', () => {
+  it('lists PCs first, then NPCs, each sorted by name with numbers in order', () => {
+    const { groups } = setup([
+      token('1', 'Orc 10', 'NPC'),
+      token('2', 'Pip', 'PC'),
+      token('3', 'Orc 2', 'NPC'),
+      token('4', 'Ada', 'PC'),
+    ]);
+    expect(groups()).toEqual([
+      { label: 'PCs', names: ['Ada', 'Pip'] },
+      { label: 'NPCs', names: ['Orc 2', 'Orc 10'] },
+    ]);
+  });
+
+  it('picks a token on click and marks the selected one', () => {
+    const pip = token('2', 'Pip', 'PC', { ownerParticipantId: 'alice' });
+    const { root, picked, centered } = setup([pip], { selectedId: '2' });
+    const row = root.querySelector('.row') as HTMLElement;
+    expect(row.classList.contains('selected')).toBe(true);
+    expect(row.textContent).not.toContain('Alice');
+    (row.querySelector('.pick') as HTMLButtonElement).click();
+    expect(picked).toEqual([pip]);
+    expect(centered).toEqual([]);
+  });
+
+  it('shows the formatted description while a row is hovered or focused, and none without one', () => {
+    const tokens = [
+      token('1', 'Pip', 'PC', { ownerParticipantId: 'alice', description: 'A *brave* halfling' }),
+      token('3', 'Orc', 'NPC'),
+    ];
+    const { fixture, root } = setup(tokens, { participants: [alice] });
+    const tipOf = (name: string) => {
+      const row = [...root.querySelectorAll<HTMLElement>('[role=listitem]')].find((r) =>
+        r.textContent?.includes(name),
+      )!;
+      row.dispatchEvent(new FocusEvent('focusin'));
+      fixture.detectChanges();
+      const tip = root.querySelector('app-description-tip [role=tooltip]');
+      const shown = tip ? tip.textContent?.trim() : null;
+      row.dispatchEvent(new FocusEvent('focusout'));
+      fixture.detectChanges();
+      return shown;
+    };
+    expect(tipOf('Pip')).toBe('A brave halfling');
+    expect(tipOf('Orc')).toBeNull();
+  });
+
+  it('shows the name and who controls the token while the pointer is on its row', () => {
+    const tokens = [
+      token('1', 'Pip', 'PC', { ownerParticipantId: 'alice' }),
+      token('2', 'Bo', 'PC', { ownerParticipantId: 'gone' }),
+      token('3', 'Orc', 'NPC'),
+    ];
+    const { fixture, root } = setup(tokens, { selfId: 'alice', participants: [alice] });
+    const heading = (name: string) => {
+      const row = [...root.querySelectorAll<HTMLElement>('[role=listitem]')].find((r) =>
+        r.textContent?.includes(name),
+      )!;
+      row.dispatchEvent(new MouseEvent('mouseenter'));
+      fixture.detectChanges();
+      const label = root.querySelector('app-states-tip .label');
+      const shown = [...(label?.querySelectorAll('span') ?? [])].map((s) => s.textContent?.trim());
+      row.dispatchEvent(new MouseEvent('mouseleave'));
+      fixture.detectChanges();
+      return shown;
+    };
+    expect(heading('Pip')).toEqual(['Pip', '[Alice]']);
+    expect(heading('Bo')).toEqual(['Bo', '[Player who left]']);
+    expect(heading('Orc')).toEqual(['Orc', '[GM]']);
+    expect(root.querySelector('app-states-tip')).toBeNull();
+  });
+
+  it('shows the popup only after the pointer rests on the row', () => {
+    vi.useFakeTimers();
+    try {
+      const { fixture, root } = setup([token('1', 'Orc', 'NPC', { description: 'Smelly' })]);
+      const row = root.querySelector('[role=listitem]') as HTMLElement;
+      row.dispatchEvent(new MouseEvent('mouseenter'));
+      fixture.detectChanges();
+      const tip = () => root.querySelector('app-description-tip [role=tooltip]');
+      expect(tip()).toBeNull();
+      vi.advanceTimersByTime(400);
+      fixture.detectChanges();
+      expect(tip()?.textContent).toContain('Smelly');
+      row.dispatchEvent(new MouseEvent('mouseleave'));
+      fixture.detectChanges();
+      expect(tip()).toBeNull();
+      expect(root.querySelector('[role=tooltip]')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('offers the edit button to the GM on every token, and to a player on the PCs they control', () => {
+    const tokens = [
+      token('1', 'Pip', 'PC', { ownerParticipantId: 'alice' }),
+      token('2', 'Spare', 'PC'),
+      token('3', 'Orc', 'NPC'),
+    ];
+    const gm = setup(tokens, { isGm: true });
+    expect(['Pip', 'Spare', 'Orc'].map((n) => !!gm.button('Edit ' + n))).toEqual([
+      true,
+      true,
+      true,
+    ]);
+
+    const player = setup(tokens, { selfId: 'alice', editingId: '1' });
+    expect(['Pip', 'Spare', 'Orc'].map((n) => !!player.button('Edit ' + n))).toEqual([
+      true,
+      false,
+      false,
+    ]);
+    expect(player.button('Edit Pip')!.getAttribute('aria-pressed')).toBe('true');
+    const requested: Token[] = [];
+    player.fixture.componentInstance.editRequested.subscribe((t) => requested.push(t));
+    player.button('Edit Pip')!.click();
+    expect(requested).toEqual([tokens[0]]);
+  });
+
+  it('centers the map on a token double-clicked in the list', () => {
+    const orc = token('1', 'Orc', 'NPC');
+    const { button, centered } = setup([orc]);
+    button('Select Orc')!.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    expect(centered).toEqual([orc]);
+  });
+
+  it('centers the map on any token without picking it', () => {
+    const orc = token('1', 'Orc', 'NPC');
+    const { button, picked, centered } = setup([orc]);
+    button('Center map on Orc')!.click();
+    expect(centered).toEqual([orc]);
+    expect(picked).toEqual([]);
+  });
+
+  it('lets the GM reveal and hide NPCs, and dims the hidden ones', () => {
+    const tokens = [
+      token('1', 'Orc', 'NPC', { revealed: false }),
+      token('2', 'Rat', 'NPC'),
+      token('3', 'Pip', 'PC'),
+    ];
+    const gm = setup(tokens, { isGm: true });
+    gm.button('Reveal Orc')!.click();
+    gm.button('Hide Rat')!.click();
+    expect(gm.reveals).toEqual([
+      { tokenId: '1', revealed: true },
+      { tokenId: '2', revealed: false },
+    ]);
+    expect(gm.button('Hide Pip')).toBeNull();
+    expect(gm.root.querySelectorAll('.row.unrevealed').length).toBe(1);
+
+    const player = setup(tokens, { isGm: false });
+    expect(player.button('Hide Rat')).toBeNull();
+    expect(player.root.querySelector('.row.unrevealed')).toBeNull();
+  });
+
+  it('offers delete for the tokens the viewer may remove', () => {
+    const pip = token('1', 'Pip', 'PC', { ownerParticipantId: 'alice' });
+    const orc = token('2', 'Orc', 'NPC');
+    const { button, removed } = setup([pip, orc], {
+      canRemove: (t: Token) => t.ownerParticipantId === 'alice',
+    });
+    expect(button('Delete Orc')).toBeNull();
+    button('Delete Pip')!.click();
+    expect(removed).toEqual([pip]);
+  });
+
+  it('offers the new token buttons it is given', () => {
+    const { root, started } = setup([], { newTypes: ['PC', 'NPC'] });
+    expect(root.textContent).toContain('No tokens on this map.');
+    (root.querySelector('[aria-label="New NPC"]') as HTMLButtonElement).click();
+    expect(started).toEqual(['NPC']);
+    expect(setup([], { newTypes: [] }).root.querySelector('[aria-label="New PC"]')).toBeNull();
+  });
+
+  it('offers Copy from map after the new token buttons, greyed out when there is nothing to copy', () => {
+    const offered = setup([], { newTypes: ['PC', 'NPC'], offerCopy: true, canCopy: true });
+    const labels = [...offered.root.querySelectorAll('.new button')].map((b) =>
+      b.getAttribute('aria-label'),
+    );
+    expect(labels).toEqual(['New PC', 'New NPC', 'Copy from map', 'Import from sheet file']);
+    const copy = offered.root.querySelector('[aria-label="Copy from map"]') as HTMLButtonElement;
+    expect(copy.disabled).toBe(false);
+    copy.click();
+    expect(offered.started).toEqual(['COPY']);
+
+    const empty = setup([], { newTypes: ['PC', 'NPC'], offerCopy: true, canCopy: false });
+    expect(
+      (empty.root.querySelector('[aria-label="Copy from map"]') as HTMLButtonElement).disabled,
+    ).toBe(true);
+    expect(
+      setup([], { newTypes: ['PC'] }).root.querySelector('[aria-label="Copy from map"]'),
+    ).toBeNull();
+  });
+
+  it('shows the GM which PCs have no vision, under fog of war', () => {
+    const tokens = [token('1', 'Blind', 'PC', { visionRadius: 0 })];
+    expect(
+      setup(tokens, { isGm: true, fogEnabled: true }).root.querySelector('.no-vision'),
+    ).not.toBeNull();
+    expect(
+      setup(tokens, { isGm: false, fogEnabled: true }).root.querySelector('.no-vision'),
+    ).toBeNull();
+    expect(
+      setup(tokens, { isGm: true, fogEnabled: false }).root.querySelector('.no-vision'),
+    ).toBeNull();
+  });
+
+  it('lets the GM activate vision with the default range from the list', () => {
+    const tokens = [token('1', 'Blind', 'PC', { visionRadius: 0 }), token('2', 'Pip', 'PC')];
+    const { fixture, button, picked } = setup(tokens, { isGm: true, fogEnabled: true });
+    const changes: { tokenId: string; visionRadius: number }[] = [];
+    fixture.componentInstance.visionChange.subscribe((c) => changes.push(c));
+    expect(button('Activate vision for Pip')).toBeNull();
+    button('Activate vision for Blind')!.click();
+    expect(changes).toEqual([{ tokenId: '1', visionRadius: 6 }]);
+    expect(picked).toEqual([]);
+  });
+
+  it("activates vision with the map's own default range", () => {
+    const tokens = [token('1', 'Blind', 'PC', { visionRadius: 0 })];
+    const { fixture, button } = setup(tokens, { isGm: true, fogEnabled: true, defaultVision: 12 });
+    const changes: { tokenId: string; visionRadius: number }[] = [];
+    fixture.componentInstance.visionChange.subscribe((c) => changes.push(c));
+    expect(button('Activate vision for Blind')!.title).toContain('12 squares');
+    button('Activate vision for Blind')!.click();
+    expect(changes).toEqual([{ tokenId: '1', visionRadius: 12 }]);
+  });
+
+  it('offers a filter once the list is long', () => {
+    const many = Array.from({ length: 11 }, (_, i) => token(String(i), `Goblin ${i}`, 'NPC'));
+    const { fixture, root, groups } = setup([...many, token('pc', 'Pip', 'PC')]);
+    const filter = root.querySelector('input[aria-label="Filter tokens"]') as HTMLInputElement;
+    filter.value = 'pi';
+    filter.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(groups()).toEqual([{ label: 'PCs', names: ['Pip'] }]);
+    expect(
+      setup(many.slice(0, 3)).root.querySelector('input[aria-label="Filter tokens"]'),
+    ).toBeNull();
+  });
+
+  describe('turns', () => {
+    const tokens = () => [
+      token('1', 'Pip', 'PC', { ownerParticipantId: 'alice', acted: true }),
+      token('2', 'Orc', 'NPC'),
+    ];
+
+    it('shows nothing about turns while the map does not track them', () => {
+      const { root, button } = setup(tokens(), { isGm: true });
+      expect(root.querySelector('.turn-bar')).toBeNull();
+      expect(root.querySelector('.acted-badge')).toBeNull();
+      expect(button('Acted: Orc')).toBeNull();
+    });
+
+    it('gives the GM the counter, its arrows and New turn, and a toggle on every row', () => {
+      const { fixture, root, button } = setup(tokens(), {
+        isGm: true,
+        turnsEnabled: true,
+        turn: 3,
+      });
+      const list = fixture.componentInstance;
+      const turns: number[] = [];
+      const acted: { tokenId: string; acted: boolean }[] = [];
+      let newTurns = 0;
+      list.turnChange.subscribe((t) => turns.push(t));
+      list.actedChange.subscribe((a) => acted.push(a));
+      list.nextTurn.subscribe(() => newTurns++);
+
+      expect(root.querySelector('.turn')?.textContent?.trim()).toBe('Turn 3');
+      button('Next turn number')!.click();
+      button('Previous turn number')!.click();
+      (root.querySelector('.new-turn') as HTMLButtonElement).click();
+      button('Acted: Orc')!.click();
+      button('Not acted: Pip')!.click();
+
+      expect(turns).toEqual([4, 2]);
+      expect(newTurns).toBe(1);
+      expect(acted).toEqual([
+        { tokenId: '2', acted: true },
+        { tokenId: '1', acted: false },
+      ]);
+      const rows = [...root.querySelectorAll('.row')];
+      expect(rows.map((r) => r.classList.contains('acted'))).toEqual([true, false]);
+      expect(rows[0].querySelector('.acted-badge')).not.toBeNull();
+    });
+
+    it('keeps the counter from going below 1', () => {
+      const { button } = setup(tokens(), { isGm: true, turnsEnabled: true, turn: 1 });
+      expect(button('Previous turn number')!.disabled).toBe(true);
+    });
+
+    it('lets a player see the turn and who acted, and mark only their own PCs', () => {
+      const { root, button } = setup(tokens(), {
+        selfId: 'alice',
+        turnsEnabled: true,
+        turn: 2,
+      });
+      expect(root.querySelector('.turn')?.textContent?.trim()).toBe('Turn 2');
+      expect(button('Next turn number')).toBeNull();
+      expect(root.querySelector('.new-turn')).toBeNull();
+      expect(button('Not acted: Pip')).not.toBeNull();
+      expect(button('Acted: Orc')).toBeNull();
+      expect(root.querySelectorAll('.acted-badge')).toHaveLength(1);
+    });
+  });
+
+  describe('states', () => {
+    const campaignStates = [
+      { id: 's1', name: 'Stunned', icon: 'stunned', hasDuration: true, mayAct: false },
+      { id: 's2', name: 'Prone', icon: 'prone', hasDuration: true, mayAct: true },
+    ];
+    const tokens = () => [
+      token('1', 'Pip', 'PC', {
+        states: [
+          { stateId: 's2', turnsLeft: null },
+          { stateId: 's1', turnsLeft: 1 },
+        ],
+      }),
+      token('2', 'Orc', 'NPC'),
+    ];
+
+    it('shows the states a token is in after its name, in the campaign order', () => {
+      const { root } = setup(tokens(), { statesEnabled: true, campaignStates });
+      const shown = root.querySelectorAll('.states');
+      expect(shown).toHaveLength(1);
+      expect(shown[0].getAttribute('aria-label')).toBe('Stunned (1 turn left), Prone');
+      expect(shown[0].querySelectorAll('app-icon')).toHaveLength(2);
+    });
+
+    it('lists the states when the pointer is on the row', () => {
+      const { fixture, root } = setup(tokens(), { statesEnabled: true, campaignStates });
+      const icons = root.querySelector('.states')!.closest('[role=listitem]')!;
+      icons.dispatchEvent(new MouseEvent('mouseenter'));
+      fixture.detectChanges();
+      const tip = root.querySelector('app-states-tip [role=tooltip]')!;
+      expect(tip.querySelector('.label span')?.textContent?.trim()).toBe('Pip');
+      const rows = [...tip.querySelectorAll('li')].map((li) => [
+        li.querySelector('.name')?.textContent?.trim(),
+        li.querySelector('.left')?.textContent?.trim() ?? null,
+      ]);
+      expect(rows).toEqual([
+        ['Stunned', '1 turn left'],
+        ['Prone', null],
+      ]);
+
+      icons.dispatchEvent(new MouseEvent('mouseleave'));
+      fixture.detectChanges();
+      expect(root.querySelector('app-states-tip')).toBeNull();
+    });
+
+    it('leaves out the turns left when the viewer is not told them', () => {
+      const { fixture, root } = setup(tokens(), {
+        statesEnabled: true,
+        campaignStates,
+        showStateTurns: false,
+      });
+      const icons = root.querySelector('.states')!;
+      expect(icons.getAttribute('aria-label')).toBe('Stunned, Prone');
+      icons.closest('[role=listitem]')!.dispatchEvent(new MouseEvent('mouseenter'));
+      fixture.detectChanges();
+      expect(root.querySelector('app-states-tip .left')).toBeNull();
+    });
+
+    it('shows no states while the map does not track them', () => {
+      const { root } = setup(tokens(), { campaignStates });
+      expect(root.querySelector('.states')).toBeNull();
+    });
+  });
+
+  describe('wounds', () => {
+    const wounded = () => [
+      token('1', 'Pip', 'PC', {
+        wounds: [
+          { name: 'Total HP', down: false, currentHp: null, maxHp: null },
+          { name: 'Left arm', down: true, currentHp: null, maxHp: null },
+        ],
+      }),
+      token('2', 'Orc', 'NPC', {
+        wounds: [{ name: 'Head', down: false, currentHp: 2, maxHp: 5 }],
+      }),
+      token('3', 'Ada', 'PC'),
+    ];
+
+    it('marks wounded tokens, with a full blood drop when a location is disabled', () => {
+      const { root } = setup(wounded(), { woundsShown: true });
+      const marks = [...root.querySelectorAll('.wounds')];
+      expect(marks.map((m) => m.getAttribute('aria-label'))).toEqual([
+        'Wounds: Total HP, Left arm (disabled)',
+        'Wounds: Head',
+      ]);
+      expect(marks.map((m) => m.classList.contains('down'))).toEqual([true, false]);
+      const filled = (el: Element) =>
+        el.querySelector('path')?.getAttribute('fill') === 'currentColor';
+      expect(marks.map(filled)).toEqual([true, false]);
+    });
+
+    it('lists the wounds when the pointer is on the row, with HP when the viewer is told them', () => {
+      const { fixture, root } = setup(wounded(), { woundsShown: true });
+      const rows = (mark: Element) => {
+        mark.closest('[role=listitem]')!.dispatchEvent(new MouseEvent('mouseenter'));
+        fixture.detectChanges();
+        return [...root.querySelectorAll('app-states-tip li')].map((li) => [
+          li.querySelector('.name')?.textContent?.trim(),
+          li.querySelector('.left')?.textContent?.trim(),
+        ]);
+      };
+      const [pip, orc] = [...root.querySelectorAll('.wounds')];
+      expect(rows(pip)).toEqual([
+        ['Total HP', 'Wounded'],
+        ['Left arm', 'Disabled'],
+      ]);
+      const icons = [...root.querySelectorAll('app-states-tip li path')];
+      expect(icons.map((p) => p.getAttribute('fill'))).toEqual([null, 'currentColor']);
+      expect(rows(orc)).toEqual([['Head', '2/5 HP']]);
+    });
+
+    it('shows no wounds while the campaign does not track hit points', () => {
+      const { root } = setup(wounded());
+      expect(root.querySelector('.wounds')).toBeNull();
+    });
+  });
+
+  describe('stat/skill search', () => {
+    const stats: CampaignStat[] = [
+      { id: 'sty', name: 'Styrka', abbreviation: 'STY' },
+      { id: 'smi', name: 'Smidighet', abbreviation: 'SMI' },
+    ];
+    const sheet = (
+      characterId: string,
+      values: Record<string, number>,
+      skills: Record<string, number> = {},
+    ): CharacterSheet => ({
+      characterId,
+      tokenIds: [characterId],
+      stats: Object.entries(values).map(([statId, value]) => ({ statId, value })),
+      skills: Object.entries(skills).map(([name, value]) => ({ name, value })),
+      total: null,
+      locations: [],
+    });
+    const tokens = () => [
+      token('pip', 'Pip', 'PC', { ownerParticipantId: 'alice' }),
+      token('orc', 'Orc', 'NPC'),
+      token('rat', 'Rat', 'NPC'),
+    ];
+    const sheets = [
+      sheet('pip', { sty: 12, smi: 15 }, { Svärd: 60, Svärdsmästare: 30 }),
+      sheet('orc', { sty: 0 }),
+    ];
+    const search = (root: HTMLElement) =>
+      root.querySelector('[aria-label="Show a stat or skill"]') as HTMLInputElement | null;
+    const type = (fixture: ReturnType<typeof setup>['fixture'], text: string) => {
+      const input = search(fixture.nativeElement)!;
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    const values = (root: HTMLElement) =>
+      [...root.querySelectorAll('.row')].map(
+        (r) => r.querySelector('.stat-value')?.textContent?.trim() ?? null,
+      );
+
+    it('completes stat and skill names', () => {
+      const { root } = setup(tokens(), { isGm: true, campaignStats: stats, sheets });
+      expect(
+        [...root.querySelectorAll('datalist option')].map((o) => o.getAttribute('value')),
+      ).toEqual(['Styrka (STY)', 'Smidighet (SMI)', 'Svärd', 'Svärdsmästare']);
+    });
+
+    it('shows the value instead of the swatch once one stat matches, keeping it where there is none', () => {
+      const { fixture, root } = setup(tokens(), { isGm: true, campaignStats: stats, sheets });
+      type(fixture, 's');
+      expect(values(root)).toEqual([null, null, null]);
+      expect(root.querySelector('.search-hint')?.textContent).toContain('4 matches');
+      type(fixture, 'sty');
+      // Pip (PC) first, then Orc and Rat
+      expect(values(root)).toEqual(['12', '0', null]);
+      expect(root.querySelectorAll('.swatch').length).toBe(1);
+      type(fixture, 'Styrka (STY)');
+      expect(values(root)).toEqual(['12', '0', null]);
+    });
+
+    it('prefers a skill named exactly over longer ones', () => {
+      const { fixture, root } = setup(tokens(), { isGm: true, campaignStats: stats, sheets });
+      type(fixture, 'svärd');
+      expect(values(root)).toEqual(['60', null, null]);
+      type(fixture, 'mäst');
+      expect(values(root)).toEqual(['30', null, null]);
+    });
+
+    it('shows a player only the values of their own PCs', () => {
+      const { fixture, root } = setup(tokens(), {
+        selfId: 'alice',
+        campaignStats: stats,
+        sheets,
+      });
+      type(fixture, 'STY');
+      expect(values(root)).toEqual(['12', null, null]);
+      expect([...root.querySelectorAll('datalist option')].length).toBe(4);
+    });
+
+    it('is not offered to a player without a PC on the map', () => {
+      const { root } = setup(tokens(), { selfId: 'bob', campaignStats: stats, sheets });
+      expect(search(root)).toBeNull();
+    });
+
+    it('asks for the sheets when focused and while searching', () => {
+      const { fixture, root } = setup(tokens(), { isGm: true, campaignStats: stats });
+      const wanted: string[][] = [];
+      fixture.componentInstance.sheetsWanted.subscribe((ids) => wanted.push(ids));
+      search(root)!.dispatchEvent(new Event('focus'));
+      expect(wanted).toEqual([['pip', 'orc', 'rat']]);
+      type(fixture, 'sty');
+      fixture.componentRef.setInput('tokens', [...tokens(), token('new', 'New', 'NPC')]);
+      fixture.detectChanges();
+      expect(wanted.at(-1)).toEqual(['pip', 'orc', 'rat', 'new']);
+    });
+
+    describe('experience', () => {
+      const xpSheets = () => [
+        sheet('pip', { sty: 12 }, { Svärd: 60 }),
+        sheet('orc', { sty: 0 }, { Svärd: 40 }),
+        sheet('rat', { sty: 3 }),
+      ];
+      const steppers = (root: HTMLElement) =>
+        [...root.querySelectorAll('.row')].map(
+          (r) => r.querySelector('app-experience-stepper .xp-count')?.textContent?.trim() ?? null,
+        );
+      const more = (root: HTMLElement, label: string) =>
+        root.querySelector(
+          `[aria-label="More held experience in Svärd for ${label}"]`,
+        ) as HTMLButtonElement;
+      const less = (root: HTMLElement, label: string) =>
+        root.querySelector(
+          `[aria-label="Less held experience in Svärd for ${label}"]`,
+        ) as HTMLButtonElement;
+
+      it('is not offered without tracking, or for a stat', () => {
+        const { fixture, root } = setup(tokens(), {
+          isGm: true,
+          campaignStats: stats,
+          sheets: xpSheets(),
+        });
+        type(fixture, 'Svärd');
+        expect(steppers(root)).toEqual([null, null, null]);
+        fixture.componentRef.setInput('trackExperience', true);
+        type(fixture, 'sty');
+        expect(steppers(root)).toEqual([null, null, null]);
+      });
+
+      it('counts what was added since the skill was chosen, on the rows with it, never below 0', () => {
+        const { fixture, root } = setup(tokens(), {
+          isGm: true,
+          campaignStats: stats,
+          sheets: xpSheets(),
+          trackExperience: true,
+        });
+        const added: { tokenId: string; skill: string; add: number }[] = [];
+        fixture.componentInstance.experienceAdded.subscribe((e) => added.push(e));
+        type(fixture, 'svärd');
+        expect(steppers(root)).toEqual(['0', '0', null]);
+        expect(root.querySelector('.row app-experience-stepper')?.textContent).not.toContain(
+          'Svärd',
+        );
+        expect(less(root, 'Pip').disabled).toBe(true);
+
+        more(root, 'Pip').click();
+        more(root, 'Pip').click();
+        fixture.detectChanges();
+        less(root, 'Pip').click();
+        fixture.detectChanges();
+        expect(steppers(root)).toEqual(['1', '0', null]);
+        expect(added).toEqual([
+          { tokenId: 'pip', skill: 'Svärd', add: 1 },
+          { tokenId: 'pip', skill: 'Svärd', add: 1 },
+          { tokenId: 'pip', skill: 'Svärd', add: -1 },
+        ]);
+
+        type(fixture, '');
+        expect(steppers(root)).toEqual([null, null, null]);
+        type(fixture, 'Svärd');
+        expect(steppers(root)).toEqual(['0', '0', null]);
+      });
+
+      it('gives a player plain experience on their own PCs, the GM held experience', () => {
+        const player = setup(tokens(), {
+          selfId: 'alice',
+          campaignStats: stats,
+          sheets: xpSheets(),
+          trackExperience: true,
+        });
+        type(player.fixture, 'Svärd');
+        expect(steppers(player.root)).toEqual(['0', null, null]);
+        expect(
+          player.root.querySelector('[aria-label="More experience in Svärd for Pip"]'),
+        ).not.toBeNull();
+        expect(player.root.querySelector('.xp.held')).toBeNull();
+        TestBed.resetTestingModule();
+        const gm = setup(tokens(), {
+          isGm: true,
+          campaignStats: stats,
+          sheets: xpSheets(),
+          trackExperience: true,
+        });
+        type(gm.fixture, 'Svärd');
+        expect(gm.root.querySelectorAll('.xp.held').length).toBe(2);
+      });
+    });
+  });
+
+  it('offers a sheet file chosen with the Import button', () => {
+    const { fixture, button } = setup([], { newTypes: ['PC', 'NPC'] });
+    const files: File[] = [];
+    fixture.componentInstance.importFile.subscribe((f) => files.push(f));
+    const input = fixture.nativeElement.querySelector('input[type=file]') as HTMLInputElement;
+    expect(button('Import from sheet file')).not.toBeNull();
+    const file = new File(['name: Pip'], 'pip.yaml');
+    Object.defineProperty(input, 'files', { value: [file], configurable: true });
+    input.dispatchEvent(new Event('change'));
+    expect(files).toEqual([file]);
+  });
+});

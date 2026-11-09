@@ -1,0 +1,55 @@
+package se.eris.rrpg.remoterpg.service;
+
+import org.junit.jupiter.api.Test;
+import se.eris.rrpg.remoterpg.fog.Segment;
+
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
+
+class WallPiecesTests {
+
+    private static final Segment WALL = new Segment(0, 0, 400, 0);
+
+    private static double[] pieceAt(List<Segment> others, double x, double y) {
+        return WallPieces.pieceAt(WALL, others, x, y);
+    }
+
+    @Test
+    void aWallNobodyCrossesIsOnePiece() {
+        assertThat(pieceAt(List.of(), 120, 3)).containsExactly(0, 1);
+        assertThat(pieceAt(List.of(new Segment(0, 50, 400, 50)), 120, 0)).containsExactly(0, 1); // parallel, apart
+        assertThat(pieceAt(List.of(new Segment(100, 10, 100, 80)), 120, 0)).containsExactly(0, 1); // stops short
+    }
+
+    @Test
+    void crossingsCutTheWallIntoPieces() {
+        List<Segment> crossings = List.of(new Segment(100, -50, 100, 50), new Segment(300, -50, 300, 50));
+        assertThat(pieceAt(crossings, 50, 0)).containsExactly(0, 0.25);
+        assertThat(pieceAt(crossings, 200, 5)).containsExactly(0.25, 0.75);
+        assertThat(pieceAt(crossings, 380, 0)).containsExactly(0.75, 1);
+        // Beyond the end of the wall counts as its last piece.
+        assertThat(pieceAt(crossings, 500, 0)).containsExactly(0.75, 1);
+    }
+
+    @Test
+    void aWallEndingOnItCutsItButOneMeetingItsEndDoesNot() {
+        assertThat(pieceAt(List.of(new Segment(200, 0, 200, 90)), 150, 0)).containsExactly(0, 0.5); // T-junction
+        assertThat(pieceAt(List.of(new Segment(400, 0, 400, 90)), 150, 0)).containsExactly(0, 1); // corner
+    }
+
+    @Test
+    void aDiagonalCutsWhereItCrosses() {
+        double[] piece = pieceAt(List.of(new Segment(0, -100, 200, 100)), 300, 0);
+        assertThat(piece[0]).isCloseTo(0.25, within(1e-9));
+        assertThat(piece[1]).isEqualTo(1);
+    }
+
+    @Test
+    void aDoorOnTheWallCutsItAtBothEnds() {
+        List<Segment> door = List.of(new Segment(180, 0, 220, 0));
+        assertThat(pieceAt(door, 200, 0)).containsExactly(0.45, 0.55);
+        assertThat(pieceAt(door, 10, 0)).containsExactly(0, 0.45);
+    }
+}

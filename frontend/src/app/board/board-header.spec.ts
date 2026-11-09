@@ -26,4 +26,39 @@ describe('BoardHeader admin access', () => {
   it('does not show the admin button to a player', () => {
     expect(render(false).root.querySelector('button[aria-label="Admin"]')).toBeNull();
   });
+
+  it('opens the random tables for a GM only', () => {
+    const { fixture, root } = render(true);
+    const opened: boolean[] = [];
+    fixture.componentInstance.openGenerator.subscribe(() => opened.push(true));
+
+    (root.querySelector('button[aria-label="Random tables"]') as HTMLButtonElement).click();
+
+    expect(opened).toEqual([true]);
+    expect(render(false).root.querySelector('button[aria-label="Random tables"]')).toBeNull();
+  });
+});
+
+describe('BoardHeader player view switch', () => {
+  const toggle = (root: HTMLElement) => root.querySelector<HTMLButtonElement>('button.view-toggle');
+
+  it('lets the GM switch to the player view and back', () => {
+    const { fixture, root } = render(true);
+    const switched: boolean[] = [];
+    fixture.componentInstance.viewAsPlayersChange.subscribe((on) => switched.push(on));
+
+    expect(toggle(root)?.textContent?.trim()).toBe('Player view');
+    toggle(root)!.click();
+    fixture.componentRef.setInput('viewAsPlayers', true);
+    fixture.detectChanges();
+    expect(toggle(root)?.textContent?.trim()).toBe('Back to GM view');
+    expect(toggle(root)?.getAttribute('aria-pressed')).toBe('true');
+    toggle(root)!.click();
+
+    expect(switched).toEqual([true, false]);
+  });
+
+  it('is not offered to players', () => {
+    expect(toggle(render(false).root)).toBeNull();
+  });
 });

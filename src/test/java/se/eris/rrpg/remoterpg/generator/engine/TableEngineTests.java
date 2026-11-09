@@ -1,0 +1,183 @@
+package se.eris.rrpg.remoterpg.generator.engine;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/** The table engine ported from the magic-item project. */
+class TableEngineTests {
+
+    private final BasicEvaluator random = new BasicEvaluator();
+
+    @Test
+    void rollingAMissingTableFails() {
+        TableEvaluationContext context = TableEvaluationContext.fromTables(random, Parameters.from(),
+                Table.from("weapon", Set.of(
+                        TableEntry.from(1, new EvaluatableString("sword"), Attributes.empty()),
+                        TableEntry.from(1, new EvaluatableString("[color] staff"), Attributes.empty()))));
+
+        assertThatThrownBy(() -> context.roll("none")).isInstanceOf(MissingTableException.class);
+    }
+
+    @Test
+    void subTablesCannotBeRolledFromOutside() {
+        Table color = Table.from("color", Set.of(TableEntry.from(1, new EvaluatableString("red"))));
+        TableEvaluationContext context = TableEvaluationContext.fromTables(random, Parameters.from(),
+                Table.from("weapon", Set.of(TableEntry.from(1, new EvaluatableString("[color] staff"))),
+                        List.of(color)));
+
+        assertThatThrownBy(() -> context.roll("color")).isInstanceOf(MissingTableException.class);
+    }
+
+    @Test
+    void aSubTableGoesBeforeATableOfTheSameName() {
+        Table swordColor = Table.from("color", Set.of(
+                TableEntry.from(1, new EvaluatableString("black steel [decoration]")),
+                TableEntry.from(1, new EvaluatableString("grey steel [decoration]"))));
+        Table color = Table.from("color", Set.of(
+                TableEntry.from(1, new EvaluatableString("red")),
+                TableEntry.from(1, new EvaluatableString("blue"))));
+        Table decoration = Table.from("decoration", Set.of(
+                TableEntry.from(1, new EvaluatableString("with gems")),
+                TableEntry.from(1, new EvaluatableString("with runes"))));
+        TableEvaluationContext context = TableEvaluationContext.fromTables(random, Parameters.from(),
+                Table.from("sword", Set.of(TableEntry.from(1, new EvaluatableString("[color] sword"))),
+                        List.of(swordColor)), color, decoration);
+
+        assertThat(context.roll("sword").string()).contains("steel with ");
+        assertThat(context.roll("color").string()).doesNotContain("steel");
+    }
+
+    @Test
+    void attributesAreCollectedAlongTheTables() {
+        Table item = Table.from("colored_item", Set.of(
+                TableEntry.from(1, new EvaluatableString("[shininess] red ball"), Attributes.from("color", "red"))));
+        Table shininess = Table.from("shininess", Set.of(
+                TableEntry.from(1, new EvaluatableString("shiny"), Attributes.from("shininess", "shiny"))));
+
+        RollResult result = TableEvaluationContext.fromTables(random, Parameters.from(), item, shininess)
+                .roll("colored_item");
+
+        assertThat(result.string()).isEqualTo("shiny red ball");
+        assertThat(result.getAttribute("color")).containsExactly("red");
+        assertThat(result.getAttribute("shininess")).containsExactly("shiny");
+    }
+
+    @Test
+    void parametersChangeTheWeights() {
+        Table metal = Table.from("metal", List.of(
+                TableEntry.from(1, new EvaluatableString("mithril"), Attributes.empty(),
+                        WeightMods.from(Map.of("race:orc", "=0", "race:human", "-1"))),
+                TableEntry.from(100, new EvaluatableString("iron"), Attributes.empty(),
+                        WeightMods.from(Map.of("race:elf", "=0"))),
+                TableEntry.from(0, new EvaluatableString("bronze"), Attributes.empty(),
+                        WeightMods.from(Map.of("race:human", "+1")))));
+
+        assertThat(TableEvaluationContext.fromTables(random, Parameters.from("race:elf"), metal).roll("metal").string())
+                .isEqualTo("mithril");
+        assertThat(TableEvaluationContext.fromTables(random, Parameters.from("race:orc"), metal).roll("metal").string())
+                .isIn("iron");
+    }
+
+    @Test
+    void aTableWithoutPossibleRowsGivesAFailure() {
+        Table metal = Table.from("metal", Set.of(TableEntry.from(0, new EvaluatableString("bronze"))));
+
+        RollResult result = TableEvaluationContext.fromTables(random, Parameters.from(), metal).roll("metal");
+
+        assertThat(result.string()).isEmpty();
+        assertThat(result.getAttribute(EvaluatedTableEntry.FAILURE))
+                .containsExactly("No possible result from table [metal]");
+    }
+
+    @Test
+    void rolledRowsAddTheirParameters() {
+        Table twoMetals = Table.from("two_metals", Set.of(TableEntry.from(1, new EvaluatableString("[metal] and [metal]"))));
+        Table metal = Table.from("metal", List.of(
+                TableEntry.from(2_000_000_000, new EvaluatableString("gold"), Attributes.empty(),
+                        WeightMods.from(Map.of("metal:gold", "=0")), ModParameters.from(Set.of("metal:gold"))),
+                TableEntry.from(1, new EvaluatableString("silver"), Attributes.empty(),
+                        WeightMods.from(Map.of("metal:silver", "=0")), ModParameters.from(Set.of("metal:silver")))));
+
+        String result = TableEvaluationContext.fromTables(random, Parameters.empty(), twoMetals, metal)
+                .roll("two_metals").string();
+
+        assertThat(result).contains("silver").contains("gold");
+    }
+
+    @Test
+    void expressionsFillInTheResultAndAttributes() {
+        Table exp = Table.from("exp", Set.of(TableEntry.from(null, 1, new EvaluatableString("Durability: ${1}"),
+                Attributes.from(Map.of("a1", List.of("one ${1} two ${1}", "three"))), WeightMods.empty(),
+                ModParameters.empty(), Expressions.from("d(100)+99"), Limits.empty())));
+
+        RollResult result = TableEvaluationContext.fromTables(random, Parameters.empty(), exp).roll("exp");
+
+        assertThat(result.string()).matches("Durability: 1\\d\\d");
+        assertThat(result.getAttribute("a1")).hasSize(2).contains("three")
+                .anyMatch(v -> v.matches("one 1\\d\\d two 1\\d\\d"));
+    }
+
+    @Test
+    void resultsMayHoldDollarSigns() {
+        Table outer = Table.from("outer", Set.of(TableEntry.from(1, new EvaluatableString("cost: [price]"))));
+        Table price = Table.from("price", Set.of(TableEntry.from(1, new EvaluatableString("$5"))));
+
+        assertThat(TableEvaluationContext.fromTables(random, Parameters.empty(), outer, price).roll("outer").string())
+                .isEqualTo("cost: $5");
+    }
+
+    @Test
+    void aTableRollingItselfForeverStops() {
+        Table loop = Table.from("loop", Set.of(TableEntry.from(1, new EvaluatableString("again [loop]"))));
+
+        assertThatThrownBy(() -> TableEvaluationContext.fromTables(random, Parameters.empty(), loop).roll("loop"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("nested");
+    }
+
+    @Test
+    void weightModifiersApplyInOrder() {
+        Parameter p1 = Parameter.of("p1");
+        Parameter p2 = Parameter.of("p2");
+        Parameter p3 = Parameter.of("p3");
+        Parameter p4 = Parameter.of("p4");
+        Parameter p5 = Parameter.of("p5");
+        Parameter p6 = Parameter.of("p6");
+        WeightMods mods = new WeightMods(Map.of(
+                p1, WeightMods.Modifier.from("+1"),
+                p2, WeightMods.Modifier.from("*2"),
+                p3, WeightMods.Modifier.from("=0"),
+                p4, WeightMods.Modifier.from("X"),
+                p5, WeightMods.Modifier.from("/2"),
+                p6, WeightMods.Modifier.from("*10/5")));
+
+        assertThat(mods.getAdaptedWeight(10, Parameters.of(p1))).isEqualTo(11);
+        assertThat(mods.getAdaptedWeight(1, Parameters.of(p2))).isEqualTo(2);
+        assertThat(mods.getAdaptedWeight(1, Parameters.of(p1, p2))).isEqualTo(3);
+        assertThat(mods.getAdaptedWeight(1, Parameters.of(p1, p3))).isEqualTo(1);
+        assertThat(mods.getAdaptedWeight(1, Parameters.of(p1, p2, p4))).isZero();
+        assertThat(mods.getAdaptedWeight(2, Parameters.of(p5))).isEqualTo(1);
+        assertThat(mods.getAdaptedWeight(1, Parameters.of(p5))).isEqualTo(1);
+        assertThat(mods.getAdaptedWeight(1, Parameters.of(p6))).isEqualTo(2);
+        assertThatThrownBy(() -> WeightMods.Modifier.from("%3")).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void bracketsMustHoldATableName() {
+        for (String ok : List.of("", "abc", "[table]", "abc[table]def", "[table_1][table_2]", "[färg] och [Ålder]")) {
+            assertThat(EvaluatableString.isValid(ok)).as(ok).isTrue();
+        }
+        for (String bad : List.of("[]", "[", "hello]", "[hello$]", "[a b]")) {
+            assertThat(EvaluatableString.isValid(bad)).as(bad).isFalse();
+        }
+        assertThat(new EvaluatableString("prefix[table1][table2]suffix")
+                .apply(List.of(RollResult.of("11"), RollResult.of("22"))).string())
+                .isEqualTo("prefix1122suffix");
+    }
+}

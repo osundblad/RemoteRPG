@@ -16,6 +16,8 @@ export interface IconPath {
   /** Overrides the icon's stroke width, e.g. for faint background detail. */
   width?: number;
   opacity?: number;
+  /** An SVG {@code transform}, e.g. to reuse another icon's shape at a smaller size. */
+  transform?: string;
 }
 
 /** A single {@code <circle>}; {@code fill} override turns the outline into a solid dot. */
@@ -45,6 +47,27 @@ export interface IconDef {
 /** The accent blue used for the "active signal" waves of the fog-recalculate icon; themeable via {@code --accent}. */
 const ACCENT = 'var(--accent, #4a90d9)';
 
+/** The size of the main shape of a "clear" icon, leaving the bottom right corner for who is cleared. */
+const CLEAR_SCALE = 0.65;
+
+/** The trash can, shrunk into the top left corner with the stroke kept as wide as the other icons'. */
+const SMALL_TRASH: readonly IconPath[] = [
+  'M3 6h18',
+  'M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6',
+  'M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2',
+].map((d) => ({ d, transform: `scale(${CLEAR_SCALE})`, width: 2 / CLEAR_SCALE }));
+
+/** A crown: the game master. */
+const CROWN: readonly string[] = ['M2 5l5.5 5.5L12 3l4.5 7.5L22 5l-1.5 12h-17Z', 'M4 21h16'];
+
+/** The crown, shrunk into the bottom right corner of a "clear" icon; a thinner stroke keeps its points apart. */
+const CROWN_BADGE_SCALE = 0.45;
+const CROWN_BADGE: readonly IconPath[] = CROWN.map((d) => ({
+  d,
+  transform: `translate(13 12.5) scale(${CROWN_BADGE_SCALE})`,
+  width: 1.6 / CROWN_BADGE_SCALE,
+}));
+
 export const ICONS = {
   'fit-view': {
     paths: [
@@ -56,7 +79,10 @@ export const ICONS = {
   },
   /** A pen over a wavy line: freehand drawing. */
   draw: {
-    paths: ['M12 20c1.5-1.6 3-1.6 4.5 0s3 1.6 4.5 0', 'M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z'],
+    paths: [
+      'M12 20c1.5-1.6 3-1.6 4.5 0s3 1.6 4.5 0',
+      'M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z',
+    ],
   },
   /** A pen over a straight line: straight lines placed freely. */
   line: {
@@ -104,6 +130,17 @@ export const ICONS = {
       { cx: 10, cy: 19, r: 1.5, fill: 'currentColor' },
     ],
   },
+  /** A die showing five: the random table generator. */
+  dice: {
+    paths: ['M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z'],
+    circles: [
+      { cx: 8, cy: 8, r: 1.3, fill: 'currentColor' },
+      { cx: 16, cy: 8, r: 1.3, fill: 'currentColor' },
+      { cx: 12, cy: 12, r: 1.3, fill: 'currentColor' },
+      { cx: 8, cy: 16, r: 1.3, fill: 'currentColor' },
+      { cx: 16, cy: 16, r: 1.3, fill: 'currentColor' },
+    ],
+  },
   settings: {
     paths: [
       'M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z',
@@ -117,8 +154,22 @@ export const ICONS = {
       { x1: 3, y1: 18, x2: 21, y2: 18 },
     ],
   },
+  /** An arrow that runs right, turns around and points left: go back. */
+  back: {
+    paths: ['M12 4h4a5 5 0 0 1 0 10H3', 'm8 9-5 5 5 5'],
+  },
   'chevron-right': {
     paths: ['M9 18l6-6-6-6'],
+  },
+  'chevron-up': {
+    paths: ['M6 15l6-6 6 6'],
+  },
+  'chevron-down': {
+    paths: ['M6 9l6 6 6-6'],
+  },
+  /** A tick: done, e.g. a PC or NPC that has acted this turn. */
+  check: {
+    paths: ['M20 6 9 17l-5-5'],
   },
   /** An "i" in a circle: more about a setting. */
   info: {
@@ -136,6 +187,11 @@ export const ICONS = {
       { d: 'M3 11h18v2H3Z', fill: 'currentColor' },
       { d: 'M3 17.5h18v2H3Z', fill: 'currentColor' },
     ],
+  },
+  /** A thick ring around its centre point: a round wall. */
+  'circle-wall': {
+    paths: [{ d: 'M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0', width: 2.75 }],
+    circles: [{ cx: 12, cy: 12, r: 1, fill: 'currentColor' }],
   },
   /** A closed door in its frame, with a knob. */
   door: {
@@ -178,6 +234,37 @@ export const ICONS = {
       'M14 11v6',
     ],
   },
+  /** A small trash can and a person: clear my drawings. */
+  'clear-mine': {
+    paths: [...SMALL_TRASH, 'M14.5 23a4.5 4.5 0 0 1 9 0'],
+    circles: [{ cx: 19, cy: 15.5, r: 2.5 }],
+  },
+  /** A small trash can and two people: clear the players' drawings. */
+  'clear-players': {
+    paths: [
+      ...SMALL_TRASH,
+      'M12.5 23a4 4 0 0 1 8 0',
+      'M20 13.8a2.3 2.3 0 0 1 0 4.4',
+      'M21.4 19.6a4 4 0 0 1 1.6 3.4',
+    ],
+    circles: [{ cx: 16.5, cy: 16, r: 2.3 }],
+  },
+  /** A small trash can and the GM crown: clear all drawings, which only the GM can do. */
+  'clear-all': {
+    paths: [...SMALL_TRASH, ...CROWN_BADGE],
+  },
+  'game-master': {
+    paths: CROWN,
+  },
+  /** A person, like the PC icon: a player. */
+  player: {
+    paths: ['M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2'],
+    circles: [{ cx: 12, cy: 7, r: 4 }],
+  },
+  /** A slanted pencil with a line across its tip: edit. */
+  edit: {
+    paths: ['M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z', 'm15 5 4 4'],
+  },
   /** A framed picture with a sun over a mountain: pick an image file. */
   image: {
     paths: [
@@ -185,6 +272,63 @@ export const ICONS = {
       'm21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21',
     ],
     circles: [{ cx: 9, cy: 9, r: 2 }],
+  },
+  /** A person: a player character. */
+  pc: {
+    paths: ['M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2'],
+    circles: [{ cx: 12, cy: 7, r: 4 }],
+  },
+  /** A skull: an NPC or monster. */
+  npc: {
+    paths: [
+      'M15 22a1 1 0 0 0 1-1v-1a2 2 0 0 0 1.56-3.25 8 8 0 1 0-11.12 0A2 2 0 0 0 8 20v1a1 1 0 0 0 1 1z',
+      'm12.5 17-.5-1-.5 1h1z',
+    ],
+    circles: [
+      { cx: 9, cy: 12, r: 1 },
+      { cx: 15, cy: 12, r: 1 },
+    ],
+  },
+  /** An open eye: shown to the players. */
+  eye: {
+    paths: ['M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z'],
+    circles: [{ cx: 12, cy: 12, r: 3 }],
+  },
+  /** A crossed-out eye: hidden from the players. */
+  'eye-off': {
+    paths: [
+      'M9.88 9.88a3 3 0 1 0 4.24 4.24',
+      'M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68',
+      'M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61',
+    ],
+    lines: [{ x1: 2, y1: 2, x2: 22, y2: 22 }],
+  },
+  /** Cross hairs around a dot: center the map view on something. */
+  locate: {
+    paths: ['M12 2v4', 'M12 18v4', 'M2 12h4', 'M18 12h4'],
+    circles: [
+      { cx: 12, cy: 12, r: 7 },
+      { cx: 12, cy: 12, r: 1.5, fill: 'currentColor' },
+    ],
+  },
+  /** A folded paper map: one of the campaign's maps. */
+  map: {
+    paths: ['M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3Z', 'M9 3v15', 'M15 6v15'],
+  },
+  /** Two columns of dots: a handle to drag something into another place. */
+  grip: {
+    circles: [
+      { cx: 9, cy: 6, r: 1.5, fill: 'currentColor' },
+      { cx: 15, cy: 6, r: 1.5, fill: 'currentColor' },
+      { cx: 9, cy: 12, r: 1.5, fill: 'currentColor' },
+      { cx: 15, cy: 12, r: 1.5, fill: 'currentColor' },
+      { cx: 9, cy: 18, r: 1.5, fill: 'currentColor' },
+      { cx: 15, cy: 18, r: 1.5, fill: 'currentColor' },
+    ],
+  },
+  /** Two arrows in opposite directions: switch to another campaign. */
+  swap: {
+    paths: ['m16 3 4 4-4 4', 'M20 7H4', 'm8 21-4-4 4-4', 'M4 17h16'],
   },
   /** An arrow down into a tray: download a campaign as a file. */
   export: {
@@ -194,7 +338,231 @@ export const ICONS = {
   import: {
     paths: ['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'M17 8l-5-5-5 5', 'M12 3v12'],
   },
+
+  // ---- PC/NPC states; the campaign's states pick one of these (see STATE_ICONS) ----
+
+  /** A dizzy spiral. */
+  'state-stunned': {
+    paths: ['M12 12a2 2 0 0 1 4 0a4 4 0 0 1-8 0a6 6 0 0 1 12 0a7 7 0 0 1-14 0'],
+  },
+  /** A figure lying on the ground. */
+  'state-prone': {
+    paths: ['M8 16.5h8.5l3.5 1.5', 'M11 16.5l2.5-3', 'M2 21h20'],
+    circles: [{ cx: 5, cy: 16, r: 2.5 }],
+  },
+  /** An eye struck through. */
+  'state-blind': {
+    paths: [
+      'M10.73 5.08A10.74 10.74 0 0 1 21.94 11.65a1 1 0 0 1 0 .7 10.75 10.75 0 0 1-1.44 2.49',
+      'M14.08 14.16a3 3 0 0 1-4.24-4.24',
+      'M17.48 17.5a10.75 10.75 0 0 1-15.42-5.15 1 1 0 0 1 0-.7 10.75 10.75 0 0 1 4.45-5.14',
+      'm2 2 20 20',
+    ],
+  },
+  /** A lightning bolt. */
+  'state-paralyzed': {
+    paths: [
+      'M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z',
+    ],
+  },
+  /** A gravestone with a cross. */
+  'state-dead': {
+    paths: ['M6 20V9a6 6 0 0 1 12 0v11', 'M3 21h18', 'M12 7v7', 'M9.5 9.5h5'],
+  },
+  /** A flask with bubbles. */
+  'state-poisoned': {
+    paths: [
+      'M14 2v6a2 2 0 0 0 .25.96l5.5 10.08A2 2 0 0 1 18 22H6a2 2 0 0 1-1.75-2.96l5.5-10.08A2 2 0 0 0 10 8V2',
+      'M6.45 15h11.1',
+      'M8.5 2h7',
+    ],
+    circles: [
+      { cx: 11, cy: 18.5, r: 0.8, fill: 'currentColor' },
+      { cx: 14, cy: 18, r: 0.8, fill: 'currentColor' },
+    ],
+  },
+  /** Zz. */
+  'state-asleep': {
+    paths: ['M3 10h7l-7 10h7', 'M14 3h6l-6 7h6'],
+  },
+  /** A ghost. */
+  'state-invisible': {
+    paths: ['M12 2a8 8 0 0 0-8 8v12l3-3 2.5 2.5L12 19l2.5 2.5L17 19l3 3V10a8 8 0 0 0-8-8z'],
+    circles: [
+      { cx: 9, cy: 10, r: 1, fill: 'currentColor' },
+      { cx: 15, cy: 10, r: 1, fill: 'currentColor' },
+    ],
+  },
+  /** A drop of blood. */
+  'state-bleeding': {
+    paths: [
+      'M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z',
+    ],
+  },
+  /** A sword, struck through. */
+  'state-disarmed': {
+    paths: ['M14.5 17.5 3 6V3h3l11.5 11.5', 'M13 19l6-6', 'M16 16l4 4', 'M19 21l2-2', 'M3 21 21 3'],
+  },
+  /** A figure tipping over on one foot. */
+  'state-off-balance': {
+    paths: [
+      'M14.5 7.5 11 14',
+      'M11 14l-2 7',
+      'M11 14l4.5 2.5',
+      'M13.5 9.5l5-2',
+      'M13.5 9.5 8 8',
+      'M4 21h9',
+      'M19 13.5c1 .8 1.5 1.8 1.5 3',
+      'M4.5 12c-1 .8-1.5 1.8-1.5 3',
+    ],
+    circles: [{ cx: 15.5, cy: 4, r: 2 }],
+  },
+  /** A solid drop of blood: a disabled hit location (at 0 HP or below). */
+  'blood-drop-full': {
+    paths: [
+      {
+        d: 'M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z',
+        fill: 'currentColor',
+      },
+    ],
+  },
+  /** A heart with a plus: heals all hit points. */
+  heal: {
+    paths: [
+      'M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z',
+      'M12 8.5v6',
+      'M9 11.5h6',
+    ],
+  },
+  /** A heart. */
+  'state-charmed': {
+    paths: [
+      'M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z',
+    ],
+  },
+  /** A face with raised brows and an open mouth. */
+  'state-frightened': {
+    paths: ['M7.5 8.5 10 7.5', 'M16.5 8.5 14 7.5'],
+    circles: [
+      { cx: 12, cy: 12, r: 10 },
+      { cx: 9, cy: 11, r: 1, fill: 'currentColor' },
+      { cx: 15, cy: 11, r: 1, fill: 'currentColor' },
+      { cx: 12, cy: 16.5, r: 2 },
+    ],
+  },
+  /** A flame. */
+  'state-burning': {
+    paths: [
+      'M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z',
+    ],
+  },
+  /** Two chain links. */
+  'state-restrained': {
+    paths: [
+      'M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71',
+      'M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71',
+    ],
+  },
+  /** Sparkles. */
+  'state-blessed': {
+    paths: [
+      'M9.94 15.5A2 2 0 0 0 8.5 14.06l-6.14-1.58a.5.5 0 0 1 0-.96L8.5 9.94A2 2 0 0 0 9.94 8.5l1.58-6.14a.5.5 0 0 1 .96 0l1.58 6.14a2 2 0 0 0 1.44 1.44l6.14 1.58a.5.5 0 0 1 0 .96l-6.14 1.58a2 2 0 0 0-1.44 1.44l-1.58 6.14a.5.5 0 0 1-.96 0z',
+      'M20 3v4',
+      'M22 5h-4',
+    ],
+  },
+  /** An ear struck through. */
+  'state-deafened': {
+    paths: [
+      'M6 18.5a3.5 3.5 0 1 0 7 0c0-1.57.92-2.52 2.04-3.46',
+      'M6 8.5c0-.75.13-1.47.36-2.14',
+      'M8.8 3.15A6.5 6.5 0 0 1 19 8.5c0 1.63-.44 2.81-1.09 3.76',
+      'M12.5 6A2.5 2.5 0 0 1 15 8.5',
+      'M10 13a2 2 0 0 0 1.82-1.18',
+      'm2 2 20 20',
+    ],
+  },
+  /** A grabbing hand. */
+  'state-grappled': {
+    paths: [
+      'M18 11V6a2 2 0 0 0-4 0',
+      'M14 10V4a2 2 0 0 0-4 0v2',
+      'M10 10.5V6a2 2 0 0 0-4 0v8',
+      'M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15',
+    ],
+  },
+  /** A target: focused on one thing. */
+  'state-concentrating': {
+    circles: [
+      { cx: 12, cy: 12, r: 10 },
+      { cx: 12, cy: 12, r: 6 },
+      { cx: 12, cy: 12, r: 2, fill: 'currentColor' },
+    ],
+  },
+  /** A dashed figure: hidden from view. */
+  'state-hidden': {
+    paths: [
+      { d: 'M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2', dash: '2 3' },
+      { d: 'M8 7a4 4 0 1 0 8 0 4 4 0 1 0-8 0', dash: '2 3' },
+    ],
+  },
 } satisfies Record<string, IconDef>;
 
 /** The name of any icon in {@link ICONS}; using it as an input type makes typos a compile error. */
 export type IconName = keyof typeof ICONS;
+
+/** The icons a campaign state can have, as stored on the server (without the {@code state-} prefix), in picker order. */
+export const STATE_ICONS = [
+  'stunned',
+  'prone',
+  'blind',
+  'paralyzed',
+  'dead',
+  'poisoned',
+  'asleep',
+  'invisible',
+  'bleeding',
+  'charmed',
+  'frightened',
+  'burning',
+  'restrained',
+  'blessed',
+  'deafened',
+  'grappled',
+  'concentrating',
+  'hidden',
+  'disarmed',
+  'off-balance',
+] as const;
+
+/** The icon of a campaign state; an icon this version does not know shows as the stunned stars. */
+export function stateIcon(icon: string): IconName {
+  const name = `state-${icon}`;
+  return name in ICONS ? (name as IconName) : 'state-stunned';
+}
+
+/** An icon as a standalone SVG document, e.g. to turn it into a board texture. */
+export function iconSvg(name: IconName, color: string, size: number): string {
+  const def: IconDef = ICONS[name];
+  const attr = (key: string, value: string | number | undefined) =>
+    value === undefined ? '' : ` ${key}="${value}"`;
+  const paths = (def.paths ?? [])
+    .map((p) => (typeof p === 'string' ? { d: p } : p))
+    .map(
+      (p) =>
+        `<path d="${p.d}"${attr('stroke', p.stroke)}${attr('fill', p.fill)}${attr('stroke-dasharray', p.dash)}` +
+        `${attr('stroke-width', p.width)}${attr('stroke-opacity', p.opacity)}${attr('transform', p.transform)}/>`,
+    );
+  const circles = (def.circles ?? []).map(
+    (c) => `<circle cx="${c.cx}" cy="${c.cy}" r="${c.r}"${attr('fill', c.fill)}/>`,
+  );
+  const lines = (def.lines ?? []).map(
+    (l) => `<line x1="${l.x1}" y1="${l.y1}" x2="${l.x2}" y2="${l.y2}"/>`,
+  );
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${def.viewBox ?? '0 0 24 24'}" width="${size}" height="${size}"` +
+    ` fill="none" stroke="${color}" color="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">` +
+    [...paths, ...circles, ...lines].join('') +
+    '</svg>'
+  );
+}

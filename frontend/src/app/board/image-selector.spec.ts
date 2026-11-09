@@ -5,16 +5,50 @@ import { chooseFile, clearImage } from '../../testing/dom-helpers';
 import { ImageSelector } from './image-selector';
 
 const images: ImageInfo[] = [
-  { id: 'i1', name: 'Dark Cave', type: 'TOKEN', contentType: 'image/png', createdAt: '' },
-  { id: 'i2', name: 'Forest Clearing', type: 'TOKEN', contentType: 'image/png', createdAt: '' },
-  { id: 'i3', name: 'Dungeon Entrance', type: 'TOKEN', contentType: 'image/png', createdAt: '' },
+  {
+    id: 'i1',
+    name: 'Dark Cave',
+    folder: '',
+    type: 'TOKEN',
+    contentType: 'image/png',
+    createdAt: '',
+  },
+  {
+    id: 'i2',
+    name: 'Forest Clearing',
+    folder: '',
+    type: 'TOKEN',
+    contentType: 'image/png',
+    createdAt: '',
+  },
+  {
+    id: 'i3',
+    name: 'Dungeon Entrance',
+    folder: '',
+    type: 'TOKEN',
+    contentType: 'image/png',
+    createdAt: '',
+  },
+  {
+    id: 'i4',
+    name: 'Skeleton',
+    folder: 'Monsters/Undead',
+    type: 'TOKEN',
+    contentType: 'image/png',
+    createdAt: '',
+  },
 ];
 
-async function setup(configure?: (fixture: ReturnType<typeof TestBed.createComponent<ImageSelector>>) => void) {
+async function setup(
+  configure?: (fixture: ReturnType<typeof TestBed.createComponent<ImageSelector>>) => void,
+) {
   const fixture = TestBed.createComponent(ImageSelector);
   fixture.componentRef.setInput('imageType', 'TOKEN');
   fixture.componentRef.setInput('loadImages', () => Promise.resolve(images));
-  fixture.componentRef.setInput('imageUrl', (id: string) => `/img/${id}`);
+  fixture.componentRef.setInput(
+    'imageUrl',
+    (id: string, size?: number) => `/img/${id}?size=${size}`,
+  );
   configure?.(fixture);
   fixture.detectChanges();
   const chosen: string[] = [];
@@ -42,6 +76,24 @@ describe('ImageSelector', () => {
     expect(items.map((li) => li.textContent?.trim())).toEqual(['Dark Cave', 'Dungeon Entrance']);
   });
 
+  it('also finds images by their folder and shows the folder on hover', async () => {
+    const { el, type } = await setup();
+    type('undead');
+    const items = Array.from(el.querySelectorAll('ul.images li'));
+    expect(items.map((li) => li.textContent?.trim())).toEqual(['Skeleton']);
+    expect(items[0].querySelector('button')?.getAttribute('title')).toBe(
+      'Monsters/Undead/Skeleton',
+    );
+  });
+
+  it('shows small copies of the images, loaded lazily', async () => {
+    const { el, type } = await setup();
+    type('forest');
+    const img = el.querySelector('ul.images img') as HTMLImageElement;
+    expect(img.getAttribute('src')).toBe('/img/i2?size=128');
+    expect(img.getAttribute('loading')).toBe('lazy');
+  });
+
   it('reports an invalid pattern without crashing', async () => {
     const { el, type } = await setup();
     type('(');
@@ -61,6 +113,20 @@ describe('ImageSelector', () => {
     expect(chosen).toEqual(['i2']);
   });
 
+  it('chooses a double-clicked image and clears the search', async () => {
+    const { fixture, el, chosen, type } = await setup();
+    type('forest');
+    const button = el.querySelector('ul.images button') as HTMLButtonElement;
+    button.click();
+    button.click();
+    button.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    fixture.detectChanges();
+
+    expect(chosen).toContain('i2');
+    expect((el.querySelector('input[type=search]') as HTMLInputElement).value).toBe('');
+    expect(el.querySelector('ul.images')).toBeNull();
+  });
+
   it('emits an uploaded file', async () => {
     const { el, files } = await setup();
     chooseFile(el, 'goblin.png');
@@ -68,10 +134,10 @@ describe('ImageSelector', () => {
   });
 
   it('shows an uploaded file under the DB name, without its extension', async () => {
-    const { fixture, el } = await setup((f) => f.componentRef.setInput('title', 'Picture'));
+    const { fixture, el } = await setup((f) => f.componentRef.setInput('title', 'Image'));
     chooseFile(el, 'Red Dragon.png');
     fixture.detectChanges();
-    expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Picture: Red Dragon');
+    expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Image: Red Dragon');
   });
 
   it('shows the file picker as an image icon titled "Select File"', async () => {
@@ -86,35 +152,35 @@ describe('ImageSelector', () => {
   });
 
   it('adds the chosen image name after the title', async () => {
-    const { fixture, el, type } = await setup((f) => f.componentRef.setInput('title', 'Picture'));
-    expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Picture');
+    const { fixture, el, type } = await setup((f) => f.componentRef.setInput('title', 'Image'));
+    expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Image');
     type('forest');
     (el.querySelector('ul.images button') as HTMLButtonElement).click();
     fixture.detectChanges();
-    expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Picture: Forest Clearing');
+    expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Image: Forest Clearing');
   });
 
   it('keeps a picked name through a momentary null reset key, until the key truly changes', async () => {
     const { fixture, el, type } = await setup((f) => {
-      f.componentRef.setInput('title', 'Picture');
+      f.componentRef.setInput('title', 'Image');
       f.componentRef.setInput('resetKey', 't1');
     });
     type('forest');
     (el.querySelector('ul.images button') as HTMLButtonElement).click();
     fixture.detectChanges();
-    expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Picture: Forest Clearing');
+    expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Image: Forest Clearing');
 
     // A momentary null (a resync) keeps the name.
     fixture.componentRef.setInput('resetKey', null);
     fixture.detectChanges();
     fixture.componentRef.setInput('resetKey', 't1');
     fixture.detectChanges();
-    expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Picture: Forest Clearing');
+    expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Image: Forest Clearing');
 
     // A different key forgets it.
     fixture.componentRef.setInput('resetKey', 't2');
     fixture.detectChanges();
-    expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Picture');
+    expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Image');
   });
 
   it('shows the trashcan only when the image can be cleared', async () => {
@@ -150,13 +216,13 @@ describe('ImageSelector', () => {
   it('names the current image in the heading once the list is loaded', async () => {
     const fixture = TestBed.createComponent(ImageSelector);
     fixture.componentRef.setInput('imageType', 'TOKEN');
-    fixture.componentRef.setInput('title', 'Picture');
+    fixture.componentRef.setInput('title', 'Image');
     fixture.componentRef.setInput('loadImages', () => Promise.resolve(images));
     fixture.componentRef.setInput('currentImageId', 'i3');
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
     const el: HTMLElement = fixture.nativeElement;
-    expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Picture: Dungeon Entrance');
+    expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Image: Dungeon Entrance');
   });
 });

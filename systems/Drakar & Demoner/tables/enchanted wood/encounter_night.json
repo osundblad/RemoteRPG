@@ -1,0 +1,27 @@
+{
+  "table": {
+    "name": "encounter_night",
+    "entries": [
+      {"weight": 5, "result": "Kidnappningsförsök"},
+      {"weight": 5, "result": "Vargar: ${1}", "expressions": ["d(10)+3"]},
+      {"weight": 4, "result": "Kobror: ${1}", "expressions": ["Math.max(1, d(10)-7)"]},
+      {"weight": 3, "result": "Hjort: ${1}", "expressions": ["Math.min(d3(), d4())"]},
+      {"weight": 3, "result": "Hjort: ${1}, Hind: ${2}", "expressions": ["Math.min(d2(), d2(), d2())", "Math.min(d2(), d3(), d3())"]},
+      {"weight": 2, "result": "Hind: ${1}, kalvar: ${2}", "expressions": ["Math.min(d2(), d3())", "Math.min(d2(), d4(), d4())"]},
+      {"weight": 4, "result": "Hjort: ${1}, Hind: ${2}, kalvar: ${3}", "expressions": ["Math.min(d2(), d2())", "Math.min(d4(), d4(), d10())", "Math.min(d3(), d4(), d4())"]},
+      {"weight": 3, "result": "Grask"},
+      {"weight": 9, "result": "Minotaurer: ${1}", "expressions": ["Math.max(1, d(10)-8)"]},
+      {"weight": 7, "result": "Vildkatter: ${1}", "expressions": ["Math.max(1, d(10)-8)"]},
+      {"weight": 4, "result": "Tigrar: ${1}", "expressions": ["Math.max(1, d(10)-8)"]},
+      {"weight": 10, "result": "Vargar: ${1}", "expressions": ["d(10)+4"]},
+      {"weight": 4, "result": "Tianna"},
+      {"weight": 6, "result": "Knight of Horns (Minotaur)"},
+      {"weight": 5, "result": "Dvärgar: ${1}", "expressions": ["Math.max(1, d10()-2)"]},
+      {"weight": 4, "result": "Fladdermöss: ${1}", "expressions": ["Math.max(1, d10()+10)"]},
+      {"weight": 10, "result": "Björnar: ${1}", "expressions": ["Math.max(1, d10()-4)"]},
+      {"weight": 10, "result": "[special_encounter]"},
+      {"weight": 1, "result": "Grask (Demon)"},
+      {"weight": 1, "result": "Girundurangil (Gigant)"}
+    ]
+  }
+}

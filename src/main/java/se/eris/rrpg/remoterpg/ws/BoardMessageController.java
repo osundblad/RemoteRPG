@@ -14,28 +14,46 @@ import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
 import se.eris.rrpg.remoterpg.dto.AddStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
+import se.eris.rrpg.remoterpg.dto.CopyTokensCommand;
 import se.eris.rrpg.remoterpg.dto.AddWallCommand;
+import se.eris.rrpg.remoterpg.dto.AddWallsCommand;
 import se.eris.rrpg.remoterpg.dto.AssignOwnerCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.EraseStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.MoveNoteCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveNoteCommand;
 import se.eris.rrpg.remoterpg.dto.UpdateNoteCommand;
+import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
+import se.eris.rrpg.remoterpg.dto.MoveObjectCommand;
+import se.eris.rrpg.remoterpg.dto.RemoveObjectCommand;
+import se.eris.rrpg.remoterpg.dto.ReorderObjectsCommand;
+import se.eris.rrpg.remoterpg.dto.UpdateObjectCommand;
 import se.eris.rrpg.remoterpg.dto.ErrorMessage;
 import se.eris.rrpg.remoterpg.dto.GmView;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
+import se.eris.rrpg.remoterpg.dto.BackgroundColorCommand;
+import se.eris.rrpg.remoterpg.dto.DefaultVisionCommand;
 import se.eris.rrpg.remoterpg.dto.GridColorCommand;
 import se.eris.rrpg.remoterpg.dto.GridCommand;
 import se.eris.rrpg.remoterpg.dto.GridOpacityCommand;
 import se.eris.rrpg.remoterpg.dto.ImageOffsetCommand;
 import se.eris.rrpg.remoterpg.dto.ImageScaleCommand;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
+import se.eris.rrpg.remoterpg.dto.PingCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveTokenCommand;
+import se.eris.rrpg.remoterpg.dto.EraseWallPieceCommand;
 import se.eris.rrpg.remoterpg.dto.RenameMapCommand;
+import se.eris.rrpg.remoterpg.dto.ReorderMapsCommand;
 import se.eris.rrpg.remoterpg.dto.ResizeMapCommand;
 import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
 import se.eris.rrpg.remoterpg.dto.SessionSettings;
+import se.eris.rrpg.remoterpg.dto.RevealTokenCommand;
+import se.eris.rrpg.remoterpg.dto.SetActedCommand;
+import se.eris.rrpg.remoterpg.dto.SetTokenStateCommand;
+import se.eris.rrpg.remoterpg.dto.StatesCommand;
+import se.eris.rrpg.remoterpg.dto.SetTurnCommand;
 import se.eris.rrpg.remoterpg.dto.SetVisionCommand;
+import se.eris.rrpg.remoterpg.dto.TurnsCommand;
 import se.eris.rrpg.remoterpg.dto.UpdateTokenCommand;
 import se.eris.rrpg.remoterpg.dto.WallIdCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
@@ -60,6 +78,9 @@ public class BoardMessageController {
     /** The game master is not pestered more than this often by players asking to follow their view. */
     private static final long GM_VIEW_REQUEST_INTERVAL_MS = 1000;
 
+    /** A participant pings at most this often. */
+    static final long PING_INTERVAL_MS = 400;
+
     private final BoardService board;
     private final MapService maps;
     private final FogService fog;
@@ -72,6 +93,9 @@ public class BoardMessageController {
 
     /** Who is waiting to follow the GM's view, per session. The GM's next answer goes to exactly these players. */
     private final ConcurrentMap<UUID, Set<UUID>> pendingGmViewRequests = new ConcurrentHashMap<>();
+
+    /** When each participant last pinged. */
+    private final ConcurrentMap<UUID, Long> lastPing = new ConcurrentHashMap<>();
 
     public BoardMessageController(BoardService board, MapService maps, FogService fog, SessionService sessions,
                                   PresenceService presence, BoardEventPublisher publisher) {
@@ -87,6 +111,12 @@ public class BoardMessageController {
     public void addToken(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload AddTokenCommand cmd, Principal principal) {
         ParticipantPrincipal actor = Principals.from(principal);
         publisher.publish(sessionId, board.addToken(actor, sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/token/copy")
+    public void copyTokens(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload CopyTokensCommand cmd, Principal principal) {
+        board.copyTokens(Principals.from(principal), sessionId, mapId, cmd)
+                .forEach(event -> publisher.publish(sessionId, event));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/token/move")
@@ -121,6 +151,13 @@ public class BoardMessageController {
                             Principal principal) {
         ParticipantPrincipal actor = Principals.from(principal);
         publisher.publish(sessionId, board.removeToken(actor, sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/token/reveal")
+    public void revealToken(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                            @Payload RevealTokenCommand cmd, Principal principal) {
+        ParticipantPrincipal actor = Principals.from(principal);
+        publisher.publish(sessionId, board.setTokenRevealed(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/token/vision")
@@ -161,10 +198,43 @@ public class BoardMessageController {
         publisher.publish(sessionId, board.removeNote(Principals.from(principal), sessionId, mapId, cmd));
     }
 
+    @MessageMapping("/session/{sessionId}/map/{mapId}/object/add")
+    public void addObject(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload AddObjectCommand cmd, Principal principal) {
+        publisher.publish(sessionId, board.addObject(Principals.from(principal), sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/object/move")
+    public void moveObject(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload MoveObjectCommand cmd, Principal principal) {
+        publisher.publish(sessionId, board.moveObject(Principals.from(principal), sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/object/update")
+    public void updateObject(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload UpdateObjectCommand cmd, Principal principal) {
+        publisher.publish(sessionId, board.updateObject(Principals.from(principal), sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/object/reorder")
+    public void reorderObjects(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload ReorderObjectsCommand cmd, Principal principal) {
+        board.reorderObjects(Principals.from(principal), sessionId, mapId, cmd)
+                .forEach(event -> publisher.publish(sessionId, event));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/object/remove")
+    public void removeObject(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload RemoveObjectCommand cmd, Principal principal) {
+        publisher.publish(sessionId, board.removeObject(Principals.from(principal), sessionId, mapId, cmd));
+    }
+
     @MessageMapping("/session/{sessionId}/map/{mapId}/wall/add")
     public void addWall(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload AddWallCommand cmd, Principal principal) {
         ParticipantPrincipal actor = Principals.from(principal);
         publisher.publish(sessionId, board.addWall(actor, sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/wall/add-many")
+    public void addWalls(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload AddWallsCommand cmd,
+                         Principal principal) {
+        board.addWalls(Principals.from(principal), sessionId, mapId, cmd)
+                .forEach(event -> publisher.publish(sessionId, event));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/wall/toggle")
@@ -178,6 +248,13 @@ public class BoardMessageController {
                                  Principal principal) {
         ParticipantPrincipal actor = Principals.from(principal);
         publisher.publish(sessionId, board.revealSecretDoor(actor, sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/wall/erase-piece")
+    public void eraseWallPiece(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                               @Payload EraseWallPieceCommand cmd, Principal principal) {
+        board.eraseWallPiece(Principals.from(principal), sessionId, mapId, cmd)
+                .forEach(event -> publisher.publish(sessionId, event));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/wall/remove")
@@ -212,11 +289,23 @@ public class BoardMessageController {
         publisher.publish(sessionId, board.clearPlayerStrokes(actor, sessionId, mapId));
     }
 
+    @MessageMapping("/session/{sessionId}/map/{mapId}/stroke/clear-mine")
+    public void clearMyStrokes(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, Principal principal) {
+        ParticipantPrincipal actor = Principals.from(principal);
+        board.clearMyStrokes(actor, sessionId, mapId).forEach(event -> publisher.publish(sessionId, event));
+    }
+
     // ---- maps ----
 
     @MessageMapping("/session/{sessionId}/maps/add")
     public void addMap(@DestinationVariable UUID sessionId, @Payload AddMapCommand cmd, Principal principal) {
         publisher.publish(sessionId, maps.addMap(Principals.from(principal), sessionId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/maps/reorder")
+    public void reorderMaps(@DestinationVariable UUID sessionId, @Payload ReorderMapsCommand cmd, Principal principal) {
+        maps.reorderMaps(Principals.from(principal), sessionId, cmd)
+                .forEach(event -> publisher.publish(sessionId, event));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/rename")
@@ -241,6 +330,56 @@ public class BoardMessageController {
     public void setGridColor(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                              @Payload GridColorCommand cmd, Principal principal) {
         publisher.publish(sessionId, maps.setGridColor(Principals.from(principal), sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/background-color")
+    public void setBackgroundColor(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                                   @Payload BackgroundColorCommand cmd, Principal principal) {
+        publisher.publish(sessionId, maps.setBackgroundColor(Principals.from(principal), sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/default-vision")
+    public void setDefaultVision(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                                 @Payload DefaultVisionCommand cmd, Principal principal) {
+        publisher.publish(sessionId, maps.setDefaultVision(Principals.from(principal), sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/turns")
+    public void setTurnsEnabled(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                                @Payload TurnsCommand cmd, Principal principal) {
+        board.setTurnsEnabled(Principals.from(principal), sessionId, mapId, cmd)
+                .forEach(event -> publisher.publish(sessionId, event));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/turn/next")
+    public void nextTurn(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, Principal principal) {
+        board.nextTurn(Principals.from(principal), sessionId, mapId)
+                .forEach(event -> publisher.publish(sessionId, event));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/turn/set")
+    public void setTurn(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                        @Payload SetTurnCommand cmd, Principal principal) {
+        publisher.publish(sessionId, board.setTurn(Principals.from(principal), sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/token/acted")
+    public void setActed(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                         @Payload SetActedCommand cmd, Principal principal) {
+        publisher.publish(sessionId, board.setActed(Principals.from(principal), sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/states")
+    public void setStatesEnabled(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                                 @Payload StatesCommand cmd, Principal principal) {
+        board.setStatesEnabled(Principals.from(principal), sessionId, mapId, cmd)
+                .forEach(event -> publisher.publish(sessionId, event));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/token/state")
+    public void setTokenState(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                              @Payload SetTokenStateCommand cmd, Principal principal) {
+        publisher.publish(sessionId, board.setTokenState(Principals.from(principal), sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/image-scale")
@@ -297,6 +436,32 @@ public class BoardMessageController {
         ParticipantPrincipal actor = Principals.from(principal);
         sessions.removeParticipant(actor, sessionId, participantId)
                 .forEach(event -> publisher.publish(sessionId, event));
+    }
+
+    // ---- pings ----
+
+    /**
+     * Anyone points at a spot on a map. Not stored; players only get pings on maps shown to them (see PlayerFilter).
+     * A participant's pings closer together than {@link #PING_INTERVAL_MS} are dropped, so holding Alt and clicking
+     * cannot flood the table.
+     */
+    @MessageMapping("/session/{sessionId}/map/{mapId}/ping")
+    public void ping(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload PingCommand cmd,
+                     Principal principal) {
+        ParticipantPrincipal actor = Principals.from(principal);
+        BoardEvent event = board.ping(actor, sessionId, mapId, cmd);
+        long now = System.currentTimeMillis();
+        boolean[] allowed = {false};
+        lastPing.compute(actor.participantId(), (_, previous) -> {
+            if (previous != null && now - previous < PING_INTERVAL_MS) {
+                return previous;
+            }
+            allowed[0] = true;
+            return now;
+        });
+        if (allowed[0]) {
+            publisher.publish(sessionId, event);
+        }
     }
 
     // ---- show GM view ----

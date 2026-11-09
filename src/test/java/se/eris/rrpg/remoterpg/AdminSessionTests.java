@@ -170,6 +170,25 @@ class AdminSessionTests {
     }
 
     @Test
+    void gameMastersCanSwitchToAnyCampaignAsItsGameMaster() {
+        SessionInfo gm = sessions.gameMasterOf(admin, target.sessionId());
+
+        assertThat(gm.participantId()).isEqualTo(target.participantId());
+        assertThat(gm.role()).isEqualTo(Role.GM);
+        assertThat(gm.joinCode()).isEqualTo(target.joinCode());
+        SessionInfo entered = sessions.join(
+                new JoinSessionRequest(gm.joinCode(), gm.displayName(), gm.rejoinKey())).info();
+        assertThat(entered.participantId()).isEqualTo(target.participantId());
+        assertThat(entered.role()).isEqualTo(Role.GM);
+    }
+
+    @Test
+    void playersCannotSwitchToAnotherCampaignAsItsGameMaster() {
+        assertThatThrownBy(() -> sessions.gameMasterOf(player, target.sessionId()))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+    }
+
+    @Test
     void playersCannotListOrDeleteSessions() {
         assertThatThrownBy(() -> sessions.listAll(player)).isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("403");

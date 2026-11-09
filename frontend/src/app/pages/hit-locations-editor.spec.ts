@@ -1,0 +1,592 @@
+import { signal } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { TestBed } from '@angular/core/testing';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { BoardStore } from '../core/board.store';
+import { HitLocationTable, HitPoints } from '../core/models';
+import { uncoveredRolls } from './hit-location-table-dialog';
+import { HitLocationsEditor } from './hit-locations-editor';
+
+const table: HitLocationTable = {
+  id: 't1',
+  name: 'Humanoid',
+  die: 20,
+  locations: [
+    { id: 'h1', number: 1, name: 'Head', rollFrom: 19, rollTo: 20, box: null },
+    { id: 'h2', number: 2, name: 'Chest', rollFrom: 12, rollTo: 12, box: null },
+    { id: 'h3', number: 3, name: 'Legs', rollFrom: 1, rollTo: 11, box: null },
+  ],
+  totalBox: null,
+};
+const beast: HitLocationTable = {
+  id: 't2',
+  name: 'Beast',
+  die: 6,
+  locations: [{ id: 'b1', number: 1, name: 'Legs', rollFrom: 1, rollTo: 6, box: null }],
+  totalBox: null,
+};
+const humanoid: HitPoints = {
+  enabled: true,
+  totalHpUsed: true,
+  hitLocationsUsed: true,
+  tables: [table],
+  locationsReduceTotal: false,
+  armorEnabled: false,
+};
+
+/** The hit points with the only table changed. */
+function withTable(change: Partial<HitLocationTable>, hp: Partial<HitPoints> = {}): HitPoints {
+  return { ...humanoid, ...hp, tables: [{ ...table, ...change }] };
+}
+
+describe('uncoveredRolls', () => {
+  it('lists the rolls of the die no location covers as ranges', () => {
+    expect(uncoveredRolls(table.locations, 20)).toEqual(['13-18']);
+    const only = (rollFrom: number, rollTo: number) => [
+      { id: null, number: null, name: 'A', rollFrom, rollTo, box: null },
+    ];
+    expect(uncoveredRolls(only(2, 19), 20)).toEqual(['1', '20']);
+    expect(uncoveredRolls([], 20)).toEqual(['1-20']);
+    expect(uncoveredRolls(only(1, 4), 6)).toEqual(['5-6']);
+  });
+});
+
+describe('HitLocationsEditor', () => {
+  let saveHitPoints: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    saveHitPoints = vi.fn(async () => undefined);
+  });
+
+  function create(hitPoints: HitPoints = humanoid) {
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: BoardStore, useValue: { board: signal({ hitPoints }), saveHitPoints } },
+      ],
+    });
+    const fixture = TestBed.createComponent(HitLocationsEditor);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const button = (label: string) =>
+      [...root.querySelectorAll('button')].find(
+        (b) => b.textContent?.trim() === label || b.getAttribute('aria-label') === label,
+      ) as HTMLButtonElement | undefined;
+    const field = (label: string) =>
+      root.querySelector(`input[aria-label="${label}"]`) as HTMLInputElement;
+    const type = (input: HTMLInputElement, value: string) => {
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    const click = async (label: string) => {
+      button(label)!.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    const names = () =>
+      [...root.querySelectorAll<HTMLInputElement>('input[aria-label="Hit location name"]')].map(
+        (i) => i.value,
+      );
+    const text = (selector: string) => root.querySelector(selector)?.textContent?.trim() ?? null;
+    /** What the table dialog says is wrong, or null. */
+    const dialogProblem = () => text('[role=dialog] .problem');
+    /** What the editor says is wrong, below the tables, or null. */
+    const problem = () => text('.actions .problem');
+    return { fixture, root, button, field, type, click, names, text, dialogProblem, problem };
+  }
+
+  const totalHp = (root: HTMLElement) =>
+    root.querySelector('.total input[type=checkbox]') as HTMLInputElement | null;
+
+  it('shows Total HP first, then the tables, and hides them while hit points are not tracked', async () => {
+    const { fixture, root, names, field, button, click, text } = create({
+      ...humanoid,
+      enabled: false,
+    });
+    expect(totalHp(root)).toBeNull();
+    expect(button('Add table')).toBeUndefined();
+
+    const track = root.querySelector('.track input') as HTMLInputElement;
+    track.checked = true;
+    track.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    expect(totalHp(root)!.checked).toBe(true);
+    expect(totalHp(root)!.closest('label')?.textContent?.trim()).toBe('Total HP');
+    expect(text('.tables-title')).toBe('Hit Location Tables');
+    expect(text('.tables li .aside')).toBe('D20, 3 locations');
+    expect(field('Hit location die')).toBeNull();
+
+    await click('Edit table Humanoid');
+    expect(text('[role=dialog] h2')).toBe('Edit hit location table');
+    expect(field('Table name').value).toBe('Humanoid');
+    expect(field('Hit location die').value).toBe('20');
+    expect(names()).toEqual(['Head', 'Chest', 'Legs']);
+    expect(field('Lowest roll of Head').value).toBe('19');
+    expect(field('Highest roll of Head').value).toBe('20');
+    expect(root.querySelector('input[aria-label^="HP of"]')).toBeNull();
+    expect(button('Move Total HP')).toBeUndefined();
+    expect(button('Save')!.disabled).toBe(false);
+  });
+
+  it('turns hit locations off, keeping them for later', async () => {
+    const { fixture, root, click, problem, button } = create();
+    const used = root.querySelector('.used input') as HTMLInputElement;
+    expect(used.checked).toBe(true);
+    expect(used.closest('label')?.textContent?.trim()).toBe('Hit locations');
+    used.checked = false;
+    used.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(root.querySelector('.tables')).toBeNull();
+    expect(button('Add table')).toBeUndefined();
+    expect(problem()).toBeNull();
+
+    totalHp(root)!.checked = false;
+    totalHp(root)!.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(problem()).toBe('Use Total HP or hit locations.');
+    totalHp(root)!.checked = true;
+    totalHp(root)!.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    await click('Save');
+    expect(saveHitPoints).toHaveBeenCalledWith(
+      withTable({ totalBox: { x: 0, y: 0, w: 2, h: 2 } }, { hitLocationsUsed: false }),
+    );
+  });
+
+  it('turns Total HP off, but not when there would be nothing left to track', async () => {
+    const { fixture, root, click, problem, button } = create();
+    totalHp(root)!.checked = false;
+    totalHp(root)!.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(problem()).toBeNull();
+    await click('Edit table Humanoid');
+    await click('Remove Head');
+    await click('Remove Chest');
+    await click('Remove Legs');
+    await click('Done');
+    expect(problem()).toBe('Use Total HP or add a hit location.');
+    expect(button('Save')!.disabled).toBe(true);
+  });
+
+  it('checks the rolls against the die', async () => {
+    const { field, type, click, dialogProblem, button } = create();
+    await click('Edit table Humanoid');
+    type(field('Hit location die'), '12');
+    expect(dialogProblem()).toBe('The rolls of Head must be from 1 to 12.');
+    expect(button('Done')!.disabled).toBe(true);
+    type(field('Lowest roll of Head'), '12');
+    type(field('Highest roll of Head'), '12');
+    expect(dialogProblem()).toBe('Head and Chest share rolls.');
+    type(field('Hit location die'), '1');
+    expect(dialogProblem()).toBe('The die must have from 2 to 100 sides.');
+    type(field('Hit location die'), '100');
+    type(field('Lowest roll of Head'), '13');
+    type(field('Highest roll of Head'), '100');
+    expect(dialogProblem()).toBeNull();
+    expect(button('Done')!.disabled).toBe(false);
+  });
+
+  it('points out rolls that hit no location without refusing them', async () => {
+    const { text, button, click } = create();
+    await click('Edit table Humanoid');
+    expect(text('[role=dialog] .hint[role=status]')).toBe('Rolls 13-18 hit no location.');
+    await click('Remove Head');
+    expect(text('[role=dialog] .hint[role=status]')).toBe('Rolls 13-20 hit no location.');
+    expect(button('Save')!.disabled).toBe(true); // not until the dialog is done
+    await click('Done');
+    expect(button('Save')!.disabled).toBe(false);
+  });
+
+  it('refuses overlapping rolls and rolls off the die', async () => {
+    const { field, type, click, dialogProblem, button } = create();
+    await click('Edit table Humanoid');
+    type(field('Highest roll of Legs'), '12');
+    expect(dialogProblem()).toBe('Legs and Chest share rolls.');
+    expect(button('Done')!.disabled).toBe(true);
+    type(field('Highest roll of Legs'), '21');
+    expect(dialogProblem()).toBe('The rolls of Legs must be from 1 to 20.');
+    type(field('Highest roll of Legs'), '11');
+    type(field('Lowest roll of Head'), '');
+    expect(dialogProblem()).toBe('The rolls of Head must be from 1 to 20.');
+    type(field('Lowest roll of Head'), '20');
+    type(field('Highest roll of Head'), '19');
+    expect(dialogProblem()).toBe('The lowest roll of Head is above its highest.');
+  });
+
+  it('adds a location on the first free roll and saves the list in its new order', async () => {
+    const { fixture, root, field, type, click, names } = create();
+    await click('Edit table Humanoid');
+    await click('Add location');
+    const added = [
+      ...root.querySelectorAll<HTMLInputElement>('input[aria-label="Hit location name"]'),
+    ].at(-1)!;
+    expect(field('Lowest roll of the location').value).toBe('13');
+    type(added, ' Arms ');
+    type(field('Highest roll of Arms'), '18');
+    root
+      .querySelectorAll('.locations [data-reorder-handle]')[3]
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', altKey: true, bubbles: true }));
+    fixture.detectChanges();
+    expect(names()).toEqual(['Head', 'Chest', ' Arms ', 'Legs']);
+
+    await click('Done');
+    expect(root.querySelector('[role=dialog]')).toBeNull();
+    await click('Save');
+
+    expect(saveHitPoints).toHaveBeenCalledWith(
+      withTable({
+        locations: [
+          table.locations[0],
+          table.locations[1],
+          { id: null, number: null, name: 'Arms', rollFrom: 13, rollTo: 18, box: null },
+          table.locations[2],
+        ],
+      }),
+    );
+  });
+
+  it('drops the changes of a cancelled dialog', async () => {
+    const { root, click, names, button } = create();
+    await click('Edit table Humanoid');
+    await click('Remove Head');
+    expect(names()).toEqual(['Chest', 'Legs']);
+    await click('Cancel');
+    expect(root.querySelector('[role=dialog]')).toBeNull();
+    expect(button('Save')!.disabled).toBe(true);
+    await click('Edit table Humanoid');
+    expect(names()).toEqual(['Head', 'Chest', 'Legs']);
+  });
+
+  it('keeps only Total HP when every location is removed', async () => {
+    const { click, text } = create();
+    await click('Edit table Humanoid');
+    await click('Remove Head');
+    await click('Remove Chest');
+    await click('Remove Legs');
+    expect(text('li.empty')).toBe('No hit locations.');
+    expect(text('[role=dialog] .hint[role=status]')).toBeNull();
+    await click('Done');
+    expect(text('.tables li .aside')).toBe('D20, 0 locations');
+    await click('Save');
+    expect(saveHitPoints).toHaveBeenCalledWith(withTable({ locations: [] }));
+  });
+
+  it('shows why the server refused the settings, and reverts', async () => {
+    saveHitPoints.mockRejectedValue(
+      new HttpErrorResponse({ status: 400, error: { message: 'Head and Chest share rolls' } }),
+    );
+    const { root, click, names, text } = create();
+    await click('Edit table Humanoid');
+    await click('Remove Head');
+    await click('Done');
+    await click('Save');
+    expect(root.querySelector('[role=alert]')?.textContent).toContain('Head and Chest share rolls');
+    await click('Revert');
+    expect(text('[role=alert]')).toBeNull();
+    await click('Edit table Humanoid');
+    expect(names()).toEqual(['Head', 'Chest', 'Legs']);
+  });
+
+  it('saves the figure and whether damage to a location also comes off Total HP', async () => {
+    const { fixture, root, click, dialogProblem } = create();
+    const reduce = root.querySelector('.reduce input') as HTMLInputElement;
+    expect(reduce.closest('label')?.textContent?.trim()).toBe(
+      'Damage to a location also comes off Total HP',
+    );
+    reduce.checked = true;
+    reduce.dispatchEvent(new Event('change'));
+    await click('Edit table Humanoid');
+    await click('Humanoid');
+    expect(dialogProblem()).toBeNull();
+    expect(root.querySelector('.box.total')?.textContent?.trim()).toBe('Total HP');
+    await click('Done');
+
+    totalHp(root)!.checked = false;
+    totalHp(root)!.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(root.querySelector('.reduce')).toBeNull();
+    await click('Edit table Humanoid');
+    expect(root.querySelector('.box.total')).toBeNull();
+    await click('Cancel');
+    totalHp(root)!.checked = true;
+    totalHp(root)!.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    await click('Edit table Humanoid');
+    expect(root.querySelector('.box.total')).not.toBeNull();
+    await click('Cancel');
+
+    await click('Save');
+    expect(saveHitPoints).toHaveBeenCalledWith(
+      withTable(
+        {
+          totalBox: { x: 0, y: 0, w: 2, h: 2 },
+          locations: [
+            { ...table.locations[0], box: { x: 2, y: 6, w: 2, h: 3 } },
+            { ...table.locations[1], box: { x: 4, y: 6, w: 2, h: 3 } },
+            { ...table.locations[2], box: { x: 2, y: 4, w: 4, h: 2 } },
+          ],
+        },
+        { locationsReduceTotal: true },
+      ),
+    );
+  });
+
+  it('refuses boxes on top of each other', () => {
+    const { problem } = create(
+      withTable({
+        locations: [
+          { ...table.locations[0], box: { x: 0, y: 0, w: 2, h: 2 } },
+          { ...table.locations[1], box: { x: 1, y: 1, w: 2, h: 2 } },
+          table.locations[2],
+        ],
+      }),
+    );
+    expect(problem()).toBe('The boxes of Head and Chest overlap.');
+  });
+
+  describe('tables', () => {
+    const both: HitPoints = { ...humanoid, tables: [table, beast] };
+    const tableNames = (root: HTMLElement) =>
+      [...root.querySelectorAll('.tables .table-name')].map((s) => s.textContent?.trim());
+
+    it('lists the tables, the first being the default, and edits the die and locations of one in a dialog', async () => {
+      const { root, field, type, names, click, text, dialogProblem } = create(both);
+      expect(tableNames(root)).toEqual(['Humanoid', 'Beast']);
+      expect(text('.tables li:first-child .default')).toBe('(default)');
+      expect(text('.tables li:last-child .default')).toBe('');
+      expect(root.querySelector('[role=dialog]')).toBeNull();
+
+      await click('Edit table Beast');
+      expect(field('Hit location die').value).toBe('6');
+      expect(names()).toEqual(['Legs']);
+      type(field('Hit location die'), '4');
+      expect(dialogProblem()).toBe('The rolls of Legs must be from 1 to 4.');
+      type(field('Highest roll of Legs'), '4');
+      await click('Done');
+
+      await click('Save');
+      expect(saveHitPoints).toHaveBeenCalledWith({
+        ...both,
+        tables: [table, { ...beast, die: 4, locations: [{ ...beast.locations[0], rollTo: 4 }] }],
+      });
+    });
+
+    it('adds a table without locations in a dialog, which needs a name of its own', async () => {
+      const { root, click, names, text, type, field, button, dialogProblem } = create();
+      await click('Add table');
+      expect(text('[role=dialog] h2')).toBe('Add hit location table');
+      expect(tableNames(root)).toEqual(['Humanoid']);
+      expect(names()).toEqual([]);
+      expect(dialogProblem()).toBe('Every table needs a name.');
+      type(field('Table name'), 'humanoid');
+      expect(dialogProblem()).toBe('There are two tables called humanoid.');
+      expect(button('Add')!.disabled).toBe(true);
+      type(field('Table name'), ' Bird ');
+      expect(dialogProblem()).toBeNull();
+
+      await click('Add location');
+      type(field('Hit location name'), 'Wing');
+      await click('Add');
+      expect(tableNames(root)).toEqual(['Humanoid', 'Bird']);
+      expect(button('Save')!.disabled).toBe(false);
+      await click('Save');
+      expect(saveHitPoints).toHaveBeenCalledWith({
+        ...humanoid,
+        tables: [
+          table,
+          {
+            id: null,
+            name: 'Bird',
+            die: 20,
+            locations: [
+              { id: null, number: null, name: 'Wing', rollFrom: 1, rollTo: 1, box: null },
+            ],
+            totalBox: { x: 0, y: 0, w: 2, h: 2 },
+          },
+        ],
+      });
+    });
+
+    it('adds no table when its dialog is cancelled', async () => {
+      const { root, click, button } = create();
+      await click('Add table');
+      await click('Cancel');
+      expect(tableNames(root)).toEqual(['Humanoid']);
+      expect(button('Save')!.disabled).toBe(true);
+    });
+
+    it('moves a table with Alt+Up, making it the default', async () => {
+      const { fixture, root, click } = create(both);
+      root
+        .querySelectorAll('.tables [data-reorder-handle]')[1]
+        .dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'ArrowUp', altKey: true, bubbles: true }),
+        );
+      fixture.detectChanges();
+      expect(tableNames(root)).toEqual(['Beast', 'Humanoid']);
+      await click('Save');
+      expect(saveHitPoints).toHaveBeenCalledWith({ ...both, tables: [beast, table] });
+    });
+
+    it('has the edit button left of the delete button', () => {
+      const { root } = create();
+      const labels = [...root.querySelectorAll('.tables li button')].map((b) =>
+        b.getAttribute('aria-label'),
+      );
+      expect(labels).toEqual([
+        'Move table Humanoid',
+        'Edit table Humanoid',
+        'Delete table Humanoid',
+      ]);
+    });
+
+    it('deletes a saved table only once the GM agrees', async () => {
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false);
+      const { root, click } = create(both);
+      await click('Delete table Beast');
+      expect(confirm).toHaveBeenCalledWith(expect.stringContaining('Delete the table Beast?'));
+      expect(confirm).toHaveBeenCalledWith(expect.stringContaining('go over to Humanoid'));
+      expect(tableNames(root)).toEqual(['Humanoid', 'Beast']);
+
+      confirm.mockReturnValueOnce(true);
+      await click('Delete table Beast');
+      expect(tableNames(root)).toEqual(['Humanoid']);
+      await click('Save');
+      expect(saveHitPoints).toHaveBeenCalledWith(humanoid);
+      confirm.mockRestore();
+    });
+
+    it('deletes a table not yet saved without asking', async () => {
+      const confirm = vi.spyOn(window, 'confirm');
+      const { root, click, type, field } = create();
+      await click('Add table');
+      type(field('Table name'), 'Bird');
+      await click('Add');
+      await click('Delete table Bird');
+      expect(confirm).not.toHaveBeenCalled();
+      expect(tableNames(root)).toEqual(['Humanoid']);
+      confirm.mockRestore();
+    });
+
+    describe('files', () => {
+      async function upload(fixture: { detectChanges(): void }, root: HTMLElement, text: string) {
+        const input = root.querySelector<HTMLInputElement>('[role=dialog] input[type=file]')!;
+        Object.defineProperty(input, 'files', {
+          configurable: true,
+          value: [new File([text], 'bird.yaml')],
+        });
+        input.dispatchEvent(new Event('change'));
+        await new Promise((resolve) => setTimeout(resolve));
+        fixture.detectChanges();
+      }
+
+      it('downloads the table in the dialog as a file', async () => {
+        const createObjectURL = vi.fn((_: Blob) => 'blob:table');
+        vi.stubGlobal('URL', { createObjectURL, revokeObjectURL: vi.fn() });
+        const clicked = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+        const { click, field, type } = create(both);
+        await click('Edit table Beast');
+        type(field('Hit location die'), '8');
+        await click('Download');
+        expect(await createObjectURL.mock.calls[0][0].text()).toBe(
+          'Beast:\n  die: 8\n  locations:\n    1:\n      name: Legs\n      rolls: 1-6\n',
+        );
+        expect((clicked.mock.contexts[0] as HTMLAnchorElement).download).toBe('Beast.yaml');
+        clicked.mockRestore();
+        vi.unstubAllGlobals();
+      });
+
+      it('fills a new table from a file, which Add keeps', async () => {
+        const { fixture, root, click, names, field, text } = create();
+        await click('Add table');
+        await upload(
+          fixture,
+          root,
+          'Bird:\n  die: 6\n  wings: 2\n  locations:\n    1: { name: Wing, rolls: 1-4 }\n    2: { name: Tail, rolls: 5-6 }\n',
+        );
+        expect(field('Table name').value).toBe('Bird');
+        expect(field('Hit location die').value).toBe('6');
+        expect(names()).toEqual(['Wing', 'Tail']);
+        expect(text('[role=dialog] .notice')).toBe(
+          'Filled in from bird.yaml; Add keeps it. Left out: Bird wings.',
+        );
+        await click('Add');
+        await click('Save');
+        expect(saveHitPoints).toHaveBeenCalledWith({
+          ...humanoid,
+          tables: [
+            table,
+            {
+              id: null,
+              name: 'Bird',
+              die: 6,
+              locations: [
+                { id: null, number: 1, name: 'Wing', rollFrom: 1, rollTo: 4, box: null },
+                { id: null, number: 2, name: 'Tail', rollFrom: 5, rollTo: 6, box: null },
+              ],
+              totalBox: { x: 0, y: 0, w: 2, h: 2 },
+            },
+          ],
+        });
+      });
+
+      it('keeps the ids of the table and of its locations of the same numbers', async () => {
+        const { fixture, root, click } = create(both);
+        await click('Edit table Beast');
+        await upload(
+          fixture,
+          root,
+          'Beast:\n  die: 6\n  locations:\n    1: { name: Hooves, rolls: 1-3 }\n    5: { name: Head, rolls: 4-6 }\n',
+        );
+        await click('Done');
+        await click('Save');
+        expect(saveHitPoints).toHaveBeenCalledWith({
+          ...both,
+          tables: [
+            table,
+            {
+              ...beast,
+              locations: [
+                { id: 'b1', number: 1, name: 'Hooves', rollFrom: 1, rollTo: 3, box: null },
+                { id: null, number: 5, name: 'Head', rollFrom: 4, rollTo: 6, box: null },
+              ],
+              totalBox: { x: 0, y: 0, w: 2, h: 2 },
+            },
+          ],
+        });
+      });
+
+      it('says why a file is not a table, and keeps the table as it was', async () => {
+        const { fixture, root, click, names, text } = create();
+        await click('Edit table Humanoid');
+        await upload(fixture, root, '- a list');
+        expect(text('[role=dialog] [role=alert]')).toBe(
+          'Not a hit location table file: The file must give a hit location table.',
+        );
+        expect(names()).toEqual(['Head', 'Chest', 'Legs']);
+      });
+    });
+
+    it('saves a renamed table only once the GM agrees', async () => {
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false);
+      const { click, type, field } = create(both);
+      await click('Edit table Beast');
+      type(field('Table name'), 'Horse');
+      await click('Done');
+      await click('Save');
+      expect(confirm).toHaveBeenCalledWith(expect.stringContaining('Rename Beast to Horse?'));
+      expect(saveHitPoints).not.toHaveBeenCalled();
+
+      confirm.mockReturnValueOnce(true);
+      await click('Save');
+      expect(saveHitPoints).toHaveBeenCalledWith({
+        ...both,
+        tables: [table, { ...beast, name: 'Horse' }],
+      });
+      confirm.mockRestore();
+    });
+  });
+});

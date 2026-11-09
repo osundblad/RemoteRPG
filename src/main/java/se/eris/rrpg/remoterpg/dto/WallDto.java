@@ -37,8 +37,8 @@ public record WallDto(UUID id, double x1, double y1, double x2, double y2, WallK
                 color);
     }
 
-    /** Whether this can be opened and closed, as opposed to a wall or a still hidden secret door. */
-    public boolean isDoor() {
-        return kind == WallKind.DOOR || (kind == WallKind.SECRET_DOOR && revealed);
+    /** Whether this can be opened and closed (a door or window), as opposed to a wall or a still hidden secret door. */
+    public boolean isOpenable() {
+        return kind == WallKind.DOOR || kind == WallKind.WINDOW || (kind == WallKind.SECRET_DOOR && revealed);
     }
 }

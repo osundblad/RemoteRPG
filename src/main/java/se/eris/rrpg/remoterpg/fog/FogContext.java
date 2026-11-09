@@ -20,9 +20,23 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, See
         return DISABLED;
     }
 
-    /** PC tokens are always known to the players; NPC tokens only while they stand in the visible area. */
-    public boolean tokenVisible(TokenType type, double x, double y) {
-        return !enabled || type == TokenType.PC || visible.at(x, y);
+    /**
+     * PC tokens are always known to the players. NPC tokens only once the GM has revealed them, and with fog of war
+     * on only while they stand in the visible area.
+     */
+    public boolean tokenVisible(TokenType type, boolean revealed, double x, double y) {
+        if (type == TokenType.PC) {
+            return true;
+        }
+        return revealed && (!enabled || visible.at(x, y));
+    }
+
+    /**
+     * An object is known once the GM has revealed it, and with fog of war on only while its centre lies in explored
+     * territory. Like the map itself, it stays known when the PCs look away.
+     */
+    public boolean objectVisible(boolean revealed, double x, double y) {
+        return revealed && (!enabled || explored.at(x, y));
     }
 
     /**
@@ -43,7 +57,7 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, See
 
     /**
      * What the players know about a wall, or null when they know nothing. Without fog they know everything. With
-     * fog, a door (including a revealed secret door) is known once its centre has been explored, and a plain wall
+     * fog, a door or window (including a revealed secret door) is known once its centre has been explored, and a plain wall
      * once a PC has looked at it: a wall that only touches the explored area, like the side of a passage behind a
      * closed secret door, stays unknown. Only the seen part of a wall is sent, from the first to the last seen
      * {@link SeenWalls#PIECE piece}, so a long wall does not give away how far it runs. A still hidden secret door,
@@ -51,10 +65,10 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, See
      * line never gives it away.
      */
     public WallDto playerView(WallDto wall) {
-        if (wall.isDoor() && (!enabled || centreExplored(wall))) {
+        if (wall.isOpenable() && (!enabled || centreExplored(wall))) {
             return wall;
         }
-        if (wall.kind() == WallKind.DOOR) {
+        if (wall.kind() == WallKind.DOOR || wall.kind() == WallKind.WINDOW) {
             return null;
         }
         WallDto plain = wall.kind() == WallKind.WALL ? wall : wall.asPlainWall();
