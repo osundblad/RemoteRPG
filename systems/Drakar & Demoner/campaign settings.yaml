@@ -50,6 +50,7 @@ hit points:
   total hp: true
   hit locations: true
   locations reduce total: true
+  armor: true
   tables:
     Humanoid:
       die: 20

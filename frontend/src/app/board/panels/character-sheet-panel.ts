@@ -410,13 +410,18 @@ export function errorText(e: unknown, fallback: string): string {
             @for (row of hpRows(); track row.key) {
               @if (row.key === firstLocationKey()) {
                 <li class="hp-columns">
-                  <span class="spacer-col" aria-hidden="true"></span>
+                  <span class="spacer-col">
+                    @if (!hasTotalRow() && locationRowsHaveAp()) {
+                      <ng-container *ngTemplateOutlet="healAllButton" />
+                    }
+                  </span>
                   <span class="hp-col current" aria-hidden="true">HP</span>
                   @if (locationRowsHaveAp()) {
                     <span class="ap-col" aria-hidden="true">AP</span>
-                  }
-                  @if (!hasTotalRow()) {
+                  } @else if (!hasTotalRow()) {
                     <ng-container *ngTemplateOutlet="healAllButton" />
+                  } @else {
+                    <span class="ap-col" aria-hidden="true"></span>
                   }
                 </li>
               }
@@ -442,6 +447,8 @@ export function errorText(e: unknown, fallback: string): string {
                     [attr.aria-label]="row.ap + ' armor points at ' + row.name"
                     >{{ row.ap }}</span
                   >
+                } @else if (row.locationId !== null) {
+                  <span class="ap-gap" aria-hidden="true"></span>
                 }
                 @if (row.locationId === null) {
                   <ng-container *ngTemplateOutlet="healAllButton" />
@@ -669,8 +676,13 @@ export function errorText(e: unknown, fallback: string): string {
     .raised .mark {
       color: #46c46a;
     }
+    .hp .ap-gap {
+      width: 3rem;
+      flex-shrink: 0;
+    }
     .hp .ap {
       width: 3rem;
+      flex-shrink: 0;
       color: #9ab8ff;
       font-size: 0.8rem;
       text-align: center;
@@ -766,9 +778,11 @@ export function errorText(e: unknown, fallback: string): string {
     }
     .hp input {
       width: 3.6rem;
+      flex-shrink: 0;
     }
     .hp .max {
       width: 2.6rem;
+      flex-shrink: 0;
       color: var(--muted);
     }
     .hp .hurt .name {
@@ -790,9 +804,12 @@ export function errorText(e: unknown, fallback: string): string {
     }
     .hp-columns .spacer-col {
       flex: 1;
+      display: flex;
+      justify-content: flex-end;
     }
     .hp-columns .hp-col {
       width: 3.6rem;
+      flex-shrink: 0;
       text-align: center;
     }
     .hp-columns .hp-col.current {
@@ -800,6 +817,7 @@ export function errorText(e: unknown, fallback: string): string {
     }
     .hp-columns .ap-col {
       width: 3rem;
+      flex-shrink: 0;
       text-align: center;
     }
     .heal-col {

@@ -846,7 +846,7 @@ describe('CharacterSheetPanel', () => {
       expect(root.querySelector('.hp .ap')).toBeNull();
       expect(
         [...root.querySelectorAll('.hp-columns span')].map((s) => s.textContent?.trim()),
-      ).toEqual(['', 'HP']);
+      ).toEqual(['', 'HP', '']);
     });
   });
 });
