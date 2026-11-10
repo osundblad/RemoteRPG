@@ -80,6 +80,25 @@ describe('GeneratorTableEditor', () => {
     ]);
   });
 
+  it('marks the weight of rows with weight mods and their chance as before the mods', () => {
+    const { root } = render({
+      name: 'effects',
+      entries: [
+        { weight: 0, result: '[vapen]', weightMods: { vapen: '+10' } },
+        { weight: 1, result: 'plain' },
+      ],
+    });
+
+    const modded = root.querySelector('input[aria-label="Weight of row 1"]') as HTMLInputElement;
+    expect(modded.classList).toContain('modded');
+    expect(modded.title).toBe('Weight 0, changed while set: vapen +10');
+    const plain = root.querySelector('input[aria-label="Weight of row 2"]') as HTMLInputElement;
+    expect(plain.classList).not.toContain('modded');
+    expect(plain.title).toBe('');
+    const shares = [...root.querySelectorAll('.share')].map((s) => s.textContent?.trim());
+    expect(shares).toEqual(['~0%', '100%']);
+  });
+
   it('marks results and names the server would refuse', () => {
     const { root, fixture } = render({ name: 'bad name', entries: [{ result: '[two words]' }] });
     fixture.detectChanges();

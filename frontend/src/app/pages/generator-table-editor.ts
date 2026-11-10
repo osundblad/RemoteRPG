@@ -146,13 +146,22 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
               min="0"
               step="1"
               [attr.aria-label]="'Weight of row ' + (i + 1)"
+              [class.modded]="!!modsOf(entry)"
+              [title]="weightTitle(entry)"
+              [attr.aria-description]="weightTitle(entry) || null"
               [value]="weightOf(entry)"
               [readOnly]="readOnly()"
               (input)="setWeight(i, $event)"
             />
-            <span class="share" [title]="'Chance of this row when the table is rolled'">{{
-              shareText(i)
-            }}</span>
+            <span
+              class="share"
+              [title]="
+                modsOf(entry)
+                  ? 'Chance before weight mods; parameters set during the roll change it'
+                  : 'Chance of this row when the table is rolled'
+              "
+              >{{ (modsOf(entry) ? '~' : '') + shareText(i) }}</span
+            >
             <input
               type="text"
               class="result"
@@ -403,6 +412,10 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
       width: 4.5rem;
       padding: 0.3rem 0.4rem;
     }
+    input.weight.modded {
+      color: var(--accent);
+      border-bottom: 1px dashed var(--accent);
+    }
     .share {
       width: 3rem;
       text-align: right;
@@ -538,6 +551,18 @@ export class GeneratorTableEditor {
   /** What the result and attributes write for the expression at {@code index}. */
   protected expressionRef(index: number): string {
     return '$' + '{' + (index + 1) + '}';
+  }
+
+  /** The row's weight mods, e.g. "vapen +10, omagiskt X"; empty when it has none. */
+  protected modsOf(entry: TableEntry): string {
+    return Object.entries(entry.weightMods ?? {})
+      .map(([parameter, mod]) => `${parameter} ${mod}`)
+      .join(', ');
+  }
+
+  protected weightTitle(entry: TableEntry): string {
+    const mods = this.modsOf(entry);
+    return mods ? `Weight ${weightOf(entry)}, changed while set: ${mods}` : '';
   }
 
   /** Shown while the result is empty: what the row adds instead, its attributes or else its parameters. */
