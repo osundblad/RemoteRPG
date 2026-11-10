@@ -38,6 +38,7 @@ async function render(mine = true) {
       of({ ...paths, table, warnings: [] }),
     ),
     roll: vi.fn(() => of([{ result: 'turns left', attributes: { kind: ['path'] } }])),
+    upload: vi.fn(() => of({ added: ['direction'], replaced: [], errors: [], conflicts: [] })),
   };
   TestBed.configureTestingModule({
     providers: [
@@ -59,8 +60,7 @@ async function render(mine = true) {
   const root = fixture.nativeElement as HTMLElement;
   const button = (label: string) =>
     [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === label) as
-      | HTMLButtonElement
-      | undefined;
+      HTMLButtonElement | undefined;
   return { fixture, root, api, button, settle };
 }
 
@@ -71,7 +71,9 @@ describe('GeneratorProjectPage', () => {
     expect(api.table).toHaveBeenCalledWith('p1', 'paths');
     expect(root.querySelector('.table-button.active')?.textContent?.trim()).toBe('paths');
     expect(root.querySelector('ul.warnings')?.textContent).toContain('no table called direction');
-    expect((root.querySelector('input.result') as HTMLInputElement).value).toBe('turns [direction]');
+    expect((root.querySelector('input.result') as HTMLInputElement).value).toBe(
+      'turns [direction]',
+    );
   });
 
   it('saves the changes to the table', async () => {
@@ -92,6 +94,61 @@ describe('GeneratorProjectPage', () => {
       entries: [{ weight: 1, result: 'ends' }],
     });
     expect(root.querySelector('.unsaved')).toBeNull();
+    expect(root.querySelector('ul.warnings')).toBeNull();
+  });
+
+  it('clears the warning once the missing table is uploaded, keeping unsaved changes', async () => {
+    const { root, api, fixture, settle } = await render();
+    const result = root.querySelector('input.result') as HTMLInputElement;
+    result.value = 'turns [direction] twice';
+    result.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    api.table.mockReturnValue(of({ ...paths, warnings: [] }));
+    const input = root.querySelector('input[type=file]') as HTMLInputElement;
+    Object.defineProperty(input, 'files', {
+      value: [new File(['{}'], 'direction.json')],
+      configurable: true,
+    });
+    input.dispatchEvent(new Event('change'));
+    await settle();
+    await settle();
+
+    expect(api.upload).toHaveBeenCalled();
+    expect(root.querySelector('ul.warnings')).toBeNull();
+    expect((root.querySelector('input.result') as HTMLInputElement).value).toBe(
+      'turns [direction] twice',
+    );
+    expect(fixture.componentInstance.hasUnsavedChanges()).toBe(true);
+  });
+
+  it('shows what an upload added for a few seconds', async () => {
+    const { root, fixture } = await render();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const input = root.querySelector('input[type=file]') as HTMLInputElement;
+      Object.defineProperty(input, 'files', {
+        value: [new File(['{}'], 'direction.json')],
+        configurable: true,
+      });
+      input.dispatchEvent(new Event('change'));
+      await vi.advanceTimersByTimeAsync(0);
+      fixture.detectChanges();
+      expect(root.textContent).toContain('Added direction.');
+
+      await vi.advanceTimersByTimeAsync(2500);
+      fixture.detectChanges();
+      expect(root.textContent).not.toContain('Added direction.');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('rechecks the warnings when the window gets focus', async () => {
+    const { root, api, settle } = await render();
+    api.table.mockReturnValue(of({ ...paths, warnings: [] }));
+    window.dispatchEvent(new Event('focus'));
+    await settle();
     expect(root.querySelector('ul.warnings')).toBeNull();
   });
 

@@ -21,6 +21,9 @@ import { errorText, GeneratorApiService } from '../core/generator-api.service';
 import { Icon } from '../ui/icon';
 import { GeneratorTableEditor } from './generator-table-editor';
 
+/** How long what an upload added or replaced stays shown, fading in and out included. */
+const NOTICE_MS = 2500;
+
 /** Leaving the page with unsaved changes to a table asks first. */
 export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =>
   !page.hasUnsavedChanges() || confirm('Leave without saving the changes to the table?');
@@ -34,15 +37,6 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
   imports: [ConfirmDialog, GeneratorTableEditor, Icon],
   template: `
     <header>
-      <button
-        type="button"
-        class="icon"
-        aria-label="Back to the projects"
-        title="Back to the projects"
-        (click)="router.navigate(['/generator'])"
-      >
-        <app-icon name="back" />
-      </button>
       @if (project(); as p) {
         @if (editingProject()) {
           <form class="project-form" (submit)="saveProject($event)">
@@ -111,13 +105,22 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
       >
         <app-icon name="map" />
       </button>
+      <button
+        type="button"
+        class="icon"
+        aria-label="Back to the projects"
+        title="Back to the projects"
+        (click)="router.navigate(['/generator'])"
+      >
+        <app-icon name="back" />
+      </button>
     </header>
 
     @if (error(); as message) {
       <p class="error" role="alert">{{ message }}</p>
     }
-    @if (notice(); as message) {
-      <p class="notice" role="status">{{ message }}</p>
+    @for (n of notices(); track n.id) {
+      <p class="notice" role="status" [style.--notice-ms]="noticeMs + 'ms'">{{ n.text }}</p>
     }
 
     <div class="layout">
@@ -423,10 +426,32 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
       font-family: inherit;
     }
     .notice {
-      margin: 0.5rem 1rem 0;
+      position: fixed;
+      top: 4rem;
+      left: 50%;
+      z-index: 50;
+      max-width: min(40rem, calc(100vw - 2rem));
+      margin: 0;
       padding: 0.5rem 0.8rem;
+      border: 1px solid #ffffff33;
       border-radius: 8px;
       background: #1f3a2a;
+      box-shadow: 0 10px 30px #000000aa;
+      transform: translateX(-50%);
+      pointer-events: none;
+      animation:
+        notice-in 150ms ease-out,
+        notice-out 150ms ease-in calc(var(--notice-ms) - 150ms) forwards;
+    }
+    @keyframes notice-in {
+      from {
+        opacity: 0;
+      }
+    }
+    @keyframes notice-out {
+      to {
+        opacity: 0;
+      }
     }
     .layout {
       flex: 1;
@@ -539,7 +564,15 @@ export class GeneratorProjectPage implements OnInit {
   protected readonly mine = computed(() => this.project()?.mine ?? false);
   protected readonly tables = signal<GeneratorTableSummary[]>([]);
   protected readonly error = signal<string | null>(null);
-  protected readonly notice = signal<string | null>(null);
+  protected readonly noticeMs = NOTICE_MS;
+  /** Each notice gets an id of its own, so a new one is a new element and fades in again. */
+  private readonly notice = signal<{ id: number; text: string } | null>(null);
+  protected readonly notices = computed(() => {
+    const n = this.notice();
+    return n ? [n] : [];
+  });
+  private noticeTimer?: ReturnType<typeof setTimeout>;
+  private noticeId = 0;
 
   protected readonly selected = signal<string | null>(null);
   protected readonly saved = signal<GeneratorTable | null>(null);
@@ -590,6 +623,12 @@ export class GeneratorProjectPage implements OnInit {
     if (this.dirty()) {
       event.preventDefault();
     }
+  }
+
+  /** Tables may have been added in another tab meanwhile. */
+  @HostListener('window:focus')
+  protected onFocus(): void {
+    void this.refreshWarnings();
   }
 
   protected valueOf(event: Event): string {
@@ -828,6 +867,36 @@ export class GeneratorProjectPage implements OnInit {
     }
   }
 
+  /**
+   * Checks the open table's references again, e.g. after the tables it names were uploaded, keeping unsaved edits.
+   * The warnings are of the saved table.
+   */
+  private async refreshWarnings(): Promise<void> {
+    const name = this.selected();
+    if (!name || !this.saved()) {
+      return;
+    }
+    try {
+      const fresh = await firstValueFrom(this.api.table(this.projectId, name));
+      this.saved.update((s) =>
+        s && s.name === fresh.name && this.selected() === name
+          ? { ...s, warnings: fresh.warnings }
+          : s,
+      );
+    } catch {
+      // The warnings stay as they were; opening the table again rechecks them.
+    }
+  }
+
+  /** Shows what an upload did for a few seconds; the tables are in the list after that. */
+  private showNotice(text: string | null): void {
+    clearTimeout(this.noticeTimer);
+    this.notice.set(text ? { id: ++this.noticeId, text } : null);
+    if (text) {
+      this.noticeTimer = setTimeout(() => this.notice.set(null), NOTICE_MS);
+    }
+  }
+
   private show(table: GeneratorTable): void {
     this.selected.set(table.name);
     this.saved.set(table);
@@ -838,7 +907,7 @@ export class GeneratorProjectPage implements OnInit {
   private async upload(replace: boolean): Promise<void> {
     this.uploading.set(true);
     this.error.set(null);
-    this.notice.set(null);
+    this.showNotice(null);
     try {
       const result = await firstValueFrom(
         this.api.upload(this.projectId, this.uploadedFiles, replace),
@@ -850,7 +919,7 @@ export class GeneratorProjectPage implements OnInit {
       if (result.replaced.length > 0) {
         parts.push(`Replaced ${result.replaced.join(', ')}.`);
       }
-      this.notice.set(parts.length > 0 ? parts.join(' ') : null);
+      this.showNotice(parts.length > 0 ? parts.join(' ') : null);
       if (result.errors.length > 0) {
         this.error.set(`Left out:\n${result.errors.join('\n')}`);
       }
@@ -860,6 +929,8 @@ export class GeneratorProjectPage implements OnInit {
         await this.open(open);
       } else if (!open && this.tables().length > 0) {
         await this.open(result.added[0] ?? this.tables()[0].name);
+      } else {
+        await this.refreshWarnings();
       }
       this.conflicts.set(result.conflicts);
     } catch (e) {
