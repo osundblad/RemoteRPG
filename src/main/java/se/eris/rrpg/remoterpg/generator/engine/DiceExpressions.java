@@ -181,12 +181,12 @@ public final class DiceExpressions {
         };
     }
 
-    private double d(String name, List<Double> args) {
+    private int d(String name, List<Double> args) {
         arguments(name, args, 1);
         return roll(whole(args.getFirst()));
     }
 
-    private double nd(String name, List<Double> args) {
+    private int nd(String name, List<Double> args) {
         arguments(name, args, 2);
         int dice = whole(args.getFirst());
         int sides = whole(args.get(1));
@@ -200,7 +200,7 @@ public final class DiceExpressions {
         return total;
     }
 
-    private double keep(String name, List<Double> args, boolean highest) {
+    private int keep(String name, List<Double> args, boolean highest) {
         arguments(name, args, 3);
         int used = whole(args.get(0));
         int rolled = whole(args.get(1));
