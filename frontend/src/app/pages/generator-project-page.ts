@@ -253,7 +253,11 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
         </button>
       </aside>
 
-      <section class="editor" [attr.aria-label]="formOpen() ? 'Form' : 'Table'">
+      <section
+        class="editor"
+        [class.raw]="!!draft() && tableTab() === 'raw'"
+        [attr.aria-label]="formOpen() ? 'Form' : 'Table'"
+      >
         @if (draft() || formDraft() !== null) {
           <div class="editor-actions">
             @if (formOpen() && mine()) {
@@ -686,6 +690,23 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
       padding: 0.8rem 1rem;
       background: var(--panel);
       border-radius: 10px;
+    }
+    .editor.raw {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .editor.raw > * {
+      flex-shrink: 0;
+    }
+    .editor.raw > .tab-panel {
+      flex: 1 1 0;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .editor.raw app-generator-table-raw-editor {
+      flex: 1;
     }
     .editor-actions {
       display: flex;

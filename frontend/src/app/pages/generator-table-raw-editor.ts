@@ -27,8 +27,10 @@ import { Component, input, output } from '@angular/core';
       min-height: 0;
     }
     textarea {
-      min-height: 28rem;
-      resize: vertical;
+      flex: 1;
+      min-height: 8rem;
+      resize: none;
+      overflow: auto;
       padding: 0.6rem 0.7rem;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       font-size: 0.85rem;
