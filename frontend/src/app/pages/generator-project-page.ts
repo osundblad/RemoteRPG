@@ -14,11 +14,13 @@ import {
   isSheetForm,
   isTableName,
   MAX_ROLLS,
+  parseTableJson,
   RandomTable,
   safeFileName,
   sameTable,
   splitList,
   tableFileText,
+  tableJson,
   toFormName,
   toTableName,
 } from '../core/generator';
@@ -27,6 +29,14 @@ import { PendingSheetImport } from '../core/pending-sheet-import';
 import { Icon } from '../ui/icon';
 import { GeneratorFormEditor } from './generator-form-editor';
 import { GeneratorTableEditor } from './generator-table-editor';
+import { GeneratorTableRawEditor } from './generator-table-raw-editor';
+
+type TableTab = 'design' | 'raw';
+
+const TABLE_TABS: readonly { id: TableTab; label: string }[] = [
+  { id: 'design', label: 'Design' },
+  { id: 'raw', label: 'Raw' },
+];
 
 /** How long what an upload added or replaced stays shown, fading in and out included. */
 const NOTICE_MS = 2500;
@@ -42,7 +52,13 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
  */
 @Component({
   selector: 'app-generator-project-page',
-  imports: [ConfirmDialog, GeneratorFormEditor, GeneratorTableEditor, Icon],
+  imports: [
+    ConfirmDialog,
+    GeneratorFormEditor,
+    GeneratorTableEditor,
+    GeneratorTableRawEditor,
+    Icon,
+  ],
   template: `
     <header>
       @if (project(); as p) {
@@ -251,7 +267,12 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
               />
             }
             @if (mine()) {
-              <button type="button" [disabled]="!dirty() || saving()" (click)="save()">
+              <button
+                type="button"
+                [disabled]="!dirty() || saving() || !!rawError()"
+                [title]="rawError() ? 'Fix the JSON first' : ''"
+                (click)="save()"
+              >
                 {{ saving() ? 'Saving...' : 'Save' }}
               </button>
               <button type="button" [disabled]="!dirty() || saving()" (click)="revert()">
@@ -294,11 +315,46 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
             </ul>
           }
           @if (draft(); as table) {
-            <app-generator-table-editor
-              [table]="table"
-              [readOnly]="!mine()"
-              (changed)="draft.set($event ?? table)"
-            />
+            <div class="tabs" role="tablist" aria-label="Table view">
+              @for (t of tableTabs; track t.id) {
+                <button
+                  type="button"
+                  role="tab"
+                  [id]="'table-tab-' + t.id"
+                  [attr.aria-selected]="tableTab() === t.id"
+                  aria-controls="table-panel"
+                  [tabindex]="tableTab() === t.id ? 0 : -1"
+                  [class.active]="tableTab() === t.id"
+                  [disabled]="t.id === 'design' && !!rawError()"
+                  [title]="t.id === 'design' && rawError() ? 'Fix the JSON first' : ''"
+                  (click)="setTableTab(t.id)"
+                  (keydown)="onTableTabKey($event)"
+                >
+                  {{ t.label }}
+                </button>
+              }
+            </div>
+            <div
+              class="tab-panel"
+              role="tabpanel"
+              id="table-panel"
+              [attr.aria-labelledby]="'table-tab-' + tableTab()"
+            >
+              @if (tableTab() === 'design') {
+                <app-generator-table-editor
+                  [table]="table"
+                  [readOnly]="!mine()"
+                  (changed)="draft.set($event ?? table)"
+                />
+              } @else {
+                <app-generator-table-raw-editor
+                  [text]="rawText()"
+                  [error]="rawError()"
+                  [readOnly]="!mine()"
+                  (changed)="editRaw($event)"
+                />
+              }
+            </div>
           } @else {
             <app-generator-form-editor
               [text]="formDraft() ?? ''"
@@ -644,6 +700,29 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
     .save-error {
       margin: 0 0 0.8rem;
     }
+    .tabs {
+      display: flex;
+      gap: 0.25rem;
+      margin-bottom: 0.8rem;
+      border-bottom: 1px solid #ffffff22;
+    }
+    .tabs button {
+      margin-bottom: -1px;
+      padding: 0.4rem 0.9rem;
+      border: 1px solid transparent;
+      border-bottom: 0;
+      border-radius: 8px 8px 0 0;
+      background: none;
+      color: var(--muted);
+    }
+    .tabs button:hover:not(:disabled) {
+      color: var(--text);
+    }
+    .tabs button.active {
+      border-color: #ffffff22;
+      background: var(--panel);
+      color: var(--text);
+    }
     ul.warnings {
       margin: 0 0 0.8rem;
       padding: 0.5rem 0.8rem 0.5rem 1.8rem;
@@ -740,11 +819,23 @@ export class GeneratorProjectPage implements OnInit {
   protected readonly warnings = computed(
     () => this.savedForm()?.warnings ?? this.saved()?.warnings ?? [],
   );
+  protected readonly tableTabs = TABLE_TABS;
+  protected readonly tableTab = signal<TableTab>('design');
+  /** The Raw tab's text; while it is valid, {@code draft} is the table it holds. */
+  protected readonly rawText = signal('');
+  protected readonly rawError = computed(() => {
+    if (this.tableTab() !== 'raw' || !this.draft()) {
+      return null;
+    }
+    const parsed = parseTableJson(this.rawText());
+    return 'error' in parsed ? parsed.error : null;
+  });
   protected readonly dirty = computed(() => {
     const saved = this.saved();
     const draft = this.draft();
     const form = this.savedForm();
     return (
+      !!this.rawError() ||
       (!!saved && !!draft && !sameTable(saved.table, draft)) ||
       (!!form &&
         (this.formDraft() !== form.content || toFormName(this.formNameDraft()) !== form.name))
@@ -845,8 +936,50 @@ export class GeneratorProjectPage implements OnInit {
       this.formNameDraft.set(form.name);
     } else {
       this.draft.set(this.saved()?.table ?? null);
+      this.syncRaw();
     }
     this.saveError.set(null);
+  }
+
+  protected setTableTab(tab: TableTab): void {
+    if (tab === this.tableTab() || (tab === 'design' && this.rawError())) {
+      return;
+    }
+    this.tableTab.set(tab);
+    this.syncRaw();
+  }
+
+  protected onTableTabKey(event: KeyboardEvent): void {
+    const index = TABLE_TABS.findIndex((t) => t.id === this.tableTab());
+    const next =
+      event.key === 'ArrowRight' || event.key === 'End'
+        ? Math.min(index + 1, TABLE_TABS.length - 1)
+        : event.key === 'ArrowLeft' || event.key === 'Home'
+          ? Math.max(index - 1, 0)
+          : -1;
+    if (next < 0) {
+      return;
+    }
+    event.preventDefault();
+    this.setTableTab(TABLE_TABS[next].id);
+    const active = TABLE_TABS.findIndex((t) => t.id === this.tableTab());
+    const tablist = (event.target as HTMLElement).parentElement;
+    (tablist?.children[active] as HTMLElement | undefined)?.focus();
+  }
+
+  /** The raw text as typed; the draft follows it whenever it holds a table. */
+  protected editRaw(text: string): void {
+    this.rawText.set(text);
+    const parsed = parseTableJson(text);
+    if ('table' in parsed) {
+      this.draft.set(parsed.table);
+    }
+  }
+
+  /** The Raw tab's text from the draft, as when it is opened. */
+  private syncRaw(): void {
+    const draft = this.draft();
+    this.rawText.set(draft ? tableJson(draft) : '');
   }
 
   protected async save(): Promise<void> {
@@ -856,7 +989,7 @@ export class GeneratorProjectPage implements OnInit {
     }
     const draft = this.draft();
     const name = this.selected();
-    if (!draft || !name) {
+    if (!draft || !name || this.rawError()) {
       return;
     }
     this.saving.set(true);
@@ -865,6 +998,7 @@ export class GeneratorProjectPage implements OnInit {
       const saved = await firstValueFrom(this.api.saveTable(this.projectId, name, draft));
       this.saved.set(saved);
       this.draft.set(saved.table);
+      this.syncRaw();
       if (saved.name !== name) {
         this.selected.set(saved.name);
         if (this.rollTable() === name) {
@@ -1210,6 +1344,7 @@ export class GeneratorProjectPage implements OnInit {
   private clearOpen(): void {
     this.saved.set(null);
     this.draft.set(null);
+    this.rawText.set('');
     this.savedForm.set(null);
     this.formDraft.set(null);
     this.formNameDraft.set('');
@@ -1229,6 +1364,7 @@ export class GeneratorProjectPage implements OnInit {
     this.selected.set(table.name);
     this.saved.set(table);
     this.draft.set(table.table);
+    this.syncRaw();
     this.rollTable.set(table.name);
   }
 

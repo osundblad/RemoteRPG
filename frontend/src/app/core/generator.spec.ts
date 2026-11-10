@@ -8,6 +8,8 @@ import {
   isTableName,
   parseAttributes,
   parsePairs,
+  parseTableJson,
+  tableJson,
   sameTable,
   shareOf,
   tableFileText,
@@ -17,6 +19,32 @@ import {
 } from './generator';
 
 describe('generator table helpers', () => {
+  it('reads a table from its JSON', () => {
+    const table = { name: 'paths', entries: [{ weight: 2, result: 'left' }] };
+    expect(parseTableJson(tableJson(table))).toEqual({ table });
+  });
+
+  it('tells where the JSON is broken', () => {
+    const result = parseTableJson('{\n  "name": "paths"\n  "entries": []\n}');
+    expect(result).toEqual({ error: expect.stringMatching(/^Line 3, column 3: /) });
+    expect(parseTableJson('{\n  "name": "paths",')).toEqual({
+      error: expect.stringMatching(/^Line 2, column 19: /),
+    });
+  });
+
+  it('tells when the JSON is not a table', () => {
+    expect(parseTableJson('[]')).toEqual({ error: 'The table must be a JSON object.' });
+    expect(parseTableJson('{"entries": []}')).toEqual({ error: 'The table needs a "name".' });
+    expect(parseTableJson('{"name": "paths", "entries": {}}')).toEqual({
+      error: 'The table paths: "entries" must be a list.',
+    });
+    expect(parseTableJson('{"name": "paths", "entries": [{}, 3]}')).toEqual({
+      error: 'The table paths: row 2 must be a JSON object.',
+    });
+    expect(parseTableJson('{"name": "paths", "subTables": [{"entries": []}]}')).toEqual({
+      error: 'A sub-table needs a "name".',
+    });
+  });
   it('knows table names', () => {
     expect(isTableName('magiska_föremål_vapen')).toBe(true);
     expect(isTableName('Day2')).toBe(true);

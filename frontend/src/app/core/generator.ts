@@ -273,6 +273,79 @@ export function tableFileText(table: RandomTable): string {
   return JSON.stringify({ table }, null, 2) + '\n';
 }
 
+/** The table as the editor's Raw tab shows it. */
+export function tableJson(table: RandomTable): string {
+  return JSON.stringify(table, null, 2);
+}
+
+/**
+ * The table in {@code text}, or what is wrong with it: a syntax error with its line and column, or a shape no table
+ * has. The server checks the rest when it is saved.
+ */
+export function parseTableJson(text: string): { table: RandomTable } | { error: string } {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch (e) {
+    return { error: jsonErrorText(text, e instanceof Error ? e.message : String(e)) };
+  }
+  const error = tableShapeError(value, 'The table');
+  return error ? { error } : { table: value as RandomTable };
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value);
+}
+
+function tableShapeError(value: unknown, what: string): string | null {
+  if (!isObject(value)) {
+    return `${what} must be a JSON object.`;
+  }
+  if (typeof value['name'] !== 'string' || !value['name'].trim()) {
+    return `${what} needs a "name".`;
+  }
+  const named = `${what} ${value['name']}`;
+  for (const key of ['entries', 'subTables', 'parameters']) {
+    if (value[key] !== undefined && !Array.isArray(value[key])) {
+      return `${named}: "${key}" must be a list.`;
+    }
+  }
+  if (value['attributes'] !== undefined && !isObject(value['attributes'])) {
+    return `${named}: "attributes" must be an object.`;
+  }
+  const entries = (value['entries'] as unknown[] | undefined) ?? [];
+  const badRow = entries.findIndex((e) => !isObject(e));
+  if (badRow >= 0) {
+    return `${named}: row ${badRow + 1} must be a JSON object.`;
+  }
+  for (const sub of (value['subTables'] as unknown[] | undefined) ?? []) {
+    const error = tableShapeError(sub, 'A sub-table');
+    if (error) {
+      return error;
+    }
+  }
+  return null;
+}
+
+/** The parser's message, led by the line and column when it gives a position. */
+function jsonErrorText(text: string, message: string): string {
+  const detail = message
+    .replace(/^JSON\.parse: /, '')
+    .replace(/\s*\(line \d+ column \d+\)/, '')
+    .replace(/(\s+in JSON)?\s+at position \d+/, '');
+  const position = /at position (\d+)/.exec(message);
+  const offset = position
+    ? Number(position[1])
+    : /end of (JSON )?(data|input)/i.test(message)
+      ? text.length
+      : null;
+  if (offset === null) {
+    return detail;
+  }
+  const before = text.slice(0, offset).split('\n');
+  return `Line ${before.length}, column ${before[before.length - 1].length + 1}: ${detail}`;
+}
+
 /** A file name for a project's or table's download. */
 export function safeFileName(name: string, fallback: string): string {
   const safe = name.replace(/[^\p{L}\p{N} _-]+/gu, '_').trim();

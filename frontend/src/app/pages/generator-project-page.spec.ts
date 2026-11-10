@@ -121,6 +121,52 @@ describe('GeneratorProjectPage', () => {
     expect(root.querySelector('ul.warnings')).toBeNull();
   });
 
+  it('edits the table as JSON in the Raw tab and saves it', async () => {
+    const { root, api, fixture, button, settle } = await render();
+    button('Raw')!.click();
+    fixture.detectChanges();
+
+    const raw = root.querySelector('textarea[aria-label="Table JSON"]') as HTMLTextAreaElement;
+    expect(JSON.parse(raw.value)).toEqual(paths.table);
+    raw.value = '{"name": "paths", "entries": [{"weight": 3, "result": "ends"}]}';
+    raw.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.hasUnsavedChanges()).toBe(true);
+
+    button('Design')!.click();
+    fixture.detectChanges();
+    expect((root.querySelector('input.result') as HTMLInputElement).value).toBe('ends');
+
+    button('Save')!.click();
+    await settle();
+    expect(api.saveTable).toHaveBeenCalledWith('p1', 'paths', {
+      name: 'paths',
+      entries: [{ weight: 3, result: 'ends' }],
+    });
+  });
+
+  it('blocks saving and the Design tab while the JSON is broken, until reverted', async () => {
+    const { root, fixture, button } = await render();
+    button('Raw')!.click();
+    fixture.detectChanges();
+
+    const raw = root.querySelector('textarea[aria-label="Table JSON"]') as HTMLTextAreaElement;
+    raw.value = '{"name": "paths",';
+    raw.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(root.querySelector('[role=alert]')?.textContent).toContain('Line 1, column 18');
+    expect(button('Save')!.disabled).toBe(true);
+    expect(button('Design')!.disabled).toBe(true);
+    expect(fixture.componentInstance.hasUnsavedChanges()).toBe(true);
+
+    button('Revert')!.click();
+    fixture.detectChanges();
+    const reverted = root.querySelector('textarea[aria-label="Table JSON"]') as HTMLTextAreaElement;
+    expect(JSON.parse(reverted.value)).toEqual(paths.table);
+    expect(button('Design')!.disabled).toBe(false);
+    expect(fixture.componentInstance.hasUnsavedChanges()).toBe(false);
+  });
+
   it('clears the warning once the missing table is uploaded, keeping unsaved changes', async () => {
     const { root, api, fixture, settle } = await render();
     const result = root.querySelector('input.result') as HTMLInputElement;
