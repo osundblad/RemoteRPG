@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.generator.engine;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.IntUnaryOperator;
+import java.util.stream.IntStream;
 
 /**
  * Evaluates the expressions of table entries: numbers, quoted strings, {@code + - * /}, parentheses and the dice
@@ -165,22 +166,10 @@ public final class DiceExpressions {
             return roll(Integer.parseInt(function.substring(1)));
         }
         return switch (function) {
-            case "d" -> {
-                arguments(name, args, 1);
-                yield roll(whole(args.getFirst()));
-            }
-            case "nd" -> {
-                arguments(name, args, 2);
-                int dice = whole(args.getFirst());
-                if (dice > MAX_DICE) {
-                    throw error("At most %d dice".formatted(MAX_DICE));
-                }
-                double total = 0;
-                for (int i = 0; i < dice; i++) {
-                    total += roll(whole(args.get(1)));
-                }
-                yield total;
-            }
+            case "d" -> d(name, args);
+            case "nd" -> nd(name, args);
+            case "ndh" -> keep(name, args, true);
+            case "ndl" -> keep(name, args, false);
             case "floor" -> Math.floor(single(name, args));
             case "ceil" -> Math.ceil(single(name, args));
             case "round" -> (double) Math.round(single(name, args));
@@ -190,6 +179,40 @@ public final class DiceExpressions {
             case "clamp" -> clamp(name, args);
             default -> throw error("Unknown function '%s'".formatted(name));
         };
+    }
+
+    private double d(String name, List<Double> args) {
+        arguments(name, args, 1);
+        return roll(whole(args.getFirst()));
+    }
+
+    private double nd(String name, List<Double> args) {
+        arguments(name, args, 2);
+        int dice = whole(args.getFirst());
+        int sides = whole(args.get(1));
+        if (dice > MAX_DICE) {
+            throw error("At most %d dice".formatted(MAX_DICE));
+        }
+        int total = 0;
+        for (int i = 0; i < dice; i++) {
+            total += roll(sides);
+        }
+        return total;
+    }
+
+    private double keep(String name, List<Double> args, boolean highest) {
+        arguments(name, args, 3);
+        int used = whole(args.get(0));
+        int rolled = whole(args.get(1));
+        int sides = whole(args.get(2));
+        if (rolled > MAX_DICE) {
+            throw error("At most %d dice".formatted(MAX_DICE));
+        }
+        if (used < 0 || used > rolled) {
+            throw error("%s() uses 0 to %d of the rolled dice, not %d".formatted(name, rolled, used));
+        }
+        IntStream dice = IntStream.generate(() -> roll(sides)).limit(rolled).sorted();
+        return (highest ? dice.skip(rolled - used) : dice.limit(used)).sum();
     }
 
     private double clamp(String name, List<Double> args) {
@@ -202,7 +225,7 @@ public final class DiceExpressions {
         return Math.clamp(args.getFirst(), min, max);
     }
 
-    private double roll(int sides) {
+    private int roll(int sides) {
         if (sides < 1 || sides > MAX_SIDES) {
             throw error("A die needs 1 to %d sides, not %d".formatted(MAX_SIDES, sides));
         }
@@ -228,6 +251,9 @@ public final class DiceExpressions {
         if (value instanceof Double d) {
             return d;
         }
+        if (value instanceof Integer i) {
+            return i;
+        }
         try {
             return Double.parseDouble(((String) value).trim());
         } catch (NumberFormatException e) {
@@ -241,6 +267,9 @@ public final class DiceExpressions {
                 return Long.toString(d.longValue());
             }
             return Double.toString(d);
+        }
+        if (value instanceof Integer i) {
+            return Integer.toString(i);
         }
         return (String) value;
     }
