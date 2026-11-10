@@ -1,9 +1,0 @@
-{
-  "table": {
-    "name": "night_in_wood",
-    "entries": [
-      {"weight": 70, "result": "inget händer"},
-      {"weight": 30, "result": "[encounter_night]"}
-    ]
-  }
-}
