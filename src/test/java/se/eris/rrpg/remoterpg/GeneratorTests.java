@@ -9,6 +9,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.GeneratorFormDto;
+import se.eris.rrpg.remoterpg.dto.GeneratorFormRequest;
+import se.eris.rrpg.remoterpg.dto.GeneratorFormRollRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorProjectDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorProjectRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorRollRequest;
@@ -149,8 +152,9 @@ class GeneratorTests {
         GeneratorUploadResult result = generator.upload(aliceGm, alice, p.id(),
                 files("paths.json", PATHS, "broken.json", "{nope", "list.json", "{\"tables\": [\"a\"]}"), false);
 
-        assertThat(result.added()).containsExactly("paths");
-        assertThat(result.errors()).hasSize(2);
+        assertThat(result.added()).containsExactly("paths", "list.json");
+        assertThat(result.errors()).containsExactly("broken.json: not valid JSON");
+        assertThat(generator.forms(aliceGm, alice, p.id())).extracting(f -> f.name()).containsExactly("list.json");
         List<GeneratorRollResultDto> rolls = generator.roll(aliceGm, alice, p.id(),
                 new GeneratorRollRequest("paths", 20, List.of()));
         assertThat(rolls).hasSize(20).allSatisfy(roll -> {
@@ -286,6 +290,78 @@ class GeneratorTests {
         }
         assertThat(generator.roll(aliceGm, alice, p.id(), new GeneratorRollRequest("vapen", 20, List.of())))
                 .allSatisfy(roll -> assertThat(roll.attributes()).containsEntry("typ", List.of("vapen")));
+    }
+
+    @Test
+    void formsRollOnTheTables() {
+        GeneratorProjectDto p = project("Forms", false);
+        generator.upload(aliceGm, alice, p.id(), files("paths.json", PATHS, "orc.yaml", """
+                type: NPC
+                name: Orc ${d(1)}
+                path: $[paths] ($[paths.kind]) $[paths#2.kind]
+                cost: $${not rolled}
+                """), false);
+
+        GeneratorFormDto form = generator.form(aliceGm, alice, p.id(), "orc.yaml");
+        assertThat(form.warnings()).isEmpty();
+        assertThat(generator.project(aliceGm, alice, p.id()).formCount()).isEqualTo(1);
+
+        assertThat(generator.rollForm(aliceGm, alice, p.id(), "orc.yaml", new GeneratorFormRollRequest(3)))
+                .hasSize(3)
+                .allSatisfy(text -> assertThat(text).matches("""
+                        type: NPC
+                        name: Orc 1
+                        path: turns (left|right) [1-9]00m \\(path\\) path
+                        cost: \\$\\{not rolled}
+                        """));
+    }
+
+    @Test
+    void formsAreEditedAsText() {
+        GeneratorProjectDto p = project("Form edit", false);
+
+        GeneratorFormDto created = generator.createForm(aliceGm, alice, p.id(), new GeneratorFormRequest("notes", null));
+        assertThat(created.name()).isEqualTo("notes.txt");
+        assertThat(created.content()).isEmpty();
+
+        GeneratorFormDto saved = generator.saveForm(aliceGm, alice, p.id(), "notes.txt",
+                new GeneratorFormRequest("npc.yaml", "name: $[namn]"));
+        assertThat(saved.name()).isEqualTo("npc.yaml");
+        assertThat(saved.warnings()).containsExactly("There is no table called namn");
+        assertThat(generator.forms(aliceGm, alice, p.id())).extracting(f -> f.name()).containsExactly("npc.yaml");
+        assertThatThrownBy(() -> generator.rollForm(aliceGm, alice, p.id(), "npc.yaml", null))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
+        assertThatThrownBy(() -> generator.createForm(aliceGm, alice, p.id(), new GeneratorFormRequest("a/b", "")))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
+        assertThatThrownBy(() -> generator.createForm(bobGm, bob, p.id(), new GeneratorFormRequest("x.txt", "")))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.NOT_FOUND));
+
+        generator.deleteForm(aliceGm, alice, p.id(), "npc.yaml");
+        assertThat(generator.forms(aliceGm, alice, p.id())).isEmpty();
+    }
+
+    @Test
+    void formsTravelInTheZipsFormsFolder() throws Exception {
+        GeneratorProjectDto p = project("Form zip", false);
+        generator.upload(aliceGm, alice, p.id(), files("paths.json", PATHS, "note.md", "# $[paths]"), false);
+
+        ByteArrayOutputStream zip = new ByteArrayOutputStream();
+        generator.download(aliceGm, alice, p.id(), zip);
+        List<String> names = new ArrayList<>();
+        try (ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(zip.toByteArray()))) {
+            ZipEntry entry;
+            while ((entry = in.getNextEntry()) != null) {
+                names.add(entry.getName());
+            }
+        }
+        assertThat(names).containsExactly("paths.json", "forms/note.md");
+
+        GeneratorProjectDto copy = project("Form zip copy", false);
+        assertThat(generator.upload(aliceGm, alice, copy.id(), Map.of("p.zip", zip.toByteArray()), false).added())
+                .containsExactly("paths", "note.md");
+        assertThat(generator.form(aliceGm, alice, copy.id(), "note.md").content()).isEqualTo("# $[paths]");
+        assertThat(generator.upload(aliceGm, alice, copy.id(), Map.of("p.zip", zip.toByteArray()), false).conflicts())
+                .containsExactly("paths", "note.md");
     }
 
     @Test

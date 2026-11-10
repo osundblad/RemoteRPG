@@ -59,7 +59,8 @@ const SEARCH_DELAY_MS = 300;
                     {{ project.name }}
                   </button>
                   <span class="meta">
-                    {{ project.tableCount }} {{ project.tableCount === 1 ? 'table' : 'tables' }},
+                    {{ project.tableCount }}
+                    {{ project.tableCount === 1 ? 'table' : 'tables' }}{{ formsText(project) }},
                     changed {{ project.updatedAt | date: 'yyyy-MM-dd HH:mm' }}
                   </span>
                   @if (project.description) {
@@ -138,7 +139,11 @@ const SEARCH_DELAY_MS = 300;
           <p class="empty">Searching...</p>
         } @else if (found().length === 0) {
           <p class="empty">
-            {{ query().trim() ? 'No public project matches.' : 'No public projects of other game masters.' }}
+            {{
+              query().trim()
+                ? 'No public project matches.'
+                : 'No public projects of other game masters.'
+            }}
           </p>
         } @else {
           <ul class="projects">
@@ -149,7 +154,7 @@ const SEARCH_DELAY_MS = 300;
                 </button>
                 <span class="meta">
                   by {{ project.ownerName }}, {{ project.tableCount }}
-                  {{ project.tableCount === 1 ? 'table' : 'tables' }}
+                  {{ project.tableCount === 1 ? 'table' : 'tables' }}{{ formsText(project) }}
                 </span>
                 @if (project.description) {
                   <span class="description">{{ project.description }}</span>
@@ -306,6 +311,12 @@ export class GeneratorPage implements OnInit {
 
   protected valueOf(event: Event): string {
     return (event.target as HTMLInputElement).value;
+  }
+
+  /** ", 2 forms" after the table count, nothing without forms. */
+  protected formsText(project: GeneratorProject): string {
+    const n = project.formCount ?? 0;
+    return n === 0 ? '' : `, ${n} ${n === 1 ? 'form' : 'forms'}`;
   }
 
   protected checkedOf(event: Event): boolean {

@@ -144,7 +144,9 @@ describe('AdminPage', () => {
     await fixture.whenStable();
     fixture.detectChanges();
 
-    expect(importSession).toHaveBeenCalledWith(expect.objectContaining({ name: 'lost-mine.rrpg.zip' }));
+    expect(importSession).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'lost-mine.rrpg.zip' }),
+    );
     expect(remember).toHaveBeenCalledWith('NEWCODE2', {
       rejoinKey: 'new-key',
       displayName: 'Admin',
@@ -169,12 +171,16 @@ describe('AdminPage', () => {
 
     expect(currentRow.classList.contains('current')).toBe(true);
     expect(currentRow.querySelector('.current-label')?.textContent?.trim()).toBe('Current');
-    (currentRow.querySelector('button[aria-label="Delete Current campaign"]') as HTMLButtonElement).click();
+    (
+      currentRow.querySelector('button[aria-label="Delete Current campaign"]') as HTMLButtonElement
+    ).click();
     fixture.detectChanges();
 
     const dialog = root.querySelector('[role="dialog"]') as HTMLElement;
     expect(dialog.textContent).toContain('This is your current campaign.');
-    expect(dialog.textContent).toContain('remove you from the game and return you to the home page');
+    expect(dialog.textContent).toContain(
+      'remove you from the game and return you to the home page',
+    );
   });
 
   it('requires confirmation before deleting and removes the deleted row', async () => {
@@ -196,7 +202,10 @@ describe('AdminPage', () => {
     expect(root.textContent).not.toContain('The Lost Mine');
   });
 
-  async function openImages(root: HTMLElement, fixture: { detectChanges: () => void; whenStable: () => Promise<unknown> }) {
+  async function openImages(
+    root: HTMLElement,
+    fixture: { detectChanges: () => void; whenStable: () => Promise<unknown> },
+  ) {
     (
       [...root.querySelectorAll('button')].find((button) =>
         button.textContent?.includes('(manage)'),

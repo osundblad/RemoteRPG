@@ -2,8 +2,9 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
-import { GeneratorProject, GeneratorTable, RandomTable } from '../core/generator';
+import { GeneratorForm, GeneratorProject, GeneratorTable, RandomTable } from '../core/generator';
 import { GeneratorApiService } from '../core/generator-api.service';
+import { PendingSheetImport } from '../core/pending-sheet-import';
 import { GeneratorProjectPage } from './generator-project-page';
 
 const project: GeneratorProject = {
@@ -14,7 +15,15 @@ const project: GeneratorProject = {
   ownerName: 'Olle',
   mine: true,
   tableCount: 2,
+  formCount: 1,
   updatedAt: '2026-11-09T20:00:00Z',
+};
+
+const orc: GeneratorForm = {
+  name: 'orc.yaml',
+  content: 'type: NPC\nname: $[namn]\n',
+  warnings: ['There is no table called namn'],
+  updatedAt: '',
 };
 
 const paths: GeneratorTable = {
@@ -39,10 +48,17 @@ async function render(mine = true) {
     ),
     roll: vi.fn(() => of([{ result: 'turns left', attributes: { kind: ['path'] } }])),
     upload: vi.fn(() => of({ added: ['direction'], replaced: [], errors: [], conflicts: [] })),
+    forms: vi.fn(() => of([{ name: 'orc.yaml', updatedAt: '' }])),
+    form: vi.fn(() => of(orc)),
+    saveForm: vi.fn((_: string, __: string, name: string, content: string) =>
+      of({ ...orc, name, content, warnings: [] }),
+    ),
+    rollForm: vi.fn(() => of(['type: NPC\nname: Grak\n', 'type: NPC\nname: Urg\n'])),
   };
+  const router = { navigate: vi.fn(async () => true) };
   TestBed.configureTestingModule({
     providers: [
-      { provide: Router, useValue: { navigate: vi.fn(async () => true) } },
+      { provide: Router, useValue: router },
       {
         provide: ActivatedRoute,
         useValue: { snapshot: { paramMap: convertToParamMap({ projectId: 'p1' }) } },
@@ -61,7 +77,15 @@ async function render(mine = true) {
   const button = (label: string) =>
     [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === label) as
       HTMLButtonElement | undefined;
-  return { fixture, root, api, button, settle };
+  return { fixture, root, api, router, button, settle };
+}
+
+async function openOrc(page: { root: HTMLElement; settle: () => Promise<void> }) {
+  const formButton = [...page.root.querySelectorAll('.table-button')].find(
+    (b) => b.textContent?.trim() === 'orc.yaml',
+  ) as HTMLButtonElement;
+  formButton.click();
+  await page.settle();
 }
 
 describe('GeneratorProjectPage', () => {
@@ -168,6 +192,59 @@ describe('GeneratorProjectPage', () => {
     expect(JSON.parse(root.querySelector('pre.results')?.textContent ?? '')).toEqual([
       { result: 'turns left', attributes: { kind: ['path'] } },
     ]);
+  });
+
+  it('edits a form as text and saves it under a new name', async () => {
+    const page = await render();
+    const { root, api, fixture, button, settle } = page;
+    await openOrc(page);
+
+    expect(api.form).toHaveBeenCalledWith('p1', 'orc.yaml');
+    expect(root.querySelector('ul.warnings')?.textContent).toContain('no table called namn');
+    const text = root.querySelector('textarea[aria-label="Form text"]') as HTMLTextAreaElement;
+    expect(text.value).toBe(orc.content);
+    text.value = 'type: NPC\nname: Grak\n';
+    text.dispatchEvent(new Event('input'));
+    const name = root.querySelector('input[aria-label="Form name"]') as HTMLInputElement;
+    name.value = 'goblin';
+    name.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(fixture.componentInstance.hasUnsavedChanges()).toBe(true);
+
+    button('Save')!.click();
+    await settle();
+
+    expect(api.saveForm).toHaveBeenCalledWith(
+      'p1',
+      'orc.yaml',
+      'goblin.txt',
+      'type: NPC\nname: Grak\n',
+    );
+    expect(fixture.componentInstance.hasUnsavedChanges()).toBe(false);
+    expect(root.querySelector('ul.warnings')).toBeNull();
+  });
+
+  it('rolls a form and hands a filled-in sheet to the board', async () => {
+    const page = await render();
+    const { root, api, router, button, settle } = page;
+    await openOrc(page);
+
+    expect(root.querySelector('input[aria-label="Parameters"]')).toBeNull();
+    (root.querySelector('.roll form') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    await settle();
+
+    expect(api.rollForm).toHaveBeenCalledWith('p1', 'orc.yaml', 1);
+    const results = [...root.querySelectorAll('.form-results pre')].map((p) => p.textContent);
+    expect(results).toEqual(['type: NPC\nname: Grak\n', 'type: NPC\nname: Urg\n']);
+
+    [...root.querySelectorAll('button')]
+      .filter((b) => b.textContent?.trim() === 'Add as PC/NPC')[1]
+      .click();
+    expect(router.navigate).toHaveBeenCalledWith(['/board']);
+    const file = TestBed.inject(PendingSheetImport).take();
+    expect(file?.name).toBe('orc-2.yaml');
+    expect(await file?.text()).toBe('type: NPC\nname: Urg\n');
+    expect(button('Copy')).toBeDefined();
   });
 
   it('only lets another game master read, roll and download', async () => {

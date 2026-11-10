@@ -17,6 +17,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import se.eris.rrpg.remoterpg.dto.CreateGeneratorTableRequest;
+import se.eris.rrpg.remoterpg.dto.GeneratorFormDto;
+import se.eris.rrpg.remoterpg.dto.GeneratorFormRequest;
+import se.eris.rrpg.remoterpg.dto.GeneratorFormRollRequest;
+import se.eris.rrpg.remoterpg.dto.GeneratorFormSummaryDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorProjectDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorProjectRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorProjectsDto;
@@ -116,6 +120,44 @@ public class GeneratorController {
     public void deleteTable(@PathVariable UUID projectId, @PathVariable String name, Principal principal,
                             HttpServletRequest request) {
         generator.deleteTable(Principals.from(principal), owners.of(request), projectId, name);
+    }
+
+    @GetMapping("/projects/{projectId}/forms")
+    public List<GeneratorFormSummaryDto> forms(@PathVariable UUID projectId, Principal principal,
+                                               HttpServletRequest request) {
+        return generator.forms(Principals.from(principal), owners.of(request), projectId);
+    }
+
+    @PostMapping("/projects/{projectId}/forms")
+    public GeneratorFormDto createForm(@PathVariable UUID projectId, @Valid @RequestBody GeneratorFormRequest body,
+                                       Principal principal, HttpServletRequest request) {
+        return generator.createForm(Principals.from(principal), owners.of(request), projectId, body);
+    }
+
+    @GetMapping("/projects/{projectId}/forms/{name}")
+    public GeneratorFormDto form(@PathVariable UUID projectId, @PathVariable String name, Principal principal,
+                                 HttpServletRequest request) {
+        return generator.form(Principals.from(principal), owners.of(request), projectId, name);
+    }
+
+    @PutMapping("/projects/{projectId}/forms/{name}")
+    public GeneratorFormDto saveForm(@PathVariable UUID projectId, @PathVariable String name,
+                                     @Valid @RequestBody GeneratorFormRequest body, Principal principal,
+                                     HttpServletRequest request) {
+        return generator.saveForm(Principals.from(principal), owners.of(request), projectId, name, body);
+    }
+
+    @DeleteMapping("/projects/{projectId}/forms/{name}")
+    public void deleteForm(@PathVariable UUID projectId, @PathVariable String name, Principal principal,
+                           HttpServletRequest request) {
+        generator.deleteForm(Principals.from(principal), owners.of(request), projectId, name);
+    }
+
+    @PostMapping("/projects/{projectId}/forms/{name}/roll")
+    public List<String> rollForm(@PathVariable UUID projectId, @PathVariable String name,
+                                 @RequestBody(required = false) GeneratorFormRollRequest body, Principal principal,
+                                 HttpServletRequest request) {
+        return generator.rollForm(Principals.from(principal), owners.of(request), projectId, name, body);
     }
 
     @PostMapping(value = "/projects/{projectId}/tables/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

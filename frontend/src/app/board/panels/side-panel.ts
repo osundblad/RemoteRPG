@@ -1,5 +1,16 @@
-import { Component, computed, effect, input, output, signal, untracked } from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
 import { BoardState } from '../../core/board-state';
+import { FoldStateService } from '../../core/fold-state.service';
+import { PendingSheetImport } from '../../core/pending-sheet-import';
 import {
   BoardGrowth,
   CharacterSheet,
@@ -446,6 +457,11 @@ export class SidePanel {
   protected readonly sheetEditingId = signal<string | null>(null);
 
   constructor() {
+    const pending = inject(PendingSheetImport).take();
+    if (pending) {
+      inject(FoldStateService).setOpen('PCs/NPCs', true);
+      this.newTokenStart.set({ mode: 'IMPORT', file: pending });
+    }
     // Selecting a token closes the token form, so clearing the selection later does not bring it back.
     effect(() => {
       if (this.selectedToken()) {

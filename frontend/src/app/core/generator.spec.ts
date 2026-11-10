@@ -3,12 +3,15 @@ import {
   extrasOf,
   formatAttributes,
   formatPairs,
+  isFormName,
+  isSheetForm,
   isTableName,
   parseAttributes,
   parsePairs,
   sameTable,
   shareOf,
   tableFileText,
+  toFormName,
   toTableName,
   updateEntry,
 } from './generator';
@@ -20,6 +23,20 @@ describe('generator table helpers', () => {
     expect(isTableName('two words')).toBe(false);
     expect(isTableName('')).toBe(false);
     expect(toTableName('  Enchanted wood: paths ')).toBe('Enchanted_wood_paths');
+  });
+
+  it('knows form names and sheet forms', () => {
+    expect(isFormName('orc.yaml')).toBe(true);
+    expect(isFormName('paths')).toBe(false);
+    expect(toFormName(' notes ')).toBe('notes.txt');
+    expect(toFormName('a/b.md')).toBe('a_b.md');
+    expect(toFormName('.hidden')).toBe('hidden.txt');
+
+    expect(isSheetForm('orc.yaml', '# An orc\n---\ntype: NPC\nname: Grak\n')).toBe(true);
+    expect(isSheetForm('pc.YML', 'type: "PC"\n')).toBe(true);
+    expect(isSheetForm('orc.yaml', 'name: Grak\ntype: NPC\n')).toBe(false);
+    expect(isSheetForm('orc.txt', 'type: NPC\n')).toBe(false);
+    expect(isSheetForm('orc.yaml', 'type: Object\n')).toBe(false);
   });
 
   it('gives each row its share of the weight', () => {
@@ -58,9 +75,9 @@ describe('generator table helpers', () => {
         { entries: [{ weight: 1, result: 'a', parameters: [] }], name: 't' },
       ),
     ).toBe(true);
-    expect(sameTable({ name: 't', entries: [{ weight: 1 }] }, { name: 't', entries: [{ weight: 2 }] })).toBe(
-      false,
-    );
+    expect(
+      sameTable({ name: 't', entries: [{ weight: 1 }] }, { name: 't', entries: [{ weight: 2 }] }),
+    ).toBe(false);
   });
 
   it('writes a magic-item table file', () => {

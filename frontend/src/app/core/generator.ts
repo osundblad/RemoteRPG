@@ -13,6 +13,7 @@ export interface GeneratorProject {
   ownerName: string;
   mine: boolean;
   tableCount: number;
+  formCount: number;
   updatedAt: string;
 }
 
@@ -80,6 +81,54 @@ export interface GeneratorUploadResult {
   replaced: string[];
   conflicts: string[];
   errors: string[];
+}
+
+export interface GeneratorFormSummary {
+  name: string;
+  updatedAt: string;
+}
+
+/**
+ * A form: text (YAML, JSON, plain text...) whose tags are filled in when it is rolled. {@code $[table]} or
+ * {@code $[table.result]} is a roll's result, {@code $[table.attribute]} its attribute's values; parameters follow a
+ * space ({@code $[table race:elf, magic]}). The tags of a table share one roll, {@code $[table#2]} is another one.
+ * <code>${expression}</code> is evaluated at every tag; {@code $$[} and <code>$${</code> are literal.
+ * {@code warnings} are tags that will not roll as they are.
+ */
+export interface GeneratorForm {
+  name: string;
+  content: string;
+  warnings: string[];
+  updatedAt: string;
+}
+
+/** Form names are file names, with the extension; table names never have a dot. */
+export function isFormName(name: string): boolean {
+  return name.includes('.');
+}
+
+/** A form name from free text: a file name without folders, {@code .txt} when it has no extension. */
+export function toFormName(text: string): string {
+  const name = text
+    .trim()
+    .replace(/[/\\]+/g, '_')
+    .replace(/^\.+/, '');
+  return !name || isFormName(name) ? name : `${name}.txt`;
+}
+
+/**
+ * A filled-in form that is a character sheet: YAML whose first line is {@code type: PC} or {@code type: NPC}
+ * (blank lines, comments and a {@code ---} before it aside).
+ */
+export function isSheetForm(name: string, text: string): boolean {
+  if (!/\.ya?ml$/i.test(name)) {
+    return false;
+  }
+  const first = text
+    .split('\n')
+    .map((line) => line.trim())
+    .find((line) => line && line !== '---' && !line.startsWith('#'));
+  return /^type:\s*["']?(PC|NPC)["']?$/.test(first ?? '');
 }
 
 /** The server rolls a table at most this many times at once. */

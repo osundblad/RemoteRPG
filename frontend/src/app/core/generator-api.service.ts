@@ -2,6 +2,8 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
+  GeneratorForm,
+  GeneratorFormSummary,
   GeneratorProject,
   GeneratorProjectInput,
   GeneratorProjects,
@@ -14,7 +16,11 @@ import {
 
 /** The server's reason for refusing a call (for example which row of a table is wrong), or {@code fallback}. */
 export function errorText(error: unknown, fallback: string): string {
-  if (error instanceof HttpErrorResponse && typeof error.error?.message === 'string' && error.error.message) {
+  if (
+    error instanceof HttpErrorResponse &&
+    typeof error.error?.message === 'string' &&
+    error.error.message
+  ) {
     return error.error.message;
   }
   return fallback;
@@ -81,8 +87,59 @@ export class GeneratorApiService {
     );
   }
 
-  /** Table files (.json) or ZIPs of them; tables that exist are only replaced with {@code replace}. */
-  upload(projectId: string, files: readonly File[], replace: boolean): Observable<GeneratorUploadResult> {
+  forms(projectId: string): Observable<GeneratorFormSummary[]> {
+    return this.http.get<GeneratorFormSummary[]>(`/api/generator/projects/${projectId}/forms`);
+  }
+
+  form(projectId: string, name: string): Observable<GeneratorForm> {
+    return this.http.get<GeneratorForm>(
+      `/api/generator/projects/${projectId}/forms/${encodeURIComponent(name)}`,
+    );
+  }
+
+  createForm(projectId: string, name: string, content = ''): Observable<GeneratorForm> {
+    return this.http.post<GeneratorForm>(`/api/generator/projects/${projectId}/forms`, {
+      name,
+      content,
+    });
+  }
+
+  /** Saves the form stored as {@code name}; another {@code newName} renames it. */
+  saveForm(
+    projectId: string,
+    name: string,
+    newName: string,
+    content: string,
+  ): Observable<GeneratorForm> {
+    return this.http.put<GeneratorForm>(
+      `/api/generator/projects/${projectId}/forms/${encodeURIComponent(name)}`,
+      { name: newName, content },
+    );
+  }
+
+  deleteForm(projectId: string, name: string): Observable<void> {
+    return this.http.delete<void>(
+      `/api/generator/projects/${projectId}/forms/${encodeURIComponent(name)}`,
+    );
+  }
+
+  /** The form filled in {@code times} times. */
+  rollForm(projectId: string, name: string, times: number): Observable<string[]> {
+    return this.http.post<string[]>(
+      `/api/generator/projects/${projectId}/forms/${encodeURIComponent(name)}/roll`,
+      { times },
+    );
+  }
+
+  /**
+   * Table files (.json), form files (.yaml, .yml, .txt, .md, or .json that is not a table) or ZIPs of them, with forms
+   * in a forms folder; tables and forms that exist are only replaced with {@code replace}.
+   */
+  upload(
+    projectId: string,
+    files: readonly File[],
+    replace: boolean,
+  ): Observable<GeneratorUploadResult> {
     const body = new FormData();
     for (const file of files) {
       body.append('files', file, file.name);
@@ -94,7 +151,7 @@ export class GeneratorApiService {
     );
   }
 
-  /** Every table of the project as table files in a ZIP. */
+  /** Every table of the project as table files in a ZIP, its forms in a forms folder. */
   download(projectId: string): Observable<Blob> {
     return this.http.get(`/api/generator/projects/${projectId}/download`, { responseType: 'blob' });
   }

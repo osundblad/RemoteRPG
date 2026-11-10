@@ -14,6 +14,7 @@ const wood: GeneratorProject = {
   ownerName: 'Olle',
   mine: true,
   tableCount: 9,
+  formCount: 0,
   updatedAt: '2026-11-09T20:00:00Z',
 };
 
@@ -25,6 +26,7 @@ const items: GeneratorProject = {
   ownerName: 'Morgan',
   mine: false,
   tableCount: 1,
+  formCount: 2,
 };
 
 async function render(canOwn = true) {
@@ -53,7 +55,9 @@ describe('GeneratorPage', () => {
   it('lists my projects and the public ones of others', async () => {
     const { root } = await render();
 
-    const names = [...root.querySelectorAll('ul.projects button.name')].map((b) => b.textContent?.trim());
+    const names = [...root.querySelectorAll('ul.projects button.name')].map((b) =>
+      b.textContent?.trim(),
+    );
     expect(names).toEqual(['Enchanted wood', 'Magic items']);
     expect(root.textContent).toContain('by Morgan');
   });
@@ -68,7 +72,11 @@ describe('GeneratorPage', () => {
     (root.querySelector('form.create') as HTMLFormElement).dispatchEvent(new Event('submit'));
     await fixture.whenStable();
 
-    expect(api.createProject).toHaveBeenCalledWith({ name: 'Loot', description: '', isPublic: false });
+    expect(api.createProject).toHaveBeenCalledWith({
+      name: 'Loot',
+      description: '',
+      isPublic: false,
+    });
     expect(navigate).toHaveBeenCalledWith(['/generator', 'p3']);
   });
 

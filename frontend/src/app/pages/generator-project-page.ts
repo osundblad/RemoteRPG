@@ -4,10 +4,14 @@ import { firstValueFrom } from 'rxjs';
 import { ConfirmDialog } from '../board/confirm-dialog';
 import {
   downloadBlob,
+  GeneratorForm,
+  GeneratorFormSummary,
   GeneratorProject,
   GeneratorRollResult,
   GeneratorTable,
   GeneratorTableSummary,
+  isFormName,
+  isSheetForm,
   isTableName,
   MAX_ROLLS,
   RandomTable,
@@ -15,26 +19,30 @@ import {
   sameTable,
   splitList,
   tableFileText,
+  toFormName,
   toTableName,
 } from '../core/generator';
 import { errorText, GeneratorApiService } from '../core/generator-api.service';
+import { PendingSheetImport } from '../core/pending-sheet-import';
 import { Icon } from '../ui/icon';
+import { GeneratorFormEditor } from './generator-form-editor';
 import { GeneratorTableEditor } from './generator-table-editor';
 
 /** How long what an upload added or replaced stays shown, fading in and out included. */
 const NOTICE_MS = 2500;
 
-/** Leaving the page with unsaved changes to a table asks first. */
+/** Leaving the page with unsaved changes to a table or form asks first. */
 export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =>
-  !page.hasUnsavedChanges() || confirm('Leave without saving the changes to the table?');
+  !page.hasUnsavedChanges() || confirm('Leave without saving the changes?');
 
 /**
- * GM: one random table project. The tables on the left; the selected one in the editor (read only in another game
- * master's public project); rolling on the right, with the results as the JSON the server sends.
+ * GM: one random table project. The tables and forms on the left; the selected one in the editor (read only in
+ * another game master's public project); rolling on the right, a table's results as the JSON the server sends, a
+ * form's as the filled-in texts.
  */
 @Component({
   selector: 'app-generator-project-page',
-  imports: [ConfirmDialog, GeneratorTableEditor, Icon],
+  imports: [ConfirmDialog, GeneratorFormEditor, GeneratorTableEditor, Icon],
   template: `
     <header>
       @if (project(); as p) {
@@ -124,7 +132,7 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
     }
 
     <div class="layout">
-      <aside class="tables" aria-label="Tables">
+      <aside class="tables" aria-label="Tables and forms">
         <h2>Tables</h2>
         <ul>
           @for (t of tables(); track t.name) {
@@ -158,11 +166,49 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
           @if (newTable().trim() && newTableName() !== newTable().trim()) {
             <p class="hint">Saved as {{ newTableName() || '...' }}</p>
           }
+        }
+
+        <h2 class="forms-heading">Forms</h2>
+        <ul aria-label="Forms">
+          @for (f of forms(); track f.name) {
+            <li>
+              <button
+                type="button"
+                class="table-button"
+                [class.active]="f.name === selected()"
+                [attr.aria-current]="f.name === selected() ? 'true' : null"
+                (click)="select(f.name)"
+              >
+                {{ f.name }}
+              </button>
+            </li>
+          } @empty {
+            <li class="empty">No forms yet.</li>
+          }
+        </ul>
+        @if (mine()) {
+          <form class="new-table" (submit)="createForm($event)">
+            <input
+              type="text"
+              aria-label="New form name"
+              placeholder="New form"
+              maxlength="100"
+              [value]="newForm()"
+              (input)="newForm.set(valueOf($event))"
+            />
+            <button type="submit" class="small" [disabled]="!newFormName()">Add</button>
+          </form>
+          @if (newForm().trim() && newFormName() !== newForm().trim()) {
+            <p class="hint">Saved as {{ newFormName() || '...' }}</p>
+          }
+        }
+
+        @if (mine()) {
           <input
             #uploadInput
             type="file"
             class="sr-only"
-            accept=".json,.zip,application/json,application/zip"
+            accept=".json,.zip,.yaml,.yml,.txt,.md,application/json,application/zip,text/plain"
             multiple
             tabindex="-1"
             aria-hidden="true"
@@ -170,9 +216,9 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
           />
           <button
             type="button"
-            class="small with-icon"
+            class="small with-icon upload"
             [disabled]="uploading()"
-            title="Add tables from table files (.json, as the magic-item project writes them) or a ZIP of them"
+            title="Add tables from table files (.json, as the magic-item project writes them), forms (.yaml, .yml, .txt, .md) or a ZIP of them"
             (click)="uploadInput.click()"
           >
             <app-icon name="import" [size]="14" />
@@ -182,8 +228,8 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
         <button
           type="button"
           class="small with-icon"
-          [disabled]="tables().length === 0"
-          title="Download every table as table files in a ZIP"
+          [disabled]="tables().length === 0 && forms().length === 0"
+          title="Download every table as table files in a ZIP, with the forms in a forms folder"
           (click)="downloadAll()"
         >
           <app-icon name="export" [size]="14" />
@@ -191,9 +237,19 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
         </button>
       </aside>
 
-      <section class="editor" aria-label="Table">
-        @if (draft(); as table) {
+      <section class="editor" [attr.aria-label]="formOpen() ? 'Form' : 'Table'">
+        @if (draft() || formDraft() !== null) {
           <div class="editor-actions">
+            @if (formOpen() && mine()) {
+              <input
+                type="text"
+                class="form-name"
+                aria-label="Form name"
+                maxlength="100"
+                [value]="formNameDraft()"
+                (input)="formNameDraft.set(valueOf($event))"
+              />
+            }
             @if (mine()) {
               <button type="button" [disabled]="!dirty() || saving()" (click)="save()">
                 {{ saving() ? 'Saving...' : 'Save' }}
@@ -209,7 +265,7 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
             <button
               type="button"
               class="small with-icon"
-              title="Download this table as a table file"
+              [title]="formOpen() ? 'Download this form' : 'Download this table as a table file'"
               (click)="downloadTable()"
             >
               <app-icon name="export" [size]="14" />
@@ -219,8 +275,8 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
               <button
                 type="button"
                 class="trash"
-                [attr.aria-label]="'Delete table ' + selected()"
-                title="Delete the table"
+                [attr.aria-label]="(formOpen() ? 'Delete form ' : 'Delete table ') + selected()"
+                [title]="formOpen() ? 'Delete the form' : 'Delete the table'"
                 (click)="confirmDeleteTable.set(true)"
               >
                 <app-icon name="trash" [size]="16" />
@@ -237,21 +293,29 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
               }
             </ul>
           }
-          <app-generator-table-editor
-            [table]="table"
-            [readOnly]="!mine()"
-            (changed)="draft.set($event ?? table)"
-          />
+          @if (draft(); as table) {
+            <app-generator-table-editor
+              [table]="table"
+              [readOnly]="!mine()"
+              (changed)="draft.set($event ?? table)"
+            />
+          } @else {
+            <app-generator-form-editor
+              [text]="formDraft() ?? ''"
+              [readOnly]="!mine()"
+              (changed)="formDraft.set($event)"
+            />
+          }
         } @else if (loadingTable()) {
-          <p class="empty">Loading table...</p>
+          <p class="empty">Loading...</p>
         } @else {
           <p class="empty">
             {{
-              tables().length === 0
+              tables().length === 0 && forms().length === 0
                 ? mine()
-                  ? 'Add a table, or upload table files.'
+                  ? 'Add a table or form, or upload files.'
                   : 'This project has no tables.'
-                : 'Choose a table.'
+                : 'Choose a table or form.'
             }}
           </p>
         }
@@ -261,14 +325,31 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
         <h2>Roll</h2>
         <form (submit)="roll($event)">
           <label class="field">
-            Table
+            Table or form
             <select
               aria-label="Table to roll"
               [value]="rollTable()"
               (change)="rollTable.set(valueOf($event))"
             >
-              @for (t of tables(); track t.name) {
-                <option [value]="t.name" [selected]="t.name === rollTable()">{{ t.name }}</option>
+              @if (forms().length > 0) {
+                <optgroup label="Tables">
+                  @for (t of tables(); track t.name) {
+                    <option [value]="t.name" [selected]="t.name === rollTable()">
+                      {{ t.name }}
+                    </option>
+                  }
+                </optgroup>
+                <optgroup label="Forms">
+                  @for (f of forms(); track f.name) {
+                    <option [value]="f.name" [selected]="f.name === rollTable()">
+                      {{ f.name }}
+                    </option>
+                  }
+                </optgroup>
+              } @else {
+                @for (t of tables(); track t.name) {
+                  <option [value]="t.name" [selected]="t.name === rollTable()">{{ t.name }}</option>
+                }
               }
             </select>
           </label>
@@ -283,21 +364,23 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
               (input)="setTimes($event)"
             />
           </label>
-          <label class="field">
-            Parameters
-            <input
-              type="text"
-              aria-label="Parameters"
-              placeholder="race:elf, weapon"
-              [value]="parameters()"
-              (input)="parameters.set(valueOf($event))"
-            />
-          </label>
+          @if (!rollingForm()) {
+            <label class="field">
+              Parameters
+              <input
+                type="text"
+                aria-label="Parameters"
+                placeholder="race:elf, weapon"
+                [value]="parameters()"
+                (input)="parameters.set(valueOf($event))"
+              />
+            </label>
+          }
           <button type="submit" [disabled]="!rollTable() || rolling()">
             {{ rolling() ? 'Rolling...' : 'Roll' }}
           </button>
           @if (dirty()) {
-            <p class="hint">Rolls the saved tables: save to roll your changes.</p>
+            <p class="hint">Rolls what is saved: save to roll your changes.</p>
           }
         </form>
         @if (rollError(); as message) {
@@ -312,28 +395,71 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
           </div>
           <pre class="results" aria-label="Results">{{ resultsJson() }}</pre>
         }
+        @if (formResults(); as r) {
+          <div class="results-head">
+            <span>{{ r.texts.length }} {{ r.texts.length === 1 ? 'result' : 'results' }}</span>
+          </div>
+          <ol class="form-results" aria-label="Results">
+            @for (text of r.texts; track $index) {
+              <li>
+                <div class="form-result-actions">
+                  <button type="button" class="small" (click)="copyText(text, $index)">
+                    {{ copiedIndex() === $index ? 'Copied' : 'Copy' }}
+                  </button>
+                  <button
+                    type="button"
+                    class="small"
+                    title="Download this result as a file"
+                    (click)="downloadResult(r.form, text, $index)"
+                  >
+                    Download
+                  </button>
+                  @if (isSheet(r.form, text)) {
+                    <button
+                      type="button"
+                      class="small"
+                      title="Open the board with this sheet in the token form"
+                      (click)="addAsToken(r.form, text, $index)"
+                    >
+                      Add as PC/NPC
+                    </button>
+                  }
+                </div>
+                <pre class="results">{{ text }}</pre>
+              </li>
+            }
+          </ol>
+        }
       </aside>
     </div>
 
     <app-confirm-dialog
       [open]="pendingSelect() !== null"
       heading="Discard changes?"
-      message="The changes to this table are not saved. Open the other table anyway?"
+      [message]="
+        'The changes to this ' +
+        (formOpen() ? 'form' : 'table') +
+        ' are not saved. Open the other one anyway?'
+      "
       confirmLabel="Discard changes"
       (confirmed)="discardAndSelect()"
       (cancelled)="pendingSelect.set(null)"
     />
     <app-confirm-dialog
       [open]="confirmDeleteTable()"
-      heading="Delete table?"
-      [message]="'Table ' + selected() + ' and its sub-tables will be permanently deleted.'"
-      confirmLabel="Delete table"
+      [heading]="formOpen() ? 'Delete form?' : 'Delete table?'"
+      [message]="
+        formOpen()
+          ? 'Form ' + selected() + ' will be permanently deleted.'
+          : 'Table ' + selected() + ' and its sub-tables will be permanently deleted.'
+      "
+      [confirmLabel]="formOpen() ? 'Delete form' : 'Delete table'"
       (confirmed)="deleteTable()"
       (cancelled)="confirmDeleteTable.set(false)"
     />
     <app-confirm-dialog
       [open]="conflicts().length > 0"
-      heading="Replace tables?"
+      [heading]="conflictHeading()"
       [message]="
         'The project already has ' +
         conflicts().join(', ') +
@@ -550,12 +676,37 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
     .roll .error {
       margin: 0.6rem 0 0;
     }
+    .forms-heading {
+      margin-top: 0.8rem;
+    }
+    .upload {
+      margin-top: 0.8rem;
+    }
+    .form-name {
+      min-width: 10rem;
+      padding: 0.3rem 0.5rem;
+    }
+    ol.form-results {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.8rem;
+    }
+    .form-result-actions {
+      display: flex;
+      gap: 0.3rem;
+      justify-content: flex-end;
+      margin-bottom: 0.3rem;
+    }
   `,
 })
 export class GeneratorProjectPage implements OnInit {
   protected readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly api = inject(GeneratorApiService);
+  private readonly pendingSheet = inject(PendingSheetImport);
 
   protected readonly maxRolls = MAX_ROLLS;
   private projectId = '';
@@ -563,6 +714,7 @@ export class GeneratorProjectPage implements OnInit {
   protected readonly project = signal<GeneratorProject | null>(null);
   protected readonly mine = computed(() => this.project()?.mine ?? false);
   protected readonly tables = signal<GeneratorTableSummary[]>([]);
+  protected readonly forms = signal<GeneratorFormSummary[]>([]);
   protected readonly error = signal<string | null>(null);
   protected readonly noticeMs = NOTICE_MS;
   /** Each notice gets an id of its own, so a new one is a new element and fades in again. */
@@ -574,25 +726,48 @@ export class GeneratorProjectPage implements OnInit {
   private noticeTimer?: ReturnType<typeof setTimeout>;
   private noticeId = 0;
 
+  /** The open table or form; form names have a dot, table names never. */
   protected readonly selected = signal<string | null>(null);
   protected readonly saved = signal<GeneratorTable | null>(null);
   protected readonly draft = signal<RandomTable | null>(null);
+  protected readonly savedForm = signal<GeneratorForm | null>(null);
+  protected readonly formDraft = signal<string | null>(null);
+  protected readonly formNameDraft = signal('');
+  protected readonly formOpen = computed(() => this.savedForm() !== null);
   protected readonly loadingTable = signal(false);
   protected readonly saving = signal(false);
   protected readonly saveError = signal<string | null>(null);
-  protected readonly warnings = computed(() => this.saved()?.warnings ?? []);
+  protected readonly warnings = computed(
+    () => this.savedForm()?.warnings ?? this.saved()?.warnings ?? [],
+  );
   protected readonly dirty = computed(() => {
     const saved = this.saved();
     const draft = this.draft();
-    return !!saved && !!draft && !sameTable(saved.table, draft);
+    const form = this.savedForm();
+    return (
+      (!!saved && !!draft && !sameTable(saved.table, draft)) ||
+      (!!form &&
+        (this.formDraft() !== form.content || toFormName(this.formNameDraft()) !== form.name))
+    );
   });
   protected readonly pendingSelect = signal<string | null>(null);
   protected readonly confirmDeleteTable = signal(false);
 
   protected readonly newTable = signal('');
   protected readonly newTableName = computed(() => toTableName(this.newTable()));
+  protected readonly newForm = signal('');
+  protected readonly newFormName = computed(() => toFormName(this.newForm()));
   protected readonly uploading = signal(false);
   protected readonly conflicts = signal<string[]>([]);
+  protected readonly conflictHeading = computed(() => {
+    const forms = this.conflicts().filter(isFormName).length;
+    const tables = this.conflicts().length - forms;
+    return forms === 0
+      ? 'Replace tables?'
+      : tables === 0
+        ? 'Replace forms?'
+        : 'Replace tables and forms?';
+  });
   private uploadedFiles: File[] = [];
 
   protected readonly editingProject = signal(false);
@@ -600,7 +775,9 @@ export class GeneratorProjectPage implements OnInit {
   protected readonly editDescription = signal('');
   protected readonly editPublic = signal(false);
 
+  /** The table or form to roll. */
   protected readonly rollTable = signal('');
+  protected readonly rollingForm = computed(() => isFormName(this.rollTable()));
   protected readonly times = signal(1);
   protected readonly parameters = signal('');
   protected readonly rolling = signal(false);
@@ -608,6 +785,9 @@ export class GeneratorProjectPage implements OnInit {
   protected readonly results = signal<GeneratorRollResult[] | null>(null);
   protected readonly resultsJson = computed(() => JSON.stringify(this.results(), null, 2));
   protected readonly copied = signal(false);
+  /** The filled-in texts of a form. */
+  protected readonly formResults = signal<{ form: string; texts: string[] } | null>(null);
+  protected readonly copiedIndex = signal<number | null>(null);
 
   ngOnInit(): void {
     this.projectId = this.route.snapshot.paramMap.get('projectId') ?? '';
@@ -659,11 +839,21 @@ export class GeneratorProjectPage implements OnInit {
   }
 
   protected revert(): void {
-    this.draft.set(this.saved()?.table ?? null);
+    const form = this.savedForm();
+    if (form) {
+      this.formDraft.set(form.content);
+      this.formNameDraft.set(form.name);
+    } else {
+      this.draft.set(this.saved()?.table ?? null);
+    }
     this.saveError.set(null);
   }
 
   protected async save(): Promise<void> {
+    if (this.savedForm()) {
+      await this.saveForm();
+      return;
+    }
     const draft = this.draft();
     const name = this.selected();
     if (!draft || !name) {
@@ -687,6 +877,90 @@ export class GeneratorProjectPage implements OnInit {
     } finally {
       this.saving.set(false);
     }
+  }
+
+  private async saveForm(): Promise<void> {
+    const form = this.savedForm();
+    const content = this.formDraft();
+    if (!form || content === null) {
+      return;
+    }
+    const newName = toFormName(this.formNameDraft()) || form.name;
+    this.saving.set(true);
+    this.saveError.set(null);
+    try {
+      const saved = await firstValueFrom(
+        this.api.saveForm(this.projectId, form.name, newName, content),
+      );
+      this.showForm(saved, false);
+      if (saved.name !== form.name) {
+        if (this.rollTable() === form.name) {
+          this.rollTable.set(saved.name);
+        }
+        await this.loadTables();
+      }
+    } catch (e) {
+      this.saveError.set(errorText(e, 'Could not save the form.'));
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  protected async createForm(event: Event): Promise<void> {
+    event.preventDefault();
+    const name = this.newFormName();
+    if (!name) {
+      return;
+    }
+    if (this.dirty()) {
+      this.error.set('Save or revert the changes to the open one first.');
+      return;
+    }
+    this.error.set(null);
+    try {
+      const created = await firstValueFrom(this.api.createForm(this.projectId, name));
+      this.newForm.set('');
+      await this.loadTables();
+      this.showForm(created, true);
+    } catch (e) {
+      this.error.set(errorText(e, 'Could not add the form.'));
+    }
+  }
+
+  protected isSheet(form: string, text: string): boolean {
+    return isSheetForm(form, text);
+  }
+
+  protected async copyText(text: string, index: number): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(text);
+      this.copiedIndex.set(index);
+      setTimeout(() => this.copiedIndex.update((i) => (i === index ? null : i)), 2000);
+    } catch {
+      // The text stays selectable in the page.
+    }
+  }
+
+  protected downloadResult(form: string, text: string, index: number): void {
+    downloadBlob(this.resultFileName(form, index), new Blob([text], { type: 'text/plain' }));
+  }
+
+  /** Opens the board with the filled-in sheet in the token form, as its Import button would. */
+  protected addAsToken(form: string, text: string, index: number): void {
+    this.pendingSheet.set(
+      new File([text], this.resultFileName(form, index), { type: 'text/yaml' }),
+    );
+    void this.router.navigate(['/board']);
+  }
+
+  /** orc.yaml's third result is orc-3.yaml; with one result it keeps the form's name. */
+  private resultFileName(form: string, index: number): string {
+    const count = this.formResults()?.texts.length ?? 1;
+    if (count <= 1) {
+      return form;
+    }
+    const dot = form.lastIndexOf('.');
+    return `${form.slice(0, dot)}-${index + 1}${form.slice(dot)}`;
   }
 
   protected async createTable(event: Event): Promise<void> {
@@ -716,15 +990,21 @@ export class GeneratorProjectPage implements OnInit {
     if (!name) {
       return;
     }
+    const form = this.formOpen();
     this.error.set(null);
     try {
-      await firstValueFrom(this.api.deleteTable(this.projectId, name));
+      await firstValueFrom(
+        form
+          ? this.api.deleteForm(this.projectId, name)
+          : this.api.deleteTable(this.projectId, name),
+      );
       this.selected.set(null);
-      this.saved.set(null);
-      this.draft.set(null);
+      this.clearOpen();
       await this.loadTables();
     } catch (e) {
-      this.error.set(errorText(e, 'Could not delete the table.'));
+      this.error.set(
+        errorText(e, form ? 'Could not delete the form.' : 'Could not delete the table.'),
+      );
     }
   }
 
@@ -754,6 +1034,11 @@ export class GeneratorProjectPage implements OnInit {
   }
 
   protected downloadTable(): void {
+    const form = this.savedForm();
+    if (form) {
+      downloadBlob(form.name, new Blob([form.content], { type: 'text/plain' }));
+      return;
+    }
     const table = this.saved()?.table;
     if (table) {
       downloadBlob(
@@ -806,14 +1091,24 @@ export class GeneratorProjectPage implements OnInit {
     this.rolling.set(true);
     this.rollError.set(null);
     try {
-      this.results.set(
-        await firstValueFrom(
-          this.api.roll(this.projectId, table, this.times(), splitList(this.parameters())),
-        ),
-      );
+      if (isFormName(table)) {
+        const texts = await firstValueFrom(this.api.rollForm(this.projectId, table, this.times()));
+        this.results.set(null);
+        this.formResults.set({ form: table, texts });
+      } else {
+        this.results.set(
+          await firstValueFrom(
+            this.api.roll(this.projectId, table, this.times(), splitList(this.parameters())),
+          ),
+        );
+        this.formResults.set(null);
+      }
     } catch (e) {
       this.results.set(null);
-      this.rollError.set(errorText(e, 'Could not roll the table.'));
+      this.formResults.set(null);
+      this.rollError.set(
+        errorText(e, isFormName(table) ? 'Could not roll the form.' : 'Could not roll the table.'),
+      );
     } finally {
       this.rolling.set(false);
     }
@@ -833,7 +1128,7 @@ export class GeneratorProjectPage implements OnInit {
     try {
       this.project.set(await firstValueFrom(this.api.project(this.projectId)));
       await this.loadTables();
-      const first = this.tables()[0];
+      const first = this.tables()[0] ?? this.forms()[0];
       if (first) {
         await this.open(first.name);
       }
@@ -842,11 +1137,18 @@ export class GeneratorProjectPage implements OnInit {
     }
   }
 
+  /** The table and form lists. */
   private async loadTables(): Promise<void> {
-    const tables = await firstValueFrom(this.api.tables(this.projectId));
+    const [tables, forms] = await Promise.all([
+      firstValueFrom(this.api.tables(this.projectId)),
+      firstValueFrom(this.api.forms(this.projectId)),
+    ]);
     this.tables.set(tables);
-    if (!tables.some((t) => t.name === this.rollTable())) {
-      this.rollTable.set(this.selected() ?? tables[0]?.name ?? '');
+    this.forms.set(forms);
+    const names = [...tables, ...forms].map((t) => t.name);
+    if (!names.includes(this.rollTable())) {
+      const selected = this.selected();
+      this.rollTable.set(selected && names.includes(selected) ? selected : (names[0] ?? ''));
     }
   }
 
@@ -854,38 +1156,63 @@ export class GeneratorProjectPage implements OnInit {
     this.selected.set(name);
     this.loadingTable.set(true);
     this.saveError.set(null);
-    this.draft.set(null);
+    this.clearOpen();
+    const form = isFormName(name);
     try {
-      const table = await firstValueFrom(this.api.table(this.projectId, name));
-      if (this.selected() === name) {
-        this.show(table);
+      if (form) {
+        const opened = await firstValueFrom(this.api.form(this.projectId, name));
+        if (this.selected() === name) {
+          this.showForm(opened, true);
+        }
+      } else {
+        const table = await firstValueFrom(this.api.table(this.projectId, name));
+        if (this.selected() === name) {
+          this.show(table);
+        }
       }
     } catch (e) {
-      this.error.set(errorText(e, `Could not open table ${name}.`));
+      this.error.set(errorText(e, `Could not open ${form ? 'form' : 'table'} ${name}.`));
     } finally {
       this.loadingTable.set(false);
     }
   }
 
   /**
-   * Checks the open table's references again, e.g. after the tables it names were uploaded, keeping unsaved edits.
-   * The warnings are of the saved table.
+   * Checks the open table's or form's references again, e.g. after the tables it names were uploaded, keeping
+   * unsaved edits. The warnings are of what is saved.
    */
   private async refreshWarnings(): Promise<void> {
     const name = this.selected();
-    if (!name || !this.saved()) {
+    if (!name || !(this.saved() || this.savedForm())) {
       return;
     }
     try {
-      const fresh = await firstValueFrom(this.api.table(this.projectId, name));
-      this.saved.update((s) =>
-        s && s.name === fresh.name && this.selected() === name
-          ? { ...s, warnings: fresh.warnings }
-          : s,
-      );
+      if (isFormName(name)) {
+        const fresh = await firstValueFrom(this.api.form(this.projectId, name));
+        this.savedForm.update((s) =>
+          s && s.name === fresh.name && this.selected() === name
+            ? { ...s, warnings: fresh.warnings }
+            : s,
+        );
+      } else {
+        const fresh = await firstValueFrom(this.api.table(this.projectId, name));
+        this.saved.update((s) =>
+          s && s.name === fresh.name && this.selected() === name
+            ? { ...s, warnings: fresh.warnings }
+            : s,
+        );
+      }
     } catch {
-      // The warnings stay as they were; opening the table again rechecks them.
+      // The warnings stay as they were; opening it again rechecks them.
     }
+  }
+
+  private clearOpen(): void {
+    this.saved.set(null);
+    this.draft.set(null);
+    this.savedForm.set(null);
+    this.formDraft.set(null);
+    this.formNameDraft.set('');
   }
 
   /** Shows what an upload did for a few seconds; the tables are in the list after that. */
@@ -898,10 +1225,23 @@ export class GeneratorProjectPage implements OnInit {
   }
 
   private show(table: GeneratorTable): void {
+    this.clearOpen();
     this.selected.set(table.name);
     this.saved.set(table);
     this.draft.set(table.table);
     this.rollTable.set(table.name);
+  }
+
+  /** Opens the form; {@code roll} makes it the one to roll as well. */
+  private showForm(form: GeneratorForm, roll: boolean): void {
+    this.clearOpen();
+    this.selected.set(form.name);
+    this.savedForm.set(form);
+    this.formDraft.set(form.content);
+    this.formNameDraft.set(form.name);
+    if (roll) {
+      this.rollTable.set(form.name);
+    }
   }
 
   private async upload(replace: boolean): Promise<void> {
@@ -927,8 +1267,8 @@ export class GeneratorProjectPage implements OnInit {
       const open = this.selected();
       if (open && result.replaced.includes(open) && !this.dirty()) {
         await this.open(open);
-      } else if (!open && this.tables().length > 0) {
-        await this.open(result.added[0] ?? this.tables()[0].name);
+      } else if (!open && this.tables().length + this.forms().length > 0) {
+        await this.open(result.added[0] ?? (this.tables()[0] ?? this.forms()[0]).name);
       } else {
         await this.refreshWarnings();
       }

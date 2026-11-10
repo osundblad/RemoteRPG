@@ -78,5 +78,16 @@ class GeneratorHttpTests {
                 "{\"table\":\"färg\",\"times\":3}");
         assertThat(rolled.statusCode()).isEqualTo(200);
         assertThat(json.readTree(rolled.body()).size()).isEqualTo(3);
+
+        assertThat(post("/api/generator/projects/" + id + "/forms",
+                "{\"name\":\"orc npc.yaml\",\"content\":\"type: NPC\\nname: ${1 + 1}\"}").statusCode())
+                .isEqualTo(200);
+        HttpResponse<String> form = get("/api/generator/projects/" + id + "/forms/orc%20npc.yaml");
+        assertThat(form.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(form.body()).get("warnings").size()).isZero();
+        HttpResponse<String> filled = post("/api/generator/projects/" + id + "/forms/orc%20npc.yaml/roll",
+                "{\"times\":2}");
+        assertThat(filled.statusCode()).isEqualTo(200);
+        assertThat(json.readTree(filled.body()).get(1).asString()).isEqualTo("type: NPC\nname: 2");
     }
 }

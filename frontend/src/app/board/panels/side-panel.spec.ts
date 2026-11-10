@@ -2,6 +2,8 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { BoardState } from '../../core/board-state';
 import { MapObject, MapState, SessionInfo, Token } from '../../core/models';
+import { FoldStateService } from '../../core/fold-state.service';
+import { PendingSheetImport } from '../../core/pending-sheet-import';
 import { SidePanel } from './side-panel';
 
 const board = {
@@ -123,6 +125,23 @@ describe('SidePanel new token form', () => {
     press('New NPC');
     expect(form()).toBeNull();
     expect(button('New NPC').getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('opens with a sheet handed over from a table project form', async () => {
+    localStorage.setItem('rrpg.folds', JSON.stringify({ 'PCs/NPCs': false }));
+    TestBed.inject(PendingSheetImport).set(
+      new File(['type: NPC\nname: Grak\n'], 'orc.yaml', { type: 'text/yaml' }),
+    );
+    const { fixture, root } = setup('GM');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    fixture.detectChanges();
+
+    expect(TestBed.inject(FoldStateService).isOpen('PCs/NPCs')).toBe(true);
+    expect(root.querySelector('app-add-token-panel')).not.toBeNull();
+    const inputs = [...root.querySelectorAll<HTMLInputElement>('app-add-token-panel input')];
+    expect(inputs.some((i) => i.value === 'Grak')).toBe(true);
+    expect(TestBed.inject(PendingSheetImport).take()).toBeNull();
+    expect(setup('GM').root.querySelector('app-add-token-panel')).toBeNull();
   });
 });
 
