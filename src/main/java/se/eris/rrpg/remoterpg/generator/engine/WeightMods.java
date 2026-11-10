@@ -90,7 +90,7 @@ public class WeightMods {
         };
     }
 
-    record Modifier(int sortOrder, IntUnaryOperator operator) implements IntUnaryOperator, Comparable<Modifier> {
+    public record Modifier(int sortOrder, IntUnaryOperator operator) implements IntUnaryOperator, Comparable<Modifier> {
 
         public static Modifier from(String operatorString) {
             if (operatorString == null || operatorString.isBlank()) {

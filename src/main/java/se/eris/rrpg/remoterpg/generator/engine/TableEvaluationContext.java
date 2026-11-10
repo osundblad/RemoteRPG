@@ -7,7 +7,7 @@ import java.util.stream.Collectors;
 
 /**
  * One roll: {@code [name]} in a result is looked up among the rolled table's sub-tables, then among the sub-tables of
- * the tables around it, then among the project's tables.
+ * the surrounding tables, then among the project's tables.
  */
 public class TableEvaluationContext {
 

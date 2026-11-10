@@ -1,5 +1,8 @@
 package se.eris.rrpg.remoterpg.generator.engine;
 
+import lombok.Getter;
+
+@Getter
 public class Expression {
 
     final String expression;
@@ -12,7 +15,4 @@ public class Expression {
         this.expression = expression;
     }
 
-    public String getExpression() {
-        return expression;
-    }
 }

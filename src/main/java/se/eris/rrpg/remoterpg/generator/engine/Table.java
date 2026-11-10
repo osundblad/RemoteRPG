@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.generator.engine;
 
+import lombok.Getter;
+
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -9,10 +11,12 @@ import java.util.Set;
 
 public class Table {
 
+    @Getter
     private final String name;
 
     private final List<TableEntry> entries;
 
+    @Getter
     private final Map<String, Table> subTables = new HashMap<>();
 
     /** Set whenever the table is rolled, before its row is picked. */
@@ -46,10 +50,6 @@ public class Table {
         this.attributes = attributes;
     }
 
-    public String getName() {
-        return name;
-    }
-
     /** Without possible entries (none, or all at weight 0) the result is empty, with a failure attribute. */
     public EvaluatedTableEntry roll(Evaluator random, Parameters parameters, UsedLimits usedLimits) {
         parameters.addAll(setParameters);
@@ -76,7 +76,4 @@ public class Table {
                 .sum();
     }
 
-    public Map<String, Table> getSubTables() {
-        return subTables;
-    }
 }

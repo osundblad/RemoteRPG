@@ -170,7 +170,7 @@ public final class DiceExpressions {
             }
             case "nd" -> {
                 arguments(name, args, 2);
-                int dice = whole(args.get(0));
+                int dice = whole(args.getFirst());
                 if (dice > MAX_DICE) {
                     throw error("At most %d dice".formatted(MAX_DICE));
                 }

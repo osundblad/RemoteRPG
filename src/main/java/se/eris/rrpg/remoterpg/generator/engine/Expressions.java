@@ -4,7 +4,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
-/** An entry's expressions; the result of the n:th replaces {@code ${n}} in the result text and attributes. */
+/**
+ * An entry's expressions; the result of the n:th replaces {@code ${n}} in the result text and attributes.
+ */
 public class Expressions {
 
     private final List<Expression> expressions;
