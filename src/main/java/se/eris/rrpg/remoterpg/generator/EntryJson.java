@@ -7,7 +7,7 @@ import se.eris.rrpg.remoterpg.generator.engine.EvaluatableString;
 import se.eris.rrpg.remoterpg.generator.engine.Expressions;
 import se.eris.rrpg.remoterpg.generator.engine.Limit;
 import se.eris.rrpg.remoterpg.generator.engine.Limits;
-import se.eris.rrpg.remoterpg.generator.engine.ModParameters;
+import se.eris.rrpg.remoterpg.generator.engine.Parameters;
 import se.eris.rrpg.remoterpg.generator.engine.TableEntry;
 import se.eris.rrpg.remoterpg.generator.engine.WeightMods;
 
@@ -39,7 +39,7 @@ public record EntryJson(Integer weight,
     public TableEntry toModel(String tableId) {
         String id = UUID.randomUUID().toString();
         return TableEntry.from(id, weightOrDefault(), new EvaluatableString(result), Attributes.from(attributes),
-                WeightMods.from(weightMods), ModParameters.from(parameters), Expressions.from(expressions),
+                WeightMods.from(weightMods), Parameters.parse(parameters), Expressions.from(expressions),
                 computeLimits(id, tableId));
     }
 

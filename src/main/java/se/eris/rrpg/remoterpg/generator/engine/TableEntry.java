@@ -1,71 +1,65 @@
 package se.eris.rrpg.remoterpg.generator.engine;
 
+import lombok.Getter;
+
+import java.util.Set;
 import java.util.UUID;
 
 public class TableEntry {
+    @Getter
     private final String id;
     private final int baseWeight;
     private final WeightMods weightMods;
-    private final ModParameters modParameters;
+    /** The parameters set when this entry is rolled. */
+    @Getter
+    private final Set<Parameter> setParameters;
+    @Getter
     private final EvaluatableString evaluatableString;
+    @Getter
     private final Attributes attributes;
+    @Getter
     private final Expressions expressions;
+    @Getter
     private final Limits limits;
 
     public static TableEntry from(int weight, EvaluatableString result, Attributes attributes) {
-        return new TableEntry(null, weight, result, attributes, WeightMods.empty(), ModParameters.empty(),
+        return new TableEntry(null, weight, result, attributes, WeightMods.empty(), Set.of(),
                 Expressions.empty(), Limits.empty());
     }
 
     public static TableEntry from(int weight, EvaluatableString result, Attributes attributes, WeightMods weightMods) {
-        return new TableEntry(null, weight, result, attributes, weightMods, ModParameters.empty(),
+        return new TableEntry(null, weight, result, attributes, weightMods, Set.of(),
                 Expressions.empty(), Limits.empty());
     }
 
     public static TableEntry from(int weight, EvaluatableString evaluatableString) {
         return new TableEntry(null, weight, evaluatableString, Attributes.empty(), WeightMods.empty(),
-                ModParameters.empty(), Expressions.empty(), Limits.empty());
+                Set.of(), Expressions.empty(), Limits.empty());
     }
 
     public static TableEntry from(int weight, EvaluatableString evaluatableString, Attributes attributes,
-                                  WeightMods weightMods, ModParameters modParameters) {
-        return new TableEntry(null, weight, evaluatableString, attributes, weightMods, modParameters,
+                                  WeightMods weightMods, Set<Parameter> setParameters) {
+        return new TableEntry(null, weight, evaluatableString, attributes, weightMods, setParameters,
                 Expressions.empty(), Limits.empty());
     }
 
     public static TableEntry from(String id, int weight, EvaluatableString evaluatableString, Attributes attributes,
-                                  WeightMods weightMods, ModParameters modParameters, Expressions expressions,
+                                  WeightMods weightMods, Set<Parameter> setParameters, Expressions expressions,
                                   Limits limits) {
-        return new TableEntry(id, weight, evaluatableString, attributes, weightMods, modParameters, expressions,
+        return new TableEntry(id, weight, evaluatableString, attributes, weightMods, setParameters, expressions,
                 limits);
     }
 
     private TableEntry(String id, int baseWeight, EvaluatableString evaluatableString, Attributes attributes,
-                       WeightMods weightMods, ModParameters modParameters, Expressions expressions, Limits limits) {
+                       WeightMods weightMods, Set<Parameter> setParameters, Expressions expressions, Limits limits) {
         this.id = id == null ? UUID.randomUUID().toString() : id;
         this.baseWeight = baseWeight;
         this.evaluatableString = evaluatableString;
         this.attributes = attributes;
         this.weightMods = weightMods;
-        this.modParameters = modParameters;
+        this.setParameters = Set.copyOf(setParameters);
         this.expressions = expressions;
         this.limits = limits;
-    }
-
-    public String getId() {
-        return id;
-    }
-
-    public Attributes getAttributes() {
-        return attributes;
-    }
-
-    public EvaluatableString getEvaluatableString() {
-        return evaluatableString;
-    }
-
-    public Expressions getExpressions() {
-        return expressions;
     }
 
     public int getAdaptedWeight(Parameters parameters, UsedLimits usedLimits) {
@@ -75,11 +69,4 @@ public class TableEntry {
         return Math.max(0, weightMods.getAdaptedWeight(baseWeight, parameters));
     }
 
-    public ModParameters getModParameters() {
-        return modParameters;
-    }
-
-    public Limits getLimits() {
-        return limits;
-    }
 }

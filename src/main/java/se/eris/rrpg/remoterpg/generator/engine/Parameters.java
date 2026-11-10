@@ -23,15 +23,23 @@ public class Parameters {
     }
 
     public static Parameters from(Collection<String> parameters) {
-        return new Parameters(parameters.stream()
-                .map(String::trim)
-                .filter(p -> !p.isEmpty())
-                .map(Parameter::of)
-                .collect(Collectors.toSet()));
+        return new Parameters(parse(parameters));
     }
 
     public static Parameters of(Parameter... parameters) {
         return new Parameters(Set.of(parameters));
+    }
+
+    /** The parameters by name, trimmed, leaving out empty names. */
+    public static Set<Parameter> parse(Collection<String> parameters) {
+        if (parameters == null) {
+            return Set.of();
+        }
+        return parameters.stream()
+                .map(String::trim)
+                .filter(p -> !p.isEmpty())
+                .map(Parameter::of)
+                .collect(Collectors.toUnmodifiableSet());
     }
 
     private Parameters(Set<Parameter> parameters) {
@@ -42,8 +50,8 @@ public class Parameters {
         return parameters.contains(parameter);
     }
 
-    public void apply(ModParameters modParameters) {
-        this.parameters.addAll(modParameters.getAddParameters());
+    public void addAll(Collection<Parameter> added) {
+        parameters.addAll(added);
     }
 
     @Override

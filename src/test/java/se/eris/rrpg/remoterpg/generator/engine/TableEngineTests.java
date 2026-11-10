@@ -100,9 +100,9 @@ class TableEngineTests {
         Table twoMetals = Table.from("two_metals", Set.of(TableEntry.from(1, new EvaluatableString("[metal] and [metal]"))));
         Table metal = Table.from("metal", List.of(
                 TableEntry.from(2_000_000_000, new EvaluatableString("gold"), Attributes.empty(),
-                        WeightMods.from(Map.of("metal:gold", "=0")), ModParameters.from(Set.of("metal:gold"))),
+                        WeightMods.from(Map.of("metal:gold", "=0")), Parameters.parse(Set.of("metal:gold"))),
                 TableEntry.from(1, new EvaluatableString("silver"), Attributes.empty(),
-                        WeightMods.from(Map.of("metal:silver", "=0")), ModParameters.from(Set.of("metal:silver")))));
+                        WeightMods.from(Map.of("metal:silver", "=0")), Parameters.parse(Set.of(" metal:silver ")))));
 
         String result = TableEvaluationContext.fromTables(random, Parameters.empty(), twoMetals, metal)
                 .roll("two_metals").string();
@@ -114,7 +114,7 @@ class TableEngineTests {
     void expressionsFillInTheResultAndAttributes() {
         Table exp = Table.from("exp", Set.of(TableEntry.from(null, 1, new EvaluatableString("Durability: ${1}"),
                 Attributes.from(Map.of("a1", List.of("one ${1} two ${1}", "three"))), WeightMods.empty(),
-                ModParameters.empty(), Expressions.from("d(100)+99"), Limits.empty())));
+                Set.of(), Expressions.from("d(100)+99"), Limits.empty())));
 
         RollResult result = TableEvaluationContext.fromTables(random, Parameters.empty(), exp).roll("exp");
 

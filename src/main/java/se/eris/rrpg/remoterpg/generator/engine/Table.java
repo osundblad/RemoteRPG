@@ -49,7 +49,7 @@ public class Table {
             roll -= entry.getAdaptedWeight(parameters, usedLimits);
             if (roll <= 0) {
                 usedLimits.addUse(entry);
-                parameters.apply(entry.getModParameters());
+                parameters.addAll(entry.getSetParameters());
                 return entry.getExpressions().evaluate(entry, random);
             }
         }
