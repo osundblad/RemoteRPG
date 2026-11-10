@@ -73,7 +73,7 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
     @if (showTableExtras()) {
       <div class="extras table-extras">
         <label class="extra">
-          <span class="label">Sets parameters</span>
+          <span class="label">Set parameters</span>
           <input
             type="text"
             [attr.aria-label]="'Parameters set by ' + table().name"
@@ -82,7 +82,7 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
             [readOnly]="readOnly()"
             (change)="emit({ parameters: splitList(valueOf($event)) })"
           />
-          <span class="hint">Set whenever the table is rolled, before its row is picked.</span>
+          <span class="hint">Comma separated list of parameters that are set whenever the table is rolled, before the row is picked.</span>
         </label>
         <label class="extra">
           <span class="label">Attributes</span>
@@ -232,7 +232,7 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
                 <span class="hint">One per line, name: values. Collected along the tables rolled.</span>
               </label>
               <label class="extra">
-                <span class="label">Sets parameters</span>
+                <span class="label">Set parameters</span>
                 <input
                   type="text"
                   [attr.aria-label]="'Parameters set by row ' + (i + 1)"
@@ -241,7 +241,7 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
                   [readOnly]="readOnly()"
                   (change)="setEntry(i, { parameters: splitList(valueOf($event)) })"
                 />
-                <span class="hint">Set when the row is rolled; they change the weights of later rows.</span>
+                <span class="hint">Comma separated list of parameters that are set when the row is rolled; they change the weights of later rows.</span>
               </label>
               <label class="extra">
                 <span class="label">Weight mods</span>
