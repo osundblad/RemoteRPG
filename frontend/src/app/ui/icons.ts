@@ -330,6 +330,18 @@ export const ICONS = {
   swap: {
     paths: ['m16 3 4 4-4 4', 'M20 7H4', 'm8 21-4-4 4-4', 'M4 17h16'],
   },
+  /** A floppy disk: save the changes. */
+  save: {
+    paths: [
+      'M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z',
+      'M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7',
+      'M7 3v4a1 1 0 0 0 1 1h7',
+    ],
+  },
+  /** An arrow that turns back on itself: undo the unsaved changes. */
+  revert: {
+    paths: ['M9 14 4 9l5-5', 'M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11'],
+  },
   /** An arrow down into a tray: download a campaign as a file. */
   export: {
     paths: ['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'M7 10l5 5 5-5', 'M12 15V3'],

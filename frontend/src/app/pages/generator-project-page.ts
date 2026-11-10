@@ -259,6 +259,27 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
         [attr.aria-label]="formOpen() ? 'Form' : 'Table'"
       >
         @if (draft() || formDraft() !== null) {
+          @if (draft()) {
+            <div class="tabs" role="tablist" aria-label="Table view">
+              @for (t of tableTabs; track t.id) {
+                <button
+                  type="button"
+                  role="tab"
+                  [id]="'table-tab-' + t.id"
+                  [attr.aria-selected]="tableTab() === t.id"
+                  aria-controls="table-panel"
+                  [tabindex]="tableTab() === t.id ? 0 : -1"
+                  [class.active]="tableTab() === t.id"
+                  [disabled]="t.id === 'design' && !!rawError()"
+                  [title]="t.id === 'design' && rawError() ? 'Fix the JSON first' : ''"
+                  (click)="setTableTab(t.id)"
+                  (keydown)="onTableTabKey($event)"
+                >
+                  {{ t.label }}
+                </button>
+              }
+            </div>
+          }
           <div class="editor-actions">
             @if (formOpen() && mine()) {
               <input
@@ -273,13 +294,22 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
             @if (mine()) {
               <button
                 type="button"
+                class="small with-icon"
                 [disabled]="!dirty() || saving() || !!rawError()"
-                [title]="rawError() ? 'Fix the JSON first' : ''"
+                [title]="rawError() ? 'Fix the JSON first' : 'Save the changes'"
                 (click)="save()"
               >
+                <app-icon name="save" [size]="14" />
                 {{ saving() ? 'Saving...' : 'Save' }}
               </button>
-              <button type="button" [disabled]="!dirty() || saving()" (click)="revert()">
+              <button
+                type="button"
+                class="small with-icon"
+                [disabled]="!dirty() || saving()"
+                title="Undo the unsaved changes"
+                (click)="revert()"
+              >
+                <app-icon name="revert" [size]="14" />
                 Revert
               </button>
               @if (dirty()) {
@@ -319,25 +349,6 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
             </ul>
           }
           @if (draft(); as table) {
-            <div class="tabs" role="tablist" aria-label="Table view">
-              @for (t of tableTabs; track t.id) {
-                <button
-                  type="button"
-                  role="tab"
-                  [id]="'table-tab-' + t.id"
-                  [attr.aria-selected]="tableTab() === t.id"
-                  aria-controls="table-panel"
-                  [tabindex]="tableTab() === t.id ? 0 : -1"
-                  [class.active]="tableTab() === t.id"
-                  [disabled]="t.id === 'design' && !!rawError()"
-                  [title]="t.id === 'design' && rawError() ? 'Fix the JSON first' : ''"
-                  (click)="setTableTab(t.id)"
-                  (keydown)="onTableTabKey($event)"
-                >
-                  {{ t.label }}
-                </button>
-              }
-            </div>
             <div
               class="tab-panel"
               role="tabpanel"
