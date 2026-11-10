@@ -36,7 +36,9 @@ describe('GeneratorTableEditor', () => {
   it('shows the rows with their share and the sub-tables nested', () => {
     const { root } = render();
 
-    const shares = [...root.querySelectorAll(':scope > ul.rows .share')].map((s) => s.textContent?.trim());
+    const shares = [...root.querySelectorAll(':scope > ul.rows .share')].map((s) =>
+      s.textContent?.trim(),
+    );
     expect(shares).toEqual(['75%', '25%']);
     expect(root.querySelector('details.sub summary')?.textContent?.trim()).toBe('direction');
     expect(root.querySelectorAll('app-generator-table-editor input.result')).toHaveLength(2);
@@ -52,6 +54,30 @@ describe('GeneratorTableEditor', () => {
     expect(changes[0]?.entries?.[1]).toEqual({ weight: 5, result: 'ends' });
     expect(changes[1]?.entries?.[0].result).toBe('goes [direction] far');
     expect(changes[2]?.entries).toHaveLength(3);
+  });
+
+  it('shows what a row without a result adds instead: its attributes, else its parameters', () => {
+    const { root } = render({
+      name: 'effects',
+      entries: [
+        {
+          result: '',
+          attributes: { effekt: ['+1 skada'], typ: ['magi', 'vapen'] },
+          parameters: ['x'],
+        },
+        { result: '', parameters: ['vapen', 'race:elf'] },
+        { result: '' },
+      ],
+    });
+
+    const placeholders = [...root.querySelectorAll('input.result')].map((i) =>
+      i.getAttribute('placeholder'),
+    );
+    expect(placeholders).toEqual([
+      'effekt: +1 skada; typ: magi, vapen',
+      'parameters: vapen, race:elf',
+      'Result',
+    ]);
   });
 
   it('marks results and names the server would refuse', () => {
@@ -92,19 +118,25 @@ describe('GeneratorTableEditor', () => {
   });
 
   it('opens the parameters and attributes of a table that has them', () => {
-    const { root, button } = render({ ...paths, parameters: ['vapen'], attributes: { typ: ['vapen'] } });
+    const { root, button } = render({
+      ...paths,
+      parameters: ['vapen'],
+      attributes: { typ: ['vapen'] },
+    });
 
     expect(button('Parameters and attributes of paths').textContent).toContain('(2)');
-    expect((root.querySelector('input[aria-label="Parameters set by paths"]') as HTMLInputElement).value).toBe(
-      'vapen',
-    );
+    expect(
+      (root.querySelector('input[aria-label="Parameters set by paths"]') as HTMLInputElement).value,
+    ).toBe('vapen');
   });
 
   it('adds and removes sub-tables', () => {
     const { root, changes, button } = render();
 
     button('Add sub-table').click();
-    (root.querySelector('button[aria-label="Remove sub-table direction"]') as HTMLButtonElement).click();
+    (
+      root.querySelector('button[aria-label="Remove sub-table direction"]') as HTMLButtonElement
+    ).click();
 
     expect(changes[0]?.subTables?.map((t) => t.name)).toEqual(['direction', 'sub_2']);
     expect(changes[1]?.subTables).toEqual([]);

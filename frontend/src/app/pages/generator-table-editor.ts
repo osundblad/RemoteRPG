@@ -82,7 +82,10 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
             [readOnly]="readOnly()"
             (change)="emit({ parameters: splitList(valueOf($event)) })"
           />
-          <span class="hint">Comma separated list of parameters that are set whenever the table is rolled, before the row is picked.</span>
+          <span class="hint"
+            >Comma separated list of parameters that are set whenever the table is rolled, before
+            the row is picked.</span
+          >
         </label>
         <label class="extra">
           <span class="label">Attributes</span>
@@ -105,7 +108,9 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
         <span class="col-share">%</span>
         <span class="col-result"
           >Result
-          <span class="hint">[name] rolls a table, $&#123;1&#125; is the first expression</span></span
+          <span class="hint"
+            >[name] rolls a table, $&#123;1&#125; is the first expression</span
+          ></span
         >
       </div>
     }
@@ -152,11 +157,13 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
               type="text"
               class="result"
               [attr.aria-label]="'Result of row ' + (i + 1)"
-              placeholder="Result"
+              [placeholder]="placeholderOf(entry)"
               [value]="entry.result ?? ''"
               [readOnly]="readOnly()"
               [class.invalid]="!resultOk(entry)"
-              [title]="resultOk(entry) ? '' : 'Brackets must hold a table name: letters, digits and _'"
+              [title]="
+                resultOk(entry) ? '' : 'Brackets must hold a table name: letters, digits and _'
+              "
               (input)="setEntry(i, { result: valueOf($event) })"
             />
             <button
@@ -211,12 +218,13 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
                   </div>
                 }
                 @if (!readOnly()) {
-                  <button type="button" class="small" (click)="addExpression(i)">Add expression</button>
+                  <button type="button" class="small" (click)="addExpression(i)">
+                    Add expression
+                  </button>
                 }
                 <p class="hint">
                   d(6), d20(), nd(3, 6), floor(), min(), max(), clamp(value, min, max), + - * / and
-                  'text'. Each value
-                  replaces $&#123;n&#125; in the result and the attributes.
+                  'text'. Each value replaces $&#123;n&#125; in the result and the attributes.
                 </p>
               </div>
               <label class="extra">
@@ -229,7 +237,9 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
                   [readOnly]="readOnly()"
                   (change)="setEntry(i, { attributes: parseAttributes(valueOf($event)) })"
                 ></textarea>
-                <span class="hint">One per line, name: values. Collected along the tables rolled.</span>
+                <span class="hint"
+                  >One per line, name: values. Collected along the tables rolled.</span
+                >
               </label>
               <label class="extra">
                 <span class="label">Set parameters</span>
@@ -241,7 +251,10 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
                   [readOnly]="readOnly()"
                   (change)="setEntry(i, { parameters: splitList(valueOf($event)) })"
                 />
-                <span class="hint">Comma separated list of parameters that are set when the row is rolled; they change the weights of later rows.</span>
+                <span class="hint"
+                  >Comma separated list of parameters that are set when the row is rolled; they
+                  change the weights of later rows.</span
+                >
               </label>
               <label class="extra">
                 <span class="label">Weight mods</span>
@@ -254,8 +267,8 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
                   (change)="setEntry(i, { weightMods: parsePairs(valueOf($event)) })"
                 ></textarea>
                 <span class="hint">
-                  One per line, parameter: =N, *N, *N/M, /N, +N, -N or X (never), while the parameter
-                  is set.
+                  One per line, parameter: =N, *N, *N/M, /N, +N, -N or X (never), while the
+                  parameter is set.
                 </span>
               </label>
               <div class="extra limits">
@@ -284,8 +297,8 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
                   ></textarea>
                 </label>
                 <span class="hint">
-                  Limit: how often this row may come up in one roll. Shared: one per line, name: count,
-                  for all rows with that name; a or t:a in this table, g:a in all tables.
+                  Limit: how often this row may come up in one roll. Shared: one per line, name:
+                  count, for all rows with that name; a or t:a in this table, g:a in all tables.
                 </span>
               </div>
             </div>
@@ -525,6 +538,18 @@ export class GeneratorTableEditor {
   /** What the result and attributes write for the expression at {@code index}. */
   protected expressionRef(index: number): string {
     return '$' + '{' + (index + 1) + '}';
+  }
+
+  /** Shown while the result is empty: what the row adds instead, its attributes or else its parameters. */
+  protected placeholderOf(entry: TableEntry): string {
+    const attributes = Object.entries(entry.attributes ?? {});
+    if (attributes.length) {
+      return attributes.map(([key, values]) => `${key}: ${values.join(', ')}`).join('; ');
+    }
+    if (entry.parameters?.length) {
+      return `parameters: ${entry.parameters.join(', ')}`;
+    }
+    return 'Result';
   }
 
   protected resultOk(entry: TableEntry): boolean {
