@@ -3,6 +3,7 @@ import { ActivatedRoute, CanDeactivateFn, Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { ConfirmDialog } from '../board/confirm-dialog';
 import {
+  displayTableName,
   downloadBlob,
   GeneratorForm,
   GeneratorFormSummary,
@@ -23,6 +24,7 @@ import {
   tableJson,
   toFormName,
   toTableName,
+  withStoredNames,
 } from '../core/generator';
 import { errorText, GeneratorApiService } from '../core/generator-api.service';
 import { PendingSheetImport } from '../core/pending-sheet-import';
@@ -160,7 +162,7 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
                 [attr.aria-current]="t.name === selected() ? 'true' : null"
                 (click)="select(t.name)"
               >
-                {{ t.name }}
+                {{ shown(t.name) }}
               </button>
             </li>
           } @empty {
@@ -179,8 +181,8 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
             />
             <button type="submit" class="small" [disabled]="!newTableName()">Add</button>
           </form>
-          @if (newTable().trim() && newTableName() !== newTable().trim()) {
-            <p class="hint">Saved as {{ newTableName() || '...' }}</p>
+          @if (newTable().trim() && shown(newTableName()) !== newTable().trim()) {
+            <p class="hint">Saved as {{ shown(newTableName()) || '...' }}</p>
           }
         }
 
@@ -330,7 +332,9 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
               <button
                 type="button"
                 class="trash"
-                [attr.aria-label]="(formOpen() ? 'Delete form ' : 'Delete table ') + selected()"
+                [attr.aria-label]="
+                  (formOpen() ? 'Delete form ' : 'Delete table ') + shownSelected()
+                "
                 [title]="formOpen() ? 'Delete the form' : 'Delete the table'"
                 (click)="confirmDeleteTable.set(true)"
               >
@@ -406,7 +410,7 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
                 <optgroup label="Tables">
                   @for (t of tables(); track t.name) {
                     <option [value]="t.name" [selected]="t.name === rollTable()">
-                      {{ t.name }}
+                      {{ shown(t.name) }}
                     </option>
                   }
                 </optgroup>
@@ -419,7 +423,9 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
                 </optgroup>
               } @else {
                 @for (t of tables(); track t.name) {
-                  <option [value]="t.name" [selected]="t.name === rollTable()">{{ t.name }}</option>
+                  <option [value]="t.name" [selected]="t.name === rollTable()">
+                    {{ shown(t.name) }}
+                  </option>
                 }
               }
             </select>
@@ -522,7 +528,7 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
       [message]="
         formOpen()
           ? 'Form ' + selected() + ' will be permanently deleted.'
-          : 'Table ' + selected() + ' and its sub-tables will be permanently deleted.'
+          : 'Table ' + shownSelected() + ' and its sub-tables will be permanently deleted.'
       "
       [confirmLabel]="formOpen() ? 'Delete form' : 'Delete table'"
       (confirmed)="deleteTable()"
@@ -839,6 +845,8 @@ export class GeneratorProjectPage implements OnInit {
 
   /** The open table or form; form names have a dot, table names never. */
   protected readonly selected = signal<string | null>(null);
+  /** The open table's name as shown, a form's as it is. */
+  protected readonly shownSelected = computed(() => this.shown(this.selected() ?? ''));
   protected readonly saved = signal<GeneratorTable | null>(null);
   protected readonly draft = signal<RandomTable | null>(null);
   protected readonly savedForm = signal<GeneratorForm | null>(null);
@@ -868,7 +876,7 @@ export class GeneratorProjectPage implements OnInit {
     const form = this.savedForm();
     return (
       !!this.rawError() ||
-      (!!saved && !!draft && !sameTable(saved.table, draft)) ||
+      (!!saved && !!draft && !sameTable(saved.table, withStoredNames(draft))) ||
       (!!form &&
         (this.formDraft() !== form.content || toFormName(this.formNameDraft()) !== form.name))
     );
@@ -936,6 +944,11 @@ export class GeneratorProjectPage implements OnInit {
 
   protected valueOf(event: Event): string {
     return (event.target as HTMLInputElement).value;
+  }
+
+  /** Table names with spaces for underscores; form names are file names and stay as they are. */
+  protected shown(name: string): string {
+    return isFormName(name) ? name : displayTableName(name);
   }
 
   protected checkedOf(event: Event): boolean {
@@ -1027,7 +1040,9 @@ export class GeneratorProjectPage implements OnInit {
     this.saving.set(true);
     this.saveError.set(null);
     try {
-      const saved = await firstValueFrom(this.api.saveTable(this.projectId, name, draft));
+      const saved = await firstValueFrom(
+        this.api.saveTable(this.projectId, name, withStoredNames(draft)),
+      );
       this.saved.set(saved);
       this.draft.set(saved.table);
       this.syncRaw();
@@ -1337,7 +1352,9 @@ export class GeneratorProjectPage implements OnInit {
         }
       }
     } catch (e) {
-      this.error.set(errorText(e, `Could not open ${form ? 'form' : 'table'} ${name}.`));
+      this.error.set(
+        errorText(e, `Could not open ${form ? 'form' : 'table'} ${this.shown(name)}.`),
+      );
     } finally {
       this.loadingTable.set(false);
     }

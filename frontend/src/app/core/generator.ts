@@ -149,6 +149,28 @@ export function toTableName(text: string): string {
     .replace(/^_+|_+$/g, '');
 }
 
+/** A table name as the UI shows it: underscores as spaces. */
+export function displayTableName(name: string): string {
+  return name.replace(/_/g, ' ');
+}
+
+/**
+ * A table name as typed in the UI, as it is saved: trimmed, then spaces as underscores. Unlike {@link toTableName} it
+ * keeps the other characters as they are.
+ */
+export function storedTableName(text: string): string {
+  return text.trim().replace(/\s/g, '_');
+}
+
+/** The table with its own and its sub-tables' names as {@link storedTableName} saves them. */
+export function withStoredNames(table: RandomTable): RandomTable {
+  return {
+    ...table,
+    name: storedTableName(table.name),
+    ...(table.subTables ? { subTables: table.subTables.map(withStoredNames) } : {}),
+  };
+}
+
 export function weightOf(entry: TableEntry): number {
   return entry.weight ?? 1;
 }

@@ -67,7 +67,7 @@ class GeneratorHttpTests {
 
         assertThat(post("/api/generator/projects/" + id + "/tables", "{\"name\":\"färg\"}").statusCode())
                 .isEqualTo(200);
-        HttpResponse<String> bad = post("/api/generator/projects/" + id + "/tables", "{\"name\":\"bad name\"}");
+        HttpResponse<String> bad = post("/api/generator/projects/" + id + "/tables", "{\"name\":\"bad-name\"}");
         assertThat(bad.statusCode()).isEqualTo(400);
         assertThat(json.readTree(bad.body()).get("message").asString()).contains("letters, digits and _");
         HttpResponse<String> table = get("/api/generator/projects/" + id + "/tables/f%C3%A4rg");

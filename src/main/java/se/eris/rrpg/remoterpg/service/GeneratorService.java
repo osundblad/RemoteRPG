@@ -176,7 +176,7 @@ public class GeneratorService {
     @Transactional
     public GeneratorTableDto createTable(ParticipantPrincipal actor, String owner, UUID projectId, String name) {
         GeneratorProject project = owned(actor, owner, projectId);
-        String trimmed = name.strip();
+        String trimmed = TableJson.tableName(name);
         TableJson content = new TableJson(trimmed,
                 List.of(new EntryJson(1, "", null, null, null, null, null, null)), List.of());
         requireValid(content, tableNames(projectId));
@@ -198,8 +198,8 @@ public class GeneratorService {
         if (content == null) {
             throw Errors.badRequest("No table");
         }
-        String newName = content.name() == null ? name : content.name().strip();
-        TableJson named = content.withName(newName);
+        String newName = content.name() == null ? name : TableJson.tableName(content.name());
+        TableJson named = content.withTableNames().withName(newName);
         if (!newName.equals(name) && tables.findByProjectIdAndName(projectId, newName).isPresent()) {
             throw Errors.badRequest("There is already a table called " + newName);
         }
@@ -562,11 +562,12 @@ public class GeneratorService {
         }
         try {
             TableJson table = json.treeToValue(tableNode, TableJson.class);
-            String name = table.name() == null || table.name().isBlank() ? baseName(fileName) : table.name().strip();
+            String name = TableJson.tableName(
+                    table.name() == null || table.name().isBlank() ? baseName(fileName) : table.name());
             if (found.tables.containsKey(name)) {
                 errors.add(fileName + ": another file also has table " + name);
             } else {
-                found.tables.put(name, table.withName(name));
+                found.tables.put(name, table.withTableNames().withName(name));
             }
         } catch (JacksonException e) {
             errors.add(fileName + ": not a table file");

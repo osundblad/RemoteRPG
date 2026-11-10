@@ -121,6 +121,22 @@ describe('GeneratorProjectPage', () => {
     expect(root.querySelector('ul.warnings')).toBeNull();
   });
 
+  it('saves a name typed with spaces trimmed and with underscores', async () => {
+    const { root, api, fixture, button, settle } = await render();
+    const name = root.querySelector('input[aria-label="Table name"]') as HTMLInputElement;
+    name.value = ' winding paths ';
+    name.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    button('Save')!.click();
+    await settle();
+
+    expect(api.saveTable).toHaveBeenCalledWith('p1', 'paths', {
+      name: 'winding_paths',
+      entries: [{ weight: 1, result: 'turns [direction]' }],
+    });
+    expect(name.value).toBe('winding paths');
+  });
+
   it('edits the table as JSON in the Raw tab and saves it', async () => {
     const { root, api, fixture, button, settle } = await render();
     button('Raw')!.click();

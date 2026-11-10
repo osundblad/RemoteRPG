@@ -1,5 +1,6 @@
 import { Component, computed, input, output, signal } from '@angular/core';
 import {
+  displayTableName,
   extrasOf,
   formatAttributes,
   formatPairs,
@@ -9,6 +10,7 @@ import {
   RandomTable,
   shareOf,
   splitList,
+  storedTableName,
   TableEntry,
   updateEntry,
   weightOf,
@@ -36,21 +38,21 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
           type="text"
           maxlength="100"
           [attr.aria-label]="root() ? 'Table name' : 'Sub-table name'"
-          [value]="table().name"
+          [value]="shownName()"
           [readOnly]="readOnly()"
           [class.invalid]="!nameOk()"
           (input)="emit({ name: valueOf($event) })"
         />
       </label>
       @if (!nameOk()) {
-        <span class="problem">Letters, digits and _ only</span>
+        <span class="problem">Letters, digits and spaces only</span>
       }
       <button
         type="button"
         class="small more"
         [class.active]="showTableExtras()"
         [attr.aria-expanded]="showTableExtras()"
-        [attr.aria-label]="'Parameters and attributes of ' + table().name"
+        [attr.aria-label]="'Parameters and attributes of ' + shownName()"
         title="Parameters set and attributes added whenever this table is rolled"
         (click)="tableExtrasOpen.set(!showTableExtras())"
       >
@@ -61,7 +63,7 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
         <button
           type="button"
           class="trash"
-          [attr.aria-label]="'Remove sub-table ' + table().name"
+          [attr.aria-label]="'Remove sub-table ' + shownName()"
           title="Remove this sub-table and its rows"
           (click)="changed.emit(null)"
         >
@@ -326,7 +328,7 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
 
     @for (sub of subTables(); track $index; let j = $index) {
       <details class="sub" open>
-        <summary>{{ sub.name || '(no name)' }}</summary>
+        <summary>{{ displayName(sub.name) || '(no name)' }}</summary>
         <app-generator-table-editor
           [table]="sub"
           [root]="false"
@@ -513,7 +515,10 @@ export class GeneratorTableEditor {
 
   protected readonly entries = computed(() => this.table().entries ?? []);
   protected readonly subTables = computed(() => this.table().subTables ?? []);
-  protected readonly nameOk = computed(() => isTableName(this.table().name));
+  /** The name as typed may hold spaces; it is checked as it will be saved. */
+  protected readonly nameOk = computed(() => isTableName(storedTableName(this.table().name)));
+  protected readonly shownName = computed(() => displayTableName(this.table().name));
+  protected readonly displayName = displayTableName;
   /** The rows showing their More section. */
   protected readonly expanded = signal<ReadonlySet<number>>(new Set());
   /** How many parameters and attributes the table itself has. */

@@ -242,6 +242,26 @@ class GeneratorTests {
     }
 
     @Test
+    void tableNamesAreTrimmedWithSpacesAsUnderscores() {
+        GeneratorProjectDto p = project("Spaces", false);
+        assertThat(generator.createTable(aliceGm, alice, p.id(), " magic items ").name()).isEqualTo("magic_items");
+
+        GeneratorTableDto saved = generator.saveTable(aliceGm, alice, p.id(), "magic_items", new TableJson(
+                "  magic weapons ",
+                List.of(new EntryJson(1, "[sharp_blades]", null, null, null, null, null, null)),
+                List.of(new TableJson(" sharp blades", List.of(), List.of()))));
+        assertThat(saved.name()).isEqualTo("magic_weapons");
+        assertThat(saved.table().subTables()).extracting(TableJson::name).containsExactly("sharp_blades");
+        assertThat(generator.tables(aliceGm, alice, p.id())).extracting(t -> t.name())
+                .containsExactly("magic_weapons");
+
+        GeneratorUploadResult uploaded = generator.upload(aliceGm, alice, p.id(),
+                files("armour.json", "{\"table\": {\"name\": \" magic armour \", \"entries\": [{\"result\": \"x\"}]}}"),
+                false);
+        assertThat(uploaded.added()).containsExactly("magic_armour");
+    }
+
+    @Test
     void theDownloadedZipUploadsAgain() throws Exception {
         GeneratorProjectDto p = project("Zip", false);
         generator.upload(aliceGm, alice, p.id(), files("paths.json", PATHS), false);

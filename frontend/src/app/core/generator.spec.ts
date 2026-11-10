@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  displayTableName,
   extrasOf,
   formatAttributes,
   formatPairs,
@@ -12,13 +13,23 @@ import {
   tableJson,
   sameTable,
   shareOf,
+  storedTableName,
   tableFileText,
   toFormName,
   toTableName,
   updateEntry,
+  withStoredNames,
 } from './generator';
 
 describe('generator table helpers', () => {
+  it('shows table names with spaces and stores them with underscores', () => {
+    expect(displayTableName('magiska_föremål_vapen')).toBe('magiska föremål vapen');
+    expect(storedTableName('  magiska föremål vapen ')).toBe('magiska_föremål_vapen');
+    expect(
+      withStoredNames({ name: ' magic items ', subTables: [{ name: 'sharp blades ' }] }),
+    ).toEqual({ name: 'magic_items', subTables: [{ name: 'sharp_blades' }] });
+  });
+
   it('reads a table from its JSON', () => {
     const table = { name: 'paths', entries: [{ weight: 2, result: 'left' }] };
     expect(parseTableJson(tableJson(table))).toEqual({ table });

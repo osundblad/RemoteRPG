@@ -43,7 +43,7 @@ public final class TableValidator {
 
     private void check(TableJson table, String path) {
         if (!EvaluatableString.isTableName(table.name())) {
-            errors.add("%s: a table name may only have letters, digits and _".formatted(describe(path)));
+            errors.add("%s: a table name may only have letters, digits and _ (underscore will show as space)".formatted(describe(path)));
         }
         Set<String> subNames = new HashSet<>();
         for (TableJson sub : table.subTables()) {

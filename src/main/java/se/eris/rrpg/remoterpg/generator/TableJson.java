@@ -38,6 +38,17 @@ public record TableJson(String name,
         return new TableJson(newName, parameters, attributes, entries, subTables);
     }
 
+    /** A table name as it is stored: trimmed, with spaces as underscores (the UI shows underscores as spaces). */
+    public static String tableName(String name) {
+        return name == null ? null : name.strip().replaceAll("\\s", "_");
+    }
+
+    /** The table with its own and its sub-tables' names as {@link #tableName(String)} stores them. */
+    public TableJson withTableNames() {
+        return new TableJson(tableName(name), parameters, attributes, entries,
+                subTables.stream().map(TableJson::withTableNames).toList());
+    }
+
     public Table toModel() {
         String tableId = UUID.randomUUID().toString();
         return Table.from(name,

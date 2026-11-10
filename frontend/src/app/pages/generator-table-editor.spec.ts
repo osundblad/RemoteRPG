@@ -99,8 +99,22 @@ describe('GeneratorTableEditor', () => {
     expect(shares).toEqual(['~0%', '100%']);
   });
 
+  it('shows underscores in names as spaces and accepts names with spaces', () => {
+    const { root, changes, type } = render({
+      name: 'magic_items',
+      entries: [],
+      subTables: [{ name: 'magic_weapons', entries: [] }],
+    });
+
+    const name = root.querySelector('input[aria-label="Table name"]') as HTMLInputElement;
+    expect(name.value).toBe('magic items');
+    expect(root.querySelector('details.sub summary')?.textContent?.trim()).toBe('magic weapons');
+    type('input[aria-label="Table name"]', ' magic armour ');
+    expect(changes[0]?.name).toBe(' magic armour ');
+  });
+
   it('marks results and names the server would refuse', () => {
-    const { root, fixture } = render({ name: 'bad name', entries: [{ result: '[two words]' }] });
+    const { root, fixture } = render({ name: 'bad-name', entries: [{ result: '[two words]' }] });
     fixture.detectChanges();
 
     expect(root.querySelector('input[aria-label="Table name"]')?.classList).toContain('invalid');
