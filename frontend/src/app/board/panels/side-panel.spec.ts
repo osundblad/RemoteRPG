@@ -222,7 +222,9 @@ describe('SidePanel descriptions', () => {
 
     click('Select Orc'); // selecting something else closes the editor
     click('Select Pip');
-    expect(root.querySelector('app-selected-token-panel legend')?.textContent?.trim()).toBe(
+    // The player sees their PC's sheet, titled with its name, so there is no other box for it.
+    expect(root.querySelector('app-selected-token-panel fieldset')).toBeNull();
+    expect(root.querySelector('app-character-sheet-panel legend')?.textContent?.trim()).toBe(
       'Pip (PC)',
     );
   });

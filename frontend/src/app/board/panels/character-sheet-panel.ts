@@ -118,7 +118,7 @@ export function errorText(e: unknown, fallback: string): string {
   imports: [DescriptionView, ExperienceStepper, GearEditor, Icon, NgTemplateOutlet],
   template: `
     <fieldset>
-      <legend>Sheet</legend>
+      <legend>{{ token().label }} ({{ token().type }})</legend>
       @if (draft(); as d) {
         <div class="edit" role="group" aria-label="Edit sheet">
           <label class="description"

@@ -156,6 +156,11 @@ describe('CharacterSheetPanel', () => {
     return { fixture, root, hp, upload, settle };
   }
 
+  it('is titled with the token name and type', async () => {
+    const { root } = await create();
+    expect(root.querySelector('legend')?.textContent?.trim()).toBe('Orc 1 (NPC)');
+  });
+
   it('shows the stats in campaign order, the skills, and HP by the campaign locations', async () => {
     const { root, hp } = await create();
     expect(loadSheet).toHaveBeenCalledWith('t1');

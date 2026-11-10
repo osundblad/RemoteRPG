@@ -69,12 +69,14 @@ describe('SelectedTokenPanel', () => {
     expect(el.textContent).toContain('No description.');
   });
 
-  it('leaves the description out when the sheet shows it', () => {
+  it('shows nothing but the editor when the sheet shows the name and description', () => {
     const { fixture, el } = setup(npc, true, true, false);
     fixture.componentRef.setInput('showDescription', false);
     fixture.detectChanges();
-    expect(el.querySelector('legend')?.textContent?.trim()).toBe('Goblin (NPC)');
-    expect(el.querySelector('app-description-view')).toBeNull();
+    expect(el.querySelector('fieldset')).toBeNull();
+    fixture.componentRef.setInput('editing', true);
+    fixture.detectChanges();
+    expect(el.querySelector('legend')?.textContent?.trim()).toBe('Edit Goblin (NPC)');
   });
 
   it('closes the editor with Done', () => {

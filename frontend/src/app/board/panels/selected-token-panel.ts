@@ -10,7 +10,7 @@ import { DescriptionView } from '../description-view';
 import { ImageColorSelector } from '../image-color-selector';
 
 /**
- * The selected token's name and type, with its character's formatted description unless the sheet shows it; or, while
+ * The selected token's name and type, with its character's formatted description, unless the sheet shows them; or, while
  * {@link editing}, its editor: name, color and picture, and for the GM the controlling player and vision of a PC.
  * Players only edit tokens they control. The description is the character's, not the map's: it is edited in the sheet.
  */
@@ -20,12 +20,12 @@ import { ImageColorSelector } from '../image-color-selector';
   template: `
     @if (token(); as t) {
       @if (!editing()) {
-        <fieldset class="view">
-          <legend>{{ t.label }} ({{ t.type }})</legend>
-          @if (showDescription()) {
+        @if (showDescription()) {
+          <fieldset class="view">
+            <legend>{{ t.label }} ({{ t.type }})</legend>
             <app-description-view [text]="t.description" />
-          }
-        </fieldset>
+          </fieldset>
+        }
       } @else {
         <fieldset>
           <legend>Edit {{ t.label }} ({{ t.type }})</legend>
@@ -137,7 +137,7 @@ export class SelectedTokenPanel {
   readonly isGm = input(false);
   /** Shows the editor instead of the name and description. */
   readonly editing = input(false);
-  /** Shows the description; off when the sheet below shows it. */
+  /** Shows the name and description; off when the sheet below shows them. */
   readonly showDescription = input(true);
   /** The Done button: back to the name and description. */
   readonly done = output<void>();
