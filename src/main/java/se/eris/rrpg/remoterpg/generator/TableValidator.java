@@ -54,6 +54,7 @@ public final class TableValidator {
         if (table.entries().isEmpty()) {
             warnings.add("%s has no rows".formatted(describe(path)));
         }
+        table.attributes().values().forEach(values -> values.forEach(v -> checkRefs(v, 0, describe(path))));
         scopes.push(subNames);
         for (int i = 0; i < table.entries().size(); i++) {
             checkEntry(table.entries().get(i), "%s, row %d".formatted(describe(path), i + 1));

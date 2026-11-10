@@ -76,6 +76,30 @@ describe('GeneratorTableEditor', () => {
     expect(changes[2]?.entries?.[0].expressions).toEqual(['']);
   });
 
+  it('edits the parameters and attributes of the table itself', () => {
+    const { root, fixture, changes, type, button } = render();
+    expect(root.querySelector('textarea[aria-label="Attributes of paths"]')).toBeNull();
+
+    button('Parameters and attributes of paths').click();
+    fixture.detectChanges();
+    type('input[aria-label="Parameters set by paths"]', 'vapen, ras:alv', 'change');
+    type('textarea[aria-label="Attributes of paths"]', 'typ: vapen', 'change');
+    type('input[aria-label="Parameters set by paths"]', ' ', 'change');
+
+    expect(changes[0]?.parameters).toEqual(['vapen', 'ras:alv']);
+    expect(changes[1]?.attributes).toEqual({ typ: ['vapen'] });
+    expect(changes[2]).not.toHaveProperty('parameters');
+  });
+
+  it('opens the parameters and attributes of a table that has them', () => {
+    const { root, button } = render({ ...paths, parameters: ['vapen'], attributes: { typ: ['vapen'] } });
+
+    expect(button('Parameters and attributes of paths').textContent).toContain('(2)');
+    expect((root.querySelector('input[aria-label="Parameters set by paths"]') as HTMLInputElement).value).toBe(
+      'vapen',
+    );
+  });
+
   it('adds and removes sub-tables', () => {
     const { root, changes, button } = render();
 

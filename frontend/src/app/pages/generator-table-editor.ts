@@ -20,7 +20,8 @@ import { moveItem, RowReorder } from '../ui/row-reorder';
 const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
 
 /**
- * Edits one random table: its name, its rows (weight, result and, behind More, expressions, attributes, parameters,
+ * Edits one random table: its name, the parameters and attributes of the table itself, its rows (weight, result and,
+ * behind More, expressions, attributes, parameters,
  * weight mods and limits) and its sub-tables, each edited by a nested editor. Every change is sent up as a new
  * table; {@code null} when a sub-table is removed.
  */
@@ -44,6 +45,17 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
       @if (!nameOk()) {
         <span class="problem">Letters, digits and _ only</span>
       }
+      <button
+        type="button"
+        class="small more"
+        [class.active]="showTableExtras()"
+        [attr.aria-expanded]="showTableExtras()"
+        [attr.aria-label]="'Parameters and attributes of ' + table().name"
+        title="Parameters set and attributes added whenever this table is rolled"
+        (click)="tableExtrasOpen.set(!showTableExtras())"
+      >
+        Parameters &amp; attributes{{ tableExtras() ? ' (' + tableExtras() + ')' : '' }}
+      </button>
       <span class="spacer"></span>
       @if (!root() && !readOnly()) {
         <button
@@ -57,6 +69,35 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
         </button>
       }
     </div>
+
+    @if (showTableExtras()) {
+      <div class="extras table-extras">
+        <label class="extra">
+          <span class="label">Sets parameters</span>
+          <input
+            type="text"
+            [attr.aria-label]="'Parameters set by ' + table().name"
+            placeholder="weapon, race:elf"
+            [value]="(table().parameters ?? []).join(', ')"
+            [readOnly]="readOnly()"
+            (change)="emit({ parameters: splitList(valueOf($event)) })"
+          />
+          <span class="hint">Set whenever the table is rolled, before its row is picked.</span>
+        </label>
+        <label class="extra">
+          <span class="label">Attributes</span>
+          <textarea
+            rows="2"
+            [attr.aria-label]="'Attributes of ' + table().name"
+            placeholder="type: weapon"
+            [value]="formatAttributes(table().attributes)"
+            [readOnly]="readOnly()"
+            (change)="emit({ attributes: parseAttributes(valueOf($event)) })"
+          ></textarea>
+          <span class="hint">One per line, name: values. Added to every result of the table.</span>
+        </label>
+      </div>
+    }
 
     @if (entries().length > 0) {
       <div class="columns" aria-hidden="true">
@@ -372,6 +413,9 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
       grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
       gap: 0.8rem;
     }
+    .extras.table-extras {
+      margin: 0 0 0.6rem;
+    }
     .extra {
       display: flex;
       flex-direction: column;
@@ -445,6 +489,16 @@ export class GeneratorTableEditor {
   protected readonly nameOk = computed(() => isTableName(this.table().name));
   /** The rows showing their More section. */
   protected readonly expanded = signal<ReadonlySet<number>>(new Set());
+  /** How many parameters and attributes the table itself has. */
+  protected readonly tableExtras = computed(
+    () =>
+      (this.table().parameters?.length ?? 0) + Object.keys(this.table().attributes ?? {}).length,
+  );
+  /** Opened or closed with its button; until then open when the table has any. */
+  protected readonly tableExtrasOpen = signal<boolean | null>(null);
+  protected readonly showTableExtras = computed(
+    () => this.tableExtrasOpen() ?? this.tableExtras() > 0,
+  );
 
   protected readonly reorder = new RowReorder('application/x-rrpg-table-row', (from, to) => {
     this.expanded.set(new Set());
@@ -481,7 +535,14 @@ export class GeneratorTableEditor {
   }
 
   protected emit(changes: Partial<RandomTable>): void {
-    this.changed.emit({ ...this.table(), ...changes });
+    const next: RandomTable = { ...this.table(), ...changes };
+    if (!next.parameters?.length) {
+      delete next.parameters;
+    }
+    if (!Object.keys(next.attributes ?? {}).length) {
+      delete next.attributes;
+    }
+    this.changed.emit(next);
   }
 
   protected toggle(index: number): void {

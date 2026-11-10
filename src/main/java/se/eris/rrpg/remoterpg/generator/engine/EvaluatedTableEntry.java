@@ -26,6 +26,11 @@ public class EvaluatedTableEntry {
         this.attributes = attributes;
     }
 
+    /** This entry with {@code first} merged in ahead of its own attributes. */
+    public EvaluatedTableEntry withAttributesFirst(Attributes first) {
+        return first.isEmpty() ? this : new EvaluatedTableEntry(result, first.merge(attributes));
+    }
+
     public List<String> getEvaluations() {
         return result.getEvaluations();
     }

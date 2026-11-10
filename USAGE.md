@@ -303,5 +303,9 @@ campaign. The players never see them.
 - `parameters` are set when the row is rolled; `weightMods` change a row's weight while a parameter is set:
   `=N`, `*N`, `*N/M`, `/N`, `+N`, `-N` or `X` (never), applied in that order. Example:
   `"weightMods": {"ras:alv": "*10", "ras:orch": "=1"}`.
+- A table (or sub-table) can have `parameters` and `attributes` of its own, beside its `name`: the parameters are
+  set whenever the table is rolled, before its row is picked (so its own rows' weight mods see them), and the
+  attributes come with every result of it. No row is needed just to set them. In the editor they are behind
+  **Parameters & attributes** by the table's name.
 - `limit` caps how often the row comes up in one roll; `limits` share a cap between rows: `{"a": 1}` (or `t:a`)
   within the table, `{"g:a": 1}` across all tables.

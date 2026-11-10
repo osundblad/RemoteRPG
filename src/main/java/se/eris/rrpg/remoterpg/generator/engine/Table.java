@@ -15,21 +15,35 @@ public class Table {
 
     private final Map<String, Table> subTables = new HashMap<>();
 
+    /** Set whenever the table is rolled, before its row is picked. */
+    private final Set<Parameter> setParameters;
+
+    /** Added to every result of the table, before those of the row. */
+    private final Attributes attributes;
+
     public static Table from(String name, Collection<TableEntry> entries) {
-        return new Table(name, entries, Set.of());
+        return new Table(name, entries, Set.of(), Set.of(), Attributes.empty());
     }
 
     public static Table from(String name, Collection<TableEntry> entries, Collection<Table> subTables) {
-        return new Table(name, entries, subTables);
+        return new Table(name, entries, subTables, Set.of(), Attributes.empty());
     }
 
-    private Table(String name, Collection<TableEntry> entries, Collection<Table> subTables) {
+    public static Table from(String name, Collection<TableEntry> entries, Collection<Table> subTables,
+                             Set<Parameter> setParameters, Attributes attributes) {
+        return new Table(name, entries, subTables, setParameters, attributes);
+    }
+
+    private Table(String name, Collection<TableEntry> entries, Collection<Table> subTables,
+                  Set<Parameter> setParameters, Attributes attributes) {
         if (name == null || name.isEmpty()) {
             throw new IllegalArgumentException("A table must have a non empty name");
         }
         this.name = name;
         this.entries = List.copyOf(entries);
         subTables.forEach(t -> this.subTables.put(t.getName(), t));
+        this.setParameters = Set.copyOf(setParameters);
+        this.attributes = attributes;
     }
 
     public String getName() {
@@ -38,6 +52,7 @@ public class Table {
 
     /** Without possible entries (none, or all at weight 0) the result is empty, with a failure attribute. */
     public EvaluatedTableEntry roll(Evaluator random, Parameters parameters, UsedLimits usedLimits) {
+        parameters.addAll(setParameters);
         int tableAdaptedWeight = getTotalAdaptedWeight(parameters, usedLimits);
         if (tableAdaptedWeight == 0) {
             return EvaluatedTableEntry.noPossibleResult(name);
@@ -50,7 +65,7 @@ public class Table {
             if (roll <= 0) {
                 usedLimits.addUse(entry);
                 parameters.addAll(entry.getSetParameters());
-                return entry.getExpressions().evaluate(entry, random);
+                return entry.getExpressions().evaluate(entry, random).withAttributesFirst(attributes);
             }
         }
     }

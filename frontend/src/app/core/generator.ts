@@ -50,8 +50,14 @@ export interface TableEntry {
   limits?: Record<string, number>;
 }
 
+/**
+ * {@code parameters} are set whenever the table is rolled, before its row is picked; {@code attributes} are added to
+ * every result of it. Neither needs a row of its own.
+ */
 export interface RandomTable {
   name: string;
+  parameters?: string[];
+  attributes?: Record<string, string[]>;
   entries?: TableEntry[];
   subTables?: RandomTable[];
 }

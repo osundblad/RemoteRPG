@@ -85,6 +85,30 @@ class TableEngineTests {
     }
 
     @Test
+    void aTableSetsItsParametersBeforeItsRowIsPickedAndAddsItsAttributes() {
+        Table weapon = Table.from("weapon", List.of(
+                TableEntry.from(1, new EvaluatableString("[metal] sword"), Attributes.from("kind", "sword"))),
+                Set.of(), Parameters.parse(List.of("race:elf")), Attributes.from("type", "weapon"));
+        Table metal = Table.from("metal", List.of(
+                TableEntry.from(1_000_000, new EvaluatableString("iron"), Attributes.empty(),
+                        WeightMods.from(Map.of("race:elf", "=0"))),
+                TableEntry.from(1, new EvaluatableString("mithril"), Attributes.from("type", "precious"))));
+        Table elvish = Table.from("elvish", List.of(
+                TableEntry.from(1_000_000, new EvaluatableString("plain"), Attributes.empty(),
+                        WeightMods.from(Map.of("race:elf", "=0"))),
+                TableEntry.from(1, new EvaluatableString("elvish"))),
+                Set.of(), Parameters.parse(List.of("race:elf")), Attributes.empty());
+
+        RollResult result = TableEvaluationContext.fromTables(random, Parameters.empty(), weapon, metal).roll("weapon");
+
+        assertThat(result.string()).isEqualTo("mithril sword");
+        assertThat(result.getAttribute("type")).containsExactly("precious", "weapon");
+        assertThat(result.getAttribute("kind")).containsExactly("sword");
+        assertThat(TableEvaluationContext.fromTables(random, Parameters.empty(), elvish).roll("elvish").string())
+                .isEqualTo("elvish");
+    }
+
+    @Test
     void aTableWithoutPossibleRowsGivesAFailure() {
         Table metal = Table.from("metal", Set.of(TableEntry.from(0, new EvaluatableString("bronze"))));
 

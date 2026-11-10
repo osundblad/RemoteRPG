@@ -2,34 +2,49 @@ package se.eris.rrpg.remoterpg.generator;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
+import se.eris.rrpg.remoterpg.generator.engine.Attributes;
+import se.eris.rrpg.remoterpg.generator.engine.Parameters;
 import se.eris.rrpg.remoterpg.generator.engine.Table;
 
 import java.util.List;
-import java.util.Optional;
+import java.util.Map;
 import java.util.UUID;
 
 /**
  * A random table in the JSON format of the magic-item project: weighted entries and nested sub-tables. A table file
- * wraps it as {@code {"table": {...}}}.
+ * wraps it as {@code {"table": {...}}}. {@code parameters} are set whenever the table is rolled (before its row is
+ * picked) and {@code attributes} are added to every result of it, so no row is needed just to set them.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 @JsonIgnoreProperties(ignoreUnknown = true)
-public record TableJson(String name, List<EntryJson> entries, List<TableJson> subTables) {
+public record TableJson(String name,
+                        List<String> parameters,
+                        Map<String, List<String>> attributes,
+                        List<EntryJson> entries,
+                        List<TableJson> subTables) {
 
     public TableJson {
+        parameters = parameters == null ? List.of() : List.copyOf(parameters);
+        attributes = attributes == null ? Map.of() : attributes;
         entries = entries == null ? List.of() : List.copyOf(entries);
         subTables = subTables == null ? List.of() : List.copyOf(subTables);
     }
 
+    public TableJson(String name, List<EntryJson> entries, List<TableJson> subTables) {
+        this(name, null, null, entries, subTables);
+    }
+
     public TableJson withName(String newName) {
-        return new TableJson(newName, entries, subTables);
+        return new TableJson(newName, parameters, attributes, entries, subTables);
     }
 
     public Table toModel() {
         String tableId = UUID.randomUUID().toString();
         return Table.from(name,
                 entries.stream().map(entry -> entry.toModel(tableId)).toList(),
-                Optional.ofNullable(subTables).orElse(List.of()).stream().map(TableJson::toModel).toList());
+                subTables.stream().map(TableJson::toModel).toList(),
+                Parameters.parse(parameters),
+                Attributes.from(attributes));
     }
 
     /** The file format: {@code {"table": {...}}}. */

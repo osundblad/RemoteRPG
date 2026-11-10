@@ -1,19 +1,15 @@
 {
   "table": {
     "name": "magiska_föremål_vapen",
+    "parameters": ["vapen"],
+    "attributes": {"typ": ["vapen"]},
     "entries": [
-      {"weight": 1, "result": "[vapen]", "attributes": {"typ": ["vapen"]}, "parameters": ["vapen"]}
+      {"weight": 30, "result": "[alv_vapen]", "weightMods": {"ras:alv": "*10", "ras:dvärg": "/4", "ras:orch": "=1"}, "parameters": ["ras:alv"]},
+      {"weight": 50, "result": "[dvärg_vapen]", "weightMods": {"ras:dvärg": "*15", "ras:alv": "/2", "ras:orch": "=1"}, "parameters": ["ras:dvärg"]},
+      {"weight": 20, "result": "[svartfolks_vapen]", "weightMods": {"ras:orch": "*5", "ras:alv": "=1"}},
+      {"weight": 200, "result": "[allmänna_vapen]"}
     ],
     "subTables": [
-      {
-        "name": "vapen",
-        "entries": [
-          {"weight": 30, "result": "[alv_vapen]", "weightMods": {"ras:alv": "*10", "ras:dvärg": "/4", "ras:orch": "=1"}, "parameters": ["ras:alv"]},
-          {"weight": 50, "result": "[dvärg_vapen]", "weightMods": {"ras:dvärg": "*15", "ras:alv": "/2", "ras:orch": "=1"}, "parameters": ["ras:dvärg"]},
-          {"weight": 20, "result": "[svartfolks_vapen]", "weightMods": {"ras:orch": "*5", "ras:alv": "=1"}},
-          {"weight": 200, "result": "[allmänna_vapen]"}
-        ]
-      },
       {
         "name": "allmänna_vapen",
         "entries": [

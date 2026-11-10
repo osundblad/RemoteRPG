@@ -160,6 +160,34 @@ class GeneratorTests {
     }
 
     @Test
+    void aTableHasParametersAndAttributesOfItsOwn() {
+        GeneratorProjectDto p = project("Own", false);
+        generator.upload(aliceGm, alice, p.id(), files("weapon.json", """
+                {"table": {"name": "weapon", "parameters": ["race:elf"], "attributes": {"type": ["weapon"]},
+                  "entries": [
+                    {"weight": 1000000, "result": "iron sword", "weightMods": {"race:elf": "=0"}},
+                    {"weight": 1, "result": "elvish sword", "attributes": {"type": ["${1}"]}}
+                  ]}}
+                """), false);
+
+        GeneratorTableDto table = generator.table(aliceGm, alice, p.id(), "weapon");
+
+        assertThat(table.table().parameters()).containsExactly("race:elf");
+        assertThat(table.table().attributes()).containsEntry("type", List.of("weapon"));
+        assertThat(table.warnings()).containsExactly("weapon, row 2: there is no expression 1 for ${1}");
+        assertThat(generator.roll(aliceGm, alice, p.id(), new GeneratorRollRequest("weapon", 3, List.of())))
+                .allSatisfy(roll -> {
+                    assertThat(roll.result()).isEqualTo("elvish sword");
+                    assertThat(roll.attributes()).containsEntry("type", List.of("weapon", "${1}"));
+                });
+
+        GeneratorTableDto saved = generator.saveTable(aliceGm, alice, p.id(), "weapon", new TableJson("weapon",
+                List.of(), Map.of("note", List.of("costs ${1}")),
+                List.of(new EntryJson(1, "x", null, null, null, null, null, null)), List.of()));
+        assertThat(saved.warnings()).containsExactly("weapon: there is no expression 1 for ${1}");
+    }
+
+    @Test
     void uploadingATableThatExistsAsksFirst() {
         GeneratorProjectDto p = project("Again", false);
         generator.upload(aliceGm, alice, p.id(), files("paths.json", PATHS), false);
@@ -256,6 +284,8 @@ class GeneratorTests {
                     .hasSize(50)
                     .allSatisfy(roll -> assertThat(roll.result()).doesNotContain("[").doesNotContain("${"));
         }
+        assertThat(generator.roll(aliceGm, alice, p.id(), new GeneratorRollRequest("vapen", 20, List.of())))
+                .allSatisfy(roll -> assertThat(roll.attributes()).containsEntry("typ", List.of("vapen")));
     }
 
     @Test

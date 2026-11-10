@@ -3,7 +3,7 @@
     "name": "magiska_föremål_typ",
     "entries": [
       {"weight": 25, "result": "[magiska_föremål_vapen]"},
-      {"weight": 25, "result": "[magiska_föremål_rustningar]", "attributes": {"typ": ["rustning"]}},
+      {"weight": 25, "result": "[magiska_föremål_rustningar]"},
       {"weight": 10, "result": "[magiska_föremål_diverse]"}
     ]
   }

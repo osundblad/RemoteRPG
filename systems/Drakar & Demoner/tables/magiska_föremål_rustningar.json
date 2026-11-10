@@ -1,6 +1,8 @@
 {
   "table": {
     "name": "magiska_föremål_rustningar",
+    "parameters": ["rustning"],
+    "attributes": {"typ": ["rustning"]},
     "entries": [
       {"weight": 1, "result": "gambeson"},
       {"weight": 1, "result": "gambeson-ärmar"},
