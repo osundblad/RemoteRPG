@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * {@code description} is Markdown, shown to everybody who can see the token. {@code characterId} is shared by a token and its copies on other maps; null for players. {@code rotation} is the way
+ * {@code description} is its character's Markdown description, shown to everybody who can see the token. {@code characterId} is shared by a token and its copies on other maps; null for players. {@code rotation} is the way
  * the token faces, clockwise in degrees. {@code acted} tells whether it has acted in the map's current turn, {@code states} which campaign states it is in.
  * {@code wounds} are the hit locations (or Total HP) of its character that are hurt, while hit points are tracked.
  */
@@ -23,7 +23,8 @@ public record TokenDto(UUID id, TokenType type, String label, String description
     }
 
     public static TokenDto from(Token t) {
-        return new TokenDto(t.getId(), t.getType(), t.getLabel(), t.getDescription(), t.getX(), t.getY(), t.getColor(),
+        String description = t.getDescription() == null ? "" : t.getDescription();
+        return new TokenDto(t.getId(), t.getType(), t.getLabel(), description, t.getX(), t.getY(), t.getColor(),
                 t.getOwnerParticipantId(), t.getImageId(), t.getVisionRadius(), t.isRevealed(), t.getCharacterId(),
                 t.getRotation(), t.isActed(), t.getStates().stream().map(TokenStateDto::from).toList(),
                 t.getWounds().stream().map(WoundDto::from).toList());

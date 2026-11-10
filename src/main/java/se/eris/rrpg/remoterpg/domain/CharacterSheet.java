@@ -20,9 +20,10 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * A PC's or NPC's stats, skills and hit points, shared by the character's tokens on every map. Max HP comes from the
- * sheet file; current HP is kept here as the campaign goes on. Values of deleted stats and hit locations go with them.
- * HP at the locations of other tables than the sheet's are kept, unused, for when it uses that table again.
+ * A PC's or NPC's description, stats, skills and hit points, shared by the character's tokens on every map. Max HP
+ * comes from the sheet file; current HP is kept here as the campaign goes on. Values of deleted stats and hit locations
+ * go with them. HP at the locations of other tables than the sheet's are kept, unused, for when it uses that table
+ * again.
  */
 @Entity
 @Table(name = "character_sheet")
@@ -48,6 +49,10 @@ public class CharacterSheet {
 
     /** The {@link HitLocationTable} the character's hit locations come from; null: the campaign's first. */
     private UUID hitLocationTableId;
+
+    /** Markdown about the character, shown on all its tokens to everybody who sees one. */
+    @Column(nullable = false)
+    private String description = "";
 
     @ElementCollection
     @CollectionTable(name = "character_stat", joinColumns = @JoinColumn(name = "character_id"))

@@ -69,6 +69,14 @@ describe('SelectedTokenPanel', () => {
     expect(el.textContent).toContain('No description.');
   });
 
+  it('leaves the description out when the sheet shows it', () => {
+    const { fixture, el } = setup(npc, true, true, false);
+    fixture.componentRef.setInput('showDescription', false);
+    fixture.detectChanges();
+    expect(el.querySelector('legend')?.textContent?.trim()).toBe('Goblin (NPC)');
+    expect(el.querySelector('app-description-view')).toBeNull();
+  });
+
   it('closes the editor with Done', () => {
     const { fixture, el } = setup(npc);
     let done = 0;
@@ -82,22 +90,17 @@ describe('SelectedTokenPanel', () => {
     expect(done).toBe(1);
   });
 
-  it('prefills the name and description and emits both together on change', () => {
+  it('prefills the name and emits it on change, with no per-map description', () => {
     const { fixture, el } = setup(npc);
-    const edits: { tokenId: string; label: string; description: string }[] = [];
+    const edits: { tokenId: string; label: string }[] = [];
     fixture.componentInstance.edited.subscribe((e) => edits.push(e));
 
     const name = field(el, 'Name') as HTMLInputElement;
     expect(name.value).toBe('Goblin');
     name.value = 'Orc';
     name.dispatchEvent(new Event('change'));
-    expect(edits).toEqual([{ tokenId: 'n1', label: 'Orc', description: 'Guards the gate' }]);
-
-    const desc = field(el, 'Description') as HTMLTextAreaElement;
-    expect(desc.value).toBe('Guards the gate');
-    desc.value = 'Angry';
-    desc.dispatchEvent(new Event('change'));
-    expect(edits[1]).toEqual({ tokenId: 'n1', label: 'Orc', description: 'Angry' });
+    expect(edits).toEqual([{ tokenId: 'n1', label: 'Orc' }]);
+    expect(field(el, 'Description')).toBeUndefined();
   });
 
   it('does not emit when nothing changed, and ignores a blank name', () => {
@@ -199,20 +202,19 @@ describe('SelectedTokenPanel', () => {
     ]);
   });
 
-  it('lets a player edit the name, description, color and picture but hides GM-only controls', () => {
+  it('lets a player edit the name, color and picture but hides GM-only controls', () => {
     const { fixture, el } = setup(
       { ...npc, type: 'PC', ownerParticipantId: 'alice', imageId: 'img1' },
       false,
     );
-    const edits: { description: string }[] = [];
+    const edits: { label: string }[] = [];
     fixture.componentInstance.edited.subscribe((e) => edits.push(e));
-    expect(field(el, 'Name')).toBeTruthy();
+    const name = field(el, 'Name') as HTMLInputElement;
+    name.value = '  Sneaky  ';
+    name.dispatchEvent(new Event('change'));
+    expect(edits).toMatchObject([{ label: 'Sneaky' }]);
     expect(colorSwatch(el, 'Color')).toBeTruthy();
     expect(el.querySelector('app-image-selector input[type=file]')).toBeTruthy();
-    const desc = field(el, 'Description') as HTMLTextAreaElement;
-    desc.value = '  *Sneaky*  ';
-    desc.dispatchEvent(new Event('change'));
-    expect(edits).toMatchObject([{ description: '*Sneaky*' }]);
     // No "Controlled by" and no vision for a player.
     expect(field(el, 'Controlled by')).toBeFalsy();
     expect(field(el, 'Vision')).toBeFalsy();

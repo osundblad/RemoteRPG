@@ -333,7 +333,7 @@ export class AddTokenPanel {
     this.sheetIgnored.set([]);
   }
 
-  /** Upload sheet: the file's sheet goes with the PC/NPC; its name only when none is typed yet. */
+  /** Upload sheet: the file's sheet goes with the PC/NPC; its name and description only when none is typed yet. */
   protected sheetChosen(event: Event): void {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
@@ -360,6 +360,9 @@ export class AddTokenPanel {
     }
     if (read.name && (imported || !this.label().trim())) {
       this.label.set(read.name);
+    }
+    if (read.sheet.description && (imported || !this.description().trim())) {
+      this.description.set(read.sheet.description);
     }
     this.sheet.set(read.sheet);
     this.sheetName.set(file.name);

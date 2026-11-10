@@ -520,6 +520,7 @@ describe('CharacterSheetPanel', () => {
         stats: {},
         skills: { Dodge: 40 },
         hp: { total: 12, locations: { Head: 6, Chest: 5 } },
+        description: '',
       });
       expect(done).toHaveLength(1);
     });
@@ -560,6 +561,7 @@ describe('CharacterSheetPanel', () => {
         stats: { STR: 14, POW: 9 },
         skills: { Broadsword: 55 },
         hp: { total: 12, locations: { Legs: 7 }, table: 'Beast' },
+        description: '',
       });
     });
 
@@ -581,6 +583,7 @@ describe('CharacterSheetPanel', () => {
         stats: { STR: 14, POW: 9 },
         skills: { Broadsword: 55 },
         hp: { total: 12, locations: { Head: 4, Chest: 5 } },
+        description: '',
         experience: { Broadsword: 7 },
       });
     });
@@ -620,6 +623,7 @@ describe('CharacterSheetPanel', () => {
         stats: { STR: 16 },
         skills: { Dodge: 40 },
         hp: { total: 15, locations: { Chest: 7 } },
+        description: '',
         experience: { Dodge: 3 },
       });
     });
@@ -638,6 +642,7 @@ describe('CharacterSheetPanel', () => {
         stats: { STR: 14, POW: 9 },
         skills: { Broadsword: 55 },
         hp: { total: 12, locations: { Head: 4, Chest: 5 } },
+        description: '',
         experience: { Broadsword: 4 },
         heldExperience: { Broadsword: 5 },
       });
@@ -699,7 +704,25 @@ describe('CharacterSheetPanel', () => {
             skills: { broadsword: 5 },
           },
         ],
+        description: '',
       });
+    });
+
+    it("shows the character's description and edits it with the sheet", async () => {
+      loadSheet.mockResolvedValue(sheet({ description: 'A **brave** halfling' }));
+      const created = await create();
+      const { root, fixture, settle } = created;
+      expect(root.querySelector('app-description-view strong')?.textContent).toBe('brave');
+
+      fixture.componentRef.setInput('editing', true);
+      await settle();
+      const textarea = root.querySelector('.edit textarea') as HTMLTextAreaElement;
+      expect(textarea.value).toBe('A **brave** halfling');
+      textarea.value = '  A *sneaky* halfling ';
+      textarea.dispatchEvent(new Event('input'));
+      [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Save')!.click();
+      await settle();
+      expect(uploadSheet.mock.lastCall?.[1].description).toBe('A *sneaky* halfling');
     });
   });
 

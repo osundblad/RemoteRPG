@@ -216,7 +216,9 @@ describe('SidePanel descriptions', () => {
     expect(root.querySelector('app-selected-token-panel legend')?.textContent?.trim()).toBe(
       'Edit Pip (PC)',
     );
-    expect(root.querySelector('app-selected-token-panel textarea')).not.toBeNull();
+    expect(root.querySelector('app-selected-token-panel input')).not.toBeNull();
+    // The description is the character's, edited in its sheet, not on each map.
+    expect(root.querySelector('app-selected-token-panel textarea')).toBeNull();
 
     click('Select Orc'); // selecting something else closes the editor
     click('Select Pip');

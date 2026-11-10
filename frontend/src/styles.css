@@ -41,6 +41,11 @@ input[type='file'] {
   font-size: 0.8rem;
 }
 
+textarea {
+  resize: vertical;
+  font-family: inherit;
+}
+
 button {
   cursor: pointer;
 }

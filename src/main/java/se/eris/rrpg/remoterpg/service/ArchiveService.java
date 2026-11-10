@@ -71,6 +71,7 @@ import java.util.Base64;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -392,8 +393,9 @@ public class ArchiveService {
         mapEntries.sort(Comparator.comparingInt(MapEntry::sortOrder));
         // Copies of a character live on different maps, so their new character ids are shared across the maps.
         Map<UUID, UUID> characterIds = new HashMap<>();
+        Map<UUID, String> descriptions = new LinkedHashMap<>();
         for (int i = 0; i < mapEntries.size(); i++) {
-            importMap(sessionId, i, mapEntries.get(i), imageIds, characterIds, states);
+            importMap(sessionId, i, mapEntries.get(i), imageIds, characterIds, descriptions, states);
         }
         tokens.flush();
         Set<UUID> sheeted = new HashSet<>();
@@ -403,6 +405,8 @@ public class ArchiveService {
                 characterSheets.restore(sessionId, characterId, sheet);
             }
         }
+        descriptions.forEach((characterId, description) ->
+                characterSheets.describe(sessionId, characterId, description));
         characterSheets.refreshWounds(sessionId);
         return SessionService.info(session, gm);
     }
@@ -536,7 +540,8 @@ public class ArchiveService {
     }
 
     private void importMap(UUID sessionId, int sortOrder, MapEntry entry, Map<UUID, UUID> imageIds,
-                           Map<UUID, UUID> characterIds, Map<String, CampaignState> states) {
+                           Map<UUID, UUID> characterIds, Map<UUID, String> descriptions,
+                           Map<String, CampaignState> states) {
         String name = text(entry.name(), MapService.MAX_NAME_LENGTH, "Map name");
         GameMap map = new GameMap(sessionId, name, sortOrder, entry.revealed());
         if (entry.worldWidth() < 100 || entry.worldHeight() < 100 || entry.worldWidth() > MapService.MAX_WORLD_SIZE
@@ -595,7 +600,7 @@ public class ArchiveService {
         map.setCreatedAt(createdAt(entry.createdAt()));
         UUID mapId = maps.save(map).getId();
 
-        importTokens(sessionId, mapId, listOf(entry.tokens()), imageIds, characterIds, states);
+        importTokens(sessionId, mapId, listOf(entry.tokens()), imageIds, characterIds, descriptions, states);
         Map<UUID, UUID> wallIds = importWalls(sessionId, mapId, listOf(entry.walls()));
         importStrokes(sessionId, mapId, listOf(entry.strokes()));
         importNotes(sessionId, mapId, listOf(entry.notes()));
@@ -605,8 +610,13 @@ public class ArchiveService {
         }
     }
 
+    /**
+     * Stores the tokens, and gives {@code descriptions} the description of each new character: that of the first of its
+     * tokens that has one. Each token in an archive has its character's description.
+     */
     private void importTokens(UUID sessionId, UUID mapId, List<TokenEntry> entries, Map<UUID, UUID> imageIds,
-                              Map<UUID, UUID> characterIds, Map<String, CampaignState> states) {
+                              Map<UUID, UUID> characterIds, Map<UUID, String> descriptions,
+                              Map<String, CampaignState> states) {
         limit(entries, BoardService.MAX_TOKENS_PER_MAP, "tokens");
         for (TokenEntry entry : entries) {
             if (entry.type() == null) {
@@ -624,7 +634,6 @@ public class ArchiveService {
             }
             Token token = new Token(sessionId, mapId, entry.type(), label, entry.x(), entry.y(), entry.color(), null,
                     imageId(entry.imageId(), imageIds));
-            token.setDescription(BoardService.description(entry.description()));
             token.setVisionRadius(entry.visionRadius());
             token.setRotation(entry.rotation() == null ? 0 : BoardService.rotation(entry.rotation()));
             token.setRevealed(entry.type() == TokenType.PC || !Boolean.FALSE.equals(entry.revealed()));
@@ -644,6 +653,10 @@ public class ArchiveService {
             }
             if (entry.characterId() != null) {
                 token.setCharacterId(characterIds.computeIfAbsent(entry.characterId(), id -> token.getId()));
+            }
+            String description = BoardService.description(entry.description());
+            if (!description.isEmpty()) {
+                descriptions.putIfAbsent(token.getCharacterId(), description);
             }
             token.setCreatedAt(createdAt(entry.createdAt()));
             tokens.save(token);

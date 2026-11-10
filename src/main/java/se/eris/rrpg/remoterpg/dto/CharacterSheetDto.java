@@ -8,14 +8,16 @@ import java.util.UUID;
  * and current HP, in total (null if it has none) and by hit location id. {@code tokenIds} are the character's tokens on
  * every map. {@code totalAp} and each location's {@code ap} are the base armor points, which the gear that is on adds
  * to. {@code tableId} is the hit location table the character uses (the campaign's first unless the sheet names
- * another; null when the campaign has none), and {@code locations} are those of that table.
+ * another; null when the campaign has none), and {@code locations} are those of that table. {@code description} is the
+ * Markdown description the character's tokens share, which everybody who sees one of them sees ("" for none).
  */
 public record CharacterSheetDto(UUID characterId, List<UUID> tokenIds, List<StatValue> stats, List<Skill> skills,
-                                Hp total, List<LocationHp> locations, int totalAp, List<GearDto> gear, UUID tableId) {
+                                Hp total, List<LocationHp> locations, int totalAp, List<GearDto> gear, UUID tableId,
+                                String description) {
 
     public CharacterSheetDto(UUID characterId, List<UUID> tokenIds, List<StatValue> stats, List<Skill> skills,
                              Hp total, List<LocationHp> locations) {
-        this(characterId, tokenIds, stats, skills, total, locations, 0, List.of(), null);
+        this(characterId, tokenIds, stats, skills, total, locations, 0, List.of(), null, "");
     }
 
     /** {@code modifier} is a temporary change on top of the value, e.g. -4; 0 when there is none. */

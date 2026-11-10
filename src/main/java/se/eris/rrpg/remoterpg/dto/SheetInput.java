@@ -9,10 +9,17 @@ import java.util.Map;
  * (e.g. "3"; files from before locations had numbers give the name), with base armor points likewise. Names are
  * matched ignoring case. Any part may be missing. {@code heldExperience}, the experience the GM has given and not
  * granted yet, is only taken from the GM; when it is missing, the skills keep what they had. {@code gear} replaces the
- * sheet's gear; when it is missing, the sheet keeps its gear.
+ * sheet's gear; when it is missing, the sheet keeps its gear. {@code description} (Markdown) replaces the description
+ * of every token of the character, on every map; when it is missing, they keep theirs.
  */
 public record SheetInput(Map<String, Integer> stats, Map<String, Integer> skills, Hp hp,
-                         Map<String, Integer> experience, Map<String, Integer> heldExperience, List<Gear> gear) {
+                         Map<String, Integer> experience, Map<String, Integer> heldExperience, List<Gear> gear,
+                         String description) {
+
+    public SheetInput(Map<String, Integer> stats, Map<String, Integer> skills, Hp hp,
+                      Map<String, Integer> experience, Map<String, Integer> heldExperience, List<Gear> gear) {
+        this(stats, skills, hp, experience, heldExperience, gear, null);
+    }
 
     public SheetInput(Map<String, Integer> stats, Map<String, Integer> skills, Hp hp) {
         this(stats, skills, hp, null, null, null);

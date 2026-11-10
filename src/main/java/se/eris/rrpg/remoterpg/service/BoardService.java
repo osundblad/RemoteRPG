@@ -183,10 +183,7 @@ public class BoardService {
             throw Errors.badRequest("Too many tokens");
         }
         Token token = new Token(sessionId, mapId, type, label, cmd.x(), cmd.y(), cmd.color(), owner, imageId);
-        token.setDescription(description(cmd.description()));
-        if (cmd.sheet() != null) {
-            sheets.create(actor, sessionId, token.getCharacterId(), cmd.sheet());
-        }
+        token.setDescription(sheets.create(actor, sessionId, token.getCharacterId(), cmd.sheet(), cmd.description()));
         token = tokens.save(token);
         if (type == TokenType.PC) {
             fog.autoRecalculate(mapId);
@@ -198,9 +195,9 @@ public class BoardService {
     static final double COPY_SPREAD = 80;
 
     /**
-     * GM only: copies tokens from the campaign's other maps onto this one, keeping their look, owner, picture, and
-     * description. A copy belongs to the same character as its source; a character already on this map is not copied
-     * again. Copied NPCs start hidden from the players, like new ones.
+     * GM only: copies tokens from the campaign's other maps onto this one, keeping their look, owner and picture. A copy
+     * belongs to the same character as its source, so it shares its sheet and description; a character already on this
+     * map is not copied again. Copied NPCs start hidden from the players, like new ones.
      */
     public List<BoardEvent> copyTokens(ParticipantPrincipal actor, UUID sessionId, UUID mapId, CopyTokensCommand cmd) {
         gmMap(actor, sessionId, mapId);
@@ -309,8 +306,8 @@ public class BoardService {
     }
 
     /**
-     * Renames a token and sets its description, color and picture. The GM may edit any token; a player only a token
-     * they own.
+     * Renames a token and sets its color and picture. The GM may edit any token; a player only a token they own. The
+     * description is its character's, set with the sheet.
      */
     public BoardEvent updateToken(ParticipantPrincipal actor, UUID sessionId, UUID mapId, UpdateTokenCommand cmd) {
         mapFor(actor, sessionId, mapId);
@@ -333,7 +330,6 @@ public class BoardService {
         token.setLabel(label);
         token.setColor(cmd.color());
         token.setImageId(cmd.imageId());
-        token.setDescription(description(cmd.description()));
         return BoardEvent.tokenUpdated(mapId, TokenDto.from(tokens.save(token)));
     }
 

@@ -276,7 +276,7 @@ let nextListId = 0;
                       [class.active]="t.id === editingId()"
                       [attr.aria-label]="'Edit ' + t.label"
                       [attr.aria-pressed]="t.id === editingId()"
-                      title="Edit the name, description and look"
+                      title="Edit the name and look"
                       (click)="editRequested.emit(t)"
                     >
                       <app-icon name="edit" [size]="14" />

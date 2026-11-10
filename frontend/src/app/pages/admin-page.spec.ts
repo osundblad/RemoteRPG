@@ -30,8 +30,22 @@ const currentCampaign: AdminSession = {
 };
 
 const images: ImageInfo[] = [
-  { id: 'img-1', name: 'Goblin', type: 'TOKEN', contentType: 'image/png', createdAt: '' },
-  { id: 'img-2', name: 'Cave', type: 'BACKGROUND', contentType: 'image/png', createdAt: '' },
+  {
+    id: 'img-1',
+    name: 'Goblin',
+    type: 'TOKEN',
+    contentType: 'image/png',
+    createdAt: '',
+    folder: '',
+  },
+  {
+    id: 'img-2',
+    name: 'Cave',
+    type: 'BACKGROUND',
+    contentType: 'image/png',
+    createdAt: '',
+    folder: '',
+  },
 ];
 
 const importedInfo: SessionInfo = {

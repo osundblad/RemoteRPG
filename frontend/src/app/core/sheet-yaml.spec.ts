@@ -57,12 +57,17 @@ describe('sheet files', () => {
         { locationId: 'l2', max: 5, current: -1 },
         { locationId: 'l1', max: 4, current: 4 },
       ],
+      description: 'Guards the **gate**\n\n- smelly',
     };
     const text = sheetToYaml('NPC', 'Orc', sheet, stats, skills, hitPoints);
     expect(text).toBe(
       [
         'type: NPC',
         'name: Orc',
+        'description: |-',
+        '  Guards the **gate**',
+        '',
+        '  - smelly',
         'stats:',
         '  STR: 13',
         '  CON: 14',
@@ -93,8 +98,23 @@ describe('sheet files', () => {
         stats: { STR: 13, CON: 14 },
         skills: { broadsword: 75, Swim: 20 },
         hp: { total: 15, locations: { '1': 4, '7': 5 } },
+        description: 'Guards the **gate**\n\n- smelly',
       },
       ignored: [],
+    });
+  });
+
+  it('read an empty description as none, and a file without one as keeping it', () => {
+    expect(sheetFromYaml('description:\n')).toMatchObject({ ok: true, sheet: { description: '' } });
+    expect(sheetFromYaml('description: "  Old  "\n')).toMatchObject({
+      ok: true,
+      sheet: { description: 'Old' },
+    });
+    const without = sheetFromYaml('name: Pip\n');
+    expect(without.ok && 'description' in without.sheet).toBe(false);
+    expect(sheetFromYaml('description: [a]\n')).toMatchObject({
+      ok: true,
+      ignored: ['description'],
     });
   });
 
@@ -196,6 +216,7 @@ describe('sheet files', () => {
       [
         'type: PC',
         'name: Me',
+        'description:',
         'stats:',
         '  STR:',
         '  CON: 0',
@@ -216,11 +237,16 @@ describe('sheet files', () => {
       ok: true,
       type: 'PC',
       name: 'Me',
-      sheet: { stats: { CON: 0 }, skills: {}, hp: { total: null, locations: {} } },
+      sheet: {
+        stats: { CON: 0 },
+        skills: {},
+        hp: { total: null, locations: {} },
+        description: '',
+      },
       ignored: [],
     });
     const noHp = sheetToYaml('PC', 'Me', empty, [], [], { ...hitPoints, enabled: false });
-    expect(noHp).toBe('type: PC\nname: Me\nstats:\nskills:\nhp:\n');
+    expect(noHp).toBe('type: PC\nname: Me\ndescription:\nstats:\nskills:\nhp:\n');
   });
 
   it('read files with parts missing', () => {
@@ -342,6 +368,7 @@ describe('sheet files', () => {
         { name: 'Chain byrnie', locationAp: { 1: 4, 7: 5 } },
         { name: 'Dragonskin', on: false, ap: 6, stats: { CON: -4 }, skills: { Dodge: 5 } },
       ],
+      description: '',
     });
   });
 

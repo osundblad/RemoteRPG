@@ -9,11 +9,13 @@ import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.StatModifierStyle;
 import se.eris.rrpg.remoterpg.domain.TokenType;
+import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive;
 import se.eris.rrpg.remoterpg.dto.CampaignStatDto;
 import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
+import se.eris.rrpg.remoterpg.dto.CopyTokensCommand;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.HitLocationDto;
@@ -35,6 +37,7 @@ import se.eris.rrpg.remoterpg.service.BoardService;
 import se.eris.rrpg.remoterpg.service.CampaignStats;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.HitLocations;
+import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.ws.PlayerFilter;
 
@@ -61,6 +64,8 @@ class CharacterSheetTests {
     CampaignStats campaignStats;
     @Autowired
     CharacterSheets sheets;
+    @Autowired
+    MapService maps;
     @Autowired
     HitLocations hitLocations;
     @Autowired
@@ -344,6 +349,27 @@ class CharacterSheetTests {
         UUID odd = board.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Odd", null, 35, 105,
                 "#00ff00", null, null, new SheetInput(map("LUCK", 1), null, null))).token().id();
         assertThat(sheets.get(gm, sessionId, odd).stats()).isEmpty();
+    }
+
+    @Test
+    void theSheetsDescriptionGoesOnEveryTokenOfTheCharacterOnEveryMap() {
+        UUID cave = maps.addMap(gm, sessionId, new AddMapCommand("Cave")).map().id();
+        UUID orcInCave = board.copyTokens(gm, sessionId, cave, new CopyTokensCommand(List.of(orc), 10, 10))
+                .getFirst().token().id();
+        SheetInput described = new SheetInput(map("STR", 13), null, null, null, null, null, "  A **smelly** orc ");
+
+        CharacterSheets.Change change = sheets.replace(gm, sessionId, orcInCave, described);
+
+        assertThat(change.sheet().sheet().description()).isEqualTo("A **smelly** orc");
+        assertThat(change.tokens()).extracting(e -> e.token().id()).containsExactlyInAnyOrder(orc, orcInCave);
+        assertThat(token(orc).description()).isEqualTo("A **smelly** orc");
+        assertThat(sessions.snapshot(gm, sessionId).maps().stream().filter(m -> m.id().equals(cave)).findFirst()
+                .orElseThrow().tokens().getFirst().description()).isEqualTo("A **smelly** orc");
+
+        sheets.replace(gm, sessionId, orc, orcSheet(5));
+        assertThat(sheets.get(gm, sessionId, orc).description()).isEqualTo("A **smelly** orc");
+        sheets.replace(gm, sessionId, orc, new SheetInput(null, null, null, null, null, null, ""));
+        assertThat(token(orc).description()).isEmpty();
     }
 
     @Test

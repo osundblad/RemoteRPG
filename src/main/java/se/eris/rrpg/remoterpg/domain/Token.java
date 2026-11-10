@@ -14,6 +14,7 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.Formula;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -47,9 +48,12 @@ public class Token {
     @Column(nullable = false)
     private String label;
 
-    /** Free text about the token; GM only, never sent to players. */
-    @Column(nullable = false)
-    private String description = "";
+    /**
+     * Its character's description, read from the {@link CharacterSheet} (null without one); never saved with the token.
+     * Code that changes the description, or makes a token, sets it here too, for the events it sends.
+     */
+    @Formula("(select cs.description from character_sheet cs where cs.character_id = character_id)")
+    private String description;
 
     @Column(nullable = false)
     private double x;

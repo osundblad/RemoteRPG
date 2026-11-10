@@ -203,6 +203,7 @@ import { Icon } from '../../ui/icon';
               [players]="players()"
               [isGm]="isGm()"
               [editing]="editingId() === selected.id && canEditSelected()"
+              [showDescription]="!canSeeSheet()"
               (done)="editingId.set(null)"
               [fogEnabled]="map()?.fogEnabled ?? false"
               [defaultVision]="map()?.defaultVisionRadius ?? defaultVision"
@@ -333,7 +334,7 @@ export class SidePanel {
   readonly tokensImported = output<string[]>();
   readonly ownerChange = output<{ tokenId: string; ownerParticipantId: string | null }>();
   readonly tokenColorChange = output<{ tokenId: string; color: string }>();
-  readonly tokenEdited = output<{ tokenId: string; label: string; description: string }>();
+  readonly tokenEdited = output<{ tokenId: string; label: string }>();
   readonly tokenPictureChosen = output<{ tokenId: string; file: File }>();
   readonly tokenPictureImageChosen = output<{ tokenId: string; imageId: string }>();
   readonly tokenPictureCleared = output<string>();

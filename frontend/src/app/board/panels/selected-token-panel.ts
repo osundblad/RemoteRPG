@@ -10,8 +10,9 @@ import { DescriptionView } from '../description-view';
 import { ImageColorSelector } from '../image-color-selector';
 
 /**
- * The selected token's formatted description, or, while {@link editing}, its editor: name, description, color and
- * picture, and for the GM the controlling player and vision of a PC. Players only edit tokens they control.
+ * The selected token's name and type, with its character's formatted description unless the sheet shows it; or, while
+ * {@link editing}, its editor: name, color and picture, and for the GM the controlling player and vision of a PC.
+ * Players only edit tokens they control. The description is the character's, not the map's: it is edited in the sheet.
  */
 @Component({
   selector: 'app-selected-token-panel',
@@ -21,7 +22,9 @@ import { ImageColorSelector } from '../image-color-selector';
       @if (!editing()) {
         <fieldset class="view">
           <legend>{{ t.label }} ({{ t.type }})</legend>
-          <app-description-view [text]="t.description" />
+          @if (showDescription()) {
+            <app-description-view [text]="t.description" />
+          }
         </fieldset>
       } @else {
         <fieldset>
@@ -36,21 +39,6 @@ import { ImageColorSelector } from '../image-color-selector';
               (change)="onName($event)"
             />
           </label>
-          <label class="field"
-            >Description
-            <textarea
-              rows="5"
-              maxlength="2000"
-              [value]="description()"
-              (focus)="typing = true"
-              (blur)="typing = false"
-              (change)="onDescription($event)"
-            ></textarea>
-          </label>
-          <p class="hint">
-            Shown to everybody who sees the token. Markdown: **bold**, *italic*, - lists,
-            [links](url).
-          </p>
           <app-image-color-selector
             imageType="TOKEN"
             colorTitle="Shown with the initials when the token has no image"
@@ -137,10 +125,6 @@ import { ImageColorSelector } from '../image-color-selector';
       white-space: nowrap;
       font-weight: 600;
     }
-    textarea {
-      resize: vertical;
-      font-family: inherit;
-    }
     .done {
       align-self: flex-end;
     }
@@ -151,9 +135,11 @@ export class SelectedTokenPanel {
   readonly players = input.required<readonly Participant[]>();
   /** The GM edits every field; a player only ever edits a token they control, and not its owner or vision. */
   readonly isGm = input(false);
-  /** Shows the editor instead of the formatted description. */
+  /** Shows the editor instead of the name and description. */
   readonly editing = input(false);
-  /** The Done button: back to the formatted description. */
+  /** Shows the description; off when the sheet below shows it. */
+  readonly showDescription = input(true);
+  /** The Done button: back to the name and description. */
   readonly done = output<void>();
   /** Vision only matters under fog of war, so it is set only on maps that have it. */
   readonly fogEnabled = input(false);
@@ -166,8 +152,7 @@ export class SelectedTokenPanel {
   readonly ownerChange = output<{ tokenId: string; ownerParticipantId: string | null }>();
   readonly visionChange = output<{ tokenId: string; visionRadius: number }>();
   readonly colorChange = output<{ tokenId: string; color: string }>();
-  /** The token's name and description together, so one does not overwrite the other with a stale value. */
-  readonly edited = output<{ tokenId: string; label: string; description: string }>();
+  readonly edited = output<{ tokenId: string; label: string }>();
   /** A new picture to upload and set on the token. */
   readonly pictureChosen = output<{ tokenId: string; file: File }>();
   /** An existing token image to reuse as the token's picture. */
@@ -178,7 +163,6 @@ export class SelectedTokenPanel {
   /** Set while a text field has focus, so values echoed back by the server do not overwrite what is typed. */
   protected typing = false;
   protected readonly name = signal('');
-  protected readonly description = signal('');
 
   constructor() {
     // Follow the selected token (and server edits), but never yank text away while it is being edited.
@@ -186,33 +170,18 @@ export class SelectedTokenPanel {
       const t = this.token();
       if (!this.typing) {
         this.name.set(t?.label ?? '');
-        this.description.set(t?.description ?? '');
       }
     });
   }
 
+  /** Sends the new name, unless nothing changed (or it is blank). */
   protected onName(event: Event): void {
     this.name.set((event.target as HTMLInputElement).value.trim());
-    this.emitEdit();
-  }
-
-  protected onDescription(event: Event): void {
-    this.description.set((event.target as HTMLTextAreaElement).value.trim());
-    this.emitEdit();
-  }
-
-  /** Sends the current name and description together, unless nothing changed (or the name is blank). */
-  private emitEdit(): void {
     const token = this.token();
-    const label = this.name().trim();
-    const description = this.description();
-    if (!token || !label) {
-      return;
+    const label = this.name();
+    if (token && label && label !== token.label) {
+      this.edited.emit({ tokenId: token.id, label });
     }
-    if (label === token.label && description === (token.description ?? '')) {
-      return;
-    }
-    this.edited.emit({ tokenId: token.id, label, description });
   }
 
   protected radiusOf(event: Event): number {

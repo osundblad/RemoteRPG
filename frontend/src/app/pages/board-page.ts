@@ -307,7 +307,7 @@ function randomDrawColor(): string {
         (tokensImported)="importTokens($event)"
         (ownerChange)="store.assignOwner($event.tokenId, $event.ownerParticipantId)"
         (tokenColorChange)="setTokenColor($event.tokenId, $event.color)"
-        (tokenEdited)="editToken($event.tokenId, $event.label, $event.description)"
+        (tokenEdited)="editToken($event.tokenId, $event.label)"
         (tokenPictureChosen)="setTokenPicture($event.tokenId, $event.file)"
         (tokenPictureImageChosen)="setTokenImage($event.tokenId, $event.imageId)"
         (tokenPictureCleared)="clearTokenPicture($event)"
@@ -1251,13 +1251,12 @@ export class BoardPage {
     this.store.copyTokens(ids, center.x, center.y);
   }
 
-  protected editToken(tokenId: string, label: string, description: string): void {
+  protected editToken(tokenId: string, label: string): void {
     const token = this.selectedToken();
     if (token) {
       this.store.updateToken({
         tokenId,
         label,
-        description,
         color: token.color,
         imageId: token.imageId,
       });
@@ -1270,7 +1269,6 @@ export class BoardPage {
       this.store.updateToken({
         tokenId,
         label: token.label,
-        description: token.description ?? '',
         color,
         imageId: token.imageId,
       });
@@ -1287,7 +1285,6 @@ export class BoardPage {
       this.store.updateToken({
         tokenId,
         label: token.label,
-        description: token.description ?? '',
         color: token.color,
         imageId,
       });
@@ -1303,7 +1300,6 @@ export class BoardPage {
       this.store.updateToken({
         tokenId,
         label: token.label,
-        description: token.description ?? '',
         color: token.color,
         imageId,
       });
@@ -1316,7 +1312,6 @@ export class BoardPage {
       this.store.updateToken({
         tokenId,
         label: token.label,
-        description: token.description ?? '',
         color: token.color,
         imageId: null,
       });

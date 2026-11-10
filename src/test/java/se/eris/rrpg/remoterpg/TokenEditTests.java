@@ -72,42 +72,42 @@ class TokenEditTests {
     }
 
     @Test
-    void theGmRenamesAndDescribesAndRecolorsAndPicturesAToken() {
+    void theGmRenamesAndRecolorsATokenKeepingItsCharactersDescription() {
         var updated = board.updateToken(gm, sessionId, mapId,
-                new UpdateTokenCommand(npcToken, "Orc", "Angry now", "#112233", null)).token();
+                new UpdateTokenCommand(npcToken, "Orc", "#112233", null)).token();
         assertThat(updated.label()).isEqualTo("Orc");
-        assertThat(updated.description()).isEqualTo("Angry now");
+        assertThat(updated.description()).isEqualTo("Guards the gate");
         assertThat(updated.color()).isEqualTo("#112233");
         assertThat(tokenOf(gm).label()).isEqualTo("Orc");
-        assertThat(tokenOf(gm).description()).isEqualTo("Angry now");
+        assertThat(tokenOf(gm).description()).isEqualTo("Guards the gate");
         assertThat(tokenOf(gm).color()).isEqualTo("#112233");
     }
 
     @Test
     void aBlankNameIsRejected() {
         assertThatThrownBy(() -> board.updateToken(gm, sessionId, mapId,
-                new UpdateTokenCommand(npcToken, "   ", "x", "#00ff00", null)))
+                new UpdateTokenCommand(npcToken, "   ", "#00ff00", null)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
     }
 
     @Test
     void aBadColorIsRejected() {
         assertThatThrownBy(() -> board.updateToken(gm, sessionId, mapId,
-                new UpdateTokenCommand(npcToken, "Orc", "x", "not-a-color", null)))
+                new UpdateTokenCommand(npcToken, "Orc", "not-a-color", null)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
     }
 
     @Test
     void anUnknownPictureIsRejected() {
         assertThatThrownBy(() -> board.updateToken(gm, sessionId, mapId,
-                new UpdateTokenCommand(npcToken, "Orc", "", "#00ff00", UUID.randomUUID())))
+                new UpdateTokenCommand(npcToken, "Orc", "#00ff00", UUID.randomUUID())))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
     }
 
     @Test
     void playersCannotEditTokensTheyDoNotOwn() {
         assertThatThrownBy(() -> board.updateToken(player, sessionId, mapId,
-                new UpdateTokenCommand(npcToken, "Hacked", "", "#00ff00", null)))
+                new UpdateTokenCommand(npcToken, "Hacked", "#00ff00", null)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
     }
 
@@ -118,31 +118,42 @@ class TokenEditTests {
                 new AddTokenCommand(TokenType.PC, "Bob", "", 20, 20, "#0000ff", bob.participantId(), null))
                 .token().id();
         assertThatThrownBy(() -> board.updateToken(player, sessionId, mapId,
-                new UpdateTokenCommand(bobsPc, "Hacked", "", "#00ff00", null)))
+                new UpdateTokenCommand(bobsPc, "Hacked", "#00ff00", null)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
     }
 
     @Test
-    void aPlayerEditsTheirOwnTokensNameColorAndDescription() {
+    void aPlayerEditsTheirOwnTokensNameAndColor() {
         UUID pcToken = board.addToken(gm, sessionId, mapId,
                 new AddTokenCommand(TokenType.PC, "Alice", "secret", 10, 10, "#0000ff",
                         player.participantId(), null)).token().id();
 
-        board.updateToken(player, sessionId, mapId,
-                new UpdateTokenCommand(pcToken, "Sir Alice", "I am sneaky", "#ff00ff", null));
+        board.updateToken(player, sessionId, mapId, new UpdateTokenCommand(pcToken, "Sir Alice", "#ff00ff", null));
 
         TokenDto forGm = sessions.snapshot(gm, sessionId).maps().stream()
                 .filter(m -> m.id().equals(mapId)).findFirst().orElseThrow()
                 .tokens().stream().filter(t -> t.id().equals(pcToken)).findFirst().orElseThrow();
         assertThat(forGm.label()).isEqualTo("Sir Alice");
         assertThat(forGm.color()).isEqualTo("#ff00ff");
-        assertThat(forGm.description()).isEqualTo("I am sneaky");
+        assertThat(forGm.description()).isEqualTo("secret");
     }
 
     @Test
-    void theDescriptionIsCappedAtTwoThousandCharacters() {
-        var updated = board.updateToken(gm, sessionId, mapId,
-                new UpdateTokenCommand(npcToken, "Orc", "x".repeat(5000), "#00ff00", null)).token();
-        assertThat(updated.description()).hasSize(2000);
+    void aNewTokensDescriptionIsTrimmedAndCappedAtTwoThousandCharacters() {
+        var added = board.addToken(gm, sessionId, mapId,
+                new AddTokenCommand(TokenType.NPC, "Ogre", "  " + "x".repeat(5000), 5, 5, "#00ff00", null, null))
+                .token();
+        assertThat(added.description()).hasSize(2000).doesNotStartWith(" ");
+        assertThat(sessions.snapshot(gm, sessionId).maps().getFirst().tokens().stream()
+                .filter(t -> t.id().equals(added.id())).findFirst().orElseThrow().description()).hasSize(2000);
+    }
+
+    @Test
+    void aTokenWithoutADescriptionHasAnEmptyOne() {
+        var added = board.addToken(gm, sessionId, mapId,
+                new AddTokenCommand(TokenType.NPC, "Rat", null, 5, 5, "#00ff00", null, null)).token();
+        assertThat(added.description()).isEmpty();
+        assertThat(sessions.snapshot(gm, sessionId).maps().getFirst().tokens().stream()
+                .filter(t -> t.id().equals(added.id())).findFirst().orElseThrow().description()).isEmpty();
     }
 }

@@ -84,7 +84,10 @@ export interface Token {
   id: string;
   type: TokenType;
   label: string;
-  /** Markdown about the token, shown to everybody who sees it; edited by the GM and the token's owner. */
+  /**
+   * Markdown about the character, the same on all its tokens and shown to everybody who sees one; edited in the sheet
+   * by the GM and the player controlling the PC.
+   */
   description: string | null;
   x: number;
   y: number;
@@ -159,6 +162,8 @@ export interface CharacterSheet {
    * sheet names another (missing or null: the first).
    */
   tableId?: string | null;
+  /** The Markdown description the character's tokens share (missing or empty: none). */
+  description?: string | null;
 }
 
 /**
@@ -218,6 +223,8 @@ export interface SheetInput {
   experience?: Record<string, number>;
   heldExperience?: Record<string, number>;
   gear?: GearInput[] | null;
+  /** Replaces the description of all the character's tokens (missing: they keep it). */
+  description?: string | null;
 }
 
 /** A campaign state a token is in; {@code turnsLeft} is null when it lasts until cleared. */
@@ -655,13 +662,12 @@ export interface AddTokenCommand {
 }
 
 /**
- * Changes a token's name, description (Markdown), color and picture. A null imageId removes the picture. The GM may
- * edit any token; a player may edit a token they own.
+ * Changes a token's name, color and picture. A null imageId removes the picture. The GM may edit any token; a player
+ * may edit a token they own. The description is its character's, set with the sheet.
  */
 export interface UpdateTokenCommand {
   tokenId: string;
   label: string;
-  description: string;
   color: string;
   imageId: string | null;
 }

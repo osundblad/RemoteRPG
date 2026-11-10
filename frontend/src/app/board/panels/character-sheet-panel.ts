@@ -44,6 +44,7 @@ import {
   withoutUnknownNames,
 } from '../../core/sheet-yaml';
 import { locationsOf, tableOf } from '../../core/hit-tables';
+import { DescriptionView } from '../description-view';
 import { ExperienceStepper } from '../../ui/experience-stepper';
 import { cleanGear, GearEditor, gearProblem, MAX_GEAR } from '../../ui/gear-editor';
 import { Icon } from '../../ui/icon';
@@ -70,6 +71,7 @@ interface Draft {
   gear: Gear[];
   /** The hit location table chosen; null: the campaign's first. */
   tableId: string | null;
+  description: string;
 }
 
 function signed(n: number): string {
@@ -108,16 +110,30 @@ export function errorText(e: unknown, fallback: string): string {
  * in the form. Hovering a stat shows - and + by its abbreviation, which lower or raise it temporarily (a modifier kept
  * on the sheet, shown the campaign's way); clicking a modified value takes the modifier away. The sheet's gear is
  * turned on and off here; Edit sheet adds copies from the campaign's library and new gear of the character's own. While on, it changes the stats, skills and armor
- * points shown (never below 0). With armor, each HP row shows its armor points.
+ * points shown (never below 0). With armor, each HP row shows its armor points. The character's description comes
+ * first: one for all its tokens, on every map, shown to everybody who sees one of them.
  */
 @Component({
   selector: 'app-character-sheet-panel',
-  imports: [ExperienceStepper, GearEditor, Icon, NgTemplateOutlet],
+  imports: [DescriptionView, ExperienceStepper, GearEditor, Icon, NgTemplateOutlet],
   template: `
     <fieldset>
       <legend>Sheet</legend>
       @if (draft(); as d) {
         <div class="edit" role="group" aria-label="Edit sheet">
+          <label class="description"
+            >Description
+            <textarea
+              rows="4"
+              maxlength="2000"
+              [value]="d.description"
+              (input)="editDraft({ description: text($event) })"
+            ></textarea>
+          </label>
+          <p class="hint">
+            Shown to everybody who sees the character, on every map. Markdown: **bold**, *italic*, -
+            lists, [links](url).
+          </p>
           @if (stats().length) {
             <div class="stats">
               @for (stat of stats(); track stat.id) {
@@ -313,6 +329,7 @@ export function errorText(e: unknown, fallback: string): string {
           <p class="hint">Empty or invalid values (not 0 to {{ maxValue }}) are left out.</p>
         </div>
       } @else if (sheet(); as s) {
+        <app-description-view [text]="s.description ?? null" [placeholder]="null" />
         @if (!hasValues()) {
           <p class="hint">No sheet yet: download the empty sheet, fill it in and upload it.</p>
         }
@@ -695,7 +712,8 @@ export function errorText(e: unknown, fallback: string): string {
       letter-spacing: 0.04em;
     }
     .gear,
-    .gear-edit {
+    .gear-edit,
+    .description {
       display: flex;
       flex-direction: column;
       gap: 0.2rem;
@@ -1200,6 +1218,7 @@ export class CharacterSheetPanel {
         skills: g.skills.map((s) => ({ ...s })),
       })),
       tableId: sheet.tableId ?? null,
+      description: sheet.description ?? '',
     };
   }
 
@@ -1519,6 +1538,7 @@ export class CharacterSheetPanel {
     }
     return {
       ...input,
+      description: d.description.trim(),
       ...(Object.keys(experience).length ? { experience } : {}),
       // The GM's form always says what is held, so emptying the fields takes it away.
       ...(this.isGm() ? { heldExperience: held } : {}),
@@ -1552,6 +1572,7 @@ export class CharacterSheetPanel {
       totalAp: input.hp.ap ?? 0,
       gear: cleanGear(d.gear, this.stats()),
       tableId: d.tableId,
+      description: input.description,
     };
   }
 
@@ -1598,6 +1619,7 @@ export class CharacterSheetPanel {
       },
       gear: input.gear ? input.gear.map((g) => gearFromInput(g, this.stats(), true)) : before.gear,
       tableId: table?.id ?? null,
+      description: input.description ?? before.description,
     };
   }
 

@@ -111,10 +111,10 @@ public class CharacterSheets {
     @Transactional(readOnly = true)
     public List<CharacterSheetDto> visible(ParticipantPrincipal actor, UUID sessionId) {
         Access.requireMember(actor, sessionId);
-        Map<UUID, List<UUID>> tokenIds = new HashMap<>();
+        Map<UUID, List<Token>> byCharacter = new HashMap<>();
         Set<UUID> allowed = new HashSet<>();
         for (Token token : tokens.findBySessionId(sessionId)) {
-            tokenIds.computeIfAbsent(token.getCharacterId(), k -> new ArrayList<>()).add(token.getId());
+            byCharacter.computeIfAbsent(token.getCharacterId(), k -> new ArrayList<>()).add(token);
             if (actor.isGm() || (token.getType() == TokenType.PC
                     && actor.participantId().equals(token.getOwnerParticipantId()))) {
                 allowed.add(token.getCharacterId());
@@ -122,22 +122,26 @@ public class CharacterSheets {
         }
         return sheets.findBySessionId(sessionId).stream()
                 .filter(s -> allowed.contains(s.getCharacterId()))
-                .map(s -> dto(s.getCharacterId(), tokenIds.getOrDefault(s.getCharacterId(), List.of()), s,
+                .map(s -> dto(s.getCharacterId(), byCharacter.getOrDefault(s.getCharacterId(), List.of()), s,
                         actor.isGm()))
                 .toList();
     }
 
     /**
      * Replaces the sheet of a token's character with the one from a sheet file. Current HP is kept, capped at the new
-     * max; hit locations new on the sheet start at full HP.
+     * max; hit locations new on the sheet start at full HP. A file without a description keeps the one there is.
      */
     public Change replace(ParticipantPrincipal actor, UUID sessionId, UUID tokenId, SheetInput input) {
         Token token = accessible(actor, sessionId, tokenId);
         CharacterSheet sheet = sheets.findById(token.getCharacterId())
                 .orElseGet(() -> new CharacterSheet(token.getCharacterId(), sessionId));
         apply(sheet, input, actor.isGm());
+        String before = sheet.getDescription();
+        if (input.description() != null) {
+            sheet.setDescription(BoardService.description(input.description()));
+        }
         sheets.save(sheet);
-        return change(sessionId, token.getCharacterId(), sheet);
+        return change(sessionId, token.getCharacterId(), sheet, !before.equals(sheet.getDescription()));
     }
 
     /**
@@ -334,10 +338,33 @@ public class CharacterSheets {
         apply(new CharacterSheet(UUID.randomUUID(), sessionId), input, false);
     }
 
-    /** Gives a new character (whose token is about to be saved) a sheet at full HP. */
-    public void create(ParticipantPrincipal actor, UUID sessionId, UUID characterId, SheetInput input) {
+    /**
+     * Gives a new character (whose token is about to be saved) its description and a sheet at full HP; nothing when it
+     * has neither.
+     *
+     * @param input null for no sheet
+     * @return the description, as kept
+     */
+    public String create(ParticipantPrincipal actor, UUID sessionId, UUID characterId, SheetInput input,
+                         String description) {
+        String kept = BoardService.description(description);
+        if (input == null && kept.isEmpty()) {
+            return kept;
+        }
         CharacterSheet sheet = new CharacterSheet(characterId, sessionId);
-        apply(sheet, input, actor.isGm());
+        if (input != null) {
+            apply(sheet, input, actor.isGm());
+        }
+        sheet.setDescription(kept);
+        sheets.save(sheet);
+        return kept;
+    }
+
+    /** Sets the description of an imported character, giving it a sheet if it has none. */
+    public void describe(UUID sessionId, UUID characterId, String description) {
+        CharacterSheet sheet = sheets.findById(characterId)
+                .orElseGet(() -> new CharacterSheet(characterId, sessionId));
+        sheet.setDescription(BoardService.description(description));
         sheets.save(sheet);
     }
 
@@ -736,6 +763,11 @@ public class CharacterSheets {
     }
 
     private Change change(UUID sessionId, UUID characterId, CharacterSheet sheet) {
+        return change(sessionId, characterId, sheet, false);
+    }
+
+    /** @param described whether the description changed, which every token of the character then shows */
+    private Change change(UUID sessionId, UUID characterId, CharacterSheet sheet, boolean described) {
         Context context = context(sessionId);
         List<TokenWound> wounds = wounds(context, sheet);
         List<BoardEvent> tokenEvents = new ArrayList<>();
@@ -744,7 +776,12 @@ public class CharacterSheets {
             if (token.getType() == TokenType.PC && token.getOwnerParticipantId() != null) {
                 owners.add(token.getOwnerParticipantId());
             }
+            // A token loaded before the change still has the description it had then.
+            token.setDescription(sheet.getDescription());
             BoardEvent event = setWounds(token, wounds);
+            if (event == null && described) {
+                event = BoardEvent.tokenUpdated(token.getMapId(), TokenDto.from(tokens.save(token)));
+            }
             if (event != null) {
                 tokenEvents.add(event);
             }
@@ -795,11 +832,15 @@ public class CharacterSheets {
     }
 
     private CharacterSheetDto dto(UUID characterId, CharacterSheet sheet, boolean gm) {
-        return dto(characterId, tokens.findByCharacterId(characterId).stream().map(Token::getId).toList(), sheet, gm);
+        return dto(characterId, tokens.findByCharacterId(characterId), sheet, gm);
     }
 
-    /** The sheet as the GM ({@code gm}) or a player sees it: only the GM gets the held experience. */
-    private CharacterSheetDto dto(UUID characterId, List<UUID> tokenIds, CharacterSheet sheet, boolean gm) {
+    /**
+     * The sheet of a character with these tokens as the GM ({@code gm}) or a player sees it: only the GM gets the held
+     * experience.
+     */
+    private CharacterSheetDto dto(UUID characterId, List<Token> characterTokens, CharacterSheet sheet, boolean gm) {
+        List<UUID> tokenIds = characterTokens.stream().map(Token::getId).toList();
         if (sheet == null) {
             return new CharacterSheetDto(characterId, tokenIds, List.of(), List.of(), null, List.of());
         }
@@ -828,6 +869,6 @@ public class CharacterSheets {
                         .toList(),
                 sheet.getTotalAp(),
                 sheet.getGear().stream().map(GearDto::from).toList(),
-                table == null ? null : table.getId());
+                table == null ? null : table.getId(), sheet.getDescription());
     }
 }

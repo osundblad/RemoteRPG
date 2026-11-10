@@ -172,7 +172,9 @@ class MultiMapTests {
 
         // Renamed, the copy is still the same character, so it is not copied again; players never see the link.
         board.updateToken(gm, sessionId, dungeon,
-                new UpdateTokenCommand(ariaCopy.id(), "Aria the Bold", "", "#ff0000", null));
+                new UpdateTokenCommand(ariaCopy.id(), "Aria the Bold", "#ff0000", null));
+        assertThat(map(gm, town).tokens().getFirst().label()).isEqualTo("Aria");
+        assertThat(map(gm, dungeon).tokens().getFirst().description()).isEqualTo("Brave");
         assertThat(board.copyTokens(gm, sessionId, dungeon, new CopyTokensCommand(List.of(aria), 0, 0))).isEmpty();
         assertThat(map(gm, dungeon).tokens()).hasSize(2);
         reveal(dungeon, true);

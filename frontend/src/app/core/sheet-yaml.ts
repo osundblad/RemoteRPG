@@ -26,7 +26,7 @@ export type SheetFile =
   | { ok: true; type: TokenType | null; name: string | null; sheet: SheetInput; ignored: string[] }
   | { ok: false; problems: string[] };
 
-const KEYS = ['type', 'name', 'stats', 'skills', 'hp', 'gear'];
+const KEYS = ['type', 'name', 'description', 'stats', 'skills', 'hp', 'gear'];
 const HP_KEYS = ['table', 'total', 'locations', 'ap'];
 const SKILL_KEYS = ['value', 'experience', 'held'];
 const LOCATION_KEYS = ['name', 'hp', 'ap'];
@@ -42,6 +42,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * <pre>
  * type: NPC
  * name: Orc
+ * description: Guards the **gate**
  * stats:
  *   STR: 13
  * skills:
@@ -72,7 +73,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * Total HP and the hit locations the campaign uses, are listed, those without a value left empty (read back as not
  * set), so the file is also a template to fill in. The campaign's skills come first, in its order with its groups as
  * comments, then the sheet's other skills. A skill with experience has its value and experience, and the experience
- * the GM holds back (only in the GM's sheets).
+ * the GM holds back (only in the GM's sheets). The description (Markdown) is the one the character's tokens share.
  */
 export function sheetToYaml(
   type: TokenType,
@@ -84,7 +85,7 @@ export function sheetToYaml(
 ): string {
   const statValues = new Map(sheet.stats.map((s) => [s.statId, s.value]));
   const locationMax = new Map(sheet.locations.map((l) => [l.locationId, l.max]));
-  const file: Record<string, unknown> = { type, name };
+  const file: Record<string, unknown> = { type, name, description: sheet.description || null };
   file['stats'] = orEmpty(
     stats.map((s) => [s.abbreviation, (s.id && statValues.get(s.id)) ?? null]),
   );
@@ -224,6 +225,16 @@ export function sheetFromYaml(text: string): SheetFile {
   if (file['name'] !== undefined && file['name'] !== null) {
     name = String(file['name']).trim() || null;
   }
+  // Left empty, it takes the description away; a file without it keeps the one there is.
+  let description: string | null = null;
+  if ('description' in file) {
+    const value = file['description'];
+    if (value === null || ['string', 'number', 'boolean'].includes(typeof value)) {
+      description = String(value ?? '').trim();
+    } else {
+      ignored.push('description');
+    }
+  }
 
   const values = (what: string, value: unknown): Record<string, number> => {
     if (value === undefined || value === null) {
@@ -302,6 +313,7 @@ export function sheetFromYaml(text: string): SheetFile {
       ...(Object.keys(experience).length ? { experience } : {}),
       ...(Object.keys(held).length ? { heldExperience: held } : {}),
       ...('gear' in file ? { gear: gearValues(file['gear'], ignored) } : {}),
+      ...(description !== null ? { description } : {}),
     },
     ignored,
   };
@@ -631,6 +643,7 @@ export function withoutUnknownNames(
         ...(sheet.hp.table ? { table: sheet.hp.table } : {}),
       },
       ...(gear ? { gear } : {}),
+      ...(sheet.description != null ? { description: sheet.description } : {}),
     },
     ignored,
   };
