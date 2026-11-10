@@ -1,5 +1,36 @@
 ## TODO
 
+### Bugs:
+
+typ: should be a set
+```json
+[
+  {
+    "result": "Dvärgyxa koppar klinga och skaft av ask",
+    "attributes": {
+      "material": [
+        "koppar",
+        "ask"
+      ],
+      "effekt": [
+        "-1 skada (koppar)",
+        "-1 BV (koppar)",
+        "+1 CL dravapen (magi)"
+      ],
+      "typ": [
+        "vapen",
+        "vapen"
+      ],
+      "ålder": [
+        "gammal"
+      ]
+    }
+  }
+]
+```
+
+## Features:
+
 * Page for generating PCs/monsters etc
 * Search/filter PC/NPCs skills (if more than 10)
 * Set equipped weapon/shield
