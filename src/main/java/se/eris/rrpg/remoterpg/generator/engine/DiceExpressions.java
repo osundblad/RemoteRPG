@@ -7,7 +7,8 @@ import java.util.function.IntUnaryOperator;
 /**
  * Evaluates the expressions of table entries: numbers, quoted strings, {@code + - * /}, parentheses and the dice
  * functions {@code d(sides)}, {@code d2()} ... {@code d1000()}, {@code nd(n, sides)}, plus {@code floor}, {@code ceil},
- * {@code round}, {@code abs}, {@code min} and {@code max}. The syntax is the JavaScript subset the magic-item tables
+ * {@code round}, {@code abs}, {@code min}, {@code max} and {@code clamp(value, min, max)}. The syntax is the JavaScript
+ * subset the magic-item tables
  * use, but nothing else is run, so tables written by other game masters are safe to roll on the server.
  * {@code +} with a string joins text, as in JavaScript; whole numbers print without decimals.
  */
@@ -186,8 +187,19 @@ public final class DiceExpressions {
             case "abs" -> Math.abs(single(name, args));
             case "min" -> args.stream().mapToDouble(Double::doubleValue).min().orElseThrow(() -> error("min() needs a value"));
             case "max" -> args.stream().mapToDouble(Double::doubleValue).max().orElseThrow(() -> error("max() needs a value"));
+            case "clamp" -> clamp(name, args);
             default -> throw error("Unknown function '%s'".formatted(name));
         };
+    }
+
+    private double clamp(String name, List<Double> args) {
+        arguments(name, args, 3);
+        double min = args.get(1);
+        double max = args.get(2);
+        if (min > max) {
+            throw error("%s() needs a min no larger than its max".formatted(name));
+        }
+        return Math.clamp(args.getFirst(), min, max);
     }
 
     private double roll(int sides) {

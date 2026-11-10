@@ -37,6 +37,9 @@ class DiceExpressionsTests {
         assertThat(eval("nd(3, 6)")).isEqualTo("18");
         assertThat(eval("max(1, d6(), 3)")).isEqualTo("6");
         assertThat(eval("d100()")).isEqualTo("100");
+        assertThat(eval("clamp(d(20), 3, 18)")).isEqualTo("18");
+        assertThat(eval("Math.clamp(1, 3, 18)")).isEqualTo("3");
+        assertThat(eval("clamp(7.5, 3, 18)")).isEqualTo("7.5");
     }
 
     @Test
@@ -56,7 +59,7 @@ class DiceExpressionsTests {
     @Test
     void refusesAnythingElse() {
         for (String bad : new String[] {"", "d(0)", "java.lang.System.exit(0)", "foo()", "1 +", "(1", "'open",
-                "1 / 0", "nd(5000, 6)", "d6", "1; 2"}) {
+                "1 / 0", "nd(5000, 6)", "d6", "1; 2", "clamp(5, 1)", "clamp(5, 9, 1)"}) {
             assertThatThrownBy(() -> eval(bad)).as(bad).isInstanceOf(IllegalArgumentException.class);
         }
     }

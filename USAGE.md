@@ -298,7 +298,8 @@ campaign. The players never see them.
   the project. Names are letters, digits and `_`.
 - `weight` (1 if left out) is the row's chance relative to the other rows.
 - `expressions` are evaluated and replace `${1}`, `${2}`, ... in the result and the attributes: numbers, `+ - * /`,
-  parentheses, `'text'`, `d(6)`, `d2()` to `d1000()`, `nd(3, 6)` (3d6), `floor`, `ceil`, `round`, `abs`, `min`, `max`.
+  parentheses, `'text'`, `d(6)`, `d2()` to `d1000()`, `nd(3, 6)` (3d6), `floor`, `ceil`, `round`, `abs`, `min`, `max`,
+  `clamp(value, min, max)` (e.g. `clamp(nd(3, 6) - 2, 3, 18)`).
 - `attributes` are collected along all the tables rolled and come with the result.
 - `parameters` are set when the row is rolled; `weightMods` change a row's weight while a parameter is set:
   `=N`, `*N`, `*N/M`, `/N`, `+N`, `-N` or `X` (never), applied in that order. Example:

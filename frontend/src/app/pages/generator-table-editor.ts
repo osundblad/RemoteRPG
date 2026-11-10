@@ -214,7 +214,8 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
                   <button type="button" class="small" (click)="addExpression(i)">Add expression</button>
                 }
                 <p class="hint">
-                  d(6), d20(), nd(3, 6), floor(), min(), max(), + - * / and 'text'. Each value
+                  d(6), d20(), nd(3, 6), floor(), min(), max(), clamp(value, min, max), + - * / and
+                  'text'. Each value
                   replaces $&#123;n&#125; in the result and the attributes.
                 </p>
               </div>
