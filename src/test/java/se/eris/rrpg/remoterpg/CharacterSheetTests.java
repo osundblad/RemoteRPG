@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.domain.GearEffects.StatChange;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.StatModifierStyle;
 import se.eris.rrpg.remoterpg.domain.TokenType;
@@ -18,6 +19,7 @@ import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
 import se.eris.rrpg.remoterpg.dto.CopyTokensCommand;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.EventType;
+import se.eris.rrpg.remoterpg.dto.GearDto;
 import se.eris.rrpg.remoterpg.dto.HitLocationDto;
 import se.eris.rrpg.remoterpg.dto.HitLocationTableDto;
 import se.eris.rrpg.remoterpg.dto.HitPointsDto;
@@ -27,6 +29,7 @@ import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SetCurrentHpRequest;
 import se.eris.rrpg.remoterpg.dto.SetExperienceRequest;
 import se.eris.rrpg.remoterpg.dto.SetStatModifierRequest;
+import se.eris.rrpg.remoterpg.dto.SheetGearRequest;
 import se.eris.rrpg.remoterpg.dto.SheetInput;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.UpdateCampaignStatsRequest;
@@ -284,6 +287,56 @@ class CharacterSheetTests {
 
         campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats));
         assertThat(sessions.snapshot(gm, sessionId).statModifierStyle()).isEqualTo(StatModifierStyle.STRUCK);
+    }
+
+    @Test
+    void theSheetsAreSentAgainAsTheyReadAfterTheSettingsChange() {
+        sheets.replace(gm, sessionId, hero, orcSheet(5));
+        List<CampaignStatDto> stats = sessions.snapshot(gm, sessionId).stats();
+        campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats.subList(1, stats.size())));
+        trackHitPoints(true, false);
+
+        List<CharacterSheets.Change> changes = sheets.refreshSheets(sessionId);
+
+        assertThat(changes).hasSize(1);
+        CharacterSheets.Change change = changes.getFirst();
+        assertThat(change.owners()).containsExactly(player.participantId());
+        assertThat(change.sheet().sheet().stats()).extracting(CharacterSheetDto.StatValue::statId)
+                .containsExactly(stats.get(2).id()); // STR went with its stat, CON stays
+        assertThat(change.sheet().sheet()).isEqualTo(sheets.get(gm, sessionId, hero));
+        assertThat(change.playerSheet().sheet()).isEqualTo(sheets.get(player, sessionId, hero));
+    }
+
+    @Test
+    void statsTheCampaignGetsLaterAreTakenFromTheSheetFileWithTheCurrentHpExperienceAndGearKept() {
+        SheetInput file = new SheetInput(map("STR", 13, "LUCK", 15), map("Dodge", 30),
+                new SheetInput.Hp(15, map("Head", 5)), null, null,
+                List.of(new SheetInput.Gear("Charm", true, null, null, map("LUCK", 2), null)));
+        sheets.replace(gm, sessionId, hero, file);
+        sheets.setCurrentHp(gm, sessionId, hero, new SetCurrentHpRequest(locationId("Head"), 2));
+        sheets.setExperience(player, sessionId, hero, new SetExperienceRequest("Dodge", 3, null));
+        UUID str = sessions.snapshot(gm, sessionId).stats().getFirst().id();
+        sheets.setStatModifier(gm, sessionId, hero, new SetStatModifierRequest(str, -2));
+        UUID charm = sheets.get(gm, sessionId, hero).gear().getFirst().id();
+        sheets.setGear(player, sessionId, hero, new SheetGearRequest(null, charm, false, null));
+        assertThat(sheets.get(gm, sessionId, hero).stats()).extracting(CharacterSheetDto.StatValue::statId)
+                .containsExactly(str);
+
+        List<CampaignStatDto> stats = new ArrayList<>(sessions.snapshot(gm, sessionId).stats());
+        stats.add(new CampaignStatDto(null, "Luck", "LUCK"));
+        campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats));
+        sheets.refreshSheets(sessionId);
+
+        UUID luck = sessions.snapshot(gm, sessionId).stats().getLast().id();
+        CharacterSheetDto sheet = sheets.get(gm, sessionId, hero);
+        assertThat(sheet.stats()).containsExactly(new CharacterSheetDto.StatValue(str, 13, -2),
+                new CharacterSheetDto.StatValue(luck, 15));
+        assertThat(sheet.locations()).containsExactly(new CharacterSheetDto.LocationHp(locationId("Head"), 5, 2));
+        assertThat(sheet.skills()).containsExactly(new CharacterSheetDto.Skill("Dodge", 30, 3));
+        GearDto gear = sheet.gear().getFirst();
+        assertThat(gear.id()).isEqualTo(charm);
+        assertThat(gear.active()).isFalse();
+        assertThat(gear.stats()).containsExactly(new StatChange(luck, 2));
     }
 
     @Test

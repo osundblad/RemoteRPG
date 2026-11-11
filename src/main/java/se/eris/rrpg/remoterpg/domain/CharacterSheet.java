@@ -54,6 +54,12 @@ public class CharacterSheet {
     @Column(nullable = false)
     private String description = "";
 
+    /**
+     * The sheet file (or edit) last put on the sheet, as JSON, so values the campaign had no stat or hit location for
+     * then can be used when it gets them; null for none.
+     */
+    private String source;
+
     @ElementCollection
     @CollectionTable(name = "character_stat", joinColumns = @JoinColumn(name = "character_id"))
     private List<StatValue> stats = new ArrayList<>();

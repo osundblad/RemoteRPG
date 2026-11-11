@@ -167,12 +167,13 @@ public class SessionController {
         return events.getFirst().states();
     }
 
-    /** GM: saves the campaign's hit point settings and returns them as stored. */
+    /** GM: saves the campaign's hit point settings and returns them as stored; the sheets are sent again. */
     @PutMapping("/sessions/{sessionId}/hit-points")
     public HitPointsDto updateHitPoints(@PathVariable UUID sessionId, @RequestBody HitPointsDto request,
                                         Principal principal) {
         BoardEvent event = hitLocations.update(Principals.from(principal), sessionId, request);
         publisher.publish(sessionId, event);
+        characterSheets.refreshSheets(sessionId).forEach(publisher::publishSheet);
         characterSheets.refreshWounds(sessionId).forEach(e -> publisher.publish(sessionId, e));
         return event.hitPoints();
     }
@@ -183,12 +184,13 @@ public class SessionController {
         return campaignStats.withCounts(Principals.from(principal), sessionId);
     }
 
-    /** GM: saves the campaign's list of stats and returns it as stored. */
+    /** GM: saves the campaign's list of stats and returns it as stored; the sheets are sent again. */
     @PutMapping("/sessions/{sessionId}/stats")
     public List<CampaignStatDto> updateStats(@PathVariable UUID sessionId,
                                              @RequestBody UpdateCampaignStatsRequest request, Principal principal) {
         BoardEvent event = campaignStats.update(Principals.from(principal), sessionId, request);
         publisher.publish(sessionId, event);
+        characterSheets.refreshSheets(sessionId).forEach(publisher::publishSheet);
         return event.stats();
     }
 

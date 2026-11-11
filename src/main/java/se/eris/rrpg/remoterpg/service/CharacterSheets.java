@@ -35,6 +35,7 @@ import se.eris.rrpg.remoterpg.repository.HitLocationRepository;
 import se.eris.rrpg.remoterpg.repository.HitLocationTableRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -62,6 +63,8 @@ import java.util.stream.Stream;
 public class CharacterSheets {
 
     public static final int MAX_VALUE = 999;
+
+    private static final JsonMapper JSON = JsonMapper.builder().build();
     public static final int MIN_CURRENT_HP = -999;
     public static final int MAX_SKILLS = 100;
     public static final int MAX_SKILL_NAME = 40;
@@ -137,6 +140,7 @@ public class CharacterSheets {
         CharacterSheet sheet = sheets.findById(token.getCharacterId())
                 .orElseGet(() -> new CharacterSheet(token.getCharacterId(), sessionId));
         apply(sheet, input, actor.isGm());
+        remember(sheet, input);
         String before = sheet.getDescription();
         if (input.description() != null) {
             sheet.setDescription(BoardService.description(input.description()));
@@ -377,6 +381,7 @@ public class CharacterSheets {
         CharacterSheet sheet = new CharacterSheet(characterId, sessionId);
         if (input != null) {
             apply(sheet, input, actor.isGm());
+            remember(sheet, input);
         }
         sheet.setDescription(kept);
         sheets.save(sheet);
@@ -389,6 +394,64 @@ public class CharacterSheets {
                 .orElseGet(() -> new CharacterSheet(characterId, sessionId));
         sheet.setDescription(BoardService.description(description));
         sheets.save(sheet);
+    }
+
+    /**
+     * Matches the sheet file last put on every sheet of the campaign to its stats and hit locations again, after they
+     * changed; returns every sheet, with the wounds and weapons on its tokens.
+     */
+    public List<Change> refreshSheets(UUID sessionId) {
+        List<Change> changes = new ArrayList<>();
+        for (CharacterSheet sheet : sheets.findBySessionId(sessionId)) {
+            rematch(sheet);
+            sheets.save(sheet);
+            changes.add(change(sessionId, sheet.getCharacterId(), sheet));
+        }
+        return changes;
+    }
+
+    private static void remember(CharacterSheet sheet, SheetInput input) {
+        sheet.setSource(JSON.writeValueAsString(new SheetInput(input.stats(), input.skills(), input.hp(),
+                input.experience(), input.heldExperience(), input.gear(), input.weapons(), null)));
+    }
+
+    /**
+     * Puts the stat values, max HP and armor points of the sheet's file on it again, so those the campaign had no stat
+     * or hit location for then are used now, keeping current HP and stat modifiers. The skills, experience and gear
+     * stay; gear and weapons from the file get their stat changes again.
+     */
+    private void rematch(CharacterSheet sheet) {
+        if (sheet.getSource() == null) {
+            return;
+        }
+        SheetInput source = JSON.readValue(sheet.getSource(), SheetInput.class);
+        Map<String, Integer> skills = new LinkedHashMap<>();
+        Map<String, Integer> experience = new HashMap<>();
+        sheet.getSkills().forEach(s -> {
+            skills.put(s.getName(), s.getValue());
+            experience.put(s.getName(), s.getExperience());
+        });
+        apply(sheet, new SheetInput(source.stats(), skills, source.hp(), experience, null, null, null, null), false);
+
+        Map<String, UUID> statIds = new HashMap<>();
+        stats.findBySessionIdOrderBySortOrder(sheet.getSessionId())
+                .forEach(s -> statIds.put(key(s.getAbbreviation()), s.getId()));
+        Map<String, SheetInput.Gear> gear = byName(source.gear());
+        Map<String, SheetInput.Gear> weapons = byName(source.weapons());
+        for (Gear piece : sheet.getGear()) {
+            SheetInput.Gear entry = (piece.isWeapon() ? weapons : gear).get(key(piece.getName()));
+            if (entry != null) {
+                CampaignGears.fromFile(List.of(entry), statIds, true, piece.isWeapon()).stream().findFirst()
+                        .ifPresent(g -> piece.setEffects(g.effects()));
+            }
+        }
+    }
+
+    private static Map<String, SheetInput.Gear> byName(List<SheetInput.Gear> list) {
+        Map<String, SheetInput.Gear> byName = new HashMap<>();
+        listOf(list).stream().filter(g -> g != null && g.name() != null)
+                .forEach(g -> byName.putIfAbsent(key(g.name()), g));
+        return byName;
     }
 
     /** Puts the wounds of every character in the campaign on its tokens again, e.g. after hit point settings changed. */
@@ -534,13 +597,14 @@ public class CharacterSheets {
             }
         });
         CharacterSheet sheet = new CharacterSheet(characterId, sessionId);
-        apply(sheet, new SheetInput(archived.stats(), archived.skills(),
+        SheetInput input = new SheetInput(archived.stats(), archived.skills(),
                 new SheetInput.Hp(archived.totalMax(), hpLocations, archived.totalAp(), apLocations,
                         archived.table()),
                 archived.experience(), archived.heldExperience(),
                 listOf(archived.gear()).stream().map(CharacterSheets::gearInput).toList(),
-                listOf(archived.weapons()).stream().map(CharacterSheets::gearInput).toList(), null),
-                true, archived.statModifiers());
+                listOf(archived.weapons()).stream().map(CharacterSheets::gearInput).toList(), null);
+        apply(sheet, input, true, archived.statModifiers());
+        remember(sheet, input);
         if (sheet.getTotalHpMax() != null && archived.totalCurrent() != null) {
             sheet.setTotalHpCurrent(currentHp(archived.totalCurrent(), sheet.getTotalHpMax()));
         }
