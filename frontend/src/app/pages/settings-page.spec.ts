@@ -16,7 +16,10 @@ const rules: SessionSettings = {
 };
 
 describe('SettingsPage', () => {
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+  });
 
   function create(isGm: boolean) {
     const updateSettings = vi.fn();
@@ -106,6 +109,32 @@ describe('SettingsPage', () => {
     expect(folds.map((d) => d.open)).toEqual([false, false, false, false, false]);
     (folds[2].querySelector('summary') as HTMLElement).click();
     expect(folds.map((d) => d.open)).toEqual([false, false, true, false, false]);
+  });
+
+  it('opens again on the tab and with the folds it was left with, in this browser tab', () => {
+    const first = create(true);
+    first.open('Campaign');
+    const folds = [...first.root.querySelectorAll<HTMLDetailsElement>('details.fold')];
+    for (const i of [2, 4]) {
+      folds[i].open = true;
+      folds[i].dispatchEvent(new Event('toggle'));
+    }
+    first.fixture.detectChanges();
+    TestBed.resetTestingModule();
+
+    const { root, tab } = create(true);
+    expect(tab('Campaign').getAttribute('aria-selected')).toBe('true');
+    expect(
+      [...root.querySelectorAll<HTMLDetailsElement>('details.fold')].map((d) => d.open),
+    ).toEqual([false, false, true, false, true]);
+    expect(localStorage.getItem('rrpg.settingsView')).toBeNull();
+  });
+
+  it('opens on the first tab when the one it was left on is for the GM only', () => {
+    sessionStorage.setItem('rrpg.settingsView', JSON.stringify({ tab: 'campaign', open: [] }));
+    const { root, tab } = create(false);
+    expect(tab('Keyboard shortcuts').getAttribute('aria-selected')).toBe('true');
+    expect(root.querySelector('details.fold')).toBeNull();
   });
 
   it('hides the maps and campaign tabs from players and skips them with the arrow keys', () => {

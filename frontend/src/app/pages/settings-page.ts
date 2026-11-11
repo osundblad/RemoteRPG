@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, HostListener, inject, signal } from '@angular/core';
+import { Component, computed, effect, HostListener, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { PaletteEditor } from '../board/palette-editor';
 import { BoardStore } from '../core/board.store';
@@ -31,6 +31,37 @@ const TABS: readonly { id: SettingsTab; label: string; gmOnly: boolean }[] = [
   { id: 'misc', label: 'Misc', gmOnly: false },
   { id: 'campaign', label: 'Campaign', gmOnly: true },
 ];
+
+/** The folds of the Campaign tab. */
+type Fold = 'states' | 'hitPoints' | 'stats' | 'skills' | 'gear';
+
+/**
+ * The tab and the open folds, kept for this browser tab (sessionStorage survives a reload) so the page opens as it was
+ * left.
+ */
+const VIEW_KEY = 'rrpg.settingsView';
+
+interface StoredView {
+  tab?: SettingsTab;
+  open?: Fold[];
+}
+
+function storedView(): StoredView {
+  try {
+    const view = JSON.parse(sessionStorage.getItem(VIEW_KEY) ?? '{}') as StoredView;
+    return { tab: view.tab, open: Array.isArray(view.open) ? view.open : [] };
+  } catch {
+    return {};
+  }
+}
+
+function storeView(view: StoredView): void {
+  try {
+    sessionStorage.setItem(VIEW_KEY, JSON.stringify(view));
+  } catch {
+    // Without storage the page just opens on the first tab.
+  }
+}
 
 const SELECTION_FOLLOW_OPTIONS: readonly { value: SelectionFollow; label: string }[] = [
   { value: 'open', label: 'Show its section, and open the side panel if it is hidden' },
@@ -253,7 +284,7 @@ const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: s
             as a file, and replaced by uploading one (what it leaves out is emptied).
           </p>
           <app-campaign-settings-file />
-          <details class="fold">
+          <details class="fold" [open]="open().has('states')" (toggle)="setOpen('states', $event)">
             <summary class="heading">
               <h2>PC/NPC states</h2>
               <app-info-tip
@@ -265,7 +296,11 @@ const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: s
             </summary>
             <app-campaign-states-editor />
           </details>
-          <details class="fold">
+          <details
+            class="fold"
+            [open]="open().has('hitPoints')"
+            (toggle)="setOpen('hitPoints', $event)"
+          >
             <summary class="heading">
               <h2>Hit points</h2>
               <app-info-tip
@@ -277,7 +312,7 @@ const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: s
             </summary>
             <app-hit-locations-editor />
           </details>
-          <details class="fold">
+          <details class="fold" [open]="open().has('stats')" (toggle)="setOpen('stats', $event)">
             <summary class="heading">
               <h2>Stats</h2>
               <app-info-tip
@@ -289,7 +324,7 @@ const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: s
             </summary>
             <app-campaign-stats-editor />
           </details>
-          <details class="fold">
+          <details class="fold" [open]="open().has('skills')" (toggle)="setOpen('skills', $event)">
             <summary class="heading">
               <h2>Skills</h2>
               <app-info-tip
@@ -301,7 +336,7 @@ const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: s
             </summary>
             <app-campaign-skills-editor />
           </details>
-          <details class="fold">
+          <details class="fold" [open]="open().has('gear')" (toggle)="setOpen('gear', $event)">
             <summary class="heading">
               <h2>Gear</h2>
               <app-info-tip
@@ -467,7 +502,31 @@ export class SettingsPage {
   protected readonly router = inject(Router);
 
   protected readonly tabs = computed(() => TABS.filter((t) => !t.gmOnly || this.store.isGm()));
-  protected readonly tab = signal<SettingsTab>('shortcuts');
+  private readonly stored = storedView();
+  protected readonly tab = signal<SettingsTab>(
+    this.tabs().some((t) => t.id === this.stored.tab) ? this.stored.tab! : 'shortcuts',
+  );
+  /** The folds of the Campaign tab that are open. */
+  protected readonly open = signal<ReadonlySet<Fold>>(new Set(this.stored.open));
+
+  constructor() {
+    effect(() => storeView({ tab: this.tab(), open: [...this.open()] }));
+  }
+
+  protected setOpen(fold: Fold, event: Event): void {
+    const isOpen = (event.target as HTMLDetailsElement).open;
+    if (isOpen !== this.open().has(fold)) {
+      this.open.update((folds) => {
+        const next = new Set(folds);
+        if (isOpen) {
+          next.add(fold);
+        } else {
+          next.delete(fold);
+        }
+        return next;
+      });
+    }
+  }
   protected readonly palettes = PALETTES;
   protected readonly selectionFollowOptions = SELECTION_FOLLOW_OPTIONS;
   protected readonly defaults = DEFAULT_PALETTES;
