@@ -102,6 +102,7 @@ describe('BoardToolbar', () => {
       'Draw section',
       'Walls section',
       'Notes section',
+      'Sheet section',
     ]);
     expect(title()).toBe('Play');
 
@@ -119,6 +120,18 @@ describe('BoardToolbar', () => {
     open(fixture, 'Play');
     expect(title()).toBe('Play');
     expect(root.classList).not.toContain('collapsed');
+  });
+
+  it('offers a Sheet section that asks for a PC/NPC until one is given, and tells which section is shown', () => {
+    const { fixture } = create(false, false);
+    const root = fixture.nativeElement as HTMLElement;
+    const shown: (string | null)[] = [];
+    fixture.componentInstance.sectionShown.subscribe((s) => shown.push(s));
+    open(fixture, 'Sheet');
+    TestBed.tick();
+    expect(root.querySelector('.content.sheet .hint')?.textContent).toContain('Select a PC or NPC');
+    expect(root.querySelector('app-character-sheet-panel')).toBeNull();
+    expect(shown.at(-1)).toBe('Sheet');
   });
 
   it('falls back to Play when the section remembered is not there for the viewer', () => {
@@ -224,7 +237,7 @@ describe('BoardToolbar', () => {
     const { fixture, buttons: play } = create(false, false);
     const root = fixture.nativeElement as HTMLElement;
 
-    expect(stripLabels(root)).toEqual(['Play section', 'Draw section']);
+    expect(stripLabels(root)).toEqual(['Play section', 'Draw section', 'Sheet section']);
     const buttons = [...play, ...open(fixture, 'Draw')];
     const labels = buttons.map((b) => b.getAttribute('aria-label') ?? b.textContent?.trim());
     expect(labels).toContain('Move');
@@ -504,7 +517,7 @@ describe('BoardToolbar', () => {
   it('hides the drawing tools from players until the GM allows drawing', () => {
     localStorage.setItem('rrpg.toolbarSection', 'Draw');
     const noDrawing = create(false, false, { all: false, players: false }, false);
-    expect(stripLabels(noDrawing.fixture.nativeElement)).toEqual(['Play section']);
+    expect(stripLabels(noDrawing.fixture.nativeElement)).toEqual(['Play section', 'Sheet section']);
     expect(
       noDrawing.buttons.map((b) => b.getAttribute('aria-label') ?? b.textContent?.trim()),
     ).toEqual(['Move', 'Fit view']);

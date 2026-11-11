@@ -93,6 +93,18 @@ function experienceValue(text: string): number {
 
 const TOTAL = 'total';
 
+/** The GM sees every sheet; a player those of the PCs they control. */
+export function canSeeSheet(
+  token: Token,
+  isGm: boolean,
+  selfId: string | null | undefined,
+): boolean {
+  return (
+    isGm ||
+    (token.type === 'PC' && !!token.ownerParticipantId && token.ownerParticipantId === selfId)
+  );
+}
+
 export function errorText(e: unknown, fallback: string): string {
   return e instanceof HttpErrorResponse && typeof e.error?.message === 'string'
     ? e.error.message
@@ -331,7 +343,13 @@ export function errorText(e: unknown, fallback: string): string {
       } @else if (sheet(); as s) {
         <app-description-view [text]="s.description ?? null" [placeholder]="null" />
         @if (!hasValues()) {
-          <p class="hint">No sheet yet: download the empty sheet, fill it in and upload it.</p>
+          <p class="hint">
+            @if (readOnly()) {
+              No sheet yet.
+            } @else {
+              No sheet yet: download the empty sheet, fill it in and upload it.
+            }
+          </p>
         }
         @if (statRows().length) {
           <dl class="stats" aria-label="Stats">
@@ -342,27 +360,31 @@ export function errorText(e: unknown, fallback: string): string {
                 [class.raised]="row.change > 0"
               >
                 <dt>
-                  <button
-                    type="button"
-                    class="step"
-                    [attr.aria-label]="'Lower ' + row.name"
-                    [disabled]="row.temporary <= 0"
-                    (click)="stepStat(row.statId, -1)"
-                  >
-                    -</button
-                  ><span class="abbreviation">{{ row.abbreviation }}</span
-                  ><button
-                    type="button"
-                    class="step"
-                    [attr.aria-label]="'Raise ' + row.name"
-                    [disabled]="row.temporary >= maxValue"
-                    (click)="stepStat(row.statId, 1)"
-                  >
-                    +
-                  </button>
+                  @if (readOnly()) {
+                    <span class="abbreviation">{{ row.abbreviation }}</span>
+                  } @else {
+                    <button
+                      type="button"
+                      class="step"
+                      [attr.aria-label]="'Lower ' + row.name"
+                      [disabled]="row.temporary <= 0"
+                      (click)="stepStat(row.statId, -1)"
+                    >
+                      -</button
+                    ><span class="abbreviation">{{ row.abbreviation }}</span
+                    ><button
+                      type="button"
+                      class="step"
+                      [attr.aria-label]="'Raise ' + row.name"
+                      [disabled]="row.temporary >= maxValue"
+                      (click)="stepStat(row.statId, 1)"
+                    >
+                      +
+                    </button>
+                  }
                 </dt>
                 <dd [attr.aria-label]="row.title">
-                  @if (row.modifier) {
+                  @if (row.modifier && !readOnly()) {
                     <button
                       type="button"
                       class="modified"
@@ -411,12 +433,18 @@ export function errorText(e: unknown, fallback: string): string {
                       >{{ skill.experience ?? 0 }}</span
                     >
                   }
-                  <app-experience-stepper
-                    [value]="experienceOf(skill)"
-                    [skill]="skill.name"
-                    [held]="isGm()"
-                    (stepped)="changeExperience(skill.name, experienceOf(skill) + $event)"
-                  />
+                  @if (readOnly()) {
+                    <span class="xp-seen" [attr.aria-label]="'Experience in ' + skill.name">{{
+                      experienceOf(skill)
+                    }}</span>
+                  } @else {
+                    <app-experience-stepper
+                      [value]="experienceOf(skill)"
+                      [skill]="skill.name"
+                      [held]="isGm()"
+                      (stepped)="changeExperience(skill.name, experienceOf(skill) + $event)"
+                    />
+                  }
                 }
               </li>
             }
@@ -448,14 +476,20 @@ export function errorText(e: unknown, fallback: string): string {
                 [class.unsaved]="row.unsaved"
               >
                 <span class="name">{{ row.name }}</span>
-                <input
-                  type="number"
-                  [min]="minHp"
-                  [max]="row.max"
-                  [attr.aria-label]="'Current HP of ' + row.name"
-                  [value]="row.current"
-                  (input)="editHp(row.key, row.locationId, row.max, $event)"
-                />
+                @if (readOnly()) {
+                  <span class="current-hp" [attr.aria-label]="'Current HP of ' + row.name">{{
+                    row.current
+                  }}</span>
+                } @else {
+                  <input
+                    type="number"
+                    [min]="minHp"
+                    [max]="row.max"
+                    [attr.aria-label]="'Current HP of ' + row.name"
+                    [value]="row.current"
+                    (input)="editHp(row.key, row.locationId, row.max, $event)"
+                  />
+                }
                 <span class="max">/ {{ row.max }}</span>
                 @if (row.ap !== null) {
                   <span
@@ -475,16 +509,18 @@ export function errorText(e: unknown, fallback: string): string {
           </ul>
           <ng-template #healAllButton>
             <span class="heal-col">
-              <button
-                type="button"
-                class="heal"
-                aria-label="Heal"
-                title="Heal: Total HP and every hit location back to max"
-                [disabled]="allHealed()"
-                (click)="healAll()"
-              >
-                <app-icon name="heal" [size]="16" />
-              </button>
+              @if (!readOnly()) {
+                <button
+                  type="button"
+                  class="heal"
+                  aria-label="Heal"
+                  title="Heal: Total HP and every hit location back to max"
+                  [disabled]="allHealed()"
+                  (click)="healAll()"
+                >
+                  <app-icon name="heal" [size]="16" />
+                </button>
+              }
             </span>
           </ng-template>
           @if (pending().size) {
@@ -506,6 +542,7 @@ export function errorText(e: unknown, fallback: string): string {
                     <input
                       type="checkbox"
                       [checked]="g.active"
+                      [disabled]="readOnly()"
                       (change)="setGearActive(g.id!, checked($event))"
                     />
                     {{ g.name }}
@@ -529,59 +566,61 @@ export function errorText(e: unknown, fallback: string): string {
       @if (notice(); as text) {
         <p class="hint" role="status">{{ text }}</p>
       }
-      <div class="actions">
-        @if (draft()) {
-          <button type="button" class="small primary" [disabled]="saving()" (click)="saveDraft()">
-            {{ saving() ? 'Saving...' : 'Save' }}
-          </button>
-          <button type="button" class="small" (click)="editingDone.emit()">Cancel</button>
-        } @else if (hasHeld()) {
+      @if (!readOnly()) {
+        <div class="actions">
+          @if (draft()) {
+            <button type="button" class="small primary" [disabled]="saving()" (click)="saveDraft()">
+              {{ saving() ? 'Saving...' : 'Save' }}
+            </button>
+            <button type="button" class="small" (click)="editingDone.emit()">Cancel</button>
+          } @else if (hasHeld()) {
+            <button
+              type="button"
+              class="small"
+              title="Give the player the experience held back in each skill"
+              [disabled]="granting()"
+              (click)="grant()"
+            >
+              Grant held experience
+            </button>
+          }
+          @if (!draft()) {
+            <button type="button" class="small" (click)="editRequested.emit()">Edit sheet</button>
+          }
           <button
             type="button"
             class="small"
-            title="Give the player the experience held back in each skill"
-            [disabled]="granting()"
-            (click)="grant()"
+            [title]="
+              draft()
+                ? 'Download the form as a sheet file (YAML), with max HP'
+                : 'Download the sheet as a file (YAML), with max HP'
+            "
+            [disabled]="!sheet()"
+            (click)="download()"
           >
-            Grant held experience
+            <app-icon name="export" [size]="14" /> Download
           </button>
-        }
-        @if (!draft()) {
-          <button type="button" class="small" (click)="editRequested.emit()">Edit sheet</button>
-        }
-        <button
-          type="button"
-          class="small"
-          [title]="
-            draft()
-              ? 'Download the form as a sheet file (YAML), with max HP'
-              : 'Download the sheet as a file (YAML), with max HP'
-          "
-          [disabled]="!sheet()"
-          (click)="download()"
-        >
-          <app-icon name="export" [size]="14" /> Download
-        </button>
-        <button
-          type="button"
-          class="small"
-          [title]="
-            draft()
-              ? 'Fill the form from a sheet file (YAML), replacing what is in it; Save keeps it'
-              : 'Replace the sheet with one from a file (YAML); current HP is kept, up to the new max'
-          "
-          (click)="fileInput.click()"
-        >
-          <app-icon name="import" [size]="14" /> Upload
-        </button>
-        <input
-          #fileInput
-          type="file"
-          accept=".yaml,.yml,application/yaml,text/yaml"
-          hidden
-          (change)="upload($event)"
-        />
-      </div>
+          <button
+            type="button"
+            class="small"
+            [title]="
+              draft()
+                ? 'Fill the form from a sheet file (YAML), replacing what is in it; Save keeps it'
+                : 'Replace the sheet with one from a file (YAML); current HP is kept, up to the new max'
+            "
+            (click)="fileInput.click()"
+          >
+            <app-icon name="import" [size]="14" /> Upload
+          </button>
+          <input
+            #fileInput
+            type="file"
+            accept=".yaml,.yml,application/yaml,text/yaml"
+            hidden
+            (change)="upload($event)"
+          />
+        </div>
+      }
     </fieldset>
 
     <ng-template #changed let-row>
@@ -794,9 +833,13 @@ export function errorText(e: unknown, fallback: string): string {
       text-overflow: ellipsis;
       white-space: nowrap;
     }
-    .hp input {
+    .hp input,
+    .hp .current-hp {
       width: 3.6rem;
       flex-shrink: 0;
+    }
+    .hp .current-hp {
+      text-align: right;
     }
     .hp .max {
       width: 2.6rem;
@@ -946,6 +989,8 @@ export class CharacterSheetPanel {
   readonly library = input<readonly Gear[]>([]);
   /** Shows the stats, skills and max HP as a form, opened by Edit sheet. */
   readonly editing = input(false);
+  /** Only shows the sheet: no buttons, inputs or steppers, and nothing is saved from here. */
+  readonly readOnly = input(false);
   /** The Edit sheet button, by Download. */
   readonly editRequested = output<void>();
   /** Save or Cancel in the form. */

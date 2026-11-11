@@ -156,6 +156,18 @@ describe('CharacterSheetPanel', () => {
     return { fixture, root, hp, upload, settle };
   }
 
+  it('only shows the sheet when read only: no buttons, HP inputs or experience steppers', async () => {
+    const { fixture, root, settle } = await create(hitPoints, true);
+    fixture.componentRef.setInput('readOnly', true);
+    await settle();
+    expect(root.querySelector('.actions')).toBeNull();
+    expect(root.querySelector('.hp input')).toBeNull();
+    expect(root.querySelector('[aria-label="Current HP of Head"]')?.textContent?.trim()).toBe('3');
+    expect(root.querySelector('app-experience-stepper')).toBeNull();
+    expect(root.querySelector('.stats .step')).toBeNull();
+    expect(root.querySelector('button.heal')).toBeNull();
+  });
+
   it('is titled with the token name and type', async () => {
     const { root } = await create();
     expect(root.querySelector('legend')?.textContent?.trim()).toBe('Orc 1 (NPC)');

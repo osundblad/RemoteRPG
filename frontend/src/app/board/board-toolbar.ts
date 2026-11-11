@@ -11,11 +11,14 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { BoardState } from '../core/board-state';
+import { Token } from '../core/models';
 import { DEFAULT_WALL_PALETTE } from '../core/settings.service';
 import { Icon } from '../ui/icon';
 import { IconName } from '../ui/icons';
 import { ColorPalette, paletteStep, seedRecent } from './color-palette';
 import { gridStep } from './grid-step';
+import { CharacterSheetPanel } from './panels/character-sheet-panel';
 import { loadSection, saveSection, SectionStrip, StripSection } from './panels/section-strip';
 import { ctrlSnapTarget, snapsToGridByDefault, Tool } from './pixi-board';
 
@@ -145,22 +148,24 @@ const TOOL_COLUMNS = 4;
 
 const SECTION_KEY = 'rrpg.toolbarSection';
 
-type ToolSection = 'Play' | 'Draw' | 'Walls' | 'Notes';
+export type ToolSection = 'Play' | 'Draw' | 'Walls' | 'Notes' | 'Sheet';
 
 const SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
   Play: { id: 'Play', label: 'Play', icon: 'pointer' },
   Draw: { id: 'Draw', label: 'Draw', icon: 'draw' },
   Walls: { id: 'Walls', label: 'Walls', icon: 'wall' },
   Notes: { id: 'Notes', label: 'Notes', icon: 'note' },
+  Sheet: { id: 'Sheet', label: 'Sheet', icon: 'pc' },
 };
 
 /**
  * Left column: one section at a time, picked with the icons on its left edge. Play has moving and the view (and the
- * fog of war for the GM), Draw the drawing tools (everybody who may draw), Walls and Notes are the GM's.
+ * fog of war for the GM), Draw the drawing tools (everybody who may draw), Walls and Notes are the GM's. Sheet shows
+ * the sheet of the PC/NPC last selected whose sheet the viewer may see, read only, until another one is selected.
  */
 @Component({
   selector: 'app-board-toolbar',
-  imports: [ColorPalette, Icon, NgTemplateOutlet, SectionStrip],
+  imports: [CharacterSheetPanel, ColorPalette, Icon, NgTemplateOutlet, SectionStrip],
   template: `
     <app-section-strip
       side="left"
@@ -171,7 +176,12 @@ const SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
     />
 
     @if (shown(); as section) {
-      <div class="content" role="region" [attr.aria-label]="section">
+      <div
+        class="content"
+        [class.sheet]="section === 'Sheet'"
+        role="region"
+        [attr.aria-label]="section"
+      >
         <h2 class="title">{{ section }}</h2>
         @if (section === 'Play') {
           <div class="tools view-tools">
@@ -307,6 +317,25 @@ const SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
             <ng-container *ngTemplateOutlet="toolButton; context: { $implicit: noteButton }" />
           </div>
         }
+
+        @if (section === 'Sheet') {
+          @if (sheetToken(); as token) {
+            @if (board(); as b) {
+              <app-character-sheet-panel
+                [token]="token"
+                [stats]="b.stats"
+                [skills]="b.skills"
+                [hitPoints]="b.hitPoints"
+                [trackExperience]="b.trackExperience ?? false"
+                [modifierStyle]="b.statModifierStyle ?? 'CHEVRON'"
+                [library]="b.gear ?? []"
+                [readOnly]="true"
+              />
+            }
+          } @else {
+            <p class="hint">Select a PC or NPC to show its sheet here.</p>
+          }
+        }
       </div>
     }
 
@@ -339,6 +368,10 @@ const SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
       width: var(--toolbar-width, 150px);
       padding: 0.75rem;
       overflow-y: auto;
+    }
+
+    .content.sheet {
+      width: var(--sheet-width, 300px);
     }
 
     .title {
@@ -415,6 +448,12 @@ export class BoardToolbar {
   readonly fitView = output<void>();
   readonly recalculateFog = output<void>();
   readonly resetExploration = output<void>();
+  /** The PC/NPC whose sheet the Sheet section shows; null until one is selected. */
+  readonly sheetToken = input<Token | null>(null);
+  /** The campaign's stats, skills, HP rules and gear, for the sheet. */
+  readonly board = input<BoardState | null>(null);
+  /** The section shown, or null while the toolbar is hidden; the page sizes the column by it. */
+  readonly sectionShown = output<ToolSection | null>();
 
   /** First row of the draw palette; customizable on the settings page. */
   readonly presetColors = input<readonly string[]>([
@@ -447,6 +486,7 @@ export class BoardToolbar {
     'Play',
     ...(this.canDraw() ? (['Draw'] as const) : []),
     ...(this.isGm() ? (['Walls', 'Notes'] as const) : []),
+    'Sheet',
   ]);
   protected readonly strip = computed(() => this.sections().map((name) => SECTIONS[name]));
   /** The section picked last, remembered across page loads; null while the toolbar is hidden. */
@@ -477,6 +517,7 @@ export class BoardToolbar {
   private lastWallTool: Tool = 'wall';
 
   constructor() {
+    effect(() => this.sectionShown.emit(this.shown()));
     // The first colors (the drawing color is random per player) are kept as recently used, for the arrow keys too.
     let seeded = false;
     effect(() => {

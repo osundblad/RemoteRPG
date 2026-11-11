@@ -31,7 +31,7 @@ import {
 } from '../../core/models';
 import { Bounds } from '../board-growth';
 import { AddTokenPanel } from './add-token-panel';
-import { CharacterSheetPanel } from './character-sheet-panel';
+import { canSeeSheet, CharacterSheetPanel } from './character-sheet-panel';
 import { MapPanel } from './map-panel';
 import { NewObject, ObjectPanel, ObjectPictureFile } from './object-panel';
 import { PeoplePanel } from './people-panel';
@@ -510,15 +510,7 @@ export class SidePanel {
   /** The GM sees every sheet; a player those of the PCs they control. */
   protected readonly canSeeSheet = computed(() => {
     const token = this.selectedToken();
-    if (!token) {
-      return false;
-    }
-    return (
-      this.isGm() ||
-      (token.type === 'PC' &&
-        !!token.ownerParticipantId &&
-        token.ownerParticipantId === this.me()?.participantId)
-    );
+    return !!token && canSeeSheet(token, this.isGm(), this.me()?.participantId);
   });
 
   /** The GM edits any token; a player only a token they own. */

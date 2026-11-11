@@ -20,7 +20,8 @@ import {
 } from '../board/board-canvas';
 import { Bounds } from '../board/board-growth';
 import { BoardHeader } from '../board/board-header';
-import { BoardToolbar, heldEraserFor, toolDisplay } from '../board/board-toolbar';
+import { BoardToolbar, heldEraserFor, ToolSection, toolDisplay } from '../board/board-toolbar';
+import { canSeeSheet } from '../board/panels/character-sheet-panel';
 import { arrowStep } from '../board/grid-step';
 import { ConfirmDialog } from '../board/confirm-dialog';
 import { ErrorBanner } from '../board/error-banner';
@@ -81,9 +82,13 @@ const UNSHIFTED_PUNCTUATION: Readonly<Record<string, string>> = {
 };
 
 const PANEL_WIDTHS_KEY = 'rrpg.panelWidths';
-/** The widths, in pixels, the tools panel (left) and the side panel (right) start at and may be dragged between. */
+/**
+ * The widths, in pixels, the tools panel (left, wider while it shows a sheet) and the side panel (right) start at and
+ * may be dragged between.
+ */
 const PANEL_WIDTHS = {
   toolbar: { default: 150, min: 120, max: 360 },
+  sheet: { default: 300, min: 220, max: 640 },
   sidePanel: { default: 260, min: 200, max: 640 },
 } as const;
 
@@ -99,6 +104,25 @@ function storedWidth(panel: keyof typeof PANEL_WIDTHS): number {
   } catch {
     return fallback;
   }
+}
+
+/**
+ * The PC/NPC whose sheet the tools panel shows after a change: the one selected when the viewer may see its sheet,
+ * else the one shown before, as it is now on the shown map (or as it was, when it is not on it). None once the viewer
+ * may no longer see that sheet (viewing as the players, or the PC was given to someone else).
+ */
+export function pinnedSheetToken(
+  pinned: Token | null,
+  selected: Token | null,
+  tokens: readonly Token[],
+  isGm: boolean,
+  selfId: string | null | undefined,
+): Token | null {
+  if (selected && canSeeSheet(selected, isGm, selfId)) {
+    return selected;
+  }
+  const current = pinned && (tokens.find((t) => t.id === pinned.id) ?? pinned);
+  return current && canSeeSheet(current, isGm, selfId) ? current : null;
 }
 
 /** A saturated, mid-lightness random color so each player starts drawing in their own hue (never a dull near-black). */
@@ -190,6 +214,7 @@ function randomDrawColor(): string {
       [class.previewing]="store.viewAsPlayers()"
       [style.--toolbar-width.px]="toolbarWidth()"
       [style.--side-panel-width.px]="sidePanelWidth()"
+      [style.--sheet-width.px]="sheetWidth()"
     >
       <app-board-toolbar
         [isGm]="store.seesAsGm()"
@@ -212,16 +237,30 @@ function randomDrawColor(): string {
         (clearPlayerDrawings)="confirmClear.set('players')"
         (clearAllDrawings)="confirmClear.set('all')"
         (fitView)="canvas().resetView()"
+        [sheetToken]="pinnedToken()"
+        [board]="store.board()"
+        (sectionShown)="toolbarSection.set($event)"
       />
 
-      <app-panel-resizer
-        side="left"
-        label="Resize the tools panel"
-        [(width)]="toolbarWidth"
-        [min]="widths.toolbar.min"
-        [max]="widths.toolbar.max"
-        [defaultWidth]="widths.toolbar.default"
-      />
+      @if (showingSheet()) {
+        <app-panel-resizer
+          side="left"
+          label="Resize the tools panel"
+          [(width)]="sheetWidth"
+          [min]="widths.sheet.min"
+          [max]="widths.sheet.max"
+          [defaultWidth]="widths.sheet.default"
+        />
+      } @else {
+        <app-panel-resizer
+          side="left"
+          label="Resize the tools panel"
+          [(width)]="toolbarWidth"
+          [min]="widths.toolbar.min"
+          [max]="widths.toolbar.max"
+          [defaultWidth]="widths.toolbar.default"
+        />
+      }
 
       <app-board-canvas
         [attr.title]="noteTooltip()"
@@ -588,10 +627,33 @@ export class BoardPage {
   /** The widths of the tools panel and the side panel, as dragged; remembered across page loads. */
   protected readonly toolbarWidth = signal(storedWidth('toolbar'));
   protected readonly sidePanelWidth = signal(storedWidth('sidePanel'));
+  protected readonly sheetWidth = signal(storedWidth('sheet'));
+  /** The section the tools panel shows; its resizer changes the sheet width while that is Sheet. */
+  protected readonly toolbarSection = signal<ToolSection | null>(null);
+  protected readonly showingSheet = computed(() => this.toolbarSection() === 'Sheet');
+
+  /**
+   * The PC/NPC the tools panel's Sheet section shows: the last one selected whose sheet the viewer may see. Clearing
+   * the selection or selecting another token leaves it; it stays even when its token is not on the map shown.
+   */
+  protected readonly pinnedToken = signal<Token | null>(null);
 
   constructor() {
     effect(() => {
-      const widths = { toolbar: this.toolbarWidth(), sidePanel: this.sidePanelWidth() };
+      const selected = this.selectedToken();
+      const tokens = this.store.activeMap()?.tokens ?? [];
+      const isGm = this.store.seesAsGm();
+      const selfId = this.store.viewer()?.participantId;
+      untracked(() =>
+        this.pinnedToken.set(pinnedSheetToken(this.pinnedToken(), selected, tokens, isGm, selfId)),
+      );
+    });
+    effect(() => {
+      const widths = {
+        toolbar: this.toolbarWidth(),
+        sheet: this.sheetWidth(),
+        sidePanel: this.sidePanelWidth(),
+      };
       try {
         localStorage.setItem(PANEL_WIDTHS_KEY, JSON.stringify(widths));
       } catch {
