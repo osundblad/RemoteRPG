@@ -122,6 +122,24 @@ describe('BoardToolbar', () => {
     expect(root.classList).not.toContain('collapsed');
   });
 
+  it('moves a section with Alt and an arrow key and remembers the order', () => {
+    const { fixture } = create(true, true);
+    const root = fixture.nativeElement as HTMLElement;
+    root
+      .querySelector('[aria-label="Sheet section"]')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', altKey: true }));
+    fixture.detectChanges();
+    const order = [
+      'Play section',
+      'Draw section',
+      'Walls section',
+      'Sheet section',
+      'Notes section',
+    ];
+    expect(stripLabels(root)).toEqual(order);
+    expect(stripLabels(create(true, true).fixture.nativeElement)).toEqual(order);
+  });
+
   it('offers a Sheet section that asks for a PC/NPC until one is given, and tells which section is shown', () => {
     const { fixture } = create(false, false);
     const root = fixture.nativeElement as HTMLElement;

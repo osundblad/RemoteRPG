@@ -177,3 +177,71 @@ export function saveSection(key: string, section: string | null): void {
     // Remembering the layout is a convenience only.
   }
 }
+
+/** The section order remembered under {@code key}, keeping only the {@code names} known. */
+export function loadSectionOrder<T extends string>(key: string, names: readonly T[]): readonly T[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
+    return Array.isArray(saved) ? saved.filter((name): name is T => names.includes(name)) : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Remembers the order of the sections shown under {@code key}; sections the viewer does not have (the GM's, for a
+ * player) keep their place after them. Returns the whole order.
+ */
+export function saveSectionOrder<T extends string>(
+  key: string,
+  shown: readonly T[],
+  saved: readonly T[],
+): readonly T[] {
+  const order = [...shown, ...saved.filter((name) => !shown.includes(name))];
+  try {
+    localStorage.setItem(key, JSON.stringify(order));
+  } catch {
+    // Remembering the layout is a convenience only.
+  }
+  return order;
+}
+
+/** The sections the viewer has, in the order saved; ones not saved yet follow in their own order. */
+export function inSavedOrder<T extends string>(shown: readonly T[], saved: readonly T[]): T[] {
+  const rank = (name: T) => {
+    const index = saved.indexOf(name);
+    return index < 0 ? saved.length + shown.indexOf(name) : index;
+  };
+  return [...shown].sort((a, b) => rank(a) - rank(b));
+}
+
+/** {@code order} with {@code id} put before or after {@code target}; null when {@code id} is not in it. */
+export function withSectionMoved<T extends string>(
+  order: readonly T[],
+  id: string,
+  target: string,
+  after: boolean,
+): T[] | null {
+  const rest = order.filter((name) => name !== id);
+  if (rest.length === order.length) {
+    return null;
+  }
+  rest.splice(rest.indexOf(target as T) + (after ? 1 : 0), 0, id as T);
+  return rest;
+}
+
+/** {@code order} with {@code id} swapped with its neighbour; null when there is none that way. */
+export function withSectionNudged<T extends string>(
+  order: readonly T[],
+  id: string,
+  delta: -1 | 1,
+): T[] | null {
+  const next = [...order];
+  const from = next.indexOf(id as T);
+  const to = from + delta;
+  if (from < 0 || to < 0 || to >= next.length) {
+    return null;
+  }
+  [next[from], next[to]] = [next[to], next[from]];
+  return next;
+}

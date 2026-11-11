@@ -36,7 +36,17 @@ import { MapPanel } from './map-panel';
 import { NewObject, ObjectPanel, ObjectPictureFile } from './object-panel';
 import { PeoplePanel } from './people-panel';
 import { RulesPanel } from './rules-panel';
-import { loadSection, saveSection, SectionStrip, StripSection } from './section-strip';
+import {
+  inSavedOrder,
+  loadSection,
+  loadSectionOrder,
+  saveSection,
+  saveSectionOrder,
+  SectionStrip,
+  StripSection,
+  withSectionMoved,
+  withSectionNudged,
+} from './section-strip';
 import { SelectedTokenPanel } from './selected-token-panel';
 import { TokenList } from './token-list';
 
@@ -350,14 +360,9 @@ export class SidePanel {
     const shown: readonly SectionName[] = this.isGm()
       ? ['People', 'Rules', 'Map', 'Tokens', 'Objects']
       : ['People', 'Tokens', 'Objects'];
-    const saved = this.sectionOrder();
-    const rank = (name: SectionName) => {
-      const index = saved.indexOf(name);
-      return index < 0 ? saved.length + shown.indexOf(name) : index;
-    };
-    return [...shown].sort((a, b) => rank(a) - rank(b));
+    return inSavedOrder(shown, this.sectionOrder());
   });
-  private readonly sectionOrder = signal<readonly SectionName[]>(loadSectionOrder());
+  private readonly sectionOrder = signal(loadSectionOrder(SECTION_ORDER_KEY, SECTION_NAMES));
   protected readonly strip = computed(() => this.sections().map((name) => SECTIONS[name]));
 
   /** The section picked last, remembered across page loads; null while the panel is hidden. */
@@ -395,34 +400,16 @@ export class SidePanel {
 
   /** Puts the dragged section before or after the one it was dropped on. */
   protected moveSection(id: string, target: string, after: boolean): void {
-    const dragged = id as SectionName;
-    const order = this.sections().filter((name) => name !== dragged);
-    if (order.length === this.sections().length) {
-      return;
-    }
-    order.splice(order.indexOf(target as SectionName) + (after ? 1 : 0), 0, dragged);
-    this.saveSectionOrder(order);
+    this.saveOrder(withSectionMoved(this.sections(), id, target, after));
   }
 
   protected nudgeSection(id: string, delta: -1 | 1): void {
-    const order = [...this.sections()];
-    const from = order.indexOf(id as SectionName);
-    const to = from + delta;
-    if (from < 0 || to < 0 || to >= order.length) {
-      return;
-    }
-    [order[from], order[to]] = [order[to], order[from]];
-    this.saveSectionOrder(order);
+    this.saveOrder(withSectionNudged(this.sections(), id, delta));
   }
 
-  /** Sections the viewer does not have (the GM's, for a player) keep their place after the ones shown. */
-  private saveSectionOrder(shown: readonly SectionName[]): void {
-    const order = [...shown, ...this.sectionOrder().filter((name) => !shown.includes(name))];
-    this.sectionOrder.set(order);
-    try {
-      localStorage.setItem(SECTION_ORDER_KEY, JSON.stringify(order));
-    } catch {
-      // Remembering the layout is a convenience only.
+  private saveOrder(shown: readonly SectionName[] | null): void {
+    if (shown) {
+      this.sectionOrder.set(saveSectionOrder(SECTION_ORDER_KEY, shown, this.sectionOrder()));
     }
   }
 
@@ -535,7 +522,7 @@ const SECTION_KEY = 'rrpg.sidePanelSection';
 const SECTION_ORDER_KEY = 'rrpg.sidePanelOrder';
 
 type SectionName = 'People' | 'Rules' | 'Map' | 'Tokens' | 'Objects';
-const SECTION_NAMES: readonly string[] = ['People', 'Rules', 'Map', 'Tokens', 'Objects'];
+const SECTION_NAMES: readonly SectionName[] = ['People', 'Rules', 'Map', 'Tokens', 'Objects'];
 
 const SECTIONS: Record<SectionName, StripSection<SectionName>> = {
   People: { id: 'People', label: 'People', icon: 'people' },
@@ -544,14 +531,3 @@ const SECTIONS: Record<SectionName, StripSection<SectionName>> = {
   Tokens: { id: 'Tokens', label: 'PCs/NPCs', icon: 'pc' },
   Objects: { id: 'Objects', label: 'Objects', icon: 'objects' },
 };
-
-function loadSectionOrder(): readonly SectionName[] {
-  try {
-    const saved: unknown = JSON.parse(localStorage.getItem(SECTION_ORDER_KEY) ?? '[]');
-    return Array.isArray(saved)
-      ? (saved.filter((name) => SECTION_NAMES.includes(name)) as SectionName[])
-      : [];
-  } catch {
-    return [];
-  }
-}

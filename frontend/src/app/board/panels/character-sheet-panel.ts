@@ -138,14 +138,11 @@ export function errorText(e: unknown, fallback: string): string {
             <textarea
               rows="4"
               maxlength="2000"
+              placeholder="Markdown"
               [value]="d.description"
               (input)="editDraft({ description: text($event) })"
             ></textarea>
           </label>
-          <p class="hint">
-            Shown to everybody who sees the character, on every map. Markdown: **bold**, *italic*, -
-            lists, [links](url).
-          </p>
           @if (stats().length) {
             <div class="stats">
               @for (stat of stats(); track stat.id) {

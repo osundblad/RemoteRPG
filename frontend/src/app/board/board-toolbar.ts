@@ -19,7 +19,17 @@ import { IconName } from '../ui/icons';
 import { ColorPalette, paletteStep, seedRecent } from './color-palette';
 import { gridStep } from './grid-step';
 import { CharacterSheetPanel } from './panels/character-sheet-panel';
-import { loadSection, saveSection, SectionStrip, StripSection } from './panels/section-strip';
+import {
+  inSavedOrder,
+  loadSection,
+  loadSectionOrder,
+  saveSection,
+  saveSectionOrder,
+  SectionStrip,
+  StripSection,
+  withSectionMoved,
+  withSectionNudged,
+} from './panels/section-strip';
 import { ctrlSnapTarget, snapsToGridByDefault, Tool } from './pixi-board';
 
 /** A button that picks a board tool. */
@@ -147,8 +157,10 @@ export function heldEraserFor(tool: Tool, canDraw: boolean, seesAsGm: boolean): 
 const TOOL_COLUMNS = 4;
 
 const SECTION_KEY = 'rrpg.toolbarSection';
+const SECTION_ORDER_KEY = 'rrpg.toolbarOrder';
 
 export type ToolSection = 'Play' | 'Draw' | 'Walls' | 'Notes' | 'Sheet';
+const SECTION_NAMES: readonly ToolSection[] = ['Play', 'Draw', 'Walls', 'Notes', 'Sheet'];
 
 const SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
   Play: { id: 'Play', label: 'Play', icon: 'pointer' },
@@ -159,7 +171,7 @@ const SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
 };
 
 /**
- * Left column: one section at a time, picked with the icons on its left edge. Play has moving and the view (and the
+ * Left column: one section at a time, picked with the icons on its left edge, which can be dragged into another order. Play has moving and the view (and the
  * fog of war for the GM), Draw the drawing tools (everybody who may draw), Walls and Notes are the GM's. Sheet shows
  * the sheet of the PC/NPC last selected whose sheet the viewer may see, read only, until another one is selected.
  */
@@ -172,7 +184,10 @@ const SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
       label="Tool sections"
       [sections]="strip()"
       [active]="shown()"
+      [reorderable]="true"
       (picked)="pick($event)"
+      (moved)="moveSection($event.id, $event.target, $event.after)"
+      (nudged)="nudgeSection($event.id, $event.delta)"
     />
 
     @if (shown(); as section) {
@@ -481,13 +496,37 @@ export class BoardToolbar {
         '. While drawing, hold your end-line key (Space by default) to erase until you let go',
     },
   ]);
-  /** The sections the viewer has: Draw only while they may draw, Walls and Notes for the GM. */
-  private readonly sections = computed<readonly ToolSection[]>(() => [
-    'Play',
-    ...(this.canDraw() ? (['Draw'] as const) : []),
-    ...(this.isGm() ? (['Walls', 'Notes'] as const) : []),
-    'Sheet',
-  ]);
+  /**
+   * The sections the viewer has (Draw only while they may draw, Walls and Notes for the GM), in the order they chose
+   * by dragging (remembered across page loads).
+   */
+  protected readonly sections = computed<readonly ToolSection[]>(() =>
+    inSavedOrder(
+      [
+        'Play',
+        ...(this.canDraw() ? (['Draw'] as const) : []),
+        ...(this.isGm() ? (['Walls', 'Notes'] as const) : []),
+        'Sheet',
+      ],
+      this.sectionOrder(),
+    ),
+  );
+  private readonly sectionOrder = signal(loadSectionOrder(SECTION_ORDER_KEY, SECTION_NAMES));
+
+  /** Puts the dragged section before or after the one it was dropped on. */
+  protected moveSection(id: string, target: string, after: boolean): void {
+    this.saveOrder(withSectionMoved(this.sections(), id, target, after));
+  }
+
+  protected nudgeSection(id: string, delta: -1 | 1): void {
+    this.saveOrder(withSectionNudged(this.sections(), id, delta));
+  }
+
+  private saveOrder(shown: readonly ToolSection[] | null): void {
+    if (shown) {
+      this.sectionOrder.set(saveSectionOrder(SECTION_ORDER_KEY, shown, this.sectionOrder()));
+    }
+  }
   protected readonly strip = computed(() => this.sections().map((name) => SECTIONS[name]));
   /** The section picked last, remembered across page loads; null while the toolbar is hidden. */
   private readonly picked = signal(loadSection<ToolSection>(SECTION_KEY, 'Play'));
