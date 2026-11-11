@@ -2,8 +2,8 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { BoardState } from '../../core/board-state';
 import { MapObject, MapState, SessionInfo, Token } from '../../core/models';
-import { FoldStateService } from '../../core/fold-state.service';
 import { PendingSheetImport } from '../../core/pending-sheet-import';
+import { SelectionFollow, SettingsService } from '../../core/settings.service';
 import { SidePanel } from './side-panel';
 
 const board = {
@@ -34,17 +34,28 @@ function setup(role: 'GM' | 'PLAYER') {
   fixture.detectChanges();
   const root = fixture.nativeElement as HTMLElement;
   const shownOrder = () =>
-    [...root.querySelectorAll<HTMLElement>('app-fold-section')]
-      .sort((a, b) => Number(a.style.order) - Number(b.style.order))
-      .map((s) => s.querySelector('summary')!.textContent!.trim());
+    [...root.querySelectorAll('app-section-strip button')].map((b) =>
+      b.getAttribute('aria-label')!.replace(/ section$/, ''),
+    );
   const nudge = (section: string, key: 'ArrowUp' | 'ArrowDown') => {
     root
-      .querySelector(`[aria-label="Move ${section} section"]`)!
-      .dispatchEvent(new KeyboardEvent('keydown', { key }));
+      .querySelector(`[aria-label="${section} section"]`)!
+      .dispatchEvent(new KeyboardEvent('keydown', { key, altKey: true }));
     fixture.detectChanges();
   };
   return { fixture, root, shownOrder, nudge };
 }
+
+/** The title of the section shown, or null while the panel is hidden. */
+const shownTitle = (root: HTMLElement) =>
+  root.querySelector('.content > .title')?.textContent?.trim() ?? null;
+
+const clickStrip = (fixture: { detectChanges(): void }, root: HTMLElement, section: string) => {
+  root
+    .querySelector<HTMLButtonElement>(`app-section-strip [aria-label="${section} section"]`)!
+    .click();
+  fixture.detectChanges();
+};
 
 const section_PCNPC = 'PCs/NPCs';
 const section_Objects = 'Objects';
@@ -98,6 +109,49 @@ describe('SidePanel section order', () => {
       section_Rules,
     ]);
   });
+
+  it('ignores plain arrow keys, which only move the focus', () => {
+    const gm = setup('GM');
+    gm.root
+      .querySelector(`[aria-label="${section_Map} section"]`)!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp' }));
+    gm.fixture.detectChanges();
+    expect(gm.shownOrder()[2]).toBe(section_Map);
+  });
+});
+
+describe('SidePanel sections', () => {
+  afterEach(() => localStorage.clear());
+
+  it('shows PCs/NPCs first, swaps sections from the strip and hides when the shown icon is clicked', () => {
+    const { fixture, root } = setup('GM');
+    const pressed = () =>
+      [...root.querySelectorAll('app-section-strip [aria-pressed=true]')].map((b) =>
+        b.getAttribute('aria-label'),
+      );
+    expect(shownTitle(root)).toBe(section_PCNPC);
+    expect(pressed()).toEqual(['PCs/NPCs section']);
+
+    clickStrip(fixture, root, section_Rules);
+    expect(shownTitle(root)).toBe(section_Rules);
+    expect(pressed()).toEqual(['Rules section']);
+
+    clickStrip(fixture, root, section_Rules);
+    expect(shownTitle(root)).toBeNull();
+    expect(pressed()).toEqual([]);
+    expect(root.classList).toContain('collapsed');
+    expect(shownTitle(setup('GM').root)).toBeNull();
+
+    clickStrip(fixture, root, section_Map);
+    expect(root.classList).not.toContain('collapsed');
+    expect(shownTitle(setup('GM').root)).toBe(section_Map);
+  });
+
+  it('shows a player PCs/NPCs when the section remembered is one only the GM has', () => {
+    const gm = setup('GM');
+    clickStrip(gm.fixture, gm.root, section_Rules);
+    expect(shownTitle(setup('PLAYER').root)).toBe(section_PCNPC);
+  });
 });
 
 describe('SidePanel new token form', () => {
@@ -128,7 +182,7 @@ describe('SidePanel new token form', () => {
   });
 
   it('opens with a sheet handed over from a table project form', async () => {
-    localStorage.setItem('rrpg.folds', JSON.stringify({ 'PCs/NPCs': false }));
+    localStorage.setItem('rrpg.sidePanelSection', '');
     TestBed.inject(PendingSheetImport).set(
       new File(['type: NPC\nname: Grak\n'], 'orc.yaml', { type: 'text/yaml' }),
     );
@@ -136,7 +190,7 @@ describe('SidePanel new token form', () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     fixture.detectChanges();
 
-    expect(TestBed.inject(FoldStateService).isOpen('PCs/NPCs')).toBe(true);
+    expect(shownTitle(root)).toBe(section_PCNPC);
     expect(root.querySelector('app-add-token-panel')).not.toBeNull();
     const inputs = [...root.querySelectorAll<HTMLInputElement>('app-add-token-panel input')];
     expect(inputs.some((i) => i.value === 'Grak')).toBe(true);
@@ -222,6 +276,51 @@ describe('SidePanel descriptions', () => {
     return { fixture, root, click };
   }
 
+  /** A GM's panel showing Rules (or hidden), with the board selecting Pip or the chest from outside. */
+  function following(follow: SelectionFollow, hidden: boolean) {
+    TestBed.inject(SettingsService).setSelectionFollow(follow);
+    localStorage.setItem('rrpg.sidePanelSection', hidden ? '' : 'Rules');
+    const { fixture, root } = withMap('GM');
+    const select = (what: 'Pip' | 'Chest') => {
+      fixture.componentRef.setInput('selectedToken', what === 'Pip' ? pc : null);
+      fixture.componentRef.setInput('selectedObject', what === 'Chest' ? chest : null);
+      fixture.detectChanges();
+    };
+    return { root, select };
+  }
+
+  it('brings up the section of what is selected on the board, opening the panel by default', () => {
+    const shown = following('open', false);
+    shown.select('Pip');
+    expect(shownTitle(shown.root)).toBe(section_PCNPC);
+    shown.select('Chest');
+    expect(shownTitle(shown.root)).toBe(section_Objects);
+
+    const hidden = following('open', true);
+    hidden.select('Chest');
+    expect(shownTitle(hidden.root)).toBe(section_Objects);
+  });
+
+  it('can bring up the section only while the panel is open', () => {
+    const shown = following('ifOpen', false);
+    shown.select('Pip');
+    expect(shownTitle(shown.root)).toBe(section_PCNPC);
+
+    const hidden = following('ifOpen', true);
+    hidden.select('Pip');
+    expect(shownTitle(hidden.root)).toBeNull();
+  });
+
+  it('can leave the panel as it is', () => {
+    const shown = following('never', false);
+    shown.select('Pip');
+    expect(shownTitle(shown.root)).toBe(section_Rules);
+
+    const hidden = following('never', true);
+    hidden.select('Chest');
+    expect(shownTitle(hidden.root)).toBeNull();
+  });
+
   it("shows a player any selected token's description, and the editor only for their own PC", () => {
     const { root, click } = withMap('PLAYER');
     click('Select Orc');
@@ -249,7 +348,8 @@ describe('SidePanel descriptions', () => {
   });
 
   it('lists the revealed objects for players and shows the selected one formatted', () => {
-    const { root, click } = withMap('PLAYER');
+    const { fixture, root, click } = withMap('PLAYER');
+    clickStrip(fixture, root, section_Objects);
     expect(root.querySelector('app-object-panel [role=listitem]')?.textContent).toContain('Chest');
     click('Select Chest');
     expect(root.querySelector('app-object-panel fieldset')?.textContent).toContain('Locked');
@@ -258,6 +358,7 @@ describe('SidePanel descriptions', () => {
 
   it('opens the object editor for the GM from the edit button, and closes it with the button or Done', () => {
     const { fixture, root, click } = withMap('GM');
+    clickStrip(fixture, root, section_Objects);
     click('Edit Chest');
     expect(root.querySelector('app-object-panel legend')?.textContent?.trim()).toBe('Edit Chest');
     click('Edit Chest');

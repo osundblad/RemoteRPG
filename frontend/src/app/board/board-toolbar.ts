@@ -4,7 +4,7 @@ import { DEFAULT_WALL_PALETTE } from '../core/settings.service';
 import { Icon } from '../ui/icon';
 import { IconName } from '../ui/icons';
 import { ColorPalette } from './color-palette';
-import { FoldSection } from './panels/fold-section';
+import { loadSection, saveSection, SectionStrip, StripSection } from './panels/section-strip';
 import { ctrlSnapTarget, snapsToGridByDefault, Tool } from './pixi-board';
 
 /** A button that picks a board tool. */
@@ -105,87 +105,91 @@ export function heldEraserFor(tool: Tool, canDraw: boolean, seesAsGm: boolean): 
   return null;
 }
 
-const COLLAPSE_KEY = 'rrpg.toolbarCollapsed';
+const SECTION_KEY = 'rrpg.toolbarSection';
 
-function loadCollapsed(): boolean {
-  try {
-    return localStorage.getItem(COLLAPSE_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
+type ToolSection = 'Play' | 'Draw' | 'Walls' | 'Notes';
 
-/** Left column: tool choice, drawing (everybody), wall tools (GM) and view controls. */
+const SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
+  Play: { id: 'Play', label: 'Play', icon: 'pointer' },
+  Draw: { id: 'Draw', label: 'Draw', icon: 'draw' },
+  Walls: { id: 'Walls', label: 'Walls', icon: 'wall' },
+  Notes: { id: 'Notes', label: 'Notes', icon: 'note' },
+};
+
+/**
+ * Left column: one section at a time, picked with the icons on its left edge. Play has moving and the view (and the
+ * fog of war for the GM), Draw the drawing tools (everybody who may draw), Walls and Notes are the GM's.
+ */
 @Component({
   selector: 'app-board-toolbar',
-  imports: [ColorPalette, FoldSection, Icon, NgTemplateOutlet],
+  imports: [ColorPalette, Icon, NgTemplateOutlet, SectionStrip],
   template: `
-    <button
-      type="button"
-      class="collapse"
-      [attr.aria-label]="collapsed() ? 'Show tools' : 'Hide tools'"
-      [title]="collapsed() ? 'Show tools' : 'Hide tools'"
-      (click)="toggleCollapsed()"
-    >
-      @if (collapsed()) {
-        <app-icon name="menu" />
-      } @else {
-        <app-icon name="chevron-left" />
-      }
-    </button>
+    <app-section-strip
+      side="left"
+      label="Tool sections"
+      [sections]="strip()"
+      [active]="shown()"
+      (picked)="pick($event)"
+    />
 
-    @if (!collapsed()) {
-      <div class="tools view-tools">
-        <button
-          type="button"
-          class="grow"
-          [class.active]="tool() === 'select'"
-          (click)="tool.set('select')"
-          [title]="
-            isGm()
-              ? 'Move tokens, pan the board. Press Alt while dragging to snap to the grid. Hold or Alt+click to ping; add Shift to pull everyone there'
-              : 'Move tokens, pan the board. Press Alt while dragging to snap to the grid. Hold or Alt+click to ping'
-          "
-        >
-          Move
-        </button>
-        <button
-          type="button"
-          class="icon"
-          aria-label="Fit view"
-          (click)="fitView.emit()"
-          title="Fit the whole board in the window"
-        >
-          <app-icon name="fit-view" />
-        </button>
-      </div>
-      @if (isGm()) {
-        <div class="tools fow-tools">
-          <button
-            type="button"
-            class="icon"
-            aria-label="Update FoW"
-            [disabled]="!fogEnabled()"
-            (click)="recalculateFog.emit()"
-            title="Recalculate the field of vision and explored areas from where the PCs stand now (needs Fog of war under Rules)"
-          >
-            <app-icon name="update-fog" />
-          </button>
-          <button
-            type="button"
-            class="icon"
-            aria-label="Reset FoW"
-            [disabled]="!fogEnabled()"
-            (click)="resetExploration.emit()"
-            title="Forget everything the players have explored. With Auto update they keep what the PCs can see right now; without it they see nothing until you press Update FoW (needs Fog of war under Rules)"
-          >
-            <app-icon name="reset-fog" />
-          </button>
-        </div>
-      }
+    @if (shown(); as section) {
+      <div class="content" role="region" [attr.aria-label]="section">
+        <h2 class="title">{{ section }}</h2>
+        @if (section === 'Play') {
+          <div class="tools view-tools">
+            <button
+              type="button"
+              class="grow"
+              [class.active]="tool() === 'select'"
+              (click)="tool.set('select')"
+              [title]="
+                isGm()
+                  ? 'Move tokens, pan the board. Press Alt while dragging to snap to the grid. Hold or Alt+click to ping; add Shift to pull everyone there'
+                  : 'Move tokens, pan the board. Press Alt while dragging to snap to the grid. Hold or Alt+click to ping'
+              "
+            >
+              Move
+            </button>
+            <button
+              type="button"
+              class="icon"
+              aria-label="Fit view"
+              (click)="fitView.emit()"
+              title="Fit the whole board in the window"
+            >
+              <app-icon name="fit-view" />
+            </button>
+          </div>
+          @if (isGm()) {
+            <div class="tools fow-tools">
+              <button
+                type="button"
+                class="icon"
+                aria-label="Update FoW"
+                [disabled]="!fogEnabled()"
+                (click)="recalculateFog.emit()"
+                title="Recalculate the field of vision and explored areas from where the PCs stand now (needs Fog of war under Rules)"
+              >
+                <app-icon name="update-fog" />
+              </button>
+              <button
+                type="button"
+                class="icon"
+                aria-label="Reset FoW"
+                [disabled]="!fogEnabled()"
+                (click)="resetExploration.emit()"
+                title="Forget everything the players have explored. With Auto update they keep what the PCs can see right now; without it they see nothing until you press Update FoW (needs Fog of war under Rules)"
+              >
+                <app-icon name="reset-fog" />
+              </button>
+            </div>
+          }
+          <p class="hint">
+            Scroll to zoom. Drag the background (or use the right mouse button) to pan.
+          </p>
+        }
 
-      @if (canDraw()) {
-        <app-fold-section heading="Draw">
+        @if (section === 'Draw') {
           <div class="group">
             <div class="tools compact">
               @for (b of drawButtons(); track b.tool) {
@@ -240,11 +244,9 @@ function loadCollapsed(): boolean {
               />
             </label>
           </div>
-        </app-fold-section>
-      }
+        }
 
-      @if (isGm()) {
-        <app-fold-section heading="Walls">
+        @if (section === 'Walls') {
           <div class="group">
             <div class="tools compact">
               @for (b of wallButtons; track b.tool) {
@@ -258,19 +260,14 @@ function loadCollapsed(): boolean {
               (picked)="pickWallTool()"
             />
           </div>
-        </app-fold-section>
-      }
+        }
 
-      @if (isGm()) {
-        <app-fold-section heading="Notes">
+        @if (section === 'Notes') {
           <div class="tools compact">
             <ng-container *ngTemplateOutlet="toolButton; context: { $implicit: noteButton }" />
           </div>
-        </app-fold-section>
-      }
-      <p class="hint">
-        Scroll to zoom. Drag the background (or use the right mouse button) to pan.
-      </p>
+        }
+      </div>
     }
 
     <ng-template #toolButton let-b>
@@ -289,26 +286,23 @@ function loadCollapsed(): boolean {
   styles: `
     :host {
       display: flex;
+      flex-shrink: 0;
+      min-height: 0;
+      background: var(--panel);
+    }
+
+    .content {
+      display: flex;
       flex-direction: column;
       gap: 0.6rem;
       width: var(--toolbar-width, 150px);
-      flex-shrink: 0;
       padding: 0.75rem;
-      background: var(--panel);
       overflow-y: auto;
     }
-    :host(.collapsed) {
-      width: auto;
-      overflow: visible;
-    }
 
-    .collapse {
-      align-self: flex-start;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      padding: 0.3rem;
-      flex-shrink: 0;
+    .title {
+      margin: 0;
+      font-size: 0.95rem;
     }
 
     .group {
@@ -356,23 +350,10 @@ function loadCollapsed(): boolean {
     }
   `,
   host: {
-    '[class.collapsed]': 'collapsed()',
+    '[class.collapsed]': 'shown() === null',
   },
 })
 export class BoardToolbar {
-  /** Whether the toolbar is collapsed to a thin strip, remembered across page loads. */
-  protected readonly collapsed = signal(loadCollapsed());
-
-  protected toggleCollapsed(): void {
-    const next = !this.collapsed();
-    this.collapsed.set(next);
-    try {
-      localStorage.setItem(COLLAPSE_KEY, next ? '1' : '0');
-    } catch {
-      // Remembering the layout is a convenience only.
-    }
-  }
-
   readonly isGm = input.required<boolean>();
   readonly fogEnabled = input(false);
   /** The GM can always draw; players only when the rule allows it. */
@@ -418,6 +399,28 @@ export class BoardToolbar {
         '. While drawing, hold your end-line key (Space by default) to erase until you let go',
     },
   ]);
+  /** The sections the viewer has: Draw only while they may draw, Walls and Notes for the GM. */
+  private readonly sections = computed<readonly ToolSection[]>(() => [
+    'Play',
+    ...(this.canDraw() ? (['Draw'] as const) : []),
+    ...(this.isGm() ? (['Walls', 'Notes'] as const) : []),
+  ]);
+  protected readonly strip = computed(() => this.sections().map((name) => SECTIONS[name]));
+  /** The section picked last, remembered across page loads; null while the toolbar is hidden. */
+  private readonly picked = signal(loadSection<ToolSection>(SECTION_KEY, 'Play'));
+  /** The picked section, or Play when the viewer does not have the one picked (drawing was taken away, say). */
+  protected readonly shown = computed<ToolSection | null>(() => {
+    const picked = this.picked();
+    return picked === null ? null : this.sections().includes(picked) ? picked : 'Play';
+  });
+
+  /** Shows the section of the clicked icon; clicking the shown one hides the toolbar. */
+  protected pick(id: string): void {
+    const section = this.shown() === id ? null : (id as ToolSection);
+    this.picked.set(section);
+    saveSection(SECTION_KEY, section);
+  }
+
   protected readonly wallButtons: readonly ToolButton[] = [...WALL_BUTTONS, WALL_ERASER];
   protected readonly noteButton = NOTE_BUTTON;
 

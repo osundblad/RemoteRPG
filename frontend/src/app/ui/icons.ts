@@ -147,22 +147,12 @@ export const ICONS = {
     ],
     circles: [{ cx: 12, cy: 12, r: 3 }],
   },
-  menu: {
-    lines: [
-      { x1: 3, y1: 6, x2: 21, y2: 6 },
-      { x1: 3, y1: 12, x2: 21, y2: 12 },
-      { x1: 3, y1: 18, x2: 21, y2: 18 },
-    ],
-  },
   /** An arrow that runs right, turns around and points left: go back. */
   back: {
     paths: ['M12 4h4a5 5 0 0 1 0 10H3', 'm8 9-5 5 5 5'],
   },
   'chevron-right': {
     paths: ['M9 18l6-6-6-6'],
-  },
-  'chevron-left': {
-    paths: ['M15 18l-6-6 6-6'],
   },
   'chevron-up': {
     paths: ['M6 15l6-6 6 6'],
@@ -258,6 +248,36 @@ export const ICONS = {
   },
   'game-master': {
     paths: CROWN,
+  },
+  /** Two people: everybody in the game. */
+  people: {
+    paths: [
+      'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2',
+      'M16 3.13a4 4 0 0 1 0 7.75',
+      'M22 21v-2a4 4 0 0 0-3-3.87',
+    ],
+    circles: [{ cx: 9, cy: 7, r: 4 }],
+  },
+  /** An open book: the rules of the game. */
+  rules: {
+    paths: [
+      'M12 7v14',
+      'M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z',
+    ],
+  },
+  /** A box: the objects on a map. */
+  objects: {
+    paths: [
+      'M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z',
+      'm3.3 7 8.7 5 8.7-5',
+      'M12 22V12',
+    ],
+  },
+  /** A mouse pointer: playing on the board, moving and looking. */
+  pointer: {
+    paths: [
+      'M4.04 4.69a.5.5 0 0 1 .65-.65l16 6.5a.5.5 0 0 1-.06.95l-6.13 1.58a2 2 0 0 0-1.43 1.43l-1.58 6.13a.5.5 0 0 1-.95.06z',
+    ],
   },
   /** A person, like the PC icon: a player. */
   player: {

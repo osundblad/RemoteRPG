@@ -9,8 +9,8 @@ import {
   untracked,
 } from '@angular/core';
 import { BoardState } from '../../core/board-state';
-import { FoldStateService } from '../../core/fold-state.service';
 import { PendingSheetImport } from '../../core/pending-sheet-import';
+import { SettingsService } from '../../core/settings.service';
 import {
   BoardGrowth,
   CharacterSheet,
@@ -32,20 +32,21 @@ import {
 import { Bounds } from '../board-growth';
 import { AddTokenPanel } from './add-token-panel';
 import { CharacterSheetPanel } from './character-sheet-panel';
-import { FoldSection } from './fold-section';
 import { MapPanel } from './map-panel';
 import { NewObject, ObjectPanel, ObjectPictureFile } from './object-panel';
 import { PeoplePanel } from './people-panel';
 import { RulesPanel } from './rules-panel';
+import { loadSection, saveSection, SectionStrip, StripSection } from './section-strip';
 import { SelectedTokenPanel } from './selected-token-panel';
 import { TokenList } from './token-list';
-import { Icon } from '../../ui/icon';
 
-/** The right-hand column: which panels you see depends on your role and the game's rules. */
+/**
+ * The right-hand column: one section at a time, picked with the icons on its right edge; which sections there are
+ * depends on your role.
+ */
 @Component({
   selector: 'app-side-panel',
   imports: [
-    FoldSection,
     PeoplePanel,
     RulesPanel,
     MapPanel,
@@ -53,243 +54,205 @@ import { Icon } from '../../ui/icon';
     AddTokenPanel,
     SelectedTokenPanel,
     CharacterSheetPanel,
+    SectionStrip,
     TokenList,
-    Icon,
   ],
   template: `
-    <button
-      type="button"
-      class="collapse"
-      [attr.aria-label]="collapsed() ? 'Show panel' : 'Hide panel'"
-      [title]="collapsed() ? 'Show panel' : 'Hide panel'"
-      (click)="toggleCollapsed()"
-    >
-      @if (collapsed()) {
-        <app-icon name="menu" />
-      } @else {
-        <app-icon name="chevron-right" />
-      }
-    </button>
-
-    @if (!collapsed() && board(); as b) {
-      <app-fold-section
-        heading="People"
-        [reorderable]="true"
-        [style.order]="orderOf('People')"
-        (sectionDropped)="moveSection($event.heading, 'People', $event.after)"
-        (nudged)="nudgeSection('People', $event)"
-      >
-        <app-people-panel
-          [participants]="b.participants"
-          [selfId]="me()?.participantId ?? null"
-          [isGm]="isGm()"
-          [rejoinLink]="rejoinLink()"
-          (remove)="removeParticipant.emit($event)"
-        />
-      </app-fold-section>
-
-      @if (isGm()) {
-        <app-fold-section
-          heading="Rules"
-          [reorderable]="true"
-          [style.order]="orderOf('Rules')"
-          (sectionDropped)="moveSection($event.heading, 'Rules', $event.after)"
-          (nudged)="nudgeSection('Rules', $event)"
-        >
-          <app-rules-panel
-            [settings]="b.settings"
-            [map]="map()"
-            (settingsChange)="settingsChange.emit($event)"
-            (fogSettingsChange)="fogSettingsChange.emit($event)"
-            (defaultVisionChange)="defaultVisionChange.emit($event)"
-            (turnsEnabledChange)="turnsEnabledChange.emit($event)"
-            (statesEnabledChange)="statesEnabledChange.emit($event)"
-            (stateTurnsGmOnlyChange)="stateTurnsGmOnlyChange.emit($event)"
-          />
-        </app-fold-section>
-
-        <app-fold-section
-          heading="Map"
-          [reorderable]="true"
-          [style.order]="orderOf('Map')"
-          (sectionDropped)="moveSection($event.heading, 'Map', $event.after)"
-          (nudged)="nudgeSection('Map', $event)"
-        >
-          <app-map-panel
-            [map]="map()"
-            [loadBackgrounds]="loadBackgrounds()"
-            [imageUrl]="imageUrl()"
-            [contentBounds]="contentBounds()"
-            [pictureSize]="pictureSize()"
-            (mapChosen)="mapChosen.emit($event)"
-            (backgroundChosen)="backgroundChosen.emit($event)"
-            (backgroundCleared)="backgroundCleared.emit()"
-            (backgroundColorChange)="backgroundColorChange.emit($event)"
-            (grow)="mapGrow.emit($event)"
-            (gridChange)="gridChange.emit($event)"
-            (gridColorChange)="gridColorChange.emit($event)"
-            (gridOpacityChange)="gridOpacityChange.emit($event)"
-            (imageScaleChange)="imageScaleChange.emit($event)"
-            (imageOffsetChange)="imageOffsetChange.emit($event)"
-          />
-        </app-fold-section>
-      }
-
-      <app-fold-section
-        heading="Objects"
-        [reorderable]="true"
-        [style.order]="orderOf('Objects')"
-        (sectionDropped)="moveSection($event.heading, 'Objects', $event.after)"
-        (nudged)="nudgeSection('Objects', $event)"
-      >
-        <app-object-panel
-          [objects]="map()?.objects ?? []"
-          [selected]="selectedObject()"
-          [readOnly]="!isGm()"
-          [editingId]="editingId()"
-          [loadObjectImages]="loadObjectImages()"
-          [imageUrl]="imageUrl()"
-          (picked)="objectPicked.emit($event)"
-          (editRequested)="edit($event.id, () => objectPicked.emit($event.id))"
-          (done)="editingId.set(null)"
-          (centered)="objectCentered.emit($event)"
-          (removed)="objectRemoved.emit($event)"
-          (added)="objectAdded.emit($event)"
-          (changed)="objectChanged.emit($event)"
-          (rotated)="objectRotated.emit($event)"
-          (pictureChosen)="objectPictureChosen.emit($event)"
-          (reordered)="objectsReordered.emit($event)"
-        />
-      </app-fold-section>
-
-      <app-fold-section
-        heading="PCs/NPCs"
-        [reorderable]="true"
-        [style.order]="orderOf('Tokens')"
-        (sectionDropped)="moveSection($event.heading, 'Tokens', $event.after)"
-        (nudged)="nudgeSection('Tokens', $event)"
-      >
-        <div class="tokens">
-          <app-token-list
-            [tokens]="map()?.tokens ?? []"
-            [selectedId]="selectedToken()?.id ?? null"
-            [participants]="b.participants"
-            [selfId]="me()?.participantId ?? null"
-            [isGm]="isGm()"
-            [fogEnabled]="map()?.fogEnabled ?? false"
-            [defaultVision]="map()?.defaultVisionRadius ?? defaultVision"
-            [turnsEnabled]="map()?.turnsEnabled ?? false"
-            [turn]="map()?.turn ?? 1"
-            [statesEnabled]="map()?.statesEnabled ?? false"
-            [campaignStates]="b.states"
-            [campaignStats]="b.stats"
-            [sheets]="sheets()"
-            [trackExperience]="b.trackExperience ?? false"
-            (sheetsWanted)="sheetsWanted.emit($event)"
-            (experienceAdded)="experienceAdded.emit($event)"
-            [showStateTurns]="showStateTurns()"
-            [woundsShown]="b.hitPoints.enabled"
-            [newTypes]="newTypes()"
-            [offerCopy]="isGm()"
-            [canCopy]="importable().length > 0"
-            [activeMode]="newTokenStart()?.mode ?? null"
-            [imageUrl]="imageUrl()"
-            [canRemove]="canRemove()"
-            [editingId]="editingId()"
-            (picked)="tokenPicked.emit($event)"
-            (editRequested)="edit($event.id, () => tokenPicked.emit($event))"
-            (centered)="tokenCentered.emit($event)"
-            (revealChange)="tokenRevealChange.emit($event)"
-            (visionChange)="visionChange.emit($event)"
-            (actedChange)="actedChange.emit($event)"
-            (nextTurn)="nextTurn.emit()"
-            (turnChange)="turnChange.emit($event)"
-            (removed)="tokenRemoved.emit($event.id)"
-            (newToken)="startNewToken($event)"
-            (importFile)="startImport($event)"
-          />
-          @if (selectedToken(); as selected) {
-            <app-selected-token-panel
-              [token]="selected"
-              [players]="players()"
-              [isGm]="isGm()"
-              [editing]="editingId() === selected.id && canEditSelected()"
-              [showDescription]="!canSeeSheet()"
-              (done)="editingId.set(null)"
-              [fogEnabled]="map()?.fogEnabled ?? false"
-              [defaultVision]="map()?.defaultVisionRadius ?? defaultVision"
-              (ownerChange)="ownerChange.emit($event)"
-              (visionChange)="visionChange.emit($event)"
-              [loadTokenImages]="loadTokenImages()"
-              [imageUrl]="imageUrl()"
-              (colorChange)="tokenColorChange.emit($event)"
-              (edited)="tokenEdited.emit($event)"
-              (pictureChosen)="tokenPictureChosen.emit($event)"
-              (pictureImageChosen)="tokenPictureImageChosen.emit($event)"
-              (pictureCleared)="tokenPictureCleared.emit($event)"
-            />
-            @if (canSeeSheet()) {
-              <app-character-sheet-panel
-                [token]="selected"
-                [stats]="b.stats"
-                [skills]="b.skills"
-                [hitPoints]="b.hitPoints"
-                [trackExperience]="b.trackExperience ?? false"
-                [modifierStyle]="b.statModifierStyle ?? 'CHEVRON'"
-                [library]="b.gear ?? []"
-                [editing]="sheetEditingId() === selected.id"
-                (editRequested)="sheetEditingId.set(selected.id)"
-                (editingDone)="sheetEditingId.set(null)"
+    @if (board(); as b) {
+      @if (shown(); as section) {
+        <div class="content" role="region" [attr.aria-label]="labelOf(section)">
+          <h2 class="title">{{ labelOf(section) }}</h2>
+          @switch (section) {
+            @case ('People') {
+              <app-people-panel
+                [participants]="b.participants"
+                [selfId]="me()?.participantId ?? null"
+                [isGm]="isGm()"
+                [rejoinLink]="rejoinLink()"
+                (remove)="removeParticipant.emit($event)"
               />
             }
-          } @else if (newTypes().length && newTokenStart()) {
-            <app-add-token-panel
-              [isGm]="isGm()"
-              [players]="players()"
-              [importable]="importable()"
-              [loadTokenImages]="loadTokenImages()"
-              [imageUrl]="imageUrl()"
-              [start]="newTokenStart()"
-              (tokenAdded)="tokenAdded.emit($event)"
-              (tokensImported)="tokensImported.emit($event)"
-            />
+            @case ('Rules') {
+              <app-rules-panel
+                [settings]="b.settings"
+                [map]="map()"
+                (settingsChange)="settingsChange.emit($event)"
+                (fogSettingsChange)="fogSettingsChange.emit($event)"
+                (defaultVisionChange)="defaultVisionChange.emit($event)"
+                (turnsEnabledChange)="turnsEnabledChange.emit($event)"
+                (statesEnabledChange)="statesEnabledChange.emit($event)"
+                (stateTurnsGmOnlyChange)="stateTurnsGmOnlyChange.emit($event)"
+              />
+            }
+            @case ('Map') {
+              <app-map-panel
+                [map]="map()"
+                [loadBackgrounds]="loadBackgrounds()"
+                [imageUrl]="imageUrl()"
+                [contentBounds]="contentBounds()"
+                [pictureSize]="pictureSize()"
+                (mapChosen)="mapChosen.emit($event)"
+                (backgroundChosen)="backgroundChosen.emit($event)"
+                (backgroundCleared)="backgroundCleared.emit()"
+                (backgroundColorChange)="backgroundColorChange.emit($event)"
+                (grow)="mapGrow.emit($event)"
+                (gridChange)="gridChange.emit($event)"
+                (gridColorChange)="gridColorChange.emit($event)"
+                (gridOpacityChange)="gridOpacityChange.emit($event)"
+                (imageScaleChange)="imageScaleChange.emit($event)"
+                (imageOffsetChange)="imageOffsetChange.emit($event)"
+              />
+            }
+            @case ('Objects') {
+              <app-object-panel
+                [objects]="map()?.objects ?? []"
+                [selected]="selectedObject()"
+                [readOnly]="!isGm()"
+                [editingId]="editingId()"
+                [loadObjectImages]="loadObjectImages()"
+                [imageUrl]="imageUrl()"
+                (picked)="objectPicked.emit($event)"
+                (editRequested)="edit($event.id, () => objectPicked.emit($event.id))"
+                (done)="editingId.set(null)"
+                (centered)="objectCentered.emit($event)"
+                (removed)="objectRemoved.emit($event)"
+                (added)="objectAdded.emit($event)"
+                (changed)="objectChanged.emit($event)"
+                (rotated)="objectRotated.emit($event)"
+                (pictureChosen)="objectPictureChosen.emit($event)"
+                (reordered)="objectsReordered.emit($event)"
+              />
+            }
+            @case ('Tokens') {
+              <div class="tokens">
+                <app-token-list
+                  [tokens]="map()?.tokens ?? []"
+                  [selectedId]="selectedToken()?.id ?? null"
+                  [participants]="b.participants"
+                  [selfId]="me()?.participantId ?? null"
+                  [isGm]="isGm()"
+                  [fogEnabled]="map()?.fogEnabled ?? false"
+                  [defaultVision]="map()?.defaultVisionRadius ?? defaultVision"
+                  [turnsEnabled]="map()?.turnsEnabled ?? false"
+                  [turn]="map()?.turn ?? 1"
+                  [statesEnabled]="map()?.statesEnabled ?? false"
+                  [campaignStates]="b.states"
+                  [campaignStats]="b.stats"
+                  [sheets]="sheets()"
+                  [trackExperience]="b.trackExperience ?? false"
+                  (sheetsWanted)="sheetsWanted.emit($event)"
+                  (experienceAdded)="experienceAdded.emit($event)"
+                  [showStateTurns]="showStateTurns()"
+                  [woundsShown]="b.hitPoints.enabled"
+                  [newTypes]="newTypes()"
+                  [offerCopy]="isGm()"
+                  [canCopy]="importable().length > 0"
+                  [activeMode]="newTokenStart()?.mode ?? null"
+                  [imageUrl]="imageUrl()"
+                  [canRemove]="canRemove()"
+                  [editingId]="editingId()"
+                  (picked)="tokenPicked.emit($event)"
+                  (editRequested)="edit($event.id, () => tokenPicked.emit($event))"
+                  (centered)="tokenCentered.emit($event)"
+                  (revealChange)="tokenRevealChange.emit($event)"
+                  (visionChange)="visionChange.emit($event)"
+                  (actedChange)="actedChange.emit($event)"
+                  (nextTurn)="nextTurn.emit()"
+                  (turnChange)="turnChange.emit($event)"
+                  (removed)="tokenRemoved.emit($event.id)"
+                  (newToken)="startNewToken($event)"
+                  (importFile)="startImport($event)"
+                />
+                @if (selectedToken(); as selected) {
+                  <app-selected-token-panel
+                    [token]="selected"
+                    [players]="players()"
+                    [isGm]="isGm()"
+                    [editing]="editingId() === selected.id && canEditSelected()"
+                    [showDescription]="!canSeeSheet()"
+                    (done)="editingId.set(null)"
+                    [fogEnabled]="map()?.fogEnabled ?? false"
+                    [defaultVision]="map()?.defaultVisionRadius ?? defaultVision"
+                    (ownerChange)="ownerChange.emit($event)"
+                    (visionChange)="visionChange.emit($event)"
+                    [loadTokenImages]="loadTokenImages()"
+                    [imageUrl]="imageUrl()"
+                    (colorChange)="tokenColorChange.emit($event)"
+                    (edited)="tokenEdited.emit($event)"
+                    (pictureChosen)="tokenPictureChosen.emit($event)"
+                    (pictureImageChosen)="tokenPictureImageChosen.emit($event)"
+                    (pictureCleared)="tokenPictureCleared.emit($event)"
+                  />
+                  @if (canSeeSheet()) {
+                    <app-character-sheet-panel
+                      [token]="selected"
+                      [stats]="b.stats"
+                      [skills]="b.skills"
+                      [hitPoints]="b.hitPoints"
+                      [trackExperience]="b.trackExperience ?? false"
+                      [modifierStyle]="b.statModifierStyle ?? 'CHEVRON'"
+                      [library]="b.gear ?? []"
+                      [editing]="sheetEditingId() === selected.id"
+                      (editRequested)="sheetEditingId.set(selected.id)"
+                      (editingDone)="sheetEditingId.set(null)"
+                    />
+                  }
+                } @else if (newTypes().length && newTokenStart()) {
+                  <app-add-token-panel
+                    [isGm]="isGm()"
+                    [players]="players()"
+                    [importable]="importable()"
+                    [loadTokenImages]="loadTokenImages()"
+                    [imageUrl]="imageUrl()"
+                    [start]="newTokenStart()"
+                    (tokenAdded)="tokenAdded.emit($event)"
+                    (tokensImported)="tokensImported.emit($event)"
+                  />
+                }
+              </div>
+            }
           }
         </div>
-      </app-fold-section>
+      }
+      <app-section-strip
+        side="right"
+        label="Side panel sections"
+        [sections]="strip()"
+        [active]="shown()"
+        [reorderable]="true"
+        (picked)="pick($event)"
+        (moved)="moveSection($event.id, $event.target, $event.after)"
+        (nudged)="nudgeSection($event.id, $event.delta)"
+      />
     }
   `,
   styles: `
     :host {
       display: flex;
+      flex-shrink: 0;
+      min-height: 0;
+      background: var(--panel);
+    }
+    .content {
+      display: flex;
       flex-direction: column;
       gap: 0.6rem;
       width: var(--side-panel-width, 260px);
-      flex-shrink: 0;
       padding: 0.75rem;
-      background: var(--panel);
       overflow-y: auto;
     }
-    :host(.collapsed) {
-      width: auto;
-      overflow: visible;
+    .title {
+      margin: 0;
+      font-size: 0.95rem;
     }
     .tokens {
       display: flex;
       flex-direction: column;
       gap: 0.6rem;
     }
-    .collapse {
-      order: -1;
-      align-self: flex-end;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      padding: 0.3rem;
-      flex-shrink: 0;
-    }
   `,
   host: {
-    '[class.collapsed]': 'collapsed()',
+    '[class.collapsed]': 'shown() === null',
   },
 })
 export class SidePanel {
@@ -370,19 +333,8 @@ export class SidePanel {
   /** GM only: asks to remove a player from the game. */
   readonly removeParticipant = output<Participant>();
 
-  /** Whether the panel is collapsed to a thin strip, remembered across page loads. */
-  protected readonly collapsed = signal(loadCollapsed());
+  private readonly settings = inject(SettingsService);
   protected readonly defaultVision = DEFAULT_VISION_RADIUS;
-
-  protected toggleCollapsed(): void {
-    const next = !this.collapsed();
-    this.collapsed.set(next);
-    try {
-      localStorage.setItem(COLLAPSE_KEY, next ? '1' : '0');
-    } catch {
-      // Remembering the layout is a convenience only.
-    }
-  }
 
   protected readonly isGm = computed(() => this.me()?.role === 'GM');
   protected readonly showStateTurns = computed(
@@ -402,27 +354,57 @@ export class SidePanel {
     return [...shown].sort((a, b) => rank(a) - rank(b));
   });
   private readonly sectionOrder = signal<readonly SectionName[]>(loadSectionOrder());
+  protected readonly strip = computed(() => this.sections().map((name) => SECTIONS[name]));
 
-  protected orderOf(name: SectionName): number {
-    return this.sections().indexOf(name);
+  /** The section picked last, remembered across page loads; null while the panel is hidden. */
+  private readonly picked = signal(loadSection<SectionName>(SECTION_KEY, 'Tokens'));
+  /** The picked section, or PCs/NPCs when the viewer does not have the one picked (a player on the GM's browser). */
+  protected readonly shown = computed<SectionName | null>(() => {
+    const picked = this.picked();
+    return picked === null ? null : this.sections().includes(picked) ? picked : 'Tokens';
+  });
+
+  protected labelOf(name: SectionName): string {
+    return SECTIONS[name].label;
+  }
+
+  /** Shows the section of the clicked icon; clicking the shown one hides the panel. */
+  protected pick(id: string): void {
+    this.show(this.shown() === id ? null : (id as SectionName));
+  }
+
+  private show(section: SectionName | null): void {
+    this.picked.set(section);
+    saveSection(SECTION_KEY, section);
+  }
+
+  /** What is selected on the board brings up its section, as the Misc setting says. */
+  private follow(section: SectionName): void {
+    const mode = this.settings.selectionFollow();
+    if (mode === 'never' || (mode === 'ifOpen' && this.shown() === null)) {
+      return;
+    }
+    if (this.shown() !== section) {
+      this.show(section);
+    }
   }
 
   /** Puts the dragged section before or after the one it was dropped on. */
-  protected moveSection(heading: string, target: SectionName, after: boolean): void {
-    const dragged = (heading === 'PCs/NPCs' ? 'Tokens' : heading) as SectionName;
+  protected moveSection(id: string, target: string, after: boolean): void {
+    const dragged = id as SectionName;
     const order = this.sections().filter((name) => name !== dragged);
     if (order.length === this.sections().length) {
       return;
     }
-    order.splice(order.indexOf(target) + (after ? 1 : 0), 0, dragged);
+    order.splice(order.indexOf(target as SectionName) + (after ? 1 : 0), 0, dragged);
     this.saveSectionOrder(order);
   }
 
-  protected nudgeSection(name: SectionName, delta: -1 | 1): void {
+  protected nudgeSection(id: string, delta: -1 | 1): void {
     const order = [...this.sections()];
-    const from = order.indexOf(name);
+    const from = order.indexOf(id as SectionName);
     const to = from + delta;
-    if (to < 0 || to >= order.length) {
+    if (from < 0 || to < 0 || to >= order.length) {
       return;
     }
     [order[from], order[to]] = [order[to], order[from]];
@@ -456,16 +438,29 @@ export class SidePanel {
   /** The token whose sheet is being edited, from Edit sheet in its Sheet section. */
   protected readonly sheetEditingId = signal<string | null>(null);
 
+  private readonly selectedTokenId = computed(() => this.selectedToken()?.id ?? null);
+  private readonly selectedObjectId = computed(() => this.selectedObject()?.id ?? null);
+
   constructor() {
     const pending = inject(PendingSheetImport).take();
     if (pending) {
-      inject(FoldStateService).setOpen('PCs/NPCs', true);
+      this.show('Tokens');
       this.newTokenStart.set({ mode: 'IMPORT', file: pending });
     }
     // Selecting a token closes the token form, so clearing the selection later does not bring it back.
     effect(() => {
       if (this.selectedToken()) {
         untracked(() => this.newTokenStart.set(null));
+      }
+    });
+    effect(() => {
+      if (this.selectedTokenId()) {
+        untracked(() => this.follow('Tokens'));
+      }
+    });
+    effect(() => {
+      if (this.selectedObjectId()) {
+        untracked(() => this.follow('Objects'));
       }
     });
     effect(() => {
@@ -540,11 +535,19 @@ export class SidePanel {
   });
 }
 
-const COLLAPSE_KEY = 'rrpg.sidePanelCollapsed';
+const SECTION_KEY = 'rrpg.sidePanelSection';
 const SECTION_ORDER_KEY = 'rrpg.sidePanelOrder';
 
 type SectionName = 'People' | 'Rules' | 'Map' | 'Tokens' | 'Objects';
 const SECTION_NAMES: readonly string[] = ['People', 'Rules', 'Map', 'Tokens', 'Objects'];
+
+const SECTIONS: Record<SectionName, StripSection<SectionName>> = {
+  People: { id: 'People', label: 'People', icon: 'people' },
+  Rules: { id: 'Rules', label: 'Rules', icon: 'rules' },
+  Map: { id: 'Map', label: 'Map', icon: 'map' },
+  Tokens: { id: 'Tokens', label: 'PCs/NPCs', icon: 'pc' },
+  Objects: { id: 'Objects', label: 'Objects', icon: 'objects' },
+};
 
 function loadSectionOrder(): readonly SectionName[] {
   try {
@@ -554,13 +557,5 @@ function loadSectionOrder(): readonly SectionName[] {
       : [];
   } catch {
     return [];
-  }
-}
-
-function loadCollapsed(): boolean {
-  try {
-    return localStorage.getItem(COLLAPSE_KEY) === '1';
-  } catch {
-    return false;
   }
 }

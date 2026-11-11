@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BoardToolbar, heldEraserFor, modifierHint } from './board-toolbar';
 import { ColorPalette } from './color-palette';
 
@@ -55,30 +55,62 @@ describe('BoardToolbar', () => {
     fixture.componentRef.setInput('hasPlayerDrawings', drawings.players);
     fixture.componentRef.setInput('hasMyDrawings', drawings.mine ?? false);
     fixture.detectChanges();
-    const buttons = [
-      ...(fixture.nativeElement as HTMLElement).querySelectorAll('button:not(.collapse)'),
-    ];
-    return { fixture, buttons: buttons as HTMLButtonElement[] };
+    const root = fixture.nativeElement as HTMLElement;
+    /** The buttons of the shown section, without the strip's. */
+    const buttons = [...root.querySelectorAll('.content button')] as HTMLButtonElement[];
+    return { fixture, buttons };
   }
 
-  it('folds to a thin strip and remembers it', () => {
-    localStorage.removeItem('rrpg.toolbarCollapsed');
+  afterEach(() => localStorage.clear());
+
+  /** The swatches of the section shown. */
+  const swatches = (root: HTMLElement) =>
+    [...root.querySelectorAll('.content button.swatch')] as HTMLButtonElement[];
+
+  const stripLabels = (root: HTMLElement) =>
+    [...root.querySelectorAll('app-section-strip button')].map((b) => b.getAttribute('aria-label'));
+
+  /** Shows a section from the strip and returns its buttons. */
+  function open(fixture: ReturnType<typeof create>['fixture'], section: string) {
+    const root = fixture.nativeElement as HTMLElement;
+    root.querySelector<HTMLButtonElement>(`[aria-label="${section} section"]`)!.click();
+    fixture.detectChanges();
+    return [...root.querySelectorAll('.content button')] as HTMLButtonElement[];
+  }
+
+  it('shows one section at a time from the strip, hides when the shown icon is clicked and remembers it', () => {
     const { fixture } = create(true, true);
     const root = fixture.nativeElement as HTMLElement;
-    const fold = () => root.querySelector('button.collapse') as HTMLButtonElement;
-    expect(fold().getAttribute('aria-label')).toBe('Hide tools');
+    const title = () => root.querySelector('.content > .title')?.textContent?.trim() ?? null;
+    expect(stripLabels(root)).toEqual([
+      'Play section',
+      'Draw section',
+      'Walls section',
+      'Notes section',
+    ]);
+    expect(title()).toBe('Play');
 
-    fold().click();
-    fixture.detectChanges();
+    open(fixture, 'Walls');
+    expect(title()).toBe('Walls');
+    expect(create(true, true).fixture.nativeElement.querySelector('.title').textContent).toBe(
+      'Walls',
+    );
+
+    open(fixture, 'Walls');
+    expect(title()).toBeNull();
     expect(root.classList).toContain('collapsed');
-    expect(root.querySelectorAll('button')).toHaveLength(1);
-    expect(fold().getAttribute('aria-label')).toBe('Show tools');
     expect(create(true, true).fixture.nativeElement.classList).toContain('collapsed');
 
-    fold().click();
-    fixture.detectChanges();
-    expect(root.textContent).toContain('Move');
-    expect(localStorage.getItem('rrpg.toolbarCollapsed')).toBe('0');
+    open(fixture, 'Play');
+    expect(title()).toBe('Play');
+    expect(root.classList).not.toContain('collapsed');
+  });
+
+  it('falls back to Play when the section remembered is not there for the viewer', () => {
+    const gm = create(true, true);
+    open(gm.fixture, 'Notes');
+    const player = create(false, false).fixture.nativeElement as HTMLElement;
+    expect(player.querySelector('.content > .title')?.textContent?.trim()).toBe('Play');
   });
 
   const labelled = (buttons: HTMLButtonElement[], text: string) =>
@@ -121,17 +153,13 @@ describe('BoardToolbar', () => {
     expect(resets).toBe(1);
   });
 
-  it('keeps the drawing tools in a fold and offers walls, doors and secret doors', () => {
+  it('keeps the drawing tools in a section and offers walls, doors and secret doors', () => {
     const { fixture } = create(true, true);
     const root = fixture.nativeElement as HTMLElement;
-    const headings = [...root.querySelectorAll('summary')].map((s) => s.textContent?.trim());
-    expect(headings).toEqual(['Draw', 'Walls', 'Notes']);
+    const content = () => root.querySelector('.content') as HTMLElement;
 
-    const drawing = root.querySelectorAll('details')[0];
-    const labels = [...drawing.querySelectorAll('button')].map(
-      (b) => b.getAttribute('aria-label') ?? b.textContent?.trim(),
-    );
-    const drawTools = [...drawing.querySelectorAll('.compact button')].map((b) =>
+    open(fixture, 'Draw');
+    const drawTools = [...content().querySelectorAll('.compact button')].map((b) =>
       b.getAttribute('aria-label'),
     );
     expect(drawTools).toEqual([
@@ -144,20 +172,13 @@ describe('BoardToolbar', () => {
       'Clear all drawings',
     ]);
 
-    const secret = [...root.querySelectorAll('button')].find(
-      (b) => b.getAttribute('aria-label') === 'Secret door',
-    ) as HTMLButtonElement;
-    secret.click();
+    const walls = open(fixture, 'Walls');
+    labelled(walls, 'Secret door')!.click();
     expect(fixture.componentInstance.tool()).toBe('secret');
-
-    const window = [...root.querySelectorAll('button')].find(
-      (b) => b.getAttribute('aria-label') === 'Window',
-    ) as HTMLButtonElement;
-    window.click();
+    labelled(walls, 'Window')!.click();
     expect(fixture.componentInstance.tool()).toBe('window');
 
-    const walls = root.querySelectorAll('details')[1];
-    const wallTools = [...walls.querySelectorAll('.compact button')];
+    const wallTools = [...content().querySelectorAll('.compact button')];
     expect(wallTools.map((b) => b.getAttribute('aria-label'))).toEqual([
       'Wall',
       'Circle wall',
@@ -169,26 +190,19 @@ describe('BoardToolbar', () => {
     (wallTools[1] as HTMLButtonElement).click();
     expect(fixture.componentInstance.tool()).toBe('circle-wall');
 
-    const wallEraser = [...walls.querySelectorAll('button')].find(
-      (b) => b.getAttribute('aria-label') === 'Erase walls',
-    ) as HTMLButtonElement;
-    wallEraser.click();
+    labelled(walls, 'Erase walls')!.click();
     expect(fixture.componentInstance.tool()).toBe('wall-eraser');
 
-    const addNote = [...root.querySelectorAll('button')].find(
-      (b) => b.getAttribute('aria-label') === 'Add note',
-    ) as HTMLButtonElement;
-    addNote.click();
+    labelled(open(fixture, 'Notes'), 'Add note')!.click();
     expect(fixture.componentInstance.tool()).toBe('note');
   });
 
   it('lets players draw, erase and clear player drawings, but nothing else', () => {
-    const { fixture, buttons } = create(false, false);
+    const { fixture, buttons: play } = create(false, false);
     const root = fixture.nativeElement as HTMLElement;
 
-    expect([...root.querySelectorAll('summary')].map((s) => s.textContent?.trim())).toEqual([
-      'Draw',
-    ]);
+    expect(stripLabels(root)).toEqual(['Play section', 'Draw section']);
+    const buttons = [...play, ...open(fixture, 'Draw')];
     const labels = buttons.map((b) => b.getAttribute('aria-label') ?? b.textContent?.trim());
     expect(labels).toContain('Move');
     expect(labels).toContain('Draw');
@@ -199,212 +213,207 @@ describe('BoardToolbar', () => {
     expect(labels).toContain('Fit view');
   });
 
-  it('greys out the clear buttons when there is nothing they could clear', () => {
-    const none = create(true, false, { all: false, players: false }).buttons;
-    expect(labelled(none, 'Clear player drawings')?.disabled).toBe(true);
-    expect(labelled(none, 'Clear all drawings')?.disabled).toBe(true);
-    expect(labelled(none, 'Clear my drawings')?.disabled).toBe(true);
-    expect(
-      labelled(
-        create(false, false, { all: true, players: true, mine: true }).buttons,
-        'Clear my drawings',
-      )?.disabled,
-    ).toBe(false);
+  describe('Draw section', () => {
+    beforeEach(() => localStorage.setItem('rrpg.toolbarSection', 'Draw'));
 
-    // Only GM drawings: the player button has nothing to do, the GM button does.
-    const gmOnly = create(true, false, { all: true, players: false }).buttons;
-    expect(labelled(gmOnly, 'Clear player drawings')?.disabled).toBe(true);
-    expect(labelled(gmOnly, 'Clear all drawings')?.disabled).toBe(false);
+    it('greys out the clear buttons when there is nothing they could clear', () => {
+      const none = create(true, false, { all: false, players: false }).buttons;
+      expect(labelled(none, 'Clear player drawings')?.disabled).toBe(true);
+      expect(labelled(none, 'Clear all drawings')?.disabled).toBe(true);
+      expect(labelled(none, 'Clear my drawings')?.disabled).toBe(true);
+      expect(
+        labelled(
+          create(false, false, { all: true, players: true, mine: true }).buttons,
+          'Clear my drawings',
+        )?.disabled,
+      ).toBe(false);
 
-    const mixed = create(true, false, { all: true, players: true }).buttons;
-    expect(labelled(mixed, 'Clear player drawings')?.disabled).toBe(false);
-    expect(labelled(mixed, 'Clear all drawings')?.disabled).toBe(false);
+      // Only GM drawings: the player button has nothing to do, the GM button does.
+      const gmOnly = create(true, false, { all: true, players: false }).buttons;
+      expect(labelled(gmOnly, 'Clear player drawings')?.disabled).toBe(true);
+      expect(labelled(gmOnly, 'Clear all drawings')?.disabled).toBe(false);
 
-    expect(
-      labelled(create(false, false, { all: true, players: false }).buttons, 'Clear player drawings')
-        ?.disabled,
-    ).toBe(true);
+      const mixed = create(true, false, { all: true, players: true }).buttons;
+      expect(labelled(mixed, 'Clear player drawings')?.disabled).toBe(false);
+      expect(labelled(mixed, 'Clear all drawings')?.disabled).toBe(false);
+
+      expect(
+        labelled(
+          create(false, false, { all: true, players: false }).buttons,
+          'Clear player drawings',
+        )?.disabled,
+      ).toBe(true);
+    });
+
+    it('asks for the three kinds of clearing separately', () => {
+      const { fixture, buttons } = create(true, false, { all: true, players: true, mine: true });
+      const asked: string[] = [];
+      fixture.componentInstance.clearMyDrawings.subscribe(() => asked.push('mine'));
+      fixture.componentInstance.clearPlayerDrawings.subscribe(() => asked.push('players'));
+      fixture.componentInstance.clearAllDrawings.subscribe(() => asked.push('all'));
+
+      labelled(buttons, 'Clear player drawings')!.click();
+      labelled(buttons, 'Clear all drawings')!.click();
+      labelled(buttons, 'Clear my drawings')!.click();
+
+      expect(asked).toEqual(['players', 'all', 'mine']);
+    });
+
+    /** The draw palette, whose recently used colors the tests feed directly. */
+    const drawPalette = (fixture: ReturnType<typeof create>['fixture']) =>
+      fixture.debugElement.queryAll(By.directive(ColorPalette))[0]
+        .componentInstance as ColorPalette;
+
+    it('offers five preset colors on the first palette row and sets the color when one is clicked', () => {
+      const { fixture } = create(true, true);
+      const root = fixture.nativeElement as HTMLElement;
+
+      const preset = swatches(root)
+        .slice(0, 5)
+        .map((b) => b.getAttribute('aria-label'));
+      expect(preset).toEqual([
+        'Use color #000000',
+        'Use color #ffffff',
+        'Use color #ff0000',
+        'Use color #008000',
+        'Use color #0000ff',
+      ]);
+
+      swatches(root)[2].click();
+      expect(fixture.componentInstance.penColor()).toBe('#ff0000');
+    });
+
+    it('uses the configured maximum pencil width', () => {
+      const { fixture } = create(true, true);
+      fixture.componentRef.setInput('maxPenWidth', 100);
+      fixture.detectChanges();
+
+      const width = (fixture.nativeElement as HTMLElement).querySelector(
+        'input[type=range]',
+      ) as HTMLInputElement;
+      expect(width.max).toBe('100');
+    });
+
+    it('remembers the last five used colors on the second palette row, newest first', () => {
+      const { fixture } = create(true, true);
+      const root = fixture.nativeElement as HTMLElement;
+
+      // Six different colors picked; only the five most recent are kept.
+      for (const c of ['#111111', '#222222', '#333333', '#444444', '#555555', '#666666']) {
+        drawPalette(fixture)['recordColor'](c);
+      }
+      fixture.detectChanges();
+
+      const recent = swatches(root)
+        .slice(5)
+        .map((b) => b.getAttribute('title'));
+      expect(recent).toEqual(['#666666', '#555555', '#444444', '#333333', '#222222']);
+
+      // Re-using a color moves it to the front without duplicating it.
+      drawPalette(fixture)['recordColor']('#333333');
+      fixture.detectChanges();
+      const reordered = swatches(root)
+        .slice(5)
+        .map((b) => b.getAttribute('title'));
+      expect(reordered).toEqual(['#333333', '#666666', '#555555', '#444444', '#222222']);
+    });
+
+    it('seeds the second palette row with the starting color', () => {
+      const { fixture } = create(true, true);
+      const root = fixture.nativeElement as HTMLElement;
+      // Five preset buttons plus the one starting color; four slots stay empty.
+      expect(swatches(root)).toHaveLength(6);
+      expect(root.querySelectorAll('.content .swatch.empty')).toHaveLength(4);
+      const recent = swatches(root)
+        .slice(5)
+        .map((b) => b.getAttribute('title'));
+      expect(recent).toEqual(['#ff3b30']);
+    });
+
+    it('never keeps a preset color in the recent row', () => {
+      const { fixture } = create(true, true);
+      const root = fixture.nativeElement as HTMLElement;
+      drawPalette(fixture)['recordColor']('#FF0000'); // a preset, in any case
+      fixture.detectChanges();
+      const recent = swatches(root)
+        .slice(5)
+        .map((b) => b.getAttribute('title'));
+      // Still only the (non-preset) starting color; the preset was ignored.
+      expect(recent).toEqual(['#ff3b30']);
+    });
+
+    it('takes the freehand tool when a drawing color is picked and no draw tool was used yet', () => {
+      const { fixture } = create(true, true);
+      swatches(fixture.nativeElement)[2].click();
+      expect(fixture.componentInstance.tool()).toBe('pen');
+    });
+
+    it('takes the last used draw tool when a drawing color is picked, also from the eraser', () => {
+      const { fixture, buttons } = create(true, true);
+      const root = fixture.nativeElement as HTMLElement;
+      labelled(buttons, 'Grid line')!.click();
+      fixture.detectChanges();
+      labelled(buttons, 'Erase drawings')!.click();
+      fixture.detectChanges();
+
+      swatches(root)[1].click();
+      expect(fixture.componentInstance.tool()).toBe('grid-line');
+
+      // A draw tool already in hand is kept.
+      labelled(buttons, 'Line')!.click();
+      fixture.detectChanges();
+      swatches(root)[0].click();
+      expect(fixture.componentInstance.tool()).toBe('line');
+    });
   });
 
-  it('asks for the three kinds of clearing separately', () => {
-    const { fixture, buttons } = create(true, false, { all: true, players: true, mine: true });
-    const asked: string[] = [];
-    fixture.componentInstance.clearMyDrawings.subscribe(() => asked.push('mine'));
-    fixture.componentInstance.clearPlayerDrawings.subscribe(() => asked.push('players'));
-    fixture.componentInstance.clearAllDrawings.subscribe(() => asked.push('all'));
+  describe('Walls section', () => {
+    beforeEach(() => localStorage.setItem('rrpg.toolbarSection', 'Walls'));
 
-    labelled(buttons, 'Clear player drawings')!.click();
-    labelled(buttons, 'Clear all drawings')!.click();
-    labelled(buttons, 'Clear my drawings')!.click();
+    it('offers the GM a wall palette, defaulting to the first wall color', () => {
+      const { fixture } = create(true, true);
+      const wallSwatches = swatches(fixture.nativeElement);
 
-    expect(asked).toEqual(['players', 'all', 'mine']);
-  });
+      expect(wallSwatches.map((b) => b.getAttribute('title'))).toEqual([
+        '#000000',
+        '#8b8680',
+        '#c19a49',
+        '#6b4f2a',
+        '#4a4f55',
+      ]);
+      expect(fixture.componentInstance.wallColor()).toBe('#000000');
 
-  /** The swatches of the Draw section (the GM also has a wall palette further down). */
-  const swatches = (root: HTMLElement) =>
-    [
-      ...root.querySelectorAll('details')[0].querySelectorAll('button.swatch'),
-    ] as HTMLButtonElement[];
+      wallSwatches[3].click();
+      expect(fixture.componentInstance.wallColor()).toBe('#6b4f2a');
+      expect(fixture.componentInstance.penColor()).toBe('#ff3b30'); // the drawing color is separate
+    });
 
-  /** The draw palette, whose recently used colors the tests feed directly. */
-  const drawPalette = (fixture: ReturnType<typeof create>['fixture']) =>
-    fixture.debugElement.queryAll(By.directive(ColorPalette))[0].componentInstance as ColorPalette;
+    it('takes the last used wall tool when a wall color is picked', () => {
+      const { fixture, buttons } = create(true, true);
+      const wallSwatches = () => swatches(fixture.nativeElement);
 
-  it('offers five preset colors on the first palette row and sets the color when one is clicked', () => {
-    const { fixture } = create(true, true);
-    const root = fixture.nativeElement as HTMLElement;
+      wallSwatches()[1].click();
+      expect(fixture.componentInstance.tool()).toBe('wall');
 
-    const preset = swatches(root)
-      .slice(0, 5)
-      .map((b) => b.getAttribute('aria-label'));
-    expect(preset).toEqual([
-      'Use color #000000',
-      'Use color #ffffff',
-      'Use color #ff0000',
-      'Use color #008000',
-      'Use color #0000ff',
-    ]);
-
-    swatches(root)[2].click();
-    expect(fixture.componentInstance.penColor()).toBe('#ff0000');
-  });
-
-  it('uses the configured maximum pencil width', () => {
-    const { fixture } = create(true, true);
-    fixture.componentRef.setInput('maxPenWidth', 100);
-    fixture.detectChanges();
-
-    const width = (fixture.nativeElement as HTMLElement).querySelector(
-      'input[type=range]',
-    ) as HTMLInputElement;
-    expect(width.max).toBe('100');
-  });
-
-  it('remembers the last five used colors on the second palette row, newest first', () => {
-    const { fixture } = create(true, true);
-    const root = fixture.nativeElement as HTMLElement;
-
-    // Six different colors picked; only the five most recent are kept.
-    for (const c of ['#111111', '#222222', '#333333', '#444444', '#555555', '#666666']) {
-      drawPalette(fixture)['recordColor'](c);
-    }
-    fixture.detectChanges();
-
-    const recent = swatches(root)
-      .slice(5)
-      .map((b) => b.getAttribute('title'));
-    expect(recent).toEqual(['#666666', '#555555', '#444444', '#333333', '#222222']);
-
-    // Re-using a color moves it to the front without duplicating it.
-    drawPalette(fixture)['recordColor']('#333333');
-    fixture.detectChanges();
-    const reordered = swatches(root)
-      .slice(5)
-      .map((b) => b.getAttribute('title'));
-    expect(reordered).toEqual(['#333333', '#666666', '#555555', '#444444', '#222222']);
-  });
-
-  it('seeds the second palette row with the starting color', () => {
-    const { fixture } = create(true, true);
-    const root = fixture.nativeElement as HTMLElement;
-    // Five preset buttons plus the one starting color; four slots stay empty.
-    expect(swatches(root)).toHaveLength(6);
-    expect(root.querySelectorAll('details')[0].querySelectorAll('.swatch.empty')).toHaveLength(4);
-    const recent = swatches(root)
-      .slice(5)
-      .map((b) => b.getAttribute('title'));
-    expect(recent).toEqual(['#ff3b30']);
-  });
-
-  it('never keeps a preset color in the recent row', () => {
-    const { fixture } = create(true, true);
-    const root = fixture.nativeElement as HTMLElement;
-    drawPalette(fixture)['recordColor']('#FF0000'); // a preset, in any case
-    fixture.detectChanges();
-    const recent = swatches(root)
-      .slice(5)
-      .map((b) => b.getAttribute('title'));
-    // Still only the (non-preset) starting color; the preset was ignored.
-    expect(recent).toEqual(['#ff3b30']);
-  });
-
-  it('offers the GM a wall palette, defaulting to the first wall color', () => {
-    const { fixture } = create(true, true);
-    const walls = (fixture.nativeElement as HTMLElement).querySelectorAll('details')[1];
-    const wallSwatches = [...walls.querySelectorAll('button.swatch')] as HTMLButtonElement[];
-
-    expect(wallSwatches.map((b) => b.getAttribute('title'))).toEqual([
-      '#000000',
-      '#8b8680',
-      '#c19a49',
-      '#6b4f2a',
-      '#4a4f55',
-    ]);
-    expect(fixture.componentInstance.wallColor()).toBe('#000000');
-
-    wallSwatches[3].click();
-    expect(fixture.componentInstance.wallColor()).toBe('#6b4f2a');
-    expect(fixture.componentInstance.penColor()).toBe('#ff3b30'); // the drawing color is separate
-  });
-
-  it('takes the freehand tool when a drawing color is picked and no draw tool was used yet', () => {
-    const { fixture } = create(true, true);
-    swatches(fixture.nativeElement)[2].click();
-    expect(fixture.componentInstance.tool()).toBe('pen');
-  });
-
-  it('takes the last used draw tool when a drawing color is picked, also from the eraser', () => {
-    const { fixture, buttons } = create(true, true);
-    const root = fixture.nativeElement as HTMLElement;
-    labelled(buttons, 'Grid line')!.click();
-    fixture.detectChanges();
-    labelled(buttons, 'Erase drawings')!.click();
-    fixture.detectChanges();
-
-    swatches(root)[1].click();
-    expect(fixture.componentInstance.tool()).toBe('grid-line');
-
-    // A draw tool already in hand is kept.
-    labelled(buttons, 'Line')!.click();
-    fixture.detectChanges();
-    swatches(root)[0].click();
-    expect(fixture.componentInstance.tool()).toBe('line');
-  });
-
-  it('takes the last used wall tool when a wall color is picked', () => {
-    const { fixture, buttons } = create(true, true);
-    const wallSwatches = () =>
-      [
-        ...(fixture.nativeElement as HTMLElement)
-          .querySelectorAll('details')[1]
-          .querySelectorAll('button.swatch'),
-      ] as HTMLButtonElement[];
-
-    wallSwatches()[1].click();
-    expect(fixture.componentInstance.tool()).toBe('wall');
-
-    labelled(buttons, 'Door')!.click();
-    fixture.detectChanges();
-    labelled(buttons, 'Erase walls')!.click();
-    fixture.detectChanges();
-    wallSwatches()[2].click();
-    expect(fixture.componentInstance.tool()).toBe('door');
-  });
-
-  it('shows players no GM controls', () => {
-    const { fixture } = create(false, false);
-    expect((fixture.nativeElement as HTMLElement).querySelectorAll('details')).toHaveLength(1);
+      labelled(buttons, 'Door')!.click();
+      fixture.detectChanges();
+      labelled(buttons, 'Erase walls')!.click();
+      fixture.detectChanges();
+      wallSwatches()[2].click();
+      expect(fixture.componentInstance.tool()).toBe('door');
+    });
   });
 
   it('hides the drawing tools from players until the GM allows drawing', () => {
+    localStorage.setItem('rrpg.toolbarSection', 'Draw');
     const noDrawing = create(false, false, { all: false, players: false }, false);
-    expect(noDrawing.fixture.nativeElement.querySelectorAll('details')).toHaveLength(0);
+    expect(stripLabels(noDrawing.fixture.nativeElement)).toEqual(['Play section']);
     expect(
       noDrawing.buttons.map((b) => b.getAttribute('aria-label') ?? b.textContent?.trim()),
     ).toEqual(['Move', 'Fit view']);
 
-    // Move, Fit view, Draw, Line, Grid line, Erase, Clear my drawings, Clear player drawings, the color picker, five
-    // preset swatches and the seeded starting-color swatch.
-    expect(create(false, false, { all: false, players: false }, true).buttons).toHaveLength(15);
+    // Draw, Line, Grid line, Erase, Clear my drawings, Clear player drawings, the color picker, five preset swatches
+    // and the seeded starting-color swatch.
+    expect(create(false, false, { all: false, players: false }, true).buttons).toHaveLength(13);
   });
 });

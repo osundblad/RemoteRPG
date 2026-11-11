@@ -7,6 +7,7 @@ import {
   ActionId,
   DEFAULT_PALETTES,
   PaletteId,
+  SelectionFollow,
   SettingsService,
   SHORTCUT_ACTIONS,
 } from '../core/settings.service';
@@ -19,7 +20,7 @@ import { CampaignSkillsEditor } from './campaign-skills-editor';
 import { CampaignStatsEditor } from './campaign-stats-editor';
 import { HitLocationsEditor } from './hit-locations-editor';
 
-export type SettingsTab = 'shortcuts' | 'draw' | 'maps' | 'tokens' | 'campaign';
+export type SettingsTab = 'shortcuts' | 'draw' | 'maps' | 'tokens' | 'misc' | 'campaign';
 
 /** The tabs, in order; the GM-only ones are left out for players. */
 const TABS: readonly { id: SettingsTab; label: string; gmOnly: boolean }[] = [
@@ -27,7 +28,14 @@ const TABS: readonly { id: SettingsTab; label: string; gmOnly: boolean }[] = [
   { id: 'draw', label: 'Draw', gmOnly: false },
   { id: 'maps', label: 'Maps', gmOnly: true },
   { id: 'tokens', label: 'Tokens', gmOnly: false },
+  { id: 'misc', label: 'Misc', gmOnly: false },
   { id: 'campaign', label: 'Campaign', gmOnly: true },
+];
+
+const SELECTION_FOLLOW_OPTIONS: readonly { value: SelectionFollow; label: string }[] = [
+  { value: 'open', label: 'Show its section, and open the side panel if it is hidden' },
+  { value: 'ifOpen', label: 'Show its section only while the side panel is open' },
+  { value: 'never', label: 'Leave the side panel as it is' },
 ];
 
 const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: string }> = {
@@ -220,6 +228,24 @@ const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: s
           @if (store.isGm()) {
             <ng-container *ngTemplateOutlet="palette; context: { $implicit: 'object' }" />
           }
+        } @else if (tab() === 'misc') {
+          <section>
+            <fieldset class="choices">
+              <legend><h2>When a PC/NPC or object is selected on the board</h2></legend>
+              @for (option of selectionFollowOptions; track option.value) {
+                <label class="field check">
+                  <input
+                    type="radio"
+                    name="selection-follow"
+                    [value]="option.value"
+                    [checked]="settings.selectionFollow() === option.value"
+                    (change)="settings.setSelectionFollow(option.value)"
+                  />
+                  {{ option.label }}
+                </label>
+              }
+            </fieldset>
+          </section>
         } @else {
           <p class="shared">
             Saved for this campaign and used by everybody in it, unlike the other tabs, which are
@@ -417,6 +443,17 @@ const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: s
     .fold:not([open]) > summary {
       margin-bottom: 0;
     }
+    .choices {
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+      margin: 0;
+      padding: 0;
+      border: 0;
+    }
+    .choices legend {
+      padding: 0;
+    }
     .shared {
       margin: 0 0 1.25rem;
       color: var(--muted);
@@ -432,6 +469,7 @@ export class SettingsPage {
   protected readonly tabs = computed(() => TABS.filter((t) => !t.gmOnly || this.store.isGm()));
   protected readonly tab = signal<SettingsTab>('shortcuts');
   protected readonly palettes = PALETTES;
+  protected readonly selectionFollowOptions = SELECTION_FOLLOW_OPTIONS;
   protected readonly defaults = DEFAULT_PALETTES;
 
   /** The server accepts a door thickness in this range (world pixels). */

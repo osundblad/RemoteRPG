@@ -66,9 +66,16 @@ describe('SettingsPage', () => {
   const tabLabels = (root: HTMLElement) =>
     [...root.querySelectorAll('[role=tab]')].map((t) => t.textContent?.trim());
 
-  it('has a keyboard shortcuts tab, shown first, then draw and build, maps, tokens and campaign', () => {
+  it('has a keyboard shortcuts tab, shown first, then draw and build, maps, tokens, misc and campaign', () => {
     const { root, tab } = create(true);
-    expect(tabLabels(root)).toEqual(['Keyboard shortcuts', 'Draw', 'Maps', 'Tokens', 'Campaign']);
+    expect(tabLabels(root)).toEqual([
+      'Keyboard shortcuts',
+      'Draw',
+      'Maps',
+      'Tokens',
+      'Misc',
+      'Campaign',
+    ]);
     expect(tab('Keyboard shortcuts').getAttribute('aria-selected')).toBe('true');
     expect(tab('Draw').getAttribute('aria-selected')).toBe('false');
     expect(root.querySelector('[role=tabpanel]')?.getAttribute('aria-labelledby')).toBe(
@@ -103,12 +110,29 @@ describe('SettingsPage', () => {
 
   it('hides the maps and campaign tabs from players and skips them with the arrow keys', () => {
     const { fixture, root, tab } = create(false);
-    expect(tabLabels(root)).toEqual(['Keyboard shortcuts', 'Draw', 'Tokens']);
+    expect(tabLabels(root)).toEqual(['Keyboard shortcuts', 'Draw', 'Tokens', 'Misc']);
     tab('Keyboard shortcuts').dispatchEvent(
       new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }),
     );
     fixture.detectChanges();
-    expect(tab('Tokens').getAttribute('aria-selected')).toBe('true');
+    expect(tab('Misc').getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('sets on the misc tab what selecting on the board does to the side panel, showing its section by default', () => {
+    const { fixture, root, open, settings } = create(false);
+    open('Misc');
+    const radios = [...root.querySelectorAll<HTMLInputElement>('input[type=radio]')];
+    expect(radios.map((r) => r.parentElement?.textContent?.trim())).toEqual([
+      'Show its section, and open the side panel if it is hidden',
+      'Show its section only while the side panel is open',
+      'Leave the side panel as it is',
+    ]);
+    expect(radios.map((r) => r.checked)).toEqual([true, false, false]);
+
+    radios[2].click();
+    fixture.detectChanges();
+    expect(settings.selectionFollow()).toBe('never');
+    expect(JSON.parse(localStorage.getItem('rrpg.settings')!).selectionFollow).toBe('never');
   });
 
   it('puts the background and grid palettes on the maps tab', () => {

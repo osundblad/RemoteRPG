@@ -96,8 +96,16 @@ const STORED_PALETTE: Record<PaletteId, keyof StoredSettings> = {
   object: 'objectPaletteColors',
 };
 
+/**
+ * What selecting a PC/NPC or object on the board does to the side panel: show its section, opening the panel when it
+ * is hidden ({@code open}); show it only while the panel is open ({@code ifOpen}); or nothing ({@code never}).
+ */
+export type SelectionFollow = 'open' | 'ifOpen' | 'never';
+const SELECTION_FOLLOWS: readonly SelectionFollow[] = ['open', 'ifOpen', 'never'];
+
 interface StoredSettings {
   shortcuts?: Partial<Record<ActionId, string>>;
+  selectionFollow?: SelectionFollow;
   paletteColors?: string[];
   wallPaletteColors?: string[];
   backgroundPaletteColors?: string[];
@@ -115,7 +123,10 @@ function load(): StoredSettings {
   }
 }
 
-/** Remembers the user's keyboard shortcuts, palette colors and pencil width across page loads. */
+/**
+ * Remembers the user's keyboard shortcuts, palette colors, pencil width and what selecting on the board does to the
+ * side panel, across page loads.
+ */
 @Injectable({ providedIn: 'root' })
 export class SettingsService {
   private readonly stored = load();
@@ -133,6 +144,11 @@ export class SettingsService {
   private readonly maxPenWidthState = signal(
     normalizeMaxPenWidth(this.stored.maxPenWidth ?? DEFAULT_MAX_PEN_WIDTH),
   );
+  private readonly selectionFollowState = signal<SelectionFollow>(
+    SELECTION_FOLLOWS.includes(this.stored.selectionFollow as SelectionFollow)
+      ? (this.stored.selectionFollow as SelectionFollow)
+      : 'open',
+  );
 
   readonly shortcuts = this.shortcutState.asReadonly();
   readonly paletteColors = this.paletteStates.draw.asReadonly();
@@ -146,6 +162,7 @@ export class SettingsService {
   /** The GM's colors for objects without an image. */
   readonly objectPaletteColors = this.paletteStates.object.asReadonly();
   readonly maxPenWidth = this.maxPenWidthState.asReadonly();
+  readonly selectionFollow = this.selectionFollowState.asReadonly();
 
   /** The colors of a palette. */
   palette(id: PaletteId): Signal<string[]> {
@@ -196,6 +213,11 @@ export class SettingsService {
     this.persist();
   }
 
+  setSelectionFollow(follow: SelectionFollow): void {
+    this.selectionFollowState.set(follow);
+    this.persist();
+  }
+
   private persist(): void {
     try {
       localStorage.setItem(
@@ -209,6 +231,7 @@ export class SettingsService {
             ]),
           ),
           maxPenWidth: this.maxPenWidthState(),
+          selectionFollow: this.selectionFollowState(),
         } satisfies StoredSettings),
       );
     } catch {
