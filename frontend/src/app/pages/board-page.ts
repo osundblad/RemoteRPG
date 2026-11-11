@@ -20,7 +20,7 @@ import {
 } from '../board/board-canvas';
 import { Bounds } from '../board/board-growth';
 import { BoardHeader } from '../board/board-header';
-import { BoardToolbar, heldEraserFor } from '../board/board-toolbar';
+import { BoardToolbar, heldEraserFor, toolDisplay } from '../board/board-toolbar';
 import { ConfirmDialog } from '../board/confirm-dialog';
 import { ErrorBanner } from '../board/error-banner';
 import { MapTabs } from '../board/map-tabs';
@@ -151,6 +151,8 @@ function randomDrawColor(): string {
       [isGm]="store.isGm()"
       [joinCode]="store.board()?.joinCode ?? null"
       [connection]="store.connection()"
+      [tool]="toolShown()"
+      [toolColor]="toolColor()"
       [viewAsPlayers]="store.viewAsPlayers()"
       (viewAsPlayersChange)="store.setViewAsPlayers($event)"
       (leave)="leave()"
@@ -477,6 +479,12 @@ export class BoardPage {
   protected readonly penWidth = signal(4);
   /** GM only: the color new walls, doors and secret doors are drawn in. */
   protected readonly wallColor = signal(this.settings.wallPaletteColors()[0]);
+  /** The tool in hand and its color, for the top bar. */
+  protected readonly toolShown = computed(() => toolDisplay(this.tool()));
+  protected readonly toolColor = computed(() => {
+    const color = this.toolShown().color;
+    return color === 'pen' ? this.penColor() : color === 'wall' ? this.wallColor() : null;
+  });
   protected readonly selectedId = signal<string | null>(null);
   /** The selected object; only one thing is selected at a time, a token or an object. */
   protected readonly selectedObjectId = signal<string | null>(null);

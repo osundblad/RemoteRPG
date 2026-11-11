@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { BoardToolbar, heldEraserFor, modifierHint } from './board-toolbar';
+import { BoardToolbar, heldEraserFor, modifierHint, toolDisplay } from './board-toolbar';
 import { ColorPalette } from './color-palette';
 
 describe('modifierHint', () => {
@@ -18,6 +18,21 @@ describe('modifierHint', () => {
     expect(modifierHint('line', 'lines')).toBe(
       '(hold Alt to snap to the grid, Shift for horizontal, vertical and 45° lines, Ctrl to snap to the end of a line)',
     );
+  });
+});
+
+describe('toolDisplay', () => {
+  it('names each tool with its toolbar icon and the color it uses', () => {
+    expect(toolDisplay('select')).toEqual({ label: 'Move', icon: 'pointer', color: null });
+    expect(toolDisplay('line')).toEqual({ label: 'Line', icon: 'line', color: 'pen' });
+    expect(toolDisplay('secret')).toEqual({
+      label: 'Secret door',
+      icon: 'secret-door',
+      color: 'wall',
+    });
+    expect(toolDisplay('eraser').color).toBeNull();
+    expect(toolDisplay('wall-eraser').color).toBeNull();
+    expect(toolDisplay('note')).toEqual({ label: 'Add note', icon: 'note', color: null });
   });
 });
 

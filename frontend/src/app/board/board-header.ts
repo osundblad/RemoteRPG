@@ -1,8 +1,12 @@
-import { Component, input, output, signal } from '@angular/core';
+import { Component, computed, input, output, signal } from '@angular/core';
 import { ConnectionState } from '../core/board-socket.service';
 import { Icon } from '../ui/icon';
+import { ToolDisplay } from './board-toolbar';
 
-/** Top bar: campaign, who you are, the invite code and player view switch (GM), connection status and leave. */
+/**
+ * Top bar: campaign, who you are, the invite code (GM), the tool in hand with its color, the player view switch (GM),
+ * connection status and leave.
+ */
 @Component({
   selector: 'app-board-header',
   imports: [Icon],
@@ -25,6 +29,15 @@ import { Icon } from '../ui/icon';
         <button type="button" class="small" (click)="copyInvite(code)">
           {{ copied() ? 'Copied' : 'Copy invite link' }}
         </button>
+      </span>
+      <span class="separator" aria-hidden="true"></span>
+    }
+    @if (tool(); as t) {
+      <span class="tool" role="status" [attr.aria-label]="toolText()" [title]="toolText()">
+        <app-icon [name]="t.icon" [size]="16" />
+        @if (toolColor(); as color) {
+          <span class="tool-color" [style.background]="color"></span>
+        }
       </span>
     }
     <span class="spacer"></span>
@@ -112,6 +125,24 @@ import { Icon } from '../ui/icon';
       border-radius: 6px;
       letter-spacing: 0.1em;
     }
+    .separator {
+      align-self: stretch;
+      width: 1px;
+      margin: 0.15rem 0;
+      background: #ffffff26;
+    }
+    .tool {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      color: var(--muted);
+    }
+    .tool-color {
+      width: 14px;
+      height: 14px;
+      border-radius: 3px;
+      border: 1px solid #ffffff59;
+    }
     .view-toggle.active {
       background: #c08a1e;
       color: #000;
@@ -130,6 +161,15 @@ export class BoardHeader {
   readonly isGm = input.required<boolean>();
   readonly joinCode = input<string | null>(null);
   readonly connection = input.required<ConnectionState>();
+  /** The board tool in hand, shown after the invite; null hides it. */
+  readonly tool = input<ToolDisplay | null>(null);
+  /** The color the tool puts on the board, or null when it puts none. */
+  readonly toolColor = input<string | null>(null);
+  protected readonly toolText = computed(() => {
+    const tool = this.tool();
+    const color = this.toolColor();
+    return tool ? `Tool: ${tool.label}${color ? `, color ${color}` : ''}` : '';
+  });
   /** GM only: the board is shown as the players see it. */
   readonly viewAsPlayers = input(false);
   readonly viewAsPlayersChange = output<boolean>();

@@ -94,6 +94,29 @@ const NOTE_BUTTON: ToolButton = {
 const DRAW_TOOLS: readonly Tool[] = DRAW_BUTTONS.map((b) => b.tool);
 const WALL_TOOLS: readonly Tool[] = WALL_BUTTONS.map((b) => b.tool);
 
+/** How a tool is shown outside the toolbar, and which color it puts on the board, if any. */
+export interface ToolDisplay {
+  label: string;
+  icon: IconName;
+  color: 'pen' | 'wall' | null;
+}
+
+const MOVE_DISPLAY: ToolDisplay = { label: 'Move', icon: 'pointer', color: null };
+
+export function toolDisplay(tool: Tool): ToolDisplay {
+  if (tool === 'eraser') {
+    return { label: 'Erase drawings', icon: 'eraser', color: null };
+  }
+  const button = [...DRAW_BUTTONS, ...WALL_BUTTONS, WALL_ERASER, NOTE_BUTTON].find(
+    (b) => b.tool === tool,
+  );
+  if (!button) {
+    return MOVE_DISPLAY;
+  }
+  const color = DRAW_TOOLS.includes(tool) ? 'pen' : WALL_TOOLS.includes(tool) ? 'wall' : null;
+  return { label: button.label, icon: button.icon, color };
+}
+
 /** The eraser that holding the end-line key swaps to from {@code tool}, or null outside the draw and wall tools. */
 export function heldEraserFor(tool: Tool, canDraw: boolean, seesAsGm: boolean): Tool | null {
   if (DRAW_TOOLS.includes(tool) && canDraw) {
