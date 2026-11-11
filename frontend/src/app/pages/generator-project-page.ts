@@ -151,6 +151,40 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
 
     <div class="layout">
       <aside class="tables" aria-label="Tables and forms">
+        <div class="file-actions">
+          @if (mine()) {
+            <input
+              #uploadInput
+              type="file"
+              class="sr-only"
+              accept=".json,.zip,.yaml,.yml,.txt,.md,application/json,application/zip,text/plain"
+              multiple
+              tabindex="-1"
+              aria-hidden="true"
+              (change)="uploadFiles($event)"
+            />
+            <button
+              type="button"
+              class="small with-icon"
+              [disabled]="uploading()"
+              title="Add tables from table files (.json, as the magic-item project writes them), forms (.yaml, .yml, .txt, .md) or a ZIP of them"
+              (click)="uploadInput.click()"
+            >
+              <app-icon name="import" [size]="14" />
+              {{ uploading() ? 'Uploading...' : 'Upload' }}
+            </button>
+          }
+          <button
+            type="button"
+            class="small with-icon"
+            [disabled]="tables().length === 0 && forms().length === 0"
+            title="Download every table as table files in a ZIP, with the forms in a forms folder"
+            (click)="downloadAll()"
+          >
+            <app-icon name="export" [size]="14" />
+            Download all
+          </button>
+        </div>
         <h2>Tables</h2>
         <ul>
           @for (t of tables(); track t.name) {
@@ -220,39 +254,6 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
             <p class="hint">Saved as {{ newFormName() || '...' }}</p>
           }
         }
-
-        @if (mine()) {
-          <input
-            #uploadInput
-            type="file"
-            class="sr-only"
-            accept=".json,.zip,.yaml,.yml,.txt,.md,application/json,application/zip,text/plain"
-            multiple
-            tabindex="-1"
-            aria-hidden="true"
-            (change)="uploadFiles($event)"
-          />
-          <button
-            type="button"
-            class="small with-icon upload"
-            [disabled]="uploading()"
-            title="Add tables from table files (.json, as the magic-item project writes them), forms (.yaml, .yml, .txt, .md) or a ZIP of them"
-            (click)="uploadInput.click()"
-          >
-            <app-icon name="import" [size]="14" />
-            {{ uploading() ? 'Uploading...' : 'Upload' }}
-          </button>
-        }
-        <button
-          type="button"
-          class="small with-icon"
-          [disabled]="tables().length === 0 && forms().length === 0"
-          title="Download every table as table files in a ZIP, with the forms in a forms folder"
-          (click)="downloadAll()"
-        >
-          <app-icon name="export" [size]="14" />
-          Download all
-        </button>
       </aside>
 
       <section
@@ -796,8 +797,22 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
     .forms-heading {
       margin-top: 0.8rem;
     }
-    .upload {
-      margin-top: 0.8rem;
+    .file-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.3rem;
+      margin-bottom: 0.4rem;
+    }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
     }
     .form-name {
       min-width: 10rem;
