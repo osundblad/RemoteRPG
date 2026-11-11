@@ -69,6 +69,10 @@ const SECTION_TYPE = 'application/x-rrpg-section';
     button:hover:not(.active) {
       color: var(--text);
     }
+    button.active {
+      background: #ffffff1f;
+      color: var(--text);
+    }
     button.drop-before {
       box-shadow: 0 -2px 0 var(--accent);
     }
