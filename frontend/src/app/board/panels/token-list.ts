@@ -397,6 +397,14 @@ let nextListId = 0;
       max-height: 14rem;
       overflow-y: auto;
     }
+    /* Only the list shrinks to fit the column, so the turn bar, filters and New buttons stay in view. */
+    :host(.fill) {
+      min-height: 0;
+    }
+    :host(.fill) .list {
+      max-height: none;
+      min-height: 0;
+    }
     .group {
       display: flex;
       flex-direction: column;
@@ -550,8 +558,13 @@ let nextListId = 0;
       white-space: nowrap;
     }
   `,
+  host: {
+    '[class.fill]': 'fill()',
+  },
 })
 export class TokenList {
+  /** Lets the list grow into the free height of the column before it scrolls, instead of stopping at 14rem. */
+  readonly fill = input(false);
   readonly tokens = input.required<readonly Token[]>();
   readonly selectedId = input<string | null>(null);
   readonly participants = input<readonly Participant[]>([]);

@@ -124,9 +124,10 @@ import { TokenList } from './token-list';
               />
             }
             @case ('Tokens') {
-              <div class="tokens">
+              <div class="tokens" [class.fill]="!canSeeSheet()">
                 <app-token-list
                   [tokens]="map()?.tokens ?? []"
+                  [fill]="!canSeeSheet()"
                   [selectedId]="selectedToken()?.id ?? null"
                   [participants]="b.participants"
                   [selfId]="me()?.participantId ?? null"
@@ -249,6 +250,9 @@ import { TokenList } from './token-list';
       display: flex;
       flex-direction: column;
       gap: 0.6rem;
+    }
+    .tokens.fill {
+      min-height: 0;
     }
   `,
   host: {
