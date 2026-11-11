@@ -31,6 +31,19 @@ import { controllerName, ShownState, shownStates, turnsLeftText } from '../token
 const FILTER_FROM = 10;
 let nextListId = 0;
 
+const COLLAPSED_KEY = 'rrpg.tokenListCollapsed';
+
+function loadCollapsed(): ReadonlySet<TokenType> {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? '[]');
+    return new Set(
+      Array.isArray(saved) ? saved.filter((t): t is TokenType => t === 'PC' || t === 'NPC') : [],
+    );
+  } catch {
+    return new Set();
+  }
+}
+
 /**
  * The tokens on the shown map, PCs first, then NPCs, each group sorted by name. Hovering a row shows the token's
  * description and who controls it; clicking it selects the token. The buttons at the end of the row activate vision
@@ -150,8 +163,21 @@ let nextListId = 0;
               <div class="group-head">
                 <app-icon [name]="group.type === 'PC' ? 'pc' : 'npc'" [size]="14" />
                 {{ group.label }} ({{ group.tokens.length }})
+                <button
+                  type="button"
+                  class="collapse"
+                  [attr.aria-label]="(isCollapsed(group.type) ? 'Show ' : 'Hide ') + group.label"
+                  [attr.aria-expanded]="!isCollapsed(group.type)"
+                  [title]="(isCollapsed(group.type) ? 'Show ' : 'Hide ') + group.label"
+                  (click)="toggleGroup(group.type)"
+                >
+                  <app-icon
+                    [name]="isCollapsed(group.type) ? 'chevron-right' : 'chevron-down'"
+                    [size]="12"
+                  />
+                </button>
               </div>
-              @for (t of group.tokens; track t.id) {
+              @for (t of isCollapsed(group.type) ? [] : group.tokens; track t.id) {
                 <div
                   #row
                   role="listitem"
@@ -416,6 +442,18 @@ let nextListId = 0;
       padding: 0 0.2rem 0.15rem;
       font-size: 0.75rem;
       color: var(--muted);
+    }
+    .collapse {
+      display: inline-flex;
+      padding: 0.1rem;
+      border: none;
+      background: none;
+      color: var(--muted);
+      opacity: 0;
+    }
+    .group:hover .collapse,
+    .collapse:focus-visible {
+      opacity: 1;
     }
     .row {
       display: flex;
@@ -728,6 +766,26 @@ export class TokenList {
 
   protected readonly filterFrom = FILTER_FROM;
   protected readonly filter = signal('');
+
+  /** The groups whose rows are hidden with the button in their header, remembered across page loads. */
+  private readonly collapsed = signal<ReadonlySet<TokenType>>(loadCollapsed());
+
+  protected isCollapsed(type: TokenType): boolean {
+    return this.collapsed().has(type);
+  }
+
+  protected toggleGroup(type: TokenType): void {
+    const next = new Set(this.collapsed());
+    if (!next.delete(type)) {
+      next.add(type);
+    }
+    this.collapsed.set(next);
+    try {
+      localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...next]));
+    } catch {
+      // Remembering the layout is a convenience only.
+    }
+  }
 
   protected readonly groups = computed(() => {
     const needle = this.tokens().length > FILTER_FROM ? this.filter().trim().toLowerCase() : '';

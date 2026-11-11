@@ -83,6 +83,25 @@ describe('TokenList', () => {
     ]);
   });
 
+  it('hides and shows the rows of a group with the button in its header', () => {
+    localStorage.removeItem('rrpg.tokenListCollapsed');
+    const { fixture, root, button, groups } = setup([
+      token('1', 'Orc', 'NPC'),
+      token('2', 'Pip', 'PC'),
+    ]);
+    button('Hide PCs')!.click();
+    fixture.detectChanges();
+    expect(groups()).toEqual([
+      { label: 'PCs', names: [] },
+      { label: 'NPCs', names: ['Orc'] },
+    ]);
+    expect(root.querySelector('.group-head')?.textContent).toContain('PCs (1)');
+    button('Show PCs')!.click();
+    fixture.detectChanges();
+    expect(groups()[0].names).toEqual(['Pip']);
+    localStorage.removeItem('rrpg.tokenListCollapsed');
+  });
+
   it('picks a token on click and marks the selected one', () => {
     const pip = token('2', 'Pip', 'PC', { ownerParticipantId: 'alice' });
     const { root, picked, centered } = setup([pip], { selectedId: '2' });
