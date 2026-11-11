@@ -123,12 +123,16 @@ export interface Weapon {
   durabilityMax: number | null;
 }
 
+/** How much of its max HP a location has lost: under 20%, under 60%, under all of it, or all of it. */
+export type WoundLevel = 'LIGHT' | 'WOUNDED' | 'HEAVY' | 'DOWN';
+
 /** A hurt hit location (or Total HP); {@code down} at 0 HP or below. The HP numbers are for the GM only. */
 export interface Wound {
   name: string;
   down: boolean;
   currentHp: number | null;
   maxHp: number | null;
+  level?: WoundLevel;
 }
 
 /** How a sheet shows a stat with a modifier, 16 lowered to 12: "12 (-4)", "16 12" with 16 struck, or "16 ▼ 12". */

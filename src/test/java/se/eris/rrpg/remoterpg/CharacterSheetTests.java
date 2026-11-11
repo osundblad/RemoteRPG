@@ -31,6 +31,7 @@ import se.eris.rrpg.remoterpg.dto.SheetInput;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.UpdateCampaignStatsRequest;
 import se.eris.rrpg.remoterpg.dto.WoundDto;
+import se.eris.rrpg.remoterpg.dto.WoundDto.Level;
 import se.eris.rrpg.remoterpg.repository.CharacterSheetRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardService;
@@ -318,10 +319,12 @@ class CharacterSheetTests {
         sheets.setCurrentHp(gm, sessionId, orc, new SetCurrentHpRequest(null, 9));
 
         assertThat(change.tokens()).extracting(BoardEvent::type).containsExactly(EventType.TOKEN_UPDATED);
-        assertThat(token(orc).wounds()).containsExactly(new WoundDto("Total HP", false, 9, 15),
-                new WoundDto("Chest", false, 2, 6), new WoundDto("Head", true, 0, 5));
-        assertThat(token(orc).redacted(true).wounds()).containsExactly(new WoundDto("Total HP", false, null, null),
-                new WoundDto("Chest", false, null, null), new WoundDto("Head", true, null, null));
+        assertThat(token(orc).wounds()).containsExactly(new WoundDto("Total HP", false, 9, 15, Level.WOUNDED),
+                new WoundDto("Chest", false, 2, 6, Level.HEAVY), new WoundDto("Head", true, 0, 5, Level.DOWN));
+        assertThat(token(orc).redacted(true).wounds()).containsExactly(
+                new WoundDto("Total HP", false, null, null, Level.WOUNDED),
+                new WoundDto("Chest", false, null, null, Level.HEAVY),
+                new WoundDto("Head", true, null, null, Level.DOWN));
 
         trackHitPoints(true, false);
         assertThat(token(orc).wounds()).extracting(WoundDto::name).containsExactly("Total HP");

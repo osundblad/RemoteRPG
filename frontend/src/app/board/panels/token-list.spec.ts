@@ -7,6 +7,7 @@ import {
   Participant,
   Token,
   TokenType,
+  Wound,
 } from '../../core/models';
 import { TokenList } from './token-list';
 
@@ -531,6 +532,41 @@ describe('TokenList', () => {
       const icons = [...root.querySelectorAll('app-states-tip li path')];
       expect(icons.map((p) => p.getAttribute('fill'))).toEqual([null, 'currentColor']);
       expect(rows(orc)).toEqual([['Head', '2/5 HP']]);
+    });
+
+    it('fills the blood drop in the popover by how much HP each location has lost', () => {
+      const wound = (name: string, level: Wound['level']) => ({
+        name,
+        down: level === 'DOWN',
+        currentHp: null,
+        maxHp: null,
+        level,
+      });
+      const { fixture, root } = setup(
+        [
+          token('1', 'Pip', 'PC', {
+            wounds: [
+              wound('Total HP', 'LIGHT'),
+              wound('Chest', 'WOUNDED'),
+              wound('Head', 'HEAVY'),
+              wound('Left arm', 'DOWN'),
+            ],
+          }),
+        ],
+        { woundsShown: true },
+      );
+      root.querySelector('.wounds')!.closest('[role=listitem]')!.dispatchEvent(new MouseEvent('mouseenter'));
+      fixture.detectChanges();
+      const rows = [...root.querySelectorAll('app-states-tip .wounds li')];
+      expect(rows.map((li) => li.querySelector('.left')?.textContent?.trim())).toEqual([
+        'Wounded',
+        'Wounded',
+        'Heavily wounded',
+        'Disabled',
+      ]);
+      expect(rows.map((li) => li.querySelectorAll('path[fill=currentColor]').length)).toEqual([0, 1, 1, 1]);
+      const fills = rows.map((li) => li.querySelector('path[fill=currentColor]')?.getAttribute('d') ?? null);
+      expect(new Set(fills.slice(1)).size).toBe(3);
     });
 
     it('shows no wounds while the campaign does not track hit points', () => {

@@ -1,10 +1,23 @@
 import { afterRenderEffect, Component, ElementRef, input, signal, viewChild } from '@angular/core';
-import { Weapon, Wound } from '../core/models';
+import { Weapon, Wound, WoundLevel } from '../core/models';
 import { Icon } from '../ui/icon';
+import { IconName } from '../ui/icons';
 import { ShownState, turnsLeftText } from './token-states';
 
 /** Keeps the popup this far from its anchor and the window edges, in pixels. */
 const MARGIN = 8;
+
+/** The blood drop of each wound level, fuller the more HP is lost. */
+const WOUND_ICONS: Record<WoundLevel, IconName> = {
+  LIGHT: 'state-bleeding',
+  WOUNDED: 'blood-drop-half',
+  HEAVY: 'blood-drop-most',
+  DOWN: 'blood-drop-full',
+};
+
+function woundLevel(w: Wound): WoundLevel {
+  return w.down ? 'DOWN' : (w.level ?? 'LIGHT');
+}
 
 export interface TipAnchor {
   left: number;
@@ -69,7 +82,7 @@ export interface TipAnchor {
         <ul class="wounds" [class.after]="states().length || weapons().length">
           @for (w of wounds(); track w.name) {
             <li [class.down]="w.down">
-              <app-icon [name]="w.down ? 'blood-drop-full' : 'state-bleeding'" [size]="14" />
+              <app-icon [name]="woundIcon(w)" [size]="14" />
               <span class="name">{{ w.name }}</span>
               <span class="left">{{ woundText(w) }}</span>
             </li>
@@ -203,10 +216,16 @@ export class StatesTip {
     return w.damage ?? durability ?? '';
   }
 
+  protected woundIcon(w: Wound): IconName {
+    return WOUND_ICONS[woundLevel(w)];
+  }
+
   protected woundText(w: Wound): string {
     const hp = w.currentHp !== null && w.maxHp !== null ? `${w.currentHp}/${w.maxHp} HP` : null;
-    if (w.down) {
-      return hp ? `Disabled (${hp})` : 'Disabled';
+    const level = woundLevel(w);
+    if (level === 'DOWN' || level === 'HEAVY') {
+      const text = level === 'DOWN' ? 'Disabled' : 'Heavily wounded';
+      return hp ? `${text} (${hp})` : text;
     }
     return hp ?? 'Wounded';
   }

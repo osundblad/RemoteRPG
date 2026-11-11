@@ -466,6 +466,20 @@ export const ICONS = {
       },
     ],
   },
+  /** A drop of blood with its round bottom filled, about half of it: a hit location that has lost 20% to 60% of its HP. */
+  'blood-drop-half': {
+    paths: [
+      'M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z',
+      { d: 'M5 15h14a7 7 0 0 1-14 0z', fill: 'currentColor' },
+    ],
+  },
+  /** A drop of blood filled to three quarters of its height: a hit location that has lost 60% of its HP or more. */
+  'blood-drop-most': {
+    paths: [
+      'M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5C6 11.1 5 13 5 15a7 7 0 0 0 7 7z',
+      { d: 'M9.75 7.75h4.5L16 9.5C18 11.1 19 13 19 15a7 7 0 0 1-14 0c0-2 1-3.9 3-5.5z', fill: 'currentColor' },
+    ],
+  },
   /** A heart with a plus: heals all hit points. */
   heal: {
     paths: [
