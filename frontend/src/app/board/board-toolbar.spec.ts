@@ -382,6 +382,80 @@ describe('BoardToolbar', () => {
     });
   });
 
+  describe('arrow keys', () => {
+    it('take the next drawing tool in the grid, also with another section shown', () => {
+      const { fixture } = create(true, true, { all: true, players: true, mine: true });
+      const toolbar = fixture.componentInstance;
+      toolbar.tool.set('pen');
+      expect(toolbar.arrowKey(1, 0, false)).toBe(true);
+      expect(toolbar.tool()).toBe('line');
+      toolbar.tool.set('eraser');
+      toolbar.arrowKey(1, 0, false); // the clear buttons follow; nothing to take
+      expect(toolbar.tool()).toBe('eraser');
+      toolbar.arrowKey(0, 1, false); // the row below has only clear buttons
+      expect(toolbar.tool()).toBe('eraser');
+      toolbar.arrowKey(-1, 0, false);
+      expect(toolbar.tool()).toBe('grid-line');
+    });
+
+    it('move up and down the rows of wall tools', () => {
+      const toolbar = create(true, true).fixture.componentInstance;
+      toolbar.tool.set('circle-wall');
+      toolbar.arrowKey(0, 1, false);
+      expect(toolbar.tool()).toBe('wall-eraser');
+      toolbar.arrowKey(0, -1, false);
+      expect(toolbar.tool()).toBe('circle-wall');
+    });
+
+    it('do nothing without a draw or wall tool in hand, or the right to use it', () => {
+      const gm = create(true, true).fixture.componentInstance;
+      expect(gm.arrowKey(1, 0, false)).toBe(false); // Move
+      gm.tool.set('note');
+      expect(gm.arrowKey(1, 0, true)).toBe(false);
+      expect(gm.tool()).toBe('note');
+
+      const player = create(false, false, { all: false, players: false }, false).fixture
+        .componentInstance;
+      player.tool.set('pen');
+      expect(player.arrowKey(1, 0, false)).toBe(false);
+    });
+
+    it('step through the palette with Shift, taking the drawing tool back from the eraser', () => {
+      const toolbar = create(true, true).fixture.componentInstance;
+      toolbar.penColor.set('#000000');
+      toolbar.tool.set('eraser');
+      toolbar.arrowKey(1, 0, true);
+      expect(toolbar.penColor()).toBe('#ffffff');
+      expect(toolbar.tool()).toBe('pen');
+      toolbar.arrowKey(0, 1, true); // to the recent row: the color first used
+      expect(toolbar.penColor()).toBe('#ff3b30');
+      toolbar.arrowKey(1, 0, true); // the rest of the row is empty
+      expect(toolbar.penColor()).toBe('#ff3b30');
+      toolbar.arrowKey(0, -1, true);
+      expect(toolbar.penColor()).toBe('#000000');
+    });
+
+    it('step through the wall palette with Shift while building', () => {
+      const toolbar = create(true, true).fixture.componentInstance;
+      toolbar.tool.set('door');
+      toolbar.arrowKey(1, 0, true);
+      expect(toolbar.wallColor()).toBe('#8b8680');
+      expect(toolbar.tool()).toBe('door');
+    });
+
+    it('keep the keyboard focus on the tool in hand when it is on a tool button', () => {
+      localStorage.setItem('rrpg.toolbarSection', 'Draw');
+      const { fixture } = create(true, true);
+      const draw = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+        'button[aria-label="Draw"]',
+      )!;
+      draw.click();
+      draw.focus();
+      fixture.componentInstance.arrowKey(1, 0, false);
+      expect(document.activeElement?.getAttribute('aria-label')).toBe('Line');
+    });
+  });
+
   describe('Walls section', () => {
     beforeEach(() => localStorage.setItem('rrpg.toolbarSection', 'Walls'));
 

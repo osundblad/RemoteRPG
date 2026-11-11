@@ -1,5 +1,8 @@
-import { Component, computed, effect, input, model, output, signal } from '@angular/core';
+import { Component, computed, effect, input, model, output, untracked } from '@angular/core';
 import { ColorPicker } from './color-picker';
+import { gridStep } from './grid-step';
+
+const PALETTE_COLUMNS = 5;
 
 /**
  * A color picker with two rows of swatches: the preset colors (configured on the settings page) and the five most
@@ -83,22 +86,22 @@ export class ColorPalette {
   /** The user picked a color, from a swatch or the selector. */
   readonly picked = output<string>();
 
-  private readonly recentColors = signal<string[]>([]);
-  /** The presets, then the last five used colors padded with empty slots to fill the second row. */
-  protected readonly swatches = computed<(string | null)[]>(() => {
-    const recent = this.recentColors();
-    return [...this.presetColors(), ...Array.from({ length: 5 }, (_, i) => recent[i] ?? null)];
-  });
+  /**
+   * The last used colors that are not presets, newest first. Kept by the parent when it binds it, so they outlive
+   * the palette being hidden.
+   */
+  readonly recent = model<readonly string[]>([]);
+  protected readonly swatches = computed(() => paletteSlots(this.presetColors(), this.recent()));
 
   constructor() {
     // The selector may start on a color that is not a preset (the drawing color is random per player): seed it as
-    // the first "recently used" swatch so it can be reused at once. Seeded once, from the first color provided.
+    // a "recently used" swatch so it can be reused at once. Seeded once, from the first color provided.
     let seeded = false;
     effect(() => {
       const color = this.color();
       if (!seeded) {
         seeded = true;
-        this.recordColor(color);
+        this.recent.set(seedRecent(untracked(this.recent), untracked(this.presetColors), color));
       }
     });
   }
@@ -117,13 +120,68 @@ export class ColorPalette {
 
   /** Remember a color as recently used, most recent first, de-duplicated, max five. */
   protected recordColor(color: string): void {
-    const normalized = color.toLowerCase();
-    // The preset swatches already have permanent slots, so they never take a spot in the recent row.
-    if (this.presetColors().some((preset) => preset.toLowerCase() === normalized)) {
-      return;
-    }
-    this.recentColors.update((recent) =>
-      [normalized, ...recent.filter((c) => c !== normalized)].slice(0, 5),
-    );
+    this.recent.set(recordRecent(this.recent(), this.presetColors(), color));
   }
+}
+
+const RECENT_COUNT = 5;
+
+/** The presets, then the recent colors padded with empty slots (null) to fill the second row. */
+export function paletteSlots(
+  presets: readonly string[],
+  recent: readonly string[],
+): (string | null)[] {
+  return [...presets, ...Array.from({ length: RECENT_COUNT }, (_, i) => recent[i] ?? null)];
+}
+
+/**
+ * The recent colors with {@code color} put first. The presets already have permanent slots, so they never take a
+ * spot in the recent row.
+ */
+export function recordRecent(
+  recent: readonly string[],
+  presets: readonly string[],
+  color: string,
+): readonly string[] {
+  const normalized = color.toLowerCase();
+  if (presets.some((preset) => preset.toLowerCase() === normalized)) {
+    return recent;
+  }
+  return [normalized, ...recent.filter((c) => c !== normalized)].slice(0, RECENT_COUNT);
+}
+
+/** The recent colors with {@code color} added at the front unless it is already among them. */
+export function seedRecent(
+  recent: readonly string[],
+  presets: readonly string[],
+  color: string,
+): readonly string[] {
+  return recent.includes(color.toLowerCase()) ? recent : recordRecent(recent, presets, color);
+}
+
+/**
+ * The swatch next to {@code color} the way an arrow key points in the five-column palette, skipping empty slots, or
+ * null when there is none. A color not in the palette starts from the first swatch.
+ */
+export function paletteStep(
+  presets: readonly string[],
+  recent: readonly string[],
+  color: string,
+  dx: -1 | 0 | 1,
+  dy: -1 | 0 | 1,
+): string | null {
+  const slots = paletteSlots(presets, recent);
+  const current = color.toLowerCase();
+  const from = slots.findIndex((slot) => slot?.toLowerCase() === current);
+  if (from < 0) {
+    return slots.find((slot) => slot !== null) ?? null;
+  }
+  const next = gridStep(
+    slots.map((slot) => slot !== null),
+    from,
+    dx,
+    dy,
+    PALETTE_COLUMNS,
+  );
+  return next === null ? null : slots[next];
 }

@@ -21,6 +21,7 @@ import {
 import { Bounds } from '../board/board-growth';
 import { BoardHeader } from '../board/board-header';
 import { BoardToolbar, heldEraserFor, toolDisplay } from '../board/board-toolbar';
+import { arrowStep } from '../board/grid-step';
 import { ConfirmDialog } from '../board/confirm-dialog';
 import { ErrorBanner } from '../board/error-banner';
 import { MapTabs } from '../board/map-tabs';
@@ -473,6 +474,7 @@ export class BoardPage {
   protected readonly settings = inject(SettingsService);
   protected readonly router = inject(Router);
   protected readonly canvas = viewChild.required(BoardCanvas);
+  private readonly toolbar = viewChild(BoardToolbar);
 
   protected readonly tool = signal<Tool>('select');
   protected readonly penColor = signal(randomDrawColor());
@@ -720,7 +722,9 @@ export class BoardPage {
   /** Keyboard shortcuts. Ignored while typing or while a dialog is open; modifiers are left to the browser. */
   @HostListener('document:keydown', ['$event'])
   protected onKeydown(event: KeyboardEvent): void {
-    if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) {
+    const arrow = arrowStep(event.key);
+    // Held arrow keys repeat, stepping on through the tools or colors.
+    if (event.ctrlKey || event.metaKey || event.altKey || (event.repeat && !arrow)) {
       return;
     }
     if (
@@ -737,6 +741,14 @@ export class BoardPage {
     // Escape always ends wall and line drawing, regardless of the configured shortcut.
     if (event.key === 'Escape') {
       if (this.canvas().endWallChain()) {
+        event.preventDefault();
+      }
+      return;
+    }
+    // While a draw or wall tool is in hand the arrows take the next tool, with Shift the next color, unless a control
+    // used the key already (the section icons move the focus with them).
+    if (arrow) {
+      if (!event.defaultPrevented && this.toolbar()?.arrowKey(arrow.dx, arrow.dy, event.shiftKey)) {
         event.preventDefault();
       }
       return;

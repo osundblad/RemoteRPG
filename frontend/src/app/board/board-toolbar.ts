@@ -1,9 +1,21 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, effect, input, model, output, signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  ElementRef,
+  inject,
+  input,
+  model,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
 import { DEFAULT_WALL_PALETTE } from '../core/settings.service';
 import { Icon } from '../ui/icon';
 import { IconName } from '../ui/icons';
-import { ColorPalette } from './color-palette';
+import { ColorPalette, paletteStep, seedRecent } from './color-palette';
+import { gridStep } from './grid-step';
 import { loadSection, saveSection, SectionStrip, StripSection } from './panels/section-strip';
 import { ctrlSnapTarget, snapsToGridByDefault, Tool } from './pixi-board';
 
@@ -127,6 +139,9 @@ export function heldEraserFor(tool: Tool, canDraw: boolean, seesAsGm: boolean): 
   }
   return null;
 }
+
+/** The tool grids have four buttons a row (see {@code .compact button}). */
+const TOOL_COLUMNS = 4;
 
 const SECTION_KEY = 'rrpg.toolbarSection';
 
@@ -254,6 +269,7 @@ const SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
             <app-color-palette
               [(color)]="penColor"
               [presetColors]="presetColors()"
+              [(recent)]="penRecent"
               (picked)="pickDrawTool()"
             />
             <label class="field"
@@ -280,6 +296,7 @@ const SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
               label="Wall color"
               [(color)]="wallColor"
               [presetColors]="wallPresetColors()"
+              [(recent)]="wallRecent"
               (picked)="pickWallTool()"
             />
           </div>
@@ -298,6 +315,7 @@ const SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
         type="button"
         class="icon"
         [attr.aria-label]="b.label"
+        [attr.data-tool]="b.tool"
         [class.active]="tool() === b.tool"
         (click)="tool.set(b.tool)"
         [title]="b.title"
@@ -447,11 +465,29 @@ export class BoardToolbar {
   protected readonly wallButtons: readonly ToolButton[] = [...WALL_BUTTONS, WALL_ERASER];
   protected readonly noteButton = NOTE_BUTTON;
 
+  /** The recently used drawing and wall colors, kept here so they outlive their section being hidden. */
+  protected readonly penRecent = signal<readonly string[]>([]);
+  protected readonly wallRecent = signal<readonly string[]>([]);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+
   /** The draw and wall tools a color pick switches back to; the erasers do not count. */
   private lastDrawTool: Tool = 'pen';
   private lastWallTool: Tool = 'wall';
 
   constructor() {
+    // The first colors (the drawing color is random per player) are kept as recently used, for the arrow keys too.
+    let seeded = false;
+    effect(() => {
+      const pen = this.penColor();
+      const wall = this.wallColor();
+      if (!seeded) {
+        seeded = true;
+        untracked(() => {
+          this.penRecent.set(seedRecent(this.penRecent(), this.presetColors(), pen));
+          this.wallRecent.set(seedRecent(this.wallRecent(), this.wallPresetColors(), wall));
+        });
+      }
+    });
     effect(() => {
       const tool = this.tool();
       if (DRAW_TOOLS.includes(tool)) {
@@ -473,6 +509,62 @@ export class BoardToolbar {
   protected pickWallTool(): void {
     if (!WALL_TOOLS.includes(this.tool())) {
       this.tool.set(this.lastWallTool);
+    }
+  }
+
+  /**
+   * An arrow key while a draw or wall tool is in hand: takes the neighbouring tool of its grid, as laid out in the
+   * toolbar (the clear buttons are skipped), or with Shift the neighbouring swatch of its palette. False when no
+   * such tool is in hand, so the key is left alone.
+   */
+  arrowKey(dx: -1 | 0 | 1, dy: -1 | 0 | 1, shift: boolean): boolean {
+    const tool = this.tool();
+    const drawing = this.canDraw() && this.drawButtons().some((b) => b.tool === tool);
+    const building = this.isGm() && this.wallButtons.some((b) => b.tool === tool);
+    if (!drawing && !building) {
+      return false;
+    }
+    if (shift) {
+      this.stepColor(drawing, dx, dy);
+    } else {
+      const tools = (drawing ? this.drawButtons() : this.wallButtons).map((b) => b.tool);
+      const next = gridStep(
+        tools.map(() => true),
+        tools.indexOf(tool),
+        dx,
+        dy,
+        TOOL_COLUMNS,
+      );
+      if (next !== null) {
+        this.tool.set(tools[next]);
+      }
+    }
+    this.focusToolButton();
+    return true;
+  }
+
+  private stepColor(drawing: boolean, dx: -1 | 0 | 1, dy: -1 | 0 | 1): void {
+    const color = drawing ? this.penColor : this.wallColor;
+    const recent = drawing ? this.penRecent : this.wallRecent;
+    const presets = drawing ? this.presetColors() : this.wallPresetColors();
+    const next = paletteStep(presets, recent(), color(), dx, dy);
+    if (next) {
+      color.set(next);
+      if (drawing) {
+        this.pickDrawTool();
+      } else {
+        this.pickWallTool();
+      }
+    }
+  }
+
+  /** Keeps the keyboard focus, when it is on a tool button, on the tool in hand. */
+  private focusToolButton(): void {
+    const focused = document.activeElement as HTMLElement | null;
+    if (focused?.dataset['tool'] && this.host.nativeElement.contains(focused)) {
+      this.host.nativeElement
+        .querySelector<HTMLButtonElement>(`button[data-tool="${this.tool()}"]`)
+        ?.focus();
     }
   }
 
