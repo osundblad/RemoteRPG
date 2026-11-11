@@ -160,9 +160,9 @@ function loadCollapsed(): ReadonlySet<TokenType> {
         @for (group of groups(); track group.type) {
           @if (group.tokens.length) {
             <div class="group" role="list" [attr.aria-label]="group.label">
-              <div class="group-head">
+              <div class="group-head" (dblclick)="headDoubleClicked(group.type, $event)">
                 <app-icon [name]="group.type === 'PC' ? 'pc' : 'npc'" [size]="14" />
-                {{ group.label }} ({{ group.tokens.length }})
+                {{ group.label }} ({{ group.rows.length }})
                 <button
                   type="button"
                   class="collapse"
@@ -176,8 +176,19 @@ function loadCollapsed(): ReadonlySet<TokenType> {
                     [size]="12"
                   />
                 </button>
+                @if (isGm() && group.type === 'NPC') {
+                  <span class="reveal-filter">
+                    <input
+                      type="checkbox"
+                      aria-label="Only NPCs visible to players"
+                      title="Only list the NPCs the players can see"
+                      [checked]="onlyRevealed()"
+                      (change)="onlyRevealed.set(checked($event))"
+                    />
+                  </span>
+                }
               </div>
-              @for (t of isCollapsed(group.type) ? [] : group.tokens; track t.id) {
+              @for (t of isCollapsed(group.type) ? [] : group.rows; track t.id) {
                 <div
                   #row
                   role="listitem"
@@ -442,6 +453,7 @@ function loadCollapsed(): ReadonlySet<TokenType> {
       padding: 0 0.2rem 0.15rem;
       font-size: 0.75rem;
       color: var(--muted);
+      user-select: none;
     }
     .collapse {
       display: inline-flex;
@@ -454,6 +466,20 @@ function loadCollapsed(): ReadonlySet<TokenType> {
     .group:hover .collapse,
     .collapse:focus-visible {
       opacity: 1;
+    }
+    /* Centred over the eye buttons, which are followed by the edit, center and delete buttons in a GM's rows. */
+    .reveal-filter {
+      --action: calc(14px + 0.4rem + 2px);
+      display: inline-flex;
+      justify-content: center;
+      width: var(--action);
+      margin-left: auto;
+      margin-right: calc(3 * var(--action) + 3 * 0.1rem + 0.2rem + 1px);
+    }
+    .reveal-filter input {
+      margin: 0;
+      width: 0.75rem;
+      height: 0.75rem;
     }
     .row {
       display: flex;
@@ -774,6 +800,13 @@ export class TokenList {
     return this.collapsed().has(type);
   }
 
+  /** Double-clicking a group header toggles it too, except on its own button and checkbox. */
+  protected headDoubleClicked(type: TokenType, event: MouseEvent): void {
+    if (!(event.target as HTMLElement).closest('button, input')) {
+      this.toggleGroup(type);
+    }
+  }
+
   protected toggleGroup(type: TokenType): void {
     const next = new Set(this.collapsed());
     if (!next.delete(type)) {
@@ -792,11 +825,21 @@ export class TokenList {
     const shown = this.tokens()
       .filter((t) => !needle || t.label.toLowerCase().includes(needle))
       .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
+    const pcs = shown.filter((t) => t.type === 'PC');
+    const npcs = shown.filter((t) => t.type === 'NPC');
     return [
-      { type: 'PC' as const, label: 'PCs', tokens: shown.filter((t) => t.type === 'PC') },
-      { type: 'NPC' as const, label: 'NPCs', tokens: shown.filter((t) => t.type === 'NPC') },
+      { type: 'PC' as const, label: 'PCs', tokens: pcs, rows: pcs },
+      {
+        type: 'NPC' as const,
+        label: 'NPCs',
+        tokens: npcs,
+        rows: this.onlyRevealed() ? npcs.filter((t) => t.revealed) : npcs,
+      },
     ];
   });
+
+  /** GM only: lists just the NPCs the players can see. */
+  protected readonly onlyRevealed = signal(false);
 
   protected readonly shownCount = computed(() =>
     this.groups().reduce((sum, group) => sum + group.tokens.length, 0),
@@ -858,5 +901,9 @@ export class TokenList {
 
   protected valueOf(event: Event): string {
     return (event.target as HTMLInputElement).value;
+  }
+
+  protected checked(event: Event): boolean {
+    return (event.target as HTMLInputElement).checked;
   }
 }

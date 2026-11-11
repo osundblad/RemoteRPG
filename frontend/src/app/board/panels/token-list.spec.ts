@@ -99,7 +99,36 @@ describe('TokenList', () => {
     button('Show PCs')!.click();
     fixture.detectChanges();
     expect(groups()[0].names).toEqual(['Pip']);
+    const head = root.querySelector('.group-head') as HTMLElement;
+    head.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    fixture.detectChanges();
+    expect(groups()[0].names).toEqual([]);
+    head.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    fixture.detectChanges();
+    expect(groups()[0].names).toEqual(['Pip']);
     localStorage.removeItem('rrpg.tokenListCollapsed');
+  });
+
+  it('lets the GM list only the NPCs visible to players', () => {
+    const { fixture, root, button, groups } = setup(
+      [token('1', 'Orc', 'NPC'), token('2', 'Spy', 'NPC', { revealed: false })],
+      { isGm: true },
+    );
+    const box = button('Only NPCs visible to players') as unknown as HTMLInputElement;
+    expect(box.checked).toBe(false);
+    expect(groups()[0].names).toEqual(['Orc', 'Spy']);
+    box.click();
+    fixture.detectChanges();
+    expect(groups()[0].names).toEqual(['Orc']);
+    expect(root.querySelector('.group-head')?.textContent).toContain('NPCs (1)');
+    box.click();
+    fixture.detectChanges();
+    expect(groups()[0].names).toEqual(['Orc', 'Spy']);
+  });
+
+  it('gives players no filter for NPCs visible to players', () => {
+    const { button } = setup([token('1', 'Orc', 'NPC')]);
+    expect(button('Only NPCs visible to players')).toBeNull();
   });
 
   it('picks a token on click and marks the selected one', () => {
