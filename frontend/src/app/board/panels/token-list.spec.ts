@@ -537,6 +537,39 @@ describe('TokenList', () => {
       const { root } = setup(wounded());
       expect(root.querySelector('.wounds')).toBeNull();
     });
+
+    it('lists the weapons on under the name, set off from the wounds by a line', () => {
+      const { fixture, root } = setup(
+        [
+          token('1', 'Pip', 'PC', {
+            weapons: [
+              { name: 'Sword', damage: '1D8', durability: 9, durabilityMax: 12 },
+              { name: 'Bow', damage: null, durability: null, durabilityMax: null },
+            ],
+            wounds: [{ name: 'Head', down: false, currentHp: null, maxHp: null }],
+          }),
+        ],
+        { woundsShown: true },
+      );
+      root.querySelector('[role=listitem]')!.dispatchEvent(new MouseEvent('mouseenter'));
+      fixture.detectChanges();
+      const tip = root.querySelector('app-states-tip [role=tooltip]')!;
+      expect([...tip.children].map((c) => c.className.split(' ')[0])).toEqual([
+        'label',
+        'weapons',
+        'wounds',
+      ]);
+      expect(
+        [...tip.querySelectorAll('.weapons li')].map((li) => [
+          li.querySelector('.name')?.textContent?.trim(),
+          li.querySelector('.left')?.textContent?.trim() ?? null,
+        ]),
+      ).toEqual([
+        ['Sword', '1D8 (9/12)'],
+        ['Bow', null],
+      ]);
+      expect(tip.querySelector('.wounds')!.classList.contains('after')).toBe(true);
+    });
   });
 
   describe('stat/skill search', () => {

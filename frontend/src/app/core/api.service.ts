@@ -272,11 +272,11 @@ export class ApiService {
     return this.http.put<Gear[]>(`/api/sessions/${sessionId}/gear`, { gear });
   }
 
-  /** Turns a piece of the gear on a token's character's sheet on or off. */
+  /** Turns a piece of the gear on a token's character's sheet on or off, or sets what is left of a weapon's durability. */
   setSheetGear(
     sessionId: string,
     tokenId: string,
-    change: { gearId: string; active: boolean },
+    change: { gearId: string; active: boolean } | { gearId: string; durability: number },
   ): Observable<CharacterSheet> {
     return this.http.put<CharacterSheet>(
       `/api/sessions/${sessionId}/tokens/${tokenId}/sheet/gear`,

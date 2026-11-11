@@ -261,14 +261,14 @@ describe('sheet files', () => {
 
   it('leave out what cannot be used, and refuse only what is not a sheet file', () => {
     const read = sheetFromYaml(
-      'type: Dragon\nstats:\n  CON: 2.5\n  POW: 12\nweapons: []\nhp:\n  total: -1\n  arms: 2\n',
+      'type: Dragon\nstats:\n  CON: 2.5\n  POW: 12\nspells: []\nhp:\n  total: -1\n  arms: 2\n',
     );
     expect(read).toEqual({
       ok: true,
       type: null,
       name: null,
       sheet: { stats: { POW: 12 }, skills: {}, hp: { total: null, locations: {} } },
-      ignored: ['weapons', 'type DRAGON', 'CON 2.5', 'hp arms', 'total -1'],
+      ignored: ['spells', 'type DRAGON', 'CON 2.5', 'hp arms', 'total -1'],
     });
     expect(sheetFromYaml('stats: lots\n')).toMatchObject({ ok: true, ignored: ['stats'] });
     expect(sheetFromYaml('stats:\n  STR: 1\n  STR: 2\n')).toMatchObject({
@@ -370,6 +370,52 @@ describe('sheet files', () => {
       ],
       description: '',
     });
+  });
+
+  it('write and read the weapons below the gear, with their damage and max durability', () => {
+    const weapon = (name: string, active: boolean, durability: number | null) => ({
+      id: name,
+      name,
+      active,
+      armor: [],
+      stats: [],
+      skills: [],
+      weapon: true,
+      damage: '1D8',
+      durability,
+      durabilityMax: durability === null ? null : 12,
+    });
+    const sheet: CharacterSheet = {
+      characterId: 'c',
+      tokenIds: ['t'],
+      stats: [],
+      skills: [],
+      total: null,
+      locations: [],
+      gear: [
+        weapon('Sword', true, 7),
+        { id: 'g', name: 'Ring', active: true, armor: [], stats: [], skills: [] },
+        weapon('Club', false, null),
+      ],
+    };
+    const text = sheetToYaml('PC', 'Lina', sheet, stats, [], hitPoints);
+    expect(text).toContain(
+      [
+        'gear:',
+        '  Ring: {}',
+        'weapons:',
+        '  Sword: { damage: 1D8, durability: 12 }',
+        '  Club: { on: false, damage: 1D8 }',
+        '',
+      ].join('\n'),
+    );
+    const read = sheetFromYaml(text + '  Bow: { damage: [1], durability: 1000, range: 50 }\n');
+    expect(read.ok && read.sheet.weapons).toEqual([
+      { name: 'Sword', damage: '1D8', durability: 12 },
+      { name: 'Club', on: false, damage: '1D8' },
+      { name: 'Bow' },
+    ]);
+    expect(read.ok && read.ignored).toEqual(['Bow range', 'Bow damage [1]', 'Bow durability 1000']);
   });
 
   it('give Total HP the armor points when the campaign uses no hit locations', () => {
@@ -476,12 +522,18 @@ describe('sheet files', () => {
     const ignored: string[] = [];
     expect(
       gearFromYaml('type: PC\nname: Jöns\ngear:\n  Ring: { on: false, ap: { 3: 2 } }\n', ignored),
-    ).toEqual({ ok: true, gear: [{ name: 'Ring', on: false, locationAp: { 3: 2 } }] });
+    ).toEqual({ ok: true, gear: [{ name: 'Ring', on: false, locationAp: { 3: 2 } }], weapons: [] });
     expect(gearFromYaml('Shield: { ap: 1, glow: 2 }\nCloak:\n', ignored)).toEqual({
       ok: true,
       gear: [{ name: 'Shield', ap: 1 }, { name: 'Cloak' }],
+      weapons: [],
     });
     expect(ignored).toEqual(['Shield glow']);
+    expect(gearFromYaml('weapons:\n  Axe: { damage: 2D6, durability: 20 }\n', [])).toEqual({
+      ok: true,
+      gear: [],
+      weapons: [{ name: 'Axe', damage: '2D6', durability: 20 }],
+    });
     expect(gearFromYaml('gear:\n', [])).toEqual({ ok: false, problems: ['The file has no gear.'] });
     expect(gearFromYaml('- Ring', [])).toMatchObject({ ok: false });
   });

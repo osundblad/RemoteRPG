@@ -26,7 +26,7 @@ import java.util.UUID;
  * campaigns had a list of skills; those get an empty list. {@code trackExperience} is missing from archives made before
  * skills had experience; those do not track it. {@code statModifierStyle} is missing from archives made before stats
  * had modifiers; those show them as CHEVRON. {@code gear}, the library of gear, is missing from archives made before
- * gear; those get none.
+ * gear; those get none. {@code weapons}, the library's weapons, is missing from archives made before weapons.
  */
 public record CampaignArchive(
         int formatVersion,
@@ -46,7 +46,8 @@ public record CampaignArchive(
         List<SkillEntry> skills,
         Boolean trackExperience,
         StatModifierStyle statModifierStyle,
-        List<GearEntry> gear) {
+        List<GearEntry> gear,
+        List<GearEntry> weapons) {
 
     public static final int FORMAT_VERSION = 1;
 
@@ -93,20 +94,20 @@ public record CampaignArchive(
      * temporary modifiers of stats by abbreviation, only those with one; missing from archives made before stats had
      * them. {@code totalAp} is the base armor points of Total HP, and {@code gear} the sheet's gear; both missing from
      * archives made before armor and gear. {@code table} is the name of the hit location table the character uses;
-     * missing: the campaign's first.
+     * missing: the campaign's first. {@code weapons} is the sheet's weapons; missing from archives made before them.
      */
     public record SheetEntry(UUID characterId, Map<String, Integer> stats, Map<String, Integer> skills,
                              Integer totalMax, Integer totalCurrent, List<LocationHpEntry> locations,
                              Map<String, Integer> experience, Map<String, Integer> heldExperience,
                              Map<String, Integer> statModifiers, Integer totalAp, List<GearEntry> gear,
-                             String table) {
+                             String table, List<GearEntry> weapons) {
 
         public SheetEntry(UUID characterId, Map<String, Integer> stats, Map<String, Integer> skills,
                           Integer totalMax, Integer totalCurrent, List<LocationHpEntry> locations,
                           Map<String, Integer> experience, Map<String, Integer> heldExperience,
                           Map<String, Integer> statModifiers, Integer totalAp, List<GearEntry> gear) {
             this(characterId, stats, skills, totalMax, totalCurrent, locations, experience, heldExperience,
-                    statModifiers, totalAp, gear, null);
+                    statModifiers, totalAp, gear, null, null);
         }
     }
 
@@ -114,10 +115,17 @@ public record CampaignArchive(
      * A piece of gear, in the campaign's library or on a sheet ({@code on}, missing in the library): armor points
      * {@code ap} at every location and {@code locationAp} by hit location number, stat changes by abbreviation and
      * skill changes by name. Archives made before gear had AP per location have {@code ap} at the {@code locations}
-     * numbers instead (none: every location).
+     * numbers instead (none: every location). A weapon also has {@code damage}, its max {@code durability} and, on a
+     * sheet, the {@code durabilityCurrent} left.
      */
     public record GearEntry(String name, Boolean on, Integer ap, Map<Integer, Integer> locationAp,
-                            List<Integer> locations, Map<String, Integer> stats, Map<String, Integer> skills) {
+                            List<Integer> locations, Map<String, Integer> stats, Map<String, Integer> skills,
+                            String damage, Integer durability, Integer durabilityCurrent) {
+
+        public GearEntry(String name, Boolean on, Integer ap, Map<Integer, Integer> locationAp,
+                         List<Integer> locations, Map<String, Integer> stats, Map<String, Integer> skills) {
+            this(name, on, ap, locationAp, locations, stats, skills, null, null, null);
+        }
     }
 
     /**

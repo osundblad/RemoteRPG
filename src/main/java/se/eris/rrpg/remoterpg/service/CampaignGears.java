@@ -29,8 +29,9 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
- * The campaign's library of gear (armor, items, effects): what each piece changes while it is on, armor points at some
- * or all hit locations, and stats and skills up or down. Sheets get copies, which they keep when the library changes.
+ * The campaign's library of gear (armor, items, effects) and weapons: what each piece changes while it is on, armor
+ * points at some or all hit locations, and stats and skills up or down, and a weapon's damage and durability. Sheets
+ * get copies, which they keep when the library changes.
  */
 @Service
 @Transactional
@@ -41,6 +42,8 @@ public class CampaignGears {
     /** Gear changes AP, stats and skills by at most this much either way. */
     public static final int MAX_CHANGE = 999;
     public static final int MAX_LOCATION_NUMBER = HitLocations.MAX_NUMBER;
+    public static final int MAX_DAMAGE = 40;
+    public static final int MAX_DURABILITY = 999;
 
     private final CampaignGearRepository gear;
     private final CampaignStatRepository stats;
@@ -60,8 +63,16 @@ public class CampaignGears {
         validate(list, statIds(sessionId));
         for (int i = 0; i < list.size(); i++) {
             GearDto g = list.get(i);
-            gear.save(new CampaignGear(sessionId, g.name().trim(), g.effects(), i));
+            CampaignGear entry = new CampaignGear(sessionId, g.name().trim(), g.effects(), i);
+            setWeapon(entry, g);
+            gear.save(entry);
         }
+    }
+
+    private static void setWeapon(CampaignGear entry, GearDto g) {
+        entry.setWeapon(g.weapon());
+        entry.setDamage(g.damage());
+        entry.setDurabilityMax(g.durabilityMax());
     }
 
     /** Replaces the campaign's library (GM); sheets keep their copies of what is left out. */
@@ -90,6 +101,7 @@ public class CampaignGears {
                 entry.setEffects(g.effects());
                 entry.setSortOrder(i);
             }
+            setWeapon(entry, g);
             saved.add(entry);
         }
         Set<UUID> removed = new HashSet<>(existing.keySet());
@@ -115,6 +127,8 @@ public class CampaignGears {
     /**
      * Names present, at most {@link #MAX_NAME} characters and unique (ignoring case); changes within
      * {@link #MAX_CHANGE}; hit location numbers from 1 up, each once; stats the campaign has, skills named, each once.
+     * Weapons' damage at most {@link #MAX_DAMAGE} characters, their max durability from 0 to {@link #MAX_DURABILITY}
+     * and what is left of it from 0 to the max.
      */
     public static void validate(List<GearDto> list, Set<UUID> statIds) {
         if (list.size() > MAX_GEAR) {
@@ -157,6 +171,16 @@ public class CampaignGears {
                 }
                 checkChange(s.change(), name);
             }
+            if (g.damage() != null && g.damage().length() > MAX_DAMAGE) {
+                throw Errors.badRequest("The damage of " + name + " can be at most " + MAX_DAMAGE + " characters");
+            }
+            Integer max = g.durabilityMax();
+            if (max != null && (max < 0 || max > MAX_DURABILITY)) {
+                throw Errors.badRequest("The durability of " + name + " must be from 0 to " + MAX_DURABILITY);
+            }
+            if (g.durability() != null && (max == null || g.durability() < 0 || g.durability() > max)) {
+                throw Errors.badRequest("The durability left of " + name + " must be from 0 to its max");
+            }
         }
     }
 
@@ -176,6 +200,16 @@ public class CampaignGears {
      */
     public static List<GearDto> fromFile(List<SheetInput.Gear> list, Map<String, UUID> statIdsByAbbreviation,
                                          boolean onSheet) {
+        return fromFile(list, statIdsByAbbreviation, onSheet, false);
+    }
+
+    /**
+     * The same for weapons ({@code weapons}), keeping their damage (at most {@link #MAX_DAMAGE} characters) and max
+     * durability (from 0 to {@link #MAX_DURABILITY}), and on a sheet what is left of it when the file gives that
+     * (from 0 to the max).
+     */
+    public static List<GearDto> fromFile(List<SheetInput.Gear> list, Map<String, UUID> statIdsByAbbreviation,
+                                         boolean onSheet, boolean weapons) {
         List<GearDto> result = new ArrayList<>();
         Set<String> names = new HashSet<>();
         for (SheetInput.Gear g : list) {
@@ -216,8 +250,13 @@ public class CampaignGears {
                     }
                 });
             }
+            String damage = g.damage() == null || g.damage().trim().length() > MAX_DAMAGE ? null : g.damage().trim();
+            Integer max = g.durability() != null && g.durability() >= 0 && g.durability() <= MAX_DURABILITY
+                    ? g.durability() : null;
+            Integer left = onSheet && max != null && g.durabilityCurrent() != null && g.durabilityCurrent() >= 0
+                    && g.durabilityCurrent() <= max ? g.durabilityCurrent() : null;
             result.add(new GearDto(null, name, onSheet ? !Boolean.FALSE.equals(g.on()) : null, armor, statChanges,
-                    skillChanges));
+                    skillChanges, weapons, damage, left, max));
         }
         return result;
     }
@@ -225,6 +264,13 @@ public class CampaignGears {
     /** Gear as a file writes it, with stats by abbreviation; changes of stats the campaign no longer has are left out. */
     public static SheetInput.Gear toFile(String name, Boolean active, GearEffects effects,
                                          Map<UUID, String> abbreviationsById) {
+        return toFile(name, active, effects, abbreviationsById, null, null, null);
+    }
+
+    /** The same for a weapon, with its damage, max durability and (on a sheet) what is left of it. */
+    public static SheetInput.Gear toFile(String name, Boolean active, GearEffects effects,
+                                         Map<UUID, String> abbreviationsById, String damage, Integer durability,
+                                         Integer durabilityCurrent) {
         Map<String, Integer> statChanges = new LinkedHashMap<>();
         effects.stats().forEach(s -> {
             String abbreviation = abbreviationsById.get(s.statId());
@@ -243,7 +289,8 @@ public class CampaignGears {
                 locationAp.put(a.location(), a.ap());
             }
         }
-        return new SheetInput.Gear(name, active, everywhere, locationAp, statChanges, skillChanges);
+        return new SheetInput.Gear(name, active, everywhere, locationAp, statChanges, skillChanges, damage, durability,
+                durabilityCurrent);
     }
 
     private static boolean inRange(int change) {

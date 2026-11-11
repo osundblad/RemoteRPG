@@ -14,6 +14,7 @@ import se.eris.rrpg.remoterpg.domain.HitLocation;
 import se.eris.rrpg.remoterpg.domain.HitLocationTable;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenType;
+import se.eris.rrpg.remoterpg.domain.TokenWeapon;
 import se.eris.rrpg.remoterpg.domain.TokenWound;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.GearEntry;
@@ -235,8 +236,9 @@ public class CharacterSheets {
     /**
      * Puts a copy of a piece of the campaign's gear on a token's character's sheet, on ({@code fromLibrary}), adds new
      * gear of the player's own, on unless it says otherwise ({@code add}), or turns a piece of its gear on or off
-     * ({@code gearId} and {@code active}). A character without a sheet gets one. Added gear whose name the sheet
-     * already has is called "name 2" and so on.
+     * ({@code gearId} and {@code active}) or sets what is left of a weapon's durability ({@code gearId} and
+     * {@code durability}, kept from 0 to its max). A character without a sheet gets one. Added gear whose name the
+     * sheet already has is called "name 2" and so on; added weapons start at full durability unless they say otherwise.
      */
     public Change setGear(ParticipantPrincipal actor, UUID sessionId, UUID tokenId, SheetGearRequest request) {
         Token token = accessible(actor, sessionId, tokenId);
@@ -251,26 +253,47 @@ public class CharacterSheets {
             CampaignGear template = campaignGears.get(sessionId, request.fromLibrary());
             checkRoomForGear(sheet, 1);
             String name = uniqueGearName(sheet, template.getName());
-            sheet.getGear().add(new Gear(UUID.randomUUID(), name, true, template.getEffects()));
+            sheet.getGear().add(new Gear(UUID.randomUUID(), name, true, template.getEffects(), template.isWeapon(),
+                    template.getDamage(), template.getDurabilityMax(), template.getDurabilityMax()));
         } else if (request.add() != null) {
             CampaignGears.validate(request.add(), stats.findBySessionIdOrderBySortOrder(sessionId).stream()
                     .map(CampaignStat::getId).collect(Collectors.toSet()));
             checkRoomForGear(sheet, request.add().size());
             for (GearDto g : request.add()) {
                 String name = uniqueGearName(sheet, g.name().trim());
-                sheet.getGear().add(new Gear(UUID.randomUUID(), name, !Boolean.FALSE.equals(g.active()),
-                        g.effects()));
+                sheet.getGear().add(sheetGear(g, name, null));
             }
         } else {
-            if (request.active() == null) {
-                throw Errors.badRequest("Give whether the gear is on");
+            if ((request.active() == null) == (request.durability() == null)) {
+                throw Errors.badRequest("Give either whether the gear is on or the durability left");
             }
             Gear gear = sheet.getGear().stream().filter(g -> g.getId().equals(request.gearId())).findFirst()
                     .orElseThrow(() -> Errors.badRequest("The character has no such gear"));
-            gear.setActive(request.active());
+            if (request.active() != null) {
+                gear.setActive(request.active());
+            } else {
+                if (!gear.isWeapon() || gear.getDurabilityMax() == null) {
+                    throw Errors.badRequest(gear.getName() + " has no durability");
+                }
+                gear.setDurability(Math.clamp(request.durability(), 0, gear.getDurabilityMax()));
+            }
         }
         sheets.save(sheet);
         return change(sessionId, token.getCharacterId(), sheet);
+    }
+
+    /**
+     * A sheet's copy of the gear, on unless it says otherwise. A weapon has the durability it gives, else what
+     * {@code before} (the weapon it replaces, or null) had left, capped at the max, else all of it.
+     */
+    private static Gear sheetGear(GearDto g, String name, Gear before) {
+        Integer max = g.durabilityMax();
+        Integer left = g.durability();
+        if (left == null && max != null) {
+            left = before == null || before.getDurability() == null ? max : Math.min(before.getDurability(), max);
+        }
+        return new Gear(UUID.randomUUID(), name, !Boolean.FALSE.equals(g.active()), g.effects(), g.weapon(),
+                g.damage(), max == null ? null : left, max);
     }
 
     private static void checkRoomForGear(CharacterSheet sheet, int added) {
@@ -375,7 +398,8 @@ public class CharacterSheets {
         Context context = context(sessionId);
         List<BoardEvent> events = new ArrayList<>();
         for (Token token : tokens.findBySessionId(sessionId)) {
-            BoardEvent event = setWounds(token, wounds(context, bySheet.get(token.getCharacterId())));
+            CharacterSheet sheet = bySheet.get(token.getCharacterId());
+            BoardEvent event = setWounds(token, wounds(context, sheet), weapons(sheet));
             if (event != null) {
                 events.add(event);
             }
@@ -458,15 +482,23 @@ public class CharacterSheets {
                                 .collect(Collectors.toMap(v -> statNames.get(v.getStatId()), StatValue::getModifier,
                                         (a, _) -> a, LinkedHashMap::new)),
                         s.getTotalAp() == 0 ? null : s.getTotalAp(),
-                        s.getGear().stream().map(g -> gearEntry(CampaignGears.toFile(g.getName(), g.isActive(),
-                                g.getEffects(), statNames))).toList(),
-                        s.getHitLocationTableId() == null ? null : tableNames.get(s.getHitLocationTableId())))
+                        gearEntries(s, false, statNames),
+                        s.getHitLocationTableId() == null ? null : tableNames.get(s.getHitLocationTableId()),
+                        gearEntries(s, true, statNames)))
+                .toList();
+    }
+
+    /** The sheet's gear ({@code weapons} false) or weapons, as an archive writes them. */
+    private static List<GearEntry> gearEntries(CharacterSheet sheet, boolean weapons, Map<UUID, String> statNames) {
+        return sheet.getGear().stream().filter(g -> g.isWeapon() == weapons)
+                .map(g -> gearEntry(CampaignGears.toFile(g.getName(), g.isActive(), g.getEffects(), statNames,
+                        g.getDamage(), g.getDurabilityMax(), g.getDurability())))
                 .toList();
     }
 
     public static GearEntry gearEntry(SheetInput.Gear g) {
         return new GearEntry(g.name(), g.on(), g.ap(), g.locationAp().isEmpty() ? null : g.locationAp(), null,
-                g.stats(), g.skills());
+                g.stats(), g.skills(), g.damage(), g.durability(), g.durabilityCurrent());
     }
 
     public static SheetInput.Gear gearInput(GearEntry g) {
@@ -474,11 +506,13 @@ public class CharacterSheets {
             return null;
         }
         if (g.locations() == null || g.locations().isEmpty() || g.ap() == null) {
-            return new SheetInput.Gear(g.name(), g.on(), g.ap(), g.locationAp(), g.stats(), g.skills());
+            return new SheetInput.Gear(g.name(), g.on(), g.ap(), g.locationAp(), g.stats(), g.skills(), g.damage(),
+                    g.durability(), g.durabilityCurrent());
         }
         Map<Integer, Integer> locationAp = new LinkedHashMap<>();
         g.locations().forEach(n -> locationAp.put(n, g.ap()));
-        return new SheetInput.Gear(g.name(), g.on(), null, locationAp, g.stats(), g.skills());
+        return new SheetInput.Gear(g.name(), g.on(), null, locationAp, g.stats(), g.skills(), g.damage(),
+                g.durability(), g.durabilityCurrent());
     }
 
     /**
@@ -504,7 +538,8 @@ public class CharacterSheets {
                 new SheetInput.Hp(archived.totalMax(), hpLocations, archived.totalAp(), apLocations,
                         archived.table()),
                 archived.experience(), archived.heldExperience(),
-                listOf(archived.gear()).stream().map(CharacterSheets::gearInput).toList()),
+                listOf(archived.gear()).stream().map(CharacterSheets::gearInput).toList(),
+                listOf(archived.weapons()).stream().map(CharacterSheets::gearInput).toList(), null),
                 true, archived.statModifiers());
         if (sheet.getTotalHpMax() != null && archived.totalCurrent() != null) {
             sheet.setTotalHpCurrent(currentHp(archived.totalCurrent(), sheet.getTotalHpMax()));
@@ -739,11 +774,23 @@ public class CharacterSheets {
         int totalAp = hp != null && valid(hp.ap()) ? hp.ap() : 0;
 
         List<Gear> gear = null;
-        if (input.gear() != null) {
+        if (input.gear() != null || input.weapons() != null) {
             Map<String, UUID> statIds = new HashMap<>();
             statsByKey.forEach((k, stat) -> statIds.put(k, stat.getId()));
-            gear = CampaignGears.fromFile(input.gear(), statIds, true).stream()
-                    .map(g -> new Gear(UUID.randomUUID(), g.name(), g.active(), g.effects())).toList();
+            List<Gear> pieces = new ArrayList<>(input.gear() == null
+                    ? sheet.getGear().stream().filter(g -> !g.isWeapon()).toList()
+                    : CampaignGears.fromFile(input.gear(), statIds, true).stream()
+                            .map(g -> sheetGear(g, g.name(), null)).toList());
+            if (input.weapons() == null) {
+                pieces.addAll(sheet.getGear().stream().filter(Gear::isWeapon).toList());
+            } else {
+                Map<String, Gear> before = new HashMap<>();
+                sheet.getGear().stream().filter(Gear::isWeapon).forEach(g -> before.putIfAbsent(key(g.getName()), g));
+                CampaignGears.fromFile(input.weapons(), statIds, true, true)
+                        .forEach(g -> pieces.add(sheetGear(g, g.name(), before.get(key(g.name())))));
+            }
+            Set<String> names = new HashSet<>();
+            gear = pieces.stream().filter(g -> names.add(key(g.getName()))).limit(CampaignGears.MAX_GEAR).toList();
         }
 
         sheet.getStats().clear();
@@ -770,6 +817,7 @@ public class CharacterSheets {
     private Change change(UUID sessionId, UUID characterId, CharacterSheet sheet, boolean described) {
         Context context = context(sessionId);
         List<TokenWound> wounds = wounds(context, sheet);
+        List<TokenWeapon> weapons = weapons(sheet);
         List<BoardEvent> tokenEvents = new ArrayList<>();
         Set<UUID> owners = new HashSet<>();
         for (Token token : tokens.findByCharacterId(characterId)) {
@@ -778,7 +826,7 @@ public class CharacterSheets {
             }
             // A token loaded before the change still has the description it had then.
             token.setDescription(sheet.getDescription());
-            BoardEvent event = setWounds(token, wounds);
+            BoardEvent event = setWounds(token, wounds, weapons);
             if (event == null && described) {
                 event = BoardEvent.tokenUpdated(token.getMapId(), TokenDto.from(tokens.save(token)));
             }
@@ -790,13 +838,31 @@ public class CharacterSheets {
                 BoardEvent.sheetChanged(dto(characterId, sheet, false)), owners, tokenEvents);
     }
 
-    private BoardEvent setWounds(Token token, List<TokenWound> wounds) {
-        if (token.getWounds().equals(wounds)) {
+    private BoardEvent setWounds(Token token, List<TokenWound> wounds, List<TokenWeapon> weapons) {
+        if (token.getWounds().equals(wounds) && token.getWeapons().equals(weapons)) {
             return null;
         }
         token.getWounds().clear();
         token.getWounds().addAll(wounds);
+        token.getWeapons().clear();
+        token.getWeapons().addAll(weapons);
         return BoardEvent.tokenUpdated(token.getMapId(), TokenDto.from(tokens.save(token)));
+    }
+
+    /** The weapons a character's sheet has on, for a new token of it. */
+    @Transactional(readOnly = true)
+    public List<TokenWeapon> weapons(UUID characterId) {
+        return weapons(sheets.findById(characterId).orElse(null));
+    }
+
+    /** The weapons on a sheet that are on, in its order. */
+    private static List<TokenWeapon> weapons(CharacterSheet sheet) {
+        if (sheet == null) {
+            return List.of();
+        }
+        return sheet.getGear().stream().filter(g -> g.isWeapon() && g.isActive())
+                .map(g -> new TokenWeapon(g.getName(), g.getDamage(), g.getDurability(), g.getDurabilityMax()))
+                .toList();
     }
 
     private record Context(GameSession session, Tables tables) {

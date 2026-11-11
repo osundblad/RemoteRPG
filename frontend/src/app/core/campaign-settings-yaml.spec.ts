@@ -191,6 +191,7 @@ describe('campaign settings files', () => {
       states: states.map((s) => ({ ...s, id: null })),
       hitPoints: withoutIds(hitPoints),
       gear: [],
+      weapons: [],
       ignored: [],
     });
   });
@@ -282,6 +283,7 @@ describe('campaign settings files', () => {
         armorEnabled: false,
       },
       gear: [],
+      weapons: [],
       ignored: [],
     });
   });
@@ -348,6 +350,7 @@ describe('campaign settings files', () => {
         armorEnabled: false,
       },
       gear: [],
+      weapons: [],
       ignored: expect.any(Array),
     });
     if (read.ok) {
@@ -717,6 +720,31 @@ describe('campaign settings files', () => {
       ],
       ignored: [],
     });
+  });
+
+  it('write and read the library of weapons, whose names the gear may not share', () => {
+    const axe: Gear = {
+      id: 'w1',
+      name: 'Axe',
+      active: null,
+      armor: [],
+      stats: [{ statId: 't1', change: 1 }],
+      skills: [],
+      weapon: true,
+      damage: '2D6',
+      durability: null,
+      durabilityMax: 20,
+    };
+    const text = campaignSettingsToYaml(stats, skills, states, hitPoints, false, 'CHEVRON', [axe]);
+    expect(text).toContain('weapons:\n  Axe: { stats: { STR: 1 }, damage: 2D6, durability: 20 }\n');
+    expect(text).not.toContain('gear:');
+    expect(campaignSettingsFromYaml(text, ICONS)).toMatchObject({
+      gear: [],
+      weapons: [{ name: 'Axe', stats: { STR: 1 }, damage: '2D6', durability: 20 }],
+      ignored: [],
+    });
+    const read = campaignSettingsFromYaml('gear:\n  Axe: { ap: 1 }\nweapons:\n  axe: { damage: 1D6 }\n', ICONS);
+    expect(read).toMatchObject({ gear: [{ name: 'Axe' }], weapons: [], ignored: ['gear axe'] });
   });
 
   it('leave out armor without hit points, and gear on or used twice', () => {

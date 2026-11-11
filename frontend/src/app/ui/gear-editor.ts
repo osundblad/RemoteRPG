@@ -1,5 +1,5 @@
-import { Component, ElementRef, input, model, viewChildren } from '@angular/core';
-import { MAX_GEAR_CHANGE, MAX_GEAR_NAME } from '../core/gear';
+import { Component, computed, ElementRef, input, model, viewChildren } from '@angular/core';
+import { MAX_DAMAGE, MAX_DURABILITY, MAX_GEAR_CHANGE, MAX_GEAR_NAME } from '../core/gear';
 import { CampaignStat, Gear, GearArmor, HitLocation } from '../core/models';
 import { Icon } from './icon';
 
@@ -37,6 +37,7 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
   return list.map((g) => ({
     ...g,
     name: g.name.trim(),
+    ...(g.weapon ? { damage: g.damage?.trim() || null } : {}),
     armor: g.armor.filter((a) => a.ap),
     stats: g.stats.filter(
       (s, i, all) => statIds.has(s.statId) && all.findIndex((o) => o.statId === s.statId) === i,
@@ -51,13 +52,14 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
 
 /**
  * Edits a list of gear: each piece's name, armor points (with armor) at every location or at chosen hit locations,
- * and changes to stats and skills. With {@code showActive} each piece has an On box too (a sheet's gear).
+ * and changes to stats and skills. With {@code showActive} each piece has an On box too (a sheet's gear). With
+ * {@code weapons} the pieces are weapons, which also have damage and a max durability.
  */
 @Component({
   selector: 'app-gear-editor',
   imports: [Icon],
   template: `
-    <ul class="gear" aria-label="Gear">
+    <ul class="gear" [attr.aria-label]="weapons() ? 'Weapons' : 'Gear'">
       @for (g of gear(); track $index; let i = $index) {
         <li>
           <div class="head">
@@ -75,8 +77,8 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
               #name
               type="text"
               class="name"
-              placeholder="Gear"
-              aria-label="Gear name"
+              [placeholder]="weapons() ? 'Weapon' : 'Gear'"
+              [attr.aria-label]="weapons() ? 'Weapon name' : 'Gear name'"
               [maxLength]="maxName"
               [value]="g.name"
               (input)="edit(i, { name: text($event) })"
@@ -84,12 +86,36 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
             <button
               type="button"
               class="icon"
-              [attr.aria-label]="'Remove ' + (g.name || 'gear')"
+              [attr.aria-label]="'Remove ' + (g.name || noun())"
               (click)="remove(i)"
             >
               <app-icon name="trash" [size]="14" />
             </button>
           </div>
+          @if (weapons()) {
+            <div class="weapon">
+              <input
+                type="text"
+                class="damage"
+                placeholder="Damage"
+                [attr.aria-label]="'Damage of ' + (g.name || 'the weapon')"
+                [maxLength]="maxDamage"
+                [value]="g.damage ?? ''"
+                (input)="edit(i, { damage: text($event) })"
+              />
+              <label class="unit">
+                Durability
+                <input
+                  type="number"
+                  min="0"
+                  [max]="maxDurability"
+                  [attr.aria-label]="'Durability of ' + (g.name || 'the weapon')"
+                  [value]="g.durabilityMax ?? ''"
+                  (input)="setDurability(i, $event)"
+                />
+              </label>
+            </div>
+          }
           <ul class="changes">
             @if (armor()) {
               @for (a of g.armor; track $index; let j = $index) {
@@ -224,7 +250,7 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
       </datalist>
     }
     <div class="add">
-      <button type="button" class="small" [disabled]="gear().length >= maxGear" (click)="add()">
+      <button type="button" class="small" [disabled]="full()" (click)="add()">
         {{ addLabel() }}
       </button>
       <ng-content />
@@ -255,14 +281,20 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
       font-size: 0.85rem;
     }
     .head,
+    .weapon,
     .changes li,
     .add-change {
       display: flex;
       align-items: center;
       gap: 0.3rem;
     }
+    .weapon {
+      padding-left: 0.8rem;
+      font-size: 0.85rem;
+    }
     .name,
-    .skill {
+    .skill,
+    .damage {
       flex: 1;
       min-width: 0;
     }
@@ -309,10 +341,20 @@ export class GearEditor {
   readonly emptyText = input('No gear.');
   /** The button adding a new, empty piece; what is put inside the editor goes next to it. */
   readonly addLabel = input('Add gear');
+  /** The pieces are weapons, with damage and durability. */
+  readonly weapons = input(false);
+  /**
+   * How many pieces may still be added, when the server's limit counts other pieces too (null: as many as the limit
+   * leaves for this list).
+   */
+  readonly room = input<number | null>(null);
 
   protected readonly maxName = MAX_GEAR_NAME;
   protected readonly maxChange = MAX_GEAR_CHANGE;
-  protected readonly maxGear = MAX_GEAR;
+  protected readonly maxDamage = MAX_DAMAGE;
+  protected readonly maxDurability = MAX_DURABILITY;
+  protected readonly noun = computed(() => (this.weapons() ? 'weapon' : 'gear'));
+  protected readonly full = computed(() => (this.room() ?? MAX_GEAR - this.gear().length) <= 0);
 
   private readonly nameInputs = viewChildren<ElementRef<HTMLInputElement>>('name');
 
@@ -339,6 +381,19 @@ export class GearEditor {
     this.gear.update((list) => list.map((g, i) => (i === index ? { ...g, ...change } : g)));
   }
 
+  /** Takes a typed durability from 0 to the limit; empty is none. */
+  protected setDurability(index: number, event: Event): void {
+    const text = this.text(event).trim();
+    const value = Number(text);
+    if (!text) {
+      this.edit(index, { durabilityMax: null, durability: null });
+    } else if (Number.isInteger(value) && value >= 0 && value <= MAX_DURABILITY) {
+      const g = this.gear()[index];
+      const left = g.durability == null || g.durabilityMax == null ? value : Math.min(g.durability, value);
+      this.edit(index, { durabilityMax: value, durability: this.showActive() ? left : null });
+    }
+  }
+
   protected add(): void {
     this.gear.update((list) => [
       ...list,
@@ -349,6 +404,7 @@ export class GearEditor {
         armor: [],
         stats: [],
         skills: [],
+        ...(this.weapons() ? { weapon: true, damage: null, durability: null, durabilityMax: null } : {}),
       },
     ]);
     setTimeout(() => this.nameInputs().at(-1)?.nativeElement.focus());

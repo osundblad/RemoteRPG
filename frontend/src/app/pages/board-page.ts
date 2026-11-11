@@ -398,6 +398,7 @@ function randomDrawColor(): string {
     @if (hoverTip(); as tip) {
       <app-states-tip
         [states]="tip.states"
+        [weapons]="tip.weapons"
         [wounds]="tip.wounds"
         [label]="tip.label"
         [owner]="tip.owner"
@@ -552,8 +553,8 @@ export class BoardPage {
   /** The PC or NPC under the pointer on the board. */
   protected readonly tokenHover = signal<TokenHover | null>(null);
   /**
-   * Its name and who controls it, then its states on a map that tracks them and its wounds while the campaign tracks
-   * hit points, beside it; not while its states menu is open.
+   * Its name and who controls it, then the weapons it has on, its states on a map that tracks them and its wounds
+   * while the campaign tracks hit points, beside it; not while its states menu is open.
    */
   protected readonly hoverTip = computed(() => {
     const hover = this.tokenHover();
@@ -570,7 +571,7 @@ export class BoardPage {
       : [];
     const wounds = this.store.board()?.hitPoints.enabled ? (token.wounds ?? []) : [];
     const owner = controllerName(token, this.store.board()?.participants ?? []);
-    return { states, wounds, label: token.label, owner, anchor: hover };
+    return { states, weapons: token.weapons ?? [], wounds, label: token.label, owner, anchor: hover };
   });
 
   /** The PC or NPC whose states menu is open, and where. */

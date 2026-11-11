@@ -26,6 +26,7 @@ import se.eris.rrpg.remoterpg.dto.CampaignArchive.ObjectEntry;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.StrokeEntry;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.TokenEntry;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.WallEntry;
+import se.eris.rrpg.remoterpg.dto.GearDto;
 import se.eris.rrpg.remoterpg.dto.ImageDto;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.StrokeDto;
@@ -171,11 +172,14 @@ public class ArchiveService {
                         .toList());
     }
 
-    private List<GearEntry> gearEntries(UUID sessionId) {
+    /** The library's gear ({@code weapons} false) or weapons, as an archive writes them. */
+    private List<GearEntry> gearEntries(UUID sessionId, boolean weapons) {
         Map<UUID, String> abbreviations = campaignStats.list(sessionId).stream()
                 .collect(Collectors.toMap(CampaignStatDto::id, CampaignStatDto::abbreviation));
         return campaignGears.list(sessionId).stream()
-                .map(g -> CharacterSheets.gearEntry(CampaignGears.toFile(g.name(), null, g.effects(), abbreviations)))
+                .filter(g -> g.weapon() == weapons)
+                .map(g -> CharacterSheets.gearEntry(CampaignGears.toFile(g.name(), null, g.effects(), abbreviations,
+                        g.damage(), g.durabilityMax(), null)))
                 .toList();
     }
 
@@ -216,7 +220,8 @@ public class ArchiveService {
                 campaignSkills.list(sessionId).stream().map(s -> new SkillEntry(s.name(), s.group())).toList(),
                 session.isTrackExperience(),
                 session.getStatModifierStyle(),
-                gearEntries(sessionId));
+                gearEntries(sessionId, false),
+                gearEntries(sessionId, true));
 
         ZipOutputStream zip = new ZipOutputStream(out);
         zip.putNextEntry(new ZipEntry(CAMPAIGN_FILE));
@@ -374,8 +379,11 @@ public class ArchiveService {
         Map<String, UUID> statIds = campaignStats.list(sessionId).stream()
                 .collect(Collectors.toMap(s -> s.abbreviation().toLowerCase(Locale.ROOT), CampaignStatDto::id,
                         (a, b) -> a));
-        campaignGears.addAll(sessionId, CampaignGears.fromFile(listOf(archive.gear()).stream()
+        List<GearDto> library = new ArrayList<>(CampaignGears.fromFile(listOf(archive.gear()).stream()
                 .map(CharacterSheets::gearInput).toList(), statIds, false));
+        library.addAll(CampaignGears.fromFile(listOf(archive.weapons()).stream()
+                .map(CharacterSheets::gearInput).toList(), statIds, false, true));
+        campaignGears.addAll(sessionId, library);
         Map<String, CampaignState> states = campaignStates.addAll(sessionId, archive.states() == null
                 ? CampaignStates.DEFAULTS
                 : archive.states().stream()

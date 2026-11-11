@@ -25,6 +25,7 @@ import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SheetGearRequest;
 import se.eris.rrpg.remoterpg.dto.SheetInput;
 import se.eris.rrpg.remoterpg.dto.UpdateCampaignGearRequest;
+import se.eris.rrpg.remoterpg.dto.WeaponDto;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardService;
 import se.eris.rrpg.remoterpg.service.CampaignGears;
@@ -213,6 +214,88 @@ class GearTests {
                 List.of(new GearDto(null, "", null, null, null, null))))).hasMessageContaining("needs a name");
         assertThatThrownBy(() -> sheets.setGear(player, sessionId, hero, new SheetGearRequest(null, null, null,
                 List.of(dragonskin(), dragonskin())))).hasMessageContaining("two pieces of gear");
+    }
+
+    private static SheetInput.Gear weapon(String name, Boolean on, String damage, Integer durability) {
+        return new SheetInput.Gear(name, on, null, null, null, null, damage, durability, null);
+    }
+
+    private CharacterSheets.Change replaceWeapons(SheetInput.Gear... weapons) {
+        return sheets.replace(gm, sessionId, hero,
+                new SheetInput(null, null, null, null, null, null, List.of(weapons), null));
+    }
+
+    @Test
+    void sheetFilesGiveWeaponsWhichTheTokensShowWhileOnWithoutDamageOrDurabilityForPlayers() {
+        sheets.replace(gm, sessionId, hero, new SheetInput(null, null, null, null, null,
+                List.of(new SheetInput.Gear("Boots", null, 1, null, null, null))));
+        CharacterSheets.Change change = replaceWeapons(weapon("Sword", null, " 1D8 ", 12),
+                weapon("Dagger", false, "1D4", 8), weapon("boots", null, "1D2", 1));
+
+        assertThat(change.sheet().sheet().gear())
+                .extracting(GearDto::name, GearDto::weapon, GearDto::active, GearDto::damage, GearDto::durability,
+                        GearDto::durabilityMax)
+                .containsExactly(tuple("Boots", false, true, null, null, null),
+                        tuple("Sword", true, true, "1D8", 12, 12), tuple("Dagger", true, false, "1D4", 8, 8));
+        BoardEvent tokenEvent = change.tokens().getFirst();
+        assertThat(tokenEvent.token().weapons()).containsExactly(new WeaponDto("Sword", "1D8", 12, 12));
+        assertThat(filter.forPlayers(tokenEvent).token().weapons())
+                .containsExactly(new WeaponDto("Sword", null, null, null));
+
+        UUID dagger = change.sheet().sheet().gear().get(2).id();
+        CharacterSheets.Change drawn = sheets.setGear(player, sessionId, hero, new SheetGearRequest(null, dagger, true));
+        assertThat(drawn.tokens().getFirst().token().weapons()).extracting(WeaponDto::name)
+                .containsExactly("Sword", "Dagger");
+    }
+
+    @Test
+    void weaponsWearDownWithinTheirDurabilityAndKeepItWhenTheFileIsReadAgain() {
+        UUID sword = replaceWeapons(weapon("Sword", null, "1D8", 12)).sheet().sheet().gear().getFirst().id();
+
+        assertThat(sheets.setGear(player, sessionId, hero, new SheetGearRequest(null, sword, null, null, 5))
+                .sheet().sheet().gear().getFirst().durability()).isEqualTo(5);
+        assertThat(sheets.setGear(player, sessionId, hero, new SheetGearRequest(null, sword, null, null, -3))
+                .sheet().sheet().gear().getFirst().durability()).isZero();
+        sheets.setGear(player, sessionId, hero, new SheetGearRequest(null, sword, null, null, 7));
+
+        assertThat(replaceWeapons(weapon("sword", null, "1D8", 10)).sheet().sheet().gear().getFirst())
+                .extracting(GearDto::durability, GearDto::durabilityMax).containsExactly(7, 10);
+        assertThat(replaceWeapons(weapon("Sword", null, "1D8", 4)).sheet().sheet().gear().getFirst().durability())
+                .isEqualTo(4);
+        assertThat(sheets.replace(gm, sessionId, hero, new SheetInput(null, Map.of("Dodge", 30), null)).sheet()
+                .sheet().gear()).extracting(GearDto::name).containsExactly("Sword");
+
+        sheets.replace(gm, sessionId, hero, new SheetInput(null, null, null, null, null,
+                List.of(new SheetInput.Gear("Boots", null, 1, null, null, null))));
+        UUID boots = sheets.get(gm, sessionId, hero).gear().getFirst().id();
+        assertThatThrownBy(() -> sheets.setGear(player, sessionId, hero,
+                new SheetGearRequest(null, boots, null, null, 3))).hasMessageContaining("no durability");
+        assertThatThrownBy(() -> sheets.setGear(player, sessionId, hero,
+                new SheetGearRequest(null, boots, true, null, 3))).hasMessageContaining("Give either");
+    }
+
+    @Test
+    void theLibraryHasWeaponsWhoseCopiesStartAtFullDurability() {
+        GearDto axe = new GearDto(null, "Axe", null, null, List.of(new StatChange(cha, 1)), null, true, "2D6", 5, 20);
+        GearDto template = gear.update(gm, sessionId, new UpdateCampaignGearRequest(List.of(dragonskin(), axe)))
+                .gear().get(1);
+        assertThat(template).extracting(GearDto::weapon, GearDto::damage, GearDto::durability,
+                GearDto::durabilityMax).containsExactly(true, "2D6", null, 20);
+
+        GearDto copy = sheets.setGear(player, sessionId, hero, new SheetGearRequest(template.id(), null, null))
+                .sheet().sheet().gear().getFirst();
+        assertThat(copy).extracting(GearDto::name, GearDto::weapon, GearDto::active, GearDto::durability,
+                GearDto::durabilityMax).containsExactly("Axe", true, true, 20, 20);
+
+        assertThatThrownBy(() -> gear.update(gm, sessionId, new UpdateCampaignGearRequest(List.of(
+                new GearDto(null, "Axe", null, null, null, null, true, "x".repeat(41), null, null)))))
+                .hasMessageContaining("damage");
+        assertThatThrownBy(() -> gear.update(gm, sessionId, new UpdateCampaignGearRequest(List.of(
+                new GearDto(null, "Axe", null, null, null, null, true, null, null, 1000)))))
+                .hasMessageContaining("from 0 to 999");
+        assertThatThrownBy(() -> gear.update(gm, sessionId, new UpdateCampaignGearRequest(List.of(dragonskin(),
+                new GearDto(null, "Dragonskin", null, null, null, null, true, null, null, null)))))
+                .hasMessageContaining("two pieces of gear");
     }
 
     @Test

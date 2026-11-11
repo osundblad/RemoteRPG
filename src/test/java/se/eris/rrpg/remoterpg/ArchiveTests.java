@@ -69,6 +69,7 @@ import se.eris.rrpg.remoterpg.dto.SetStatModifierRequest;
 import se.eris.rrpg.remoterpg.dto.SheetInput;
 import se.eris.rrpg.remoterpg.dto.UpdateCampaignSkillsRequest;
 import se.eris.rrpg.remoterpg.dto.UpdateCampaignStatsRequest;
+import se.eris.rrpg.remoterpg.dto.WeaponDto;
 import se.eris.rrpg.remoterpg.dto.WoundDto;
 import se.eris.rrpg.remoterpg.service.HitLocations;
 import se.eris.rrpg.remoterpg.dto.HitLocationDto;
@@ -553,9 +554,11 @@ class ArchiveTests {
         hitLocations.update(gm, sessionId, new HitPointsDto(true, true, true, hp.die(), hp.locations(), false, null,
                 true));
         UUID charisma = stats.getLast().id();
-        GearDto dragonskin = campaignGears.update(gm, sessionId, new UpdateCampaignGearRequest(List.of(
+        List<GearDto> library = campaignGears.update(gm, sessionId, new UpdateCampaignGearRequest(List.of(
                 new GearDto(null, "Dragonskin", null, DRAGONSKIN_ARMOR, List.of(new GearEffects.StatChange(charisma, -4)),
-                        List.of(new GearEffects.SkillChange("Dodge", -10)))))).gear().getFirst();
+                        List.of(new GearEffects.SkillChange("Dodge", -10))),
+                new GearDto(null, "Axe", null, null, null, null, true, "2D6", null, 20)))).gear();
+        GearDto dragonskin = library.getFirst();
         Map<String, Integer> statValues = new LinkedHashMap<>();
         statValues.put("MIG", 13);
         statValues.put("POW", 9);
@@ -565,6 +568,9 @@ class ArchiveTests {
         GearDto worn = characterSheets.setGear(gm, sessionId, orc, new SheetGearRequest(dragonskin.id(), null, null))
                 .sheet().sheet().gear().getFirst();
         characterSheets.setGear(gm, sessionId, orc, new SheetGearRequest(null, worn.id(), false));
+        GearDto axe = characterSheets.setGear(gm, sessionId, orc, new SheetGearRequest(library.get(1).id(), null, null))
+                .sheet().sheet().gear().get(1);
+        characterSheets.setGear(gm, sessionId, orc, new SheetGearRequest(null, axe.id(), null, null, 13));
         UUID head = hp.locations().stream().filter(l -> l.name().equals("Head")).findFirst().orElseThrow().id();
         characterSheets.setCurrentHp(gm, sessionId, orc, new SetCurrentHpRequest(head, -1));
         characterSheets.setExperience(gm, sessionId, orc, new SetExperienceRequest("dodge", 2));
@@ -582,6 +588,7 @@ class ArchiveTests {
         TokenDto copy = snapshot.maps().stream().flatMap(m -> m.tokens().stream())
                 .filter(t -> t.label().equals("Sheet orc")).findFirst().orElseThrow();
         assertThat(copy.wounds()).extracting(WoundDto::name, WoundDto::down).containsExactly(tuple("Head", true));
+        assertThat(copy.weapons()).containsExactly(new WeaponDto("Axe", "2D6", 13, 20));
         CharacterSheetDto sheet = characterSheets.get(newGm, imported.sessionId(), copy.id());
         assertThat(sheet.stats()).extracting(CharacterSheetDto.StatValue::value).containsExactly(13, 9);
         assertThat(sheet.stats()).extracting(CharacterSheetDto.StatValue::modifier).containsExactly(-4, 0);
@@ -598,10 +605,10 @@ class ArchiveTests {
         GearDto expected = new GearDto(null, "Dragonskin", null, DRAGONSKIN_ARMOR,
                 List.of(new GearEffects.StatChange(newCharisma, -4)), List.of(new GearEffects.SkillChange("Dodge", -10)));
         assertThat(snapshot.gear()).usingRecursiveFieldByFieldElementComparatorIgnoringFields("id")
-                .containsExactly(expected);
+                .containsExactly(expected, new GearDto(null, "Axe", null, null, null, null, true, "2D6", null, 20));
         assertThat(sheet.gear()).usingRecursiveFieldByFieldElementComparatorIgnoringFields("id")
                 .containsExactly(new GearDto(null, "Dragonskin", false, DRAGONSKIN_ARMOR, expected.stats(),
-                        expected.skills()));
+                        expected.skills()), new GearDto(null, "Axe", true, null, null, null, true, "2D6", 13, 20));
     }
 
     private static final List<GearEffects.ArmorChange> DRAGONSKIN_ARMOR = List.of(

@@ -12,6 +12,7 @@ import {
   CampaignSkill,
   CampaignStat,
   CampaignState,
+  Gear,
   GearInput,
   HitPoints,
   StatModifierStyle,
@@ -114,6 +115,7 @@ export class CampaignSettingsFile {
     states: CampaignState[];
     hitPoints: HitPoints;
     gear: GearInput[];
+    weapons: GearInput[];
     ignored: string[];
   } | null>(null);
   protected readonly saving = signal(false);
@@ -127,9 +129,9 @@ export class CampaignSettingsFile {
     }
     const left = p.ignored.length ? ` Left out of the file: ${p.ignored.join(', ')}.` : '';
     return (
-      `The stats, skills, PC/NPC states, hit points and gear are replaced by those in ${p.fileName}. Stats and ` +
-      `hit locations not in it are taken off every sheet, and states not in it off every PC and NPC; sheets keep ` +
-      `their values in skills not in it, and their gear.${left}`
+      `The stats, skills, PC/NPC states, hit points, gear and weapons are replaced by those in ${p.fileName}. ` +
+      `Stats and hit locations not in it are taken off every sheet, and states not in it off every PC and NPC; ` +
+      `sheets keep their values in skills not in it, and their gear and weapons.${left}`
     );
   });
 
@@ -186,12 +188,14 @@ export class CampaignSettingsFile {
       await this.store.saveHitPoints(matched.hitPoints);
       const stats = this.store.board()?.stats ?? [];
       const library = this.store.board()?.gear ?? [];
-      await this.store.saveCampaignGear(
-        p.gear.map((g) => ({
-          ...gearFromInput(g, stats, false),
-          id: library.find((l) => l.name.toLowerCase() === g.name.toLowerCase())?.id ?? null,
-        })),
-      );
+      const fromFile = (g: GearInput, weapon: boolean): Gear => ({
+        ...gearFromInput(g, stats, false, weapon),
+        id: library.find((l) => l.name.toLowerCase() === g.name.toLowerCase())?.id ?? null,
+      });
+      await this.store.saveCampaignGear([
+        ...p.gear.map((g) => fromFile(g, false)),
+        ...p.weapons.map((g) => fromFile(g, true)),
+      ]);
       this.done.set(p.ignored.length ? `Replaced; left out: ${p.ignored.join(', ')}.` : 'Replaced');
     } catch (e) {
       this.problem.set(

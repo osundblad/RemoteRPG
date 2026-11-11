@@ -802,6 +802,22 @@ export class BoardStore {
     return sheet;
   }
 
+  /**
+   * Sets what is left of the durability of a weapon on a token's character's sheet (kept from 0 to its max); rejects
+   * with the server's error.
+   */
+  async setSheetWeaponDurability(
+    tokenId: string,
+    gearId: string,
+    durability: number,
+  ): Promise<CharacterSheet> {
+    const sheet = await firstValueFrom(
+      this.api.setSheetGear(this.requireSessionId(), tokenId, { gearId, durability }),
+    );
+    this.sheetChanged(sheet);
+    return sheet;
+  }
+
   /** GM: grants the experience held in the skills of a token's character; rejects with the server's error. */
   async grantHeldExperience(tokenId: string): Promise<CharacterSheet> {
     const sheet = await firstValueFrom(

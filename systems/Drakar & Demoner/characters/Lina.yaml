@@ -52,3 +52,6 @@ gear:
   Armskenor (magiska): { ap: { all: 1, 5: 2, 6: 2 } }
   Fjällpansarhud (formel): { ap: 4, stats: { KAR: -4 } }
   Skyddad (vild magi): { ap: 2 }
+weapons:
+  Kortsvärd: { damage: 1T8, durability: 12 }
+  Kniv: { on: false, damage: 1T4, durability: 8, stats: { SMI: 1 } }

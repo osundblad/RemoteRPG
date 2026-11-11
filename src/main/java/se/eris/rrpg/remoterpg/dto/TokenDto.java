@@ -10,16 +10,18 @@ import java.util.UUID;
  * {@code description} is its character's Markdown description, shown to everybody who can see the token. {@code characterId} is shared by a token and its copies on other maps; null for players. {@code rotation} is the way
  * the token faces, clockwise in degrees. {@code acted} tells whether it has acted in the map's current turn, {@code states} which campaign states it is in.
  * {@code wounds} are the hit locations (or Total HP) of its character that are hurt, while hit points are tracked.
+ * {@code weapons} are the weapons its character has on.
  */
 public record TokenDto(UUID id, TokenType type, String label, String description, double x, double y, String color,
                        UUID ownerParticipantId, UUID imageId, int visionRadius, boolean revealed, UUID characterId,
-                       double rotation, boolean acted, List<TokenStateDto> states, List<WoundDto> wounds) {
+                       double rotation, boolean acted, List<TokenStateDto> states, List<WoundDto> wounds,
+                       List<WeaponDto> weapons) {
 
     public TokenDto(UUID id, TokenType type, String label, String description, double x, double y, String color,
                     UUID ownerParticipantId, UUID imageId, int visionRadius, boolean revealed, UUID characterId,
                     double rotation, boolean acted, List<TokenStateDto> states) {
         this(id, type, label, description, x, y, color, ownerParticipantId, imageId, visionRadius, revealed,
-                characterId, rotation, acted, states, List.of());
+                characterId, rotation, acted, states, List.of(), List.of());
     }
 
     public static TokenDto from(Token t) {
@@ -27,25 +29,27 @@ public record TokenDto(UUID id, TokenType type, String label, String description
         return new TokenDto(t.getId(), t.getType(), t.getLabel(), description, t.getX(), t.getY(), t.getColor(),
                 t.getOwnerParticipantId(), t.getImageId(), t.getVisionRadius(), t.isRevealed(), t.getCharacterId(),
                 t.getRotation(), t.isActed(), t.getStates().stream().map(TokenStateDto::from).toList(),
-                t.getWounds().stream().map(WoundDto::from).toList());
+                t.getWounds().stream().map(WoundDto::from).toList(),
+                t.getWeapons().stream().map(WeaponDto::from).toList());
     }
 
     /**
      * The same token without what is for the GM only: its character id, which would tell the players which tokens on
-     * other maps are the same character, the HP numbers of its wounds, and, if {@code hideStateTurns}, how many turns
-     * its states have left.
+     * other maps are the same character, the HP numbers of its wounds and the durability of its weapons, and, if
+     * {@code hideStateTurns}, how many turns its states have left.
      */
     public TokenDto redacted(boolean hideStateTurns) {
         List<TokenStateDto> shown = hideStateTurns
                 ? states.stream().map(s -> new TokenStateDto(s.stateId(), null)).toList()
                 : states;
         return new TokenDto(id, type, label, description, x, y, color, ownerParticipantId, imageId, visionRadius,
-                revealed, null, rotation, acted, shown, wounds.stream().map(WoundDto::redacted).toList());
+                revealed, null, rotation, acted, shown, wounds.stream().map(WoundDto::redacted).toList(),
+                weapons.stream().map(WeaponDto::redacted).toList());
     }
 
     /** The token at another place and angle, as relayed during a drag or turn. */
     public TokenDto placed(double x, double y, double rotation) {
         return new TokenDto(id, type, label, description, x, y, color, ownerParticipantId, imageId, visionRadius,
-                revealed, characterId, rotation, acted, states, wounds);
+                revealed, characterId, rotation, acted, states, wounds, weapons);
     }
 }

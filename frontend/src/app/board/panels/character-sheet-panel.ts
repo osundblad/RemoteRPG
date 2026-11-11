@@ -17,6 +17,7 @@ import {
   armorTitle,
   describeGear,
   gearFromInput,
+  gearOfKind,
   gearToInput,
   MAX_GEAR_NAME,
   skillGear,
@@ -69,6 +70,7 @@ interface Draft {
   totalAp: string;
   locationAp: Record<string, string>;
   gear: Gear[];
+  weapons: Gear[];
   /** The hit location table chosen; null: the campaign's first. */
   tableId: string | null;
   description: string;
@@ -76,6 +78,15 @@ interface Draft {
 
 function signed(n: number): string {
   return n > 0 ? `+${n}` : String(n);
+}
+
+function copyGear(g: Gear): Gear {
+  return {
+    ...g,
+    armor: g.armor.map((a) => ({ ...a })),
+    stats: g.stats.map((s) => ({ ...s })),
+    skills: g.skills.map((s) => ({ ...s })),
+  };
 }
 
 function sheetValue(text: string): number | null {
@@ -121,7 +132,8 @@ export function errorText(e: unknown, fallback: string): string {
  * experience gives it to them. While the form is open, Download gives the form's values and Upload puts a file's values
  * in the form. Hovering a stat shows - and + by its abbreviation, which lower or raise it temporarily (a modifier kept
  * on the sheet, shown the campaign's way); clicking a modified value takes the modifier away. The sheet's gear is
- * turned on and off here; Edit sheet adds copies from the campaign's library and new gear of the character's own. While on, it changes the stats, skills and armor
+ * turned on and off here, and so are its weapons, below it, whose durability left is stepped down and up here too;
+ * Edit sheet adds copies from the campaign's library and new gear of the character's own. While on, it changes the stats, skills and armor
  * points shown (never below 0). With armor, each HP row shows its armor points. The character's description comes
  * first: one for all its tokens, on every map, shown to everybody who sees one of them.
  */
@@ -302,17 +314,18 @@ export function errorText(e: unknown, fallback: string): string {
               [skillNames]="skillNames()"
               [armor]="armor()"
               [showActive]="true"
+              [room]="gearRoom()"
               addLabel="New gear"
             >
-              @if (library().length) {
+              @if (libraryGear().length) {
                 <select
                   class="add-gear"
                   aria-label="Add gear from the campaign's library"
-                  [disabled]="d.gear.length >= maxGear"
+                  [disabled]="gearRoom() <= 0"
                   (change)="addGear($event)"
                 >
                   <option value="" selected>Add gear...</option>
-                  @for (g of library(); track g.id) {
+                  @for (g of libraryGear(); track g.id) {
                     <option [value]="g.id">{{ g.name }}</option>
                   }
                 </select>
@@ -320,8 +333,8 @@ export function errorText(e: unknown, fallback: string): string {
               <button
                 type="button"
                 class="small"
-                title="Add the gear in a file (YAML): a gear, sheet or campaign settings file"
-                [disabled]="d.gear.length >= maxGear"
+                title="Add the gear and weapons in a file (YAML): a gear, sheet or campaign settings file"
+                [disabled]="gearRoom() <= 0"
                 (click)="gearFile.click()"
               >
                 <app-icon name="import" [size]="14" /> Upload gear
@@ -333,6 +346,36 @@ export function errorText(e: unknown, fallback: string): string {
                 hidden
                 (change)="uploadGear($event)"
               />
+            </app-gear-editor>
+          </div>
+          <div class="gear-edit" role="group" aria-label="Edit weapons">
+            <span class="heading">Weapons</span>
+            <app-gear-editor
+              [gear]="d.weapons"
+              (gearChange)="editDraft({ weapons: $event })"
+              [stats]="stats()"
+              [locations]="gearLocations()"
+              [skillNames]="skillNames()"
+              [armor]="armor()"
+              [showActive]="true"
+              [weapons]="true"
+              [room]="gearRoom()"
+              emptyText="No weapons."
+              addLabel="New weapon"
+            >
+              @if (libraryWeapons().length) {
+                <select
+                  class="add-gear"
+                  aria-label="Add a weapon from the campaign's library"
+                  [disabled]="gearRoom() <= 0"
+                  (change)="addGear($event)"
+                >
+                  <option value="" selected>Add weapon...</option>
+                  @for (g of libraryWeapons(); track g.id) {
+                    <option [value]="g.id">{{ g.name }}</option>
+                  }
+                </select>
+              }
             </app-gear-editor>
           </div>
           <p class="hint">Empty or invalid values (not 0 to {{ maxValue }}) are left out.</p>
@@ -527,11 +570,11 @@ export function errorText(e: unknown, fallback: string): string {
             </p>
           }
         }
-        @if (s.gear?.length) {
+        @if (sheetGear().length) {
           <div class="gear" role="group" aria-label="Gear">
             <span class="heading">Gear</span>
             <ul class="gear-list">
-              @for (g of s.gear; track g.id) {
+              @for (g of sheetGear(); track g.id) {
                 <li [class.off]="!g.active">
                   <label
                     [title]="g.active ? 'On: its changes apply' : 'Off: its changes do not apply'"
@@ -545,6 +588,56 @@ export function errorText(e: unknown, fallback: string): string {
                     {{ g.name }}
                   </label>
                   <span class="effects">{{ describe(g) }}</span>
+                </li>
+              }
+            </ul>
+          </div>
+        }
+        @if (sheetWeapons().length) {
+          <div class="gear" role="group" aria-label="Weapons">
+            <span class="heading">Weapons</span>
+            <ul class="gear-list">
+              @for (g of sheetWeapons(); track g.id) {
+                <li [class.off]="!g.active">
+                  <label [title]="g.active ? 'Equipped' : 'Not equipped'">
+                    <input
+                      type="checkbox"
+                      [checked]="g.active"
+                      [disabled]="readOnly()"
+                      (change)="setGearActive(g.id!, checked($event))"
+                    />
+                    {{ g.name }}
+                  </label>
+                  <span class="effects">{{ describe(g) }}</span>
+                  @if (g.durabilityMax != null) {
+                    <span class="durability" title="Durability left / max">
+                      @if (!readOnly()) {
+                        <button
+                          type="button"
+                          class="step"
+                          [attr.aria-label]="'Lower the durability of ' + g.name"
+                          [disabled]="(g.durability ?? 0) <= 0"
+                          (click)="setDurability(g, (g.durability ?? 0) - 1)"
+                        >
+                          -
+                        </button>
+                      }
+                      <span class="value" [class.broken]="(g.durability ?? 0) <= 0">
+                        {{ g.durability ?? 0 }}/{{ g.durabilityMax }}
+                      </span>
+                      @if (!readOnly()) {
+                        <button
+                          type="button"
+                          class="step"
+                          [attr.aria-label]="'Raise the durability of ' + g.name"
+                          [disabled]="(g.durability ?? 0) >= g.durabilityMax"
+                          (click)="setDurability(g, (g.durability ?? 0) + 1)"
+                        >
+                          +
+                        </button>
+                      }
+                    </span>
+                  }
                 </li>
               }
             </ul>
@@ -785,6 +878,20 @@ export function errorText(e: unknown, fallback: string): string {
     .add-gear {
       font-size: 0.85rem;
     }
+    .gear-list .durability {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.2rem;
+      margin-left: auto;
+      font-size: 0.8rem;
+    }
+    .gear-list .durability .step {
+      padding: 0 0.35rem;
+      line-height: 1.2;
+    }
+    .gear-list .durability .broken {
+      color: #ff8a80;
+    }
     .edit .hp .ap-field {
       width: 3rem;
     }
@@ -995,6 +1102,8 @@ export class CharacterSheetPanel {
 
   protected readonly maxValue = MAX_SHEET_VALUE;
   protected readonly maxGear = MAX_GEAR;
+  protected readonly libraryGear = computed(() => gearOfKind(this.library(), false));
+  protected readonly libraryWeapons = computed(() => gearOfKind(this.library(), true));
   /** The GM's experience changes are held back from the player until granted. */
   protected readonly isGm = this.store.isGm;
   protected readonly granting = signal(false);
@@ -1051,6 +1160,13 @@ export class CharacterSheetPanel {
 
   protected readonly minHp = MIN_CURRENT_HP;
   protected readonly sheet = signal<CharacterSheet | null>(null);
+  protected readonly sheetGear = computed(() => gearOfKind(this.sheet()?.gear, false));
+  protected readonly sheetWeapons = computed(() => gearOfKind(this.sheet()?.gear, true));
+  /** How many more pieces the form may get: gear and weapons count together. */
+  protected readonly gearRoom = computed(() => {
+    const d = this.draft();
+    return d ? MAX_GEAR - d.gear.length - d.weapons.length : 0;
+  });
   protected readonly problems = signal<string[]>([]);
   /** Current HP changed here and not saved yet, by row key; they belong to {@link pendingTokenId}. */
   protected readonly pending = signal<ReadonlyMap<string, PendingHp>>(new Map());
@@ -1256,12 +1372,8 @@ export class CharacterSheetPanel {
       locationAp: Object.fromEntries(
         sheet.locations.filter((l) => l.ap).map((l) => [l.locationId, String(l.ap)]),
       ),
-      gear: (sheet.gear ?? []).map((g) => ({
-        ...g,
-        armor: g.armor.map((a) => ({ ...a })),
-        stats: g.stats.map((s) => ({ ...s })),
-        skills: g.skills.map((s) => ({ ...s })),
-      })),
+      gear: gearOfKind(sheet.gear, false).map(copyGear),
+      weapons: gearOfKind(sheet.gear, true).map(copyGear),
       tableId: sheet.tableId ?? null,
       description: sheet.description ?? '',
     };
@@ -1295,13 +1407,33 @@ export class CharacterSheetPanel {
     }
   }
 
-  /** Puts a copy of the piece of the library chosen in the select in the form, on. */
+  /** Sets what is left of a weapon's durability at once. */
+  protected async setDurability(weapon: Gear, durability: number): Promise<void> {
+    const tokenId = this.tokenId();
+    this.problems.set([]);
+    try {
+      const sheet = await this.store.setSheetWeaponDurability(tokenId, weapon.id!, durability);
+      if (this.tokenId() === tokenId) {
+        this.sheet.set(sheet);
+      }
+    } catch (e) {
+      this.problems.set([errorText(e, 'Could not change the durability.')]);
+    }
+  }
+
+  /** Puts a copy of the piece of the library chosen in the select in the form, on; a weapon at full durability. */
   protected addGear(event: Event): void {
     const select = event.target as HTMLSelectElement;
     const template = this.library().find((g) => g.id === select.value);
     select.value = '';
     if (template) {
-      this.addToDraft([{ ...template, active: true }]);
+      this.addToDraft([
+        {
+          ...template,
+          active: true,
+          ...(template.weapon ? { durability: template.durabilityMax ?? null } : {}),
+        },
+      ]);
     }
   }
 
@@ -1321,13 +1453,16 @@ export class CharacterSheetPanel {
     }
     const emptySheet: SheetInput = { stats: {}, skills: {}, hp: { total: null, locations: {} } };
     const known = withoutUnknownNames(
-      { ...emptySheet, gear: read.gear },
+      { ...emptySheet, gear: read.gear, weapons: read.weapons },
       this.stats(),
       this.editTable()?.locations ?? [],
     );
     ignored.push(...known.ignored);
-    const gear = (known.sheet.gear ?? []).map((g) => gearFromInput(g, this.stats(), true));
-    const room = this.maxGear - this.draft()!.gear.length;
+    const gear = [
+      ...(known.sheet.gear ?? []).map((g) => gearFromInput(g, this.stats(), true)),
+      ...(known.sheet.weapons ?? []).map((g) => gearFromInput(g, this.stats(), true, true)),
+    ];
+    const room = this.gearRoom();
     if (gear.length > room) {
       ignored.push(...gear.slice(room).map((g) => `${g.name} (at most ${this.maxGear} gear)`));
     }
@@ -1337,13 +1472,13 @@ export class CharacterSheetPanel {
     this.notice.set(`Gear added from ${file.name}; Save keeps it.${left}`);
   }
 
-  /** Adds copies of the gear to the form; a name already taken gets a number. */
+  /** Adds copies of the gear and weapons to the form; a name already taken gets a number. */
   private addToDraft(gear: readonly Gear[]): void {
     const d = this.draft();
     if (!d || !gear.length) {
       return;
     }
-    const taken = new Set(d.gear.map((g) => g.name.trim().toLowerCase()));
+    const taken = new Set([...d.gear, ...d.weapons].map((g) => g.name.trim().toLowerCase()));
     const added = gear.map((template) => {
       let name = template.name;
       for (let n = 2; taken.has(name.toLowerCase()); n++) {
@@ -1360,7 +1495,10 @@ export class CharacterSheetPanel {
         skills: template.skills.map((s) => ({ ...s })),
       };
     });
-    this.editDraft({ gear: [...d.gear, ...added] });
+    this.editDraft({
+      gear: [...d.gear, ...gearOfKind(added, false)],
+      weapons: [...d.weapons, ...gearOfKind(added, true)],
+    });
   }
 
   protected editLocationAp(locationId: string, event: Event): void {
@@ -1409,7 +1547,7 @@ export class CharacterSheetPanel {
     if (!d) {
       return;
     }
-    const gearIssue = gearProblem(d.gear);
+    const gearIssue = gearProblem([...d.gear, ...d.weapons]);
     if (gearIssue) {
       this.problems.set([gearIssue]);
       return;
@@ -1577,9 +1715,14 @@ export class CharacterSheetPanel {
     if (Object.keys(locationAp).length) {
       input.hp.locationAp = locationAp;
     }
-    // Without gear in the form or on the sheet there is nothing to replace.
-    if (d.gear.length || this.sheet()?.gear?.length) {
+    // Without gear (or weapons) in the form or on the sheet there is nothing to replace.
+    if (d.gear.length || this.sheetGear().length) {
       input.gear = cleanGear(d.gear, this.stats()).map((g) => gearToInput(g, this.stats(), true));
+    }
+    if (d.weapons.length || this.sheetWeapons().length) {
+      input.weapons = cleanGear(d.weapons, this.stats()).map((g) =>
+        gearToInput(g, this.stats(), true, true),
+      );
     }
     return {
       ...input,
@@ -1615,7 +1758,7 @@ export class CharacterSheetPanel {
           return { locationId: l.id!, max, current: max, ap: input.hp.locationAp?.[l.name] ?? 0 };
         }),
       totalAp: input.hp.ap ?? 0,
-      gear: cleanGear(d.gear, this.stats()),
+      gear: cleanGear([...d.gear, ...d.weapons], this.stats()),
       tableId: d.tableId,
       description: input.description,
     };
@@ -1663,6 +1806,16 @@ export class CharacterSheetPanel {
         ...Object.fromEntries(tableLocations.map((l) => [l.id!, text(locationAp(l) || null)])),
       },
       gear: input.gear ? input.gear.map((g) => gearFromInput(g, this.stats(), true)) : before.gear,
+      weapons: input.weapons
+        ? input.weapons.map((g) => {
+            const weapon = gearFromInput(g, this.stats(), true, true);
+            const had = before.weapons.find((w) => key(w.name) === key(weapon.name));
+            // Like current HP, what is left of a weapon's durability stays when the file is read again.
+            return had?.durability != null && weapon.durabilityMax != null
+              ? { ...weapon, durability: Math.min(had.durability, weapon.durabilityMax) }
+              : weapon;
+          })
+        : before.weapons,
       tableId: table?.id ?? null,
       description: input.description ?? before.description,
     };

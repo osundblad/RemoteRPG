@@ -1,5 +1,5 @@
 import { Document, isMap, isPair, parseDocument } from 'yaml';
-import { gearToInput, MAX_GEAR_CHANGE } from './gear';
+import { gearOfKind, gearToInput, MAX_DAMAGE, MAX_DURABILITY, MAX_GEAR_CHANGE } from './gear';
 import { tableNamed, tableOf } from './hit-tables';
 import {
   CampaignSkill,
@@ -26,11 +26,12 @@ export type SheetFile =
   | { ok: true; type: TokenType | null; name: string | null; sheet: SheetInput; ignored: string[] }
   | { ok: false; problems: string[] };
 
-const KEYS = ['type', 'name', 'description', 'stats', 'skills', 'hp', 'gear'];
+const KEYS = ['type', 'name', 'description', 'stats', 'skills', 'hp', 'gear', 'weapons'];
 const HP_KEYS = ['table', 'total', 'locations', 'ap'];
 const SKILL_KEYS = ['value', 'experience', 'held'];
 const LOCATION_KEYS = ['name', 'hp', 'ap'];
 const GEAR_KEYS = ['on', 'ap', 'locations', 'stats', 'skills'];
+const WEAPON_KEYS = [...GEAR_KEYS, 'damage', 'durability'];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -62,6 +63,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  *   Chain byrnie: { ap: { 3: 5, 4: 5, 5: 4 } }
  *   Dragonskin: { on: false, ap: 6, stats: { CHA: -4 } }
  *   Helmet: { ap: { all: 1, 7: 3 } }
+ * weapons:
+ *   Broadsword: { damage: 1D8+1, durability: 12 }
+ *   Dagger: { on: false, damage: 1D4, durability: 8, stats: { DEX: 1 } }
  * </pre>
  *
  * Stats are keyed by abbreviation and hit locations by number, in the order of the sheet's hit location table; the
@@ -69,7 +73,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * not the campaign's first, which a file without one gets. Only max HP is written. With armor, each hit location the
  * campaign uses has its base armor points, or Total HP has them ({@code hp.ap}) when it uses none. Gear is on unless
  * it says {@code on: false}; its armor points are at every location (or Total HP), or by hit location number with
- * {@code all} for every location. Every campaign stat and skill, and
+ * {@code all} for every location. Weapons are gear with damage and a max durability; what is left of it is kept on
+ * the sheet, like current HP, and not written. Every campaign stat and skill, and
  * Total HP and the hit locations the campaign uses, are listed, those without a value left empty (read back as not
  * set), so the file is also a template to fill in. The campaign's skills come first, in its order with its groups as
  * comments, then the sheet's other skills. A skill with experience has its value and experience, and the experience
@@ -143,26 +148,17 @@ export function sheetToYaml(
     );
   }
   file['hp'] = Object.keys(hp).length ? hp : null;
-  if (sheet.gear?.length) {
-    file['gear'] = new Map(
-      sheet.gear.map((g) => {
-        const { name: gearName, on, ap, locationAp, ...rest } = gearToInput(g, stats, true);
-        return [
-          gearName,
-          { ...(on === false ? { on } : {}), ...armorEntry(ap, locationAp), ...rest },
-        ];
-      }),
-    );
-  }
-  const doc = new Document(file);
-  const gearNode = doc.get('gear', true);
-  if (isMap(gearNode)) {
-    for (const pair of gearNode.items) {
-      if (isPair(pair) && isMap(pair.value)) {
-        pair.value.flow = true;
-      }
+  for (const [what, list] of [
+    ['gear', gearOfKind(sheet.gear, false)],
+    ['weapons', gearOfKind(sheet.gear, true)],
+  ] as const) {
+    if (list.length) {
+      file[what] = new Map(list.map((g) => gearEntry(gearToInput(g, stats, true))));
     }
   }
+  const doc = new Document(file);
+  flowEntries(doc, 'gear');
+  flowEntries(doc, 'weapons');
   const skillsNode = doc.get('skills', true);
   if (isMap(skillsNode)) {
     for (const pair of skillsNode.items) {
@@ -173,6 +169,27 @@ export function sheetToYaml(
   }
   groupComments(skillsNode, skills);
   return doc.toString({ nullStr: '' });
+}
+
+/**
+ * A piece of gear or a weapon as a file writes it, by name: {@code on: false} only when off, armor points as by
+ * {@link armorEntry}, then its changes, damage and max durability.
+ */
+export function gearEntry(input: GearInput): [string, Record<string, unknown>] {
+  const { name, on, ap, locationAp, ...rest } = input;
+  return [name, { ...(on === false ? { on } : {}), ...armorEntry(ap, locationAp), ...rest }];
+}
+
+/** Writes the entries of the map at {@code key} on one line each, e.g. {@code Helmet: { ap: 1 }}. */
+export function flowEntries(doc: Document, key: string): void {
+  const node = doc.get(key, true);
+  if (isMap(node)) {
+    for (const pair of node.items) {
+      if (isPair(pair) && isMap(pair.value)) {
+        pair.value.flow = true;
+      }
+    }
+  }
 }
 
 /** Gear's armor points as a file writes them: {@code ap: 2} at every location, or by location number with all. */
@@ -313,17 +330,21 @@ export function sheetFromYaml(text: string): SheetFile {
       ...(Object.keys(experience).length ? { experience } : {}),
       ...(Object.keys(held).length ? { heldExperience: held } : {}),
       ...('gear' in file ? { gear: gearValues(file['gear'], ignored) } : {}),
+      ...('weapons' in file ? { weapons: gearValues(file['weapons'], ignored, true) } : {}),
       ...(description !== null ? { description } : {}),
     },
     ignored,
   };
 }
 
-export type GearFile = { ok: true; gear: GearInput[] } | { ok: false; problems: string[] };
+export type GearFile =
+  | { ok: true; gear: GearInput[]; weapons: GearInput[] }
+  | { ok: false; problems: string[] };
 
 /**
- * Reads the gear in a file: the {@code gear} of a sheet or campaign settings file, or a file of nothing but gear by
- * name. What cannot be used is left out as by {@link gearValues}, and the rest of a sheet or settings file ignored.
+ * Reads the gear and weapons in a file: the {@code gear} and {@code weapons} of a sheet or campaign settings file, or
+ * a file of nothing but gear by name. What cannot be used is left out as by {@link gearValues}, and the rest of a
+ * sheet or settings file ignored.
  */
 export function gearFromYaml(text: string, ignored: string[]): GearFile {
   const doc = parseDocument(text, { uniqueKeys: false });
@@ -334,23 +355,30 @@ export function gearFromYaml(text: string, ignored: string[]): GearFile {
     return { ok: false, problems: ['The file must list gear by name.'] };
   }
   const file = doc.toJS() as Record<string, unknown>;
-  const gear = gearValues('gear' in file ? file['gear'] : file, ignored);
-  return gear.length ? { ok: true, gear } : { ok: false, problems: ['The file has no gear.'] };
+  const listed = 'gear' in file || 'weapons' in file;
+  const gear = gearValues(listed ? file['gear'] : file, ignored);
+  const weapons = gearValues(file['weapons'], ignored, true);
+  return gear.length || weapons.length
+    ? { ok: true, gear, weapons }
+    : { ok: false, problems: ['The file has no gear.'] };
 }
 
 /**
  * Gear by name, from {@code Dragonskin: { on: false, ap: { all: 1, 3: 6 }, stats: { CHA: -4 } }} ({@code ap: 1}
  * alone: at every location), leaving out what cannot be used: changes that are not whole numbers from -999 to 999,
  * and location numbers that are not whole numbers from 1 up. A name without anything is gear that does nothing.
+ * {@code weapons} also have {@code damage} (at most 40 characters) and {@code durability} (a whole number from 0 to
+ * 999).
  */
-export function gearValues(value: unknown, ignored: string[]): GearInput[] {
+export function gearValues(value: unknown, ignored: string[], weapons = false): GearInput[] {
   if (value === undefined || value === null) {
     return [];
   }
   if (!isRecord(value)) {
-    ignored.push('gear');
+    ignored.push(weapons ? 'weapons' : 'gear');
     return [];
   }
+  const keys = weapons ? WEAPON_KEYS : GEAR_KEYS;
   const result: GearInput[] = [];
   for (const [name, entry] of Object.entries(value)) {
     if (!name.trim()) {
@@ -363,10 +391,33 @@ export function gearValues(value: unknown, ignored: string[]): GearInput[] {
     const e = entry ?? {};
     ignored.push(
       ...Object.keys(e)
-        .filter((k) => !GEAR_KEYS.includes(k))
+        .filter((k) => !keys.includes(k))
         .map((k) => `${name} ${k}`),
     );
     const gear: GearInput = { name: name.trim() };
+    if (weapons) {
+      const damage = e['damage'];
+      if ((typeof damage === 'string' || typeof damage === 'number') && String(damage).trim()) {
+        if (String(damage).trim().length <= MAX_DAMAGE) {
+          gear.damage = String(damage).trim();
+        } else {
+          ignored.push(`${name} damage ${shown(damage)}`);
+        }
+      } else if (damage !== undefined && damage !== null && damage !== '') {
+        ignored.push(`${name} damage ${shown(damage)}`);
+      }
+      const durability = e['durability'];
+      if (
+        typeof durability === 'number' &&
+        Number.isInteger(durability) &&
+        durability >= 0 &&
+        durability <= MAX_DURABILITY
+      ) {
+        gear.durability = durability;
+      } else if (durability !== undefined && durability !== null) {
+        ignored.push(`${name} durability ${shown(durability)}`);
+      }
+    }
     if (typeof e['on'] === 'boolean') {
       gear.on = e['on'];
     } else if (e['on'] !== undefined && e['on'] !== null) {
@@ -612,7 +663,7 @@ export function withoutUnknownNames(
   const locationAp = sheet.hp.locationAp
     ? Object.fromEntries(Object.entries(sheet.hp.locationAp).filter(([k]) => knownLocation(k)))
     : null;
-  const gear = sheet.gear?.map((g) => {
+  const known = (g: GearInput): GearInput => {
     const statsKept = g.stats
       ? keep(
           g.stats,
@@ -628,7 +679,9 @@ export function withoutUnknownNames(
         )
       : null;
     return { ...g, locationAp, stats: statsKept };
-  });
+  };
+  const gear = sheet.gear?.map(known);
+  const weapons = sheet.weapons?.map(known);
   return {
     sheet: {
       stats: knownStats,
@@ -643,6 +696,7 @@ export function withoutUnknownNames(
         ...(sheet.hp.table ? { table: sheet.hp.table } : {}),
       },
       ...(gear ? { gear } : {}),
+      ...(weapons ? { weapons } : {}),
       ...(sheet.description != null ? { description: sheet.description } : {}),
     },
     ignored,

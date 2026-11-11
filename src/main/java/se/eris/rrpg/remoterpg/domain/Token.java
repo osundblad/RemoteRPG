@@ -95,6 +95,12 @@ public class Token {
     @OrderColumn(name = "sort_order")
     private List<TokenWound> wounds = new ArrayList<>();
 
+    /** The weapons its character's sheet has on, in the sheet's order. */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "token_weapon", joinColumns = @JoinColumn(name = "token_id"))
+    @OrderColumn(name = "sort_order")
+    private List<TokenWeapon> weapons = new ArrayList<>();
+
     @Column(nullable = false)
     private Instant createdAt;
 

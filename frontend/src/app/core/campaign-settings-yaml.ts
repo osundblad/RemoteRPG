@@ -1,8 +1,8 @@
 import { Document, isMap, isNode, isPair, isScalar, isSeq, parseDocument } from 'yaml';
-import { gearToInput } from './gear';
+import { gearOfKind, gearToInput } from './gear';
 import { inGrid, overlap } from './hit-figure';
 import { DEFAULT_TABLE_NAME } from './hit-tables';
-import { armorEntry, gearValues } from './sheet-yaml';
+import { flowEntries, gearEntry, gearValues } from './sheet-yaml';
 import {
   CampaignSkill,
   CampaignStat,
@@ -39,6 +39,7 @@ const KEYS = [
   'states',
   'hit points',
   'gear',
+  'weapons',
 ];
 const MAX_GEAR = 100;
 const STAT_MODIFIER_STYLES: readonly StatModifierStyle[] = ['DELTA', 'STRUCK', 'CHEVRON'];
@@ -65,6 +66,8 @@ export type CampaignSettingsFile =
       hitPoints: HitPoints;
       /** The library of gear, with stats by abbreviation: they get ids once the stats are saved. */
       gear: GearInput[];
+      /** The library's weapons, likewise. */
+      weapons: GearInput[];
       ignored: string[];
     }
   | { ok: false; problems: string[] };
@@ -115,6 +118,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * gear:
  *   Chain byrnie: { ap: { 3: 5, 4: 5, 5: 4 } }
  *   Dragonskin: { ap: 6, stats: { CHA: -4 } }
+ * weapons:
+ *   Broadsword: { damage: 1D8+1, durability: 12 }
  * </pre>
  *
  * The hit location tables are keyed by name, which sheet files use too; the first is the one of sheets without a
@@ -126,7 +131,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * lowered or raised: chevron (the default, left out), delta or struck. A group of skills is a comment above its first skill. Track
  * experience tells whether PCs/NPCs collect experience in their skills. Stats, states and hit locations are in the campaign's order; a
  * location hit by a single roll has just that number as its rolls. Armor (armor points; left out when off) needs hit
- * points. Gear is written as in sheet files, without on.
+ * points. Gear and weapons are written as in sheet files, without on.
  */
 export function campaignSettingsToYaml(
   stats: readonly CampaignStat[],
@@ -159,27 +164,21 @@ export function campaignSettingsToYaml(
         ? new Map(hitPoints.tables.map((t) => [t.name, tableEntry(t)]))
         : null,
     },
-    ...(gear.length
-      ? {
-          gear: new Map(
-            gear.map((g) => {
-              const { name, ap, locationAp, ...rest } = gearToInput(g, stats, false);
-              return [name, { ...armorEntry(ap, locationAp), ...rest }];
-            }),
-          ),
-        }
-      : {}),
   };
-  const doc = new Document(file);
-  groupComments(doc.get('skills', true), skills);
-  const gearNode = doc.get('gear', true);
-  if (isMap(gearNode)) {
-    for (const pair of gearNode.items) {
-      if (isPair(pair) && isMap(pair.value)) {
-        pair.value.flow = true;
-      }
+  for (const [what, list] of [
+    ['gear', gearOfKind(gear, false)],
+    ['weapons', gearOfKind(gear, true)],
+  ] as const) {
+    if (list.length) {
+      (file as Record<string, unknown>)[what] = new Map(
+        list.map((g) => gearEntry(gearToInput(g, stats, false))),
+      );
     }
   }
+  const doc = new Document(file);
+  groupComments(doc.get('skills', true), skills);
+  flowEntries(doc, 'gear');
+  flowEntries(doc, 'weapons');
   return doc.toString({ nullStr: '' });
 }
 
@@ -254,13 +253,20 @@ export function hitLocationTableFromYaml(text: string, preferred = ''): HitLocat
   return { ok: true, table, ignored };
 }
 
-/** The library of gear; names used twice (ignoring case) or longer than the server takes are left out. */
-function readGear(value: unknown, ignored: string[]): GearInput[] {
-  const names = new Set<string>();
+/**
+ * The library's gear (or {@code weapons}); names used twice (ignoring case, among the gear and weapons both, in
+ * {@code names}) or longer than the server takes, and pieces beyond the server's limit, are left out.
+ */
+function readGear(
+  value: unknown,
+  ignored: string[],
+  names: Set<string>,
+  weapons = false,
+): GearInput[] {
   const result: GearInput[] = [];
-  for (const g of gearValues(value, ignored)) {
+  for (const g of gearValues(value, ignored, weapons)) {
     const name = g.name.toLowerCase();
-    if (g.name.length > MAX_NAME || names.has(name) || result.length >= MAX_GEAR) {
+    if (g.name.length > MAX_NAME || names.has(name) || names.size >= MAX_GEAR) {
       ignored.push(`gear ${g.name}`);
       continue;
     }
@@ -293,6 +299,7 @@ export function campaignSettingsFromYaml(
   }
   const file = doc.toJS() as Record<string, unknown>;
   const ignored: string[] = Object.keys(file).filter((k) => !KEYS.includes(k));
+  const gearNames = new Set<string>();
   return {
     ok: true,
     stats: readStats(file['stats'], ignored),
@@ -301,7 +308,8 @@ export function campaignSettingsFromYaml(
     trackExperience: readTrackExperience(file['track experience'], ignored),
     states: readStates(file['states'], icons, ignored),
     hitPoints: readHitPoints(doc, file['hit points'], ignored),
-    gear: readGear(file['gear'], ignored),
+    gear: readGear(file['gear'], ignored, gearNames),
+    weapons: readGear(file['weapons'], ignored, gearNames, true),
     ignored,
   };
 }

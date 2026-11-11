@@ -64,6 +64,19 @@ const dragonskin: Gear = {
   skills: [{ name: 'broadsword', change: 5 }],
 };
 
+const sword: Gear = {
+  id: 'w1',
+  name: 'Sword',
+  active: true,
+  armor: [],
+  stats: [],
+  skills: [],
+  weapon: true,
+  damage: '1D8',
+  durability: 3,
+  durabilityMax: 12,
+};
+
 const armored: HitPoints = { ...hitPoints, armorEnabled: true };
 
 /** A stat's value as shown, its parts (e.g. "12" and "(-4)") apart by a space. */
@@ -83,12 +96,16 @@ describe('CharacterSheetPanel', () => {
   let setStatModifier: ReturnType<typeof vi.fn>;
   let grantHeldExperience: ReturnType<typeof vi.fn>;
   let setSheetGearActive: ReturnType<typeof vi.fn>;
+  let setSheetWeaponDurability: ReturnType<typeof vi.fn>;
   let isGm: ReturnType<typeof signal<boolean>>;
 
   beforeEach(() => {
     isGm = signal(false);
     setSheetGearActive = vi.fn(async (_token: string, _gearId: string, active: boolean) =>
       sheet({ gear: [{ ...dragonskin, active }] }),
+    );
+    setSheetWeaponDurability = vi.fn(async (_token: string, _gearId: string, durability: number) =>
+      sheet({ gear: [{ ...sword, durability }] }),
     );
     grantHeldExperience = vi.fn(async () =>
       sheet({ skills: [{ name: 'Broadsword', value: 55, experience: 3 }] }),
@@ -124,6 +141,7 @@ describe('CharacterSheetPanel', () => {
             setStatModifier,
             grantHeldExperience,
             setSheetGearActive,
+            setSheetWeaponDurability,
             isGm,
           },
         },
@@ -838,6 +856,53 @@ describe('CharacterSheetPanel', () => {
       expect(gear.slice(1)).toEqual([
         { name: 'Dragonskin 2', on: true, ap: 2, stats: { STR: -1 } },
         { name: 'Ring', on: false },
+      ]);
+    });
+
+    it('lists the weapons below the gear, with damage and durability to step down and up', async () => {
+      loadSheet.mockResolvedValue(sheet({ gear: [sword, dragonskin] }));
+      const { root, settle } = await create();
+      const groups = [...root.querySelectorAll('.gear[role=group]')];
+      expect(groups.map((g) => g.getAttribute('aria-label'))).toEqual(['Gear', 'Weapons']);
+      const weapons = groups[1];
+      expect(weapons.querySelector('label')?.textContent?.trim()).toBe('Sword');
+      expect(weapons.querySelector('.effects')?.textContent).toBe('1D8');
+      expect(weapons.querySelector('.durability .value')?.textContent?.trim()).toBe('3/12');
+      (weapons.querySelector('[aria-label="Lower the durability of Sword"]') as HTMLElement).click();
+      await settle();
+      expect(setSheetWeaponDurability).toHaveBeenCalledWith('t1', 'w1', 2);
+      expect(root.querySelector('.durability .value')?.textContent?.trim()).toBe('2/12');
+    });
+
+    it('edits the weapons apart from the gear and saves them as weapons', async () => {
+      loadSheet.mockResolvedValue(sheet({ gear: [dragonskin, sword] }));
+      const { root, fixture, settle } = await create();
+      fixture.componentRef.setInput('library', [
+        { ...sword, id: 'lib1', active: null, name: 'Axe', durability: null, durabilityMax: 20 },
+      ]);
+      fixture.componentRef.setInput('editing', true);
+      await settle();
+      const select = root.querySelector(
+        'select[aria-label="Add a weapon from the campaign\'s library"]',
+      ) as HTMLSelectElement;
+      select.value = 'lib1';
+      select.dispatchEvent(new Event('change'));
+      await settle();
+      const names = root.querySelectorAll<HTMLInputElement>('input[aria-label="Weapon name"]');
+      expect([...names].map((n) => n.value)).toEqual(['Sword', 'Axe']);
+      const durability = root.querySelector(
+        'input[aria-label="Durability of Sword"]',
+      ) as HTMLInputElement;
+      durability.value = '2';
+      durability.dispatchEvent(new Event('input'));
+      await settle();
+      [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Save')!.click();
+      await settle();
+      const input = uploadSheet.mock.calls[0][1];
+      expect(input.gear.map((g: { name: string }) => g.name)).toEqual(['Dragonskin']);
+      expect(input.weapons).toEqual([
+        { name: 'Sword', on: true, damage: '1D8', durability: 2, durabilityCurrent: 2 },
+        { name: 'Axe', on: true, damage: '1D8', durability: 20, durabilityCurrent: 20 },
       ]);
     });
 

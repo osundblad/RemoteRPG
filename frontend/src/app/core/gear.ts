@@ -4,6 +4,10 @@ import { CampaignStat, CharacterSheet, Gear, GearInput, HitLocation } from './mo
 export const MAX_GEAR_CHANGE = 999;
 /** The longest name a piece of gear may have; the server's limit. */
 export const MAX_GEAR_NAME = 40;
+/** The longest damage a weapon may have; the server's limit. */
+export const MAX_DAMAGE = 40;
+/** A weapon's durability is at most this; the server's limit. */
+export const MAX_DURABILITY = 999;
 
 /** What the gear that is on changes a value by, and which pieces do it, e.g. "Dragonskin -4". */
 export interface GearChange {
@@ -96,9 +100,15 @@ export function effectiveSkill(
   return Math.max(0, skill.value + skillGear(sheet, skill.name).change);
 }
 
+/** The sheet's gear that is not a weapon ({@code weapons} false), or its weapons. */
+export function gearOfKind(list: readonly Gear[] | null | undefined, weapons: boolean): Gear[] {
+  return (list ?? []).filter((g) => !!g.weapon === weapons);
+}
+
 /**
- * What a piece of gear does, e.g. "1 AP · 5 AP Arms, Chest · CHA -4 · Dodge +5": armor at every location, then at
- * locations with the same armor points together. Locations and stats the campaign no longer has are left out.
+ * What a piece of gear does, e.g. "1 AP · 5 AP Arms, Chest · CHA -4 · Dodge +5": a weapon's damage first, then armor
+ * at every location, then at locations with the same armor points together. Locations and stats the campaign no
+ * longer has are left out.
  */
 export function describeGear(
   gear: Gear,
@@ -107,6 +117,9 @@ export function describeGear(
   armor: boolean,
 ): string {
   const parts: string[] = [];
+  if (gear.weapon && gear.damage) {
+    parts.push(gear.damage);
+  }
   if (armor) {
     const everywhere = gear.armor.find((a) => a.location === null);
     if (everywhere?.ap) {
@@ -135,11 +148,15 @@ export function describeGear(
   return parts.join(' · ');
 }
 
-/** Gear as a file writes it: stats by abbreviation, leaving out what is 0 or empty. */
+/**
+ * Gear as a file writes it: stats by abbreviation, leaving out what is 0 or empty. A weapon has its damage and max
+ * durability, and with {@code withCurrent} what is left of it.
+ */
 export function gearToInput(
   gear: Gear,
   stats: readonly CampaignStat[],
   withOn: boolean,
+  withCurrent = false,
 ): GearInput {
   const statChanges: Record<string, number> = {};
   for (const s of gear.stats) {
@@ -168,20 +185,36 @@ export function gearToInput(
     ...(Object.keys(locationAp).length ? { locationAp } : {}),
     ...(Object.keys(statChanges).length ? { stats: statChanges } : {}),
     ...(Object.keys(skillChanges).length ? { skills: skillChanges } : {}),
+    ...(gear.weapon && gear.damage?.trim() ? { damage: gear.damage.trim() } : {}),
+    ...(gear.weapon && gear.durabilityMax != null ? { durability: gear.durabilityMax } : {}),
+    ...(gear.weapon && withCurrent && gear.durabilityMax != null && gear.durability != null
+      ? { durabilityCurrent: gear.durability }
+      : {}),
   };
 }
 
 /**
  * Gear as a file gives it, with stats by abbreviation, matched to the campaign's stats (ignoring case); on a sheet
- * it is on unless the file says otherwise. Stats the campaign does not have are left out.
+ * it is on unless the file says otherwise. Stats the campaign does not have are left out. A weapon ({@code weapon})
+ * keeps its damage and durability; on a sheet it has all of its durability left unless the file says otherwise.
  */
 export function gearFromInput(
   input: GearInput,
   stats: readonly CampaignStat[],
   onSheet: boolean,
+  weapon = false,
 ): Gear {
   const statIds = new Map(stats.filter((s) => s.id).map((s) => [key(s.abbreviation), s.id!]));
+  const max = weapon ? (input.durability ?? null) : null;
   return {
+    ...(weapon
+      ? {
+          weapon: true,
+          damage: input.damage ?? null,
+          durabilityMax: max,
+          durability: onSheet && max !== null ? (input.durabilityCurrent ?? max) : null,
+        }
+      : {}),
     id: null,
     name: input.name,
     active: onSheet ? input.on !== false : null,

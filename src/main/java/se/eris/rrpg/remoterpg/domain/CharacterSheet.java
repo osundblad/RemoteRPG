@@ -146,7 +146,10 @@ public class CharacterSheet {
         }
     }
 
-    /** A piece of gear on the sheet, its changes applying only while it is on ({@code active}). */
+    /**
+     * A piece of gear on the sheet, its changes applying only while it is on ({@code active}). A weapon also has
+     * {@code damage} and {@code durability}, which wears down from {@code durabilityMax} (null: none).
+     */
     @Embeddable
     @Getter
     @Setter
@@ -166,5 +169,18 @@ public class CharacterSheet {
         @Convert(converter = GearEffectsConverter.class)
         @Column(nullable = false)
         private GearEffects effects;
+
+        @Column(nullable = false)
+        private boolean weapon;
+
+        private String damage;
+
+        private Integer durability;
+
+        private Integer durabilityMax;
+
+        public Gear(UUID id, String name, boolean active, GearEffects effects) {
+            this(id, name, active, effects, false, null, null, null);
+        }
     }
 }

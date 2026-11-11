@@ -374,6 +374,11 @@ export const ICONS = {
     paths: ['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'M17 8l-5-5-5 5', 'M12 3v12'],
   },
 
+  /** A sword: a weapon a PC/NPC has on. */
+  weapon: {
+    paths: ['M14.5 17.5 3 6V3h3l11.5 11.5', 'M13 19l6-6', 'M16 16l4 4', 'M19 21l2-2'],
+  },
+
   // ---- PC/NPC states; the campaign's states pick one of these (see STATE_ICONS) ----
 
   /** A dizzy spiral. */

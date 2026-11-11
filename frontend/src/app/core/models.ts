@@ -108,6 +108,19 @@ export interface Token {
   states: TokenState[];
   /** The hit locations (or Total HP) of its character that are hurt, while the campaign tracks hit points. */
   wounds: Wound[];
+  /** The weapons its character has on (missing: none). */
+  weapons?: Weapon[];
+}
+
+/**
+ * A weapon a token's character has on, with its damage (null: none) and durability; the durability numbers are for
+ * the GM only (null: none, or not told).
+ */
+export interface Weapon {
+  name: string;
+  damage: string | null;
+  durability: number | null;
+  durabilityMax: number | null;
 }
 
 /** A hurt hit location (or Total HP); {@code down} at 0 HP or below. The HP numbers are for the GM only. */
@@ -155,7 +168,7 @@ export interface CharacterSheet {
   locations: { locationId: string; max: number; current: number; ap?: number }[];
   /** The base armor points of Total HP, used when the campaign has armor but no hit locations (missing: 0). */
   totalAp?: number;
-  /** The character's own copies of gear, in order (missing: none). */
+  /** The character's own copies of gear and weapons, in order (missing: none). */
   gear?: Gear[];
   /**
    * The hit location table the character uses, whose locations {@code locations} are: the campaign's first unless the
@@ -170,7 +183,9 @@ export interface CharacterSheet {
  * A piece of gear (armor, an item, an effect): in the campaign's library ({@code active} null), or on a sheet, where
  * its changes only apply while it is {@code active}. Armor points, which may be negative, at the hit location with
  * the {@code location} number (null: every location, or Total HP without locations), each location once; stats by
- * id and skills by name up or down. A new piece has no id until it is saved.
+ * id and skills by name up or down. A new piece has no id until it is saved. A {@code weapon} also has
+ * {@code damage}, e.g. "1T8", and on a sheet a {@code durability} that wears down from {@code durabilityMax} (null:
+ * none; in the library copies start at the max).
  */
 export interface Gear {
   id: string | null;
@@ -179,6 +194,10 @@ export interface Gear {
   armor: GearArmor[];
   stats: { statId: string; change: number }[];
   skills: { name: string; change: number }[];
+  weapon?: boolean;
+  damage?: string | null;
+  durability?: number | null;
+  durabilityMax?: number | null;
 }
 
 /** Armor points a piece of gear gives at a hit location by number; null: at every location (or Total HP). */
@@ -190,6 +209,8 @@ export interface GearArmor {
 /**
  * Gear as a file writes it: whether it is {@code on} (sheets only; missing: on), armor points {@code ap} at every
  * location and {@code locationAp} by hit location number, stat changes by abbreviation and skill changes by name.
+ * A weapon also has {@code damage} and a max {@code durability}; {@code durabilityCurrent} is how much is left
+ * (missing: what the sheet's weapon of the same name had, else all of it).
  */
 export interface GearInput {
   name: string;
@@ -198,6 +219,9 @@ export interface GearInput {
   locationAp?: Record<number, number> | null;
   stats?: Record<string, number> | null;
   skills?: Record<string, number> | null;
+  damage?: string | null;
+  durability?: number | null;
+  durabilityCurrent?: number | null;
 }
 
 /**
@@ -207,7 +231,7 @@ export interface GearInput {
  * {@code heldExperience} is the experience the GM holds back, by name; the server only takes it from the GM, and
  * when it is missing keeps what the skills held. {@code hp.ap} is the base armor points of Total HP and
  * {@code hp.locationAp} those at the hit locations, by the same keys as the HP (missing: 0). {@code gear} replaces
- * the sheet's gear; when it is missing the sheet keeps its gear.
+ * the sheet's gear; when it is missing the sheet keeps its gear. {@code weapons} does the same for its weapons.
  */
 export interface SheetInput {
   stats: Record<string, number>;
@@ -223,6 +247,7 @@ export interface SheetInput {
   experience?: Record<string, number>;
   heldExperience?: Record<string, number>;
   gear?: GearInput[] | null;
+  weapons?: GearInput[] | null;
   /** Replaces the description of all the character's tokens (missing: they keep it). */
   description?: string | null;
 }

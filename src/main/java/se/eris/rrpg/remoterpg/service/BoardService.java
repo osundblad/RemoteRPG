@@ -14,6 +14,7 @@ import se.eris.rrpg.remoterpg.domain.TokenState;
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.domain.TokenType;
+import se.eris.rrpg.remoterpg.domain.TokenWeapon;
 import se.eris.rrpg.remoterpg.domain.TokenWound;
 import se.eris.rrpg.remoterpg.dto.AddStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.AssignOwnerCommand;
@@ -184,6 +185,7 @@ public class BoardService {
         }
         Token token = new Token(sessionId, mapId, type, label, cmd.x(), cmd.y(), cmd.color(), owner, imageId);
         token.setDescription(sheets.create(actor, sessionId, token.getCharacterId(), cmd.sheet(), cmd.description()));
+        token.getWeapons().addAll(sheets.weapons(token.getCharacterId()));
         token = tokens.save(token);
         if (type == TokenType.PC) {
             fog.autoRecalculate(mapId);
@@ -229,6 +231,8 @@ public class BoardService {
             copy.setRotation(source.getRotation());
             source.getWounds().forEach(w -> copy.getWounds().add(
                     new TokenWound(w.getName(), w.getCurrentHp(), w.getMaxHp())));
+            source.getWeapons().forEach(w -> copy.getWeapons().add(
+                    new TokenWeapon(w.getName(), w.getDamage(), w.getDurability(), w.getDurabilityMax())));
             events.add(BoardEvent.tokenAdded(mapId, TokenDto.from(tokens.save(copy))));
         }
         if (sources.stream().anyMatch(t -> t.getType() == TokenType.PC)) {

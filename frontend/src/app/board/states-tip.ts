@@ -1,5 +1,5 @@
 import { afterRenderEffect, Component, ElementRef, input, signal, viewChild } from '@angular/core';
-import { Wound } from '../core/models';
+import { Weapon, Wound } from '../core/models';
 import { Icon } from '../ui/icon';
 import { ShownState, turnsLeftText } from './token-states';
 
@@ -14,8 +14,9 @@ export interface TipAnchor {
 }
 
 /**
- * A popup with a PC's or NPC's name and who controls it, the states it is in, with their icons and the turns they have
- * left, then its wounds (with neither, just the name), next to
+ * A popup with a PC's or NPC's name and who controls it, the weapons it has on, with their damage and
+ * durability when the viewer is told them, then the states it
+ * is in, with their icons and the turns they have left, then its wounds (with none of them, just the name), next to
  * {@link anchor} (viewport pixels): beside it, or below it with {@code placement} 'below'; always inside the window.
  */
 @Component({
@@ -38,8 +39,21 @@ export interface TipAnchor {
           }
         </p>
       }
+      @if (weapons().length) {
+        <ul class="weapons">
+          @for (w of weapons(); track $index) {
+            <li [class.broken]="w.durability !== null && w.durability <= 0">
+              <app-icon name="weapon" [size]="14" />
+              <span class="name">{{ w.name }}</span>
+              @if (weaponText(w); as text) {
+                <span class="left">{{ text }}</span>
+              }
+            </li>
+          }
+        </ul>
+      }
       @if (states().length) {
-        <ul>
+        <ul class="state-list" [class.after]="weapons().length">
           @for (s of states(); track s.id) {
             <li>
               <app-icon [name]="s.icon" [size]="14" />
@@ -52,7 +66,7 @@ export interface TipAnchor {
         </ul>
       }
       @if (wounds().length) {
-        <ul class="wounds" [class.after]="states().length">
+        <ul class="wounds" [class.after]="states().length || weapons().length">
           @for (w of wounds(); track w.name) {
             <li [class.down]="w.down">
               <app-icon [name]="w.down ? 'blood-drop-full' : 'state-bleeding'" [size]="14" />
@@ -115,9 +129,20 @@ export interface TipAnchor {
     app-icon {
       color: #c9a4ef;
     }
+    .weapons app-icon {
+      color: #b0bec5;
+    }
+    .weapons .left {
+      color: var(--text);
+    }
+    .weapons .broken .name {
+      color: var(--muted);
+      text-decoration: line-through;
+    }
     .wounds app-icon {
       color: #ff8a80;
     }
+    .state-list.after,
     .wounds.after {
       margin-top: 0.3rem;
       padding-top: 0.3rem;
@@ -139,6 +164,8 @@ export interface TipAnchor {
 })
 export class StatesTip {
   readonly states = input.required<readonly ShownState[]>();
+  /** The weapons the character has on, listed under the heading, before the states. */
+  readonly weapons = input<readonly Weapon[]>([]);
   /** The hurt hit locations (or Total HP), listed after the states. */
   readonly wounds = input<readonly Wound[]>([]);
   /** A heading, such as the token's name; empty leaves it out. */
@@ -157,12 +184,23 @@ export class StatesTip {
       const anchor = this.anchor();
       const placement = this.placement();
       this.states();
+      this.weapons();
       this.wounds();
       if (!panel.matches?.(':popover-open')) {
         panel.showPopover?.();
       }
       this.position.set(this.place(anchor, placement, panel.offsetWidth, panel.offsetHeight));
     });
+  }
+
+  /** The weapon's damage and durability when the viewer is told them, e.g. "1D8 (9/12)". */
+  protected weaponText(w: Weapon): string {
+    const durability =
+      w.durability !== null && w.durabilityMax !== null ? `${w.durability}/${w.durabilityMax}` : null;
+    if (w.damage && durability) {
+      return `${w.damage} (${durability})`;
+    }
+    return w.damage ?? durability ?? '';
   }
 
   protected woundText(w: Wound): string {

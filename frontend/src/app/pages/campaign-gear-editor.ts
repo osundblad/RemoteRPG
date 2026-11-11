@@ -1,12 +1,14 @@
 import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
 import { errorText } from '../board/panels/character-sheet-panel';
 import { BoardStore } from '../core/board.store';
+import { gearOfKind } from '../core/gear';
 import { locationsByNumber } from '../core/hit-tables';
 import { Gear } from '../core/models';
-import { cleanGear, GearEditor, gearProblem } from '../ui/gear-editor';
+import { cleanGear, GearEditor, gearProblem, MAX_GEAR } from '../ui/gear-editor';
 
 /**
- * GM: the campaign's library of gear (armor, items, effects): what each piece changes while it is on. Edited as a
+ * GM: the campaign's library of gear (armor, items, effects) and weapons: what each piece changes while it is on, and
+ * a weapon's damage and durability. Edited as a
  * draft and saved for the whole campaign. PCs/NPCs get copies on their sheets, which changing the library leaves as
  * they are.
  */
@@ -23,7 +25,20 @@ import { cleanGear, GearEditor, gearProblem } from '../ui/gear-editor';
       [locations]="locations()"
       [skillNames]="skillNames()"
       [armor]="armor()"
+      [room]="room()"
       emptyText="No gear. Add armor, items and effects to put on the PCs' and NPCs' sheets."
+    />
+    <h4 class="heading">Weapons</h4>
+    <app-gear-editor
+      [(gear)]="weaponsDraft"
+      [stats]="stats()"
+      [locations]="locations()"
+      [skillNames]="skillNames()"
+      [armor]="armor()"
+      [room]="room()"
+      [weapons]="true"
+      emptyText="No weapons. Add weapons, with their damage and durability, to put on the sheets."
+      addLabel="Add weapon"
     />
     <div class="actions">
       <span class="spacer"></span>
@@ -46,6 +61,10 @@ import { cleanGear, GearEditor, gearProblem } from '../ui/gear-editor';
     </div>
   `,
   styles: `
+    .heading {
+      margin: 0.8rem 0 0.4rem;
+      font-size: 0.9rem;
+    }
     .hint {
       margin: 0 0 0.5rem;
       color: var(--muted);
@@ -75,8 +94,13 @@ export class CampaignGearEditor {
   private readonly board = inject(BoardStore);
 
   private readonly stored = computed<readonly Gear[]>(() => this.board.board()?.gear ?? []);
-  /** The library being edited; starts again from the saved one whenever that changes. */
-  protected readonly draft = linkedSignal<Gear[]>(() => this.stored().map(copy));
+  /** The library's gear and weapons being edited; start again from the saved ones whenever they change. */
+  protected readonly draft = linkedSignal<Gear[]>(() => gearOfKind(this.stored(), false).map(copy));
+  protected readonly weaponsDraft = linkedSignal<Gear[]>(() =>
+    gearOfKind(this.stored(), true).map(copy),
+  );
+  private readonly all = computed(() => [...this.draft(), ...this.weaponsDraft()]);
+  protected readonly room = computed(() => MAX_GEAR - this.all().length);
   protected readonly stats = computed(() => this.board.board()?.stats ?? []);
   private readonly hitPoints = computed(() => this.board.board()?.hitPoints);
   protected readonly armor = computed(() => !!this.hitPoints()?.armorEnabled);
@@ -92,12 +116,15 @@ export class CampaignGearEditor {
   protected readonly error = signal<string | null>(null);
 
   protected readonly dirty = computed(
-    () => JSON.stringify(this.draft()) !== JSON.stringify(this.stored()),
+    () =>
+      JSON.stringify(this.all()) !==
+      JSON.stringify([...gearOfKind(this.stored(), false), ...gearOfKind(this.stored(), true)]),
   );
-  protected readonly problem = computed(() => gearProblem(this.draft()));
+  protected readonly problem = computed(() => gearProblem(this.all()));
 
   protected revert(): void {
-    this.draft.set(this.stored().map(copy));
+    this.draft.set(gearOfKind(this.stored(), false).map(copy));
+    this.weaponsDraft.set(gearOfKind(this.stored(), true).map(copy));
     this.error.set(null);
   }
 
@@ -105,7 +132,7 @@ export class CampaignGearEditor {
     this.saving.set(true);
     this.error.set(null);
     try {
-      await this.board.saveCampaignGear(cleanGear(this.draft(), this.stats()));
+      await this.board.saveCampaignGear(cleanGear(this.all(), this.stats()));
       this.saved.set(true);
     } catch (e) {
       this.error.set(errorText(e, 'Could not save the gear.'));

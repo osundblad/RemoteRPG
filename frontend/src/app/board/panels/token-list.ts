@@ -145,6 +145,7 @@ function loadCollapsed(): ReadonlySet<TokenType> {
     @if (statesTipShown(); as tip) {
       <app-states-tip
         [states]="tip.states"
+        [weapons]="tip.weapons"
         [wounds]="tip.wounds"
         [label]="tip.label"
         [owner]="tip.owner"
@@ -853,7 +854,7 @@ export class TokenList {
 
   /** The token whose row the pointer is on, and where the row is. */
   protected readonly statesHover = signal<{ tokenId: string; anchor: TipAnchor } | null>(null);
-  /** Its name and who controls it, then its states and wounds, below the row. */
+  /** Its name and who controls it, then the weapons it has on, its states and wounds, below the row. */
   protected readonly statesTipShown = computed(() => {
     const hover = this.statesHover();
     const token = hover && this.tokens().find((t) => t.id === hover.tokenId);
@@ -861,6 +862,7 @@ export class TokenList {
       return null;
     }
     return {
+      weapons: token.weapons ?? [],
       states: this.statesEnabled() ? this.statesOf(token) : [],
       wounds: this.woundsShown() ? (token.wounds ?? []) : [],
       label: token.label,
