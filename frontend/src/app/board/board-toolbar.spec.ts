@@ -142,8 +142,16 @@ describe('BoardToolbar', () => {
     ).toBe(false);
   });
 
-  it('is disabled without fog of war and asks for a recalculation when pressed', () => {
-    expect(labelled(create(true, false).buttons, 'Update FoW')?.disabled).toBe(true);
+  it('is hidden without fog of war or with auto update, and asks for a recalculation when pressed', () => {
+    expect(labelled(create(true, false).buttons, 'Update FoW')).toBeUndefined();
+    const auto = create(true, true).fixture;
+    auto.componentRef.setInput('autoRecalculateFog', true);
+    auto.detectChanges();
+    const autoLabels = [...auto.nativeElement.querySelectorAll('.content button')].map(
+      (b: Element) => b.getAttribute('aria-label'),
+    );
+    expect(autoLabels).not.toContain('Update FoW');
+    expect(autoLabels).toContain('Reset FoW');
 
     const { fixture, buttons } = create(true, true);
     let requests = 0;
@@ -152,11 +160,11 @@ describe('BoardToolbar', () => {
     expect(requests).toBe(1);
   });
 
-  it('offers Reset FoW next to Update FoW, disabled without fog, and asks to reset when pressed', () => {
+  it('offers Reset FoW next to Update FoW, hidden without fog, and asks to reset when pressed', () => {
     const { buttons } = create(true, true);
     // Move, Fit view, Update FoW, then Reset FoW.
     expect(buttons[3].getAttribute('aria-label')).toBe('Reset FoW');
-    expect(labelled(create(true, false).buttons, 'Reset FoW')?.disabled).toBe(true);
+    expect(labelled(create(true, false).buttons, 'Reset FoW')).toBeUndefined();
     expect(
       create(false, true).buttons.some((b) => b.getAttribute('aria-label') === 'Reset FoW'),
     ).toBe(false);

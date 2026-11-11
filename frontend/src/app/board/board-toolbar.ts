@@ -198,25 +198,25 @@ const SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
               <app-icon name="fit-view" />
             </button>
           </div>
-          @if (isGm()) {
+          @if (isGm() && fogEnabled()) {
             <div class="tools fow-tools">
-              <button
-                type="button"
-                class="icon"
-                aria-label="Update FoW"
-                [disabled]="!fogEnabled()"
-                (click)="recalculateFog.emit()"
-                title="Recalculate the field of vision and explored areas from where the PCs stand now (needs Fog of war under Rules)"
-              >
-                <app-icon name="update-fog" />
-              </button>
+              @if (!autoRecalculateFog()) {
+                <button
+                  type="button"
+                  class="icon"
+                  aria-label="Update FoW"
+                  (click)="recalculateFog.emit()"
+                  title="Recalculate the field of vision and explored areas from where the PCs stand now"
+                >
+                  <app-icon name="update-fog" />
+                </button>
+              }
               <button
                 type="button"
                 class="icon"
                 aria-label="Reset FoW"
-                [disabled]="!fogEnabled()"
                 (click)="resetExploration.emit()"
-                title="Forget everything the players have explored. With Auto update they keep what the PCs can see right now; without it they see nothing until you press Update FoW (needs Fog of war under Rules)"
+                title="Forget everything the players have explored. With Auto update they keep what the PCs can see right now; without it they see nothing until you press Update FoW"
               >
                 <app-icon name="reset-fog" />
               </button>
@@ -397,6 +397,8 @@ const SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
 export class BoardToolbar {
   readonly isGm = input.required<boolean>();
   readonly fogEnabled = input(false);
+  /** The fog follows the PCs by itself, so there is nothing to recalculate by hand. */
+  readonly autoRecalculateFog = input(false);
   /** The GM can always draw; players only when the rule allows it. */
   readonly canDraw = input(false);
   readonly tool = model<Tool>('select');

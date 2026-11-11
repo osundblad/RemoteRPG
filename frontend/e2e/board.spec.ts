@@ -387,10 +387,10 @@ test('players cannot uncover the map by walking around; the GM decides when fog 
   await gm.mouse.click(gmBox.x + 20, gmBox.y + 20);
 
   // Fog on: the goblin disappears for the player, but not for the GM.
-  await expect(gm.getByRole('button', { name: 'Update FoW' })).toBeDisabled();
+  await expect(gm.getByRole('button', { name: 'Update FoW' })).toHaveCount(0);
   await show(gm, 'Rules');
   await gm.getByLabel('Fog of war', { exact: true }).check();
-  await expect(gm.getByRole('button', { name: 'Update FoW' })).toBeEnabled();
+  await expect(gm.getByRole('button', { name: 'Update FoW' })).toBeVisible();
   await expect.poll(async () => (await boardOf(player)).fog).not.toBeNull();
   const blindFog = (await boardOf(player)).fog;
 
