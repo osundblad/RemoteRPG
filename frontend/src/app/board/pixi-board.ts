@@ -2095,7 +2095,8 @@ export class PixiBoard {
       .circle(0, 0, TOKEN_RADIUS + 6)
       .stroke({ width: 3, color: 0xffd60a });
     selection.visible = token.id === this.selectedId;
-    container.addChild(selection);
+    // Under the face, so the pointer on the rim is drawn over the ring.
+    container.addChildAt(selection, 0);
 
     // A green tick in the top right corner once the token has acted this turn; it stays put when the token turns.
     const corner = TOKEN_RADIUS * Math.SQRT1_2;
