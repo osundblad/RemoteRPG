@@ -803,17 +803,6 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
       gap: 0.3rem;
       margin-bottom: 0.4rem;
     }
-    .sr-only {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      padding: 0;
-      margin: -1px;
-      overflow: hidden;
-      clip: rect(0, 0, 0, 0);
-      white-space: nowrap;
-      border: 0;
-    }
     .form-name {
       min-width: 10rem;
       padding: 0.3rem 0.5rem;

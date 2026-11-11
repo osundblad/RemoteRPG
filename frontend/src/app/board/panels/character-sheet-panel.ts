@@ -912,6 +912,9 @@ export function errorText(e: unknown, fallback: string): string {
     .edit .skills .xp-field {
       width: 3rem;
     }
+    .held-field {
+      border-style: dashed;
+    }
     .edit .icon {
       display: inline-flex;
       padding: 0.2rem;

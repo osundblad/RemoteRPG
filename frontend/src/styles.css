@@ -56,10 +56,24 @@ button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
-button[type='submit'] {
+button[type='submit'],
+button.primary {
   background: var(--accent);
   border-color: transparent;
   color: #fff;
+}
+
+/* Hidden on screen but still there for screen readers and code, e.g. a file input opened by a button of its own. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 /* Shared by the board components */
