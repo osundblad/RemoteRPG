@@ -55,9 +55,31 @@ describe('BoardToolbar', () => {
     fixture.componentRef.setInput('hasPlayerDrawings', drawings.players);
     fixture.componentRef.setInput('hasMyDrawings', drawings.mine ?? false);
     fixture.detectChanges();
-    const buttons = [...(fixture.nativeElement as HTMLElement).querySelectorAll('button')];
+    const buttons = [
+      ...(fixture.nativeElement as HTMLElement).querySelectorAll('button:not(.collapse)'),
+    ];
     return { fixture, buttons: buttons as HTMLButtonElement[] };
   }
+
+  it('folds to a thin strip and remembers it', () => {
+    localStorage.removeItem('rrpg.toolbarCollapsed');
+    const { fixture } = create(true, true);
+    const root = fixture.nativeElement as HTMLElement;
+    const fold = () => root.querySelector('button.collapse') as HTMLButtonElement;
+    expect(fold().getAttribute('aria-label')).toBe('Hide tools');
+
+    fold().click();
+    fixture.detectChanges();
+    expect(root.classList).toContain('collapsed');
+    expect(root.querySelectorAll('button')).toHaveLength(1);
+    expect(fold().getAttribute('aria-label')).toBe('Show tools');
+    expect(create(true, true).fixture.nativeElement.classList).toContain('collapsed');
+
+    fold().click();
+    fixture.detectChanges();
+    expect(root.textContent).toContain('Move');
+    expect(localStorage.getItem('rrpg.toolbarCollapsed')).toBe('0');
+  });
 
   const labelled = (buttons: HTMLButtonElement[], text: string) =>
     buttons.find((b) => (b.getAttribute('aria-label') ?? b.textContent?.trim()) === text);

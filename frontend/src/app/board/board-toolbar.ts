@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, effect, input, model, output } from '@angular/core';
+import { Component, computed, effect, input, model, output, signal } from '@angular/core';
 import { DEFAULT_WALL_PALETTE } from '../core/settings.service';
 import { Icon } from '../ui/icon';
 import { IconName } from '../ui/icons';
@@ -105,145 +105,173 @@ export function heldEraserFor(tool: Tool, canDraw: boolean, seesAsGm: boolean): 
   return null;
 }
 
+const COLLAPSE_KEY = 'rrpg.toolbarCollapsed';
+
+function loadCollapsed(): boolean {
+  try {
+    return localStorage.getItem(COLLAPSE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 /** Left column: tool choice, drawing (everybody), wall tools (GM) and view controls. */
 @Component({
   selector: 'app-board-toolbar',
   imports: [ColorPalette, FoldSection, Icon, NgTemplateOutlet],
   template: `
-    <div class="tools view-tools">
-      <button
-        type="button"
-        class="grow"
-        [class.active]="tool() === 'select'"
-        (click)="tool.set('select')"
-        [title]="
-          isGm()
-            ? 'Move tokens, pan the board. Press Alt while dragging to snap to the grid. Hold or Alt+click to ping; add Shift to pull everyone there'
-            : 'Move tokens, pan the board. Press Alt while dragging to snap to the grid. Hold or Alt+click to ping'
-        "
-      >
-        Move
-      </button>
-      <button
-        type="button"
-        class="icon"
-        aria-label="Fit view"
-        (click)="fitView.emit()"
-        title="Fit the whole board in the window"
-      >
-        <app-icon name="fit-view" />
-      </button>
-    </div>
-    @if (isGm()) {
-      <div class="tools fow-tools">
+    <button
+      type="button"
+      class="collapse"
+      [attr.aria-label]="collapsed() ? 'Show tools' : 'Hide tools'"
+      [title]="collapsed() ? 'Show tools' : 'Hide tools'"
+      (click)="toggleCollapsed()"
+    >
+      @if (collapsed()) {
+        <app-icon name="menu" />
+      } @else {
+        <app-icon name="chevron-left" />
+      }
+    </button>
+
+    @if (!collapsed()) {
+      <div class="tools view-tools">
         <button
           type="button"
-          class="icon"
-          aria-label="Update FoW"
-          [disabled]="!fogEnabled()"
-          (click)="recalculateFog.emit()"
-          title="Recalculate the field of vision and explored areas from where the PCs stand now (needs Fog of war under Rules)"
+          class="grow"
+          [class.active]="tool() === 'select'"
+          (click)="tool.set('select')"
+          [title]="
+            isGm()
+              ? 'Move tokens, pan the board. Press Alt while dragging to snap to the grid. Hold or Alt+click to ping; add Shift to pull everyone there'
+              : 'Move tokens, pan the board. Press Alt while dragging to snap to the grid. Hold or Alt+click to ping'
+          "
         >
-          <app-icon name="update-fog" />
+          Move
         </button>
         <button
           type="button"
           class="icon"
-          aria-label="Reset FoW"
-          [disabled]="!fogEnabled()"
-          (click)="resetExploration.emit()"
-          title="Forget everything the players have explored. With Auto update they keep what the PCs can see right now; without it they see nothing until you press Update FoW (needs Fog of war under Rules)"
+          aria-label="Fit view"
+          (click)="fitView.emit()"
+          title="Fit the whole board in the window"
         >
-          <app-icon name="reset-fog" />
+          <app-icon name="fit-view" />
         </button>
       </div>
-    }
+      @if (isGm()) {
+        <div class="tools fow-tools">
+          <button
+            type="button"
+            class="icon"
+            aria-label="Update FoW"
+            [disabled]="!fogEnabled()"
+            (click)="recalculateFog.emit()"
+            title="Recalculate the field of vision and explored areas from where the PCs stand now (needs Fog of war under Rules)"
+          >
+            <app-icon name="update-fog" />
+          </button>
+          <button
+            type="button"
+            class="icon"
+            aria-label="Reset FoW"
+            [disabled]="!fogEnabled()"
+            (click)="resetExploration.emit()"
+            title="Forget everything the players have explored. With Auto update they keep what the PCs can see right now; without it they see nothing until you press Update FoW (needs Fog of war under Rules)"
+          >
+            <app-icon name="reset-fog" />
+          </button>
+        </div>
+      }
 
-    @if (canDraw()) {
-      <app-fold-section heading="Draw">
-        <div class="group">
-          <div class="tools compact">
-            @for (b of drawButtons(); track b.tool) {
-              <ng-container *ngTemplateOutlet="toolButton; context: { $implicit: b }" />
-            }
-            <button
-              type="button"
-              class="icon"
-              aria-label="Clear my drawings"
-              [disabled]="!hasMyDrawings()"
-              (click)="clearMyDrawings.emit()"
-              title="Clear my drawings: remove everything you have drawn on this map"
-            >
-              <app-icon name="clear-mine" />
-            </button>
-            <button
-              type="button"
-              class="icon"
-              aria-label="Clear player drawings"
-              [disabled]="!hasPlayerDrawings()"
-              (click)="clearPlayerDrawings.emit()"
-              title="Clear player drawings: remove everything the players have drawn on this map"
-            >
-              <app-icon name="clear-players" />
-            </button>
-            @if (isGm()) {
+      @if (canDraw()) {
+        <app-fold-section heading="Draw">
+          <div class="group">
+            <div class="tools compact">
+              @for (b of drawButtons(); track b.tool) {
+                <ng-container *ngTemplateOutlet="toolButton; context: { $implicit: b }" />
+              }
               <button
                 type="button"
                 class="icon"
-                aria-label="Clear all drawings"
-                [disabled]="!hasDrawings()"
-                (click)="clearAllDrawings.emit()"
-                title="Clear all drawings: remove every drawing on this map, yours and the players'"
+                aria-label="Clear my drawings"
+                [disabled]="!hasMyDrawings()"
+                (click)="clearMyDrawings.emit()"
+                title="Clear my drawings: remove everything you have drawn on this map"
               >
-                <app-icon name="clear-all" />
+                <app-icon name="clear-mine" />
               </button>
-            }
-          </div>
-          <app-color-palette
-            [(color)]="penColor"
-            [presetColors]="presetColors()"
-            (picked)="pickDrawTool()"
-          />
-          <label class="field"
-            >Width {{ penWidth() }}
-            <input
-              type="range"
-              min="1"
-              [max]="maxPenWidth()"
-              [value]="penWidth()"
-              (input)="penWidth.set(+valueOf($event))"
+              <button
+                type="button"
+                class="icon"
+                aria-label="Clear player drawings"
+                [disabled]="!hasPlayerDrawings()"
+                (click)="clearPlayerDrawings.emit()"
+                title="Clear player drawings: remove everything the players have drawn on this map"
+              >
+                <app-icon name="clear-players" />
+              </button>
+              @if (isGm()) {
+                <button
+                  type="button"
+                  class="icon"
+                  aria-label="Clear all drawings"
+                  [disabled]="!hasDrawings()"
+                  (click)="clearAllDrawings.emit()"
+                  title="Clear all drawings: remove every drawing on this map, yours and the players'"
+                >
+                  <app-icon name="clear-all" />
+                </button>
+              }
+            </div>
+            <app-color-palette
+              [(color)]="penColor"
+              [presetColors]="presetColors()"
+              (picked)="pickDrawTool()"
             />
-          </label>
-        </div>
-      </app-fold-section>
-    }
-
-    @if (isGm()) {
-      <app-fold-section heading="Walls">
-        <div class="group">
-          <div class="tools compact">
-            @for (b of wallButtons; track b.tool) {
-              <ng-container *ngTemplateOutlet="toolButton; context: { $implicit: b }" />
-            }
+            <label class="field"
+              >Width {{ penWidth() }}
+              <input
+                type="range"
+                min="1"
+                [max]="maxPenWidth()"
+                [value]="penWidth()"
+                (input)="penWidth.set(+valueOf($event))"
+              />
+            </label>
           </div>
-          <app-color-palette
-            label="Wall color"
-            [(color)]="wallColor"
-            [presetColors]="wallPresetColors()"
-            (picked)="pickWallTool()"
-          />
-        </div>
-      </app-fold-section>
-    }
+        </app-fold-section>
+      }
 
-    @if (isGm()) {
-      <app-fold-section heading="Notes">
-        <div class="tools compact">
-          <ng-container *ngTemplateOutlet="toolButton; context: { $implicit: noteButton }" />
-        </div>
-      </app-fold-section>
+      @if (isGm()) {
+        <app-fold-section heading="Walls">
+          <div class="group">
+            <div class="tools compact">
+              @for (b of wallButtons; track b.tool) {
+                <ng-container *ngTemplateOutlet="toolButton; context: { $implicit: b }" />
+              }
+            </div>
+            <app-color-palette
+              label="Wall color"
+              [(color)]="wallColor"
+              [presetColors]="wallPresetColors()"
+              (picked)="pickWallTool()"
+            />
+          </div>
+        </app-fold-section>
+      }
+
+      @if (isGm()) {
+        <app-fold-section heading="Notes">
+          <div class="tools compact">
+            <ng-container *ngTemplateOutlet="toolButton; context: { $implicit: noteButton }" />
+          </div>
+        </app-fold-section>
+      }
+      <p class="hint">
+        Scroll to zoom. Drag the background (or use the right mouse button) to pan.
+      </p>
     }
-    <p class="hint">Scroll to zoom. Drag the background (or use the right mouse button) to pan.</p>
 
     <ng-template #toolButton let-b>
       <button
@@ -268,6 +296,19 @@ export function heldEraserFor(tool: Tool, canDraw: boolean, seesAsGm: boolean): 
       padding: 0.75rem;
       background: var(--panel);
       overflow-y: auto;
+    }
+    :host(.collapsed) {
+      width: auto;
+      overflow: visible;
+    }
+
+    .collapse {
+      align-self: flex-start;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0.3rem;
+      flex-shrink: 0;
     }
 
     .group {
@@ -314,8 +355,24 @@ export function heldEraserFor(tool: Tool, canDraw: boolean, seesAsGm: boolean): 
       justify-content: center;
     }
   `,
+  host: {
+    '[class.collapsed]': 'collapsed()',
+  },
 })
 export class BoardToolbar {
+  /** Whether the toolbar is collapsed to a thin strip, remembered across page loads. */
+  protected readonly collapsed = signal(loadCollapsed());
+
+  protected toggleCollapsed(): void {
+    const next = !this.collapsed();
+    this.collapsed.set(next);
+    try {
+      localStorage.setItem(COLLAPSE_KEY, next ? '1' : '0');
+    } catch {
+      // Remembering the layout is a convenience only.
+    }
+  }
+
   readonly isGm = input.required<boolean>();
   readonly fogEnabled = input(false);
   /** The GM can always draw; players only when the rule allows it. */

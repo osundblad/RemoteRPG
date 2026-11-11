@@ -161,6 +161,9 @@ export const ICONS = {
   'chevron-right': {
     paths: ['M9 18l6-6-6-6'],
   },
+  'chevron-left': {
+    paths: ['M15 18l-6-6 6-6'],
+  },
   'chevron-up': {
     paths: ['M6 15l6-6 6 6'],
   },

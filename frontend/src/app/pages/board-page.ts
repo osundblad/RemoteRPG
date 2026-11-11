@@ -446,8 +446,9 @@ function randomDrawColor(): string {
       min-height: 0;
     }
 
-    /* A collapsed side panel is a thin strip with nothing to resize. */
-    app-panel-resizer:has(+ app-side-panel.collapsed) {
+    /* A collapsed side panel or toolbar is a thin strip with nothing to resize. */
+    app-panel-resizer:has(+ app-side-panel.collapsed),
+    app-board-toolbar.collapsed + app-panel-resizer {
       display: none;
     }
 
