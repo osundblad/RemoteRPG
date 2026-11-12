@@ -892,12 +892,16 @@ describe('CharacterSheetPanel', () => {
             dragonskin,
             { ...sword, skill: 'broadsword' },
             { ...sword, id: 'w2', name: 'Axe', skill: 'Axes', durabilityMax: null },
+            { ...sword, id: 'w3', name: 'broadsword' },
+            { ...sword, id: 'w4', name: 'Club' },
           ],
         }),
       );
       const { root, settle } = await create(hitPoints, true);
       const weapons = root.querySelector('.gear[aria-label=Weapons]')!;
-      const [swordRow, axeRow] = [...weapons.querySelectorAll('li')];
+      const [swordRow, axeRow, namedRow, clubRow] = [...weapons.querySelectorAll('li')];
+      expect(namedRow.querySelector('.weapon-skill')?.getAttribute('title')).toBe('Broadsword');
+      expect(clubRow.querySelector('.weapon-skill')).toBeNull();
       expect(swordRow.querySelector('.weapon-skill')?.getAttribute('title')).toBe('Broadsword');
       expect(partsOf(swordRow.querySelector('.weapon-skill .value')!)).toBe('55 ▲ 60');
       expect(swordRow.querySelector('.xp-count')?.textContent?.trim()).toBe('1');

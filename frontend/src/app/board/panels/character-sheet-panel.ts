@@ -1310,7 +1310,7 @@ export class CharacterSheetPanel {
   protected readonly weaponRows = computed(() => {
     const skills = this.skillRows();
     return this.sheetWeapons().map((gear) => {
-      const name = gear.skill?.trim().toLowerCase();
+      const name = (gear.skill?.trim() || gear.name).toLowerCase();
       return { gear, skill: (name && skills.find((s) => s.name.toLowerCase() === name)) || null };
     });
   });
