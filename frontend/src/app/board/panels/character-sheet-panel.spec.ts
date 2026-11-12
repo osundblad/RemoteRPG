@@ -859,6 +859,45 @@ describe('CharacterSheetPanel', () => {
       ]);
     });
 
+    it('adds only the weapons in a file with Upload weapons, a file of names being weapons', async () => {
+      loadSheet.mockResolvedValue(sheet({ gear: [dragonskin, sword] }));
+      const { root, fixture, settle } = await create();
+      fixture.componentRef.setInput('editing', true);
+      await settle();
+      const upload = async (text: string) => {
+        const input = root.querySelector(
+          '[aria-label="Edit weapons"] input[type=file]',
+        ) as HTMLInputElement;
+        Object.defineProperty(input, 'files', {
+          value: [new File([text], 'arms.yaml')],
+          configurable: true,
+        });
+        input.dispatchEvent(new Event('change'));
+        await settle();
+      };
+      const weaponNames = () =>
+        [...root.querySelectorAll<HTMLInputElement>('input[aria-label="Weapon name"]')].map(
+          (n) => n.value,
+        );
+      const gearNames = () =>
+        [...root.querySelectorAll<HTMLInputElement>('input[aria-label="Gear name"]')].map(
+          (n) => n.value,
+        );
+
+      await upload('Sword: { damage: 1D6, skill: Swords }\nBow: { on: false, damage: 1D8 }\n');
+      expect(weaponNames()).toEqual(['Sword', 'Sword 2', 'Bow']);
+      expect(gearNames()).toEqual(['Dragonskin']);
+      expect(root.textContent).toContain('Weapons added from arms.yaml; Save keeps it.');
+
+      await upload('gear:\n  Ring: {}\nweapons:\n  Axe: { damage: 2D6 }\n');
+      expect(weaponNames()).toEqual(['Sword', 'Sword 2', 'Bow', 'Axe']);
+      expect(gearNames()).toEqual(['Dragonskin']);
+
+      await upload('gear:\n  Ring: {}\n');
+      expect(root.textContent).toContain('The file has no weapons.');
+      expect(weaponNames()).toHaveLength(4);
+    });
+
     it('lists the weapons below the gear, with durability on a folded second line to step down and up', async () => {
       loadSheet.mockResolvedValue(sheet({ gear: [sword, dragonskin] }));
       const { root, fixture, settle } = await create();

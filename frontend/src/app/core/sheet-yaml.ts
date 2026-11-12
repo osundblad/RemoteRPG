@@ -351,10 +351,14 @@ export type GearFile =
 
 /**
  * Reads the gear and weapons in a file: the {@code gear} and {@code weapons} of a sheet or campaign settings file, or
- * a file of nothing but gear by name. What cannot be used is left out as by {@link gearValues}, and the rest of a
- * sheet or settings file ignored.
+ * a file of nothing but gear (or with {@code bare} 'weapons', weapons) by name. What cannot be used is left out as by
+ * {@link gearValues}, and the rest of a sheet or settings file ignored.
  */
-export function gearFromYaml(text: string, ignored: string[]): GearFile {
+export function gearFromYaml(
+  text: string,
+  ignored: string[],
+  bare: 'gear' | 'weapons' = 'gear',
+): GearFile {
   const doc = parseDocument(text, { uniqueKeys: false });
   if (doc.errors.length) {
     return { ok: false, problems: doc.errors.map((e) => e.message.split('\n')[0]) };
@@ -364,8 +368,12 @@ export function gearFromYaml(text: string, ignored: string[]): GearFile {
   }
   const file = doc.toJS() as Record<string, unknown>;
   const listed = 'gear' in file || 'weapons' in file;
-  const gear = gearValues(listed ? file['gear'] : file, ignored);
-  const weapons = gearValues(file['weapons'], ignored, true);
+  const gear = gearValues(listed ? file['gear'] : bare === 'gear' ? file : undefined, ignored);
+  const weapons = gearValues(
+    listed ? file['weapons'] : bare === 'weapons' ? file : undefined,
+    ignored,
+    true,
+  );
   return gear.length || weapons.length
     ? { ok: true, gear, weapons }
     : { ok: false, problems: ['The file has no gear.'] };

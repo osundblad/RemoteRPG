@@ -569,6 +569,11 @@ describe('sheet files', () => {
       gear: [],
       weapons: [{ name: 'Axe', damage: '2D6', durability: 20 }],
     });
+    expect(gearFromYaml('Axe: { damage: 2D6 }\n', [], 'weapons')).toEqual({
+      ok: true,
+      gear: [],
+      weapons: [{ name: 'Axe', damage: '2D6' }],
+    });
     expect(gearFromYaml('gear:\n', [])).toEqual({ ok: false, problems: ['The file has no gear.'] });
     expect(gearFromYaml('- Ring', [])).toMatchObject({ ok: false });
   });

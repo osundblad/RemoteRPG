@@ -377,6 +377,22 @@ export function errorText(e: unknown, fallback: string): string {
                   }
                 </select>
               }
+              <button
+                type="button"
+                class="small"
+                title="Add the weapons in a file (YAML): a weapons, sheet or campaign settings file"
+                [disabled]="gearRoom() <= 0"
+                (click)="weaponFile.click()"
+              >
+                <app-icon name="import" [size]="14" /> Upload weapons
+              </button>
+              <input
+                #weaponFile
+                type="file"
+                accept=".yaml,.yml,application/yaml,text/yaml"
+                hidden
+                (change)="uploadGear($event, true)"
+              />
             </app-gear-editor>
           </div>
           <p class="hint">Empty or invalid values (not 0 to {{ maxValue }}) are left out.</p>
@@ -1534,8 +1550,11 @@ export class CharacterSheetPanel {
     }
   }
 
-  /** Puts the gear in a file (a gear, sheet or campaign settings file) in the form; Save keeps it. */
-  protected async uploadGear(event: Event): Promise<void> {
+  /**
+   * Puts the gear and weapons in a file (a gear, sheet or campaign settings file) in the form, or only the weapons
+   * ({@code weapons}: a weapons, sheet or settings file); Save keeps them.
+   */
+  protected async uploadGear(event: Event, weapons = false): Promise<void> {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     input.value = '';
@@ -1543,14 +1562,14 @@ export class CharacterSheetPanel {
       return;
     }
     const ignored: string[] = [];
-    const read = gearFromYaml(await file.text(), ignored);
-    if (!read.ok) {
-      this.problems.set(read.problems);
+    const read = gearFromYaml(await file.text(), ignored, weapons ? 'weapons' : 'gear');
+    if (!read.ok || (weapons && !read.weapons.length)) {
+      this.problems.set(read.ok ? ['The file has no weapons.'] : read.problems);
       return;
     }
     const emptySheet: SheetInput = { stats: {}, skills: {}, hp: { total: null, locations: {} } };
     const known = withoutUnknownNames(
-      { ...emptySheet, gear: read.gear, weapons: read.weapons },
+      { ...emptySheet, gear: weapons ? [] : read.gear, weapons: read.weapons },
       this.stats(),
       this.editTable()?.locations ?? [],
     );
@@ -1566,7 +1585,7 @@ export class CharacterSheetPanel {
     this.problems.set([]);
     this.addToDraft(gear.slice(0, Math.max(room, 0)));
     const left = ignored.length ? ` Left out: ${ignored.join(', ')}.` : '';
-    this.notice.set(`Gear added from ${file.name}; Save keeps it.${left}`);
+    this.notice.set(`${weapons ? 'Weapons' : 'Gear'} added from ${file.name}; Save keeps it.${left}`);
   }
 
   /** Adds copies of the gear and weapons to the form; a name already taken gets a number. */
