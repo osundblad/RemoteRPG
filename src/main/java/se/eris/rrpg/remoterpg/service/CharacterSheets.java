@@ -16,6 +16,7 @@ import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.TokenWeapon;
 import se.eris.rrpg.remoterpg.domain.TokenWound;
+import se.eris.rrpg.remoterpg.domain.WeaponStats;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.GearEntry;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.LocationHpEntry;
@@ -257,9 +258,9 @@ public class CharacterSheets {
             CampaignGear template = campaignGears.get(sessionId, request.fromLibrary());
             checkRoomForGear(sheet, 1);
             String name = uniqueGearName(sheet, template.getName());
-            sheet.getGear().add(new Gear(UUID.randomUUID(), name, true, template.getEffects(), template.isWeapon(),
-                    template.getDamage(), template.getDurabilityMax(), template.getDurabilityMax(),
-                    template.getSkill()));
+            WeaponStats weapon = template.getWeapon();
+            sheet.getGear().add(new Gear(UUID.randomUUID(), name, true, template.getEffects(),
+                    weapon == null ? null : weapon.withDurability(weapon.durabilityMax())));
         } else if (request.add() != null) {
             CampaignGears.validate(request.add(), stats.findBySessionIdOrderBySortOrder(sessionId).stream()
                     .map(CampaignStat::getId).collect(Collectors.toSet()));
@@ -277,10 +278,11 @@ public class CharacterSheets {
             if (request.active() != null) {
                 gear.setActive(request.active());
             } else {
-                if (!gear.isWeapon() || gear.getDurabilityMax() == null) {
+                WeaponStats weapon = gear.getWeapon();
+                if (weapon == null || weapon.durabilityMax() == null) {
                     throw Errors.badRequest(gear.getName() + " has no durability");
                 }
-                gear.setDurability(Math.clamp(request.durability(), 0, gear.getDurabilityMax()));
+                gear.setWeapon(weapon.withDurability(Math.clamp(request.durability(), 0, weapon.durabilityMax())));
             }
         }
         sheets.save(sheet);
@@ -292,13 +294,17 @@ public class CharacterSheets {
      * {@code before} (the weapon it replaces, or null) had left, capped at the max, else all of it.
      */
     private static Gear sheetGear(GearDto g, String name, Gear before) {
-        Integer max = g.durabilityMax();
-        Integer left = g.durability();
-        if (left == null && max != null) {
-            left = before == null || before.getDurability() == null ? max : Math.min(before.getDurability(), max);
+        WeaponStats weapon = g.weaponStats();
+        if (weapon != null) {
+            Integer max = weapon.durabilityMax();
+            Integer left = weapon.durability();
+            Integer had = before == null || before.getWeapon() == null ? null : before.getWeapon().durability();
+            if (left == null && max != null) {
+                left = had == null ? max : Math.min(had, max);
+            }
+            weapon = weapon.withDurability(max == null ? null : left);
         }
-        return new Gear(UUID.randomUUID(), name, !Boolean.FALSE.equals(g.active()), g.effects(), g.weapon(),
-                g.damage(), max == null ? null : left, max, g.skill());
+        return new Gear(UUID.randomUUID(), name, !Boolean.FALSE.equals(g.active()), g.effects(), weapon);
     }
 
     private static void checkRoomForGear(CharacterSheet sheet, int added) {
@@ -556,7 +562,7 @@ public class CharacterSheets {
     private static List<GearEntry> gearEntries(CharacterSheet sheet, boolean weapons, Map<UUID, String> statNames) {
         return sheet.getGear().stream().filter(g -> g.isWeapon() == weapons)
                 .map(g -> gearEntry(CampaignGears.toFile(g.getName(), g.isActive(), g.getEffects(), statNames,
-                        g.getDamage(), g.getDurabilityMax(), g.getDurability(), g.getSkill())))
+                        g.getWeapon())))
                 .toList();
     }
 
@@ -926,7 +932,7 @@ public class CharacterSheets {
             return List.of();
         }
         return sheet.getGear().stream().filter(g -> g.isWeapon() && g.isActive())
-                .map(g -> new TokenWeapon(g.getName(), g.getDamage(), g.getDurability(), g.getDurabilityMax()))
+                .map(g -> new TokenWeapon(g.getName(), g.getWeapon()))
                 .toList();
     }
 

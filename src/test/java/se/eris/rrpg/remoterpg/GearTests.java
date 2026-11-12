@@ -316,7 +316,7 @@ class GearTests {
                 .isNull();
 
         GearEntry entry = CharacterSheets.gearEntry(CampaignGears.toFile("Axe", true, copy.effects(), Map.of(),
-                copy.damage(), copy.durabilityMax(), copy.durability(), copy.skill()));
+                copy.weaponStats()));
         assertThat(entry.skill()).isEqualTo("Axes");
         assertThat(CharacterSheets.gearInput(entry).skill()).isEqualTo("Axes");
 

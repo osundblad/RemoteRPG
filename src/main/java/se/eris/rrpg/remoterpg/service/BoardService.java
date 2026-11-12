@@ -232,7 +232,7 @@ public class BoardService {
             source.getWounds().forEach(w -> copy.getWounds().add(
                     new TokenWound(w.getName(), w.getCurrentHp(), w.getMaxHp())));
             source.getWeapons().forEach(w -> copy.getWeapons().add(
-                    new TokenWeapon(w.getName(), w.getDamage(), w.getDurability(), w.getDurabilityMax())));
+                    new TokenWeapon(w.getName(), w.getStats())));
             events.add(BoardEvent.tokenAdded(mapId, TokenDto.from(tokens.save(copy))));
         }
         if (sources.stream().anyMatch(t -> t.getType() == TokenType.PC)) {

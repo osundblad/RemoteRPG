@@ -8,6 +8,7 @@ import se.eris.rrpg.remoterpg.domain.GearEffects;
 import se.eris.rrpg.remoterpg.domain.GearEffects.ArmorChange;
 import se.eris.rrpg.remoterpg.domain.GearEffects.SkillChange;
 import se.eris.rrpg.remoterpg.domain.GearEffects.StatChange;
+import se.eris.rrpg.remoterpg.domain.WeaponStats;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.GearDto;
 import se.eris.rrpg.remoterpg.dto.SheetInput;
@@ -71,10 +72,8 @@ public class CampaignGears {
     }
 
     private static void setWeapon(CampaignGear entry, GearDto g) {
-        entry.setWeapon(g.weapon());
-        entry.setDamage(g.damage());
-        entry.setDurabilityMax(g.durabilityMax());
-        entry.setSkill(g.skill());
+        WeaponStats weapon = g.weaponStats();
+        entry.setWeapon(weapon == null ? null : weapon.withDurability(null));
     }
 
     /** Replaces the campaign's library (GM); sheets keep their copies of what is left out. */
@@ -270,13 +269,13 @@ public class CampaignGears {
     /** Gear as a file writes it, with stats by abbreviation; changes of stats the campaign no longer has are left out. */
     public static SheetInput.Gear toFile(String name, Boolean active, GearEffects effects,
                                          Map<UUID, String> abbreviationsById) {
-        return toFile(name, active, effects, abbreviationsById, null, null, null, null);
+        return toFile(name, active, effects, abbreviationsById, null);
     }
 
-    /** The same for a weapon, with its damage, max durability, (on a sheet) what is left of it, and its skill. */
+    /** The same for a weapon ({@code weapon} not null), with its damage, skill and durability. */
     public static SheetInput.Gear toFile(String name, Boolean active, GearEffects effects,
-                                         Map<UUID, String> abbreviationsById, String damage, Integer durability,
-                                         Integer durabilityCurrent, String skill) {
+                                         Map<UUID, String> abbreviationsById, WeaponStats weapon) {
+        WeaponStats w = weapon == null ? WeaponStats.NONE : weapon;
         Map<String, Integer> statChanges = new LinkedHashMap<>();
         effects.stats().forEach(s -> {
             String abbreviation = abbreviationsById.get(s.statId());
@@ -295,8 +294,8 @@ public class CampaignGears {
                 locationAp.put(a.location(), a.ap());
             }
         }
-        return new SheetInput.Gear(name, active, everywhere, locationAp, statChanges, skillChanges, damage, durability,
-                durabilityCurrent, skill);
+        return new SheetInput.Gear(name, active, everywhere, locationAp, statChanges, skillChanges, w.damage(),
+                w.durabilityMax(), w.durability(), w.skill());
     }
 
     private static boolean inRange(int change) {

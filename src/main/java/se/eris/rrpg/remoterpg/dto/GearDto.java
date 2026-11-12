@@ -6,6 +6,7 @@ import se.eris.rrpg.remoterpg.domain.GearEffects;
 import se.eris.rrpg.remoterpg.domain.GearEffects.ArmorChange;
 import se.eris.rrpg.remoterpg.domain.GearEffects.SkillChange;
 import se.eris.rrpg.remoterpg.domain.GearEffects.StatChange;
+import se.eris.rrpg.remoterpg.domain.WeaponStats;
 
 import java.util.List;
 import java.util.UUID;
@@ -53,15 +54,23 @@ public record GearDto(UUID id, String name, Boolean active, List<ArmorChange> ar
         return new GearEffects(armor, stats, skills);
     }
 
+    /** Null when it is not a weapon. */
+    public WeaponStats weaponStats() {
+        return weapon ? new WeaponStats(damage, skill, durabilityMax, durability) : null;
+    }
+
     public static GearDto from(CampaignGear gear) {
-        GearEffects e = gear.getEffects();
-        return new GearDto(gear.getId(), gear.getName(), null, e.armor(), e.stats(), e.skills(), gear.isWeapon(),
-                gear.getDamage(), null, gear.getDurabilityMax(), gear.getSkill());
+        return from(gear.getId(), gear.getName(), null, gear.getEffects(), gear.getWeapon());
     }
 
     public static GearDto from(CharacterSheet.Gear gear) {
-        GearEffects e = gear.getEffects();
-        return new GearDto(gear.getId(), gear.getName(), gear.isActive(), e.armor(), e.stats(), e.skills(),
-                gear.isWeapon(), gear.getDamage(), gear.getDurability(), gear.getDurabilityMax(), gear.getSkill());
+        return from(gear.getId(), gear.getName(), gear.isActive(), gear.getEffects(), gear.getWeapon());
+    }
+
+    private static GearDto from(UUID id, String name, Boolean active, GearEffects e, WeaponStats w) {
+        return w == null
+                ? new GearDto(id, name, active, e.armor(), e.stats(), e.skills())
+                : new GearDto(id, name, active, e.armor(), e.stats(), e.skills(), true, w.damage(), w.durability(),
+                        w.durabilityMax(), w.skill());
     }
 }

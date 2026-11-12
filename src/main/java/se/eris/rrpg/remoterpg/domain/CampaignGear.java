@@ -35,18 +35,14 @@ public class CampaignGear {
     @Column(nullable = false)
     private int sortOrder;
 
-    /**
-     * A weapon: it has {@code damage}, e.g. "1T8", copies start at {@code durabilityMax} (null: none), and it is used
-     * with the sheet's skill called {@code skill} (null: none).
-     */
-    @Column(nullable = false)
-    private boolean weapon;
+    /** Its damage, skill and the durability copies start at; null: not a weapon. */
+    @Convert(converter = WeaponStatsConverter.class)
+    @Column(name = "weapon_stats")
+    private WeaponStats weapon;
 
-    private String damage;
-
-    private Integer durabilityMax;
-
-    private String skill;
+    public boolean isWeapon() {
+        return weapon != null;
+    }
 
     public CampaignGear(UUID sessionId, String name, GearEffects effects, int sortOrder) {
         this.id = UUID.randomUUID();
