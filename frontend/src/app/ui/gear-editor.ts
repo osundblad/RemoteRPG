@@ -1,5 +1,11 @@
 import { Component, computed, ElementRef, input, model, viewChildren } from '@angular/core';
-import { MAX_DAMAGE, MAX_DURABILITY, MAX_GEAR_CHANGE, MAX_GEAR_NAME } from '../core/gear';
+import {
+  MAX_DAMAGE,
+  MAX_DURABILITY,
+  MAX_GEAR_CHANGE,
+  MAX_GEAR_NAME,
+  MAX_WEAPON_SKILL,
+} from '../core/gear';
 import { CampaignStat, Gear, GearArmor, HitLocation } from '../core/models';
 import { Icon } from './icon';
 
@@ -37,7 +43,7 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
   return list.map((g) => ({
     ...g,
     name: g.name.trim(),
-    ...(g.weapon ? { damage: g.damage?.trim() || null } : {}),
+    ...(g.weapon ? { damage: g.damage?.trim() || null, skill: g.skill?.trim() || null } : {}),
     armor: g.armor.filter((a) => a.ap),
     stats: g.stats.filter(
       (s, i, all) => statIds.has(s.statId) && all.findIndex((o) => o.statId === s.statId) === i,
@@ -53,7 +59,7 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
 /**
  * Edits a list of gear: each piece's name, armor points (with armor) at every location or at chosen hit locations,
  * and changes to stats and skills. With {@code showActive} each piece has an On box too (a sheet's gear). With
- * {@code weapons} the pieces are weapons, which also have damage and a max durability.
+ * {@code weapons} the pieces are weapons, which also have damage, the skill they are used with and a max durability.
  */
 @Component({
   selector: 'app-gear-editor',
@@ -102,6 +108,16 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
                 [maxLength]="maxDamage"
                 [value]="g.damage ?? ''"
                 (input)="edit(i, { damage: text($event) })"
+              />
+              <input
+                type="text"
+                class="skill"
+                placeholder="Skill"
+                [attr.list]="skillNames().length ? 'gear-skill-names' : null"
+                [attr.aria-label]="'Skill of ' + (g.name || 'the weapon')"
+                [maxLength]="maxSkill"
+                [value]="g.skill ?? ''"
+                (input)="edit(i, { skill: text($event) })"
               />
               <label class="unit">
                 Durability
@@ -353,6 +369,7 @@ export class GearEditor {
   protected readonly maxChange = MAX_GEAR_CHANGE;
   protected readonly maxDamage = MAX_DAMAGE;
   protected readonly maxDurability = MAX_DURABILITY;
+  protected readonly maxSkill = MAX_WEAPON_SKILL;
   protected readonly noun = computed(() => (this.weapons() ? 'weapon' : 'gear'));
   protected readonly full = computed(() => (this.room() ?? MAX_GEAR - this.gear().length) <= 0);
 
@@ -404,7 +421,9 @@ export class GearEditor {
         armor: [],
         stats: [],
         skills: [],
-        ...(this.weapons() ? { weapon: true, damage: null, durability: null, durabilityMax: null } : {}),
+        ...(this.weapons()
+          ? { weapon: true, damage: null, skill: null, durability: null, durabilityMax: null }
+          : {}),
       },
     ]);
     setTimeout(() => this.nameInputs().at(-1)?.nativeElement.focus());

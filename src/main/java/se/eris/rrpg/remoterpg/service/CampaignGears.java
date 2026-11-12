@@ -44,6 +44,7 @@ public class CampaignGears {
     public static final int MAX_LOCATION_NUMBER = HitLocations.MAX_NUMBER;
     public static final int MAX_DAMAGE = 40;
     public static final int MAX_DURABILITY = 999;
+    public static final int MAX_SKILL = CharacterSheets.MAX_SKILL_NAME;
 
     private final CampaignGearRepository gear;
     private final CampaignStatRepository stats;
@@ -73,6 +74,7 @@ public class CampaignGears {
         entry.setWeapon(g.weapon());
         entry.setDamage(g.damage());
         entry.setDurabilityMax(g.durabilityMax());
+        entry.setSkill(g.skill());
     }
 
     /** Replaces the campaign's library (GM); sheets keep their copies of what is left out. */
@@ -128,7 +130,7 @@ public class CampaignGears {
      * Names present, at most {@link #MAX_NAME} characters and unique (ignoring case); changes within
      * {@link #MAX_CHANGE}; hit location numbers from 1 up, each once; stats the campaign has, skills named, each once.
      * Weapons' damage at most {@link #MAX_DAMAGE} characters, their max durability from 0 to {@link #MAX_DURABILITY}
-     * and what is left of it from 0 to the max.
+     * and what is left of it from 0 to the max, and their skill names at most {@link #MAX_SKILL} characters.
      */
     public static void validate(List<GearDto> list, Set<UUID> statIds) {
         if (list.size() > MAX_GEAR) {
@@ -181,6 +183,9 @@ public class CampaignGears {
             if (g.durability() != null && (max == null || g.durability() < 0 || g.durability() > max)) {
                 throw Errors.badRequest("The durability left of " + name + " must be from 0 to its max");
             }
+            if (g.skill() != null && g.skill().length() > MAX_SKILL) {
+                throw Errors.badRequest("The skill of " + name + " can be at most " + MAX_SKILL + " characters");
+            }
         }
     }
 
@@ -204,9 +209,9 @@ public class CampaignGears {
     }
 
     /**
-     * The same for weapons ({@code weapons}), keeping their damage (at most {@link #MAX_DAMAGE} characters) and max
-     * durability (from 0 to {@link #MAX_DURABILITY}), and on a sheet what is left of it when the file gives that
-     * (from 0 to the max).
+     * The same for weapons ({@code weapons}), keeping their damage (at most {@link #MAX_DAMAGE} characters), skill
+     * (at most {@link #MAX_SKILL}) and max durability (from 0 to {@link #MAX_DURABILITY}), and on a sheet what is left
+     * of it when the file gives that (from 0 to the max).
      */
     public static List<GearDto> fromFile(List<SheetInput.Gear> list, Map<String, UUID> statIdsByAbbreviation,
                                          boolean onSheet, boolean weapons) {
@@ -255,8 +260,9 @@ public class CampaignGears {
                     ? g.durability() : null;
             Integer left = onSheet && max != null && g.durabilityCurrent() != null && g.durabilityCurrent() >= 0
                     && g.durabilityCurrent() <= max ? g.durabilityCurrent() : null;
+            String skill = g.skill() == null || g.skill().trim().length() > MAX_SKILL ? null : g.skill().trim();
             result.add(new GearDto(null, name, onSheet ? !Boolean.FALSE.equals(g.on()) : null, armor, statChanges,
-                    skillChanges, weapons, damage, left, max));
+                    skillChanges, weapons, damage, left, max, skill));
         }
         return result;
     }
@@ -264,13 +270,13 @@ public class CampaignGears {
     /** Gear as a file writes it, with stats by abbreviation; changes of stats the campaign no longer has are left out. */
     public static SheetInput.Gear toFile(String name, Boolean active, GearEffects effects,
                                          Map<UUID, String> abbreviationsById) {
-        return toFile(name, active, effects, abbreviationsById, null, null, null);
+        return toFile(name, active, effects, abbreviationsById, null, null, null, null);
     }
 
-    /** The same for a weapon, with its damage, max durability and (on a sheet) what is left of it. */
+    /** The same for a weapon, with its damage, max durability, (on a sheet) what is left of it, and its skill. */
     public static SheetInput.Gear toFile(String name, Boolean active, GearEffects effects,
                                          Map<UUID, String> abbreviationsById, String damage, Integer durability,
-                                         Integer durabilityCurrent) {
+                                         Integer durabilityCurrent, String skill) {
         Map<String, Integer> statChanges = new LinkedHashMap<>();
         effects.stats().forEach(s -> {
             String abbreviation = abbreviationsById.get(s.statId());
@@ -290,7 +296,7 @@ public class CampaignGears {
             }
         }
         return new SheetInput.Gear(name, active, everywhere, locationAp, statChanges, skillChanges, damage, durability,
-                durabilityCurrent);
+                durabilityCurrent, skill);
     }
 
     private static boolean inRange(int change) {

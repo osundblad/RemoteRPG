@@ -418,6 +418,41 @@ describe('sheet files', () => {
     expect(read.ok && read.ignored).toEqual(['Bow range', 'Bow damage [1]', 'Bow durability 1000']);
   });
 
+  it('write and read the skill a weapon is used with, after its damage', () => {
+    const sheet: CharacterSheet = {
+      characterId: 'c',
+      tokenIds: ['t'],
+      stats: [],
+      skills: [],
+      total: null,
+      locations: [],
+      gear: [
+        {
+          id: 'w',
+          name: 'Kortsvärd',
+          active: true,
+          armor: [],
+          stats: [],
+          skills: [],
+          weapon: true,
+          damage: '1T8',
+          skill: 'Svärd',
+          durability: 12,
+          durabilityMax: 12,
+        },
+      ],
+    };
+    const text = sheetToYaml('PC', 'Lina', sheet, stats, [], hitPoints);
+    expect(text).toContain('  Kortsvärd: { damage: 1T8, skill: Svärd, durability: 12 }\n');
+    const read = sheetFromYaml(text + `  Kniv: { skill: 3 }\n  Spjut: { skill: ${'x'.repeat(41)} }\n`);
+    expect(read.ok && read.sheet.weapons).toEqual([
+      { name: 'Kortsvärd', damage: '1T8', skill: 'Svärd', durability: 12 },
+      { name: 'Kniv' },
+      { name: 'Spjut' },
+    ]);
+    expect(read.ok && read.ignored).toEqual(['Kniv skill 3', `Spjut skill ${'x'.repeat(41)}`]);
+  });
+
   it('give Total HP the armor points when the campaign uses no hit locations', () => {
     const sheet: CharacterSheet = {
       characterId: 'c',

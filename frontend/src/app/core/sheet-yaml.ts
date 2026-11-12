@@ -1,5 +1,12 @@
 import { Document, isMap, isPair, parseDocument } from 'yaml';
-import { gearOfKind, gearToInput, MAX_DAMAGE, MAX_DURABILITY, MAX_GEAR_CHANGE } from './gear';
+import {
+  gearOfKind,
+  gearToInput,
+  MAX_DAMAGE,
+  MAX_DURABILITY,
+  MAX_GEAR_CHANGE,
+  MAX_WEAPON_SKILL,
+} from './gear';
 import { tableNamed, tableOf } from './hit-tables';
 import {
   CampaignSkill,
@@ -31,7 +38,7 @@ const HP_KEYS = ['table', 'total', 'locations', 'ap'];
 const SKILL_KEYS = ['value', 'experience', 'held'];
 const LOCATION_KEYS = ['name', 'hp', 'ap'];
 const GEAR_KEYS = ['on', 'ap', 'locations', 'stats', 'skills'];
-const WEAPON_KEYS = [...GEAR_KEYS, 'damage', 'durability'];
+const WEAPON_KEYS = [...GEAR_KEYS, 'damage', 'skill', 'durability'];
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -64,7 +71,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  *   Dragonskin: { on: false, ap: 6, stats: { CHA: -4 } }
  *   Helmet: { ap: { all: 1, 7: 3 } }
  * weapons:
- *   Broadsword: { damage: 1D8+1, durability: 12 }
+ *   Broadsword: { damage: 1D8+1, skill: Sword, durability: 12 }
  *   Dagger: { on: false, damage: 1D4, durability: 8, stats: { DEX: 1 } }
  * </pre>
  *
@@ -73,7 +80,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * not the campaign's first, which a file without one gets. Only max HP is written. With armor, each hit location the
  * campaign uses has its base armor points, or Total HP has them ({@code hp.ap}) when it uses none. Gear is on unless
  * it says {@code on: false}; its armor points are at every location (or Total HP), or by hit location number with
- * {@code all} for every location. Weapons are gear with damage and a max durability; what is left of it is kept on
+ * {@code all} for every location. Weapons are gear with damage, the skill they are used with (by the name of one of
+ * the sheet's skills) and a max durability; what is left of it is kept on
  * the sheet, like current HP, and not written. Every campaign stat and skill, and
  * Total HP and the hit locations the campaign uses, are listed, those without a value left empty (read back as not
  * set), so the file is also a template to fill in. The campaign's skills come first, in its order with its groups as
@@ -367,8 +375,8 @@ export function gearFromYaml(text: string, ignored: string[]): GearFile {
  * Gear by name, from {@code Dragonskin: { on: false, ap: { all: 1, 3: 6 }, stats: { CHA: -4 } }} ({@code ap: 1}
  * alone: at every location), leaving out what cannot be used: changes that are not whole numbers from -999 to 999,
  * and location numbers that are not whole numbers from 1 up. A name without anything is gear that does nothing.
- * {@code weapons} also have {@code damage} (at most 40 characters) and {@code durability} (a whole number from 0 to
- * 999).
+ * {@code weapons} also have {@code damage} (at most 40 characters), the {@code skill} they are used with (a name of
+ * at most 40 characters) and {@code durability} (a whole number from 0 to 999).
  */
 export function gearValues(value: unknown, ignored: string[], weapons = false): GearInput[] {
   if (value === undefined || value === null) {
@@ -405,6 +413,12 @@ export function gearValues(value: unknown, ignored: string[], weapons = false): 
         }
       } else if (damage !== undefined && damage !== null && damage !== '') {
         ignored.push(`${name} damage ${shown(damage)}`);
+      }
+      const skill = e['skill'];
+      if (typeof skill === 'string' && skill.trim() && skill.trim().length <= MAX_WEAPON_SKILL) {
+        gear.skill = skill.trim();
+      } else if (skill !== undefined && skill !== null && skill !== '') {
+        ignored.push(`${name} skill ${shown(skill)}`);
       }
       const durability = e['durability'];
       if (

@@ -179,7 +179,7 @@ public class ArchiveService {
         return campaignGears.list(sessionId).stream()
                 .filter(g -> g.weapon() == weapons)
                 .map(g -> CharacterSheets.gearEntry(CampaignGears.toFile(g.name(), null, g.effects(), abbreviations,
-                        g.damage(), g.durabilityMax(), null)))
+                        g.damage(), g.durabilityMax(), null, g.skill())))
                 .toList();
     }
 

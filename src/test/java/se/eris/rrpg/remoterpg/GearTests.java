@@ -299,6 +299,33 @@ class GearTests {
     }
 
     @Test
+    void weaponsNameTheSkillTheyAreUsedWithOnSheetsInTheLibraryAndInArchives() {
+        GearDto sword = replaceWeapons(new SheetInput.Gear("Sword", null, null, null, null, null, "1D8", 12, null,
+                " Swords ")).sheet().sheet().gear().getFirst();
+        assertThat(sword.skill()).isEqualTo("Swords");
+        assertThat(replaceWeapons(new SheetInput.Gear("Sword", null, null, null, null, null, "1D8", 12, null,
+                "x".repeat(41))).sheet().sheet().gear().getFirst().skill()).isNull();
+
+        GearDto axe = new GearDto(null, "Axe", null, null, null, null, true, "2D6", null, 20, "Axes");
+        GearDto template = gear.update(gm, sessionId, new UpdateCampaignGearRequest(List.of(axe))).gear().getFirst();
+        assertThat(template.skill()).isEqualTo("Axes");
+        GearDto copy = sheets.setGear(player, sessionId, hero, new SheetGearRequest(template.id(), null, null))
+                .sheet().sheet().gear().getLast();
+        assertThat(copy.skill()).isEqualTo("Axes");
+        assertThat(new GearDto(null, "Boots", null, null, null, null, false, null, null, null, "Kicks").skill())
+                .isNull();
+
+        GearEntry entry = CharacterSheets.gearEntry(CampaignGears.toFile("Axe", true, copy.effects(), Map.of(),
+                copy.damage(), copy.durabilityMax(), copy.durability(), copy.skill()));
+        assertThat(entry.skill()).isEqualTo("Axes");
+        assertThat(CharacterSheets.gearInput(entry).skill()).isEqualTo("Axes");
+
+        assertThatThrownBy(() -> gear.update(gm, sessionId, new UpdateCampaignGearRequest(List.of(
+                new GearDto(null, "Axe", null, null, null, null, true, null, null, null, "x".repeat(41))))))
+                .hasMessageContaining("skill");
+    }
+
+    @Test
     void archivesFromBeforeArmorPerLocationGiveTheArmorAtEachOfTheirLocations() {
         assertThat(CharacterSheets.gearInput(new GearEntry("Byrnie", true, 5, null, List.of(3, 4), null, null)))
                 .isEqualTo(new SheetInput.Gear("Byrnie", true, null, Map.of(3, 5, 4, 5), null, null));

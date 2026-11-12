@@ -154,7 +154,8 @@ public class CharacterSheet {
 
     /**
      * A piece of gear on the sheet, its changes applying only while it is on ({@code active}). A weapon also has
-     * {@code damage} and {@code durability}, which wears down from {@code durabilityMax} (null: none).
+     * {@code damage} and {@code durability}, which wears down from {@code durabilityMax} (null: none), and is used with
+     * the sheet's skill called {@code skill} (ignoring case; null: none).
      */
     @Embeddable
     @Getter
@@ -185,8 +186,15 @@ public class CharacterSheet {
 
         private Integer durabilityMax;
 
+        private String skill;
+
         public Gear(UUID id, String name, boolean active, GearEffects effects) {
-            this(id, name, active, effects, false, null, null, null);
+            this(id, name, active, effects, false, null, null, null, null);
+        }
+
+        public Gear(UUID id, String name, boolean active, GearEffects effects, boolean weapon, String damage,
+                    Integer durability, Integer durabilityMax) {
+            this(id, name, active, effects, weapon, damage, durability, durabilityMax, null);
         }
     }
 }

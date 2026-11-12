@@ -188,8 +188,8 @@ export interface CharacterSheet {
  * its changes only apply while it is {@code active}. Armor points, which may be negative, at the hit location with
  * the {@code location} number (null: every location, or Total HP without locations), each location once; stats by
  * id and skills by name up or down. A new piece has no id until it is saved. A {@code weapon} also has
- * {@code damage}, e.g. "1T8", and on a sheet a {@code durability} that wears down from {@code durabilityMax} (null:
- * none; in the library copies start at the max).
+ * {@code damage}, e.g. "1T8", on a sheet a {@code durability} that wears down from {@code durabilityMax} (null:
+ * none; in the library copies start at the max), and the name of the sheet's {@code skill} it is used with.
  */
 export interface Gear {
   id: string | null;
@@ -202,6 +202,7 @@ export interface Gear {
   damage?: string | null;
   durability?: number | null;
   durabilityMax?: number | null;
+  skill?: string | null;
 }
 
 /** Armor points a piece of gear gives at a hit location by number; null: at every location (or Total HP). */
@@ -213,8 +214,9 @@ export interface GearArmor {
 /**
  * Gear as a file writes it: whether it is {@code on} (sheets only; missing: on), armor points {@code ap} at every
  * location and {@code locationAp} by hit location number, stat changes by abbreviation and skill changes by name.
- * A weapon also has {@code damage} and a max {@code durability}; {@code durabilityCurrent} is how much is left
- * (missing: what the sheet's weapon of the same name had, else all of it).
+ * A weapon also has {@code damage}, the {@code skill} it is used with and a max {@code durability};
+ * {@code durabilityCurrent} is how much is left (missing: what the sheet's weapon of the same name had, else all of
+ * it).
  */
 export interface GearInput {
   name: string;
@@ -224,6 +226,7 @@ export interface GearInput {
   stats?: Record<string, number> | null;
   skills?: Record<string, number> | null;
   damage?: string | null;
+  skill?: string | null;
   durability?: number | null;
   durabilityCurrent?: number | null;
 }

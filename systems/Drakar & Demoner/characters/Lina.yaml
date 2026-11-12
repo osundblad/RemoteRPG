@@ -53,5 +53,5 @@ gear:
   Fjällpansarhud (formel): { ap: 4, stats: { KAR: -4 } }
   Skyddad (vild magi): { ap: 2 }
 weapons:
-  Kortsvärd: { damage: 1T8, durability: 12 }
-  Kniv: { on: false, damage: 1T4, durability: 8, stats: { SMI: 1 } }
+  Kortsvärd: { damage: 1T8, durability: 12, skill: Kortsvärd }
+  Kniv: { on: false, stats: { SMI: 1 }, damage: 1T4, durability: 8, skill: Kniv }

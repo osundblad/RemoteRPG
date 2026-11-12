@@ -258,7 +258,8 @@ public class CharacterSheets {
             checkRoomForGear(sheet, 1);
             String name = uniqueGearName(sheet, template.getName());
             sheet.getGear().add(new Gear(UUID.randomUUID(), name, true, template.getEffects(), template.isWeapon(),
-                    template.getDamage(), template.getDurabilityMax(), template.getDurabilityMax()));
+                    template.getDamage(), template.getDurabilityMax(), template.getDurabilityMax(),
+                    template.getSkill()));
         } else if (request.add() != null) {
             CampaignGears.validate(request.add(), stats.findBySessionIdOrderBySortOrder(sessionId).stream()
                     .map(CampaignStat::getId).collect(Collectors.toSet()));
@@ -297,7 +298,7 @@ public class CharacterSheets {
             left = before == null || before.getDurability() == null ? max : Math.min(before.getDurability(), max);
         }
         return new Gear(UUID.randomUUID(), name, !Boolean.FALSE.equals(g.active()), g.effects(), g.weapon(),
-                g.damage(), max == null ? null : left, max);
+                g.damage(), max == null ? null : left, max, g.skill());
     }
 
     private static void checkRoomForGear(CharacterSheet sheet, int added) {
@@ -555,13 +556,13 @@ public class CharacterSheets {
     private static List<GearEntry> gearEntries(CharacterSheet sheet, boolean weapons, Map<UUID, String> statNames) {
         return sheet.getGear().stream().filter(g -> g.isWeapon() == weapons)
                 .map(g -> gearEntry(CampaignGears.toFile(g.getName(), g.isActive(), g.getEffects(), statNames,
-                        g.getDamage(), g.getDurabilityMax(), g.getDurability())))
+                        g.getDamage(), g.getDurabilityMax(), g.getDurability(), g.getSkill())))
                 .toList();
     }
 
     public static GearEntry gearEntry(SheetInput.Gear g) {
         return new GearEntry(g.name(), g.on(), g.ap(), g.locationAp().isEmpty() ? null : g.locationAp(), null,
-                g.stats(), g.skills(), g.damage(), g.durability(), g.durabilityCurrent());
+                g.stats(), g.skills(), g.damage(), g.durability(), g.durabilityCurrent(), g.skill());
     }
 
     public static SheetInput.Gear gearInput(GearEntry g) {
@@ -570,12 +571,12 @@ public class CharacterSheets {
         }
         if (g.locations() == null || g.locations().isEmpty() || g.ap() == null) {
             return new SheetInput.Gear(g.name(), g.on(), g.ap(), g.locationAp(), g.stats(), g.skills(), g.damage(),
-                    g.durability(), g.durabilityCurrent());
+                    g.durability(), g.durabilityCurrent(), g.skill());
         }
         Map<Integer, Integer> locationAp = new LinkedHashMap<>();
         g.locations().forEach(n -> locationAp.put(n, g.ap()));
         return new SheetInput.Gear(g.name(), g.on(), null, locationAp, g.stats(), g.skills(), g.damage(),
-                g.durability(), g.durabilityCurrent());
+                g.durability(), g.durabilityCurrent(), g.skill());
     }
 
     /**

@@ -132,8 +132,9 @@ export function errorText(e: unknown, fallback: string): string {
  * experience gives it to them. While the form is open, Download gives the form's values and Upload puts a file's values
  * in the form. Hovering a stat shows - and + by its abbreviation, which lower or raise it temporarily (a modifier kept
  * on the sheet, shown the campaign's way); clicking a modified value takes the modifier away. The sheet's gear is
- * turned on and off here, and so are its weapons, below it, whose durability left is stepped down and up here too;
- * Edit sheet adds copies from the campaign's library and new gear of the character's own. While on, it changes the stats, skills and armor
+ * turned on and off here, and so are its weapons, below it. A weapon shows the skill it is used with, with its value
+ * and experience buttons like in the skills list; its durability left, on a second line folded behind an arrow, is
+ * stepped down and up here too. Edit sheet adds copies from the campaign's library and new gear of the character's own. While on, it changes the stats, skills and armor
  * points shown (never below 0). With armor, each HP row shows its armor points. The character's description comes
  * first: one for all its tokens, on every map, shown to everybody who sees one of them.
  */
@@ -449,47 +450,50 @@ export function errorText(e: unknown, fallback: string): string {
           <ul class="skills" aria-label="Skills">
             @for (skill of skillRows(); track skill.name) {
               <li>
-                <span class="skill-name">{{ skill.name }}</span
-                ><span
-                  class="value"
-                  [class.lowered]="skill.change < 0"
-                  [class.raised]="skill.change > 0"
-                  [title]="skill.title"
-                >
-                  @if (skill.change) {
-                    <span class="modified"
-                      ><ng-container *ngTemplateOutlet="changed; context: { $implicit: skill }"
-                    /></span>
-                  } @else {
-                    {{ skill.value }}
-                  }
-                </span>
-                @if (trackExperience()) {
-                  @if (isGm()) {
-                    <span
-                      class="xp-seen"
-                      title="Experience the player sees"
-                      [attr.aria-label]="'Experience in ' + skill.name"
-                      >{{ skill.experience ?? 0 }}</span
-                    >
-                  }
-                  @if (readOnly()) {
-                    <span class="xp-seen" [attr.aria-label]="'Experience in ' + skill.name">{{
-                      experienceOf(skill)
-                    }}</span>
-                  } @else {
-                    <app-experience-stepper
-                      [value]="experienceOf(skill)"
-                      [skill]="skill.name"
-                      [held]="isGm()"
-                      (stepped)="changeExperience(skill.name, experienceOf(skill) + $event)"
-                    />
-                  }
-                }
+                <span class="skill-name">{{ skill.name }}</span>
+                <ng-container *ngTemplateOutlet="skillValue; context: { $implicit: skill }" />
               </li>
             }
           </ul>
         }
+        <ng-template #skillValue let-skill>
+          <span
+            class="value"
+            [class.lowered]="skill.change < 0"
+            [class.raised]="skill.change > 0"
+            [title]="skill.title"
+          >
+            @if (skill.change) {
+              <span class="modified"
+                ><ng-container *ngTemplateOutlet="changed; context: { $implicit: skill }"
+              /></span>
+            } @else {
+              {{ skill.value }}
+            }
+          </span>
+          @if (trackExperience()) {
+            @if (isGm()) {
+              <span
+                class="xp-seen"
+                title="Experience the player sees"
+                [attr.aria-label]="'Experience in ' + skill.name"
+                >{{ skill.experience ?? 0 }}</span
+              >
+            }
+            @if (readOnly()) {
+              <span class="xp-seen" [attr.aria-label]="'Experience in ' + skill.name">{{
+                experienceOf(skill)
+              }}</span>
+            } @else {
+              <app-experience-stepper
+                [value]="experienceOf(skill)"
+                [skill]="skill.name"
+                [held]="isGm()"
+                (stepped)="changeExperience(skill.name, experienceOf(skill) + $event)"
+              />
+            }
+          }
+        </ng-template>
         @if (hpRows().length) {
           <ul class="hp" aria-label="Hit points">
             @for (row of hpRows(); track row.key) {
@@ -596,8 +600,10 @@ export function errorText(e: unknown, fallback: string): string {
         @if (sheetWeapons().length) {
           <div class="gear" role="group" aria-label="Weapons">
             <span class="heading">Weapons</span>
-            <ul class="gear-list">
-              @for (g of sheetWeapons(); track g.id) {
+            <ul class="gear-list weapon-list">
+              @for (w of weaponRows(); track w.gear.id) {
+                @let g = w.gear;
+                @let open = unfolded().has(g.id!);
                 <li [class.off]="!g.active">
                   <label [title]="g.active ? 'Equipped' : 'Not equipped'">
                     <input
@@ -608,35 +614,63 @@ export function errorText(e: unknown, fallback: string): string {
                     />
                     {{ g.name }}
                   </label>
-                  <span class="effects">{{ describe(g) }}</span>
-                  @if (g.durabilityMax != null) {
-                    <span class="durability" title="Durability left / max">
-                      @if (!readOnly()) {
-                        <button
-                          type="button"
-                          class="step"
-                          [attr.aria-label]="'Lower the durability of ' + g.name"
-                          [disabled]="(g.durability ?? 0) <= 0"
-                          (click)="setDurability(g, (g.durability ?? 0) - 1)"
-                        >
-                          -
-                        </button>
-                      }
-                      <span class="value" [class.broken]="(g.durability ?? 0) <= 0">
-                        {{ g.durability ?? 0 }}/{{ g.durabilityMax }}
-                      </span>
-                      @if (!readOnly()) {
-                        <button
-                          type="button"
-                          class="step"
-                          [attr.aria-label]="'Raise the durability of ' + g.name"
-                          [disabled]="(g.durability ?? 0) >= g.durabilityMax"
-                          (click)="setDurability(g, (g.durability ?? 0) + 1)"
-                        >
-                          +
-                        </button>
-                      }
+                  @if (w.skill; as skill) {
+                    <span class="weapon-skill" [title]="skill.name">
+                      <ng-container *ngTemplateOutlet="skillValue; context: { $implicit: skill }" />
                     </span>
+                  } @else if (g.skill) {
+                    <span class="weapon-skill" [title]="'The sheet has no skill ' + g.skill">
+                      <span class="missing" [attr.aria-label]="'No skill ' + g.skill">-</span>
+                    </span>
+                  } @else {
+                    <span></span>
+                  }
+                  <span class="effects">{{ describe(g) }}</span>
+                  @if (g.durabilityMax == null) {
+                    <span></span>
+                  } @else {
+                    <button
+                      type="button"
+                      class="fold-arrow"
+                      [class.open]="open"
+                      [attr.aria-expanded]="open"
+                      [attr.aria-label]="(open ? 'Show less of ' : 'Show more of ') + g.name"
+                      (click)="toggleFold(g.id!)"
+                    >
+                      <app-icon name="chevron-down" [size]="14" />
+                    </button>
+                  }
+                  @if (g.durabilityMax != null && open) {
+                    <div class="more">
+                      <span class="more-label">Durability</span>
+                      <span class="durability" title="Durability left / max">
+                        @if (!readOnly()) {
+                          <button
+                            type="button"
+                            class="step"
+                            [attr.aria-label]="'Lower the durability of ' + g.name"
+                            [disabled]="(g.durability ?? 0) <= 0"
+                            (click)="setDurability(g, (g.durability ?? 0) - 1)"
+                          >
+                            -
+                          </button>
+                        }
+                        <span class="value" [class.broken]="(g.durability ?? 0) <= 0">
+                          {{ g.durability ?? 0 }}/{{ g.durabilityMax }}
+                        </span>
+                        @if (!readOnly()) {
+                          <button
+                            type="button"
+                            class="step"
+                            [attr.aria-label]="'Raise the durability of ' + g.name"
+                            [disabled]="(g.durability ?? 0) >= g.durabilityMax"
+                            (click)="setDurability(g, (g.durability ?? 0) + 1)"
+                          >
+                            +
+                          </button>
+                        }
+                      </span>
+                    </div>
                   }
                 </li>
               }
@@ -875,14 +909,56 @@ export function errorText(e: unknown, fallback: string): string {
     .gear-list .off label {
       color: var(--muted);
     }
+    .weapon-list {
+      display: grid;
+      grid-template-columns: auto auto 1fr auto;
+      column-gap: 0.75rem;
+    }
+    .weapon-list li {
+      display: grid;
+      grid-column: 1 / -1;
+      grid-template-columns: subgrid;
+    }
     .add-gear {
       font-size: 0.85rem;
+    }
+    .weapon-skill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+    .weapon-skill .missing {
+      color: var(--muted);
+    }
+    .gear-list .fold-arrow {
+      display: inline-flex;
+      align-self: center;
+      margin-left: auto;
+      padding: 0.1rem;
+      border: none;
+      background: none;
+      color: var(--muted);
+      cursor: pointer;
+      transition: transform 0.15s;
+    }
+    .gear-list .fold-arrow.open {
+      transform: rotate(180deg);
+    }
+    .gear-list .more {
+      grid-column: 1 / -1;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding-left: 1.4rem;
+      font-size: 0.8rem;
+    }
+    .gear-list .more-label {
+      color: var(--muted);
     }
     .gear-list .durability {
       display: inline-flex;
       align-items: center;
       gap: 0.2rem;
-      margin-left: auto;
       font-size: 0.8rem;
     }
     .gear-list .durability .step {
@@ -1229,6 +1305,27 @@ export class CharacterSheetPanel {
         };
       });
   });
+
+  /** The weapons, each with the row of the sheet's skill it is used with (by name, ignoring case; null: none). */
+  protected readonly weaponRows = computed(() => {
+    const skills = this.skillRows();
+    return this.sheetWeapons().map((gear) => {
+      const name = gear.skill?.trim().toLowerCase();
+      return { gear, skill: (name && skills.find((s) => s.name.toLowerCase() === name)) || null };
+    });
+  });
+  /** The weapons whose second line (durability) is unfolded, by id; folded by default. */
+  protected readonly unfolded = signal<ReadonlySet<string>>(new Set());
+
+  protected toggleFold(id: string): void {
+    this.unfolded.update((ids) => {
+      const next = new Set(ids);
+      if (!next.delete(id)) {
+        next.add(id);
+      }
+      return next;
+    });
+  }
 
   /** The skills with their values from the sheet ({@code base}) and with the gear that is on ({@code value}). */
   protected readonly skillRows = computed(() => {

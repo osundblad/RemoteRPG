@@ -62,15 +62,22 @@ public record SheetInput(Map<String, Integer> stats, Map<String, Integer> skills
      * A piece of gear as a file gives it: on unless {@code on} is false; armor points {@code ap} at every location (or
      * Total HP) and {@code locationAp} by hit location number; stat changes by abbreviation and skill changes by name.
      * A weapon also has {@code damage}, e.g. "1T8", and a max {@code durability}; {@code durabilityCurrent} is how
-     * much of it is left (missing: as much as the sheet's weapon of the same name had, else all of it).
+     * much of it is left (missing: as much as the sheet's weapon of the same name had, else all of it); {@code skill}
+     * names the sheet's skill it is used with.
      */
     public record Gear(String name, Boolean on, Integer ap, Map<Integer, Integer> locationAp,
                        Map<String, Integer> stats, Map<String, Integer> skills, String damage, Integer durability,
-                       Integer durabilityCurrent) {
+                       Integer durabilityCurrent, String skill) {
+
+        public Gear(String name, Boolean on, Integer ap, Map<Integer, Integer> locationAp,
+                    Map<String, Integer> stats, Map<String, Integer> skills, String damage, Integer durability,
+                    Integer durabilityCurrent) {
+            this(name, on, ap, locationAp, stats, skills, damage, durability, durabilityCurrent, null);
+        }
 
         public Gear(String name, Boolean on, Integer ap, Map<Integer, Integer> locationAp,
                     Map<String, Integer> stats, Map<String, Integer> skills) {
-            this(name, on, ap, locationAp, stats, skills, null, null, null);
+            this(name, on, ap, locationAp, stats, skills, null, null, null, null);
         }
     }
 }

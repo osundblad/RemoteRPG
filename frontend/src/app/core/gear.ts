@@ -6,6 +6,8 @@ export const MAX_GEAR_CHANGE = 999;
 export const MAX_GEAR_NAME = 40;
 /** The longest damage a weapon may have; the server's limit. */
 export const MAX_DAMAGE = 40;
+/** The longest skill name a weapon may have; the server's limit. */
+export const MAX_WEAPON_SKILL = 40;
 /** A weapon's durability is at most this; the server's limit. */
 export const MAX_DURABILITY = 999;
 
@@ -149,8 +151,8 @@ export function describeGear(
 }
 
 /**
- * Gear as a file writes it: stats by abbreviation, leaving out what is 0 or empty. A weapon has its damage and max
- * durability, and with {@code withCurrent} what is left of it.
+ * Gear as a file writes it: stats by abbreviation, leaving out what is 0 or empty. A weapon has its damage, skill and
+ * max durability, and with {@code withCurrent} what is left of it.
  */
 export function gearToInput(
   gear: Gear,
@@ -186,6 +188,7 @@ export function gearToInput(
     ...(Object.keys(statChanges).length ? { stats: statChanges } : {}),
     ...(Object.keys(skillChanges).length ? { skills: skillChanges } : {}),
     ...(gear.weapon && gear.damage?.trim() ? { damage: gear.damage.trim() } : {}),
+    ...(gear.weapon && gear.skill?.trim() ? { skill: gear.skill.trim() } : {}),
     ...(gear.weapon && gear.durabilityMax != null ? { durability: gear.durabilityMax } : {}),
     ...(gear.weapon && withCurrent && gear.durabilityMax != null && gear.durability != null
       ? { durabilityCurrent: gear.durability }
@@ -211,6 +214,7 @@ export function gearFromInput(
       ? {
           weapon: true,
           damage: input.damage ?? null,
+          skill: input.skill ?? null,
           durabilityMax: max,
           durability: onSheet && max !== null ? (input.durabilityCurrent ?? max) : null,
         }

@@ -859,19 +859,59 @@ describe('CharacterSheetPanel', () => {
       ]);
     });
 
-    it('lists the weapons below the gear, with damage and durability to step down and up', async () => {
+    it('lists the weapons below the gear, with durability on a folded second line to step down and up', async () => {
       loadSheet.mockResolvedValue(sheet({ gear: [sword, dragonskin] }));
-      const { root, settle } = await create();
+      const { root, fixture, settle } = await create();
       const groups = [...root.querySelectorAll('.gear[role=group]')];
       expect(groups.map((g) => g.getAttribute('aria-label'))).toEqual(['Gear', 'Weapons']);
       const weapons = groups[1];
       expect(weapons.querySelector('label')?.textContent?.trim()).toBe('Sword');
       expect(weapons.querySelector('.effects')?.textContent).toBe('1D8');
+      expect(weapons.querySelector('.durability')).toBeNull();
+      const arrow = weapons.querySelector('button[aria-label="Show more of Sword"]') as HTMLElement;
+      expect(arrow.getAttribute('aria-expanded')).toBe('false');
+      arrow.click();
+      fixture.detectChanges();
+      expect(arrow.getAttribute('aria-expanded')).toBe('true');
+      expect(arrow.getAttribute('aria-label')).toBe('Show less of Sword');
       expect(weapons.querySelector('.durability .value')?.textContent?.trim()).toBe('3/12');
       (weapons.querySelector('[aria-label="Lower the durability of Sword"]') as HTMLElement).click();
       await settle();
       expect(setSheetWeaponDurability).toHaveBeenCalledWith('t1', 'w1', 2);
       expect(root.querySelector('.durability .value')?.textContent?.trim()).toBe('2/12');
+      arrow.click();
+      fixture.detectChanges();
+      expect(weapons.querySelector('.durability')).toBeNull();
+    });
+
+    it('shows the skill a weapon is used with, its value with the gear and its experience to step', async () => {
+      loadSheet.mockResolvedValue(
+        sheet({
+          skills: [{ name: 'Broadsword', value: 55, experience: 1 }],
+          gear: [
+            dragonskin,
+            { ...sword, skill: 'broadsword' },
+            { ...sword, id: 'w2', name: 'Axe', skill: 'Axes', durabilityMax: null },
+          ],
+        }),
+      );
+      const { root, settle } = await create(hitPoints, true);
+      const weapons = root.querySelector('.gear[aria-label=Weapons]')!;
+      const [swordRow, axeRow] = [...weapons.querySelectorAll('li')];
+      expect(swordRow.querySelector('.weapon-skill')?.getAttribute('title')).toBe('Broadsword');
+      expect(partsOf(swordRow.querySelector('.weapon-skill .value')!)).toBe('55 ▲ 60');
+      expect(swordRow.querySelector('.xp-count')?.textContent?.trim()).toBe('1');
+      (
+        swordRow.querySelector('button[aria-label="More experience in Broadsword"]') as HTMLElement
+      ).click();
+      await settle();
+      expect(setExperience).toHaveBeenLastCalledWith('t1', 'Broadsword', 2);
+
+      expect(axeRow.querySelector('.weapon-skill')?.getAttribute('title')).toBe(
+        'The sheet has no skill Axes',
+      );
+      expect(axeRow.querySelector('.missing')?.textContent).toBe('-');
+      expect(axeRow.querySelector('.fold-arrow')).toBeNull();
     });
 
     it('edits the weapons apart from the gear and saves them as weapons', async () => {
