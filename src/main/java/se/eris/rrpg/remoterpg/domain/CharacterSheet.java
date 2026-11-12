@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.domain;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
@@ -64,10 +65,10 @@ public class CharacterSheet {
     @CollectionTable(name = "character_stat", joinColumns = @JoinColumn(name = "character_id"))
     private List<StatValue> stats = new ArrayList<>();
 
-    @ElementCollection
-    @CollectionTable(name = "character_skill", joinColumns = @JoinColumn(name = "character_id"))
-    @OrderColumn(name = "sort_order")
-    private List<SkillValue> skills = new ArrayList<>();
+    /** In the sheet's order, kept as JSON; replaced as a whole when one changes. */
+    @Convert(converter = SkillValuesConverter.class)
+    @Column(nullable = false)
+    private List<SkillValue> skills = List.of();
 
     @ElementCollection
     @CollectionTable(name = "character_location_hp", joinColumns = @JoinColumn(name = "character_id"))
@@ -105,26 +106,24 @@ public class CharacterSheet {
         }
     }
 
-    @Embeddable
-    @Getter
-    @Setter
-    @NoArgsConstructor
-    @AllArgsConstructor
-    public static class SkillValue {
+    /**
+     * A skill's value; {@code experience} collected in it, from 0 up; and {@code heldExperience}, from 0 up, which the
+     * GM has given in it and not granted yet: only the GM sees it.
+     */
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record SkillValue(String name, int value, int experience, int heldExperience) {
 
-        @Column(nullable = false)
-        private String name;
+        public SkillValue withName(String name) {
+            return new SkillValue(name, value, experience, heldExperience);
+        }
 
-        @Column(nullable = false)
-        private int value;
+        public SkillValue withExperience(int experience) {
+            return new SkillValue(name, value, experience, heldExperience);
+        }
 
-        /** Experience collected in the skill, from 0 up. */
-        @Column(nullable = false)
-        private int experience;
-
-        /** Experience the GM has given in the skill and not granted yet: only the GM sees it. From 0 up. */
-        @Column(nullable = false)
-        private int heldExperience;
+        public SkillValue withHeldExperience(int heldExperience) {
+            return new SkillValue(name, value, experience, heldExperience);
+        }
     }
 
     @Embeddable

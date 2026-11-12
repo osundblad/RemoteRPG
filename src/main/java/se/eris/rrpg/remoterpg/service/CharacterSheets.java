@@ -51,6 +51,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 /**
@@ -201,16 +202,16 @@ public class CharacterSheets {
         }
         CharacterSheet sheet = sheets.findById(token.getCharacterId())
                 .orElseThrow(() -> Errors.badRequest("The character has no sheet"));
-        SkillValue skill = sheet.getSkills().stream().filter(s -> key(s.getName()).equals(key(request.skill())))
-                .findFirst().orElseThrow(() -> Errors.badRequest("The character has no skill " + request.skill()));
-        int before = actor.isGm() ? skill.getHeldExperience() : skill.getExperience();
+        List<SkillValue> skills = new ArrayList<>(sheet.getSkills());
+        int index = IntStream.range(0, skills.size())
+                .filter(i -> key(skills.get(i).name()).equals(key(request.skill()))).findFirst()
+                .orElseThrow(() -> Errors.badRequest("The character has no skill " + request.skill()));
+        SkillValue skill = skills.get(index);
+        int before = actor.isGm() ? skill.heldExperience() : skill.experience();
         int after = request.experience() != null ? request.experience()
                 : Math.clamp((long) before + request.add(), 0, Integer.MAX_VALUE);
-        if (actor.isGm()) {
-            skill.setHeldExperience(after);
-        } else {
-            skill.setExperience(after);
-        }
+        skills.set(index, actor.isGm() ? skill.withHeldExperience(after) : skill.withExperience(after));
+        sheet.setSkills(List.copyOf(skills));
         sheets.save(sheet);
         return change(sessionId, token.getCharacterId(), sheet);
     }
@@ -355,16 +356,14 @@ public class CharacterSheets {
 
     /** @return whether any skill had held experience */
     private static boolean grant(CharacterSheet sheet) {
-        boolean any = false;
-        for (SkillValue skill : sheet.getSkills()) {
-            if (skill.getHeldExperience() > 0) {
-                skill.setExperience((int) Math.min(Integer.MAX_VALUE,
-                        (long) skill.getExperience() + skill.getHeldExperience()));
-                skill.setHeldExperience(0);
-                any = true;
-            }
+        if (sheet.getSkills().stream().noneMatch(s -> s.heldExperience() > 0)) {
+            return false;
         }
-        return any;
+        sheet.setSkills(sheet.getSkills().stream()
+                .map(s -> s.heldExperience() == 0 ? s : s.withExperience((int) Math.min(Integer.MAX_VALUE,
+                        (long) s.experience() + s.heldExperience())).withHeldExperience(0))
+                .toList());
+        return true;
     }
 
     /** Checks a sheet for a new character before its token is saved. */
@@ -435,8 +434,8 @@ public class CharacterSheets {
         Map<String, Integer> skills = new LinkedHashMap<>();
         Map<String, Integer> experience = new HashMap<>();
         sheet.getSkills().forEach(s -> {
-            skills.put(s.getName(), s.getValue());
-            experience.put(s.getName(), s.getExperience());
+            skills.put(s.name(), s.value());
+            experience.put(s.name(), s.experience());
         });
         apply(sheet, new SheetInput(source.stats(), skills, source.hp(), experience, null, null, null, null), false);
 
@@ -489,20 +488,20 @@ public class CharacterSheets {
         newByOldName.forEach((old, name) -> renames.put(key(old), name));
         List<Change> changes = new ArrayList<>();
         for (CharacterSheet sheet : sheets.findBySessionId(sessionId)) {
-            List<SkillValue> list = sheet.getSkills();
-            Set<String> had = list.stream().map(s -> key(s.getName())).collect(Collectors.toSet());
+            List<SkillValue> list = new ArrayList<>(sheet.getSkills());
+            Set<String> had = list.stream().map(s -> key(s.name())).collect(Collectors.toSet());
             boolean changed = false;
             for (int i = 0; i < list.size(); i++) {
                 SkillValue skill = list.get(i);
-                String name = renames.get(key(skill.getName()));
-                boolean taken = name != null && !key(name).equals(key(skill.getName())) && had.contains(key(name));
-                if (name != null && !taken && !name.equals(skill.getName())) {
-                    list.set(i, new SkillValue(name, skill.getValue(), skill.getExperience(),
-                            skill.getHeldExperience()));
+                String name = renames.get(key(skill.name()));
+                boolean taken = name != null && !key(name).equals(key(skill.name())) && had.contains(key(name));
+                if (name != null && !taken && !name.equals(skill.name())) {
+                    list.set(i, skill.withName(name));
                     changed = true;
                 }
             }
             if (changed) {
+                sheet.setSkills(List.copyOf(list));
                 sheets.save(sheet);
                 changes.add(change(sessionId, sheet.getCharacterId(), sheet));
             }
@@ -531,7 +530,7 @@ public class CharacterSheets {
                 .map(s -> new SheetEntry(s.getCharacterId(),
                         s.getStats().stream().collect(Collectors.toMap(v -> statNames.get(v.getStatId()),
                                 StatValue::getValue, (a, _) -> a, LinkedHashMap::new)),
-                        s.getSkills().stream().collect(Collectors.toMap(SkillValue::getName, SkillValue::getValue,
+                        s.getSkills().stream().collect(Collectors.toMap(SkillValue::name, SkillValue::value,
                                 (a, _) -> a, LinkedHashMap::new)),
                         s.getTotalHpMax(), s.getTotalHpCurrent(),
                         s.getLocations().stream().map(l -> {
@@ -542,11 +541,11 @@ public class CharacterSheets {
                             return new LocationHpEntry(location.getName(), l.getMaxHp(), l.getCurrentHp(),
                                     location.getNumber(), l.getAp() == 0 ? null : l.getAp(), table);
                         }).toList(),
-                        s.getSkills().stream().filter(v -> v.getExperience() > 0)
-                                .collect(Collectors.toMap(SkillValue::getName, SkillValue::getExperience,
+                        s.getSkills().stream().filter(v -> v.experience() > 0)
+                                .collect(Collectors.toMap(SkillValue::name, SkillValue::experience,
                                         (a, _) -> a, LinkedHashMap::new)),
-                        s.getSkills().stream().filter(v -> v.getHeldExperience() > 0)
-                                .collect(Collectors.toMap(SkillValue::getName, SkillValue::getHeldExperience,
+                        s.getSkills().stream().filter(v -> v.heldExperience() > 0)
+                                .collect(Collectors.toMap(SkillValue::name, SkillValue::heldExperience,
                                         (a, _) -> a, LinkedHashMap::new)),
                         s.getStats().stream().filter(v -> v.getModifier() != 0)
                                 .collect(Collectors.toMap(v -> statNames.get(v.getStatId()), StatValue::getModifier,
@@ -790,7 +789,7 @@ public class CharacterSheets {
                 }
             });
         } else {
-            sheet.getSkills().forEach(s -> held.putIfAbsent(key(s.getName()), s.getHeldExperience()));
+            sheet.getSkills().forEach(s -> held.putIfAbsent(key(s.name()), s.heldExperience()));
         }
         List<SkillValue> skillValues = new ArrayList<>();
         if (input.skills() != null) {
@@ -866,8 +865,7 @@ public class CharacterSheets {
 
         sheet.getStats().clear();
         sheet.getStats().addAll(statValues);
-        sheet.getSkills().clear();
-        sheet.getSkills().addAll(skillValues);
+        sheet.setSkills(List.copyOf(skillValues));
         sheet.getLocations().clear();
         sheet.getLocations().addAll(locationValues);
         sheet.setTotalAp(totalAp);
@@ -994,8 +992,8 @@ public class CharacterSheets {
                         .map(v -> new CharacterSheetDto.StatValue(v.getStatId(), v.getValue(), v.getModifier()))
                         .toList(),
                 sheet.getSkills().stream()
-                        .map(s -> new CharacterSheetDto.Skill(s.getName(), s.getValue(), s.getExperience(),
-                                gm && s.getHeldExperience() > 0 ? s.getHeldExperience() : null)).toList(),
+                        .map(s -> new CharacterSheetDto.Skill(s.name(), s.value(), s.experience(),
+                                gm && s.heldExperience() > 0 ? s.heldExperience() : null)).toList(),
                 sheet.getTotalHpMax() == null ? null
                         : new CharacterSheetDto.Hp(sheet.getTotalHpMax(), Objects.requireNonNull(sheet.getTotalHpCurrent())),
                 sheet.getLocations().stream()
