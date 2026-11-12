@@ -955,13 +955,30 @@ export class PixiBoard {
     this.host.addEventListener('contextmenu', this.preventContextMenu);
     this.drawWorldBackground();
     this.resetView();
-    // When the board gets more or less room (a tab bar appears, the window changes) the middle of the view stays
-    // put instead of the top left corner.
-    let previous = { width: app.screen.width, height: app.screen.height };
-    app.renderer.on('resize', (width: number, height: number) => {
-      world.position.x += (width - previous.width) / 2;
-      world.position.y += (height - previous.height) / 2;
-      previous = { width, height };
+    // When a side panel opens or closes, or the tab bar appears, the map stays where it is on the screen; when the
+    // window changes size, the middle of the view stays put instead of the top left corner.
+    const placement = () => {
+      const rect = this.host.getBoundingClientRect();
+      return {
+        left: rect.left,
+        top: rect.top,
+        width: app.screen.width,
+        height: app.screen.height,
+        windowWidth: window.innerWidth,
+        windowHeight: window.innerHeight,
+      };
+    };
+    let previous = placement();
+    app.renderer.on('resize', () => {
+      const now = placement();
+      if (now.windowWidth === previous.windowWidth && now.windowHeight === previous.windowHeight) {
+        world.position.x -= now.left - previous.left;
+        world.position.y -= now.top - previous.top;
+      } else {
+        world.position.x += (now.width - previous.width) / 2;
+        world.position.y += (now.height - previous.height) / 2;
+      }
+      previous = now;
     });
     // Pixi's resizeTo only reacts to window resizes; watch the host too so folding the side panel (or showing the
     // tab bar) lets the board reclaim the freed space instead of leaving it blank.
