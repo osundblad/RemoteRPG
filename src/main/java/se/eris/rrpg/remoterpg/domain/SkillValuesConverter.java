@@ -4,7 +4,6 @@ import jakarta.persistence.AttributeConverter;
 import jakarta.persistence.Converter;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet.SkillValue;
 import tools.jackson.core.type.TypeReference;
-import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
@@ -13,9 +12,7 @@ import java.util.List;
 @Converter
 public class SkillValuesConverter implements AttributeConverter<List<SkillValue>, String> {
 
-    /** Numbers a stored skill lacks (e.g. added to {@link SkillValue} later) are 0. */
-    private static final JsonMapper JSON = JsonMapper.builder()
-            .disable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES).build();
+    private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final TypeReference<List<SkillValue>> LIST = new TypeReference<>() {
     };
 

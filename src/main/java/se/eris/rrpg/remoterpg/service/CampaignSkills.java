@@ -107,10 +107,10 @@ public class CampaignSkills {
         List<CharacterSheets.Change> changes = characterSheets.renameSkills(sessionId, renamed);
         GameSession session = sessions.findById(sessionId).orElseThrow(() -> Errors.notFound("Session not found"));
         if (request.trackExperience() != null) {
-            session.setTrackExperience(request.trackExperience());
+            session.setRules(session.getRules().withTrackExperience(request.trackExperience()));
         }
         return new Update(BoardEvent.skillsChanged(saved.stream().map(CampaignSkillDto::from).toList(),
-                session.isTrackExperience()), changes);
+                session.getRules().trackExperience()), changes);
     }
 
     private static void validate(List<CampaignSkillDto> list) {

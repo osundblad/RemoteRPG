@@ -15,6 +15,7 @@ import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.TokenWeapon;
+import se.eris.rrpg.remoterpg.domain.CampaignRules;
 import se.eris.rrpg.remoterpg.domain.TokenWound;
 import se.eris.rrpg.remoterpg.dto.AddStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.AssignOwnerCommand;
@@ -161,7 +162,7 @@ public class BoardService {
                 throw Errors.badRequest("Unknown image");
             }
         } else {
-            boolean allowed = sessions.findById(sessionId).map(GameSession::isPlayersAddTokens).orElse(false);
+            boolean allowed = sessions.findById(sessionId).map(s -> s.getRules().playersAddTokens()).orElse(false);
             if (!allowed) {
                 throw Errors.forbidden("The game master has not allowed players to add tokens");
             }
@@ -283,16 +284,16 @@ public class BoardService {
         }
         GameSession session = sessions.findById(sessionId)
                 .orElseThrow(() -> Errors.notFound("Session not found"));
-        session.setPlayersMoveAnyPc(cmd.playersMoveAnyPc());
-        session.setPlayersAddTokens(cmd.playersAddTokens());
-        session.setPlayersDraw(cmd.playersDraw());
-        session.setDoorThickness(cmd.doorThickness());
+        session.setRules(session.getRules().withPlayersMoveAnyPc(cmd.playersMoveAnyPc())
+                .withPlayersAddTokens(cmd.playersAddTokens()).withPlayersDraw(cmd.playersDraw())
+                .withDoorThickness(cmd.doorThickness()));
         return BoardEvent.settingsChanged(settingsOf(session));
     }
 
     public static SessionSettings settingsOf(GameSession session) {
-        return new SessionSettings(session.isPlayersMoveAnyPc(), session.isPlayersAddTokens(), session.isPlayersDraw(),
-                session.getDoorThickness());
+        CampaignRules rules = session.getRules();
+        return new SessionSettings(rules.playersMoveAnyPc(), rules.playersAddTokens(), rules.playersDraw(),
+                rules.doorThickness());
     }
 
     public BoardEvent assignOwner(ParticipantPrincipal actor, UUID sessionId, UUID mapId, AssignOwnerCommand cmd) {
@@ -346,7 +347,8 @@ public class BoardService {
         Token token = tokens.findByIdAndMapId(cmd.tokenId(), mapId)
                 .orElseThrow(() -> Errors.notFound("Token not found"));
         if (!actor.isGm()) {
-            boolean addAllowed = sessions.findById(sessionId).map(GameSession::isPlayersAddTokens).orElse(false);
+            boolean addAllowed = sessions.findById(sessionId).map(s -> s.getRules().playersAddTokens())
+                    .orElse(false);
             if (!addAllowed || !actor.participantId().equals(token.getOwnerParticipantId())) {
                 throw Errors.forbidden("You can only remove a token you own");
             }
@@ -1146,12 +1148,12 @@ public class BoardService {
         if (actor.participantId().equals(token.getOwnerParticipantId())) {
             return true;
         }
-        return sessions.findById(sessionId).map(GameSession::isPlayersMoveAnyPc).orElse(false);
+        return sessions.findById(sessionId).map(s -> s.getRules().playersMoveAnyPc()).orElse(false);
     }
 
     private void requireMayDraw(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
         mapFor(actor, sessionId, mapId);
-        if (!actor.isGm() && !sessions.findById(sessionId).map(GameSession::isPlayersDraw).orElse(false)) {
+        if (!actor.isGm() && !sessions.findById(sessionId).map(s -> s.getRules().playersDraw()).orElse(false)) {
             throw Errors.forbidden("The game master has not allowed players to draw");
         }
     }

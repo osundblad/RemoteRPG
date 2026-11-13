@@ -262,8 +262,8 @@ public class SessionService {
                 hitLocations.get(sessionId),
                 campaignStats.list(sessionId),
                 campaignSkills.list(sessionId),
-                session.isTrackExperience(),
-                session.getStatModifierStyle(),
+                session.getRules().trackExperience(),
+                session.getRules().statModifierStyle(),
                 campaignGears.list(sessionId));
     }
 

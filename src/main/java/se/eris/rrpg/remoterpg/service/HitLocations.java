@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import se.eris.rrpg.remoterpg.domain.CampaignRules;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.HitLocation;
 import se.eris.rrpg.remoterpg.domain.HitLocationTable;
@@ -129,11 +130,9 @@ public class HitLocations {
             throw Errors.badRequest("Hit points need Total HP or at least one hit location");
         }
         GameSession session = session(sessionId);
-        session.setHitPointsEnabled(request.enabled());
-        session.setTotalHpUsed(request.totalHpUsed());
-        session.setHitLocationsUsed(request.hitLocationsUsed());
-        session.setLocationsReduceTotal(request.locationsReduceTotal());
-        session.setArmorEnabled(request.armorEnabled());
+        session.setRules(session.getRules().withHitPointsEnabled(request.enabled())
+                .withTotalHpUsed(request.totalHpUsed()).withHitLocationsUsed(request.hitLocationsUsed())
+                .withLocationsReduceTotal(request.locationsReduceTotal()).withArmorEnabled(request.armorEnabled()));
         sessions.save(session);
 
         List<HitLocationTable> existingTables = tables.findBySessionIdOrderBySortOrder(sessionId);
@@ -224,8 +223,9 @@ public class HitLocations {
     }
 
     private static HitPointsDto dto(GameSession session, List<HitLocationTableDto> tables) {
-        return new HitPointsDto(session.isHitPointsEnabled(), session.isTotalHpUsed(), session.isHitLocationsUsed(),
-                tables, session.isLocationsReduceTotal(), session.isArmorEnabled());
+        CampaignRules rules = session.getRules();
+        return new HitPointsDto(rules.hitPointsEnabled(), rules.totalHpUsed(), rules.hitLocationsUsed(),
+                tables, rules.locationsReduceTotal(), rules.armorEnabled());
     }
 
     private static HitLocationTableDto dto(HitLocationTable table, List<HitLocation> rows) {

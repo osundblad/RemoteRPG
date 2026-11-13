@@ -19,14 +19,28 @@ public record GearEffects(List<ArmorChange> armor, List<StatChange> stats, List<
 
     /**
      * {@code ap} armor points at the hit location with the {@code location} number; null: at every location, or at
-     * Total HP when hit locations are not used.
+     * Total HP when hit locations are not used. Missing armor points are 0.
      */
-    public record ArmorChange(Integer location, int ap) {
+    public record ArmorChange(Integer location, Integer ap) {
+
+        public ArmorChange {
+            ap = ap == null ? 0 : ap;
+        }
     }
 
-    public record StatChange(UUID statId, int change) {
+    /** A missing change is 0. */
+    public record StatChange(UUID statId, Integer change) {
+
+        public StatChange {
+            change = change == null ? 0 : change;
+        }
     }
 
-    public record SkillChange(String name, int change) {
+    /** A missing change is 0. */
+    public record SkillChange(String name, Integer change) {
+
+        public SkillChange {
+            change = change == null ? 0 : change;
+        }
     }
 }

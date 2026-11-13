@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.service;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.CampaignGear;
+import se.eris.rrpg.remoterpg.domain.CampaignRules;
 import se.eris.rrpg.remoterpg.domain.CampaignStat;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet.Gear;
@@ -174,8 +175,8 @@ public class CharacterSheets {
                     .orElseThrow(() -> Errors.badRequest("The character has no HP at that hit location"));
             int before = hp.getCurrentHp();
             hp.setCurrentHp(currentHp(current, hp.getMaxHp()));
-            GameSession session = sessions.findById(sessionId).orElseThrow();
-            if (session.isLocationsReduceTotal() && session.isTotalHpUsed() && sheet.getTotalHpMax() != null) {
+            CampaignRules rules = sessions.findById(sessionId).orElseThrow().getRules();
+            if (rules.locationsReduceTotal() && rules.totalHpUsed() && sheet.getTotalHpMax() != null) {
                 int was = sheet.getTotalHpCurrent() == null ? sheet.getTotalHpMax() : sheet.getTotalHpCurrent();
                 int total = was + hp.getCurrentHp() - before;
                 sheet.setTotalHpCurrent(Math.max(MIN_CURRENT_HP, Math.min(sheet.getTotalHpMax(), total)));
@@ -945,15 +946,15 @@ public class CharacterSheets {
     /** The hurt locations (and Total HP) of a sheet, in its table's order; none while HP are not tracked. */
     private static List<TokenWound> wounds(Context context, CharacterSheet sheet) {
         List<TokenWound> wounds = new ArrayList<>();
-        GameSession session = context.session();
-        if (sheet == null || !session.isHitPointsEnabled()) {
+        CampaignRules rules = context.session().getRules();
+        if (sheet == null || !rules.hitPointsEnabled()) {
             return wounds;
         }
-        if (session.isTotalHpUsed() && sheet.getTotalHpMax() != null
+        if (rules.totalHpUsed() && sheet.getTotalHpMax() != null
                 && sheet.getTotalHpCurrent() < sheet.getTotalHpMax()) {
             wounds.add(new TokenWound(TOTAL_HP, sheet.getTotalHpCurrent(), sheet.getTotalHpMax()));
         }
-        if (session.isHitLocationsUsed()) {
+        if (rules.hitLocationsUsed()) {
             Map<UUID, LocationHp> hp = sheet.getLocations().stream()
                     .collect(Collectors.toMap(LocationHp::getLocationId, Function.identity()));
             for (HitLocation location : context.tables().locationsOf(context.tables().of(sheet))) {

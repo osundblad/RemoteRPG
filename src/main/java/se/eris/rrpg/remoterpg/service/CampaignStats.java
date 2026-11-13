@@ -125,10 +125,10 @@ public class CampaignStats {
         stats.saveAll(saved);
         GameSession session = sessions.findById(sessionId).orElseThrow(() -> Errors.notFound("Session not found"));
         if (request.statModifierStyle() != null) {
-            session.setStatModifierStyle(request.statModifierStyle());
+            session.setRules(session.getRules().withStatModifierStyle(request.statModifierStyle()));
         }
         return BoardEvent.statsChanged(saved.stream().map(CampaignStatDto::from).toList(),
-                session.getStatModifierStyle());
+                session.getRules().statModifierStyle());
     }
 
     private static void validate(List<CampaignStatDto> list) {

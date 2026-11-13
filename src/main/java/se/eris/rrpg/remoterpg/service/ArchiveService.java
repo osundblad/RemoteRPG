@@ -10,7 +10,7 @@ import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.Note;
 import se.eris.rrpg.remoterpg.domain.Participant;
 import se.eris.rrpg.remoterpg.domain.Role;
-import se.eris.rrpg.remoterpg.domain.StatModifierStyle;
+import se.eris.rrpg.remoterpg.domain.CampaignRules;
 import se.eris.rrpg.remoterpg.domain.StoredImage;
 import se.eris.rrpg.remoterpg.domain.Stroke;
 import se.eris.rrpg.remoterpg.domain.Token;
@@ -210,16 +210,17 @@ public class ArchiveService {
         List<MapEntry> mapEntries = maps.findBySessionIdOrderBySortOrder(sessionId).stream()
                 .map(map -> mapEntry(map, stateNames))
                 .toList();
+        CampaignRules rules = session.getRules();
         CampaignArchive archive = new CampaignArchive(CampaignArchive.FORMAT_VERSION, Instant.now(),
-                session.getName(), session.isPlayersMoveAnyPc(), session.isPlayersAddTokens(), session.isPlayersDraw(),
-                session.getDoorThickness(), session.getCreatedAt(), imageEntries, mapEntries,
+                session.getName(), rules.playersMoveAnyPc(), rules.playersAddTokens(), rules.playersDraw(),
+                rules.doorThickness(), session.getCreatedAt(), imageEntries, mapEntries,
                 stateList.stream().map(s -> new StateEntry(s.name(), s.icon(), s.hasDuration(), s.mayAct())).toList(),
                 hitPointsEntry(hitLocations.get(sessionId)),
                 campaignStats.list(sessionId).stream().map(s -> new StatEntry(s.name(), s.abbreviation())).toList(),
                 characterSheets.archived(sessionId),
                 campaignSkills.list(sessionId).stream().map(s -> new SkillEntry(s.name(), s.group())).toList(),
-                session.isTrackExperience(),
-                session.getStatModifierStyle(),
+                rules.trackExperience(),
+                rules.statModifierStyle(),
                 gearEntries(sessionId, false),
                 gearEntries(sessionId, true));
 
@@ -338,25 +339,20 @@ public class ArchiveService {
 
         GameSession session = new GameSession(text(archive.name(), MAX_SESSION_NAME, "Campaign name"),
                 sessionService.newJoinCode());
-        session.setPlayersMoveAnyPc(archive.playersMoveAnyPc());
-        session.setPlayersAddTokens(archive.playersAddTokens());
-        session.setPlayersDraw(archive.playersDraw());
         if (archive.doorThickness() < BoardService.MIN_DOOR_THICKNESS
                 || archive.doorThickness() > BoardService.MAX_DOOR_THICKNESS) {
             throw Errors.badRequest("The door thickness must be between " + BoardService.MIN_DOOR_THICKNESS + " and "
                     + BoardService.MAX_DOOR_THICKNESS + " pixels");
         }
-        session.setDoorThickness(archive.doorThickness());
         HitPointsEntry hitPoints = archive.hitPoints();
-        session.setHitPointsEnabled(hitPoints != null && hitPoints.enabled());
-        session.setArmorEnabled(hitPoints != null && hitPoints.enabled()
-                && Boolean.TRUE.equals(hitPoints.armorEnabled()));
-        session.setTotalHpUsed(hitPoints == null || hitPoints.totalHpUsed());
-        session.setHitLocationsUsed(hitPoints == null || !Boolean.FALSE.equals(hitPoints.hitLocationsUsed()));
-        session.setLocationsReduceTotal(hitPoints != null && Boolean.TRUE.equals(hitPoints.locationsReduceTotal()));
-        session.setTrackExperience(Boolean.TRUE.equals(archive.trackExperience()));
-        session.setStatModifierStyle(archive.statModifierStyle() == null
-                ? StatModifierStyle.CHEVRON : archive.statModifierStyle());
+        boolean hitPointsEnabled = hitPoints != null && hitPoints.enabled();
+        session.setRules(new CampaignRules(archive.playersMoveAnyPc(), archive.playersAddTokens(),
+                archive.playersDraw(), archive.doorThickness(), hitPointsEnabled,
+                hitPoints == null ? null : hitPoints.totalHpUsed(),
+                hitPoints == null ? null : hitPoints.hitLocationsUsed(),
+                hitPoints == null ? null : hitPoints.locationsReduceTotal(),
+                hitPointsEnabled && Boolean.TRUE.equals(hitPoints.armorEnabled()),
+                archive.trackExperience(), archive.statModifierStyle()));
         List<HitLocationTableDto> tableList = hitLocationTables(hitPoints);
         sessions.save(session);
         UUID sessionId = session.getId();
