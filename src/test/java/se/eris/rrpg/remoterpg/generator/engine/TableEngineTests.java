@@ -161,8 +161,7 @@ class TableEngineTests {
         Table loop = Table.from("loop", Set.of(TableEntry.from(1, new EvaluatableString("again [loop]"))));
 
         assertThatThrownBy(() -> TableEvaluationContext.fromTables(random, Parameters.empty(), loop).roll("loop"))
-                .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("nested");
+                .isInstanceOf(TableDepthException.class);
     }
 
     @Test

@@ -65,8 +65,9 @@ public class TableEvaluationContext {
 
     private RollResult roll(Table table, int depth) {
         if (depth > MAX_DEPTH) {
-            throw new IllegalStateException("Table depth more than %d at [%s]".formatted(MAX_DEPTH, table.getName()));
+            throw new TableDepthException(table.getName(), MAX_DEPTH);
         }
+        // todo if on table type here
         EvaluatedTableEntry entry = table.roll(random, parameters, usedLimits);
         try {
             List<RollResult> evaluated = entry.getEvaluations().stream()

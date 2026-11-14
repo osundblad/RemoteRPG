@@ -32,12 +32,12 @@ public class Parameters {
 
     /** The parameters by name, trimmed, leaving out empty names. */
     public static Set<Parameter> parse(Collection<String> parameters) {
-        if (parameters == null) {
+        if (parameters == null || parameters.isEmpty()) {
             return Set.of();
         }
         return parameters.stream()
                 .map(String::trim)
-                .filter(p -> !p.isEmpty())
+                .filter(p -> !p.isBlank())
                 .map(Parameter::of)
                 .collect(Collectors.toUnmodifiableSet());
     }
