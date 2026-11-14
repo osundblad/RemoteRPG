@@ -1,0 +1,33 @@
+{
+  "table": {
+    "type": "range",
+    "name": "skadebonus",
+    "value": "$value", // "nd(2,6)"
+    "weight-mods": [
+      {"parameter": "param:x", "mod": "+2"},
+      {"parameter": "STO", "mod": "$STO/2"}
+    ],
+    "entries": [
+      {
+        "range": "*-0",
+        "result": ""
+      },
+      {
+        "range": "6-10",
+        "result": "d4"
+      },
+      {
+        "range": "11-25",
+        "result": "d6"
+      },
+      {
+        "range": "*",  // the rest
+        "result": ""
+      },
+      {
+        "range": "26-*", // 26-
+        "result": "${floor($value/10)}d6"
+      }
+    ]
+  }
+}

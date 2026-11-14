@@ -16,14 +16,15 @@ public class Table {
 
     private final List<TableEntry> entries;
 
-    @Getter
-    private final Map<String, Table> subTables = new HashMap<>();
-
     /** Set whenever the table is rolled, before its row is picked. */
     private final Set<Parameter> setParameters;
 
     /** Added to every result of the table, before those of the row. */
     private final Attributes attributes;
+
+    @Getter
+    private final Map<String, Table> subTables = new HashMap<>();
+
 
     public static Table from(String name, Collection<TableEntry> entries) {
         return new Table(name, entries, Set.of(), Set.of(), Attributes.empty());
@@ -45,12 +46,14 @@ public class Table {
         }
         this.name = name;
         this.entries = List.copyOf(entries);
-        subTables.forEach(t -> this.subTables.put(t.getName(), t));
         this.setParameters = Set.copyOf(setParameters);
         this.attributes = attributes;
+        subTables.forEach(t -> this.subTables.put(t.getName(), t));
     }
 
-    /** Without possible entries (none, or all at weight 0) the result is empty, with a failure attribute. */
+    /**
+     * Without possible entries (none, or all at weight 0) the result is empty, with a failure attribute.
+     */
     public EvaluatedTableEntry roll(Evaluator random, Parameters parameters, UsedLimits usedLimits) {
         parameters.addAll(setParameters);
         int tableAdaptedWeight = getTotalAdaptedWeight(parameters, usedLimits);

@@ -11,7 +11,9 @@ import java.util.stream.Collectors;
  */
 public class TableEvaluationContext {
 
-    /** Tables nested deeper than this (usually a table that keeps rolling itself) end the roll. */
+    /**
+     * Tables nested deeper than this (usually a table that keeps rolling itself) end the roll.
+     */
     static final int MAX_DEPTH = 100;
 
     private final Evaluator random;
@@ -51,27 +53,26 @@ public class TableEvaluationContext {
         return roll(tableName, 0);
     }
 
-    private RollResult roll(String tableName, int nesting) {
+    private RollResult roll(String tableName, int depth) {
         if (tables.containsKey(tableName)) {
-            return roll(tables.get(tableName), nesting);
+            return roll(tables.get(tableName), depth);
         }
         if (parentContext == null) {
             throw new MissingTableException(tableName);
         }
-        return parentContext.roll(tableName, nesting);
+        return parentContext.roll(tableName, depth);
     }
 
-    private RollResult roll(Table table, int nesting) {
-        if (nesting > MAX_DEPTH) {
-            throw new IllegalStateException(
-                    "Tables nested more than %d deep at [%s]".formatted(MAX_DEPTH, table.getName()));
+    private RollResult roll(Table table, int depth) {
+        if (depth > MAX_DEPTH) {
+            throw new IllegalStateException("Table depth more than %d at [%s]".formatted(MAX_DEPTH, table.getName()));
         }
         EvaluatedTableEntry entry = table.roll(random, parameters, usedLimits);
         try {
             List<RollResult> evaluated = entry.getEvaluations().stream()
                     .map(evaluation -> table.getSubTables().containsKey(evaluation)
-                            ? TableEvaluationContext.fromSubTables(this, table).roll(evaluation, nesting + 1)
-                            : roll(evaluation, nesting + 1))
+                            ? TableEvaluationContext.fromSubTables(this, table).roll(evaluation, depth + 1)
+                            : roll(evaluation, depth + 1))
                     .toList();
             return entry.applyEvaluations(evaluated);
         } catch (MissingTableException e) {
