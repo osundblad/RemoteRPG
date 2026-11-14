@@ -122,7 +122,7 @@ class CampaignSkillTests {
         sheets.replace(gm, sessionId, hero, new SheetInput(Map.of(), values, null));
 
         CampaignSkills.Update update = campaignSkills.update(gm, sessionId, new UpdateCampaignSkillsRequest(List.of(
-                new CampaignSkillDto(saved.get(0).id(), "Smyga", false))));
+                new CampaignSkillDto(saved.getFirst().id(), "Smyga", false))));
 
         assertThat(update.sheets()).hasSize(1);
         assertThat(update.sheets().getFirst().owners()).containsExactly(player.participantId());

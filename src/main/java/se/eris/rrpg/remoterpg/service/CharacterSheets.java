@@ -121,7 +121,7 @@ public class CharacterSheets {
         Map<UUID, List<Token>> byCharacter = new HashMap<>();
         Set<UUID> allowed = new HashSet<>();
         for (Token token : tokens.findBySessionId(sessionId)) {
-            byCharacter.computeIfAbsent(token.getCharacterId(), k -> new ArrayList<>()).add(token);
+            byCharacter.computeIfAbsent(token.getCharacterId(), _ -> new ArrayList<>()).add(token);
             if (actor.isGm() || (token.getType() == TokenType.PC
                     && actor.participantId().equals(token.getOwnerParticipantId()))) {
                 allowed.add(token.getCharacterId());

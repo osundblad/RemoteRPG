@@ -373,8 +373,8 @@ public class ArchiveService {
                 .map(s -> s == null ? null : new CampaignSkillDto(null, s.name(), s.group()))
                 .toList());
         Map<String, UUID> statIds = campaignStats.list(sessionId).stream()
-                .collect(Collectors.toMap(s -> s.abbreviation().toLowerCase(Locale.ROOT), CampaignStatDto::id,
-                        (a, b) -> a));
+                .collect(Collectors.toMap(campaignStatDto -> campaignStatDto.abbreviation().toLowerCase(Locale.ROOT), CampaignStatDto::id,
+                        (a, _) -> a));
         List<GearDto> library = new ArrayList<>(CampaignGears.fromFile(listOf(archive.gear()).stream()
                 .map(CharacterSheets::gearInput).toList(), statIds, false));
         library.addAll(CampaignGears.fromFile(listOf(archive.weapons()).stream()
@@ -656,7 +656,7 @@ public class ArchiveService {
                 }
             }
             if (entry.characterId() != null) {
-                token.setCharacterId(characterIds.computeIfAbsent(entry.characterId(), id -> token.getId()));
+                token.setCharacterId(characterIds.computeIfAbsent(entry.characterId(), _ -> token.getId()));
             }
             String description = BoardService.description(entry.description());
             if (!description.isEmpty()) {

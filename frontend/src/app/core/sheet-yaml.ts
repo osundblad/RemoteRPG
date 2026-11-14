@@ -668,8 +668,8 @@ export function withoutUnknownNames(
   ) =>
     Object.fromEntries(
       Object.entries(values).filter(
-        ([name]) => known(name) || (ignored.push(shownAs(name)), false),
-      ),
+        ([name]) => known(name) || !ignored.push(shownAs(name))
+      )
     );
   const knownLocation = (k: string) => {
     const number = locationNumber(k);
