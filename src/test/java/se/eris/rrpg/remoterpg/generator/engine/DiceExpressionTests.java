@@ -1,19 +1,26 @@
 package se.eris.rrpg.remoterpg.generator.engine;
 
 import org.junit.jupiter.api.Test;
+import se.eris.rrpg.remoterpg.generator.VariableContext;
 
 import java.util.function.IntUnaryOperator;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-class DiceExpressionsTests {
+class DiceExpressionTests {
 
-    /** Every die rolls its highest number. */
+    /**
+     * Every die rolls its highest number.
+     */
     private static final IntUnaryOperator MAX = sides -> sides;
 
     private static String eval(String expression) {
-        return DiceExpressions.evaluate(expression, MAX);
+        return eval(expression, VariableContext.newInstance());
+    }
+
+    private static String eval(String expression, VariableContext variableContext) {
+        return DiceExpression.evaluate(expression, MAX, variableContext);
     }
 
     @Test
@@ -24,6 +31,9 @@ class DiceExpressionsTests {
         assertThat(eval("d4()*30")).isEqualTo("120");
         assertThat(eval("d(10)+9")).isEqualTo("19");
         assertThat(eval("'hello world'")).isEqualTo("hello world");
+        VariableContext variableContext = VariableContext.newInstance();
+        variableContext.put("foo", "bar");
+        assertThat(eval("$foo", variableContext)).isEqualTo("bar");
     }
 
     @Test
@@ -51,15 +61,20 @@ class DiceExpressionsTests {
     @Test
     void rollsWithinTheDie() {
         for (int i = 0; i < 200; i++) {
-            int value = Integer.parseInt(DiceExpressions.evaluate("d(6)", new BasicEvaluator()::get));
+            int value = Integer.parseInt(DiceExpression.evaluate("d(6)", new BasicEvaluator()::random));
             assertThat(value).isBetween(1, 6);
         }
     }
 
     @Test
+    void missingVariable() {
+        assertThatThrownBy(() -> eval("${foo}")).isInstanceOf(VariableNotInContextException.class);
+    }
+
+    @Test
     void refusesAnythingElse() {
-        for (String bad : new String[] {"", "d(0)", "java.lang.System.exit(0)", "foo()", "1 +", "(1", "'open",
-                "1 / 0", "nd(5000, 6)", "d6", "1; 2", "clamp(5, 1)", "clamp(5, 9, 1)"}) {
+        for (String bad : new String[]{"", "d(0)", "java.lang.System.exit(0)", "foo()", "1 +", "(1", "'open",
+                "1 / 0", "nd(5000, 6)", "d6", "1; 2", "clamp(5, 1)", "clamp(5, 9, 1)", "$"}) {
             assertThatThrownBy(() -> eval(bad)).as(bad).isInstanceOf(IllegalArgumentException.class);
         }
     }

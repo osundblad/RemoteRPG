@@ -84,7 +84,7 @@ class CampaignSkillTests {
         assertThat(sessions.snapshot(player, sessionId).skills()).isEmpty();
 
         CampaignSkills.Update update = campaignSkills.update(gm, sessionId, new UpdateCampaignSkillsRequest(List.of(
-                group("Uppfatning"), skill(" Lyssna "), skill("Upptäcka fara"), group("Tjuvfärdigheter"),
+                group("Uppfattning"), skill(" Lyssna "), skill("Upptäcka fara"), group("Tjuvfärdigheter"),
                 skill("Smyga"))));
 
         assertThat(update.event().type()).isEqualTo(EventType.SKILLS_CHANGED);
@@ -94,7 +94,7 @@ class CampaignSkillTests {
                 .isEqualTo(update.event().skills())
                 .extracting(CampaignSkillDto::name, CampaignSkillDto::group)
                 .containsExactly(
-                        tuple("Uppfatning", true),
+                        tuple("Uppfattning", true),
                         tuple("Lyssna", false),
                         tuple("Upptäcka fara", false),
                         tuple("Tjuvfärdigheter", true),

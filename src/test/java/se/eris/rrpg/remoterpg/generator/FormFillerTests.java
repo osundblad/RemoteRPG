@@ -2,7 +2,7 @@ package se.eris.rrpg.remoterpg.generator;
 
 import org.junit.jupiter.api.Test;
 import se.eris.rrpg.remoterpg.generator.engine.Attributes;
-import se.eris.rrpg.remoterpg.generator.engine.DiceExpressions;
+import se.eris.rrpg.remoterpg.generator.engine.DiceExpression;
 import se.eris.rrpg.remoterpg.generator.engine.RollResult;
 
 import java.util.ArrayList;
@@ -26,7 +26,7 @@ class FormFillerTests {
     };
 
     private String fill(String text) {
-        return FormFiller.fill(text, roller, expression -> DiceExpressions.evaluate(expression, range -> range));
+        return FormFiller.fill(text, roller, (expression, context) -> DiceExpression.evaluate(expression, range -> range, context));
     }
 
     @Test
@@ -58,6 +58,21 @@ class FormFillerTests {
     @Test
     void expressionsAreEvaluatedAtEveryTag() {
         assertThat(fill("hp: ${nd(3, 6)}, ${d(4) + 1}")).isEqualTo("hp: 18, 5");
+    }
+
+    @Test
+    void variablesAreSetAndUsed() {
+        assertThat(fill("FYS: ${fys=nd(3,6)} == ${$fys}")).isEqualTo("FYS: 18 == 18");
+    }
+
+    @Test
+    void missingVariablesAreIgnored() {
+        assertThat(fill("FYS: ${nd(3,6)} == ${$fys}")).isEqualTo("FYS: 18 == ${$fys}");
+    }
+
+    @Test
+    void variableUsedBeforeDeclaration() {
+        assertThat(fill("FYS: ${$fys} == ${fys=nd(3,6)}")).isEqualTo("FYS: 18 == 18");
     }
 
     @Test

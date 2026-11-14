@@ -1,0 +1,36 @@
+{
+  "table": {
+    "name": "magiska_föremål_kläder",
+    "entries": [
+      {"weight": 5, "result": "[magiska_föremål_mantlar]", "attributes": {"typ": ["mantel"]}},
+      {"weight": 5, "result": "[magiska_föremål_handskar]", "attributes": {"typ": ["handskar"]}},
+      {"weight": 5, "result": "[magiska_föremål_stövlar]", "attributes": {"typ": ["stövlar"]}}
+    ],
+    "subTables": [
+      {
+        "name": "magiska_föremål_mantlar",
+        "entries": [
+          {"weight": 5, "result": "Alvisk mantel", "parameters": ["ras:alv"], "attributes": {"text": ["En alvisk mantel är ett utmärkt klädesplagg som skyddar mot regn, rusk, snö och dåligt väder. De skyddar mot kyla ned till -50°C. Eftersom de är färgade i naturens färger ger de +5 på Kamouflage i skogen."]}}
+        ],
+        "subTables": [
+        ]
+      },
+      {
+        "name": "magiska_föremål_handskar",
+        "entries": [
+          {"weight": 5, "result": "Kargiska Stridshandskar", "attributes": {"material": ["läder"], "text": ["Dessa läderhandskar är gjorda av fint läder, förstärkta med kjedjor och nitar av mithril som skiner med ett svagt ljus. Handskarna ger bäraren +2 skada medan de är aktiva, de ger även +5 CL mot avväpningsattacker, försök att slå sönder ett hållet vapen och effekter som gör att man kan tappa greppet om ett hållet vapen. Medan handskarna är aktiva, kastar/tappar inte ägaren vapen om hen får panik eller faller."]}}
+        ],
+        "subTables": [
+        ]
+      },
+      {
+        "name": "magiska_föremål_stövlar",
+        "entries": [
+          {"weight": 5, "result": "Alviska stövlar", "parameters": ["ras:alv"], "attributes": {"text": ["De stövlar som alvernas stövelmakare gör är skapade for att lämna minsta möjliga spår efter sig i naturen. Om man bär ett par alvstövlar när man färdas i skogen lämnar man så svaga spår att den som försöker spåra en får -5 i CL på Spåra. Är man alv så lämnar man inga som helst spår."]}}
+        ],
+        "subTables": [
+        ]
+      }
+    ]
+  }
+}

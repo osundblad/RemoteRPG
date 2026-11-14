@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.jspecify.annotations.NonNull;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -51,6 +52,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -172,7 +175,9 @@ public class GeneratorService {
                 TableValidator.validate(content, tableNames(projectId)).warnings(), table.getUpdatedAt());
     }
 
-    /** A new table with one empty row. */
+    /**
+     * A new table with one empty row.
+     */
     @Transactional
     public GeneratorTableDto createTable(ParticipantPrincipal actor, String owner, UUID projectId, String name) {
         GeneratorProject project = owned(actor, owner, projectId);
@@ -188,7 +193,9 @@ public class GeneratorService {
         return new GeneratorTableDto(table.getName(), content, List.of(), table.getUpdatedAt());
     }
 
-    /** Saves the table under {@code name}; a different name in the content renames it. */
+    /**
+     * Saves the table under {@code name}; a different name in the content renames it.
+     */
     @Transactional
     public GeneratorTableDto saveTable(ParticipantPrincipal actor, String owner, UUID projectId, String name,
                                        TableJson content) {
@@ -252,7 +259,9 @@ public class GeneratorService {
         return toDto(form);
     }
 
-    /** Saves the form called {@code name}; another name in the request renames it. */
+    /**
+     * Saves the form called {@code name}; another name in the request renames it.
+     */
     @Transactional
     public GeneratorFormDto saveForm(ParticipantPrincipal actor, String owner, UUID projectId, String name,
                                      GeneratorFormRequest request) {
@@ -276,10 +285,11 @@ public class GeneratorService {
         touch(actor, project);
     }
 
-    /** The form filled in {@code times} times, each with rolls of its own. */
+    /**
+     * The form filled in {@code times} times, each with rolls of its own.
+     */
     @Transactional(readOnly = true)
-    public List<String> rollForm(ParticipantPrincipal actor, String owner, UUID projectId, String name,
-                                 GeneratorFormRollRequest request) {
+    public List<String> rollForm(ParticipantPrincipal actor, String owner, UUID projectId, String name, GeneratorFormRollRequest request) {
         readable(actor, owner, projectId);
         GeneratorForm form = findForm(projectId, name);
         int times = rollTimes(request == null ? null : request.times());
@@ -290,7 +300,7 @@ public class GeneratorService {
                 results.add(FormFiller.fill(form.getContent(),
                         roll -> TableEvaluationContext.fromTables(evaluator, Parameters.from(roll.parameters()), models)
                                 .roll(roll.table()),
-                        expression -> evaluator.evalExpression(Expression.from(expression))));
+                        (expression, context) -> evaluator.evalExpression(Expression.from(expression), context)));
             } catch (IllegalArgumentException | IllegalStateException e) {
                 throw Errors.badRequest(e.getMessage());
             }
@@ -358,7 +368,9 @@ public class GeneratorService {
         return new GeneratorUploadResult(added, replaced, conflicts, errors);
     }
 
-    /** Writes every table of the project as a magic-item table file in a ZIP, and its forms in a forms folder. */
+    /**
+     * Writes every table of the project as a magic-item table file in a ZIP, and its forms in a forms folder.
+     */
     @Transactional(readOnly = true)
     public void download(ParticipantPrincipal actor, String owner, UUID projectId, OutputStream out)
             throws IOException {
@@ -474,7 +486,9 @@ public class GeneratorService {
                 .orElseThrow(() -> Errors.notFound("No form called " + name));
     }
 
-    /** The form name, with {@code .txt} when it has no extension; it is a file name, without folders. */
+    /**
+     * The form name, with {@code .txt} when it has no extension; it is a file name, without folders.
+     */
     private static String formName(String requested) {
         String name = requested == null ? "" : requested.strip();
         if (name.isEmpty() || name.startsWith(".") || name.contains("/") || name.contains("\\")) {
@@ -524,7 +538,9 @@ public class GeneratorService {
         return json.writeValueAsString(content);
     }
 
-    /** The tables and forms of an upload, by name. */
+    /**
+     * The tables and forms of an upload, by name.
+     */
     private static final class Found {
         final Map<String, TableJson> tables = new LinkedHashMap<>();
         final Map<String, String> forms = new LinkedHashMap<>();

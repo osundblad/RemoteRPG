@@ -1,0 +1,111 @@
+{
+  "table": {
+    "name": "magiska_föremål_rustningar",
+    "parameters": ["rustning"],
+    "attributes": {"typ": ["rustning"]},
+    "entries": [
+      {"weight": 1, "result": "gambeson"},
+      {"weight": 1, "result": "gambeson-ärmar"},
+      {"weight": 1, "result": "gambeson-hosa"},
+      {"weight": 100, "result": "[benskenor][magiska_effekter_generella]"},
+      {"weight": 100, "result": "[hjälm][magiska_effekter_generella]", "attributes": {"typ": ["hjälm"]}}
+    ],
+    "subTables": [
+      {
+        "name": "benskenor",
+        "entries": [
+          {"weight": 20, "result": "[metall_benskenor]benskenor"},
+          {"weight": 20, "result": "[läder_benskenor]benskenor"},
+          {"weight": 2, "result": "[udda_benskenor]benskenor"}
+        ],
+        "subTables": [
+          {
+            "name": "metall_benskenor",
+            "entries": [
+              {"weight": 100, "result": "[metall_benskenor]", "attributes": {"trasig": ["Kräver en smed med FV${1} för att laga"]}, "expressions": ["d(5)+19"], "parameters": ["rustning:material_benskenor:broken"], "weightMods": {"rustning:material_benskenor:broken": "X", "rustning:material:trä ": "X"}},
+              {"weight": 30, "result": "brons", "attributes": {"material": ["brons"]}},
+              {"weight": 10, "result": "järn", "weightMods": {"ras:orch": "*2"}, "attributes": {"material": ["järn"]}},
+              {"weight": 10, "result": "koppar", "weightMods": {"ras:orch": "/2"}, "attributes": {"material": ["koppar"]}},
+              {"weight": 100, "result": "stål", "attributes": {"material": ["stål"]}},
+              {"weight": 20, "result": "försilvrade stål", "weightMods": {"ras:orch": "*2"}, "attributes": {"material": ["stål"]}},
+              {"weight": 10, "result": "förgyllda stål", "weightMods": {"ras:orch": "*2"}, "attributes": {"material": ["stål"]}},
+              {"weight": 20, "result": "silver", "weightMods": {"ras:orch": "=0"}, "attributes": {"material": ["silver"], "effekt": ["-1 ABS (silver)"]}},
+              {"weight": 5, "result": "guld", "weightMods": {"ras:dvärg": "/2", "ras:orch": "=0"}, "attributes": {"material": ["guld"], "effekt": ["-1 ABS (guld)"]}},
+              {"weight": 1, "result": "mithril", "weightMods": {"ras:dvärg": "*10", "ras:alv": "*10", "ras:orch": "=0"}, "attributes": {"material": ["mithril"], "effekt": ["+2 ABS (mithril)"]}}
+            ]
+          },
+          {
+            "name": "läder_benskenor",
+            "entries": [
+              {"weight": 2, "result": "[läder_benskenor]", "attributes": {"trasig": ["Kräver en läderarbetare med FV${1} för att laga"]}, "expressions": ["d(5)+19"],"parameters": ["rustning:material_benskenor:broken"], "weightMods": {"rustning:material_benskenor:broken": "X"}},
+              {"weight": 50, "result": "läder", "weightMods": {"ras:dvärg": "/2"}, "attributes": {"material": ["läder"]}},
+              {"weight": 1, "result": "drakskinns", "attributes": {"material": ["drakskinn"], "effekt": ["+2 ABS (drakskinn)"]}}
+            ]
+          },
+          {
+            "name": "udda_benskenor",
+            "entries": [
+              {"weight": 1, "result": "[udda_benskenor]", "attributes": {"trasig": ["Kräver relevant färdighet FV${1} för att laga"]}, "expressions": ["d(5)+19"],"parameters": ["rustning:material_benskenor:broken"], "weightMods": {"rustning:material_benskenor:broken": "X"}},
+              {"weight": 20, "result": "ben", "weightMods": {"ras:orch": "*2", "ålder:uråldrigt": "*2"}, "attributes": {"material": ["ben"], "effekt": ["-1 ABS (ben)"]}},
+              {"weight": 30, "result": "trä", "attributes": {"material": ["trä"], "effekt": ["-2 ABS (trä)"]}}
+            ]
+          }
+        ]
+      },
+      {
+        "name": "hjälm",
+        "entries": [
+          {"weight": 40, "result": "[metall_hjälm]hjälm"},
+          {"weight": 20, "result": "[läder_hjälm]hjälm"},
+          {"weight": 2, "result": "[udda_hjälm]hjälm"}
+        ],
+        "subTables": [
+          {
+            "name": "metall_hjälm",
+            "entries": [
+              {"weight": 100, "result": "[metall_hjälm]", "attributes": {"trasig": ["Kräver en smed med FV${1} för att laga"]}, "expressions": ["d(5)+19"],"parameters": ["rustning:material_hjälm:broken"], "weightMods": {"rustning:material_hjälm:broken": "X", "rustning:material:trä ": "X"}},
+              {"weight": 30, "result": "brons", "attributes": {"material": ["brons"]}},
+              {"weight": 10, "result": "järn", "weightMods": {"ras:orch": "*2"}, "attributes": {"material": ["järn"]}},
+              {"weight": 10, "result": "koppar", "weightMods": {"ras:orch": "/2"}, "attributes": {"material": ["koppar"]}},
+              {"weight": 100, "result": "stål", "attributes": {"material": ["stål"]}},
+              {"weight": 20, "result": "försilvrat stål", "weightMods": {"ras:orch": "*2"}, "attributes": {"material": ["stål"]}},
+              {"weight": 10, "result": "förgyllt stål", "weightMods": {"ras:orch": "*2"}, "attributes": {"material": ["stål"]}},
+              {"weight": 20, "result": "silver", "weightMods": {"ras:orch": "=0"}, "attributes": {"material": ["silver"], "effekt": ["-1 ABS (silver)"]}},
+              {"weight": 5, "result": "guld", "weightMods": {"ras:dvärg": "/2", "ras:orch": "=0"}, "attributes": {"material": ["guld"], "effekt": ["-1 ABS (guld)"]}},
+              {"weight": 1, "result": "mithril", "weightMods": {"ras:dvärg": "*10", "ras:alv": "*10", "ras:orch": "=0"}, "attributes": {"material": ["mithril"], "effekt": ["+2 ABS (mithril)"]}}
+            ]
+          },
+          {
+            "name": "läder_hjälm",
+            "entries": [
+              {"weight": 2, "result": "[läder_hjälm]", "attributes": {"skadad": ["-1 AP kräver en läderarbetare med FV${1} för att laga"]}, "expressions": ["d(5)+14"], "limits": {"skadad": 1}},
+              {"weight": 2, "result": "[läder_hjälm]", "attributes": {"trasig": ["Oanvändbar kräver en läderarbetare med FV${1} för att laga"]}, "expressions": ["d(5)+19"], "limits": {"skadad": 1}},
+              {"weight": 50, "result": "läder", "weightMods": {"ras:dvärg": "/2"}, "attributes": {"material": ["läder"]}},
+              {"weight": 1, "result": "drakskinns", "attributes": {"material": ["drakskinn"], "effekt": ["+2 ABS (drakskinn)"]}}
+            ]
+          },
+          {
+            "name": "udda_hjälm",
+            "entries": [
+              {"weight": 1, "result": "[udda_hjälm]", "attributes": {"trasig": ["Kräver relevant färdighet FV${1} för att laga"]}, "expressions": ["d(5)+19"],"parameters": ["rustning:material_hjälm:broken"], "weightMods": {"rustning:material_hjälm:broken": "X"}},
+              {"weight": 20, "result": "ben", "weightMods": {"ras:orch": "*2", "ålder:uråldrigt": "*2"}, "attributes": {"material": ["ben"], "effekt": ["-1 ABS (ben)"]}},
+              {"weight": 2, "result": "trä", "attributes": {"material": ["trä"], "effekt": ["-2 ABS (trä)"]}}
+            ]
+          }
+        ]
+      },
+      {
+        "name": "magiska_effekter_generella",
+        "entries": [
+          {"weight": 100, "result": "[magiska_effekter_generella]", "expressions": ["d(2)"], "attributes": {"effekt": ["+${1} ABS (magi)"]}, "parameters": ["rustningar:magiska_effekter:abs"], "weightMods": {"rustningar:magiska_effekter:abs": "X"}},
+          {"weight": 25, "result": "", "expressions": ["Math.min(d(3),d(6))+1"], "attributes": {"effekt": ["+${1} ABS (magi)"]}, "parameters": ["rustningar:magiska_effekter:abs"], "weightMods": {"rustningar:magiska_effekter:abs": "X", "rustningar:magiska_effekter:oförstörbar":  "*200"}},
+          {"weight": 100, "result": "", "expressions": ["Math.min(d(4),d(6))"], "attributes": {"effekt": ["+${1} eld skydd (magi)"]}, "parameters": ["rustning:magiska_effekter:eldskydd"], "weightMods": {"rustning:magiska_effekter:eldskydd": "X"}},
+          {"weight": 100, "result": "", "expressions": ["Math.min(d(4),d(6))"], "attributes": {"effekt": ["+${1} frost skydd (magi)"]}, "parameters": ["rustning:magiska_effekter:frostskydd"], "weightMods": {"rustning:magiska_effekter:frostskydd": "X"}},
+          {"weight": 1, "result": "", "attributes": {"effekt": ["Oförstörbar"]}, "parameters": ["rustningar:magiska_effekter:oförstörbar"], "weightMods": {"ålder:uråldrigt": "*5", "rustningar:magiska_effekter:oförstörbar": "X"}}
+        ],
+        "subTables": [
+        ]
+      }
+    ]
+  }
+}

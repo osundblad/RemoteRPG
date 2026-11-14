@@ -31,6 +31,7 @@ typ: should be a set
 
 ## Features:
 
+* table for calculation eg damage bonus: no roll just parameter input {$sto + $str}
 * Page for generating PCs/monsters etc
 * Search/filter PC/NPCs skills (if more than 10)
 * Set equipped weapon/shield

@@ -1,8 +1,12 @@
 package se.eris.rrpg.remoterpg.generator.engine;
 
+import se.eris.rrpg.remoterpg.generator.VariableContext;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.IntUnaryOperator;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.IntStream;
 
 /**
@@ -13,7 +17,7 @@ import java.util.stream.IntStream;
  * use, but nothing else is run, so tables written by other game masters are safe to roll on the server.
  * {@code +} with a string joins text, as in JavaScript; whole numbers print without decimals.
  */
-public final class DiceExpressions {
+public final class DiceExpression {
 
     static final int MAX_LENGTH = 500;
     static final int MAX_DICE = 1000;
@@ -21,31 +25,44 @@ public final class DiceExpressions {
 
     private final String text;
     private final IntUnaryOperator random;
+    private final VariableContext context;
     private int pos;
 
-    private DiceExpressions(String text, IntUnaryOperator random) {
+    private DiceExpression(String text, IntUnaryOperator random, VariableContext context) {
         this.text = text;
         this.random = random;
+        this.context = context;
+    }
+
+    public static String evaluate(String expression, IntUnaryOperator random) {
+        return evaluate(expression, random, VariableContext.newInstance());
     }
 
     /**
      * @param random gives a number from 1 to its argument
      * @throws IllegalArgumentException when the expression cannot be evaluated
      */
-    public static String evaluate(String expression, IntUnaryOperator random) {
+    public static String evaluate(String expression, IntUnaryOperator random, VariableContext context) {
         if (expression == null || expression.isBlank()) {
             throw new IllegalArgumentException("Empty expression");
         }
         if (expression.length() > MAX_LENGTH) {
             throw new IllegalArgumentException("Expression longer than %d characters".formatted(MAX_LENGTH));
         }
-        DiceExpressions parser = new DiceExpressions(expression, random);
-        Object value = parser.sum();
-        parser.skipSpace();
-        if (parser.pos < expression.length()) {
-            throw parser.error("Unexpected '%s'".formatted(expression.charAt(parser.pos)));
+        Pattern EXPRESSION = Pattern.compile("^((\\p{Alpha}[\\w]*)=)?(.*)$");
+        Matcher matcher = EXPRESSION.matcher(expression);
+        if (matcher.matches()) {
+            String dice = matcher.group(3);
+            DiceExpression diceExpression = new DiceExpression(dice, random, context);
+            Object value = diceExpression.sum();
+            diceExpression.skipSpace();
+            if (diceExpression.pos < dice.length()) {
+                throw diceExpression.error("Unexpected '%s'".formatted(expression.charAt(diceExpression.pos)));
+            }
+            context.put(matcher.group(2), value);
+            return format(value);
         }
-        return format(value);
+        return expression;
     }
 
     private Object sum() {
@@ -104,6 +121,14 @@ public final class DiceExpressions {
         }
         if (c == '\'' || c == '"') {
             return string(c);
+        }
+        if (c == '$') {
+            pos += 1;
+            if (pos >= text.length()) {
+                throw error("Variable declaration '%s' without name".formatted(c));
+            }
+            String variable = identifier();
+            return context.get(variable).orElseThrow(() -> new VariableNotInContextException(variable, context));
         }
         if (Character.isDigit(c) || c == '.') {
             return numberLiteral();

@@ -1,8 +1,9 @@
 package se.eris.rrpg.remoterpg.generator;
 
-import se.eris.rrpg.remoterpg.generator.engine.DiceExpressions;
+import se.eris.rrpg.remoterpg.generator.engine.DiceExpression;
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatableString;
 import se.eris.rrpg.remoterpg.generator.engine.RollResult;
+import se.eris.rrpg.remoterpg.generator.engine.VariableNotInContextException;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -11,6 +12,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -19,7 +21,7 @@ import java.util.regex.Pattern;
  * Fills in a form: text with roll tags in it.
  * <ul>
  *     <li>{@code $[vapen]} or {@code $[vapen.result]} is the result of a roll on table vapen,
- *     {@code $[vapen.effekt]} the values of the roll's attribute effekt, joined with ", ".</li>
+ *     {@code $[vapen.effekt]} the values of the roll's attribute effekt, joined with {@code , }.</li>
  *     <li>Parameters follow a space, comma separated: {@code $[vapen race:elf, magic]}.</li>
  *     <li>Every tag of a table shares one roll per fill; {@code $[vapen#2]} is a roll of its own, shared by the tags
  *     with that label. The roll's parameters are those of its first tag that has any.</li>
@@ -27,7 +29,7 @@ import java.util.regex.Pattern;
  *     <li>{@code $$[} and {@code $${} are a literal {@code $[} and <code>${</code>.</li>
  * </ul>
  * Tags that cannot be read are left as they are.
- */
+*/
 public final class FormFiller {
 
     public static final String RESULT = "result";
@@ -35,7 +37,9 @@ public final class FormFiller {
     private static final Pattern HEAD = Pattern.compile(
             "(" + EvaluatableString.TABLE_NAME + ")(?:#(" + EvaluatableString.TABLE_NAME + "))?(?:\\.([^\\s.#]+))?");
 
-    /** A roll on {@code table} with the parameters. */
+    /**
+     * A roll on {@code table} with the parameters.
+     */
     public record Roll(String table, List<String> parameters) {
     }
 
@@ -45,15 +49,16 @@ public final class FormFiller {
     private record Text(String text) implements Part {
     }
 
-    private record Tag(String table, String label, String part, List<String> parameters, String raw)
-            implements Part {
-
+    private record Tag(String table, String label, String part, List<String> parameters, String raw) implements Part {
         String key() {
             return label == null ? table : table + "#" + label;
         }
     }
 
     private record Expr(String expression) implements Part {
+        public String original() {
+            return "${" + expression + '}';
+        }
     }
 
     private record Parsed(List<Part> parts, List<String> problems) {
@@ -66,49 +71,85 @@ public final class FormFiller {
      * The text with its tags filled in. {@code roller} rolls a table, {@code expressions} evaluates an expression;
      * whatever they throw is passed on.
      */
-    public static String fill(String text, Function<Roll, RollResult> roller, Function<String, String> expressions) {
-        Parsed parsed = parse(text);
+    public static String fill(String form, Function<Roll, RollResult> roller, BiFunction<String, VariableContext, String> expressions) {
+        VariableContext context = VariableContext.newInstance();
+        Parsed parsed = parse(form);
         Map<String, List<String>> parameters = rollParameters(parsed.parts(), null);
         Map<String, RollResult> rolls = new HashMap<>();
-        StringBuilder out = new StringBuilder(text.length());
-        for (Part part : parsed.parts()) {
-            switch (part) {
-                case Text t -> out.append(t.text());
-                case Expr e -> out.append(expressions.apply(e.expression()));
-                case Tag tag -> {
-                    RollResult roll = rolls.computeIfAbsent(tag.key(),
-                            key -> roller.apply(new Roll(tag.table(), parameters.get(key))));
-                    out.append(tag.part() == null || tag.part().equals(RESULT)
-                            ? roll.string()
-                            : String.join(", ", roll.attributes().get(tag.part())));
+
+        StringBuilder out;
+        int attempted;
+        int failed;
+        do {
+            attempted = 0;
+            failed = 0;
+            out = new StringBuilder(form.length());
+            for (Part part : parsed.parts()) {
+                switch (part) {
+                    case Text text -> out.append(text.text());
+                    case Expr expr -> {
+                        try {
+                            attempted++;
+                            String result = expressions.apply(expr.expression(), context);
+                            out.append(result);
+                        } catch (VariableNotInContextException notInContext) {
+                            failed++;
+                            out.append(expr.original());
+                        }
+                    }
+                    case Tag tag -> {
+                        RollResult roll = rolls.computeIfAbsent(tag.key(),
+                                key -> roller.apply(new Roll(tag.table(), parameters.get(key))));
+                        out.append(tag.part() == null || tag.part().equals(RESULT)
+                                ? roll.string()
+                                : String.join(", ", roll.attributes().get(tag.part())));
+                    }
                 }
             }
-        }
-        return out.toString();
+            form = out.toString();
+            parsed = parse(form);
+        } while (hasFailedExpressions(failed) && madeProgress(attempted, failed));
+        // todo warn for circular references
+
+        return form;
     }
 
-    /** What may be wrong with the form: tags that cannot be read, unknown tables, bad expressions. */
+    private static boolean hasFailedExpressions(int failed) {
+        return failed > 0;
+    }
+
+    private static boolean madeProgress(int attempted, int failed) {
+        return attempted != failed;
+    }
+
+    /**
+     * What may be wrong with the form: tags that cannot be read, unknown tables, bad expressions.
+     */
     public static List<String> validate(String text, Set<String> tables) {
         Parsed parsed = parse(text);
         List<String> warnings = new ArrayList<>(parsed.problems());
         rollParameters(parsed.parts(), warnings);
         Set<String> unknown = new LinkedHashSet<>();
+        ValidatingVariableContext validatingContext = ValidatingVariableContext.newInstance();
         for (Part part : parsed.parts()) {
             if (part instanceof Tag tag && !tables.contains(tag.table())) {
                 unknown.add(tag.table());
-            } else if (part instanceof Expr e) {
+            } else if (part instanceof Expr(String expression)) {
                 try {
-                    DiceExpressions.evaluate(e.expression(), range -> 1);
+                    DiceExpression.evaluate(expression, _ -> 1, validatingContext);
                 } catch (RuntimeException ex) {
-                    warnings.add("${%s}: %s".formatted(e.expression(), ex.getMessage()));
+                    warnings.add("${%s}: %s".formatted(expression, ex.getMessage()));
                 }
             }
         }
         unknown.forEach(name -> warnings.add("There is no table called " + name));
+        validatingContext.missingVariables().forEach(name -> warnings.add("There is no variable named " + name));
         return warnings;
     }
 
-    /** The parameters of each roll, from its first tag with any; later tags with others are warned about. */
+    /**
+     * The parameters of each roll, from its first tag with any; later tags with others are warned about.
+     */
     private static Map<String, List<String>> rollParameters(List<Part> parts, List<String> warnings) {
         Map<String, List<String>> parameters = new HashMap<>();
         for (Part part : parts) {

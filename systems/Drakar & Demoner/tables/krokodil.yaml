@@ -1,0 +1,59 @@
+type: NPC
+name: Krokodil
+stats:
+  STY: ${nd(4,6)+8}
+  STO: ${sto=nd(4,6)+20}
+  FYS: ${fys=nd(4,6)+4}
+  SMI: ${nd(3,6)+1}
+  INT: ${d(4)+1}
+  PSY: ${nd(2,5)+1}
+  KAR:
+skills:
+  # Vapen
+  Käftar 2T8 +T4: 16
+  Svanspisk T10 +T4 (två mål): 12
+  Undvika (i vatten): 16
+  # Uppfattning
+  Finna Ting: 16
+  Lyssna: 14
+  Upptäcka fara: 14
+  # Tjuvfärdigheter
+  Gömma sig: 18
+  Smyga: 18
+  Smyga osedd: 18
+hp:
+  table: Fyrbenta kräldjur
+  total: ${ceil(($sto+$fys)/2)}
+  locations:
+    1:
+      name: Svans
+      hp: 10
+      ap: 6
+    2:
+      name: Höger bakben
+      hp: 6
+      ap: 4
+    3:
+      name: Vänster bakben
+      hp: 6
+      ap: 4
+    4:
+      name: Bål / Rygg / Mage
+      hp: 12
+      ap: 8
+    5:
+      name: Bröstkorg
+      hp: 13
+      ap: 9
+    6:
+      name: Höger framben
+      hp: 6
+      ap: 4
+    7:
+      name: Vänster framben
+      hp: 6
+      ap: 4
+    8:
+      name: Huvud
+      hp: 10
+      ap: 9

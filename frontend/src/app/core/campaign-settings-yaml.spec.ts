@@ -21,7 +21,7 @@ const stats: CampaignStat[] = [
   { id: 't2', name: 'Agility', abbreviation: 'AGI' },
 ];
 const skills: CampaignSkill[] = [
-  { id: 'k1', name: 'Uppfatning', group: true },
+  { id: 'k1', name: 'Uppfattning', group: true },
   { id: 'k2', name: 'Finna Ting', group: false },
   { id: 'k3', name: 'Lyssna', group: false },
   { id: 'k4', name: 'Tjuvfärdigheter', group: true },
@@ -149,7 +149,7 @@ describe('campaign settings files', () => {
         '  STR: Strength',
         '  AGI: Agility',
         'skills:',
-        '  # Uppfatning',
+        '  # Uppfattning',
         '  - Finna Ting',
         '  - Lyssna',
         '  # Tjuvfärdigheter',
@@ -572,7 +572,7 @@ describe('campaign settings files', () => {
         'stats:',
         '  STR: Strength',
         'skills:',
-        '    # Uppfatning',
+        '    # Uppfattning',
         '  - Finna Ting',
         '  - Lyssna # not a group',
         '',
@@ -587,7 +587,7 @@ describe('campaign settings files', () => {
       ICONS,
     );
     expect(read.ok && read.skills).toEqual([
-      { id: null, name: 'Uppfatning', group: true },
+      { id: null, name: 'Uppfattning', group: true },
       { id: null, name: 'Finna Ting', group: false },
       { id: null, name: 'Lyssna', group: false },
       { id: null, name: 'Tjuvfärdigheter', group: true },

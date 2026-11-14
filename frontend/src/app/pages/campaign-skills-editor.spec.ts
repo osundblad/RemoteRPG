@@ -6,7 +6,7 @@ import { BoardStore } from '../core/board.store';
 import { CampaignSkill } from '../core/models';
 import { CampaignSkillsEditor } from './campaign-skills-editor';
 
-const perception: CampaignSkill = { id: 'g1', name: 'Uppfatning', group: true };
+const perception: CampaignSkill = { id: 'g1', name: 'Uppfattning', group: true };
 const listen: CampaignSkill = { id: 'k1', name: 'Lyssna', group: false };
 const sneak: CampaignSkill = { id: 'k2', name: 'Smyga', group: false };
 
@@ -56,7 +56,7 @@ describe('CampaignSkillsEditor', () => {
 
   it('lists the groups as headings among the skills and saves new ones at the end', async () => {
     const { root, button, inputs, type, click } = create();
-    expect(inputs('Group name').map((i) => i.value)).toEqual(['Uppfatning']);
+    expect(inputs('Group name').map((i) => i.value)).toEqual(['Uppfattning']);
     expect(inputs('Skill name').map((i) => i.value)).toEqual(['Lyssna', 'Smyga']);
     expect(root.querySelector('li.group input')?.getAttribute('aria-label')).toBe('Group name');
     expect(button('Save').disabled).toBe(true);
@@ -90,7 +90,7 @@ describe('CampaignSkillsEditor', () => {
     type(inputs('Skill name').at(-1)!, 'Simma');
     await click('Add group');
     expect(root.querySelector('.problem')?.textContent).toContain('Every group needs a name');
-    type(inputs('Group name').at(-1)!, 'Uppfatning');
+    type(inputs('Group name').at(-1)!, 'Uppfattning');
     expect(root.querySelector('.problem')).toBeNull();
     expect(button('Save').disabled).toBe(false);
   });
@@ -98,7 +98,7 @@ describe('CampaignSkillsEditor', () => {
   it('saves a renamed skill under its id and a removed group without asking', async () => {
     const { inputs, type, click } = create();
     type(inputs('Skill name')[1], 'Smyga Osedd');
-    await click('Remove Uppfatning');
+    await click('Remove Uppfattning');
     await click('Save');
     expect(saveCampaignSkills).toHaveBeenCalledWith(
       [listen, { ...sneak, name: 'Smyga Osedd' }],

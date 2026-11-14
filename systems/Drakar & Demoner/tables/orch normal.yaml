@@ -1,0 +1,53 @@
+type: NPC
+name: Orc
+stats:
+  STY: ${nd(4,6)}
+  SMI: ${nd(2,6)+3}
+  FYS: ${fys=nd(3,6)}
+  STO: ${sto=nd(3,6)}
+  INT: ${nd(3,6)}
+  PSY: ${nd(3,6)}
+  KAR: ${nd(2,6)}
+skills:
+  # Uppfattning
+  Finna Ting:
+  Lyssna: ${nd(2,6)+2}
+  Upptäcka fara: ${ndl(2,4,6)}
+  # Tjuvfärdigheter
+  Smyga:
+  Smyga Osedd:
+  Gömma Sig:
+hp:
+  total: ${hp=ceil(($fys+$sto)/2)}
+  locations:
+    1:
+      name: Höger ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    2:
+      name: Vänster ben
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    3:
+      name: Mage
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+    4:
+      name: Bröstkorg
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 3}
+      ap:
+    5:
+      name: Höger arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap:
+    6:
+      name: Vänster arm
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 1}
+      ap:
+    7:
+      name: Huvud
+      hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
+      ap:
+gear:
+  $[vapen#1.result ras:orch]
+  $[vapen#2.result ras:or ch]

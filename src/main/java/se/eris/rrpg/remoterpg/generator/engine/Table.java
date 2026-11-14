@@ -57,7 +57,7 @@ public class Table {
         if (tableAdaptedWeight == 0) {
             return EvaluatedTableEntry.noPossibleResult(name);
         }
-        int roll = random.get(tableAdaptedWeight);
+        int roll = random.random(tableAdaptedWeight);
         Iterator<TableEntry> iterator = entries.iterator();
         while (true) {
             TableEntry entry = iterator.next();
