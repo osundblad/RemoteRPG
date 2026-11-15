@@ -5,14 +5,14 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 
-public class LookupTable<V> {
+public class RangeTable<V> {
 
     private final Map<IntRange, Entry<V>> entries = new HashMap<>();
     private Entry<V> unmatched;
 
-    public LookupTable<V> addAll(Collection<Entry<V>> entries) {
+    public RangeTable<V> addAll(Collection<Entry<V>> entries) {
         // validate that none of the added entries overlap
-        LookupTable<V> validationTable = new LookupTable<>();
+        RangeTable<V> validationTable = new RangeTable<>();
         entries.forEach(validationTable::add);
         // validate that none of the added entries overlap the existing entries
         entries.forEach(this::validateNoOverlap);
@@ -21,7 +21,7 @@ public class LookupTable<V> {
         return this;
     }
 
-    public LookupTable<V> add(Entry<V> entry) {
+    public RangeTable<V> add(Entry<V> entry) {
         validateNoOverlap(entry);
         addInternal(entry);
         return this;
