@@ -85,6 +85,7 @@ import tools.jackson.databind.node.ObjectNode;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -643,6 +644,30 @@ class ArchiveTests {
                 .hasMessageContaining("400")
                 .hasMessageContaining("door thickness");
         assertThat(sessionRepository.count()).isEqualTo(before);
+    }
+
+    @Test
+    void theCampaignFileMayBeJson5() throws IOException {
+        Map<String, byte[]> entries = unzip(export(sessionId));
+        String campaign = new String(entries.remove("campaign.json"), StandardCharsets.UTF_8).strip();
+        String edited = "// edited by hand\n" + campaign.substring(0, campaign.length() - 1) + ",}";
+        entries.put("campaign.json5", edited.getBytes(StandardCharsets.UTF_8));
+
+        SessionInfo imported = archives.importArchive(gm, new ByteArrayInputStream(zip(entries)));
+
+        ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
+        assertThat(sessions.snapshot(newGm, imported.sessionId()).maps())
+                .hasSameSizeAs(sessions.snapshot(gm, sessionId).maps());
+    }
+
+    @Test
+    void anArchiveWithBothCampaignFilesIsRejected() throws IOException {
+        Map<String, byte[]> entries = unzip(export(sessionId));
+        entries.put("campaign.json5", entries.get("campaign.json"));
+
+        assertThatThrownBy(() -> archives.importArchive(gm, new ByteArrayInputStream(zip(entries))))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("both campaign.json and campaign.json5");
     }
 
     @Test

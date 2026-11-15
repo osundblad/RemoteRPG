@@ -275,7 +275,7 @@ campaign. The players never see them.
   use and download a project, read only. **Public projects** finds other GMs' public projects by name, description or
   GM.
 - In a project, the **tables** are listed on the left. **Add** creates an empty table, **Upload** adds table files
-  (`.json`, the format of the magic-item project, or a ZIP of them; tables that exist are replaced after asking), and
+  (`.json` or `.json5`, the format of the magic-item project, or a ZIP of them; tables that exist are replaced after asking), and
   **Download** / **Download all** write them back. Sample tables are in `systems/Drakar & Demoner/tables/`.
 - The **editor** shows the table's rows (weight, its share of the table, result) and its sub-tables below. Drag a
   row's handle (or Alt+Up/Down) to move it. **Save** stores the changes; problems the server finds (a negative

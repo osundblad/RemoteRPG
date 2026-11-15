@@ -157,7 +157,7 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
               #uploadInput
               type="file"
               class="sr-only"
-              accept=".json,.zip,.yaml,.yml,.txt,.md,application/json,application/zip,text/plain"
+              accept=".json,.json5,.zip,.yaml,.yml,.txt,.md,application/json,application/zip,text/plain"
               multiple
               tabindex="-1"
               aria-hidden="true"
@@ -167,7 +167,7 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
               type="button"
               class="small with-icon"
               [disabled]="uploading()"
-              title="Add tables from table files (.json, as the magic-item project writes them), forms (.yaml, .yml, .txt, .md) or a ZIP of them"
+              title="Add tables from table files (.json or .json5, as the magic-item project writes them), forms (.yaml, .yml, .txt, .md) or a ZIP of them"
               (click)="uploadInput.click()"
             >
               <app-icon name="import" [size]="14" />

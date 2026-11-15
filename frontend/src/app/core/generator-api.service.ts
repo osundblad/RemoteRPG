@@ -132,7 +132,7 @@ export class GeneratorApiService {
   }
 
   /**
-   * Table files (.json), form files (.yaml, .yml, .txt, .md, or .json that is not a table) or ZIPs of them, with forms
+   * Table files (.json, .json5), form files (.yaml, .yml, .txt, .md, or .json/.json5 that is not a table) or ZIPs of them, with forms
    * in a forms folder; tables and forms that exist are only replaced with {@code replace}.
    */
   upload(

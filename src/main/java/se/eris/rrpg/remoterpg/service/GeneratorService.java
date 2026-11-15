@@ -77,6 +77,7 @@ public class GeneratorService {
     private final GeneratorFormRepository forms;
     private final ParticipantRepository participants;
     private final JsonMapper json;
+    private final JsonMapper json5;
     private final Evaluator evaluator;
 
     public GeneratorService(GeneratorProjectRepository projects, GeneratorTableRepository tables,
@@ -86,6 +87,7 @@ public class GeneratorService {
         this.forms = forms;
         this.participants = participants;
         this.json = json;
+        this.json5 = Json5.reader(json);
         this.evaluator = new BasicEvaluator();
     }
 
@@ -306,9 +308,9 @@ public class GeneratorService {
     }
 
     /**
-     * Adds the tables and forms in the files: magic-item table files ({@code {"table": {...}}}), a bare table, form
-     * files (.yaml, .yml, .txt, .md, or .json that is not a table), or a ZIP of such files, where everything in a
-     * {@code forms/} folder is a form. Tables and forms that exist are replaced only with {@code replace}.
+     * Adds the tables and forms in the files: magic-item table files ({@code {"table": {...}}}) in .json or .json5, a
+     * bare table, form files (.yaml, .yml, .txt, .md, or .json/.json5 that is not a table), or a ZIP of such files,
+     * where everything in a {@code forms/} folder is a form. Tables and forms that exist are replaced only with {@code replace}.
      */
     @Transactional
     public GeneratorUploadResult upload(ParticipantPrincipal actor, String owner, UUID projectId,
@@ -553,18 +555,18 @@ public class GeneratorService {
             addForm(fileName, bytes, found, errors);
             return true;
         }
-        if (!extension.equals("json")) {
+        if (!Json5.EXTENSIONS.contains(extension)) {
             return false;
         }
         JsonNode node;
         try {
-            node = json.readTree(bytes);
+            node = json5.readTree(bytes);
         } catch (JacksonException e) {
             String text = text(bytes);
             if (text.contains("$[") || text.contains("${")) {
                 addForm(fileName, bytes, found, errors);
             } else {
-                errors.add(fileName + ": not valid JSON");
+                errors.add(fileName + ": not valid " + (extension.equals("json5") ? "JSON5" : "JSON"));
             }
             return true;
         }
@@ -619,7 +621,7 @@ public class GeneratorService {
                     continue;
                 }
                 boolean form = ("/" + entryName).contains("/" + FORMS_FOLDER);
-                if (!form && !FORM_EXTENSIONS.contains(extension(file)) && !extension(file).equals("json")) {
+                if (!form && !FORM_EXTENSIONS.contains(extension(file)) && !Json5.EXTENSIONS.contains(extension(file))) {
                     continue;
                 }
                 byte[] content = zip.readNBytes(MAX_FILE_BYTES + 1);

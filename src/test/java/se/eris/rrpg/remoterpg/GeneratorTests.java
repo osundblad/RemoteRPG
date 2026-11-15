@@ -41,6 +41,7 @@ import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.stream.Stream;
 import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -163,6 +164,32 @@ class GeneratorTests {
             assertThat(roll.result()).matches("turns (left|right) [1-9]00m");
             assertThat(roll.attributes()).containsEntry("kind", List.of("path"));
         });
+    }
+
+    @Test
+    void tablesUploadAsJson5() throws Exception {
+        GeneratorProjectDto p = project("Json5", false);
+        String coins = """
+                // a hand written table
+                {table: {name: 'coins', entries: [
+                  {weight: +1, result: "${1} gp", expressions: ['d(6)*10'],},  /* trailing commas */
+                ],},}
+                """;
+        ByteArrayOutputStream zip = new ByteArrayOutputStream();
+        try (ZipOutputStream out = new ZipOutputStream(zip)) {
+            out.putNextEntry(new ZipEntry("tables/gems.json5"));
+            out.write("{table: {name: 'gems', entries: [{result: 'ruby'},]}}".getBytes(StandardCharsets.UTF_8));
+            out.closeEntry();
+        }
+        Map<String, byte[]> upload = files("coins.json5", coins, "broken.json5", "{nope: ");
+        upload.put("more.zip", zip.toByteArray());
+
+        GeneratorUploadResult result = generator.upload(aliceGm, alice, p.id(), upload, false);
+
+        assertThat(result.added()).containsExactly("coins", "gems");
+        assertThat(result.errors()).containsExactly("broken.json5: not valid JSON5");
+        assertThat(generator.roll(aliceGm, alice, p.id(), new GeneratorRollRequest("coins", 5, List.of())))
+                .allSatisfy(roll -> assertThat(roll.result()).matches("[1-6]0 gp"));
     }
 
     @Test

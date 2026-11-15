@@ -89,7 +89,8 @@ import java.util.zip.ZipOutputStream;
 /**
  * Exports a campaign as a ZIP archive and imports such an archive as a new campaign. The archive holds a
  * {@value #CAMPAIGN_FILE} ({@link CampaignArchive}) and every image as a file under {@code images/}. Images are
- * stored uncompressed: they are compressed already.
+ * stored uncompressed: they are compressed already. An import reads the campaign file as JSON5, and also from a
+ * {@value #CAMPAIGN_FILE_JSON5} instead.
  *
  * <p>An import never merges into an existing campaign. Everything gets new ids, the importing game master becomes
  * the only participant, and every value is checked against the same limits as when it is edited on the board.
@@ -99,6 +100,7 @@ import java.util.zip.ZipOutputStream;
 public class ArchiveService {
 
     static final String CAMPAIGN_FILE = "campaign.json";
+    static final String CAMPAIGN_FILE_JSON5 = "campaign.json5";
     static final long MAX_CAMPAIGN_BYTES = 50L * 1024 * 1024;
     static final long MAX_IMAGE_BYTES = 100L * 1024 * 1024;
     /** Unpacked size of all entries together, so a small archive cannot unpack to fill the memory. */
@@ -130,6 +132,7 @@ public class ArchiveService {
     private final CharacterSheets characterSheets;
     private final EntityManager entityManager;
     private final JsonMapper json;
+    private final JsonMapper json5;
 
     public ArchiveService(SessionService sessionService, GameSessionRepository sessions,
                           ParticipantRepository participants, GameMapRepository maps, TokenRepository tokens,
@@ -157,6 +160,7 @@ public class ArchiveService {
         this.fogStates = fogStates;
         this.entityManager = entityManager;
         this.json = json;
+        this.json5 = Json5.reader(json);
     }
 
     // ---- export ----
@@ -332,7 +336,7 @@ public class ArchiveService {
     public SessionInfo importArchive(ParticipantPrincipal actor, InputStream in) {
         Access.requireGm(actor);
         Contents contents = read(in);
-        CampaignArchive archive = parse(contents.campaign());
+        CampaignArchive archive = parse(contents.campaignFile(), contents.campaign());
         if (archive.formatVersion() < 1 || archive.formatVersion() > CampaignArchive.FORMAT_VERSION) {
             throw Errors.badRequest("This archive was made by a newer version of RemoteRPG");
         }
@@ -441,10 +445,11 @@ public class ArchiveService {
                 .toList();
     }
 
-    private record Contents(byte[] campaign, Map<String, byte[]> files) {
+    private record Contents(String campaignFile, byte[] campaign, Map<String, byte[]> files) {
     }
 
     private static Contents read(InputStream in) {
+        String campaignFile = null;
         byte[] campaign = null;
         Map<String, byte[]> files = new HashMap<>();
         long total = 0;
@@ -458,13 +463,18 @@ public class ArchiveService {
                 if (files.size() >= MAX_FILES) {
                     throw Errors.badRequest("The archive has more than " + MAX_FILES + " files");
                 }
-                boolean isCampaign = CAMPAIGN_FILE.equals(entry.getName());
+                boolean isCampaign = CAMPAIGN_FILE.equals(entry.getName())
+                        || CAMPAIGN_FILE_JSON5.equals(entry.getName());
+                if (isCampaign && campaign != null) {
+                    throw Errors.badRequest("The archive has both " + CAMPAIGN_FILE + " and " + CAMPAIGN_FILE_JSON5);
+                }
                 byte[] data = readAtMost(zip, isCampaign ? MAX_CAMPAIGN_BYTES : MAX_IMAGE_BYTES, entry.getName());
                 total += data.length;
                 if (total > MAX_TOTAL_BYTES) {
                     throw Errors.badRequest("The archive is too large when unpacked");
                 }
                 if (isCampaign) {
+                    campaignFile = entry.getName();
                     campaign = data;
                 } else {
                     files.put(entry.getName(), data);
@@ -478,7 +488,7 @@ public class ArchiveService {
         if (campaign == null) {
             throw Errors.badRequest("The file is not a campaign archive: " + CAMPAIGN_FILE + " is missing");
         }
-        return new Contents(campaign, files);
+        return new Contents(campaignFile, campaign, files);
     }
 
     static byte[] readAtMost(InputStream in, long max, String name) throws IOException {
@@ -496,15 +506,15 @@ public class ArchiveService {
         return buffer.toByteArray();
     }
 
-    private CampaignArchive parse(byte[] campaign) {
+    private CampaignArchive parse(String campaignFile, byte[] campaign) {
         try {
-            CampaignArchive archive = json.readValue(campaign, CampaignArchive.class);
+            CampaignArchive archive = json5.readValue(campaign, CampaignArchive.class);
             if (archive == null) {
-                throw Errors.badRequest(CAMPAIGN_FILE + " is empty");
+                throw Errors.badRequest(campaignFile + " is empty");
             }
             return archive;
         } catch (JacksonException e) {
-            throw Errors.badRequest(CAMPAIGN_FILE + " is not valid: " + e.getOriginalMessage());
+            throw Errors.badRequest(campaignFile + " is not valid: " + e.getOriginalMessage());
         }
     }
 
