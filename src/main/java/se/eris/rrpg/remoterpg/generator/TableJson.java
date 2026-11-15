@@ -8,7 +8,6 @@ import se.eris.rrpg.remoterpg.generator.engine.table.RangeTable;
 import se.eris.rrpg.remoterpg.generator.engine.table.Table;
 import se.eris.rrpg.remoterpg.generator.engine.table.WeightTable;
 import se.eris.rrpg.remoterpg.generator.engine.table.range.RangeTableEntry;
-import se.eris.rrpg.remoterpg.generator.engine.table.weight.WeightTableEntry;
 
 import java.util.List;
 import java.util.Map;

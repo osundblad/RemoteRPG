@@ -1,7 +1,6 @@
 package se.eris.rrpg.remoterpg.generator.engine;
 
 import se.eris.rrpg.remoterpg.generator.engine.table.TableEntryBase;
-import se.eris.rrpg.remoterpg.generator.engine.table.weight.WeightTableEntry;
 
 import java.util.ArrayList;
 import java.util.List;

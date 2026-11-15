@@ -85,7 +85,7 @@ public final class RangeTable extends Table {
     @Override
     public EvaluatedTableEntry roll(Evaluator random, Parameters parameters, UsedLimits usedLimits) {
         parameters.addAll(getParameters());
-        int value = parameters.find("value").map(Integer::parseInt).orElseThrow();;
+        int value = parameters.find("value").map(Integer::parseInt).orElseThrow();
         TableEntryBase entry = get(value);
         parameters.addAll(entry.getParameters());
         usedLimits.addUse(entry);

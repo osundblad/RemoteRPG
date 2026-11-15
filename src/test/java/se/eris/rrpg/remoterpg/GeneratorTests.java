@@ -12,11 +12,13 @@ import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorFormDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorFormRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorFormRollRequest;
+import se.eris.rrpg.remoterpg.dto.GeneratorFormSummaryDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorProjectDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorProjectRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorRollRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorRollResultDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorTableDto;
+import se.eris.rrpg.remoterpg.dto.GeneratorTableSummaryDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorUploadResult;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
@@ -154,7 +156,7 @@ class GeneratorTests {
 
         assertThat(result.added()).containsExactly("paths", "list.json");
         assertThat(result.errors()).containsExactly("broken.json: not valid JSON");
-        assertThat(generator.forms(aliceGm, alice, p.id())).extracting(f -> f.name()).containsExactly("list.json");
+        assertThat(generator.forms(aliceGm, alice, p.id())).extracting(GeneratorFormSummaryDto::name).containsExactly("list.json");
         List<GeneratorRollResultDto> rolls = generator.roll(aliceGm, alice, p.id(),
                 new GeneratorRollRequest("paths", 20, List.of()));
         assertThat(rolls).hasSize(20).allSatisfy(roll -> {
@@ -234,7 +236,7 @@ class GeneratorTests {
         generator.saveTable(aliceGm, alice, p.id(), "old", new TableJson("new",
                 List.of(new EntryJson(1, null, "x", null, null, null, null, null, null)), List.of()));
 
-        assertThat(generator.tables(aliceGm, alice, p.id())).extracting(t -> t.name())
+        assertThat(generator.tables(aliceGm, alice, p.id())).extracting(GeneratorTableSummaryDto::name)
                 .containsExactly("new", "taken");
         assertThatThrownBy(() -> generator.saveTable(aliceGm, alice, p.id(), "new", new TableJson("taken",
                 List.of(), List.of())))
@@ -252,7 +254,7 @@ class GeneratorTests {
                 List.of(new TableJson(" sharp blades", List.of(), List.of()))));
         assertThat(saved.name()).isEqualTo("magic_weapons");
         assertThat(saved.table().subTables()).extracting(TableJson::name).containsExactly("sharp_blades");
-        assertThat(generator.tables(aliceGm, alice, p.id())).extracting(t -> t.name())
+        assertThat(generator.tables(aliceGm, alice, p.id())).extracting(GeneratorTableSummaryDto::name)
                 .containsExactly("magic_weapons");
 
         GeneratorUploadResult uploaded = generator.upload(aliceGm, alice, p.id(),
@@ -348,7 +350,7 @@ class GeneratorTests {
                 new GeneratorFormRequest("npc.yaml", "name: $[namn]"));
         assertThat(saved.name()).isEqualTo("npc.yaml");
         assertThat(saved.warnings()).containsExactly("There is no table called namn");
-        assertThat(generator.forms(aliceGm, alice, p.id())).extracting(f -> f.name()).containsExactly("npc.yaml");
+        assertThat(generator.forms(aliceGm, alice, p.id())).extracting(GeneratorFormSummaryDto::name).containsExactly("npc.yaml");
         assertThatThrownBy(() -> generator.rollForm(aliceGm, alice, p.id(), "npc.yaml", null))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
         assertThatThrownBy(() -> generator.createForm(aliceGm, alice, p.id(), new GeneratorFormRequest("a/b", "")))

@@ -41,7 +41,4 @@ public class EvaluatedTableEntry {
         return result.apply(evaluations).merge(attributes);
     }
 
-    public String asString() {
-        return result.asString();
-    }
 }
