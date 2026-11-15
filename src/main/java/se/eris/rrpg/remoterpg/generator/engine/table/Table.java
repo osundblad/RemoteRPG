@@ -18,7 +18,7 @@ public sealed abstract class Table permits WeightTable, RangeTable {
     protected final String name;
 
     /** Set whenever the table is rolled, before its row is picked. */
-    protected final Set<Parameter> setParameters;
+    protected final Set<Parameter> parameters;
 
     /** Added to every result of the table, before those of the row. */
     protected final Attributes attributes;
@@ -26,9 +26,9 @@ public sealed abstract class Table permits WeightTable, RangeTable {
     @Getter
     protected final Map<String, Table> subTables = new HashMap<>();
 
-    protected Table(String name, Set<Parameter> setParameters, Attributes attributes) {
+    protected Table(String name, Set<Parameter> parameters, Attributes attributes) {
         this.name = name;
-        this.setParameters = setParameters;
+        this.parameters = parameters;
         this.attributes = attributes;
     }
 

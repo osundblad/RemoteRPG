@@ -1,6 +1,5 @@
 package se.eris.rrpg.remoterpg.generator.engine.table;
 
-import lombok.Getter;
 import se.eris.rrpg.remoterpg.generator.engine.Attributes;
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatedTableEntry;
 import se.eris.rrpg.remoterpg.generator.engine.Evaluator;
@@ -10,10 +9,8 @@ import se.eris.rrpg.remoterpg.generator.engine.table.weight.WeightTableEntry;
 import se.eris.rrpg.remoterpg.generator.engine.UsedLimits;
 
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 public final class WeightTable extends Table {
@@ -29,13 +26,13 @@ public final class WeightTable extends Table {
     }
 
     public static WeightTable from(String name, Collection<WeightTableEntry> entries, Collection<Table> subTables,
-                                   Set<Parameter> setParameters, Attributes attributes) {
-        return new WeightTable(name, entries, subTables, setParameters, attributes);
+                                   Set<Parameter> parameters, Attributes attributes) {
+        return new WeightTable(name, entries, subTables, parameters, attributes);
     }
 
     private WeightTable(String name, Collection<WeightTableEntry> entries, Collection<Table> subTables,
-                        Set<Parameter> setParameters, Attributes attributes) {
-        super(name, Set.copyOf(setParameters), attributes);
+                        Set<Parameter> parameters, Attributes attributes) {
+        super(name, Set.copyOf(parameters), attributes);
         if (name == null || name.isEmpty()) {
             throw new IllegalArgumentException("A table must have a non empty name");
         }
@@ -47,7 +44,7 @@ public final class WeightTable extends Table {
      * Without possible entries (none, or all at weight 0) the result is empty, with a failure attribute.
      */
     public EvaluatedTableEntry roll(Evaluator random, Parameters parameters, UsedLimits usedLimits) {
-        parameters.addAll(setParameters);
+        parameters.addAll(this.parameters);
         int tableAdaptedWeight = getTotalAdaptedWeight(parameters, usedLimits);
         if (tableAdaptedWeight == 0) {
             return EvaluatedTableEntry.noPossibleResult(name);
@@ -59,7 +56,7 @@ public final class WeightTable extends Table {
             roll -= entry.getAdaptedWeight(parameters, usedLimits);
             if (roll <= 0) {
                 usedLimits.addUse(entry);
-                parameters.addAll(entry.getSetParameters());
+                parameters.addAll(entry.getParameters());
                 return entry.getExpressions().evaluate(entry, random).withAttributesFirst(attributes);
             }
         }

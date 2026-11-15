@@ -26,8 +26,8 @@ public final class RangeTable extends Table {
         super(name, Set.of(), Attributes.empty()); // todo
     }
 
-    public RangeTable(String name, Collection<RangeTableEntry> entries, Set<Parameter> setParameters, Attributes empty) {
-        super(name, setParameters, empty);
+    public RangeTable(String name, Collection<RangeTableEntry> entries, Set<Parameter> parameters, Attributes empty) {
+        super(name, parameters, empty);
         addAll(entries);
     }
 
@@ -87,10 +87,10 @@ public final class RangeTable extends Table {
 
     @Override
     public EvaluatedTableEntry roll(Evaluator random, Parameters parameters, UsedLimits usedLimits) {
-//        parameters.addAll(setParameters);
+//        parameters.addAll(parameters);
 //        int value = Integer.parseInt(random.evalExpression(rollExpression));
 //        TableEntry entry = lookup.get(value);
-//        parameters.addAll(entry.getSetParameters());
+//        parameters.addAll(entry.getParameters());
 //        return entry.getExpressions().evaluate(entry, random).withAttributesFirst(attributes);
         return null; // todo
     }

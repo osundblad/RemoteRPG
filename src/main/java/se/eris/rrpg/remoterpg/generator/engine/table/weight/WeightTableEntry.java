@@ -9,20 +9,17 @@ import se.eris.rrpg.remoterpg.generator.engine.Parameter;
 import se.eris.rrpg.remoterpg.generator.engine.Parameters;
 import se.eris.rrpg.remoterpg.generator.engine.UsedLimits;
 import se.eris.rrpg.remoterpg.generator.engine.WeightMods;
+import se.eris.rrpg.remoterpg.generator.engine.table.TableEntryBase;
 
 import java.util.Set;
-import java.util.UUID;
 
-public class WeightTableEntry {
+public class WeightTableEntry extends TableEntryBase {
     @Getter
-    private final String id;
     private final int baseWeight;
     private final WeightMods weightMods;
     /** The parameters set when this entry is rolled. */
     @Getter
-    private final Set<Parameter> setParameters;
-    @Getter
-    private final EvaluatableString result;
+    private final Set<Parameter> parameters;
     @Getter
     private final Attributes attributes;
     @Getter
@@ -46,26 +43,25 @@ public class WeightTableEntry {
     }
 
     public static WeightTableEntry from(int weight, EvaluatableString evaluatableString, Attributes attributes,
-                                        WeightMods weightMods, Set<Parameter> setParameters) {
-        return new WeightTableEntry(null, weight, evaluatableString, attributes, weightMods, setParameters,
+                                        WeightMods weightMods, Set<Parameter> parameters) {
+        return new WeightTableEntry(null, weight, evaluatableString, attributes, weightMods, parameters,
                 Expressions.empty(), Limits.empty());
     }
 
     public static WeightTableEntry from(String id, int weight, EvaluatableString evaluatableString, Attributes attributes,
-                                        WeightMods weightMods, Set<Parameter> setParameters, Expressions expressions,
+                                        WeightMods weightMods, Set<Parameter> parameters, Expressions expressions,
                                         Limits limits) {
-        return new WeightTableEntry(id, weight, evaluatableString, attributes, weightMods, setParameters, expressions,
+        return new WeightTableEntry(id, weight, evaluatableString, attributes, weightMods, parameters, expressions,
                 limits);
     }
 
     private WeightTableEntry(String id, int baseWeight, EvaluatableString result, Attributes attributes,
-                             WeightMods weightMods, Set<Parameter> setParameters, Expressions expressions, Limits limits) {
-        this.id = id == null ? UUID.randomUUID().toString() : id;
+                             WeightMods weightMods, Set<Parameter> parameters, Expressions expressions, Limits limits) {
+        super(id, result);
         this.baseWeight = baseWeight;
-        this.result = result;
         this.attributes = attributes;
         this.weightMods = weightMods;
-        this.setParameters = Set.copyOf(setParameters);
+        this.parameters = Set.copyOf(parameters);
         this.expressions = expressions;
         this.limits = limits;
     }
