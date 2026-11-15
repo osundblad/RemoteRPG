@@ -7,8 +7,8 @@ import java.util.Optional;
 
 public class LookupTable<V> {
 
-    Map<IntRange, Entry<V>> entries = new HashMap<>();
-    Entry<V> unmatched;
+    private final Map<IntRange, Entry<V>> entries = new HashMap<>();
+    private Entry<V> unmatched;
 
     public LookupTable<V> addAll(Collection<Entry<V>> entries) {
         // validate that none of the added entries overlap
