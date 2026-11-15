@@ -375,6 +375,31 @@ class GeneratorTests {
     }
 
     @Test
+    void formsPassTheirVariablesToTheTables() {
+        GeneratorProjectDto p = project("Variables", false);
+        generator.upload(aliceGm, alice, p.id(), files("skadebonus.json5", """
+                {table: {type: 'range', name: 'skadebonus', value: '$value', entries: [
+                  {range: '*-25', result: 'd4'},
+                  {range: '26-*', result: '${floor($value/10)}d6'},
+                ]}}
+                """, "orc.yaml", """
+                STO: ${STO=10+d(1)}
+                STY: ${STY=19+d(1)}
+                damage: 1T8+$[skadebonus value=$STO+$STY]
+                """), false);
+
+        assertThat(generator.form(aliceGm, alice, p.id(), "orc.yaml").warnings()).isEmpty();
+        assertThat(generator.rollForm(aliceGm, alice, p.id(), "orc.yaml", new GeneratorFormRollRequest(1)))
+                .containsExactly("""
+                        STO: 11
+                        STY: 20
+                        damage: 1T8+3d6
+                        """);
+        assertThatThrownBy(() -> generator.roll(aliceGm, alice, p.id(), new GeneratorRollRequest("skadebonus", 1, null)))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
+    }
+
+    @Test
     void formsRollOnTheTables() {
         GeneratorProjectDto p = project("Forms", false);
         generator.upload(aliceGm, alice, p.id(), files("paths.json", PATHS, "orc.yaml", """

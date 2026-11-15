@@ -7,7 +7,8 @@ import { Component, input, output } from '@angular/core';
     <p class="hint">
       <code>$[table]</code> rolls a table, <code>$[table.attribute]</code> gives the roll's
       attribute, <code>$[table race:elf, magic]</code> sets parameters, <code>$[table#2]</code> is
-      another roll of it. <code>{{ expression }}</code> is an expression. <code>$$[</code> and
+      another roll of it, <code>$[table value=$sto+$sty]</code> gives the roll a variable. Tables read the
+      form's variables. <code>{{ expression }}</code> is an expression. <code>$$[</code> and
       <code>{{ escapedExpression }}</code> are written as they are.
     </p>
     <textarea

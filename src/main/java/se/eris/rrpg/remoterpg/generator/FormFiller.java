@@ -6,14 +6,12 @@ import se.eris.rrpg.remoterpg.generator.engine.RollResult;
 import se.eris.rrpg.remoterpg.generator.engine.VariableNotInContextException;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BiFunction;
-import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -22,7 +20,11 @@ import java.util.regex.Pattern;
  * <ul>
  *     <li>{@code $[vapen]} or {@code $[vapen.result]} is the result of a roll on table vapen,
  *     {@code $[vapen.effekt]} the values of the roll's attribute effekt, joined with {@code , }.</li>
- *     <li>Parameters follow a space, comma separated: {@code $[vapen race:elf, magic]}.</li>
+ *     <li>Parameters follow a space, comma separated: {@code $[vapen race:elf, magic]}. A parameter
+ *     {@code name=expression} sets the variable {@code $name} for the roll instead, e.g.
+ *     {@code $[skadebonus value=$sto+$sty]}; commas inside parentheses or quotes do not split.</li>
+ *     <li>A table rolled from the form reads the form's variables ({@code ${sto=nd(3,6)}} makes {@code $sto}); what it
+ *     sets itself stays in that roll. A roll that needs a variable not set yet waits for it, like an expression.</li>
  *     <li>Every tag of a table shares one roll per fill; {@code $[vapen#2]} is a roll of its own, shared by the tags
  *     with that label. The roll's parameters are those of its first tag that has any.</li>
  *     <li>{@code ${nd(3, 6)}} is an expression, evaluated at every tag.</li>
@@ -34,11 +36,14 @@ public final class FormFiller {
 
     public static final String RESULT = "result";
 
+    /** {@code name=expression} among a tag's parameters. */
+    private static final Pattern ASSIGNMENT = Pattern.compile("(\\p{Alpha}\\w*)\\s*=\\s*(.+)", Pattern.DOTALL);
+
     private static final Pattern HEAD = Pattern.compile(
             "(" + EvaluatableString.TABLE_NAME + ")(?:#(" + EvaluatableString.TABLE_NAME + "))?(?:\\.([^\\s.#]+))?");
 
     /**
-     * A roll on {@code table} with the parameters.
+     * A roll on {@code table} with the parameters (without the {@code name=expression} ones, which are variables).
      */
     public record Roll(String table, List<String> parameters) {
     }
@@ -68,10 +73,12 @@ public final class FormFiller {
     }
 
     /**
-     * The text with its tags filled in. {@code roller} rolls a table, {@code expressions} evaluates an expression;
-     * whatever they throw is passed on.
+     * The text with its tags filled in. {@code roller} rolls a table with the variables it may read,
+     * {@code expressions} evaluates an expression; whatever they throw is passed on, except a missing variable, which
+     * leaves the tag as it is until the variable is set.
      */
-    public static String fill(String form, Function<Roll, RollResult> roller, BiFunction<String, VariableContext, String> expressions) {
+    public static String fill(String form, BiFunction<Roll, VariableContext, RollResult> roller,
+                              BiFunction<String, VariableContext, String> expressions) {
         VariableContext context = VariableContext.newInstance();
         Parsed parsed = parse(form);
         Map<String, List<String>> parameters = rollParameters(parsed.parts(), null);
@@ -98,11 +105,17 @@ public final class FormFiller {
                         }
                     }
                     case Tag tag -> {
-                        RollResult roll = rolls.computeIfAbsent(tag.key(),
-                                key -> roller.apply(new Roll(tag.table(), parameters.get(key))));
-                        out.append(tag.part() == null || tag.part().equals(RESULT)
-                                ? roll.string()
-                                : String.join(", ", roll.attributes().get(tag.part())));
+                        try {
+                            attempted++;
+                            RollResult roll = rolls.computeIfAbsent(tag.key(), key -> roll(tag.table(),
+                                    parameters.get(key), context, roller, expressions));
+                            out.append(tag.part() == null || tag.part().equals(RESULT)
+                                    ? roll.string()
+                                    : String.join(", ", roll.attributes().get(tag.part())));
+                        } catch (VariableNotInContextException notInContext) {
+                            failed++;
+                            out.append(tag.raw());
+                        }
                     }
                 }
             }
@@ -112,6 +125,26 @@ public final class FormFiller {
         // todo warn for circular references
 
         return form;
+    }
+
+    /**
+     * A roll of the table in a scope of its own: it reads the form's variables and the tag's {@code name=expression}
+     * ones, and what it sets stays in it.
+     */
+    private static RollResult roll(String table, List<String> parameters, VariableContext context,
+                                   BiFunction<Roll, VariableContext, RollResult> roller,
+                                   BiFunction<String, VariableContext, String> expressions) {
+        VariableContext scope = context.child();
+        List<String> plain = new ArrayList<>();
+        for (String parameter : parameters) {
+            Matcher assignment = ASSIGNMENT.matcher(parameter);
+            if (assignment.matches()) {
+                expressions.apply(assignment.group(1) + "=" + assignment.group(2), scope);
+            } else {
+                plain.add(parameter);
+            }
+        }
+        return roller.apply(new Roll(table, plain), scope);
     }
 
     private static boolean hasFailedExpressions(int failed) {
@@ -132,8 +165,20 @@ public final class FormFiller {
         Set<String> unknown = new LinkedHashSet<>();
         ValidatingVariableContext validatingContext = ValidatingVariableContext.newInstance();
         for (Part part : parsed.parts()) {
-            if (part instanceof Tag tag && !tables.contains(tag.table())) {
-                unknown.add(tag.table());
+            if (part instanceof Tag tag) {
+                if (!tables.contains(tag.table())) {
+                    unknown.add(tag.table());
+                }
+                for (String parameter : tag.parameters()) {
+                    Matcher assignment = ASSIGNMENT.matcher(parameter);
+                    if (assignment.matches()) {
+                        try {
+                            DiceExpression.evaluate(assignment.group(2), _ -> 1, validatingContext);
+                        } catch (RuntimeException ex) {
+                            warnings.add("%s: %s: %s".formatted(tag.raw(), parameter, ex.getMessage()));
+                        }
+                    }
+                }
             } else if (part instanceof Expr(String expression)) {
                 try {
                     DiceExpression.evaluate(expression, _ -> 1, validatingContext);
@@ -217,11 +262,40 @@ public final class FormFiller {
         if (!head.matches()) {
             return null;
         }
-        List<String> parameters = headAndRest.length < 2 ? List.of() : Arrays.stream(headAndRest[1].split(","))
+        List<String> parameters = headAndRest.length < 2 ? List.of() : splitParameters(headAndRest[1]).stream()
                 .map(String::strip)
                 .filter(p -> !p.isEmpty())
                 .toList();
         return new Tag(head.group(1), head.group(2), head.group(3), parameters, raw);
+    }
+
+    /** Split at the commas that are not inside parentheses or quotes, so {@code x=max($a, $b)} stays whole. */
+    private static List<String> splitParameters(String text) {
+        List<String> parts = new ArrayList<>();
+        int depth = 0;
+        char quote = 0;
+        int start = 0;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (quote != 0) {
+                if (c == '\\') {
+                    i++;
+                } else if (c == quote) {
+                    quote = 0;
+                }
+            } else if (c == '\'' || c == '"') {
+                quote = c;
+            } else if (c == '(') {
+                depth++;
+            } else if (c == ')') {
+                depth = Math.max(0, depth - 1);
+            } else if (c == ',' && depth == 0) {
+                parts.add(text.substring(start, i));
+                start = i + 1;
+            }
+        }
+        parts.add(text.substring(start));
+        return parts;
     }
 
     private static int lineOf(String text, int index) {

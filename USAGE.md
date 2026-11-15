@@ -312,5 +312,11 @@ campaign. The players never see them.
   set whenever the table is rolled, before its row is picked (so its own rows' weight mods see them), and the
   attributes come with every result of it. No row is needed just to set them. In the editor they are behind
   **Parameters & attributes** by the table's name.
+- A range table (`"type": "range"`, rows with a `range` such as `1-4`, `26-*`, `*-0` or `*` for the rest) picks the
+  row whose range holds its `value`: an expression such as `"value": "$value"`, read with the roll's variables, or
+  else the `value:N` parameter.
+- Variables (`$name`, case sensitive) come from forms: a table rolled from a form reads the form's variables
+  (`${STO=nd(3,6)}` makes `$STO`), and `$[skadebonus value=$STO+$STY]` gives the roll a variable of its own. What a
+  table sets stays in its roll. A tag whose variable is set later in the form waits for it.
 - `limit` caps how often the row comes up in one roll; `limits` share a cap between rows: `{"a": 1}` (or `t:a`)
   within the table, `{"g:a": 1}` across all tables.

@@ -81,8 +81,8 @@ class ResultTemplateTests {
 
     @Test
     void anUnknownVariableIsAnError() {
-        assertThatThrownBy(() -> apply("${$nope}", List.of())).isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("${$nope}");
+        assertThatThrownBy(() -> apply("${$nope}", List.of())).isInstanceOf(VariableNotInContextException.class)
+                .hasMessageContaining("nope");
     }
 
     @Test

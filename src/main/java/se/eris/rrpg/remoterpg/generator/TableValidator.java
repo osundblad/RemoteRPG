@@ -56,7 +56,11 @@ public final class TableValidator {
         }
         if (TableJson.TYPE_RANGE.equals(table.type())) {
             checkRanges(table.entries(), describe(path));
-        } else if (!TableJson.TYPE_WEIGHT.equals(table.type())) {
+            checkValue(table.value(), describe(path));
+        } else if (table.value() != null && !table.value().isBlank()) {
+            warnings.add("%s: only a range table uses a value".formatted(describe(path)));
+        }
+        if (!TableJson.TYPE_RANGE.equals(table.type()) && !TableJson.TYPE_WEIGHT.equals(table.type())) {
             errors.add("%s: the type is weight or range, not %s".formatted(describe(path), table.type()));
         }
         table.attributes().values().forEach(values -> values.forEach(v -> checkRefs(v, 0, describe(path))));
@@ -138,6 +142,18 @@ public final class TableValidator {
             } else {
                 ranges.add(range);
             }
+        }
+    }
+
+    /** The value expression of a range table reads the roll's variables, which are not known here. */
+    private void checkValue(String value, String where) {
+        if (value == null || value.isBlank()) {
+            return;
+        }
+        try {
+            DiceExpression.evaluate(value, _ -> 1, ValidatingVariableContext.newInstance());
+        } catch (RuntimeException e) {
+            errors.add("%s: the value %s: %s".formatted(where, value, e.getMessage()));
         }
     }
 

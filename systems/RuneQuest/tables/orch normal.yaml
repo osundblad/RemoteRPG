@@ -1,7 +1,7 @@
 type: NPC
 name: Orc
 stats:
-  STY: ${nd(4,6)}
+  STY: ${sty=nd(4,6)}
   SMI: ${nd(2,6)+3}
   FYS: ${fys=nd(3,6)}
   STO: ${sto=nd(3,6)}

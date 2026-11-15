@@ -63,6 +63,8 @@ export type TableType = 'weight' | 'range';
 export interface RandomTable {
   name: string;
   type?: TableType;
+  /** A range table's value to look up, an expression such as {@code $value}; without it the value:N parameter. */
+  value?: string;
   parameters?: string[];
   attributes?: Record<string, string[]>;
   entries?: TableEntry[];
@@ -97,7 +99,9 @@ export interface GeneratorFormSummary {
 /**
  * A form: text (YAML, JSON, plain text...) whose tags are filled in when it is rolled. {@code $[table]} or
  * {@code $[table.result]} is a roll's result, {@code $[table.attribute]} its attribute's values; parameters follow a
- * space ({@code $[table race:elf, magic]}). The tags of a table share one roll, {@code $[table#2]} is another one.
+ * space ({@code $[table race:elf, magic]}); {@code name=expression} among them sets a variable for the roll
+ * ({@code $[skadebonus value=$sto+$sty]}). Tables read the form's variables. The tags of a table share one roll,
+ * {@code $[table#2]} is another one.
  * <code>${expression}</code> is evaluated at every tag; {@code $$[} and <code>$${</code> are literal.
  * {@code warnings} are tags that will not roll as they are.
  */

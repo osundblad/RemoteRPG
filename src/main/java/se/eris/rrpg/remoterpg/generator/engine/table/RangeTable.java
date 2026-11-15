@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.generator.engine.table;
 
 import se.eris.rrpg.remoterpg.generator.engine.Attributes;
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatedTableEntry;
+import se.eris.rrpg.remoterpg.generator.engine.Expression;
 import se.eris.rrpg.remoterpg.generator.engine.RollContext;
 import se.eris.rrpg.remoterpg.generator.engine.Parameter;
 import se.eris.rrpg.remoterpg.generator.engine.Parameters;
@@ -17,9 +18,17 @@ public final class RangeTable extends Table {
 
     private final List<RangeTableEntry> entries = new ArrayList<>();
     private RangeTableEntry fallback;
+    /** Gives the value to look up, e.g. {@code $value}; without it the {@code value:N} parameter is used. */
+    private final Expression value;
 
     public static RangeTable from(String name, List<RangeTableEntry> entries, Collection<Table> subTables, Set<Parameter> parameters, Attributes attributes) {
-        return new RangeTable(name, entries, subTables, parameters, attributes);
+        return from(name, null, entries, subTables, parameters, attributes);
+    }
+
+    /** @param value the expression giving the value to look up, or null to use the {@code value:N} parameter */
+    public static RangeTable from(String name, String value, List<RangeTableEntry> entries, Collection<Table> subTables, Set<Parameter> parameters, Attributes attributes) {
+        return new RangeTable(name, value == null || value.isBlank() ? null : Expression.from(value.strip()), entries,
+                subTables, parameters, attributes);
     }
 
     /**
@@ -27,15 +36,17 @@ public final class RangeTable extends Table {
      */
     private RangeTable() {
         super("used only to validate ranges", Set.of(), Set.of(), Attributes.empty());
+        this.value = null;
     }
 
-    private RangeTable(String name, List<RangeTableEntry> entries, Collection<Table> subTables, Set<Parameter> parameters, Attributes attributes) {
+    private RangeTable(String name, Expression value, List<RangeTableEntry> entries, Collection<Table> subTables, Set<Parameter> parameters, Attributes attributes) {
         super(name, subTables, parameters, attributes);
+        this.value = value;
         addAll(entries);
     }
 
     public static RangeTable from(String name) {
-        return new RangeTable(name, List.of(), Set.of(), Set.of(), Attributes.empty());
+        return from(name, null, List.of(), Set.of(), Set.of(), Attributes.empty());
     }
 
     public RangeTable addAll(List<RangeTableEntry> entries) {
@@ -91,19 +102,30 @@ public final class RangeTable extends Table {
                 });
     }
 
+    /** The value to look up: the table's value expression, or else the {@code value:N} parameter. */
+    private int value(RollContext context) {
+        String text = value != null
+                ? context.random().evalExpression(value, context.variables())
+                : context.parameters().find("value").orElseThrow(() -> new IllegalArgumentException(
+                "Table %s needs the parameter value, for example value:7".formatted(getName())));
+        double number;
+        try {
+            number = Double.parseDouble(text.strip());
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Table %s: the value %s is not a number".formatted(getName(), text));
+        }
+        if (number != Math.rint(number)) {
+            throw new IllegalArgumentException("Table %s: the value %s is not a whole number (floor or round it)"
+                    .formatted(getName(), text));
+        }
+        return (int) number;
+    }
+
     @Override
     public EvaluatedTableEntry roll(RollContext context) {
         Parameters parameters = context.parameters();
         parameters.addAll(getParameters());
-        String text = parameters.find("value").orElseThrow(() -> new IllegalArgumentException(
-                "Table %s needs the parameter value, for example value:7".formatted(getName())));
-        int value;
-        try {
-            value = Integer.parseInt(text.strip());
-        } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("Table %s: value:%s is not a whole number".formatted(getName(), text));
-        }
-        TableEntryBase entry = get(value);
+        TableEntryBase entry = get(value(context));
         parameters.addAll(entry.getParameters());
         context.usedLimits().addUse(entry);
         return entry.getExpressions().evaluate(entry, context.random(), context.variables()).withAttributesFirst(getAttributes());

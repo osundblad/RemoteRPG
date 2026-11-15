@@ -4,11 +4,30 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 
+/**
+ * Named values for expressions ({@code $name}). Names are case sensitive. A {@link #child() child} reads its parent's
+ * variables, but what is put in it stays in the child: a table rolled from a form sees the form's variables without
+ * changing them.
+ */
 public class VariableContext {
     Map<String, Object> variables = HashMap.newHashMap(100);
+    private final VariableContext parent;
 
     public static VariableContext newInstance() {
-        return new VariableContext();
+        return new VariableContext(null);
+    }
+
+    protected VariableContext() {
+        this(null);
+    }
+
+    private VariableContext(VariableContext parent) {
+        this.parent = parent;
+    }
+
+    /** A scope of its own that reads this context's variables too. */
+    public VariableContext child() {
+        return new VariableContext(this);
     }
 
     public void put(String variable, Object value) {
@@ -18,6 +37,15 @@ public class VariableContext {
     }
 
     public Optional<Object> get(String variable) {
-        return Optional.ofNullable(variables.get(variable));
+        Object value = variables.get(variable);
+        if (value != null) {
+            return Optional.of(value);
+        }
+        return parent == null ? Optional.empty() : parent.get(variable);
+    }
+
+    @Override
+    public String toString() {
+        return parent == null ? variables.keySet().toString() : variables.keySet() + " < " + parent;
     }
 }

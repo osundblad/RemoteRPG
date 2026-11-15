@@ -4,12 +4,13 @@ import org.junit.jupiter.api.Test;
 import se.eris.rrpg.remoterpg.generator.engine.Attributes;
 import se.eris.rrpg.remoterpg.generator.engine.DiceExpression;
 import se.eris.rrpg.remoterpg.generator.engine.RollResult;
+import se.eris.rrpg.remoterpg.generator.engine.VariableNotInContextException;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
+import java.util.function.BiFunction;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -18,8 +19,19 @@ class FormFillerTests {
     private final List<FormFiller.Roll> rolls = new ArrayList<>();
 
     /** Rolls number n give "table n" with the attribute effekt "e n" and "f n". */
-    private final Function<FormFiller.Roll, RollResult> roller = roll -> {
+    private final List<VariableContext> scopes = new ArrayList<>();
+
+    /** A table "needs_x" reads the variable x; a table "sets_y" sets the variable y. */
+    private final BiFunction<FormFiller.Roll, VariableContext, RollResult> roller = (roll, variables) -> {
+        if (roll.table().equals("needs_x")) {
+            return new RollResult("x is " + variables.get("x")
+                    .orElseThrow(() -> new VariableNotInContextException("x", variables)), Attributes.empty());
+        }
+        if (roll.table().equals("sets_y")) {
+            variables.put("y", 7);
+        }
         rolls.add(roll);
+        scopes.add(variables);
         int n = rolls.size();
         return new RollResult(roll.table() + " " + n,
                 Attributes.from(Map.of("effekt", List.of("e" + n, "f" + n))));
@@ -84,6 +96,38 @@ class FormFillerTests {
     @Test
     void unreadableTagsStayAsTheyAre() {
         assertThat(fill("$[no-table] $[] ${} $[open")).isEqualTo("$[no-table] $[] ${} $[open");
+    }
+
+    @Test
+    void nameIsExpressionParametersAreVariablesOfTheRoll() {
+        fill("${a=2} $[vapen race:elf, v = max($a, 5) * 2, magic]");
+
+        assertThat(rolls).containsExactly(new FormFiller.Roll("vapen", List.of("race:elf", "magic")));
+        assertThat(scopes.getFirst().get("v")).contains(10.0);
+        assertThat(scopes.getFirst().get("a")).contains(2.0);
+    }
+
+    @Test
+    void aRollReadsTheFormsVariablesAndWaitsForThem() {
+        assertThat(fill("$[needs_x] then ${x=nd(1, 6)}")).isEqualTo("x is 6 then 6");
+    }
+
+    @Test
+    void aRollThatNeverGetsItsVariableIsLeftAsItIs() {
+        assertThat(fill("$[needs_x] ${d(4)}")).isEqualTo("$[needs_x] 4");
+    }
+
+    @Test
+    void whatARollSetsStaysInIt() {
+        assertThat(fill("$[sets_y] ${$y}")).isEqualTo("sets_y 1 ${$y}");
+        assertThat(scopes.getFirst().get("y")).contains(7);
+    }
+
+    @Test
+    void validationReadsTheVariablesOfTags() {
+        assertThat(FormFiller.validate("$[vapen v=$missing + 1]", Set.of("vapen")))
+                .containsExactly("There is no variable named missing");
+        assertThat(FormFiller.validate("${m=1} $[vapen v=$m + 1]", Set.of("vapen"))).isEmpty();
     }
 
     @Test

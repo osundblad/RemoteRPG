@@ -105,11 +105,8 @@ public final class ResultTemplate {
                 case Ref(int n) -> out.append(ref(n, values, "$" + n));
                 case Inline(String expression) -> {
                     String filled = replaceRefs(expression, n -> literal(ref(n, values, "$" + n)));
-                    try {
-                        out.append(evaluator.evalExpression(Expression.from(filled), variables));
-                    } catch (VariableNotInContextException e) {
-                        throw new IllegalArgumentException("${%s}: %s".formatted(expression, e.getMessage()), e);
-                    }
+                    // a VariableNotInContextException is passed on: a form waits for the variable and rolls again
+                    out.append(evaluator.evalExpression(Expression.from(filled), variables));
                 }
             }
         }
