@@ -16,7 +16,8 @@ import java.util.UUID;
 
 /**
  * A random table in the JSON format of the magic-item project: weighted entries and nested sub-tables. A table file
- * wraps it as {@code {"table": {...}}}. {@code parameters} are set whenever the table is rolled (before its row is
+ * wraps it as {@code {"table": {...}}}. A {@code "range"} table picks the row whose range holds the {@code value}
+ * parameter instead of weighing its rows. {@code parameters} are set whenever the table is rolled (before its row is
  * picked) and {@code attributes} are added to every result of it, so no row is needed just to set them.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
@@ -45,7 +46,7 @@ public record TableJson(String name,
     }
 
     public TableJson withName(String newName) {
-        return new TableJson(newName, null, parameters, attributes, entries, subTables);
+        return new TableJson(newName, type, parameters, attributes, entries, subTables);
     }
 
     /** A table name as it is stored: trimmed, with spaces as underscores (the UI shows underscores as spaces). */
@@ -55,7 +56,7 @@ public record TableJson(String name,
 
     /** The table with its own and its sub-tables' names as {@link #tableName(String)} stores them. */
     public TableJson withTableNames() {
-        return new TableJson(tableName(name), null, parameters, attributes, entries,
+        return new TableJson(tableName(name), type, parameters, attributes, entries,
                 subTables.stream().map(TableJson::withTableNames).toList());
     }
 

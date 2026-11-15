@@ -97,7 +97,14 @@ public final class RangeTable extends Table {
     @Override
     public EvaluatedTableEntry roll(Evaluator random, Parameters parameters, UsedLimits usedLimits) {
         parameters.addAll(getParameters());
-        int value = parameters.find("value").map(Integer::parseInt).orElseThrow();
+        String text = parameters.find("value").orElseThrow(() -> new IllegalArgumentException(
+                "Table %s needs the parameter value, for example value:7".formatted(getName())));
+        int value;
+        try {
+            value = Integer.parseInt(text.strip());
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("Table %s: value:%s is not a whole number".formatted(getName(), text));
+        }
         TableEntryBase entry = get(value);
         parameters.addAll(entry.getParameters());
         usedLimits.addUse(entry);

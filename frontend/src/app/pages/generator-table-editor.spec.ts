@@ -175,6 +175,58 @@ describe('GeneratorTableEditor', () => {
     expect(changes[1]?.subTables).toEqual([]);
   });
 
+  it('shows the range of each row of a range table, without weights or chances', () => {
+    const { root, fixture, changes, type, button } = render({
+      name: 'skadebonus',
+      type: 'range',
+      entries: [
+        { range: '1-4', result: '' },
+        { range: '5-*', result: 'd4', weightMods: { x: '+1' } },
+        { range: '7-3', result: 'bad' },
+      ],
+    });
+
+    const ranges = [...root.querySelectorAll('input.range')] as HTMLInputElement[];
+    expect(ranges.map((r) => r.value)).toEqual(['1-4', '5-*', '7-3']);
+    expect(ranges.map((r) => r.classList.contains('invalid'))).toEqual([false, false, true]);
+    expect(root.querySelector('input.weight')).toBeNull();
+    expect(root.querySelector('.share')).toBeNull();
+    expect(root.querySelector('.columns')?.textContent).toContain('Range');
+    expect(root.querySelector('.columns')?.textContent).not.toContain('%');
+
+    type('input[aria-label="Range of row 1"]', '1-3');
+    button('Add row').click();
+    button('More of row 2').click();
+    fixture.detectChanges();
+
+    expect(changes[0]?.entries?.[0]).toEqual({ range: '1-3', result: '' });
+    expect(changes[1]?.entries?.[3]).toEqual({ range: '6-6', result: '' });
+    expect(root.querySelector('textarea[aria-label="Weight mods of row 2"]')).toBeNull();
+  });
+
+  it('turns weights into consecutive ranges and back when the type changes', () => {
+    const { root, changes } = render();
+    const select = root.querySelector('select[aria-label="Type of paths"]') as HTMLSelectElement;
+    expect(select.value).toBe('weight');
+
+    select.value = 'range';
+    select.dispatchEvent(new Event('change'));
+
+    expect(changes[0]?.type).toBe('range');
+    expect(changes[0]?.entries).toEqual([
+      { range: '1-3', result: 'turns [direction]' },
+      { range: '4-4', result: 'ends' },
+    ]);
+    expect(changes[0]?.subTables?.[0]).toEqual(paths.subTables?.[0]);
+
+    const back = render(changes[0]!);
+    const rangeSelect = back.root.querySelector('select') as HTMLSelectElement;
+    expect(rangeSelect.value).toBe('range');
+    rangeSelect.value = 'weight';
+    rangeSelect.dispatchEvent(new Event('change'));
+    expect(back.changes[0]?.entries).toEqual(paths.entries);
+  });
+
   it('only shows the table in read only mode', () => {
     const { root } = render(paths, true);
 

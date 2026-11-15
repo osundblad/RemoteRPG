@@ -35,13 +35,15 @@ export interface GeneratorTableSummary {
 }
 
 /**
- * One row. Without a weight it weighs 1. {@code ${n}} in the result and attributes is the n:th expression's value;
+ * One row. Without a weight it weighs 1; in a range table it has a {@code range} instead (see {@link parseRange}).
+ * {@code ${n}} in the result and attributes is the n:th expression's value;
  * {@code parameters} are set when the row is rolled, and {@code weightMods} change its weight while a parameter is
  * set. {@code limit} caps how often the row comes up in one roll; {@code limits} share a cap between rows ("a" or
  * "t:a" in the table, "g:a" across all tables).
  */
 export interface TableEntry {
   weight?: number;
+  range?: string;
   result?: string;
   attributes?: Record<string, string[]>;
   weightMods?: Record<string, string>;
@@ -51,12 +53,16 @@ export interface TableEntry {
   limits?: Record<string, number>;
 }
 
+/** How a table picks its row: by weight (the default), or the row whose range holds the {@code value} parameter. */
+export type TableType = 'weight' | 'range';
+
 /**
  * {@code parameters} are set whenever the table is rolled, before its row is picked; {@code attributes} are added to
  * every result of it. Neither needs a row of its own.
  */
 export interface RandomTable {
   name: string;
+  type?: TableType;
   parameters?: string[];
   attributes?: Record<string, string[]>;
   entries?: TableEntry[];
@@ -179,6 +185,66 @@ export function weightOf(entry: TableEntry): number {
 export function shareOf(entries: readonly TableEntry[], index: number): number | null {
   const total = entries.reduce((sum, e) => sum + Math.max(0, weightOf(e)), 0);
   return total > 0 ? (Math.max(0, weightOf(entries[index])) * 100) / total : null;
+}
+
+export function isRangeTable(table: RandomTable): boolean {
+  return table.type === 'range';
+}
+
+/** A range's bounds; null is open ("*"), so {@code *} alone holds every value no other row holds. */
+export interface Range {
+  from: number | null;
+  to: number | null;
+}
+
+const RANGE = /^\s*(-?\d+|\*)\s*-\s*(-?\d+|\*)\s*$/;
+
+/** A row's range as the server reads it (1-4, 5-*, *-0 or *), or null when it is not one. */
+export function parseRange(text: string | undefined): Range | null {
+  if ((text ?? '').trim() === '*') {
+    return { from: null, to: null };
+  }
+  const match = RANGE.exec(text ?? '');
+  if (!match) {
+    return null;
+  }
+  const from = match[1] === '*' ? null : Number(match[1]);
+  const to = match[2] === '*' ? null : Number(match[2]);
+  return from !== null && to !== null && from > to ? null : { from, to };
+}
+
+/** A range for a row added after {@code entries}: the value after the highest one they hold. */
+export function nextRange(entries: readonly TableEntry[]): string {
+  const ends = entries
+    .map((e) => parseRange(e.range))
+    .map((r) => r?.to ?? r?.from)
+    .filter((n): n is number => n !== null && n !== undefined);
+  const next = ends.length ? Math.max(...ends) + 1 : 1;
+  return `${next}-${next}`;
+}
+
+/**
+ * The table as {@code type}, its rows converted: weights become consecutive ranges from 1 (a weight of 0 still gets
+ * one value), and ranges become weights of their size (1 when open). Sub-tables keep their own type.
+ */
+export function withType(table: RandomTable, type: TableType): RandomTable {
+  if ((table.type ?? 'weight') === type) {
+    return table;
+  }
+  let start = 1;
+  const entries = (table.entries ?? []).map((entry) => {
+    const { weight, range, ...rest } = entry;
+    if (type === 'range') {
+      const size = Math.max(1, weight ?? 1);
+      const next = { range: `${start}-${start + size - 1}`, ...rest };
+      start += size;
+      return next;
+    }
+    const bounds = parseRange(range);
+    const size = bounds?.from != null && bounds.to != null ? bounds.to - bounds.from + 1 : 1;
+    return { weight: size, ...rest };
+  });
+  return { ...table, type, entries };
 }
 
 /** How many of the extra fields (expressions, attributes, parameters, weight mods, limits) a row uses. */

@@ -193,6 +193,39 @@ class GeneratorTests {
     }
 
     @Test
+    void rangeTablesKeepTheirTypeAndRollTheRowHoldingTheValue() {
+        GeneratorProjectDto p = project("Ranges", false);
+        generator.upload(aliceGm, alice, p.id(), files("bonus.json5", """
+                {table: {name: 'bonus', type: 'range', entries: [
+                  {range: '*-10', result: 'none'},
+                  {range: '11-20', result: 'd4'},
+                  {range: '*', result: 'd6'},
+                ]}}
+                """), false);
+
+        assertThat(generator.table(aliceGm, alice, p.id(), "bonus").table().type()).isEqualTo("range");
+        assertThat(generator.roll(aliceGm, alice, p.id(), new GeneratorRollRequest("bonus", 1, List.of("value:15"))))
+                .extracting(GeneratorRollResultDto::result).containsExactly("d4");
+        assertThat(generator.roll(aliceGm, alice, p.id(), new GeneratorRollRequest("bonus", 1, List.of("value:99"))))
+                .extracting(GeneratorRollResultDto::result).containsExactly("d6");
+        assertThatThrownBy(() -> generator.roll(aliceGm, alice, p.id(), new GeneratorRollRequest("bonus", 1, null)))
+                .satisfies(e -> {
+                    assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(e.getMessage()).contains("needs the parameter value");
+                });
+
+        assertThatThrownBy(() -> generator.saveTable(aliceGm, alice, p.id(), "bonus", new TableJson("bonus", "range",
+                null, null, List.of(new EntryJson(null, "1-5", "a", null, null, null, null, null, null),
+                new EntryJson(null, "5-9", "b", null, null, null, null, null, null),
+                new EntryJson(null, "4", "c", null, null, null, null, null, null)), List.of())))
+                .satisfies(e -> {
+                    assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(e.getMessage()).contains("row 2: the range 5-9 overlaps another row")
+                            .contains("row 3: the range 4 is not like 1-4");
+                });
+    }
+
+    @Test
     void aTableHasParametersAndAttributesOfItsOwn() {
         GeneratorProjectDto p = project("Own", false);
         generator.upload(aliceGm, alice, p.id(), files("weapon.json", """

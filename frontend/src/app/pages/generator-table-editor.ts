@@ -4,16 +4,21 @@ import {
   extrasOf,
   formatAttributes,
   formatPairs,
+  isRangeTable,
   isTableName,
+  nextRange,
   parseAttributes,
   parsePairs,
+  parseRange,
   RandomTable,
   shareOf,
   splitList,
   storedTableName,
   TableEntry,
+  TableType,
   updateEntry,
   weightOf,
+  withType,
 } from '../core/generator';
 import { Icon } from '../ui/icon';
 import { moveItem, RowReorder } from '../ui/row-reorder';
@@ -22,8 +27,8 @@ import { moveItem, RowReorder } from '../ui/row-reorder';
 const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
 
 /**
- * Edits one random table: its name, the parameters and attributes of the table itself, its rows (weight, result and,
- * behind More, expressions, attributes, parameters,
+ * Edits one random table: its name and type, the parameters and attributes of the table itself, its rows (weight, or
+ * range in a range table, result and, behind More, expressions, attributes, parameters,
  * weight mods and limits) and its sub-tables, each edited by a nested editor. Every change is sent up as a new
  * table; {@code null} when a sub-table is removed.
  */
@@ -47,6 +52,16 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
       @if (!nameOk()) {
         <span class="problem">Letters, digits and spaces only</span>
       }
+      <select
+        class="type"
+        [attr.aria-label]="'Type of ' + shownName()"
+        title="Weights: rows come up by their weight. Ranges: the row whose range holds the value parameter comes up."
+        [disabled]="readOnly()"
+        (change)="setType($event)"
+      >
+        <option value="weight" [selected]="!range()">Weights</option>
+        <option value="range" [selected]="range()">Ranges</option>
+      </select>
       <button
         type="button"
         class="small more"
@@ -104,10 +119,20 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
       </div>
     }
 
+    @if (range()) {
+      <p class="hint range-hint">
+        Rolled with the parameter value (for example value:7, or set by an earlier row): the row
+        whose range holds it comes up. 5-* is 5 and up, *-0 is 0 and below, * every other value.
+      </p>
+    }
     @if (entries().length > 0) {
       <div class="columns" aria-hidden="true">
-        <span class="col-weight">Weight</span>
-        <span class="col-share">%</span>
+        @if (range()) {
+          <span class="col-range">Range</span>
+        } @else {
+          <span class="col-weight">Weight</span>
+          <span class="col-share">%</span>
+        }
         <span class="col-result"
           >Result
           <span class="hint"
@@ -142,28 +167,42 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
                 <app-icon name="grip" [size]="16" />
               </button>
             }
-            <input
-              type="number"
-              class="weight"
-              min="0"
-              step="1"
-              [attr.aria-label]="'Weight of row ' + (i + 1)"
-              [class.modded]="!!modsOf(entry)"
-              [title]="weightTitle(entry)"
-              [attr.aria-description]="weightTitle(entry) || null"
-              [value]="weightOf(entry)"
-              [readOnly]="readOnly()"
-              (input)="setWeight(i, $event)"
-            />
-            <span
-              class="share"
-              [title]="
-                modsOf(entry)
-                  ? 'Chance before weight mods; parameters set during the roll change it'
-                  : 'Chance of this row when the table is rolled'
-              "
-              >{{ (modsOf(entry) ? '~' : '') + shareText(i) }}</span
-            >
+            @if (range()) {
+              <input
+                type="text"
+                class="range"
+                [attr.aria-label]="'Range of row ' + (i + 1)"
+                placeholder="1-4"
+                [value]="entry.range ?? ''"
+                [readOnly]="readOnly()"
+                [class.invalid]="!rangeOk(entry)"
+                [title]="rangeOk(entry) ? '' : 'A range such as 1-4, 5-*, *-0 or *'"
+                (input)="setEntry(i, { range: valueOf($event) })"
+              />
+            } @else {
+              <input
+                type="number"
+                class="weight"
+                min="0"
+                step="1"
+                [attr.aria-label]="'Weight of row ' + (i + 1)"
+                [class.modded]="!!modsOf(entry)"
+                [title]="weightTitle(entry)"
+                [attr.aria-description]="weightTitle(entry) || null"
+                [value]="weightOf(entry)"
+                [readOnly]="readOnly()"
+                (input)="setWeight(i, $event)"
+              />
+              <span
+                class="share"
+                [title]="
+                  modsOf(entry)
+                    ? 'Chance before weight mods; parameters set during the roll change it'
+                    : 'Chance of this row when the table is rolled'
+                "
+                >{{ (modsOf(entry) ? '~' : '') + shareText(i) }}</span
+              >
+            }
             <input
               type="text"
               class="result"
@@ -183,7 +222,11 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
               [class.active]="expanded().has(i)"
               [attr.aria-expanded]="expanded().has(i)"
               [attr.aria-label]="'More of row ' + (i + 1)"
-              title="Expressions, attributes, parameters, weight mods and limits"
+              [title]="
+                range()
+                  ? 'Expressions, attributes, parameters and limits'
+                  : 'Expressions, attributes, parameters, weight mods and limits'
+              "
               (click)="toggle(i)"
             >
               More{{ extrasOf(entry) ? ' (' + extrasOf(entry) + ')' : '' }}
@@ -267,21 +310,23 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
                   change the weights of later rows.</span
                 >
               </label>
-              <label class="extra">
-                <span class="label">Weight mods</span>
-                <textarea
-                  rows="2"
-                  [attr.aria-label]="'Weight mods of row ' + (i + 1)"
-                  placeholder="race:elf: *10"
-                  [value]="formatPairs(entry.weightMods)"
-                  [readOnly]="readOnly()"
-                  (change)="setEntry(i, { weightMods: parsePairs(valueOf($event)) })"
-                ></textarea>
-                <span class="hint">
-                  One per line, parameter: =N, *N, *N/M, /N, +N, -N or X (never), while the
-                  parameter is set.
-                </span>
-              </label>
+              @if (!range()) {
+                <label class="extra">
+                  <span class="label">Weight mods</span>
+                  <textarea
+                    rows="2"
+                    [attr.aria-label]="'Weight mods of row ' + (i + 1)"
+                    placeholder="race:elf: *10"
+                    [value]="formatPairs(entry.weightMods)"
+                    [readOnly]="readOnly()"
+                    (change)="setEntry(i, { weightMods: parsePairs(valueOf($event)) })"
+                  ></textarea>
+                  <span class="hint">
+                    One per line, parameter: =N, *N, *N/M, /N, +N, -N or X (never), while the
+                    parameter is set.
+                  </span>
+                </label>
+              }
               <div class="extra limits">
                 <label>
                   <span class="label">Limit</span>
@@ -382,6 +427,12 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
       width: 3rem;
       text-align: right;
     }
+    .col-range {
+      width: 5rem;
+    }
+    .range-hint {
+      margin-bottom: 0.4rem;
+    }
     .col-result .hint {
       margin-left: 0.5rem;
     }
@@ -412,6 +463,10 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
     }
     input.weight {
       width: 4.5rem;
+      padding: 0.3rem 0.4rem;
+    }
+    input.range {
+      width: 5rem;
       padding: 0.3rem 0.4rem;
     }
     input.weight.modded {
@@ -514,6 +569,7 @@ export class GeneratorTableEditor {
   readonly changed = output<RandomTable | null>();
 
   protected readonly entries = computed(() => this.table().entries ?? []);
+  protected readonly range = computed(() => isRangeTable(this.table()));
   protected readonly subTables = computed(() => this.table().subTables ?? []);
   /** The name as typed may hold spaces; it is checked as it will be saved. */
   protected readonly nameOk = computed(() => isTableName(storedTableName(this.table().name)));
@@ -584,6 +640,18 @@ export class GeneratorTableEditor {
 
   protected resultOk(entry: TableEntry): boolean {
     return RESULT.test(entry.result ?? '');
+  }
+
+  protected rangeOk(entry: TableEntry): boolean {
+    return parseRange(entry.range) !== null;
+  }
+
+  /** Converts the rows: weights to consecutive ranges, or ranges to weights of their size. */
+  protected setType(event: Event): void {
+    this.expanded.set(new Set());
+    this.changed.emit(
+      withType(this.table(), (event.target as HTMLSelectElement).value as TableType),
+    );
   }
 
   protected valueOf(event: Event): string {
@@ -658,7 +726,10 @@ export class GeneratorTableEditor {
   }
 
   protected addEntry(): void {
-    this.emit({ entries: [...this.entries(), { weight: 1, result: '' }] });
+    const entry = this.range()
+      ? { range: nextRange(this.entries()), result: '' }
+      : { weight: 1, result: '' };
+    this.emit({ entries: [...this.entries(), entry] });
   }
 
   protected removeEntry(index: number): void {

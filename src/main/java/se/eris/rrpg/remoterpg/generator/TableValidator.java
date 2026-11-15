@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.generator;
 
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatableString;
 import se.eris.rrpg.remoterpg.generator.engine.WeightMods;
+import se.eris.rrpg.remoterpg.generator.engine.table.range.IntRange;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -14,8 +15,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Checks a table before it is saved. Errors stop the save (a bad name, a negative weight, a stray bracket, an unknown
- * weight modifier); warnings do not, as they may be fixed later (a {@code [name]} no table answers to yet, a table
+ * Checks a table before it is saved. Errors stop the save (a bad name, a negative weight, a bad or overlapping range,
+ * a stray bracket, an unknown weight modifier); warnings do not, as they may be fixed later (a {@code [name]} no table answers to yet, a table
  * without rows).
  */
 public final class TableValidator {
@@ -53,6 +54,11 @@ public final class TableValidator {
         }
         if (table.entries().isEmpty()) {
             warnings.add("%s has no rows".formatted(describe(path)));
+        }
+        if (TableJson.TYPE_RANGE.equals(table.type())) {
+            checkRanges(table.entries(), describe(path));
+        } else if (!TableJson.TYPE_WEIGHT.equals(table.type())) {
+            errors.add("%s: the type is weight or range, not %s".formatted(describe(path), table.type()));
         }
         table.attributes().values().forEach(values -> values.forEach(v -> checkRefs(v, 0, describe(path))));
         scopes.push(subNames);
@@ -105,6 +111,34 @@ public final class TableValidator {
         checkRefs(entry.result(), expressionCount, where);
         if (entry.attributes() != null) {
             entry.attributes().values().forEach(values -> values.forEach(v -> checkRefs(v, expressionCount, where)));
+        }
+    }
+
+    /** Every row has a range such as 1-4, 5-*, *-0 or * (the rest), and no two rows share a value. */
+    private void checkRanges(List<EntryJson> entries, String path) {
+        List<IntRange> ranges = new ArrayList<>();
+        boolean rest = false;
+        for (int i = 0; i < entries.size(); i++) {
+            String where = "%s, row %d".formatted(path, i + 1);
+            String text = entries.get(i).range();
+            IntRange range;
+            try {
+                range = IntRange.parse(text == null ? "" : text);
+            } catch (IllegalArgumentException e) {
+                errors.add("%s: the range %s is not like 1-4, 5-*, *-0 or *"
+                        .formatted(where, text == null || text.isBlank() ? "(none)" : text));
+                continue;
+            }
+            if (range.equals(IntRange.UNMATCHED)) {
+                if (rest) {
+                    errors.add("%s: only one row can have the range *".formatted(where));
+                }
+                rest = true;
+            } else if (ranges.stream().anyMatch(range::overlap)) {
+                errors.add("%s: the range %s overlaps another row".formatted(where, text.strip()));
+            } else {
+                ranges.add(range);
+            }
         }
     }
 

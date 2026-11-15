@@ -7,8 +7,10 @@ import {
   isFormName,
   isSheetForm,
   isTableName,
+  nextRange,
   parseAttributes,
   parsePairs,
+  parseRange,
   parseTableJson,
   tableJson,
   sameTable,
@@ -19,6 +21,7 @@ import {
   toTableName,
   updateEntry,
   withStoredNames,
+  withType,
 } from './generator';
 
 describe('generator table helpers', () => {
@@ -84,6 +87,46 @@ describe('generator table helpers', () => {
     expect(shareOf(entries, 1)).toBe(25);
     expect(shareOf(entries, 2)).toBe(0);
     expect(shareOf([{ weight: 0 }], 0)).toBeNull();
+  });
+
+  it('reads ranges as the server does', () => {
+    expect(parseRange('1-4')).toEqual({ from: 1, to: 4 });
+    expect(parseRange(' 26 - * ')).toEqual({ from: 26, to: null });
+    expect(parseRange('*-0')).toEqual({ from: null, to: 0 });
+    expect(parseRange('-5--1')).toEqual({ from: -5, to: -1 });
+    expect(parseRange('*')).toEqual({ from: null, to: null });
+    expect(parseRange('4')).toBeNull();
+    expect(parseRange('5-1')).toBeNull();
+    expect(parseRange(undefined)).toBeNull();
+  });
+
+  it('gives a new row the value after the highest range', () => {
+    expect(nextRange([])).toBe('1-1');
+    expect(nextRange([{ range: '1-4' }, { range: '*' }, { range: '10-*' }, { range: 'x' }])).toBe(
+      '11-11',
+    );
+  });
+
+  it('converts weights to consecutive ranges and ranges to weights of their size', () => {
+    const weighted = {
+      name: 't',
+      entries: [{ weight: 2, result: 'a' }, { result: 'b' }, { weight: 0 }],
+    };
+    const ranged = withType(weighted, 'range');
+    expect(ranged).toEqual({
+      name: 't',
+      type: 'range',
+      entries: [{ range: '1-2', result: 'a' }, { range: '3-3', result: 'b' }, { range: '4-4' }],
+    });
+    expect(
+      withType({ ...ranged, entries: [...ranged.entries!, { range: '5-*' }] }, 'weight').entries,
+    ).toEqual([
+      { weight: 2, result: 'a' },
+      { weight: 1, result: 'b' },
+      { weight: 1 },
+      { weight: 1 },
+    ]);
+    expect(withType(weighted, 'weight')).toBe(weighted);
   });
 
   it('reads and writes the text form of attributes and pairs', () => {
