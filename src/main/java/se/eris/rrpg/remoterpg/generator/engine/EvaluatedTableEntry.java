@@ -10,7 +10,7 @@ public class EvaluatedTableEntry {
     private final Attributes attributes;
 
     public static EvaluatedTableEntry from(WeightTableEntry entry, List<EvaluatedExpression> expressions) {
-        EvaluatableString evaluatableString = entry.getEvaluatableString()
+        EvaluatableString evaluatableString = entry.getResult()
                 .applyExpressions(expressions);
         Attributes attributes = entry.getAttributes()
                 .applyExpressions(expressions);

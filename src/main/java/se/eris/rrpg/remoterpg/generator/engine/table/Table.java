@@ -8,6 +8,8 @@ import se.eris.rrpg.remoterpg.generator.engine.Parameter;
 import se.eris.rrpg.remoterpg.generator.engine.Parameters;
 import se.eris.rrpg.remoterpg.generator.engine.UsedLimits;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Set;
 
 public sealed abstract class Table permits WeightTable, RangeTable {
@@ -20,6 +22,9 @@ public sealed abstract class Table permits WeightTable, RangeTable {
 
     /** Added to every result of the table, before those of the row. */
     protected final Attributes attributes;
+
+    @Getter
+    protected final Map<String, Table> subTables = new HashMap<>();
 
     protected Table(String name, Set<Parameter> setParameters, Attributes attributes) {
         this.name = name;

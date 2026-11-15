@@ -15,6 +15,10 @@ public class EvaluatableString {
 
     private final String result;
 
+    public static EvaluatableString from(String s) {
+        return new EvaluatableString(s);
+    }
+
     public EvaluatableString(String result) {
         if (result == null) {
             result = "";

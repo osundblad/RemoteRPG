@@ -28,7 +28,7 @@ import se.eris.rrpg.remoterpg.generator.engine.Evaluator;
 import se.eris.rrpg.remoterpg.generator.engine.Expression;
 import se.eris.rrpg.remoterpg.generator.engine.Parameters;
 import se.eris.rrpg.remoterpg.generator.engine.RollResult;
-import se.eris.rrpg.remoterpg.generator.engine.table.WeightTable;
+import se.eris.rrpg.remoterpg.generator.engine.table.Table;
 import se.eris.rrpg.remoterpg.generator.engine.table.TableEvaluationContext;
 import se.eris.rrpg.remoterpg.repository.GeneratorFormRepository;
 import se.eris.rrpg.remoterpg.repository.GeneratorProjectRepository;
@@ -180,7 +180,7 @@ public class GeneratorService {
         GeneratorProject project = owned(actor, owner, projectId);
         String trimmed = TableJson.tableName(name);
         TableJson content = new TableJson(trimmed,
-                List.of(new EntryJson(1, "", null, null, null, null, null, null)), List.of());
+                List.of(new EntryJson(1, null, "", null, null, null, null, null, null)), List.of());
         requireValid(content, tableNames(projectId));
         if (tables.findByProjectIdAndName(projectId, trimmed).isPresent()) {
             throw Errors.badRequest("There is already a table called " + trimmed);
@@ -290,7 +290,7 @@ public class GeneratorService {
         readable(actor, owner, projectId);
         GeneratorForm form = findForm(projectId, name);
         int times = rollTimes(request == null ? null : request.times());
-        List<WeightTable> models = models(projectId);
+        List<Table> models = models(projectId);
         List<String> results = new ArrayList<>(times);
         for (int i = 0; i < times; i++) {
             try {
@@ -398,7 +398,7 @@ public class GeneratorService {
                                              GeneratorRollRequest request) {
         readable(actor, owner, projectId);
         int times = rollTimes(request.times());
-        List<WeightTable> models = models(projectId);
+        List<Table> models = models(projectId);
         if (models.stream().noneMatch(t -> t.getName().equals(request.table()))) {
             throw Errors.notFound("No table called " + request.table());
         }
@@ -425,8 +425,8 @@ public class GeneratorService {
         return times;
     }
 
-    private List<WeightTable> models(UUID projectId) {
-        List<WeightTable> models = new ArrayList<>();
+    private List<Table> models(UUID projectId) {
+        List<Table> models = new ArrayList<>();
         for (GeneratorTable table : tables.findByProjectIdOrderByNameAsc(projectId)) {
             try {
                 models.add(parse(table).toModel());

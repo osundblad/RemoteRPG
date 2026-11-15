@@ -20,24 +20,20 @@ public final class WeightTable extends Table {
 
     private final List<WeightTableEntry> entries;
 
-    @Getter
-    private final Map<String, WeightTable> subTables = new HashMap<>();
-
-
     public static WeightTable from(String name, Collection<WeightTableEntry> entries) {
         return new WeightTable(name, entries, Set.of(), Set.of(), Attributes.empty());
     }
 
-    public static WeightTable from(String name, Collection<WeightTableEntry> entries, Collection<WeightTable> subTables) {
+    public static WeightTable from(String name, Collection<WeightTableEntry> entries, Collection<Table> subTables) {
         return new WeightTable(name, entries, subTables, Set.of(), Attributes.empty());
     }
 
-    public static WeightTable from(String name, Collection<WeightTableEntry> entries, Collection<WeightTable> subTables,
+    public static WeightTable from(String name, Collection<WeightTableEntry> entries, Collection<Table> subTables,
                                    Set<Parameter> setParameters, Attributes attributes) {
         return new WeightTable(name, entries, subTables, setParameters, attributes);
     }
 
-    private WeightTable(String name, Collection<WeightTableEntry> entries, Collection<WeightTable> subTables,
+    private WeightTable(String name, Collection<WeightTableEntry> entries, Collection<Table> subTables,
                         Set<Parameter> setParameters, Attributes attributes) {
         super(name, Set.copyOf(setParameters), attributes);
         if (name == null || name.isEmpty()) {

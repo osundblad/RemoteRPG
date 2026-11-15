@@ -22,7 +22,7 @@ public class WeightTableEntry {
     @Getter
     private final Set<Parameter> setParameters;
     @Getter
-    private final EvaluatableString evaluatableString;
+    private final EvaluatableString result;
     @Getter
     private final Attributes attributes;
     @Getter
@@ -58,11 +58,11 @@ public class WeightTableEntry {
                 limits);
     }
 
-    private WeightTableEntry(String id, int baseWeight, EvaluatableString evaluatableString, Attributes attributes,
+    private WeightTableEntry(String id, int baseWeight, EvaluatableString result, Attributes attributes,
                              WeightMods weightMods, Set<Parameter> setParameters, Expressions expressions, Limits limits) {
         this.id = id == null ? UUID.randomUUID().toString() : id;
         this.baseWeight = baseWeight;
-        this.evaluatableString = evaluatableString;
+        this.result = result;
         this.attributes = attributes;
         this.weightMods = weightMods;
         this.setParameters = Set.copyOf(setParameters);

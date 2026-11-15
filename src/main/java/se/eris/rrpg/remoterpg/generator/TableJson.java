@@ -4,7 +4,11 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import se.eris.rrpg.remoterpg.generator.engine.Attributes;
 import se.eris.rrpg.remoterpg.generator.engine.Parameters;
+import se.eris.rrpg.remoterpg.generator.engine.table.RangeTable;
+import se.eris.rrpg.remoterpg.generator.engine.table.Table;
 import se.eris.rrpg.remoterpg.generator.engine.table.WeightTable;
+import se.eris.rrpg.remoterpg.generator.engine.table.range.RangeTableEntry;
+import se.eris.rrpg.remoterpg.generator.engine.table.weight.WeightTableEntry;
 
 import java.util.List;
 import java.util.Map;
@@ -24,7 +28,9 @@ public record TableJson(String name,
                         List<EntryJson> entries,
                         List<TableJson> subTables) {
 
-    public static final String DEFAULT_TYPE = "weight";
+    public static final String TYPE_WEIGHT = "weight";
+    public static final String TYPE_RANGE = "range";
+    public static final String DEFAULT_TYPE = TYPE_WEIGHT;
 
     public TableJson {
         type = type == null ? DEFAULT_TYPE : type;
@@ -53,13 +59,20 @@ public record TableJson(String name,
                 subTables.stream().map(TableJson::withTableNames).toList());
     }
 
-    public WeightTable toModel() {
+    public Table toModel() {
         String tableId = UUID.randomUUID().toString();
-        return WeightTable.from(name,
-                entries.stream().map(entry -> entry.toModel(tableId)).toList(),
-                subTables.stream().map(TableJson::toModel).toList(),
-                Parameters.parse(parameters),
-                Attributes.from(attributes));
+        return switch (type) {
+            case TYPE_WEIGHT -> WeightTable.from(name,
+                    entries.stream().map(entry -> entry.toWeightTableEntry(tableId)).toList(),
+                    subTables.stream().map(TableJson::toModel).toList(),
+                    Parameters.parse(parameters),
+                    Attributes.from(attributes));
+            case TYPE_RANGE -> {
+                List<RangeTableEntry> e = entries.stream().map(entry -> entry.toRangeTableEntry(tableId)).toList();
+                yield new RangeTable(name, e, Parameters.parse(parameters), Attributes.from(attributes));
+            }
+            default -> throw new IllegalArgumentException("Unknown table type: " + type);
+        };
     }
 
     /** The file format: {@code {"table": {...}}}. */

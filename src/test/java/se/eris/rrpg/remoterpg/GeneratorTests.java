@@ -187,7 +187,7 @@ class GeneratorTests {
 
         GeneratorTableDto saved = generator.saveTable(aliceGm, alice, p.id(), "weapon", new TableJson("weapon",
                 null, List.of(), Map.of("note", List.of("costs ${1}")),
-                List.of(new EntryJson(1, "x", null, null, null, null, null, null)), List.of()));
+                List.of(new EntryJson(1, null, "x", null, null, null, null, null, null)), List.of()));
         assertThat(saved.warnings()).containsExactly("weapon: there is no expression 1 for ${1}");
     }
 
@@ -210,14 +210,14 @@ class GeneratorTests {
         generator.createTable(aliceGm, alice, p.id(), "loot");
 
         GeneratorTableDto saved = generator.saveTable(aliceGm, alice, p.id(), "loot", new TableJson("loot",
-                List.of(new EntryJson(3, "[coins] and [gem]", null, null, null, null, null, null)),
+                List.of(new EntryJson(3, null, "[coins] and [gem]", null, null, null, null, null, null)),
                 List.of(new TableJson("coins",
-                        List.of(new EntryJson(1, "${1} gp", null, null, null, List.of("d(6)*10"), null, null)),
+                        List.of(new EntryJson(1, null, "${1} gp", null, null, null, List.of("d(6)*10"), null, null)),
                         List.of()))));
         assertThat(saved.warnings()).containsExactly("loot, row 1: no table called gem");
 
         assertThatThrownBy(() -> generator.saveTable(aliceGm, alice, p.id(), "loot", new TableJson("loot",
-                List.of(new EntryJson(-1, "[bad name]", null, Map.of("x", "%2"), null, null, null, null)),
+                List.of(new EntryJson(-1, null, "[bad name]", null, Map.of("x", "%2"), null, null, null, null)),
                 List.of())))
                 .satisfies(e -> {
                     assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST);
@@ -232,7 +232,7 @@ class GeneratorTests {
         generator.createTable(aliceGm, alice, p.id(), "taken");
 
         generator.saveTable(aliceGm, alice, p.id(), "old", new TableJson("new",
-                List.of(new EntryJson(1, "x", null, null, null, null, null, null)), List.of()));
+                List.of(new EntryJson(1, null, "x", null, null, null, null, null, null)), List.of()));
 
         assertThat(generator.tables(aliceGm, alice, p.id())).extracting(t -> t.name())
                 .containsExactly("new", "taken");
@@ -248,7 +248,7 @@ class GeneratorTests {
 
         GeneratorTableDto saved = generator.saveTable(aliceGm, alice, p.id(), "magic_items", new TableJson(
                 "  magic weapons ",
-                List.of(new EntryJson(1, "[sharp_blades]", null, null, null, null, null, null)),
+                List.of(new EntryJson(1, null, "[sharp_blades]", null, null, null, null, null, null)),
                 List.of(new TableJson(" sharp blades", List.of(), List.of()))));
         assertThat(saved.name()).isEqualTo("magic_weapons");
         assertThat(saved.table().subTables()).extracting(TableJson::name).containsExactly("sharp_blades");

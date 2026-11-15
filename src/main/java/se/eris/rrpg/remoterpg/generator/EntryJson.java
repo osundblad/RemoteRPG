@@ -8,8 +8,10 @@ import se.eris.rrpg.remoterpg.generator.engine.Expressions;
 import se.eris.rrpg.remoterpg.generator.engine.Limit;
 import se.eris.rrpg.remoterpg.generator.engine.Limits;
 import se.eris.rrpg.remoterpg.generator.engine.Parameters;
-import se.eris.rrpg.remoterpg.generator.engine.table.weight.WeightTableEntry;
 import se.eris.rrpg.remoterpg.generator.engine.WeightMods;
+import se.eris.rrpg.remoterpg.generator.engine.table.range.IntRange;
+import se.eris.rrpg.remoterpg.generator.engine.table.range.RangeTableEntry;
+import se.eris.rrpg.remoterpg.generator.engine.table.weight.WeightTableEntry;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -24,22 +26,31 @@ import java.util.UUID;
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record EntryJson(Integer weight,
+                        String range,
                         String result,
                         Map<String, List<String>> attributes,
                         Map<String, String> weightMods,
                         List<String> parameters,
                         List<String> expressions,
                         Integer limit,
-                        Map<String, Integer> limits) {
+                        Map<String, Integer> limits
+) {
 
     public int weightOrDefault() {
         return weight == null ? 1 : weight;
     }
 
-    public WeightTableEntry toModel(String tableId) {
+    public WeightTableEntry toWeightTableEntry(String tableId) {
         String id = UUID.randomUUID().toString();
         return WeightTableEntry.from(id, weightOrDefault(), new EvaluatableString(result), Attributes.from(attributes),
                 WeightMods.from(weightMods), Parameters.parse(parameters), Expressions.from(expressions),
+                computeLimits(id, tableId));
+    }
+
+    public RangeTableEntry toRangeTableEntry(String tableId) {
+        String id = UUID.randomUUID().toString();
+        return RangeTableEntry.from(id, IntRange.parse(range), new EvaluatableString(result), Attributes.from(attributes),
+                Parameters.parse(parameters), Expressions.from(expressions),
                 computeLimits(id, tableId));
     }
 
@@ -66,4 +77,5 @@ public record EntryJson(Integer weight,
         }
         return Limits.from(modelLimits);
     }
+
 }

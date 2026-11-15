@@ -25,29 +25,29 @@ public class TableEvaluationContext {
     static final int MAX_DEPTH = 100;
 
     private final Evaluator random;
-    private final Map<String, WeightTable> tables;
+    private final Map<String, Table> tables;
     private final TableEvaluationContext parentContext;
     private final Parameters parameters;
     private final UsedLimits usedLimits;
     private final int depth;
 
-    static TableEvaluationContext fromTables(Evaluator random, Parameters parameters, WeightTable... tables) {
+    static TableEvaluationContext fromTables(Evaluator random, Parameters parameters, Table... tables) {
         return fromTables(random, parameters, List.of(tables));
     }
 
     public static TableEvaluationContext fromTables(Evaluator random, Parameters parameters,
-                                                    Collection<WeightTable> tables) {
+                                                    Collection<Table> tables) {
         return new TableEvaluationContext(random, tables.stream()
-                .collect(Collectors.toMap(WeightTable::getName, t -> t, (a, b) -> a)), null, parameters,
+                .collect(Collectors.toMap(Table::getName, t -> t, (a, _) -> a)), null, parameters,
                 new UsedLimits(), 0);
     }
 
-    private static TableEvaluationContext fromSubTables(TableEvaluationContext parentContext, WeightTable table) {
+    private static TableEvaluationContext fromSubTables(TableEvaluationContext parentContext, Table table) {
         return new TableEvaluationContext(parentContext.random, table.getSubTables(), parentContext,
                 parentContext.parameters, parentContext.usedLimits, parentContext.depth + 1);
     }
 
-    private TableEvaluationContext(Evaluator random, Map<String, WeightTable> tables, TableEvaluationContext parentContext,
+    private TableEvaluationContext(Evaluator random, Map<String, Table> tables, TableEvaluationContext parentContext,
                                    Parameters parameters, UsedLimits usedLimits, int depth) {
         this.random = random;
         this.tables = tables;
@@ -71,7 +71,7 @@ public class TableEvaluationContext {
         return parentContext.roll(tableName, depth);
     }
 
-    private RollResult roll(WeightTable table, int depth) {
+    private RollResult roll(Table table, int depth) {
         if (depth > MAX_DEPTH) {
             throw new TableDepthException(table.getName(), MAX_DEPTH);
         }
