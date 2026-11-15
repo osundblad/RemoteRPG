@@ -1,4 +1,4 @@
-package se.eris.rrpg.remoterpg.generator.engine.table.lookup;
+package se.eris.rrpg.remoterpg.generator.engine.table.range;
 
 import java.util.Objects;
 import java.util.regex.Matcher;

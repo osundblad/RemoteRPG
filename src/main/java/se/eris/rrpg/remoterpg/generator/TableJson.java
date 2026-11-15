@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import se.eris.rrpg.remoterpg.generator.engine.Attributes;
 import se.eris.rrpg.remoterpg.generator.engine.Parameters;
-import se.eris.rrpg.remoterpg.generator.engine.WeightTable;
+import se.eris.rrpg.remoterpg.generator.engine.table.WeightTable;
 
 import java.util.List;
 import java.util.Map;
@@ -18,12 +18,16 @@ import java.util.UUID;
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 @JsonIgnoreProperties(ignoreUnknown = true)
 public record TableJson(String name,
+                        String type,
                         List<String> parameters,
                         Map<String, List<String>> attributes,
                         List<EntryJson> entries,
                         List<TableJson> subTables) {
 
+    public static final String DEFAULT_TYPE = "weight";
+
     public TableJson {
+        type = type == null ? DEFAULT_TYPE : type;
         parameters = parameters == null ? List.of() : List.copyOf(parameters);
         attributes = attributes == null ? Map.of() : attributes;
         entries = entries == null ? List.of() : List.copyOf(entries);
@@ -31,11 +35,11 @@ public record TableJson(String name,
     }
 
     public TableJson(String name, List<EntryJson> entries, List<TableJson> subTables) {
-        this(name, null, null, entries, subTables);
+        this(name, null, null, null, entries, subTables);
     }
 
     public TableJson withName(String newName) {
-        return new TableJson(newName, parameters, attributes, entries, subTables);
+        return new TableJson(newName, null, parameters, attributes, entries, subTables);
     }
 
     /** A table name as it is stored: trimmed, with spaces as underscores (the UI shows underscores as spaces). */
@@ -45,7 +49,7 @@ public record TableJson(String name,
 
     /** The table with its own and its sub-tables' names as {@link #tableName(String)} stores them. */
     public TableJson withTableNames() {
-        return new TableJson(tableName(name), parameters, attributes, entries,
+        return new TableJson(tableName(name), null, parameters, attributes, entries,
                 subTables.stream().map(TableJson::withTableNames).toList());
     }
 

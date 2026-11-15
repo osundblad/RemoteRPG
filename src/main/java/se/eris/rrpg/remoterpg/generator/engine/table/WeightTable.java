@@ -1,6 +1,13 @@
-package se.eris.rrpg.remoterpg.generator.engine;
+package se.eris.rrpg.remoterpg.generator.engine.table;
 
 import lombok.Getter;
+import se.eris.rrpg.remoterpg.generator.engine.Attributes;
+import se.eris.rrpg.remoterpg.generator.engine.EvaluatedTableEntry;
+import se.eris.rrpg.remoterpg.generator.engine.Evaluator;
+import se.eris.rrpg.remoterpg.generator.engine.Parameter;
+import se.eris.rrpg.remoterpg.generator.engine.Parameters;
+import se.eris.rrpg.remoterpg.generator.engine.table.weight.WeightTableEntry;
+import se.eris.rrpg.remoterpg.generator.engine.UsedLimits;
 
 import java.util.Collection;
 import java.util.HashMap;
@@ -9,45 +16,34 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-public class WeightTable {
+public final class WeightTable extends Table {
 
-    @Getter
-    private final String name;
-
-    private final List<TableEntry> entries;
-
-    /** Set whenever the table is rolled, before its row is picked. */
-    private final Set<Parameter> setParameters;
-
-    /** Added to every result of the table, before those of the row. */
-    private final Attributes attributes;
+    private final List<WeightTableEntry> entries;
 
     @Getter
     private final Map<String, WeightTable> subTables = new HashMap<>();
 
 
-    public static WeightTable from(String name, Collection<TableEntry> entries) {
+    public static WeightTable from(String name, Collection<WeightTableEntry> entries) {
         return new WeightTable(name, entries, Set.of(), Set.of(), Attributes.empty());
     }
 
-    public static WeightTable from(String name, Collection<TableEntry> entries, Collection<WeightTable> subTables) {
+    public static WeightTable from(String name, Collection<WeightTableEntry> entries, Collection<WeightTable> subTables) {
         return new WeightTable(name, entries, subTables, Set.of(), Attributes.empty());
     }
 
-    public static WeightTable from(String name, Collection<TableEntry> entries, Collection<WeightTable> subTables,
+    public static WeightTable from(String name, Collection<WeightTableEntry> entries, Collection<WeightTable> subTables,
                                    Set<Parameter> setParameters, Attributes attributes) {
         return new WeightTable(name, entries, subTables, setParameters, attributes);
     }
 
-    private WeightTable(String name, Collection<TableEntry> entries, Collection<WeightTable> subTables,
+    private WeightTable(String name, Collection<WeightTableEntry> entries, Collection<WeightTable> subTables,
                         Set<Parameter> setParameters, Attributes attributes) {
+        super(name, Set.copyOf(setParameters), attributes);
         if (name == null || name.isEmpty()) {
             throw new IllegalArgumentException("A table must have a non empty name");
         }
-        this.name = name;
         this.entries = List.copyOf(entries);
-        this.setParameters = Set.copyOf(setParameters);
-        this.attributes = attributes;
         subTables.forEach(t -> this.subTables.put(t.getName(), t));
     }
 
@@ -61,9 +57,9 @@ public class WeightTable {
             return EvaluatedTableEntry.noPossibleResult(name);
         }
         int roll = random.random(tableAdaptedWeight);
-        Iterator<TableEntry> iterator = entries.iterator();
+        Iterator<WeightTableEntry> iterator = entries.iterator();
         while (true) {
-            TableEntry entry = iterator.next();
+            WeightTableEntry entry = iterator.next();
             roll -= entry.getAdaptedWeight(parameters, usedLimits);
             if (roll <= 0) {
                 usedLimits.addUse(entry);

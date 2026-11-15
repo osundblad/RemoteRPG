@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.generator.engine;
 
+import se.eris.rrpg.remoterpg.generator.engine.table.weight.WeightTableEntry;
+
 import java.util.List;
 
 public class EvaluatedTableEntry {
@@ -7,7 +9,7 @@ public class EvaluatedTableEntry {
     private final EvaluatableString result;
     private final Attributes attributes;
 
-    public static EvaluatedTableEntry from(TableEntry entry, List<EvaluatedExpression> expressions) {
+    public static EvaluatedTableEntry from(WeightTableEntry entry, List<EvaluatedExpression> expressions) {
         EvaluatableString evaluatableString = entry.getEvaluatableString()
                 .applyExpressions(expressions);
         Attributes attributes = entry.getAttributes()

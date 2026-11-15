@@ -1,6 +1,19 @@
-package se.eris.rrpg.remoterpg.generator.engine;
+package se.eris.rrpg.remoterpg.generator.engine.table;
 
 import org.junit.jupiter.api.Test;
+import se.eris.rrpg.remoterpg.generator.engine.Attributes;
+import se.eris.rrpg.remoterpg.generator.engine.BasicEvaluator;
+import se.eris.rrpg.remoterpg.generator.engine.EvaluatableString;
+import se.eris.rrpg.remoterpg.generator.engine.EvaluatedTableEntry;
+import se.eris.rrpg.remoterpg.generator.engine.Expressions;
+import se.eris.rrpg.remoterpg.generator.engine.Limits;
+import se.eris.rrpg.remoterpg.generator.engine.MissingTableException;
+import se.eris.rrpg.remoterpg.generator.engine.Parameter;
+import se.eris.rrpg.remoterpg.generator.engine.Parameters;
+import se.eris.rrpg.remoterpg.generator.engine.RollResult;
+import se.eris.rrpg.remoterpg.generator.engine.TableDepthException;
+import se.eris.rrpg.remoterpg.generator.engine.table.weight.WeightTableEntry;
+import se.eris.rrpg.remoterpg.generator.engine.WeightMods;
 
 import java.util.List;
 import java.util.Map;
@@ -10,7 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** The table engine ported from the magic-item project. */
-class WeightTableEngineTests {
+class WeightTableTests {
 
     private final BasicEvaluator random = new BasicEvaluator();
 
@@ -18,17 +31,17 @@ class WeightTableEngineTests {
     void rollingAMissingTableFails() {
         TableEvaluationContext context = TableEvaluationContext.fromTables(random, Parameters.from(),
                 WeightTable.from("weapon", Set.of(
-                        TableEntry.from(1, new EvaluatableString("sword"), Attributes.empty()),
-                        TableEntry.from(1, new EvaluatableString("[color] staff"), Attributes.empty()))));
+                        WeightTableEntry.from(1, new EvaluatableString("sword"), Attributes.empty()),
+                        WeightTableEntry.from(1, new EvaluatableString("[color] staff"), Attributes.empty()))));
 
         assertThatThrownBy(() -> context.roll("none")).isInstanceOf(MissingTableException.class);
     }
 
     @Test
     void subTablesCannotBeRolledFromOutside() {
-        WeightTable color = WeightTable.from("color", Set.of(TableEntry.from(1, new EvaluatableString("red"))));
+        WeightTable color = WeightTable.from("color", Set.of(WeightTableEntry.from(1, new EvaluatableString("red"))));
         TableEvaluationContext context = TableEvaluationContext.fromTables(random, Parameters.from(),
-                WeightTable.from("weapon", Set.of(TableEntry.from(1, new EvaluatableString("[color] staff"))),
+                WeightTable.from("weapon", Set.of(WeightTableEntry.from(1, new EvaluatableString("[color] staff"))),
                         List.of(color)));
 
         assertThatThrownBy(() -> context.roll("color")).isInstanceOf(MissingTableException.class);
@@ -37,16 +50,16 @@ class WeightTableEngineTests {
     @Test
     void aSubTableGoesBeforeATableOfTheSameName() {
         WeightTable swordColor = WeightTable.from("color", Set.of(
-                TableEntry.from(1, new EvaluatableString("black steel [decoration]")),
-                TableEntry.from(1, new EvaluatableString("grey steel [decoration]"))));
+                WeightTableEntry.from(1, new EvaluatableString("black steel [decoration]")),
+                WeightTableEntry.from(1, new EvaluatableString("grey steel [decoration]"))));
         WeightTable color = WeightTable.from("color", Set.of(
-                TableEntry.from(1, new EvaluatableString("red")),
-                TableEntry.from(1, new EvaluatableString("blue"))));
+                WeightTableEntry.from(1, new EvaluatableString("red")),
+                WeightTableEntry.from(1, new EvaluatableString("blue"))));
         WeightTable decoration = WeightTable.from("decoration", Set.of(
-                TableEntry.from(1, new EvaluatableString("with gems")),
-                TableEntry.from(1, new EvaluatableString("with runes"))));
+                WeightTableEntry.from(1, new EvaluatableString("with gems")),
+                WeightTableEntry.from(1, new EvaluatableString("with runes"))));
         TableEvaluationContext context = TableEvaluationContext.fromTables(random, Parameters.from(),
-                WeightTable.from("sword", Set.of(TableEntry.from(1, new EvaluatableString("[color] sword"))),
+                WeightTable.from("sword", Set.of(WeightTableEntry.from(1, new EvaluatableString("[color] sword"))),
                         List.of(swordColor)), color, decoration);
 
         assertThat(context.roll("sword").string()).contains("steel with ");
@@ -56,9 +69,9 @@ class WeightTableEngineTests {
     @Test
     void attributesAreCollectedAlongTheTables() {
         WeightTable item = WeightTable.from("colored_item", Set.of(
-                TableEntry.from(1, new EvaluatableString("[shininess] red ball"), Attributes.from("color", "red"))));
+                WeightTableEntry.from(1, new EvaluatableString("[shininess] red ball"), Attributes.from("color", "red"))));
         WeightTable shininess = WeightTable.from("shininess", Set.of(
-                TableEntry.from(1, new EvaluatableString("shiny"), Attributes.from("shininess", "shiny"))));
+                WeightTableEntry.from(1, new EvaluatableString("shiny"), Attributes.from("shininess", "shiny"))));
 
         RollResult result = TableEvaluationContext.fromTables(random, Parameters.from(), item, shininess)
                 .roll("colored_item");
@@ -71,11 +84,11 @@ class WeightTableEngineTests {
     @Test
     void parametersChangeTheWeights() {
         WeightTable metal = WeightTable.from("metal", List.of(
-                TableEntry.from(1, new EvaluatableString("mithril"), Attributes.empty(),
+                WeightTableEntry.from(1, new EvaluatableString("mithril"), Attributes.empty(),
                         WeightMods.from(Map.of("race:orc", "=0", "race:human", "-1"))),
-                TableEntry.from(100, new EvaluatableString("iron"), Attributes.empty(),
+                WeightTableEntry.from(100, new EvaluatableString("iron"), Attributes.empty(),
                         WeightMods.from(Map.of("race:elf", "=0"))),
-                TableEntry.from(0, new EvaluatableString("bronze"), Attributes.empty(),
+                WeightTableEntry.from(0, new EvaluatableString("bronze"), Attributes.empty(),
                         WeightMods.from(Map.of("race:human", "+1")))));
 
         assertThat(TableEvaluationContext.fromTables(random, Parameters.from("race:elf"), metal).roll("metal").string())
@@ -87,16 +100,16 @@ class WeightTableEngineTests {
     @Test
     void aTableSetsItsParametersBeforeItsRowIsPickedAndAddsItsAttributes() {
         WeightTable weapon = WeightTable.from("weapon", List.of(
-                TableEntry.from(1, new EvaluatableString("[metal] sword"), Attributes.from("kind", "sword"))),
+                WeightTableEntry.from(1, new EvaluatableString("[metal] sword"), Attributes.from("kind", "sword"))),
                 Set.of(), Parameters.parse(List.of("race:elf")), Attributes.from("type", "weapon"));
         WeightTable metal = WeightTable.from("metal", List.of(
-                TableEntry.from(1_000_000, new EvaluatableString("iron"), Attributes.empty(),
+                WeightTableEntry.from(1_000_000, new EvaluatableString("iron"), Attributes.empty(),
                         WeightMods.from(Map.of("race:elf", "=0"))),
-                TableEntry.from(1, new EvaluatableString("mithril"), Attributes.from("type", "precious"))));
+                WeightTableEntry.from(1, new EvaluatableString("mithril"), Attributes.from("type", "precious"))));
         WeightTable elvish = WeightTable.from("elvish", List.of(
-                TableEntry.from(1_000_000, new EvaluatableString("plain"), Attributes.empty(),
+                WeightTableEntry.from(1_000_000, new EvaluatableString("plain"), Attributes.empty(),
                         WeightMods.from(Map.of("race:elf", "=0"))),
-                TableEntry.from(1, new EvaluatableString("elvish"))),
+                WeightTableEntry.from(1, new EvaluatableString("elvish"))),
                 Set.of(), Parameters.parse(List.of("race:elf")), Attributes.empty());
 
         RollResult result = TableEvaluationContext.fromTables(random, Parameters.empty(), weapon, metal).roll("weapon");
@@ -110,7 +123,7 @@ class WeightTableEngineTests {
 
     @Test
     void aTableWithoutPossibleRowsGivesAFailure() {
-        WeightTable metal = WeightTable.from("metal", Set.of(TableEntry.from(0, new EvaluatableString("bronze"))));
+        WeightTable metal = WeightTable.from("metal", Set.of(WeightTableEntry.from(0, new EvaluatableString("bronze"))));
 
         RollResult result = TableEvaluationContext.fromTables(random, Parameters.from(), metal).roll("metal");
 
@@ -121,11 +134,11 @@ class WeightTableEngineTests {
 
     @Test
     void rolledRowsAddTheirParameters() {
-        WeightTable twoMetals = WeightTable.from("two_metals", Set.of(TableEntry.from(1, new EvaluatableString("[metal] and [metal]"))));
+        WeightTable twoMetals = WeightTable.from("two_metals", Set.of(WeightTableEntry.from(1, new EvaluatableString("[metal] and [metal]"))));
         WeightTable metal = WeightTable.from("metal", List.of(
-                TableEntry.from(2_000_000_000, new EvaluatableString("gold"), Attributes.empty(),
+                WeightTableEntry.from(2_000_000_000, new EvaluatableString("gold"), Attributes.empty(),
                         WeightMods.from(Map.of("metal:gold", "=0")), Parameters.parse(Set.of("metal:gold"))),
-                TableEntry.from(1, new EvaluatableString("silver"), Attributes.empty(),
+                WeightTableEntry.from(1, new EvaluatableString("silver"), Attributes.empty(),
                         WeightMods.from(Map.of("metal:silver", "=0")), Parameters.parse(Set.of(" metal:silver ")))));
 
         String result = TableEvaluationContext.fromTables(random, Parameters.empty(), twoMetals, metal)
@@ -136,7 +149,7 @@ class WeightTableEngineTests {
 
     @Test
     void expressionsFillInTheResultAndAttributes() {
-        WeightTable exp = WeightTable.from("exp", Set.of(TableEntry.from(null, 1, new EvaluatableString("Durability: ${1}"),
+        WeightTable exp = WeightTable.from("exp", Set.of(WeightTableEntry.from(null, 1, new EvaluatableString("Durability: ${1}"),
                 Attributes.from(Map.of("a1", List.of("one ${1} two ${1}", "three"))), WeightMods.empty(),
                 Set.of(), Expressions.from("d(100)+99"), Limits.empty())));
 
@@ -149,8 +162,8 @@ class WeightTableEngineTests {
 
     @Test
     void resultsMayHoldDollarSigns() {
-        WeightTable outer = WeightTable.from("outer", Set.of(TableEntry.from(1, new EvaluatableString("cost: [price]"))));
-        WeightTable price = WeightTable.from("price", Set.of(TableEntry.from(1, new EvaluatableString("$5"))));
+        WeightTable outer = WeightTable.from("outer", Set.of(WeightTableEntry.from(1, new EvaluatableString("cost: [price]"))));
+        WeightTable price = WeightTable.from("price", Set.of(WeightTableEntry.from(1, new EvaluatableString("$5"))));
 
         assertThat(TableEvaluationContext.fromTables(random, Parameters.empty(), outer, price).roll("outer").string())
                 .isEqualTo("cost: $5");
@@ -158,7 +171,7 @@ class WeightTableEngineTests {
 
     @Test
     void aTableRollingItselfForeverStops() {
-        WeightTable loop = WeightTable.from("loop", Set.of(TableEntry.from(1, new EvaluatableString("again [loop]"))));
+        WeightTable loop = WeightTable.from("loop", Set.of(WeightTableEntry.from(1, new EvaluatableString("again [loop]"))));
 
         assertThatThrownBy(() -> TableEvaluationContext.fromTables(random, Parameters.empty(), loop).roll("loop"))
                 .isInstanceOf(TableDepthException.class);

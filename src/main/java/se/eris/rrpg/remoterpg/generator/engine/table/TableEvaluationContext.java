@@ -1,4 +1,12 @@
-package se.eris.rrpg.remoterpg.generator.engine;
+package se.eris.rrpg.remoterpg.generator.engine.table;
+
+import se.eris.rrpg.remoterpg.generator.engine.EvaluatedTableEntry;
+import se.eris.rrpg.remoterpg.generator.engine.Evaluator;
+import se.eris.rrpg.remoterpg.generator.engine.MissingTableException;
+import se.eris.rrpg.remoterpg.generator.engine.Parameters;
+import se.eris.rrpg.remoterpg.generator.engine.RollResult;
+import se.eris.rrpg.remoterpg.generator.engine.TableDepthException;
+import se.eris.rrpg.remoterpg.generator.engine.UsedLimits;
 
 import java.util.Collection;
 import java.util.List;

@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.generator.engine;
 
+import se.eris.rrpg.remoterpg.generator.engine.table.weight.WeightTableEntry;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
@@ -30,7 +32,7 @@ public class Expressions {
         this.expressions = expressions;
     }
 
-    public EvaluatedTableEntry evaluate(TableEntry entry, Evaluator evaluator) {
+    public EvaluatedTableEntry evaluate(WeightTableEntry entry, Evaluator evaluator) {
         return EvaluatedTableEntry.from(entry, evaluate(evaluator));
     }
 

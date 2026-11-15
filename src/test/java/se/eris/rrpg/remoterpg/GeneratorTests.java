@@ -186,7 +186,7 @@ class GeneratorTests {
                 });
 
         GeneratorTableDto saved = generator.saveTable(aliceGm, alice, p.id(), "weapon", new TableJson("weapon",
-                List.of(), Map.of("note", List.of("costs ${1}")),
+                null, List.of(), Map.of("note", List.of("costs ${1}")),
                 List.of(new EntryJson(1, "x", null, null, null, null, null, null)), List.of()));
         assertThat(saved.warnings()).containsExactly("weapon: there is no expression 1 for ${1}");
     }
