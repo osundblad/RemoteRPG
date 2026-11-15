@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.generator.engine;
 
+import se.eris.rrpg.remoterpg.generator.engine.table.TableEntryBase;
 import se.eris.rrpg.remoterpg.generator.engine.table.weight.WeightTableEntry;
 
 import java.util.HashMap;
@@ -15,7 +16,7 @@ public class UsedLimits {
                 .anyMatch(l -> limitCounter.getOrDefault(l.key(), 0) >= l.limit());
     }
 
-    public void addUse(WeightTableEntry entry) {
+    public void addUse(TableEntryBase entry) {
         entry.getLimits().asList().forEach(l -> limitCounter.merge(l.key(), 1, Integer::sum));
     }
 }

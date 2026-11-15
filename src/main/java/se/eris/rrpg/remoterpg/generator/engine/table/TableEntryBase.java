@@ -39,4 +39,9 @@ public class TableEntryBase {
     public EvaluatableString result() {
         return result;
     }
+
+    public String asString() {
+        return result.asString();
+    }
+
 }

@@ -15,16 +15,18 @@ import java.util.Set;
 public sealed abstract class Table permits WeightTable, RangeTable {
 
     @Getter
-    protected final String name;
+    private final String name;
 
     /** Set whenever the table is rolled, before its row is picked. */
-    protected final Set<Parameter> parameters;
+    @Getter
+    private final Set<Parameter> parameters;
 
     /** Added to every result of the table, before those of the row. */
-    protected final Attributes attributes;
+    @Getter
+    private final Attributes attributes;
 
     @Getter
-    protected final Map<String, Table> subTables = new HashMap<>();
+    private final Map<String, Table> subTables = new HashMap<>();
 
     protected Table(String name, Set<Parameter> parameters, Attributes attributes) {
         this.name = name;
@@ -33,4 +35,13 @@ public sealed abstract class Table permits WeightTable, RangeTable {
     }
 
     abstract EvaluatedTableEntry roll(Evaluator random, Parameters parameters, UsedLimits usedLimits);
+
+    public void addSubTable(Table table) {
+        this.subTables.put(table.getName(), table);
+    }
+
+    public boolean hasSubTable(String table) {
+        return subTables.containsKey(table);
+    }
+
 }

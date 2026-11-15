@@ -26,6 +26,7 @@ import se.eris.rrpg.remoterpg.dto.ReorderMapsCommand;
 import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
 import se.eris.rrpg.remoterpg.dto.RevealTokenCommand;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
+import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.UpdateTokenCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardService;
@@ -69,7 +70,7 @@ class MultiMapTests {
         gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
         SessionInfo p = sessions.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(p.participantId(), sessionId, Role.PLAYER);
-        town = sessions.snapshot(gm, sessionId).maps().get(0).id();
+        town = sessions.snapshot(gm, sessionId).maps().getFirst().id();
         dungeon = maps.addMap(gm, sessionId, new AddMapCommand("Dungeon")).map().id();
     }
 
@@ -156,7 +157,7 @@ class MultiMapTests {
                 "#ff0000", player.participantId(), null)).token().id();
         UUID hireling = board.addToken(gm, sessionId, town, new AddTokenCommand(TokenType.PC, "Hireling", null, 90, 10,
                 "#00ff00", player.participantId(), null)).token().id();
-        assertThat(map(gm, town).tokens()).extracting(t -> t.characterId()).containsExactly(aria, hireling);
+        assertThat(map(gm, town).tokens()).extracting(TokenDto::characterId).containsExactly(aria, hireling);
 
         // Both PCs of one player are copied, side by side, with their look, owner and description.
         List<BoardEvent> copied = board.copyTokens(gm, sessionId, dungeon,
@@ -178,7 +179,7 @@ class MultiMapTests {
         assertThat(board.copyTokens(gm, sessionId, dungeon, new CopyTokensCommand(List.of(aria), 0, 0))).isEmpty();
         assertThat(map(gm, dungeon).tokens()).hasSize(2);
         reveal(dungeon, true);
-        assertThat(map(player, dungeon).tokens()).extracting(t -> t.characterId()).containsOnlyNulls();
+        assertThat(map(player, dungeon).tokens()).extracting(TokenDto::characterId).containsOnlyNulls();
 
         assertThatThrownBy(() -> board.copyTokens(player, sessionId, dungeon,
                 new CopyTokensCommand(List.of(hireling), 0, 0)))

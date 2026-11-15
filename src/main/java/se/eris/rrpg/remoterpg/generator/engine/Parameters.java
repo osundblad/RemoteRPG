@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.generator.engine;
 
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -48,6 +49,15 @@ public class Parameters {
 
     public boolean contains(Parameter parameter) {
         return parameters.contains(parameter);
+    }
+
+    public Optional<String> find(String parameter) {
+        String prefix = parameter + ":";
+        return parameters.stream()
+                .map(Parameter::parameter)
+                .filter(p -> p.startsWith(prefix))
+                .map(p -> p.substring(prefix.length()))
+                .findFirst();
     }
 
     public void addAll(Collection<Parameter> added) {

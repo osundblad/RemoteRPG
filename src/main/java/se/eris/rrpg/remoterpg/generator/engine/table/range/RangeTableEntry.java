@@ -28,4 +28,5 @@ public final class RangeTableEntry extends TableEntryBase {
     public IntRange range() {
         return range;
     }
+
 }

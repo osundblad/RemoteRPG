@@ -1,8 +1,6 @@
 package se.eris.rrpg.remoterpg.generator.engine.table;
 
-import lombok.Getter;
 import se.eris.rrpg.remoterpg.generator.engine.Attributes;
-import se.eris.rrpg.remoterpg.generator.engine.EvaluatableString;
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatedTableEntry;
 import se.eris.rrpg.remoterpg.generator.engine.Evaluator;
 import se.eris.rrpg.remoterpg.generator.engine.Parameter;
@@ -72,14 +70,13 @@ public final class RangeTable extends Table {
         }
     }
 
-    public EvaluatableString get(int value) {
+    public RangeTableEntry get(int value) {
         return entries.values().stream()
                 .filter(entry -> entry.range().contains(value))
                 .findFirst()
-                .map(RangeTableEntry::result)
                 .orElseGet(() -> {
                     if (unmatched != null) {
-                        return unmatched.result();
+                        return unmatched;
                     }
                     throw new IllegalArgumentException("No entry found for value: " + value);
                 });
@@ -87,11 +84,11 @@ public final class RangeTable extends Table {
 
     @Override
     public EvaluatedTableEntry roll(Evaluator random, Parameters parameters, UsedLimits usedLimits) {
-//        parameters.addAll(parameters);
-//        int value = Integer.parseInt(random.evalExpression(rollExpression));
-//        TableEntry entry = lookup.get(value);
-//        parameters.addAll(entry.getParameters());
-//        return entry.getExpressions().evaluate(entry, random).withAttributesFirst(attributes);
-        return null; // todo
+        parameters.addAll(getParameters());
+        int value = parameters.find("value").map(Integer::parseInt).orElseThrow();;
+        TableEntryBase entry = get(value);
+        parameters.addAll(entry.getParameters());
+        usedLimits.addUse(entry);
+        return entry.getExpressions().evaluate(entry, random).withAttributesFirst(getAttributes());
     }
 }

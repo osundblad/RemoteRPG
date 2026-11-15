@@ -75,11 +75,10 @@ public class TableEvaluationContext {
         if (depth > MAX_DEPTH) {
             throw new TableDepthException(table.getName(), MAX_DEPTH);
         }
-        // todo if on table type here
         EvaluatedTableEntry entry = table.roll(random, parameters, usedLimits);
         try {
             List<RollResult> evaluated = entry.getEvaluations().stream()
-                    .map(evaluation -> table.getSubTables().containsKey(evaluation)
+                    .map(evaluation -> table.hasSubTable(evaluation)
                             ? TableEvaluationContext.fromSubTables(this, table).roll(evaluation, depth + 1)
                             : roll(evaluation, depth + 1))
                     .toList();

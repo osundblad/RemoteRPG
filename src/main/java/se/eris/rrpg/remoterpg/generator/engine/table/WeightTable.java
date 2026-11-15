@@ -37,17 +37,17 @@ public final class WeightTable extends Table {
             throw new IllegalArgumentException("A table must have a non empty name");
         }
         this.entries = List.copyOf(entries);
-        subTables.forEach(t -> this.subTables.put(t.getName(), t));
+        subTables.forEach(this::addSubTable);
     }
 
     /**
      * Without possible entries (none, or all at weight 0) the result is empty, with a failure attribute.
      */
     public EvaluatedTableEntry roll(Evaluator random, Parameters parameters, UsedLimits usedLimits) {
-        parameters.addAll(this.parameters);
+        parameters.addAll(this.getParameters());
         int tableAdaptedWeight = getTotalAdaptedWeight(parameters, usedLimits);
         if (tableAdaptedWeight == 0) {
-            return EvaluatedTableEntry.noPossibleResult(name);
+            return EvaluatedTableEntry.noPossibleResult(getName());
         }
         int roll = random.random(tableAdaptedWeight);
         Iterator<WeightTableEntry> iterator = entries.iterator();
@@ -57,7 +57,7 @@ public final class WeightTable extends Table {
             if (roll <= 0) {
                 usedLimits.addUse(entry);
                 parameters.addAll(entry.getParameters());
-                return entry.getExpressions().evaluate(entry, random).withAttributesFirst(attributes);
+                return entry.getExpressions().evaluate(entry, random).withAttributesFirst(getAttributes());
             }
         }
     }
