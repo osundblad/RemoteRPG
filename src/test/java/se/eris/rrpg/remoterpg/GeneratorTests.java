@@ -432,6 +432,25 @@ class GeneratorTests {
     }
 
     @Test
+    void everyFormRollHasVariablesOfItsOwn() {
+        GeneratorProjectDto p = project("Own sheets", false);
+        generator.upload(aliceGm, alice, p.id(), files("big.json5", """
+                {table: {name: 'big', entries: [{result: '${$sto}'}]}}
+                """, "npc.yaml", """
+                STO: ${sto=d(1000000)}
+                FYS: ${d(1000000)}
+                table: $[big]
+                """), false);
+
+        List<String> sheets = generator.rollForm(aliceGm, alice, p.id(), "npc.yaml", new GeneratorFormRollRequest(5));
+        assertThat(sheets).hasSize(5).doesNotHaveDuplicates()
+                .allSatisfy(sheet -> {
+                    String sto = sheet.lines().findFirst().orElseThrow().substring("STO: ".length());
+                    assertThat(sheet).endsWith("table: " + sto + "\n");
+                });
+    }
+
+    @Test
     void formsRollOnTheTables() {
         GeneratorProjectDto p = project("Forms", false);
         generator.upload(aliceGm, alice, p.id(), files("paths.json", PATHS, "orc.yaml", """
