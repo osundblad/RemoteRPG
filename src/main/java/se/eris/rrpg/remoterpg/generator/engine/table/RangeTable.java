@@ -11,6 +11,7 @@ import se.eris.rrpg.remoterpg.generator.engine.table.range.RangeTableEntry;
 
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -20,18 +21,29 @@ public final class RangeTable extends Table {
     private final Map<IntRange, RangeTableEntry> entries = new HashMap<>();
     private RangeTableEntry unmatched;
 
-    public RangeTable(String name) {
-        super(name, Set.of(), Attributes.empty()); // todo
+    public static RangeTable from(String name, List<RangeTableEntry> entries, Collection<Table> subTables, Set<Parameter> parameters, Attributes attributes) {
+        return new RangeTable(name, entries, subTables, parameters, attributes);
     }
 
-    public RangeTable(String name, Collection<RangeTableEntry> entries, Set<Parameter> parameters, Attributes empty) {
-        super(name, parameters, empty);
+    /**
+     * Used only for validation, must not call addAll.
+     */
+    private RangeTable() {
+        super("used only to validate ranges", Set.of(), Set.of(), Attributes.empty());
+    }
+
+    private RangeTable(String name, Collection<RangeTableEntry> entries, Collection<Table> subTables, Set<Parameter> parameters, Attributes attributes) {
+        super(name, subTables, parameters, attributes);
         addAll(entries);
+    }
+
+    public static RangeTable from(String name) {
+        return new RangeTable(name, Set.of(), Set.of(), Set.of(), Attributes.empty());
     }
 
     public RangeTable addAll(Collection<RangeTableEntry> entries) {
         // validate that none of the added entries overlap
-        RangeTable tmpValidationTable = new RangeTable("name");
+        RangeTable tmpValidationTable = new RangeTable();
         entries.forEach(tmpValidationTable::add);
         // validate that none of the added entries overlap the existing entries
         entries.forEach(this::validateNoOverlap);

@@ -1,11 +1,13 @@
 package se.eris.rrpg.remoterpg.generator.engine.table;
 
 import org.junit.jupiter.api.Test;
+import se.eris.rrpg.remoterpg.generator.engine.Attributes;
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatableString;
 import se.eris.rrpg.remoterpg.generator.engine.table.range.IntRange;
 import se.eris.rrpg.remoterpg.generator.engine.table.range.RangeTableEntry;
 
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -15,7 +17,7 @@ class RangeTableTest {
     void add() {
         RangeTableEntry entry = RangeTableEntry.from("id", IntRange.range(1, 5), EvaluatableString.from("1-5"));
 
-        RangeTable table = new RangeTable("name");
+        RangeTable table = RangeTable.from("name");
 
         // When
         table.add(entry);
@@ -31,7 +33,7 @@ class RangeTableTest {
     void add_unmatched() {
         RangeTableEntry entry = RangeTableEntry.from("id", IntRange.UNMATCHED, EvaluatableString.from("*-*"));
 
-        RangeTable table = new RangeTable("name");
+        RangeTable table = RangeTable.from("name");
 
         // When
         table.add(entry);
@@ -44,7 +46,7 @@ class RangeTableTest {
         RangeTableEntry e2 = RangeTableEntry.from("id", IntRange.from(6), EvaluatableString.from("6+"));
         List<RangeTableEntry> entries = List.of(e1, e2);
 
-        RangeTable table = new RangeTable("name");
+        RangeTable table = RangeTable.from("name");
 
         // When
         table.addAll(entries);
@@ -60,7 +62,7 @@ class RangeTableTest {
         RangeTableEntry e2 = RangeTableEntry.from("id", IntRange.single(5), EvaluatableString.from("6-7"));
         List<RangeTableEntry> entries = List.of(e1, e2);
 
-        RangeTable table = new RangeTable("name");
+        RangeTable table = RangeTable.from("name");
 
         // When
         assertThrows(IllegalArgumentException.class, () -> table.addAll(entries));
@@ -76,7 +78,7 @@ class RangeTableTest {
         RangeTableEntry e2 = RangeTableEntry.from("id", IntRange.range(6, 10), EvaluatableString.from("6-10"));
         List<RangeTableEntry> entries = List.of(e1, e2);
 
-        RangeTable table = new RangeTable("name").addAll(entries);
+        RangeTable table = RangeTable.from("name", entries, Set.of(), Set.of(), Attributes.empty());
         assertEquals("1-5", table.get(3).asString());
         assertEquals("6-10", table.get(8).asString());
         assertThrows(IllegalArgumentException.class, () -> table.get(0));
@@ -90,7 +92,7 @@ class RangeTableTest {
         RangeTableEntry unmatched = RangeTableEntry.from("id", IntRange.UNMATCHED, EvaluatableString.from("unmatched"));
         List<RangeTableEntry> entries = List.of(e1, e2, unmatched);
 
-        RangeTable table = new RangeTable("name").addAll(entries);
+        RangeTable table = RangeTable.from("name", entries, Set.of(), Set.of(), Attributes.empty());
         assertEquals("1-5", table.get(3).asString());
         assertEquals("6-10", table.get(8).asString());
         assertEquals("unmatched", table.get(0).asString());

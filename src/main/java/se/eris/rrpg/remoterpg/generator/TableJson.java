@@ -8,6 +8,7 @@ import se.eris.rrpg.remoterpg.generator.engine.table.RangeTable;
 import se.eris.rrpg.remoterpg.generator.engine.table.Table;
 import se.eris.rrpg.remoterpg.generator.engine.table.WeightTable;
 import se.eris.rrpg.remoterpg.generator.engine.table.range.RangeTableEntry;
+import se.eris.rrpg.remoterpg.generator.engine.table.weight.WeightTableEntry;
 
 import java.util.List;
 import java.util.Map;
@@ -60,15 +61,15 @@ public record TableJson(String name,
 
     public Table toModel() {
         String tableId = UUID.randomUUID().toString();
+        final List<Table> subTables = this.subTables.stream().map(TableJson::toModel).toList();
         return switch (type) {
-            case TYPE_WEIGHT -> WeightTable.from(name,
-                    entries.stream().map(entry -> entry.toWeightTableEntry(tableId)).toList(),
-                    subTables.stream().map(TableJson::toModel).toList(),
-                    Parameters.parse(parameters),
-                    Attributes.from(attributes));
+            case TYPE_WEIGHT -> {
+                List<WeightTableEntry> entries = this.entries.stream().map(entry -> entry.toWeightTableEntry(tableId)).toList();
+                yield WeightTable.from(name, entries, subTables, Parameters.parse(parameters), Attributes.from(attributes));
+            }
             case TYPE_RANGE -> {
-                List<RangeTableEntry> e = entries.stream().map(entry -> entry.toRangeTableEntry(tableId)).toList();
-                yield new RangeTable(name, e, Parameters.parse(parameters), Attributes.from(attributes));
+                List<RangeTableEntry> entries = this.entries.stream().map(entry -> entry.toRangeTableEntry(tableId)).toList();
+                yield RangeTable.from(name, entries, subTables, Parameters.parse(parameters), Attributes.from(attributes));
             }
             default -> throw new IllegalArgumentException("Unknown table type: " + type);
         };
