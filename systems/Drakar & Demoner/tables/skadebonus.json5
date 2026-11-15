@@ -21,13 +21,13 @@
         "result": "d6"
       },
       {
+        "range": "26-*", // 26-
+        "result": "${floor($value/10)}d6"
+      },
+      {
         "range": "*",  // the rest
         "result": ""
       },
-      {
-        "range": "26-*", // 26-
-        "result": "${floor($value/10)}d6"
-      }
     ]
   }
 }
