@@ -5,24 +5,40 @@
     "value": "$value", // "nd(2,6)"
     "entries": [
       {
-        "range": "*-0",
+        "range": "*-26",
         "result": ""
       },
       {
-        "range": "6-10",
-        "result": "+d4"
+        "range": "27-29",
+        "result": "+1"
       },
       {
-        "range": "11-25",
-        "result": "+d6"
+        "range": "30-32",
+        "result": "+T2"
       },
       {
-        "range": "26-*", // 26-
-        "result": "${floor($value/10)}d6"
+        "range": "33-40",
+        "result": "+T4"
       },
       {
-        "range": "*",  // the rest
-        "result": ""
+        "range": "41-50",
+        "result": "+T6"
+      },
+      {
+        "range": "51-60",
+        "result": "+T10"
+      },
+      {
+        "range": "61-80",
+        "result": "+2T6"
+      },
+      {
+        "range": "81-100",
+        "result": "+3T6"
+      },
+      {
+        "range": "101-*", // + T6/40
+        "result": "${ceil(($value-20)/40)+1}d6"
       },
     ]
   }

@@ -2,7 +2,7 @@ type: NPC
 name: Orc
 stats:
   STY: ${sty=nd(4,6)}
-  SMI: ${nd(2,6)+3}
+  SMI: ${smi=nd(2,6)+3}
   FYS: ${fys=nd(3,6)}
   STO: ${sto=nd(3,6)}
   INT: ${nd(3,6)}
@@ -49,6 +49,5 @@ hp:
       hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
       ap:
 weapons:
-  Kortsvärd: { damage: 1T8 $[skadebonus value=$sty+$sto], durability: 12, skill: Kortsvärd }
-  $[vapen#1.result ras:orch]:
-  $[vapen#2.result ras:orch]:
+  $[närstridsvapen.result ras:orch]: ${round($sty/3)+nd(2,6)}  $[närstridsvapen.skada] $[skadebonus value=$sty+$sto]
+  $[avståndsvapen.result ras:orch]: ${round($smi/3)+nd(2,6)}  $[avståndsvapen.skada]
