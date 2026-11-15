@@ -409,6 +409,29 @@ class GeneratorTests {
     }
 
     @Test
+    void everyRollGetsTheSameVariablesAndKeepsWhatItSetsToItself() {
+        GeneratorProjectDto p = project("Same values", false);
+        generator.upload(aliceGm, alice, p.id(), files("same.json5", """
+                {table: {name: 'same', entries: [{result: '${$big}'}]}}
+                """, "count.json5", """
+                {table: {name: 'count', entries: [{result: '$1', expressions: ['n=$n+1']}]}}
+                """, "twice.yaml", """
+                ${n=1}
+                $[count] $[count#2] ${$n}
+                """), false);
+
+        List<String> same = generator.roll(aliceGm, alice, p.id(),
+                        new GeneratorRollRequest("same", 5, null, "big=d(1000000)")).stream()
+                .map(GeneratorRollResultDto::result).toList();
+        assertThat(same).hasSize(5).containsOnly(same.getFirst());
+        assertThat(generator.roll(aliceGm, alice, p.id(), new GeneratorRollRequest("count", 5, null, "n=1")))
+                .extracting(GeneratorRollResultDto::result).containsOnly("2");
+
+        assertThat(generator.rollForm(aliceGm, alice, p.id(), "twice.yaml", new GeneratorFormRollRequest(1)))
+                .containsExactly("1\n2 2 1\n");
+    }
+
+    @Test
     void formsRollOnTheTables() {
         GeneratorProjectDto p = project("Forms", false);
         generator.upload(aliceGm, alice, p.id(), files("paths.json", PATHS, "orc.yaml", """

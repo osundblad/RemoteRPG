@@ -925,7 +925,7 @@ export class GeneratorProjectPage implements OnInit {
   protected readonly rollingForm = computed(() => isFormName(this.rollTable()));
   protected readonly times = signal(1);
   protected readonly parameters = signal('');
-  /** {@code name=expression, ...}: the variables ({@code $name}) the table reads, set anew for every roll. */
+  /** {@code name=expression, ...}: the variables ({@code $name}) the table reads, the same values for every roll. */
   protected readonly variables = signal('');
   protected readonly rolling = signal(false);
   protected readonly rollError = signal<string | null>(null);

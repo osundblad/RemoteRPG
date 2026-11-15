@@ -408,14 +408,19 @@ public class GeneratorService {
             throw Errors.notFound("No table called " + request.table());
         }
         List<String> parameters = request.parameters() == null ? List.of() : request.parameters();
+        // the variables are evaluated once and every roll gets the same values; what a roll sets stays in its own scope
+        VariableContext variables = VariableContext.newInstance();
+        try {
+            FormFiller.assignVariables(request.variables(), variables,
+                    (expression, context) -> evaluator.evalExpression(Expression.from(expression), context));
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            throw Errors.badRequest(e.getMessage());
+        }
         List<GeneratorRollResultDto> results = new ArrayList<>(times);
         for (int i = 0; i < times; i++) {
             try {
-                VariableContext variables = VariableContext.newInstance();
-                FormFiller.assignVariables(request.variables(), variables,
-                        (expression, context) -> evaluator.evalExpression(Expression.from(expression), context));
                 RollResult result = TableEvaluation
-                        .fromTables(RollContext.of(evaluator, Parameters.from(parameters), variables), models)
+                        .fromTables(RollContext.of(evaluator, Parameters.from(parameters), variables.child()), models)
                         .roll(request.table());
                 results.add(new GeneratorRollResultDto(result.string(), result.attributes().attributes()));
             } catch (IllegalArgumentException | IllegalStateException e) {
