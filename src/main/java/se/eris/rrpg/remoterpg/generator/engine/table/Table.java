@@ -3,10 +3,8 @@ package se.eris.rrpg.remoterpg.generator.engine.table;
 import lombok.Getter;
 import se.eris.rrpg.remoterpg.generator.engine.Attributes;
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatedTableEntry;
-import se.eris.rrpg.remoterpg.generator.engine.Evaluator;
+import se.eris.rrpg.remoterpg.generator.engine.RollContext;
 import se.eris.rrpg.remoterpg.generator.engine.Parameter;
-import se.eris.rrpg.remoterpg.generator.engine.Parameters;
-import se.eris.rrpg.remoterpg.generator.engine.UsedLimits;
 
 import java.util.Collection;
 import java.util.HashMap;
@@ -36,7 +34,7 @@ public sealed abstract class Table permits WeightTable, RangeTable {
         subTables.forEach(this::addSubTable);
     }
 
-    abstract EvaluatedTableEntry roll(Evaluator random, Parameters parameters, UsedLimits usedLimits);
+    abstract EvaluatedTableEntry roll(RollContext context);
 
     public void addSubTable(Table table) {
         this.subTables.put(table.getName(), table);

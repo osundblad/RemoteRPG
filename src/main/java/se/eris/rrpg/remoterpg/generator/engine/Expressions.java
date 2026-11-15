@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.generator.engine;
 
+import se.eris.rrpg.remoterpg.generator.VariableContext;
 import se.eris.rrpg.remoterpg.generator.engine.table.TableEntryBase;
 
 import java.util.ArrayList;
@@ -32,15 +33,15 @@ public class Expressions {
         this.expressions = expressions;
     }
 
-    public EvaluatedTableEntry evaluate(TableEntryBase entry, Evaluator evaluator) {
-        return EvaluatedTableEntry.from(entry, evaluate(evaluator));
+    public EvaluatedTableEntry evaluate(TableEntryBase entry, Evaluator evaluator, VariableContext variables) {
+        return EvaluatedTableEntry.from(entry, evaluate(evaluator, variables));
     }
 
-    private List<EvaluatedExpression> evaluate(Evaluator random) {
+    private List<EvaluatedExpression> evaluate(Evaluator random, VariableContext variables) {
         List<EvaluatedExpression> evaluatedExpressions = new ArrayList<>(expressions.size());
         for (int i = 0; i < expressions.size(); i++) {
             String expressionRef = "${%d}".formatted(i + 1);
-            String expressionResult = random.evalExpression(expressions.get(i));
+            String expressionResult = random.evalExpression(expressions.get(i), variables);
             evaluatedExpressions.add(new EvaluatedExpression(expressionRef, expressionResult));
         }
         return evaluatedExpressions;

@@ -6,7 +6,7 @@ import se.eris.rrpg.remoterpg.generator.engine.MissingTableException;
 import se.eris.rrpg.remoterpg.generator.engine.Parameters;
 import se.eris.rrpg.remoterpg.generator.engine.RollResult;
 import se.eris.rrpg.remoterpg.generator.engine.TableDepthException;
-import se.eris.rrpg.remoterpg.generator.engine.UsedLimits;
+import se.eris.rrpg.remoterpg.generator.engine.RollContext;
 
 import java.util.Collection;
 import java.util.List;
@@ -24,11 +24,9 @@ public class TableEvaluation {
      */
     static final int MAX_DEPTH = 100;
 
-    private final Evaluator random;
+    private final RollContext context;
     private final Map<String, Table> tables;
     private final TableEvaluation parentContext;
-    private final Parameters parameters;
-    private final UsedLimits usedLimits;
     private final int depth;
 
     static TableEvaluation fromTables(Evaluator random, Parameters parameters, Table... tables) {
@@ -37,23 +35,24 @@ public class TableEvaluation {
 
     public static TableEvaluation fromTables(Evaluator random, Parameters parameters,
                                              Collection<Table> tables) {
-        return new TableEvaluation(random, tables.stream()
-                .collect(Collectors.toMap(Table::getName, t -> t, (a, _) -> a)), null, parameters,
-                new UsedLimits(), 0);
+        return fromTables(RollContext.of(random, parameters), tables);
+    }
+
+    public static TableEvaluation fromTables(RollContext context, Collection<Table> tables) {
+        return new TableEvaluation(context, tables.stream()
+                .collect(Collectors.toMap(Table::getName, t -> t, (a, _) -> a)), null, 0);
     }
 
     private static TableEvaluation fromSubTables(TableEvaluation parentContext, Table table) {
-        return new TableEvaluation(parentContext.random, table.getSubTables(), parentContext,
-                parentContext.parameters, parentContext.usedLimits, parentContext.depth + 1);
+        return new TableEvaluation(parentContext.context, table.getSubTables(), parentContext,
+                parentContext.depth + 1);
     }
 
-    private TableEvaluation(Evaluator random, Map<String, Table> tables, TableEvaluation parentContext,
-                            Parameters parameters, UsedLimits usedLimits, int depth) {
-        this.random = random;
+    private TableEvaluation(RollContext context, Map<String, Table> tables, TableEvaluation parentContext,
+                            int depth) {
+        this.context = context;
         this.tables = tables;
         this.parentContext = parentContext;
-        this.parameters = parameters;
-        this.usedLimits = usedLimits;
         this.depth = depth;
     }
 
@@ -75,7 +74,7 @@ public class TableEvaluation {
         if (depth > MAX_DEPTH) {
             throw new TableDepthException(table.getName(), MAX_DEPTH);
         }
-        EvaluatedTableEntry entry = table.roll(random, parameters, usedLimits);
+        EvaluatedTableEntry entry = table.roll(context);
         try {
             List<RollResult> evaluated = entry.getEvaluations().stream()
                     .map(evaluation -> table.hasSubTable(evaluation)

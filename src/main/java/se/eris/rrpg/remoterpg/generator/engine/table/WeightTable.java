@@ -2,7 +2,7 @@ package se.eris.rrpg.remoterpg.generator.engine.table;
 
 import se.eris.rrpg.remoterpg.generator.engine.Attributes;
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatedTableEntry;
-import se.eris.rrpg.remoterpg.generator.engine.Evaluator;
+import se.eris.rrpg.remoterpg.generator.engine.RollContext;
 import se.eris.rrpg.remoterpg.generator.engine.Parameter;
 import se.eris.rrpg.remoterpg.generator.engine.Parameters;
 import se.eris.rrpg.remoterpg.generator.engine.table.weight.WeightTableEntry;
@@ -43,13 +43,15 @@ public final class WeightTable extends Table {
     /**
      * Without possible entries (none, or all at weight 0) the result is empty, with a failure attribute.
      */
-    public EvaluatedTableEntry roll(Evaluator random, Parameters parameters, UsedLimits usedLimits) {
+    public EvaluatedTableEntry roll(RollContext context) {
+        Parameters parameters = context.parameters();
+        UsedLimits usedLimits = context.usedLimits();
         parameters.addAll(this.getParameters());
         int tableAdaptedWeight = getTotalAdaptedWeight(parameters, usedLimits);
         if (tableAdaptedWeight == 0) {
             return EvaluatedTableEntry.noPossibleResult(getName());
         }
-        int roll = random.random(tableAdaptedWeight);
+        int roll = context.random().random(tableAdaptedWeight);
         Iterator<WeightTableEntry> iterator = entries.iterator();
         while (true) {
             WeightTableEntry entry = iterator.next();
@@ -57,7 +59,7 @@ public final class WeightTable extends Table {
             if (roll <= 0) {
                 usedLimits.addUse(entry);
                 parameters.addAll(entry.getParameters());
-                return entry.getExpressions().evaluate(entry, random).withAttributesFirst(getAttributes());
+                return entry.getExpressions().evaluate(entry, context.random(), context.variables()).withAttributesFirst(getAttributes());
             }
         }
     }

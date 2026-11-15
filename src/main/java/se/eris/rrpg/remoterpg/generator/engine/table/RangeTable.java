@@ -2,10 +2,9 @@ package se.eris.rrpg.remoterpg.generator.engine.table;
 
 import se.eris.rrpg.remoterpg.generator.engine.Attributes;
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatedTableEntry;
-import se.eris.rrpg.remoterpg.generator.engine.Evaluator;
+import se.eris.rrpg.remoterpg.generator.engine.RollContext;
 import se.eris.rrpg.remoterpg.generator.engine.Parameter;
 import se.eris.rrpg.remoterpg.generator.engine.Parameters;
-import se.eris.rrpg.remoterpg.generator.engine.UsedLimits;
 import se.eris.rrpg.remoterpg.generator.engine.table.range.RangeTableEntry;
 
 import java.util.ArrayList;
@@ -93,7 +92,8 @@ public final class RangeTable extends Table {
     }
 
     @Override
-    public EvaluatedTableEntry roll(Evaluator random, Parameters parameters, UsedLimits usedLimits) {
+    public EvaluatedTableEntry roll(RollContext context) {
+        Parameters parameters = context.parameters();
         parameters.addAll(getParameters());
         String text = parameters.find("value").orElseThrow(() -> new IllegalArgumentException(
                 "Table %s needs the parameter value, for example value:7".formatted(getName())));
@@ -105,7 +105,7 @@ public final class RangeTable extends Table {
         }
         TableEntryBase entry = get(value);
         parameters.addAll(entry.getParameters());
-        usedLimits.addUse(entry);
-        return entry.getExpressions().evaluate(entry, random).withAttributesFirst(getAttributes());
+        context.usedLimits().addUse(entry);
+        return entry.getExpressions().evaluate(entry, context.random(), context.variables()).withAttributesFirst(getAttributes());
     }
 }
