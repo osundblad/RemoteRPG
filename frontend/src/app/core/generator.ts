@@ -1,6 +1,6 @@
 /**
  * Random tables in the JSON format of the magic-item project, and the game masters' projects that hold them. A
- * result's {@code [name]} rolls the table of that name: a sub-table of the table (or of the tables around it) first,
+ * result's {@code $[name]} rolls the table of that name: a sub-table of the table (or of the tables around it) first,
  * then a table of the project.
  */
 
@@ -36,7 +36,7 @@ export interface GeneratorTableSummary {
 
 /**
  * One row. Without a weight it weighs 1; in a range table it has a {@code range} instead (see {@link parseRange}).
- * {@code ${n}} in the result and attributes is the n:th expression's value;
+ * {@code $n} in the result and attributes is the n:th expression's value, {@code ${expression}} is evaluated, {@code $$} is a $;
  * {@code parameters} are set when the row is rolled, and {@code weightMods} change its weight while a parameter is
  * set. {@code limit} caps how often the row comes up in one roll; {@code limits} share a cap between rows ("a" or
  * "t:a" in the table, "g:a" across all tables).
@@ -69,7 +69,7 @@ export interface RandomTable {
   subTables?: RandomTable[];
 }
 
-/** A table with what may not work when it is rolled (for example a {@code [name]} no table answers to). */
+/** A table with what may not work when it is rolled (for example a {@code $[name]} no table answers to). */
 export interface GeneratorTable {
   name: string;
   table: RandomTable;

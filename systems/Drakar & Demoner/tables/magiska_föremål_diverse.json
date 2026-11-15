@@ -3,8 +3,8 @@
     "name": "magiska_föremål_diverse",
     "entries": [
       {"weight": 3, "result": "lampor","attributes": {"typ": ["lampa"]}},
-      {"weight": 15, "result": "[magiska_föremål_böcker]", "attributes": {"typ": ["bok"]}},
-      {"weight": 5, "result": "[magiska_föremål_kläder]"}
+      {"weight": 15, "result": "$[magiska_föremål_böcker]", "attributes": {"typ": ["bok"]}},
+      {"weight": 5, "result": "$[magiska_föremål_kläder]"}
     ]
   }
 }

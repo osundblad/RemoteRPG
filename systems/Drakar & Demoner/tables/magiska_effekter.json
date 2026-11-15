@@ -2,9 +2,9 @@
   "table": {
     "name": "magiska_effekter",
     "entries": [
-      {"weight": 0, "result": "[missilvapen]", "weightMods": {"vapentyp:missilvapen": "+10"}},
-      {"weight": 0, "result": "[vapen]", "weightMods": {"vapen": "+10"}},
-      {"weight": 20, "result": "[generell]", "weightMods": {"omagiskt": "X"}},
+      {"weight": 0, "result": "$[missilvapen]", "weightMods": {"vapentyp:missilvapen": "+10"}},
+      {"weight": 0, "result": "$[vapen]", "weightMods": {"vapen": "+10"}},
+      {"weight": 20, "result": "$[generell]", "weightMods": {"omagiskt": "X"}},
       {"weight": 0, "result": "", "weightMods": {"omagiskt": "+1"}}
     ],
     "subTables": [
@@ -23,8 +23,8 @@
       {
         "name": "generell",
         "entries": [
-          {"weight": 1, "result": "", "attributes": {"effekt": ["Motstå magi med +${1} PSY"]}, "expressions": ["Math.min(d(5), d(5))*5"]},
-          {"weight": 1, "result": "[upptäcka_varelse]"}
+          {"weight": 1, "result": "", "attributes": {"effekt": ["Motstå magi med +$1 PSY"]}, "expressions": ["Math.min(d(5), d(5))*5"]},
+          {"weight": 1, "result": "$[upptäcka_varelse]"}
         ],
         "subTables": [
           {

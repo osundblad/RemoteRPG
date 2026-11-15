@@ -279,7 +279,7 @@ campaign. The players never see them.
   **Download** / **Download all** write them back. Sample tables are in `systems/Drakar & Demoner/tables/`.
 - The **editor** shows the table's rows (weight, its share of the table, result) and its sub-tables below. Drag a
   row's handle (or Alt+Up/Down) to move it. **Save** stores the changes; problems the server finds (a negative
-  weight, a stray bracket) are shown above the table, warnings (a `[name]` no table answers to) do not stop the save.
+  weight, a stray bracket) are shown above the table, warnings (a `$[name]` no table answers to) do not stop the save.
 - **Roll** (right) rolls a table 1-100 times, with optional starting parameters, and shows the results as JSON
   (the result text and the attributes collected along the way). It rolls the saved tables.
 
@@ -287,19 +287,23 @@ campaign. The players never see them.
 
 ```json
 {"table": {"name": "paths", "entries": [
-  {"weight": 3, "result": "turns [direction] ${1}m", "expressions": ["d(9)*100"], "attributes": {"kind": ["path"]}},
+  {"weight": 3, "result": "turns $[direction] $1m", "expressions": ["d(9)*100"], "attributes": {"kind": ["path"]}},
   {"weight": 1, "result": "ends"}
 ], "subTables": [
   {"name": "direction", "entries": [{"result": "left"}, {"result": "right"}]}
 ]}}
 ```
 
-- `[name]` in a result rolls that table: a sub-table of the table (or of a table around it) first, then a table of
-  the project. Names are letters, digits and `_`.
+- `$[name]` in a result rolls that table, as in forms: a sub-table of the table (or of a table around it) first,
+  then a table of the project. Names are letters, digits and `_`. (`[name]` is the old way to write it and still
+  works, so a result can't hold a literal bracket.)
 - `weight` (1 if left out) is the row's chance relative to the other rows.
-- `expressions` are evaluated and replace `${1}`, `${2}`, ... in the result and the attributes: numbers, `+ - * /`,
+- `expressions` are evaluated and replace `$1`, `$2`, ... in the result and the attributes: numbers, `+ - * /`,
   parentheses, `'text'`, `d(6)`, `d2()` to `d1000()`, `nd(3, 6)` (3d6), `floor`, `ceil`, `round`, `abs`, `min`, `max`,
   `clamp(value, min, max)` (e.g. `clamp(nd(3, 6) - 2, 3, 18)`).
+- `${expression}` in the result and the attributes is evaluated where it stands, e.g. `"${nd(2, 6)} gp"` or
+  `"${floor($value/10)}d6"`; `$1` inside it is the first expression's value. `$$` is a literal `$`. (`${1}` is the
+  old way to write `$1` and still works.)
 - `attributes` are collected along all the tables rolled and come with the result.
 - `parameters` are set when the row is rolled; `weightMods` change a row's weight while a parameter is set:
   `=N`, `*N`, `*N/M`, `/N`, `+N`, `-N` or `X` (never), applied in that order. Example:

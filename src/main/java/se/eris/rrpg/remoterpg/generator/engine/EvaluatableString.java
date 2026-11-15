@@ -61,17 +61,4 @@ public class EvaluatableString {
     public String asString() {
         return result;
     }
-
-    public EvaluatableString applyExpressions(List<EvaluatedExpression> expressions) {
-        EvaluatableString evaluatableString = this;
-        for (EvaluatedExpression expression : expressions) {
-            evaluatableString = evaluatableString.applyExpression(expression);
-        }
-        return evaluatableString;
-    }
-
-    public EvaluatableString applyExpression(EvaluatedExpression evaluatedExpression) {
-        return new EvaluatableString(
-                result.replace(evaluatedExpression.expressionRef(), evaluatedExpression.expressionResult()));
-    }
 }

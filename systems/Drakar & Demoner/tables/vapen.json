@@ -3,7 +3,7 @@
     "name": "vapen",
     "parameters": ["omagiskt"],
     "entries": [
-      {"weight": 1, "result": "[magiska_föremål_vapen]"}
+      {"weight": 1, "result": "$[magiska_föremål_vapen]"}
     ]
   }
 }

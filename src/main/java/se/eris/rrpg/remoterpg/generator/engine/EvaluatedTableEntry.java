@@ -1,21 +1,23 @@
 package se.eris.rrpg.remoterpg.generator.engine;
 
+import se.eris.rrpg.remoterpg.generator.VariableContext;
 import se.eris.rrpg.remoterpg.generator.engine.table.TableEntryBase;
 
 import java.util.List;
+import java.util.function.UnaryOperator;
 
 public class EvaluatedTableEntry {
     public static final String FAILURE = "**failures**";
     private final EvaluatableString result;
     private final Attributes attributes;
 
-    public static EvaluatedTableEntry from(TableEntryBase entry, List<EvaluatedExpression> expressions) {
-        EvaluatableString evaluatableString = entry.result()
-                .applyExpressions(expressions);
-        Attributes attributes = entry.getAttributes()
-                .applyExpressions(expressions);
-
-        return new EvaluatedTableEntry(evaluatableString, attributes);
+    /** The entry with its expression values and inline expressions filled in, see {@link ResultTemplate}. */
+    public static EvaluatedTableEntry from(TableEntryBase entry, List<String> values, Evaluator evaluator,
+                                           VariableContext variables) {
+        UnaryOperator<String> fill = text -> ResultTemplate.apply(text, values, evaluator, variables);
+        EvaluatableString result = new EvaluatableString(fill.apply(entry.result().asString()));
+        Attributes attributes = entry.getAttributes().mapValues(fill);
+        return new EvaluatedTableEntry(result, attributes);
     }
 
     public static EvaluatedTableEntry noPossibleResult(String name) {

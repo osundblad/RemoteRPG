@@ -2,9 +2,9 @@
   "table": {
     "name": "magiska_föremål_kläder",
     "entries": [
-      {"weight": 5, "result": "[magiska_föremål_mantlar]", "attributes": {"typ": ["mantel"]}},
-      {"weight": 5, "result": "[magiska_föremål_handskar]", "attributes": {"typ": ["handskar"]}},
-      {"weight": 5, "result": "[magiska_föremål_stövlar]", "attributes": {"typ": ["stövlar"]}}
+      {"weight": 5, "result": "$[magiska_föremål_mantlar]", "attributes": {"typ": ["mantel"]}},
+      {"weight": 5, "result": "$[magiska_föremål_handskar]", "attributes": {"typ": ["handskar"]}},
+      {"weight": 5, "result": "$[magiska_föremål_stövlar]", "attributes": {"typ": ["stövlar"]}}
     ],
     "subTables": [
       {

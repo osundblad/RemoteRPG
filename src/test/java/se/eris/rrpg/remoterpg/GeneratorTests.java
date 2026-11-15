@@ -52,7 +52,7 @@ class GeneratorTests {
 
     private static final String PATHS = """
             {"table": {"name": "paths", "entries": [
-              {"weight": 1, "result": "turns [direction] ${1}m", "expressions": ["d(9)*100"],
+              {"weight": 1, "result": "turns $[direction] $1m", "expressions": ["d(9)*100"],
                "attributes": {"kind": ["path"]}}
             ], "subTables": [
               {"name": "direction", "entries": [{"result": "left"}, {"result": "right"}]}
@@ -172,7 +172,7 @@ class GeneratorTests {
         String coins = """
                 // a hand written table
                 {table: {name: 'coins', entries: [
-                  {weight: +1, result: "${1} gp", expressions: ['d(6)*10'],},  /* trailing commas */
+                  {weight: +1, result: "$1 gp", expressions: ['d(6)*10'],},  /* trailing commas */
                 ],},}
                 """;
         ByteArrayOutputStream zip = new ByteArrayOutputStream();
@@ -232,7 +232,7 @@ class GeneratorTests {
                 {"table": {"name": "weapon", "parameters": ["race:elf"], "attributes": {"type": ["weapon"]},
                   "entries": [
                     {"weight": 1000000, "result": "iron sword", "weightMods": {"race:elf": "=0"}},
-                    {"weight": 1, "result": "elvish sword", "attributes": {"type": ["${1}"]}}
+                    {"weight": 1, "result": "elvish sword", "attributes": {"type": ["$1"]}}
                   ]}}
                 """), false);
 
@@ -240,17 +240,17 @@ class GeneratorTests {
 
         assertThat(table.table().parameters()).containsExactly("race:elf");
         assertThat(table.table().attributes()).containsEntry("type", List.of("weapon"));
-        assertThat(table.warnings()).containsExactly("weapon, row 2: there is no expression 1 for ${1}");
+        assertThat(table.warnings()).containsExactly("weapon, row 2: there is no expression 1 for $1");
         assertThat(generator.roll(aliceGm, alice, p.id(), new GeneratorRollRequest("weapon", 3, List.of())))
                 .allSatisfy(roll -> {
                     assertThat(roll.result()).isEqualTo("elvish sword");
-                    assertThat(roll.attributes()).containsEntry("type", List.of("weapon", "${1}"));
+                    assertThat(roll.attributes()).containsEntry("type", List.of("weapon", "$1"));
                 });
 
         GeneratorTableDto saved = generator.saveTable(aliceGm, alice, p.id(), "weapon", new TableJson("weapon",
-                null, List.of(), Map.of("note", List.of("costs ${1}")),
+                null, List.of(), Map.of("note", List.of("costs $1")),
                 List.of(new EntryJson(1, null, "x", null, null, null, null, null, null)), List.of()));
-        assertThat(saved.warnings()).containsExactly("weapon: there is no expression 1 for ${1}");
+        assertThat(saved.warnings()).containsExactly("weapon: there is no expression 1 for $1");
     }
 
     @Test
@@ -274,7 +274,7 @@ class GeneratorTests {
         GeneratorTableDto saved = generator.saveTable(aliceGm, alice, p.id(), "loot", new TableJson("loot",
                 List.of(new EntryJson(3, null, "[coins] and [gem]", null, null, null, null, null, null)),
                 List.of(new TableJson("coins",
-                        List.of(new EntryJson(1, null, "${1} gp", null, null, null, List.of("d(6)*10"), null, null)),
+                        List.of(new EntryJson(1, null, "$1 gp", null, null, null, List.of("d(6)*10"), null, null)),
                         List.of()))));
         assertThat(saved.warnings()).containsExactly("loot, row 1: no table called gem");
 

@@ -2,15 +2,15 @@
   "table": {
     "name": "magiska_föremål_böcker",
     "entries": [
-      {"weight": 50, "result": "Bok: [magi_böcker]", "weightMods": {"ras:alv": "/2", "ras:orch": "=1"}},
-      {"weight": 10, "result": "Bok: [kunskaps_böcker]", "weightMods": {"ras:alv": "/2", "ras:orch": "=1"}},
-      {"weight": 5, "result": "Bok: [magiska_böcker]", "weightMods": {"ras:alv": "*2", "ras:dvärg": "*2", "ras:orch": "=1"}}
+      {"weight": 50, "result": "Bok: $[magi_böcker]", "weightMods": {"ras:alv": "/2", "ras:orch": "=1"}},
+      {"weight": 10, "result": "Bok: $[kunskaps_böcker]", "weightMods": {"ras:alv": "/2", "ras:orch": "=1"}},
+      {"weight": 5, "result": "Bok: $[magiska_böcker]", "weightMods": {"ras:alv": "*2", "ras:dvärg": "*2", "ras:orch": "=1"}}
     ],
     "subTables": [
       {
         "name": "kunskaps_böcker",
         "entries": [
-          {"weight": 5, "result": "[färdighet] [färdighets_bonus]"}
+          {"weight": 5, "result": "$[färdighet] $[färdighets_bonus]"}
         ],
         "subTables": [
           {
@@ -36,9 +36,9 @@
       {
         "name": "magi_böcker",
         "entries": [
-          {"weight": 10, "result": "[magiskola] [färdighets_bonus]"},
-          {"weight": 20, "result": "[formel] [färdighets_bonus]"},
-          {"weight": 5, "result": "[magi_böcker], [magi_böcker]", "parameters": ["magi_böcker:loop"], "weightMods": {"magi_böcker:loop": "/2"}}
+          {"weight": 10, "result": "$[magiskola] $[färdighets_bonus]"},
+          {"weight": 20, "result": "$[formel] $[färdighets_bonus]"},
+          {"weight": 5, "result": "$[magi_böcker], $[magi_böcker]", "parameters": ["magi_böcker:loop"], "weightMods": {"magi_böcker:loop": "/2"}}
         ]
       },
       {
@@ -56,8 +56,8 @@
         "entries": [
           {"weight": 5, "result": "antimagi"},
           {"weight": 5, "result": "skingra"},
-          {"weight": 50, "result": "[formel_skola]"},
-          {"weight": 5, "result": "[formel] [färdighets_bonus], [formel]"}
+          {"weight": 50, "result": "$[formel_skola]"},
+          {"weight": 5, "result": "$[formel] $[färdighets_bonus], $[formel]"}
         ],
         "subTables": [
           {
@@ -75,14 +75,14 @@
       {
         "name": "färdighets_bonus",
         "entries": [
-          {"weight": 3, "result": "(nybörjare)[tid][erf_poäng]", "expressions": ["d(4)-1"], "attributes": {"FV": ["0-${1}"]}, "parameters": ["böcker:färdighets_bonus:nybörjare"]},
-          {"weight": 5, "result": "(nybörjare)[tid][erf_poäng]", "expressions": ["d(3)-1", "d(4)+3"], "attributes": {"FV": ["${1}-${2}"]}, "parameters": ["böcker:färdighets_bonus:nybörjare"]},
-          {"weight": 5, "result": "(lärljunge)[tid][erf_poäng]", "expressions": ["d(4)+3", "d(4)+7"], "attributes": {"FV": ["${1}-${2}"]}},
-          {"weight": 5, "result": "(lärljunge)[tid][erf_poäng]", "expressions": ["d(4)+6", "d(4)+10"], "attributes": {"FV": ["${1}-${2}"]}},
-          {"weight": 5, "result": "(erfaren)[tid][erf_poäng]", "attributes": {"FV": ["11-15"]}},
-          {"weight": 5, "result": "(erfaren)[tid][erf_poäng]", "attributes": {"FV": ["13-17"]}},
-          {"weight": 4, "result": "(erfaren)[tid][erf_poäng]", "attributes": {"FV": ["16-20"]}},
-          {"weight": 3, "result": "(mästare)[tid][erf_poäng]", "attributes": {"FV": ["21+"]}, "parameters":  ["böcker:färdighets_bonus:mästare"]}
+          {"weight": 3, "result": "(nybörjare)$[tid]$[erf_poäng]", "expressions": ["d(4)-1"], "attributes": {"FV": ["0-$1"]}, "parameters": ["böcker:färdighets_bonus:nybörjare"]},
+          {"weight": 5, "result": "(nybörjare)$[tid]$[erf_poäng]", "expressions": ["d(3)-1", "d(4)+3"], "attributes": {"FV": ["$1-$2"]}, "parameters": ["böcker:färdighets_bonus:nybörjare"]},
+          {"weight": 5, "result": "(lärljunge)$[tid]$[erf_poäng]", "expressions": ["d(4)+3", "d(4)+7"], "attributes": {"FV": ["$1-$2"]}},
+          {"weight": 5, "result": "(lärljunge)$[tid]$[erf_poäng]", "expressions": ["d(4)+6", "d(4)+10"], "attributes": {"FV": ["$1-$2"]}},
+          {"weight": 5, "result": "(erfaren)$[tid]$[erf_poäng]", "attributes": {"FV": ["11-15"]}},
+          {"weight": 5, "result": "(erfaren)$[tid]$[erf_poäng]", "attributes": {"FV": ["13-17"]}},
+          {"weight": 4, "result": "(erfaren)$[tid]$[erf_poäng]", "attributes": {"FV": ["16-20"]}},
+          {"weight": 3, "result": "(mästare)$[tid]$[erf_poäng]", "attributes": {"FV": ["21+"]}, "parameters":  ["böcker:färdighets_bonus:mästare"]}
         ],
         "subTables": [
           {

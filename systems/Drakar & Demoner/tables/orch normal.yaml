@@ -48,6 +48,7 @@ hp:
       name: Huvud
       hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
       ap:
-gear:
-  $[vapen#1.result ras:orch]
-  $[vapen#2.result ras:orch]
+weapons:
+  Kortsvärd: { damage: 1T8 $[skadebonus], durability: 12, skill: Kortsvärd }
+  $[vapen#1.result ras:orch]:
+  $[vapen#2.result ras:orch]:

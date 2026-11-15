@@ -133,6 +133,15 @@ class WeightTableTests {
     }
 
     @Test
+    void dollarBracketRollsATableLikeABracket() {
+        WeightTable twoMetals = WeightTable.from("two_metals", Set.of(WeightTableEntry.from(1, new EvaluatableString("$[metal] and [metal]"))));
+        WeightTable metal = WeightTable.from("metal", Set.of(WeightTableEntry.from(1, new EvaluatableString("gold"))));
+
+        assertThat(TableEvaluation.fromTables(random, Parameters.empty(), twoMetals, metal).roll("two_metals").string())
+                .isEqualTo("gold and gold");
+    }
+
+    @Test
     void rolledRowsAddTheirParameters() {
         WeightTable twoMetals = WeightTable.from("two_metals", Set.of(WeightTableEntry.from(1, new EvaluatableString("[metal] and [metal]"))));
         WeightTable metal = WeightTable.from("metal", List.of(
@@ -149,8 +158,8 @@ class WeightTableTests {
 
     @Test
     void expressionsFillInTheResultAndAttributes() {
-        WeightTable exp = WeightTable.from("exp", Set.of(WeightTableEntry.from(null, 1, new EvaluatableString("Durability: ${1}"),
-                Attributes.from(Map.of("a1", List.of("one ${1} two ${1}", "three"))), WeightMods.empty(),
+        WeightTable exp = WeightTable.from("exp", Set.of(WeightTableEntry.from(null, 1, new EvaluatableString("Durability: $1"),
+                Attributes.from(Map.of("a1", List.of("one $1 two $1", "three"))), WeightMods.empty(),
                 Set.of(), Expressions.from("d(100)+99"), Limits.empty())));
 
         RollResult result = TableEvaluation.fromTables(random, Parameters.empty(), exp).roll("exp");

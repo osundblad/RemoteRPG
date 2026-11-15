@@ -8,7 +8,8 @@ import java.util.List;
 import java.util.stream.Stream;
 
 /**
- * An entry's expressions; the result of the n:th replaces {@code ${n}} in the result text and attributes.
+ * An entry's expressions; the value of the n:th replaces {@code $n} in the result text and attributes, see
+ * {@link ResultTemplate}.
  */
 public class Expressions {
 
@@ -34,16 +35,15 @@ public class Expressions {
     }
 
     public EvaluatedTableEntry evaluate(TableEntryBase entry, Evaluator evaluator, VariableContext variables) {
-        return EvaluatedTableEntry.from(entry, evaluate(evaluator, variables));
+        return EvaluatedTableEntry.from(entry, evaluate(evaluator, variables), evaluator, variables);
     }
 
-    private List<EvaluatedExpression> evaluate(Evaluator random, VariableContext variables) {
-        List<EvaluatedExpression> evaluatedExpressions = new ArrayList<>(expressions.size());
-        for (int i = 0; i < expressions.size(); i++) {
-            String expressionRef = "${%d}".formatted(i + 1);
-            String expressionResult = random.evalExpression(expressions.get(i), variables);
-            evaluatedExpressions.add(new EvaluatedExpression(expressionRef, expressionResult));
+    /** The value of each expression, in order. */
+    private List<String> evaluate(Evaluator evaluator, VariableContext variables) {
+        List<String> values = new ArrayList<>(expressions.size());
+        for (Expression expression : expressions) {
+            values.add(evaluator.evalExpression(expression, variables));
         }
-        return evaluatedExpressions;
+        return values;
     }
 }

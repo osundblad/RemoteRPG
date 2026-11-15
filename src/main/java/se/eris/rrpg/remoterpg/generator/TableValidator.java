@@ -1,6 +1,8 @@
 package se.eris.rrpg.remoterpg.generator;
 
+import se.eris.rrpg.remoterpg.generator.engine.DiceExpression;
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatableString;
+import se.eris.rrpg.remoterpg.generator.engine.ResultTemplate;
 import se.eris.rrpg.remoterpg.generator.engine.WeightMods;
 import se.eris.rrpg.remoterpg.generator.engine.table.range.IntRange;
 
@@ -11,8 +13,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * Checks a table before it is saved. Errors stop the save (a bad name, a negative weight, a bad or overlapping range,
@@ -21,7 +21,6 @@ import java.util.regex.Pattern;
  */
 public final class TableValidator {
 
-    private static final Pattern EXPRESSION_REF = Pattern.compile("\\$\\{(\\d+)}");
 
     public record Result(List<String> errors, List<String> warnings) {
     }
@@ -146,11 +145,27 @@ public final class TableValidator {
         if (text == null) {
             return;
         }
-        Matcher matcher = EXPRESSION_REF.matcher(text);
-        while (matcher.find()) {
-            int n = Integer.parseInt(matcher.group(1));
+        List<ResultTemplate.Part> parts;
+        try {
+            parts = ResultTemplate.parse(text);
+        } catch (IllegalArgumentException e) {
+            errors.add("%s: %s".formatted(where, e.getMessage()));
+            return;
+        }
+        for (int n : ResultTemplate.refs(text)) {
             if (n < 1 || n > expressionCount) {
-                warnings.add("%s: there is no expression %d for ${%d}".formatted(where, n, n));
+                warnings.add("%s: there is no expression %d for $%d".formatted(where, n, n));
+            }
+        }
+        for (ResultTemplate.Part part : parts) {
+            if (part instanceof ResultTemplate.Inline(String expression)) {
+                try {
+                    // the roll's variables are not known here, so every variable reads as 0
+                    DiceExpression.evaluate(ResultTemplate.replaceRefs(expression, _ -> "1"), _ -> 1,
+                            ValidatingVariableContext.newInstance());
+                } catch (RuntimeException e) {
+                    warnings.add("%s: ${%s}: %s".formatted(where, expression, e.getMessage()));
+                }
             }
         }
     }

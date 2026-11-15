@@ -4,6 +4,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 
 /** Named lists of values collected along the tables a roll passes through. */
@@ -50,19 +51,13 @@ public record Attributes(Map<String, List<String>> attributes) {
         return attributes.getOrDefault(attribute, List.of());
     }
 
-    public Attributes applyExpressions(List<EvaluatedExpression> expressions) {
-        Attributes result = this;
-        for (EvaluatedExpression expression : expressions) {
-            result = result.applyExpression(expression);
+    /** Every value replaced by {@code mapper(value)}. */
+    public Attributes mapValues(UnaryOperator<String> mapper) {
+        if (isEmpty()) {
+            return this;
         }
-        return result;
-    }
-
-    public Attributes applyExpression(EvaluatedExpression evaluated) {
-        Map<String, List<String>> applied = new LinkedHashMap<>();
-        attributes.forEach((key, values) -> applied.put(key, values.stream()
-                .map(a -> a.replace(evaluated.expressionRef(), evaluated.expressionResult()))
-                .toList()));
-        return new Attributes(applied);
+        Map<String, List<String>> mapped = new LinkedHashMap<>();
+        attributes.forEach((key, values) -> mapped.put(key, values.stream().map(mapper).toList()));
+        return new Attributes(mapped);
     }
 }

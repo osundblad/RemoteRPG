@@ -1,0 +1,97 @@
+package se.eris.rrpg.remoterpg.generator.engine;
+
+import org.junit.jupiter.api.Test;
+import se.eris.rrpg.remoterpg.generator.VariableContext;
+
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class ResultTemplateTests {
+
+    /** Every die rolls its highest side. */
+    private final Evaluator max = new Evaluator() {
+        @Override
+        public int random(int range) {
+            return range;
+        }
+
+        @Override
+        public String evalExpression(Expression expression) {
+            return DiceExpression.evaluate(expression.getExpression(), r -> r);
+        }
+
+        @Override
+        public String evalExpression(Expression expression, VariableContext context) {
+            return DiceExpression.evaluate(expression.getExpression(), r -> r, context);
+        }
+    };
+
+    private String apply(String text, List<String> values) {
+        return apply(text, values, VariableContext.newInstance());
+    }
+
+    private String apply(String text, List<String> values, VariableContext variables) {
+        return ResultTemplate.apply(text, values, max, variables);
+    }
+
+    @Test
+    void refsAreDigitsOnly() {
+        assertThat(apply("turns $1m, then $2", List.of("300", "left"))).isEqualTo("turns 300m, then left");
+    }
+
+    @Test
+    void theOldRefSyntaxStillWorks() {
+        assertThat(apply("${1} gp", List.of("40"))).isEqualTo("40 gp");
+    }
+
+    @Test
+    void refsWithoutAnExpressionAreLeftAsTheyAre() {
+        assertThat(apply("$3 and ${2}", List.of("x"))).isEqualTo("$3 and $2");
+    }
+
+    @Test
+    void inlineExpressionsAreEvaluated() {
+        assertThat(apply("${nd(2, 6)} gp", List.of())).isEqualTo("12 gp");
+    }
+
+    @Test
+    void inlineExpressionsReadTheVariables() {
+        VariableContext variables = VariableContext.newInstance();
+        variables.put("value", 30);
+        assertThat(apply("${floor($value/10)}d6", List.of(), variables)).isEqualTo("3d6");
+    }
+
+    @Test
+    void inlineExpressionsReadTheRefs() {
+        assertThat(apply("${2*$1}", List.of("21"))).isEqualTo("42");
+        assertThat(apply("${'a ' + $1}", List.of("it's"))).isEqualTo("a it's");
+    }
+
+    @Test
+    void dollarBracketLeavesTheTableRollToEvaluatableString() {
+        assertThat(apply("$[metal] and [metal]", List.of())).isEqualTo("[metal] and [metal]");
+    }
+
+    @Test
+    void doubleDollarIsALiteralDollar() {
+        assertThat(apply("$$1 and $${d(6)} and $", List.of("x"))).isEqualTo("$1 and ${d(6)} and $");
+    }
+
+    @Test
+    void anUnknownVariableIsAnError() {
+        assertThatThrownBy(() -> apply("${$nope}", List.of())).isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("${$nope}");
+    }
+
+    @Test
+    void anUnclosedExpressionIsAnError() {
+        assertThatThrownBy(() -> apply("${d(6)", List.of())).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void refsAreFoundInTextAndExpressions() {
+        assertThat(ResultTemplate.refs("$1 ${2} ${$3 + 1} $$4")).containsExactly(1, 2, 3);
+    }
+}
