@@ -36,6 +36,13 @@ public class LookupTable<V> {
     }
 
     private void validateNoOverlap(Entry<V> entry) {
+        if (entry.range.equals(IntRange.UNMATCHED)) {
+            if (this.unmatched != null) {
+                throw new IllegalArgumentException("Unmatched entry already set to %s".formatted(this.unmatched));
+            }
+            this.unmatched = entry;
+            return;
+        }
         Optional<IntRange> overlap = this.entries.keySet().stream()
                 .filter(range -> range.overlap(entry.range()))
                 .findFirst();
@@ -49,7 +56,12 @@ public class LookupTable<V> {
                 .filter(entry -> entry.range.contains(value))
                 .findFirst()
                 .map(Entry::value)
-                .orElseThrow(() -> new IllegalArgumentException("No entry found for value: " + value));
+                .orElseGet(() -> {
+                    if (unmatched != null) {
+                        return unmatched.value();
+                    }
+                    throw new IllegalArgumentException("No entry found for value: " + value);
+                });
     }
 
     public record Entry<V>(IntRange range, V value) {
