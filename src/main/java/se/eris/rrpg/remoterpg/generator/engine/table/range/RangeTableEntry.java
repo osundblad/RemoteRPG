@@ -29,4 +29,27 @@ public final class RangeTableEntry extends TableEntryBase {
         return range;
     }
 
+    public boolean overlap(RangeTableEntry other) {
+        return range.overlap(other.range());
+    }
+
+    public boolean contains(int value) {
+        return range.contains(value);
+    }
+
+    public boolean isFallback() {
+        return range.isMatchAll();
+    }
+
+    @Override
+    public String toString() {
+        return "RangeTableEntry{" +
+                "range=" + range +
+                ", parameters=" + parameters +
+                ", attributes=" + attributes +
+                ", expressions=" + expressions +
+                ", limits=" + limits +
+                '}';
+    }
+
 }

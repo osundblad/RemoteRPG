@@ -31,7 +31,7 @@ class RangeTableTest {
 
     @Test
     void add_unmatched() {
-        RangeTableEntry entry = RangeTableEntry.from("id", IntRange.UNMATCHED, EvaluatableString.from("*-*"));
+        RangeTableEntry entry = RangeTableEntry.from("id", IntRange.MATCH_ALL, EvaluatableString.from("*-*"));
 
         RangeTable table = RangeTable.from("name");
 
@@ -89,7 +89,7 @@ class RangeTableTest {
     void get_unmatched() {
         RangeTableEntry e1 = RangeTableEntry.from("id", IntRange.range(1, 5), EvaluatableString.from("1-5"));
         RangeTableEntry e2 = RangeTableEntry.from("id", IntRange.range(6, 10), EvaluatableString.from("6-10"));
-        RangeTableEntry unmatched = RangeTableEntry.from("id", IntRange.UNMATCHED, EvaluatableString.from("unmatched"));
+        RangeTableEntry unmatched = RangeTableEntry.from("id", IntRange.MATCH_ALL, EvaluatableString.from("unmatched"));
         List<RangeTableEntry> entries = List.of(e1, e2, unmatched);
 
         RangeTable table = RangeTable.from("name", entries, Set.of(), Set.of(), Attributes.empty());

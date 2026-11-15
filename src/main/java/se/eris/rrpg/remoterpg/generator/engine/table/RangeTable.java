@@ -6,20 +6,18 @@ import se.eris.rrpg.remoterpg.generator.engine.Evaluator;
 import se.eris.rrpg.remoterpg.generator.engine.Parameter;
 import se.eris.rrpg.remoterpg.generator.engine.Parameters;
 import se.eris.rrpg.remoterpg.generator.engine.UsedLimits;
-import se.eris.rrpg.remoterpg.generator.engine.table.range.IntRange;
 import se.eris.rrpg.remoterpg.generator.engine.table.range.RangeTableEntry;
 
+import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
 public final class RangeTable extends Table {
 
-    private final Map<IntRange, RangeTableEntry> entries = new HashMap<>();
-    private RangeTableEntry unmatched;
+    private final List<RangeTableEntry> entries = new ArrayList<>();
+    private RangeTableEntry fallback;
 
     public static RangeTable from(String name, List<RangeTableEntry> entries, Collection<Table> subTables, Set<Parameter> parameters, Attributes attributes) {
         return new RangeTable(name, entries, subTables, parameters, attributes);
@@ -59,23 +57,23 @@ public final class RangeTable extends Table {
     }
 
     private void addInternal(RangeTableEntry entry) {
-        if (entry.range().equals(IntRange.UNMATCHED)) {
-            this.unmatched = entry;
+        if (entry.isFallback()) {
+            this.fallback = entry;
             return;
         }
-        this.entries.put(entry.range(), entry);
+        this.entries.add(entry);
     }
 
     private void validateNoOverlap(RangeTableEntry entry) {
-        if (entry.range().equals(IntRange.UNMATCHED)) {
-            if (this.unmatched != null) {
-                throw new IllegalArgumentException("Unmatched entry already set to %s".formatted(this.unmatched));
+        if (entry.isFallback()) {
+            if (this.fallback != null) {
+                throw new IllegalArgumentException("Fallback entry already set to %s".formatted(this.fallback));
             }
-            this.unmatched = entry;
+            this.fallback = entry;
             return;
         }
-        Optional<IntRange> overlap = this.entries.keySet().stream()
-                .filter(range -> range.overlap(entry.range()))
+        Optional<RangeTableEntry> overlap = this.entries.stream()
+                .filter(e -> e.overlap(entry))
                 .findFirst();
         if (overlap.isPresent()) {
             throw new IllegalArgumentException("Entry %s overlaps with existing entry %s".formatted(entry, overlap.get()));
@@ -83,12 +81,12 @@ public final class RangeTable extends Table {
     }
 
     public RangeTableEntry get(int value) {
-        return entries.values().stream()
-                .filter(entry -> entry.range().contains(value))
+        return entries.stream()
+                .filter(entry -> entry.contains(value))
                 .findFirst()
                 .orElseGet(() -> {
-                    if (unmatched != null) {
-                        return unmatched;
+                    if (fallback != null) {
+                        return fallback;
                     }
                     throw new IllegalArgumentException("No entry found for value: " + value);
                 });

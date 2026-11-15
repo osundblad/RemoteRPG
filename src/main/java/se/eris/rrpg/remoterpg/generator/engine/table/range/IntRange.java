@@ -7,7 +7,10 @@ import java.util.regex.Pattern;
 public record IntRange(Integer from, Integer to) {
 
     private static final Pattern RANGE_PATTERN = Pattern.compile("^\\s*(-?\\d+|\\*)\\s*-\\s*(-?\\d+|\\*)\\s*$");
-    public static final IntRange UNMATCHED = new IntRange(null, null);
+    /**
+     *
+     */
+    public static final IntRange MATCH_ALL = new IntRange(null, null);
 
     public IntRange {
         if (from != null && to != null && from > to) {
@@ -16,7 +19,7 @@ public record IntRange(Integer from, Integer to) {
     }
     public static IntRange parse(String s) {
         if (Objects.equals(s.replaceAll("\\s", ""), "*")) {
-            return UNMATCHED;
+            return MATCH_ALL;
         }
         Matcher matcher = RANGE_PATTERN.matcher(s);
         if (!matcher.matches()) {
@@ -54,5 +57,9 @@ public record IntRange(Integer from, Integer to) {
     public boolean overlap(IntRange other) {
         return (((this.to == null) || (other.from == null) || (this.to >= other.from)) &&
                 ((this.from == null) || (other.to == null) || (this.from <= other.to)));
+    }
+
+    public boolean isMatchAll() {
+        return equals(IntRange.MATCH_ALL);
     }
 }

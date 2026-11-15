@@ -8,10 +8,10 @@ class IntRangeTest {
 
     @Test
     void equals_unmatched() {
-        assertEquals(IntRange.UNMATCHED, IntRange.parse("*"));
-        assertEquals(IntRange.UNMATCHED, IntRange.parse("*-*"));
+        assertEquals(IntRange.MATCH_ALL, IntRange.parse("*"));
+        assertEquals(IntRange.MATCH_ALL, IntRange.parse("*-*"));
         // ignore whitespace
-        assertEquals(IntRange.UNMATCHED, IntRange.parse("   *\t\n\r "));
-        assertEquals(IntRange.UNMATCHED, IntRange.parse(" * - * "));
+        assertEquals(IntRange.MATCH_ALL, IntRange.parse("   *\t\n\r "));
+        assertEquals(IntRange.MATCH_ALL, IntRange.parse(" * - * "));
     }
 }

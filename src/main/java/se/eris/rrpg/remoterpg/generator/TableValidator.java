@@ -129,7 +129,7 @@ public final class TableValidator {
                         .formatted(where, text == null || text.isBlank() ? "(none)" : text));
                 continue;
             }
-            if (range.equals(IntRange.UNMATCHED)) {
+            if (range.equals(IntRange.MATCH_ALL)) {
                 if (rest) {
                     errors.add("%s: only one row can have the range *".formatted(where));
                 }
