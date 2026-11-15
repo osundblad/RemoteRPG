@@ -28,7 +28,7 @@ import se.eris.rrpg.remoterpg.generator.engine.Evaluator;
 import se.eris.rrpg.remoterpg.generator.engine.Expression;
 import se.eris.rrpg.remoterpg.generator.engine.Parameters;
 import se.eris.rrpg.remoterpg.generator.engine.RollResult;
-import se.eris.rrpg.remoterpg.generator.engine.Table;
+import se.eris.rrpg.remoterpg.generator.engine.WeightTable;
 import se.eris.rrpg.remoterpg.generator.engine.TableEvaluationContext;
 import se.eris.rrpg.remoterpg.repository.GeneratorFormRepository;
 import se.eris.rrpg.remoterpg.repository.GeneratorProjectRepository;
@@ -290,7 +290,7 @@ public class GeneratorService {
         readable(actor, owner, projectId);
         GeneratorForm form = findForm(projectId, name);
         int times = rollTimes(request == null ? null : request.times());
-        List<Table> models = models(projectId);
+        List<WeightTable> models = models(projectId);
         List<String> results = new ArrayList<>(times);
         for (int i = 0; i < times; i++) {
             try {
@@ -398,7 +398,7 @@ public class GeneratorService {
                                              GeneratorRollRequest request) {
         readable(actor, owner, projectId);
         int times = rollTimes(request.times());
-        List<Table> models = models(projectId);
+        List<WeightTable> models = models(projectId);
         if (models.stream().noneMatch(t -> t.getName().equals(request.table()))) {
             throw Errors.notFound("No table called " + request.table());
         }
@@ -425,8 +425,8 @@ public class GeneratorService {
         return times;
     }
 
-    private List<Table> models(UUID projectId) {
-        List<Table> models = new ArrayList<>();
+    private List<WeightTable> models(UUID projectId) {
+        List<WeightTable> models = new ArrayList<>();
         for (GeneratorTable table : tables.findByProjectIdOrderByNameAsc(projectId)) {
             try {
                 models.add(parse(table).toModel());

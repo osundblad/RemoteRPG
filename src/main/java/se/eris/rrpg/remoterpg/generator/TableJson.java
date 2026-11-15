@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import se.eris.rrpg.remoterpg.generator.engine.Attributes;
 import se.eris.rrpg.remoterpg.generator.engine.Parameters;
-import se.eris.rrpg.remoterpg.generator.engine.Table;
+import se.eris.rrpg.remoterpg.generator.engine.WeightTable;
 
 import java.util.List;
 import java.util.Map;
@@ -49,9 +49,9 @@ public record TableJson(String name,
                 subTables.stream().map(TableJson::withTableNames).toList());
     }
 
-    public Table toModel() {
+    public WeightTable toModel() {
         String tableId = UUID.randomUUID().toString();
-        return Table.from(name,
+        return WeightTable.from(name,
                 entries.stream().map(entry -> entry.toModel(tableId)).toList(),
                 subTables.stream().map(TableJson::toModel).toList(),
                 Parameters.parse(parameters),

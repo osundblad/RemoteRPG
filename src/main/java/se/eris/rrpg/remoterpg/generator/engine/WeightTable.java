@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-public class Table {
+public class WeightTable {
 
     @Getter
     private final String name;
@@ -23,24 +23,24 @@ public class Table {
     private final Attributes attributes;
 
     @Getter
-    private final Map<String, Table> subTables = new HashMap<>();
+    private final Map<String, WeightTable> subTables = new HashMap<>();
 
 
-    public static Table from(String name, Collection<TableEntry> entries) {
-        return new Table(name, entries, Set.of(), Set.of(), Attributes.empty());
+    public static WeightTable from(String name, Collection<TableEntry> entries) {
+        return new WeightTable(name, entries, Set.of(), Set.of(), Attributes.empty());
     }
 
-    public static Table from(String name, Collection<TableEntry> entries, Collection<Table> subTables) {
-        return new Table(name, entries, subTables, Set.of(), Attributes.empty());
+    public static WeightTable from(String name, Collection<TableEntry> entries, Collection<WeightTable> subTables) {
+        return new WeightTable(name, entries, subTables, Set.of(), Attributes.empty());
     }
 
-    public static Table from(String name, Collection<TableEntry> entries, Collection<Table> subTables,
-                             Set<Parameter> setParameters, Attributes attributes) {
-        return new Table(name, entries, subTables, setParameters, attributes);
+    public static WeightTable from(String name, Collection<TableEntry> entries, Collection<WeightTable> subTables,
+                                   Set<Parameter> setParameters, Attributes attributes) {
+        return new WeightTable(name, entries, subTables, setParameters, attributes);
     }
 
-    private Table(String name, Collection<TableEntry> entries, Collection<Table> subTables,
-                  Set<Parameter> setParameters, Attributes attributes) {
+    private WeightTable(String name, Collection<TableEntry> entries, Collection<WeightTable> subTables,
+                        Set<Parameter> setParameters, Attributes attributes) {
         if (name == null || name.isEmpty()) {
             throw new IllegalArgumentException("A table must have a non empty name");
         }
