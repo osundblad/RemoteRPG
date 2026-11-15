@@ -17,7 +17,7 @@ import java.util.stream.Collectors;
  * One roll: {@code [name]} in a result is looked up among the rolled table's sub-tables, then among the sub-tables of
  * the surrounding tables, then among the project's tables.
  */
-public class TableEvaluationContext {
+public class TableEvaluation {
 
     /**
      * Tables nested deeper than this (usually a table that keeps rolling itself) end the roll.
@@ -26,29 +26,29 @@ public class TableEvaluationContext {
 
     private final Evaluator random;
     private final Map<String, Table> tables;
-    private final TableEvaluationContext parentContext;
+    private final TableEvaluation parentContext;
     private final Parameters parameters;
     private final UsedLimits usedLimits;
     private final int depth;
 
-    static TableEvaluationContext fromTables(Evaluator random, Parameters parameters, Table... tables) {
+    static TableEvaluation fromTables(Evaluator random, Parameters parameters, Table... tables) {
         return fromTables(random, parameters, List.of(tables));
     }
 
-    public static TableEvaluationContext fromTables(Evaluator random, Parameters parameters,
-                                                    Collection<Table> tables) {
-        return new TableEvaluationContext(random, tables.stream()
+    public static TableEvaluation fromTables(Evaluator random, Parameters parameters,
+                                             Collection<Table> tables) {
+        return new TableEvaluation(random, tables.stream()
                 .collect(Collectors.toMap(Table::getName, t -> t, (a, _) -> a)), null, parameters,
                 new UsedLimits(), 0);
     }
 
-    private static TableEvaluationContext fromSubTables(TableEvaluationContext parentContext, Table table) {
-        return new TableEvaluationContext(parentContext.random, table.getSubTables(), parentContext,
+    private static TableEvaluation fromSubTables(TableEvaluation parentContext, Table table) {
+        return new TableEvaluation(parentContext.random, table.getSubTables(), parentContext,
                 parentContext.parameters, parentContext.usedLimits, parentContext.depth + 1);
     }
 
-    private TableEvaluationContext(Evaluator random, Map<String, Table> tables, TableEvaluationContext parentContext,
-                                   Parameters parameters, UsedLimits usedLimits, int depth) {
+    private TableEvaluation(Evaluator random, Map<String, Table> tables, TableEvaluation parentContext,
+                            Parameters parameters, UsedLimits usedLimits, int depth) {
         this.random = random;
         this.tables = tables;
         this.parentContext = parentContext;
@@ -79,7 +79,7 @@ public class TableEvaluationContext {
         try {
             List<RollResult> evaluated = entry.getEvaluations().stream()
                     .map(evaluation -> table.hasSubTable(evaluation)
-                            ? TableEvaluationContext.fromSubTables(this, table).roll(evaluation, depth + 1)
+                            ? TableEvaluation.fromSubTables(this, table).roll(evaluation, depth + 1)
                             : roll(evaluation, depth + 1))
                     .toList();
             return entry.applyEvaluations(evaluated);

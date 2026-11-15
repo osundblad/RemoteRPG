@@ -29,7 +29,7 @@ class WeightTableTests {
 
     @Test
     void rollingAMissingTableFails() {
-        TableEvaluationContext context = TableEvaluationContext.fromTables(random, Parameters.from(),
+        TableEvaluation context = TableEvaluation.fromTables(random, Parameters.from(),
                 WeightTable.from("weapon", Set.of(
                         WeightTableEntry.from(1, new EvaluatableString("sword"), Attributes.empty()),
                         WeightTableEntry.from(1, new EvaluatableString("[color] staff"), Attributes.empty()))));
@@ -40,7 +40,7 @@ class WeightTableTests {
     @Test
     void subTablesCannotBeRolledFromOutside() {
         WeightTable color = WeightTable.from("color", Set.of(WeightTableEntry.from(1, new EvaluatableString("red"))));
-        TableEvaluationContext context = TableEvaluationContext.fromTables(random, Parameters.from(),
+        TableEvaluation context = TableEvaluation.fromTables(random, Parameters.from(),
                 WeightTable.from("weapon", Set.of(WeightTableEntry.from(1, new EvaluatableString("[color] staff"))),
                         List.of(color)));
 
@@ -58,7 +58,7 @@ class WeightTableTests {
         WeightTable decoration = WeightTable.from("decoration", Set.of(
                 WeightTableEntry.from(1, new EvaluatableString("with gems")),
                 WeightTableEntry.from(1, new EvaluatableString("with runes"))));
-        TableEvaluationContext context = TableEvaluationContext.fromTables(random, Parameters.from(),
+        TableEvaluation context = TableEvaluation.fromTables(random, Parameters.from(),
                 WeightTable.from("sword", Set.of(WeightTableEntry.from(1, new EvaluatableString("[color] sword"))),
                         List.of(swordColor)), color, decoration);
 
@@ -73,7 +73,7 @@ class WeightTableTests {
         WeightTable shininess = WeightTable.from("shininess", Set.of(
                 WeightTableEntry.from(1, new EvaluatableString("shiny"), Attributes.from("shininess", "shiny"))));
 
-        RollResult result = TableEvaluationContext.fromTables(random, Parameters.from(), item, shininess)
+        RollResult result = TableEvaluation.fromTables(random, Parameters.from(), item, shininess)
                 .roll("colored_item");
 
         assertThat(result.string()).isEqualTo("shiny red ball");
@@ -91,9 +91,9 @@ class WeightTableTests {
                 WeightTableEntry.from(0, new EvaluatableString("bronze"), Attributes.empty(),
                         WeightMods.from(Map.of("race:human", "+1")))));
 
-        assertThat(TableEvaluationContext.fromTables(random, Parameters.from("race:elf"), metal).roll("metal").string())
+        assertThat(TableEvaluation.fromTables(random, Parameters.from("race:elf"), metal).roll("metal").string())
                 .isEqualTo("mithril");
-        assertThat(TableEvaluationContext.fromTables(random, Parameters.from("race:orc"), metal).roll("metal").string())
+        assertThat(TableEvaluation.fromTables(random, Parameters.from("race:orc"), metal).roll("metal").string())
                 .isIn("iron");
     }
 
@@ -112,12 +112,12 @@ class WeightTableTests {
                 WeightTableEntry.from(1, new EvaluatableString("elvish"))),
                 Set.of(), Parameters.parse(List.of("race:elf")), Attributes.empty());
 
-        RollResult result = TableEvaluationContext.fromTables(random, Parameters.empty(), weapon, metal).roll("weapon");
+        RollResult result = TableEvaluation.fromTables(random, Parameters.empty(), weapon, metal).roll("weapon");
 
         assertThat(result.string()).isEqualTo("mithril sword");
         assertThat(result.getAttribute("type")).containsExactly("precious", "weapon");
         assertThat(result.getAttribute("kind")).containsExactly("sword");
-        assertThat(TableEvaluationContext.fromTables(random, Parameters.empty(), elvish).roll("elvish").string())
+        assertThat(TableEvaluation.fromTables(random, Parameters.empty(), elvish).roll("elvish").string())
                 .isEqualTo("elvish");
     }
 
@@ -125,7 +125,7 @@ class WeightTableTests {
     void aTableWithoutPossibleRowsGivesAFailure() {
         WeightTable metal = WeightTable.from("metal", Set.of(WeightTableEntry.from(0, new EvaluatableString("bronze"))));
 
-        RollResult result = TableEvaluationContext.fromTables(random, Parameters.from(), metal).roll("metal");
+        RollResult result = TableEvaluation.fromTables(random, Parameters.from(), metal).roll("metal");
 
         assertThat(result.string()).isEmpty();
         assertThat(result.getAttribute(EvaluatedTableEntry.FAILURE))
@@ -141,7 +141,7 @@ class WeightTableTests {
                 WeightTableEntry.from(1, new EvaluatableString("silver"), Attributes.empty(),
                         WeightMods.from(Map.of("metal:silver", "=0")), Parameters.parse(Set.of(" metal:silver ")))));
 
-        String result = TableEvaluationContext.fromTables(random, Parameters.empty(), twoMetals, metal)
+        String result = TableEvaluation.fromTables(random, Parameters.empty(), twoMetals, metal)
                 .roll("two_metals").string();
 
         assertThat(result).contains("silver").contains("gold");
@@ -153,7 +153,7 @@ class WeightTableTests {
                 Attributes.from(Map.of("a1", List.of("one ${1} two ${1}", "three"))), WeightMods.empty(),
                 Set.of(), Expressions.from("d(100)+99"), Limits.empty())));
 
-        RollResult result = TableEvaluationContext.fromTables(random, Parameters.empty(), exp).roll("exp");
+        RollResult result = TableEvaluation.fromTables(random, Parameters.empty(), exp).roll("exp");
 
         assertThat(result.string()).matches("Durability: 1\\d\\d");
         assertThat(result.getAttribute("a1")).hasSize(2).contains("three")
@@ -165,7 +165,7 @@ class WeightTableTests {
         WeightTable outer = WeightTable.from("outer", Set.of(WeightTableEntry.from(1, new EvaluatableString("cost: [price]"))));
         WeightTable price = WeightTable.from("price", Set.of(WeightTableEntry.from(1, new EvaluatableString("$5"))));
 
-        assertThat(TableEvaluationContext.fromTables(random, Parameters.empty(), outer, price).roll("outer").string())
+        assertThat(TableEvaluation.fromTables(random, Parameters.empty(), outer, price).roll("outer").string())
                 .isEqualTo("cost: $5");
     }
 
@@ -173,7 +173,7 @@ class WeightTableTests {
     void aTableRollingItselfForeverStops() {
         WeightTable loop = WeightTable.from("loop", Set.of(WeightTableEntry.from(1, new EvaluatableString("again [loop]"))));
 
-        assertThatThrownBy(() -> TableEvaluationContext.fromTables(random, Parameters.empty(), loop).roll("loop"))
+        assertThatThrownBy(() -> TableEvaluation.fromTables(random, Parameters.empty(), loop).roll("loop"))
                 .isInstanceOf(TableDepthException.class);
     }
 
