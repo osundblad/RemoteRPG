@@ -17,15 +17,6 @@ public class WeightTableEntry extends TableEntryBase {
     @Getter
     private final int baseWeight;
     private final WeightMods weightMods;
-    /** The parameters set when this entry is rolled. */
-    @Getter
-    private final Set<Parameter> parameters;
-    @Getter
-    private final Attributes attributes;
-    @Getter
-    private final Expressions expressions;
-    @Getter
-    private final Limits limits;
 
     public static WeightTableEntry from(int weight, EvaluatableString result, Attributes attributes) {
         return new WeightTableEntry(null, weight, result, attributes, WeightMods.empty(), Set.of(),
@@ -57,13 +48,9 @@ public class WeightTableEntry extends TableEntryBase {
 
     private WeightTableEntry(String id, int baseWeight, EvaluatableString result, Attributes attributes,
                              WeightMods weightMods, Set<Parameter> parameters, Expressions expressions, Limits limits) {
-        super(id, result);
+        super(id, result, parameters, attributes, expressions, limits);
         this.baseWeight = baseWeight;
-        this.attributes = attributes;
         this.weightMods = weightMods;
-        this.parameters = Set.copyOf(parameters);
-        this.expressions = expressions;
-        this.limits = limits;
     }
 
     public int getAdaptedWeight(Parameters parameters, UsedLimits usedLimits) {

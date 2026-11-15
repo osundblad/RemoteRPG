@@ -12,13 +12,17 @@ import java.util.Set;
 public final class RangeTableEntry extends TableEntryBase {
     private final IntRange range;
 
-    public RangeTableEntry(String id, IntRange range, EvaluatableString result) {
-        super(id, result);
+    private RangeTableEntry(String id, IntRange range, EvaluatableString result, Set<Parameter> parameters, Attributes attributes, Expressions expressions, Limits limits) {
+        super(id, result, parameters, attributes, expressions, limits);
         this.range = range;
     }
 
-    public static RangeTableEntry from(String id, IntRange range, EvaluatableString evaluatableString, Attributes attributes, Set<Parameter> parameters, Expressions expressions, Limits limits) {
-        return new RangeTableEntry(id, range, evaluatableString);
+    public static RangeTableEntry from(String id, IntRange range, EvaluatableString result, Attributes attributes, Set<Parameter> parameters, Expressions expressions, Limits limits) {
+        return new RangeTableEntry(id, range, result, parameters, attributes, expressions, limits);
+    }
+
+    public static RangeTableEntry from(String id, IntRange range, EvaluatableString result) {
+        return new RangeTableEntry(id, range, result, Set.of(), Attributes.empty(), Expressions.empty(), Limits.empty());
     }
 
     public IntRange range() {

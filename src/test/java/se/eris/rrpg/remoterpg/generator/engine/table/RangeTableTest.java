@@ -13,7 +13,7 @@ class RangeTableTest {
 
     @Test
     void add() {
-        RangeTableEntry entry = new RangeTableEntry("id", IntRange.range(1, 5), EvaluatableString.from("1-5"));
+        RangeTableEntry entry = RangeTableEntry.from("id", IntRange.range(1, 5), EvaluatableString.from("1-5"));
 
         RangeTable table = new RangeTable("name");
 
@@ -29,7 +29,7 @@ class RangeTableTest {
 
     @Test
     void add_unmatched() {
-        RangeTableEntry entry = new RangeTableEntry("id", IntRange.UNMATCHED, EvaluatableString.from("*-*"));
+        RangeTableEntry entry = RangeTableEntry.from("id", IntRange.UNMATCHED, EvaluatableString.from("*-*"));
 
         RangeTable table = new RangeTable("name");
 
@@ -40,8 +40,8 @@ class RangeTableTest {
 
     @Test
     void addAll() {
-        RangeTableEntry e1 = new RangeTableEntry("id", IntRange.range(1, 5), EvaluatableString.from("1-5"));
-        RangeTableEntry e2 = new RangeTableEntry("id", IntRange.from(6), EvaluatableString.from("6+"));
+        RangeTableEntry e1 = RangeTableEntry.from("id", IntRange.range(1, 5), EvaluatableString.from("1-5"));
+        RangeTableEntry e2 = RangeTableEntry.from("id", IntRange.from(6), EvaluatableString.from("6+"));
         List<RangeTableEntry> entries = List.of(e1, e2);
 
         RangeTable table = new RangeTable("name");
@@ -56,8 +56,8 @@ class RangeTableTest {
 
     @Test
     void addAll_overlapping() {
-        RangeTableEntry e1 = new RangeTableEntry("id", IntRange.range(1, 5), EvaluatableString.from("1-5"));
-        RangeTableEntry e2 = new RangeTableEntry("id", IntRange.single(5), EvaluatableString.from("6-7"));
+        RangeTableEntry e1 = RangeTableEntry.from("id", IntRange.range(1, 5), EvaluatableString.from("1-5"));
+        RangeTableEntry e2 = RangeTableEntry.from("id", IntRange.single(5), EvaluatableString.from("6-7"));
         List<RangeTableEntry> entries = List.of(e1, e2);
 
         RangeTable table = new RangeTable("name");
@@ -72,8 +72,8 @@ class RangeTableTest {
 
     @Test
     void get() {
-        RangeTableEntry e1 = new RangeTableEntry("id", IntRange.range(1, 5), EvaluatableString.from("1-5"));
-        RangeTableEntry e2 = new RangeTableEntry("id", IntRange.range(6, 10), EvaluatableString.from("6-10"));
+        RangeTableEntry e1 = RangeTableEntry.from("id", IntRange.range(1, 5), EvaluatableString.from("1-5"));
+        RangeTableEntry e2 = RangeTableEntry.from("id", IntRange.range(6, 10), EvaluatableString.from("6-10"));
         List<RangeTableEntry> entries = List.of(e1, e2);
 
         RangeTable table = new RangeTable("name").addAll(entries);
@@ -85,9 +85,9 @@ class RangeTableTest {
 
     @Test
     void get_unmatched() {
-        RangeTableEntry e1 = new RangeTableEntry("id", IntRange.range(1, 5), EvaluatableString.from("1-5"));
-        RangeTableEntry e2 = new RangeTableEntry("id", IntRange.range(6, 10), EvaluatableString.from("6-10"));
-        RangeTableEntry unmatched = new RangeTableEntry("id", IntRange.UNMATCHED, EvaluatableString.from("unmatched"));
+        RangeTableEntry e1 = RangeTableEntry.from("id", IntRange.range(1, 5), EvaluatableString.from("1-5"));
+        RangeTableEntry e2 = RangeTableEntry.from("id", IntRange.range(6, 10), EvaluatableString.from("6-10"));
+        RangeTableEntry unmatched = RangeTableEntry.from("id", IntRange.UNMATCHED, EvaluatableString.from("unmatched"));
         List<RangeTableEntry> entries = List.of(e1, e2, unmatched);
 
         RangeTable table = new RangeTable("name").addAll(entries);
