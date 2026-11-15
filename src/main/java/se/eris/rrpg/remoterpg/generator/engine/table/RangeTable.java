@@ -30,16 +30,16 @@ public final class RangeTable extends Table {
         super("used only to validate ranges", Set.of(), Set.of(), Attributes.empty());
     }
 
-    private RangeTable(String name, Collection<RangeTableEntry> entries, Collection<Table> subTables, Set<Parameter> parameters, Attributes attributes) {
+    private RangeTable(String name, List<RangeTableEntry> entries, Collection<Table> subTables, Set<Parameter> parameters, Attributes attributes) {
         super(name, subTables, parameters, attributes);
         addAll(entries);
     }
 
     public static RangeTable from(String name) {
-        return new RangeTable(name, Set.of(), Set.of(), Set.of(), Attributes.empty());
+        return new RangeTable(name, List.of(), Set.of(), Set.of(), Attributes.empty());
     }
 
-    public RangeTable addAll(Collection<RangeTableEntry> entries) {
+    public RangeTable addAll(List<RangeTableEntry> entries) {
         // validate that none of the added entries overlap
         RangeTable tmpValidationTable = new RangeTable();
         entries.forEach(tmpValidationTable::add);
