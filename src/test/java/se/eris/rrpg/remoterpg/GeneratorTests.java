@@ -397,6 +397,15 @@ class GeneratorTests {
                         """);
         assertThatThrownBy(() -> generator.roll(aliceGm, alice, p.id(), new GeneratorRollRequest("skadebonus", 1, null)))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
+        assertThat(generator.roll(aliceGm, alice, p.id(),
+                new GeneratorRollRequest("skadebonus", 2, null, "a=max(10, 20), value = $a + 11")))
+                .extracting(GeneratorRollResultDto::result).containsExactly("3d6", "3d6");
+        assertThatThrownBy(() -> generator.roll(aliceGm, alice, p.id(),
+                new GeneratorRollRequest("skadebonus", 1, null, "31")))
+                .satisfies(e -> {
+                    assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(e.getMessage()).contains("31 is not name=expression");
+                });
     }
 
     @Test

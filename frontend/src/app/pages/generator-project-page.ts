@@ -453,6 +453,16 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
                 (input)="parameters.set(valueOf($event))"
               />
             </label>
+            <label class="field">
+              Variables
+              <input
+                type="text"
+                aria-label="Variables"
+                placeholder="value=31, STO=nd(3,6)"
+                [value]="variables()"
+                (input)="variables.set(valueOf($event))"
+              />
+            </label>
           }
           <button type="submit" [disabled]="!rollTable() || rolling()">
             {{ rolling() ? 'Rolling...' : 'Roll' }}
@@ -915,6 +925,8 @@ export class GeneratorProjectPage implements OnInit {
   protected readonly rollingForm = computed(() => isFormName(this.rollTable()));
   protected readonly times = signal(1);
   protected readonly parameters = signal('');
+  /** {@code name=expression, ...}: the variables ({@code $name}) the table reads, set anew for every roll. */
+  protected readonly variables = signal('');
   protected readonly rolling = signal(false);
   protected readonly rollError = signal<string | null>(null);
   protected readonly results = signal<GeneratorRollResult[] | null>(null);
@@ -1283,7 +1295,13 @@ export class GeneratorProjectPage implements OnInit {
       } else {
         this.results.set(
           await firstValueFrom(
-            this.api.roll(this.projectId, table, this.times(), splitList(this.parameters())),
+            this.api.roll(
+              this.projectId,
+              table,
+              this.times(),
+              splitList(this.parameters()),
+              this.variables().trim(),
+            ),
           ),
         );
         this.formResults.set(null);

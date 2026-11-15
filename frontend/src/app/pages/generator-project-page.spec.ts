@@ -247,10 +247,13 @@ describe('GeneratorProjectPage', () => {
     const parameters = root.querySelector('input[aria-label="Parameters"]') as HTMLInputElement;
     parameters.value = 'ras:alv, vapen';
     parameters.dispatchEvent(new Event('input'));
+    const variables = root.querySelector('input[aria-label="Variables"]') as HTMLInputElement;
+    variables.value = ' value=max(1, 2), STO=12 ';
+    variables.dispatchEvent(new Event('input'));
     (root.querySelector('.roll form') as HTMLFormElement).dispatchEvent(new Event('submit'));
     await settle();
 
-    expect(api.roll).toHaveBeenCalledWith('p1', 'paths', 3, ['ras:alv', 'vapen']);
+    expect(api.roll).toHaveBeenCalledWith('p1', 'paths', 3, ['ras:alv', 'vapen'], 'value=max(1, 2), STO=12');
     expect(JSON.parse(root.querySelector('pre.results')?.textContent ?? '')).toEqual([
       { result: 'turns left', attributes: { kind: ['path'] } },
     ]);
@@ -292,6 +295,7 @@ describe('GeneratorProjectPage', () => {
     await openOrc(page);
 
     expect(root.querySelector('input[aria-label="Parameters"]')).toBeNull();
+    expect(root.querySelector('input[aria-label="Variables"]')).toBeNull();
     (root.querySelector('.roll form') as HTMLFormElement).dispatchEvent(new Event('submit'));
     await settle();
 

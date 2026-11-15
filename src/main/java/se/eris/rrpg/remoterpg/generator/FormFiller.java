@@ -147,6 +147,29 @@ public final class FormFiller {
         return roller.apply(new Roll(table, plain), scope);
     }
 
+    /**
+     * Sets the variables of {@code text}, {@code name=expression} separated by commas, in {@code scope}, in order.
+     *
+     * @throws IllegalArgumentException when a part is not {@code name=expression} or cannot be evaluated
+     */
+    public static void assignVariables(String text, VariableContext scope,
+                                       BiFunction<String, VariableContext, String> expressions) {
+        if (text == null) {
+            return;
+        }
+        for (String part : splitParameters(text)) {
+            String variable = part.strip();
+            if (variable.isEmpty()) {
+                continue;
+            }
+            Matcher assignment = ASSIGNMENT.matcher(variable);
+            if (!assignment.matches()) {
+                throw new IllegalArgumentException("%s is not name=expression".formatted(variable));
+            }
+            expressions.apply(assignment.group(1) + "=" + assignment.group(2), scope);
+        }
+    }
+
     private static boolean hasFailedExpressions(int failed) {
         return failed > 0;
     }

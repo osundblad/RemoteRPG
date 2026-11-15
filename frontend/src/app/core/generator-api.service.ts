@@ -161,11 +161,13 @@ export class GeneratorApiService {
     table: string,
     times: number,
     parameters: readonly string[],
+    variables = '',
   ): Observable<GeneratorRollResult[]> {
     return this.http.post<GeneratorRollResult[]>(`/api/generator/projects/${projectId}/roll`, {
       table,
       times,
       parameters,
+      variables,
     });
   }
 }
