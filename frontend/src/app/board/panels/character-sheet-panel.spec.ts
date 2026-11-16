@@ -90,6 +90,20 @@ function partsOf(dd: Element): string {
     : (dd.textContent?.trim() ?? '');
 }
 
+/** The names on the rows of a compact gear or weapon list in Edit sheet, in order. */
+function rowTitles(root: HTMLElement, list: 'Gear' | 'Weapons'): (string | undefined)[] {
+  return [...root.querySelectorAll(`ul[aria-label="${list}"] .toggle .title`)].map((t) =>
+    t.textContent?.trim(),
+  );
+}
+
+/** Opens (or closes) the row of a piece in Edit sheet. */
+function toggleRow(root: HTMLElement, name: string): void {
+  [...root.querySelectorAll<HTMLButtonElement>('.toggle')]
+    .find((b) => b.querySelector('.title')?.textContent?.trim() === name)!
+    .click();
+}
+
 describe('CharacterSheetPanel', () => {
   let changedSheet: ReturnType<typeof signal<CharacterSheet | null>>;
   let loadSheet: ReturnType<typeof vi.fn>;
@@ -785,6 +799,12 @@ describe('CharacterSheetPanel', () => {
       expect(field('AP of Chest').value).toBe('1');
       expect(field('AP of Total HP')).toBeNull();
       type(field('AP of Head'), '2');
+      expect(field('AP of Dragonskin at every location')).toBeNull();
+      expect(root.querySelector('ul[aria-label="Gear"] .summary')?.textContent?.trim()).toBe(
+        '6 AP · STR -4 · broadsword +5 · off',
+      );
+      toggleRow(root, 'Dragonskin');
+      fixture.detectChanges();
       type(field('AP of Dragonskin at every location'), '5');
       [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Save')!.click();
       await settle();
@@ -875,10 +895,11 @@ describe('CharacterSheetPanel', () => {
       expect(search.value).toBe('');
       button('New gear').click();
       await settle();
+      expect(rowTitles(root, 'Gear')).toEqual(['Dragonskin', 'Dragonskin 2', '(no name)']);
       const names = root.querySelectorAll<HTMLInputElement>('input[aria-label="Gear name"]');
-      expect([...names].map((n) => n.value)).toEqual(['Dragonskin', 'Dragonskin 2', '']);
-      names[2].value = 'Lucky charm';
-      names[2].dispatchEvent(new Event('input'));
+      expect([...names].map((n) => n.value)).toEqual(['']);
+      names[0].value = 'Lucky charm';
+      names[0].dispatchEvent(new Event('input'));
       await settle();
       button('Save').click();
       await settle();
@@ -912,8 +933,7 @@ describe('CharacterSheetPanel', () => {
       });
       input.dispatchEvent(new Event('change'));
       await settle();
-      const names = root.querySelectorAll<HTMLInputElement>('input[aria-label="Gear name"]');
-      expect([...names].map((n) => n.value)).toEqual(['Dragonskin', 'Dragonskin 2', 'Ring']);
+      expect(rowTitles(root, 'Gear')).toEqual(['Dragonskin', 'Dragonskin 2', 'Ring']);
       expect(root.textContent).toContain(
         'Gear added from loot.yaml; Save keeps it. Left out: Dragonskin LUCK.',
       );
@@ -942,14 +962,8 @@ describe('CharacterSheetPanel', () => {
         input.dispatchEvent(new Event('change'));
         await settle();
       };
-      const weaponNames = () =>
-        [...root.querySelectorAll<HTMLInputElement>('input[aria-label="Weapon name"]')].map(
-          (n) => n.value,
-        );
-      const gearNames = () =>
-        [...root.querySelectorAll<HTMLInputElement>('input[aria-label="Gear name"]')].map(
-          (n) => n.value,
-        );
+      const weaponNames = () => rowTitles(root, 'Weapons');
+      const gearNames = () => rowTitles(root, 'Gear');
 
       await upload('Sword: { damage: 1D6, skill: Swords }\nBow: { on: false, damage: 1D8 }\n');
       expect(weaponNames()).toEqual(['Sword', 'Sword 2', 'Bow']);
@@ -985,11 +999,13 @@ describe('CharacterSheetPanel', () => {
       for (let i = 0; i < 20 && !root.textContent?.includes('Weapons added'); i++) {
         await settle();
       }
-      expect(
-        [...root.querySelectorAll<HTMLInputElement>('input[aria-label="Weapon name"]')].map(
-          (n) => n.value,
-        ),
-      ).toEqual(['Sword', 'Kastspjut', 'Kastkniv', 'Kastyxa', 'Bow']);
+      expect(rowTitles(root, 'Weapons')).toEqual([
+        'Sword',
+        'Kastspjut',
+        'Kastkniv',
+        'Kastyxa',
+        'Bow',
+      ]);
       expect(root.textContent).toContain(
         'Weapons added from kastvapen.zip, bow.yaml; Save keeps it.',
       );
@@ -1106,6 +1122,9 @@ describe('CharacterSheetPanel', () => {
 
       fixture.componentRef.setInput('editing', true);
       await settle();
+      expect(rowTitles(root, 'Weapons')).toEqual(['Käftar {skadebonus}']);
+      toggleRow(root, 'Käftar {skadebonus}');
+      await settle();
       expect(root.querySelector<HTMLInputElement>('input[aria-label="Weapon name"]')?.value).toBe(
         'Käftar {skadebonus}',
       );
@@ -1190,8 +1209,14 @@ describe('CharacterSheetPanel', () => {
       expect(root.querySelector('[role=option]')?.textContent).toContain('1D8');
       (root.querySelector('[role=option]') as HTMLElement).click();
       await settle();
-      const names = root.querySelectorAll<HTMLInputElement>('input[aria-label="Weapon name"]');
-      expect([...names].map((n) => n.value)).toEqual(['Sword', 'Axe']);
+      expect(rowTitles(root, 'Weapons')).toEqual(['Sword', 'Axe']);
+      expect(
+        [...root.querySelectorAll('ul[aria-label="Weapons"] .summary')].map((n) =>
+          n.textContent?.trim(),
+        ),
+      ).toEqual(['1D8 · 3/12', '1D8 · 20/20']);
+      toggleRow(root, 'Sword');
+      await settle();
       const durability = root.querySelector(
         'input[aria-label="Durability of Sword"]',
       ) as HTMLInputElement;

@@ -378,6 +378,7 @@ function readFoldedSections(): ReadonlySet<string> {
               [skillNames]="skillNames()"
               [armor]="armor()"
               [showActive]="true"
+              [compact]="true"
               [room]="gearRoom()"
               addLabel="New gear"
             >
@@ -427,6 +428,7 @@ function readFoldedSections(): ReadonlySet<string> {
               [skillNames]="skillNames()"
               [armor]="armor()"
               [showActive]="true"
+              [compact]="true"
               [weapons]="true"
               [room]="gearRoom()"
               emptyText="No weapons."

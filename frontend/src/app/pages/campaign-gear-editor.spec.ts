@@ -234,16 +234,14 @@ describe('CampaignGearEditor', () => {
       (root.querySelector(`input[aria-label="Select ${name}"]`) as HTMLInputElement).click();
       await settle();
     };
-    const removeSelected = () =>
-      button('Remove selected (0)')[0] ??
-      [...root.querySelectorAll('button')].find((b) =>
-        b.textContent?.trim().startsWith('Remove selected'),
-      )!;
-    expect(removeSelected().disabled).toBe(true);
+    // a Delete button for the gear and one for the weapons
+    expect(button('Delete').map((b) => b.disabled)).toEqual([true, true]);
+    expect(root.textContent).toContain('Select all');
     await pick('Chain mail');
     await pick('Ring');
-    expect(button('Remove selected (2)')).toHaveLength(1);
-    button('Remove selected (2)')[0].click();
+    expect(button('Delete').map((b) => b.disabled)).toEqual([false, true]);
+    expect(button('Delete')[0].title).toBe('Delete the 2 selected');
+    button('Delete')[0].click();
     await settle();
     expect(titles('Gear')).toEqual(['Leather']);
     expect(titles('Weapons')).toEqual(['Axe']);
@@ -257,7 +255,7 @@ describe('CampaignGearEditor', () => {
     const all = [...root.querySelectorAll<HTMLInputElement>('.selection input[type=checkbox]')];
     all[0].click();
     await settle();
-    button('Remove selected (1)')[0].click();
+    button('Delete')[0].click();
     await settle();
     type(root.querySelector('input[aria-label="Search gear and weapons"]') as HTMLInputElement, '');
     expect(titles('Gear')).toEqual(['Leather', 'Ring']);

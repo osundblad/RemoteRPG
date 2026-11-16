@@ -135,13 +135,15 @@ the text in it.
 
 The lists are sorted by name and show a line per piece: its name and what it does (a weapon's damage, durability and
 skill). Click a line to open the piece and edit it; one is open at a time, and a list longer than half the screen
-scrolls. Tick the boxes of the pieces to remove several at once with **Remove selected**; **Select all shown** ticks
-those the search shows. **Download library** saves the gear and weapons as one file (as `gear:` and `weapons:`, a line
+scrolls. Tick the boxes of the pieces to delete several at once with **Delete**; **Select all** ticks all those the
+search shows. **Download library** saves the gear and weapons as one file (as `gear:` and `weapons:`, a line
 per piece) to edit in a text editor; uploading it again with **Upload gear** updates the pieces by name.
 
 On a sheet, **Edit sheet** has a search box under Gear/Effects and Weapons to add a copy from the library: type part of
 a name, damage or skill and click a match, or pick it with the arrow keys and Enter. **Upload gear** and **Upload
-weapons** there take YAML files and ZIP archives too; a name the sheet already has gets a number.
+weapons** there take YAML files and ZIP archives too; a name the sheet already has gets a number. The sheet's gear and
+weapons are listed the same way as the library's: a line each (with a weapon's durability left, e.g. `3/12`, and "off"
+for a piece that is off) that opens when clicked, and boxes to remove several at once.
 
 ### The Objects panel
 

@@ -83,15 +83,16 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
             [checked]="allShownSelected()"
             (change)="selectAllShown(checked($event))"
           />
-          Select all shown
+          Select all
         </label>
         <button
           type="button"
           class="small"
           [disabled]="!selected().size"
+          [title]="'Delete the ' + selected().size + ' selected'"
           (click)="removeSelected()"
         >
-          Remove selected ({{ selected().size }})
+          Delete
         </button>
       </div>
     }
@@ -541,14 +542,24 @@ export class GearEditor {
     this.expanded.update((open) => (open === index ? null : index));
   }
 
-  /** What a piece does in a line: a weapon's damage, its armor and changes, then a weapon's durability and skill. */
+  /**
+   * What a piece does in a line: a weapon's damage, its armor and changes, then a weapon's durability (on a sheet what
+   * is left of it, e.g. 3/12) and skill; on a sheet "off" when it is off.
+   */
   protected summary(g: Gear): string {
     const parts = [describeGear(g, this.stats(), this.locations(), this.armor())];
-    if (g.weapon) {
+    if (g.weapon && g.durabilityMax != null) {
       parts.push(
-        g.durabilityMax != null ? `${g.durabilityMax}` : '',
-        g.skill?.trim() ? g.skill.trim() : '',
+        this.showActive() && g.durability != null
+          ? `${g.durability}/${g.durabilityMax}`
+          : `${g.durabilityMax}`,
       );
+    }
+    if (g.weapon && g.skill?.trim()) {
+      parts.push(g.skill.trim());
+    }
+    if (this.showActive() && g.active === false) {
+      parts.push('off');
     }
     return parts.filter((p) => p).join(' · ');
   }
