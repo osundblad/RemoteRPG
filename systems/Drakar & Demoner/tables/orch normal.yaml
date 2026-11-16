@@ -17,6 +17,9 @@ skills:
   Smyga:
   Smyga Osedd:
   Gömma Sig:
+  # Vapen
+  $[närstridsvapen.result ras:orch]: ${round($sty/3)+nd(2,6)}
+  $[avståndsvapen.result ras:orch]: ${round($smi/3)+nd(2,6)}
 hp:
   total: ${hp=ceil(($fys+$sto)/2)}
   locations:
@@ -49,5 +52,5 @@ hp:
       hp: ${min(floor($hp/4), ceil($hp/5)) + 2}
       ap:
 weapons:
-  $[närstridsvapen.result ras:orch]: ${round($sty/3)+nd(2,6)}  $[närstridsvapen.skada] $[skadebonus value=$sty+$sto]
-  $[avståndsvapen.result ras:orch]: ${round($smi/3)+nd(2,6)}  $[avståndsvapen.skada]
+  $[närstridsvapen.gear ras:orch]
+  $[avståndsvapen.gear ras:orch]
