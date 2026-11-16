@@ -1,6 +1,6 @@
 import { booleanAttribute, Component, computed, inject, input, output } from '@angular/core';
 import { ImageInfo, ImageType, ImageUrlBuilder } from '../core/models';
-import { PaletteId, SettingsService } from '../core/settings.service';
+import { ALPHA_PALETTES, PaletteId, SettingsService } from '../core/settings.service';
 import { ColorPicker } from './color-picker';
 import { ImageSelector } from './image-selector';
 
@@ -34,6 +34,7 @@ import { ImageSelector } from './image-selector';
         [title]="colorTitle()"
         [color]="color()"
         [swatches]="swatches()"
+        [alpha]="alpha()"
         (colorChange)="colorChange.emit($event)"
       />
     </label>
@@ -64,7 +65,7 @@ export class ImageColorSelector {
   /** Shows the trashcan for removing the image in use. */
   readonly clearable = input(false);
 
-  /** The current color, as #rrggbb. */
+  /** The current color, as #rrggbb, or #rrggbbaa when see-through. */
   readonly color = input.required<string>();
   readonly colorLabel = input('Color');
   readonly colorTitle = input('');
@@ -74,7 +75,7 @@ export class ImageColorSelector {
   readonly fileChosen = output<File>();
   readonly imageChosen = output<ImageInfo>();
   readonly cleared = output<void>();
-  /** The chosen color, as #rrggbb, once it is picked. */
+  /** The chosen color, as #rrggbb or #rrggbbaa, once it is picked. */
   readonly colorChange = output<string>();
 
   private readonly settings = inject(SettingsService);
@@ -82,6 +83,8 @@ export class ImageColorSelector {
   protected readonly swatches = computed(() =>
     this.settings.palette(PALETTE_FOR[this.imageType()])(),
   );
+  /** Tokens and objects may be see-through; the map background is always solid. */
+  protected readonly alpha = computed(() => ALPHA_PALETTES.has(PALETTE_FOR[this.imageType()]));
 }
 
 const PALETTE_FOR: Record<ImageType, PaletteId> = {

@@ -77,6 +77,16 @@ const DEFAULT_MAX_PEN_WIDTH = 100;
 /** The palettes of five colors each, offered in the color pickers. */
 export type PaletteId = 'draw' | 'wall' | 'background' | 'grid' | 'token' | 'object';
 
+/**
+ * The palettes that may hold see-through colors (#rrggbbaa): drawings, tokens and objects. Walls, the map background
+ * and the grid are always solid.
+ */
+export const ALPHA_PALETTES: ReadonlySet<PaletteId> = new Set<PaletteId>([
+  'draw',
+  'token',
+  'object',
+]);
+
 export const DEFAULT_PALETTES: Record<PaletteId, readonly string[]> = {
   draw: DEFAULT_PALETTE,
   wall: DEFAULT_WALL_PALETTE,

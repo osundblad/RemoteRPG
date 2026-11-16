@@ -1,4 +1,4 @@
-import { Component, computed, input, output } from '@angular/core';
+import { booleanAttribute, Component, computed, input, output } from '@angular/core';
 import { Icon } from '../ui/icon';
 import { ColorPicker } from './color-picker';
 
@@ -22,6 +22,7 @@ import { ColorPicker } from './color-picker';
           [label]="name() + ' color ' + ($index + 1)"
           [color]="color"
           [swatches]="defaults()"
+          [alpha]="alpha()"
           (colorChange)="colorChange.emit({ index: $index, color: $event })"
         />
       }
@@ -73,6 +74,8 @@ export class PaletteEditor {
   readonly resetTitle = input('Back to the default colors');
   /** Id of an element describing the palette, such as an info tooltip. */
   readonly describedBy = input<string | null>(null);
+  /** Lets the palette hold see-through colors, see {@link ColorPicker.alpha}. */
+  readonly alpha = input(false, { transform: booleanAttribute });
 
   readonly colorChange = output<{ index: number; color: string }>();
   readonly reset = output<void>();

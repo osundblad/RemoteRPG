@@ -716,7 +716,7 @@ public class ArchiveService {
                 throw Errors.badRequest("Wall is too short");
             }
             if (entry.color() != null) {
-                BoardService.requireColor(entry.color());
+                BoardService.requireWallColor(entry.color());
             }
             Wall wall = new Wall(sessionId, mapId, entry.x1(), entry.y1(), entry.x2(), entry.y2(), entry.kind());
             wall.setDoorOpen(entry.doorOpen());

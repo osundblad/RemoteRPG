@@ -446,6 +446,14 @@ describe('BoardToolbar', () => {
       expect(fixture.componentInstance.penColor()).toBe('#ff0000');
     });
 
+    it('offers opacity for the drawing color', () => {
+      const { fixture } = create(true, true);
+      const root = fixture.nativeElement as HTMLElement;
+      root.querySelector<HTMLButtonElement>('app-color-palette button.trigger')!.click();
+      fixture.detectChanges();
+      expect(root.querySelector('[role=dialog] input[aria-label="Opacity"]')).not.toBeNull();
+    });
+
     it('uses the configured maximum pencil width', () => {
       const { fixture } = create(true, true);
       fixture.componentRef.setInput('maxPenWidth', 100);
@@ -623,6 +631,15 @@ describe('BoardToolbar', () => {
       wallSwatches[3].click();
       expect(fixture.componentInstance.wallColor()).toBe('#6b4f2a');
       expect(fixture.componentInstance.penColor()).toBe('#ff3b30'); // the drawing color is separate
+    });
+
+    it('keeps wall colors solid, without opacity', () => {
+      const { fixture } = create(true, true);
+      const root = fixture.nativeElement as HTMLElement;
+      root.querySelector<HTMLButtonElement>('app-color-palette button.trigger')!.click();
+      fixture.detectChanges();
+      expect(root.querySelector('[role=dialog]')).not.toBeNull();
+      expect(root.querySelector('[role=dialog] input[aria-label="Opacity"]')).toBeNull();
     });
 
     it('takes the last used wall tool when a wall color is picked', () => {

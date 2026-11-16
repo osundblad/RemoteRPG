@@ -310,6 +310,24 @@ describe('SettingsPage', () => {
     expect(settings.maxPenWidth()).toBe(150);
   });
 
+  it('lets the draw palette hold see-through colors but keeps the wall palette solid', () => {
+    const { fixture, root, open, settings } = create(true);
+    open('Draw');
+    pickColor(
+      fixture,
+      root.querySelector('[aria-label="Draw palette color 1"]') as HTMLButtonElement,
+      '#12345680',
+    );
+    pickColor(
+      fixture,
+      root.querySelector('[aria-label="Wall palette color 1"]') as HTMLButtonElement,
+      '#65432180',
+    );
+
+    expect(settings.paletteColors()[0]).toBe('#12345680');
+    expect(settings.wallPaletteColors()[0]).toBe('#654321');
+  });
+
   it('lets the GM set the door thickness for the campaign, keeping the other rules', () => {
     const { root, open, updateSettings } = create(true);
     open('Draw');

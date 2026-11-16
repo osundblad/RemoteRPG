@@ -1,4 +1,13 @@
-import { Component, computed, effect, input, model, output, untracked } from '@angular/core';
+import {
+  booleanAttribute,
+  Component,
+  computed,
+  effect,
+  input,
+  model,
+  output,
+  untracked,
+} from '@angular/core';
 import { ColorPicker } from './color-picker';
 import { gridStep } from './grid-step';
 
@@ -17,6 +26,7 @@ const PALETTE_COLUMNS = 5;
       [label]="label()"
       [color]="color()"
       [swatches]="presetColors()"
+      [alpha]="alpha()"
       (colorInput)="chooseColor($event)"
       (colorChange)="recordColor($event)"
     />
@@ -27,7 +37,7 @@ const PALETTE_COLUMNS = 5;
             type="button"
             class="swatch"
             [class.active]="color() === slot"
-            [style.background]="slot"
+            [style.--swatch]="slot"
             [attr.aria-label]="'Use color ' + slot"
             [title]="slot"
             (click)="useColor(slot)"
@@ -57,6 +67,9 @@ const PALETTE_COLUMNS = 5;
     }
 
     .swatch {
+      background:
+        linear-gradient(var(--swatch), var(--swatch)),
+        repeating-conic-gradient(#9a9a9a 0 25%, #d6d6d6 0 50%) 0 0 / 8px 8px;
       width: 100%;
       aspect-ratio: 1;
       padding: 0;
@@ -83,6 +96,8 @@ export class ColorPalette {
   readonly presetColors = input.required<readonly string[]>();
   /** Accessible name of the color selector. */
   readonly label = input('Color');
+  /** Lets the user pick see-through colors, see {@link ColorPicker.alpha}. */
+  readonly alpha = input(false, { transform: booleanAttribute });
   /** The user picked a color, from a swatch or the selector. */
   readonly picked = output<string>();
 

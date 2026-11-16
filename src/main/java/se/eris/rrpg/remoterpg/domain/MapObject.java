@@ -45,8 +45,8 @@ public class MapObject {
     /** Null for an object without an image, drawn as a plain shape. */
     private UUID imageId;
 
-    /** As {@code #rrggbb}; the object is drawn in it when it has no image. */
-    @Column(nullable = false, length = 7)
+    /** As {@code #rrggbb} or, see-through, {@code #rrggbbaa}; the object is drawn in it when it has no image. */
+    @Column(nullable = false, length = 9)
     private String color = DEFAULT_COLOR;
 
     /** The centre of the object, in board pixels. */

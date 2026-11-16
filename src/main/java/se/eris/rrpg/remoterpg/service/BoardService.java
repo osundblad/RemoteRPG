@@ -108,6 +108,7 @@ public class BoardService {
     static final double MIN_OBJECT_SIZE = 0.1;
     static final double MAX_OBJECT_SIZE = 50;
     private static final Pattern COLOR = Pattern.compile("^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$");
+    private static final Pattern WALL_COLOR = Pattern.compile("^#[0-9a-fA-F]{6}$");
 
     private final TokenRepository tokens;
     private final StrokeRepository strokes;
@@ -956,7 +957,7 @@ public class BoardService {
             throw Errors.badRequest("Wall kind is required");
         }
         if (color != null) {
-            requireColor(color);
+            requireWallColor(color);
         }
     }
 
@@ -1210,9 +1211,17 @@ public class BoardService {
         return trimmed.length() > 2000 ? trimmed.substring(0, 2000) : trimmed;
     }
 
+    /** A color as {@code #rrggbb}, or {@code #rrggbbaa} with an alpha byte for a see-through color. */
     static void requireColor(String color) {
         if (color == null || !COLOR.matcher(color).matches()) {
-            throw Errors.badRequest("Color must be a hex value like #aabbcc");
+            throw Errors.badRequest("Color must be a hex value like #aabbcc or #aabbcc80");
+        }
+    }
+
+    /** Walls are always drawn solid: their color is {@code #rrggbb}, without an alpha byte. */
+    static void requireWallColor(String color) {
+        if (color == null || !WALL_COLOR.matcher(color).matches()) {
+            throw Errors.badRequest("Wall color must be a hex value like #aabbcc");
         }
     }
 

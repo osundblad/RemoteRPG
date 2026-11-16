@@ -248,6 +248,16 @@ class MapObjectTests {
         assertThat(recolored.color()).isEqualTo("#0055ff");
         assertThat(objectsOf(player).getFirst().color()).isEqualTo("#0055ff");
 
+        // A see-through color keeps its alpha byte.
+        MapObjectDto glass = board.updateObject(gm, sessionId, mapId,
+                new UpdateObjectCommand(pillar.id(), "Pillar", null, 1, 1, false, true, false, true, "#0055FF80", null, null, null)).object();
+        assertThat(glass.color()).isEqualTo("#0055ff80");
+        assertThat(board.addObject(gm, sessionId, mapId,
+                new AddObjectCommand("Mist", null, 0, 0, 1, 1, true, "#ffffff40", null)).object().color())
+                .isEqualTo("#ffffff40");
+        board.updateObject(gm, sessionId, mapId,
+                new UpdateObjectCommand(pillar.id(), "Pillar", null, 1, 1, false, true, false, true, "#0055ff", null, null, null));
+
         // Without a color the update keeps the current one.
         MapObjectDto kept = board.updateObject(gm, sessionId, mapId,
                 new UpdateObjectCommand(pillar.id(), "Pillar", null, 1, 1, false, true, false, true, null, null, null, null)).object();

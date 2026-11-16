@@ -298,6 +298,7 @@ const SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
               [(color)]="penColor"
               [presetColors]="presetColors()"
               [(recent)]="penRecent"
+              alpha
               (picked)="pickDrawTool()"
             />
             <label class="field"

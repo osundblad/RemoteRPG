@@ -77,6 +77,14 @@ class AddWallsTests {
     }
 
     @Test
+    void wallsAreAlwaysSolid() {
+        assertThatThrownBy(() -> board.addWalls(gm, sessionId, mapId,
+                new AddWallsCommand(square(), WallKind.WALL, "#abcdef80")))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Wall color");
+        assertThat(walls()).isEmpty();
+    }
+
+    @Test
     void onlyTheGmAddsWalls() {
         assertThatThrownBy(() -> board.addWalls(player, sessionId, mapId,
                 new AddWallsCommand(square(), WallKind.WALL, null)))

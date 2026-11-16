@@ -54,6 +54,18 @@ describe('ImageColorSelector', () => {
     localStorage.clear();
   });
 
+  it('offers opacity for tokens and objects but not for the map background', () => {
+    const hasOpacity = (type: string) => {
+      const { fixture, el } = setup({ imageType: type });
+      colorSwatch(el, 'Color').click();
+      fixture.detectChanges();
+      return el.querySelector('[role=dialog] input[aria-label="Opacity"]') !== null;
+    };
+    expect(hasOpacity('TOKEN')).toBe(true);
+    expect(hasOpacity('OBJECT')).toBe(true);
+    expect(hasOpacity('BACKGROUND')).toBe(false);
+  });
+
   it('can leave out the image picker', () => {
     const { el } = setup({ showImage: false });
     expect(el.querySelector('app-image-selector')).toBeNull();

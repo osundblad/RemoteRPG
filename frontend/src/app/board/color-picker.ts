@@ -32,7 +32,7 @@ const MARGIN = 8;
 
 /**
  * A color swatch that opens our own picker below it: the palette swatches, a saturation and brightness area with a hue
- * slider, and a hex field. Unlike the browser's picker its open state is ours, so Escape, a click elsewhere and a
+ * slider, an opacity slider when {@link alpha} is set, and a hex field. Unlike the browser's picker its open state is ours, so Escape, a click elsewhere and a
  * second click on the swatch all close it, and the next click always opens it again.
  *
  * {@link colorInput} follows every change, also while dragging; {@link colorChange} reports the color once it is
@@ -74,8 +74,8 @@ const MARGIN = 8;
               <button
                 type="button"
                 class="swatch"
-                [class.active]="swatch.toLowerCase() === current()"
-                [style.background]="swatch"
+                [class.active]="read(swatch) === current()"
+                [style.--swatch]="swatch"
                 [attr.aria-label]="'Pick ' + swatch"
                 [title]="swatch"
                 (click)="pick(swatch)"
@@ -106,7 +106,7 @@ const MARGIN = 8;
             class="thumb"
             [style.left.%]="hsv().s * 100"
             [style.top.%]="(1 - hsv().v) * 100"
-            [style.background]="current()"
+            [style.background]="solid()"
           ></span>
         </div>
         <input
@@ -120,14 +120,29 @@ const MARGIN = 8;
           (input)="setHue(numberOf($event))"
           (change)="commit()"
         />
+        @if (alpha()) {
+          <input
+            type="range"
+            class="opacity"
+            min="0"
+            max="100"
+            step="1"
+            aria-label="Opacity"
+            [attr.aria-valuetext]="percent(opacity()) + '%'"
+            [style.--solid]="solid()"
+            [value]="percent(opacity())"
+            (input)="setOpacity(numberOf($event) / 100)"
+            (change)="commit()"
+          />
+        }
         <div class="row">
-          <span class="preview" [style.background]="current()"></span>
+          <span class="preview" [style.--swatch]="current()"></span>
           <input
             class="hex"
             aria-label="Hex color"
             spellcheck="false"
             autocomplete="off"
-            maxlength="7"
+            [attr.maxlength]="alpha() ? 9 : 7"
             [value]="current()"
             (change)="onHex($event)"
             (keydown.enter)="onHexEnter($event)"
@@ -167,6 +182,7 @@ const MARGIN = 8;
     :host {
       display: block;
     }
+    /* See-through colors are shown over a checkerboard. */
     .trigger {
       display: block;
       width: 100%;
@@ -175,6 +191,7 @@ const MARGIN = 8;
       padding: 0.25rem;
       background:
         linear-gradient(var(--swatch), var(--swatch)) content-box,
+        repeating-conic-gradient(#9a9a9a 0 25%, #d6d6d6 0 50%) 0 0 / 8px 8px content-box,
         #2f323d;
     }
     .panel {
@@ -199,6 +216,12 @@ const MARGIN = 8;
       display: grid;
       grid-template-columns: repeat(5, 1fr);
       gap: 0.3rem;
+    }
+    .swatch,
+    .preview {
+      background:
+        linear-gradient(var(--swatch), var(--swatch)),
+        repeating-conic-gradient(#9a9a9a 0 25%, #d6d6d6 0 50%) 0 0 / 8px 8px;
     }
     .swatch {
       aspect-ratio: 1;
@@ -233,7 +256,8 @@ const MARGIN = 8;
       transform: translate(-50%, -50%);
       pointer-events: none;
     }
-    .hue {
+    .hue,
+    .opacity {
       width: 100%;
       height: 0.9rem;
       padding: 0;
@@ -243,7 +267,13 @@ const MARGIN = 8;
       background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
       cursor: pointer;
     }
-    .hue::-webkit-slider-thumb {
+    .opacity {
+      background:
+        linear-gradient(to right, transparent, var(--solid)),
+        repeating-conic-gradient(#9a9a9a 0 25%, #d6d6d6 0 50%) 0 0 / 8px 8px;
+    }
+    .hue::-webkit-slider-thumb,
+    .opacity::-webkit-slider-thumb {
       appearance: none;
       width: 14px;
       height: 14px;
@@ -251,7 +281,8 @@ const MARGIN = 8;
       border-radius: 50%;
       background: #fff;
     }
-    .hue::-moz-range-thumb {
+    .hue::-moz-range-thumb,
+    .opacity::-moz-range-thumb {
       width: 10px;
       height: 10px;
       border: 2px solid #000000aa;
@@ -288,7 +319,7 @@ export class ColorPicker {
   private readonly injector = inject(Injector);
   private readonly settings = inject(SettingsService);
 
-  /** The current color, as #rrggbb. */
+  /** The current color, as #rrggbb, or #rrggbbaa when see-through. */
   readonly color = input.required<string>();
   /** Accessible name of the swatch; leave it out when a surrounding label names it. */
   readonly label = input<string | null>(null);
@@ -299,6 +330,11 @@ export class ColorPicker {
   readonly disabled = input(false, { transform: booleanAttribute });
   /** The colors offered for one click; the user's draw palette when not given. */
   readonly swatches = input<readonly string[] | null>(null);
+  /**
+   * Offers an opacity slider and keeps an alpha byte (#rrggbbaa). Without it every color is solid and any alpha byte
+   * is dropped, as for walls, which are always drawn solid.
+   */
+  readonly alpha = input(false, { transform: booleanAttribute });
 
   /** Every change of the color, also while dragging. */
   readonly colorInput = output<string>();
@@ -312,7 +348,11 @@ export class ColorPicker {
   protected readonly open = signal(false);
   protected readonly position = signal({ top: 0, left: 0 });
   protected readonly hsv = signal<Hsv>({ h: 0, s: 0, v: 0 });
-  protected readonly current = computed(() => hsvToHex(this.hsv()));
+  /** From 0 (invisible) to 1 (solid); always 1 without {@link alpha}. */
+  protected readonly opacity = signal(1);
+  /** The color without its opacity. */
+  protected readonly solid = computed(() => hsvToHex(this.hsv()));
+  protected readonly current = computed(() => withAlpha(this.solid(), this.opacity()));
   protected readonly hueColor = computed(() => hsvToHex({ h: this.hsv().h, s: 1, v: 1 }));
   protected readonly shownSwatches = computed(
     () => this.swatches() ?? this.settings.paletteColors(),
@@ -342,9 +382,10 @@ export class ColorPicker {
   }
 
   private show(): void {
-    const color = normalizeHex(this.color()) ?? '#000000';
+    const color = this.read(this.color()) ?? '#000000';
     this.committed = color;
     this.hsv.set(hexToHsv(color));
+    this.opacity.set(alphaOf(color));
     const rect = this.trigger().nativeElement.getBoundingClientRect();
     this.position.set({ top: rect.bottom + 4, left: rect.left });
     this.open.set(true);
@@ -438,16 +479,26 @@ export class ColorPicker {
     }
   }
 
+  /** A color as this picker keeps it: normalized, and solid unless it offers opacity; null when not a color. */
+  protected read(text: string): string | null {
+    const hex = normalizeHex(text);
+    return hex && !this.alpha() ? hex.slice(0, 7) : hex;
+  }
+
   protected pick(color: string): void {
-    const hex = normalizeHex(color);
+    const hex = this.read(color);
     if (hex) {
-      this.update(hexToHsv(hex));
+      this.update(hexToHsv(hex), alphaOf(hex));
       this.close(true);
     }
   }
 
   protected setHue(hue: number): void {
     this.update({ ...this.hsv(), h: hue });
+  }
+
+  protected setOpacity(opacity: number): void {
+    this.update(this.hsv(), clamp01(opacity));
   }
 
   protected startDrag(event: PointerEvent): void {
@@ -505,13 +556,16 @@ export class ColorPicker {
     this.commit();
   }
 
-  /** An entered hex value (#rgb or #rrggbb, the # optional) is picked; anything else puts the current one back. */
+  /**
+   * An entered hex value (#rgb or #rrggbb, the # optional, with an alpha digit or byte when the picker offers
+   * opacity) is picked; anything else puts the current one back.
+   */
   protected onHex(event: Event): void {
     const field = event.target as HTMLInputElement;
-    const hex = normalizeHex(field.value);
+    const hex = this.read(field.value);
     if (hex) {
       if (hex !== this.current()) {
-        this.update(hexToHsv(hex));
+        this.update(hexToHsv(hex), alphaOf(hex));
       }
       this.commit();
     }
@@ -527,14 +581,19 @@ export class ColorPicker {
   protected async useEyeDropper(): Promise<void> {
     const Dropper = (window as unknown as { EyeDropper: new () => EyeDropperApi }).EyeDropper;
     try {
-      this.pick((await new Dropper().open()).sRGBHex);
+      // The screen has no transparency: the picked color keeps the current opacity.
+      const picked = normalizeHex((await new Dropper().open()).sRGBHex);
+      if (picked) {
+        this.pick(withAlpha(picked.slice(0, 7), this.opacity()));
+      }
     } catch {
       // Cancelled with Escape: keep the color.
     }
   }
 
-  private update(hsv: Hsv): void {
+  private update(hsv: Hsv, opacity = this.opacity()): void {
     this.hsv.set(hsv);
+    this.opacity.set(opacity);
     this.colorInput.emit(this.current());
   }
 
@@ -564,19 +623,33 @@ function clamp01(value: number): number {
   return Math.max(0, Math.min(1, value));
 }
 
-/** #rgb, #rrggbb (the # optional, any case, an alpha byte dropped) as lower case #rrggbb, or null when not a color. */
+/**
+ * #rgb, #rgba, #rrggbb or #rrggbbaa (the # optional, any case) as lower case #rrggbb, or #rrggbbaa when see-through
+ * (a solid alpha byte, ff, is dropped); null when not a color.
+ */
 export function normalizeHex(text: string): string | null {
   let hex = text.trim().toLowerCase();
   if (!hex.startsWith('#')) {
     hex = '#' + hex;
   }
-  if (/^#[0-9a-f]{3}$/.test(hex)) {
-    return '#' + [...hex.slice(1)].map((c) => c + c).join('');
+  if (/^#[0-9a-f]{3}([0-9a-f])?$/.test(hex)) {
+    hex = '#' + [...hex.slice(1)].map((c) => c + c).join('');
   }
-  if (/^#[0-9a-f]{6}([0-9a-f]{2})?$/.test(hex)) {
-    return hex.slice(0, 7);
+  if (!/^#[0-9a-f]{6}([0-9a-f]{2})?$/.test(hex)) {
+    return null;
   }
-  return null;
+  return hex.endsWith('ff') && hex.length === 9 ? hex.slice(0, 7) : hex;
+}
+
+/** The opacity of a normalized color, from 0 to 1: 1 without an alpha byte. */
+export function alphaOf(hex: string): number {
+  return hex.length === 9 ? parseInt(hex.slice(7), 16) / 255 : 1;
+}
+
+/** A #rrggbb color with the given opacity (0 to 1): unchanged when solid, else with an alpha byte. */
+export function withAlpha(solid: string, opacity: number): string {
+  const byte = Math.round(clamp01(opacity) * 255);
+  return byte === 255 ? solid : solid + byte.toString(16).padStart(2, '0');
 }
 
 export function hexToHsv(hex: string): Hsv {

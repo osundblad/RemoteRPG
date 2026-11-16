@@ -5,6 +5,7 @@ import { PaletteEditor } from '../board/palette-editor';
 import { BoardStore } from '../core/board.store';
 import {
   ActionId,
+  ALPHA_PALETTES,
   DEFAULT_PALETTES,
   PaletteId,
   SelectionFollow,
@@ -176,6 +177,7 @@ const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: s
               [describedBy]="p.info ? id + '-palette-info' : null"
               [colors]="settings.palette(id)()"
               [defaults]="defaults[asPalette(id)]"
+              [alpha]="alphaPalettes.has(asPalette(id))"
               (colorChange)="settings.setPaletteColor(id, $event.index, $event.color)"
               (reset)="settings.resetPalette(id)"
             />
@@ -548,6 +550,7 @@ export class SettingsPage {
   protected readonly palettes = PALETTES;
   protected readonly selectionFollowOptions = SELECTION_FOLLOW_OPTIONS;
   protected readonly defaults = DEFAULT_PALETTES;
+  protected readonly alphaPalettes = ALPHA_PALETTES;
 
   /** The server accepts a door thickness in this range (world pixels). */
   protected readonly minDoorThickness = 4;

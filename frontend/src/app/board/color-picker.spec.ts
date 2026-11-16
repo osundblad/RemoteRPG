@@ -1,7 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { ColorPicker, hexToHsv, hsvToHex, normalizeHex } from './color-picker';
+import { alphaOf, ColorPicker, hexToHsv, hsvToHex, normalizeHex, withAlpha } from './color-picker';
 
 @Component({
   imports: [ColorPicker],
@@ -12,6 +12,7 @@ import { ColorPicker, hexToHsv, hsvToHex, normalizeHex } from './color-picker';
         [color]="color()"
         [swatches]="swatches"
         [disabled]="disabled()"
+        [alpha]="alpha()"
         (colorInput)="inputs.push($event)"
         (colorChange)="changes.push($event); color.set($event)"
       />
@@ -22,7 +23,8 @@ import { ColorPicker, hexToHsv, hsvToHex, normalizeHex } from './color-picker';
 class Host {
   readonly color = signal('#336699');
   readonly disabled = signal(false);
-  readonly swatches = ['#000000', '#ffffff', '#ff0000'];
+  readonly alpha = signal(false);
+  readonly swatches = ['#000000', '#ffffff', '#ff0000', '#00ff0080'];
   readonly inputs: string[] = [];
   readonly changes: string[] = [];
 }
@@ -111,11 +113,71 @@ describe('ColorPicker', () => {
       'Pick #000000',
       'Pick #ffffff',
       'Pick #ff0000',
+      'Pick #00ff0080',
     ]);
     click(swatches[2]);
     expect(host.changes).toEqual(['#ff0000']);
     expect(panel()).toBeNull();
     expect(trigger.dataset['color']).toBe('#ff0000');
+  });
+
+  describe('opacity', () => {
+    const opacity = (root: HTMLElement) =>
+      root.querySelector('input[aria-label="Opacity"]') as HTMLInputElement | null;
+
+    it('is not offered unless asked for, and an alpha byte is then dropped', () => {
+      const { host, root, trigger, panel, click, hex, fixture } = setup();
+      click(trigger);
+      expect(opacity(root)).toBeNull();
+      expect(hex().maxLength).toBe(7);
+      click(panel()!.querySelectorAll('button.swatch')[3]);
+      expect(host.changes).toEqual(['#00ff00']);
+
+      click(trigger);
+      hex().value = '#ff000080';
+      hex().dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      expect(host.changes).toEqual(['#00ff00', '#ff0000']);
+    });
+
+    it('opens on the opacity of the color and reports see-through colors with an alpha byte', () => {
+      const { host, root, trigger, click, fixture } = setup();
+      host.alpha.set(true);
+      host.color.set('#33669980');
+      fixture.detectChanges();
+      click(trigger);
+      const slider = opacity(root)!;
+      expect(slider.value).toBe('50');
+
+      slider.value = '25';
+      slider.dispatchEvent(new Event('input'));
+      slider.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      expect(host.changes).toEqual(['#33669940']);
+
+      // Fully opaque is plain #rrggbb.
+      slider.value = '100';
+      slider.dispatchEvent(new Event('input'));
+      slider.dispatchEvent(new Event('change'));
+      expect(host.changes).toEqual(['#33669940', '#336699']);
+    });
+
+    it('takes the opacity of a swatch or a typed value', () => {
+      const { host, root, trigger, panel, click, hex, fixture } = setup();
+      host.alpha.set(true);
+      fixture.detectChanges();
+      click(trigger);
+      expect(hex().maxLength).toBe(9);
+      click(panel()!.querySelectorAll('button.swatch')[3]);
+      expect(host.changes).toEqual(['#00ff0080']);
+
+      click(trigger);
+      hex().value = 'F008';
+      hex().dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      expect(host.changes).toEqual(['#00ff0080', '#ff000088']);
+      expect(opacity(root)!.value).toBe('53');
+    });
   });
 
   it('offers the draw palette when no swatches are given', () => {
@@ -214,12 +276,22 @@ describe('ColorPicker', () => {
 });
 
 describe('color conversion', () => {
-  it('reads #rgb and #rrggbb in any case, with or without #, and drops an alpha byte', () => {
+  it('reads #rgb, #rgba, #rrggbb and #rrggbbaa in any case, with or without #, dropping a solid alpha byte', () => {
     expect(normalizeHex('#ABC')).toBe('#aabbcc');
     expect(normalizeHex('a1b2c3')).toBe('#a1b2c3');
-    expect(normalizeHex(' #FF000080 ')).toBe('#ff0000');
+    expect(normalizeHex(' #FF000080 ')).toBe('#ff000080');
+    expect(normalizeHex('#f008')).toBe('#ff000088');
+    expect(normalizeHex('#ff0000FF')).toBe('#ff0000');
     expect(normalizeHex('#12345')).toBeNull();
     expect(normalizeHex('red')).toBeNull();
+  });
+
+  it('reads and adds the opacity of a color', () => {
+    expect(alphaOf('#ff0000')).toBe(1);
+    expect(alphaOf('#ff000080')).toBeCloseTo(0.5, 2);
+    expect(withAlpha('#ff0000', 1)).toBe('#ff0000');
+    expect(withAlpha('#ff0000', 0.25)).toBe('#ff000040');
+    expect(withAlpha('#ff0000', 0)).toBe('#ff000000');
   });
 
   it('converts between hex and hue, saturation and value without losing the color', () => {
