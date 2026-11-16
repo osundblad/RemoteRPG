@@ -317,6 +317,11 @@ export const ICONS = {
     paths: ['M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z'],
     circles: [{ cx: 12, cy: 12, r: 3 }],
   },
+  /** A clock face: when something happened. */
+  clock: {
+    paths: ['M12 7v5l3 2'],
+    circles: [{ cx: 12, cy: 12, r: 9 }],
+  },
   /** A crossed-out eye: hidden from the players. */
   'eye-off': {
     paths: [

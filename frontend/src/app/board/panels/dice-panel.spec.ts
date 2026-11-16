@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Roll } from '../../core/models';
-import { describeRoll, DicePanel, RollRequest } from './dice-panel';
+import { describeRoll, DicePanel, RollRequest, rollTime } from './dice-panel';
 
 const alice = 'p-alice';
 
@@ -64,6 +64,32 @@ describe('DicePanel', () => {
     );
   });
 
+  it('shows when each roll was made in a popup over the clock after what was rolled', async () => {
+    vi.useFakeTimers();
+    try {
+      const at = new Date(2026, 0, 1, 9, 5).toISOString(); // 09:05 in the test's own time zone
+      const { fixture, el } = setup([roll({ at })]);
+      const clock = el.querySelector('li.roll .time')!;
+      expect(clock.previousElementSibling?.classList).toContain('notation');
+      expect(clock.getAttribute('aria-label')).toBe('Rolled at 09:05');
+      expect(el.querySelector('[role=tooltip]')).toBeNull();
+
+      clock.dispatchEvent(new MouseEvent('mouseenter'));
+      vi.advanceTimersByTime(400);
+      fixture.detectChanges();
+      const tip = el.querySelector('[role=tooltip]');
+      expect(tip?.textContent?.trim()).toBe('09:05');
+      expect(tip?.classList).toContain('compact');
+      expect(tip?.querySelector('p, app-description-view')).toBeNull(); // one plain line, no paragraph
+
+      clock.dispatchEvent(new MouseEvent('mouseleave'));
+      fixture.detectChanges();
+      expect(el.querySelector('[role=tooltip]')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('says when there are no rolls yet', () => {
     expect(setup([]).el.querySelector('li.empty')?.textContent).toContain('No rolls yet');
   });
@@ -97,6 +123,13 @@ describe('DicePanel', () => {
     const label = (isGm: boolean) => setup([], isGm).hidden.closest('label')?.textContent?.trim();
     expect(label(true)).toBe('Hidden from players');
     expect(label(false)).toBe('Only to the GM');
+  });
+});
+
+describe('rollTime', () => {
+  it('gives hours and minutes on a 24-hour clock', () => {
+    expect(rollTime(new Date(2026, 0, 1, 21, 7, 59).toISOString())).toBe('21:07');
+    expect(rollTime(new Date(2026, 0, 1, 0, 0).toISOString())).toBe('00:00');
   });
 });
 

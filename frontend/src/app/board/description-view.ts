@@ -23,13 +23,14 @@ import { MarkdownPipe } from '../core/markdown.pipe';
       color: var(--muted);
       font-style: italic;
     }
-    .md :first-child {
+    /* The Markdown is inserted as HTML, which component styles do not reach unless they pierce into it. */
+    .md ::ng-deep > :first-child {
       margin-top: 0;
     }
-    .md :last-child {
+    .md ::ng-deep > :last-child {
       margin-bottom: 0;
     }
-    .md img {
+    .md ::ng-deep img {
       max-width: 100%;
     }
   `,

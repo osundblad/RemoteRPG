@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import { Roll, RolledTerm } from '../../core/models';
 import { Icon } from '../../ui/icon';
+import { DescriptionTip } from '../description-tip';
 
 /** The dice offered with one click. */
 export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
@@ -26,7 +27,7 @@ export interface RollRequest {
  */
 @Component({
   selector: 'app-dice-panel',
-  imports: [Icon],
+  imports: [Icon, DescriptionTip],
   template: `
     <ol #log class="log" aria-label="Rolls" aria-live="polite">
       @for (roll of rolls(); track roll.id) {
@@ -34,6 +35,10 @@ export interface RollRequest {
           <div class="who">
             <span class="name">{{ roll.participantId === selfId() ? 'You' : roll.name }}</span>
             <span class="notation">{{ roll.notation }}</span>
+            <span #clock class="time" role="img" [attr.aria-label]="'Rolled at ' + timeOf(roll)">
+              <app-icon name="clock" [size]="12" />
+              <app-description-tip compact [anchor]="clock" [description]="timeOf(roll)" />
+            </span>
             @if (roll.hidden) {
               <app-icon
                 name="eye-off"
@@ -113,6 +118,11 @@ export interface RollRequest {
     }
     .notation {
       font-family: ui-monospace, monospace;
+    }
+    .time {
+      display: inline-flex;
+      opacity: 0.7;
+      cursor: default;
     }
     .hidden-mark {
       margin-left: auto;
@@ -202,6 +212,10 @@ export class DicePanel {
     return describeRoll(roll);
   }
 
+  protected timeOf(roll: Roll): string {
+    return rollTime(roll.at);
+  }
+
   protected valueOf(event: Event): string {
     return (event.target as HTMLInputElement).value;
   }
@@ -209,6 +223,13 @@ export class DicePanel {
   protected checkedOf(event: Event): boolean {
     return (event.target as HTMLInputElement).checked;
   }
+}
+
+/** When a roll was made, as hh:mm on a 24-hour clock in the viewer's time zone. */
+export function rollTime(at: string): string {
+  const time = new Date(at);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(time.getHours())}:${pad(time.getMinutes())}`;
 }
 
 /**

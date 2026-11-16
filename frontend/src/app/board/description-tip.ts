@@ -1,5 +1,6 @@
 import {
   afterNextRender,
+  booleanAttribute,
   Component,
   computed,
   DestroyRef,
@@ -29,11 +30,16 @@ const MARGIN = 8;
         #panel
         class="tip"
         role="tooltip"
+        [class.compact]="compact()"
         popover="manual"
         [style.top.px]="position().top"
         [style.left.px]="position().left"
       >
-        <app-description-view [text]="description()" />
+        @if (compact()) {
+          {{ description() }}
+        } @else {
+          <app-description-view [text]="description()" />
+        }
       </div>
     }
   `,
@@ -57,6 +63,13 @@ const MARGIN = 8;
       box-shadow: 0 4px 16px #0008;
       pointer-events: none;
     }
+    /* Like the token card on the board: one line of plain text. */
+    .tip.compact {
+      padding: 0.4rem 0.6rem;
+      font-size: 0.85rem;
+      line-height: 1.2;
+      white-space: nowrap;
+    }
   `,
 })
 export class DescriptionTip {
@@ -65,6 +78,11 @@ export class DescriptionTip {
   readonly description = input<string | null>(null);
   /** How long the pointer rests on the anchor before the popup shows, in milliseconds. */
   readonly delay = input(400);
+  /**
+   * A slim popup for a short plain text, such as a time, shown as it is rather than as Markdown, so there is no room
+   * above and below it.
+   */
+  readonly compact = input(false, { transform: booleanAttribute });
 
   protected readonly open = signal(false);
   protected readonly position = signal({ top: 0, left: 0 });
