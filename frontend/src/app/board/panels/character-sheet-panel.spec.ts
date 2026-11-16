@@ -866,7 +866,7 @@ describe('CharacterSheetPanel', () => {
       fixture.componentRef.setInput('library', [{ ...dragonskin, id: 'lib1', active: null }]);
       await settle();
       expect(root.querySelector('app-gear-picker')).toBeNull();
-      expect(root.textContent).not.toContain('New gear');
+      expect(root.querySelector('button[aria-label="New gear"]')).toBeNull();
       const box = root.querySelector('.gear-list input[type=checkbox]') as HTMLInputElement;
       box.checked = false;
       box.dispatchEvent(new Event('change'));
@@ -893,7 +893,11 @@ describe('CharacterSheetPanel', () => {
       search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
       await settle();
       expect(search.value).toBe('');
-      button('New gear').click();
+      const newGear = root.querySelector('button[aria-label="New gear"]') as HTMLButtonElement;
+      expect(newGear.textContent?.trim()).toBe('New...');
+      expect(root.querySelector('button[aria-label="Upload gear"]')?.textContent?.trim()).toBe('');
+      expect(root.querySelector('button[aria-label="Upload weapons"]')).not.toBeNull();
+      newGear.click();
       await settle();
       expect(rowTitles(root, 'Gear')).toEqual(['Dragonskin', 'Dragonskin 2', '(no name)']);
       const names = root.querySelectorAll<HTMLInputElement>('input[aria-label="Gear name"]');
@@ -916,7 +920,7 @@ describe('CharacterSheetPanel', () => {
     it('adds the gear in a file in Edit sheet, leaving out what the campaign does not have', async () => {
       loadSheet.mockResolvedValue(sheet({ gear: [dragonskin] }));
       const { root, fixture, settle } = await create(armored);
-      expect(root.textContent).not.toContain('Upload gear');
+      expect(root.querySelector('button[aria-label="Upload gear"]')).toBeNull();
       fixture.componentRef.setInput('editing', true);
       await settle();
       const input = root.querySelector('.gear-edit input[type=file]') as HTMLInputElement;

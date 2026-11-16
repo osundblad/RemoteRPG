@@ -380,7 +380,8 @@ function readFoldedSections(): ReadonlySet<string> {
               [showActive]="true"
               [compact]="true"
               [room]="gearRoom()"
-              addLabel="New gear"
+              addLabel="New..."
+              addTitle="New gear"
             >
               @if (libraryGear().length) {
                 <app-gear-picker
@@ -395,12 +396,13 @@ function readFoldedSections(): ReadonlySet<string> {
               }
               <button
                 type="button"
-                class="small"
+                class="small icon upload"
+                aria-label="Upload gear"
                 title="Add the gear and weapons in files (YAML, or ZIP archives of them): gear, sheet or campaign settings files"
                 [disabled]="gearRoom() <= 0"
                 (click)="gearFile.click()"
               >
-                <app-icon name="import" [size]="14" /> Upload gear
+                <app-icon name="import" [size]="14" />
               </button>
               <input
                 #gearFile
@@ -432,7 +434,8 @@ function readFoldedSections(): ReadonlySet<string> {
               [weapons]="true"
               [room]="gearRoom()"
               emptyText="No weapons."
-              addLabel="New weapon"
+              addLabel="New..."
+              addTitle="New weapon"
             >
               @if (libraryWeapons().length) {
                 <app-gear-picker
@@ -447,12 +450,13 @@ function readFoldedSections(): ReadonlySet<string> {
               }
               <button
                 type="button"
-                class="small"
+                class="small icon upload"
+                aria-label="Upload weapons"
                 title="Add the weapons in files (YAML, or ZIP archives of them): weapons, sheet or campaign settings files"
                 [disabled]="gearRoom() <= 0"
                 (click)="weaponFile.click()"
               >
-                <app-icon name="import" [size]="14" /> Upload weapons
+                <app-icon name="import" [size]="14" />
               </button>
               <input
                 #weaponFile
@@ -716,8 +720,15 @@ function readFoldedSections(): ReadonlySet<string> {
         flex-direction: column;
         gap: var(--space-xs);
       }
+      /* The library search takes the room the New... and upload buttons leave in their row. */
       .add-gear {
+        flex: 1;
+        min-width: 0;
         font-size: var(--text-sm);
+      }
+      .upload {
+        flex: none;
+        align-self: stretch;
       }
       .skills,
       .problems {

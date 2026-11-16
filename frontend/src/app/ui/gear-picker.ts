@@ -57,12 +57,18 @@ let nextId = 0;
     </span>
   `,
   styles: `
+    /* As wide as the search box, which narrows when the row it is in has less room. */
+    :host {
+      display: inline-block;
+      min-width: 0;
+    }
     .picker {
       position: relative;
-      display: inline-block;
+      display: block;
     }
     input {
       width: 12rem;
+      max-width: 100%;
     }
     .matches {
       position: absolute;

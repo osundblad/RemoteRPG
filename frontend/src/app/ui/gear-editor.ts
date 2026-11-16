@@ -334,7 +334,14 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
       </datalist>
     }
     <div class="add">
-      <button type="button" class="small" [disabled]="full()" (click)="add()">
+      <button
+        type="button"
+        class="small"
+        [attr.aria-label]="addTitle() ?? null"
+        [attr.title]="addTitle() ?? null"
+        [disabled]="full()"
+        (click)="add()"
+      >
         {{ addLabel() }}
       </button>
       <ng-content />
@@ -462,6 +469,10 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
       gap: var(--space-sm);
       margin-top: 0.3rem;
     }
+    .add > button {
+      flex: none;
+      white-space: nowrap;
+    }
   `,
 })
 export class GearEditor {
@@ -479,6 +490,8 @@ export class GearEditor {
   readonly emptyText = input('No gear.');
   /** The button adding a new, empty piece; what is put inside the editor goes next to it. */
   readonly addLabel = input('Add gear');
+  /** What the add button does, for its tooltip and screen readers, when {@link addLabel} is short (e.g. "New..."). */
+  readonly addTitle = input<string>();
   /** The pieces are weapons, with damage and durability. */
   readonly weapons = input(false);
   /** Shows only the pieces whose name, damage or skill has this in it; a piece without a name yet always shows. */
