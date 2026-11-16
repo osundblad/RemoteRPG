@@ -86,7 +86,7 @@ class MapObjectTests {
 
     private void update(UUID id, boolean playersCanMove, boolean revealed) {
         board.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(id, "Table", picture, 0.5, 1.33, playersCanMove, revealed, false, false, null, null, null));
+                new UpdateObjectCommand(id, "Table", picture, 0.5, 1.33, playersCanMove, revealed, false, false, null, null, null, null));
     }
 
     private List<MapObjectDto> objectsOf(ParticipantPrincipal who) {
@@ -112,7 +112,7 @@ class MapObjectTests {
         assertThat(objectsOf(player)).extracting(MapObjectDto::id).containsExactly(id);
 
         BoardEvent hidden = board.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(id, "Table", picture, 0.5, 1.33, false, false, false, false, null, null, null));
+                new UpdateObjectCommand(id, "Table", picture, 0.5, 1.33, false, false, false, false, null, null, null, null));
         assertThat(filter.forPlayers(hidden)).isEqualTo(BoardEvent.objectRemoved(mapId, id));
         assertThat(objectsOf(player)).isEmpty();
     }
@@ -121,12 +121,12 @@ class MapObjectTests {
     void playersSeeTheNameAndDescriptionOnceRevealed() {
         UUID id = add(100, 100).object().id();
         BoardEvent hidden = board.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(id, "Chest", picture, 1, 1, false, false, false, false, null, "*Locked*", null));
+                new UpdateObjectCommand(id, "Chest", picture, 1, 1, false, false, false, false, null, "*Locked*", null, null));
         assertThat(objectsOf(player)).isEmpty();
         assertThat(filter.forPlayers(hidden)).isNotEqualTo(hidden);
 
         BoardEvent revealed = board.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(id, "Chest", picture, 1, 1, false, true, false, false, null, null, null));
+                new UpdateObjectCommand(id, "Chest", picture, 1, 1, false, true, false, false, null, null, null, null));
 
         // A null description keeps the current one.
         assertThat(revealed.object().description()).isEqualTo("*Locked*");
@@ -191,7 +191,7 @@ class MapObjectTests {
                 new AddObjectCommand("Mine", picture, 0, 0, 1, 1, false, null, null)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
         assertThatThrownBy(() -> board.updateObject(player, sessionId, mapId,
-                new UpdateObjectCommand(id, "Hacked", picture, 1, 1, true, true, true, false, null, null, null)))
+                new UpdateObjectCommand(id, "Hacked", picture, 1, 1, true, true, true, false, null, null, null, null)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
         assertThatThrownBy(() -> board.removeObject(player, sessionId, mapId, new RemoveObjectCommand(id)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
@@ -230,7 +230,7 @@ class MapObjectTests {
 
         UUID table = add(100, 100).object().id();
         board.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(table, "Table", null, 0.5, 1.33, false, false, false, false, null, null, null));
+                new UpdateObjectCommand(table, "Table", null, 0.5, 1.33, false, false, false, false, null, null, null, null));
         assertThat(objectsOf(gm)).filteredOn(o -> o.id().equals(table)).singleElement()
                 .extracting(MapObjectDto::imageId).isNull();
     }
@@ -244,17 +244,17 @@ class MapObjectTests {
         assertThat(pillar.color()).isEqualTo("#aa3300");
 
         MapObjectDto recolored = board.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(pillar.id(), "Pillar", null, 1, 1, false, true, false, true, "#0055ff", null, null)).object();
+                new UpdateObjectCommand(pillar.id(), "Pillar", null, 1, 1, false, true, false, true, "#0055ff", null, null, null)).object();
         assertThat(recolored.color()).isEqualTo("#0055ff");
         assertThat(objectsOf(player).getFirst().color()).isEqualTo("#0055ff");
 
         // Without a color the update keeps the current one.
         MapObjectDto kept = board.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(pillar.id(), "Pillar", null, 1, 1, false, true, false, true, null, null, null)).object();
+                new UpdateObjectCommand(pillar.id(), "Pillar", null, 1, 1, false, true, false, true, null, null, null, null)).object();
         assertThat(kept.color()).isEqualTo("#0055ff");
 
         assertThatThrownBy(() -> board.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(pillar.id(), "Pillar", null, 1, 1, false, true, false, true, "red", null, null)))
+                new UpdateObjectCommand(pillar.id(), "Pillar", null, 1, 1, false, true, false, true, "red", null, null, null)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Color");
     }
 
@@ -307,7 +307,7 @@ class MapObjectTests {
         UUID chest = add(385, 245).object().id();
         update(chest, false, true);
         board.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(bookcase, "Bookcase", picture, 1, 3, false, true, false, false, null, null, null));
+                new UpdateObjectCommand(bookcase, "Bookcase", picture, 1, 3, false, true, false, false, null, null, null, null));
         assertThat(objectsOf(gm).getFirst().blocksVision()).isFalse();
 
         maps.updateFogSettings(gm, sessionId, mapId, new FogSettings(true, true));
@@ -315,7 +315,7 @@ class MapObjectTests {
 
         // Exploration is kept, so start over to see what the PC sees now.
         board.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(bookcase, "Bookcase", picture, 1, 3, false, true, true, false, null, null, null));
+                new UpdateObjectCommand(bookcase, "Bookcase", picture, 1, 3, false, true, true, false, null, null, null, null));
         board.resetExploration(gm, sessionId, mapId);
         assertThat(objectsOf(player)).extracting(MapObjectDto::id).containsExactly(bookcase);
 
@@ -326,6 +326,28 @@ class MapObjectTests {
     }
 
     @Test
+    void anObjectIsSolidUntilTheGmFadesIt() {
+        UUID id = add(100, 100).object().id();
+        assertThat(objectsOf(gm).getFirst().opacity()).isEqualTo(1);
+
+        BoardEvent faded = board.updateObject(gm, sessionId, mapId,
+                new UpdateObjectCommand(id, "Smoke", null, 1, 1, false, true, false, false, null, null, null, 0.604));
+        assertThat(faded.object().opacity()).isEqualTo(0.6);
+        assertThat(objectsOf(player)).singleElement().extracting(MapObjectDto::opacity).isEqualTo(0.6);
+
+        // Without an opacity the update keeps the current one.
+        board.updateObject(gm, sessionId, mapId,
+                new UpdateObjectCommand(id, "Smoke", null, 1, 1, false, true, false, false, null, null, null, null));
+        assertThat(objectsOf(gm).getFirst().opacity()).isEqualTo(0.6);
+
+        for (double invalid : new double[]{0.05, 1.5, Double.NaN}) {
+            assertThatThrownBy(() -> board.updateObject(gm, sessionId, mapId,
+                    new UpdateObjectCommand(id, "Smoke", null, 1, 1, false, true, false, false, null, null, null, invalid)))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Opacity");
+        }
+    }
+
+    @Test
     void aRoundObjectIsAsHighAsItIsWide() {
         MapObjectDto added = board.addObject(gm, sessionId, mapId,
                 new AddObjectCommand("Well", picture, 245, 245, 1.5, 3, true, null, null)).object();
@@ -333,12 +355,12 @@ class MapObjectTests {
         assertThat(added.height()).isEqualTo(1.5);
 
         MapObjectDto updated = board.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(added.id(), "Well", picture, 2, 0.5, false, false, false, true, null, null, null)).object();
+                new UpdateObjectCommand(added.id(), "Well", picture, 2, 0.5, false, false, false, true, null, null, null, null)).object();
         assertThat(updated.width()).isEqualTo(2);
         assertThat(updated.height()).isEqualTo(2);
 
         MapObjectDto square = board.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(added.id(), "Well", picture, 2, 1, false, false, false, false, null, null, null)).object();
+                new UpdateObjectCommand(added.id(), "Well", picture, 2, 1, false, false, false, false, null, null, null, null)).object();
         assertThat(square.round()).isFalse();
         assertThat(square.height()).isEqualTo(1);
     }
@@ -352,7 +374,7 @@ class MapObjectTests {
         UUID pillar = board.addObject(gm, sessionId, mapId,
                 new AddObjectCommand("Pillar", picture, 245, 245, 2, 2, true, null, null)).object().id();
         board.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(pillar, "Pillar", picture, 2, 2, false, true, true, true, null, null, null));
+                new UpdateObjectCommand(pillar, "Pillar", picture, 2, 2, false, true, true, true, null, null, null, null));
         UUID chest = add(385, 245).object().id();
         update(chest, false, true);
 
@@ -384,7 +406,7 @@ class MapObjectTests {
 
         private MapObjectDto makeDarkness(boolean blocksVision, Integer visionLimit) {
             return board.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(darkness, "Darkness", null, 3, 3,
-                    false, true, blocksVision, false, null, null, visionLimit)).object();
+                    false, true, blocksVision, false, null, null, visionLimit, null)).object();
         }
 
         private UUID npc(String name, double x, double y) {

@@ -76,6 +76,7 @@ const table: MapObject = {
   revealed: false,
   blocksVision: false,
   visionLimit: null,
+  opacity: 1,
   color: '#808080',
   round: false,
   stackOrder: 1,

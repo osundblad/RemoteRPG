@@ -242,6 +242,7 @@ describe('SidePanel descriptions', () => {
     revealed: true,
     blocksVision: false,
     visionLimit: null,
+    opacity: 1,
     round: false,
     stackOrder: 1,
     color: '#808080',

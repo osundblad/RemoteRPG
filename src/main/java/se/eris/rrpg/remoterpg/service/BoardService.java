@@ -826,6 +826,9 @@ public class BoardService {
         if (cmd.description() != null) {
             object.setDescription(description(cmd.description()));
         }
+        if (cmd.opacity() != null) {
+            object.setOpacity(opacity(cmd.opacity()));
+        }
         MapObject saved = objects.save(object);
         if (viewChanged) {
             fog.autoRecalculate(mapId);
@@ -862,6 +865,14 @@ public class BoardService {
                     + " squares");
         }
         return Math.round(squares * 100) / 100.0;
+    }
+
+    /** How opaque an object is drawn, from 0.1 to 1, kept to two decimals. */
+    static double opacity(double opacity) {
+        if (!Double.isFinite(opacity) || opacity < 0.1 || opacity > 1) {
+            throw Errors.badRequest("Opacity must be between 0.1 and 1");
+        }
+        return Math.round(opacity * 100) / 100.0;
     }
 
     /** How far a PC sees inside darkness, in squares, or null for an object that is not darkness. */

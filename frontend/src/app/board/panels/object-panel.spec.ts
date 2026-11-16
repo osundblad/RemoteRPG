@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { MapObject, UpdateObjectCommand } from '../../core/models';
 import { SettingsService } from '../../core/settings.service';
 import { colorSwatch, pickColor } from '../../../testing/dom-helpers';
-import { movedTo, NewObject, ObjectPanel } from './object-panel';
+import { DARKNESS_OPACITY, movedTo, NewObject, ObjectPanel } from './object-panel';
 
 describe('movedTo', () => {
   const ids = ['a', 'b', 'c', 'd'];
@@ -36,6 +36,7 @@ describe('ObjectPanel', () => {
     revealed: false,
     blocksVision: false,
     visionLimit: null,
+    opacity: 1,
     color: '#808080',
     round: false,
     stackOrder: 1,
@@ -69,7 +70,7 @@ describe('ObjectPanel', () => {
     expect(requested).toEqual([table]);
   });
 
-  it('makes the selected object darkness, at first with no vision inside it', () => {
+  it('makes the selected object darkness, see-through and at first with no vision inside it', () => {
     const { fixture, field } = setup(table);
     const changes: UpdateObjectCommand[] = [];
     fixture.componentInstance.changed.subscribe((c) => changes.push(c));
@@ -79,7 +80,36 @@ describe('ObjectPanel', () => {
     expect(darkness.checked).toBe(false);
     darkness.checked = true;
     darkness.dispatchEvent(new Event('change'));
-    expect(changes).toEqual([expect.objectContaining({ objectId: 'o1', visionLimit: 0 })]);
+    expect(changes).toEqual([
+      expect.objectContaining({ objectId: 'o1', visionLimit: 0, opacity: DARKNESS_OPACITY }),
+    ]);
+  });
+
+  it('keeps the opacity of an object already faded when it becomes darkness', () => {
+    const { fixture, field } = setup({ ...table, opacity: 0.3 });
+    const changes: UpdateObjectCommand[] = [];
+    fixture.componentInstance.changed.subscribe((c) => changes.push(c));
+    const darkness = field('Darkness');
+    darkness.checked = true;
+    darkness.dispatchEvent(new Event('change'));
+    expect(changes).toEqual([expect.objectContaining({ visionLimit: 0, opacity: 0.3 })]);
+  });
+
+  it('sets the opacity as a percentage from 10 to 100', () => {
+    const { fixture, field } = setup(table);
+    const changes: UpdateObjectCommand[] = [];
+    fixture.componentInstance.changed.subscribe((c) => changes.push(c));
+    const opacity = field('Opacity');
+    expect(opacity.value).toBe('100');
+
+    opacity.value = '40';
+    opacity.dispatchEvent(new Event('change'));
+    for (const invalid of ['5', '150', '']) {
+      opacity.value = invalid;
+      opacity.dispatchEvent(new Event('change'));
+      expect(opacity.value).toBe('100');
+    }
+    expect(changes).toEqual([expect.objectContaining({ objectId: 'o1', opacity: 0.4 })]);
   });
 
   it('sets how far PCs see inside darkness, and turns darkness off again', () => {

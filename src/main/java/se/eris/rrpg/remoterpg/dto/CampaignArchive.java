@@ -254,11 +254,12 @@ public record CampaignArchive(
      * objects; those objects were rectangles. {@code color} is missing from archives made before objects had one;
      * those objects were grey. {@code description} is missing from archives made before objects had one.
      * {@code visionLimit} is null for objects that are not darkness, and missing from archives made before darkness.
+     * {@code opacity} is missing from archives made before objects had one; those objects were solid.
      */
     public record ObjectEntry(String name, UUID imageId, double x, double y, double width, double height,
                               double rotation, boolean playersCanMove, boolean revealed, Instant createdAt,
                               Boolean blocksVision, Boolean round, String color, String description,
-                              Integer visionLimit) {
+                              Integer visionLimit, Double opacity) {
     }
 
     /**

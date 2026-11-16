@@ -19,22 +19,25 @@ describe('objectAlpha', () => {
     stackOrder: 1,
     color: '#808080',
     visionLimit: null,
+    opacity: 1,
   };
   const darkness: MapObject = { ...object, visionLimit: 1 };
 
-  it('draws every object opaque for players', () => {
+  it('draws objects with their own opacity for players', () => {
     expect(objectAlpha(object, false, false)).toBe(1);
-    expect(objectAlpha(darkness, false, false)).toBe(1);
+    expect(objectAlpha({ ...darkness, opacity: 0.6 }, false, false)).toBe(0.6);
   });
 
   it('dims objects the players cannot see for the game master', () => {
     expect(objectAlpha(object, true, true)).toBe(1);
     expect(objectAlpha(object, true, false)).toBe(0.5);
     expect(objectAlpha({ ...object, revealed: false }, true, true)).toBe(0.5);
+    expect(objectAlpha({ ...object, opacity: 0.6, revealed: false }, true, true)).toBe(0.3);
   });
 
   it('shows darkness see-through to the game master, whether or not its centre is explored', () => {
     expect(objectAlpha(darkness, true, false)).toBe(GM_DARKNESS_ALPHA);
     expect(objectAlpha({ ...darkness, revealed: false }, true, true)).toBe(GM_DARKNESS_ALPHA / 2);
+    expect(objectAlpha({ ...darkness, opacity: 0.2 }, true, false)).toBe(0.2);
   });
 });

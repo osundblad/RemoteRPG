@@ -157,9 +157,10 @@ at the end of a row:
   others.
 - **Eye (GM):** reveal the object to the players, or hide it again. New objects start hidden.
 - **Pencil (GM):** open the object's editor below the list: **Name**, **Description** (Markdown, shown to the players
-  once the object is revealed), image or color, shape and size, rotation, and whether players can move it, see it,
-  and whether it blocks the field of vision or is **Darkness**. Press it again, press **Done** or select something else
-  to close it.
+  once the object is revealed), image or color, shape and size, rotation, **Opacity** (10 to 100%, how see-through
+  it is drawn, image included, for things like smoke, water or glass), and whether players can move it, see it, and
+  whether it blocks the field of vision or is **Darkness**. Press it again, press **Done** or select something else to
+  close it.
 - **Cross hairs:** center the map view on the object.
 - **Trash (GM):** delete the object, after confirming.
 
@@ -177,8 +178,9 @@ line of sight reaches only **Vision inside** squares (0 to 30) into it, whether 
 from outside. At 0 a PC outside sees nothing in it and a PC inside sees nothing at all. A PC near the edge of the
 darkness still sees out on that side, and a PC can see through a strip of darkness narrower than the limit. Unlike a
 blocking object, seeing its edge does not reveal what is inside. Players see the darkness itself, once revealed, as
-soon as they have looked at its edge. The GM sees it see-through and can move, turn and resize it like any other
-object; with automatic recalculation the fog follows at once.
+soon as they have looked at its edge. Darkness starts at 60% opacity (unless the object was already faded), so the
+players see the floor darkened where their PCs see into it; the fog covers the rest. The GM sees it at most 40% opaque
+and can move, turn and resize it like any other object; with automatic recalculation the fog follows at once.
 
 ### Controls:
 

@@ -421,6 +421,8 @@ export interface MapObject {
    * is seen. Null for an ordinary object.
    */
   visionLimit: number | null;
+  /** How opaque it is drawn, image included, from 0.1 (faint) to 1 (solid). */
+  opacity: number;
 }
 
 export interface Stroke {
@@ -798,6 +800,8 @@ export interface UpdateObjectCommand {
   description: string;
   /** Makes the object darkness, see {@link MapObject.visionLimit}; null makes it an ordinary object. */
   visionLimit: number | null;
+  /** From 0.1 to 1; left out, the object keeps its opacity. */
+  opacity?: number;
 }
 
 /** A token on another map that can be copied onto the current one (GM only). */

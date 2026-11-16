@@ -13,6 +13,9 @@ import { DescriptionTip } from '../description-tip';
 import { DescriptionView } from '../description-view';
 import { ImageColorSelector } from '../image-color-selector';
 
+/** How opaque darkness starts, so that the players see the floor where their PCs see into it. */
+export const DARKNESS_OPACITY = 0.6;
+
 /** What the add-object form produces; the page uploads the picture if needed and places the object. */
 export interface NewObject {
   name: string;
@@ -283,6 +286,17 @@ const MAX_SIZE = 50;
             >Rotation (degrees)
             <input type="number" step="15" [value]="o.rotation" (change)="onRotation(o, $event)" />
           </label>
+          <label class="field" title="How see-through the object is drawn, its image included"
+            >Opacity (%)
+            <input
+              type="number"
+              min="10"
+              max="100"
+              step="10"
+              [value]="percent(o.opacity)"
+              (change)="onOpacity(o, $event)"
+            />
+          </label>
           <label class="field check">
             <input
               type="checkbox"
@@ -317,7 +331,7 @@ const MAX_SIZE = 50;
             <input
               type="checkbox"
               [checked]="o.visionLimit !== null"
-              (change)="changed.emit(command(o, { visionLimit: checked($event) ? 0 : null }))"
+              (change)="onDarkness(o, $event)"
             />
             Darkness
           </label>
@@ -691,6 +705,7 @@ export class ObjectPanel {
       color: o.color,
       description: o.description ?? '',
       visionLimit: o.visionLimit,
+      opacity: o.opacity,
       ...change,
     };
   }
@@ -722,6 +737,34 @@ export class ObjectPanel {
       return;
     }
     this.changed.emit(this.command(o, { [side]: roundSize(value) }));
+  }
+
+  /**
+   * Turns darkness on, at first with no vision inside it, or off again. Darkness starts see-through, so the players
+   * see the floor where their PCs see into it; an object the GM has already faded keeps its opacity.
+   */
+  protected onDarkness(o: MapObject, event: Event): void {
+    if (!this.checked(event)) {
+      this.changed.emit(this.command(o, { visionLimit: null }));
+      return;
+    }
+    const opacity = o.opacity === 1 ? DARKNESS_OPACITY : o.opacity;
+    this.changed.emit(this.command(o, { visionLimit: 0, opacity }));
+  }
+
+  protected percent(opacity: number): number {
+    return Math.round(opacity * 100);
+  }
+
+  /** A percentage from 10 to 100; anything else puts back the current opacity. */
+  protected onOpacity(o: MapObject, event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const value = Number(input.value);
+    if (input.value.trim() === '' || !Number.isFinite(value) || value < 10 || value > 100) {
+      input.value = String(this.percent(o.opacity));
+      return;
+    }
+    this.changed.emit(this.command(o, { opacity: Math.round(value) / 100 }));
   }
 
   /** A whole number of squares from 0 to the longest vision; anything else puts back the current limit. */

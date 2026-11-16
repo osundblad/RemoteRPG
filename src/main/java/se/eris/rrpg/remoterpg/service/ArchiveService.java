@@ -329,7 +329,7 @@ public class ArchiveService {
                         .map(o -> new ObjectEntry(o.getName(), o.getImageId(), o.getX(), o.getY(), o.getWidth(),
                                 o.getHeight(), o.getRotation(), o.isPlayersCanMove(), o.isRevealed(),
                                 o.getCreatedAt(), o.isBlocksVision(), o.isRound(), o.getColor(), o.getDescription(),
-                                o.getVisionLimit()))
+                                o.getVisionLimit(), o.getOpacity()))
                         .toList(),
                 map.getBackgroundColor(),
                 map.getDefaultVisionRadius(),
@@ -793,6 +793,7 @@ public class ArchiveService {
             object.setRevealed(entry.revealed());
             object.setBlocksVision(Boolean.TRUE.equals(entry.blocksVision()));
             object.setVisionLimit(BoardService.visionLimit(entry.visionLimit()));
+            object.setOpacity(entry.opacity() == null ? 1 : BoardService.opacity(entry.opacity()));
             object.setCreatedAt(createdAt(entry.createdAt()));
             objects.save(object);
         }

@@ -83,6 +83,10 @@ public class MapObject {
      */
     private Integer visionLimit;
 
+    /** How opaque the object is drawn, from 0.1 (faint) to 1 (solid); its image too, if it has one. */
+    @Column(nullable = false)
+    private double opacity = 1;
+
     /** A disc instead of a rectangle; its diameter is {@link #width}, and {@link #height} is kept equal to it. */
     @Column(nullable = false)
     private boolean round;

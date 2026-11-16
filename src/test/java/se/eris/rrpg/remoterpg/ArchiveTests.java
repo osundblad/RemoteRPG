@@ -180,11 +180,11 @@ class ArchiveTests {
         UUID objectId = board.addObject(gm, sessionId, mapId, new AddObjectCommand("Table", table, 140, 175, 2, 1.33, false, null, "A **sturdy** table"))
                 .object().id();
         board.moveObject(gm, sessionId, mapId, new MoveObjectCommand(objectId, 150, 180, 45, true));
-        board.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(objectId, "Table", table, 2, 1.33, true, true, true, false, null, null, null));
+        board.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(objectId, "Table", table, 2, 1.33, true, true, true, false, null, null, null, null));
         board.addObject(gm, sessionId, mapId, new AddObjectCommand("Well", table, 350, 175, 1.5, 1.5, true, null, null));
         UUID pillar = board.addObject(gm, sessionId, mapId, new AddObjectCommand("Pillar", null, 420, 175, 1, 1, true, "#aa3300", null))
                 .object().id();
-        board.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(pillar, "Darkness", null, 1, 1, false, false, false, true, null, null, 1));
+        board.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(pillar, "Darkness", null, 1, 1, false, false, false, true, null, null, 1, 0.6));
         maps.updateFogSettings(gm, sessionId, mapId, new FogSettings(true, false));
         board.recalculateFog(gm, sessionId, mapId);
         UUID secondMap = maps.addMap(gm, sessionId, new AddMapCommand("Cellar")).map().id();
@@ -218,7 +218,10 @@ class ArchiveTests {
                     .isEqualTo(withoutIds(original.maps().get(i), originalImages));
         }
         assertThat(copy.maps().getFirst().objects()).filteredOn(o -> o.name().equals("Darkness")).singleElement()
-                .extracting(MapObjectDto::visionLimit).isEqualTo(1);
+                .satisfies(o -> {
+                    assertThat(o.visionLimit()).isEqualTo(1);
+                    assertThat(o.opacity()).isEqualTo(0.6);
+                });
 
         // The hero and its copy on the cellar are still one character, under a new character id.
         UUID heroCharacter = copy.maps().getFirst().tokens().stream().filter(t -> t.label().equals("Hero"))
@@ -289,7 +292,7 @@ class ArchiveTests {
         UUID table = images.store(gm, sessionId, TestImages.png("Table.png"), ImageType.OBJECT);
         UUID objectId = board.addObject(gm, sessionId, mapId, new AddObjectCommand("Table", table, 140, 175, 2, 1, false, null, null))
                 .object().id();
-        board.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(objectId, "Table", table, 2, 1, false, true, true, false, null, null, null));
+        board.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(objectId, "Table", table, 2, 1, false, true, true, false, null, null, null, null));
         byte[] archive = rewrite(export(sessionId), campaign -> {
             campaign.get("maps").forEach(map -> map.get("objects")
                     .forEach(object -> ((ObjectNode) object).remove("blocksVision")));
@@ -306,10 +309,28 @@ class ArchiveTests {
     }
 
     @Test
+    void objectsFromArchivesMadeBeforeObjectsHadAnOpacityAreSolid() throws IOException {
+        UUID objectId = board.addObject(gm, sessionId, mapId, new AddObjectCommand("Smoke", null, 140, 175, 2, 2, true, null, null))
+                .object().id();
+        board.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(objectId, "Smoke", null, 2, 2, false, true, false, true, null, null, null, 0.3));
+        byte[] archive = rewrite(export(sessionId), campaign -> {
+            campaign.get("maps").forEach(map -> map.get("objects")
+                    .forEach(object -> ((ObjectNode) object).remove("opacity")));
+            return campaign;
+        });
+
+        SessionInfo imported = archives.importArchive(gm, new ByteArrayInputStream(archive));
+
+        ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
+        assertThat(sessions.snapshot(newGm, imported.sessionId()).maps().getFirst().objects())
+                .singleElement().extracting(MapObjectDto::opacity).isEqualTo(1.0);
+    }
+
+    @Test
     void objectsFromArchivesMadeBeforeDarknessAreNotDarkness() throws IOException {
         UUID objectId = board.addObject(gm, sessionId, mapId, new AddObjectCommand("Darkness", null, 140, 175, 2, 2, true, null, null))
                 .object().id();
-        board.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(objectId, "Darkness", null, 2, 2, false, true, false, true, null, null, 0));
+        board.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(objectId, "Darkness", null, 2, 2, false, true, false, true, null, null, 0, null));
         byte[] archive = rewrite(export(sessionId), campaign -> {
             campaign.get("maps").forEach(map -> map.get("objects")
                     .forEach(object -> ((ObjectNode) object).remove("visionLimit")));
@@ -774,7 +795,7 @@ class ArchiveTests {
                 map.objects().stream().map(o -> new MapObjectDto(none, o.name(), o.description(),
                         o.imageId() == null ? null : nameId(imageNames.get(o.imageId())),
                         o.x(), o.y(), o.width(), o.height(), o.rotation(), o.playersCanMove(), o.revealed(),
-                        o.blocksVision(), o.round(), o.stackOrder(), o.color(), o.visionLimit())).toList());
+                        o.blocksVision(), o.round(), o.stackOrder(), o.color(), o.visionLimit(), o.opacity())).toList());
     }
 
     private static UUID nameId(String name) {
