@@ -10,7 +10,9 @@ import se.eris.rrpg.remoterpg.generator.engine.Limits;
 import se.eris.rrpg.remoterpg.generator.engine.MissingTableException;
 import se.eris.rrpg.remoterpg.generator.engine.Parameter;
 import se.eris.rrpg.remoterpg.generator.engine.Parameters;
+import se.eris.rrpg.remoterpg.generator.engine.RollContext;
 import se.eris.rrpg.remoterpg.generator.engine.RollResult;
+import se.eris.rrpg.remoterpg.generator.VariableContext;
 import se.eris.rrpg.remoterpg.generator.engine.TableDepthException;
 import se.eris.rrpg.remoterpg.generator.engine.table.weight.WeightTableEntry;
 import se.eris.rrpg.remoterpg.generator.engine.WeightMods;
@@ -130,6 +132,48 @@ class WeightTableTests {
         assertThat(result.string()).isEmpty();
         assertThat(result.getAttribute(EvaluatedTableEntry.FAILURE))
                 .containsExactly("No possible result from table [metal]");
+    }
+
+    @Test
+    void entriesReadTheRollsVariables() {
+        WeightTable strength = WeightTable.from("strength", Set.of(WeightTableEntry.from(null, 1,
+                new EvaluatableString("STO $1, ${$STO > 10 ? 'stark' : 'svag'}"),
+                Attributes.from(Map.of("bonus", List.of("${$STO / 2}"))), WeightMods.empty(), Set.of(),
+                Expressions.from("$STO * 2"), Limits.empty())));
+        VariableContext variables = VariableContext.newInstance();
+        variables.put("STO", 12.0);
+
+        RollResult result = TableEvaluation.fromTables(RollContext.of(random, Parameters.empty(), variables),
+                List.of(strength)).roll("strength");
+
+        assertThat(result.string()).isEqualTo("STO 24, stark");
+        assertThat(result.getAttribute("bonus")).containsExactly("6");
+    }
+
+    @Test
+    void subTablesAndLaterRollsShareTheVariablesOfOneRoll() {
+        WeightTable setter = WeightTable.from("setter", Set.of(WeightTableEntry.from(null, 1,
+                new EvaluatableString("set"), Attributes.empty(), WeightMods.empty(), Set.of(),
+                Expressions.from("n=$n + 1"), Limits.empty())));
+        WeightTable reader = WeightTable.from("reader", Set.of(WeightTableEntry.from(1,
+                new EvaluatableString("${$n}"))));
+        WeightTable outer = WeightTable.from("outer", Set.of(WeightTableEntry.from(1,
+                new EvaluatableString("$[setter] $[reader] $[sub]"))), List.of(WeightTable.from("sub",
+                Set.of(WeightTableEntry.from(1, new EvaluatableString("${$n * 10}"))))));
+        VariableContext variables = VariableContext.newInstance();
+        variables.put("n", 1.0);
+
+        assertThat(TableEvaluation.fromTables(RollContext.of(random, Parameters.empty(), variables),
+                List.of(outer, setter, reader)).roll("outer").string()).isEqualTo("set 2 20");
+    }
+
+    @Test
+    void aRollWithoutVariablesHasNone() {
+        WeightTable reader = WeightTable.from("reader", Set.of(WeightTableEntry.from(1,
+                new EvaluatableString("${$n}"))));
+
+        assertThatThrownBy(() -> TableEvaluation.fromTables(random, Parameters.empty(), reader).roll("reader"))
+                .isInstanceOf(se.eris.rrpg.remoterpg.generator.engine.VariableNotInContextException.class);
     }
 
     @Test

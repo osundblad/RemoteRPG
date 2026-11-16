@@ -374,6 +374,61 @@ class GeneratorTests {
                 .allSatisfy(roll -> assertThat(roll.attributes()).containsEntry("typ", List.of("vapen")));
     }
 
+    /** Every bundled system's tables and forms (json, json5, yaml) upload cleanly, and every form rolls in full. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"Drakar & Demoner", "RuneQuest"})
+    void theBundledSystemsRoll(String system) throws Exception {
+        Map<String, byte[]> files = new LinkedHashMap<>();
+        try (Stream<Path> walk = Files.walk(Path.of("systems", system, "tables"))) {
+            for (Path file : walk.filter(Files::isRegularFile).filter(f -> !f.getFileName().toString().startsWith("."))
+                    .toList()) {
+                files.put(file.getFileName().toString(), Files.readAllBytes(file));
+            }
+        }
+        GeneratorProjectDto p = project(system, false);
+
+        GeneratorUploadResult result = generator.upload(aliceGm, alice, p.id(), files, false);
+
+        assertThat(result.errors()).isEmpty();
+        assertThat(result.added()).hasSize(files.size());
+        for (GeneratorFormSummaryDto summary : generator.forms(aliceGm, alice, p.id())) {
+            assertThat(generator.form(aliceGm, alice, p.id(), summary.name()).warnings()).as(summary.name()).isEmpty();
+            assertThat(generator.rollForm(aliceGm, alice, p.id(), summary.name(), new GeneratorFormRollRequest(10)))
+                    .as(summary.name())
+                    .hasSize(10)
+                    .allSatisfy(text -> assertThat(text).doesNotContain("$[").doesNotContain("${"));
+        }
+    }
+
+    @Test
+    void theBundledWeaponTablesHaveGearForEveryRow() {
+        GeneratorProjectDto p = project("Weapons", false);
+        Map<String, byte[]> files = new LinkedHashMap<>();
+        for (String table : List.of("närstridsvapen", "avståndsvapen", "kastvapen")) {
+            files.put(table + ".json", readBytes(Path.of("systems", "Drakar & Demoner", "tables", table + ".json")));
+        }
+        generator.upload(aliceGm, alice, p.id(), files, false);
+
+        for (String table : List.of("närstridsvapen", "avståndsvapen", "kastvapen")) {
+            assertThat(generator.table(aliceGm, alice, p.id(), table).warnings()).as(table).isEmpty();
+            assertThat(generator.roll(aliceGm, alice, p.id(), new GeneratorRollRequest(table, 30, List.of())))
+                    .as(table)
+                    .allSatisfy(roll -> {
+                        assertThat(roll.attributes()).containsKeys("skada", "sty_krav", "räckvidd", "vikt", "pris");
+                        assertThat(roll.attributes().get("gear")).singleElement().asString()
+                                .startsWith(roll.result() + ": { damage: ").endsWith("skill: " + roll.result() + " }");
+                    });
+        }
+    }
+
+    private static byte[] readBytes(Path path) {
+        try {
+            return Files.readAllBytes(path);
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+        }
+    }
+
     @Test
     void formsPassTheirVariablesToTheTables() {
         GeneratorProjectDto p = project("Variables", false);
@@ -388,6 +443,7 @@ class GeneratorTests {
                 damage: 1T8+$[skadebonus value=$STO+$STY]
                 """), false);
 
+        assertThat(generator.table(aliceGm, alice, p.id(), "skadebonus").table().value()).isEqualTo("$value");
         assertThat(generator.form(aliceGm, alice, p.id(), "orc.yaml").warnings()).isEmpty();
         assertThat(generator.rollForm(aliceGm, alice, p.id(), "orc.yaml", new GeneratorFormRollRequest(1)))
                 .containsExactly("""

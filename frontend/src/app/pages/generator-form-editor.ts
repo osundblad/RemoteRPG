@@ -8,7 +8,8 @@ import { Component, input, output } from '@angular/core';
       <code>$[table]</code> rolls a table, <code>$[table.attribute]</code> gives the roll's
       attribute, <code>$[table race:elf, magic]</code> sets parameters, <code>$[table#2]</code> is
       another roll of it, <code>$[table value=$sto+$sty]</code> gives the roll a variable. Tables read the
-      form's variables. <code>{{ expression }}</code> is an expression. <code>$$[</code> and
+      form's variables. <code>{{ expression }}</code> is an expression, which can choose:
+      <code>{{ conditional }}</code>. <code>$$[</code> and
       <code>{{ escapedExpression }}</code> are written as they are.
     </p>
     <textarea
@@ -49,6 +50,7 @@ export class GeneratorFormEditor {
   readonly changed = output<string>();
 
   protected readonly expression = '${nd(3, 6)}';
+  protected readonly conditional = "${$sty > 15 ? 'stark' : 'svag'}";
   protected readonly escapedExpression = '$${';
 
   protected valueOf(event: Event): string {

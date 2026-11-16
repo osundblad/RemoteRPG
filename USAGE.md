@@ -304,6 +304,9 @@ campaign. The players never see them.
 - `${expression}` in the result and the attributes is evaluated where it stands, e.g. `"${nd(2, 6)} gp"` or
   `"${floor($value/10)}d6"`; `$1` inside it is the first expression's value. `$$` is a literal `$`. (`${1}` is the
   old way to write `$1` and still works.)
+- Expressions can choose: `cond ? a : b`, chained for else-if (`$v <= 5 ? '' : $v <= 10 ? 'd4' : 'd6'`), with
+  `== != < <= > >=` and `&& || !`. Comparisons give 1 or 0, `==` compares text when a side is text
+  (`$ras == 'orch'`), and only the chosen branch is rolled. Example: `"${$STY > 15 ? 'stark' : 'svag'}"`.
 - `attributes` are collected along all the tables rolled and come with the result.
 - `parameters` are set when the row is rolled; `weightMods` change a row's weight while a parameter is set:
   `=N`, `*N`, `*N/M`, `/N`, `+N`, `-N` or `X` (never), applied in that order. Example:

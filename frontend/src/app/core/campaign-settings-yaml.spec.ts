@@ -633,7 +633,7 @@ describe('campaign settings files', () => {
 
   it('keep the ids of the skills and groups of the same names', () => {
     const read = campaignSettingsFromYaml(
-      'skills:\n  # uppfatning\n  - lyssna\n  - Simma\n',
+      'skills:\n  # uppfattning\n  - lyssna\n  - Simma\n',
       ICONS,
     );
     if (!read.ok) {

@@ -1,0 +1,121 @@
+package se.eris.rrpg.remoterpg.generator;
+
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class TableValidatorTests {
+
+    private static EntryJson row(String result, String... expressions) {
+        return new EntryJson(null, null, result, null, null, null, expressions.length == 0 ? null : List.of(expressions),
+                null, null);
+    }
+
+    private static EntryJson rangeRow(String range, String result) {
+        return new EntryJson(null, range, result, null, null, null, null, null, null);
+    }
+
+    private static TableValidator.Result validate(TableJson table) {
+        return TableValidator.validate(table, Set.of("metal"));
+    }
+
+    private static TableJson weight(EntryJson... rows) {
+        return new TableJson("t", List.of(rows), List.of());
+    }
+
+    @Nested
+    class Results {
+
+        @ParameterizedTest
+        @ValueSource(strings = {"$1 gp", "${1} gp", "$[metal] $1", "${2 * $1} gp", "$$5 and $${x}", "${d(6)} [metal]"})
+        void goodResultsHaveNoProblems(String result) {
+            TableValidator.Result checked = validate(weight(row(result, "d(6)")));
+
+            assertThat(checked.errors()).isEmpty();
+            assertThat(checked.warnings()).isEmpty();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"$2", "${2}", "${$2 + 1}"})
+        void aRefWithoutAnExpressionIsAWarning(String result) {
+            assertThat(validate(weight(row(result, "d(6)"))).warnings())
+                    .containsExactly("t, row 1: there is no expression 2 for $2");
+        }
+
+        @Test
+        void aRefInTheTablesAttributesIsAWarning() {
+            TableJson table = new TableJson("t", null, null, Map.of("note", List.of("costs $1")), List.of(row("x")),
+                    List.of());
+
+            assertThat(validate(table).warnings()).containsExactly("t: there is no expression 1 for $1");
+        }
+
+        @Test
+        void anUnclosedExpressionIsAnError() {
+            assertThat(validate(weight(row("${d(6)"))).errors()).singleElement().asString()
+                    .startsWith("t, row 1: ${ is never closed");
+        }
+
+        @Test
+        void aBadInlineExpressionIsAWarning() {
+            assertThat(validate(weight(row("${d(6) +}"))).warnings()).singleElement().asString()
+                    .startsWith("t, row 1: ${d(6) +}: ");
+        }
+
+        @Test
+        void inlineExpressionsMayUseVariablesThatAreSetLater() {
+            assertThat(validate(weight(row("${$STO > 10 ? 'stark' : 'svag'}"))).warnings()).isEmpty();
+        }
+
+        @Test
+        void aRollOnAnUnknownTableIsAWarningWithOrWithoutTheDollar() {
+            assertThat(validate(weight(row("$[gold] [silver]"))).warnings())
+                    .containsExactly("t, row 1: no table called gold", "t, row 1: no table called silver");
+        }
+    }
+
+    @Nested
+    class RangeValue {
+
+        private static TableJson range(String value) {
+            return new TableJson("r", "range", null, null, List.of(rangeRow("1-5", "a"), rangeRow("*", "b")),
+                    List.of(), value);
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"$value", "$STO + $STY", "$ras == 'orch' ? 1 : 2", "floor($STO / 2)"})
+        void aGoodValueHasNoProblems(String value) {
+            TableValidator.Result checked = validate(range(value));
+
+            assertThat(checked.errors()).isEmpty();
+            assertThat(checked.warnings()).isEmpty();
+        }
+
+        @Test
+        void aBadValueIsAnError() {
+            assertThat(validate(range("$value +")).errors()).singleElement().asString()
+                    .startsWith("r: the value $value +: ");
+        }
+
+        @Test
+        void onlyARangeTableUsesAValue() {
+            TableJson table = new TableJson("t", null, null, null, List.of(row("x")), List.of(), "$value");
+
+            assertThat(validate(table).warnings()).containsExactly("t: only a range table uses a value");
+        }
+
+        @Test
+        void anUnknownTypeIsStillAnError() {
+            TableJson table = new TableJson("t", "dice", null, null, List.of(row("x")), List.of());
+
+            assertThat(validate(table).errors()).containsExactly("t: the type is weight or range, not dice");
+        }
+    }
+}

@@ -37,6 +37,66 @@ class DiceExpressionTests {
     }
 
     @Test
+    void conditionsChooseAValue() {
+        assertThat(eval("1 < 2 ? 'a' : 'b'")).isEqualTo("a");
+        assertThat(eval("1 > 2 ? 'a' : 'b'")).isEqualTo("b");
+        VariableContext v = VariableContext.newInstance();
+        v.put("v", 8);
+        assertThat(eval("$v <= 5 ? 'none' : $v <= 10 ? 'd4' : 'd6'", v)).isEqualTo("d4");
+        assertThat(eval("1 ? 0 ? 'x' : 'y' : 'z'")).isEqualTo("y");
+        assertThat(eval("(2 > 1 ? 3 : 4) * 2")).isEqualTo("6");
+        assertThat(eval("max(1 > 0 ? 7 : 2, 3)")).isEqualTo("7");
+    }
+
+    @Test
+    void comparisonsAndLogicGiveOneOrZero() {
+        assertThat(eval("2 == 2")).isEqualTo("1");
+        assertThat(eval("2 != 2")).isEqualTo("0");
+        assertThat(eval("2 <= 2")).isEqualTo("1");
+        assertThat(eval("3 >= 4")).isEqualTo("0");
+        assertThat(eval("'orch' == 'orch'")).isEqualTo("1");
+        assertThat(eval("'orch' != 'alv'")).isEqualTo("1");
+        assertThat(eval("'7' == 7")).isEqualTo("1");
+        assertThat(eval("1 + 1 == 2 && 3 > 2")).isEqualTo("1");
+        assertThat(eval("0 || 'x'")).isEqualTo("1");
+        assertThat(eval("!0")).isEqualTo("1");
+        assertThat(eval("!'0'")).isEqualTo("1");
+        assertThat(eval("!''")).isEqualTo("1");
+        assertThat(eval("1 && 0 || 1")).isEqualTo("1");
+    }
+
+    @Test
+    void onlyTheChosenBranchIsEvaluated() {
+        int[] rolls = {0};
+        IntUnaryOperator counting = sides -> {
+            rolls[0]++;
+            return sides;
+        };
+        assertThat(DiceExpression.evaluate("1 ? 5 : d(6) + nd(3, 6)", counting)).isEqualTo("5");
+        assertThat(DiceExpression.evaluate("0 && d(6)", counting)).isEqualTo("0");
+        assertThat(DiceExpression.evaluate("1 || d(6)", counting)).isEqualTo("1");
+        assertThat(rolls[0]).isZero();
+
+        assertThat(eval("0 ? $missing : 1")).isEqualTo("1");
+        assertThat(eval("0 && $missing")).isEqualTo("0");
+        assertThat(eval("1 ? 2 : 1 / 0")).isEqualTo("2");
+        assertThat(eval("1 ? 2 : clamp(1, 5, $missing) + ndh(3, $missing, 6) + 'a' * 2")).isEqualTo("2");
+        assertThatThrownBy(() -> eval("1 ? $missing : 0")).isInstanceOf(VariableNotInContextException.class);
+    }
+
+    @Test
+    void assignmentsAndComparisonsAreTold() {
+        VariableContext v = VariableContext.newInstance();
+        v.put("a", 5);
+        assertThat(eval("x=$a > 3 ? 'big' : 'small'", v)).isEqualTo("big");
+        assertThat(v.get("x")).contains("big");
+        assertThat(eval("$a==5", v)).isEqualTo("1");
+        assertThatThrownBy(() -> eval("1 ? 2")).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("':'");
+        assertThatThrownBy(() -> eval("1 = 2")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> eval("1 ? 2 : (")).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void supportsArithmeticAndFunctions() {
         assertThat(eval("2 + 3 * 4")).isEqualTo("14");
         assertThat(eval("(2 + 3) * 4")).isEqualTo("20");

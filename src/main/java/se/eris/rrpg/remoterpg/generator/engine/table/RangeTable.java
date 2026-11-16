@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.generator.engine.table;
 
+import se.eris.rrpg.remoterpg.generator.VariableContext;
 import se.eris.rrpg.remoterpg.generator.engine.Attributes;
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatedTableEntry;
 import se.eris.rrpg.remoterpg.generator.engine.Expression;
@@ -20,6 +21,8 @@ public final class RangeTable extends Table {
     private RangeTableEntry fallback;
     /** Gives the value to look up, e.g. {@code $value}; without it the {@code value:N} parameter is used. */
     private final Expression value;
+    /** The variable the row reads the looked-up value from. */
+    public static final String VALUE = "value";
 
     public static RangeTable from(String name, List<RangeTableEntry> entries, Collection<Table> subTables, Set<Parameter> parameters, Attributes attributes) {
         return from(name, null, entries, subTables, parameters, attributes);
@@ -122,12 +125,19 @@ public final class RangeTable extends Table {
     }
 
     @Override
+    /**
+     * The row whose range holds the value; its result and expressions read the looked-up value as {@code $value}
+     * (whether it came from the value expression or the parameter), in a scope of their own.
+     */
     public EvaluatedTableEntry roll(RollContext context) {
         Parameters parameters = context.parameters();
         parameters.addAll(getParameters());
-        TableEntryBase entry = get(value(context));
+        int value = value(context);
+        TableEntryBase entry = get(value);
         parameters.addAll(entry.getParameters());
         context.usedLimits().addUse(entry);
-        return entry.getExpressions().evaluate(entry, context.random(), context.variables()).withAttributesFirst(getAttributes());
+        VariableContext row = context.variables().child();
+        row.put(VALUE, (double) value);
+        return entry.getExpressions().evaluate(entry, context.random(), row).withAttributesFirst(getAttributes());
     }
 }

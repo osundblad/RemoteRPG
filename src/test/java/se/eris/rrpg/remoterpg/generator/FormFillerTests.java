@@ -1,6 +1,9 @@
 package se.eris.rrpg.remoterpg.generator;
 
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import se.eris.rrpg.remoterpg.generator.engine.Attributes;
 import se.eris.rrpg.remoterpg.generator.engine.DiceExpression;
 import se.eris.rrpg.remoterpg.generator.engine.RollResult;
@@ -13,6 +16,7 @@ import java.util.Set;
 import java.util.function.BiFunction;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class FormFillerTests {
 
@@ -121,6 +125,85 @@ class FormFillerTests {
     void whatARollSetsStaysInIt() {
         assertThat(fill("$[sets_y] ${$y}")).isEqualTo("sets_y 1 ${$y}");
         assertThat(scopes.getFirst().get("y")).contains(7);
+    }
+
+    @Test
+    void commasInQuotesDoNotSplitParameters() {
+        fill("$[vapen v='a, b', magic]");
+
+        assertThat(rolls).containsExactly(new FormFiller.Roll("vapen", List.of("magic")));
+        assertThat(scopes.getFirst().get("v")).contains("a, b");
+    }
+
+    @Test
+    void aTagCanPassAConditionalVariable() {
+        fill("${sty=17} $[vapen v=$sty > 15 ? 'stark' : 'svag']");
+
+        assertThat(scopes.getFirst().get("v")).contains("stark");
+    }
+
+    @Test
+    void aTagVariableIsNotSeenByTheForm() {
+        assertThat(fill("$[vapen v=3] ${$v}")).isEqualTo("vapen 1 ${$v}");
+    }
+
+    @Test
+    void validationSeesTheVariablesOfBothBranches() {
+        assertThat(FormFiller.validate("${1 ? 2 : $missing}", Set.of())).containsExactly("There is no variable named missing");
+    }
+
+    @Nested
+    class AssignVariables {
+
+        private final VariableContext scope = VariableContext.newInstance();
+
+        private void assign(String text) {
+            FormFiller.assignVariables(text, scope, (expression, context) ->
+                    DiceExpression.evaluate(expression, range -> range, context));
+        }
+
+        @Test
+        void setsTheVariablesInOrder() {
+            assign("a=max(10, 20), value = $a + 11, name='x, y'");
+
+            assertThat(scope.get("a")).contains(20.0);
+            assertThat(scope.get("value")).contains(31.0);
+            assertThat(scope.get("name")).contains("x, y");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"", " ", ",", " , ,"})
+        void emptyPartsAreSkipped(String text) {
+            assign(text);
+
+            assertThat(scope.toString()).isEqualTo("[]");
+        }
+
+        @Test
+        void nothingIsNothing() {
+            assign(null);
+
+            assertThat(scope.toString()).isEqualTo("[]");
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"31", "race:elf", "=3", "1a=2"})
+        void aPartThatIsNotAnAssignmentIsAnError(String text) {
+            assertThatThrownBy(() -> assign(text))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("is not name=expression");
+        }
+
+        @Test
+        void aMissingVariableIsPassedOn() {
+            assertThatThrownBy(() -> assign("a=$b"))
+                    .isInstanceOf(se.eris.rrpg.remoterpg.generator.engine.VariableNotInContextException.class);
+        }
+    }
+
+    @Test
+    void conditionsWorkInForms() {
+        assertThat(fill("${s=12} ${$s > 10 ? 'stark' : 'svag'}")).isEqualTo("12 stark");
     }
 
     @Test

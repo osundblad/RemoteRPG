@@ -16,6 +16,12 @@ import java.util.stream.IntStream;
  * subset the magic-item tables
  * use, but nothing else is run, so tables written by other game masters are safe to roll on the server.
  * {@code +} with a string joins text, as in JavaScript; whole numbers print without decimals.
+ * <p>
+ * Conditions: {@code cond ? a : b} (chained for else-if: {@code $v <= 5 ? '' : $v <= 10 ? 'd4' : 'd6'}),
+ * {@code == != < <= > >=}, {@code && || !}, with JavaScript's precedence. Comparisons give 1 or 0; {@code ==} and
+ * {@code !=} compare text when either side is a string. A value is true unless it is 0, empty or "0". Only the chosen
+ * branch (and the deciding side of {@code &&} / {@code ||}) is evaluated: dice in the other are not rolled and its
+ * variables need not exist.
  */
 public final class DiceExpression {
 
@@ -27,6 +33,8 @@ public final class DiceExpression {
     private final IntUnaryOperator random;
     private final VariableContext context;
     private int pos;
+    /** Above 0 while parsing a branch that is not taken: it is checked, but rolls no dice and reads no variable. */
+    private int skipping;
 
     private DiceExpression(String text, IntUnaryOperator random, VariableContext context) {
         this.text = text;
@@ -49,12 +57,12 @@ public final class DiceExpression {
         if (expression.length() > MAX_LENGTH) {
             throw new IllegalArgumentException("Expression longer than %d characters".formatted(MAX_LENGTH));
         }
-        Pattern EXPRESSION = Pattern.compile("^((\\p{Alpha}[\\w]*)=)?(.*)$");
+        Pattern EXPRESSION = Pattern.compile("^((\\p{Alpha}[\\w]*)=(?!=))?(.*)$", Pattern.DOTALL);
         Matcher matcher = EXPRESSION.matcher(expression);
         if (matcher.matches()) {
             String dice = matcher.group(3);
             DiceExpression diceExpression = new DiceExpression(dice, random, context);
-            Object value = diceExpression.sum();
+            Object value = diceExpression.conditional();
             diceExpression.skipSpace();
             if (diceExpression.pos < dice.length()) {
                 throw diceExpression.error("Unexpected '%s'".formatted(expression.charAt(diceExpression.pos)));
@@ -63,6 +71,100 @@ public final class DiceExpression {
             return format(value);
         }
         return expression;
+    }
+
+    private Object conditional() {
+        Object condition = or();
+        if (!accept('?')) {
+            return condition;
+        }
+        boolean chosen = truthy(condition);
+        Object whenTrue = branch(!chosen, this::conditional);
+        expect(':');
+        Object whenFalse = branch(chosen, this::conditional);
+        return chosen ? whenTrue : whenFalse;
+    }
+
+    private Object or() {
+        Object value = and();
+        while (accept("||")) {
+            boolean decided = truthy(value);
+            Object right = branch(decided, this::and);
+            value = bool(decided || truthy(right));
+        }
+        return value;
+    }
+
+    private Object and() {
+        Object value = equality();
+        while (accept("&&")) {
+            boolean decided = !truthy(value);
+            Object right = branch(decided, this::equality);
+            value = bool(!decided && truthy(right));
+        }
+        return value;
+    }
+
+    private Object equality() {
+        Object value = relational();
+        while (true) {
+            if (accept("==")) {
+                value = bool(same(value, relational()));
+            } else if (accept("!=")) {
+                value = bool(!same(value, relational()));
+            } else {
+                return value;
+            }
+        }
+    }
+
+    private Object relational() {
+        Object value = sum();
+        while (true) {
+            if (accept("<=")) {
+                value = bool(number(value) <= number(sum()));
+            } else if (accept(">=")) {
+                value = bool(number(value) >= number(sum()));
+            } else if (accept("<")) {
+                value = bool(number(value) < number(sum()));
+            } else if (accept(">")) {
+                value = bool(number(value) > number(sum()));
+            } else {
+                return value;
+            }
+        }
+    }
+
+    /** Parses with {@code skip}: a branch not taken is checked but has no effect. */
+    private Object branch(boolean skip, java.util.function.Supplier<Object> parser) {
+        if (skip) {
+            skipping++;
+        }
+        try {
+            return parser.get();
+        } finally {
+            if (skip) {
+                skipping--;
+            }
+        }
+    }
+
+    private static double bool(boolean value) {
+        return value ? 1.0 : 0.0;
+    }
+
+    private static boolean truthy(Object value) {
+        if (value instanceof String s) {
+            return !s.isEmpty() && !s.equals("0");
+        }
+        return value instanceof Number n && n.doubleValue() != 0;
+    }
+
+    private boolean same(Object left, Object right) {
+        if (left instanceof String || right instanceof String) {
+            return format(left).equals(format(right));
+        }
+        return number(left) == number(right);
     }
 
     private Object sum() {
@@ -88,7 +190,7 @@ public final class DiceExpression {
                 value = number(value) * number(unary());
             } else if (accept('/')) {
                 double divisor = number(unary());
-                if (divisor == 0) {
+                if (divisor == 0 && skipping == 0) {
                     throw error("Division by zero");
                 }
                 value = number(value) / divisor;
@@ -99,6 +201,9 @@ public final class DiceExpression {
     }
 
     private Object unary() {
+        if (accept('!')) {
+            return bool(!truthy(unary()));
+        }
         if (accept('-')) {
             return -number(unary());
         }
@@ -115,7 +220,7 @@ public final class DiceExpression {
         }
         char c = text.charAt(pos);
         if (accept('(')) {
-            Object value = sum();
+            Object value = conditional();
             expect(')');
             return value;
         }
@@ -128,6 +233,10 @@ public final class DiceExpression {
                 throw error("Variable declaration '%s' without name".formatted(c));
             }
             String variable = identifier();
+            if (skipping > 0) {
+                // still read, so validation sees the name, but a branch not taken needs no value
+                return context.get(variable).orElse(0.0);
+            }
             return context.get(variable).orElseThrow(() -> new VariableNotInContextException(variable, context));
         }
         if (Character.isDigit(c) || c == '.') {
@@ -181,7 +290,7 @@ public final class DiceExpression {
         List<Double> args = new ArrayList<>();
         if (!accept(')')) {
             do {
-                args.add(number(sum()));
+                args.add(number(conditional()));
             } while (accept(','));
             expect(')');
         }
@@ -233,6 +342,9 @@ public final class DiceExpression {
         if (rolled > MAX_DICE) {
             throw error("At most %d dice".formatted(MAX_DICE));
         }
+        if (skipping > 0) {
+            return 0;
+        }
         if (used < 0 || used > rolled) {
             throw error("%s() uses 0 to %d of the rolled dice, not %d".formatted(name, rolled, used));
         }
@@ -245,12 +357,18 @@ public final class DiceExpression {
         double min = args.get(1);
         double max = args.get(2);
         if (min > max) {
+            if (skipping > 0) {
+                return args.getFirst();
+            }
             throw error("%s() needs a min no larger than its max".formatted(name));
         }
         return Math.clamp(args.getFirst(), min, max);
     }
 
     private int roll(int sides) {
+        if (skipping > 0) {
+            return 1;
+        }
         if (sides < 1 || sides > MAX_SIDES) {
             throw error("A die needs 1 to %d sides, not %d".formatted(MAX_SIDES, sides));
         }
@@ -273,6 +391,13 @@ public final class DiceExpression {
     }
 
     private double number(Object value) {
+        if (skipping > 0 && !(value instanceof Number)) {
+            try {
+                return Double.parseDouble(((String) value).trim());
+            } catch (NumberFormatException e) {
+                return 0;
+            }
+        }
         if (value instanceof Double d) {
             return d;
         }
@@ -303,6 +428,16 @@ public final class DiceExpression {
         skipSpace();
         if (pos < text.length() && text.charAt(pos) == c) {
             pos++;
+            return true;
+        }
+        return false;
+    }
+
+    /** Accepts a two-character operator such as {@code <=}. */
+    private boolean accept(String operator) {
+        skipSpace();
+        if (text.startsWith(operator, pos)) {
+            pos += operator.length();
             return true;
         }
         return false;
