@@ -11,6 +11,7 @@ import se.eris.rrpg.remoterpg.domain.Note;
 import se.eris.rrpg.remoterpg.domain.Participant;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.CampaignRules;
+import se.eris.rrpg.remoterpg.domain.DerivedValue;
 import se.eris.rrpg.remoterpg.domain.StoredImage;
 import se.eris.rrpg.remoterpg.domain.Stroke;
 import se.eris.rrpg.remoterpg.domain.Token;
@@ -202,6 +203,26 @@ public class ArchiveService {
 
     /** Writes the campaign's archive to {@code out}, which is left open. Available to game masters only. */
     @Transactional(readOnly = true)
+    /** The archive's derived values, checked against its stats (the defaults when it has none). */
+    private static List<DerivedValue> derivedValues(CampaignArchive archive) {
+        List<DerivedValue> derived = listOf(archive.derivedValues());
+        if (derived.isEmpty()) {
+            return List.of();
+        }
+        Set<String> abbreviations = (archive.stats() == null
+                ? CampaignStats.DEFAULTS.stream().map(CampaignStatDto::abbreviation)
+                : archive.stats().stream().filter(Objects::nonNull).map(StatEntry::abbreviation).filter(Objects::nonNull)
+                        .map(String::trim))
+                .collect(Collectors.toSet());
+        try {
+            // the tables project stays behind: the GM links one again
+            DerivedValues.validate(derived, abbreviations, DerivedValues.ANY_TABLE);
+        } catch (IllegalArgumentException e) {
+            throw Errors.badRequest("Derived values: " + e.getMessage());
+        }
+        return DerivedValues.cleaned(derived);
+    }
+
     public void export(ParticipantPrincipal actor, UUID sessionId, OutputStream out) throws IOException {
         Access.requireGm(actor);
         GameSession session = session(sessionId);
@@ -226,7 +247,8 @@ public class ArchiveService {
                 rules.trackExperience(),
                 rules.statModifierStyle(),
                 gearEntries(sessionId, false),
-                gearEntries(sessionId, true));
+                gearEntries(sessionId, true),
+                rules.derivedValues());
 
         ZipOutputStream zip = new ZipOutputStream(out);
         zip.putNextEntry(new ZipEntry(CAMPAIGN_FILE));
@@ -356,7 +378,7 @@ public class ArchiveService {
                 hitPoints == null ? null : hitPoints.hitLocationsUsed(),
                 hitPoints == null ? null : hitPoints.locationsReduceTotal(),
                 hitPointsEnabled && Boolean.TRUE.equals(hitPoints.armorEnabled()),
-                archive.trackExperience(), archive.statModifierStyle()));
+                archive.trackExperience(), archive.statModifierStyle(), derivedValues(archive)));
         List<HitLocationTableDto> tableList = hitLocationTables(hitPoints);
         sessions.save(session);
         UUID sessionId = session.getId();

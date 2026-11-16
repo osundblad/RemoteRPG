@@ -30,6 +30,7 @@ import {
   Gear,
   HitPoints,
   SheetInput,
+  SheetValue,
   StatModifierStyle,
   Token,
 } from '../../core/models';
@@ -462,6 +463,7 @@ export function errorText(e: unknown, fallback: string): string {
             }
           </dl>
         }
+        <ng-container *ngTemplateOutlet="derived; context: { $implicit: 'stats' }" />
         @if (s.skills.length) {
           <ul class="skills" aria-label="Skills">
             @for (skill of skillRows(); track skill.name) {
@@ -472,6 +474,7 @@ export function errorText(e: unknown, fallback: string): string {
             }
           </ul>
         }
+        <ng-container *ngTemplateOutlet="derived; context: { $implicit: 'skills' }" />
         <ng-template #skillValue let-skill>
           <span
             class="value"
@@ -590,7 +593,8 @@ export function errorText(e: unknown, fallback: string): string {
             </p>
           }
         }
-        @if (sheetGear().length) {
+        <ng-container *ngTemplateOutlet="derived; context: { $implicit: 'hp' }" />
+        @if (sheetGear().length || valuesIn('gear').length) {
           <div class="gear" role="group" aria-label="Gear">
             <span class="heading">Gear</span>
             <ul class="gear-list">
@@ -611,9 +615,10 @@ export function errorText(e: unknown, fallback: string): string {
                 </li>
               }
             </ul>
+            <ng-container *ngTemplateOutlet="derived; context: { $implicit: 'gear' }" />
           </div>
         }
-        @if (sheetWeapons().length) {
+        @if (sheetWeapons().length || valuesIn('weapons').length) {
           <div class="gear" role="group" aria-label="Weapons">
             <span class="heading">Weapons</span>
             <ul class="gear-list weapon-list">
@@ -691,8 +696,27 @@ export function errorText(e: unknown, fallback: string): string {
                 </li>
               }
             </ul>
+            <ng-container *ngTemplateOutlet="derived; context: { $implicit: 'weapons' }" />
           </div>
         }
+        <ng-template #derived let-section>
+          @if (valuesIn(section); as values) {
+            @if (values.length) {
+              <dl class="derived-values" [attr.aria-label]="'Derived values: ' + section">
+                @for (v of values; track v.name) {
+                  <div>
+                    <dt>{{ v.name }}</dt>
+                    @if (v.value === null) {
+                      <dd class="failed" [title]="v.error ?? ''">–</dd>
+                    } @else {
+                      <dd>{{ v.value }}</dd>
+                    }
+                  </div>
+                }
+              </dl>
+            }
+          }
+        </ng-template>
       } @else if (!problems().length) {
         <p class="hint">Loading...</p>
       }
@@ -896,6 +920,31 @@ export function errorText(e: unknown, fallback: string): string {
       display: flex;
       flex-direction: column;
       gap: 0.2rem;
+    }
+    .derived-values {
+      display: flex;
+      flex-direction: column;
+      gap: 0.1rem;
+      margin: 0.2rem 0 0;
+      font-size: 0.85rem;
+    }
+    .derived-values div {
+      display: flex;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+    .derived-values dt {
+      color: var(--muted);
+    }
+    .derived-values dd {
+      margin: 0;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+    .derived-values dd.failed {
+      color: var(--muted);
+      font-weight: 400;
+      cursor: help;
     }
     .gear-list {
       list-style: none;
@@ -1254,6 +1303,19 @@ export class CharacterSheetPanel {
   protected readonly sheet = signal<CharacterSheet | null>(null);
   protected readonly sheetGear = computed(() => gearOfKind(this.sheet()?.gear, false));
   protected readonly sheetWeapons = computed(() => gearOfKind(this.sheet()?.gear, true));
+  /** The sheet's derived values by the section they are shown in. */
+  private readonly derivedBySection = computed(() => {
+    const bySection = new Map<string, SheetValue[]>();
+    for (const value of this.sheet()?.values ?? []) {
+      bySection.set(value.section, [...(bySection.get(value.section) ?? []), value]);
+    }
+    return bySection;
+  });
+
+  /** The derived values shown at the end of {@code section}, in the campaign's order. */
+  protected valuesIn(section: string): SheetValue[] {
+    return this.derivedBySection().get(section) ?? [];
+  }
   /** How many more pieces the form may get: gear and weapons count together. */
   protected readonly gearRoom = computed(() => {
     const d = this.draft();
@@ -1585,7 +1647,9 @@ export class CharacterSheetPanel {
     this.problems.set([]);
     this.addToDraft(gear.slice(0, Math.max(room, 0)));
     const left = ignored.length ? ` Left out: ${ignored.join(', ')}.` : '';
-    this.notice.set(`${weapons ? 'Weapons' : 'Gear'} added from ${file.name}; Save keeps it.${left}`);
+    this.notice.set(
+      `${weapons ? 'Weapons' : 'Gear'} added from ${file.name}; Save keeps it.${left}`,
+    );
   }
 
   /** Adds copies of the gear and weapons to the form; a name already taken gets a number. */

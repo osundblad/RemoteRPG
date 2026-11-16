@@ -898,6 +898,72 @@ describe('CharacterSheetPanel', () => {
       expect(weaponNames()).toHaveLength(4);
     });
 
+    it('shows derived values at the end of their section, the weapon rows as they are', async () => {
+      loadSheet.mockResolvedValue(
+        sheet({
+          gear: [sword],
+          values: [
+            { name: 'Skadebonus', section: 'weapons', value: '+T4' },
+            { name: 'Movement', section: 'stats', value: '12' },
+            { name: 'Broken', section: 'weapons', value: null, error: 'There is no stat KAR' },
+          ],
+        }),
+      );
+      const { root } = await create();
+
+      const weapons = root.querySelector('.gear[aria-label="Weapons"]')!;
+      expect(weapons.querySelectorAll('.gear-list li')).toHaveLength(1);
+      expect(weapons.querySelector('label')?.textContent?.trim()).toBe('Sword');
+      expect(weapons.querySelector('.effects')?.textContent).toBe('1D8');
+      const rows = [...weapons.querySelectorAll('.derived-values div')];
+      expect(rows.map((r) => r.querySelector('dt')?.textContent?.trim())).toEqual([
+        'Skadebonus',
+        'Broken',
+      ]);
+      expect(rows[0].querySelector('dd')?.textContent?.trim()).toBe('+T4');
+      const failed = rows[1].querySelector('dd.failed')!;
+      expect(failed.textContent?.trim()).toBe('–');
+      expect(failed.getAttribute('title')).toBe('There is no stat KAR');
+      // after the weapon list, inside the weapon section
+      expect(weapons.lastElementChild?.classList.contains('derived-values')).toBe(true);
+
+      const stats = root.querySelector('[aria-label="Derived values: stats"]')!;
+      expect(stats.previousElementSibling?.getAttribute('aria-label')).toBe('Stats');
+      expect(stats.querySelector('dt')?.textContent?.trim()).toBe('Movement');
+      expect(stats.querySelector('dd')?.textContent?.trim()).toBe('12');
+    });
+
+    it('shows a section with only derived values under its heading, and nothing without values', async () => {
+      loadSheet.mockResolvedValue(
+        sheet({ values: [{ name: 'Skadebonus', section: 'weapons', value: '' }] }),
+      );
+      const { root } = await create();
+      const weapons = root.querySelector('.gear[aria-label="Weapons"]')!;
+      expect(weapons.querySelector('.heading')?.textContent?.trim()).toBe('Weapons');
+      expect(weapons.querySelector('.gear-list li')).toBeNull();
+      expect(weapons.querySelector('dt')?.textContent?.trim()).toBe('Skadebonus');
+      expect(root.querySelector('.gear[aria-label="Gear"]')).toBeNull();
+      expect(root.querySelectorAll('.derived-values')).toHaveLength(1);
+    });
+
+    it('shows the derived values the server sends again with a changed sheet', async () => {
+      loadSheet.mockResolvedValue(
+        sheet({
+          gear: [sword],
+          values: [{ name: 'Skadebonus', section: 'weapons', value: '+T4' }],
+        }),
+      );
+      const { root, settle } = await create();
+      changedSheet.set(
+        sheet({
+          gear: [sword],
+          values: [{ name: 'Skadebonus', section: 'weapons', value: '+T6' }],
+        }),
+      );
+      await settle();
+      expect(root.querySelector('.derived-values dd')?.textContent?.trim()).toBe('+T6');
+    });
+
     it('lists the weapons below the gear, with durability on a folded second line to step down and up', async () => {
       loadSheet.mockResolvedValue(sheet({ gear: [sword, dragonskin] }));
       const { root, fixture, settle } = await create();
@@ -914,7 +980,9 @@ describe('CharacterSheetPanel', () => {
       expect(arrow.getAttribute('aria-expanded')).toBe('true');
       expect(arrow.getAttribute('aria-label')).toBe('Show less of Sword');
       expect(weapons.querySelector('.durability .value')?.textContent?.trim()).toBe('3/12');
-      (weapons.querySelector('[aria-label="Lower the durability of Sword"]') as HTMLElement).click();
+      (
+        weapons.querySelector('[aria-label="Lower the durability of Sword"]') as HTMLElement
+      ).click();
       await settle();
       expect(setSheetWeaponDurability).toHaveBeenCalledWith('t1', 'w1', 2);
       expect(root.querySelector('.durability .value')?.textContent?.trim()).toBe('2/12');

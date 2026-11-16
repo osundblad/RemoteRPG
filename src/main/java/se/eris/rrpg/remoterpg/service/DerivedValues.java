@@ -1,0 +1,283 @@
+package se.eris.rrpg.remoterpg.service;
+
+import se.eris.rrpg.remoterpg.domain.CampaignStat;
+import se.eris.rrpg.remoterpg.domain.CharacterSheet;
+import se.eris.rrpg.remoterpg.domain.DerivedValue;
+import se.eris.rrpg.remoterpg.domain.GearEffects;
+import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
+import se.eris.rrpg.remoterpg.generator.ValidatingVariableContext;
+import se.eris.rrpg.remoterpg.generator.VariableContext;
+import se.eris.rrpg.remoterpg.generator.FormFiller;
+import se.eris.rrpg.remoterpg.generator.engine.DiceExpression;
+import se.eris.rrpg.remoterpg.generator.engine.Evaluator;
+import se.eris.rrpg.remoterpg.generator.engine.Expression;
+import se.eris.rrpg.remoterpg.generator.engine.Parameters;
+import se.eris.rrpg.remoterpg.generator.engine.RollContext;
+import se.eris.rrpg.remoterpg.generator.engine.RollResult;
+import se.eris.rrpg.remoterpg.generator.engine.table.Table;
+import se.eris.rrpg.remoterpg.generator.engine.table.TableEvaluation;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.IntUnaryOperator;
+import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Works out the campaign's {@link DerivedValue}s for a sheet. A formula reads each stat by its abbreviation
+ * ({@code $STY}) as the sheet shows it now: the value, its temporary modifier and the changes of the gear that is on.
+ * A formula cannot roll dice: a sheet shows the same value every time it is sent. It can roll the tables of the
+ * campaign's tables project as forms do, {@code $[skadebonus value=$STY+$STO]}, as long as they roll no dice either
+ * (a range table, or a table of a single row).
+ */
+public final class DerivedValues {
+
+    public static final int MAX_VALUES = 20;
+    public static final int MAX_NAME = 40;
+
+    private static final IntUnaryOperator NO_DICE = _ -> {
+        throw new IllegalArgumentException("A derived value cannot roll dice");
+    };
+
+    /** Works out the expressions in the tables' rows, without dice. */
+    private static final Evaluator NO_DICE_EVALUATOR = new Evaluator() {
+        @Override
+        public int random(int range) {
+            return NO_DICE.applyAsInt(range);
+        }
+
+        @Override
+        public String evalExpression(Expression expression) {
+            return evalExpression(expression, VariableContext.newInstance());
+        }
+
+        @Override
+        public String evalExpression(Expression expression, VariableContext context) {
+            return DiceExpression.evaluate(expression.getExpression(), NO_DICE, context);
+        }
+    };
+
+    /** The expression of a {@code name=expression} tag parameter. */
+    private static final Pattern ASSIGNMENT = Pattern.compile("\\p{Alpha}\\w*\\s*=\\s*(.+)", Pattern.DOTALL);
+    private static final Pattern TABLE_TAG = Pattern.compile("\\$\\[([^\\]]*)]");
+
+    /** For checking derived values whose tables are not known (an imported campaign): every table name is fine. */
+    public static final Set<String> ANY_TABLE = new java.util.AbstractSet<>() {
+        @Override
+        public boolean contains(Object o) {
+            return true;
+        }
+
+        @Override
+        public java.util.Iterator<String> iterator() {
+            return java.util.Collections.emptyIterator();
+        }
+
+        @Override
+        public int size() {
+            return 0;
+        }
+    };
+
+    private DerivedValues() {
+    }
+
+    /** Without tables: a formula that rolls one gets an error. */
+    public static List<CharacterSheetDto.Value> of(List<DerivedValue> derived, List<CampaignStat> stats,
+                                                   CharacterSheet sheet) {
+        return of(derived, stats, sheet, () -> {
+            throw new IllegalArgumentException("The campaign has no tables project");
+        });
+    }
+
+    /**
+     * Each derived value of the sheet, in the campaign's order, with the problem instead of a value when it fails.
+     *
+     * @param tables the tables {@code $[...]} rolls on, asked for when a formula rolls one; throws
+     *               {@link IllegalArgumentException} when there are none
+     */
+    public static List<CharacterSheetDto.Value> of(List<DerivedValue> derived, List<CampaignStat> stats,
+                                                   CharacterSheet sheet, Supplier<List<Table>> tables) {
+        if (derived.isEmpty()) {
+            return List.of();
+        }
+        VariableContext variables = variables(stats, sheet);
+        DiceExpression.TableRoller roller = roller(memoized(tables));
+        List<CharacterSheetDto.Value> values = new ArrayList<>(derived.size());
+        for (DerivedValue d : derived) {
+            try {
+                // each formula in a scope of its own, so an assignment in one is not seen by the next
+                values.add(new CharacterSheetDto.Value(d.name(), d.section(),
+                        DiceExpression.evaluate(d.formula(), NO_DICE, variables.child(), roller), null));
+            } catch (IllegalArgumentException | IllegalStateException e) {
+                values.add(new CharacterSheetDto.Value(d.name(), d.section(), null, e.getMessage()));
+            }
+        }
+        return values;
+    }
+
+    /** Rolls {@code $[...]} as forms do: the tag's parameters and {@code name=expression} variables, then the part. */
+    private static DiceExpression.TableRoller roller(Supplier<List<Table>> tables) {
+        return new DiceExpression.TableRoller() {
+            @Override
+            public String roll(String tag, VariableContext variables) {
+                FormFiller.TagParts parts = FormFiller.readTag(tag);
+                List<Table> models = tables.get();
+                RollResult result = FormFiller.roll(parts.table(), parts.parameters(), variables,
+                        (roll, scope) -> TableEvaluation.fromTables(
+                                RollContext.of(NO_DICE_EVALUATOR, Parameters.from(roll.parameters()), scope), models)
+                                .roll(roll.table()),
+                        (expression, scope) -> DiceExpression.evaluate(expression, NO_DICE, scope, this));
+                return parts.of(result);
+            }
+        };
+    }
+
+    private static <T> Supplier<T> memoized(Supplier<T> supplier) {
+        return new Supplier<>() {
+            private T value;
+
+            @Override
+            public T get() {
+                if (value == null) {
+                    value = supplier.get();
+                }
+                return value;
+            }
+        };
+    }
+
+    /** The sheet's stats by abbreviation as it shows them now; stats it has no value for are not set. */
+    static VariableContext variables(List<CampaignStat> stats, CharacterSheet sheet) {
+        Map<UUID, Integer> gear = new HashMap<>();
+        for (CharacterSheet.Gear g : sheet.getGear()) {
+            if (g.isActive() && g.getEffects() != null) {
+                for (GearEffects.StatChange change : g.getEffects().stats()) {
+                    gear.merge(change.statId(), change.change(), Integer::sum);
+                }
+            }
+        }
+        Map<UUID, String> abbreviations = new HashMap<>();
+        stats.forEach(s -> abbreviations.put(s.getId(), s.getAbbreviation()));
+        VariableContext variables = VariableContext.newInstance();
+        for (CharacterSheet.StatValue v : sheet.getStats()) {
+            String abbreviation = abbreviations.get(v.getStatId());
+            if (abbreviation != null) {
+                variables.put(abbreviation, (double) (v.getValue() + v.getModifier() + gear.getOrDefault(v.getStatId(), 0)));
+            }
+        }
+        return variables;
+    }
+
+    /**
+     * Checks the campaign's derived values against its stats' abbreviations.
+     *
+     * @throws IllegalArgumentException with what is wrong
+     */
+    public static void validate(List<DerivedValue> derived, Set<String> abbreviations) {
+        validate(derived, abbreviations, null);
+    }
+
+    /**
+     * Checks the campaign's derived values against its stats' abbreviations and the names of the tables they may roll
+     * on (null: no tables project).
+     *
+     * @throws IllegalArgumentException with what is wrong
+     */
+    public static void validate(List<DerivedValue> derived, Set<String> abbreviations, Set<String> tableNames) {
+        if (derived.size() > MAX_VALUES) {
+            throw new IllegalArgumentException("A campaign can have at most " + MAX_VALUES + " derived values");
+        }
+        Set<String> names = new HashSet<>();
+        for (DerivedValue d : derived) {
+            if (d == null || d.name() == null || d.name().isBlank()) {
+                throw new IllegalArgumentException("Every derived value needs a name");
+            }
+            String name = d.name().strip();
+            if (name.length() > MAX_NAME) {
+                throw new IllegalArgumentException("Derived value names can be at most " + MAX_NAME + " characters");
+            }
+            if (!names.add(name.toLowerCase(Locale.ROOT))) {
+                throw new IllegalArgumentException("There are two derived values called " + name);
+            }
+            if (d.section() == null || !DerivedValue.SECTIONS.contains(d.section())) {
+                throw new IllegalArgumentException("%s: the section is one of %s, not %s"
+                        .formatted(name, String.join(", ", DerivedValue.SECTIONS), d.section()));
+            }
+            if (d.formula() == null || d.formula().isBlank()) {
+                throw new IllegalArgumentException(name + " needs a formula");
+            }
+            checkTables(name, d.formula(), tableNames);
+            ValidatingVariableContext context = new SampleStats();
+            try {
+                DiceExpression.evaluate(d.formula().strip(), NO_DICE, context, DerivedValues::sampleRoll);
+            } catch (IllegalArgumentException e) {
+                if (!e.getMessage().startsWith("A derived value cannot roll dice")) {
+                    throw new IllegalArgumentException("%s: %s".formatted(name, e.getMessage()));
+                }
+                throw new IllegalArgumentException(name + ": a derived value cannot roll dice");
+            }
+            for (String variable : context.missingVariables()) {
+                if (!abbreviations.contains(variable)) {
+                    throw new IllegalArgumentException("%s: there is no stat %s".formatted(name, variable));
+                }
+            }
+        }
+    }
+
+    /** While checking: the tag's {@code name=expression} parameters are read (so their stats are checked), then 1. */
+    private static String sampleRoll(String tag, VariableContext variables) {
+        for (String parameter : FormFiller.readTag(tag).parameters()) {
+            Matcher assignment = ASSIGNMENT.matcher(parameter);
+            if (assignment.matches()) {
+                DiceExpression.evaluate(assignment.group(1), NO_DICE, variables, DerivedValues::sampleRoll);
+            }
+        }
+        return "1";
+    }
+
+    /** Every {@code $[...]} of the formula is a roll on a table of the project. */
+    private static void checkTables(String name, String formula, Set<String> tableNames) {
+        Matcher tag = TABLE_TAG.matcher(formula);
+        while (tag.find()) {
+            FormFiller.TagParts parts;
+            try {
+                parts = FormFiller.readTag(tag.group(1));
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("%s: %s".formatted(name, e.getMessage()));
+            }
+            if (tableNames == null) {
+                throw new IllegalArgumentException("%s: rolls on %s, but the campaign has no tables project"
+                        .formatted(name, parts.table()));
+            }
+            if (!tableNames.contains(parts.table())) {
+                throw new IllegalArgumentException("%s: the tables project has no table %s"
+                        .formatted(name, parts.table()));
+            }
+        }
+    }
+
+    /** Every stat reads 10 while checking a formula (0 would make {@code 1 / $STO} look wrong), and is noted. */
+    private static final class SampleStats extends ValidatingVariableContext {
+
+        @Override
+        public java.util.Optional<Object> get(String variable) {
+            super.get(variable);
+            return java.util.Optional.of(10.0);
+        }
+    }
+
+    /** The values as stored: names and formulas trimmed. */
+    public static List<DerivedValue> cleaned(List<DerivedValue> derived) {
+        return derived.stream()
+                .map(d -> new DerivedValue(d.name().strip(), d.section(), d.formula().strip()))
+                .toList();
+    }
+}

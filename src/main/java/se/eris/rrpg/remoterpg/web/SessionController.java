@@ -47,6 +47,7 @@ import se.eris.rrpg.remoterpg.security.SessionLogin;
 import se.eris.rrpg.remoterpg.service.CampaignGears;
 import se.eris.rrpg.remoterpg.service.CampaignStates;
 import se.eris.rrpg.remoterpg.service.CampaignSkills;
+import se.eris.rrpg.remoterpg.security.GeneratorOwner;
 import se.eris.rrpg.remoterpg.service.CampaignStats;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.HitLocations;
@@ -78,11 +79,14 @@ public class SessionController {
     private final CampaignSkills campaignSkills;
     private final CampaignGears campaignGears;
 
+    private final GeneratorOwner owners;
+
     public SessionController(SessionService sessions, MapService maps, ImageService images, SessionLogin login,
                              BoardEventPublisher publisher, Thumbnails thumbnails, CampaignStates campaignStates,
                              HitLocations hitLocations, CampaignStats campaignStats,
                              CharacterSheets characterSheets, CampaignSkills campaignSkills,
-                             CampaignGears campaignGears) {
+                             CampaignGears campaignGears, GeneratorOwner owners) {
+        this.owners = owners;
         this.campaignGears = campaignGears;
         this.campaignSkills = campaignSkills;
         this.campaignStates = campaignStates;
@@ -187,8 +191,9 @@ public class SessionController {
     /** GM: saves the campaign's list of stats and returns it as stored; the sheets are sent again. */
     @PutMapping("/sessions/{sessionId}/stats")
     public List<CampaignStatDto> updateStats(@PathVariable UUID sessionId,
-                                             @RequestBody UpdateCampaignStatsRequest request, Principal principal) {
-        BoardEvent event = campaignStats.update(Principals.from(principal), sessionId, request);
+                                             @RequestBody UpdateCampaignStatsRequest request, Principal principal,
+                                             HttpServletRequest http) {
+        BoardEvent event = campaignStats.update(Principals.from(principal), sessionId, request, owners.of(http));
         publisher.publish(sessionId, event);
         characterSheets.refreshSheets(sessionId).forEach(publisher::publishSheet);
         return event.stats();

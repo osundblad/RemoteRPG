@@ -7,6 +7,9 @@ import {
   CampaignSkill,
   CampaignStat,
   CampaignState,
+  DERIVED_SECTIONS,
+  DerivedSection,
+  DerivedValue,
   Gear,
   GearInput,
   HitLocation,
@@ -40,8 +43,13 @@ const KEYS = [
   'hit points',
   'gear',
   'weapons',
+  'derived values',
 ];
 const MAX_GEAR = 100;
+const DERIVED_KEYS = ['section', 'formula'];
+/** The server takes at most this many derived values, with names of at most this many characters. */
+const MAX_DERIVED = 20;
+const MAX_DERIVED_NAME = 40;
 const STAT_MODIFIER_STYLES: readonly StatModifierStyle[] = ['DELTA', 'STRUCK', 'CHEVRON'];
 const STATE_KEYS = ['icon', 'turns', 'may act'];
 const MAX_TABLES = 12;
@@ -68,6 +76,8 @@ export type CampaignSettingsFile =
       gear: GearInput[];
       /** The library's weapons, likewise. */
       weapons: GearInput[];
+      /** What every sheet shows worked out from its stats. */
+      derivedValues: DerivedValue[];
       ignored: string[];
     }
   | { ok: false; problems: string[] };
@@ -120,6 +130,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  *   Dragonskin: { ap: 6, stats: { CHA: -4 } }
  * weapons:
  *   Broadsword: { damage: 1D8+1, durability: 12 }
+ * derived values:
+ *   Damage bonus:
+ *     section: weapons
+ *     formula: "$STR + $SIZ > 24 ? '+1D4' : ''"
  * </pre>
  *
  * The hit location tables are keyed by name, which sheet files use too; the first is the one of sheets without a
@@ -141,6 +155,7 @@ export function campaignSettingsToYaml(
   trackExperience = false,
   statModifierStyle: StatModifierStyle = 'CHEVRON',
   gear: readonly Gear[] = [],
+  derivedValues: readonly DerivedValue[] = [],
 ): string {
   const file = {
     stats: stats.length ? Object.fromEntries(stats.map((s) => [s.abbreviation, s.name])) : null,
@@ -174,6 +189,11 @@ export function campaignSettingsToYaml(
         list.map((g) => gearEntry(gearToInput(g, stats, false))),
       );
     }
+  }
+  if (derivedValues.length) {
+    (file as Record<string, unknown>)['derived values'] = new Map(
+      derivedValues.map((d) => [d.name, { section: d.section, formula: d.formula }]),
+    );
   }
   const doc = new Document(file);
   groupComments(doc.get('skills', true), skills);
@@ -310,8 +330,59 @@ export function campaignSettingsFromYaml(
     hitPoints: readHitPoints(doc, file['hit points'], ignored),
     gear: readGear(file['gear'], ignored, gearNames),
     weapons: readGear(file['weapons'], ignored, gearNames, true),
+    derivedValues: readDerivedValues(file['derived values'], ignored),
     ignored,
   };
+}
+
+/**
+ * Name: { section, formula }; a missing section is stats. Values without a formula, with an unknown section, with a
+ * name used twice (ignoring case) or too long, and those beyond the server's limit, are left out. The server checks
+ * the formulas.
+ */
+function readDerivedValues(value: unknown, ignored: string[]): DerivedValue[] {
+  if (value === undefined || value === null) {
+    return [];
+  }
+  if (!isRecord(value)) {
+    ignored.push('derived values');
+    return [];
+  }
+  const names = new Set<string>();
+  const result: DerivedValue[] = [];
+  for (const [key, entry] of Object.entries(value)) {
+    const name = key.trim();
+    if (!name || name.length > MAX_DERIVED_NAME || names.has(name.toLowerCase())) {
+      ignored.push(`derived value ${key}`);
+      continue;
+    }
+    if (!isRecord(entry)) {
+      ignored.push(`derived value ${name} ${shown(entry)}`);
+      continue;
+    }
+    ignored.push(
+      ...Object.keys(entry)
+        .filter((k) => !DERIVED_KEYS.includes(k))
+        .map((k) => `derived value ${name} ${k}`),
+    );
+    const section = entry['section'] ?? 'stats';
+    const formula = entry['formula'];
+    if (typeof section !== 'string' || !DERIVED_SECTIONS.includes(section as DerivedSection)) {
+      ignored.push(`derived value ${name} section ${shown(section)}`);
+      continue;
+    }
+    if ((typeof formula !== 'string' && typeof formula !== 'number') || !String(formula).trim()) {
+      ignored.push(`derived value ${name} formula ${shown(formula)}`);
+      continue;
+    }
+    if (result.length >= MAX_DERIVED) {
+      ignored.push(`derived value ${name}`);
+      continue;
+    }
+    names.add(name.toLowerCase());
+    result.push({ name, section: section as DerivedSection, formula: String(formula).trim() });
+  }
+  return result;
 }
 
 function readTrackExperience(value: unknown, ignored: string[]): boolean {

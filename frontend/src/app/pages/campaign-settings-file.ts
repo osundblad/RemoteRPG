@@ -12,6 +12,7 @@ import {
   CampaignSkill,
   CampaignStat,
   CampaignState,
+  DerivedValue,
   Gear,
   GearInput,
   HitPoints,
@@ -116,6 +117,7 @@ export class CampaignSettingsFile {
     hitPoints: HitPoints;
     gear: GearInput[];
     weapons: GearInput[];
+    derivedValues: DerivedValue[];
     ignored: string[];
   } | null>(null);
   protected readonly saving = signal(false);
@@ -150,6 +152,7 @@ export class CampaignSettingsFile {
         board.trackExperience ?? false,
         board.statModifierStyle ?? 'CHEVRON',
         board.gear ?? [],
+        board.derivedValues ?? [],
       ),
     );
   }
@@ -182,7 +185,13 @@ export class CampaignSettingsFile {
     const matched = matchedToCampaign(p.stats, p.skills, p.states, p.hitPoints, board);
     this.saving.set(true);
     try {
-      await this.store.saveCampaignStats(matched.stats, p.statModifierStyle);
+      // the tables project is not in the file: the campaign keeps its own
+      await this.store.saveCampaignStats(
+        matched.stats,
+        p.statModifierStyle,
+        p.derivedValues,
+        board.tablesProjectId ?? null,
+      );
       await this.store.saveCampaignSkills(matched.skills, p.trackExperience);
       await this.store.saveCampaignStates(matched.states);
       await this.store.saveHitPoints(matched.hitPoints);

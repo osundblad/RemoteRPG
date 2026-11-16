@@ -13,11 +13,24 @@ import java.util.UUID;
  */
 public record CharacterSheetDto(UUID characterId, List<UUID> tokenIds, List<StatValue> stats, List<Skill> skills,
                                 Hp total, List<LocationHp> locations, int totalAp, List<GearDto> gear, UUID tableId,
-                                String description) {
+                                String description, List<Value> values) {
 
     public CharacterSheetDto(UUID characterId, List<UUID> tokenIds, List<StatValue> stats, List<Skill> skills,
                              Hp total, List<LocationHp> locations) {
-        this(characterId, tokenIds, stats, skills, total, locations, 0, List.of(), null, "");
+        this(characterId, tokenIds, stats, skills, total, locations, 0, List.of(), null, "", List.of());
+    }
+
+    public CharacterSheetDto(UUID characterId, List<UUID> tokenIds, List<StatValue> stats, List<Skill> skills,
+                             Hp total, List<LocationHp> locations, int totalAp, List<GearDto> gear, UUID tableId,
+                             String description) {
+        this(characterId, tokenIds, stats, skills, total, locations, totalAp, gear, tableId, description, List.of());
+    }
+
+    /**
+     * A campaign's derived value worked out for the sheet, shown at the end of its {@code section}: the {@code value},
+     * or null with the {@code error} when it cannot be worked out (e.g. the sheet has no value for a stat it reads).
+     */
+    public record Value(String name, String section, String value, String error) {
     }
 
     /** {@code modifier} is a temporary change on top of the value, e.g. -4; 0 when there is none. */

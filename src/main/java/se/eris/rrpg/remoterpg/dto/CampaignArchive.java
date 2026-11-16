@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import se.eris.rrpg.remoterpg.domain.DerivedValue;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.StatModifierStyle;
 import se.eris.rrpg.remoterpg.domain.TokenType;
@@ -27,6 +28,8 @@ import java.util.UUID;
  * skills had experience; those do not track it. {@code statModifierStyle} is missing from archives made before stats
  * had modifiers; those show them as CHEVRON. {@code gear}, the library of gear, is missing from archives made before
  * gear; those get none. {@code weapons}, the library's weapons, is missing from archives made before weapons.
+ * {@code derivedValues} is missing from archives made before sheets had values worked out from their stats; those
+ * get none.
  */
 public record CampaignArchive(
         int formatVersion,
@@ -47,9 +50,22 @@ public record CampaignArchive(
         Boolean trackExperience,
         StatModifierStyle statModifierStyle,
         List<GearEntry> gear,
-        List<GearEntry> weapons) {
+        List<GearEntry> weapons,
+        List<DerivedValue> derivedValues) {
 
     public static final int FORMAT_VERSION = 1;
+
+    /** Without derived values, as archives were made before them. */
+    public CampaignArchive(int formatVersion, Instant exportedAt, String name, boolean playersMoveAnyPc,
+                           boolean playersAddTokens, boolean playersDraw, int doorThickness, Instant createdAt,
+                           List<ImageEntry> images, List<MapEntry> maps, List<StateEntry> states,
+                           HitPointsEntry hitPoints, List<StatEntry> stats, List<SheetEntry> sheets,
+                           List<SkillEntry> skills, Boolean trackExperience, StatModifierStyle statModifierStyle,
+                           List<GearEntry> gear, List<GearEntry> weapons) {
+        this(formatVersion, exportedAt, name, playersMoveAnyPc, playersAddTokens, playersDraw, doorThickness,
+                createdAt, images, maps, states, hitPoints, stats, sheets, skills, trackExperience, statModifierStyle,
+                gear, weapons, null);
+    }
 
     /**
      * The campaign's hit point settings, with the hit location tables in the GM's order. {@code hitLocationsUsed} is

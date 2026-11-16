@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import se.eris.rrpg.remoterpg.domain.DerivedValue;
 import se.eris.rrpg.remoterpg.domain.StatModifierStyle;
 
 import java.util.List;
@@ -11,10 +12,13 @@ import java.util.UUID;
  * {@code hitPoints} its hit point settings, {@code stats} and {@code skills} what character sheets list,
  * {@code trackExperience} whether PCs/NPCs collect experience in their skills, and {@code statModifierStyle} how
  * sheets show stats with a temporary modifier. {@code gear} is the campaign's library of gear to copy onto sheets.
+ * {@code derivedValues} are what every sheet shows worked out from its stats, {@code tablesProjectId} the generator
+ * project whose tables they may roll on.
  */
 public record BoardSnapshot(UUID sessionId, String sessionName, String joinCode, SessionSettings settings,
                             List<MapBoardDto> maps, List<ParticipantDto> participants,
                             List<CampaignStateDto> states, HitPointsDto hitPoints,
                             List<CampaignStatDto> stats, List<CampaignSkillDto> skills,
-                            boolean trackExperience, StatModifierStyle statModifierStyle, List<GearDto> gear) {
+                            boolean trackExperience, StatModifierStyle statModifierStyle, List<GearDto> gear,
+                            List<DerivedValue> derivedValues, UUID tablesProjectId) {
 }

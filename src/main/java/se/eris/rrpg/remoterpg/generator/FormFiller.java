@@ -127,11 +127,33 @@ public final class FormFiller {
         return form;
     }
 
+    /** What is between {@code $[} and {@code ]}: the table, its label and part (null: none) and its parameters. */
+    public record TagParts(String table, String label, String part, List<String> parameters) {
+
+        /** The part of the roll the tag gives: its result, or the values of an attribute joined with {@code , }. */
+        public String of(RollResult roll) {
+            return part == null || part.equals(RESULT) ? roll.string() : String.join(", ", roll.attributes().get(part));
+        }
+    }
+
+    /**
+     * Reads what is between {@code $[} and {@code ]}, e.g. {@code vapen#2.effekt race:elf, value=$sto+$sty}.
+     *
+     * @throws IllegalArgumentException when it is not a roll
+     */
+    public static TagParts readTag(String inner) {
+        Tag tag = tag(inner.strip(), "$[" + inner + "]");
+        if (tag == null) {
+            throw new IllegalArgumentException("$[%s] is not a roll".formatted(inner));
+        }
+        return new TagParts(tag.table(), tag.label(), tag.part(), tag.parameters());
+    }
+
     /**
      * A roll of the table in a scope of its own: it reads the form's variables and the tag's {@code name=expression}
      * ones, and what it sets stays in it.
      */
-    private static RollResult roll(String table, List<String> parameters, VariableContext context,
+    public static RollResult roll(String table, List<String> parameters, VariableContext context,
                                    BiFunction<Roll, VariableContext, RollResult> roller,
                                    BiFunction<String, VariableContext, String> expressions) {
         VariableContext scope = context.child();

@@ -219,6 +219,28 @@ describe('applyEvent', () => {
     expect(state.hitPoints).toEqual(hitPoints);
   });
 
+  it('tracks the derived values and the tables project they roll on', () => {
+    const derivedValues = [
+      { name: 'Skadebonus', section: 'weapons' as const, formula: '$[skadebonus value=$STY+$STO]' },
+    ];
+    const linked = applyEvent(
+      empty,
+      event({ type: 'STATS_CHANGED', stats: [], derivedValues, tablesProjectId: 'p1' }),
+    );
+    expect(linked.derivedValues).toEqual(derivedValues);
+    expect(linked.tablesProjectId).toBe('p1');
+
+    const unlinked = applyEvent(
+      linked,
+      event({ type: 'STATS_CHANGED', stats: [], derivedValues: [], tablesProjectId: null }),
+    );
+    expect(unlinked.derivedValues).toEqual([]);
+    expect(unlinked.tablesProjectId).toBeNull();
+    expect(applyEvent(linked, event({ type: 'STATS_CHANGED', stats: [] })).tablesProjectId).toBe(
+      'p1',
+    );
+  });
+
   it('tracks the campaign library of gear', () => {
     const gear = [
       {

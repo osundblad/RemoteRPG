@@ -10,7 +10,14 @@ import {
 } from '@angular/core';
 import { ConfirmDialog } from '../board/confirm-dialog';
 import { BoardStore } from '../core/board.store';
-import { CampaignStat, StatModifierStyle } from '../core/models';
+import { GeneratorApiService } from '../core/generator-api.service';
+import {
+  CampaignStat,
+  DERIVED_SECTIONS,
+  DerivedSection,
+  DerivedValue,
+  StatModifierStyle,
+} from '../core/models';
 import { Icon } from '../ui/icon';
 import { moveItem, RowReorder } from '../ui/row-reorder';
 
@@ -18,11 +25,21 @@ import { moveItem, RowReorder } from '../ui/row-reorder';
 export const MAX_STATS = 24;
 export const MAX_STAT_NAME = 40;
 export const MAX_STAT_ABBREVIATION = 8;
+/** The server takes at most this many derived values. */
+export const MAX_DERIVED_VALUES = 20;
+
+const SECTION_LABELS: Record<DerivedSection, string> = {
+  stats: 'Stats',
+  skills: 'Skills',
+  hp: 'Hit points',
+  gear: 'Gear',
+  weapons: 'Weapons',
+};
 
 /**
  * GM: the campaign's list of character stats (Strength STR, ...). Sheet files name stats by their abbreviation.
  * Edited as a draft and saved for the whole campaign; stats removed from the list leave every sheet. With it goes how
- * sheets show a stat temporarily lowered or raised.
+ * sheets show a stat temporarily lowered or raised, and the values every sheet shows worked out from its stats.
  */
 @Component({
   selector: 'app-campaign-stats-editor',
@@ -115,6 +132,82 @@ export const MAX_STAT_ABBREVIATION = 8;
       <button type="button" [disabled]="draft().length >= maxStats" (click)="add()">
         Add stat
       </button>
+    </div>
+
+    <h4 class="derived-heading">Derived values</h4>
+    <p class="hint">
+      Shown on every sheet, at the end of a section, worked out from the sheet's stats as they are
+      now (with temporary changes and gear): <code>{{ example }}</code
+      >. Read stats as <code>$ABBR</code>; <code>cond ? a : b</code> chooses, and
+      <code>$[table value=$STY+$STO]</code> rolls a table of the project below as forms do (a range
+      table: a sheet's values roll no dice).
+    </p>
+    <label class="tables">
+      Tables from
+      <select
+        aria-label="Tables project"
+        title="The table project whose tables the derived values may roll on"
+        (change)="tablesDraft.set(valueOf($event) || null)"
+      >
+        <option value="" [selected]="!tablesDraft()">None</option>
+        @for (project of projectChoices(); track project.id) {
+          <option [value]="project.id" [selected]="project.id === tablesDraft()">
+            {{ project.name }}
+          </option>
+        }
+      </select>
+    </label>
+    <ul class="derived">
+      @for (value of derivedDraft(); track $index; let i = $index) {
+        <li>
+          <input
+            #derivedName
+            type="text"
+            class="name"
+            aria-label="Derived value name"
+            placeholder="Name"
+            [maxLength]="maxName"
+            [value]="value.name"
+            (input)="updateDerived(i, { name: valueOf($event) })"
+          />
+          <select
+            aria-label="Derived value section"
+            title="The sheet section it is shown at the end of"
+            (change)="updateDerived(i, { section: sectionOf($event) })"
+          >
+            @for (section of sections; track section) {
+              <option [value]="section" [selected]="section === value.section">
+                {{ sectionLabels[section] }}
+              </option>
+            }
+          </select>
+          <input
+            type="text"
+            class="formula"
+            aria-label="Derived value formula"
+            placeholder="$STR + $SIZ > 25 ? '+1D6' : ''"
+            [value]="value.formula"
+            (input)="updateDerived(i, { formula: valueOf($event) })"
+          />
+          <button
+            type="button"
+            class="icon"
+            [attr.aria-label]="'Remove ' + (value.name || 'derived value')"
+            title="Remove from the list"
+            (click)="removeDerived(i)"
+          >
+            <app-icon name="trash" [size]="16" />
+          </button>
+        </li>
+      } @empty {
+        <li class="empty">No derived values.</li>
+      }
+    </ul>
+
+    <div class="actions">
+      <button type="button" [disabled]="derivedDraft().length >= maxDerived" (click)="addDerived()">
+        Add derived value
+      </button>
       <span class="spacer"></span>
       @if (problem(); as text) {
         <span class="problem" role="status">{{ text }}</span>
@@ -173,6 +266,36 @@ export const MAX_STAT_ABBREVIATION = 8;
     .sample .base {
       color: var(--muted);
       font-weight: 400;
+    }
+    .tables {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      margin: 0 0 0.5rem;
+    }
+    .derived-heading {
+      margin: 1rem 0 0.25rem;
+    }
+    .hint {
+      margin: 0 0 0.5rem;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+    .derived {
+      list-style: none;
+      margin: 0 0 0.75rem;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+    }
+    .derived .name {
+      flex: 0 1 10rem;
+    }
+    .formula {
+      flex: 2;
+      min-width: 0;
+      font-family: monospace;
     }
     .stats {
       list-style: none;
@@ -234,10 +357,22 @@ export const MAX_STAT_ABBREVIATION = 8;
 })
 export class CampaignStatsEditor {
   private readonly board = inject(BoardStore);
+  private readonly generator = inject(GeneratorApiService);
+
+  constructor() {
+    this.generator.myProjects().subscribe({
+      next: (mine) => this.ownProjects.set(mine.projects),
+      error: () => this.ownProjects.set([]),
+    });
+  }
 
   protected readonly maxStats = MAX_STATS;
   protected readonly maxName = MAX_STAT_NAME;
   protected readonly maxAbbreviation = MAX_STAT_ABBREVIATION;
+  protected readonly maxDerived = MAX_DERIVED_VALUES;
+  protected readonly sections = DERIVED_SECTIONS;
+  protected readonly sectionLabels = SECTION_LABELS;
+  protected readonly example = "Skadebonus: $STY + $STO > 25 ? '+T6' : ''";
 
   private readonly stored = computed<readonly CampaignStat[]>(
     () => this.board.board()?.stats ?? [],
@@ -255,6 +390,27 @@ export class CampaignStatsEditor {
     () => this.board.board()?.statModifierStyle ?? 'CHEVRON',
   );
   protected readonly styleDraft = linkedSignal(() => this.storedStyle());
+  private readonly storedDerived = computed<readonly DerivedValue[]>(
+    () => this.board.board()?.derivedValues ?? [],
+  );
+  /** The derived values being edited; starts again from the saved ones whenever they change. */
+  protected readonly derivedDraft = linkedSignal<DerivedValue[]>(() =>
+    this.storedDerived().map((d) => ({ ...d })),
+  );
+  private readonly storedTables = computed(() => this.board.board()?.tablesProjectId ?? null);
+  /** The tables project being chosen; starts again from the saved one whenever that changes. */
+  protected readonly tablesDraft = linkedSignal<string | null>(() => this.storedTables());
+  /** The GM's own table projects (none without a sign-in). */
+  private readonly ownProjects = signal<readonly { id: string; name: string }[]>([]);
+  /** The projects to choose from: the GM's own, and the one linked now when it is someone else's. */
+  protected readonly projectChoices = computed(() => {
+    const own = this.ownProjects();
+    const linked = this.storedTables();
+    return linked && !own.some((p) => p.id === linked)
+      ? [...own, { id: linked, name: 'The linked project (not yours)' }]
+      : own;
+  });
+  private readonly derivedNameInputs = viewChildren<ElementRef<HTMLInputElement>>('derivedName');
   protected readonly saving = signal(false);
   protected readonly saved = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -266,7 +422,9 @@ export class CampaignStatsEditor {
   protected readonly dirty = computed(
     () =>
       JSON.stringify(this.draft()) !== JSON.stringify(this.stored()) ||
-      this.styleDraft() !== this.storedStyle(),
+      this.styleDraft() !== this.storedStyle() ||
+      this.tablesDraft() !== this.storedTables() ||
+      JSON.stringify(this.derivedDraft()) !== JSON.stringify(this.storedDerived()),
   );
 
   /** Why the draft cannot be saved, or null. */
@@ -294,8 +452,40 @@ export class CampaignStatsEditor {
       names.add(name);
       abbreviations.add(abbreviation);
     }
+    const derivedNames = new Set<string>();
+    for (const value of this.derivedDraft()) {
+      const name = value.name.trim();
+      if (!name) {
+        return 'Every derived value needs a name.';
+      }
+      if (derivedNames.has(name.toLowerCase())) {
+        return `There are two derived values called ${name}.`;
+      }
+      if (!value.formula.trim()) {
+        return `${name} needs a formula.`;
+      }
+      derivedNames.add(name.toLowerCase());
+    }
     return null;
   });
+
+  protected updateDerived(index: number, change: Partial<DerivedValue>): void {
+    this.derivedDraft.update((list) => list.map((d, i) => (i === index ? { ...d, ...change } : d)));
+    this.error.set(null);
+  }
+
+  protected removeDerived(index: number): void {
+    this.derivedDraft.update((list) => list.filter((_, i) => i !== index));
+  }
+
+  protected addDerived(): void {
+    this.derivedDraft.update((list) => [...list, { name: '', section: 'weapons', formula: '' }]);
+    setTimeout(() => this.derivedNameInputs().at(-1)?.nativeElement.focus());
+  }
+
+  protected sectionOf(event: Event): DerivedSection {
+    return (event.target as HTMLSelectElement).value as DerivedSection;
+  }
 
   protected update(index: number, change: Partial<CampaignStat>): void {
     this.draft.update((list) => list.map((s, i) => (i === index ? { ...s, ...change } : s)));
@@ -318,6 +508,8 @@ export class CampaignStatsEditor {
   protected revert(): void {
     this.draft.set(this.stored().map((s) => ({ ...s })));
     this.styleDraft.set(this.storedStyle());
+    this.derivedDraft.set(this.storedDerived().map((d) => ({ ...d })));
+    this.tablesDraft.set(this.storedTables());
     this.error.set(null);
   }
 
@@ -359,6 +551,12 @@ export class CampaignStatsEditor {
           abbreviation: s.abbreviation.trim().toUpperCase(),
         })),
         this.styleDraft(),
+        this.derivedDraft().map((d) => ({
+          name: d.name.trim(),
+          section: d.section,
+          formula: d.formula.trim(),
+        })),
+        this.tablesDraft(),
       );
       this.saved.set(true);
     } catch (e) {

@@ -22,8 +22,25 @@ import java.util.stream.IntStream;
  * {@code !=} compare text when either side is a string. A value is true unless it is 0, empty or "0". Only the chosen
  * branch (and the deciding side of {@code &&} / {@code ||}) is evaluated: dice in the other are not rolled and its
  * variables need not exist.
+ * <p>
+ * Where a {@link TableRoller} is given, {@code $[table params]} rolls a table as in forms, e.g.
+ * {@code $[skadebonus value=$STY+$STO]}; a result that is a number is a number.
  */
 public final class DiceExpression {
+
+    /**
+     * Rolls the table of a {@code $[...]} in an expression.
+     */
+    @FunctionalInterface
+    public interface TableRoller {
+
+        /**
+         * @param tag       what is between {@code $[} and {@code ]}: the table, maybe a part and parameters
+         * @param variables the expression's variables
+         * @return the roll's result
+         */
+        String roll(String tag, VariableContext variables);
+    }
 
     static final int MAX_LENGTH = 500;
     static final int MAX_DICE = 1000;
@@ -32,14 +49,16 @@ public final class DiceExpression {
     private final String text;
     private final IntUnaryOperator random;
     private final VariableContext context;
+    private final TableRoller tables;
     private int pos;
     /** Above 0 while parsing a branch that is not taken: it is checked, but rolls no dice and reads no variable. */
     private int skipping;
 
-    private DiceExpression(String text, IntUnaryOperator random, VariableContext context) {
+    private DiceExpression(String text, IntUnaryOperator random, VariableContext context, TableRoller tables) {
         this.text = text;
         this.random = random;
         this.context = context;
+        this.tables = tables;
     }
 
     public static String evaluate(String expression, IntUnaryOperator random) {
@@ -51,6 +70,16 @@ public final class DiceExpression {
      * @throws IllegalArgumentException when the expression cannot be evaluated
      */
     public static String evaluate(String expression, IntUnaryOperator random, VariableContext context) {
+        return evaluate(expression, random, context, null);
+    }
+
+    /**
+     * @param random gives a number from 1 to its argument
+     * @param tables rolls the tables of {@code $[...]}; null: they are an error
+     * @throws IllegalArgumentException when the expression cannot be evaluated
+     */
+    public static String evaluate(String expression, IntUnaryOperator random, VariableContext context,
+                                  TableRoller tables) {
         if (expression == null || expression.isBlank()) {
             throw new IllegalArgumentException("Empty expression");
         }
@@ -61,7 +90,7 @@ public final class DiceExpression {
         Matcher matcher = EXPRESSION.matcher(expression);
         if (matcher.matches()) {
             String dice = matcher.group(3);
-            DiceExpression diceExpression = new DiceExpression(dice, random, context);
+            DiceExpression diceExpression = new DiceExpression(dice, random, context, tables);
             Object value = diceExpression.conditional();
             diceExpression.skipSpace();
             if (diceExpression.pos < dice.length()) {
@@ -227,6 +256,9 @@ public final class DiceExpression {
         if (c == '\'' || c == '"') {
             return string(c);
         }
+        if (c == '$' && pos + 1 < text.length() && text.charAt(pos + 1) == '[') {
+            return table();
+        }
         if (c == '$') {
             pos += 1;
             if (pos >= text.length()) {
@@ -246,6 +278,31 @@ public final class DiceExpression {
             return call(identifier());
         }
         throw error("Unexpected '%s'".formatted(c));
+    }
+
+    /** {@code $[...]}: the roll of a table; a number when its result is one. */
+    private Object table() {
+        int end = text.indexOf(']', pos + 2);
+        if (end < 0) {
+            throw error("$[ is never closed");
+        }
+        String tag = text.substring(pos + 2, end).strip();
+        pos = end + 1;
+        if (tag.isEmpty()) {
+            throw error("$[] names no table");
+        }
+        if (tables == null) {
+            throw error("Tables cannot be rolled here");
+        }
+        if (skipping > 0) {
+            return 0.0;
+        }
+        String result = tables.roll(tag, context);
+        try {
+            return Double.parseDouble(result.strip());
+        } catch (NumberFormatException e) {
+            return result;
+        }
     }
 
     private String string(char quote) {

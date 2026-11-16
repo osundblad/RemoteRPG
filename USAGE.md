@@ -80,6 +80,36 @@ pressed, and the add-token form while one of the buttons below opens it:
   shown to everybody who can see the token. Descriptions written before they became public (when they were the GM's
   private notes) are now visible to the players too, so check them.
 
+### Derived values (GM)
+
+A campaign can give every PC/NPC sheet values worked out from its stats, such as a damage bonus. In the campaign
+settings, under the stats, **Add derived value** and give it a name, the sheet section it is shown at the end of
+(stats, skills, hit points, gear or weapons) and a formula. The formula reads the stats by abbreviation (case
+sensitive), with `+ - * /`, `floor`, `min`, `max`, … and `cond ? a : b` to choose:
+
+```yaml
+derived values:
+  Skadebonus:
+    section: weapons
+    formula: "$STY + $STO <= 16 ? '-T4' : $STY + $STO <= 25 ? '' : $STY + $STO <= 30 ? '+T4' : '+T6'"
+```
+
+A formula can also roll a table, as forms do. Choose one of your table projects under **Tables from**; its tables
+are then available as `$[table params]`, e.g. with a range table `skadebonus` whose value is `$value`:
+
+```yaml
+formula: "$[skadebonus value=$STY+$STO]"
+```
+
+`$[table.attribute]` gives an attribute of the roll instead, and a result that is a number counts as one
+(`$[bonus] + 1`).
+
+The stats count as the sheet shows them now: with a temporary change (- and + by a stat) and the gear that is on, so
+lowering STY lowers the bonus at once. A formula cannot roll dice, and neither can the tables it rolls (a range table,
+or a table of one row, rolls none), so a sheet shows the same value every time. A sheet without a stat the formula
+reads shows `–`; rest the pointer on it to see why. Derived values go with the campaign settings file and the
+campaign archive; the tables project does not (link it again after importing an archive).
+
 ### The Objects panel
 
 The right-hand **Objects** panel lists the objects on the shown map, the one drawn on top first. The GM sees all of

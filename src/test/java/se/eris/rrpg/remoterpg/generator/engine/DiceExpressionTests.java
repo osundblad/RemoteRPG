@@ -36,6 +36,49 @@ class DiceExpressionTests {
         assertThat(eval("$foo", variableContext)).isEqualTo("bar");
     }
 
+    @org.junit.jupiter.api.Nested
+    class Tables {
+
+        private final java.util.List<String> rolled = new java.util.ArrayList<>();
+
+        private String eval(String expression) {
+            return DiceExpression.evaluate(expression, MAX, VariableContext.newInstance(), (tag, variables) -> {
+                rolled.add(tag);
+                return tag.startsWith("number") ? " 3 " : "+T6";
+            });
+        }
+
+        @Test
+        void aTableRollIsItsResult() {
+            assertThat(eval("$[bonus value=31]")).isEqualTo("+T6");
+            assertThat(rolled).containsExactly("bonus value=31");
+        }
+
+        @Test
+        void aResultThatIsANumberIsANumber() {
+            assertThat(eval("$[number] + 1")).isEqualTo("4");
+            assertThat(eval("'Skada ' + $[bonus]")).isEqualTo("Skada +T6");
+        }
+
+        @Test
+        void aBranchNotTakenRollsNoTable() {
+            assertThat(eval("1 ? 'a' : $[bonus]")).isEqualTo("a");
+            assertThat(rolled).isEmpty();
+        }
+
+        @Test
+        void withoutARollerTablesAreAnError() {
+            assertThatThrownBy(() -> DiceExpressionTests.eval("$[bonus]"))
+                    .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("Tables cannot be rolled here");
+        }
+
+        @Test
+        void aBrokenRollIsAnError() {
+            assertThatThrownBy(() -> eval("$[bonus")).hasMessageContaining("$[ is never closed");
+            assertThatThrownBy(() -> eval("$[ ]")).hasMessageContaining("names no table");
+        }
+    }
+
     @Test
     void conditionsChooseAValue() {
         assertThat(eval("1 < 2 ? 'a' : 'b'")).isEqualTo("a");

@@ -17,6 +17,7 @@ import {
   SessionInfo,
   SheetInput,
   StatModifierStyle,
+  DerivedValue,
 } from './models';
 
 /** Where the browser is sent to start the Google sign-in (a server redirect, not an XHR). */
@@ -200,15 +201,22 @@ export class ApiService {
   }
 
   /** GM: saves the campaign's whole list of stats, in order, and returns it as stored. */
-  /** {@code statModifierStyle} undefined leaves it as it is. */
+  /**
+   * {@code statModifierStyle} undefined leaves it as it is, {@code derivedValues} undefined them and the tables
+   * project they roll on ({@code tablesProjectId}, saved with them).
+   */
   saveCampaignStats(
     sessionId: string,
     stats: CampaignStat[],
     statModifierStyle?: StatModifierStyle,
+    derivedValues?: DerivedValue[],
+    tablesProjectId?: string | null,
   ): Observable<CampaignStat[]> {
     return this.http.put<CampaignStat[]>(`/api/sessions/${sessionId}/stats`, {
       stats,
       statModifierStyle,
+      derivedValues,
+      tablesProjectId,
     });
   }
 

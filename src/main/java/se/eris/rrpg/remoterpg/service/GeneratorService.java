@@ -52,6 +52,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.springframework.web.server.ResponseStatusException;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.zip.ZipEntry;
@@ -436,6 +437,41 @@ public class GeneratorService {
             throw Errors.badRequest("Roll 1 to %d times".formatted(MAX_ROLLS));
         }
         return times;
+    }
+
+    // ---- for campaigns: the tables their derived values roll on
+
+    /** Whether {@code owner} may read the project: theirs, or public. */
+    @Transactional(readOnly = true)
+    public boolean readableBy(String owner, UUID projectId) {
+        return projects.findById(projectId)
+                .map(p -> p.isPublicProject() || p.getOwnerEmail().equals(owner))
+                .orElse(false);
+    }
+
+    /** The names of the project's tables (none when it is gone). */
+    @Transactional(readOnly = true)
+    public Set<String> tableNamesOf(UUID projectId) {
+        return tables.findByProjectIdOrderByNameAsc(projectId).stream()
+                .map(GeneratorTable::getName)
+                .collect(java.util.stream.Collectors.toSet());
+    }
+
+    /**
+     * The project's tables to roll on, whoever asks: a campaign was linked to it by a GM who could read it.
+     *
+     * @throws IllegalArgumentException when the project is gone or a table cannot be read
+     */
+    @Transactional(readOnly = true, noRollbackFor = IllegalArgumentException.class)
+    public List<Table> tablesOf(UUID projectId) {
+        if (!projects.existsById(projectId)) {
+            throw new IllegalArgumentException("The tables project is gone");
+        }
+        try {
+            return models(projectId);
+        } catch (ResponseStatusException e) {
+            throw new IllegalArgumentException(e.getReason(), e);
+        }
     }
 
     private List<Table> models(UUID projectId) {

@@ -50,8 +50,11 @@ public class CampaignStats {
     private final CharacterSheetRepository sheets;
     private final GameSessionRepository sessions;
 
+    private final GeneratorService generator;
+
     public CampaignStats(CampaignStatRepository stats, CharacterSheetRepository sheets,
-                         GameSessionRepository sessions) {
+                         GameSessionRepository sessions, GeneratorService generator) {
+        this.generator = generator;
         this.stats = stats;
         this.sheets = sheets;
         this.sessions = sessions;
@@ -92,12 +95,38 @@ public class CampaignStats {
      * from every sheet.
      */
     public BoardEvent update(ParticipantPrincipal actor, UUID sessionId, UpdateCampaignStatsRequest request) {
+        return update(actor, sessionId, request, null);
+    }
+
+    /**
+     * As {@link #update(ParticipantPrincipal, UUID, UpdateCampaignStatsRequest)}; {@code owner} (the GM's generator
+     * owner, null: none) must be able to read a tables project the derived values are newly linked to.
+     */
+    public BoardEvent update(ParticipantPrincipal actor, UUID sessionId, UpdateCampaignStatsRequest request,
+                             String owner) {
         Access.requireGm(actor, sessionId);
         if (request == null || request.stats() == null) {
             throw Errors.badRequest("Stats are required");
         }
         List<CampaignStatDto> list = request.stats();
         validate(list);
+        GameSession session = sessions.findById(sessionId).orElseThrow(() -> Errors.notFound("Session not found"));
+        UUID tablesProject = request.derivedValues() == null
+                ? session.getRules().tablesProjectId()
+                : request.tablesProjectId();
+        if (request.derivedValues() != null) {
+            if (tablesProject != null && !tablesProject.equals(session.getRules().tablesProjectId())
+                    && !generator.readableBy(owner, tablesProject)) {
+                throw Errors.badRequest("No such tables project");
+            }
+            try {
+                DerivedValues.validate(request.derivedValues(), list.stream()
+                                .map(s -> s.abbreviation().trim()).collect(Collectors.toSet()),
+                        tablesProject == null ? null : generator.tableNamesOf(tablesProject));
+            } catch (IllegalArgumentException e) {
+                throw Errors.badRequest(e.getMessage());
+            }
+        }
         Map<UUID, CampaignStat> existing = stats.findBySessionIdOrderBySortOrder(sessionId).stream()
                 .collect(Collectors.toMap(CampaignStat::getId, Function.identity()));
         Set<UUID> kept = new HashSet<>();
@@ -123,12 +152,16 @@ public class CampaignStats {
         stats.deleteAllById(removed);
         stats.flush();
         stats.saveAll(saved);
-        GameSession session = sessions.findById(sessionId).orElseThrow(() -> Errors.notFound("Session not found"));
         if (request.statModifierStyle() != null) {
             session.setRules(session.getRules().withStatModifierStyle(request.statModifierStyle()));
         }
+        if (request.derivedValues() != null) {
+            session.setRules(session.getRules().withDerivedValues(DerivedValues.cleaned(request.derivedValues()))
+                    .withTablesProjectId(tablesProject));
+        }
         return BoardEvent.statsChanged(saved.stream().map(CampaignStatDto::from).toList(),
-                session.getRules().statModifierStyle());
+                session.getRules().statModifierStyle(), session.getRules().derivedValues(),
+                session.getRules().tablesProjectId());
     }
 
     private static void validate(List<CampaignStatDto> list) {

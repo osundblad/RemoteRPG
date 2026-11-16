@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.dto;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import se.eris.rrpg.remoterpg.domain.DerivedValue;
 import se.eris.rrpg.remoterpg.domain.StatModifierStyle;
 
 import java.util.List;
@@ -24,11 +25,12 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
                           NoteDto note, UUID noteId, PingDto ping, MapObjectDto object, UUID objectId,
                           List<CampaignStateDto> states, HitPointsDto hitPoints, List<CampaignStatDto> stats,
                           CharacterSheetDto sheet, List<CampaignSkillDto> skills, Boolean trackExperience,
-                          StatModifierStyle statModifierStyle, List<GearDto> gear) {
+                          StatModifierStyle statModifierStyle, List<GearDto> gear,
+                          List<DerivedValue> derivedValues, UUID tablesProjectId) {
 
     /**
      * Every event but SKILLS_CHANGED, which alone carries {@code skills} and {@code trackExperience},
-     * STATS_CHANGED, which alone carries {@code statModifierStyle}, and GEAR_CHANGED, which alone carries
+     * STATS_CHANGED, which alone carries {@code statModifierStyle}, {@code derivedValues} and {@code tablesProjectId}, and GEAR_CHANGED, which alone carries
      * {@code gear}.
      */
     public BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenId, boolean settled, StrokeDto stroke,
@@ -37,7 +39,7 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
                       PingDto ping, MapObjectDto object, UUID objectId, List<CampaignStateDto> states,
                       HitPointsDto hitPoints, List<CampaignStatDto> stats, CharacterSheetDto sheet) {
         this(type, mapId, token, tokenId, settled, stroke, strokeId, participant, settings, wall, wallId, fogUpdate,
-                map, gmView, note, noteId, ping, object, objectId, states, hitPoints, stats, sheet, null, null, null, null);
+                map, gmView, note, noteId, ping, object, objectId, states, hitPoints, stats, sheet, null, null, null, null, null, null);
     }
 
     public static BoardEvent tokenAdded(UUID mapId, TokenDto token) {
@@ -186,18 +188,19 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
     }
 
     /** The campaign's list of stats, and how modified stats are shown, was saved. */
-    public static BoardEvent statsChanged(List<CampaignStatDto> stats, StatModifierStyle statModifierStyle) {
-        return new BoardEvent(EventType.STATS_CHANGED, null, null, null, true, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, stats, null, null, null, statModifierStyle, null);
+    public static BoardEvent statsChanged(List<CampaignStatDto> stats, StatModifierStyle statModifierStyle,
+                                          List<DerivedValue> derivedValues, UUID tablesProjectId) {
+        return new BoardEvent(EventType.STATS_CHANGED, null, null, null, true, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, stats, null, null, null, statModifierStyle, null, derivedValues, tablesProjectId);
     }
 
     /** The campaign's list of skills was saved. */
     public static BoardEvent skillsChanged(List<CampaignSkillDto> skills, boolean trackExperience) {
-        return new BoardEvent(EventType.SKILLS_CHANGED, null, null, null, true, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, skills, trackExperience, null, null);
+        return new BoardEvent(EventType.SKILLS_CHANGED, null, null, null, true, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, skills, trackExperience, null, null, null, null);
     }
 
     /** The campaign's library of gear was saved. */
     public static BoardEvent gearChanged(List<GearDto> gear) {
-        return new BoardEvent(EventType.GEAR_CHANGED, null, null, null, true, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, gear);
+        return new BoardEvent(EventType.GEAR_CHANGED, null, null, null, true, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, gear, null, null);
     }
 
     /** A character's sheet was uploaded or its current HP changed. */

@@ -138,6 +138,29 @@ export interface Wound {
 /** How a sheet shows a stat with a modifier, 16 lowered to 12: "12 (-4)", "16 12" with 16 struck, or "16 ▼ 12". */
 export type StatModifierStyle = 'DELTA' | 'STRUCK' | 'CHEVRON';
 
+/** The sheet sections a derived value can be shown in, in the sheet's order. */
+export const DERIVED_SECTIONS = ['stats', 'skills', 'hp', 'gear', 'weapons'] as const;
+export type DerivedSection = (typeof DERIVED_SECTIONS)[number];
+
+/**
+ * A value every PC/NPC sheet shows at the end of its {@code section}, worked out by the server from the sheet's stats
+ * with the {@code formula}, an expression that reads them by abbreviation: {@code $STY + $STO > 25 ? '+T6' : ''}. It
+ * may roll on the tables of the campaign's tables project, as forms do: {@code $[skadebonus value=$STY+$STO]}.
+ */
+export interface DerivedValue {
+  name: string;
+  section: DerivedSection;
+  formula: string;
+}
+
+/** A derived value worked out for a sheet: the {@code value}, or null with the {@code error} when it failed. */
+export interface SheetValue {
+  name: string;
+  section: DerivedSection;
+  value: string | null;
+  error?: string | null;
+}
+
 /** A stat from the campaign's list, e.g. Strength STR; the abbreviation is its key in sheet files. */
 export interface CampaignStat {
   id: string | null;
@@ -181,6 +204,8 @@ export interface CharacterSheet {
   tableId?: string | null;
   /** The Markdown description the character's tokens share (missing or empty: none). */
   description?: string | null;
+  /** The campaign's derived values worked out for this sheet, in the campaign's order (missing: none). */
+  values?: SheetValue[];
 }
 
 /**
@@ -571,6 +596,10 @@ export interface BoardSnapshot {
   statModifierStyle?: StatModifierStyle;
   /** The campaign's library of gear (missing: none). */
   gear?: Gear[];
+  /** What every sheet shows worked out from its stats (missing: none). */
+  derivedValues?: DerivedValue[];
+  /** The generator project whose tables the derived values may roll on (missing or null: none). */
+  tablesProjectId?: string | null;
 }
 
 export type BoardEventType =
@@ -665,6 +694,10 @@ export interface BoardEvent {
   stats?: CampaignStat[] | null;
   /** Set for STATS_CHANGED: how sheets show stats with a temporary modifier. */
   statModifierStyle?: StatModifierStyle | null;
+  /** Set for STATS_CHANGED: what every sheet shows worked out from its stats. */
+  derivedValues?: DerivedValue[] | null;
+  /** Set for STATS_CHANGED: the generator project whose tables they may roll on (null: none). */
+  tablesProjectId?: string | null;
   /** Set for SKILLS_CHANGED: the campaign's new list of skills. */
   skills?: CampaignSkill[] | null;
   /** Set for SKILLS_CHANGED: whether PCs/NPCs collect experience in their skills. */

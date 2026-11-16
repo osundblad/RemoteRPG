@@ -23,6 +23,7 @@ import {
   CampaignSkill,
   CampaignStat,
   StatModifierStyle,
+  DerivedValue,
   Gear,
   CampaignState,
   CharacterSheet,
@@ -694,9 +695,17 @@ export class BoardStore {
   async saveCampaignStats(
     stats: CampaignStat[],
     statModifierStyle?: StatModifierStyle,
+    derivedValues?: DerivedValue[],
+    tablesProjectId?: string | null,
   ): Promise<void> {
     const saved = await firstValueFrom(
-      this.api.saveCampaignStats(this.requireSessionId(), stats, statModifierStyle),
+      this.api.saveCampaignStats(
+        this.requireSessionId(),
+        stats,
+        statModifierStyle,
+        derivedValues,
+        tablesProjectId,
+      ),
     );
     this.board.update((board) =>
       board
@@ -704,6 +713,8 @@ export class BoardStore {
             ...board,
             stats: saved,
             statModifierStyle: statModifierStyle ?? board.statModifierStyle,
+            derivedValues: derivedValues ?? board.derivedValues,
+            tablesProjectId: derivedValues ? (tablesProjectId ?? null) : board.tablesProjectId,
           }
         : board,
     );

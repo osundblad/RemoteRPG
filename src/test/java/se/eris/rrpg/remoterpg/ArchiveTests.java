@@ -548,7 +548,8 @@ class ArchiveTests {
     void statsAndSheetsComeBackWithTheirCurrentHp() throws IOException {
         List<CampaignStatDto> stats = new ArrayList<>(sessions.snapshot(gm, sessionId).stats());
         stats.set(0, new CampaignStatDto(stats.getFirst().id(), "Might", "MIG"));
-        campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, StatModifierStyle.CHEVRON));
+        campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, StatModifierStyle.CHEVRON,
+                List.of(new se.eris.rrpg.remoterpg.domain.DerivedValue("Bonus", "weapons", "$MIG > 12 ? '+1' : ''"))));
         campaignSkills.update(gm, sessionId, new UpdateCampaignSkillsRequest(List.of(
                 new CampaignSkillDto(null, "Combat", true), new CampaignSkillDto(null, "Dodge", false)), true));
         HitLocationTableDto hp = sessions.snapshot(gm, sessionId).hitPoints().defaultTable();
@@ -596,6 +597,10 @@ class ArchiveTests {
         assertThat(sheet.stats().getFirst().statId()).isEqualTo(snapshot.stats().getFirst().id());
         assertThat(snapshot.trackExperience()).isTrue();
         assertThat(snapshot.statModifierStyle()).isEqualTo(StatModifierStyle.CHEVRON);
+        assertThat(snapshot.derivedValues()).containsExactly(
+                new se.eris.rrpg.remoterpg.domain.DerivedValue("Bonus", "weapons", "$MIG > 12 ? '+1' : ''"));
+        assertThat(characterSheets.get(newGm, imported.sessionId(), copy.id()).values())
+                .extracting(CharacterSheetDto.Value::value).containsExactly(""); // 13 - 4
         assertThat(sheet.skills()).containsExactly(new CharacterSheetDto.Skill("Dodge", 40, 3, 2));
         assertThat(sheet.total()).isEqualTo(new CharacterSheetDto.Hp(12, 12));
         assertThat(sheet.locations()).extracting(CharacterSheetDto.LocationHp::max, CharacterSheetDto.LocationHp::current,

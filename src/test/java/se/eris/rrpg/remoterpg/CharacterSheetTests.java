@@ -1,5 +1,10 @@
 package se.eris.rrpg.remoterpg;
 
+import se.eris.rrpg.remoterpg.domain.DerivedValue;
+import se.eris.rrpg.remoterpg.domain.GearEffects;
+import se.eris.rrpg.remoterpg.dto.GearDto;
+import se.eris.rrpg.remoterpg.dto.GeneratorProjectRequest;
+import se.eris.rrpg.remoterpg.dto.SheetGearRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -76,6 +81,8 @@ class CharacterSheetTests {
     CharacterSheetRepository sheetRows;
     @Autowired
     PlayerFilter filter;
+    @Autowired
+    se.eris.rrpg.remoterpg.service.GeneratorService generator;
 
     ParticipantPrincipal gm;
     ParticipantPrincipal player;
@@ -287,6 +294,146 @@ class CharacterSheetTests {
 
         campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats));
         assertThat(sessions.snapshot(gm, sessionId).statModifierStyle()).isEqualTo(StatModifierStyle.STRUCK);
+    }
+
+    @Test
+    void derivedValuesAreWorkedOutFromTheStatsAsTheSheetShowsThemNow() {
+        List<CampaignStatDto> stats = sessions.snapshot(gm, sessionId).stats();
+        UUID str = stats.getFirst().id();
+        DerivedValue bonus = new DerivedValue("Damage bonus", "weapons", "$STR + $CON > 25 ? '+1D4' : '-'");
+        BoardEvent event = campaignStats.update(gm, sessionId,
+                new UpdateCampaignStatsRequest(stats, null, List.of(bonus)));
+        assertThat(event.derivedValues()).containsExactly(bonus);
+        assertThat(filter.forPlayers(event).derivedValues()).containsExactly(bonus);
+        assertThat(sessions.snapshot(player, sessionId).derivedValues()).containsExactly(bonus);
+
+        sheets.replace(gm, sessionId, hero, orcSheet(5)); // STR 13 + CON 14
+        assertThat(sheets.get(player, sessionId, hero).values())
+                .containsExactly(new CharacterSheetDto.Value("Damage bonus", "weapons", "+1D4", null));
+
+        CharacterSheets.Change lowered = sheets.setStatModifier(player, sessionId, hero,
+                new SetStatModifierRequest(str, -4));
+        assertThat(lowered.sheet().sheet().values()).extracting(CharacterSheetDto.Value::value).containsExactly("-");
+        assertThat(lowered.playerSheet().sheet().values()).extracting(CharacterSheetDto.Value::value)
+                .containsExactly("-");
+
+        CharacterSheets.Change belted = sheets.setGear(player, sessionId, hero, new SheetGearRequest(null, null, null,
+                List.of(new GearDto(null, "Belt", null, null, List.of(new GearEffects.StatChange(str, 5)), null))));
+        assertThat(belted.sheet().sheet().values()).extracting(CharacterSheetDto.Value::value)
+                .containsExactly("+1D4");
+        UUID belt = belted.sheet().sheet().gear().getFirst().id();
+        assertThat(sheets.setGear(player, sessionId, hero, new SheetGearRequest(null, belt, false)).sheet().sheet()
+                .values()).extracting(CharacterSheetDto.Value::value).containsExactly("-");
+
+        campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats));
+        assertThat(sessions.snapshot(gm, sessionId).derivedValues()).as("kept without derived values in the request")
+                .containsExactly(bonus);
+    }
+
+    @Test
+    void aChangedFormulaIsSentWithTheSheets() {
+        List<CampaignStatDto> stats = sessions.snapshot(gm, sessionId).stats();
+        sheets.replace(gm, sessionId, hero, orcSheet(5));
+        campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null,
+                List.of(new DerivedValue(" Might ", "stats", " $STR * 2 "))));
+
+        List<CharacterSheets.Change> changes = sheets.refreshSheets(sessionId);
+
+        assertThat(changes.getFirst().sheet().sheet().values())
+                .containsExactly(new CharacterSheetDto.Value("Might", "stats", "26", null));
+        assertThat(sessions.snapshot(gm, sessionId).derivedValues())
+                .containsExactly(new DerivedValue("Might", "stats", "$STR * 2"));
+        campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null, List.of()));
+        assertThat(sheets.get(gm, sessionId, hero).values()).isEmpty();
+    }
+
+    @Test
+    void aSheetWithoutAStatAFormulaReadsShowsTheProblem() {
+        List<CampaignStatDto> stats = sessions.snapshot(gm, sessionId).stats();
+        campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null,
+                List.of(new DerivedValue("Wits", "skills", "$INT + 1"))));
+        sheets.replace(gm, sessionId, hero, orcSheet(5));
+
+        CharacterSheetDto.Value wits = sheets.get(gm, sessionId, hero).values().getFirst();
+        assertThat(wits.value()).isNull();
+        assertThat(wits.error()).contains("INT");
+    }
+
+    @Test
+    void derivedValuesRollOnTheTablesOfTheLinkedProject() {
+        String owner = "gm@example.com";
+        UUID project = generator.create(gm, owner, new GeneratorProjectRequest("Rules", "", false)).id();
+        generator.upload(gm, owner, project, Map.of("bonus.json5", """
+                {table: {name: 'bonus', type: 'range', value: '$value', entries: [
+                  {range: '*-25', result: '-'},
+                  {range: '26-*', result: '+${floor(($value - 16) / 10)}D4'},
+                ]}}""".getBytes(java.nio.charset.StandardCharsets.UTF_8)), false);
+        List<CampaignStatDto> stats = sessions.snapshot(gm, sessionId).stats();
+        DerivedValue bonus = new DerivedValue("Damage bonus", "weapons", "$[bonus value=$STR+$CON]");
+
+        BoardEvent event = campaignStats.update(gm, sessionId,
+                new UpdateCampaignStatsRequest(stats, null, List.of(bonus), project), owner);
+
+        assertThat(event.tablesProjectId()).isEqualTo(project);
+        assertThat(sessions.snapshot(gm, sessionId).tablesProjectId()).isEqualTo(project);
+        sheets.replace(gm, sessionId, hero, orcSheet(5)); // STR 13 + CON 14
+        assertThat(sheets.get(player, sessionId, hero).values()).extracting(CharacterSheetDto.Value::value)
+                .containsExactly("+1D4");
+        assertThat(sheets.setStatModifier(player, sessionId, hero, new SetStatModifierRequest(stats.getFirst().id(),
+                -2)).sheet().sheet().values()).extracting(CharacterSheetDto.Value::value).containsExactly("-");
+
+        // saving the stats alone keeps the link, also for a GM who cannot read the project
+        campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats));
+        campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null, List.of(bonus), project),
+                "someone@else.com");
+        assertThat(sessions.snapshot(gm, sessionId).tablesProjectId()).isEqualTo(project);
+
+        assertThatThrownBy(() -> campaignStats.update(gm, sessionId,
+                new UpdateCampaignStatsRequest(stats, null, List.of(bonus), null), owner))
+                .as("unlinked while a formula rolls on it").isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("no tables project");
+        assertThatThrownBy(() -> campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null,
+                List.of(new DerivedValue("X", "stats", "$[missing]")), project), owner))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("has no table missing");
+
+        generator.delete(gm, owner, project);
+        assertThat(sheets.get(gm, sessionId, hero).values()).extracting(CharacterSheetDto.Value::error)
+                .containsExactly("The tables project is gone");
+    }
+
+    @Test
+    void onlyAProjectTheGmCanReadCanBeLinked() {
+        UUID mine = generator.create(gm, "other@example.com", new GeneratorProjectRequest("Theirs", "", false)).id();
+        UUID shared = generator.create(gm, "other@example.com", new GeneratorProjectRequest("Shared", "", true)).id();
+        List<CampaignStatDto> stats = sessions.snapshot(gm, sessionId).stats();
+
+        assertThatThrownBy(() -> campaignStats.update(gm, sessionId,
+                new UpdateCampaignStatsRequest(stats, null, List.of(), mine), "gm@example.com"))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("No such tables project");
+        assertThatThrownBy(() -> campaignStats.update(gm, sessionId,
+                new UpdateCampaignStatsRequest(stats, null, List.of(), UUID.randomUUID()), "gm@example.com"))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("No such tables project");
+        campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null, List.of(), shared),
+                "gm@example.com");
+        assertThat(sessions.snapshot(gm, sessionId).tablesProjectId()).isEqualTo(shared);
+        campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null, List.of(), null), null);
+        assertThat(sessions.snapshot(gm, sessionId).tablesProjectId()).isNull();
+    }
+
+    @Test
+    void badDerivedValuesAreRefused() {
+        List<CampaignStatDto> stats = sessions.snapshot(gm, sessionId).stats();
+
+        assertThatThrownBy(() -> campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null,
+                List.of(new DerivedValue("Bonus", "weapons", "$STY + 1")))))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("there is no stat STY");
+        assertThatThrownBy(() -> campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(
+                stats.subList(1, stats.size()), null, List.of(new DerivedValue("Bonus", "weapons", "$STR")))))
+                .as("a stat removed in the same save").isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("there is no stat STR");
+        assertThatThrownBy(() -> campaignStats.update(player, sessionId, new UpdateCampaignStatsRequest(stats, null,
+                List.of(new DerivedValue("Bonus", "weapons", "$STR"))))).isInstanceOf(ResponseStatusException.class);
+        assertThat(sessions.snapshot(gm, sessionId).derivedValues()).isEmpty();
     }
 
     @Test

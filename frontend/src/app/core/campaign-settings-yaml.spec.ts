@@ -10,6 +10,7 @@ import {
   CampaignSkill,
   CampaignStat,
   CampaignState,
+  DerivedValue,
   Gear,
   HitLocationTable,
   HitPoints,
@@ -192,6 +193,7 @@ describe('campaign settings files', () => {
       hitPoints: withoutIds(hitPoints),
       gear: [],
       weapons: [],
+      derivedValues: [],
       ignored: [],
     });
   });
@@ -284,6 +286,7 @@ describe('campaign settings files', () => {
       },
       gear: [],
       weapons: [],
+      derivedValues: [],
       ignored: [],
     });
   });
@@ -351,6 +354,7 @@ describe('campaign settings files', () => {
       },
       gear: [],
       weapons: [],
+      derivedValues: [],
       ignored: expect.any(Array),
     });
     if (read.ok) {
@@ -625,6 +629,64 @@ describe('campaign settings files', () => {
     });
   });
 
+  it('write and read back derived values in their order', () => {
+    const derived: DerivedValue[] = [
+      { name: 'Skadebonus', section: 'weapons', formula: "$STY + $STO > 25 ? '+T6' : ''" },
+      { name: 'Movement', section: 'stats', formula: '$SMI / 2' },
+    ];
+    const text = campaignSettingsToYaml([], [], [], hitPoints, false, 'CHEVRON', [], derived);
+    expect(text).toContain('derived values:\n  Skadebonus:\n    section: weapons\n');
+    expect(campaignSettingsFromYaml(text, ICONS)).toMatchObject({
+      ok: true,
+      derivedValues: derived,
+      ignored: [],
+    });
+    expect(campaignSettingsToYaml([], [], [], hitPoints)).not.toContain('derived values');
+  });
+
+  it('leave out derived values that cannot be used', () => {
+    const read = campaignSettingsFromYaml(
+      [
+        'derived values:',
+        '  Plain:',
+        '    formula: $STY',
+        '  Bad section:',
+        '    section: armor',
+        '    formula: $STY',
+        '  No formula:',
+        '    section: weapons',
+        '  plain:',
+        '    formula: $STO',
+        '  Odd: 3',
+        '  Number:',
+        '    formula: 7',
+        '    color: red',
+        '',
+      ].join('\n'),
+      ICONS,
+    );
+    expect(read).toMatchObject({
+      ok: true,
+      derivedValues: [
+        { name: 'Plain', section: 'stats', formula: '$STY' },
+        { name: 'Number', section: 'stats', formula: '7' },
+      ],
+    });
+    if (read.ok) {
+      expect(read.ignored).toEqual([
+        'derived value Bad section section armor',
+        'derived value No formula formula undefined',
+        'derived value plain',
+        'derived value Odd 3',
+        'derived value Number color',
+      ]);
+    }
+    expect(campaignSettingsFromYaml('derived values: 3\n', ICONS)).toMatchObject({
+      derivedValues: [],
+      ignored: ['derived values'],
+    });
+  });
+
   it('write and read back a list of only groups', () => {
     const only: CampaignSkill[] = [{ id: null, name: 'Later', group: true }];
     const text = campaignSettingsToYaml([], only, [], { ...hitPoints, tables: [] });
@@ -743,7 +805,10 @@ describe('campaign settings files', () => {
       weapons: [{ name: 'Axe', stats: { STR: 1 }, damage: '2D6', durability: 20 }],
       ignored: [],
     });
-    const read = campaignSettingsFromYaml('gear:\n  Axe: { ap: 1 }\nweapons:\n  axe: { damage: 1D6 }\n', ICONS);
+    const read = campaignSettingsFromYaml(
+      'gear:\n  Axe: { ap: 1 }\nweapons:\n  axe: { damage: 1D6 }\n',
+      ICONS,
+    );
     expect(read).toMatchObject({ gear: [{ name: 'Axe' }], weapons: [], ignored: ['gear axe'] });
   });
 

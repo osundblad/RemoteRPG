@@ -95,10 +95,14 @@ public class CharacterSheets {
     private final TokenRepository tokens;
     private final CampaignGears campaignGears;
 
+    private final GeneratorService generator;
+
     public CharacterSheets(CharacterSheetRepository sheets, CampaignStatRepository stats,
                            HitLocationTableRepository tables, HitLocationRepository locations,
-                           GameSessionRepository sessions, TokenRepository tokens, CampaignGears campaignGears) {
+                           GameSessionRepository sessions, TokenRepository tokens, CampaignGears campaignGears,
+                           GeneratorService generator) {
         this.campaignGears = campaignGears;
+        this.generator = generator;
         this.sheets = sheets;
         this.stats = stats;
         this.tables = tables;
@@ -982,7 +986,8 @@ public class CharacterSheets {
         }
         UUID sessionId = sheet.getSessionId();
         Map<UUID, Integer> statOrder = new HashMap<>();
-        stats.findBySessionIdOrderBySortOrder(sessionId).forEach(s -> statOrder.put(s.getId(), s.getSortOrder()));
+        List<CampaignStat> campaignStats = stats.findBySessionIdOrderBySortOrder(sessionId);
+        campaignStats.forEach(s -> statOrder.put(s.getId(), s.getSortOrder()));
         Tables campaignTables = tables(sessionId);
         HitLocationTable table = campaignTables.of(sheet);
         Map<UUID, Integer> locationOrder = new HashMap<>();
@@ -1005,6 +1010,19 @@ public class CharacterSheets {
                         .toList(),
                 sheet.getTotalAp(),
                 sheet.getGear().stream().map(GearDto::from).toList(),
-                table == null ? null : table.getId(), sheet.getDescription());
+                table == null ? null : table.getId(), sheet.getDescription(),
+                derivedValues(sessions.findById(sessionId).orElseThrow().getRules(), campaignStats, sheet));
+    }
+
+    /** The campaign's derived values for the sheet, rolling on its tables project when a formula asks. */
+    private List<CharacterSheetDto.Value> derivedValues(CampaignRules rules, List<CampaignStat> campaignStats,
+                                                         CharacterSheet sheet) {
+        UUID project = rules.tablesProjectId();
+        return DerivedValues.of(rules.derivedValues(), campaignStats, sheet, () -> {
+            if (project == null) {
+                throw new IllegalArgumentException("The campaign has no tables project");
+            }
+            return generator.tablesOf(project);
+        });
     }
 }

@@ -110,6 +110,8 @@ describe('CampaignSettingsFile', () => {
         { id: null, name: 'Smidighet', abbreviation: 'SMI' },
       ],
       'CHEVRON',
+      [],
+      null,
     );
     expect(saveCampaignSkills).toHaveBeenCalledWith(
       [
