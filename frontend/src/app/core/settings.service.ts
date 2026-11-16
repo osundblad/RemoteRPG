@@ -73,6 +73,18 @@ export const DEFAULT_TOKEN_PALETTE = ['#3b82f6', '#ef4444', '#22c55e', '#eab308'
 /** Grey, wood, light stone, iron and ochre; new objects start with the first. */
 export const DEFAULT_OBJECT_PALETTE = ['#808080', '#8b5a2b', '#a8a29e', '#4a4f55', '#c19a49'];
 const DEFAULT_MAX_PEN_WIDTH = 100;
+/** The most dice buttons the GM can add to the Dice section. */
+export const MAX_CUSTOM_DICE = 20;
+/** The longest dice text a button may hold, as the server accepts. */
+const MAX_DICE_LENGTH = 200;
+
+/** How a shortcut key is shown: "Space" for the space bar, other keys in capitals, "Unset" for none. */
+export function keyLabel(key: string): string {
+  if (key === ' ') {
+    return 'Space';
+  }
+  return key ? key.toUpperCase() : 'Unset';
+}
 
 /** The palettes of five colors each, offered in the color pickers. */
 export type PaletteId = 'draw' | 'wall' | 'background' | 'grid' | 'token' | 'object';
@@ -123,6 +135,8 @@ interface StoredSettings {
   tokenPaletteColors?: string[];
   objectPaletteColors?: string[];
   maxPenWidth?: number;
+  /** The GM's own dice buttons, e.g. "3d6" or "d20 d20". */
+  customDice?: string[];
 }
 
 function load(): StoredSettings {
@@ -154,6 +168,9 @@ export class SettingsService {
   private readonly maxPenWidthState = signal(
     normalizeMaxPenWidth(this.stored.maxPenWidth ?? DEFAULT_MAX_PEN_WIDTH),
   );
+  private readonly customDiceState = signal<readonly string[]>(
+    normalizeCustomDice(this.stored.customDice),
+  );
   private readonly selectionFollowState = signal<SelectionFollow>(
     SELECTION_FOLLOWS.includes(this.stored.selectionFollow as SelectionFollow)
       ? (this.stored.selectionFollow as SelectionFollow)
@@ -173,6 +190,8 @@ export class SettingsService {
   readonly objectPaletteColors = this.paletteStates.object.asReadonly();
   readonly maxPenWidth = this.maxPenWidthState.asReadonly();
   readonly selectionFollow = this.selectionFollowState.asReadonly();
+  /** The dice the GM added as buttons to the Dice section, in the order added. */
+  readonly customDice = this.customDiceState.asReadonly();
 
   /** The colors of a palette. */
   palette(id: PaletteId): Signal<string[]> {
@@ -223,6 +242,31 @@ export class SettingsService {
     this.persist();
   }
 
+  /**
+   * Adds dice text, trimmed, as a button in the Dice section. Empty or overlong text, text already there and more than
+   * {@link MAX_CUSTOM_DICE} buttons are left out; returns whether it was added.
+   */
+  addCustomDie(notation: string): boolean {
+    const dice = notation.trim();
+    const current = this.customDiceState();
+    if (
+      !dice ||
+      dice.length > MAX_DICE_LENGTH ||
+      current.includes(dice) ||
+      current.length >= MAX_CUSTOM_DICE
+    ) {
+      return false;
+    }
+    this.customDiceState.set([...current, dice]);
+    this.persist();
+    return true;
+  }
+
+  removeCustomDie(notation: string): void {
+    this.customDiceState.update((current) => current.filter((d) => d !== notation));
+    this.persist();
+  }
+
   setSelectionFollow(follow: SelectionFollow): void {
     this.selectionFollowState.set(follow);
     this.persist();
@@ -241,6 +285,7 @@ export class SettingsService {
             ]),
           ),
           maxPenWidth: this.maxPenWidthState(),
+          customDice: [...this.customDiceState()],
           selectionFollow: this.selectionFollowState(),
         } satisfies StoredSettings),
       );
@@ -254,6 +299,18 @@ function withColor(colors: string[], index: number, color: string): string[] {
   const next = colors.slice();
   next[index] = color.toLowerCase();
   return next;
+}
+
+/** Stored dice buttons as far as they are usable: text only, trimmed, once each, at most {@link MAX_CUSTOM_DICE}. */
+function normalizeCustomDice(stored: unknown): string[] {
+  if (!Array.isArray(stored)) {
+    return [];
+  }
+  const dice = stored
+    .filter((d): d is string => typeof d === 'string')
+    .map((d) => d.trim())
+    .filter((d) => d && d.length <= MAX_DICE_LENGTH);
+  return [...new Set(dice)].slice(0, MAX_CUSTOM_DICE);
 }
 
 function normalizeMaxPenWidth(width: number): number {

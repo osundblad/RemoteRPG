@@ -8,10 +8,14 @@ function roll(id: string, at: string, hidden = false): Roll {
     participantId: 'p1',
     name: 'Alice',
     notation: 'd6',
-    parts: [
-      { label: null, terms: [{ sign: 1, count: 1, sides: 6, dice: [4], value: 4 }], total: 4 },
+    results: [
+      {
+        parts: [
+          { label: null, terms: [{ sign: 1, count: 1, sides: 6, dice: [4], value: 4 }], total: 4 },
+        ],
+        total: 4,
+      },
     ],
-    total: 4,
     hidden,
     at,
   };

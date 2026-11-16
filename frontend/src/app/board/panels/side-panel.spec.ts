@@ -164,15 +164,15 @@ describe('SidePanel sections', () => {
 
   it('gives everybody a Dice section that passes rolls on', () => {
     const { fixture, root } = setup('PLAYER');
-    const rolls: { notation: string; hidden: boolean }[] = [];
+    const rolls: { notation: string; hidden: boolean; forPcs: boolean }[] = [];
     fixture.componentInstance.rolled.subscribe((r) => rolls.push(r));
     clickStrip(fixture, root, section_Dice);
     expect(shownTitle(root)).toBe(section_Dice);
 
     root
-      .querySelector<HTMLButtonElement>('app-dice-panel [aria-label="Roll one die"] button')!
+      .querySelector<HTMLButtonElement>('app-dice-panel [aria-label="Quick dice"] button')!
       .click();
-    expect(rolls).toEqual([{ notation: 'd4', hidden: false }]);
+    expect(rolls).toEqual([{ notation: 'd4', hidden: false, forPcs: false }]);
   });
 
   it('shows a player PCs/NPCs when the section remembered is one only the GM has', () => {

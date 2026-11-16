@@ -3,14 +3,19 @@ package se.eris.rrpg.remoterpg.service;
 import org.springframework.stereotype.Service;
 import se.eris.rrpg.remoterpg.dice.DiceNotation;
 import se.eris.rrpg.remoterpg.domain.Participant;
+import se.eris.rrpg.remoterpg.domain.Token;
+import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.RollCommand;
 import se.eris.rrpg.remoterpg.dto.RollDto;
+import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
+import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.ArrayDeque;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.List;
 import java.util.UUID;
@@ -28,19 +33,26 @@ public class DiceRolls {
     static final int MAX_LOG = 200;
 
     private final ParticipantRepository participants;
+    private final GameMapRepository maps;
+    private final TokenRepository tokens;
     private final IntUnaryOperator random;
     private final ConcurrentMap<UUID, Deque<RollDto>> logs = new ConcurrentHashMap<>();
 
-    public DiceRolls(ParticipantRepository participants) {
+    public DiceRolls(ParticipantRepository participants, GameMapRepository maps, TokenRepository tokens) {
         this.participants = participants;
+        this.maps = maps;
+        this.tokens = tokens;
         SecureRandom secure = new SecureRandom();
         this.random = sides -> secure.nextInt(sides) + 1;
     }
 
     /**
-     * Rolls for a participant and adds the roll to the campaign's log.
+     * Rolls for a participant and adds the roll to the campaign's log. A roll for all PCs (GM only) rolls the dice once
+     * for each PC token on the given map.
      *
-     * @throws org.springframework.web.server.ResponseStatusException 400 when the dice cannot be read
+     * @throws org.springframework.web.server.ResponseStatusException 400 when the dice cannot be read or there are no
+     *                                                                PCs to roll for, 403 when a player rolls for all
+     *                                                                PCs
      */
     public RollDto roll(ParticipantPrincipal actor, UUID sessionId, RollCommand cmd) {
         Access.requireMember(actor, sessionId);
@@ -50,10 +62,18 @@ public class DiceRolls {
         } catch (IllegalArgumentException e) {
             throw Errors.badRequest(e.getMessage());
         }
-        DiceNotation.Result result = dice.roll(random);
         String name = participants.findById(actor.participantId()).map(Participant::getDisplayName).orElse("?");
-        RollDto roll = new RollDto(UUID.randomUUID(), actor.participantId(), name, cmd.notation().strip(),
-                result.parts(), result.total(), cmd.hidden(), Instant.now());
+        List<DiceNotation.RolledRoll> results = List.of();
+        List<RollDto.PcRoll> pcs = List.of();
+        if (cmd.rollsForPcs()) {
+            pcs = pcsOn(actor, sessionId, cmd.mapId()).stream()
+                    .map(token -> new RollDto.PcRoll(token.getId(), token.getLabel(), dice.roll(random).rolls()))
+                    .toList();
+        } else {
+            results = dice.roll(random).rolls();
+        }
+        RollDto roll = new RollDto(UUID.randomUUID(), actor.participantId(), name, cmd.notation().strip(), results,
+                cmd.hidden(), Instant.now(), pcs);
         Deque<RollDto> log = logs.computeIfAbsent(sessionId, _ -> new ArrayDeque<>());
         synchronized (log) {
             log.addLast(roll);
@@ -62,6 +82,22 @@ public class DiceRolls {
             }
         }
         return roll;
+    }
+
+    /** The PC tokens on a map of the campaign, sorted by name; only the GM rolls for them all. */
+    private List<Token> pcsOn(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
+        Access.requireGm(actor);
+        if (mapId == null || maps.findByIdAndSessionId(mapId, sessionId).isEmpty()) {
+            throw Errors.badRequest("Choose a map to roll for its PCs");
+        }
+        List<Token> pcs = tokens.findByMapIdOrderByCreatedAt(mapId).stream()
+                .filter(token -> token.getType() == TokenType.PC)
+                .sorted(Comparator.comparing(Token::getLabel, String.CASE_INSENSITIVE_ORDER))
+                .toList();
+        if (pcs.isEmpty()) {
+            throw Errors.badRequest("There are no PCs on this map to roll for");
+        }
+        return pcs;
     }
 
     /**

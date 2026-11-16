@@ -279,17 +279,21 @@ from maps that are hidden from them.
 
 The **Dice** section of the right-hand panel rolls dice for everybody to see. Type dice in the field and press
 **Roll** (or Enter), or click one of the buttons from **d4** to **d100** to roll a single die. The field keeps what you
-typed, so you can roll it again.
+typed, so you can roll it again. The GM can press **+** next to **Roll** to keep what is typed as a button of its own
+below the others (up to 20, remembered in your browser). Hold the **End line or wall / hold to erase** key (Space unless
+you changed it in the settings) and click such a button to remove it.
 
 Dice are written like `2d6+1`, `d20` or `3T6-2` (`T` is the Swedish way of writing `d`), with `+` and `-` between
-dice and numbers; at most 100 dice at once. A word starts a named part of the roll, so a damage such as
-`1T6+1 sb: +T4` shows the skadebonus dice on their own.
+dice and numbers; at most 100 dice at once. Dice without a sign between them are separate rolls, each with its own
+total: `d20 d20 d6+1` rolls a d20, another d20 and a d6+1, while `d20+d6` adds them up. A word starts a named part
+of the roll, so a damage such as `1T6+1 sb: +T4` shows the skadebonus dice on their own.
 
 The dice are rolled on the server, and the log lists every roll with who rolled it, what they rolled, each die that came
 up and the total, newest at the bottom. Tick **Hidden from players** (GM) or **Only to the GM** (players) to roll
-secretly: then only the GM and the one who rolled see it, marked with a slashed eye. The log keeps the campaign's last
-200 rolls while the server runs; it is not saved and is gone after a restart. You can roll a few times a second at
-most.
+secretly: then only the GM and the one who rolled see it, marked with a slashed eye. The GM can also tick **Roll for
+all PCs**: the dice are then rolled once for each PC on the shown map, and the log lists the results one PC per line,
+sorted by name. The log keeps the campaign's last 200 rolls while the server runs; it is not saved and is gone after
+a restart. You can roll a few times a second at most.
 
 ## Maps
 

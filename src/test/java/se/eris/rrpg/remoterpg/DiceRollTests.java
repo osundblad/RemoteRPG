@@ -7,6 +7,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.domain.TokenType;
+import se.eris.rrpg.remoterpg.dto.AddMapCommand;
+import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.EventType;
@@ -15,7 +18,9 @@ import se.eris.rrpg.remoterpg.dto.RollCommand;
 import se.eris.rrpg.remoterpg.dto.RollDto;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.BoardService;
 import se.eris.rrpg.remoterpg.service.DiceRolls;
+import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.ws.PlayerFilter;
 
@@ -24,6 +29,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 /** Rolling dice: everybody sees a roll, except a hidden one, which only the GM and the roller see. */
 @Import(TestcontainersConfiguration.class)
@@ -36,6 +42,10 @@ class DiceRollTests {
     DiceRolls dice;
     @Autowired
     PlayerFilter filter;
+    @Autowired
+    BoardService board;
+    @Autowired
+    MapService maps;
 
     ParticipantPrincipal gm;
     ParticipantPrincipal alice;
@@ -62,15 +72,15 @@ class DiceRollTests {
 
     @Test
     void aRollIsMadeOnTheServerAndSeenByEverybody() {
-        RollDto roll = dice.roll(alice, sessionId, new RollCommand("  2d6+1 ", false));
+        RollDto roll = dice.roll(alice, sessionId, RollCommand.of("  2d6+1 ", false));
 
         assertThat(roll.name()).isEqualTo("Alice");
         assertThat(roll.participantId()).isEqualTo(alice.participantId());
         assertThat(roll.notation()).isEqualTo("2d6+1");
-        assertThat(roll.parts()).singleElement().satisfies(part -> {
-            List<Integer> faces = part.terms().getFirst().dice();
+        assertThat(roll.results()).singleElement().satisfies(result -> {
+            List<Integer> faces = result.parts().getFirst().terms().getFirst().dice();
             assertThat(faces).hasSize(2).allSatisfy(face -> assertThat(face).isBetween(1, 6));
-            assertThat(roll.total()).isEqualTo(faces.get(0) + faces.get(1) + 1);
+            assertThat(result.total()).isEqualTo(faces.get(0) + faces.get(1) + 1);
         });
 
         BoardEvent event = BoardEvent.rolled(roll);
@@ -81,9 +91,19 @@ class DiceRollTests {
     }
 
     @Test
+    void diceWithoutASignBetweenThemAreSeparateRolls() {
+        RollDto roll = dice.roll(alice, sessionId, RollCommand.of("d20 d20 d6+1", false));
+
+        assertThat(roll.results()).hasSize(3);
+        assertThat(roll.results().get(0).total()).isBetween(1, 20);
+        assertThat(roll.results().get(1).total()).isBetween(1, 20);
+        assertThat(roll.results().get(2).total()).isBetween(2, 7);
+    }
+
+    @Test
     void aHiddenRollIsSeenOnlyByTheGmAndTheRoller() {
-        RollDto secret = dice.roll(alice, sessionId, new RollCommand("d20", true));
-        RollDto gmSecret = dice.roll(gm, sessionId, new RollCommand("d100", true));
+        RollDto secret = dice.roll(alice, sessionId, RollCommand.of("d20", true));
+        RollDto gmSecret = dice.roll(gm, sessionId, RollCommand.of("d100", true));
 
         assertThat(filter.forPlayers(BoardEvent.rolled(secret))).isNull();
         assertThat(rollsSeenBy(gm)).containsExactly(secret.id(), gmSecret.id());
@@ -94,10 +114,56 @@ class DiceRollTests {
     }
 
     @Test
+    void theGmRollsOnceForEachPcOnTheMapSortedByName() {
+        UUID mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
+        UUID otherMap = maps.addMap(gm, sessionId, new AddMapCommand("Cellar")).map().id();
+        UUID zed = token(mapId, TokenType.PC, "zed");
+        UUID ada = token(mapId, TokenType.PC, "Ada");
+        token(mapId, TokenType.NPC, "Goblin");
+        token(otherMap, TokenType.PC, "Elsewhere");
+
+        RollDto roll = dice.roll(gm, sessionId, new RollCommand("2d6", true, mapId, true));
+
+        assertThat(roll.results()).isEmpty();
+        assertThat(roll.hidden()).isTrue();
+        assertThat(roll.pcs()).extracting(RollDto.PcRoll::tokenId, RollDto.PcRoll::name)
+                .containsExactly(tuple(ada, "Ada"), tuple(zed, "zed"));
+        assertThat(roll.pcs()).allSatisfy(pc -> assertThat(pc.results()).singleElement().satisfies(result -> {
+            List<Integer> faces = result.parts().getFirst().terms().getFirst().dice();
+            assertThat(faces).hasSize(2).allSatisfy(face -> assertThat(face).isBetween(1, 6));
+            assertThat(result.total()).isEqualTo(faces.get(0) + faces.get(1));
+        }));
+        assertThat(rollsSeenBy(gm)).containsExactly(roll.id());
+
+        // Separate rolls for all PCs: every PC gets each of them.
+        RollDto twice = dice.roll(gm, sessionId, new RollCommand("d20 d20", false, mapId, true));
+        assertThat(twice.pcs()).allSatisfy(pc -> assertThat(pc.results()).hasSize(2));
+    }
+
+    @Test
+    void onlyTheGmRollsForAllPcsAndOnlyWhereThereArePcs() {
+        UUID mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
+        assertThatThrownBy(() -> dice.roll(gm, sessionId, new RollCommand("d20", false, mapId, true)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("no PCs");
+        assertThatThrownBy(() -> dice.roll(gm, sessionId, new RollCommand("d20", false, UUID.randomUUID(), true)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Choose a map");
+
+        token(mapId, TokenType.PC, "Ada");
+        assertThatThrownBy(() -> dice.roll(alice, sessionId, new RollCommand("d20", false, mapId, true)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        assertThat(rollsSeenBy(gm)).isEmpty();
+    }
+
+    private UUID token(UUID mapId, TokenType type, String label) {
+        return board.addToken(gm, sessionId, mapId,
+                new AddTokenCommand(type, label, null, 35, 35, "#ff0000", null, null)).token().id();
+    }
+
+    @Test
     void diceThatCannotBeReadAreRefused() {
-        assertThatThrownBy(() -> dice.roll(alice, sessionId, new RollCommand("2d6*2", false)))
+        assertThatThrownBy(() -> dice.roll(alice, sessionId, RollCommand.of("2d6*2", false)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Unexpected '*'");
-        assertThatThrownBy(() -> dice.roll(alice, sessionId, new RollCommand(null, false)))
+        assertThatThrownBy(() -> dice.roll(alice, sessionId, RollCommand.of(null, false)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Enter dice");
         assertThat(rollsSeenBy(gm)).isEmpty();
     }
@@ -105,15 +171,15 @@ class DiceRollTests {
     @Test
     void onlyParticipantsRoll() {
         ParticipantPrincipal stranger = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.GM);
-        assertThatThrownBy(() -> dice.roll(stranger, sessionId, new RollCommand("d6", false)))
+        assertThatThrownBy(() -> dice.roll(stranger, sessionId, RollCommand.of("d6", false)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
     }
 
     @Test
     void theLogKeepsTheLatestTwoHundredRolls() {
-        RollDto first = dice.roll(alice, sessionId, new RollCommand("d6", false));
+        RollDto first = dice.roll(alice, sessionId, RollCommand.of("d6", false));
         for (int i = 0; i < 200; i++) {
-            dice.roll(bob, sessionId, new RollCommand("d6", false));
+            dice.roll(bob, sessionId, RollCommand.of("d6", false));
         }
 
         List<UUID> log = rollsSeenBy(gm);
@@ -122,7 +188,7 @@ class DiceRollTests {
 
     @Test
     void aDeletedCampaignForgetsItsRolls() {
-        dice.roll(alice, sessionId, new RollCommand("d6", false));
+        dice.roll(alice, sessionId, RollCommand.of("d6", false));
         sessions.delete(gm, sessionId);
 
         assertThat(dice.visibleTo(gm, sessionId, false)).isEmpty();

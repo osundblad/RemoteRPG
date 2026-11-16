@@ -7,6 +7,7 @@ import {
   ActionId,
   ALPHA_PALETTES,
   DEFAULT_PALETTES,
+  keyLabel,
   PaletteId,
   SelectionFollow,
   SettingsService,
@@ -577,10 +578,7 @@ export class SettingsPage {
   }
 
   protected keyLabel(key: string): string {
-    if (key === ' ') {
-      return 'Space';
-    }
-    return key ? key.toUpperCase() : 'Unset';
+    return keyLabel(key);
   }
 
   /** Arrow keys, Home and End move between the tabs, as in any tab list. */

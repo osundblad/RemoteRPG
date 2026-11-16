@@ -1,9 +1,24 @@
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it, vi } from 'vitest';
-import { Roll } from '../../core/models';
-import { describeRoll, DicePanel, RollRequest, rollTime } from './dice-panel';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Roll, RollResult } from '../../core/models';
+import { SettingsService } from '../../core/settings.service';
+import { describeParts, DicePanel, RollRequest, rollTime } from './dice-panel';
 
 const alice = 'p-alice';
+
+/** One die of the given sides that came up {@code face}. */
+function die(sides: number, face: number): RollResult {
+  return {
+    parts: [
+      {
+        label: null,
+        terms: [{ sign: 1, count: 1, sides, dice: [face], value: face }],
+        total: face,
+      },
+    ],
+    total: face,
+  };
+}
 
 function roll(overrides: Partial<Roll> = {}): Roll {
   return {
@@ -11,17 +26,21 @@ function roll(overrides: Partial<Roll> = {}): Roll {
     participantId: 'p-bob',
     name: 'Bob',
     notation: '2d6+1',
-    parts: [
+    results: [
       {
-        label: null,
-        terms: [
-          { sign: 1, count: 2, sides: 6, dice: [2, 5], value: 7 },
-          { sign: 1, count: 0, sides: 0, dice: [], value: 1 },
+        parts: [
+          {
+            label: null,
+            terms: [
+              { sign: 1, count: 2, sides: 6, dice: [2, 5], value: 7 },
+              { sign: 1, count: 0, sides: 0, dice: [], value: 1 },
+            ],
+            total: 8,
+          },
         ],
         total: 8,
       },
     ],
-    total: 8,
     hidden: false,
     at: '2026-01-01T10:00:00Z',
     ...overrides,
@@ -48,7 +67,13 @@ describe('DicePanel', () => {
   it('lists the rolls with who rolled, what, every die and the total', () => {
     const { el } = setup([
       roll(),
-      roll({ id: 'r2', participantId: alice, name: 'Alice', notation: 'd20', hidden: true }),
+      roll({
+        id: 'r2',
+        participantId: alice,
+        name: 'Alice',
+        notation: 'd20',
+        hidden: true,
+      }),
     ]);
     const items = [...el.querySelectorAll('li.roll')];
     expect(items).toHaveLength(2);
@@ -102,7 +127,7 @@ describe('DicePanel', () => {
     fixture.detectChanges();
     expect(button('Roll').disabled).toBe(false);
     field.form!.dispatchEvent(new Event('submit'));
-    expect(requests).toEqual([{ notation: '3T6-2', hidden: false }]);
+    expect(requests).toEqual([{ notation: '3T6-2', hidden: false, forPcs: false }]);
     expect(field.value).toBe(' 3T6-2 ');
   });
 
@@ -114,9 +139,151 @@ describe('DicePanel', () => {
     fixture.detectChanges();
     button('d100').click();
     expect(requests).toEqual([
-      { notation: 'd20', hidden: false },
-      { notation: 'd100', hidden: true },
+      { notation: 'd20', hidden: false, forPcs: false },
+      { notation: 'd100', hidden: true, forPcs: false },
     ]);
+  });
+
+  it('lists separate rolls one per line, each with its own total and no grand total', () => {
+    const { el } = setup([
+      roll({ notation: 'd20 d20 d6', results: [die(20, 4), die(20, 17), die(6, 2)] }),
+    ]);
+    const lines = [...el.querySelectorAll('.lines li')].map((li) => [
+      li.querySelector('.dice')?.textContent?.trim(),
+      li.querySelector('.total')?.textContent?.trim(),
+    ]);
+    expect(lines).toEqual([
+      ['[4]', '4'],
+      ['[17]', '17'],
+      ['[2]', '2'],
+    ]);
+    expect(el.querySelectorAll('li.roll .total')).toHaveLength(3);
+  });
+
+  it('lets the GM roll once for each PC, and lists one PC per line with each of its results', () => {
+    const forAll = roll({
+      id: 'r3',
+      participantId: 'p-gm',
+      name: 'GM',
+      notation: 'd20 d6',
+      results: [],
+      pcs: [
+        { tokenId: 't1', name: 'Ada', results: [die(20, 7), die(6, 3)] },
+        { tokenId: 't2', name: 'Lina', results: [die(20, 18), die(6, 6)] },
+      ],
+    });
+    const { fixture, el, requests, button } = setup([forAll], true);
+    // A row per PC: the name, then the dice and the total of each roll, in columns that line up across the rows.
+    const grid = el.querySelector<HTMLElement>('.pc-grid')!;
+    expect(grid.style.getPropertyValue('--results')).toBe('2');
+    const rows = [...grid.querySelectorAll('li.pc-line')].map((li) =>
+      [...li.children].map((cell) => cell.textContent?.trim()),
+    );
+    expect(rows).toEqual([
+      ['Ada', '[7]', '7', '[3]', '3'],
+      ['Lina', '[18]', '18', '[6]', '6'],
+    ]);
+    expect(el.querySelector('li.roll > .result')).toBeNull();
+
+    const forPcs = [...el.querySelectorAll('label')]
+      .find((l) => l.textContent?.trim() === 'Roll for all PCs')!
+      .querySelector('input')!;
+    forPcs.checked = true;
+    forPcs.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    button('d20').click();
+    expect(requests).toEqual([{ notation: 'd20', hidden: false, forPcs: true }]);
+  });
+
+  it('does not offer players to roll for all PCs', () => {
+    const { el } = setup([]);
+    expect(el.textContent).not.toContain('Roll for all PCs');
+  });
+
+  describe("the GM's own dice buttons", () => {
+    beforeEach(() => localStorage.clear());
+    afterEach(() => localStorage.clear());
+
+    const custom = (el: HTMLElement) => [
+      ...el.querySelectorAll<HTMLButtonElement>('button.custom'),
+    ];
+    const press = (type: 'keydown' | 'keyup', key = ' ', target: EventTarget = document) =>
+      target.dispatchEvent(new KeyboardEvent(type, { key, bubbles: true }));
+
+    it('adds what is typed as a button that rolls it', () => {
+      const { fixture, el, requests, field } = setup([], true);
+      const add = el.querySelector<HTMLButtonElement>('button[aria-label="Add as a dice button"]')!;
+      expect(add.disabled).toBe(true);
+      field.value = 'd20 d20';
+      field.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      add.click();
+      fixture.detectChanges();
+      expect(custom(el).map((b) => b.textContent?.trim())).toEqual(['d20 d20']);
+      expect(add.disabled).toBe(true); // already there
+
+      custom(el)[0].click();
+      expect(requests).toEqual([{ notation: 'd20 d20', hidden: false, forPcs: false }]);
+    });
+
+    it('removes a button clicked while the erase key is held', () => {
+      TestBed.inject(SettingsService).addCustomDie('3d6');
+      const { fixture, el, requests } = setup([], true);
+      expect(custom(el)[0].getAttribute('aria-label')).toBe(
+        'Roll 3d6; hold Space and click to remove',
+      );
+
+      press('keydown');
+      fixture.detectChanges();
+      expect(el.querySelector('.quick.removing')).not.toBeNull();
+      expect(custom(el)[0].getAttribute('aria-label')).toBe('Remove 3d6');
+      custom(el)[0].dispatchEvent(new MouseEvent('click', { detail: 1, bubbles: true }));
+      fixture.detectChanges();
+      expect(custom(el)).toEqual([]);
+      expect(requests).toEqual([]);
+      press('keyup');
+    });
+
+    it('rolls rather than removes when the erase key clicks a focused button', () => {
+      TestBed.inject(SettingsService).addCustomDie('3d6');
+      const { fixture, el, requests } = setup([], true);
+      press('keydown');
+      fixture.detectChanges();
+      custom(el)[0].dispatchEvent(new MouseEvent('click', { detail: 0, bubbles: true }));
+      press('keyup');
+      fixture.detectChanges();
+      expect(custom(el)).toHaveLength(1);
+      expect(requests).toEqual([{ notation: '3d6', hidden: false, forPcs: false }]);
+    });
+
+    it('does not take a space typed in the dice field as the erase key', () => {
+      const { fixture, el, field } = setup([], true);
+      press('keydown', ' ', field);
+      fixture.detectChanges();
+      expect(el.querySelector('.quick.removing')).toBeNull();
+    });
+
+    it('follows the erase key the user chose', () => {
+      TestBed.inject(SettingsService).setShortcut('endWall', 'x');
+      TestBed.inject(SettingsService).addCustomDie('3d6');
+      const { fixture, el } = setup([], true);
+      press('keydown', ' ');
+      fixture.detectChanges();
+      expect(el.querySelector('.quick.removing')).toBeNull();
+      press('keydown', 'X');
+      fixture.detectChanges();
+      expect(el.querySelector('.quick.removing')).not.toBeNull();
+      press('keyup', 'x');
+      fixture.detectChanges();
+      expect(el.querySelector('.quick.removing')).toBeNull();
+    });
+
+    it("are the GM's only", () => {
+      TestBed.inject(SettingsService).addCustomDie('3d6');
+      const { el } = setup([], false);
+      expect(custom(el)).toEqual([]);
+      expect(el.querySelector('button[aria-label="Add as a dice button"]')).toBeNull();
+    });
   });
 
   it('names the hidden choice for the GM and for players', () => {
@@ -133,28 +300,24 @@ describe('rollTime', () => {
   });
 });
 
-describe('describeRoll', () => {
+describe('describeParts', () => {
   it('shows subtracted terms and named parts', () => {
     expect(
-      describeRoll(
-        roll({
-          parts: [
-            {
-              label: null,
-              terms: [
-                { sign: 1, count: 1, sides: 6, dice: [4], value: 4 },
-                { sign: -1, count: 0, sides: 0, dice: [], value: -2 },
-              ],
-              total: 2,
-            },
-            {
-              label: 'sb',
-              terms: [{ sign: 1, count: 1, sides: 4, dice: [3], value: 3 }],
-              total: 3,
-            },
+      describeParts([
+        {
+          label: null,
+          terms: [
+            { sign: 1, count: 1, sides: 6, dice: [4], value: 4 },
+            { sign: -1, count: 0, sides: 0, dice: [], value: -2 },
           ],
-        }),
-      ),
+          total: 2,
+        },
+        {
+          label: 'sb',
+          terms: [{ sign: 1, count: 1, sides: 4, dice: [3], value: 3 }],
+          total: 3,
+        },
+      ]),
     ).toBe('[4] - 2 sb: [3]');
   });
 });

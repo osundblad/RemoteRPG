@@ -12,13 +12,16 @@ import java.util.regex.Pattern;
  * {@code 1T6+1 sb: +T4} rolls as {@code 1T6+1} plus a part "sb" of {@code +T4}. The first term of a part needs no sign
  * and is then added.
  * <p>
+ * A term that follows another without a sign starts a separate roll with a total of its own: {@code d20 d20 d6+1} is
+ * three rolls, a d20, another d20 and a d6+1.
+ * <p>
  * Unlike the random tables' expressions this only knows dice and whole numbers, and it keeps every die rolled, so a
  * roll can be shown die by die.
  */
 public final class DiceNotation {
 
     static final int MAX_LENGTH = 200;
-    /** Dice in one roll, all terms together. */
+    /** Dice in one text, all rolls together. */
     static final int MAX_DICE = 100;
     static final int MAX_SIDES = 1000;
     static final int MAX_NUMBER = 100_000;
@@ -38,7 +41,7 @@ public final class DiceNotation {
         }
     }
 
-    /** A named part of the roll; the first part has no {@code label} unless the text starts with a word. */
+    /** A named part of a roll; the first part has no {@code label} unless the roll starts with a word. */
     public record Part(String label, List<Term> terms) {
     }
 
@@ -50,18 +53,24 @@ public final class DiceNotation {
     public record RolledPart(String label, List<RolledTerm> terms, int total) {
     }
 
-    /** A complete roll: its parts and their {@code total}. */
-    public record Result(List<RolledPart> parts, int total) {
+    /** One of the separate rolls: its parts and their {@code total}. */
+    public record RolledRoll(List<RolledPart> parts, int total) {
     }
 
-    private final List<Part> parts;
-
-    private DiceNotation(List<Part> parts) {
-        this.parts = parts;
+    /** Everything rolled: one entry per separate roll, in the order written. */
+    public record Result(List<RolledRoll> rolls) {
     }
 
-    public List<Part> parts() {
-        return parts;
+    /** The separate rolls, each made of its parts. */
+    private final List<List<Part>> rolls;
+
+    private DiceNotation(List<List<Part>> rolls) {
+        this.rolls = rolls;
+    }
+
+    /** The separate rolls, in the order written, each made of its parts. */
+    public List<List<Part>> rolls() {
+        return rolls;
     }
 
     /**
@@ -74,9 +83,7 @@ public final class DiceNotation {
         if (text.length() > MAX_LENGTH) {
             throw new IllegalArgumentException("Dice must be at most %d characters".formatted(MAX_LENGTH));
         }
-        List<Part> parts = new ArrayList<>();
-        String label = null;
-        List<Term> terms = new ArrayList<>();
+        Rolls rolls = new Rolls();
         int sign = 0;
         int dice = 0;
         int pos = 0;
@@ -108,14 +115,14 @@ public final class DiceNotation {
                 if (dice > MAX_DICE) {
                     throw new IllegalArgumentException("Roll at most %d dice at once".formatted(MAX_DICE));
                 }
-                terms.add(new Term(termSign(sign, terms, match.group()), count, sides, 0));
+                rolls.add(sign, count, sides, 0);
                 sign = 0;
                 pos = match.end();
                 continue;
             }
             match = NUMBER.matcher(text);
             if (match.find(pos) && match.start() == pos) {
-                terms.add(new Term(termSign(sign, terms, match.group()), 0, 0, number(match.group())));
+                rolls.add(sign, 0, 0, number(match.group()));
                 sign = 0;
                 pos = match.end();
                 continue;
@@ -126,12 +133,8 @@ public final class DiceNotation {
                     throw new IllegalArgumentException("A sign must come before dice or a number, not '%s'"
                             .formatted(match.group()));
                 }
-                if (label != null || !terms.isEmpty()) {
-                    parts.add(part(label, terms));
-                }
                 String word = match.group();
-                label = word.endsWith(":") ? word.substring(0, word.length() - 1) : word;
-                terms = new ArrayList<>();
+                rolls.name(word.endsWith(":") ? word.substring(0, word.length() - 1) : word);
                 pos = match.end();
                 continue;
             }
@@ -140,17 +143,62 @@ public final class DiceNotation {
         if (sign != 0) {
             throw new IllegalArgumentException("Dice cannot end with a sign");
         }
-        if (label != null || !terms.isEmpty()) {
-            parts.add(part(label, terms));
+        return new DiceNotation(rolls.finish());
+    }
+
+    /** Collects the separate rolls while parsing: the finished ones, and the parts and terms of the one being read. */
+    private static final class Rolls {
+
+        private final List<List<Part>> finished = new ArrayList<>();
+        private List<Part> parts = new ArrayList<>();
+        private String label;
+        private List<Term> terms = new ArrayList<>();
+
+        /** Adds a term ({@code sign} 0: none written). Without a sign after another term it starts a separate roll. */
+        void add(int sign, int count, int sides, int number) {
+            if (sign == 0 && !terms.isEmpty()) {
+                endRoll();
+            }
+            terms.add(new Term(sign == 0 ? 1 : sign, count, sides, number));
         }
-        if (parts.isEmpty()) {
-            throw new IllegalArgumentException("Enter dice to roll, like 2d6+1");
+
+        /** Starts a named part of the roll being read. */
+        void name(String word) {
+            endPart();
+            label = word;
         }
-        return new DiceNotation(List.copyOf(parts));
+
+        List<List<Part>> finish() {
+            endRoll();
+            if (finished.isEmpty()) {
+                throw new IllegalArgumentException("Enter dice to roll, like 2d6+1");
+            }
+            return List.copyOf(finished);
+        }
+
+        private void endPart() {
+            if (label != null || !terms.isEmpty()) {
+                parts.add(part(label, terms));
+            }
+            label = null;
+            terms = new ArrayList<>();
+        }
+
+        private void endRoll() {
+            endPart();
+            if (!parts.isEmpty()) {
+                finished.add(List.copyOf(parts));
+            }
+            parts = new ArrayList<>();
+        }
     }
 
     /** Rolls every die. {@code random} gives a number from 1 to its argument. */
     public Result roll(IntUnaryOperator random) {
+        return new Result(rolls.stream().map(parts -> roll(parts, random)).toList());
+    }
+
+    private static RolledRoll roll(List<Part> parts, IntUnaryOperator random) {
         List<RolledPart> rolled = new ArrayList<>();
         int total = 0;
         for (Part part : parts) {
@@ -176,18 +224,7 @@ public final class DiceNotation {
             rolled.add(new RolledPart(part.label(), List.copyOf(terms), partTotal));
             total += partTotal;
         }
-        return new Result(List.copyOf(rolled), total);
-    }
-
-    /** The sign of a term: as written, or + for the first term of a part; later terms must have one. */
-    private static int termSign(int sign, List<Term> terms, String term) {
-        if (sign != 0) {
-            return sign;
-        }
-        if (!terms.isEmpty()) {
-            throw new IllegalArgumentException("Missing + or - before '%s'".formatted(term));
-        }
-        return 1;
+        return new RolledRoll(List.copyOf(rolled), total);
     }
 
     private static Part part(String label, List<Term> terms) {

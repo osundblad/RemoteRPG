@@ -51,6 +51,7 @@ import {
 import { ActionId, SettingsService } from '../core/settings.service';
 import { pingColor } from '../board/ping-color';
 import { PanelResizer } from '../ui/panel-resizer';
+import { isTyping } from '../board/typing';
 /** How long a map's tab blinks after a ping on it while another map was shown. */
 const PINGED_TAB_MS = 6000;
 /** Columns a copied or multi-added token is nudged by, so several do not land exactly on top of each other. */
@@ -335,7 +336,7 @@ function randomDrawColor(): string {
         (actedChange)="store.setActed($event.tokenId, $event.acted)"
         [sheets]="store.sheets()"
         [rolls]="store.rolls()"
-        (rolled)="store.roll($event.notation, $event.hidden)"
+        (rolled)="store.roll($event.notation, $event.hidden, $event.forPcs)"
         (sheetsWanted)="store.ensureSheets($event)"
         (experienceAdded)="store.addExperience($event.tokenId, $event.skill, $event.add)"
         (nextTurn)="store.nextTurn()"
@@ -1396,15 +1397,6 @@ export class BoardPage {
 }
 
 /** True when the focus is on a text field, so a keyboard shortcut would get in the way of typing. */
-function isTyping(target: EventTarget | null): boolean {
-  const element = target as HTMLElement | null;
-  if (!element) {
-    return false;
-  }
-  const tag = element.tagName;
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || element.isContentEditable;
-}
-
 /**
  * The characters on other maps that are not on the active one yet, one token each, whatever their copies are called.
  */

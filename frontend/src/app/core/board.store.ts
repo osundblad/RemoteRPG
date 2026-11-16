@@ -670,10 +670,15 @@ export class BoardStore {
 
   /**
    * Rolls dice written like "2d6+1" on the server; the result arrives in {@link rolls}. A hidden roll is seen only
-   * by the GM and the roller.
+   * by the GM and the roller. With {@code forPcs} (GM only) the dice are rolled once for each PC on the shown map.
    */
-  roll(notation: string, hidden: boolean): void {
-    this.socket.send('roll', { notation, hidden });
+  roll(notation: string, hidden: boolean, forPcs = false): void {
+    this.socket.send('roll', {
+      notation,
+      hidden,
+      forPcs,
+      mapId: forPcs ? this.activeMapId() : null,
+    });
   }
 
   /** Adds rolls to the log; the GM seeing the board as the players does not see hidden rolls. */

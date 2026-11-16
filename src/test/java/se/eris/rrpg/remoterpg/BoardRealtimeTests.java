@@ -344,7 +344,7 @@ class BoardRealtimeTests {
         JsonNode rolled = next(playerEvents);
         assertThat(rolled.get("type").asString()).isEqualTo("ROLLED");
         assertThat(rolled.get("roll").get("participantId").asString()).isEqualTo(aliceId);
-        assertThat(rolled.get("roll").get("total").asInt()).isBetween(3, 13);
+        assertThat(rolled.get("roll").get("results").get(0).get("total").asInt()).isBetween(3, 13);
         assertThat(next(gmEvents).get("roll").get("name").asString()).isEqualTo("Alice");
 
         Thread.sleep(300); // past the time between rolls

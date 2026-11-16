@@ -3,22 +3,27 @@ import {
   Component,
   computed,
   ElementRef,
+  HostListener,
+  inject,
   input,
   output,
   signal,
   viewChild,
 } from '@angular/core';
-import { Roll, RolledTerm } from '../../core/models';
+import { Roll, RolledPart, RolledTerm } from '../../core/models';
+import { keyLabel, MAX_CUSTOM_DICE, SettingsService } from '../../core/settings.service';
 import { Icon } from '../../ui/icon';
 import { DescriptionTip } from '../description-tip';
+import { isTyping } from '../typing';
 
 /** The dice offered with one click. */
 export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
 
-/** What the panel asks to roll. */
+/** What the panel asks to roll; with {@code forPcs} (GM only) once for each PC on the shown map. */
 export interface RollRequest {
   notation: string;
   hidden: boolean;
+  forPcs: boolean;
 }
 
 /**
@@ -48,12 +53,45 @@ export interface RollRequest {
               />
             }
           </div>
-          <div class="result">
-            <span class="dice">{{ describe(roll) }}</span>
-            <strong class="total" [attr.aria-label]="'Total ' + roll.total">{{
-              roll.total
-            }}</strong>
-          </div>
+          @if (roll.pcs?.length) {
+            <ul
+              class="lines pc-grid"
+              aria-label="One roll per PC"
+              [style.--results]="roll.pcs![0].results.length"
+            >
+              @for (pc of roll.pcs; track pc.tokenId) {
+                <li class="pc-line">
+                  <span class="pc">{{ pc.name }}</span>
+                  @for (result of pc.results; track $index; let first = $first) {
+                    <span class="dice" [class.later]="!first">{{ describe(result.parts) }}</span>
+                    <strong class="total" [attr.aria-label]="pc.name + ' total ' + result.total">{{
+                      result.total
+                    }}</strong>
+                  }
+                </li>
+              }
+            </ul>
+          } @else if (roll.results.length > 1) {
+            <ul class="lines" aria-label="Separate rolls">
+              @for (result of roll.results; track $index) {
+                <li class="result">
+                  <span class="dice">{{ describe(result.parts) }}</span>
+                  <strong class="total" [attr.aria-label]="'Total ' + result.total">{{
+                    result.total
+                  }}</strong>
+                </li>
+              }
+            </ul>
+          } @else {
+            @for (result of roll.results; track $index) {
+              <div class="result">
+                <span class="dice">{{ describe(result.parts) }}</span>
+                <strong class="total" [attr.aria-label]="'Total ' + result.total">{{
+                  result.total
+                }}</strong>
+              </div>
+            }
+          }
         </li>
       } @empty {
         <li class="empty">No rolls yet.</li>
@@ -71,16 +109,47 @@ export interface RollRequest {
         (input)="notation.set(valueOf($event))"
       />
       <button type="submit" [disabled]="!notation().trim()">Roll</button>
+      @if (isGm()) {
+        <button
+          type="button"
+          class="add"
+          aria-label="Add as a dice button"
+          title="Add these dice as a button below"
+          [disabled]="!canAdd()"
+          (click)="addTyped()"
+        >
+          <app-icon name="plus" [size]="16" />
+        </button>
+      }
     </form>
-    <div class="quick" role="group" aria-label="Roll one die">
+    <div class="quick" role="group" aria-label="Quick dice" [class.removing]="removing()">
       @for (sides of quickDice; track sides) {
         <button type="button" (click)="roll('d' + sides)">d{{ sides }}</button>
       }
+      @for (dice of customDice(); track dice) {
+        <button
+          type="button"
+          class="custom"
+          [title]="customTitle(dice)"
+          [attr.aria-label]="customTitle(dice)"
+          (click)="onCustom(dice, $event)"
+        >
+          {{ dice }}
+        </button>
+      }
     </div>
-    <label class="field check">
-      <input type="checkbox" [checked]="hidden()" (change)="hidden.set(checkedOf($event))" />
-      {{ hiddenLabel() }}
-    </label>
+    <div class="options">
+      <label class="field check">
+        <input type="checkbox" [checked]="hidden()" (change)="hidden.set(checkedOf($event))" />
+        {{ hiddenLabel() }}
+      </label>
+      @if (isGm()) {
+        <label class="field check" title="Rolls the dice once for each PC on the shown map">
+          <input type="checkbox" [checked]="forPcs()" (change)="forPcs.set(checkedOf($event))" />
+          Roll for all PCs
+        </label>
+      }
+    </div>
   `,
   styles: `
     :host {
@@ -133,6 +202,46 @@ export interface RollRequest {
       justify-content: space-between;
       gap: 0.5rem;
     }
+    .lines {
+      margin: 0.15rem 0 0;
+      padding: 0;
+      list-style: none;
+    }
+    .lines .total {
+      font-size: 1rem;
+    }
+    /*
+     * One row per PC and a column for the dice and the total of each separate roll, so the PCs' first rolls line up,
+     * then their second, and so on. Every PC has as many results (--results) as the others.
+     */
+    .pc-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) repeat(var(--results, 1), auto auto);
+      align-items: baseline;
+      gap: 0.1rem 0.4rem;
+    }
+    .pc-line {
+      display: contents;
+    }
+    .pc {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 0.85rem;
+    }
+    .pc-grid .total {
+      text-align: right;
+    }
+    /* A thin line before each roll after the first. */
+    .pc-grid .dice.later {
+      padding-left: 0.4rem;
+      border-left: 1px solid #ffffff33;
+    }
+    .options {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.3rem 1rem;
+    }
     .dice {
       font-family: ui-monospace, monospace;
       font-size: 0.8rem;
@@ -154,6 +263,23 @@ export interface RollRequest {
       min-width: 0;
       font-family: ui-monospace, monospace;
     }
+    .add {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.35rem;
+    }
+    .custom {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-family: ui-monospace, monospace;
+    }
+    /* While the erase key is held, the GM's own dice buttons are taken away with a click. */
+    .removing .custom {
+      border-color: #d9534f;
+      text-decoration: line-through;
+      cursor: not-allowed;
+    }
     .quick {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
@@ -170,9 +296,25 @@ export class DicePanel {
 
   readonly rolled = output<RollRequest>();
 
+  private readonly settings = inject(SettingsService);
+
   protected readonly quickDice = QUICK_DICE;
+  /** The GM's own dice buttons, kept in their browser. */
+  protected readonly customDice = computed(() => (this.isGm() ? this.settings.customDice() : []));
+  protected readonly canAdd = computed(() => {
+    const dice = this.notation().trim();
+    return (
+      !!dice &&
+      !this.settings.customDice().includes(dice) &&
+      this.settings.customDice().length < MAX_CUSTOM_DICE
+    );
+  });
+  /** Whether the erase key (the end line or wall / hold to erase shortcut) is held down. */
+  protected readonly removing = signal(false);
+  private readonly eraseKey = computed(() => this.settings.shortcuts().endWall);
   protected readonly notation = signal('');
   protected readonly hidden = signal(false);
+  protected readonly forPcs = signal(false);
   protected readonly hiddenLabel = computed(() =>
     this.isGm() ? 'Hidden from players' : 'Only to the GM',
   );
@@ -204,12 +346,60 @@ export class DicePanel {
     }
   }
 
-  protected roll(notation: string): void {
-    this.rolled.emit({ notation, hidden: this.hidden() });
+  protected addTyped(): void {
+    this.settings.addCustomDie(this.notation());
   }
 
-  protected describe(roll: Roll): string {
-    return describeRoll(roll);
+  /**
+   * A click on one of the GM's dice buttons rolls it, or removes it while the erase key is held. Only a pointer click
+   * removes: pressing the erase key (Space) on a focused button also clicks it, and that must not take it away.
+   */
+  protected onCustom(dice: string, event: MouseEvent): void {
+    if (this.removing() && event.detail > 0) {
+      this.settings.removeCustomDie(dice);
+    } else {
+      this.roll(dice);
+    }
+  }
+
+  protected customTitle(dice: string): string {
+    return this.removing()
+      ? `Remove ${dice}`
+      : `Roll ${dice}; hold ${keyLabel(this.eraseKey())} and click to remove`;
+  }
+
+  @HostListener('document:keydown', ['$event'])
+  protected onKeydown(event: KeyboardEvent): void {
+    if (this.isEraseKey(event) && !isTyping(event.target)) {
+      this.removing.set(true);
+    }
+  }
+
+  @HostListener('document:keyup', ['$event'])
+  protected onKeyup(event: KeyboardEvent): void {
+    if (this.isEraseKey(event)) {
+      this.removing.set(false);
+    }
+  }
+
+  /** A key released while the window had no focus never arrives; forget it was held. */
+  @HostListener('window:blur')
+  protected onBlur(): void {
+    this.removing.set(false);
+  }
+
+  private isEraseKey(event: KeyboardEvent): boolean {
+    const key = this.eraseKey();
+    return !!key && event.key.toLowerCase() === key;
+  }
+
+  protected roll(notation: string): void {
+    // Only the GM may roll for all PCs.
+    this.rolled.emit({ notation, hidden: this.hidden(), forPcs: this.isGm() && this.forPcs() });
+  }
+
+  protected describe(parts: readonly RolledPart[]): string {
+    return describeParts(parts);
   }
 
   protected timeOf(roll: Roll): string {
@@ -236,8 +426,8 @@ export function rollTime(at: string): string {
  * What came up, term by term: dice in brackets, numbers as they are, each part after its name. For example
  * "[2, 5] + 1 sb: [3]" for "2T6+1 sb: +T4".
  */
-export function describeRoll(roll: Roll): string {
-  return roll.parts
+export function describeParts(parts: readonly RolledPart[]): string {
+  return parts
     .map((part) => {
       const terms = part.terms.map((term, i) => describeTerm(term, i === 0)).join(' ');
       return part.label ? `${part.label}: ${terms}` : terms;
