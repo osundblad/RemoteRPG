@@ -34,7 +34,7 @@ export interface RollRequest {
   selector: 'app-dice-panel',
   imports: [Icon, DescriptionTip],
   template: `
-    <ol #log class="log" aria-label="Rolls" aria-live="polite">
+    <ol #log class="log" aria-label="Rolls" aria-live="polite" (scroll)="onLogScroll()">
       @for (roll of rolls(); track roll.id) {
         <li class="roll" [class.mine]="roll.participantId === selfId()">
           <div class="who">
@@ -323,20 +323,41 @@ export class DicePanel {
   );
 
   private readonly log = viewChild.required<ElementRef<HTMLElement>>('log');
-  /** The number of rolls last shown, to tell new rolls from other changes. */
-  private shownRolls = 0;
+  /**
+   * The newest roll shown, to tell a new roll from other changes. The count would not do: once the log is full, a new
+   * roll pushes out the oldest.
+   */
+  private newestShown: string | null = null;
+  /** Whether the log was scrolled to its end, measured when scrolled, before a new roll makes it longer. */
+  private atEnd = true;
 
   constructor() {
-    // New rolls scroll into view, unless the user scrolled up to read older ones.
+    // A new roll scrolls into view: always the viewer's own, others' unless the viewer scrolled up to read older ones.
     afterRenderEffect(() => {
-      const count = this.rolls().length;
-      const log = this.log().nativeElement;
-      const wasAtEnd = log.scrollHeight - log.clientHeight - log.scrollTop < 80;
-      if (count !== this.shownRolls && (this.shownRolls === 0 || wasAtEnd)) {
-        log.scrollTop = log.scrollHeight;
+      const rolls = this.rolls();
+      const newest = rolls.at(-1) ?? null;
+      if (!newest || newest.id === this.newestShown) {
+        return;
       }
-      this.shownRolls = count;
+      const first = this.newestShown === null;
+      this.newestShown = newest.id;
+      if (first || this.atEnd || newest.participantId === this.selfId()) {
+        this.scrollToEnd();
+      }
     });
+  }
+
+  protected onLogScroll(): void {
+    const log = this.log().nativeElement;
+    this.atEnd = log.scrollHeight - log.clientHeight - log.scrollTop < 24;
+  }
+
+  /** Shows the newest roll, scrolling the log and, should the panel around it scroll instead, that too. */
+  private scrollToEnd(): void {
+    const log = this.log().nativeElement;
+    log.scrollTop = log.scrollHeight;
+    log.lastElementChild?.scrollIntoView?.({ block: 'nearest' });
+    this.atEnd = true;
   }
 
   protected rollTyped(): void {

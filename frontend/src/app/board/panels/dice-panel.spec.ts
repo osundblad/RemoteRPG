@@ -115,6 +115,71 @@ describe('DicePanel', () => {
     }
   });
 
+  describe('scrolling', () => {
+    /** Makes the log look 1000 px high in a 200 px window, scrolled to {@code top}, and reports a scroll. */
+    function scrollLog(log: HTMLElement, top: number): void {
+      Object.defineProperty(log, 'scrollHeight', { configurable: true, value: 1000 });
+      Object.defineProperty(log, 'clientHeight', { configurable: true, value: 200 });
+      log.scrollTop = top;
+      log.dispatchEvent(new Event('scroll'));
+    }
+
+    /** The notation of each roll scrolled into view, in order. */
+    function shown(): string[] {
+      return calls.map((li) => li.querySelector('.notation')?.textContent ?? '');
+    }
+
+    let calls: Element[] = [];
+    beforeEach(() => {
+      calls = [];
+      Element.prototype.scrollIntoView = function (this: Element) {
+        calls.push(this);
+      };
+    });
+    afterEach(() => {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    });
+
+    it("shows the viewer's own new roll even when scrolled up", () => {
+      const { fixture, el } = setup([roll()]);
+      scrollLog(el.querySelector<HTMLElement>('.log')!, 0); // scrolled to the top
+      fixture.componentRef.setInput('rolls', [
+        roll(),
+        roll({ id: 'r2', participantId: alice, notation: 'd6' }),
+      ]);
+      fixture.detectChanges();
+      expect(shown()).toEqual(['2d6+1', 'd6']);
+    });
+
+    it("shows others' new rolls only while at the end of the log", () => {
+      const { fixture, el } = setup([roll()]);
+      const log = el.querySelector<HTMLElement>('.log')!;
+      scrollLog(log, 0);
+      fixture.componentRef.setInput('rolls', [roll(), roll({ id: 'r2', notation: 'd8' })]);
+      fixture.detectChanges();
+      expect(shown()).toEqual(['2d6+1']);
+
+      scrollLog(log, 800); // back at the end
+      fixture.componentRef.setInput('rolls', [
+        roll(),
+        roll({ id: 'r2', notation: 'd8' }),
+        roll({ id: 'r3', notation: 'd10' }),
+      ]);
+      fixture.detectChanges();
+      expect(shown()).toEqual(['2d6+1', 'd10']);
+    });
+
+    it('notices a new roll when the full log drops its oldest', () => {
+      const { fixture } = setup([roll(), roll({ id: 'r2', notation: 'd8' })]);
+      fixture.componentRef.setInput('rolls', [
+        roll({ id: 'r2', notation: 'd8' }),
+        roll({ id: 'r3', participantId: alice, notation: 'd12' }),
+      ]);
+      fixture.detectChanges();
+      expect(shown()).toEqual(['d8', 'd12']);
+    });
+  });
+
   it('says when there are no rolls yet', () => {
     expect(setup([]).el.querySelector('li.empty')?.textContent).toContain('No rolls yet');
   });
