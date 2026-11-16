@@ -2,6 +2,7 @@ import { Component, computed, input, output, signal } from '@angular/core';
 import { ConnectionState } from '../core/board-socket.service';
 import { Icon } from '../ui/icon';
 import { ToolDisplay } from './board-toolbar';
+import { solidColor } from './color-box';
 
 /**
  * Top bar: campaign, who you are, the invite code (GM), the tool in hand with its color, the player view switch (GM),
@@ -36,7 +37,11 @@ import { ToolDisplay } from './board-toolbar';
       <span class="tool" role="status" [attr.aria-label]="toolText()" [title]="toolText()">
         <app-icon [name]="t.icon" [size]="16" />
         @if (toolColor(); as color) {
-          <span class="tool-color" [style.background]="color"></span>
+          <span
+            class="tool-color color-box"
+            [style.--color]="color"
+            [style.--color-solid]="solidColor(color)"
+          ></span>
         }
       </span>
     }
@@ -156,6 +161,9 @@ import { ToolDisplay } from './board-toolbar';
   `,
 })
 export class BoardHeader {
+  /** For see-through colors in color boxes. */
+  protected readonly solidColor = solidColor;
+
   readonly sessionName = input.required<string>();
   readonly displayName = input.required<string>();
   readonly isGm = input.required<boolean>();

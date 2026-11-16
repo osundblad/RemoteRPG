@@ -26,6 +26,7 @@ import { DescriptionTip } from '../description-tip';
 import { StatesTip, TipAnchor } from '../states-tip';
 import { matchSheetSearch, sheetSearchEntries, sheetValue } from '../sheet-search';
 import { controllerName, ShownState, shownStates, turnsLeftText } from '../token-states';
+import { solidColor } from '../color-box';
 
 /** With more tokens than this, a filter field is offered above the list. */
 const FILTER_FROM = 10;
@@ -221,7 +222,11 @@ function loadCollapsed(): ReadonlySet<TokenType> {
                           decoding="async"
                         />
                       } @else {
-                        <span class="swatch" [style.background]="t.color"></span>
+                        <span
+                          class="swatch color-box"
+                          [style.--color]="t.color"
+                          [style.--color-solid]="solidColor(t.color)"
+                        ></span>
                       }
                       @if (turnsEnabled() && t.acted) {
                         <span class="acted-badge" aria-hidden="true">
@@ -628,6 +633,9 @@ function loadCollapsed(): ReadonlySet<TokenType> {
   },
 })
 export class TokenList {
+  /** For see-through colors in color boxes. */
+  protected readonly solidColor = solidColor;
+
   /** Lets the list grow into the free height of the column before it scrolls, instead of stopping at 14rem. */
   readonly fill = input(false);
   readonly tokens = input.required<readonly Token[]>();

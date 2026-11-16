@@ -162,6 +162,21 @@ describe('ColorPicker', () => {
       expect(host.changes).toEqual(['#33669940', '#336699']);
     });
 
+    it('shows a see-through color split along the diagonal, solid in the top right half', () => {
+      const { host, root, trigger, panel, click, fixture } = setup();
+      host.color.set('#33669980');
+      fixture.detectChanges();
+      expect(trigger.style.getPropertyValue('--swatch')).toBe('#33669980');
+      expect(trigger.style.getPropertyValue('--swatch-solid')).toBe('#336699');
+      click(trigger);
+      const swatch = panel()!.querySelectorAll<HTMLElement>('button.swatch')[3];
+      expect(swatch.classList).toContain('color-box');
+      expect(swatch.style.getPropertyValue('--color')).toBe('#00ff0080');
+      expect(swatch.style.getPropertyValue('--color-solid')).toBe('#00ff00');
+      const preview = root.querySelector<HTMLElement>('.preview')!;
+      expect(preview.style.getPropertyValue('--color-solid')).toBe('#336699');
+    });
+
     it('takes the opacity of a swatch or a typed value', () => {
       const { host, root, trigger, panel, click, hex, fixture } = setup();
       host.alpha.set(true);

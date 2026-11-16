@@ -125,3 +125,18 @@ button.small {
   padding: 0.2rem 0.6rem;
   font-size: 0.8rem;
 }
+
+/*
+ * A box showing a color, set with --color and --color-solid (the color without its transparency, see solidColor in
+ * board/color-box.ts).
+ * A see-through color is split along the diagonal: the top right half shows the color itself, the bottom left half
+ * shows it over a checkerboard, so you see how transparent it is. A solid color fills the box. A selected swatch
+ * button keeps its color too, instead of the accent background of active buttons.
+ */
+.color-box,
+button.color-box.active {
+  background:
+    linear-gradient(to top right, transparent 50%, var(--color-solid) 50%),
+    linear-gradient(var(--color), var(--color)),
+    repeating-conic-gradient(#9a9a9a 0 25%, #d6d6d6 0 50%) 0 0 / 6px 6px;
+}

@@ -15,6 +15,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { SettingsService } from '../core/settings.service';
+import { solidColor } from './color-box';
 
 /** A color as hue (0 to 360), saturation and value (both 0 to 1). */
 export interface Hsv {
@@ -54,6 +55,7 @@ const MARGIN = 8;
       [title]="title() || color()"
       [disabled]="disabled()"
       [style.--swatch]="color()"
+      [style.--swatch-solid]="solidColor(color())"
       (click)="toggle()"
     ></button>
     @if (open()) {
@@ -73,9 +75,10 @@ const MARGIN = 8;
             @for (swatch of shownSwatches(); track $index) {
               <button
                 type="button"
-                class="swatch"
+                class="swatch color-box"
                 [class.active]="read(swatch) === current()"
-                [style.--swatch]="swatch"
+                [style.--color]="swatch"
+                [style.--color-solid]="solidColor(swatch)"
                 [attr.aria-label]="'Pick ' + swatch"
                 [title]="swatch"
                 (click)="pick(swatch)"
@@ -136,7 +139,11 @@ const MARGIN = 8;
           />
         }
         <div class="row">
-          <span class="preview" [style.--swatch]="current()"></span>
+          <span
+            class="preview color-box"
+            [style.--color]="current()"
+            [style.--color-solid]="solid()"
+          ></span>
           <input
             class="hex"
             aria-label="Hex color"
@@ -182,7 +189,7 @@ const MARGIN = 8;
     :host {
       display: block;
     }
-    /* See-through colors are shown over a checkerboard. */
+    /* See-through colors are split along the diagonal, like every color box (.color-box in styles.css). */
     .trigger {
       display: block;
       width: 100%;
@@ -190,6 +197,7 @@ const MARGIN = 8;
       min-height: 2rem;
       padding: 0.25rem;
       background:
+        linear-gradient(to top right, transparent 50%, var(--swatch-solid) 50%) content-box,
         linear-gradient(var(--swatch), var(--swatch)) content-box,
         repeating-conic-gradient(#9a9a9a 0 25%, #d6d6d6 0 50%) 0 0 / 8px 8px content-box,
         #2f323d;
@@ -216,12 +224,6 @@ const MARGIN = 8;
       display: grid;
       grid-template-columns: repeat(5, 1fr);
       gap: 0.3rem;
-    }
-    .swatch,
-    .preview {
-      background:
-        linear-gradient(var(--swatch), var(--swatch)),
-        repeating-conic-gradient(#9a9a9a 0 25%, #d6d6d6 0 50%) 0 0 / 8px 8px;
     }
     .swatch {
       aspect-ratio: 1;
@@ -605,6 +607,8 @@ export class ColorPicker {
       this.colorChange.emit(color);
     }
   }
+
+  protected readonly solidColor = solidColor;
 
   protected percent(fraction: number): number {
     return Math.round(fraction * 100);

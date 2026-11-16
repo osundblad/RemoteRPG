@@ -8,6 +8,7 @@ import {
   output,
   untracked,
 } from '@angular/core';
+import { solidColor } from './color-box';
 import { ColorPicker } from './color-picker';
 import { gridStep } from './grid-step';
 
@@ -35,9 +36,10 @@ const PALETTE_COLUMNS = 5;
         @if (slot) {
           <button
             type="button"
-            class="swatch"
+            class="swatch color-box"
             [class.active]="color() === slot"
-            [style.--swatch]="slot"
+            [style.--color]="slot"
+            [style.--color-solid]="solidColor(slot)"
             [attr.aria-label]="'Use color ' + slot"
             [title]="slot"
             (click)="useColor(slot)"
@@ -67,9 +69,6 @@ const PALETTE_COLUMNS = 5;
     }
 
     .swatch {
-      background:
-        linear-gradient(var(--swatch), var(--swatch)),
-        repeating-conic-gradient(#9a9a9a 0 25%, #d6d6d6 0 50%) 0 0 / 8px 8px;
       width: 100%;
       aspect-ratio: 1;
       padding: 0;
@@ -100,6 +99,8 @@ export class ColorPalette {
   readonly alpha = input(false, { transform: booleanAttribute });
   /** The user picked a color, from a swatch or the selector. */
   readonly picked = output<string>();
+
+  protected readonly solidColor = solidColor;
 
   /**
    * The last used colors that are not presets, newest first. Kept by the parent when it binds it, so they outlive

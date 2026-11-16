@@ -12,6 +12,7 @@ import { Icon } from '../../ui/icon';
 import { DescriptionTip } from '../description-tip';
 import { DescriptionView } from '../description-view';
 import { ImageColorSelector } from '../image-color-selector';
+import { solidColor } from '../color-box';
 
 /** How opaque darkness starts, so that the players see the floor where their PCs see into it. */
 export const DARKNESS_OPACITY = 0.6;
@@ -110,9 +111,10 @@ const MAX_SIZE = 50;
                 />
               } @else {
                 <span
-                  class="swatch plain"
+                  class="swatch plain color-box"
                   [class.round]="o.round"
-                  [style.background]="o.color"
+                  [style.--color]="o.color"
+                  [style.--color-solid]="solidColor(o.color)"
                 ></span>
               }
               <span class="name">{{ o.name }}</span>
@@ -583,6 +585,9 @@ const MAX_SIZE = 50;
   `,
 })
 export class ObjectPanel {
+  /** For see-through colors in color boxes. */
+  protected readonly solidColor = solidColor;
+
   readonly objects = input.required<readonly MapObject[]>();
   readonly selected = input<MapObject | null>(null);
   /** For players: only the list, and the selected object's description; nothing to change. */
