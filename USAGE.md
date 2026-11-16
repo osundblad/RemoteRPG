@@ -133,6 +133,12 @@ the rest are added. Stats and hit locations the campaign does not have are left 
 Nothing is kept until **Save**. The search box above the lists shows only the pieces whose name, damage or skill has
 the text in it.
 
+The lists are sorted by name and show a line per piece: its name and what it does (a weapon's damage, durability and
+skill). Click a line to open the piece and edit it; one is open at a time, and a list longer than half the screen
+scrolls. Tick the boxes of the pieces to remove several at once with **Remove selected**; **Select all shown** ticks
+those the search shows. **Download library** saves the gear and weapons as one file (as `gear:` and `weapons:`, a line
+per piece) to edit in a text editor; uploading it again with **Upload gear** updates the pieces by name.
+
 On a sheet, **Edit sheet** has a search box under Gear/Effects and Weapons to add a copy from the library: type part of
 a name, damage or skill and click a match, or pick it with the arrow keys and Enter. **Upload gear** and **Upload
 weapons** there take YAML files and ZIP archives too; a name the sheet already has gets a number.

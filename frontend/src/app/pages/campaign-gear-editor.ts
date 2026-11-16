@@ -4,7 +4,9 @@ import { BoardStore } from '../core/board.store';
 import { gearOfKind } from '../core/gear';
 import { locationsByNumber } from '../core/hit-tables';
 import { fileData, mergeByName, readGearFiles } from '../core/gear-files';
+import { gearLibraryToYaml } from '../core/campaign-settings-yaml';
 import { Gear } from '../core/models';
+import { downloadText, sheetFileName } from '../core/sheet-yaml';
 import { cleanGear, GearEditor, gearProblem, MAX_GEAR } from '../ui/gear-editor';
 
 /**
@@ -37,6 +39,7 @@ import { cleanGear, GearEditor, gearProblem, MAX_GEAR } from '../ui/gear-editor'
       [armor]="armor()"
       [room]="room()"
       [filter]="query()"
+      [compact]="true"
       emptyText="No gear. Add armor, items and effects to put on the PCs' and NPCs' sheets."
     >
       <button
@@ -66,6 +69,7 @@ import { cleanGear, GearEditor, gearProblem, MAX_GEAR } from '../ui/gear-editor'
       [room]="room()"
       [weapons]="true"
       [filter]="query()"
+      [compact]="true"
       emptyText="No weapons. Add weapons, with their damage and durability, to put on the sheets."
       addLabel="Add weapon"
     >
@@ -90,6 +94,14 @@ import { cleanGear, GearEditor, gearProblem, MAX_GEAR } from '../ui/gear-editor'
       <p class="notice" role="status">{{ text }}</p>
     }
     <div class="actions">
+      <button
+        type="button"
+        title="Download the gear and weapons below as a file to edit and upload again"
+        [disabled]="!all().length"
+        (click)="download()"
+      >
+        Download library
+      </button>
       <span class="spacer"></span>
       @if (problem(); as text) {
         <span class="problem" role="status">{{ text }}</span>
@@ -153,11 +165,12 @@ export class CampaignGearEditor {
 
   private readonly stored = computed<readonly Gear[]>(() => this.board.board()?.gear ?? []);
   /** The library's gear and weapons being edited; start again from the saved ones whenever they change. */
-  protected readonly draft = linkedSignal<Gear[]>(() => gearOfKind(this.stored(), false).map(copy));
-  protected readonly weaponsDraft = linkedSignal<Gear[]>(() =>
-    gearOfKind(this.stored(), true).map(copy),
-  );
-  private readonly all = computed(() => [...this.draft(), ...this.weaponsDraft()]);
+  /** The saved gear and weapons, each sorted by name. */
+  private readonly storedGear = computed(() => sortedByName(gearOfKind(this.stored(), false)));
+  private readonly storedWeapons = computed(() => sortedByName(gearOfKind(this.stored(), true)));
+  protected readonly draft = linkedSignal<Gear[]>(() => this.storedGear().map(copy));
+  protected readonly weaponsDraft = linkedSignal<Gear[]>(() => this.storedWeapons().map(copy));
+  protected readonly all = computed(() => [...this.draft(), ...this.weaponsDraft()]);
   protected readonly room = computed(() => MAX_GEAR - this.all().length);
   protected readonly stats = computed(() => this.board.board()?.stats ?? []);
   private readonly hitPoints = computed(() => this.board.board()?.hitPoints);
@@ -176,7 +189,7 @@ export class CampaignGearEditor {
   protected readonly dirty = computed(
     () =>
       JSON.stringify(this.all()) !==
-      JSON.stringify([...gearOfKind(this.stored(), false), ...gearOfKind(this.stored(), true)]),
+      JSON.stringify([...this.storedGear(), ...this.storedWeapons()]),
   );
   protected readonly problem = computed(() => gearProblem(this.all()));
 
@@ -186,8 +199,8 @@ export class CampaignGearEditor {
   protected readonly notice = signal<string | null>(null);
 
   protected revert(): void {
-    this.draft.set(gearOfKind(this.stored(), false).map(copy));
-    this.weaponsDraft.set(gearOfKind(this.stored(), true).map(copy));
+    this.draft.set(this.storedGear().map(copy));
+    this.weaponsDraft.set(this.storedWeapons().map(copy));
     this.error.set(null);
     this.notice.set(null);
   }
@@ -245,7 +258,7 @@ export class CampaignGearEditor {
       const merged = mergeByName(list, fitting);
       added += merged.added;
       replaced += merged.replaced;
-      return merged.list;
+      return sortedByName(merged.list);
     };
     if (!weapons) {
       this.draft.set(merge(this.draft(), this.weaponsDraft(), 'a weapon', read.gear));
@@ -259,6 +272,14 @@ export class CampaignGearEditor {
         : `Nothing to add from ${names}.${left}`,
     );
     this.error.set(null);
+  }
+
+  /** Offers the gear and weapons being edited, all of them, as a file to edit and upload again. */
+  protected download(): void {
+    downloadText(
+      sheetFileName(`${this.board.board()?.sessionName ?? 'campaign'} gear`),
+      gearLibraryToYaml(cleanGear(this.all(), this.stats()), this.stats()),
+    );
   }
 
   protected valueOf(event: Event): string {
@@ -277,6 +298,17 @@ export class CampaignGearEditor {
       this.saving.set(false);
     }
   }
+}
+
+/** The pieces sorted by name, ignoring case; pieces without a name keep their place at the end. */
+function sortedByName(list: readonly Gear[]): Gear[] {
+  const named = list.filter((g) => g.name.trim());
+  return [
+    ...named.sort((a, b) =>
+      a.name.trim().localeCompare(b.name.trim(), undefined, { sensitivity: 'base' }),
+    ),
+    ...list.filter((g) => !g.name.trim()),
+  ];
 }
 
 function copy(g: Gear): Gear {

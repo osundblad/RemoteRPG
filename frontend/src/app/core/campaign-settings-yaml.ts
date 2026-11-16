@@ -180,16 +180,7 @@ export function campaignSettingsToYaml(
         : null,
     },
   };
-  for (const [what, list] of [
-    ['gear', gearOfKind(gear, false)],
-    ['weapons', gearOfKind(gear, true)],
-  ] as const) {
-    if (list.length) {
-      (file as Record<string, unknown>)[what] = new Map(
-        list.map((g) => gearEntry(gearToInput(g, stats, false))),
-      );
-    }
-  }
+  Object.assign(file, gearSections(gear, stats));
   if (derivedValues.length) {
     (file as Record<string, unknown>)['derived values'] = new Map(
       derivedValues.map((d) => [d.name, { section: d.section, formula: d.formula }]),
@@ -197,6 +188,34 @@ export function campaignSettingsToYaml(
   }
   const doc = new Document(file);
   groupComments(doc.get('skills', true), skills);
+  flowEntries(doc, 'gear');
+  flowEntries(doc, 'weapons');
+  return doc.toString({ nullStr: '' });
+}
+
+/** The {@code gear} and {@code weapons} of a file, by name, with stats by abbreviation; a list without pieces is left out. */
+function gearSections(
+  gear: readonly Gear[],
+  stats: readonly CampaignStat[],
+): Record<string, Map<string, Record<string, unknown>>> {
+  const sections: Record<string, Map<string, Record<string, unknown>>> = {};
+  for (const [what, list] of [
+    ['gear', gearOfKind(gear, false)],
+    ['weapons', gearOfKind(gear, true)],
+  ] as const) {
+    if (list.length) {
+      sections[what] = new Map(list.map((g) => gearEntry(gearToInput(g, stats, false))));
+    }
+  }
+  return sections;
+}
+
+/**
+ * A library of gear and weapons as a file: {@code gear} and {@code weapons} by name, one line each, as a campaign
+ * settings file has them. Uploading it to a library replaces the pieces of the same names.
+ */
+export function gearLibraryToYaml(gear: readonly Gear[], stats: readonly CampaignStat[]): string {
+  const doc = new Document(gearSections(gear, stats));
   flowEntries(doc, 'gear');
   flowEntries(doc, 'weapons');
   return doc.toString({ nullStr: '' });

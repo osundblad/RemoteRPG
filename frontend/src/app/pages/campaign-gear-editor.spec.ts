@@ -88,25 +88,39 @@ describe('CampaignGearEditor', () => {
         await settle();
       }
     };
-    return { root, settle, button, type, upload };
+    /** The names on the rows of the list, in order. */
+    const titles = (list: 'Gear' | 'Weapons') =>
+      [...root.querySelectorAll(`ul[aria-label="${list}"] .toggle .title`)].map((t) =>
+        t.textContent?.trim(),
+      );
+    /** Opens (or closes) the row of the piece. */
+    const toggle = async (name: string) => {
+      [...root.querySelectorAll<HTMLButtonElement>('.toggle')]
+        .find((b) => b.querySelector('.title')?.textContent?.trim() === name)!
+        .click();
+      await settle();
+    };
+    return { root, settle, button, type, upload, titles, toggle };
   }
 
   it('adds gear with armor points everywhere and at chosen locations, and a stat change', async () => {
     const { root, settle, button, type } = await create();
+    expect(root.querySelector('input[aria-label="Gear name"]')).toBeNull();
     button('Add gear')[0].click();
     await settle();
     const names = root.querySelectorAll<HTMLInputElement>('input[aria-label="Gear name"]');
-    type(names[1], 'Dragonskin');
+    expect(names).toHaveLength(1);
+    type(names[0], 'Dragonskin');
     for (let i = 0; i < 3; i++) {
-      button('Add AP')[1].click();
+      button('Add AP')[0].click();
       await settle();
     }
-    expect(button('Add AP')[1].disabled).toBe(true);
+    expect(button('Add AP')[0].disabled).toBe(true);
     type(root.querySelector('input[aria-label="AP of Dragonskin at every location"]')!, '1');
     type(root.querySelector('input[aria-label="AP of Dragonskin at Left arm"]')!, '6');
-    button('Remove the armor points')[3].click();
+    button('Remove the armor points')[2].click();
     await settle();
-    expect(button('Add AP')[1].disabled).toBe(false);
+    expect(button('Add AP')[0].disabled).toBe(false);
 
     const where = root.querySelectorAll<HTMLSelectElement>(
       'select[aria-label="Where the armor of Dragonskin is"]',
@@ -120,7 +134,7 @@ describe('CampaignGearEditor', () => {
     await settle();
     expect(root.querySelector('.problem')).toBeNull();
 
-    button('Add stat change')[1].click();
+    button('Add stat change')[0].click();
     await settle();
     type(root.querySelector('input[aria-label="Change of the stat by Dragonskin"]')!, '-4');
     button('Save')[0].click();
@@ -142,21 +156,22 @@ describe('CampaignGearEditor', () => {
   });
 
   it('refuses gear without a name or with the same name twice, and reverts', async () => {
-    const { root, settle, button, type } = await create();
+    const { root, settle, button, type, titles } = await create();
     button('Add gear')[0].click();
     await settle();
     expect(root.querySelector('.problem')?.textContent).toContain('needs a name');
-    const names = root.querySelectorAll<HTMLInputElement>('input[aria-label="Gear name"]');
-    type(names[1], 'leather');
+    type(root.querySelector('input[aria-label="Gear name"]') as HTMLInputElement, 'leather');
     expect(root.querySelector('.problem')?.textContent).toContain('two pieces of gear called');
     expect(button('Save')[0].disabled).toBe(true);
     button('Revert')[0].click();
     await settle();
-    expect(root.querySelectorAll('input[aria-label="Gear name"]')).toHaveLength(1);
+    expect(titles('Gear')).toEqual(['Leather']);
+    expect(root.querySelector('input[aria-label="Gear name"]')).toBeNull();
   });
 
   it('has no armor points without armor', async () => {
-    const { root } = await create({ ...hitPoints, armorEnabled: false });
+    const { root, toggle } = await create({ ...hitPoints, armorEnabled: false });
+    await toggle('Leather');
     expect(root.querySelector('input[aria-label^="AP of Leather"]')).toBeNull();
     expect(root.textContent).not.toContain('Add AP');
     expect(root.textContent).toContain('Switch on Armor points under Hit points');
@@ -176,12 +191,133 @@ describe('CampaignGearEditor', () => {
     durability: null,
   };
 
+  it('shows a line per piece, sorted by name, that opens to its editor one at a time', async () => {
+    const { root, button, titles, toggle } = await create(hitPoints, [
+      { ...leather, id: 'g2', name: 'chain mail' },
+      leather,
+      { ...axe, skill: 'Yxa' },
+      { ...axe, id: 'w2', name: 'Arrow' },
+    ]);
+    expect(titles('Gear')).toEqual(['chain mail', 'Leather']);
+    expect(titles('Weapons')).toEqual(['Arrow', 'Axe']);
+    expect(button('Save')[0].disabled).toBe(true);
+    const summaries = [...root.querySelectorAll('ul[aria-label="Weapons"] .summary')].map((s) =>
+      s.textContent?.trim(),
+    );
+    expect(summaries).toEqual(['1D6 · 8', '1D6 · 8 · Yxa']);
+    expect(root.querySelector('ul[aria-label="Gear"]')?.classList).toContain('compact');
+    expect(root.querySelector('input[aria-label="Weapon name"]')).toBeNull();
+
+    await toggle('Axe');
+    expect(root.querySelector<HTMLInputElement>('input[aria-label="Weapon name"]')?.value).toBe(
+      'Axe',
+    );
+    expect(root.querySelector('.toggle[aria-expanded=true] .title')?.textContent).toBe('Axe');
+    await toggle('Arrow');
+    expect(
+      [...root.querySelectorAll<HTMLInputElement>('input[aria-label="Weapon name"]')].map(
+        (n) => n.value,
+      ),
+    ).toEqual(['Arrow']);
+    await toggle('Arrow');
+    expect(root.querySelector('input[aria-label="Weapon name"]')).toBeNull();
+  });
+
+  it('removes the pieces selected, or all those the search shows', async () => {
+    const { root, settle, button, type, titles } = await create(hitPoints, [
+      leather,
+      { ...leather, id: 'g2', name: 'Chain mail' },
+      { ...leather, id: 'g3', name: 'Ring' },
+      axe,
+    ]);
+    const pick = async (name: string) => {
+      (root.querySelector(`input[aria-label="Select ${name}"]`) as HTMLInputElement).click();
+      await settle();
+    };
+    const removeSelected = () =>
+      button('Remove selected (0)')[0] ??
+      [...root.querySelectorAll('button')].find((b) =>
+        b.textContent?.trim().startsWith('Remove selected'),
+      )!;
+    expect(removeSelected().disabled).toBe(true);
+    await pick('Chain mail');
+    await pick('Ring');
+    expect(button('Remove selected (2)')).toHaveLength(1);
+    button('Remove selected (2)')[0].click();
+    await settle();
+    expect(titles('Gear')).toEqual(['Leather']);
+    expect(titles('Weapons')).toEqual(['Axe']);
+
+    button('Revert')[0].click();
+    await settle();
+    type(
+      root.querySelector('input[aria-label="Search gear and weapons"]') as HTMLInputElement,
+      'ch',
+    );
+    const all = [...root.querySelectorAll<HTMLInputElement>('.selection input[type=checkbox]')];
+    all[0].click();
+    await settle();
+    button('Remove selected (1)')[0].click();
+    await settle();
+    type(root.querySelector('input[aria-label="Search gear and weapons"]') as HTMLInputElement, '');
+    expect(titles('Gear')).toEqual(['Leather', 'Ring']);
+    button('Save')[0].click();
+    await settle();
+    expect((saveCampaignGear.mock.calls[0][0] as Gear[]).map((g) => g.name)).toEqual([
+      'Leather',
+      'Ring',
+      'Axe',
+    ]);
+  });
+
+  it('downloads the library as a file that uploads back to the same pieces', async () => {
+    let blob: Blob | null = null;
+    const createObjectURL = URL.createObjectURL;
+    const revokeObjectURL = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn((b: Blob) => {
+      blob = b;
+      return 'blob:library';
+    });
+    URL.revokeObjectURL = vi.fn();
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => undefined);
+    try {
+      const { root, settle, button, upload, titles } = await create(hitPoints, [
+        { ...leather, stats: [{ statId: 's1', change: -1 }] },
+        axe,
+      ]);
+      button('Download library')[0].click();
+      await settle();
+      const text = await blob!.text();
+      expect(text).toBe(
+        'gear:\n  Leather: { ap: 2, stats: { CHA: -1 } }\nweapons:\n  Axe: { damage: 1D6, durability: 8 }\n',
+      );
+      expect(click).toHaveBeenCalled();
+
+      await upload('Upload gear', [new File([text.replace('1D6', '1D8')], 'Campaign gear.yaml')]);
+      expect(root.querySelector('.notice')?.textContent).toContain('0 added and 2 replaced');
+      expect(titles('Weapons')).toEqual(['Axe']);
+      button('Save')[0].click();
+      await settle();
+      const saved = saveCampaignGear.mock.calls[0][0] as Gear[];
+      expect(saved.map((g) => [g.id, g.damage ?? null])).toEqual([
+        ['g1', null],
+        ['w1', '1D8'],
+      ]);
+    } finally {
+      URL.createObjectURL = createObjectURL;
+      URL.revokeObjectURL = revokeObjectURL;
+      click.mockRestore();
+    }
+  });
+
   it('uploads weapons: a name the library has is replaced, keeping its id, the rest added', async () => {
-    const { root, settle, button, upload } = await create(hitPoints, [leather, axe]);
+    const { root, settle, button, upload, titles } = await create(hitPoints, [leather, axe]);
     await upload('Upload weapons', [
       new File(
         [
-          'axe: { damage: 1D8+1, durability: 10, stats: { CHA: 1, XYZ: 2 } }\nSword: { damage: 1D10 }\n',
+          'Sword: { damage: 1D10 }\naxe: { damage: 1D8+1, durability: 10, stats: { CHA: 1, XYZ: 2 } }\n',
         ],
         'arms.yaml',
       ),
@@ -190,8 +326,7 @@ describe('CampaignGearEditor', () => {
     expect(root.querySelector('.notice')?.textContent).toContain(
       '1 added and 1 replaced from arms.yaml; Save keeps them. Left out: axe XYZ.',
     );
-    const names = [...root.querySelectorAll<HTMLInputElement>('input[aria-label="Weapon name"]')];
-    expect(names.map((n) => n.value)).toEqual(['axe', 'Sword']);
+    expect(titles('Weapons')).toEqual(['axe', 'Sword']);
     button('Save')[0].click();
     await settle();
     const saved = saveCampaignGear.mock.calls[0][0] as Gear[];
@@ -204,21 +339,17 @@ describe('CampaignGearEditor', () => {
   });
 
   it('puts the gear of an uploaded file in the gear list and its weapons in the weapon list', async () => {
-    const { root, upload } = await create();
+    const { root, upload, titles } = await create();
     await upload('Upload gear', [
       new File(
-        ['gear:\n  Ring: { stats: { CHA: 1 } }\nweapons:\n  Club: { damage: 1D6 }\n'],
+        ['gear:\n  Ring: { stats: { CHA: 1 } }\n  Amulet: {}\nweapons:\n  Club: { damage: 1D6 }\n'],
         'kit.yaml',
       ),
       new File(['not: [yaml'], 'broken.yaml'),
     ]);
-    const values = (label: string) =>
-      [...root.querySelectorAll<HTMLInputElement>(`input[aria-label="${label}"]`)].map(
-        (n) => n.value,
-      );
-    expect(values('Gear name')).toEqual(['Leather', 'Ring']);
-    expect(values('Weapon name')).toEqual(['Club']);
-    expect(root.querySelector('.notice')?.textContent).toContain('2 added and 0 replaced');
+    expect(titles('Gear')).toEqual(['Amulet', 'Leather', 'Ring']);
+    expect(titles('Weapons')).toEqual(['Club']);
+    expect(root.querySelector('.notice')?.textContent).toContain('3 added and 0 replaced');
     expect(root.querySelector('.notice')?.textContent).toContain('broken.yaml');
   });
 
@@ -236,7 +367,7 @@ describe('CampaignGearEditor', () => {
   });
 
   it('searches the gear and weapons by name, damage or skill, edits going to the piece shown', async () => {
-    const { root, type } = await create(hitPoints, [
+    const { root, type, titles, toggle } = await create(hitPoints, [
       leather,
       { ...leather, id: 'g2', name: 'Chain mail' },
       axe,
@@ -245,21 +376,18 @@ describe('CampaignGearEditor', () => {
     const search = root.querySelector(
       'input[aria-label="Search gear and weapons"]',
     ) as HTMLInputElement;
-    const values = (label: string) =>
-      [...root.querySelectorAll<HTMLInputElement>(`input[aria-label="${label}"]`)].map(
-        (n) => n.value,
-      );
 
     type(search, 'svärd');
-    expect(values('Gear name')).toEqual([]);
+    expect(titles('Gear')).toEqual([]);
     expect(root.textContent).toContain("No gear matches 'svärd'.");
-    expect(values('Weapon name')).toEqual(['Sword']);
+    expect(titles('Weapons')).toEqual(['Sword']);
     type(search, '1d6');
-    expect(values('Weapon name')).toEqual(['Axe']);
+    expect(titles('Weapons')).toEqual(['Axe']);
     type(search, 'CHAIN');
-    expect(values('Gear name')).toEqual(['Chain mail']);
+    expect(titles('Gear')).toEqual(['Chain mail']);
+    await toggle('Chain mail');
     type(root.querySelector('input[aria-label="Gear name"]') as HTMLInputElement, 'Chain shirt');
     type(search, '');
-    expect(values('Gear name')).toEqual(['Leather', 'Chain shirt']);
+    expect(titles('Gear')).toEqual(['Chain shirt', 'Leather']);
   });
 });

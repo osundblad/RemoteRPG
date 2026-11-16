@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest';
 import {
   campaignSettingsFromYaml,
   campaignSettingsToYaml,
+  gearLibraryToYaml,
   hitLocationTableFromYaml,
   hitLocationTableToYaml,
   matchedToCampaign,
 } from './campaign-settings-yaml';
+import { readGearFiles } from './gear-files';
 import {
   CampaignSkill,
   CampaignStat,
@@ -828,5 +830,54 @@ describe('campaign settings files', () => {
       gear: [{ name: 'Leather', ap: 2 }],
       ignored: ['hit points armor (needs hit points tracked)', 'Leather on', 'gear leather'],
     });
+  });
+});
+
+describe('gearLibraryToYaml', () => {
+  const library: Gear[] = [
+    {
+      id: 'g1',
+      name: 'Helmet',
+      active: null,
+      armor: [{ location: null, ap: 1 }],
+      stats: [{ statId: stats[0].id!, change: -1 }],
+      skills: [{ name: 'Listen', change: -5 }],
+    },
+    {
+      id: 'w1',
+      name: 'Stridsyxa',
+      active: null,
+      armor: [],
+      stats: [],
+      skills: [],
+      weapon: true,
+      damage: '1T8+2{skadebonus}',
+      skill: 'Yxa',
+      durabilityMax: 11,
+      durability: null,
+    },
+  ];
+
+  it('writes the gear and the weapons a line each, and reads back as the same pieces', async () => {
+    const text = gearLibraryToYaml(library, stats);
+    expect(text.split('\n')[0]).toBe('gear:');
+    expect(text).toContain(
+      'weapons:\n  Stridsyxa: { damage: "1T8+2{skadebonus}", skill: Yxa, durability: 11 }',
+    );
+    const read = await readGearFiles(
+      [{ name: 'gear.yaml', bytes: new TextEncoder().encode(text) }],
+      {
+        weapons: false,
+        stats,
+        locations: [],
+        onSheet: false,
+      },
+    );
+    expect(read.problems).toEqual([]);
+    expect([...read.gear, ...read.weapons]).toEqual(library.map((g) => ({ ...g, id: null })));
+  });
+
+  it('writes nothing for an empty library', () => {
+    expect(gearLibraryToYaml([], stats)).toBe('{}\n');
   });
 });
