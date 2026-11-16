@@ -253,7 +253,13 @@ describe('GeneratorProjectPage', () => {
     (root.querySelector('.roll form') as HTMLFormElement).dispatchEvent(new Event('submit'));
     await settle();
 
-    expect(api.roll).toHaveBeenCalledWith('p1', 'paths', 3, ['ras:alv', 'vapen'], 'value=max(1, 2), STO=12');
+    expect(api.roll).toHaveBeenCalledWith(
+      'p1',
+      'paths',
+      3,
+      ['ras:alv', 'vapen'],
+      'value=max(1, 2), STO=12',
+    );
     expect(JSON.parse(root.querySelector('pre.results')?.textContent ?? '')).toEqual([
       { result: 'turns left', attributes: { kind: ['path'] } },
     ]);

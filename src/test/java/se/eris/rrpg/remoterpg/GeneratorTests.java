@@ -348,10 +348,10 @@ class GeneratorTests {
         assertThat(generator.upload(aliceGm, alice, copy.id(), upload, false).added()).containsExactly("paths");
     }
 
-    /** The magic-item project's tables (in systems/) upload without errors and roll. */
+    /** The magic-item project's tables (in systems/RuneQuest) upload without errors and roll. */
     @Test
     void theSampleTablesRoll() throws Exception {
-        Path folder = Path.of("systems", "Drakar & Demoner", "tables");
+        Path folder = Path.of("systems", "RuneQuest", "tables");
         Map<String, byte[]> samples = new LinkedHashMap<>();
         try (Stream<Path> files = Files.walk(folder)) {
             for (Path file : files.filter(f -> f.toString().endsWith(".json")).toList()) {

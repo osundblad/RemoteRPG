@@ -209,7 +209,9 @@ export class StatesTip {
   /** The weapon's damage and durability when the viewer is told them, e.g. "1D8 (9/12)". */
   protected weaponText(w: Weapon): string {
     const durability =
-      w.durability !== null && w.durabilityMax !== null ? `${w.durability}/${w.durabilityMax}` : null;
+      w.durability !== null && w.durabilityMax !== null
+        ? `${w.durability}/${w.durabilityMax}`
+        : null;
     if (w.damage && durability) {
       return `${w.damage} (${durability})`;
     }

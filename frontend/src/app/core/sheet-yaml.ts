@@ -346,8 +346,7 @@ export function sheetFromYaml(text: string): SheetFile {
 }
 
 export type GearFile =
-  | { ok: true; gear: GearInput[]; weapons: GearInput[] }
-  | { ok: false; problems: string[] };
+  { ok: true; gear: GearInput[]; weapons: GearInput[] } | { ok: false; problems: string[] };
 
 /**
  * Reads the gear and weapons in a file: the {@code gear} and {@code weapons} of a sheet or campaign settings file, or
@@ -667,9 +666,7 @@ export function withoutUnknownNames(
     shownAs: (name: string) => string,
   ) =>
     Object.fromEntries(
-      Object.entries(values).filter(
-        ([name]) => known(name) || !ignored.push(shownAs(name))
-      )
+      Object.entries(values).filter(([name]) => known(name) || !ignored.push(shownAs(name))),
     );
   const knownLocation = (k: string) => {
     const number = locationNumber(k);

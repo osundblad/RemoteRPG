@@ -406,7 +406,8 @@ export class GearEditor {
       this.edit(index, { durabilityMax: null, durability: null });
     } else if (Number.isInteger(value) && value >= 0 && value <= MAX_DURABILITY) {
       const g = this.gear()[index];
-      const left = g.durability == null || g.durabilityMax == null ? value : Math.min(g.durability, value);
+      const left =
+        g.durability == null || g.durabilityMax == null ? value : Math.min(g.durability, value);
       this.edit(index, { durabilityMax: value, durability: this.showActive() ? left : null });
     }
   }

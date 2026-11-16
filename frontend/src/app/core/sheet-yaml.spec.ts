@@ -444,7 +444,9 @@ describe('sheet files', () => {
     };
     const text = sheetToYaml('PC', 'Lina', sheet, stats, [], hitPoints);
     expect(text).toContain('  Kortsvärd: { damage: 1T8, skill: Svärd, durability: 12 }\n');
-    const read = sheetFromYaml(text + `  Kniv: { skill: 3 }\n  Spjut: { skill: ${'x'.repeat(41)} }\n`);
+    const read = sheetFromYaml(
+      text + `  Kniv: { skill: 3 }\n  Spjut: { skill: ${'x'.repeat(41)} }\n`,
+    );
     expect(read.ok && read.sheet.weapons).toEqual([
       { name: 'Kortsvärd', damage: '1T8', skill: 'Svärd', durability: 12 },
       { name: 'Kniv' },

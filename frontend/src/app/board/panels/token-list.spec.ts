@@ -555,7 +555,10 @@ describe('TokenList', () => {
         ],
         { woundsShown: true },
       );
-      root.querySelector('.wounds')!.closest('[role=listitem]')!.dispatchEvent(new MouseEvent('mouseenter'));
+      root
+        .querySelector('.wounds')!
+        .closest('[role=listitem]')!
+        .dispatchEvent(new MouseEvent('mouseenter'));
       fixture.detectChanges();
       const rows = [...root.querySelectorAll('app-states-tip .wounds li')];
       expect(rows.map((li) => li.querySelector('.left')?.textContent?.trim())).toEqual([
@@ -564,8 +567,12 @@ describe('TokenList', () => {
         'Heavily wounded',
         'Disabled',
       ]);
-      expect(rows.map((li) => li.querySelectorAll('path[fill=currentColor]').length)).toEqual([0, 1, 1, 1]);
-      const fills = rows.map((li) => li.querySelector('path[fill=currentColor]')?.getAttribute('d') ?? null);
+      expect(rows.map((li) => li.querySelectorAll('path[fill=currentColor]').length)).toEqual([
+        0, 1, 1, 1,
+      ]);
+      const fills = rows.map(
+        (li) => li.querySelector('path[fill=currentColor]')?.getAttribute('d') ?? null,
+      );
       expect(new Set(fills.slice(1)).size).toBe(3);
     });
 
