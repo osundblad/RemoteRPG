@@ -3,6 +3,7 @@ import { errorText } from '../board/panels/character-sheet-panel';
 import { BoardStore } from '../core/board.store';
 import { gearOfKind } from '../core/gear';
 import { locationsByNumber } from '../core/hit-tables';
+import { fileData, mergeByName, readGearFiles } from '../core/gear-files';
 import { Gear } from '../core/models';
 import { cleanGear, GearEditor, gearProblem, MAX_GEAR } from '../ui/gear-editor';
 
@@ -19,6 +20,15 @@ import { cleanGear, GearEditor, gearProblem, MAX_GEAR } from '../ui/gear-editor'
     @if (!armor()) {
       <p class="hint">Switch on Armor points under Hit points for gear to have armor points.</p>
     }
+    <input
+      type="search"
+      class="search"
+      aria-label="Search gear and weapons"
+      placeholder="Search gear and weapons..."
+      title="Shows the gear and weapons whose name, damage or skill has the text in it"
+      [value]="query()"
+      (input)="query.set(valueOf($event))"
+    />
     <app-gear-editor
       [(gear)]="draft"
       [stats]="stats()"
@@ -26,8 +36,26 @@ import { cleanGear, GearEditor, gearProblem, MAX_GEAR } from '../ui/gear-editor'
       [skillNames]="skillNames()"
       [armor]="armor()"
       [room]="room()"
+      [filter]="query()"
       emptyText="No gear. Add armor, items and effects to put on the PCs' and NPCs' sheets."
-    />
+    >
+      <button
+        type="button"
+        class="small"
+        title="Add the gear and weapons in files (YAML, or ZIP archives of them); a piece with a name the library has replaces it"
+        (click)="gearFile.click()"
+      >
+        Upload gear
+      </button>
+      <input
+        #gearFile
+        type="file"
+        accept=".yaml,.yml,.zip,application/yaml,text/yaml,application/zip"
+        multiple
+        hidden
+        (change)="upload($event)"
+      />
+    </app-gear-editor>
     <h4 class="heading">Weapons</h4>
     <app-gear-editor
       [(gear)]="weaponsDraft"
@@ -37,9 +65,30 @@ import { cleanGear, GearEditor, gearProblem, MAX_GEAR } from '../ui/gear-editor'
       [armor]="armor()"
       [room]="room()"
       [weapons]="true"
+      [filter]="query()"
       emptyText="No weapons. Add weapons, with their damage and durability, to put on the sheets."
       addLabel="Add weapon"
-    />
+    >
+      <button
+        type="button"
+        class="small"
+        title="Add the weapons in files (YAML, or ZIP archives of them); a weapon with a name the library has replaces it"
+        (click)="weaponFile.click()"
+      >
+        Upload weapons
+      </button>
+      <input
+        #weaponFile
+        type="file"
+        accept=".yaml,.yml,.zip,application/yaml,text/yaml,application/zip"
+        multiple
+        hidden
+        (change)="upload($event, true)"
+      />
+    </app-gear-editor>
+    @if (notice(); as text) {
+      <p class="notice" role="status">{{ text }}</p>
+    }
     <div class="actions">
       <span class="spacer"></span>
       @if (problem(); as text) {
@@ -64,6 +113,15 @@ import { cleanGear, GearEditor, gearProblem, MAX_GEAR } from '../ui/gear-editor'
     .heading {
       margin: 0.8rem 0 0.4rem;
       font-size: 0.9rem;
+    }
+    .search {
+      width: 100%;
+      box-sizing: border-box;
+      margin: 0 0 0.5rem;
+    }
+    .notice {
+      margin: 0.5rem 0 0;
+      font-size: 0.85rem;
     }
     .hint {
       margin: 0 0 0.5rem;
@@ -122,10 +180,89 @@ export class CampaignGearEditor {
   );
   protected readonly problem = computed(() => gearProblem(this.all()));
 
+  /** Shows only the gear and weapons whose name, damage or skill has this in it. */
+  protected readonly query = signal('');
+  /** What the last upload did, or null. */
+  protected readonly notice = signal<string | null>(null);
+
   protected revert(): void {
     this.draft.set(gearOfKind(this.stored(), false).map(copy));
     this.weaponsDraft.set(gearOfKind(this.stored(), true).map(copy));
     this.error.set(null);
+    this.notice.set(null);
+  }
+
+  /**
+   * Puts the gear and weapons in files (YAML, or ZIP archives of them) in the drafts, or only the weapons
+   * ({@code weapons}): a piece with a name the library has replaces it, the rest are added while there is room.
+   * Save keeps them.
+   */
+  protected async upload(event: Event, weapons = false): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const files = [...(input.files ?? [])];
+    input.value = '';
+    if (!files.length) {
+      return;
+    }
+    const read = await readGearFiles(await fileData(files), {
+      weapons,
+      stats: this.stats(),
+      locations: this.locations(),
+      onSheet: false,
+    });
+    const ignored = [...read.ignored, ...read.problems];
+    let added = 0;
+    let replaced = 0;
+    // other: the other list, whose names a piece cannot take; otherNoun: what it holds
+    const merge = (
+      list: Gear[],
+      other: readonly Gear[],
+      otherNoun: string,
+      incoming: readonly Gear[],
+    ): Gear[] => {
+      const key = (g: Gear) => g.name.trim().toLowerCase();
+      const inList = new Set(list.map(key));
+      const inOther = new Set(other.map(key));
+      const seen = new Set<string>();
+      let room = this.room();
+      const fitting = incoming.filter((g) => {
+        const name = key(g);
+        if (inOther.has(name)) {
+          ignored.push(`${g.name} (${otherNoun} has that name)`);
+          return false;
+        }
+        if (inList.has(name) || seen.has(name)) {
+          return true;
+        }
+        if (room > 0) {
+          room--;
+          seen.add(name);
+          return true;
+        }
+        ignored.push(`${g.name} (at most ${MAX_GEAR} gear)`);
+        return false;
+      });
+      const merged = mergeByName(list, fitting);
+      added += merged.added;
+      replaced += merged.replaced;
+      return merged.list;
+    };
+    if (!weapons) {
+      this.draft.set(merge(this.draft(), this.weaponsDraft(), 'a weapon', read.gear));
+    }
+    this.weaponsDraft.set(merge(this.weaponsDraft(), this.draft(), 'gear', read.weapons));
+    const names = files.map((f) => f.name).join(', ');
+    const left = ignored.length ? ` Left out: ${ignored.join(', ')}.` : '';
+    this.notice.set(
+      added || replaced
+        ? `${added} added and ${replaced} replaced from ${names}; Save keeps them.${left}`
+        : `Nothing to add from ${names}.${left}`,
+    );
+    this.error.set(null);
+  }
+
+  protected valueOf(event: Event): string {
+    return (event.target as HTMLInputElement).value;
   }
 
   protected async save(): Promise<void> {

@@ -13,6 +13,7 @@ import {
 import { NgTemplateOutlet } from '@angular/common';
 import { BoardStore } from '../../core/board.store';
 import { fillDerived } from '../../core/derived-references';
+import { fileData, readGearFiles } from '../../core/gear-files';
 import {
   armorPoints,
   armorTitle,
@@ -37,7 +38,6 @@ import {
 } from '../../core/models';
 import {
   downloadText,
-  gearFromYaml,
   MAX_EXPERIENCE,
   MAX_SHEET_VALUE,
   sheetFileName,
@@ -58,6 +58,7 @@ import { SheetStats } from './sheet/sheet-stats';
 import { HP_LIST_STYLES, STATS_GRID_STYLES } from './sheet/sheet-styles';
 import { SheetWeaponList } from './sheet/sheet-weapon-list';
 import { cleanGear, GearEditor, gearProblem, MAX_GEAR } from '../../ui/gear-editor';
+import { GearPicker } from '../../ui/gear-picker';
 import { Icon } from '../../ui/icon';
 
 /** The lowest current HP a hit location (or Total HP) may have. */
@@ -166,6 +167,7 @@ function readFoldedSections(): ReadonlySet<string> {
     DescriptionView,
     ExperienceStepper,
     GearEditor,
+    GearPicker,
     Icon,
     ModifiedValue,
     NgTemplateOutlet,
@@ -380,22 +382,20 @@ function readFoldedSections(): ReadonlySet<string> {
               addLabel="New gear"
             >
               @if (libraryGear().length) {
-                <select
+                <app-gear-picker
                   class="add-gear"
-                  aria-label="Add gear from the campaign's library"
+                  label="Add gear from the campaign's library"
+                  placeholder="Add gear..."
+                  [options]="libraryGear()"
+                  [describe]="describeGear"
                   [disabled]="gearRoom() <= 0"
-                  (change)="addGear($event)"
-                >
-                  <option value="" selected>Add gear...</option>
-                  @for (g of libraryGear(); track g.id) {
-                    <option [value]="g.id">{{ g.name }}</option>
-                  }
-                </select>
+                  (picked)="addGear($event)"
+                />
               }
               <button
                 type="button"
                 class="small"
-                title="Add the gear and weapons in a file (YAML): a gear, sheet or campaign settings file"
+                title="Add the gear and weapons in files (YAML, or ZIP archives of them): gear, sheet or campaign settings files"
                 [disabled]="gearRoom() <= 0"
                 (click)="gearFile.click()"
               >
@@ -404,7 +404,8 @@ function readFoldedSections(): ReadonlySet<string> {
               <input
                 #gearFile
                 type="file"
-                accept=".yaml,.yml,application/yaml,text/yaml"
+                accept=".yaml,.yml,.zip,application/yaml,text/yaml,application/zip"
+                multiple
                 hidden
                 (change)="uploadGear($event)"
               />
@@ -432,22 +433,20 @@ function readFoldedSections(): ReadonlySet<string> {
               addLabel="New weapon"
             >
               @if (libraryWeapons().length) {
-                <select
+                <app-gear-picker
                   class="add-gear"
-                  aria-label="Add a weapon from the campaign's library"
+                  label="Add a weapon from the campaign's library"
+                  placeholder="Add weapon..."
+                  [options]="libraryWeapons()"
+                  [describe]="describeGear"
                   [disabled]="gearRoom() <= 0"
-                  (change)="addGear($event)"
-                >
-                  <option value="" selected>Add weapon...</option>
-                  @for (g of libraryWeapons(); track g.id) {
-                    <option [value]="g.id">{{ g.name }}</option>
-                  }
-                </select>
+                  (picked)="addGear($event)"
+                />
               }
               <button
                 type="button"
                 class="small"
-                title="Add the weapons in a file (YAML): a weapons, sheet or campaign settings file"
+                title="Add the weapons in files (YAML, or ZIP archives of them): weapons, sheet or campaign settings files"
                 [disabled]="gearRoom() <= 0"
                 (click)="weaponFile.click()"
               >
@@ -456,7 +455,8 @@ function readFoldedSections(): ReadonlySet<string> {
               <input
                 #weaponFile
                 type="file"
-                accept=".yaml,.yml,application/yaml,text/yaml"
+                accept=".yaml,.yml,.zip,application/yaml,text/yaml,application/zip"
+                multiple
                 hidden
                 (change)="uploadGear($event, true)"
               />
@@ -1202,60 +1202,53 @@ export class CharacterSheetPanel {
     }
   }
 
-  /** Puts a copy of the piece of the library chosen in the select in the form, on; a weapon at full durability. */
-  protected addGear(event: Event): void {
-    const select = event.target as HTMLSelectElement;
-    const template = this.library().find((g) => g.id === select.value);
-    select.value = '';
-    if (template) {
-      this.addToDraft([
-        {
-          ...template,
-          active: true,
-          ...(template.weapon ? { durability: template.durabilityMax ?? null } : {}),
-        },
-      ]);
-    }
+  /** Puts a copy of the piece of the library picked in the form, on; a weapon at full durability. */
+  protected addGear(template: Gear): void {
+    this.addToDraft([
+      {
+        ...template,
+        active: true,
+        ...(template.weapon ? { durability: template.durabilityMax ?? null } : {}),
+      },
+    ]);
   }
 
   /**
-   * Puts the gear and weapons in a file (a gear, sheet or campaign settings file) in the form, or only the weapons
-   * ({@code weapons}: a weapons, sheet or settings file); Save keeps them.
+   * Puts the gear and weapons in files (gear, sheet or campaign settings files, or ZIP archives of them) in the form,
+   * or only the weapons ({@code weapons}: weapons, sheet or settings files); Save keeps them.
    */
   protected async uploadGear(event: Event, weapons = false): Promise<void> {
     const input = event.target as HTMLInputElement;
-    const file = input.files?.[0];
+    const files = [...(input.files ?? [])];
     input.value = '';
-    if (!file || !this.draft()) {
+    if (!files.length || !this.draft()) {
       return;
     }
-    const ignored: string[] = [];
-    const read = gearFromYaml(await file.text(), ignored, weapons ? 'weapons' : 'gear');
-    if (!read.ok || (weapons && !read.weapons.length)) {
-      this.problems.set(read.ok ? ['The file has no weapons.'] : read.problems);
+    const read = await readGearFiles(await fileData(files), {
+      weapons,
+      stats: this.stats(),
+      locations: this.editTable()?.locations ?? [],
+      onSheet: true,
+    });
+    const gear = [...(weapons ? [] : read.gear), ...read.weapons];
+    if (!gear.length) {
+      this.problems.set(
+        read.problems.length
+          ? read.problems
+          : [weapons ? 'The file has no weapons.' : 'The file has no gear.'],
+      );
       return;
     }
-    const emptySheet: SheetInput = { stats: {}, skills: {}, hp: { total: null, locations: {} } };
-    const known = withoutUnknownNames(
-      { ...emptySheet, gear: weapons ? [] : read.gear, weapons: read.weapons },
-      this.stats(),
-      this.editTable()?.locations ?? [],
-    );
-    ignored.push(...known.ignored);
-    const gear = [
-      ...(known.sheet.gear ?? []).map((g) => gearFromInput(g, this.stats(), true)),
-      ...(known.sheet.weapons ?? []).map((g) => gearFromInput(g, this.stats(), true, true)),
-    ];
+    const ignored = [...read.ignored];
     const room = this.gearRoom();
     if (gear.length > room) {
       ignored.push(...gear.slice(room).map((g) => `${g.name} (at most ${this.maxGear} gear)`));
     }
-    this.problems.set([]);
+    this.problems.set(read.problems);
     this.addToDraft(gear.slice(0, Math.max(room, 0)));
     const left = ignored.length ? ` Left out: ${ignored.join(', ')}.` : '';
-    this.notice.set(
-      `${weapons ? 'Weapons' : 'Gear'} added from ${file.name}; Save keeps it.${left}`,
-    );
+    const names = files.map((f) => f.name).join(', ');
+    this.notice.set(`${weapons ? 'Weapons' : 'Gear'} added from ${names}; Save keeps it.${left}`);
   }
 
   /** Adds copies of the gear and weapons to the form; a name already taken gets a number. */

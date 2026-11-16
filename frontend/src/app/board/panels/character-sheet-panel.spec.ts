@@ -1,3 +1,6 @@
+import thrownZip from '../../../../../src/test/resources/data/Drakar & Demoner/gear/kastvapen.zip' with {
+  loader: 'binary',
+};
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -842,7 +845,7 @@ describe('CharacterSheetPanel', () => {
       const { root, fixture, settle } = await create();
       fixture.componentRef.setInput('library', [{ ...dragonskin, id: 'lib1', active: null }]);
       await settle();
-      expect(root.querySelector('select.add-gear')).toBeNull();
+      expect(root.querySelector('app-gear-picker')).toBeNull();
       expect(root.textContent).not.toContain('New gear');
       const box = root.querySelector('.gear-list input[type=checkbox]') as HTMLInputElement;
       box.checked = false;
@@ -860,11 +863,16 @@ describe('CharacterSheetPanel', () => {
       await settle();
       const button = (label: string) =>
         [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === label)!;
-      const select = root.querySelector('select.add-gear') as HTMLSelectElement;
-      select.value = 'lib1';
-      select.dispatchEvent(new Event('change'));
+      const search = root.querySelector(
+        'input[aria-label="Add gear from the campaign\'s library"]',
+      ) as HTMLInputElement;
+      search.dispatchEvent(new Event('focus'));
+      search.value = 'dragon';
+      search.dispatchEvent(new Event('input'));
       await settle();
-      expect(select.value).toBe('');
+      search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+      await settle();
+      expect(search.value).toBe('');
       button('New gear').click();
       await settle();
       const names = root.querySelectorAll<HTMLInputElement>('input[aria-label="Gear name"]');
@@ -955,6 +963,36 @@ describe('CharacterSheetPanel', () => {
       await upload('gear:\n  Ring: {}\n');
       expect(root.textContent).toContain('The file has no weapons.');
       expect(weaponNames()).toHaveLength(4);
+    });
+
+    it('adds the weapons of a ZIP archive and of several files at once', async () => {
+      loadSheet.mockResolvedValue(sheet({ gear: [sword] }));
+      const { root, fixture, settle } = await create();
+      fixture.componentRef.setInput('editing', true);
+      await settle();
+      const input = root.querySelector(
+        '[aria-label="Edit weapons"] input[type=file]',
+      ) as HTMLInputElement;
+      expect(input.multiple).toBe(true);
+      Object.defineProperty(input, 'files', {
+        value: [
+          new File([thrownZip as BlobPart], 'kastvapen.zip'),
+          new File(['Bow: { damage: 1D8 }'], 'bow.yaml'),
+        ],
+        configurable: true,
+      });
+      input.dispatchEvent(new Event('change'));
+      for (let i = 0; i < 20 && !root.textContent?.includes('Weapons added'); i++) {
+        await settle();
+      }
+      expect(
+        [...root.querySelectorAll<HTMLInputElement>('input[aria-label="Weapon name"]')].map(
+          (n) => n.value,
+        ),
+      ).toEqual(['Sword', 'Kastspjut', 'Kastkniv', 'Kastyxa', 'Bow']);
+      expect(root.textContent).toContain(
+        'Weapons added from kastvapen.zip, bow.yaml; Save keeps it.',
+      );
     });
 
     it('shows derived values at the end of their section, the weapon rows as they are', async () => {
@@ -1142,11 +1180,15 @@ describe('CharacterSheetPanel', () => {
       ]);
       fixture.componentRef.setInput('editing', true);
       await settle();
-      const select = root.querySelector(
-        'select[aria-label="Add a weapon from the campaign\'s library"]',
-      ) as HTMLSelectElement;
-      select.value = 'lib1';
-      select.dispatchEvent(new Event('change'));
+      const search = root.querySelector(
+        'input[aria-label="Add a weapon from the campaign\'s library"]',
+      ) as HTMLInputElement;
+      search.dispatchEvent(new Event('focus'));
+      search.value = 'ax';
+      search.dispatchEvent(new Event('input'));
+      await settle();
+      expect(root.querySelector('[role=option]')?.textContent).toContain('1D8');
+      (root.querySelector('[role=option]') as HTMLElement).click();
       await settle();
       const names = root.querySelectorAll<HTMLInputElement>('input[aria-label="Weapon name"]');
       expect([...names].map((n) => n.value)).toEqual(['Sword', 'Axe']);

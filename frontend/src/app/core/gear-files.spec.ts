@@ -1,0 +1,111 @@
+import closeZip from '../../../../src/test/resources/data/Drakar & Demoner/gear/närstridsvapen.zip' with {
+  loader: 'binary',
+};
+import { describe, expect, it } from 'vitest';
+import { fileData, gearMatches, mergeByName, readGearFiles, readZip } from './gear-files';
+import { CampaignStat, Gear } from './models';
+
+const stats: CampaignStat[] = [{ id: 's1', name: 'Charisma', abbreviation: 'CHA' }];
+const locations = [{ name: 'Chest', number: 5 }];
+const utf8 = new TextEncoder();
+
+function piece(name: string, extra: Partial<Gear> = {}): Gear {
+  return { id: null, name, active: null, armor: [], stats: [], skills: [], ...extra };
+}
+
+function file(name: string, text: string) {
+  return { name, bytes: utf8.encode(text) };
+}
+
+describe('readZip', () => {
+  it('reads every entry of a deflated archive', async () => {
+    const entries = await readZip(closeZip);
+    expect(entries.size).toBe(34);
+    expect(entries.get('närstridsvapen/stridsyxa.yaml')).toContain(
+      'Stridsyxa: { damage: "1T8+2{skadebonus}"',
+    );
+  });
+
+  it('refuses what is not an archive', async () => {
+    await expect(readZip(utf8.encode('not a zip'))).rejects.toThrow('Not a ZIP archive');
+  });
+});
+
+describe('readGearFiles', () => {
+  const options = { weapons: true, stats, locations, onSheet: false };
+
+  it('reads the weapons of a ZIP and a YAML file, leaving out what the campaign does not have', async () => {
+    const read = await readGearFiles(
+      [
+        { name: 'närstridsvapen.zip', bytes: closeZip },
+        file('more.yaml', 'Whip: { damage: 1D3, stats: { CHA: 1, XYZ: 2 }, ap: { 5: 1, 9: 2 } }'),
+      ],
+      options,
+    );
+    expect(read.problems).toEqual([]);
+    expect(read.gear).toEqual([]);
+    expect(read.weapons).toHaveLength(35);
+    expect(read.weapons.find((w) => w.name === 'Stridsyxa')).toMatchObject({
+      weapon: true,
+      damage: '1T8+2{skadebonus}',
+      durabilityMax: 11,
+      durability: null,
+      active: null,
+    });
+    expect(read.weapons.at(-1)?.stats).toEqual([{ statId: 's1', change: 1 }]);
+    expect(read.ignored).toEqual(['Whip XYZ', 'Whip location 9']);
+  });
+
+  it('reads gear and weapons apart from a gear upload, and names the files it cannot read', async () => {
+    const read = await readGearFiles(
+      [
+        file('kit.yaml', 'gear:\n  Ring: {}\nweapons:\n  Club: { damage: 1D6 }\n'),
+        file('broken.yml', 'not: [yaml'),
+        { name: 'bad.zip', bytes: utf8.encode('nope') },
+      ],
+      { ...options, weapons: false, onSheet: true },
+    );
+    expect(read.gear.map((g) => [g.name, g.active])).toEqual([['Ring', true]]);
+    expect(read.weapons.map((g) => [g.name, g.active])).toEqual([['Club', true]]);
+    expect(read.problems).toHaveLength(2);
+    expect(read.problems[0]).toMatch(/^broken\.yml: /);
+    expect(read.problems[1]).toBe('bad.zip: Not a ZIP archive');
+  });
+
+  it('reads the contents of chosen files', async () => {
+    const [data] = await fileData([new File(['Sword: {}'], 'arms.yaml')]);
+    expect(data.name).toBe('arms.yaml');
+    expect(new TextDecoder().decode(data.bytes)).toBe('Sword: {}');
+  });
+});
+
+describe('mergeByName', () => {
+  it('replaces a piece of the same name, ignoring case and keeping its id, and adds the rest once', () => {
+    const merged = mergeByName(
+      [piece('Axe', { id: 'w1', damage: '1D6' }), piece('Bow', { id: 'w2' })],
+      [piece('axe', { damage: '1D8' }), piece('Sword'), piece('SWORD', { damage: 'x' })],
+    );
+    expect(merged.added).toBe(1);
+    expect(merged.replaced).toBe(1);
+    expect(merged.list.map((g) => [g.id, g.name, g.damage ?? null])).toEqual([
+      ['w1', 'axe', '1D8'],
+      ['w2', 'Bow', null],
+      [null, 'Sword', null],
+    ]);
+  });
+});
+
+describe('gearMatches', () => {
+  const sword = piece('Långsvärd', { damage: '1T8+1{skadebonus}', skill: 'Svärd' });
+
+  it.each([
+    ['', true],
+    ['  ', true],
+    ['lång', true],
+    ['1t8', true],
+    ['SVÄRD', true],
+    ['yxa', false],
+  ])('matches %j: %s', (query, matches) => {
+    expect(gearMatches(sword, query)).toBe(matches);
+  });
+});

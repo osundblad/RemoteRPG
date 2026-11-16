@@ -21,53 +21,8 @@ import rangedTable from '../../../../src/test/resources/data/Drakar & Demoner/ta
 import thrownTable from '../../../../src/test/resources/data/Drakar & Demoner/tables/kastvapen.json';
 import { MAX_DAMAGE, MAX_DURABILITY, MAX_GEAR_NAME, MAX_WEAPON_SKILL } from './gear';
 import { GearInput } from './models';
+import { readZip } from './gear-files';
 import { gearFromYaml } from './sheet-yaml';
-
-/** The entries of a ZIP archive by name, as text: stored or deflated, the methods archives use. */
-async function unzip(bytes: Uint8Array): Promise<Map<string, string>> {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  let end = bytes.length - 22;
-  while (end >= 0 && view.getUint32(end, true) !== 0x06054b50) {
-    end--;
-  }
-  if (end < 0) {
-    throw new Error('Not a ZIP archive');
-  }
-  const count = view.getUint16(end + 10, true);
-  let entry = view.getUint32(end + 16, true);
-  const files = new Map<string, string>();
-  const utf8 = new TextDecoder();
-  for (let i = 0; i < count; i++) {
-    if (view.getUint32(entry, true) !== 0x02014b50) {
-      throw new Error('Bad central directory');
-    }
-    const method = view.getUint16(entry + 10, true);
-    const size = view.getUint32(entry + 20, true);
-    const nameLength = view.getUint16(entry + 28, true);
-    const extraLength = view.getUint16(entry + 30, true);
-    const commentLength = view.getUint16(entry + 32, true);
-    const local = view.getUint32(entry + 42, true);
-    const name = utf8.decode(bytes.subarray(entry + 46, entry + 46 + nameLength));
-    const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
-    const data = bytes.slice(start, start + size);
-    const content =
-      method === 0
-        ? data
-        : new Uint8Array(
-            await new Response(
-              new ReadableStream<BufferSource>({
-                start(controller) {
-                  controller.enqueue(data);
-                  controller.close();
-                },
-              }).pipeThrough(new DecompressionStream('deflate-raw')),
-            ).arrayBuffer(),
-          );
-    files.set(name, utf8.decode(content));
-    entry += 46 + nameLength + extraLength + commentLength;
-  }
-  return files;
-}
 
 function weapons(yaml: string): GearInput[] {
   const ignored: string[] = [];
@@ -157,7 +112,7 @@ describe.each(BUNDLES)('the bundled weapons $name', (bundle) => {
   });
 
   it('have a file of their own in the ZIP, one weapon each', async () => {
-    const files = await unzip(bundle.zip);
+    const files = await readZip(bundle.zip);
     const list = weapons(bundle.yaml);
 
     expect(files.size).toBe(bundle.count);

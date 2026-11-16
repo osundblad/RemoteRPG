@@ -123,6 +123,20 @@ name that is not a derived value, or one that could not be worked out, shows as 
 value in double quotes when it is inside `{ … }` or starts with `{`, as YAML reads braces there itself. Tokens show
 their weapons' damage with the values filled in; a token's description shows `{name}` as written.
 
+### Gear and weapons (GM)
+
+The campaign settings keep a library of gear (armor, items, effects) and weapons to put on sheets. Besides **Add gear**
+and **Add weapon**, **Upload gear** and **Upload weapons** read files: YAML files listing pieces by name (as
+`systems/Drakar & Demoner/gear/närstridsvapen.yaml`), sheet or campaign settings files, and ZIP archives of them, several
+at once. A piece with a name the library already has replaces it, so uploading an edited file again updates the library;
+the rest are added. Stats and hit locations the campaign does not have are left out, and the notice says what was.
+Nothing is kept until **Save**. The search box above the lists shows only the pieces whose name, damage or skill has
+the text in it.
+
+On a sheet, **Edit sheet** has a search box under Gear/Effects and Weapons to add a copy from the library: type part of
+a name, damage or skill and click a match, or pick it with the arrow keys and Enter. **Upload gear** and **Upload
+weapons** there take YAML files and ZIP archives too; a name the sheet already has gets a number.
+
 ### The Objects panel
 
 The right-hand **Objects** panel lists the objects on the shown map, the one drawn on top first. The GM sees all of
