@@ -15,6 +15,7 @@ skills:
   - Smyga
   - Smyga Osedd
   - Gömma Sig
+  # Vapen
 track experience: true
 states:
   Bedövad:
@@ -83,3 +84,7 @@ hit points:
           name: Huvud
           rolls: 19-20
           box: 3,0,2,2
+derived values:
+  skadebonus:
+    section: weapons
+    formula: $[skadebonus sty=$STY, sto=$STO]
