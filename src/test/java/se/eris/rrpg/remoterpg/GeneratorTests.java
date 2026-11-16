@@ -420,6 +420,9 @@ class GeneratorTests {
                         assertThat(roll.attributes()).containsKeys("skada", "sty_krav", "räckvidd", "vikt", "pris");
                         assertThat(roll.attributes().get("gear")).singleElement().asString()
                                 .startsWith(roll.result() + ": { damage: ").endsWith("skill: " + roll.result() + " }");
+                        // the damage bonus, worked out on the sheet, is only for melee and thrown weapons
+                        assertThat(roll.attributes().get("gear").getFirst().contains("{skadebonus}\","))
+                                .isEqualTo(!table.equals("avståndsvapen"));
                     });
         }
     }

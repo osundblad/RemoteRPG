@@ -2,9 +2,9 @@
   "table": {
     "name": "kastvapen",
     "entries": [
-      {"weight": 1, "result": "Kastspjut", "attributes": {"skada": ["1T6+1"], "sty_krav": ["11"], "räckvidd": ["STY rutor"], "vikt": ["1"], "pris": ["120"], "gear": ["Kastspjut: { damage: 1T6+1, skill: Kastspjut }"]}},
-      {"weight": 1, "result": "Kastkniv", "attributes": {"skada": ["1T4+1"], "sty_krav": ["9"], "räckvidd": ["STY rutor"], "vikt": ["0,5"], "pris": ["100"], "gear": ["Kastkniv: { damage: 1T4+1, skill: Kastkniv }"]}},
-      {"weight": 1, "result": "Kastyxa", "attributes": {"skada": ["1T6+2"], "sty_krav": ["9"], "räckvidd": ["STY rutor"], "vikt": ["3"], "pris": ["90"], "gear": ["Kastyxa: { damage: 1T6+2, skill: Kastyxa }"]}}
+      {"weight": 1, "result": "Kastspjut", "attributes": {"skada": ["1T6+1"], "sty_krav": ["11"], "räckvidd": ["STY rutor"], "vikt": ["1"], "pris": ["120"], "gear": ["Kastspjut: { damage: \"1T6+1{skadebonus}\", skill: Kastspjut }"]}},
+      {"weight": 1, "result": "Kastkniv", "attributes": {"skada": ["1T4+1"], "sty_krav": ["9"], "räckvidd": ["STY rutor"], "vikt": ["0,5"], "pris": ["100"], "gear": ["Kastkniv: { damage: \"1T4+1{skadebonus}\", skill: Kastkniv }"]}},
+      {"weight": 1, "result": "Kastyxa", "attributes": {"skada": ["1T6+2"], "sty_krav": ["9"], "räckvidd": ["STY rutor"], "vikt": ["3"], "pris": ["90"], "gear": ["Kastyxa: { damage: \"1T6+2{skadebonus}\", skill: Kastyxa }"]}}
     ]
   }
 }

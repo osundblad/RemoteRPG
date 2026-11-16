@@ -16,7 +16,7 @@ import { GEAR_LIST_STYLES } from './sheet-styles';
               [disabled]="readOnly()"
               (change)="activeChange.emit({ id: g.id!, active: checked($event) })"
             />
-            {{ g.name }}
+            {{ shown()(g.name) }}
           </label>
           <span class="effects">{{ describe()(g) }}</span>
         </li>
@@ -30,6 +30,8 @@ export class SheetGearList {
   readonly readOnly = input(false);
   /** What a piece does, e.g. "AP 6, CHA -4". */
   readonly describe = input.required<(gear: Gear) => string>();
+  /** Text as shown, with the sheet's derived values filled in for their {@code {name}} references. */
+  readonly shown = input<(text: string | null | undefined) => string>((text) => text ?? '');
   readonly activeChange = output<{ id: string; active: boolean }>();
 
   protected checked(event: Event): boolean {

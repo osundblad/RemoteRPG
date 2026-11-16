@@ -71,6 +71,8 @@ public class CharacterSheets {
     public static final int MIN_CURRENT_HP = -999;
     public static final int MAX_SKILLS = 100;
     public static final int MAX_SKILL_NAME = 40;
+    /** The longest name a token's copy of a weapon keeps (its column). */
+    private static final int MAX_TOKEN_WEAPON_NAME = 40;
     /** The name Total HP goes by among a token's wounds. */
     public static final String TOTAL_HP = "Total HP";
 
@@ -463,6 +465,23 @@ public class CharacterSheets {
         listOf(list).stream().filter(g -> g != null && g.name() != null)
                 .forEach(g -> byName.putIfAbsent(key(g.name()), g));
         return byName;
+    }
+
+    /**
+     * Sends the sheets of every campaign whose derived values roll on the tables of the project again, after its
+     * tables changed: their values, and the weapons their tokens show with those values filled in.
+     */
+    public List<Change> refreshForTables(UUID projectId) {
+        List<Change> changes = new ArrayList<>();
+        for (GameSession session : sessions.findByRulesContaining(projectId.toString())) {
+            CampaignRules rules = session.getRules();
+            if (projectId.equals(rules.tablesProjectId()) && !rules.derivedValues().isEmpty()) {
+                for (CharacterSheet sheet : sheets.findBySessionId(session.getId())) {
+                    changes.add(change(session.getId(), sheet.getCharacterId(), sheet));
+                }
+            }
+        }
+        return changes;
     }
 
     /** Puts the wounds of every character in the campaign on its tokens again, e.g. after hit point settings changed. */
@@ -929,14 +948,33 @@ public class CharacterSheets {
         return weapons(sheets.findById(characterId).orElse(null));
     }
 
-    /** The weapons on a sheet that are on, in its order. */
-    private static List<TokenWeapon> weapons(CharacterSheet sheet) {
+    /**
+     * The weapons on a sheet that are on, in its order. Their names and damage have the sheet's derived values filled
+     * in for {@code {name}} references (see {@link DerivedValues#fillIn}), as the sheet shows them; a name is cut to
+     * what a token's weapon can keep.
+     */
+    private List<TokenWeapon> weapons(CharacterSheet sheet) {
         if (sheet == null) {
             return List.of();
         }
-        return sheet.getGear().stream().filter(g -> g.isWeapon() && g.isActive())
-                .map(g -> new TokenWeapon(g.getName(), g.getWeapon()))
-                .toList();
+        List<CharacterSheet.Gear> on = sheet.getGear().stream().filter(g -> g.isWeapon() && g.isActive()).toList();
+        boolean referenced = on.stream().anyMatch(g -> DerivedValues.hasReference(g.getName())
+                || g.getWeapon() != null && DerivedValues.hasReference(g.getWeapon().damage()));
+        if (!referenced) {
+            return on.stream().map(g -> new TokenWeapon(g.getName(), g.getWeapon())).toList();
+        }
+        List<CharacterSheetDto.Value> values = derivedValues(sessions.findById(sheet.getSessionId()).orElseThrow()
+                .getRules(), stats.findBySessionIdOrderBySortOrder(sheet.getSessionId()), sheet);
+        return on.stream().map(g -> {
+            String name = DerivedValues.fillIn(g.getName(), values);
+            WeaponStats weapon = g.getWeapon();
+            if (weapon != null) {
+                weapon = new WeaponStats(DerivedValues.fillIn(weapon.damage(), values), weapon.skill(),
+                        weapon.durabilityMax(), weapon.durability());
+            }
+            return new TokenWeapon(name.length() > MAX_TOKEN_WEAPON_NAME
+                    ? name.substring(0, MAX_TOKEN_WEAPON_NAME) : name, weapon);
+        }).toList();
     }
 
     private record Context(GameSession session, Tables tables) {

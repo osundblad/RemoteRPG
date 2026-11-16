@@ -71,6 +71,13 @@ class FormFillerTests {
         assertThat(fill("[$[vapen.nothing]]")).isEqualTo("[]");
     }
 
+    /** {@code {name}} references a derived value the sheet works out when it is shown; filling leaves it as is. */
+    @Test
+    void derivedValueReferencesAreLeftForTheSheet() {
+        assertThat(fill("damage: \"1T8+2{skadebonus}\" $[vapen] {a}{b} ${d(4) + 1}"))
+                .isEqualTo("damage: \"1T8+2{skadebonus}\" vapen 1 {a}{b} 5");
+    }
+
     @Test
     void expressionsAreEvaluatedAtEveryTag() {
         assertThat(fill("hp: ${nd(3, 6)}, ${d(4) + 1}")).isEqualTo("hp: 18, 5");

@@ -33,7 +33,9 @@ import se.eris.rrpg.remoterpg.generator.TableJson;
 import se.eris.rrpg.remoterpg.security.GeneratorOwner;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.Principals;
+import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.GeneratorService;
+import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -50,10 +52,20 @@ public class GeneratorController {
 
     private final GeneratorService generator;
     private final GeneratorOwner owners;
+    private final CharacterSheets characterSheets;
+    private final BoardEventPublisher publisher;
 
-    public GeneratorController(GeneratorService generator, GeneratorOwner owners) {
+    public GeneratorController(GeneratorService generator, GeneratorOwner owners, CharacterSheets characterSheets,
+                               BoardEventPublisher publisher) {
         this.generator = generator;
         this.owners = owners;
+        this.characterSheets = characterSheets;
+        this.publisher = publisher;
+    }
+
+    /** The project's tables changed: the campaigns whose derived values roll on them get their sheets again. */
+    private void tablesChanged(UUID projectId) {
+        characterSheets.refreshForTables(projectId).forEach(publisher::publishSheet);
     }
 
     @GetMapping("/projects")
@@ -113,13 +125,17 @@ public class GeneratorController {
     public GeneratorTableDto saveTable(@PathVariable UUID projectId, @PathVariable String name,
                                        @RequestBody TableJson body, Principal principal,
                                        HttpServletRequest request) {
-        return generator.saveTable(Principals.from(principal), owners.of(request), projectId, name, body);
+        GeneratorTableDto saved = generator.saveTable(Principals.from(principal), owners.of(request), projectId, name,
+                body);
+        tablesChanged(projectId);
+        return saved;
     }
 
     @DeleteMapping("/projects/{projectId}/tables/{name}")
     public void deleteTable(@PathVariable UUID projectId, @PathVariable String name, Principal principal,
                             HttpServletRequest request) {
         generator.deleteTable(Principals.from(principal), owners.of(request), projectId, name);
+        tablesChanged(projectId);
     }
 
     @GetMapping("/projects/{projectId}/forms")
@@ -169,7 +185,10 @@ public class GeneratorController {
             String name = file.getOriginalFilename() == null ? "table.json" : file.getOriginalFilename();
             contents.put(name, file.getBytes());
         }
-        return generator.upload(Principals.from(principal), owners.of(request), projectId, contents, replace);
+        GeneratorUploadResult result = generator.upload(Principals.from(principal), owners.of(request), projectId,
+                contents, replace);
+        tablesChanged(projectId);
+        return result;
     }
 
     /** Every table of the project as magic-item table files in a ZIP. */

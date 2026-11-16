@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { BoardStore } from '../../core/board.store';
+import { fillDerived } from '../../core/derived-references';
 import {
   armorPoints,
   armorTitle,
@@ -464,7 +465,7 @@ function readFoldedSections(): ReadonlySet<string> {
           <p class="hint">Empty or invalid values (not 0 to {{ maxValue }}) are left out.</p>
         </div>
       } @else if (sheet(); as s) {
-        <app-description-view [text]="s.description ?? null" [placeholder]="null" />
+        <app-description-view [text]="shown(s.description) || null" [placeholder]="null" />
         @if (!hasValues()) {
           <p class="hint">
             @if (readOnly()) {
@@ -503,7 +504,7 @@ function readFoldedSections(): ReadonlySet<string> {
               <ul class="skills" aria-label="Skills">
                 @for (skill of skillRows(); track skill.name) {
                   <li>
-                    <span class="skill-name">{{ skill.name }}</span>
+                    <span class="skill-name">{{ skill.shown }}</span>
                     <ng-container *ngTemplateOutlet="skillValue; context: { $implicit: skill }" />
                   </li>
                 }
@@ -534,18 +535,18 @@ function readFoldedSections(): ReadonlySet<string> {
               <span
                 class="xp-seen"
                 title="Experience the player sees"
-                [attr.aria-label]="'Experience in ' + skill.name"
+                [attr.aria-label]="'Experience in ' + skill.shown"
                 >{{ skill.experience ?? 0 }}</span
               >
             }
             @if (readOnly()) {
-              <span class="xp-seen" [attr.aria-label]="'Experience in ' + skill.name">{{
+              <span class="xp-seen" [attr.aria-label]="'Experience in ' + skill.shown">{{
                 experienceOf(skill)
               }}</span>
             } @else {
               <app-experience-stepper
                 [value]="experienceOf(skill)"
-                [skill]="skill.name"
+                [skill]="skill.shown"
                 [held]="isGm()"
                 (stepped)="changeExperience(skill.name, experienceOf(skill) + $event)"
               />
@@ -587,6 +588,7 @@ function readFoldedSections(): ReadonlySet<string> {
               [gear]="sheetGear()"
               [readOnly]="readOnly()"
               [describe]="describeGear"
+              [shown]="shown"
               (activeChange)="setGearActive($event.id, $event.active)"
             />
             <app-sheet-derived-values section="gear" [values]="valuesIn('gear')" />
@@ -605,6 +607,7 @@ function readFoldedSections(): ReadonlySet<string> {
               [rows]="weaponRows()"
               [readOnly]="readOnly()"
               [describe]="describeGear"
+              [shown]="shown"
               [skillValue]="skillValue"
               (activeChange)="setGearActive($event.id, $event.active)"
               (durabilityChange)="setDurability($event.weapon, $event.durability)"
@@ -1012,11 +1015,18 @@ export class CharacterSheetPanel {
       const value = Math.max(0, skill.value + gear.change);
       return {
         ...skill,
+        shown: fillDerived(skill.name, sheet?.values),
         base: skill.value,
         value,
         change: value - skill.value,
         title: gear.sources.length
-          ? this.changeTitle(skill.name, skill.value, value, 0, gear.sources)
+          ? this.changeTitle(
+              fillDerived(skill.name, sheet?.values),
+              skill.value,
+              value,
+              0,
+              gear.sources,
+            )
           : '',
       };
     });
@@ -1154,8 +1164,12 @@ export class CharacterSheetPanel {
   }
 
   protected describe(gear: Gear): string {
-    return describeGear(gear, this.stats(), this.gearLocations(), this.armor());
+    return this.shown(describeGear(gear, this.stats(), this.gearLocations(), this.armor()));
   }
+
+  /** Text of the sheet as shown, with its derived values filled in for their {@code {name}} references. */
+  protected readonly shown = (text: string | null | undefined): string =>
+    fillDerived(text, this.sheet()?.values);
 
   /** {@link describe} for the gear and weapon lists. */
   protected readonly describeGear = (gear: Gear): string => this.describe(gear);

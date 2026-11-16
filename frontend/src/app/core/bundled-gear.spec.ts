@@ -97,6 +97,7 @@ const BUNDLES = [
     table: closeTable,
     count: 34,
     durability: true,
+    damageBonus: true,
   },
   {
     name: 'avståndsvapen',
@@ -105,6 +106,7 @@ const BUNDLES = [
     table: rangedTable,
     count: 10,
     durability: false,
+    damageBonus: false,
   },
   {
     name: 'kastvapen',
@@ -113,6 +115,7 @@ const BUNDLES = [
     table: thrownTable,
     count: 3,
     durability: false,
+    damageBonus: true,
   },
 ];
 
@@ -136,13 +139,19 @@ describe.each(BUNDLES)('the bundled weapons $name', (bundle) => {
     expect(list.some((w) => w.durability !== undefined)).toBe(bundle.durability);
   });
 
+  it('add the damage bonus to their damage when the weapon gets it', () => {
+    for (const w of weapons(bundle.yaml)) {
+      expect(w.damage!.endsWith('{skadebonus}')).toBe(bundle.damageBonus);
+    }
+  });
+
   it('match the table of the same name', () => {
     const rows = tableRows(bundle.table);
     const list = weapons(bundle.yaml);
 
     expect(rows.map((r) => r.result)).toEqual(list.map((w) => w.name));
     rows.forEach((row, i) => {
-      expect(row.attributes['skada']).toEqual([list[i].damage]);
+      expect(row.attributes['skada']).toEqual([list[i].damage!.replace(/\{skadebonus\}$/, '')]);
       expect(weapons(row.attributes['gear'][0])).toEqual([list[i]]);
     });
   });
@@ -165,5 +174,7 @@ describe.each(BUNDLES)('the bundled weapons $name', (bundle) => {
 });
 
 it('keeps the plus of a damage that is only a bonus', () => {
-  expect(weapons(closeYaml).find((w) => w.name === 'Knogjärn/stålhätta')?.damage).toBe('+1');
+  expect(weapons(closeYaml).find((w) => w.name === 'Knogjärn/stålhätta')?.damage).toBe(
+    '+1{skadebonus}',
+  );
 });

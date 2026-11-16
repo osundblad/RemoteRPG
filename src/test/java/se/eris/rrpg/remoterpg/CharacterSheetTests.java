@@ -36,6 +36,7 @@ import se.eris.rrpg.remoterpg.dto.SetExperienceRequest;
 import se.eris.rrpg.remoterpg.dto.SetStatModifierRequest;
 import se.eris.rrpg.remoterpg.dto.SheetGearRequest;
 import se.eris.rrpg.remoterpg.dto.SheetInput;
+import se.eris.rrpg.remoterpg.dto.WeaponDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.UpdateCampaignStatsRequest;
 import se.eris.rrpg.remoterpg.dto.WoundDto;
@@ -357,6 +358,34 @@ class CharacterSheetTests {
         CharacterSheetDto.Value wits = sheets.get(gm, sessionId, hero).values().getFirst();
         assertThat(wits.value()).isNull();
         assertThat(wits.error()).contains("INT");
+    }
+
+    @Test
+    void changedTablesOfTheLinkedProjectGiveTheSheetsAndTheirTokenWeaponsTheNewValues() {
+        String owner = "tables-" + UUID.randomUUID() + "@example.com";
+        UUID project = generator.create(gm, owner, new GeneratorProjectRequest("Rules", "", false)).id();
+        UUID other = generator.create(gm, owner, new GeneratorProjectRequest("Other", "", false)).id();
+        java.util.function.Function<String, Map<String, byte[]>> bonus = result -> Map.of("bonus.json5", """
+                {table: {name: 'bonus', type: 'range', value: '$value', entries: [{range: '*-*', result: '%s'}]}}"""
+                .formatted(result).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        generator.upload(gm, owner, project, bonus.apply("+T2"), false);
+        campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(sessions.snapshot(gm, sessionId).stats(),
+                null, List.of(new DerivedValue("sb", "weapons", "' sb: ' + $[bonus value=$STR]")), project), owner);
+        CharacterSheets.Change before = sheets.replace(gm, sessionId, hero, new SheetInput(map("STR", 13), null,
+                null, null, null, null,
+                List.of(new SheetInput.Gear("Axe", null, null, null, null, null, "1D8{sb}", 10, null)), null));
+        assertThat(before.tokens().getFirst().token().weapons()).extracting(WeaponDto::damage)
+                .containsExactly("1D8 sb: +T2");
+
+        generator.upload(gm, owner, project, bonus.apply("+T4"), true);
+
+        assertThat(sheets.refreshForTables(other)).isEmpty();
+        assertThat(sheets.refreshForTables(project)).singleElement().satisfies(change -> {
+            assertThat(change.sheet().sheet().values()).extracting(CharacterSheetDto.Value::value)
+                    .containsExactly(" sb: +T4");
+            assertThat(change.tokens().getFirst().token().weapons()).extracting(WeaponDto::damage)
+                    .containsExactly("1D8 sb: +T4");
+        });
     }
 
     @Test

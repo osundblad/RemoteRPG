@@ -1029,6 +1029,50 @@ describe('CharacterSheetPanel', () => {
       expect(root.querySelector('.derived-values dd')?.textContent?.trim()).toBe('+T6');
     });
 
+    it('fills in derived values for {name} in the text it shows, keeping the text as written', async () => {
+      const jaws: Gear = {
+        ...sword,
+        name: 'Käftar {skadebonus}',
+        damage: '2T8{Skadebonus}',
+        skill: 'Käftar {skadebonus}',
+      };
+      loadSheet.mockResolvedValue(
+        sheet({
+          skills: [{ name: 'Käftar {skadebonus}', value: 16 }],
+          gear: [jaws],
+          description: 'Bites {skadebonus}, {unknown}',
+          values: [{ name: 'Skadebonus', section: 'weapons', value: '+T4' }],
+        }),
+      );
+      const { root, fixture, settle } = await create();
+
+      expect(root.querySelector('.skill-name')?.textContent?.trim()).toBe('Käftar +T4');
+      expect(root.querySelector('app-description-view')?.textContent).toContain(
+        'Bites +T4, {unknown}',
+      );
+      const weapons = root.querySelector('.gear[aria-label="Weapons"]')!;
+      expect(weapons.querySelector('label')?.textContent?.trim()).toBe('Käftar +T4');
+      expect(weapons.querySelector('.effects')?.textContent).toBe('2T8+T4');
+      // the weapon still finds its skill by the names as written
+      expect(weapons.querySelector('.weapon-skill')?.getAttribute('title')).toBe('Käftar +T4');
+
+      changedSheet.set(
+        sheet({
+          skills: [{ name: 'Käftar {skadebonus}', value: 16 }],
+          gear: [jaws],
+          values: [{ name: 'Skadebonus', section: 'weapons', value: '' }],
+        }),
+      );
+      await settle();
+      expect(weapons.querySelector('.effects')?.textContent).toBe('2T8');
+
+      fixture.componentRef.setInput('editing', true);
+      await settle();
+      expect(root.querySelector<HTMLInputElement>('input[aria-label="Weapon name"]')?.value).toBe(
+        'Käftar {skadebonus}',
+      );
+    });
+
     it('lists the weapons below the gear, with durability on a folded second line to step down and up', async () => {
       loadSheet.mockResolvedValue(sheet({ gear: [sword, dragonskin] }));
       const { root, fixture, settle } = await create();

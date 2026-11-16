@@ -240,4 +240,40 @@ class DerivedValuesTests {
                     .containsExactly(new DerivedValue("Bonus", "weapons", "$STY"));
         }
     }
+
+    @Nested
+    class FillIn {
+
+        private final List<CharacterSheetDto.Value> values = List.of(
+                new CharacterSheetDto.Value("skadebonus", "weapons", "+T4", null),
+                new CharacterSheetDto.Value("Förflyttning", "stats", "10", null),
+                new CharacterSheetDto.Value("ingen", "weapons", "", null),
+                new CharacterSheetDto.Value("trasig", "weapons", null, "There is no stat STY"),
+                new CharacterSheetDto.Value("dollar", "weapons", "$1\\", null));
+
+        @ParameterizedTest
+        @CsvSource(delimiter = '|', quoteCharacter = '"', value = {
+                "1T8+2{skadebonus}                  | 1T8+2+T4",
+                "1T8+2{ingen}                       | 1T8+2",
+                "{ SKADEBONUS } och {förflyttning}  | +T4 och 10",
+                "1T8{okänd}                         | 1T8{okänd}",
+                "1T8{trasig}                        | 1T8{trasig}",
+                "${skadebonus}                      | ${skadebonus}",
+                "{skadebonus}{skadebonus}           | +T4+T4",
+                "{dollar}                           | $1\\",
+                "{}                                 | {}",
+                "no reference                       | no reference",
+        })
+        void fillsInTheValuesOfTheReferencesItKnows(String text, String shown) {
+            assertThat(DerivedValues.fillIn(text, values)).isEqualTo(shown);
+            assertThat(DerivedValues.hasReference(text)).isEqualTo(!text.equals("${skadebonus}")
+                    && !text.equals("{}") && !text.equals("no reference"));
+        }
+
+        @Test
+        void leavesTheTextAsItIsWithoutValuesOrText() {
+            assertThat(DerivedValues.fillIn(null, values)).isNull();
+            assertThat(DerivedValues.fillIn("1T8{skadebonus}", List.of())).isEqualTo("1T8{skadebonus}");
+        }
+    }
 }

@@ -30,15 +30,15 @@ export interface WeaponRow<Skill = unknown> {
               [disabled]="readOnly()"
               (change)="activeChange.emit({ id: g.id!, active: checked($event) })"
             />
-            {{ g.name }}
+            {{ shown()(g.name) }}
           </label>
           @if (w.skill; as skill) {
-            <span class="weapon-skill" [title]="skill.name">
+            <span class="weapon-skill" [title]="shown()(skill.name)">
               <ng-container *ngTemplateOutlet="skillValue(); context: { $implicit: skill }" />
             </span>
           } @else if (g.skill) {
-            <span class="weapon-skill" [title]="'The sheet has no skill ' + g.skill">
-              <span class="missing" [attr.aria-label]="'No skill ' + g.skill">-</span>
+            <span class="weapon-skill" [title]="'The sheet has no skill ' + shown()(g.skill)">
+              <span class="missing" [attr.aria-label]="'No skill ' + shown()(g.skill)">-</span>
             </span>
           } @else {
             <span></span>
@@ -52,7 +52,7 @@ export interface WeaponRow<Skill = unknown> {
               class="fold-arrow"
               [class.open]="open"
               [attr.aria-expanded]="open"
-              [attr.aria-label]="(open ? 'Show less of ' : 'Show more of ') + g.name"
+              [attr.aria-label]="(open ? 'Show less of ' : 'Show more of ') + shown()(g.name)"
               (click)="toggle(g.id!)"
             >
               <app-icon name="chevron-down" [size]="14" />
@@ -66,7 +66,7 @@ export interface WeaponRow<Skill = unknown> {
                   <button
                     type="button"
                     class="step"
-                    [attr.aria-label]="'Lower the durability of ' + g.name"
+                    [attr.aria-label]="'Lower the durability of ' + shown()(g.name)"
                     [disabled]="(g.durability ?? 0) <= 0"
                     (click)="
                       durabilityChange.emit({ weapon: g, durability: (g.durability ?? 0) - 1 })
@@ -82,7 +82,7 @@ export interface WeaponRow<Skill = unknown> {
                   <button
                     type="button"
                     class="step"
-                    [attr.aria-label]="'Raise the durability of ' + g.name"
+                    [attr.aria-label]="'Raise the durability of ' + shown()(g.name)"
                     [disabled]="(g.durability ?? 0) >= g.durabilityMax"
                     (click)="
                       durabilityChange.emit({ weapon: g, durability: (g.durability ?? 0) + 1 })
@@ -165,6 +165,8 @@ export class SheetWeaponList {
   readonly readOnly = input(false);
   /** What a weapon does, e.g. "1D8". */
   readonly describe = input.required<(gear: Gear) => string>();
+  /** Text as shown, with the sheet's derived values filled in for their {@code {name}} references. */
+  readonly shown = input<(text: string | null | undefined) => string>((text) => text ?? '');
   /** Shows the value (and experience) of the skill a weapon is used with, given the skill's row. */
   readonly skillValue = input.required<TemplateRef<unknown>>();
   readonly activeChange = output<{ id: string; active: boolean }>();

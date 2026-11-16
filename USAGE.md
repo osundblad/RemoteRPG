@@ -110,6 +110,15 @@ or a table of one row, rolls none), so a sheet shows the same value every time. 
 reads shows `–`; rest the pointer on it to see why. Derived values go with the campaign settings file and the
 campaign archive; the tables project does not (link it again after importing an archive).
 
+Text on a sheet can use a derived value with `{name}`: a weapon's damage, the name of a skill, weapon or piece of
+gear, or the description. The sheet shows that character's value in its place, worked out each time it is shown, so
+`damage: "1T8+2{skadebonus}"` shows as `1T8+2+T4` and follows changes to STY and STO. An empty value shows nothing.
+The text itself keeps `{skadebonus}`: editing, downloading and matching a weapon to its skill use it as written. A
+name that is not a derived value, or one that could not be worked out, shows as written. Tables and forms leave
+`{name}` alone, so a table can give it to the sheets it makes, as the bundled melee and thrown weapons do. Put such a
+value in double quotes when it is inside `{ … }` or starts with `{`, as YAML reads braces there itself. Tokens show
+their weapons' damage with the values filled in; a token's description shows `{name}` as written.
+
 ### The Objects panel
 
 The right-hand **Objects** panel lists the objects on the shown map, the one drawn on top first. The GM sees all of

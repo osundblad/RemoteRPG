@@ -60,6 +60,9 @@ public final class DerivedValues {
 
     private static final Pattern TABLE_TAG = Pattern.compile("\\$\\[([^\\]]*)]");
 
+    /** {@code {name}} not preceded by {@code $}, so the generator's <code>${…}</code> is left alone. */
+    private static final Pattern REFERENCE = Pattern.compile("(?<!\\$)\\{([^{}\\r\\n]+)}");
+
     /** For checking derived values whose tables are not known (an imported campaign): every table name is fine. */
     public static final Set<String> ANY_TABLE = new java.util.AbstractSet<>() {
         @Override
@@ -113,6 +116,31 @@ public final class DerivedValues {
             }
         }
         return values;
+    }
+
+    /** Whether the text has a {@code {name}} reference that {@link #fillIn} would look up. */
+    public static boolean hasReference(String text) {
+        return text != null && REFERENCE.matcher(text).find();
+    }
+
+    /**
+     * The text as a sheet shows it: each {@code {name}} of one of the sheet's derived values, e.g. "1T8+2{skadebonus}",
+     * is replaced by its current value ("1T8+2+T4"; nothing for an empty value). Names match trimmed and ignoring
+     * case. A name with no value, or whose value could not be worked out, is left as written. The frontend's
+     * {@code fillDerived} does the same for the sheet it shows.
+     */
+    public static String fillIn(String text, List<CharacterSheetDto.Value> values) {
+        if (text == null || values.isEmpty() || text.indexOf('{') < 0) {
+            return text;
+        }
+        Map<String, String> byName = new HashMap<>();
+        for (CharacterSheetDto.Value v : values) {
+            if (v.value() != null) {
+                byName.putIfAbsent(v.name().strip().toLowerCase(Locale.ROOT), v.value());
+            }
+        }
+        return REFERENCE.matcher(text).replaceAll(match -> Matcher.quoteReplacement(
+                byName.getOrDefault(match.group(1).strip().toLowerCase(Locale.ROOT), match.group())));
     }
 
     /** Rolls {@code $[...]} as forms do: the tag's parameters and {@code name=expression} variables, then the part. */

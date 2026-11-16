@@ -1,0 +1,35 @@
+import { fillDerived } from './derived-references';
+import { SheetValue } from './models';
+
+const VALUES: SheetValue[] = [
+  { name: 'skadebonus', section: 'weapons', value: '+T4' },
+  { name: 'Förflyttning', section: 'stats', value: '10' },
+  { name: 'ingen', section: 'weapons', value: '' },
+  { name: 'trasig', section: 'weapons', value: null, error: 'There is no stat STY' },
+];
+
+describe('fillDerived', () => {
+  it.each([
+    ['1T8+2{skadebonus}', '1T8+2+T4'],
+    ['1T8+2{ingen}', '1T8+2'],
+    ['{ SKADEBONUS } och {förflyttning}', '+T4 och 10'],
+    ['1T8{okänd}', '1T8{okänd}'],
+    ['1T8{trasig}', '1T8{trasig}'],
+    ['${skadebonus}', '${skadebonus}'],
+    ['{skadebonus}{skadebonus}', '+T4+T4'],
+    ['{}', '{}'],
+    ['no reference', 'no reference'],
+  ])('shows %j as %j', (text, shown) => {
+    expect(fillDerived(text, VALUES)).toBe(shown);
+  });
+
+  it('shows null and undefined as nothing', () => {
+    expect(fillDerived(null, VALUES)).toBe('');
+    expect(fillDerived(undefined, VALUES)).toBe('');
+  });
+
+  it('leaves the text as written when the sheet has no values', () => {
+    expect(fillDerived('1T8{skadebonus}', undefined)).toBe('1T8{skadebonus}');
+    expect(fillDerived('1T8{skadebonus}', [])).toBe('1T8{skadebonus}');
+  });
+});

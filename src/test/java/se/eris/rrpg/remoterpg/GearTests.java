@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.domain.DerivedValue;
 import se.eris.rrpg.remoterpg.domain.GearEffects.ArmorChange;
 import se.eris.rrpg.remoterpg.domain.GearEffects.SkillChange;
 import se.eris.rrpg.remoterpg.domain.GearEffects.StatChange;
@@ -22,13 +23,16 @@ import se.eris.rrpg.remoterpg.dto.HitLocationTableDto;
 import se.eris.rrpg.remoterpg.dto.HitPointsDto;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
+import se.eris.rrpg.remoterpg.dto.SetStatModifierRequest;
 import se.eris.rrpg.remoterpg.dto.SheetGearRequest;
 import se.eris.rrpg.remoterpg.dto.SheetInput;
 import se.eris.rrpg.remoterpg.dto.UpdateCampaignGearRequest;
+import se.eris.rrpg.remoterpg.dto.UpdateCampaignStatsRequest;
 import se.eris.rrpg.remoterpg.dto.WeaponDto;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardService;
 import se.eris.rrpg.remoterpg.service.CampaignGears;
+import se.eris.rrpg.remoterpg.service.CampaignStats;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.HitLocations;
 import se.eris.rrpg.remoterpg.service.SessionService;
@@ -59,6 +63,9 @@ class GearTests {
     HitLocations hitLocations;
     @Autowired
     PlayerFilter filter;
+
+    @Autowired
+    CampaignStats campaignStats;
 
     ParticipantPrincipal gm;
     ParticipantPrincipal player;
@@ -246,6 +253,30 @@ class GearTests {
         CharacterSheets.Change drawn = sheets.setGear(player, sessionId, hero, new SheetGearRequest(null, dagger, true));
         assertThat(drawn.tokens().getFirst().token().weapons()).extracting(WeaponDto::name)
                 .containsExactly("Sword", "Dagger");
+    }
+
+    @Test
+    void tokensShowWeaponsWithTheDerivedValuesTheyReferenceFilledInWhileTheSheetKeepsTheReferences() {
+        campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(sessions.snapshot(gm, sessionId).stats(),
+                null, List.of(new DerivedValue("Bonus", "weapons", "$CHA > 12 ? '+1T6+1T6+1T6' : ''")), null));
+        String longName = "x".repeat(32) + "{bonus}";
+
+        CharacterSheets.Change change = sheets.replace(gm, sessionId, hero, new SheetInput(Map.of("CHA", 14), null,
+                null, null, null, null, List.of(weapon("Axe {Bonus}", null, "1T8{ bonus }", 10),
+                weapon(longName, null, "1T4{unknown}", 5)), null));
+
+        assertThat(change.sheet().sheet().gear()).extracting(GearDto::name, GearDto::damage)
+                .containsExactly(tuple("Axe {Bonus}", "1T8{ bonus }"), tuple(longName, "1T4{unknown}"));
+        assertThat(change.tokens().getFirst().token().weapons()).containsExactly(
+                new WeaponDto("Axe +1T6+1T6+1T6", "1T8+1T6+1T6+1T6", 10, 10),
+                new WeaponDto(("x".repeat(32) + "+1T6+1T6+1T6").substring(0, 40), "1T4{unknown}", 5, 5));
+
+        CharacterSheets.Change lowered = sheets.setStatModifier(player, sessionId, hero,
+                new SetStatModifierRequest(cha, -4));
+        assertThat(lowered.tokens().getFirst().token().weapons()).extracting(WeaponDto::name, WeaponDto::damage)
+                .containsExactly(tuple("Axe ", "1T8"), tuple("x".repeat(32), "1T4{unknown}"));
+        assertThat(filter.forPlayers(lowered.tokens().getFirst()).token().weapons()).extracting(WeaponDto::damage)
+                .containsOnlyNulls();
     }
 
     @Test
