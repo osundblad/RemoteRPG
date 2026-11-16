@@ -7,20 +7,32 @@ import java.util.UUID;
 /**
  * A picture on a map, with its name and Markdown description. Objects with a higher {@code stackOrder} are drawn on
  * top. A {@code round} object is a disc {@code width} squares across. Without an image it is drawn in {@code color}.
+ * A {@code visionLimit} makes it darkness: a line of sight reaches at most that many squares into it; null for an
+ * ordinary object.
  */
 public record MapObjectDto(UUID id, String name, String description, UUID imageId, double x, double y, double width,
                            double height, double rotation, boolean playersCanMove, boolean revealed,
-                           boolean blocksVision, boolean round, int stackOrder, String color) {
+                           boolean blocksVision, boolean round, int stackOrder, String color, Integer visionLimit) {
 
     public static MapObjectDto from(MapObject o) {
         return new MapObjectDto(o.getId(), o.getName(), o.getDescription(), o.getImageId(), o.getX(), o.getY(),
                 o.getWidth(), o.getHeight(), o.getRotation(), o.isPlayersCanMove(), o.isRevealed(),
-                o.isBlocksVision(), o.isRound(), o.getStackOrder(), o.getColor());
+                o.isBlocksVision(), o.isRound(), o.getStackOrder(), o.getColor(), o.getVisionLimit());
     }
 
     /** The object at another place and angle, as relayed during a drag. */
     public MapObjectDto placed(double x, double y, double rotation) {
         return new MapObjectDto(id, name, description, imageId, x, y, width, height, rotation, playersCanMove,
-                revealed, blocksVision, round, stackOrder, color);
+                revealed, blocksVision, round, stackOrder, color, visionLimit);
+    }
+
+    /** Whether the object is darkness. */
+    public boolean darkness() {
+        return visionLimit != null;
+    }
+
+    /** The corners of the object in board pixels, as {@link MapObject#outline(double)}. */
+    public double[] outline(double squareSize) {
+        return MapObject.outline(x, y, width, height, rotation, round, squareSize);
     }
 }

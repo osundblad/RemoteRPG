@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.fog;
 
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -113,6 +114,81 @@ class VisibilityTests {
         Visibility.Sight sight = Visibility.sight(500, 500, 300, walls);
 
         assertThat(seen(sight)).containsExactlyInAnyOrder(0, 1, 2);
+    }
+
+    /**
+     * Darkness 200 px wide from x 600 to 800, y 300 to 700, that the view reaches 70 px into. The origin at (500,
+     * 500) sees 400 px.
+     */
+    @Nested
+    class Darkness {
+
+        private final Visibility.Darkness cloud = new Visibility.Darkness(
+                new double[]{600, 300, 800, 300, 800, 700, 600, 700}, 70);
+
+        private FogGrid view(double ox, double oy, List<Segment> walls, Visibility.Darkness... darkness) {
+            FogGrid grid = FogGrid.empty(1200, 1000);
+            grid.addPolygon(Visibility.sight(ox, oy, 400, walls, List.of(darkness)).polygon(), ox, oy, 400);
+            return grid;
+        }
+
+        @Test
+        void theViewReachesItsDepthIntoDarknessButNotBeyond() {
+            FogGrid grid = view(500, 500, List.of(), cloud);
+
+            assertThat(grid.at(580, 500)).isTrue();   // in front of it
+            assertThat(grid.at(650, 500)).isTrue();   // 50 px in
+            assertThat(grid.at(690, 500)).isFalse();  // 90 px in
+            assertThat(grid.at(850, 500)).isFalse();  // behind it
+            assertThat(grid.at(500, 250)).isTrue();   // beside it the view is open
+        }
+
+        @Test
+        void theDepthIsMeasuredAlongTheLineOfSight() {
+            FogGrid grid = view(500, 500, List.of(), cloud);
+
+            // Seen at an angle, a point 60 px from the edge lies about 85 px along the line of sight.
+            assertThat(grid.at(640, 380)).isTrue();   // about 50 px along the ray from where it enters
+            assertThat(grid.at(660, 340)).isFalse();
+        }
+
+        @Test
+        void fromInsideTheViewReachesItsDepthAndOutWhereTheEdgeIsCloser() {
+            FogGrid deep = view(700, 500, List.of(), cloud);
+            assertThat(deep.at(750, 500)).isTrue();
+            assertThat(deep.at(700, 590)).isFalse();
+            assertThat(deep.at(500, 500)).isFalse();  // the edge is 100 px away, more than the depth
+
+            FogGrid nearEdge = view(620, 500, List.of(), cloud);
+            assertThat(nearEdge.at(500, 500)).isTrue();  // only 20 px of darkness to cross
+            assertThat(nearEdge.at(720, 500)).isFalse();
+        }
+
+        @Test
+        void darknessThinnerThanItsDepthCanBeSeenThrough() {
+            Visibility.Darkness thin = new Visibility.Darkness(new double[]{600, 300, 650, 300, 650, 700, 600, 700}, 70);
+
+            assertThat(view(500, 500, List.of(), thin).at(750, 500)).isTrue();
+        }
+
+        @Test
+        void atDepthZeroNothingInsideIsSeenAndFromInsideNothingAtAll() {
+            Visibility.Darkness pitch = new Visibility.Darkness(cloud.outline(), 0);
+
+            assertThat(view(500, 500, List.of(), pitch).at(610, 500)).isFalse();
+            // Only the cell the origin stands on, which a token always sees.
+            FogGrid inside = view(700, 500, List.of(), pitch);
+            assertThat(inside.at(720, 500)).isFalse();
+            assertThat(inside.at(500, 500)).isFalse();
+        }
+
+        @Test
+        void aWallInsideDarknessIsSeenOnlyWithinTheDepth() {
+            List<Segment> walls = List.of(new Segment(750, 400, 750, 600), new Segment(620, 650, 620, 680));
+            Visibility.Sight sight = Visibility.sight(500, 500, 400, walls, List.of(cloud));
+
+            assertThat(seen(sight)).doesNotContain(0).contains(1);
+        }
     }
 
     private static Set<Integer> seen(Visibility.Sight sight) {

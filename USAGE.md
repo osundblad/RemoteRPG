@@ -158,7 +158,8 @@ at the end of a row:
 - **Eye (GM):** reveal the object to the players, or hide it again. New objects start hidden.
 - **Pencil (GM):** open the object's editor below the list: **Name**, **Description** (Markdown, shown to the players
   once the object is revealed), image or color, shape and size, rotation, and whether players can move it, see it,
-  and whether it blocks the field of vision. Press it again, press **Done** or select something else to close it.
+  and whether it blocks the field of vision or is **Darkness**. Press it again, press **Done** or select something else
+  to close it.
 - **Cross hairs:** center the map view on the object.
 - **Trash (GM):** delete the object, after confirming.
 
@@ -170,6 +171,14 @@ Below the list the GM also finds:
   one object per number: Chair 2, Chair 3, Chair 4 and Chair 5. Ascending ranges up to 50 wide only; anything else is
   treated as a plain name. To exclude the numbers from the name add a `!` before the range, for example `Chair[!1-3]`,
   to add all the objects with just the name `Chair`.
+
+**Darkness** (with fog of war) turns an object into an area the PCs can barely see in, such as a darkness spell. A
+line of sight reaches only **Vision inside** squares (0 to 30) into it, whether the PC stands inside it or looks in
+from outside. At 0 a PC outside sees nothing in it and a PC inside sees nothing at all. A PC near the edge of the
+darkness still sees out on that side, and a PC can see through a strip of darkness narrower than the limit. Unlike a
+blocking object, seeing its edge does not reveal what is inside. Players see the darkness itself, once revealed, as
+soon as they have looked at its edge. The GM sees it see-through and can move, turn and resize it like any other
+object; with automatic recalculation the fog follows at once.
 
 ### Controls:
 

@@ -77,6 +77,12 @@ public class MapObject {
     @Column(nullable = false)
     private boolean blocksVision;
 
+    /**
+     * Darkness: a line of sight reaches at most this many squares into the object, whether the PC stands inside it or
+     * looks in from outside; at 0 nothing in it is seen. Null for an ordinary object.
+     */
+    private Integer visionLimit;
+
     /** A disc instead of a rectangle; its diameter is {@link #width}, and {@link #height} is kept equal to it. */
     @Column(nullable = false)
     private boolean round;
@@ -103,6 +109,16 @@ public class MapObject {
         this.createdAt = Instant.now();
     }
 
+    /** Whether the object is darkness, see {@link #visionLimit}. */
+    public boolean isDarkness() {
+        return visionLimit != null;
+    }
+
+    /** Whether moving, resizing or removing the object can change what the PCs see. */
+    public boolean affectsVision() {
+        return blocksVision || isDarkness();
+    }
+
     /** Corners of the polygon that stands in for a round object's edge. */
     static final int ROUND_CORNERS = 24;
 
@@ -111,6 +127,12 @@ public class MapObject {
      * rectangle, {@value #ROUND_CORNERS} around a round object.
      */
     public double[] outline(double squareSize) {
+        return outline(x, y, width, height, rotation, round, squareSize);
+    }
+
+    /** {@link #outline(double)} for an object with the given centre, size (in squares), rotation and shape. */
+    public static double[] outline(double x, double y, double width, double height, double rotation, boolean round,
+                                   double squareSize) {
         if (round) {
             double radius = width * squareSize / 2;
             double[] outline = new double[2 * ROUND_CORNERS];

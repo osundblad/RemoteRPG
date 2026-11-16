@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.fog;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.dto.FogDto;
+import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.WallDto;
 
 import java.util.List;
@@ -13,6 +14,9 @@ import java.util.List;
  * is off (then they may see everything).
  */
 public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, SeenWalls seenWalls, String sight) {
+
+    /** Size of a board square in pixels; vision radii and object sizes are given in squares. */
+    public static final int SQUARE = 70;
 
     private static final FogContext DISABLED = new FogContext(false, null, null, SeenWalls.none(), "");
 
@@ -33,10 +37,57 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, See
 
     /**
      * An object is known once the GM has revealed it, and with fog of war on only while its centre lies in explored
-     * territory. Like the map itself, it stays known when the PCs look away.
+     * territory. Like the map itself, it stays known when the PCs look away. The PCs see only a little way into
+     * darkness, so its centre often stays unexplored: darkness is also known once explored territory touches its edge.
      */
-    public boolean objectVisible(boolean revealed, double x, double y) {
-        return revealed && (!enabled || explored.at(x, y));
+    public boolean objectVisible(MapObjectDto object) {
+        if (!object.revealed()) {
+            return false;
+        }
+        if (!enabled || explored.at(object.x(), object.y())) {
+            return true;
+        }
+        return object.darkness() && edgeExplored(object.outline(SQUARE));
+    }
+
+    /**
+     * Whether explored territory lies just outside the polygon: points along each edge, about a fog cell apart and
+     * pushed a cell outwards, so that the cell they fall in lies outside the polygon.
+     */
+    private boolean edgeExplored(double[] outline) {
+        int corners = outline.length / 2;
+        double cx = 0;
+        double cy = 0;
+        for (int corner = 0; corner < corners; corner++) {
+            cx += outline[2 * corner] / corners;
+            cy += outline[2 * corner + 1] / corners;
+        }
+        double step = explored.cell();
+        for (int corner = 0; corner < corners; corner++) {
+            int next = (corner + 1) % corners;
+            double x1 = outline[2 * corner];
+            double y1 = outline[2 * corner + 1];
+            double dx = outline[2 * next] - x1;
+            double dy = outline[2 * next + 1] - y1;
+            double length = Math.hypot(dx, dy);
+            if (length == 0) {
+                continue;
+            }
+            double nx = dy / length * step;
+            double ny = -dx / length * step;
+            if ((x1 + dx / 2 - cx) * nx + (y1 + dy / 2 - cy) * ny < 0) {
+                nx = -nx;
+                ny = -ny;
+            }
+            int samples = (int) Math.ceil(length / step);
+            for (int i = 0; i <= samples; i++) {
+                double t = (double) i / samples;
+                if (explored.at(x1 + dx * t + nx, y1 + dy * t + ny)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**

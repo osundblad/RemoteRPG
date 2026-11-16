@@ -320,8 +320,8 @@ public class SessionService {
                         .map(n -> seesAll ? NoteDto.from(n) : NoteDto.from(n).redacted())
                         .toList(),
                 objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(mapId).stream()
-                        .filter(o -> seesAll || known.objectVisible(o.isRevealed(), o.getX(), o.getY()))
                         .map(MapObjectDto::from)
+                        .filter(o -> seesAll || known.objectVisible(o))
                         .toList(),
                 fog.context(mapId).toDto());
     }

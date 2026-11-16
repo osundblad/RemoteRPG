@@ -14,6 +14,7 @@ import { CampaignState, Fog, MapObject, Note, Stroke, Token, Wall, WallKind } fr
 import { iconSvg, stateIcon } from '../ui/icons';
 import { Bounds } from './board-growth';
 import { decodeSights, FogMask } from './fog-mask';
+import { objectAlpha } from './object-alpha';
 import {
   circleSegments,
   distanceToPolyline,
@@ -2389,12 +2390,11 @@ export class PixiBoard {
       }
       stack.push(view.container);
       view.object = object;
-      // The game master sees every object, but dims the ones the players cannot see.
-      view.container.alpha =
-        state.isGm &&
-        (!object.revealed || (this.fogMask && !this.fogMask.isExploredAt(object.x, object.y)))
-          ? 0.5
-          : 1;
+      view.container.alpha = objectAlpha(
+        object,
+        state.isGm,
+        !this.fogMask || this.fogMask.isExploredAt(object.x, object.y),
+      );
       if (this.objectDrag?.id !== object.id && this.turn?.id !== object.id) {
         view.container.position.set(object.x, object.y);
         view.container.angle = object.rotation;

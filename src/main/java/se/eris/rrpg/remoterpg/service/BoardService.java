@@ -75,6 +75,7 @@ import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -769,7 +770,7 @@ public class BoardService {
         MapObject object = objects.findByIdAndMapId(cmd.objectId(), mapId)
                 .orElseThrow(() -> Errors.notFound("Object not found"));
         if (!actor.isGm() && !(object.isPlayersCanMove()
-                && fog.context(mapId).objectVisible(object.isRevealed(), object.getX(), object.getY()))) {
+                && fog.context(mapId).objectVisible(MapObjectDto.from(object)))) {
             throw Errors.forbidden("The game master has not allowed players to move this object");
         }
         double rotation = rotation(cmd.rotation());
@@ -778,7 +779,7 @@ public class BoardService {
             object.setY(cmd.y());
             object.setRotation(rotation);
             objects.save(object);
-            if (object.isBlocksVision()) {
+            if (object.affectsVision()) {
                 fog.autoRecalculate(mapId);
             }
         }
@@ -804,8 +805,11 @@ public class BoardService {
         }
         double width = objectSize(cmd.width());
         double height = cmd.round() ? width : objectSize(cmd.height());
+        Integer visionLimit = visionLimit(cmd.visionLimit());
+        boolean affectsVision = cmd.blocksVision() || visionLimit != null;
         boolean viewChanged = object.isBlocksVision() != cmd.blocksVision()
-                || (cmd.blocksVision() && (object.getWidth() != width || object.getHeight() != height
+                || !Objects.equals(object.getVisionLimit(), visionLimit)
+                || (affectsVision && (object.getWidth() != width || object.getHeight() != height
                 || object.isRound() != cmd.round()));
         object.setName(name);
         object.setImageId(cmd.imageId());
@@ -814,6 +818,7 @@ public class BoardService {
         object.setPlayersCanMove(cmd.playersCanMove());
         object.setRevealed(cmd.revealed());
         object.setBlocksVision(cmd.blocksVision());
+        object.setVisionLimit(visionLimit);
         object.setRound(cmd.round());
         if (cmd.color() != null) {
             object.setColor(cmd.color().toLowerCase(Locale.ROOT));
@@ -836,7 +841,7 @@ public class BoardService {
         MapObject object = objects.findByIdAndMapId(cmd.objectId(), mapId)
                 .orElseThrow(() -> Errors.notFound("Object not found"));
         objects.delete(object);
-        if (object.isBlocksVision()) {
+        if (object.affectsVision()) {
             fog.autoRecalculate(mapId);
         }
         return BoardEvent.objectRemoved(mapId, object.getId());
@@ -857,6 +862,14 @@ public class BoardService {
                     + " squares");
         }
         return Math.round(squares * 100) / 100.0;
+    }
+
+    /** How far a PC sees inside darkness, in squares, or null for an object that is not darkness. */
+    static Integer visionLimit(Integer squares) {
+        if (squares != null && (squares < 0 || squares > MAX_VISION_RADIUS)) {
+            throw Errors.badRequest("Vision in darkness must be between 0 and " + MAX_VISION_RADIUS + " squares");
+        }
+        return squares;
     }
 
     /** Any angle in degrees, as 0 (inclusive) to 360 (exclusive), kept to two decimals. */

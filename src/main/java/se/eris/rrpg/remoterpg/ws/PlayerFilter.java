@@ -81,7 +81,7 @@ public class PlayerFilter {
             }
             case OBJECT_ADDED, OBJECT_MOVED, OBJECT_UPDATED: {
                 MapObjectDto object = event.object();
-                if (fog.context(mapId).objectVisible(object.revealed(), object.x(), object.y())) {
+                if (fog.context(mapId).objectVisible(object)) {
                     return event;
                 }
                 // Hidden again, or dropped in unexplored territory: the object disappears for the players.

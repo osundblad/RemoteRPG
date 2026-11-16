@@ -241,6 +241,7 @@ describe('SidePanel descriptions', () => {
     playersCanMove: false,
     revealed: true,
     blocksVision: false,
+    visionLimit: null,
     round: false,
     stackOrder: 1,
     color: '#808080',

@@ -35,6 +35,7 @@ describe('ObjectPanel', () => {
     playersCanMove: false,
     revealed: false,
     blocksVision: false,
+    visionLimit: null,
     color: '#808080',
     round: false,
     stackOrder: 1,
@@ -66,6 +67,44 @@ describe('ObjectPanel', () => {
     fixture.componentInstance.editRequested.subscribe((o) => requested.push(o));
     (el.querySelector('button[aria-label="Edit Table"]') as HTMLButtonElement).click();
     expect(requested).toEqual([table]);
+  });
+
+  it('makes the selected object darkness, at first with no vision inside it', () => {
+    const { fixture, field } = setup(table);
+    const changes: UpdateObjectCommand[] = [];
+    fixture.componentInstance.changed.subscribe((c) => changes.push(c));
+    expect(field('Vision inside')).toBeFalsy();
+
+    const darkness = field('Darkness');
+    expect(darkness.checked).toBe(false);
+    darkness.checked = true;
+    darkness.dispatchEvent(new Event('change'));
+    expect(changes).toEqual([expect.objectContaining({ objectId: 'o1', visionLimit: 0 })]);
+  });
+
+  it('sets how far PCs see inside darkness, and turns darkness off again', () => {
+    const { fixture, field } = setup({ ...table, visionLimit: 1 });
+    const changes: UpdateObjectCommand[] = [];
+    fixture.componentInstance.changed.subscribe((c) => changes.push(c));
+    const limit = field('Vision inside');
+    expect(limit.value).toBe('1');
+
+    limit.value = '2';
+    limit.dispatchEvent(new Event('change'));
+    // Not a whole number of squares within the longest vision: the current limit is put back.
+    limit.value = '1.5';
+    limit.dispatchEvent(new Event('change'));
+    expect(limit.value).toBe('1');
+    limit.value = '31';
+    limit.dispatchEvent(new Event('change'));
+
+    const darkness = field('Darkness');
+    darkness.checked = false;
+    darkness.dispatchEvent(new Event('change'));
+    expect(changes).toEqual([
+      expect.objectContaining({ visionLimit: 2 }),
+      expect.objectContaining({ visionLimit: null }),
+    ]);
   });
 
   it('edits the description, and closes the editor with Done', () => {

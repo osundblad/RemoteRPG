@@ -75,6 +75,7 @@ const table: MapObject = {
   playersCanMove: false,
   revealed: false,
   blocksVision: false,
+  visionLimit: null,
   color: '#808080',
   round: false,
   stackOrder: 1,

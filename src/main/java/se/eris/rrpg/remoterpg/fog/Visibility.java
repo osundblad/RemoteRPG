@@ -6,13 +6,21 @@ import java.util.List;
 
 /**
  * Field of vision by angular sweep: cast a ray through every wall endpoint (and a hair to either side of it)
- * and keep the nearest hit. Joining the hit points in angle order gives the polygon the origin can see.
+ * and keep the nearest hit. Joining the hit points in angle order gives the polygon the origin can see. Rays that
+ * run into {@link Darkness} end a fixed distance inside it.
  */
 public final class Visibility {
 
     private static final double EPSILON = 1e-5;
     /** How much of a wall's face (board pixels) must be in view for the wall to count as seen. */
     private static final double MIN_SEEN_LENGTH = 1;
+    /**
+     * Angle between the extra rays cast across darkness: where the view ends inside darkness is a curve, not a
+     * straight wall, so it is followed ray by ray.
+     */
+    private static final double DARKNESS_STEP = Math.toRadians(0.5);
+    /** Marks a ray that ended inside darkness rather than at a wall. */
+    private static final int IN_DARKNESS = -1;
 
     private Visibility() {
     }
@@ -35,11 +43,27 @@ public final class Visibility {
     public record Glimpse(int wall, double from, double to) {
     }
 
+    /**
+     * An area the view only reaches a little way into: a line of sight may cross at most {@code depth} board pixels of
+     * it. {@code outline} is a convex polygon, x0, y0, x1, y1, ...
+     */
+    public record Darkness(double[] outline, double depth) {
+    }
+
     public static double[] polygon(double ox, double oy, double radius, List<Segment> walls) {
         return sight(ox, oy, radius, walls).polygon();
     }
 
     public static Sight sight(double ox, double oy, double radius, List<Segment> walls) {
+        return sight(ox, oy, radius, walls, List.of());
+    }
+
+    /**
+     * What the origin sees among walls and darkness. A line of sight ends at the first wall, or once it has run
+     * {@link Darkness#depth()} into a darkness, which holds for an origin inside the darkness as well. A darkness
+     * thinner than its depth can be seen through.
+     */
+    public static Sight sight(double ox, double oy, double radius, List<Segment> walls, List<Darkness> darkness) {
         // The box guarantees every ray hits something. Walls are cut off at it, so a ray also passes where a wall
         // leaves the box: otherwise the nearest hit could switch from the wall to the box between two rays.
         double r = radius * 1.5;
@@ -57,6 +81,15 @@ public final class Visibility {
         segments.add(new Segment(ox + r, oy + r, ox - r, oy + r));
         segments.add(new Segment(ox - r, oy + r, ox - r, oy - r));
 
+        List<Darkness> near = new ArrayList<>();
+        List<Boolean> inside = new ArrayList<>();
+        for (Darkness area : darkness) {
+            if (overlapsBox(area.outline(), ox - r, oy - r, ox + r, oy + r)) {
+                near.add(area);
+                inside.add(contains(area.outline(), ox, oy));
+            }
+        }
+
         double[] angles = new double[segments.size() * 6];
         int n = 0;
         for (Segment s : segments) {
@@ -68,6 +101,14 @@ public final class Visibility {
             angles[n++] = a2 - EPSILON;
             angles[n++] = a2;
             angles[n++] = a2 + EPSILON;
+        }
+        for (int d = 0; d < near.size(); d++) {
+            double[] extra = darknessAngles(near.get(d).outline(), inside.get(d), ox, oy);
+            if (n + extra.length > angles.length) {
+                angles = Arrays.copyOf(angles, Math.max(2 * angles.length, n + extra.length));
+            }
+            System.arraycopy(extra, 0, angles, n, extra.length);
+            n += extra.length;
         }
         Arrays.sort(angles, 0, n);
 
@@ -84,6 +125,13 @@ public final class Visibility {
                     hit[i] = s;
                 }
             }
+            for (int d = 0; d < near.size(); d++) {
+                double t = darknessStop(ox, oy, dx, dy, near.get(d), inside.get(d));
+                if (t < nearest) {
+                    nearest = t;
+                    hit[i] = IN_DARKNESS;
+                }
+            }
             polygon[2 * i] = ox + dx * nearest;
             polygon[2 * i + 1] = oy + dy * nearest;
         }
@@ -93,7 +141,7 @@ public final class Visibility {
         List<Glimpse> glimpses = new ArrayList<>();
         for (int i = 0; i < n; i++) {
             int j = (i + 1) % n;
-            if (hit[i] != hit[j] || hit[i] >= wallIndexes.size()) {
+            if (hit[i] != hit[j] || hit[i] == IN_DARKNESS || hit[i] >= wallIndexes.size()) {
                 continue;
             }
             Segment face = insideCircle(
@@ -108,6 +156,101 @@ public final class Visibility {
             glimpses.add(new Glimpse(index, Math.min(a, b), Math.max(a, b)));
         }
         return new Sight(polygon, glimpses);
+    }
+
+    /**
+     * The directions of the rays cast across a darkness, normalized to -pi..pi: through each corner (and a hair to
+     * either side) and evenly spaced between, all the way round when the origin is inside it.
+     */
+    private static double[] darknessAngles(double[] outline, boolean originInside, double ox, double oy) {
+        int corners = outline.length / 2;
+        double from;
+        double to;
+        double centre = 0;
+        if (originInside) {
+            from = -Math.PI;
+            to = Math.PI;
+        } else {
+            double cx = 0;
+            double cy = 0;
+            for (int corner = 0; corner < corners; corner++) {
+                cx += outline[2 * corner] / corners;
+                cy += outline[2 * corner + 1] / corners;
+            }
+            // A convex area seen from outside spans less than half a turn: measure the corners from its centre.
+            centre = Math.atan2(cy - oy, cx - ox);
+            from = 0;
+            to = 0;
+            for (int corner = 0; corner < corners; corner++) {
+                double a = normalize(Math.atan2(outline[2 * corner + 1] - oy, outline[2 * corner] - ox) - centre);
+                from = Math.min(from, a);
+                to = Math.max(to, a);
+            }
+        }
+        int steps = (int) Math.ceil((to - from) / DARKNESS_STEP);
+        double[] angles = new double[steps + 1 + 3 * corners];
+        int n = 0;
+        for (int i = 0; i <= steps; i++) {
+            angles[n++] = normalize(centre + from + (to - from) * i / steps);
+        }
+        for (int corner = 0; corner < corners; corner++) {
+            double a = Math.atan2(outline[2 * corner + 1] - oy, outline[2 * corner] - ox);
+            angles[n++] = normalize(a - EPSILON);
+            angles[n++] = a;
+            angles[n++] = normalize(a + EPSILON);
+        }
+        return angles;
+    }
+
+    /** The angle as -pi (inclusive) to pi (exclusive). */
+    private static double normalize(double angle) {
+        double a = (angle + Math.PI) % (2 * Math.PI);
+        return (a < 0 ? a + 2 * Math.PI : a) - Math.PI;
+    }
+
+    /**
+     * How far along the ray (unit direction) the view ends in the darkness, or infinity when the ray misses it or
+     * crosses less than its depth of it. The area is convex, so the ray is in it over a single stretch.
+     */
+    private static double darknessStop(double ox, double oy, double dx, double dy, Darkness area,
+                                       boolean originInside) {
+        double[] outline = area.outline();
+        int corners = outline.length / 2;
+        double enter = Double.POSITIVE_INFINITY;
+        double leave = 0;
+        for (int corner = 0; corner < corners; corner++) {
+            int next = (corner + 1) % corners;
+            double t = rayHit(ox, oy, dx, dy, new Segment(outline[2 * corner], outline[2 * corner + 1],
+                    outline[2 * next], outline[2 * next + 1]));
+            if (t != Double.POSITIVE_INFINITY) {
+                enter = Math.min(enter, t);
+                leave = Math.max(leave, t);
+            }
+        }
+        if (originInside) {
+            enter = 0;
+            if (leave == 0) {
+                leave = Double.POSITIVE_INFINITY; // only for rounding trouble: no way out found
+            }
+        } else if (enter == Double.POSITIVE_INFINITY) {
+            return Double.POSITIVE_INFINITY;
+        }
+        return leave - enter > area.depth() ? enter + area.depth() : Double.POSITIVE_INFINITY;
+    }
+
+    /** Whether any part of the polygon's bounding box lies in the box. */
+    private static boolean overlapsBox(double[] outline, double minX, double minY, double maxX, double maxY) {
+        double left = Double.POSITIVE_INFINITY;
+        double top = Double.POSITIVE_INFINITY;
+        double right = Double.NEGATIVE_INFINITY;
+        double bottom = Double.NEGATIVE_INFINITY;
+        for (int i = 0; i + 1 < outline.length; i += 2) {
+            left = Math.min(left, outline[i]);
+            right = Math.max(right, outline[i]);
+            top = Math.min(top, outline[i + 1]);
+            bottom = Math.max(bottom, outline[i + 1]);
+        }
+        return left <= maxX && right >= minX && top <= maxY && bottom >= minY;
     }
 
     /** Where a point on the wall lies along it: 0 at its first end, 1 at its second. */

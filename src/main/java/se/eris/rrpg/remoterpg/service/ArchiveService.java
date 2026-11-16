@@ -328,7 +328,8 @@ public class ArchiveService {
                 objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(mapId).stream()
                         .map(o -> new ObjectEntry(o.getName(), o.getImageId(), o.getX(), o.getY(), o.getWidth(),
                                 o.getHeight(), o.getRotation(), o.isPlayersCanMove(), o.isRevealed(),
-                                o.getCreatedAt(), o.isBlocksVision(), o.isRound(), o.getColor(), o.getDescription()))
+                                o.getCreatedAt(), o.isBlocksVision(), o.isRound(), o.getColor(), o.getDescription(),
+                                o.getVisionLimit()))
                         .toList(),
                 map.getBackgroundColor(),
                 map.getDefaultVisionRadius(),
@@ -791,6 +792,7 @@ public class ArchiveService {
             object.setPlayersCanMove(entry.playersCanMove());
             object.setRevealed(entry.revealed());
             object.setBlocksVision(Boolean.TRUE.equals(entry.blocksVision()));
+            object.setVisionLimit(BoardService.visionLimit(entry.visionLimit()));
             object.setCreatedAt(createdAt(entry.createdAt()));
             objects.save(object);
         }

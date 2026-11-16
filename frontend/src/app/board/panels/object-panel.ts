@@ -1,6 +1,12 @@
 import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { THUMBNAIL_SIZE } from '../../core/api.service';
-import { ImageInfo, ImageUrlBuilder, MapObject, UpdateObjectCommand } from '../../core/models';
+import {
+  ImageInfo,
+  ImageUrlBuilder,
+  MapObject,
+  MAX_VISION_RADIUS,
+  UpdateObjectCommand,
+} from '../../core/models';
 import { SettingsService } from '../../core/settings.service';
 import { Icon } from '../../ui/icon';
 import { DescriptionTip } from '../description-tip';
@@ -304,6 +310,30 @@ const MAX_SIZE = 50;
             />
             Blocks field of vision
           </label>
+          <label
+            class="field check"
+            title="With fog of war, the PCs see only a few squares into it, from inside or outside, like magical darkness"
+          >
+            <input
+              type="checkbox"
+              [checked]="o.visionLimit !== null"
+              (change)="changed.emit(command(o, { visionLimit: checked($event) ? 0 : null }))"
+            />
+            Darkness
+          </label>
+          @if (o.visionLimit !== null) {
+            <label class="field"
+              >Vision inside (squares)
+              <input
+                type="number"
+                min="0"
+                [max]="maxVision"
+                step="1"
+                [value]="o.visionLimit"
+                (change)="onVisionLimit(o, $event)"
+              />
+            </label>
+          }
           <button type="button" class="done" (click)="done.emit()">Done</button>
         </fieldset>
       }
@@ -567,6 +597,7 @@ export class ObjectPanel {
   protected readonly thumbnailSize = THUMBNAIL_SIZE;
   protected readonly minSize = MIN_SIZE;
   protected readonly maxSize = MAX_SIZE;
+  protected readonly maxVision = MAX_VISION_RADIUS;
 
   /** The objects as listed: the one drawn on top first. */
   protected readonly stack = computed(() => [...this.objects()].reverse());
@@ -659,6 +690,7 @@ export class ObjectPanel {
       round: o.round,
       color: o.color,
       description: o.description ?? '',
+      visionLimit: o.visionLimit,
       ...change,
     };
   }
@@ -690,6 +722,22 @@ export class ObjectPanel {
       return;
     }
     this.changed.emit(this.command(o, { [side]: roundSize(value) }));
+  }
+
+  /** A whole number of squares from 0 to the longest vision; anything else puts back the current limit. */
+  protected onVisionLimit(o: MapObject, event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const value = Number(input.value);
+    if (
+      input.value.trim() === '' ||
+      !Number.isInteger(value) ||
+      value < 0 ||
+      value > MAX_VISION_RADIUS
+    ) {
+      input.value = String(o.visionLimit);
+      return;
+    }
+    this.changed.emit(this.command(o, { visionLimit: value }));
   }
 
   protected onRotation(o: MapObject, event: Event): void {

@@ -416,6 +416,11 @@ export interface MapObject {
   stackOrder: number;
   /** As #rrggbb; the object is drawn in it when it has no image. */
   color: string;
+  /**
+   * Darkness: a line of sight reaches at most this many squares into it, from inside or outside; at 0 nothing in it
+   * is seen. Null for an ordinary object.
+   */
+  visionLimit: number | null;
 }
 
 export interface Stroke {
@@ -774,7 +779,8 @@ export interface AddObjectCommand {
 
 /**
  * GM only: an object's name, picture, size, whether players may move it, whether they can see it, whether it blocks
- * the PCs' view, whether it is round (a disc width squares across; the height is then ignored) and its color.
+ * the PCs' view, whether it is round (a disc width squares across; the height is then ignored), its color and
+ * whether it is darkness.
  */
 export interface UpdateObjectCommand {
   objectId: string;
@@ -790,6 +796,8 @@ export interface UpdateObjectCommand {
   color: string;
   /** Markdown. */
   description: string;
+  /** Makes the object darkness, see {@link MapObject.visionLimit}; null makes it an ordinary object. */
+  visionLimit: number | null;
 }
 
 /** A token on another map that can be copied onto the current one (GM only). */

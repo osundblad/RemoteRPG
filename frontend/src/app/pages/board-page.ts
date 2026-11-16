@@ -1064,6 +1064,7 @@ export class BoardPage {
           round: object.round,
           color: object.color,
           description: object.description ?? '',
+          visionLimit: object.visionLimit,
         });
       }
     } catch (e) {

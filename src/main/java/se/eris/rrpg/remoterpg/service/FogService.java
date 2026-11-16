@@ -58,7 +58,7 @@ import java.util.stream.Collectors;
 public class FogService {
 
     /** Size of a board square in pixels; vision radii are given in squares. */
-    public static final int GRID = 70;
+    public static final int GRID = FogContext.SQUARE;
 
     private final GameMapRepository maps;
     private final FogStateRepository states;
@@ -138,7 +138,7 @@ public class FogService {
 
     /**
      * Recalculates when the game master enabled automatic mode and fog is on. Called after PCs, vision, walls or
-     * blocking objects change.
+     * objects that block the view or are darkness change.
      */
     public void autoRecalculate(UUID mapId) {
         maps.findById(mapId)
@@ -260,8 +260,12 @@ public class FogService {
         seenWalls.retain(all.stream().map(Wall::getId).collect(Collectors.toSet())); // forget deleted walls
         List<Wall> blocking = all.stream().filter(Wall::blocksVision).toList();
         List<Segment> wallSegments = blocking.stream().map(Wall::segment).toList();
-        List<double[]> outlines = objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(id).stream()
-                .filter(MapObject::isBlocksVision).map(o -> o.outline(GRID)).toList();
+        List<MapObject> mapObjects = objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(id);
+        // Darkness hides itself as well as what lies behind it, so it never counts as an ordinary blocking object.
+        List<double[]> outlines = mapObjects.stream()
+                .filter(o -> o.isBlocksVision() && !o.isDarkness()).map(o -> o.outline(GRID)).toList();
+        List<Visibility.Darkness> darkness = mapObjects.stream().filter(MapObject::isDarkness)
+                .map(o -> new Visibility.Darkness(o.outline(GRID), (double) o.getVisionLimit() * GRID)).toList();
         Set<Integer> seenObjects = new LinkedHashSet<>();
         List<Sights.View> views = new ArrayList<>();
         for (Token token : tokens.findByMapIdOrderByCreatedAt(id)) {
@@ -282,7 +286,8 @@ public class FogService {
                         }
                     }
                 }
-                Visibility.Sight sight = Visibility.sight(token.getX(), token.getY(), radius, blockers);
+                // A line of sight reaches only as far into darkness as its vision limit, also from inside it.
+                Visibility.Sight sight = Visibility.sight(token.getX(), token.getY(), radius, blockers, darkness);
                 visible.addPolygon(sight.polygon(), token.getX(), token.getY(), radius);
                 for (Visibility.Glimpse glimpse : sight.glimpses()) {
                     if (glimpse.wall() < blocking.size()) {
@@ -380,10 +385,11 @@ public class FogService {
         List<MapObjectDto> revealedObjects = new ArrayList<>();
         List<UUID> hiddenObjects = new ArrayList<>();
         for (MapObject object : objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(mapId)) {
-            boolean was = before.objectVisible(object.isRevealed(), object.getX(), object.getY());
-            boolean is = after.objectVisible(object.isRevealed(), object.getX(), object.getY());
+            MapObjectDto dtoObject = MapObjectDto.from(object);
+            boolean was = before.objectVisible(dtoObject);
+            boolean is = after.objectVisible(dtoObject);
             if (!was && is) {
-                revealedObjects.add(MapObjectDto.from(object));
+                revealedObjects.add(dtoObject);
             } else if (was && !is) {
                 hiddenObjects.add(object.getId());
             }
