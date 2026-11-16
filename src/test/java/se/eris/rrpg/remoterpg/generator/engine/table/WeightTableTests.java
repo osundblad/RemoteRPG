@@ -168,6 +168,71 @@ class WeightTableTests {
     }
 
     @Test
+    void weightConditionsReadTheRollsVariables() {
+        WeightTable weapons = WeightTable.from("weapons", List.of(
+                WeightTableEntry.from(1, new EvaluatableString("dolk"), Attributes.empty(),
+                        WeightMods.from(Map.of("${$sty < 1}", "X"))),
+                WeightTableEntry.from(1, new EvaluatableString("tvåhandssvärd"), Attributes.empty(),
+                        WeightMods.from(Map.of("${$sty * 2 < 31}", "X")))));
+
+        for (double sty : new double[]{5, 15}) {
+            VariableContext variables = VariableContext.newInstance();
+            variables.put("sty", sty);
+            for (int i = 0; i < 20; i++) {
+                assertThat(TableEvaluation.fromTables(RollContext.of(random, Parameters.empty(), variables),
+                        List.of(weapons)).roll("weapons").string()).as("sty " + sty).isEqualTo("dolk");
+            }
+        }
+        VariableContext strong = VariableContext.newInstance();
+        strong.put("sty", 16.0);
+        assertThat(java.util.stream.IntStream.range(0, 200)
+                .mapToObj(_ -> TableEvaluation.fromTables(RollContext.of(random, Parameters.empty(), strong),
+                        List.of(weapons)).roll("weapons").string())
+                .distinct()).containsExactlyInAnyOrder("dolk", "tvåhandssvärd");
+    }
+
+    @Test
+    void aWeightConditionWithoutItsVariableDoesNotApply() {
+        WeightTable only = WeightTable.from("only", Set.of(WeightTableEntry.from(1, new EvaluatableString("x"),
+                Attributes.empty(), WeightMods.from(Map.of("${$sty < 7}", "X")))));
+
+        assertThat(TableEvaluation.fromTables(random, Parameters.empty(), only).roll("only").string()).isEqualTo("x");
+    }
+
+    @Test
+    void weightConditionsAreReadOncePerRoll() {
+        int[] evaluated = {0};
+        se.eris.rrpg.remoterpg.generator.engine.Evaluator counting = new se.eris.rrpg.remoterpg.generator.engine.Evaluator() {
+            @Override
+            public int random(int range) {
+                return range;
+            }
+
+            @Override
+            public String evalExpression(se.eris.rrpg.remoterpg.generator.engine.Expression expression) {
+                return evalExpression(expression, VariableContext.newInstance());
+            }
+
+            @Override
+            public String evalExpression(se.eris.rrpg.remoterpg.generator.engine.Expression expression,
+                                         VariableContext context) {
+                evaluated[0]++;
+                return random.evalExpression(expression, context);
+            }
+        };
+        WeightTable table = WeightTable.from("t", List.of(
+                WeightTableEntry.from(1, new EvaluatableString("a"), Attributes.empty(),
+                        WeightMods.from(Map.of("${d(2) == 1}", "X"))),
+                WeightTableEntry.from(1, new EvaluatableString("b"), Attributes.empty(),
+                        WeightMods.from(Map.of("${d(2) == 1}", "X"))),
+                WeightTableEntry.from(1, new EvaluatableString("c"))));
+
+        TableEvaluation.fromTables(counting, Parameters.empty(), table).roll("t");
+
+        assertThat(evaluated[0]).isEqualTo(2);
+    }
+
+    @Test
     void aRollWithoutVariablesHasNone() {
         WeightTable reader = WeightTable.from("reader", Set.of(WeightTableEntry.from(1,
                 new EvaluatableString("${$n}"))));

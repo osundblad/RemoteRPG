@@ -82,6 +82,41 @@ class TableValidatorTests {
     }
 
     @Nested
+    class WeightConditions {
+
+        private static TableJson withMod(String key, String value) {
+            return weight(new EntryJson(null, null, "x", null, Map.of(key, value), null, null, null, null));
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"${$sty < 7}", "${$sty * 2 < 31}", "${$ras == 'orch' && $sty > 10}", "race:elf"})
+        void goodModsHaveNoProblems(String key) {
+            TableValidator.Result checked = validate(withMod(key, "X"));
+
+            assertThat(checked.errors()).isEmpty();
+            assertThat(checked.warnings()).isEmpty();
+        }
+
+        @Test
+        void aBadConditionIsAnError() {
+            assertThat(validate(withMod("${$sty <}", "X")).errors()).singleElement().asString()
+                    .startsWith("t, row 1: the weight condition ${$sty <}: ");
+        }
+
+        @Test
+        void anEmptyConditionIsAnError() {
+            assertThat(validate(withMod("${ }", "X")).errors())
+                    .containsExactly("t, row 1: the weight condition ${ } is empty");
+        }
+
+        @Test
+        void aBadModifierIsStillAnError() {
+            assertThat(validate(withMod("${$sty < 7}", "%3")).errors())
+                    .containsExactly("t, row 1: weight modifier ${$sty < 7}: %3 is not =N, *N, *N/M, /N, +N, -N or X");
+        }
+    }
+
+    @Nested
     class RangeValue {
 
         private static TableJson range(String value) {

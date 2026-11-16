@@ -38,7 +38,7 @@ export interface GeneratorTableSummary {
  * One row. Without a weight it weighs 1; in a range table it has a {@code range} instead (see {@link parseRange}).
  * {@code $n} in the result and attributes is the n:th expression's value, {@code ${expression}} is evaluated, {@code $$} is a $;
  * {@code parameters} are set when the row is rolled, and {@code weightMods} change its weight while a parameter is
- * set. {@code limit} caps how often the row comes up in one roll; {@code limits} share a cap between rows ("a" or
+ * set, or while a condition key {@code ${$sty < 13}} (read with the roll's variables) is true. {@code limit} caps how often the row comes up in one roll; {@code limits} share a cap between rows ("a" or
  * "t:a" in the table, "g:a" across all tables).
  */
 export interface TableEntry {

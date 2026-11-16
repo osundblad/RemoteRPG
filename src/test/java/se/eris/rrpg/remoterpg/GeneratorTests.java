@@ -421,6 +421,34 @@ class GeneratorTests {
         }
     }
 
+    /** Weapons the wielder is too weak for never come up: STY, or twice it for a two-handed weapon. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {1, 6, 10, 15, 20})
+    void theMeleeWeaponsFitTheWieldersStrength(int sty) {
+        GeneratorProjectDto p = project("Strength " + sty, false);
+        generator.upload(aliceGm, alice, p.id(), Map.of("närstridsvapen.json",
+                readBytes(Path.of("systems", "Drakar & Demoner", "tables", "närstridsvapen.json"))), false);
+
+        assertThat(generator.table(aliceGm, alice, p.id(), "närstridsvapen").warnings()).isEmpty();
+        assertThat(generator.roll(aliceGm, alice, p.id(),
+                new GeneratorRollRequest("närstridsvapen", 100, List.of(), "sty=" + sty)))
+                .allSatisfy(roll -> {
+                    int krav = Integer.parseInt(roll.attributes().get("sty_krav").getFirst());
+                    int strength = roll.attributes().containsKey("tvåhand") ? sty * 2 : sty;
+                    assertThat(krav).as(roll.result()).isLessThanOrEqualTo(strength);
+                });
+    }
+
+    @Test
+    void withoutStrengthEveryMeleeWeaponCanComeUp() {
+        GeneratorProjectDto p = project("Any strength", false);
+        generator.upload(aliceGm, alice, p.id(), Map.of("närstridsvapen.json",
+                readBytes(Path.of("systems", "Drakar & Demoner", "tables", "närstridsvapen.json"))), false);
+
+        assertThat(generator.roll(aliceGm, alice, p.id(), new GeneratorRollRequest("närstridsvapen", 100, List.of()))
+                .stream().map(GeneratorRollResultDto::result).distinct().count()).isGreaterThan(15);
+    }
+
     private static byte[] readBytes(Path path) {
         try {
             return Files.readAllBytes(path);

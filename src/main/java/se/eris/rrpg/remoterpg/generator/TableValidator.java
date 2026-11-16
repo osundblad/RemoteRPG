@@ -99,8 +99,11 @@ public final class TableValidator {
         }
         if (entry.weightMods() != null) {
             for (Map.Entry<String, String> mod : entry.weightMods().entrySet()) {
+                if (WeightMods.isCondition(mod.getKey())) {
+                    checkCondition(mod.getKey(), where);
+                }
                 try {
-                    WeightMods.from(Map.of(mod.getKey(), mod.getValue() == null ? "" : mod.getValue()));
+                    WeightMods.Modifier.from(mod.getValue() == null ? "" : mod.getValue());
                 } catch (RuntimeException e) {
                     errors.add("%s: weight modifier %s: %s is not =N, *N, *N/M, /N, +N, -N or X"
                             .formatted(where, mod.getKey(), mod.getValue()));
@@ -142,6 +145,20 @@ public final class TableValidator {
             } else {
                 ranges.add(range);
             }
+        }
+    }
+
+    /** A weight mod's condition {@code ${expression}} reads the roll's variables, which are not known here. */
+    private void checkCondition(String key, String where) {
+        String expression = WeightMods.conditionExpression(key);
+        if (expression.isEmpty()) {
+            errors.add("%s: the weight condition %s is empty".formatted(where, key));
+            return;
+        }
+        try {
+            DiceExpression.evaluate(expression, _ -> 1, ValidatingVariableContext.newInstance());
+        } catch (RuntimeException e) {
+            errors.add("%s: the weight condition %s: %s".formatted(where, key, e.getMessage()));
         }
     }
 

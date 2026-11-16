@@ -6,10 +6,9 @@ import se.eris.rrpg.remoterpg.generator.engine.RollContext;
 import se.eris.rrpg.remoterpg.generator.engine.Parameter;
 import se.eris.rrpg.remoterpg.generator.engine.Parameters;
 import se.eris.rrpg.remoterpg.generator.engine.table.weight.WeightTableEntry;
-import se.eris.rrpg.remoterpg.generator.engine.UsedLimits;
 
 import java.util.Collection;
-import java.util.Iterator;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 
@@ -45,29 +44,24 @@ public final class WeightTable extends Table {
      */
     public EvaluatedTableEntry roll(RollContext context) {
         Parameters parameters = context.parameters();
-        UsedLimits usedLimits = context.usedLimits();
         parameters.addAll(this.getParameters());
-        int tableAdaptedWeight = getTotalAdaptedWeight(parameters, usedLimits);
+        // each row's weight once, so a condition (which may roll dice) is read once and the total matches the rows
+        int[] weights = entries.stream().mapToInt(entry -> entry.getAdaptedWeight(context)).toArray();
+        int tableAdaptedWeight = Arrays.stream(weights).sum();
         if (tableAdaptedWeight == 0) {
             return EvaluatedTableEntry.noPossibleResult(getName());
         }
         int roll = context.random().random(tableAdaptedWeight);
-        Iterator<WeightTableEntry> iterator = entries.iterator();
-        while (true) {
-            WeightTableEntry entry = iterator.next();
-            roll -= entry.getAdaptedWeight(parameters, usedLimits);
+        for (int i = 0; ; i++) {
+            roll -= weights[i];
             if (roll <= 0) {
-                usedLimits.addUse(entry);
+                WeightTableEntry entry = entries.get(i);
+                context.usedLimits().addUse(entry);
                 parameters.addAll(entry.getParameters());
-                return entry.getExpressions().evaluate(entry, context.random(), context.variables()).withAttributesFirst(getAttributes());
+                return entry.getExpressions().evaluate(entry, context.random(), context.variables())
+                        .withAttributesFirst(getAttributes());
             }
         }
-    }
-
-    private int getTotalAdaptedWeight(Parameters parameters, UsedLimits usedLimits) {
-        return entries.stream()
-                .mapToInt(tableEntry -> tableEntry.getAdaptedWeight(parameters, usedLimits))
-                .sum();
     }
 
 }

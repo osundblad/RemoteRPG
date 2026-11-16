@@ -310,7 +310,9 @@ campaign. The players never see them.
 - `attributes` are collected along all the tables rolled and come with the result.
 - `parameters` are set when the row is rolled; `weightMods` change a row's weight while a parameter is set:
   `=N`, `*N`, `*N/M`, `/N`, `+N`, `-N` or `X` (never), applied in that order. Example:
-  `"weightMods": {"ras:alv": "*10", "ras:orch": "=1"}`.
+  `"weightMods": {"ras:alv": "*10", "ras:orch": "=1"}`. A key `${condition}` applies while the condition, read with
+  the roll's variables, is true: `{"${$sty < 13}": "X"}` leaves the row out for the weak. A condition whose
+  variable is not set does not apply, as a parameter that is not set.
 - A table (or sub-table) can have `parameters` and `attributes` of its own, beside its `name`: the parameters are
   set whenever the table is rolled, before its row is picked (so its own rows' weight mods see them), and the
   attributes come with every result of it. No row is needed just to set them. In the editor they are behind
