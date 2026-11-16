@@ -24,8 +24,8 @@ describe('CampaignStatsEditor', () => {
     return createWith([]);
   }
 
-  function createWith(derivedValues: DerivedValue[], tablesProjectId: string | null = null) {
-    const board = signal({ stats: [str, pow], derivedValues, tablesProjectId });
+  function createWith(derivedValues: DerivedValue[], tablesProjectIds: string[] = []) {
+    const board = signal({ stats: [str, pow], derivedValues, tablesProjectIds });
     TestBed.configureTestingModule({
       providers: [
         { provide: BoardStore, useValue: { board, saveCampaignStats, loadCampaignStats } },
@@ -33,7 +33,18 @@ describe('CampaignStatsEditor', () => {
           provide: GeneratorApiService,
           useValue: {
             myProjects: () =>
-              of({ canOwn: true, projects: [{ id: 'p1', name: 'Drakar & Demoner' }] }),
+              of({
+                canOwn: true,
+                projects: [
+                  { id: 'p1', name: 'Drakar & Demoner' },
+                  { id: 'p2', name: 'Husregler' },
+                ],
+              }),
+            searchPublic: () =>
+              of([
+                { id: 'p2', name: 'Husregler' },
+                { id: 'p3', name: 'Shared monsters' },
+              ]),
           },
         },
       ],
@@ -78,92 +89,17 @@ describe('CampaignStatsEditor', () => {
       [str, pow, { id: null, name: 'Education', abbreviation: 'EDU' }],
       'CHEVRON',
       [],
-      null,
+      [],
     );
   });
 
-  it('adds derived values and saves them with the stats, trimmed', async () => {
-    const { root, button, inputs, type, click } = create();
-    expect(root.textContent).toContain('No derived values.');
-
-    await click('Add derived value');
-    expect(root.querySelector('.problem')?.textContent).toContain(
-      'Every derived value needs a name',
-    );
-    type(inputs('Derived value name')[0], ' Skadebonus ');
-    expect(root.querySelector('.problem')?.textContent).toContain('Skadebonus needs a formula');
-    type(inputs('Derived value formula')[0], " $STR > 12 ? '+T4' : '' ");
-    const section = root.querySelector(
-      'select[aria-label="Derived value section"]',
-    ) as HTMLSelectElement;
-    expect(section.value).toBe('weapons');
-    section.value = 'stats';
-    section.dispatchEvent(new Event('change'));
-    expect(button('Save').disabled).toBe(false);
+  it('sends the saved derived values and tables projects along, so a stat they read is kept', async () => {
+    const skadebonus = { name: 'Skadebonus', section: 'weapons' as const, formula: '$STR' };
+    const { click } = createWith([skadebonus], ['p1']);
+    await click('Remove Power');
     await click('Save');
-
-    expect(saveCampaignStats).toHaveBeenCalledWith(
-      [str, pow],
-      'CHEVRON',
-      [{ name: 'Skadebonus', section: 'stats', formula: "$STR > 12 ? '+T4' : ''" }],
-      null,
-    );
-  });
-
-  it('refuses two derived values of the same name, and reverts them', async () => {
-    const { root, button, inputs, type, click } = create();
-    for (let i = 0; i < 2; i++) {
-      await click('Add derived value');
-      type(inputs('Derived value name')[i], i ? 'bonus' : 'Bonus');
-      type(inputs('Derived value formula')[i], '$STR');
-    }
-    expect(root.querySelector('.problem')?.textContent).toContain(
-      'There are two derived values called bonus',
-    );
-    expect(button('Save').disabled).toBe(true);
-
-    await click('Revert');
-    expect(inputs('Derived value name')).toHaveLength(0);
-  });
-
-  it('shows the saved derived values and removes one', async () => {
-    const { board, inputs, click } = createWith([
-      { name: 'Skadebonus', section: 'weapons', formula: '$STR' },
-    ]);
-    expect(inputs('Derived value name').map((i) => i.value)).toEqual(['Skadebonus']);
-    await click('Remove Skadebonus');
-    await click('Save');
-    expect(saveCampaignStats).toHaveBeenCalledWith([str, pow], 'CHEVRON', [], null);
-    expect(board).toBeDefined();
-  });
-
-  it('saves the tables project the derived values roll on, and reverts it', async () => {
-    const { root, button, click, fixture } = create();
-    const select = root.querySelector('select[aria-label="Tables project"]') as HTMLSelectElement;
-    expect([...select.options].map((o) => o.textContent?.trim())).toEqual([
-      'None',
-      'Drakar & Demoner',
-    ]);
-    expect(select.value).toBe('');
-    select.value = 'p1';
-    select.dispatchEvent(new Event('change'));
-    fixture.detectChanges();
-    expect(button('Save').disabled).toBe(false);
-    await click('Revert');
-    expect(button('Save').disabled).toBe(true);
-
-    select.value = 'p1';
-    select.dispatchEvent(new Event('change'));
-    fixture.detectChanges();
-    await click('Save');
-    expect(saveCampaignStats).toHaveBeenCalledWith([str, pow], 'CHEVRON', [], 'p1');
-  });
-
-  it("keeps a linked project that is someone else's as a choice", async () => {
-    const { root } = createWith([], 'p9');
-    const select = root.querySelector('select[aria-label="Tables project"]') as HTMLSelectElement;
-    expect(select.value).toBe('p9');
-    expect(select.selectedOptions[0].textContent?.trim()).toBe('The linked project (not yours)');
+    expect(saveCampaignStats).toHaveBeenCalledWith([str], 'CHEVRON', [skadebonus], ['p1']);
+    expect(document.body.textContent).not.toContain('Derived value name');
   });
 
   it('saves how modified stats are shown, and reverts it', async () => {
@@ -184,7 +120,7 @@ describe('CampaignStatsEditor', () => {
 
     pick('STRUCK');
     await click('Save');
-    expect(saveCampaignStats).toHaveBeenCalledWith([str, pow], 'STRUCK', [], null);
+    expect(saveCampaignStats).toHaveBeenCalledWith([str, pow], 'STRUCK', [], []);
   });
 
   it('refuses missing names, abbreviations and abbreviations taken twice', async () => {
@@ -209,14 +145,14 @@ describe('CampaignStatsEditor', () => {
     expect(root.textContent).toContain('Power (3 sheets) is on character sheets');
 
     await click('Save and remove');
-    expect(saveCampaignStats).toHaveBeenCalledWith([str], 'CHEVRON', [], null);
+    expect(saveCampaignStats).toHaveBeenCalledWith([str], 'CHEVRON', [], []);
   });
 
   it('removes a stat no sheet has without asking', async () => {
     const { click } = create();
     await click('Remove Strength');
     await click('Save');
-    expect(saveCampaignStats).toHaveBeenCalledWith([pow], 'CHEVRON', [], null);
+    expect(saveCampaignStats).toHaveBeenCalledWith([pow], 'CHEVRON', [], []);
   });
 
   it('shows why the server refused the list', async () => {

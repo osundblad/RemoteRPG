@@ -475,7 +475,7 @@ public class CharacterSheets {
         List<Change> changes = new ArrayList<>();
         for (GameSession session : sessions.findByRulesContaining(projectId.toString())) {
             CampaignRules rules = session.getRules();
-            if (projectId.equals(rules.tablesProjectId()) && !rules.derivedValues().isEmpty()) {
+            if (rules.tablesProjectIds().contains(projectId) && !rules.derivedValues().isEmpty()) {
                 for (CharacterSheet sheet : sheets.findBySessionId(session.getId())) {
                     changes.add(change(session.getId(), sheet.getCharacterId(), sheet));
                 }
@@ -1055,12 +1055,12 @@ public class CharacterSheets {
     /** The campaign's derived values for the sheet, rolling on its tables project when a formula asks. */
     private List<CharacterSheetDto.Value> derivedValues(CampaignRules rules, List<CampaignStat> campaignStats,
                                                          CharacterSheet sheet) {
-        UUID project = rules.tablesProjectId();
+        List<UUID> projects = rules.tablesProjectIds();
         return DerivedValues.of(rules.derivedValues(), campaignStats, sheet, () -> {
-            if (project == null) {
+            if (projects.isEmpty()) {
                 throw new IllegalArgumentException("The campaign has no tables project");
             }
-            return generator.tablesOf(project);
+            return generator.tablesOf(projects);
         });
     }
 }

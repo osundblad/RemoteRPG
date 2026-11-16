@@ -598,8 +598,11 @@ export interface BoardSnapshot {
   gear?: Gear[];
   /** What every sheet shows worked out from its stats (missing: none). */
   derivedValues?: DerivedValue[];
-  /** The generator project whose tables the derived values may roll on (missing or null: none). */
-  tablesProjectId?: string | null;
+  /**
+   * The generator projects whose tables the derived values may roll on, in order: of tables with the same name the
+   * one of the project highest up counts (missing: none).
+   */
+  tablesProjectIds?: string[];
 }
 
 export type BoardEventType =
@@ -696,8 +699,8 @@ export interface BoardEvent {
   statModifierStyle?: StatModifierStyle | null;
   /** Set for STATS_CHANGED: what every sheet shows worked out from its stats. */
   derivedValues?: DerivedValue[] | null;
-  /** Set for STATS_CHANGED: the generator project whose tables they may roll on (null: none). */
-  tablesProjectId?: string | null;
+  /** Set for STATS_CHANGED: the generator projects whose tables they may roll on, the one highest up first. */
+  tablesProjectIds?: string[] | null;
   /** Set for SKILLS_CHANGED: the campaign's new list of skills. */
   skills?: CampaignSkill[] | null;
   /** Set for SKILLS_CHANGED: whether PCs/NPCs collect experience in their skills. */

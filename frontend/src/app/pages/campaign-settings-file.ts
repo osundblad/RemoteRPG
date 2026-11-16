@@ -185,12 +185,12 @@ export class CampaignSettingsFile {
     const matched = matchedToCampaign(p.stats, p.skills, p.states, p.hitPoints, board);
     this.saving.set(true);
     try {
-      // the tables project is not in the file: the campaign keeps its own
+      // the tables projects are not in the file: the campaign keeps its own
       await this.store.saveCampaignStats(
         matched.stats,
         p.statModifierStyle,
         p.derivedValues,
-        board.tablesProjectId ?? null,
+        board.tablesProjectIds ?? [],
       );
       await this.store.saveCampaignSkills(matched.skills, p.trackExperience);
       await this.store.saveCampaignStates(matched.states);

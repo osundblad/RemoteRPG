@@ -111,7 +111,7 @@ describe('CampaignSettingsFile', () => {
       ],
       'CHEVRON',
       [],
-      null,
+      [],
     );
     expect(saveCampaignSkills).toHaveBeenCalledWith(
       [

@@ -24,7 +24,8 @@ import java.util.UUID;
  * @param trackExperience      PCs/NPCs collect experience in their skills (default false)
  * @param statModifierStyle    how sheets show stats with a temporary modifier (default {@link StatModifierStyle#CHEVRON})
  * @param derivedValues        values every sheet shows, worked out from its stats (default none)
- * @param tablesProjectId      the generator project whose tables the derived values may roll on (default none)
+ * @param tablesProjectIds     the generator projects whose tables the derived values may roll on, the first first:
+ *                             of tables with the same name the one of the project highest up counts (default none)
  */
 @With
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -32,7 +33,7 @@ public record CampaignRules(Boolean playersMoveAnyPc, Boolean playersAddTokens, 
                             Integer doorThickness, Boolean hitPointsEnabled, Boolean totalHpUsed,
                             Boolean hitLocationsUsed, Boolean locationsReduceTotal, Boolean armorEnabled,
                             Boolean trackExperience, StatModifierStyle statModifierStyle,
-                            List<DerivedValue> derivedValues, UUID tablesProjectId) {
+                            List<DerivedValue> derivedValues, List<UUID> tablesProjectIds) {
 
     public static final int DEFAULT_DOOR_THICKNESS = 16;
 
@@ -52,5 +53,6 @@ public record CampaignRules(Boolean playersMoveAnyPc, Boolean playersAddTokens, 
         trackExperience = Boolean.TRUE.equals(trackExperience);
         statModifierStyle = statModifierStyle == null ? StatModifierStyle.CHEVRON : statModifierStyle;
         derivedValues = derivedValues == null ? List.of() : List.copyOf(derivedValues);
+        tablesProjectIds = tablesProjectIds == null ? List.of() : List.copyOf(tablesProjectIds);
     }
 }

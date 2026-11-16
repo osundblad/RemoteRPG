@@ -370,7 +370,7 @@ class CharacterSheetTests {
                 .formatted(result).getBytes(java.nio.charset.StandardCharsets.UTF_8));
         generator.upload(gm, owner, project, bonus.apply("+T2"), false);
         campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(sessions.snapshot(gm, sessionId).stats(),
-                null, List.of(new DerivedValue("sb", "weapons", "' sb: ' + $[bonus value=$STR]")), project), owner);
+                null, List.of(new DerivedValue("sb", "weapons", "' sb: ' + $[bonus value=$STR]")), List.of(project)), owner);
         CharacterSheets.Change before = sheets.replace(gm, sessionId, hero, new SheetInput(map("STR", 13), null,
                 null, null, null, null,
                 List.of(new SheetInput.Gear("Axe", null, null, null, null, null, "1D8{sb}", 10, null)), null));
@@ -401,10 +401,10 @@ class CharacterSheetTests {
         DerivedValue bonus = new DerivedValue("Damage bonus", "weapons", "$[bonus value=$STR+$CON]");
 
         BoardEvent event = campaignStats.update(gm, sessionId,
-                new UpdateCampaignStatsRequest(stats, null, List.of(bonus), project), owner);
+                new UpdateCampaignStatsRequest(stats, null, List.of(bonus), List.of(project)), owner);
 
-        assertThat(event.tablesProjectId()).isEqualTo(project);
-        assertThat(sessions.snapshot(gm, sessionId).tablesProjectId()).isEqualTo(project);
+        assertThat(event.tablesProjectIds()).containsExactly(project);
+        assertThat(sessions.snapshot(gm, sessionId).tablesProjectIds()).containsExactly(project);
         sheets.replace(gm, sessionId, hero, orcSheet(5)); // STR 13 + CON 14
         assertThat(sheets.get(player, sessionId, hero).values()).extracting(CharacterSheetDto.Value::value)
                 .containsExactly("+1D4");
@@ -413,21 +413,61 @@ class CharacterSheetTests {
 
         // saving the stats alone keeps the link, also for a GM who cannot read the project
         campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null, null, null));
-        campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null, List.of(bonus), project),
+        campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null, List.of(bonus), List.of(project)),
                 "someone@else.com");
-        assertThat(sessions.snapshot(gm, sessionId).tablesProjectId()).isEqualTo(project);
+        assertThat(sessions.snapshot(gm, sessionId).tablesProjectIds()).containsExactly(project);
 
         assertThatThrownBy(() -> campaignStats.update(gm, sessionId,
                 new UpdateCampaignStatsRequest(stats, null, List.of(bonus), null), owner))
                 .as("unlinked while a formula rolls on it").isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("no tables project");
         assertThatThrownBy(() -> campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null,
-                List.of(new DerivedValue("X", "stats", "$[missing]")), project), owner))
+                List.of(new DerivedValue("X", "stats", "$[missing]")), List.of(project)), owner))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("has no table missing");
 
         generator.delete(gm, owner, project);
         assertThat(sheets.get(gm, sessionId, hero).values()).extracting(CharacterSheetDto.Value::error)
                 .containsExactly("The tables project is gone");
+    }
+
+    @Test
+    void derivedValuesRollOnTheTablesOfSeveralProjectsTheOneHighestUpWinningANameTheyShare() {
+        String owner = "tables-" + UUID.randomUUID() + "@example.com";
+        String table = "{table: {name: '%s', type: 'range', value: '$value', entries: [{range: '*-*', result: '%s'}]}}";
+        java.util.function.BiFunction<String, Map<String, String>, UUID> project = (name, results) -> {
+            UUID id = generator.create(gm, owner, new GeneratorProjectRequest(name, "", false)).id();
+            Map<String, byte[]> files = new java.util.LinkedHashMap<>();
+            results.forEach((tableName, result) -> files.put(tableName + ".json5",
+                    table.formatted(tableName, result).getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            generator.upload(gm, owner, id, files, false);
+            return id;
+        };
+        UUID rules = project.apply("Rules", Map.of("bonus", "rules"));
+        UUID house = project.apply("House rules", Map.of("bonus", "house", "extra", "extra"));
+        List<CampaignStatDto> stats = sessions.snapshot(gm, sessionId).stats();
+        List<DerivedValue> values = List.of(new DerivedValue("Both", "stats", "$[bonus value=1] + ' ' + $[extra value=1]"));
+        sheets.replace(gm, sessionId, hero, orcSheet(5));
+
+        assertThatThrownBy(() -> campaignStats.update(gm, sessionId,
+                new UpdateCampaignStatsRequest(stats, null, values, List.of(rules)), owner))
+                .as("extra is only in the other project").isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("has no table extra");
+        campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null, values, List.of(house, rules)),
+                owner);
+        assertThat(sessions.snapshot(gm, sessionId).tablesProjectIds()).containsExactly(house, rules);
+        assertThat(sheets.get(gm, sessionId, hero).values()).extracting(CharacterSheetDto.Value::value)
+                .containsExactly("house extra");
+
+        BoardEvent reordered = campaignStats.update(gm, sessionId,
+                new UpdateCampaignStatsRequest(stats, null, values, List.of(rules, house)), owner);
+        assertThat(reordered.tablesProjectIds()).containsExactly(rules, house);
+        assertThat(sheets.get(gm, sessionId, hero).values()).extracting(CharacterSheetDto.Value::value)
+                .containsExactly("rules extra");
+        assertThat(sheets.refreshForTables(house)).hasSize(1);
+
+        assertThatThrownBy(() -> campaignStats.update(gm, sessionId,
+                new UpdateCampaignStatsRequest(stats, null, values, List.of(rules, house, rules)), owner))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("listed once");
     }
 
     @Test
@@ -437,16 +477,16 @@ class CharacterSheetTests {
         List<CampaignStatDto> stats = sessions.snapshot(gm, sessionId).stats();
 
         assertThatThrownBy(() -> campaignStats.update(gm, sessionId,
-                new UpdateCampaignStatsRequest(stats, null, List.of(), mine), "gm@example.com"))
+                new UpdateCampaignStatsRequest(stats, null, List.of(), List.of(mine)), "gm@example.com"))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("No such tables project");
         assertThatThrownBy(() -> campaignStats.update(gm, sessionId,
-                new UpdateCampaignStatsRequest(stats, null, List.of(), UUID.randomUUID()), "gm@example.com"))
+                new UpdateCampaignStatsRequest(stats, null, List.of(), List.of(UUID.randomUUID())), "gm@example.com"))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("No such tables project");
-        campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null, List.of(), shared),
+        campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null, List.of(), List.of(shared)),
                 "gm@example.com");
-        assertThat(sessions.snapshot(gm, sessionId).tablesProjectId()).isEqualTo(shared);
+        assertThat(sessions.snapshot(gm, sessionId).tablesProjectIds()).containsExactly(shared);
         campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null, List.of(), null), null);
-        assertThat(sessions.snapshot(gm, sessionId).tablesProjectId()).isNull();
+        assertThat(sessions.snapshot(gm, sessionId).tablesProjectIds()).isEmpty();
     }
 
     @Test

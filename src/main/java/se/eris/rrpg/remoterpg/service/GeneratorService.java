@@ -479,6 +479,23 @@ public class GeneratorService {
         }
     }
 
+    /**
+     * The tables of the projects to roll on, as {@link #tablesOf(UUID)}: of tables with the same name, the one of the
+     * project first in the list.
+     *
+     * @throws IllegalArgumentException when a project is gone or a table cannot be read
+     */
+    @Transactional(readOnly = true, noRollbackFor = IllegalArgumentException.class)
+    public List<Table> tablesOf(List<UUID> projectIds) {
+        Map<String, Table> byName = new LinkedHashMap<>();
+        for (UUID projectId : projectIds) {
+            for (Table table : tablesOf(projectId)) {
+                byName.putIfAbsent(table.getName(), table);
+            }
+        }
+        return List.copyOf(byName.values());
+    }
+
     private List<Table> models(UUID projectId) {
         List<Table> models = new ArrayList<>();
         for (GeneratorTable table : tables.findByProjectIdOrderByNameAsc(projectId)) {

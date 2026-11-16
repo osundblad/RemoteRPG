@@ -98,24 +98,34 @@ describe('SettingsPage', () => {
     expect(document.activeElement).toBe(tab('Draw'));
   });
 
-  it('puts the campaign states, hit points, stats, skills and gear editors on the campaign tab', () => {
+  it('puts the campaign states, hit points, stats, derived values, skills and gear editors on the campaign tab', () => {
     const { root, open } = create(true);
     open('Campaign');
-    expect(headings(root)).toEqual(['PC/NPC states', 'Hit points', 'Stats', 'Skills', 'Gear']);
+    expect(headings(root)).toEqual([
+      'PC/NPC states',
+      'Hit points',
+      'Stats',
+      'Derived values',
+      'Skills',
+      'Gear',
+    ]);
     expect(root.querySelector('app-campaign-states-editor')).not.toBeNull();
     expect(root.querySelector('app-hit-locations-editor')).not.toBeNull();
     expect(root.querySelector('app-campaign-gear-editor')).not.toBeNull();
+    expect(
+      root.querySelectorAll('details.fold')[3].querySelector('app-campaign-derived-values-editor'),
+    ).not.toBeNull();
     const folds = [...root.querySelectorAll<HTMLDetailsElement>('details.fold')];
-    expect(folds.map((d) => d.open)).toEqual([false, false, false, false, false]);
-    (folds[2].querySelector('summary') as HTMLElement).click();
-    expect(folds.map((d) => d.open)).toEqual([false, false, true, false, false]);
+    expect(folds.map((d) => d.open)).toEqual([false, false, false, false, false, false]);
+    (folds[3].querySelector('summary') as HTMLElement).click();
+    expect(folds.map((d) => d.open)).toEqual([false, false, false, true, false, false]);
   });
 
   it('opens again on the tab and with the folds it was left with, in this browser tab', () => {
     const first = create(true);
     first.open('Campaign');
     const folds = [...first.root.querySelectorAll<HTMLDetailsElement>('details.fold')];
-    for (const i of [2, 4]) {
+    for (const i of [2, 3, 5]) {
       folds[i].open = true;
       folds[i].dispatchEvent(new Event('toggle'));
     }
@@ -126,7 +136,7 @@ describe('SettingsPage', () => {
     expect(tab('Campaign').getAttribute('aria-selected')).toBe('true');
     expect(
       [...root.querySelectorAll<HTMLDetailsElement>('details.fold')].map((d) => d.open),
-    ).toEqual([false, false, true, false, true]);
+    ).toEqual([false, false, true, true, false, true]);
     expect(localStorage.getItem('rrpg.settingsView')).toBeNull();
   });
 

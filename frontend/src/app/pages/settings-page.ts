@@ -17,6 +17,7 @@ import { CampaignGearEditor } from './campaign-gear-editor';
 import { CampaignSettingsFile } from './campaign-settings-file';
 import { CampaignStatesEditor } from './campaign-states-editor';
 import { CampaignSkillsEditor } from './campaign-skills-editor';
+import { CampaignDerivedValuesEditor } from './campaign-derived-values-editor';
 import { CampaignStatsEditor } from './campaign-stats-editor';
 import { HitLocationsEditor } from './hit-locations-editor';
 
@@ -33,7 +34,7 @@ const TABS: readonly { id: SettingsTab; label: string; gmOnly: boolean }[] = [
 ];
 
 /** The folds of the Campaign tab. */
-type Fold = 'states' | 'hitPoints' | 'stats' | 'skills' | 'gear';
+type Fold = 'states' | 'hitPoints' | 'stats' | 'derived' | 'skills' | 'gear';
 
 /**
  * The tab and the open folds, kept for this browser tab (sessionStorage survives a reload) so the page opens as it was
@@ -110,6 +111,7 @@ const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: s
     CampaignStatesEditor,
     CampaignSkillsEditor,
     CampaignStatsEditor,
+    CampaignDerivedValuesEditor,
     HitLocationsEditor,
     Icon,
     InfoTip,
@@ -323,6 +325,22 @@ const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: s
               />
             </summary>
             <app-campaign-stats-editor />
+          </details>
+          <details
+            class="fold"
+            [open]="open().has('derived')"
+            (toggle)="setOpen('derived', $event)"
+          >
+            <summary class="heading">
+              <h2>Derived values</h2>
+              <app-info-tip
+                (click)="$event.preventDefault()"
+                tipId="derived-values-info"
+                label="About derived values"
+                text="Values every PC and NPC sheet shows, worked out from its stats, such as a damage bonus. A formula can roll the tables of the projects listed under Tables from; sheet text can show a value with {name}."
+              />
+            </summary>
+            <app-campaign-derived-values-editor />
           </details>
           <details class="fold" [open]="open().has('skills')" (toggle)="setOpen('skills', $event)">
             <summary class="heading">

@@ -271,7 +271,7 @@ public class SessionService {
                 session.getRules().statModifierStyle(),
                 campaignGears.list(sessionId),
                 session.getRules().derivedValues(),
-                session.getRules().tablesProjectId());
+                session.getRules().tablesProjectIds());
     }
 
     private MapBoardDto mapBoard(boolean seesAll, GameMap map) {

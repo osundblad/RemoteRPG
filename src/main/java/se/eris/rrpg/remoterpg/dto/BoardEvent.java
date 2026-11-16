@@ -13,7 +13,7 @@ import java.util.UUID;
  * in-flight drag updates that have not been persisted yet.
  * {@code states} is the campaign's new list of PC/NPC states, {@code hitPoints} its new hit point settings,
  * {@code stats} its new list of stats (and {@code statModifierStyle} how modified stats are shown, {@code derivedValues}
- * the values sheets work out from them and {@code tablesProjectId} the tables those may roll on), {@code skills} its
+ * the values sheets work out from them and {@code tablesProjectIds} the projects whose tables those may roll on), {@code skills} its
  * new list of skills (and {@code trackExperience} whether PCs/NPCs collect experience in them), {@code gear} its
  * library of gear. {@code sheet} is a character's changed sheet, which never goes on the players topic: it is sent to
  * the GM and, privately, to the player controlling the PC. Each factory sets only the fields of its event.
@@ -27,7 +27,7 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
                          List<CampaignStateDto> states, HitPointsDto hitPoints, List<CampaignStatDto> stats,
                          CharacterSheetDto sheet, List<CampaignSkillDto> skills, Boolean trackExperience,
                          StatModifierStyle statModifierStyle, List<GearDto> gear,
-                         List<DerivedValue> derivedValues, UUID tablesProjectId) {
+                         List<DerivedValue> derivedValues, List<UUID> tablesProjectIds) {
 
     /** An event of the type about the map (null: campaign wide), settled, with nothing else set yet. */
     private static BoardEventBuilder of(EventType type, UUID mapId) {
@@ -181,12 +181,12 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
 
     /** The campaign's list of stats, and how modified stats are shown, was saved. */
     public static BoardEvent statsChanged(List<CampaignStatDto> stats, StatModifierStyle statModifierStyle,
-                                          List<DerivedValue> derivedValues, UUID tablesProjectId) {
+                                          List<DerivedValue> derivedValues, List<UUID> tablesProjectIds) {
         return of(EventType.STATS_CHANGED, null)
                 .stats(stats)
                 .statModifierStyle(statModifierStyle)
                 .derivedValues(derivedValues)
-                .tablesProjectId(tablesProjectId)
+                .tablesProjectIds(tablesProjectIds)
                 .build();
     }
 

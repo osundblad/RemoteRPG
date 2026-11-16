@@ -92,8 +92,7 @@ function applyCampaignEvent(state: BoardState, event: BoardEvent): BoardState {
         stats: event.stats ?? state.stats,
         statModifierStyle: event.statModifierStyle ?? state.statModifierStyle,
         derivedValues: event.derivedValues ?? state.derivedValues,
-        tablesProjectId:
-          event.tablesProjectId !== undefined ? event.tablesProjectId : state.tablesProjectId,
+        tablesProjectIds: event.tablesProjectIds ?? state.tablesProjectIds,
       };
     case 'SKILLS_CHANGED':
       return {

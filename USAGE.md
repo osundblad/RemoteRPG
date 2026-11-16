@@ -83,9 +83,9 @@ pressed, and the add-token form while one of the buttons below opens it:
 ### Derived values (GM)
 
 A campaign can give every PC/NPC sheet values worked out from its stats, such as a damage bonus. In the campaign
-settings, under the stats, **Add derived value** and give it a name, the sheet section it is shown at the end of
-(stats, skills, hit points, gear or weapons) and a formula. The formula reads the stats by abbreviation (case
-sensitive), with `+ - * /`, `floor`, `min`, `max`, … and `cond ? a : b` to choose:
+settings, open **Derived values** (it has its own Save), **Add derived value** and give it a name, the sheet section it
+is shown at the end of (stats, skills, hit points, gear or weapons) and a formula. The formula reads the stats by
+abbreviation (case sensitive), with `+ - * /`, `floor`, `min`, `max`, … and `cond ? a : b` to choose:
 
 ```yaml
 derived values:
@@ -94,8 +94,11 @@ derived values:
     formula: "$STY + $STO <= 16 ? '-T4' : $STY + $STO <= 25 ? '' : $STY + $STO <= 30 ? '+T4' : '+T6'"
 ```
 
-A formula can also roll a table, as forms do. Choose one of your table projects under **Tables from**; its tables
-are then available as `$[table params]`, e.g. with a range table `skadebonus` whose value is `$value`:
+A formula can also roll a table, as forms do. Under **Tables from**, **Add tables project** and choose one of your table
+projects or a public one, as many as you need; their tables are then available as `$[table params]`, e.g. with a range
+table `skadebonus` whose value is `$value`. Drag the projects (or Alt+Up/Down on the handle) to order them: when two
+have a table with the same name, the one of the project highest up is used, so a project of house rules above the
+system's tables replaces just the tables it has:
 
 ```yaml
 formula: "$[skadebonus value=$STY+$STO]"
@@ -108,7 +111,8 @@ The stats count as the sheet shows them now: with a temporary change (- and + by
 lowering STY lowers the bonus at once. A formula cannot roll dice, and neither can the tables it rolls (a range table,
 or a table of one row, rolls none), so a sheet shows the same value every time. A sheet without a stat the formula
 reads shows `–`; rest the pointer on it to see why. Derived values go with the campaign settings file and the
-campaign archive; the tables project does not (link it again after importing an archive).
+campaign archive; the tables projects do not (add them again after importing an archive). Changing a table of one
+of the projects sends the sheets, and the weapons their tokens show, again with the new values.
 
 Text on a sheet can use a derived value with `{name}`: a weapon's damage, the name of a skill, weapon or piece of
 gear, or the description. The sheet shows that character's value in its place, worked out each time it is shown, so

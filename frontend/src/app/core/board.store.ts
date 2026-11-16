@@ -696,7 +696,7 @@ export class BoardStore {
     stats: CampaignStat[],
     statModifierStyle?: StatModifierStyle,
     derivedValues?: DerivedValue[],
-    tablesProjectId?: string | null,
+    tablesProjectIds?: string[],
   ): Promise<void> {
     const saved = await firstValueFrom(
       this.api.saveCampaignStats(
@@ -704,7 +704,7 @@ export class BoardStore {
         stats,
         statModifierStyle,
         derivedValues,
-        tablesProjectId,
+        tablesProjectIds,
       ),
     );
     this.board.update((board) =>
@@ -714,7 +714,7 @@ export class BoardStore {
             stats: saved,
             statModifierStyle: statModifierStyle ?? board.statModifierStyle,
             derivedValues: derivedValues ?? board.derivedValues,
-            tablesProjectId: derivedValues ? (tablesProjectId ?? null) : board.tablesProjectId,
+            tablesProjectIds: derivedValues ? (tablesProjectIds ?? []) : board.tablesProjectIds,
           }
         : board,
     );

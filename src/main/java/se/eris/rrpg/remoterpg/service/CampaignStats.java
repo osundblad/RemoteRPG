@@ -33,6 +33,8 @@ import java.util.stream.Collectors;
 public class CampaignStats {
 
     public static final int MAX_STATS = 24;
+    /** Derived values can roll on the tables of at most this many projects. */
+    public static final int MAX_TABLES_PROJECTS = 10;
     public static final int MAX_NAME = 40;
     public static final int MAX_ABBREVIATION = 8;
 
@@ -111,18 +113,33 @@ public class CampaignStats {
         List<CampaignStatDto> list = request.stats();
         validate(list);
         GameSession session = sessions.findById(sessionId).orElseThrow(() -> Errors.notFound("Session not found"));
-        UUID tablesProject = request.derivedValues() == null
-                ? session.getRules().tablesProjectId()
-                : request.tablesProjectId();
+        List<UUID> tablesProjects = request.derivedValues() == null
+                ? session.getRules().tablesProjectIds()
+                : request.tablesProjectIds() == null ? List.of() : request.tablesProjectIds();
         if (request.derivedValues() != null) {
-            if (tablesProject != null && !tablesProject.equals(session.getRules().tablesProjectId())
-                    && !generator.readableBy(owner, tablesProject)) {
-                throw Errors.badRequest("No such tables project");
+            if (tablesProjects.size() > MAX_TABLES_PROJECTS) {
+                throw Errors.badRequest("Derived values can roll on the tables of at most %d projects"
+                        .formatted(MAX_TABLES_PROJECTS));
+            }
+            if (tablesProjects.stream().anyMatch(java.util.Objects::isNull)
+                    || new HashSet<>(tablesProjects).size() < tablesProjects.size()) {
+                throw Errors.badRequest("Every tables project can be listed once");
+            }
+            for (UUID project : tablesProjects) {
+                if (!session.getRules().tablesProjectIds().contains(project) && !generator.readableBy(owner, project)) {
+                    throw Errors.badRequest("No such tables project");
+                }
+            }
+            Set<String> tableNames = null;
+            if (!tablesProjects.isEmpty()) {
+                tableNames = new HashSet<>();
+                for (UUID project : tablesProjects) {
+                    tableNames.addAll(generator.tableNamesOf(project));
+                }
             }
             try {
                 DerivedValues.validate(request.derivedValues(), list.stream()
-                                .map(s -> s.abbreviation().trim()).collect(Collectors.toSet()),
-                        tablesProject == null ? null : generator.tableNamesOf(tablesProject));
+                                .map(s -> s.abbreviation().trim()).collect(Collectors.toSet()), tableNames);
             } catch (IllegalArgumentException e) {
                 throw Errors.badRequest(e.getMessage());
             }
@@ -157,11 +174,11 @@ public class CampaignStats {
         }
         if (request.derivedValues() != null) {
             session.setRules(session.getRules().withDerivedValues(DerivedValues.cleaned(request.derivedValues()))
-                    .withTablesProjectId(tablesProject));
+                    .withTablesProjectIds(tablesProjects));
         }
         return BoardEvent.statsChanged(saved.stream().map(CampaignStatDto::from).toList(),
                 session.getRules().statModifierStyle(), session.getRules().derivedValues(),
-                session.getRules().tablesProjectId());
+                session.getRules().tablesProjectIds());
     }
 
     private static void validate(List<CampaignStatDto> list) {
