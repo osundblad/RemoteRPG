@@ -88,15 +88,21 @@ describe('CampaignGearEditor', () => {
         await settle();
       }
     };
-    /** The names on the rows of the list, in order. */
+    /** The names on the rows of the list, in order; an open row's from its name field. */
     const titles = (list: 'Gear' | 'Weapons') =>
-      [...root.querySelectorAll(`ul[aria-label="${list}"] .toggle .title`)].map((t) =>
-        t.textContent?.trim(),
+      [...root.querySelectorAll(`ul[aria-label="${list}"] > li:not(.empty)`)].map(
+        (li) =>
+          li.querySelector('.title')?.textContent?.trim() ??
+          li.querySelector<HTMLInputElement>('input.name')?.value,
       );
-    /** Opens (or closes) the row of the piece. */
+    /** Opens the row of the piece, or closes it when it is open. */
     const toggle = async (name: string) => {
       [...root.querySelectorAll<HTMLButtonElement>('.toggle')]
-        .find((b) => b.querySelector('.title')?.textContent?.trim() === name)!
+        .find(
+          (b) =>
+            b.querySelector('.title')?.textContent?.trim() === name ||
+            b.getAttribute('aria-label') === `Close ${name}`,
+        )!
         .click();
       await settle();
     };
@@ -212,7 +218,15 @@ describe('CampaignGearEditor', () => {
     expect(root.querySelector<HTMLInputElement>('input[aria-label="Weapon name"]')?.value).toBe(
       'Axe',
     );
-    expect(root.querySelector('.toggle[aria-expanded=true] .title')?.textContent).toBe('Axe');
+    expect(root.querySelector('.toggle[aria-expanded=true]')?.getAttribute('aria-label')).toBe(
+      'Close Axe',
+    );
+    // the open piece has one line: its name field, with download and delete, and no second title
+    const open = root.querySelector('ul[aria-label="Weapons"] li.open')!;
+    expect(open.querySelector('.title')).toBeNull();
+    expect(open.querySelectorAll('input.name')).toHaveLength(1);
+    expect(open.querySelector('.row button[aria-label="Download Axe"]')).not.toBeNull();
+    expect(open.querySelector('.row button[aria-label="Remove Axe"]')).not.toBeNull();
     await toggle('Arrow');
     expect(
       [...root.querySelectorAll<HTMLInputElement>('input[aria-label="Weapon name"]')].map(

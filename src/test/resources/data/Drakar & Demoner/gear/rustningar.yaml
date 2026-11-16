@@ -1,0 +1,56 @@
+# Hjälmar (huvudet)
+Tyghuva: { ap: { 7: 1 } }
+Läderhuva: { ap: { 7: 2 } }
+Nitläderhuva: { ap: { 7: 3 } }
+Ringbrynjehuva: { ap: { 7: 4 } }
+Öppen metallhjälm: { ap: { 7: 6 } }
+Öppen metallhjälm med visir: { ap: { 7: 6 } }
+Tunnhjälm: { ap: { 7: 8 } }
+# Armskydd (armarna)
+Armskydd, tjockt tyg: { ap: { 5: 1, 6: 1 } }
+Armskydd, läder: { ap: { 5: 2, 6: 2 } }
+Armskydd, nitläder: { ap: { 5: 3, 6: 3 } }
+Armskydd, härdat läder: { ap: { 5: 4, 6: 4 } }
+Armskydd, lamellerad: { ap: { 5: 6, 6: 6 } }
+Armskydd, metall: { ap: { 5: 7, 6: 7 } }
+Armskydd, laminerad: { ap: { 5: 8, 6: 8 } }
+# Benskydd (benen)
+Benskydd, tjockt tyg: { ap: { 1: 1, 2: 1 } }
+Benskydd, läder: { ap: { 1: 2, 2: 2 } }
+Benskydd, nitläder: { ap: { 1: 3, 2: 3 } }
+Benskydd, härdat läder: { ap: { 1: 4, 2: 4 } }
+Benskydd, lamellerad: { ap: { 1: 6, 2: 6 } }
+Benskydd, metall: { ap: { 1: 7, 2: 7 } }
+Benskydd, laminerad: { ap: { 1: 8, 2: 8 } }
+# Harnesk (bröstkorg och mage)
+Harnesk, tjockt tyg: { ap: { 3: 1, 4: 1 } }
+Harnesk, läder: { ap: { 3: 2, 4: 2 } }
+Harnesk, nitläder: { ap: { 3: 3, 4: 3 } }
+Harnesk, härdat läder: { ap: { 3: 4, 4: 4 } }
+Harnesk, ringbrynjeskjorta: { ap: { 3: 5, 4: 5 } }
+Harnesk, förstärkt ringbrynja: { ap: { 3: 6, 4: 6 } }
+Harnesk, fjällpansar: { ap: { 3: 6, 4: 6 } }
+Harnesk, lamellerad: { ap: { 3: 6, 4: 6 } }
+Harnesk, metall: { ap: { 3: 7, 4: 7 } }
+Harnesk, laminerad: { ap: { 3: 8, 4: 8 } }
+# Brynja (bröstkorg, mage och armar)
+Brynja, ringbrynja: { ap: { 3: 5, 4: 5, 5: 5, 6: 5 } }
+Brynja, förstärkt ringbrynja: { ap: { 3: 6, 4: 6, 5: 6, 6: 6 } }
+# Brynjehosor (benen)
+Brynjehosor, ringbrynja: { ap: { 1: 5, 2: 5 } }
+Brynjehosor, förstärkt ringbrynja: { ap: { 1: 6, 2: 6 } }
+# Hauberk (hela kroppen utom huvudet)
+Hauberk, ringbrynja: { ap: { 1: 5, 2: 5, 3: 5, 4: 5, 5: 5, 6: 5 } }
+Hauberk, förstärkt ringbrynja: { ap: { 1: 6, 2: 6, 3: 6, 4: 6, 5: 6, 6: 6 } }
+# Helrustning (hela kroppen utom huvudet)
+Helrustning, metall: { ap: { 1: 8, 2: 8, 3: 8, 4: 8, 5: 8, 6: 8 } }
+# Hela rustningar (hela kroppen), för spel utan träffområden; med träffområden täcker de alla kroppsdelar
+Hel rustning, tjockt tyg: { ap: 1 }
+Hel rustning, läder: { ap: 2 }
+Hel rustning, nitläder: { ap: 3 }
+Hel rustning, härdat läder: { ap: 4 }
+Hel rustning, ringbrynja: { ap: 5 }
+Hel rustning, förstärkt ringbrynja: { ap: 6 }
+Hel rustning, lamellerad: { ap: 7 }
+Hel rustning, metall: { ap: 8 }
+Hel rustning, laminerad: { ap: 9 }

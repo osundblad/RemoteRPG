@@ -90,17 +90,23 @@ function partsOf(dd: Element): string {
     : (dd.textContent?.trim() ?? '');
 }
 
-/** The names on the rows of a compact gear or weapon list in Edit sheet, in order. */
+/** The names on the rows of a compact gear or weapon list in Edit sheet, in order; an open row's from its name field. */
 function rowTitles(root: HTMLElement, list: 'Gear' | 'Weapons'): (string | undefined)[] {
-  return [...root.querySelectorAll(`ul[aria-label="${list}"] .toggle .title`)].map((t) =>
-    t.textContent?.trim(),
+  return [...root.querySelectorAll(`ul[aria-label="${list}"] > li:not(.empty)`)].map(
+    (li) =>
+      li.querySelector('.title')?.textContent?.trim() ??
+      li.querySelector<HTMLInputElement>('input.name')?.value,
   );
 }
 
-/** Opens (or closes) the row of a piece in Edit sheet. */
+/** Opens the row of a piece in Edit sheet, or closes it when it is open. */
 function toggleRow(root: HTMLElement, name: string): void {
   [...root.querySelectorAll<HTMLButtonElement>('.toggle')]
-    .find((b) => b.querySelector('.title')?.textContent?.trim() === name)!
+    .find(
+      (b) =>
+        b.querySelector('.title')?.textContent?.trim() === name ||
+        b.getAttribute('aria-label') === `Close ${name}`,
+    )!
     .click();
 }
 
@@ -899,7 +905,7 @@ describe('CharacterSheetPanel', () => {
       expect(root.querySelector('button[aria-label="Upload weapons"]')).not.toBeNull();
       newGear.click();
       await settle();
-      expect(rowTitles(root, 'Gear')).toEqual(['Dragonskin', 'Dragonskin 2', '(no name)']);
+      expect(rowTitles(root, 'Gear')).toEqual(['Dragonskin', 'Dragonskin 2', '']);
       const names = root.querySelectorAll<HTMLInputElement>('input[aria-label="Gear name"]');
       expect([...names].map((n) => n.value)).toEqual(['']);
       names[0].value = 'Lucky charm';
@@ -981,6 +987,54 @@ describe('CharacterSheetPanel', () => {
       await upload('gear:\n  Ring: {}\n');
       expect(root.textContent).toContain('The file has no weapons.');
       expect(weaponNames()).toHaveLength(4);
+    });
+
+    it('downloads a single weapon as a file that uploads back as the same weapon', async () => {
+      loadSheet.mockResolvedValue(sheet({ gear: [sword, dragonskin] }));
+      const { root, fixture, settle } = await create();
+      fixture.componentRef.setInput('editing', true);
+      await settle();
+      let blob: Blob | null = null;
+      let fileName = '';
+      const createObjectURL = URL.createObjectURL;
+      const revokeObjectURL = URL.revokeObjectURL;
+      URL.createObjectURL = vi.fn((b: Blob) => {
+        blob = b;
+        return 'blob:weapon';
+      });
+      URL.revokeObjectURL = vi.fn();
+      const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+        this: HTMLAnchorElement,
+      ) {
+        fileName = this.download;
+      });
+      try {
+        toggleRow(root, 'Sword');
+        await settle();
+        (root.querySelector('button[aria-label="Download Sword"]') as HTMLButtonElement).click();
+        await settle();
+        expect(fileName).toBe('Sword.yaml');
+        const text = await blob!.text();
+        expect(text).toBe('weapons:\n  Sword: { damage: 1D8, durability: 12 }\n');
+
+        const input = root.querySelector(
+          '[aria-label="Edit weapons"] input[type=file]',
+        ) as HTMLInputElement;
+        Object.defineProperty(input, 'files', {
+          value: [new File([text], fileName)],
+          configurable: true,
+        });
+        input.dispatchEvent(new Event('change'));
+        for (let i = 0; i < 20 && !root.textContent?.includes('Weapons added'); i++) {
+          await settle();
+        }
+        expect(rowTitles(root, 'Weapons')).toEqual(['Sword', 'Sword 2']);
+        expect(rowTitles(root, 'Gear')).toEqual(['Dragonskin']);
+      } finally {
+        URL.createObjectURL = createObjectURL;
+        URL.revokeObjectURL = revokeObjectURL;
+        click.mockRestore();
+      }
     });
 
     it('adds the weapons of a ZIP archive and of several files at once', async () => {

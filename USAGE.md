@@ -48,7 +48,7 @@ The buttons at the end of a row:
   NPC still only shows for the players while it is in their PCs' field of vision.
 - **Pencil:** open the token's editor below the list (and select the token). The GM gets it on every token, a player
   on the PCs they control. Press it again, press **Done** or select something else to close the editor.
-- **Cross hairs:** center the map view on the token.
+- **Cross-hairs:** center the map view on the token.
 - **Trash:** delete the token, after confirming. The GM can delete any token; a player can delete the PCs they
   control while **Can add tokens** is on.
 
@@ -87,7 +87,7 @@ pressed, and the add-token form while one of the buttons below opens it:
 A campaign can give every PC/NPC sheet values worked out from its stats, such as a damage bonus. In the campaign
 settings, open **Derived values** (it has its own Save), **Add derived value** and give it a name, the sheet section it
 is shown at the end of (stats, skills, hit points, gear or weapons) and a formula. The formula reads the stats by
-abbreviation (case sensitive), with `+ - * /`, `floor`, `min`, `max`, … and `cond ? a : b` to choose:
+abbreviation (case-sensitive), with `+ - * /`, `floor`, `min`, `max`, … and `cond ? a : b` to choose:
 
 ```yaml
 derived values:
@@ -106,7 +106,7 @@ system's tables replaces just the tables it has:
 formula: "$[skadebonus value=$STY+$STO]"
 ```
 
-`$[table.attribute]` gives an attribute of the roll instead, and a result that is a number counts as one
+`$[table.attribute]` gives an attribute of the roll instead, and a result that is a number, counts as one
 (`$[bonus] + 1`).
 
 The stats count as the sheet shows them now: with a temporary change (- and + by a stat) and the gear that is on, so
@@ -139,13 +139,16 @@ The lists are sorted by name and show a line per piece: its name and what it doe
 skill). Click a line to open the piece and edit it; one is open at a time, and a list longer than half the screen
 scrolls. Tick the boxes of the pieces to delete several at once with **Delete**; **Select all** ticks all those the
 search shows. **Download library** saves the gear and weapons as one file (as `gear:` and `weapons:`, a line
-per piece) to edit in a text editor; uploading it again with **Upload gear** updates the pieces by name.
+per piece) to edit in a text editor; uploading it again with **Upload gear** updates the pieces by name. An open
+piece's first line is its name, with a button to download just that piece as a file (named after it) to upload to
+another library or sheet.
 
 On a sheet, **Edit sheet** has a search box under Gear/Effects and Weapons to add a copy from the library: type part of
 a name, damage or skill and click a match, or pick it with the arrow keys and Enter. **Upload gear** and **Upload
 weapons** there take YAML files and ZIP archives too; a name the sheet already has gets a number. The sheet's gear and
 weapons are listed the same way as the library's: a line each (with a weapon's durability left, e.g. `3/12`, and "off"
-for a piece that is off) that opens when clicked, and boxes to remove several at once.
+for a piece that is off) that opens when clicked, and boxes to remove several at once. A piece downloaded from a sheet
+is written as in the library, without whether it is on or how much durability is left.
 
 ### The Objects panel
 
@@ -163,7 +166,7 @@ at the end of a row:
   it is drawn, image included, for things like smoke, water or glass), and whether players can move it, see it, and
   whether it blocks the field of vision or is **Darkness**. Press it again, press **Done** or select something else to
   close it.
-- **Cross hairs:** center the map view on the object.
+- **Cross-hairs:** center the map view on the object.
 - **Trash (GM):** delete the object, after confirming.
 
 Below the list the GM also finds:
@@ -219,15 +222,15 @@ color the GM picked for it:
 - **Wall** (a solid line): players see it as a sharp line once a PC has looked at it, and only the part
   that has been in view (in steps of half a square), so a long wall does not give away how far it runs. A wall that
   only touches the seen area, like the side of a passage behind a closed secret door, stays unknown.
-- **Door** (a filled rectangle; only outlined when open): players see it once the centre of the door has been seen, but
+- **Door** (a filled rectangle; only outlined when open): players see it once the center of the door has been seen, but
   it blocks their view until the GM opens it by clicking it.
 - **Secret door** (dashed for the GM): blocks the view like a wall, and players see it as just that, a plain wall in the
-  secret door's color, so draw it in the color of the wall around it. Clicking it as GM *reveals* it: from then on it
-  works as an ordinary door (players see it once the centre has been seen, and you open and close it by clicking),
+  secret door's color, so draw it in the color of the surrounding wall. Clicking it as GM *reveals* it: from then on it
+  works as an ordinary door (players see it once the center has been seen, and you open and close it by clicking),
   marked with a purple dashed outline.
 - **Window** (a thin rectangle, half as thick as a door): open, it is pale glass with a pane line down the middle and
   the PCs see through it; closed (shutters or curtains), it is filled with slats across and blocks the view. Players see
-  it once its centre has been seen, like a door, and the GM opens and closes it by clicking it.
+  it once its center has been seen, like a door, and the GM opens and closes it by clicking it.
 
 Walls drawn before wall colors existed keep the old look: red for the GM and brown for players, doors orange (green when
 open), hidden secret doors dashed purple.
@@ -239,7 +242,7 @@ Players cannot cheat by walking their PCs around: unless **Auto update** (in the
 a PC reveals nothing. The field of vision and explored areas are only updated when the GM presses
 **Update FoW** in the left menu, just below Move. With the option on, they follow the PCs, and changes to walls, doors or vision,
 automatically. Auto recalculation is off by default. **Reset FoW** forgets everything the players have explored:
-with **Auto update** they keep what the PCs can see right now, without it they see nothing until the GM presses
+with **Auto update** they keep what the PCs can see right now, without it, they see nothing until the GM presses
 **Update FoW**. Changing a map's picture starts a new exploration on that map; growing or shrinking the board keeps what has been explored on the squares that remain.
 
 The hiding happens on the server: NPC tokens in the dark, drawings, walls and doors in unexplored areas are never
@@ -266,13 +269,13 @@ by the fog and **Clear player drawings** removes it. The view is remembered in t
 
 To show the others what you are talking about, **press and hold** on the map for half a second without moving
 (touch works too), or **Alt+click**, with the Move tool. Everybody on that map sees rings pulse at that spot for
-a few seconds, in your colour (the GM is always gold) and with your name. When the spot is outside someone's view, an
+a few seconds, in your color (the GM is always gold) and with your name. When the spot is outside someone's view, an
 arrow at the edge of their window points to it. Anyone may ping, a few times a second at most.
 
 The GM can also **Shift+hold** or **Shift+Alt+click** to ping and pull: everybody else's view jumps to the spot (on that
 map, if they may see it). The GM's own view stays put. A player's Shift ping is an ordinary ping.
 
-A ping on another map makes that map's tab blink in the pinger's colour for a few seconds. Players never get pings
+A ping on another map makes that map's tab blink in the pinger's color for a few seconds. Players never get pings
 from maps that are hidden from them.
 
 ### Rolling dice
@@ -310,8 +313,8 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   tokens and walls cannot be found by inspecting the browser. Hiding the map a player is looking at switches them to
   another revealed map. If no map is revealed, players see an empty board with a hint.
 - Each map's token positions, fog and exploration are kept when you switch between maps or hide them.
-- **Background color:** the **Background** group under **Map** (GM only) sets the color of the board, dark grey by
-  default. It fills the board and the space around it, so it shows wherever the picture does not cover. It is per
+- **Background color:** the **Background** group under **Map** (GM only) sets the color of the board, dark gray by
+  default. It fills the board and the surrounding space, so it shows wherever the picture does not cover. It is per
   map, shown to everybody and kept in campaign archives. The five colors offered in its picker are the
   **Background palette** on the **Map** tab of the settings page.
 - **Grid:** the **Grid** group under **Map** holds the **Overlay grid** checkbox, **Grid opacity** and **Grid color**. They are
@@ -337,15 +340,15 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   if you need more room.
 - **Board size:** every map has its own board size, 30 x 20 squares to begin with. In the **Size** box under **Map**, the GM enters **Width** and **Height** in squares (up to 200) and presses **Set board size**. This works with or
   without a picture, so you can have a large empty grid. **Set board size** can only grow the board. The 3 x 3 grid of
-  buttons next to it picks the part of the board that stays in place: with the centre (the default) it grows the same
+  buttons next to it picks the part of the board that stays in place: with the center (the default) it grows the same
   on all sides, with the top left the board grows right and down, with the bottom right it grows up and left, and so
-  on. Only whole squares are added, so with the centre picked and an odd number of new squares, the extra one goes
+  on. Only whole squares are added, so with the center picked and an odd number of new squares, the extra one goes
   right (or down). Growing never moves tokens, walls, doors, drawings, notes or the picture, and walls stay on the grid.
   **Fit to content** fits the board, by whole squares, to everything on it: the picture as scaled and placed,
   tokens, notes, walls and drawings. It grows the board on each side where something sticks out past the edge, and
   removes whole rows and columns at the edges that have nothing in them (at least one square is always kept; an
   empty board is left as it is). Uploading a picture sets the board to the picture's size (you can change it
-  afterwards); a picture larger than the board is cut off at its edge. Growing or shrinking keeps what the PCs have
+  afterward); a picture larger than the board is cut off at its edge. Growing or shrinking keeps what the PCs have
   explored on the squares that remain (new squares start unexplored) and reveals nothing new; uploading a picture
   restarts the fog exploration of that map.
 
@@ -418,7 +421,7 @@ campaign. The players never see them.
   row whose range holds its `value`: an expression read with the roll's variables, `$value` unless the table sets
   another (`"value": "$STY + $STO"`, the **Value** field in the editor). When rolling a range table on its own, give
   the value under **Variables**, e.g. `value=31`.
-- Variables (`$name`, case sensitive) come from forms: a table rolled from a form reads the form's variables
+- Variables (`$name`, case-sensitive) come from forms: a table rolled from a form reads the form's variables
   (`${STO=nd(3,6)}` makes `$STO`), and `$[skadebonus value=$STO+$STY]` gives the roll a variable of its own. What a
   table sets stays in its roll. A tag whose variable is set later in the form waits for it.
 - `limit` caps how often the row comes up in one roll; `limits` share a cap between rows: `{"a": 1}` (or `t:a`)

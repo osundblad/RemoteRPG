@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   Component,
   computed,
@@ -16,7 +17,9 @@ import {
   MAX_WEAPON_SKILL,
 } from '../core/gear';
 import { gearMatches } from '../core/gear-files';
+import { gearLibraryToYaml } from '../core/campaign-settings-yaml';
 import { CampaignStat, Gear, GearArmor, HitLocation } from '../core/models';
+import { downloadText, sheetFileName } from '../core/sheet-yaml';
 import { Icon } from './icon';
 
 /** The server takes at most this many pieces of gear, in the library and on a sheet. */
@@ -73,7 +76,7 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
  */
 @Component({
   selector: 'app-gear-editor',
-  imports: [Icon],
+  imports: [Icon, NgTemplateOutlet],
   template: `
     @if (compact() && gear().length) {
       <div class="selection">
@@ -109,54 +112,39 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
                   [checked]="selected().has(i)"
                   (change)="select(i, checked($event))"
                 />
-                <button
-                  type="button"
-                  class="toggle"
-                  [attr.aria-expanded]="isOpen(i)"
-                  [title]="isOpen(i) ? 'Close' : 'Open to edit'"
-                  (click)="toggle(i)"
-                >
-                  <app-icon
-                    class="mark"
-                    [name]="isOpen(i) ? 'chevron-down' : 'chevron-right'"
-                    [size]="14"
-                  />
-                  <span class="title">{{ g.name.trim() || '(no name)' }}</span>
-                  <span class="summary">{{ summary(g) }}</span>
-                </button>
+                @if (isOpen(i)) {
+                  <button
+                    type="button"
+                    class="icon toggle"
+                    aria-expanded="true"
+                    [attr.aria-label]="'Close ' + (g.name.trim() || noun())"
+                    title="Close"
+                    (click)="toggle(i)"
+                  >
+                    <app-icon name="chevron-down" [size]="14" />
+                  </button>
+                  <ng-container *ngTemplateOutlet="head; context: { $implicit: g, i: i }" />
+                } @else {
+                  <button
+                    type="button"
+                    class="toggle"
+                    aria-expanded="false"
+                    title="Open to edit"
+                    (click)="toggle(i)"
+                  >
+                    <app-icon class="mark" name="chevron-right" [size]="14" />
+                    <span class="title">{{ g.name.trim() || '(no name)' }}</span>
+                    <span class="summary">{{ summary(g) }}</span>
+                  </button>
+                }
               </div>
             }
             @if (isOpen(i)) {
-              <div class="head">
-                @if (showActive()) {
-                  <label class="on" title="Its changes only apply while it is on">
-                    <input
-                      type="checkbox"
-                      [checked]="g.active !== false"
-                      (change)="edit(i, { active: checked($event) })"
-                    />
-                    On
-                  </label>
-                }
-                <input
-                  #name
-                  type="text"
-                  class="name"
-                  [placeholder]="weapons() ? 'Weapon' : 'Gear'"
-                  [attr.aria-label]="weapons() ? 'Weapon name' : 'Gear name'"
-                  [maxLength]="maxName"
-                  [value]="g.name"
-                  (input)="edit(i, { name: text($event) })"
-                />
-                <button
-                  type="button"
-                  class="icon"
-                  [attr.aria-label]="'Remove ' + (g.name || noun())"
-                  (click)="remove(i)"
-                >
-                  <app-icon name="trash" [size]="14" />
-                </button>
-              </div>
+              @if (!compact()) {
+                <div class="head">
+                  <ng-container *ngTemplateOutlet="head; context: { $implicit: g, i: i }" />
+                </div>
+              }
               @if (weapons()) {
                 <div class="weapon">
                   <input
@@ -326,6 +314,48 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
         </li>
       }
     </ul>
+    <!-- the first line of a piece's editor: On (on a sheet), its name, download and delete -->
+    <ng-template #head let-g let-i="i">
+      @if (showActive()) {
+        <label class="on" title="Its changes only apply while it is on">
+          <input
+            type="checkbox"
+            [checked]="g.active !== false"
+            (change)="edit(i, { active: checked($event) })"
+          />
+          On
+        </label>
+      }
+      <input
+        #name
+        type="text"
+        class="name"
+        [placeholder]="weapons() ? 'Weapon' : 'Gear'"
+        [attr.aria-label]="weapons() ? 'Weapon name' : 'Gear name'"
+        [maxLength]="maxName"
+        [value]="g.name"
+        (input)="edit(i, { name: text($event) })"
+      />
+      <button
+        type="button"
+        class="icon"
+        [attr.aria-label]="'Download ' + (g.name.trim() || noun())"
+        title="Download as a file, to upload to another sheet or library"
+        [disabled]="!g.name.trim()"
+        (click)="download(g)"
+      >
+        <app-icon name="export" [size]="14" />
+      </button>
+      <button
+        type="button"
+        class="icon"
+        [attr.aria-label]="'Remove ' + (g.name || noun())"
+        title="Delete"
+        (click)="remove(i)"
+      >
+        <app-icon name="trash" [size]="14" />
+      </button>
+    </ng-template>
     @if (skillNames().length) {
       <datalist id="gear-skill-names">
         @for (name of skillNames(); track name) {
@@ -403,6 +433,15 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
       color: inherit;
       text-align: left;
       cursor: pointer;
+    }
+    /* the chevron closing an open piece, before its name field */
+    .toggle.icon {
+      flex: none;
+      color: var(--muted);
+    }
+    .row .name {
+      flex: 1;
+      min-width: 0;
     }
     .toggle .mark {
       color: var(--muted);
@@ -575,6 +614,15 @@ export class GearEditor {
       parts.push('off');
     }
     return parts.filter((p) => p).join(' · ');
+  }
+
+  /**
+   * Offers one piece as a file named after it, with {@code gear} or {@code weapons} by name as a campaign settings file
+   * has them, so either Upload button takes it.
+   */
+  protected download(g: Gear): void {
+    const [piece] = cleanGear([g], this.stats());
+    downloadText(sheetFileName(piece.name), gearLibraryToYaml([piece], this.stats()));
   }
 
   protected select(index: number, on: boolean): void {

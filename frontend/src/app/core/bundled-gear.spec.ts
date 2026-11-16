@@ -16,6 +16,9 @@ import rangedZip from '../../../../src/test/resources/data/Drakar & Demoner/gear
 import thrownZip from '../../../../src/test/resources/data/Drakar & Demoner/gear/kastvapen.zip' with {
   loader: 'binary',
 };
+import armorYaml from '../../../../src/test/resources/data/Drakar & Demoner/gear/rustningar.yaml' with {
+  loader: 'text',
+};
 import closeTable from '../../../../src/test/resources/data/Drakar & Demoner/tables/närstridsvapen.json';
 import rangedTable from '../../../../src/test/resources/data/Drakar & Demoner/tables/avståndsvapen.json';
 import thrownTable from '../../../../src/test/resources/data/Drakar & Demoner/tables/kastvapen.json';
@@ -132,4 +135,43 @@ it('keeps the plus of a damage that is only a bonus', () => {
   expect(weapons(closeYaml).find((w) => w.name === 'Knogjärn/stålhätta')?.damage).toBe(
     '+1{skadebonus}',
   );
+});
+
+describe('the bundled armour rustningar', () => {
+  function armour(): GearInput[] {
+    const ignored: string[] = [];
+    const read = gearFromYaml(armorYaml, ignored);
+    expect(ignored).toEqual([]);
+    if (!read.ok) {
+      throw new Error(read.problems.join(', '));
+    }
+    expect(read.weapons).toEqual([]);
+    return read.gear;
+  }
+
+  it('read as gear without anything left out, with unique names within the limit', () => {
+    const list = armour();
+
+    expect(list).toHaveLength(47);
+    expect(new Set(list.map((g) => g.name.toLowerCase())).size).toBe(47);
+    for (const g of list) {
+      expect(g.name.length).toBeLessThanOrEqual(MAX_GEAR_NAME);
+    }
+  });
+
+  it('protect the hit locations of the Humanoid table (1-7) that the piece covers', () => {
+    const byName = new Map(armour().map((g) => [g.name, g]));
+
+    expect(byName.get('Tunnhjälm')).toMatchObject({ locationAp: { 7: 8 } });
+    expect(byName.get('Armskydd, läder')).toMatchObject({ locationAp: { 5: 2, 6: 2 } });
+    expect(byName.get('Benskydd, metall')).toMatchObject({ locationAp: { 1: 7, 2: 7 } });
+    expect(byName.get('Harnesk, fjällpansar')).toMatchObject({ locationAp: { 3: 6, 4: 6 } });
+    expect(byName.get('Hauberk, ringbrynja')).toMatchObject({
+      locationAp: { 1: 5, 2: 5, 3: 5, 4: 5, 5: 5, 6: 5 },
+    });
+    expect(byName.get('Hel rustning, laminerad')).toMatchObject({ ap: 9 });
+    for (const g of byName.values()) {
+      expect(Object.keys(g.locationAp ?? {}).every((l) => +l >= 1 && +l <= 7)).toBe(true);
+    }
+  });
 });
