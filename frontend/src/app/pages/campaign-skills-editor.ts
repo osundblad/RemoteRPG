@@ -12,7 +12,8 @@ import { BoardStore } from '../core/board.store';
 import { CampaignSkill } from '../core/models';
 import { ConfirmDialog } from '../board/confirm-dialog';
 import { Icon } from '../ui/icon';
-import { moveItem, RowReorder } from '../ui/row-reorder';
+import { SaveBar } from '../ui/save-bar';
+import { moveItem, RowReorder, ReorderHandle, ReorderRow } from '../ui/row-reorder';
 
 /**
  * The server takes at most this many skills, and this many entries with the groups, with names of at most this many
@@ -31,7 +32,7 @@ export const MAX_SKILL_NAME = 40;
  */
 @Component({
   selector: 'app-campaign-skills-editor',
-  imports: [ConfirmDialog, Icon],
+  imports: [ReorderRow, ReorderHandle, SaveBar, ConfirmDialog, Icon],
   template: `
     <label class="track">
       <input
@@ -66,27 +67,14 @@ export const MAX_SKILL_NAME = 40;
     <ul class="skills">
       @for (skill of draft(); track $index; let i = $index) {
         <li
-          #row
           [class.group]="skill.group"
-          [class.drop-before]="reorder.dropAt()?.index === i && !reorder.dropAt()?.after"
-          [class.drop-after]="reorder.dropAt()?.index === i && reorder.dropAt()?.after"
-          (dragover)="reorder.over($event, i)"
-          (dragleave)="reorder.leave($event)"
-          (drop)="reorder.drop($event, i)"
+          [appReorderRow]="reorder"
+          [reorderIndex]="i"
+          [reorderCount]="draft().length"
         >
-          <button
-            type="button"
-            class="icon handle"
-            draggable="true"
-            data-reorder-handle
-            [attr.aria-label]="'Move ' + (skill.name || (skill.group ? 'group' : 'skill'))"
-            title="Drag, or Alt+Up/Down, to move"
-            (dragstart)="reorder.start($event, i, row)"
-            (dragend)="reorder.end()"
-            (keydown)="reorder.key($event, i, draft().length)"
-          >
-            <app-icon name="grip" [size]="16" />
-          </button>
+          <app-reorder-handle
+            [label]="'Move ' + (skill.name || (skill.group ? 'group' : 'skill'))"
+          />
           <input
             #name
             type="text"
@@ -113,29 +101,20 @@ export const MAX_SKILL_NAME = 40;
       }
     </ul>
 
-    <div class="actions">
+    <app-save-bar
+      [dirty]="dirty()"
+      [saving]="saving()"
+      [saved]="saved()"
+      [problem]="problem()"
+      [error]="error()"
+      (revert)="revert()"
+      (save)="save()"
+    >
       <button type="button" [disabled]="skillCount() >= maxSkills || full()" (click)="add(false)">
         Add skill
       </button>
       <button type="button" [disabled]="full()" (click)="add(true)">Add group</button>
-      <span class="spacer"></span>
-      @if (problem(); as text) {
-        <span class="problem" role="status">{{ text }}</span>
-      } @else if (error(); as text) {
-        <span class="problem" role="alert">{{ text }}</span>
-      } @else if (saved() && !dirty()) {
-        <span class="saved" role="status">Saved</span>
-      }
-      <button type="button" [disabled]="!dirty() || saving()" (click)="revert()">Revert</button>
-      <button
-        type="button"
-        class="primary"
-        [disabled]="!dirty() || !!problem() || saving()"
-        (click)="save()"
-      >
-        {{ saving() ? 'Saving...' : 'Save' }}
-      </button>
-    </div>
+    </app-save-bar>
   `,
   styles: `
     .track {
@@ -181,16 +160,6 @@ export const MAX_SKILL_NAME = 40;
       font-weight: 600;
       border-style: dashed;
     }
-    li.drop-before {
-      box-shadow: 0 -2px 0 var(--accent);
-    }
-    li.drop-after {
-      box-shadow: 0 2px 0 var(--accent);
-    }
-    .handle {
-      cursor: grab;
-      color: var(--muted);
-    }
     li.empty {
       padding-left: 0;
       color: var(--muted);
@@ -198,29 +167,6 @@ export const MAX_SKILL_NAME = 40;
     .name {
       flex: 1;
       min-width: 0;
-    }
-    .icon {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      padding: 0.3rem;
-    }
-    .actions {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 0.5rem;
-    }
-    .spacer {
-      flex: 1;
-    }
-    .problem {
-      color: #ff8a80;
-      font-size: 0.9rem;
-    }
-    .saved {
-      color: #46c46a;
-      font-size: 0.9rem;
     }
   `,
 })

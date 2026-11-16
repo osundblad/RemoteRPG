@@ -12,7 +12,8 @@ import { ConfirmDialog } from '../board/confirm-dialog';
 import { BoardStore } from '../core/board.store';
 import { CampaignStat, StatModifierStyle } from '../core/models';
 import { Icon } from '../ui/icon';
-import { moveItem, RowReorder } from '../ui/row-reorder';
+import { SaveBar } from '../ui/save-bar';
+import { moveItem, RowReorder, ReorderHandle, ReorderRow } from '../ui/row-reorder';
 
 /** The server takes at most this many stats, with names and abbreviations of at most this many characters. */
 export const MAX_STATS = 24;
@@ -26,7 +27,7 @@ export const MAX_STAT_ABBREVIATION = 8;
  */
 @Component({
   selector: 'app-campaign-stats-editor',
-  imports: [ConfirmDialog, Icon],
+  imports: [ReorderRow, ReorderHandle, SaveBar, ConfirmDialog, Icon],
   template: `
     <fieldset class="style" role="radiogroup" aria-label="Modified stats shown as">
       <legend>Modified stats shown as</legend>
@@ -55,27 +56,8 @@ export const MAX_STAT_ABBREVIATION = 8;
     </fieldset>
     <ul class="stats">
       @for (stat of draft(); track $index; let i = $index) {
-        <li
-          #row
-          [class.drop-before]="reorder.dropAt()?.index === i && !reorder.dropAt()?.after"
-          [class.drop-after]="reorder.dropAt()?.index === i && reorder.dropAt()?.after"
-          (dragover)="reorder.over($event, i)"
-          (dragleave)="reorder.leave($event)"
-          (drop)="reorder.drop($event, i)"
-        >
-          <button
-            type="button"
-            class="icon handle"
-            draggable="true"
-            data-reorder-handle
-            [attr.aria-label]="'Move ' + (stat.name || 'stat')"
-            title="Drag, or Alt+Up/Down, to move"
-            (dragstart)="reorder.start($event, i, row)"
-            (dragend)="reorder.end()"
-            (keydown)="reorder.key($event, i, draft().length)"
-          >
-            <app-icon name="grip" [size]="16" />
-          </button>
+        <li [appReorderRow]="reorder" [reorderIndex]="i" [reorderCount]="draft().length">
+          <app-reorder-handle [label]="'Move ' + (stat.name || 'stat')" />
           <input
             #name
             type="text"
@@ -111,28 +93,19 @@ export const MAX_STAT_ABBREVIATION = 8;
       }
     </ul>
 
-    <div class="actions">
+    <app-save-bar
+      [dirty]="dirty()"
+      [saving]="saving()"
+      [saved]="saved()"
+      [problem]="problem()"
+      [error]="error()"
+      (revert)="revert()"
+      (save)="save()"
+    >
       <button type="button" [disabled]="draft().length >= maxStats" (click)="add()">
         Add stat
       </button>
-      <span class="spacer"></span>
-      @if (problem(); as text) {
-        <span class="problem" role="status">{{ text }}</span>
-      } @else if (error(); as text) {
-        <span class="problem" role="alert">{{ text }}</span>
-      } @else if (saved() && !dirty()) {
-        <span class="saved" role="status">Saved</span>
-      }
-      <button type="button" [disabled]="!dirty() || saving()" (click)="revert()">Revert</button>
-      <button
-        type="button"
-        class="primary"
-        [disabled]="!dirty() || !!problem() || saving()"
-        (click)="save()"
-      >
-        {{ saving() ? 'Saving...' : 'Save' }}
-      </button>
-    </div>
+    </app-save-bar>
 
     <app-confirm-dialog
       [open]="confirmRemoval() !== null"
@@ -187,16 +160,6 @@ export const MAX_STAT_ABBREVIATION = 8;
       align-items: center;
       gap: 0.4rem;
     }
-    li.drop-before {
-      box-shadow: 0 -2px 0 var(--accent);
-    }
-    li.drop-after {
-      box-shadow: 0 2px 0 var(--accent);
-    }
-    .handle {
-      cursor: grab;
-      color: var(--muted);
-    }
     li.empty {
       color: var(--muted);
     }
@@ -207,28 +170,6 @@ export const MAX_STAT_ABBREVIATION = 8;
     .abbreviation {
       width: 5.5rem;
       text-transform: uppercase;
-    }
-    .icon {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      padding: 0.3rem;
-    }
-    .actions {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-    }
-    .spacer {
-      flex: 1;
-    }
-    .problem {
-      color: #ff8a80;
-      font-size: 0.9rem;
-    }
-    .saved {
-      color: #46c46a;
-      font-size: 0.9rem;
     }
   `,
 })

@@ -144,7 +144,7 @@ interface Drag {
         var(--cell) var(--cell),
         calc(var(--cell) / 2) calc(var(--cell) / 2),
         calc(var(--cell) / 2) calc(var(--cell) / 2);
-      border: 1px solid #ffffff22;
+      border: 1px solid var(--border);
       border-radius: 6px;
       touch-action: none;
     }
@@ -174,7 +174,7 @@ interface Drag {
       outline: 2px solid var(--accent);
     }
     .blocked .body {
-      outline-color: #ff8a80;
+      outline-color: var(--error);
     }
     .corner {
       position: absolute;

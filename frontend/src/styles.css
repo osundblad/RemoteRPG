@@ -4,6 +4,18 @@
   --text: #e8e9ee;
   --muted: #9ea1ad;
   --accent: #5b7cfa;
+  /* Inputs and buttons. */
+  --field: #2f323d;
+  /* Borders: the usual one, and a stronger one for popups and boxes over the board. */
+  --border: #ffffff22;
+  --border-strong: #ffffff33;
+  /* Text that tells something went wrong or worked. */
+  --error: #ff8a80;
+  --success: #46c46a;
+  /* Background of destructive buttons. */
+  --danger: #8b2b2b;
+  /* Dims the page behind a modal dialog. */
+  --scrim: #000000a0;
   color-scheme: dark;
 }
 
@@ -30,8 +42,8 @@ select,
 button {
   font: inherit;
   color: inherit;
-  background: #2f323d;
-  border: 1px solid #ffffff22;
+  background: var(--field);
+  border: 1px solid var(--border);
   border-radius: 8px;
   padding: 0.5rem 0.7rem;
 }
@@ -107,7 +119,7 @@ button.active {
   color: #fff;
 }
 button.danger {
-  background: #8b2b2b;
+  background: var(--danger);
   color: #fff;
 }
 /* The trashcan that removes something, with <app-icon name="trash" [size]="16" />; looks the same everywhere. */
@@ -120,6 +132,13 @@ button.trash {
 }
 button.trash:hover:not(:disabled) {
   color: #e5534b;
+}
+/* A button showing only an icon, e.g. <app-icon name="trash" [size]="16" />, with an aria-label. */
+button.icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.3rem;
 }
 button.small {
   padding: 0.2rem 0.6rem;
@@ -139,4 +158,34 @@ button.color-box.active {
     linear-gradient(to top right, transparent 50%, var(--color-solid) 50%),
     linear-gradient(var(--color), var(--color)),
     repeating-conic-gradient(#9a9a9a 0 25%, #d6d6d6 0 50%) 0 0 / 6px 6px;
+}
+
+/* Takes the free space in a row of flex items, pushing what follows to the end. */
+.spacer {
+  flex: 1;
+}
+
+/* Status text next to buttons: why something cannot be done or failed, or that it worked. */
+.problem {
+  color: var(--error);
+  font-size: 0.9rem;
+}
+.saved {
+  color: var(--success);
+  font-size: 0.9rem;
+}
+
+/* A list of rows that can be reordered (ui/row-reorder.ts): a line marks where a dragged row would land. */
+.drop-before {
+  box-shadow: 0 -2px 0 var(--accent);
+}
+.drop-after {
+  box-shadow: 0 2px 0 var(--accent);
+}
+
+/* The column of a full page (home, settings, admin, random tables); --page-width sets how wide it gets. */
+.page {
+  max-width: var(--page-width, 1100px);
+  margin: 0 auto;
+  padding: 2rem 1rem;
 }

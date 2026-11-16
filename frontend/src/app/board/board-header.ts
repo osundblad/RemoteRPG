@@ -122,7 +122,7 @@ import { solidColor } from './color-box';
       display: inline-flex;
     }
     .conn.ok {
-      color: #46c46a;
+      color: var(--success);
     }
     .invite code {
       background: #000;

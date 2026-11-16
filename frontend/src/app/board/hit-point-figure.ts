@@ -218,7 +218,7 @@ export function parseHpChange(text: string): number | null {
       --cell: 3rem;
       padding: 0.5rem 0.6rem 0.6rem;
       background: var(--panel);
-      border: 1px solid #ffffff22;
+      border: 1px solid var(--border);
       border-radius: 10px;
       box-shadow: 0 8px 24px #0009;
       max-width: calc(100vw - 16px);
@@ -269,7 +269,7 @@ export function parseHpChange(text: string): number | null {
       gap: 0.1rem;
       height: 100%;
       padding: 0.2rem 0.25rem;
-      border: 1px solid #ffffff33;
+      border: 1px solid var(--border-strong);
       border-radius: 8px;
       background: #ffffff0d;
       overflow: hidden auto;
@@ -362,7 +362,7 @@ export function parseHpChange(text: string): number | null {
     }
     .pip.crossed {
       background: #d64545;
-      border-color: #ff8a80;
+      border-color: var(--error);
     }
     .change {
       display: flex;
@@ -377,7 +377,7 @@ export function parseHpChange(text: string): number | null {
     }
     .problem {
       margin: 0.4rem 0 0;
-      color: #ff8a80;
+      color: var(--error);
       font-size: 0.85rem;
       max-width: 22rem;
     }

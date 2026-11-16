@@ -474,12 +474,6 @@ const MAX_SIZE = 50;
     .row.unrevealed .pick {
       opacity: 0.55;
     }
-    .row.drop-before {
-      box-shadow: 0 -2px 0 var(--accent);
-    }
-    .row.drop-after {
-      box-shadow: 0 2px 0 var(--accent);
-    }
     .grip {
       flex: none;
       display: inline-flex;
@@ -529,7 +523,7 @@ const MAX_SIZE = 50;
       width: 1rem;
       height: 1rem;
       object-fit: cover;
-      border: 1px solid #ffffff33;
+      border: 1px solid var(--border-strong);
     }
     .swatch.plain {
       box-sizing: border-box;

@@ -153,7 +153,7 @@ export interface TipAnchor {
       text-decoration: line-through;
     }
     .wounds app-icon {
-      color: #ff8a80;
+      color: var(--error);
     }
     .state-list.after,
     .wounds.after {
@@ -162,7 +162,7 @@ export interface TipAnchor {
       border-top: 1px solid #555;
     }
     .wounds .left {
-      color: #ff8a80;
+      color: var(--error);
     }
     .wounds .down .name {
       font-weight: 600;

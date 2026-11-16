@@ -15,7 +15,8 @@ import { freeSpot, inGrid, overlap } from '../core/hit-figure';
 import { HitLocation, HitLocationBox, HitLocationTable } from '../core/models';
 import { downloadText, sheetFileName } from '../core/sheet-yaml';
 import { Icon } from '../ui/icon';
-import { moveItem, RowReorder } from '../ui/row-reorder';
+import { Modal } from '../ui/modal';
+import { moveItem, RowReorder, ReorderHandle, ReorderRow } from '../ui/row-reorder';
 import { HitFigureLayout } from './hit-figure-layout';
 
 /** The server takes at most this many locations, names of at most this many characters, and dice with this many sides. */
@@ -109,195 +110,153 @@ export function tableProblem(table: HitLocationTable, totalHp: boolean): string 
  */
 @Component({
   selector: 'app-hit-location-table-dialog',
-  imports: [Icon, HitFigureLayout],
+  imports: [Modal, ReorderRow, ReorderHandle, Icon, HitFigureLayout],
   template: `
-    <div class="backdrop" (keydown.escape)="cancelled.emit()">
-      <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="table-dialog-heading">
-        <h2 id="table-dialog-heading">
-          {{ adding() ? 'Add hit location table' : 'Edit hit location table' }}
-        </h2>
-        <div class="row head">
+    <app-modal
+      [heading]="adding() ? 'Add hit location table' : 'Edit hit location table'"
+      width="36rem"
+      [closeOnBackdrop]="false"
+      (cancelled)="cancelled.emit()"
+    >
+      <div class="row head">
+        <input
+          #tableName
+          class="name-col"
+          type="text"
+          aria-label="Table name"
+          placeholder="Name"
+          [maxLength]="maxName"
+          [value]="draft().name"
+          (input)="change({ name: valueOf($event) })"
+        />
+        <label class="roll-col die">
+          D
           <input
-            #tableName
-            class="name-col"
-            type="text"
-            aria-label="Table name"
-            placeholder="Name"
-            [maxLength]="maxName"
-            [value]="draft().name"
-            (input)="change({ name: valueOf($event) })"
+            type="number"
+            aria-label="Hit location die"
+            [min]="minDie"
+            [max]="maxDie"
+            [value]="draft().die"
+            (input)="change({ die: numberOf($event) })"
           />
-          <label class="roll-col die">
-            D
-            <input
-              type="number"
-              aria-label="Hit location die"
-              [min]="minDie"
-              [max]="maxDie"
-              [value]="draft().die"
-              (input)="change({ die: numberOf($event) })"
-            />
-          </label>
-          <span class="remove-space"></span>
-        </div>
-        <ul class="locations">
-          @for (location of draft().locations; track $index; let i = $index) {
-            <li
-              #row
-              class="row"
-              [class.drop-before]="reorder.dropAt()?.index === i && !reorder.dropAt()?.after"
-              [class.drop-after]="reorder.dropAt()?.index === i && reorder.dropAt()?.after"
-              (dragover)="reorder.over($event, i)"
-              (dragleave)="reorder.leave($event)"
-              (drop)="reorder.drop($event, i)"
-            >
-              <button
-                type="button"
-                class="icon handle"
-                draggable="true"
-                data-reorder-handle
-                [attr.aria-label]="'Move ' + (location.name.trim() || 'location')"
-                title="Drag, or Alt+Up/Down, to move"
-                (dragstart)="reorder.start($event, i, row)"
-                (dragend)="reorder.end()"
-                (keydown)="reorder.key($event, i, draft().locations.length)"
-              >
-                <app-icon name="grip" [size]="16" />
-              </button>
-              <input
-                #name
-                class="name-col"
-                type="text"
-                aria-label="Hit location name"
-                placeholder="Name"
-                [maxLength]="maxName"
-                [value]="location.name"
-                (input)="update(i, { name: valueOf($event) })"
-              />
-              <span class="roll-col rolls">
-                <input
-                  type="number"
-                  min="1"
-                  [max]="draft().die"
-                  [attr.aria-label]="'Lowest roll of ' + (location.name.trim() || 'the location')"
-                  [value]="location.rollFrom"
-                  (input)="update(i, { rollFrom: numberOf($event) })"
-                />
-                <span aria-hidden="true">-</span>
-                <input
-                  type="number"
-                  min="1"
-                  [max]="draft().die"
-                  [attr.aria-label]="'Highest roll of ' + (location.name.trim() || 'the location')"
-                  [value]="location.rollTo"
-                  (input)="update(i, { rollTo: numberOf($event) })"
-                />
-              </span>
-              <button
-                type="button"
-                class="icon"
-                [attr.aria-label]="'Remove ' + (location.name.trim() || 'location')"
-                title="Remove from the list"
-                (click)="remove(i)"
-              >
-                <app-icon name="trash" [size]="16" />
-              </button>
-            </li>
-          } @empty {
-            <li class="empty">No hit locations.</li>
-          }
-        </ul>
-        <div class="add-location">
-          <button
-            type="button"
-            [disabled]="draft().locations.length >= maxLocations"
-            (click)="add()"
-          >
-            Add location
-          </button>
-        </div>
-        @if (!problem() && gapHint(); as hint) {
-          <p class="hint" role="status">{{ hint }}</p>
-        }
-        @if (draft().locations.length) {
-          <h4 class="figure-title">Figure</h4>
-          <p class="hint">
-            Place the locations to form a body, and Total HP anywhere beside it. Ctrl-click
-            (Cmd-click on a Mac) a PC or NPC on the map to see it and record damage.
-          </p>
-          <app-hit-figure-layout
-            [locations]="draft().locations"
-            [total]="totalHpUsed()"
-            [totalBox]="draft().totalBox ?? null"
-            (boxesChange)="setBoxes($event)"
-            (totalBoxChange)="change({ totalBox: $event })"
-          />
-        }
-        @if (problem(); as text) {
-          <p class="problem" role="status">{{ text }}</p>
-        }
-        @if (fileProblem(); as text) {
-          <p class="file-problem" role="alert">{{ text }}</p>
-        } @else if (notice(); as text) {
-          <p class="notice" role="status">{{ text }}</p>
-        }
-        <div class="buttons">
-          <button
-            type="button"
-            class="small"
-            title="Download the table as a file (YAML)"
-            (click)="download()"
-          >
-            <app-icon name="export" [size]="14" /> Download
-          </button>
-          <button
-            type="button"
-            class="small"
-            title="Fill the table from a table or campaign settings file (YAML), replacing what is in it; Done keeps it"
-            (click)="fileInput.click()"
-          >
-            <app-icon name="import" [size]="14" /> Upload
-          </button>
-          <input
-            #fileInput
-            type="file"
-            accept=".yaml,.yml,application/yaml,text/yaml"
-            hidden
-            (change)="upload($event)"
-          />
-          <span class="spacer"></span>
-          <button type="button" (click)="cancelled.emit()">Cancel</button>
-          <button type="button" class="primary" [disabled]="!!problem()" (click)="finish()">
-            {{ adding() ? 'Add' : 'Done' }}
-          </button>
-        </div>
+        </label>
+        <span class="remove-space"></span>
       </div>
-    </div>
+      <ul class="locations">
+        @for (location of draft().locations; track $index; let i = $index) {
+          <li
+            class="row"
+            [appReorderRow]="reorder"
+            [reorderIndex]="i"
+            [reorderCount]="draft().locations.length"
+          >
+            <app-reorder-handle [label]="'Move ' + (location.name.trim() || 'location')" />
+            <input
+              #name
+              class="name-col"
+              type="text"
+              aria-label="Hit location name"
+              placeholder="Name"
+              [maxLength]="maxName"
+              [value]="location.name"
+              (input)="update(i, { name: valueOf($event) })"
+            />
+            <span class="roll-col rolls">
+              <input
+                type="number"
+                min="1"
+                [max]="draft().die"
+                [attr.aria-label]="'Lowest roll of ' + (location.name.trim() || 'the location')"
+                [value]="location.rollFrom"
+                (input)="update(i, { rollFrom: numberOf($event) })"
+              />
+              <span aria-hidden="true">-</span>
+              <input
+                type="number"
+                min="1"
+                [max]="draft().die"
+                [attr.aria-label]="'Highest roll of ' + (location.name.trim() || 'the location')"
+                [value]="location.rollTo"
+                (input)="update(i, { rollTo: numberOf($event) })"
+              />
+            </span>
+            <button
+              type="button"
+              class="icon"
+              [attr.aria-label]="'Remove ' + (location.name.trim() || 'location')"
+              title="Remove from the list"
+              (click)="remove(i)"
+            >
+              <app-icon name="trash" [size]="16" />
+            </button>
+          </li>
+        } @empty {
+          <li class="empty">No hit locations.</li>
+        }
+      </ul>
+      <div class="add-location">
+        <button type="button" [disabled]="draft().locations.length >= maxLocations" (click)="add()">
+          Add location
+        </button>
+      </div>
+      @if (!problem() && gapHint(); as hint) {
+        <p class="hint" role="status">{{ hint }}</p>
+      }
+      @if (draft().locations.length) {
+        <h4 class="figure-title">Figure</h4>
+        <p class="hint">
+          Place the locations to form a body, and Total HP anywhere beside it. Ctrl-click (Cmd-click
+          on a Mac) a PC or NPC on the map to see it and record damage.
+        </p>
+        <app-hit-figure-layout
+          [locations]="draft().locations"
+          [total]="totalHpUsed()"
+          [totalBox]="draft().totalBox ?? null"
+          (boxesChange)="setBoxes($event)"
+          (totalBoxChange)="change({ totalBox: $event })"
+        />
+      }
+      @if (problem(); as text) {
+        <p class="problem" role="status">{{ text }}</p>
+      }
+      @if (fileProblem(); as text) {
+        <p class="file-problem" role="alert">{{ text }}</p>
+      } @else if (notice(); as text) {
+        <p class="notice" role="status">{{ text }}</p>
+      }
+      <div class="buttons">
+        <button
+          type="button"
+          class="small"
+          title="Download the table as a file (YAML)"
+          (click)="download()"
+        >
+          <app-icon name="export" [size]="14" /> Download
+        </button>
+        <button
+          type="button"
+          class="small"
+          title="Fill the table from a table or campaign settings file (YAML), replacing what is in it; Done keeps it"
+          (click)="fileInput.click()"
+        >
+          <app-icon name="import" [size]="14" /> Upload
+        </button>
+        <input
+          #fileInput
+          type="file"
+          accept=".yaml,.yml,application/yaml,text/yaml"
+          hidden
+          (change)="upload($event)"
+        />
+        <span class="spacer"></span>
+        <button type="button" (click)="cancelled.emit()">Cancel</button>
+        <button type="button" class="primary" [disabled]="!!problem()" (click)="finish()">
+          {{ adding() ? 'Add' : 'Done' }}
+        </button>
+      </div>
+    </app-modal>
   `,
   styles: `
-    .backdrop {
-      position: fixed;
-      inset: 0;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: #000000a0;
-      z-index: 100;
-    }
-    .dialog {
-      width: min(36rem, calc(100vw - 2rem));
-      max-height: calc(100vh - 2rem);
-      overflow: auto;
-      padding: 1.25rem;
-      background: var(--panel);
-      border: 1px solid #ffffff22;
-      border-radius: 12px;
-      box-shadow: 0 10px 40px #000000b0;
-    }
-    h2 {
-      margin: 0 0 0.75rem;
-      font-size: 1.1rem;
-    }
     .row {
       display: flex;
       align-items: center;
@@ -349,12 +308,6 @@ export function tableProblem(table: HitLocationTable, totalHp: boolean): string 
       flex-direction: column;
       gap: 0.4rem;
     }
-    li.drop-before {
-      box-shadow: 0 -2px 0 var(--accent);
-    }
-    li.drop-after {
-      box-shadow: 0 2px 0 var(--accent);
-    }
     li.empty {
       color: var(--muted);
     }
@@ -363,16 +316,6 @@ export function tableProblem(table: HitLocationTable, totalHp: boolean): string 
     }
     .figure-title {
       margin: 0.75rem 0 0.25rem;
-    }
-    .icon {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      padding: 0.3rem;
-    }
-    .handle {
-      cursor: grab;
-      color: var(--muted);
     }
     .hint {
       margin: 0 0 0.5rem;
@@ -384,9 +327,6 @@ export function tableProblem(table: HitLocationTable, totalHp: boolean): string 
       align-items: center;
       gap: 0.6rem;
       margin-top: 0.75rem;
-    }
-    .spacer {
-      flex: 1;
     }
     .small {
       display: inline-flex;
@@ -401,7 +341,7 @@ export function tableProblem(table: HitLocationTable, totalHp: boolean): string 
     }
     .problem,
     .file-problem {
-      color: #ff8a80;
+      color: var(--error);
     }
     .notice {
       color: var(--muted);

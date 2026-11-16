@@ -605,7 +605,7 @@ function loadCollapsed(): ReadonlySet<TokenType> {
       padding: 0 0.2rem;
       border-radius: 0.5rem;
       background: #5b7cfa55;
-      border: 1px solid #ffffff33;
+      border: 1px solid var(--border-strong);
       font-size: 0.7rem;
       font-weight: 600;
       line-height: calc(1rem - 2px);
@@ -618,7 +618,7 @@ function loadCollapsed(): ReadonlySet<TokenType> {
       height: 1rem;
       border-radius: 50%;
       object-fit: cover;
-      border: 1px solid #ffffff33;
+      border: 1px solid var(--border-strong);
     }
     .name {
       flex: 1;

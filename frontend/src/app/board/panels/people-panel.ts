@@ -99,7 +99,7 @@ import { Icon } from '../../ui/icon';
       width: 0.7rem;
       height: 0.7rem;
       border-radius: 50%;
-      background: #46c46a;
+      background: var(--success);
       box-shadow: 0 0 0 2px #46c46a40;
     }
     .dot.away {

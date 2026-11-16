@@ -12,7 +12,8 @@ import { BoardStore } from '../core/board.store';
 import { GeneratorApiService } from '../core/generator-api.service';
 import { DERIVED_SECTIONS, DerivedSection, DerivedValue } from '../core/models';
 import { Icon } from '../ui/icon';
-import { moveItem, RowReorder } from '../ui/row-reorder';
+import { SaveBar } from '../ui/save-bar';
+import { moveItem, RowReorder, ReorderHandle, ReorderRow } from '../ui/row-reorder';
 import { MAX_STAT_NAME } from './campaign-stats-editor';
 
 /** The server takes at most this many derived values. */
@@ -40,7 +41,7 @@ const SECTION_LABELS: Record<DerivedSection, string> = {
  */
 @Component({
   selector: 'app-campaign-derived-values-editor',
-  imports: [Icon],
+  imports: [ReorderRow, ReorderHandle, SaveBar, Icon],
   template: `
     <p class="hint">
       Shown on every sheet, at the end of a section, worked out from the sheet's stats as they are
@@ -55,30 +56,11 @@ const SECTION_LABELS: Record<DerivedSection, string> = {
       <ul class="tables-list" aria-label="Tables projects">
         @for (id of tablesDraft(); track $index; let i = $index) {
           <li
-            #tablesRow
-            [class.drop-before]="
-              tablesReorder.dropAt()?.index === i && !tablesReorder.dropAt()?.after
-            "
-            [class.drop-after]="
-              tablesReorder.dropAt()?.index === i && tablesReorder.dropAt()?.after
-            "
-            (dragover)="tablesReorder.over($event, i)"
-            (dragleave)="tablesReorder.leave($event)"
-            (drop)="tablesReorder.drop($event, i)"
+            [appReorderRow]="tablesReorder"
+            [reorderIndex]="i"
+            [reorderCount]="tablesDraft().length"
           >
-            <button
-              type="button"
-              class="icon handle"
-              draggable="true"
-              data-reorder-handle
-              [attr.aria-label]="'Move ' + projectName(id)"
-              title="Drag, or Alt+Up/Down, to move"
-              (dragstart)="tablesReorder.start($event, i, tablesRow)"
-              (dragend)="tablesReorder.end()"
-              (keydown)="tablesReorder.key($event, i, tablesDraft().length)"
-            >
-              <app-icon name="grip" [size]="16" />
-            </button>
+            <app-reorder-handle [label]="'Move ' + projectName(id)" />
             <select
               class="name"
               aria-label="Tables project"
@@ -167,28 +149,19 @@ const SECTION_LABELS: Record<DerivedSection, string> = {
       }
     </ul>
 
-    <div class="actions">
+    <app-save-bar
+      [dirty]="dirty()"
+      [saving]="saving()"
+      [saved]="saved()"
+      [problem]="problem()"
+      [error]="error()"
+      (revert)="revert()"
+      (save)="save()"
+    >
       <button type="button" [disabled]="derivedDraft().length >= maxDerived" (click)="addDerived()">
         Add derived value
       </button>
-      <span class="spacer"></span>
-      @if (problem(); as text) {
-        <span class="problem" role="status">{{ text }}</span>
-      } @else if (error(); as text) {
-        <span class="problem" role="alert">{{ text }}</span>
-      } @else if (saved() && !dirty()) {
-        <span class="saved" role="status">Saved</span>
-      }
-      <button type="button" [disabled]="!dirty() || saving()" (click)="revert()">Revert</button>
-      <button
-        type="button"
-        class="primary"
-        [disabled]="!dirty() || !!problem() || saving()"
-        (click)="save()"
-      >
-        {{ saving() ? 'Saving...' : 'Save' }}
-      </button>
-    </div>
+    </app-save-bar>
   `,
   styles: `
     .tables {
@@ -233,44 +206,12 @@ const SECTION_LABELS: Record<DerivedSection, string> = {
       align-items: center;
       gap: 0.4rem;
     }
-    li.drop-before {
-      box-shadow: 0 -2px 0 var(--accent);
-    }
-    li.drop-after {
-      box-shadow: 0 2px 0 var(--accent);
-    }
-    .handle {
-      cursor: grab;
-      color: var(--muted);
-    }
     li.empty {
       color: var(--muted);
     }
     .name {
       flex: 1;
       min-width: 0;
-    }
-    .icon {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      padding: 0.3rem;
-    }
-    .actions {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-    }
-    .spacer {
-      flex: 1;
-    }
-    .problem {
-      color: #ff8a80;
-      font-size: 0.9rem;
-    }
-    .saved {
-      color: #46c46a;
-      font-size: 0.9rem;
     }
   `,
 })

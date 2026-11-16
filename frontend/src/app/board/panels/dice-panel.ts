@@ -235,7 +235,7 @@ export interface RollRequest {
     /* A thin line before each roll after the first. */
     .pc-grid .dice.later {
       padding-left: 0.4rem;
-      border-left: 1px solid #ffffff33;
+      border-left: 1px solid var(--border-strong);
     }
     .options {
       display: flex;

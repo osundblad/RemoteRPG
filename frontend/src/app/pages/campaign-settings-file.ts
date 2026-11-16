@@ -94,10 +94,10 @@ import { STATE_ICONS } from '../ui/icons';
       font-size: 0.9rem;
     }
     .saved {
-      color: #46c46a;
+      color: var(--success);
     }
     .problem {
-      color: #ff8a80;
+      color: var(--error);
       font-size: 0.9rem;
     }
   `,

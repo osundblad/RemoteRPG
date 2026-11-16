@@ -200,7 +200,7 @@ const MARGIN = 8;
         linear-gradient(to top right, transparent 50%, var(--swatch-solid) 50%) content-box,
         linear-gradient(var(--swatch), var(--swatch)) content-box,
         repeating-conic-gradient(#9a9a9a 0 25%, #d6d6d6 0 50%) 0 0 / 8px 8px content-box,
-        #2f323d;
+        var(--field);
     }
     .panel {
       position: fixed;
@@ -215,7 +215,7 @@ const MARGIN = 8;
       overflow: visible;
       background: var(--panel);
       color: var(--text);
-      border: 1px solid #ffffff33;
+      border: 1px solid var(--border-strong);
       border-radius: 10px;
       box-shadow: 0 10px 30px #000000aa;
       font-size: 0.85rem;
@@ -300,7 +300,7 @@ const MARGIN = 8;
       flex: none;
       width: 2rem;
       height: 2rem;
-      border: 1px solid #ffffff33;
+      border: 1px solid var(--border-strong);
       border-radius: 6px;
     }
     .hex {

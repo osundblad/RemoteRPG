@@ -1,6 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, effect, HostListener, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
 import { PaletteEditor } from '../board/palette-editor';
 import { BoardStore } from '../core/board.store';
 import {
@@ -13,7 +12,7 @@ import {
   SettingsService,
   SHORTCUT_ACTIONS,
 } from '../core/settings.service';
-import { Icon } from '../ui/icon';
+import { PageHeader } from '../ui/page-header';
 import { InfoTip } from '../ui/info-tip';
 import { CampaignGearEditor } from './campaign-gear-editor';
 import { CampaignSettingsFile } from './campaign-settings-file';
@@ -108,6 +107,7 @@ const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: s
 @Component({
   selector: 'app-settings-page',
   imports: [
+    PageHeader,
     CampaignGearEditor,
     CampaignSettingsFile,
     CampaignStatesEditor,
@@ -115,25 +115,13 @@ const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: s
     CampaignStatsEditor,
     CampaignDerivedValuesEditor,
     HitLocationsEditor,
-    Icon,
     InfoTip,
     NgTemplateOutlet,
     PaletteEditor,
   ],
   template: `
-    <main>
-      <header>
-        <h1>Settings</h1>
-        <button
-          type="button"
-          class="icon"
-          aria-label="Back to board"
-          title="Back to board"
-          (click)="router.navigate(['/board'])"
-        >
-          <app-icon name="back" />
-        </button>
-      </header>
+    <main class="page">
+      <app-page-header heading="Settings" />
 
       <div class="tabs" role="tablist" aria-label="Settings">
         @for (t of tabs(); track t.id) {
@@ -375,30 +363,12 @@ const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: s
   `,
   styles: `
     main {
-      max-width: 40rem;
-      margin: 0 auto;
-      padding: 2rem 1rem;
-    }
-    header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 1rem;
-      margin-bottom: 1.5rem;
-    }
-    h1 {
-      margin: 0;
-    }
-    header .icon {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      padding: 0.35rem 0.6rem;
+      --page-width: 40rem;
     }
     .tabs {
       display: flex;
       gap: 0.25rem;
-      border-bottom: 1px solid #ffffff22;
+      border-bottom: 1px solid var(--border);
     }
     .tabs button {
       margin-bottom: -1px;
@@ -413,14 +383,14 @@ const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: s
       color: var(--text);
     }
     .tabs button.active {
-      border-color: #ffffff22;
+      border-color: var(--border);
       background: var(--panel);
       color: var(--text);
     }
     .panel {
       padding: 1.25rem;
       background: var(--panel);
-      border: 1px solid #ffffff22;
+      border: 1px solid var(--border);
       border-top: 0;
       border-radius: 0 0 10px 10px;
     }
@@ -520,7 +490,6 @@ const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: s
 export class SettingsPage {
   protected readonly store = inject(BoardStore);
   protected readonly settings = inject(SettingsService);
-  protected readonly router = inject(Router);
 
   protected readonly tabs = computed(() => TABS.filter((t) => !t.gmOnly || this.store.isGm()));
   private readonly stored = storedView();

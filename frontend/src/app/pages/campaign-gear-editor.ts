@@ -15,9 +15,10 @@ import { cleanGear, GearEditor, gearProblem, MAX_GEAR } from '../ui/gear-editor'
  * draft and saved for the whole campaign. PCs/NPCs get copies on their sheets, which changing the library leaves as
  * they are.
  */
+import { SaveBar } from '../ui/save-bar';
 @Component({
   selector: 'app-campaign-gear-editor',
-  imports: [GearEditor],
+  imports: [SaveBar, GearEditor],
   template: `
     @if (!armor()) {
       <p class="hint">Switch on Armor points under Hit points for gear to have armor points.</p>
@@ -93,7 +94,15 @@ import { cleanGear, GearEditor, gearProblem, MAX_GEAR } from '../ui/gear-editor'
     @if (notice(); as text) {
       <p class="notice" role="status">{{ text }}</p>
     }
-    <div class="actions">
+    <app-save-bar
+      [dirty]="dirty()"
+      [saving]="saving()"
+      [saved]="saved()"
+      [problem]="problem()"
+      [error]="error()"
+      (revert)="revert()"
+      (save)="save()"
+    >
       <button
         type="button"
         title="Download the gear and weapons below as a file to edit and upload again"
@@ -102,24 +111,7 @@ import { cleanGear, GearEditor, gearProblem, MAX_GEAR } from '../ui/gear-editor'
       >
         Download library
       </button>
-      <span class="spacer"></span>
-      @if (problem(); as text) {
-        <span class="problem" role="status">{{ text }}</span>
-      } @else if (error(); as text) {
-        <span class="problem" role="alert">{{ text }}</span>
-      } @else if (saved() && !dirty()) {
-        <span class="saved" role="status">Saved</span>
-      }
-      <button type="button" [disabled]="!dirty() || saving()" (click)="revert()">Revert</button>
-      <button
-        type="button"
-        class="primary"
-        [disabled]="!dirty() || !!problem() || saving()"
-        (click)="save()"
-      >
-        {{ saving() ? 'Saving...' : 'Save' }}
-      </button>
-    </div>
+    </app-save-bar>
   `,
   styles: `
     .heading {
@@ -140,23 +132,8 @@ import { cleanGear, GearEditor, gearProblem, MAX_GEAR } from '../ui/gear-editor'
       color: var(--muted);
       font-size: 0.85rem;
     }
-    .actions {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 0.5rem;
+    app-save-bar {
       margin-top: 0.6rem;
-    }
-    .spacer {
-      flex: 1;
-    }
-    .problem {
-      color: #ff8a80;
-      font-size: 0.9rem;
-    }
-    .saved {
-      color: #46c46a;
-      font-size: 0.9rem;
     }
   `,
 })

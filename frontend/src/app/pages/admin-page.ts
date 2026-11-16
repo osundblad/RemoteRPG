@@ -9,49 +9,38 @@ import { BoardStore } from '../core/board.store';
 import { AdminSession, ImageInfo, ImageType, SessionInfo } from '../core/models';
 import { RejoinKeysService } from '../core/rejoin-keys.service';
 import { Icon } from '../ui/icon';
+import { PageHeader } from '../ui/page-header';
 
 /** GM-only overview, export, import and deletion of every campaign stored by this installation. */
 @Component({
   selector: 'app-admin-page',
-  imports: [DatePipe, NgTemplateOutlet, ConfirmDialog, Icon],
+  imports: [PageHeader, DatePipe, NgTemplateOutlet, ConfirmDialog, Icon],
   template: `
-    <main>
-      <header>
-        <div>
-          <h1>Game sessions</h1>
-          <p>All campaigns stored on this RemoteRPG server.</p>
-        </div>
-        <div class="header-actions">
-          <input
-            #importInput
-            type="file"
-            class="sr-only"
-            accept=".zip,application/zip"
-            tabindex="-1"
-            aria-hidden="true"
-            (change)="importFile($event)"
-          />
-          <button
-            type="button"
-            class="with-icon"
-            [disabled]="importing()"
-            title="Create a new campaign from a file made with Export"
-            (click)="importInput.click()"
-          >
-            <app-icon name="import" [size]="16" />
-            {{ importing() ? 'Importing...' : 'Import campaign' }}
-          </button>
-          <button
-            type="button"
-            class="icon"
-            aria-label="Back to board"
-            title="Back to board"
-            (click)="router.navigate(['/board'])"
-          >
-            <app-icon name="back" />
-          </button>
-        </div>
-      </header>
+    <main class="page">
+      <app-page-header
+        heading="Game sessions"
+        subtitle="All campaigns stored on this RemoteRPG server."
+      >
+        <input
+          #importInput
+          type="file"
+          class="sr-only"
+          accept=".zip,application/zip"
+          tabindex="-1"
+          aria-hidden="true"
+          (change)="importFile($event)"
+        />
+        <button
+          type="button"
+          class="with-icon"
+          [disabled]="importing()"
+          title="Create a new campaign from a file made with Export"
+          (click)="importInput.click()"
+        >
+          <app-icon name="import" [size]="16" />
+          {{ importing() ? 'Importing...' : 'Import campaign' }}
+        </button>
+      </app-page-header>
 
       @if (error(); as message) {
         <p class="error" role="alert">{{ message }}</p>
@@ -276,24 +265,10 @@ import { Icon } from '../ui/icon';
   `,
   styles: `
     main {
-      max-width: 1280px;
-      margin: 0 auto;
-      padding: 2rem 1rem;
+      --page-width: 1280px;
     }
-    header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 1rem;
-      margin-bottom: 1.5rem;
-    }
-    h1,
     p {
       margin: 0;
-    }
-    .header-actions {
-      display: flex;
-      gap: 0.5rem;
     }
     .notice {
       margin-bottom: 1rem;
@@ -309,12 +284,6 @@ import { Icon } from '../ui/icon';
       gap: 0.5rem;
       align-items: center;
     }
-    .header-actions .icon {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      padding: 0.35rem 0.6rem;
-    }
     .with-icon {
       display: inline-flex;
       align-items: center;
@@ -326,9 +295,9 @@ import { Icon } from '../ui/icon';
       align-items: center;
       justify-content: center;
       padding: 0.2rem;
-      border: 1px solid #ffffff22;
+      border: 1px solid var(--border);
       border-radius: 8px;
-      background: #2f323d;
+      background: var(--field);
       color: var(--muted);
     }
     a.export:hover {
@@ -345,13 +314,12 @@ import { Icon } from '../ui/icon';
     button.swap:hover:not(:disabled) {
       color: var(--text);
     }
-    header p,
     .empty {
       color: var(--muted);
     }
     .table-wrap {
       overflow-x: auto;
-      border: 1px solid #ffffff22;
+      border: 1px solid var(--border);
       border-radius: 10px;
     }
     table {
@@ -436,7 +404,7 @@ import { Icon } from '../ui/icon';
       margin: 0.4rem 0;
     }
     .library-notice {
-      color: #46c46a;
+      color: var(--success);
     }
     .library-error {
       color: #ff8a8a;
@@ -495,7 +463,7 @@ import { Icon } from '../ui/icon';
       gap: 0.4rem;
       padding: 0.6rem;
       background: var(--panel);
-      border: 1px solid #ffffff33;
+      border: 1px solid var(--border-strong);
       border-radius: 10px;
       box-shadow: 0 10px 30px #000000aa;
       pointer-events: none;

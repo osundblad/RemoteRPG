@@ -12,8 +12,9 @@ import { ConfirmDialog } from '../board/confirm-dialog';
 import { BoardStore } from '../core/board.store';
 import { CampaignState } from '../core/models';
 import { Icon } from '../ui/icon';
+import { SaveBar } from '../ui/save-bar';
 import { STATE_ICONS, stateIcon } from '../ui/icons';
-import { moveItem, RowReorder } from '../ui/row-reorder';
+import { moveItem, RowReorder, ReorderHandle, ReorderRow } from '../ui/row-reorder';
 
 /** The server takes at most this many states, with names of at most this many characters. */
 export const MAX_STATES = 24;
@@ -25,7 +26,7 @@ export const MAX_STATE_NAME = 40;
  */
 @Component({
   selector: 'app-campaign-states-editor',
-  imports: [ConfirmDialog, Icon],
+  imports: [ReorderRow, ReorderHandle, SaveBar, ConfirmDialog, Icon],
   template: `
     @if (draft().length > 0) {
       <div class="header" aria-hidden="true">
@@ -41,27 +42,8 @@ export const MAX_STATE_NAME = 40;
     }
     <ul class="states">
       @for (state of draft(); track $index; let i = $index) {
-        <li
-          #row
-          [class.drop-before]="reorder.dropAt()?.index === i && !reorder.dropAt()?.after"
-          [class.drop-after]="reorder.dropAt()?.index === i && reorder.dropAt()?.after"
-          (dragover)="reorder.over($event, i)"
-          (dragleave)="reorder.leave($event)"
-          (drop)="reorder.drop($event, i)"
-        >
-          <button
-            type="button"
-            class="icon handle"
-            draggable="true"
-            data-reorder-handle
-            [attr.aria-label]="'Move ' + (state.name || 'state')"
-            title="Drag, or Alt+Up/Down, to move"
-            (dragstart)="reorder.start($event, i, row)"
-            (dragend)="reorder.end()"
-            (keydown)="reorder.key($event, i, draft().length)"
-          >
-            <app-icon name="grip" [size]="16" />
-          </button>
+        <li [appReorderRow]="reorder" [reorderIndex]="i" [reorderCount]="draft().length">
+          <app-reorder-handle [label]="'Move ' + (state.name || 'state')" />
           <div class="picker">
             <button
               type="button"
@@ -140,28 +122,19 @@ export const MAX_STATE_NAME = 40;
       }
     </ul>
 
-    <div class="actions">
+    <app-save-bar
+      [dirty]="dirty()"
+      [saving]="saving()"
+      [saved]="saved()"
+      [problem]="problem()"
+      [error]="error()"
+      (revert)="revert()"
+      (save)="save()"
+    >
       <button type="button" [disabled]="draft().length >= maxStates" (click)="add()">
         Add state
       </button>
-      <span class="spacer"></span>
-      @if (problem(); as text) {
-        <span class="problem" role="status">{{ text }}</span>
-      } @else if (error(); as text) {
-        <span class="problem" role="alert">{{ text }}</span>
-      } @else if (saved() && !dirty()) {
-        <span class="saved" role="status">Saved</span>
-      }
-      <button type="button" [disabled]="!dirty() || saving()" (click)="revert()">Revert</button>
-      <button
-        type="button"
-        class="primary"
-        [disabled]="!dirty() || !!problem() || saving()"
-        (click)="save()"
-      >
-        {{ saving() ? 'Saving...' : 'Save' }}
-      </button>
-    </div>
+    </app-save-bar>
 
     <app-confirm-dialog
       [open]="confirmRemoval() !== null"
@@ -212,28 +185,12 @@ export const MAX_STATE_NAME = 40;
       justify-self: center;
       margin: 0;
     }
-    li.drop-before {
-      box-shadow: 0 -2px 0 var(--accent);
-    }
-    li.drop-after {
-      box-shadow: 0 2px 0 var(--accent);
-    }
-    .handle {
-      cursor: grab;
-      color: var(--muted);
-    }
     li.empty {
       display: block;
       color: var(--muted);
     }
     input[type='text'] {
       min-width: 0;
-    }
-    .icon {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      padding: 0.3rem;
     }
     .picker {
       position: relative;
@@ -248,28 +205,12 @@ export const MAX_STATE_NAME = 40;
       gap: 0.25rem;
       padding: 0.4rem;
       background: var(--panel);
-      border: 1px solid #ffffff33;
+      border: 1px solid var(--border-strong);
       border-radius: 8px;
-      box-shadow: 0 6px 24px #000000a0;
+      box-shadow: 0 6px 24px var(--scrim);
     }
     .icon-grid .active {
       outline: 2px solid var(--accent, #4a90d9);
-    }
-    .actions {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-    }
-    .spacer {
-      flex: 1;
-    }
-    .problem {
-      color: #ff8a80;
-      font-size: 0.9rem;
-    }
-    .saved {
-      color: #46c46a;
-      font-size: 0.9rem;
     }
   `,
 })

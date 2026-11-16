@@ -73,12 +73,6 @@ const SECTION_TYPE = 'application/x-rrpg-section';
       background: #ffffff1f;
       color: var(--text);
     }
-    button.drop-before {
-      box-shadow: 0 -2px 0 var(--accent);
-    }
-    button.drop-after {
-      box-shadow: 0 2px 0 var(--accent);
-    }
   `,
   host: {
     role: 'toolbar',

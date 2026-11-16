@@ -201,7 +201,7 @@ import { InfoTip } from '../../ui/info-tip';
     .problems {
       margin: 0;
       padding-left: 1.1rem;
-      color: #ff8a80;
+      color: var(--error);
       font-size: 0.85rem;
     }
     .sheet {

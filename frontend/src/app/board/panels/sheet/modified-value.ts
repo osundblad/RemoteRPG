@@ -50,7 +50,7 @@ export interface ChangedValue {
       color: #ff6b5b;
     }
     :host-context(.raised) .mark {
-      color: #46c46a;
+      color: var(--success);
     }
   `,
 })

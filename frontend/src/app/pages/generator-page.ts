@@ -6,6 +6,7 @@ import { ConfirmDialog } from '../board/confirm-dialog';
 import { GeneratorProject } from '../core/generator';
 import { errorText, GeneratorApiService } from '../core/generator-api.service';
 import { Icon } from '../ui/icon';
+import { PageHeader } from '../ui/page-header';
 
 /** Wait this long after the last key before searching the public projects. */
 const SEARCH_DELAY_MS = 300;
@@ -16,24 +17,13 @@ const SEARCH_DELAY_MS = 300;
  */
 @Component({
   selector: 'app-generator-page',
-  imports: [DatePipe, ConfirmDialog, Icon],
+  imports: [PageHeader, DatePipe, ConfirmDialog, Icon],
   template: `
-    <main>
-      <header>
-        <div>
-          <h1>Random tables</h1>
-          <p>Projects of random tables to roll on: yours, and other game masters' public ones.</p>
-        </div>
-        <button
-          type="button"
-          class="icon"
-          aria-label="Back to board"
-          title="Back to board"
-          (click)="router.navigate(['/board'])"
-        >
-          <app-icon name="back" />
-        </button>
-      </header>
+    <main class="page">
+      <app-page-header
+        heading="Random tables"
+        subtitle="Projects of random tables to roll on: yours, and other game masters' public ones."
+      />
 
       @if (error(); as message) {
         <p class="error" role="alert">{{ message }}</p>
@@ -180,23 +170,6 @@ const SEARCH_DELAY_MS = 300;
     />
   `,
   styles: `
-    main {
-      max-width: 1100px;
-      margin: 0 auto;
-      padding: 2rem 1rem;
-    }
-    header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 1rem;
-      margin-bottom: 1.5rem;
-    }
-    h1,
-    header p {
-      margin: 0;
-    }
-    header p,
     .empty,
     .meta {
       color: var(--muted);
@@ -204,12 +177,6 @@ const SEARCH_DELAY_MS = 300;
     h2 {
       font-size: 1.1rem;
       margin: 1.5rem 0 0.6rem;
-    }
-    .icon {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      padding: 0.35rem 0.6rem;
     }
     .error {
       color: #ff8a8a;
@@ -223,7 +190,7 @@ const SEARCH_DELAY_MS = 300;
       list-style: none;
       margin: 0 0 0.75rem;
       padding: 0;
-      border: 1px solid #ffffff22;
+      border: 1px solid var(--border);
       border-radius: 10px;
       background: var(--panel);
     }
@@ -281,7 +248,7 @@ const SEARCH_DELAY_MS = 300;
   `,
 })
 export class GeneratorPage implements OnInit {
-  protected readonly router = inject(Router);
+  private readonly router = inject(Router);
   private readonly api = inject(GeneratorApiService);
 
   protected readonly loading = signal(true);

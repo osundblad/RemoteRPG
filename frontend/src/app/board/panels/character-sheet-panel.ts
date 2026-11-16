@@ -751,7 +751,7 @@ function readFoldedSections(): ReadonlySet<string> {
       .problems {
         padding-left: 1.1rem;
         list-style: disc;
-        color: #ff8a80;
+        color: var(--error);
       }
       .actions {
         display: flex;

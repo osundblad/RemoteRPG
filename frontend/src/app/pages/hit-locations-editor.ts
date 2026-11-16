@@ -5,7 +5,8 @@ import { freeSpot } from '../core/hit-figure';
 import { DEFAULT_TABLE_NAME } from '../core/hit-tables';
 import { HitLocationTable, HitPoints } from '../core/models';
 import { Icon } from '../ui/icon';
-import { moveItem, RowReorder } from '../ui/row-reorder';
+import { SaveBar } from '../ui/save-bar';
+import { moveItem, RowReorder, ReorderHandle, ReorderRow } from '../ui/row-reorder';
 import { HitLocationTableDialog, tableProblem } from './hit-location-table-dialog';
 
 /** The server takes at most this many hit location tables. */
@@ -34,7 +35,7 @@ interface Editing {
  */
 @Component({
   selector: 'app-hit-locations-editor',
-  imports: [Icon, HitLocationTableDialog],
+  imports: [ReorderRow, ReorderHandle, SaveBar, Icon, HitLocationTableDialog],
   template: `
     <label class="track">
       <input
@@ -98,31 +99,12 @@ interface Editing {
         <ul class="tables">
           @for (t of draft().tables; track $index; let i = $index) {
             <li
-              #tableRow
               class="row"
-              [class.drop-before]="
-                tableReorder.dropAt()?.index === i && !tableReorder.dropAt()?.after
-              "
-              [class.drop-after]="
-                tableReorder.dropAt()?.index === i && tableReorder.dropAt()?.after
-              "
-              (dragover)="tableReorder.over($event, i)"
-              (dragleave)="tableReorder.leave($event)"
-              (drop)="tableReorder.drop($event, i)"
+              [appReorderRow]="tableReorder"
+              [reorderIndex]="i"
+              [reorderCount]="draft().tables.length"
             >
-              <button
-                type="button"
-                class="icon handle"
-                draggable="true"
-                data-reorder-handle
-                [attr.aria-label]="'Move table ' + (t.name.trim() || 'without a name')"
-                title="Drag, or Alt+Up/Down, to move"
-                (dragstart)="tableReorder.start($event, i, tableRow)"
-                (dragend)="tableReorder.end()"
-                (keydown)="tableReorder.key($event, i, draft().tables.length)"
-              >
-                <app-icon name="grip" [size]="16" />
-              </button>
+              <app-reorder-handle [label]="'Move table ' + (t.name.trim() || 'without a name')" />
               <span class="name-col table-name">{{ t.name.trim() || 'Without a name' }}</span>
               <span class="aside">D{{ t.die }}, {{ locationCount(t) }}</span>
               <span class="default">{{ i === 0 ? '(default)' : '' }}</span>
@@ -161,25 +143,15 @@ interface Editing {
       }
     }
 
-    <div class="actions">
-      <span class="spacer"></span>
-      @if (problem(); as text) {
-        <span class="problem" role="status">{{ text }}</span>
-      } @else if (error(); as text) {
-        <span class="problem" role="alert">{{ text }}</span>
-      } @else if (saved() && !dirty()) {
-        <span class="saved" role="status">Saved</span>
-      }
-      <button type="button" [disabled]="!dirty() || saving()" (click)="revert()">Revert</button>
-      <button
-        type="button"
-        class="primary"
-        [disabled]="!dirty() || !!problem() || saving()"
-        (click)="save()"
-      >
-        {{ saving() ? 'Saving...' : 'Save' }}
-      </button>
-    </div>
+    <app-save-bar
+      [dirty]="dirty()"
+      [saving]="saving()"
+      [saved]="saved()"
+      [problem]="problem()"
+      [error]="error()"
+      (revert)="revert()"
+      (save)="save()"
+    ></app-save-bar>
 
     @if (editing(); as e) {
       <app-hit-location-table-dialog
@@ -252,12 +224,6 @@ interface Editing {
     .add-table {
       margin-bottom: 0.75rem;
     }
-    li.drop-before {
-      box-shadow: 0 -2px 0 var(--accent);
-    }
-    li.drop-after {
-      box-shadow: 0 2px 0 var(--accent);
-    }
     .reduce {
       display: flex;
       align-items: center;
@@ -268,16 +234,6 @@ interface Editing {
     li.empty {
       color: var(--muted);
     }
-    .icon {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      padding: 0.3rem;
-    }
-    .handle {
-      cursor: grab;
-      color: var(--muted);
-    }
     .hint {
       margin: 0 0 0.5rem;
       color: var(--muted);
@@ -286,22 +242,6 @@ interface Editing {
     .aside {
       color: var(--muted);
       font-size: 0.85rem;
-    }
-    .actions {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-    }
-    .spacer {
-      flex: 1;
-    }
-    .problem {
-      color: #ff8a80;
-      font-size: 0.9rem;
-    }
-    .saved {
-      color: #46c46a;
-      font-size: 0.9rem;
     }
   `,
 })

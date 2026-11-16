@@ -1,5 +1,7 @@
+import { Component, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
-import { moveItem, RowReorder } from './row-reorder';
+import { moveItem, ReorderHandle, ReorderRow, RowReorder } from './row-reorder';
 
 const TYPE = 'application/x-test-row';
 
@@ -88,5 +90,64 @@ describe('RowReorder', () => {
       [1, 0],
       [1, 2],
     ]);
+  });
+});
+
+describe('ReorderRow and ReorderHandle', () => {
+  @Component({
+    imports: [ReorderRow, ReorderHandle],
+    template: `
+      <ul>
+        @for (item of items(); track item; let i = $index) {
+          <li [appReorderRow]="reorder" [reorderIndex]="i" [reorderCount]="items().length">
+            <app-reorder-handle [label]="'Move ' + item" />
+            {{ item }}
+          </li>
+        }
+      </ul>
+    `,
+  })
+  class Host {
+    readonly items = signal(['a', 'b', 'c']);
+    readonly reorder = new RowReorder(TYPE, (from, to) =>
+      this.items.update((list) => moveItem(list, from, to)),
+    );
+  }
+
+  function setup() {
+    const fixture = TestBed.createComponent(Host);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    return { fixture, root, rows: () => [...root.querySelectorAll('li')] };
+  }
+
+  it('gives each row a labelled handle', () => {
+    const handles = [...setup().root.querySelectorAll('[data-reorder-handle]')];
+    expect(handles.map((h) => h.getAttribute('aria-label'))).toEqual([
+      'Move a',
+      'Move b',
+      'Move c',
+    ]);
+  });
+
+  it('marks the row a dragged row would land at', () => {
+    const { fixture, rows } = setup();
+    fixture.componentInstance.reorder.dropAt.set({ index: 1, after: true });
+    fixture.detectChanges();
+    expect(rows().map((r) => r.className)).toEqual(['', 'drop-after', '']);
+    fixture.componentInstance.reorder.dropAt.set({ index: 0, after: false });
+    fixture.detectChanges();
+    expect(rows().map((r) => r.className)).toEqual(['drop-before', '', '']);
+  });
+
+  it('moves a row with Alt+Down on its handle, but not past the end', () => {
+    const { fixture, root } = setup();
+    const handle = (i: number) => root.querySelectorAll('[data-reorder-handle]')[i];
+    const altDown = () => new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true });
+    handle(1).dispatchEvent(altDown());
+    fixture.detectChanges();
+    expect(fixture.componentInstance.items()).toEqual(['a', 'c', 'b']);
+    handle(2).dispatchEvent(altDown());
+    expect(fixture.componentInstance.items()).toEqual(['a', 'c', 'b']);
   });
 });

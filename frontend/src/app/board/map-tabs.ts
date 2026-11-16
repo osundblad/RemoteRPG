@@ -124,7 +124,7 @@ const TAB_TYPE = 'application/x-rrpg-map-tab';
       white-space: nowrap;
     }
     .tab.active {
-      background: #2f323d;
+      background: var(--field);
       color: var(--text);
       box-shadow: inset 0 -2px 0 var(--accent);
     }

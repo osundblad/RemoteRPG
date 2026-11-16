@@ -225,7 +225,7 @@ function sector(from: number, to: number): string {
       padding: 0.2rem 0.5rem;
       white-space: nowrap;
       background: #1e1f24e6;
-      border: 1px solid #ffffff33;
+      border: 1px solid var(--border-strong);
       border-radius: 6px;
       font-size: 0.8rem;
     }

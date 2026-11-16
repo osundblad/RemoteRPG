@@ -1,4 +1,5 @@
-import { signal } from '@angular/core';
+import { Component, Directive, ElementRef, inject, input, signal } from '@angular/core';
+import { Icon } from './icon';
 
 /** The list with the item at {@code from} moved to {@code to} (its index in the new list). */
 export function moveItem<T>(list: readonly T[], from: number, to: number): T[] {
@@ -13,7 +14,9 @@ export function moveItem<T>(list: readonly T[], from: number, to: number): T[] {
  * Alt+Up/Down while the handle has focus. Rows are only dropped on rows of the same list, told apart by
  * {@code type}. {@link dropAt} tells where a dragged row would land, for the drop marker.
  *
- * In the template: the row gets {@code over}, {@code leave} and {@code drop}; the handle is draggable, carries
+ * In the template the row carries {@link ReorderRow} and holds a {@link ReorderHandle}:
+ * {@code <li [appReorderRow]="reorder" [reorderIndex]="i" [reorderCount]="list().length">}. By hand instead: the
+ * row gets {@code over}, {@code leave} and {@code drop}; the handle is draggable, carries
  * {@code data-reorder-handle} and gets {@code start}, {@code end} and {@code key}.
  */
 export class RowReorder {
@@ -87,4 +90,62 @@ export class RowReorder {
 function isLowerHalf(event: DragEvent): boolean {
   const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
   return event.clientY > rect.top + rect.height / 2;
+}
+
+/**
+ * A row of a list reordered with {@link RowReorder}: takes drops and shows the drop marker (the global
+ * {@code drop-before} and {@code drop-after} classes). Holds a {@link ReorderHandle} to drag it by.
+ */
+@Directive({
+  selector: '[appReorderRow]',
+  host: {
+    '[class.drop-before]': 'reorder().dropAt()?.index === index() && !reorder().dropAt()?.after',
+    '[class.drop-after]': 'reorder().dropAt()?.index === index() && reorder().dropAt()?.after',
+    '(dragover)': 'reorder().over($event, index())',
+    '(dragleave)': 'reorder().leave($event)',
+    '(drop)': 'reorder().drop($event, index())',
+  },
+})
+export class ReorderRow {
+  readonly reorder = input.required<RowReorder>({ alias: 'appReorderRow' });
+  /** The row's place in the list. */
+  readonly index = input.required<number>({ alias: 'reorderIndex' });
+  /** How many rows the list has, so Alt+Down stops at the end. */
+  readonly count = input.required<number>({ alias: 'reorderCount' });
+  readonly element: HTMLElement = inject(ElementRef).nativeElement;
+}
+
+/** The grip that drags its {@link ReorderRow}, or moves it with Alt+Up/Down. */
+@Component({
+  selector: 'app-reorder-handle',
+  imports: [Icon],
+  template: `
+    <button
+      type="button"
+      class="icon handle"
+      draggable="true"
+      data-reorder-handle
+      [attr.aria-label]="label()"
+      title="Drag, or Alt+Up/Down, to move"
+      (dragstart)="row.reorder().start($event, row.index(), row.element)"
+      (dragend)="row.reorder().end()"
+      (keydown)="row.reorder().key($event, row.index(), row.count())"
+    >
+      <app-icon name="grip" [size]="16" />
+    </button>
+  `,
+  styles: `
+    :host {
+      display: contents;
+    }
+    .handle {
+      cursor: grab;
+      color: var(--muted);
+    }
+  `,
+})
+export class ReorderHandle {
+  /** What the button says to screen readers, e.g. "Move Strength". */
+  readonly label = input.required<string>();
+  protected readonly row = inject(ReorderRow);
 }

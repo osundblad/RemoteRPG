@@ -1,0 +1,61 @@
+import { Component, inject, input } from '@angular/core';
+import { Router } from '@angular/router';
+import { Icon } from './icon';
+
+/**
+ * The header of a full page (settings, admin, random tables): the title with an optional line under it, and on the
+ * right the page's own buttons (projected) and the button back to the board.
+ */
+@Component({
+  selector: 'app-page-header',
+  imports: [Icon],
+  template: `
+    <div>
+      <h1>{{ heading() }}</h1>
+      @if (subtitle()) {
+        <p>{{ subtitle() }}</p>
+      }
+    </div>
+    <div class="actions">
+      <ng-content />
+      <button
+        type="button"
+        class="icon back"
+        aria-label="Back to board"
+        title="Back to board"
+        (click)="router.navigate(['/board'])"
+      >
+        <app-icon name="back" />
+      </button>
+    </div>
+  `,
+  styles: `
+    :host {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+    }
+    h1,
+    p {
+      margin: 0;
+    }
+    p {
+      color: var(--muted);
+    }
+    .actions {
+      display: flex;
+      gap: 0.5rem;
+    }
+    .back {
+      padding: 0.35rem 0.6rem;
+    }
+  `,
+})
+export class PageHeader {
+  readonly heading = input.required<string>();
+  readonly subtitle = input<string>();
+
+  protected readonly router = inject(Router);
+}

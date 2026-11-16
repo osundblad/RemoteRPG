@@ -92,7 +92,7 @@ describe('HitLocationsEditor', () => {
     /** What the table dialog says is wrong, or null. */
     const dialogProblem = () => text('[role=dialog] .problem');
     /** What the editor says is wrong, below the tables, or null. */
-    const problem = () => text('.actions .problem');
+    const problem = () => text('app-save-bar .problem');
     return { fixture, root, button, field, type, click, names, text, dialogProblem, problem };
   }
 

@@ -155,7 +155,7 @@ export interface WeaponRow<Skill = unknown> {
         line-height: 1.2;
       }
       .durability .broken {
-        color: #ff8a80;
+        color: var(--error);
       }
     `,
   ],

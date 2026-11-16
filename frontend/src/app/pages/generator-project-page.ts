@@ -647,7 +647,7 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
       max-width: min(40rem, calc(100vw - 2rem));
       margin: 0;
       padding: 0.5rem 0.8rem;
-      border: 1px solid #ffffff33;
+      border: 1px solid var(--border-strong);
       border-radius: 8px;
       background: #1f3a2a;
       box-shadow: 0 10px 30px #000000aa;
@@ -753,7 +753,7 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
       display: flex;
       gap: 0.25rem;
       margin-bottom: 0.8rem;
-      border-bottom: 1px solid #ffffff22;
+      border-bottom: 1px solid var(--border);
     }
     .tabs button {
       margin-bottom: -1px;
@@ -768,7 +768,7 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
       color: var(--text);
     }
     .tabs button.active {
-      border-color: #ffffff22;
+      border-color: var(--border);
       background: var(--panel);
       color: var(--text);
     }

@@ -21,7 +21,7 @@ import {
   withType,
 } from '../core/generator';
 import { Icon } from '../ui/icon';
-import { moveItem, RowReorder } from '../ui/row-reorder';
+import { moveItem, RowReorder, ReorderHandle, ReorderRow } from '../ui/row-reorder';
 
 /** Text with brackets only around table names, as the server takes it. */
 const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
@@ -34,7 +34,7 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
  */
 @Component({
   selector: 'app-generator-table-editor',
-  imports: [Icon],
+  imports: [ReorderRow, ReorderHandle, Icon],
   template: `
     <div class="head">
       <label class="name">
@@ -156,29 +156,10 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
     }
     <ul class="rows">
       @for (entry of entries(); track $index; let i = $index) {
-        <li
-          #row
-          [class.drop-before]="reorder.dropAt()?.index === i && !reorder.dropAt()?.after"
-          [class.drop-after]="reorder.dropAt()?.index === i && reorder.dropAt()?.after"
-          (dragover)="reorder.over($event, i)"
-          (dragleave)="reorder.leave($event)"
-          (drop)="reorder.drop($event, i)"
-        >
+        <li [appReorderRow]="reorder" [reorderIndex]="i" [reorderCount]="entries().length">
           <div class="line">
             @if (!readOnly()) {
-              <button
-                type="button"
-                class="icon handle"
-                draggable="true"
-                data-reorder-handle
-                [attr.aria-label]="'Move row ' + (i + 1)"
-                title="Drag, or Alt+Up/Down, to move"
-                (dragstart)="reorder.start($event, i, row)"
-                (dragend)="reorder.end()"
-                (keydown)="reorder.key($event, i, entries().length)"
-              >
-                <app-icon name="grip" [size]="16" />
-              </button>
+              <app-reorder-handle [label]="'Move row ' + (i + 1)" />
             }
             @if (range()) {
               <input
@@ -416,9 +397,6 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
       font-weight: 600;
       min-width: 14rem;
     }
-    .spacer {
-      flex: 1;
-    }
     .problem {
       color: #ff8a8a;
       font-size: 0.8rem;
@@ -468,22 +446,10 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
       flex-direction: column;
       gap: 0.3rem;
     }
-    li.drop-before {
-      box-shadow: 0 -2px 0 var(--accent);
-    }
-    li.drop-after {
-      box-shadow: 0 2px 0 var(--accent);
-    }
     .line {
       display: flex;
       align-items: center;
       gap: 0.5rem;
-    }
-    .handle {
-      cursor: grab;
-      color: var(--muted);
-      padding: 0.2rem;
-      display: inline-flex;
     }
     input.weight {
       width: 4.5rem;
@@ -552,8 +518,8 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
     textarea {
       font: inherit;
       color: inherit;
-      background: #2f323d;
-      border: 1px solid #ffffff22;
+      background: var(--field);
+      border: 1px solid var(--border);
       border-radius: 8px;
       padding: 0.4rem 0.6rem;
       resize: vertical;
@@ -575,7 +541,7 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
     details.sub {
       margin: 0.5rem 0 0.75rem 0.5rem;
       padding: 0.5rem 0 0.25rem 0.9rem;
-      border-left: 2px solid #ffffff22;
+      border-left: 2px solid var(--border);
     }
     details.sub > summary {
       cursor: pointer;

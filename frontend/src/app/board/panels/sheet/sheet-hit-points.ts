@@ -153,7 +153,7 @@ export interface HpRow {
         padding: 0.15rem;
         border: none;
         background: none;
-        color: #46c46a;
+        color: var(--success);
         cursor: pointer;
       }
       .heal:disabled {
