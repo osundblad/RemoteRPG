@@ -1,24 +1,24 @@
-import closeYaml from '../../../../systems/Drakar & Demoner/gear/närstridsvapen.yaml' with {
+import closeYaml from '../../../../src/test/resources/data/Drakar & Demoner/gear/närstridsvapen.yaml' with {
   loader: 'text',
 };
-import rangedYaml from '../../../../systems/Drakar & Demoner/gear/avståndsvapen.yaml' with {
+import rangedYaml from '../../../../src/test/resources/data/Drakar & Demoner/gear/avståndsvapen.yaml' with {
   loader: 'text',
 };
-import thrownYaml from '../../../../systems/Drakar & Demoner/gear/kastvapen.yaml' with {
+import thrownYaml from '../../../../src/test/resources/data/Drakar & Demoner/gear/kastvapen.yaml' with {
   loader: 'text',
 };
-import closeZip from '../../../../systems/Drakar & Demoner/gear/närstridsvapen.zip' with {
+import closeZip from '../../../../src/test/resources/data/Drakar & Demoner/gear/närstridsvapen.zip' with {
   loader: 'binary',
 };
-import rangedZip from '../../../../systems/Drakar & Demoner/gear/avståndsvapen.zip' with {
+import rangedZip from '../../../../src/test/resources/data/Drakar & Demoner/gear/avståndsvapen.zip' with {
   loader: 'binary',
 };
-import thrownZip from '../../../../systems/Drakar & Demoner/gear/kastvapen.zip' with {
+import thrownZip from '../../../../src/test/resources/data/Drakar & Demoner/gear/kastvapen.zip' with {
   loader: 'binary',
 };
-import closeTable from '../../../../systems/Drakar & Demoner/tables/närstridsvapen.json';
-import rangedTable from '../../../../systems/Drakar & Demoner/tables/avståndsvapen.json';
-import thrownTable from '../../../../systems/Drakar & Demoner/tables/kastvapen.json';
+import closeTable from '../../../../src/test/resources/data/Drakar & Demoner/tables/närstridsvapen.json';
+import rangedTable from '../../../../src/test/resources/data/Drakar & Demoner/tables/avståndsvapen.json';
+import thrownTable from '../../../../src/test/resources/data/Drakar & Demoner/tables/kastvapen.json';
 import { MAX_DAMAGE, MAX_DURABILITY, MAX_GEAR_NAME, MAX_WEAPON_SKILL } from './gear';
 import { GearInput } from './models';
 import { gearFromYaml } from './sheet-yaml';

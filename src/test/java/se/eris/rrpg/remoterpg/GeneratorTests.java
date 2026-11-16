@@ -50,6 +50,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @SpringBootTest
 class GeneratorTests {
 
+    /** Copies of the bundled system data in systems/, kept with the tests. */
+    private static final Path DATA = Path.of("src", "test", "resources", "data");
+
     private static final String PATHS = """
             {"table": {"name": "paths", "entries": [
               {"weight": 1, "result": "turns $[direction] $1m", "expressions": ["d(9)*100"],
@@ -348,10 +351,10 @@ class GeneratorTests {
         assertThat(generator.upload(aliceGm, alice, copy.id(), upload, false).added()).containsExactly("paths");
     }
 
-    /** The magic-item project's tables (in systems/RuneQuest) upload without errors and roll. */
+    /** The magic-item project's tables (a copy of systems/RuneQuest) upload without errors and roll. */
     @Test
     void theSampleTablesRoll() throws Exception {
-        Path folder = Path.of("systems", "RuneQuest", "tables");
+        Path folder = DATA.resolve("RuneQuest", "tables");
         Map<String, byte[]> samples = new LinkedHashMap<>();
         try (Stream<Path> files = Files.walk(folder)) {
             for (Path file : files.filter(f -> f.toString().endsWith(".json")).toList()) {
@@ -374,12 +377,12 @@ class GeneratorTests {
                 .allSatisfy(roll -> assertThat(roll.attributes()).containsEntry("typ", List.of("vapen")));
     }
 
-    /** Every bundled system's tables and forms (json, json5, yaml) upload cleanly, and every form rolls in full. */
+    /** Every system's tables and forms (json, json5, yaml) upload cleanly, and every form rolls in full. */
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(strings = {"Drakar & Demoner", "RuneQuest"})
     void theBundledSystemsRoll(String system) throws Exception {
         Map<String, byte[]> files = new LinkedHashMap<>();
-        try (Stream<Path> walk = Files.walk(Path.of("systems", system, "tables"))) {
+        try (Stream<Path> walk = Files.walk(DATA.resolve(system, "tables"))) {
             for (Path file : walk.filter(Files::isRegularFile).filter(f -> !f.getFileName().toString().startsWith("."))
                     .toList()) {
                 files.put(file.getFileName().toString(), Files.readAllBytes(file));
@@ -405,7 +408,7 @@ class GeneratorTests {
         GeneratorProjectDto p = project("Weapons", false);
         Map<String, byte[]> files = new LinkedHashMap<>();
         for (String table : List.of("närstridsvapen", "avståndsvapen", "kastvapen")) {
-            files.put(table + ".json", readBytes(Path.of("systems", "Drakar & Demoner", "tables", table + ".json")));
+            files.put(table + ".json", readBytes(DATA.resolve("Drakar & Demoner", "tables", table + ".json")));
         }
         generator.upload(aliceGm, alice, p.id(), files, false);
 
@@ -427,7 +430,7 @@ class GeneratorTests {
     void theMeleeWeaponsFitTheWieldersStrength(int sty) {
         GeneratorProjectDto p = project("Strength " + sty, false);
         generator.upload(aliceGm, alice, p.id(), Map.of("närstridsvapen.json",
-                readBytes(Path.of("systems", "Drakar & Demoner", "tables", "närstridsvapen.json"))), false);
+                readBytes(DATA.resolve("Drakar & Demoner", "tables", "närstridsvapen.json"))), false);
 
         assertThat(generator.table(aliceGm, alice, p.id(), "närstridsvapen").warnings()).isEmpty();
         assertThat(generator.roll(aliceGm, alice, p.id(),
@@ -443,7 +446,7 @@ class GeneratorTests {
     void withoutStrengthEveryMeleeWeaponCanComeUp() {
         GeneratorProjectDto p = project("Any strength", false);
         generator.upload(aliceGm, alice, p.id(), Map.of("närstridsvapen.json",
-                readBytes(Path.of("systems", "Drakar & Demoner", "tables", "närstridsvapen.json"))), false);
+                readBytes(DATA.resolve("Drakar & Demoner", "tables", "närstridsvapen.json"))), false);
 
         assertThat(generator.roll(aliceGm, alice, p.id(), new GeneratorRollRequest("närstridsvapen", 100, List.of()))
                 .stream().map(GeneratorRollResultDto::result).distinct().count()).isGreaterThan(15);

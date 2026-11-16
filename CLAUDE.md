@@ -12,9 +12,10 @@ features as users see them.
   services in the Spring tests (Testcontainers, a fresh database per run), pure logic in plain unit tests (Mockito for
   collaborators where a Spring test would touch shared data). Run `./mvnw test` (needs Docker).
 - Frontend: Vitest specs next to the code (`*.spec.ts`). Run `cd frontend && npx ng test --watch=false`.
-- Bundled data in `systems/` is checked by `GeneratorTests` (tables and forms upload, validate and roll) and
-  `frontend/src/app/core/bundled-gear.spec.ts` (the gear files match their tables); keep them passing when the data
-  changes, and fix the data rather than the test when a form or table is wrong.
+- The tests use copies of the bundled `systems/` data in `src/test/resources/data/` (same folder layout), checked by
+  `GeneratorTests` (tables and forms upload, validate and roll) and `frontend/src/app/core/bundled-gear.spec.ts`
+  (the gear files match their tables). When the data in `systems/` changes, update the copies too; fix the data
+  rather than the test when a form or table is wrong.
 - Before calling a change done: the affected suites pass; for frontend changes also
   `npx tsc --noEmit -p tsconfig.app.json`, `npx tsc --noEmit -p tsconfig.spec.json` and `npx ng build` succeed.
 

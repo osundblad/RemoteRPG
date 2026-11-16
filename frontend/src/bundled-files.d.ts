@@ -1,6 +1,6 @@
 /*
  * Files imported with Angular's import attributes, e.g. {@code import text from './x.yaml' with { loader: 'text' }}.
- * Only the specs use them, to check the files bundled in systems/.
+ * Only the specs use them, to check the copies of the systems/ files in src/test/resources/data.
  */
 declare module '*.yaml' {
   const content: string;

@@ -1,0 +1,17 @@
+{
+  "table": {
+    "name": "avståndsvapen",
+    "entries": [
+      {"weight": 1, "result": "Liten båge", "attributes": {"skada": ["1T4+1"], "sty_krav": ["10"], "räckvidd": ["135 m"], "vikt": ["1,5"], "pris": ["150"], "gear": ["Liten båge: { damage: 1T4+1, skill: Liten båge }"], "tvåhand": ["ja"]}},
+      {"weight": 1, "result": "Kortbåge", "attributes": {"skada": ["1T6+1"], "sty_krav": ["18"], "räckvidd": ["135 m"], "vikt": ["2"], "pris": ["400"], "gear": ["Kortbåge: { damage: 1T6+1, skill: Kortbåge }"], "tvåhand": ["ja"]}},
+      {"weight": 1, "result": "Långbåge", "attributes": {"skada": ["1T8+1"], "sty_krav": ["30"], "räckvidd": ["180 m"], "vikt": ["3"], "pris": ["700"], "gear": ["Långbåge: { damage: 1T8+1, skill: Långbåge }"], "tvåhand": ["ja"]}},
+      {"weight": 1, "result": "Sammansatt båge", "attributes": {"skada": ["1T10+1"], "sty_krav": ["30"], "räckvidd": ["180 m"], "vikt": ["3,5"], "pris": ["1000"], "gear": ["Sammansatt båge: { damage: 1T10+1, skill: Sammansatt båge }"], "tvåhand": ["ja"]}},
+      {"weight": 1, "result": "Slunga", "attributes": {"skada": ["1T6"], "sty_krav": ["10"], "räckvidd": ["90 m"], "vikt": ["0,5"], "pris": ["40"], "gear": ["Slunga: { damage: 1T6, skill: Slunga }"]}},
+      {"weight": 1, "result": "Stavslunga", "attributes": {"skada": ["1T8"], "sty_krav": ["22"], "räckvidd": ["120 m"], "vikt": ["2"], "pris": ["80"], "gear": ["Stavslunga: { damage: 1T8, skill: Stavslunga }"], "tvåhand": ["ja"]}},
+      {"weight": 1, "result": "Blåsrör", "attributes": {"skada": ["Spec"], "sty_krav": ["2"], "räckvidd": ["20 m"], "vikt": ["0,5"], "pris": ["80"], "gear": ["Blåsrör: { damage: Spec, skill: Blåsrör }"], "tvåhand": ["ja"]}},
+      {"weight": 1, "result": "Lätt Armborst", "attributes": {"skada": ["2T4+2"], "sty_krav": ["26"], "räckvidd": ["150 m"], "vikt": ["5"], "pris": ["1300"], "gear": ["Lätt Armborst: { damage: 2T4+2, skill: Lätt Armborst }"], "tvåhand": ["ja"]}},
+      {"weight": 1, "result": "Tungt Armborst", "attributes": {"skada": ["2T6+2"], "sty_krav": ["28"], "räckvidd": ["225 m"], "vikt": ["6"], "pris": ["2250"], "gear": ["Tungt Armborst: { damage: 2T6+2, skill: Tungt Armborst }"], "tvåhand": ["ja"]}},
+      {"weight": 1, "result": "Arbalest", "attributes": {"skada": ["3T6+3"], "sty_krav": ["32"], "räckvidd": ["250 m"], "vikt": ["8"], "pris": ["4000"], "gear": ["Arbalest: { damage: 3T6+3, skill: Arbalest }"], "tvåhand": ["ja"]}}
+    ]
+  }
+}

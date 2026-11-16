@@ -1,0 +1,10 @@
+Liten båge: { damage: 1T4+1, skill: Liten båge }
+Kortbåge: { damage: 1T6+1, skill: Kortbåge }
+Långbåge: { damage: 1T8+1, skill: Långbåge }
+Sammansatt båge: { damage: 1T10+1, skill: Sammansatt båge }
+Slunga: { damage: 1T6, skill: Slunga }
+Stavslunga: { damage: 1T8, skill: Stavslunga }
+Blåsrör: { damage: Spec, skill: Blåsrör }
+Lätt Armborst: { damage: 2T4+2, skill: Lätt Armborst }
+Tungt Armborst: { damage: 2T6+2, skill: Tungt Armborst }
+Arbalest: { damage: 3T6+3, skill: Arbalest }
