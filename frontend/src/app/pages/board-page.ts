@@ -240,6 +240,10 @@ function randomDrawColor(): string {
         [sheetToken]="pinnedToken()"
         [board]="store.board()"
         (sectionShown)="toolbarSection.set($event)"
+        [notes]="store.activeMap()?.notes ?? []"
+        (noteOpened)="openNote($event)"
+        (noteRevealChange)="setNoteRevealed($event.id, $event.revealed)"
+        (noteDeleteRequested)="noteToDelete.set($event)"
       />
 
       @if (showingSheet()) {
@@ -467,6 +471,18 @@ function randomDrawColor(): string {
     />
 
     <app-confirm-dialog
+      [open]="noteToDeleteNote() !== null"
+      heading="Delete note?"
+      [message]="
+        (noteToDeleteNote()?.title?.trim() || 'The untitled note') +
+        ' will be deleted, with its player and GM text. This cannot be undone.'
+      "
+      confirmLabel="Delete note"
+      (confirmed)="confirmDeleteNote()"
+      (cancelled)="noteToDelete.set(null)"
+    />
+
+    <app-confirm-dialog
       [open]="objectToRemove() !== null"
       heading="Delete object?"
       [message]="
@@ -571,7 +587,14 @@ export class BoardPage {
       : [];
     const wounds = this.store.board()?.hitPoints.enabled ? (token.wounds ?? []) : [];
     const owner = controllerName(token, this.store.board()?.participants ?? []);
-    return { states, weapons: token.weapons ?? [], wounds, label: token.label, owner, anchor: hover };
+    return {
+      states,
+      weapons: token.weapons ?? [],
+      wounds,
+      label: token.label,
+      owner,
+      anchor: hover,
+    };
   });
 
   /** The PC or NPC whose states menu is open, and where. */
@@ -1160,6 +1183,36 @@ export class BoardPage {
   protected deleteNote(id: string): void {
     this.store.removeNote(id);
     this.closeNote(id);
+  }
+
+  /** The note (by id) the GM asked to delete from the note list, waiting for the confirmation. */
+  protected readonly noteToDelete = signal<string | null>(null);
+  /** That note, as long as it is still on the map. */
+  protected readonly noteToDeleteNote = computed(() => {
+    const id = this.noteToDelete();
+    return (id && this.store.activeMap()?.notes.find((n) => n.id === id)) || null;
+  });
+
+  protected confirmDeleteNote(): void {
+    const note = this.noteToDeleteNote();
+    this.noteToDelete.set(null);
+    if (note) {
+      this.deleteNote(note.id);
+    }
+  }
+
+  /** GM: publishes a note to the players, or hides it again, keeping what it says. */
+  protected setNoteRevealed(id: string, revealed: boolean): void {
+    const note = this.store.activeMap()?.notes.find((n) => n.id === id);
+    if (note) {
+      this.store.updateNote({
+        noteId: id,
+        title: note.title,
+        playerText: note.playerText,
+        gmText: note.gmText ?? '',
+        revealed,
+      });
+    }
   }
 
   /** Where a note window first appears, staggered so several do not stack exactly on top of each other. */

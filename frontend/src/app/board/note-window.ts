@@ -260,6 +260,11 @@ export class NoteWindow {
         this.revealed.set(note.revealed);
       });
     });
+    // Revealed or hidden from elsewhere (the note list): follow it, so an edit here does not undo it.
+    effect(() => {
+      const revealed = this.note().revealed;
+      untracked(() => this.revealed.set(revealed));
+    });
   }
 
   protected startDrag(event: PointerEvent): void {

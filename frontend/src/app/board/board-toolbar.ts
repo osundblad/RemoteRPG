@@ -12,7 +12,7 @@ import {
   untracked,
 } from '@angular/core';
 import { BoardState } from '../core/board-state';
-import { Token } from '../core/models';
+import { Note, Token } from '../core/models';
 import { DEFAULT_WALL_PALETTE } from '../core/settings.service';
 import { Icon } from '../ui/icon';
 import { IconName } from '../ui/icons';
@@ -170,9 +170,14 @@ const SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
   Sheet: { id: 'Sheet', label: 'Sheet', icon: 'pc' },
 };
 
+/** Note titles in alphabetical order: ignoring case, numbers by value (Room 2 before Room 10). */
+const NOTE_ORDER = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
+
 /**
  * Left column: one section at a time, picked with the icons on its left edge, which can be dragged into another order. Play has moving and the view (and the
- * fog of war for the GM), Draw the drawing tools (everybody who may draw), Walls and Notes are the GM's. Sheet shows
+ * fog of war for the GM), Draw the drawing tools (everybody who may draw), Walls are the GM's. Notes lists the notes of
+ * the map, in alphabetical order, to open with a double-click: every note for the GM, who also adds them there, and
+ * the published ones for players; the GM also reveals, hides and deletes them there. Sheet shows
  * the sheet of the PC/NPC last selected whose sheet the viewer may see, read only, until another one is selected.
  */
 @Component({
@@ -328,9 +333,57 @@ const SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
         }
 
         @if (section === 'Notes') {
-          <div class="tools compact">
-            <ng-container *ngTemplateOutlet="toolButton; context: { $implicit: noteButton }" />
-          </div>
+          @if (isGm()) {
+            <div class="tools compact">
+              <ng-container *ngTemplateOutlet="toolButton; context: { $implicit: noteButton }" />
+            </div>
+          }
+          <ul class="note-list" aria-label="Notes on this map">
+            @for (note of sortedNotes(); track note.id) {
+              <li
+                tabindex="0"
+                [class.unpublished]="!note.revealed"
+                [title]="(note.title || 'Untitled note') + ': double-click (or Enter) to open'"
+                (dblclick)="noteOpened.emit(note.id)"
+                (keydown.enter)="noteOpened.emit(note.id)"
+              >
+                <app-icon name="note" [size]="14" />
+                <span class="note-title" [class.untitled]="!note.title">{{
+                  note.title || 'Untitled note'
+                }}</span>
+                @if (isGm()) {
+                  <button
+                    type="button"
+                    class="note-action"
+                    [attr.aria-label]="(note.revealed ? 'Hide ' : 'Reveal ') + noteName(note)"
+                    [title]="
+                      note.revealed
+                        ? 'Published: players see it. Click to hide it'
+                        : 'Hidden from players. Click to reveal it'
+                    "
+                    (click)="noteRevealChange.emit({ id: note.id, revealed: !note.revealed })"
+                    (dblclick)="$event.stopPropagation()"
+                    (keydown.enter)="$event.stopPropagation()"
+                  >
+                    <app-icon [name]="note.revealed ? 'eye' : 'eye-off'" [size]="14" />
+                  </button>
+                  <button
+                    type="button"
+                    class="note-action"
+                    [attr.aria-label]="'Delete ' + noteName(note)"
+                    title="Delete the note"
+                    (click)="noteDeleteRequested.emit(note.id)"
+                    (dblclick)="$event.stopPropagation()"
+                    (keydown.enter)="$event.stopPropagation()"
+                  >
+                    <app-icon name="trash" [size]="14" />
+                  </button>
+                }
+              </li>
+            } @empty {
+              <li class="empty">No notes on this map.</li>
+            }
+          </ul>
         }
 
         @if (section === 'Sheet') {
@@ -369,6 +422,62 @@ const SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
     </ng-template>
   `,
   styles: `
+    .note-list {
+      list-style: none;
+      margin: 0.4rem 0 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.1rem;
+      font-size: 0.9rem;
+    }
+    .note-list li {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.2rem 0.3rem;
+      border-radius: 4px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .note-list li:hover,
+    .note-list li:focus-visible {
+      background: rgba(255, 255, 255, 0.08);
+    }
+    .note-list li.empty {
+      color: var(--muted);
+      cursor: default;
+    }
+    .note-list li.empty:hover {
+      background: none;
+    }
+    .note-title {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .note-title.untitled {
+      color: var(--muted);
+      font-style: italic;
+    }
+    .unpublished .note-title {
+      color: var(--muted);
+    }
+    .note-action {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.1rem;
+      border: none;
+      background: none;
+      color: var(--muted);
+      cursor: pointer;
+    }
+    .note-action:hover,
+    .note-action:focus-visible {
+      color: inherit;
+    }
     :host {
       display: flex;
       flex-shrink: 0;
@@ -469,6 +578,28 @@ export class BoardToolbar {
   readonly board = input<BoardState | null>(null);
   /** The section shown, or null while the toolbar is hidden; the page sizes the column by it. */
   readonly sectionShown = output<ToolSection | null>();
+  /** The notes of the map shown; for players the server only sends the published ones. */
+  readonly notes = input<readonly Note[]>([]);
+  /** A note of the list was double-clicked (or Enter pressed on it): open its window. */
+  readonly noteOpened = output<string>();
+  /** GM: the eye of a note was clicked, to publish it to the players or hide it again. */
+  readonly noteRevealChange = output<{ id: string; revealed: boolean }>();
+  /** GM: the trash can of a note was clicked; the page asks before deleting it. */
+  readonly noteDeleteRequested = output<string>();
+
+  protected noteName(note: Note): string {
+    return note.title.trim() || 'Untitled note';
+  }
+
+  /** The notes the viewer may see (published ones only when the GM looks as a player), by title. */
+  protected readonly sortedNotes = computed(() =>
+    this.notes()
+      .filter((n) => this.isGm() || n.revealed)
+      .slice()
+      .sort(
+        (a, b) => NOTE_ORDER.compare(a.title.trim(), b.title.trim()) || a.id.localeCompare(b.id),
+      ),
+  );
 
   /** First row of the draw palette; customizable on the settings page. */
   readonly presetColors = input<readonly string[]>([
@@ -497,7 +628,7 @@ export class BoardToolbar {
     },
   ]);
   /**
-   * The sections the viewer has (Draw only while they may draw, Walls and Notes for the GM), in the order they chose
+   * The sections the viewer has (Draw only while they may draw, Walls for the GM), in the order they chose
    * by dragging (remembered across page loads).
    */
   protected readonly sections = computed<readonly ToolSection[]>(() =>
@@ -505,7 +636,8 @@ export class BoardToolbar {
       [
         'Play',
         ...(this.canDraw() ? (['Draw'] as const) : []),
-        ...(this.isGm() ? (['Walls', 'Notes'] as const) : []),
+        ...(this.isGm() ? (['Walls'] as const) : []),
+        'Notes',
         'Sheet',
       ],
       this.sectionOrder(),

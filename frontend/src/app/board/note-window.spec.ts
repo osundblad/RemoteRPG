@@ -29,6 +29,31 @@ describe('NoteWindow', () => {
     return { fixture, el, trash, dialogButton, deletes: () => deletes };
   }
 
+  it('follows a reveal or hide made elsewhere, so an edit here does not undo it', () => {
+    const { fixture, el } = setup({ title: 'Altar' });
+    const changes: { revealed: boolean }[] = [];
+    fixture.componentInstance.changed.subscribe((edit) => changes.push(edit));
+    const checkbox = el.querySelector('input[type=checkbox]') as HTMLInputElement;
+    expect(checkbox.checked).toBe(false);
+
+    fixture.componentRef.setInput('note', {
+      id: 'n1',
+      title: 'Altar',
+      playerText: '',
+      gmText: '',
+      x: 0,
+      y: 0,
+      revealed: true,
+    });
+    fixture.detectChanges();
+    expect(checkbox.checked).toBe(true);
+
+    const title = el.querySelector('input[type=text]') as HTMLInputElement;
+    title.value = 'Altar of bones';
+    title.dispatchEvent(new Event('input'));
+    expect(changes.at(-1)).toMatchObject({ title: 'Altar of bones', revealed: true });
+  });
+
   it('puts the cursor in the title when asked to, and only then', async () => {
     const titleOf = (el: HTMLElement) => el.querySelector('input[type=text]');
 

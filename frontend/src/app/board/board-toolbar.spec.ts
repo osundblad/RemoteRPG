@@ -3,6 +3,7 @@ import { By } from '@angular/platform-browser';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BoardToolbar, heldEraserFor, modifierHint, toolDisplay } from './board-toolbar';
 import { ColorPalette } from './color-palette';
+import { Note } from '../core/models';
 
 describe('modifierHint', () => {
   it('words Alt as free placement for the tools that snap to the grid, and Ctrl by what they snap to', () => {
@@ -152,9 +153,112 @@ describe('BoardToolbar', () => {
     expect(shown.at(-1)).toBe('Sheet');
   });
 
+  describe('Notes section', () => {
+    const note = (id: string, title: string, revealed: boolean): Note => ({
+      id,
+      title,
+      playerText: '',
+      gmText: null,
+      x: 0,
+      y: 0,
+      revealed,
+    });
+    const notes: Note[] = [
+      note('n1', 'room 10', true),
+      note('n2', 'Room 2', true),
+      note('n3', 'Altar', false),
+      note('n4', '', true),
+      note('n5', 'cellar', true),
+    ];
+
+    function withNotes(isGm: boolean) {
+      const created = create(isGm, false);
+      created.fixture.componentRef.setInput('notes', notes);
+      const buttons = open(created.fixture, 'Notes');
+      const root = created.fixture.nativeElement as HTMLElement;
+      const rows = () => [...root.querySelectorAll<HTMLElement>('.note-list li')];
+      const titles = () => rows().map((r) => r.querySelector('.note-title')?.textContent?.trim());
+      return { ...created, root, buttons, rows, titles };
+    }
+
+    it('lists every note of the map for the GM in alphabetical order, below Add note', () => {
+      const { root, rows, titles } = withNotes(true);
+      expect(
+        [...root.querySelectorAll('.content .tools button')].map(
+          (b) => b.getAttribute('aria-label') ?? b.textContent?.trim(),
+        ),
+      ).toEqual(['Add note']);
+      expect(root.querySelector('.tools + .note-list')).not.toBeNull();
+      expect(titles()).toEqual(['Untitled note', 'Altar', 'cellar', 'Room 2', 'room 10']);
+      const altar = rows()[1];
+      expect(altar.classList.contains('unpublished')).toBe(true);
+      expect(altar.querySelector('[aria-label="Reveal Altar"]')).not.toBeNull();
+      expect(rows()[2].querySelector('[aria-label="Hide cellar"]')).not.toBeNull();
+      expect(rows()[0].querySelector('[aria-label="Delete Untitled note"]')).not.toBeNull();
+    });
+
+    it('lists only the published notes for players, without Add note', () => {
+      const { buttons, titles, root } = withNotes(false);
+      expect(buttons).toEqual([]);
+      expect(titles()).toEqual(['Untitled note', 'cellar', 'Room 2', 'room 10']);
+      expect(root.querySelector('.note-list button')).toBeNull();
+    });
+
+    it('opens a note on a double-click or Enter', () => {
+      const { fixture, rows } = withNotes(false);
+      const opened: string[] = [];
+      fixture.componentInstance.noteOpened.subscribe((id) => opened.push(id));
+
+      rows()[1].dispatchEvent(new MouseEvent('click'));
+      expect(opened).toEqual([]);
+      rows()[1].dispatchEvent(new MouseEvent('dblclick'));
+      rows()[2].dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      expect(opened).toEqual(['n5', 'n2']);
+    });
+
+    it('lets the GM reveal, hide and delete a note without opening it', () => {
+      const { fixture, rows } = withNotes(true);
+      const revealed: { id: string; revealed: boolean }[] = [];
+      const deleted: string[] = [];
+      const opened: string[] = [];
+      fixture.componentInstance.noteRevealChange.subscribe((change) => revealed.push(change));
+      fixture.componentInstance.noteDeleteRequested.subscribe((id) => deleted.push(id));
+      fixture.componentInstance.noteOpened.subscribe((id) => opened.push(id));
+      const button = (label: string) =>
+        rows()
+          .map((r) => r.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`))
+          .find((b) => b)!;
+
+      button('Reveal Altar').click();
+      button('Hide cellar').click();
+      button('Delete Room 2').click();
+      for (const label of ['Reveal Altar', 'Delete Room 2']) {
+        button(label).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+        button(label).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      }
+
+      expect(revealed).toEqual([
+        { id: 'n3', revealed: true },
+        { id: 'n5', revealed: false },
+      ]);
+      expect(deleted).toEqual(['n2']);
+      expect(opened).toEqual([]);
+    });
+
+    it('says when the map has no notes', () => {
+      const { fixture } = create(false, false);
+      open(fixture, 'Notes');
+      expect(
+        (fixture.nativeElement as HTMLElement)
+          .querySelector('.note-list .empty')
+          ?.textContent?.trim(),
+      ).toBe('No notes on this map.');
+    });
+  });
+
   it('falls back to Play when the section remembered is not there for the viewer', () => {
     const gm = create(true, true);
-    open(gm.fixture, 'Notes');
+    open(gm.fixture, 'Walls');
     const player = create(false, false).fixture.nativeElement as HTMLElement;
     expect(player.querySelector('.content > .title')?.textContent?.trim()).toBe('Play');
   });
@@ -255,7 +359,12 @@ describe('BoardToolbar', () => {
     const { fixture, buttons: play } = create(false, false);
     const root = fixture.nativeElement as HTMLElement;
 
-    expect(stripLabels(root)).toEqual(['Play section', 'Draw section', 'Sheet section']);
+    expect(stripLabels(root)).toEqual([
+      'Play section',
+      'Draw section',
+      'Notes section',
+      'Sheet section',
+    ]);
     const buttons = [...play, ...open(fixture, 'Draw')];
     const labels = buttons.map((b) => b.getAttribute('aria-label') ?? b.textContent?.trim());
     expect(labels).toContain('Move');
@@ -535,7 +644,11 @@ describe('BoardToolbar', () => {
   it('hides the drawing tools from players until the GM allows drawing', () => {
     localStorage.setItem('rrpg.toolbarSection', 'Draw');
     const noDrawing = create(false, false, { all: false, players: false }, false);
-    expect(stripLabels(noDrawing.fixture.nativeElement)).toEqual(['Play section', 'Sheet section']);
+    expect(stripLabels(noDrawing.fixture.nativeElement)).toEqual([
+      'Play section',
+      'Notes section',
+      'Sheet section',
+    ]);
     expect(
       noDrawing.buttons.map((b) => b.getAttribute('aria-label') ?? b.textContent?.trim()),
     ).toEqual(['Move', 'Fit view']);

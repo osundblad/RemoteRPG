@@ -157,6 +157,12 @@ public class GeneratorService {
         projects.delete(owned(actor, owner, projectId));
     }
 
+    /** Deletes a project with its tables and forms, without asking who wants it: for the server's own housekeeping. */
+    @Transactional
+    public void deleteProject(UUID projectId) {
+        projects.deleteById(projectId);
+    }
+
     // ---- tables
 
     @Transactional(readOnly = true)

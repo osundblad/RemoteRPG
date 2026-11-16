@@ -6,7 +6,7 @@ public class TestRemoteRpgApplication {
 
     static void main(String[] args) {
         SpringApplication.from(RemoteRpgApplication::main)
-                .with(TestcontainersConfiguration.class)
+                .with(DevContainersConfiguration.class)
                 .withAdditionalProfiles("dev")
                 .run(args);
     }

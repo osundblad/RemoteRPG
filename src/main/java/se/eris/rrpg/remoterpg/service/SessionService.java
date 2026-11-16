@@ -118,6 +118,11 @@ public class SessionService {
     /** Deletes a campaign and all of its data. Database cascades handle every relational child. */
     public void delete(ParticipantPrincipal actor, UUID sessionId) {
         Access.requireGm(actor);
+        deleteCampaign(sessionId);
+    }
+
+    /** Deletes a campaign and all of its data, without asking who wants it: for the server's own housekeeping. */
+    public void deleteCampaign(UUID sessionId) {
         GameSession session = sessions.findById(sessionId)
                 .orElseThrow(() -> Errors.notFound("Session not found"));
         List<UUID> mapIds = maps.findBySessionIdOrderBySortOrder(sessionId).stream().map(GameMap::getId).toList();

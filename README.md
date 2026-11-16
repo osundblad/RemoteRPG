@@ -46,13 +46,13 @@ uses [Testcontainers at development time](https://docs.spring.io/spring-boot/4.2
 
 Testcontainers has been configured to use the following Docker images:
 
-* [`postgres:latest`](https://hub.docker.com/_/postgres)
-
-Please review the tags of the used images and set them to the same as you're running in production.
+* [`postgres:18-alpine`](https://hub.docker.com/_/postgres) for the development server, the same major version as
+  production (`docker-compose.yaml`)
+* [`postgres:latest`](https://hub.docker.com/_/postgres) for the tests
 
 
 ```bash
-# Terminal 1: backend on http://localhost:8080 (starts its own throwaway Postgres in Docker)
+# Terminal 1: backend on http://localhost:8080 (starts its own Postgres in Docker, or reuses it)
 ./mvnw spring-boot:test-run
 
 # Terminal 2: Angular dev server on http://localhost:4200 (proxies /api and /ws to the backend)
@@ -61,7 +61,15 @@ npm install
 npm start
 ```
 
-Open <http://localhost:4200>. The data in this mode is not kept between restarts.
+Open <http://localhost:4200>.
+
+Campaigns and table projects whose names start with **stable** (any case, e.g. "Stable orcs") are kept between
+restarts; every other one is deleted when the backend starts, so each run begins clean apart from those. Another
+prefix: `./mvnw spring-boot:test-run -Dspring-boot.run.arguments=--rrpg.dev.keep-prefix=keep`. This needs
+`testcontainers.reuse.enable=true` in `~/.testcontainers.properties`: the Postgres container is then kept running
+between runs, and its data is in the Docker volume `rrpg-dev-db`, so it also survives a new container (after a
+Docker restart, say). To start over: stop the backend, `docker rm -f` the `postgres:18-alpine` container it used and
+`docker volume rm rrpg-dev-db`. The tests always get a new, empty database of their own.
 
 To try the GM and a player on one machine, open the GM in a normal window and the player in a private/incognito
 window. Each browser profile holds one login.
