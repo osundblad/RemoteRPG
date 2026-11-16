@@ -10,7 +10,6 @@ import se.eris.rrpg.remoterpg.generator.VariableContext;
 import se.eris.rrpg.remoterpg.generator.FormFiller;
 import se.eris.rrpg.remoterpg.generator.engine.DiceExpression;
 import se.eris.rrpg.remoterpg.generator.engine.Evaluator;
-import se.eris.rrpg.remoterpg.generator.engine.Expression;
 import se.eris.rrpg.remoterpg.generator.engine.Parameters;
 import se.eris.rrpg.remoterpg.generator.engine.RollContext;
 import se.eris.rrpg.remoterpg.generator.engine.RollResult;
@@ -54,18 +53,11 @@ public final class DerivedValues {
         }
 
         @Override
-        public String evalExpression(Expression expression) {
-            return evalExpression(expression, VariableContext.newInstance());
-        }
-
-        @Override
-        public String evalExpression(Expression expression, VariableContext context) {
-            return DiceExpression.evaluate(expression.getExpression(), NO_DICE, context);
+        public String evalExpression(String expression, VariableContext variables) {
+            return DiceExpression.evaluate(expression, NO_DICE, variables);
         }
     };
 
-    /** The expression of a {@code name=expression} tag parameter. */
-    private static final Pattern ASSIGNMENT = Pattern.compile("\\p{Alpha}\\w*\\s*=\\s*(.+)", Pattern.DOTALL);
     private static final Pattern TABLE_TAG = Pattern.compile("\\$\\[([^\\]]*)]");
 
     /** For checking derived values whose tables are not known (an imported campaign): every table name is fine. */
@@ -235,10 +227,8 @@ public final class DerivedValues {
     /** While checking: the tag's {@code name=expression} parameters are read (so their stats are checked), then 1. */
     private static String sampleRoll(String tag, VariableContext variables) {
         for (String parameter : FormFiller.readTag(tag).parameters()) {
-            Matcher assignment = ASSIGNMENT.matcher(parameter);
-            if (assignment.matches()) {
-                DiceExpression.evaluate(assignment.group(1), NO_DICE, variables, DerivedValues::sampleRoll);
-            }
+            FormFiller.assignment(parameter).ifPresent(assignment ->
+                    DiceExpression.evaluate(assignment.expression(), NO_DICE, variables, DerivedValues::sampleRoll));
         }
         return "1";
     }

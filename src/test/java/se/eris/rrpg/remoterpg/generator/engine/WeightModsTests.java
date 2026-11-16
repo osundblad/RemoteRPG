@@ -30,7 +30,6 @@ class WeightModsTests {
         assertThat(mods.hasConditions()).isTrue();
         assertThat(mods.getAdaptedWeight(5, Parameters.empty(), _ -> true)).isZero();
         assertThat(mods.getAdaptedWeight(5, Parameters.empty(), _ -> false)).isEqualTo(5);
-        assertThat(mods.getAdaptedWeight(5, Parameters.empty())).as("without variables").isEqualTo(5);
     }
 
     @Test
@@ -44,7 +43,7 @@ class WeightModsTests {
         // =2, then *3, then +1
         assertThat(mods.getAdaptedWeight(10, Parameters.from("elf"), _ -> true)).isEqualTo(7);
         assertThat(mods.getAdaptedWeight(10, Parameters.from("elf"),
-                e -> e.getExpression().equals("big"))).isEqualTo(31);
+                e -> e.equals("big"))).isEqualTo(31);
     }
 
     @Test
@@ -52,7 +51,7 @@ class WeightModsTests {
         WeightMods mods = WeightMods.from(Map.of("${$sty * 2 < 31}", "X"));
 
         assertThat(mods.getAdaptedWeight(1, Parameters.empty(),
-                e -> e.getExpression().equals("$sty * 2 < 31"))).isZero();
+                e -> e.equals("$sty * 2 < 31"))).isZero();
     }
 
     @ParameterizedTest

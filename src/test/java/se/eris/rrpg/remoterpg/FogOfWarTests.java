@@ -114,7 +114,7 @@ class FogOfWarTests {
                 .reduce((first, second) -> second)
                 .orElseThrow()
                 .players()
-                .FoWUpdate();
+                .fogUpdate();
     }
 
     private List<UUID> tokenIdsSeenBy(ParticipantPrincipal who) {

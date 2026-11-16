@@ -378,7 +378,7 @@ public class ArchiveService {
                 hitPoints == null ? null : hitPoints.hitLocationsUsed(),
                 hitPoints == null ? null : hitPoints.locationsReduceTotal(),
                 hitPointsEnabled && Boolean.TRUE.equals(hitPoints.armorEnabled()),
-                archive.trackExperience(), archive.statModifierStyle(), derivedValues(archive)));
+                archive.trackExperience(), archive.statModifierStyle(), derivedValues(archive), null));
         List<HitLocationTableDto> tableList = hitLocationTables(hitPoints);
         sessions.save(session);
         UUID sessionId = session.getId();

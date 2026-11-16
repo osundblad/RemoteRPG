@@ -146,12 +146,13 @@ class DiceExpressionTests {
         assertThat(eval("-3 + 1")).isEqualTo("-2");
         assertThat(eval("7 / 2")).isEqualTo("3.5");
         assertThat(eval("floor(7 / 2)")).isEqualTo("3");
-        assertThat(eval("Math.ceil(7 / 2)")).isEqualTo("4");
+        assertThat(eval("ceil(7 / 2)")).isEqualTo("4");
         assertThat(eval("nd(3, 6)")).isEqualTo("18");
         assertThat(eval("max(1, d6(), 3)")).isEqualTo("6");
         assertThat(eval("d100()")).isEqualTo("100");
         assertThat(eval("clamp(d(20), 3, 18)")).isEqualTo("18");
-        assertThat(eval("Math.clamp(1, 3, 18)")).isEqualTo("3");
+        assertThat(eval("clamp(1, 3, 18)")).isEqualTo("3");
+        assertThatThrownBy(() -> eval("Math.min(1, 2)")).hasMessageContaining("Unknown function 'Math.min'");
         assertThat(eval("clamp(7.5, 3, 18)")).isEqualTo("7.5");
     }
 

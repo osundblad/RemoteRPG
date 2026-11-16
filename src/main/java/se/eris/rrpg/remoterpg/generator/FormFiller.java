@@ -10,6 +10,7 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.regex.Matcher;
@@ -159,14 +160,26 @@ public final class FormFiller {
         VariableContext scope = context.child();
         List<String> plain = new ArrayList<>();
         for (String parameter : parameters) {
-            Matcher assignment = ASSIGNMENT.matcher(parameter);
-            if (assignment.matches()) {
-                expressions.apply(assignment.group(1) + "=" + assignment.group(2), scope);
-            } else {
-                plain.add(parameter);
-            }
+            assignment(parameter).ifPresentOrElse(a -> expressions.apply(a.written(), scope), () -> plain.add(parameter));
         }
         return roller.apply(new Roll(table, plain), scope);
+    }
+
+    /** A parameter {@code name=expression}: it sets the variable {@code $name} for the roll. */
+    public record Assignment(String name, String expression) {
+
+        /** As an expression that sets the variable: {@code name=expression}. */
+        public String written() {
+            return name + "=" + expression;
+        }
+    }
+
+    /** The parameter as {@code name=expression}, when it is one (spaces around the = are fine). */
+    public static Optional<Assignment> assignment(String parameter) {
+        Matcher assignment = ASSIGNMENT.matcher(parameter.strip());
+        return assignment.matches()
+                ? Optional.of(new Assignment(assignment.group(1), assignment.group(2)))
+                : Optional.empty();
     }
 
     /**
@@ -184,11 +197,9 @@ public final class FormFiller {
             if (variable.isEmpty()) {
                 continue;
             }
-            Matcher assignment = ASSIGNMENT.matcher(variable);
-            if (!assignment.matches()) {
-                throw new IllegalArgumentException("%s is not name=expression".formatted(variable));
-            }
-            expressions.apply(assignment.group(1) + "=" + assignment.group(2), scope);
+            Assignment assignment = assignment(variable).orElseThrow(
+                    () -> new IllegalArgumentException("%s is not name=expression".formatted(variable)));
+            expressions.apply(assignment.written(), scope);
         }
     }
 
@@ -215,14 +226,13 @@ public final class FormFiller {
                     unknown.add(tag.table());
                 }
                 for (String parameter : tag.parameters()) {
-                    Matcher assignment = ASSIGNMENT.matcher(parameter);
-                    if (assignment.matches()) {
+                    assignment(parameter).ifPresent(a -> {
                         try {
-                            DiceExpression.evaluate(assignment.group(2), _ -> 1, validatingContext);
+                            DiceExpression.evaluate(a.expression(), _ -> 1, validatingContext);
                         } catch (RuntimeException ex) {
                             warnings.add("%s: %s: %s".formatted(tag.raw(), parameter, ex.getMessage()));
                         }
-                    }
+                    });
                 }
             } else if (part instanceof Expr(String expression)) {
                 try {

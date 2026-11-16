@@ -98,9 +98,9 @@
         "name": "magiska_effekter_generella",
         "entries": [
           {"weight": 100, "result": "$[magiska_effekter_generella]", "expressions": ["d(2)"], "attributes": {"effekt": ["+$1 ABS (magi)"]}, "parameters": ["rustningar:magiska_effekter:abs"], "weightMods": {"rustningar:magiska_effekter:abs": "X"}},
-          {"weight": 25, "result": "", "expressions": ["Math.min(d(3),d(6))+1"], "attributes": {"effekt": ["+$1 ABS (magi)"]}, "parameters": ["rustningar:magiska_effekter:abs"], "weightMods": {"rustningar:magiska_effekter:abs": "X", "rustningar:magiska_effekter:oförstörbar":  "*200"}},
-          {"weight": 100, "result": "", "expressions": ["Math.min(d(4),d(6))"], "attributes": {"effekt": ["+$1 eld skydd (magi)"]}, "parameters": ["rustning:magiska_effekter:eldskydd"], "weightMods": {"rustning:magiska_effekter:eldskydd": "X"}},
-          {"weight": 100, "result": "", "expressions": ["Math.min(d(4),d(6))"], "attributes": {"effekt": ["+$1 frost skydd (magi)"]}, "parameters": ["rustning:magiska_effekter:frostskydd"], "weightMods": {"rustning:magiska_effekter:frostskydd": "X"}},
+          {"weight": 25, "result": "", "expressions": ["min(d(3),d(6))+1"], "attributes": {"effekt": ["+$1 ABS (magi)"]}, "parameters": ["rustningar:magiska_effekter:abs"], "weightMods": {"rustningar:magiska_effekter:abs": "X", "rustningar:magiska_effekter:oförstörbar":  "*200"}},
+          {"weight": 100, "result": "", "expressions": ["min(d(4),d(6))"], "attributes": {"effekt": ["+$1 eld skydd (magi)"]}, "parameters": ["rustning:magiska_effekter:eldskydd"], "weightMods": {"rustning:magiska_effekter:eldskydd": "X"}},
+          {"weight": 100, "result": "", "expressions": ["min(d(4),d(6))"], "attributes": {"effekt": ["+$1 frost skydd (magi)"]}, "parameters": ["rustning:magiska_effekter:frostskydd"], "weightMods": {"rustning:magiska_effekter:frostskydd": "X"}},
           {"weight": 1, "result": "", "attributes": {"effekt": ["Oförstörbar"]}, "parameters": ["rustningar:magiska_effekter:oförstörbar"], "weightMods": {"ålder:uråldrigt": "*5", "rustningar:magiska_effekter:oförstörbar": "X"}}
         ],
         "subTables": [

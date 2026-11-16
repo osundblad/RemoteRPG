@@ -49,6 +49,13 @@ import { locationsOf, tableOf } from '../../core/hit-tables';
 import { DescriptionView } from '../description-view';
 import { ExperienceStepper } from '../../ui/experience-stepper';
 import { SheetSection } from './sheet-section';
+import { ModifiedValue } from './sheet/modified-value';
+import { SheetDerivedValues } from './sheet/sheet-derived-values';
+import { SheetGearList } from './sheet/sheet-gear-list';
+import { SheetHitPoints } from './sheet/sheet-hit-points';
+import { SheetStats } from './sheet/sheet-stats';
+import { HP_LIST_STYLES, STATS_GRID_STYLES } from './sheet/sheet-styles';
+import { SheetWeaponList } from './sheet/sheet-weapon-list';
 import { cleanGear, GearEditor, gearProblem, MAX_GEAR } from '../../ui/gear-editor';
 import { Icon } from '../../ui/icon';
 
@@ -154,7 +161,20 @@ function readFoldedSections(): ReadonlySet<string> {
  */
 @Component({
   selector: 'app-character-sheet-panel',
-  imports: [DescriptionView, ExperienceStepper, GearEditor, Icon, NgTemplateOutlet, SheetSection],
+  imports: [
+    DescriptionView,
+    ExperienceStepper,
+    GearEditor,
+    Icon,
+    ModifiedValue,
+    NgTemplateOutlet,
+    SheetDerivedValues,
+    SheetGearList,
+    SheetHitPoints,
+    SheetSection,
+    SheetStats,
+    SheetWeaponList,
+  ],
   template: `
     <fieldset>
       <legend>{{ token().label }} ({{ token().type }})</legend>
@@ -461,60 +481,16 @@ function readFoldedSections(): ReadonlySet<string> {
             (foldedChange)="setFolded('stats', $event)"
           >
             @if (statRows().length) {
-              <dl class="stats" aria-label="Stats">
-                @for (row of statRows(); track row.abbreviation) {
-                  <div
-                    [title]="row.title"
-                    [class.lowered]="row.change < 0"
-                    [class.raised]="row.change > 0"
-                  >
-                    <dt>
-                      @if (readOnly()) {
-                        <span class="abbreviation">{{ row.abbreviation }}</span>
-                      } @else {
-                        <button
-                          type="button"
-                          class="step"
-                          [attr.aria-label]="'Lower ' + row.name"
-                          [disabled]="row.temporary <= 0"
-                          (click)="stepStat(row.statId, -1)"
-                        >
-                          -</button
-                        ><span class="abbreviation">{{ row.abbreviation }}</span
-                        ><button
-                          type="button"
-                          class="step"
-                          [attr.aria-label]="'Raise ' + row.name"
-                          [disabled]="row.temporary >= maxValue"
-                          (click)="stepStat(row.statId, 1)"
-                        >
-                          +
-                        </button>
-                      }
-                    </dt>
-                    <dd [attr.aria-label]="row.title">
-                      @if (row.modifier && !readOnly()) {
-                        <button
-                          type="button"
-                          class="modified"
-                          [title]="row.title + ', click to reset'"
-                          (click)="setModifier(row.statId, 0)"
-                        >
-                          <ng-container *ngTemplateOutlet="changed; context: { $implicit: row }" />
-                        </button>
-                      } @else if (row.change) {
-                        <span class="modified">
-                          <ng-container *ngTemplateOutlet="changed; context: { $implicit: row }" />
-                        </span>
-                      } @else {
-                        {{ row.value }}
-                      }
-                    </dd>
-                  </div>
-                }
-              </dl>
+              <app-sheet-stats
+                [rows]="statRows()"
+                [readOnly]="readOnly()"
+                [maxValue]="maxValue"
+                [modifierStyle]="modifierStyle()"
+                (stepped)="stepStat($event.statId, $event.step)"
+                (reset)="setModifier($event, 0)"
+              />
             }
-            <ng-container *ngTemplateOutlet="derived; context: { $implicit: 'stats' }" />
+            <app-sheet-derived-values section="stats" [values]="valuesIn('stats')" />
           </app-sheet-section>
         }
         @if (s.skills.length || valuesIn('skills').length) {
@@ -533,7 +509,7 @@ function readFoldedSections(): ReadonlySet<string> {
                 }
               </ul>
             }
-            <ng-container *ngTemplateOutlet="derived; context: { $implicit: 'skills' }" />
+            <app-sheet-derived-values section="skills" [values]="valuesIn('skills')" />
           </app-sheet-section>
         }
         <ng-template #skillValue let-skill>
@@ -544,9 +520,11 @@ function readFoldedSections(): ReadonlySet<string> {
             [title]="skill.title"
           >
             @if (skill.change) {
-              <span class="modified"
-                ><ng-container *ngTemplateOutlet="changed; context: { $implicit: skill }"
-              /></span>
+              <span
+                class="modified"
+                [appModifiedValue]="skill"
+                [modifierStyle]="modifierStyle()"
+              ></span>
             } @else {
               {{ skill.value }}
             }
@@ -581,86 +559,19 @@ function readFoldedSections(): ReadonlySet<string> {
             (foldedChange)="setFolded('hp', $event)"
           >
             @if (hpRows().length) {
-              <ul class="hp" aria-label="Hit points">
-                @for (row of hpRows(); track row.key) {
-                  @if (row.key === firstLocationKey()) {
-                    <li class="hp-columns">
-                      <span class="spacer-col">
-                        @if (!hasTotalRow() && locationRowsHaveAp()) {
-                          <ng-container *ngTemplateOutlet="healAllButton" />
-                        }
-                      </span>
-                      <span class="hp-col current" aria-hidden="true">HP</span>
-                      @if (locationRowsHaveAp()) {
-                        <span class="ap-col" aria-hidden="true">AP</span>
-                      } @else if (!hasTotalRow()) {
-                        <ng-container *ngTemplateOutlet="healAllButton" />
-                      } @else {
-                        <span class="ap-col" aria-hidden="true"></span>
-                      }
-                    </li>
-                  }
-                  <li
-                    [class.hurt]="row.current < row.max"
-                    [class.down]="row.current <= 0"
-                    [class.unsaved]="row.unsaved"
-                  >
-                    <span class="name">{{ row.name }}</span>
-                    @if (readOnly()) {
-                      <span class="current-hp" [attr.aria-label]="'Current HP of ' + row.name">{{
-                        row.current
-                      }}</span>
-                    } @else {
-                      <input
-                        type="number"
-                        [min]="minHp"
-                        [max]="row.max"
-                        [attr.aria-label]="'Current HP of ' + row.name"
-                        [value]="row.current"
-                        (input)="editHp(row.key, row.locationId, row.max, $event)"
-                      />
-                    }
-                    <span class="max">/ {{ row.max }}</span>
-                    @if (row.ap !== null) {
-                      <span
-                        class="ap"
-                        [title]="row.apTitle"
-                        [attr.aria-label]="row.ap + ' armor points at ' + row.name"
-                        >{{ row.ap }}</span
-                      >
-                    } @else if (row.locationId !== null) {
-                      <span class="ap-gap" aria-hidden="true"></span>
-                    }
-                    @if (row.locationId === null) {
-                      <ng-container *ngTemplateOutlet="healAllButton" />
-                    }
-                  </li>
-                }
-              </ul>
-              <ng-template #healAllButton>
-                <span class="heal-col">
-                  @if (!readOnly()) {
-                    <button
-                      type="button"
-                      class="heal"
-                      aria-label="Heal"
-                      title="Heal: Total HP and every hit location back to max"
-                      [disabled]="allHealed()"
-                      (click)="healAll()"
-                    >
-                      <app-icon name="heal" [size]="16" />
-                    </button>
-                  }
-                </span>
-              </ng-template>
-              @if (pending().size) {
-                <p class="unsaved-note" role="status">
-                  Unsaved: saved 10 s after the last change.
-                  <button type="button" class="link" (click)="save()">Save now</button>
-                </p>
-              }
+              <app-sheet-hit-points
+                [rows]="hpRows()"
+                [readOnly]="readOnly()"
+                [minHp]="minHp"
+                [unsaved]="pending().size > 0"
+                (edited)="
+                  editHp($event.row.key, $event.row.locationId, $event.row.max, $event.text)
+                "
+                (healAll)="healAll()"
+                (saveNow)="save()"
+              />
             }
-            <ng-container *ngTemplateOutlet="derived; context: { $implicit: 'hp' }" />
+            <app-sheet-derived-values section="hp" [values]="valuesIn('hp')" />
           </app-sheet-section>
         }
         @if (sheetGear().length || valuesIn('gear').length) {
@@ -672,25 +583,13 @@ function readFoldedSections(): ReadonlySet<string> {
             role="group"
             aria-label="Gear/Effects"
           >
-            <ul class="gear-list">
-              @for (g of sheetGear(); track g.id) {
-                <li [class.off]="!g.active">
-                  <label
-                    [title]="g.active ? 'On: its changes apply' : 'Off: its changes do not apply'"
-                  >
-                    <input
-                      type="checkbox"
-                      [checked]="g.active"
-                      [disabled]="readOnly()"
-                      (change)="setGearActive(g.id!, checked($event))"
-                    />
-                    {{ g.name }}
-                  </label>
-                  <span class="effects">{{ describe(g) }}</span>
-                </li>
-              }
-            </ul>
-            <ng-container *ngTemplateOutlet="derived; context: { $implicit: 'gear' }" />
+            <app-sheet-gear-list
+              [gear]="sheetGear()"
+              [readOnly]="readOnly()"
+              [describe]="describeGear"
+              (activeChange)="setGearActive($event.id, $event.active)"
+            />
+            <app-sheet-derived-values section="gear" [values]="valuesIn('gear')" />
           </app-sheet-section>
         }
         @if (sheetWeapons().length || valuesIn('weapons').length) {
@@ -702,102 +601,17 @@ function readFoldedSections(): ReadonlySet<string> {
             role="group"
             aria-label="Weapons"
           >
-            <ul class="gear-list weapon-list">
-              @for (w of weaponRows(); track w.gear.id) {
-                @let g = w.gear;
-                @let open = unfolded().has(g.id!);
-                <li [class.off]="!g.active">
-                  <label [title]="g.active ? 'Equipped' : 'Not equipped'">
-                    <input
-                      type="checkbox"
-                      [checked]="g.active"
-                      [disabled]="readOnly()"
-                      (change)="setGearActive(g.id!, checked($event))"
-                    />
-                    {{ g.name }}
-                  </label>
-                  @if (w.skill; as skill) {
-                    <span class="weapon-skill" [title]="skill.name">
-                      <ng-container *ngTemplateOutlet="skillValue; context: { $implicit: skill }" />
-                    </span>
-                  } @else if (g.skill) {
-                    <span class="weapon-skill" [title]="'The sheet has no skill ' + g.skill">
-                      <span class="missing" [attr.aria-label]="'No skill ' + g.skill">-</span>
-                    </span>
-                  } @else {
-                    <span></span>
-                  }
-                  <span class="effects">{{ describe(g) }}</span>
-                  @if (g.durabilityMax == null) {
-                    <span></span>
-                  } @else {
-                    <button
-                      type="button"
-                      class="fold-arrow"
-                      [class.open]="open"
-                      [attr.aria-expanded]="open"
-                      [attr.aria-label]="(open ? 'Show less of ' : 'Show more of ') + g.name"
-                      (click)="toggleFold(g.id!)"
-                    >
-                      <app-icon name="chevron-down" [size]="14" />
-                    </button>
-                  }
-                  @if (g.durabilityMax != null && open) {
-                    <div class="more">
-                      <span class="more-label">Durability</span>
-                      <span class="durability" title="Durability left / max">
-                        @if (!readOnly()) {
-                          <button
-                            type="button"
-                            class="step"
-                            [attr.aria-label]="'Lower the durability of ' + g.name"
-                            [disabled]="(g.durability ?? 0) <= 0"
-                            (click)="setDurability(g, (g.durability ?? 0) - 1)"
-                          >
-                            -
-                          </button>
-                        }
-                        <span class="value" [class.broken]="(g.durability ?? 0) <= 0">
-                          {{ g.durability ?? 0 }}/{{ g.durabilityMax }}
-                        </span>
-                        @if (!readOnly()) {
-                          <button
-                            type="button"
-                            class="step"
-                            [attr.aria-label]="'Raise the durability of ' + g.name"
-                            [disabled]="(g.durability ?? 0) >= g.durabilityMax"
-                            (click)="setDurability(g, (g.durability ?? 0) + 1)"
-                          >
-                            +
-                          </button>
-                        }
-                      </span>
-                    </div>
-                  }
-                </li>
-              }
-            </ul>
-            <ng-container *ngTemplateOutlet="derived; context: { $implicit: 'weapons' }" />
+            <app-sheet-weapon-list
+              [rows]="weaponRows()"
+              [readOnly]="readOnly()"
+              [describe]="describeGear"
+              [skillValue]="skillValue"
+              (activeChange)="setGearActive($event.id, $event.active)"
+              (durabilityChange)="setDurability($event.weapon, $event.durability)"
+            />
+            <app-sheet-derived-values section="weapons" [values]="valuesIn('weapons')" />
           </app-sheet-section>
         }
-        <ng-template #derived let-section>
-          @if (valuesIn(section); as values) {
-            @if (values.length) {
-              <dl class="derived-values" [attr.aria-label]="'Derived values: ' + section">
-                @for (v of values; track v.name) {
-                  <div>
-                    <dt>{{ v.name }}</dt>
-                    @if (v.value === null) {
-                      <dd class="failed" [title]="v.error ?? ''">–</dd>
-                    } @else {
-                      <dd>{{ v.value }}</dd>
-                    }
-                  </div>
-                }
-              </dl>
-            }
-          }
-        </ng-template>
       } @else if (!problems().length) {
         <p class="hint">Loading...</p>
       }
@@ -867,432 +681,130 @@ function readFoldedSections(): ReadonlySet<string> {
         </div>
       }
     </fieldset>
-
-    <ng-template #changed let-row>
-      @switch (modifierStyle()) {
-        @case ('STRUCK') {
-          <s class="base">{{ row.base }}</s> <strong>{{ row.value }}</strong>
-        }
-        @case ('CHEVRON') {
-          <span class="base">{{ row.base }}</span>
-          <span class="mark">{{ row.change < 0 ? '▼' : '▲' }}</span>
-          <strong>{{ row.value }}</strong>
-        }
-        @default {
-          <strong>{{ row.value }}</strong>
-          <span class="mark">({{ row.change > 0 ? '+' : '' }}{{ row.change }})</span>
-        }
-      }
-    </ng-template>
   `,
-  styles: `
-    fieldset {
-      display: flex;
-      flex-direction: column;
-      gap: 0.4rem;
-      min-width: 0;
-      margin: 0;
-      padding: 0.4rem 0.5rem;
-      border: 1px solid #555;
-      border-radius: 4px;
-    }
-    legend {
-      font-weight: 600;
-    }
-    .hint {
-      margin: 0;
-      color: var(--muted);
-      font-size: 0.85rem;
-    }
-    .stats {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(4.2rem, 1fr));
-      gap: 0.25rem;
-      margin: 0;
-    }
-    .stats div {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      padding: 0.15rem;
-      border: 1px solid #444;
-      border-radius: 4px;
-    }
-    .stats dt {
-      display: flex;
-      align-items: center;
-      gap: 0.2rem;
-      color: var(--muted);
-      font-size: 0.7rem;
-    }
-    .stats .step {
-      padding: 0 0.2rem;
-      border: none;
-      background: none;
-      color: var(--accent);
-      font-size: 0.8rem;
-      font-weight: 700;
-      line-height: 1;
-      cursor: pointer;
-      opacity: 0;
-    }
-    .stats div:hover .step:not(:disabled),
-    .stats .step:focus-visible {
-      opacity: 1;
-    }
-    @media (hover: none) {
-      .stats .step:not(:disabled) {
-        opacity: 1;
+  styles: [
+    STATS_GRID_STYLES,
+    HP_LIST_STYLES,
+    `
+      fieldset {
+        display: flex;
+        flex-direction: column;
+        gap: 0.4rem;
+        min-width: 0;
+        margin: 0;
+        padding: 0.4rem 0.5rem;
+        border: 1px solid #555;
+        border-radius: 4px;
       }
-    }
-    .stats .step:disabled {
-      cursor: default;
-    }
-    .stats dd {
-      margin: 0;
-      font-weight: 600;
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
-    }
-    .modified {
-      display: inline-flex;
-      align-items: baseline;
-      gap: 0.2rem;
-      padding: 0;
-      border: none;
-      background: none;
-      color: inherit;
-      font: inherit;
-    }
-    button.modified {
-      cursor: pointer;
-    }
-    .modified .base {
-      color: var(--muted);
-      font-weight: 400;
-    }
-    .lowered .mark {
-      color: #ff6b5b;
-    }
-    .raised .mark {
-      color: #46c46a;
-    }
-    .hp .ap-gap {
-      width: 3rem;
-      flex-shrink: 0;
-    }
-    .hp .ap {
-      width: 3rem;
-      flex-shrink: 0;
-      color: #9ab8ff;
-      font-size: 0.8rem;
-      text-align: center;
-      white-space: nowrap;
-    }
-    .gear,
-    .gear-edit,
-    .description {
-      display: flex;
-      flex-direction: column;
-      gap: 0.2rem;
-    }
-    .derived-values {
-      display: flex;
-      flex-direction: column;
-      gap: 0.1rem;
-      margin: 0.2rem 0 0;
-      font-size: 0.85rem;
-    }
-    .derived-values div {
-      display: flex;
-      justify-content: space-between;
-      gap: 0.5rem;
-    }
-    .derived-values dt {
-      color: var(--muted);
-    }
-    .derived-values dd {
-      margin: 0;
-      font-weight: 600;
-      font-variant-numeric: tabular-nums;
-    }
-    .derived-values dd.failed {
-      color: var(--muted);
-      font-weight: 400;
-      cursor: help;
-    }
-    .gear-list {
-      list-style: none;
-      margin: 0;
-      padding: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 0.15rem;
-      font-size: 0.85rem;
-    }
-    .gear-list li {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: baseline;
-      gap: 0 0.5rem;
-    }
-    .gear-list label {
-      display: flex;
-      align-items: center;
-      gap: 0.3rem;
-      cursor: pointer;
-    }
-    .gear-list .effects {
-      color: var(--muted);
-      font-size: 0.8rem;
-    }
-    .gear-list .off label {
-      color: var(--muted);
-    }
-    .weapon-list {
-      display: grid;
-      grid-template-columns: auto auto 1fr auto;
-      column-gap: 0.75rem;
-    }
-    .weapon-list li {
-      display: grid;
-      grid-column: 1 / -1;
-      grid-template-columns: subgrid;
-    }
-    .add-gear {
-      font-size: 0.85rem;
-    }
-    .weapon-skill {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.35rem;
-    }
-    .weapon-skill .missing {
-      color: var(--muted);
-    }
-    .gear-list .fold-arrow {
-      display: inline-flex;
-      align-self: center;
-      margin-left: auto;
-      padding: 0.1rem;
-      border: none;
-      background: none;
-      color: var(--muted);
-      cursor: pointer;
-      transition: transform 0.15s;
-    }
-    .gear-list .fold-arrow.open {
-      transform: rotate(180deg);
-    }
-    .gear-list .more {
-      grid-column: 1 / -1;
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-      padding-left: 1.4rem;
-      font-size: 0.8rem;
-    }
-    .gear-list .more-label {
-      color: var(--muted);
-    }
-    .gear-list .durability {
-      display: inline-flex;
-      align-items: center;
-      gap: 0.2rem;
-      font-size: 0.8rem;
-    }
-    .gear-list .durability .step {
-      padding: 0 0.35rem;
-      line-height: 1.2;
-    }
-    .gear-list .durability .broken {
-      color: #ff8a80;
-    }
-    .edit .hp .ap-field {
-      width: 3rem;
-    }
-    .skills,
-    .hp,
-    .problems {
-      list-style: none;
-      margin: 0;
-      padding: 0;
-      display: flex;
-      flex-direction: column;
-      gap: 0.15rem;
-      font-size: 0.85rem;
-    }
-    .skills li {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-    }
-    .skill-name {
-      flex: 1;
-      min-width: 0;
-    }
-    .value {
-      font-weight: 600;
-    }
-    .xp-seen {
-      min-width: 1rem;
-      text-align: right;
-      color: var(--muted);
-      font-size: 0.75rem;
-      font-variant-numeric: tabular-nums;
-    }
-    .hp li {
-      display: flex;
-      align-items: center;
-      gap: 0.3rem;
-    }
-    .hp .name {
-      flex: 1;
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .hp input,
-    .hp .current-hp {
-      width: 3.6rem;
-      flex-shrink: 0;
-    }
-    .hp .current-hp {
-      text-align: right;
-    }
-    .hp .max {
-      width: 2.6rem;
-      flex-shrink: 0;
-      color: var(--muted);
-    }
-    .hp .hurt .name {
-      color: #ffb3a7;
-    }
-    .hp .down .name {
-      color: #ff5252;
-      font-weight: 600;
-    }
-    .hp .unsaved input {
-      outline: 1px dashed var(--accent);
-    }
-    .hp li.hp-columns {
-      margin: 0.2rem 0 -0.1rem;
-      color: var(--muted);
-      font-size: 0.7rem;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-    }
-    .hp-columns .spacer-col {
-      flex: 1;
-      display: flex;
-      justify-content: flex-end;
-    }
-    .hp-columns .hp-col {
-      width: 3.6rem;
-      flex-shrink: 0;
-      text-align: center;
-    }
-    .hp-columns .hp-col.current {
-      width: calc(3.6rem + 0.3rem + 2.6rem);
-    }
-    .hp-columns .ap-col {
-      width: 3rem;
-      flex-shrink: 0;
-      text-align: center;
-    }
-    .heal-col {
-      display: inline-flex;
-      justify-content: center;
-      width: 3rem;
-      flex-shrink: 0;
-    }
-    .heal {
-      display: inline-flex;
-      padding: 0.15rem;
-      border: none;
-      background: none;
-      color: #46c46a;
-      cursor: pointer;
-    }
-    .heal:disabled {
-      color: var(--muted);
-      opacity: 0.5;
-      cursor: default;
-    }
-    .unsaved-note {
-      margin: 0;
-      color: var(--muted);
-      font-size: 0.8rem;
-    }
-    .link {
-      padding: 0;
-      border: none;
-      background: none;
-      color: var(--accent);
-      text-decoration: underline;
-      cursor: pointer;
-    }
-    .problems {
-      padding-left: 1.1rem;
-      list-style: disc;
-      color: #ff8a80;
-    }
-    .actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.4rem;
-    }
-    .edit {
-      display: flex;
-      flex-direction: column;
-      gap: 0.4rem;
-    }
-    .edit .stats label {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 0.1rem;
-      color: var(--muted);
-      font-size: 0.7rem;
-    }
-    .edit .stats input {
-      width: 100%;
-      box-sizing: border-box;
-    }
-    .edit .skills li {
-      display: flex;
-      align-items: center;
-      gap: 0.3rem;
-    }
-    .edit .skills input[type='text'] {
-      flex: 1;
-      min-width: 0;
-    }
-    .edit .skills input[type='number'] {
-      width: 3.6rem;
-    }
-    .edit .skills .xp-field {
-      width: 3rem;
-    }
-    .held-field {
-      border-style: dashed;
-    }
-    .edit .icon {
-      display: inline-flex;
-      padding: 0.2rem;
-    }
-    .edit > .small,
-    .add-skill {
-      align-self: flex-start;
-    }
-    .edit .table {
-      display: flex;
-      align-items: center;
-      gap: 0.4rem;
-      font-size: 0.85rem;
-    }
-  `,
+      legend {
+        font-weight: 600;
+      }
+      .hint {
+        margin: 0;
+        color: var(--muted);
+        font-size: 0.85rem;
+      }
+      .gear,
+      .gear-edit,
+      .description {
+        display: flex;
+        flex-direction: column;
+        gap: 0.2rem;
+      }
+      .add-gear {
+        font-size: 0.85rem;
+      }
+      .skills,
+      .problems {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 0.15rem;
+        font-size: 0.85rem;
+      }
+      .skills li {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+      }
+      .skill-name {
+        flex: 1;
+        min-width: 0;
+      }
+      .value {
+        font-weight: 600;
+      }
+      .xp-seen {
+        min-width: 1rem;
+        text-align: right;
+        color: var(--muted);
+        font-size: 0.75rem;
+        font-variant-numeric: tabular-nums;
+      }
+      .problems {
+        padding-left: 1.1rem;
+        list-style: disc;
+        color: #ff8a80;
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+      }
+      .edit {
+        display: flex;
+        flex-direction: column;
+        gap: 0.4rem;
+      }
+      .edit .stats label {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 0.1rem;
+        color: var(--muted);
+        font-size: 0.7rem;
+      }
+      .edit .stats input {
+        width: 100%;
+        box-sizing: border-box;
+      }
+      .edit .hp .ap-field {
+        width: 3rem;
+      }
+      .edit .skills li {
+        gap: 0.3rem;
+      }
+      .edit .skills input[type='text'] {
+        flex: 1;
+        min-width: 0;
+      }
+      .edit .skills input[type='number'] {
+        width: 3.6rem;
+      }
+      .edit .skills .xp-field {
+        width: 3rem;
+      }
+      .held-field {
+        border-style: dashed;
+      }
+      .edit .icon {
+        display: inline-flex;
+        padding: 0.2rem;
+      }
+      .edit > .small,
+      .add-skill {
+        align-self: flex-start;
+      }
+      .edit .table {
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+        font-size: 0.85rem;
+      }
+    `,
+  ],
 })
 export class CharacterSheetPanel {
   private readonly store = inject(BoardStore);
@@ -1468,8 +980,6 @@ export class CharacterSheetPanel {
       return { gear, skill: (name && skills.find((s) => s.name.toLowerCase() === name)) || null };
     });
   });
-  /** The weapons whose second line (durability) is unfolded, by id; folded by default. */
-  protected readonly unfolded = signal<ReadonlySet<string>>(new Set());
   /** The sheet sections folded (stats, skills, hp, gear, weapons), the same on every sheet and remembered. */
   private readonly foldedSections = signal<ReadonlySet<string>>(readFoldedSections());
 
@@ -1492,16 +1002,6 @@ export class CharacterSheetPanel {
     } catch {
       // only remembered where storage works
     }
-  }
-
-  protected toggleFold(id: string): void {
-    this.unfolded.update((ids) => {
-      const next = new Set(ids);
-      if (!next.delete(id)) {
-        next.add(id);
-      }
-      return next;
-    });
   }
 
   /** The skills with their values from the sheet ({@code base}) and with the gear that is on ({@code value}). */
@@ -1592,16 +1092,6 @@ export class CharacterSheetPanel {
       return { ...row, current: edited?.value ?? row.current, unsaved: !!edited };
     });
   });
-  /** The row the HP and AP column headers go above: the first hit location, below Total HP. */
-  protected readonly firstLocationKey = computed(
-    () => this.hpRows().find((r) => r.locationId !== null)?.key ?? null,
-  );
-  protected readonly locationRowsHaveAp = computed(() =>
-    this.hpRows().some((r) => r.locationId !== null && r.ap !== null),
-  );
-  protected readonly hasTotalRow = computed(() => this.hpRows().some((r) => r.locationId === null));
-  /** Whether every row is at its max HP, counting changes not saved yet: nothing to heal. */
-  protected readonly allHealed = computed(() => this.hpRows().every((r) => r.current >= r.max));
 
   constructor() {
     effect(() => {
@@ -1666,6 +1156,9 @@ export class CharacterSheetPanel {
   protected describe(gear: Gear): string {
     return describeGear(gear, this.stats(), this.gearLocations(), this.armor());
   }
+
+  /** {@link describe} for the gear and weapon lists. */
+  protected readonly describeGear = (gear: Gear): string => this.describe(gear);
 
   /** Turns a piece of the sheet's gear on or off at once. */
   protected async setGearActive(gearId: string, active: boolean): Promise<void> {
@@ -1864,8 +1357,8 @@ export class CharacterSheetPanel {
   }
 
   /** Keeps a changed current HP to save later; a value back at the stored one is nothing to save. */
-  protected editHp(key: string, locationId: string | null, max: number, event: Event): void {
-    const text = (event.target as HTMLInputElement).value.trim();
+  protected editHp(key: string, locationId: string | null, max: number, typed: string): void {
+    const text = typed.trim();
     const value = Number(text);
     if (!text || !Number.isInteger(value)) {
       return; // still typing, e.g. a lone minus sign

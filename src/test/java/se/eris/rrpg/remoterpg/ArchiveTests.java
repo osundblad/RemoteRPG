@@ -549,7 +549,7 @@ class ArchiveTests {
         List<CampaignStatDto> stats = new ArrayList<>(sessions.snapshot(gm, sessionId).stats());
         stats.set(0, new CampaignStatDto(stats.getFirst().id(), "Might", "MIG"));
         campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, StatModifierStyle.CHEVRON,
-                List.of(new se.eris.rrpg.remoterpg.domain.DerivedValue("Bonus", "weapons", "$MIG > 12 ? '+1' : ''"))));
+                List.of(new se.eris.rrpg.remoterpg.domain.DerivedValue("Bonus", "weapons", "$MIG > 12 ? '+1' : ''")), null));
         campaignSkills.update(gm, sessionId, new UpdateCampaignSkillsRequest(List.of(
                 new CampaignSkillDto(null, "Combat", true), new CampaignSkillDto(null, "Dodge", false)), true));
         HitLocationTableDto hp = sessions.snapshot(gm, sessionId).hitPoints().defaultTable();

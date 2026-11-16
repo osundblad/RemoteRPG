@@ -1,0 +1,60 @@
+import { Component, input } from '@angular/core';
+import { StatModifierStyle } from '../../../core/models';
+
+/** A value that something changes: what the sheet says ({@code base}), what it is now and how far apart they are. */
+export interface ChangedValue {
+  base: number;
+  value: number;
+  change: number;
+}
+
+/**
+ * A changed stat or skill value the campaign's way: struck, a chevron or the change in brackets. Put on the element
+ * that holds it ({@code <span class="modified" [appModifiedValue]="row">}), whose children its parts become.
+ */
+@Component({
+  selector: '[appModifiedValue]',
+  template: `
+    @let row = appModifiedValue();
+    @switch (modifierStyle()) {
+      @case ('STRUCK') {
+        <s class="base">{{ row.base }}</s> <strong>{{ row.value }}</strong>
+      }
+      @case ('CHEVRON') {
+        <span class="base">{{ row.base }}</span>
+        <span class="mark">{{ row.change < 0 ? '▼' : '▲' }}</span>
+        <strong>{{ row.value }}</strong>
+      }
+      @default {
+        <strong>{{ row.value }}</strong>
+        <span class="mark">({{ row.change > 0 ? '+' : '' }}{{ row.change }})</span>
+      }
+    }
+  `,
+  styles: `
+    :host {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 0.2rem;
+      padding: 0;
+      border: none;
+      background: none;
+      color: inherit;
+      font: inherit;
+    }
+    .base {
+      color: var(--muted);
+      font-weight: 400;
+    }
+    :host-context(.lowered) .mark {
+      color: #ff6b5b;
+    }
+    :host-context(.raised) .mark {
+      color: #46c46a;
+    }
+  `,
+})
+export class ModifiedValue {
+  readonly appModifiedValue = input.required<ChangedValue>();
+  readonly modifierStyle = input<StatModifierStyle>('CHEVRON');
+}

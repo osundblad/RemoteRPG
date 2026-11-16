@@ -982,7 +982,7 @@ public class CharacterSheets {
     private CharacterSheetDto dto(UUID characterId, List<Token> characterTokens, CharacterSheet sheet, boolean gm) {
         List<UUID> tokenIds = characterTokens.stream().map(Token::getId).toList();
         if (sheet == null) {
-            return new CharacterSheetDto(characterId, tokenIds, List.of(), List.of(), null, List.of());
+            return CharacterSheetDto.empty(characterId, tokenIds);
         }
         UUID sessionId = sheet.getSessionId();
         Map<UUID, Integer> statOrder = new HashMap<>();

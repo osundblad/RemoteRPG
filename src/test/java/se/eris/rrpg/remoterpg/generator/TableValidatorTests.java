@@ -43,7 +43,7 @@ class TableValidatorTests {
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {"$2", "${2}", "${$2 + 1}"})
+        @ValueSource(strings = {"$2", "${$2 + 1}"})
         void aRefWithoutAnExpressionIsAWarning(String result) {
             assertThat(validate(weight(row(result, "d(6)"))).warnings())
                     .containsExactly("t, row 1: there is no expression 2 for $2");
@@ -52,7 +52,7 @@ class TableValidatorTests {
         @Test
         void aRefInTheTablesAttributesIsAWarning() {
             TableJson table = new TableJson("t", null, null, Map.of("note", List.of("costs $1")), List.of(row("x")),
-                    List.of());
+                    List.of(), null);
 
             assertThat(validate(table).warnings()).containsExactly("t: there is no expression 1 for $1");
         }
@@ -75,9 +75,9 @@ class TableValidatorTests {
         }
 
         @Test
-        void aRollOnAnUnknownTableIsAWarningWithOrWithoutTheDollar() {
+        void aRollOnAnUnknownTableIsAWarningAndPlainBracketsAreText() {
             assertThat(validate(weight(row("$[gold] [silver]"))).warnings())
-                    .containsExactly("t, row 1: no table called gold", "t, row 1: no table called silver");
+                    .containsExactly("t, row 1: no table called gold");
         }
     }
 
@@ -148,7 +148,7 @@ class TableValidatorTests {
 
         @Test
         void anUnknownTypeIsStillAnError() {
-            TableJson table = new TableJson("t", "dice", null, null, List.of(row("x")), List.of());
+            TableJson table = new TableJson("t", "dice", null, null, List.of(row("x")), List.of(), null);
 
             assertThat(validate(table).errors()).containsExactly("t: the type is weight or range, not dice");
         }

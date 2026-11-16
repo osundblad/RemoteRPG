@@ -88,8 +88,9 @@ public final class TableValidator {
                 }
             });
         }
-        if (!EvaluatableString.isValid(entry.result())) {
-            errors.add("%s: brackets must hold a table name (letters, digits, _)".formatted(where));
+        String problem = EvaluatableString.problem(entry.result());
+        if (problem != null) {
+            errors.add("%s: %s".formatted(where, problem));
         } else if (entry.result() != null) {
             for (String ref : new EvaluatableString(entry.result()).getEvaluations()) {
                 if (!resolves(ref)) {
@@ -114,7 +115,9 @@ public final class TableValidator {
         if (entry.expressions() != null && entry.expressions().stream().anyMatch(e -> e == null || e.isBlank())) {
             errors.add("%s: an expression is empty".formatted(where));
         }
-        checkRefs(entry.result(), expressionCount, where);
+        if (problem == null) {
+            checkRefs(entry.result(), expressionCount, where);
+        }
         if (entry.attributes() != null) {
             entry.attributes().values().forEach(values -> values.forEach(v -> checkRefs(v, expressionCount, where)));
         }

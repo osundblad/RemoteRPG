@@ -78,7 +78,7 @@ class RangeTableTest {
         RangeTableEntry e2 = RangeTableEntry.from("id", IntRange.range(6, 10), EvaluatableString.from("6-10"));
         List<RangeTableEntry> entries = List.of(e1, e2);
 
-        RangeTable table = RangeTable.from("name", entries, Set.of(), Set.of(), Attributes.empty());
+        RangeTable table = RangeTable.from("name", null, entries, Set.of(), Set.of(), Attributes.empty());
         assertEquals("1-5", table.get(3).asString());
         assertEquals("6-10", table.get(8).asString());
         assertThrows(IllegalArgumentException.class, () -> table.get(0));
@@ -92,7 +92,7 @@ class RangeTableTest {
         RangeTableEntry unmatched = RangeTableEntry.from("id", IntRange.MATCH_ALL, EvaluatableString.from("unmatched"));
         List<RangeTableEntry> entries = List.of(e1, e2, unmatched);
 
-        RangeTable table = RangeTable.from("name", entries, Set.of(), Set.of(), Attributes.empty());
+        RangeTable table = RangeTable.from("name", null, entries, Set.of(), Set.of(), Attributes.empty());
         assertEquals("1-5", table.get(3).asString());
         assertEquals("6-10", table.get(8).asString());
         assertEquals("unmatched", table.get(0).asString());

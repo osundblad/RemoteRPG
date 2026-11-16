@@ -23,7 +23,7 @@
       {
         "name": "generell",
         "entries": [
-          {"weight": 1, "result": "", "attributes": {"effekt": ["Motstå magi med +$1 PSY"]}, "expressions": ["Math.min(d(5), d(5))*5"]},
+          {"weight": 1, "result": "", "attributes": {"effekt": ["Motstå magi med +$1 PSY"]}, "expressions": ["min(d(5), d(5))*5"]},
           {"weight": 1, "result": "$[upptäcka_varelse]"}
         ],
         "subTables": [

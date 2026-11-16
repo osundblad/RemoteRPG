@@ -18,13 +18,8 @@ class ResultTemplateTests {
         }
 
         @Override
-        public String evalExpression(Expression expression) {
-            return DiceExpression.evaluate(expression.getExpression(), r -> r);
-        }
-
-        @Override
-        public String evalExpression(Expression expression, VariableContext context) {
-            return DiceExpression.evaluate(expression.getExpression(), r -> r, context);
+        public String evalExpression(String expression, VariableContext context) {
+            return DiceExpression.evaluate(expression, r -> r, context);
         }
     };
 
@@ -42,13 +37,14 @@ class ResultTemplateTests {
     }
 
     @Test
-    void theOldRefSyntaxStillWorks() {
-        assertThat(apply("${1} gp", List.of("40"))).isEqualTo("40 gp");
+    void dollarBraceIsAlwaysAnExpressionNotARef() {
+        assertThat(apply("${1} gp", List.of("40"))).isEqualTo("1 gp");
+        assertThat(apply("${$1 + 1} gp", List.of("40"))).isEqualTo("41 gp");
     }
 
     @Test
     void refsWithoutAnExpressionAreLeftAsTheyAre() {
-        assertThat(apply("$3 and ${2}", List.of("x"))).isEqualTo("$3 and $2");
+        assertThat(apply("$3 and $2", List.of("x"))).isEqualTo("$3 and $2");
     }
 
     @Test
@@ -70,8 +66,11 @@ class ResultTemplateTests {
     }
 
     @Test
-    void dollarBracketLeavesTheTableRollToEvaluatableString() {
-        assertThat(apply("$[metal] and [metal]", List.of())).isEqualTo("[metal] and [metal]");
+    void aTableRollStaysAsWrittenAndBracketsAreText() {
+        assertThat(apply("$[metal] and [metal]", List.of())).isEqualTo("$[metal] and [metal]");
+        assertThat(ResultTemplate.fill(ResultTemplate.parse("a $[metal] b"), List.of(), max,
+                VariableContext.newInstance())).containsExactly(new ResultTemplate.Text("a "),
+                new ResultTemplate.Roll("metal"), new ResultTemplate.Text(" b"));
     }
 
     @Test
@@ -86,12 +85,14 @@ class ResultTemplateTests {
     }
 
     @Test
-    void anUnclosedExpressionIsAnError() {
+    void anUnclosedExpressionOrRollIsAnError() {
         assertThatThrownBy(() -> apply("${d(6)", List.of())).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> apply("$[metal", List.of())).hasMessageContaining("never closed");
+        assertThatThrownBy(() -> apply("$[two words]", List.of())).hasMessageContaining("must hold a table name");
     }
 
     @Test
     void refsAreFoundInTextAndExpressions() {
-        assertThat(ResultTemplate.refs("$1 ${2} ${$3 + 1} $$4")).containsExactly(1, 2, 3);
+        assertThat(ResultTemplate.refs("$1 ${2} ${$3 + 1} $$4")).containsExactly(1, 3);
     }
 }

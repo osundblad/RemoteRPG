@@ -984,14 +984,16 @@ describe('CharacterSheetPanel', () => {
       expect(failed.textContent?.trim()).toBe('–');
       expect(failed.getAttribute('title')).toBe('There is no stat KAR');
       // after the weapon list, inside the weapon section
-      expect(
-        weapons
-          .querySelector('.section-body')
-          ?.lastElementChild?.classList.contains('derived-values'),
-      ).toBe(true);
+      const weaponBody = weapons.querySelector('.section-body')!;
+      expect(weaponBody.lastElementChild?.tagName).toBe('APP-SHEET-DERIVED-VALUES');
+      expect(weaponBody.lastElementChild?.previousElementSibling?.tagName).toBe(
+        'APP-SHEET-WEAPON-LIST',
+      );
 
       const stats = root.querySelector('[aria-label="Derived values: stats"]')!;
-      expect(stats.previousElementSibling?.getAttribute('aria-label')).toBe('Stats');
+      expect(
+        stats.parentElement?.previousElementSibling?.querySelector('[aria-label="Stats"]'),
+      ).not.toBeNull();
       expect(stats.querySelector('dt')?.textContent?.trim()).toBe('Movement');
       expect(stats.querySelector('dd')?.textContent?.trim()).toBe('12');
     });

@@ -1,9 +1,7 @@
 package se.eris.rrpg.remoterpg.generator.engine.table;
 
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatedTableEntry;
-import se.eris.rrpg.remoterpg.generator.engine.Evaluator;
 import se.eris.rrpg.remoterpg.generator.engine.MissingTableException;
-import se.eris.rrpg.remoterpg.generator.engine.Parameters;
 import se.eris.rrpg.remoterpg.generator.engine.RollResult;
 import se.eris.rrpg.remoterpg.generator.engine.TableDepthException;
 import se.eris.rrpg.remoterpg.generator.engine.RollContext;
@@ -28,15 +26,6 @@ public class TableEvaluation {
     private final Map<String, Table> tables;
     private final TableEvaluation parentContext;
     private final int depth;
-
-    static TableEvaluation fromTables(Evaluator random, Parameters parameters, Table... tables) {
-        return fromTables(random, parameters, List.of(tables));
-    }
-
-    public static TableEvaluation fromTables(Evaluator random, Parameters parameters,
-                                             Collection<Table> tables) {
-        return fromTables(RollContext.of(random, parameters), tables);
-    }
 
     public static TableEvaluation fromTables(RollContext context, Collection<Table> tables) {
         return new TableEvaluation(context, tables.stream()

@@ -26,7 +26,6 @@ import se.eris.rrpg.remoterpg.generator.TableValidator;
 import se.eris.rrpg.remoterpg.generator.VariableContext;
 import se.eris.rrpg.remoterpg.generator.engine.BasicEvaluator;
 import se.eris.rrpg.remoterpg.generator.engine.Evaluator;
-import se.eris.rrpg.remoterpg.generator.engine.Expression;
 import se.eris.rrpg.remoterpg.generator.engine.Parameters;
 import se.eris.rrpg.remoterpg.generator.engine.RollResult;
 import se.eris.rrpg.remoterpg.generator.engine.table.Table;
@@ -309,7 +308,7 @@ public class GeneratorService {
                         (roll, variables) -> TableEvaluation.fromTables(
                                         RollContext.of(evaluator, Parameters.from(roll.parameters()), variables), models)
                                 .roll(roll.table()),
-                        (expression, context) -> evaluator.evalExpression(Expression.from(expression), context)));
+                        (expression, context) -> evaluator.evalExpression(expression, context)));
             } catch (IllegalArgumentException | IllegalStateException e) {
                 throw Errors.badRequest(e.getMessage());
             }
@@ -419,7 +418,7 @@ public class GeneratorService {
         VariableContext variables = VariableContext.newInstance();
         try {
             FormFiller.assignVariables(request.variables(), variables,
-                    (expression, context) -> evaluator.evalExpression(Expression.from(expression), context));
+                    (expression, context) -> evaluator.evalExpression(expression, context));
         } catch (IllegalArgumentException | IllegalStateException e) {
             throw Errors.badRequest(e.getMessage());
         }

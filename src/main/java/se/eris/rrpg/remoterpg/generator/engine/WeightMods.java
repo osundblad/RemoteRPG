@@ -21,7 +21,7 @@ public class WeightMods {
     private final List<Condition> conditions;
 
     /** A modifier that applies while {@code expression} is true. */
-    public record Condition(Expression expression, Modifier modifier) {
+    public record Condition(String expression, Modifier modifier) {
     }
 
     /** {@code ${expression}}: a key that is a condition rather than a parameter. */
@@ -52,7 +52,7 @@ public class WeightMods {
                 if (expression.isEmpty()) {
                     throw new IllegalArgumentException("Empty weight condition");
                 }
-                conditions.add(new Condition(Expression.from(expression), Modifier.from(value)));
+                conditions.add(new Condition(expression, Modifier.from(value)));
             } else {
                 map.put(Parameter.of(key), Modifier.from(value));
             }
@@ -69,13 +69,8 @@ public class WeightMods {
         this.conditions = List.copyOf(conditions);
     }
 
-    /** The weight with the mods of the set parameters; conditions do not apply. */
-    public int getAdaptedWeight(int weight, Parameters parameters) {
-        return getAdaptedWeight(weight, parameters, _ -> false);
-    }
-
     /** The weight with the mods of the set parameters and of the conditions that {@code holds}. */
-    public int getAdaptedWeight(int weight, Parameters parameters, Predicate<Expression> holds) {
+    public int getAdaptedWeight(int weight, Parameters parameters, Predicate<String> holds) {
         int applied = weight;
         List<Modifier> active = Stream.concat(
                         mods.entrySet().stream().filter(e -> parameters.contains(e.getKey())).map(Map.Entry::getValue),

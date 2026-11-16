@@ -28,9 +28,8 @@ class TableJsonTests {
     }
 
     @Test
-    void theOldConstructorHasNoValue() {
+    void theShortConstructorHasNoValue() {
         assertThat(new TableJson("t", List.of(), List.of()).value()).isNull();
-        assertThat(new TableJson("t", "range", null, null, List.of(), List.of()).value()).isNull();
     }
 
     @Test

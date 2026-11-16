@@ -53,7 +53,7 @@ export interface TableEntry {
   limits?: Record<string, number>;
 }
 
-/** How a table picks its row: by weight (the default), or the row whose range holds the {@code value} parameter. */
+/** How a table picks its row: by weight (the default), or the row whose range holds the table's {@code value}. */
 export type TableType = 'weight' | 'range';
 
 /**
@@ -63,7 +63,7 @@ export type TableType = 'weight' | 'range';
 export interface RandomTable {
   name: string;
   type?: TableType;
-  /** A range table's value to look up, an expression such as {@code $value}; without it the value:N parameter. */
+  /** A range table's value to look up, an expression read with the roll's variables (missing: {@code $value}). */
   value?: string;
   parameters?: string[];
   attributes?: Record<string, string[]>;
@@ -144,7 +144,7 @@ export function isSheetForm(name: string, text: string): boolean {
 /** The server rolls a table at most this many times at once. */
 export const MAX_ROLLS = 100;
 
-/** Letters (any language and case), digits and underscores: what {@code [name]} can refer to. */
+/** Letters (any language and case), digits and underscores: what {@code $[name]} can refer to. */
 export const TABLE_NAME = /^[\p{L}\p{N}_]+$/u;
 
 export function isTableName(name: string): boolean {

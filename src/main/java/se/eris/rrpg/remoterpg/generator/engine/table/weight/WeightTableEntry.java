@@ -6,10 +6,8 @@ import se.eris.rrpg.remoterpg.generator.engine.EvaluatableString;
 import se.eris.rrpg.remoterpg.generator.engine.Expressions;
 import se.eris.rrpg.remoterpg.generator.engine.Limits;
 import se.eris.rrpg.remoterpg.generator.engine.Parameter;
-import se.eris.rrpg.remoterpg.generator.engine.Parameters;
 import se.eris.rrpg.remoterpg.generator.engine.RollContext;
 import se.eris.rrpg.remoterpg.generator.engine.VariableNotInContextException;
-import se.eris.rrpg.remoterpg.generator.engine.UsedLimits;
 import se.eris.rrpg.remoterpg.generator.engine.WeightMods;
 import se.eris.rrpg.remoterpg.generator.engine.table.TableEntryBase;
 
@@ -53,13 +51,6 @@ public class WeightTableEntry extends TableEntryBase {
         super(id, result, parameters, attributes, expressions, limits);
         this.baseWeight = baseWeight;
         this.weightMods = weightMods;
-    }
-
-    public int getAdaptedWeight(Parameters parameters, UsedLimits usedLimits) {
-        if (usedLimits.isUnavailable(this)) {
-            return 0;
-        }
-        return Math.max(0, weightMods.getAdaptedWeight(baseWeight, parameters));
     }
 
     /**

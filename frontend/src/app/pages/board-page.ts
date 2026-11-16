@@ -26,7 +26,7 @@ import { arrowStep } from '../board/grid-step';
 import { ConfirmDialog } from '../board/confirm-dialog';
 import { ErrorBanner } from '../board/error-banner';
 import { MapTabs } from '../board/map-tabs';
-import { NoteEdit, NoteWindow } from '../board/note-window';
+import { BoardNotes } from '../board/board-notes';
 import { nextRotationStep } from '../board/geometry';
 import { normalizeDegrees, Tool } from '../board/pixi-board';
 import { NewObject, ObjectPictureFile } from '../board/panels/object-panel';
@@ -43,7 +43,6 @@ import {
   MapObject,
   MapState,
   NewToken,
-  Note,
   Participant,
   Ping,
   Token,
@@ -163,7 +162,7 @@ function randomDrawColor(): string {
     BoardCanvas,
     SidePanel,
     ConfirmDialog,
-    NoteWindow,
+    BoardNotes,
     StateMenu,
     StatesTip,
     HitPointFigure,
@@ -241,9 +240,9 @@ function randomDrawColor(): string {
         [board]="store.board()"
         (sectionShown)="toolbarSection.set($event)"
         [notes]="store.activeMap()?.notes ?? []"
-        (noteOpened)="openNote($event)"
-        (noteRevealChange)="setNoteRevealed($event.id, $event.revealed)"
-        (noteDeleteRequested)="noteToDelete.set($event)"
+        (noteOpened)="notes()?.open($event)"
+        (noteRevealChange)="notes()?.setRevealed($event.id, $event.revealed)"
+        (noteDeleteRequested)="notes()?.requestDelete($event)"
       />
 
       @if (showingSheet()) {
@@ -296,7 +295,7 @@ function randomDrawColor(): string {
         (wallPieceErased)="store.eraseWallPiece($event.id, $event.x, $event.y)"
         (notePlaced)="placeNote($event)"
         (noteMoved)="moveNote($event)"
-        (noteOpened)="openNote($event)"
+        (noteOpened)="notes()?.open($event)"
         (noteHovered)="hoverNote($event)"
         (pinged)="store.ping($event.x, $event.y, $event.pull)"
         [campaignStates]="store.board()?.states ?? []"
@@ -410,20 +409,11 @@ function randomDrawColor(): string {
       />
     }
 
-    @for (note of openNotes(); track note.id) {
-      <app-note-window
-        [note]="note"
-        [isGm]="store.seesAsGm()"
-        [startX]="windowStart(note.id).x"
-        [startY]="windowStart(note.id).y"
-        [focusTitle]="note.id === placedNoteId()"
-        [zIndex]="noteZIndex(note.id)"
-        (focused)="bringNoteToFront(note.id)"
-        (changed)="saveNote(note.id, $event)"
-        (deleteRequested)="deleteNote(note.id)"
-        (closed)="closeNote(note.id)"
-      />
-    }
+    <app-board-notes
+      [notes]="store.activeMap()?.notes ?? []"
+      [mapId]="store.activeMapId()"
+      [isGm]="store.seesAsGm()"
+    />
 
     <app-confirm-dialog
       [open]="confirmClear() !== null"
@@ -468,18 +458,6 @@ function randomDrawColor(): string {
       confirmLabel="Remove from board"
       (confirmed)="confirmRemoveToken()"
       (cancelled)="tokenToRemove.set(null)"
-    />
-
-    <app-confirm-dialog
-      [open]="noteToDeleteNote() !== null"
-      heading="Delete note?"
-      [message]="
-        (noteToDeleteNote()?.title?.trim() || 'The untitled note') +
-        ' will be deleted, with its player and GM text. This cannot be undone.'
-      "
-      confirmLabel="Delete note"
-      (confirmed)="confirmDeleteNote()"
-      (cancelled)="noteToDelete.set(null)"
     />
 
     <app-confirm-dialog
@@ -532,6 +510,8 @@ export class BoardPage {
   protected readonly router = inject(Router);
   protected readonly canvas = viewChild.required(BoardCanvas);
   private readonly toolbar = viewChild(BoardToolbar);
+  /** The note windows and the question before deleting a note. */
+  protected readonly notes = viewChild(BoardNotes);
 
   protected readonly tool = signal<Tool>('select');
   protected readonly penColor = signal(randomDrawColor());
@@ -552,12 +532,6 @@ export class BoardPage {
    *  when Shift, pressed or released in between, made it report another character. */
   private heldEraser: { eraser: Tool; previous: Tool; code?: string } | null = null;
 
-  /** Ids of the notes whose windows are open, oldest first (used for staggering their start position). */
-  protected readonly openNoteIds = signal<readonly string[]>([]);
-  /** The open notes from back to front: the last one used is drawn on top. */
-  private readonly noteStack = signal<readonly string[]>([]);
-  /** The note placed last, whose window opens with the cursor in the title. */
-  protected readonly placedNoteId = signal<string | null>(null);
   /** The title of the note under the pointer, shown as the board's tooltip. */
   protected readonly noteTooltip = signal<string | null>(null);
 
@@ -623,14 +597,6 @@ export class BoardPage {
     return this.store.activeMap()?.objects.find((o) => o.id === id) ?? null;
   });
 
-  /** The notes to show windows for: the open ids resolved against the current map, dropping any that are gone. */
-  protected readonly openNotes = computed<Note[]>(() => {
-    const notes = this.store.activeMap()?.notes ?? [];
-    return this.openNoteIds()
-      .map((id) => notes.find((n) => n.id === id))
-      .filter((n): n is Note => !!n);
-  });
-
   /** The map waiting for the user to confirm its deletion. */
   protected readonly mapToDelete = signal<MapInfo | null>(null);
 
@@ -693,8 +659,6 @@ export class BoardPage {
         }
         this.selectedId.set(null);
         this.selectedObjectId.set(null);
-        this.openNoteIds.set([]);
-        this.noteStack.set([]);
         this.noteTooltip.set(null);
       });
     });
@@ -1144,81 +1108,13 @@ export class BoardPage {
   protected placeNote(pos: { x: number; y: number }): void {
     const id = crypto.randomUUID();
     this.store.addNote({ id, title: '', x: pos.x, y: pos.y });
-    this.placedNoteId.set(id);
-    this.openNote(id);
+    this.notes()?.placed(id);
     // Go back to the move tool so the new note can be dragged or clicked right away.
     this.tool.set('select');
   }
 
   protected moveNote(move: NoteMove): void {
     this.store.moveNote(move.noteId, move.x, move.y, move.done);
-  }
-
-  /** Opens (or focuses) a note's window: the GM gets the editor, players the reader. */
-  protected openNote(id: string): void {
-    this.openNoteIds.update((ids) => (ids.includes(id) ? ids : [...ids, id]));
-    this.bringNoteToFront(id);
-  }
-
-  protected closeNote(id: string): void {
-    this.openNoteIds.update((ids) => ids.filter((x) => x !== id));
-    this.noteStack.update((ids) => ids.filter((x) => x !== id));
-  }
-
-  protected bringNoteToFront(id: string): void {
-    if (this.noteStack().at(-1) !== id) {
-      this.noteStack.update((ids) => [...ids.filter((x) => x !== id), id]);
-    }
-  }
-
-  /** Note windows sit above the board and below dialogs (z-index 100). */
-  protected noteZIndex(id: string): number {
-    return 50 + Math.max(0, this.noteStack().indexOf(id));
-  }
-
-  protected saveNote(id: string, edit: NoteEdit): void {
-    this.store.updateNote({ noteId: id, ...edit });
-  }
-
-  protected deleteNote(id: string): void {
-    this.store.removeNote(id);
-    this.closeNote(id);
-  }
-
-  /** The note (by id) the GM asked to delete from the note list, waiting for the confirmation. */
-  protected readonly noteToDelete = signal<string | null>(null);
-  /** That note, as long as it is still on the map. */
-  protected readonly noteToDeleteNote = computed(() => {
-    const id = this.noteToDelete();
-    return (id && this.store.activeMap()?.notes.find((n) => n.id === id)) || null;
-  });
-
-  protected confirmDeleteNote(): void {
-    const note = this.noteToDeleteNote();
-    this.noteToDelete.set(null);
-    if (note) {
-      this.deleteNote(note.id);
-    }
-  }
-
-  /** GM: publishes a note to the players, or hides it again, keeping what it says. */
-  protected setNoteRevealed(id: string, revealed: boolean): void {
-    const note = this.store.activeMap()?.notes.find((n) => n.id === id);
-    if (note) {
-      this.store.updateNote({
-        noteId: id,
-        title: note.title,
-        playerText: note.playerText,
-        gmText: note.gmText ?? '',
-        revealed,
-      });
-    }
-  }
-
-  /** Where a note window first appears, staggered so several do not stack exactly on top of each other. */
-  protected windowStart(id: string): { x: number; y: number } {
-    const index = Math.max(0, this.openNoteIds().indexOf(id));
-    return { x: 140 + index * 28, y: 120 + index * 28 };
   }
 
   /** A token picked in the side panel's list is selected (the view stays put); null clears the selection. */

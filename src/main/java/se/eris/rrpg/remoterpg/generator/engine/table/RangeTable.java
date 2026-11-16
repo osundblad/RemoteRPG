@@ -3,7 +3,6 @@ package se.eris.rrpg.remoterpg.generator.engine.table;
 import se.eris.rrpg.remoterpg.generator.VariableContext;
 import se.eris.rrpg.remoterpg.generator.engine.Attributes;
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatedTableEntry;
-import se.eris.rrpg.remoterpg.generator.engine.Expression;
 import se.eris.rrpg.remoterpg.generator.engine.RollContext;
 import se.eris.rrpg.remoterpg.generator.engine.Parameter;
 import se.eris.rrpg.remoterpg.generator.engine.Parameters;
@@ -19,19 +18,17 @@ public final class RangeTable extends Table {
 
     private final List<RangeTableEntry> entries = new ArrayList<>();
     private RangeTableEntry fallback;
-    /** Gives the value to look up, e.g. {@code $value}; without it the {@code value:N} parameter is used. */
-    private final Expression value;
+    /** Gives the value to look up: {@code $value} unless the table says otherwise. */
+    private final String value;
     /** The variable the row reads the looked-up value from. */
     public static final String VALUE = "value";
+    /** The value of a table that does not say how to work it out: the variable {@code value}. */
+    public static final String DEFAULT_VALUE = "$" + VALUE;
 
-    public static RangeTable from(String name, List<RangeTableEntry> entries, Collection<Table> subTables, Set<Parameter> parameters, Attributes attributes) {
-        return from(name, null, entries, subTables, parameters, attributes);
-    }
-
-    /** @param value the expression giving the value to look up, or null to use the {@code value:N} parameter */
+    /** @param value the expression giving the value to look up; null or blank: {@link #DEFAULT_VALUE} */
     public static RangeTable from(String name, String value, List<RangeTableEntry> entries, Collection<Table> subTables, Set<Parameter> parameters, Attributes attributes) {
-        return new RangeTable(name, value == null || value.isBlank() ? null : Expression.from(value.strip()), entries,
-                subTables, parameters, attributes);
+        return new RangeTable(name, value == null || value.isBlank() ? DEFAULT_VALUE : value.strip(),
+                entries, subTables, parameters, attributes);
     }
 
     /**
@@ -42,7 +39,7 @@ public final class RangeTable extends Table {
         this.value = null;
     }
 
-    private RangeTable(String name, Expression value, List<RangeTableEntry> entries, Collection<Table> subTables, Set<Parameter> parameters, Attributes attributes) {
+    private RangeTable(String name, String value, List<RangeTableEntry> entries, Collection<Table> subTables, Set<Parameter> parameters, Attributes attributes) {
         super(name, subTables, parameters, attributes);
         this.value = value;
         addAll(entries);
@@ -105,12 +102,12 @@ public final class RangeTable extends Table {
                 });
     }
 
-    /** The value to look up: the table's value expression, or else the {@code value:N} parameter. */
+    /**
+     * The value to look up: the table's value expression read with the roll's variables. A missing variable is passed
+     * on as it is, so a form waits for it.
+     */
     private int value(RollContext context) {
-        String text = value != null
-                ? context.random().evalExpression(value, context.variables())
-                : context.parameters().find("value").orElseThrow(() -> new IllegalArgumentException(
-                "Table %s needs the parameter value, for example value:7".formatted(getName())));
+        String text = context.random().evalExpression(value, context.variables());
         double number;
         try {
             number = Double.parseDouble(text.strip());

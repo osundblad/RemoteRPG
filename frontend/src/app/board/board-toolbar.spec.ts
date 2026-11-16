@@ -188,7 +188,7 @@ describe('BoardToolbar', () => {
           (b) => b.getAttribute('aria-label') ?? b.textContent?.trim(),
         ),
       ).toEqual(['Add note']);
-      expect(root.querySelector('.tools + .note-list')).not.toBeNull();
+      expect(root.querySelector('.tools + app-note-list .note-list')).not.toBeNull();
       expect(titles()).toEqual(['Untitled note', 'Altar', 'cellar', 'Room 2', 'room 10']);
       const altar = rows()[1];
       expect(altar.classList.contains('unpublished')).toBe(true);

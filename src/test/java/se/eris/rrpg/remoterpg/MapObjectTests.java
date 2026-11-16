@@ -365,6 +365,6 @@ class MapObjectTests {
                 .reduce((first, second) -> second)
                 .orElseThrow()
                 .players()
-                .FoWUpdate();
+                .fogUpdate();
     }
 }

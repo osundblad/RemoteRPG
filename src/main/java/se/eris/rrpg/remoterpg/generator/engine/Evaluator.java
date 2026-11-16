@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.generator.engine;
 
 import se.eris.rrpg.remoterpg.generator.VariableContext;
 
+/** Rolls dice and works out expressions (see {@link DiceExpression}) for the tables. */
 public interface Evaluator {
 
     /**
@@ -9,7 +10,6 @@ public interface Evaluator {
      */
     int random(int range);
 
-    String evalExpression(Expression expression);
-
-    String evalExpression(Expression expression, VariableContext context);
+    /** The value of the expression, read with the variables (an assignment {@code name=...} sets one). */
+    String evalExpression(String expression, VariableContext variables);
 }

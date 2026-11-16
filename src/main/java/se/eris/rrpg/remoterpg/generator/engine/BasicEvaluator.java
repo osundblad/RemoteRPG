@@ -16,12 +16,7 @@ public class BasicEvaluator implements Evaluator {
     }
 
     @Override
-    public String evalExpression(Expression expression) {
-        return DiceExpression.evaluate(expression.getExpression(), this::random);
-    }
-
-    @Override
-    public String evalExpression(Expression expression, VariableContext context) {
-        return DiceExpression.evaluate(expression.getExpression(), this::random, context);
+    public String evalExpression(String expression, VariableContext variables) {
+        return DiceExpression.evaluate(expression, this::random, variables);
     }
 }

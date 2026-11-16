@@ -14,17 +14,4 @@ import java.util.UUID;
  */
 public record UpdateCampaignStatsRequest(List<CampaignStatDto> stats, StatModifierStyle statModifierStyle,
                                          List<DerivedValue> derivedValues, UUID tablesProjectId) {
-
-    public UpdateCampaignStatsRequest(List<CampaignStatDto> stats) {
-        this(stats, null, null, null);
-    }
-
-    public UpdateCampaignStatsRequest(List<CampaignStatDto> stats, StatModifierStyle statModifierStyle) {
-        this(stats, statModifierStyle, null, null);
-    }
-
-    public UpdateCampaignStatsRequest(List<CampaignStatDto> stats, StatModifierStyle statModifierStyle,
-                                      List<DerivedValue> derivedValues) {
-        this(stats, statModifierStyle, derivedValues, null);
-    }
 }

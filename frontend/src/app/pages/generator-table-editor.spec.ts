@@ -6,7 +6,7 @@ import { GeneratorTableEditor } from './generator-table-editor';
 const paths: RandomTable = {
   name: 'paths',
   entries: [
-    { weight: 3, result: 'turns [direction]' },
+    { weight: 3, result: 'turns $[direction]' },
     { weight: 1, result: 'ends' },
   ],
   subTables: [{ name: 'direction', entries: [{ result: 'left' }, { result: 'right' }] }],
@@ -204,6 +204,24 @@ describe('GeneratorTableEditor', () => {
     expect(root.querySelector('textarea[aria-label="Weight mods of row 2"]')).toBeNull();
   });
 
+  it("sets a range table's value, $value when left empty, and has no value field for weights", () => {
+    const { root, changes, type } = render({
+      name: 'skadebonus',
+      type: 'range',
+      entries: [{ range: '*', result: '' }],
+    });
+    const value = root.querySelector('input[aria-label="Value of skadebonus"]') as HTMLInputElement;
+    expect(value.value).toBe('');
+    expect(value.placeholder).toBe('$value');
+
+    type('input[aria-label="Value of skadebonus"]', ' $STY + $STO ', 'change');
+    expect(changes.at(-1)?.value).toBe('$STY + $STO');
+    type('input[aria-label="Value of skadebonus"]', '  ', 'change');
+    expect(changes.at(-1)).not.toHaveProperty('value', expect.anything());
+
+    expect(render().root.querySelector('input[aria-label^="Value of"]')).toBeNull();
+  });
+
   it('turns weights into consecutive ranges and back when the type changes', () => {
     const { root, changes } = render();
     const select = root.querySelector('select[aria-label="Type of paths"]') as HTMLSelectElement;
@@ -214,7 +232,7 @@ describe('GeneratorTableEditor', () => {
 
     expect(changes[0]?.type).toBe('range');
     expect(changes[0]?.entries).toEqual([
-      { range: '1-3', result: 'turns [direction]' },
+      { range: '1-3', result: 'turns $[direction]' },
       { range: '4-4', result: 'ends' },
     ]);
     expect(changes[0]?.subTables?.[0]).toEqual(paths.subTables?.[0]);

@@ -1,64 +1,93 @@
 package se.eris.rrpg.remoterpg.generator.engine;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import se.eris.rrpg.remoterpg.generator.VariableContext;
+import se.eris.rrpg.remoterpg.generator.engine.ResultTemplate.Part;
+import se.eris.rrpg.remoterpg.generator.engine.ResultTemplate.Roll;
+import se.eris.rrpg.remoterpg.generator.engine.ResultTemplate.Text;
 
-/** An entry's result text, where {@code [name]} is replaced by a roll on the table of that name. */
+import java.util.List;
+
+/**
+ * An entry's result text, read once into its parts (see {@link ResultTemplate}): {@code $[name]} is replaced by a
+ * roll on the table of that name, after the expressions are filled in. Kept as parts, so a literal {@code $[} written
+ * {@code $$[} is never rolled.
+ */
 public class EvaluatableString {
 
     /** Letters (any language and case), digits and underscores. */
     public static final String TABLE_NAME = "[\\p{L}\\p{N}_]+";
-    private static final Pattern PATTERN_TABLE = Pattern.compile("\\[(" + TABLE_NAME + ")]");
-    private static final Pattern VALID = Pattern.compile("^[^\\[\\]]*(" + PATTERN_TABLE.pattern() + "[^\\[\\]]*)*$");
 
     private final String result;
+    private final List<Part> parts;
 
     public static EvaluatableString from(String s) {
         return new EvaluatableString(s);
     }
 
+    /**
+     * @throws IllegalArgumentException when the text cannot be read (see {@link #problem(String)})
+     */
     public EvaluatableString(String result) {
-        if (result == null) {
-            result = "";
-        }
-        if (!VALID.matcher(result).matches()) {
-            throw new IllegalArgumentException(
-                    "Brackets must hold a table name (letters, digits, _) in [%s]".formatted(result));
-        }
-        this.result = result;
+        this.result = result == null ? "" : result;
+        this.parts = ResultTemplate.parse(this.result);
     }
 
-    public static boolean isValid(String result) {
-        return result == null || VALID.matcher(result).matches();
+    private EvaluatableString(String result, List<Part> parts) {
+        this.result = result;
+        this.parts = List.copyOf(parts);
+    }
+
+    /** Why the text cannot be read (an unclosed {@code ${} or {@code $[}, a bad table name), or null. */
+    public static String problem(String result) {
+        try {
+            ResultTemplate.parse(result == null ? "" : result);
+            return null;
+        } catch (IllegalArgumentException e) {
+            return e.getMessage();
+        }
     }
 
     public static boolean isTableName(String name) {
         return name != null && name.matches(TABLE_NAME);
     }
 
+    /** The tables {@code $[name]} rolls on, in order. */
     public List<String> getEvaluations() {
-        Matcher matcher = PATTERN_TABLE.matcher(result);
-        List<String> evaluations = new ArrayList<>();
-        while (matcher.find()) {
-            evaluations.add(matcher.group(1));
-        }
-        return evaluations;
+        return parts.stream().filter(p -> p instanceof Roll).map(p -> ((Roll) p).table()).toList();
     }
 
+    /** With the entry's expression values and inline expressions filled in; the table rolls are left. */
+    public EvaluatableString fill(List<String> values, Evaluator evaluator, VariableContext variables) {
+        List<Part> filled = ResultTemplate.fill(parts, values, evaluator, variables);
+        return new EvaluatableString(written(filled), filled);
+    }
+
+    /** The text with each table roll replaced by its result, in order, and the rolls' attributes. */
     public RollResult apply(List<RollResult> evaluationResults) {
-        String evaluatedResult = result;
-        for (RollResult rollResult : evaluationResults) {
-            evaluatedResult = PATTERN_TABLE.matcher(evaluatedResult)
-                    .replaceFirst(Matcher.quoteReplacement(rollResult.string()));
+        StringBuilder out = new StringBuilder();
+        int roll = 0;
+        for (Part part : parts) {
+            if (part instanceof Roll written) {
+                out.append(roll < evaluationResults.size() ? evaluationResults.get(roll).string() : written.written());
+                roll++;
+            } else if (part instanceof Text(String text)) {
+                out.append(text);
+            }
         }
-        return new RollResult(evaluatedResult, evaluationResults.stream()
+        return new RollResult(out.toString(), evaluationResults.stream()
                 .map(RollResult::attributes)
                 .reduce(Attributes.empty(), Attributes::merge));
     }
 
     public String asString() {
         return result;
+    }
+
+    private static String written(List<Part> parts) {
+        StringBuilder out = new StringBuilder();
+        for (Part part : parts) {
+            out.append(part instanceof Roll roll ? roll.written() : ((Text) part).text());
+        }
+        return out.toString();
     }
 }

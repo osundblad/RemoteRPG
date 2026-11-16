@@ -15,15 +15,10 @@ public record CharacterSheetDto(UUID characterId, List<UUID> tokenIds, List<Stat
                                 Hp total, List<LocationHp> locations, int totalAp, List<GearDto> gear, UUID tableId,
                                 String description, List<Value> values) {
 
-    public CharacterSheetDto(UUID characterId, List<UUID> tokenIds, List<StatValue> stats, List<Skill> skills,
-                             Hp total, List<LocationHp> locations) {
-        this(characterId, tokenIds, stats, skills, total, locations, 0, List.of(), null, "", List.of());
-    }
-
-    public CharacterSheetDto(UUID characterId, List<UUID> tokenIds, List<StatValue> stats, List<Skill> skills,
-                             Hp total, List<LocationHp> locations, int totalAp, List<GearDto> gear, UUID tableId,
-                             String description) {
-        this(characterId, tokenIds, stats, skills, total, locations, totalAp, gear, tableId, description, List.of());
+    /** The sheet of a character that has none yet: nothing on it. */
+    public static CharacterSheetDto empty(UUID characterId, List<UUID> tokenIds) {
+        return new CharacterSheetDto(characterId, tokenIds, List.of(), List.of(), null, List.of(), 0, List.of(), null,
+                "", List.of());
     }
 
     /**

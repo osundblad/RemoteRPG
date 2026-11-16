@@ -53,24 +53,4 @@ public record CampaignRules(Boolean playersMoveAnyPc, Boolean playersAddTokens, 
         statModifierStyle = statModifierStyle == null ? StatModifierStyle.CHEVRON : statModifierStyle;
         derivedValues = derivedValues == null ? List.of() : List.copyOf(derivedValues);
     }
-
-    /** Without derived values, as campaigns were before they had them. */
-    public CampaignRules(Boolean playersMoveAnyPc, Boolean playersAddTokens, Boolean playersDraw,
-                         Integer doorThickness, Boolean hitPointsEnabled, Boolean totalHpUsed,
-                         Boolean hitLocationsUsed, Boolean locationsReduceTotal, Boolean armorEnabled,
-                         Boolean trackExperience, StatModifierStyle statModifierStyle) {
-        this(playersMoveAnyPc, playersAddTokens, playersDraw, doorThickness, hitPointsEnabled, totalHpUsed,
-                hitLocationsUsed, locationsReduceTotal, armorEnabled, trackExperience, statModifierStyle, null, null);
-    }
-
-    /** Without a tables project for the derived values. */
-    public CampaignRules(Boolean playersMoveAnyPc, Boolean playersAddTokens, Boolean playersDraw,
-                         Integer doorThickness, Boolean hitPointsEnabled, Boolean totalHpUsed,
-                         Boolean hitLocationsUsed, Boolean locationsReduceTotal, Boolean armorEnabled,
-                         Boolean trackExperience, StatModifierStyle statModifierStyle,
-                         List<DerivedValue> derivedValues) {
-        this(playersMoveAnyPc, playersAddTokens, playersDraw, doorThickness, hitPointsEnabled, totalHpUsed,
-                hitLocationsUsed, locationsReduceTotal, armorEnabled, trackExperience, statModifierStyle,
-                derivedValues, null);
-    }
 }

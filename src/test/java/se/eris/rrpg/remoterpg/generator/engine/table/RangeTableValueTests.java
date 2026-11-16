@@ -60,14 +60,14 @@ class RangeTableValueTests {
     }
 
     @Test
-    void withoutAValueExpressionTheParameterIsUsed() {
-        assertThat(roll(skadebonus(null), Parameters.from("value:12"), VariableContext.newInstance())).isEqualTo("d4");
-        assertThat(roll(skadebonus("  "), Parameters.from("value:12"), VariableContext.newInstance())).isEqualTo("d4");
+    void withoutAValueExpressionTheVariableValueIsUsed() {
+        assertThat(roll(skadebonus(null), Parameters.empty(), variables("value", 12.0))).isEqualTo("d4");
+        assertThat(roll(skadebonus("  "), Parameters.empty(), variables("value", 12.0))).isEqualTo("d4");
     }
 
     @Test
     void theRowReadsTheLookedUpValueAsValue() {
-        assertThat(roll(skadebonus(null), Parameters.from("value:31"), VariableContext.newInstance()))
+        assertThat(roll(skadebonus("$STY + $STO"), Parameters.empty(), variables("STY", 16.0, "STO", 15.0)))
                 .isEqualTo("3d6");
     }
 
@@ -80,16 +80,9 @@ class RangeTableValueTests {
     }
 
     @Test
-    void theValueExpressionWinsOverTheParameter() {
-        assertThat(roll(skadebonus("$value"), Parameters.from("value:12"), variables("value", 40.0)))
-                .isEqualTo("4d6");
-    }
-
-    @Test
-    void withNeitherTheParameterIsAskedFor() {
-        assertThatThrownBy(() -> roll(skadebonus(null), Parameters.empty(), VariableContext.newInstance()))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("needs the parameter value");
+    void aValueParameterIsNotAValue() {
+        assertThatThrownBy(() -> roll(skadebonus(null), Parameters.from("value:12"), VariableContext.newInstance()))
+                .isInstanceOf(VariableNotInContextException.class);
     }
 
     @Test
@@ -117,7 +110,7 @@ class RangeTableValueTests {
         assertThatThrownBy(() -> roll(skadebonus("'many'"), Parameters.empty(), VariableContext.newInstance()))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("not a number");
-        assertThatThrownBy(() -> roll(skadebonus(null), Parameters.from("value:x"), VariableContext.newInstance()))
+        assertThatThrownBy(() -> roll(skadebonus(null), Parameters.empty(), variables("value", "x")))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("not a number");
     }

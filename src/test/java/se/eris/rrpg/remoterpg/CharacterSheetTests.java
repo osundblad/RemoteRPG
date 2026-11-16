@@ -287,12 +287,12 @@ class CharacterSheetTests {
         assertThat(sessions.snapshot(player, sessionId).statModifierStyle()).isEqualTo(StatModifierStyle.CHEVRON);
 
         BoardEvent event = campaignStats.update(gm, sessionId,
-                new UpdateCampaignStatsRequest(stats, StatModifierStyle.STRUCK));
+                new UpdateCampaignStatsRequest(stats, StatModifierStyle.STRUCK, null, null));
         assertThat(event.statModifierStyle()).isEqualTo(StatModifierStyle.STRUCK);
         assertThat(filter.forPlayers(event).statModifierStyle()).isEqualTo(StatModifierStyle.STRUCK);
         assertThat(sessions.snapshot(player, sessionId).statModifierStyle()).isEqualTo(StatModifierStyle.STRUCK);
 
-        campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats));
+        campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null, null, null));
         assertThat(sessions.snapshot(gm, sessionId).statModifierStyle()).isEqualTo(StatModifierStyle.STRUCK);
     }
 
@@ -302,7 +302,7 @@ class CharacterSheetTests {
         UUID str = stats.getFirst().id();
         DerivedValue bonus = new DerivedValue("Damage bonus", "weapons", "$STR + $CON > 25 ? '+1D4' : '-'");
         BoardEvent event = campaignStats.update(gm, sessionId,
-                new UpdateCampaignStatsRequest(stats, null, List.of(bonus)));
+                new UpdateCampaignStatsRequest(stats, null, List.of(bonus), null));
         assertThat(event.derivedValues()).containsExactly(bonus);
         assertThat(filter.forPlayers(event).derivedValues()).containsExactly(bonus);
         assertThat(sessions.snapshot(player, sessionId).derivedValues()).containsExactly(bonus);
@@ -325,7 +325,7 @@ class CharacterSheetTests {
         assertThat(sheets.setGear(player, sessionId, hero, new SheetGearRequest(null, belt, false)).sheet().sheet()
                 .values()).extracting(CharacterSheetDto.Value::value).containsExactly("-");
 
-        campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats));
+        campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null, null, null));
         assertThat(sessions.snapshot(gm, sessionId).derivedValues()).as("kept without derived values in the request")
                 .containsExactly(bonus);
     }
@@ -335,7 +335,7 @@ class CharacterSheetTests {
         List<CampaignStatDto> stats = sessions.snapshot(gm, sessionId).stats();
         sheets.replace(gm, sessionId, hero, orcSheet(5));
         campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null,
-                List.of(new DerivedValue(" Might ", "stats", " $STR * 2 "))));
+                List.of(new DerivedValue(" Might ", "stats", " $STR * 2 ")), null));
 
         List<CharacterSheets.Change> changes = sheets.refreshSheets(sessionId);
 
@@ -343,7 +343,7 @@ class CharacterSheetTests {
                 .containsExactly(new CharacterSheetDto.Value("Might", "stats", "26", null));
         assertThat(sessions.snapshot(gm, sessionId).derivedValues())
                 .containsExactly(new DerivedValue("Might", "stats", "$STR * 2"));
-        campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null, List.of()));
+        campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null, List.of(), null));
         assertThat(sheets.get(gm, sessionId, hero).values()).isEmpty();
     }
 
@@ -351,7 +351,7 @@ class CharacterSheetTests {
     void aSheetWithoutAStatAFormulaReadsShowsTheProblem() {
         List<CampaignStatDto> stats = sessions.snapshot(gm, sessionId).stats();
         campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null,
-                List.of(new DerivedValue("Wits", "skills", "$INT + 1"))));
+                List.of(new DerivedValue("Wits", "skills", "$INT + 1")), null));
         sheets.replace(gm, sessionId, hero, orcSheet(5));
 
         CharacterSheetDto.Value wits = sheets.get(gm, sessionId, hero).values().getFirst();
@@ -383,7 +383,7 @@ class CharacterSheetTests {
                 -2)).sheet().sheet().values()).extracting(CharacterSheetDto.Value::value).containsExactly("-");
 
         // saving the stats alone keeps the link, also for a GM who cannot read the project
-        campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats));
+        campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null, null, null));
         campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null, List.of(bonus), project),
                 "someone@else.com");
         assertThat(sessions.snapshot(gm, sessionId).tablesProjectId()).isEqualTo(project);
@@ -425,14 +425,14 @@ class CharacterSheetTests {
         List<CampaignStatDto> stats = sessions.snapshot(gm, sessionId).stats();
 
         assertThatThrownBy(() -> campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null,
-                List.of(new DerivedValue("Bonus", "weapons", "$STY + 1")))))
+                List.of(new DerivedValue("Bonus", "weapons", "$STY + 1")), null)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("there is no stat STY");
         assertThatThrownBy(() -> campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(
-                stats.subList(1, stats.size()), null, List.of(new DerivedValue("Bonus", "weapons", "$STR")))))
+                stats.subList(1, stats.size()), null, List.of(new DerivedValue("Bonus", "weapons", "$STR")), null)))
                 .as("a stat removed in the same save").isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("there is no stat STR");
         assertThatThrownBy(() -> campaignStats.update(player, sessionId, new UpdateCampaignStatsRequest(stats, null,
-                List.of(new DerivedValue("Bonus", "weapons", "$STR"))))).isInstanceOf(ResponseStatusException.class);
+                List.of(new DerivedValue("Bonus", "weapons", "$STR")), null))).isInstanceOf(ResponseStatusException.class);
         assertThat(sessions.snapshot(gm, sessionId).derivedValues()).isEmpty();
     }
 
@@ -440,7 +440,7 @@ class CharacterSheetTests {
     void theSheetsAreSentAgainAsTheyReadAfterTheSettingsChange() {
         sheets.replace(gm, sessionId, hero, orcSheet(5));
         List<CampaignStatDto> stats = sessions.snapshot(gm, sessionId).stats();
-        campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats.subList(1, stats.size())));
+        campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats.subList(1, stats.size()), null, null, null));
         trackHitPoints(true, false);
 
         List<CharacterSheets.Change> changes = sheets.refreshSheets(sessionId);
@@ -471,7 +471,7 @@ class CharacterSheetTests {
 
         List<CampaignStatDto> stats = new ArrayList<>(sessions.snapshot(gm, sessionId).stats());
         stats.add(new CampaignStatDto(null, "Luck", "LUCK"));
-        campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats));
+        campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(stats, null, null, null));
         sheets.refreshSheets(sessionId);
 
         UUID luck = sessions.snapshot(gm, sessionId).stats().getLast().id();
@@ -596,16 +596,16 @@ class CharacterSheetTests {
         List<CampaignStatDto> edited = new ArrayList<>(stats);
         edited.set(0, new CampaignStatDto(stats.get(0).id(), "Might", "MIG"));
         edited.remove(2);
-        BoardEvent event = campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(edited));
+        BoardEvent event = campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(edited, null, null, null));
 
         assertThat(event.type()).isEqualTo(EventType.STATS_CHANGED);
         assertThat(filter.forPlayers(event)).isEqualTo(event);
         assertThat(sheets.get(gm, sessionId, orc).stats())
                 .containsExactly(new CharacterSheetDto.StatValue(stats.get(0).id(), 13));
         assertThatThrownBy(() -> campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(List.of(
-                new CampaignStatDto(null, "Luck", "LCK"), new CampaignStatDto(null, "Lore", "lck")))))
+                new CampaignStatDto(null, "Luck", "LCK"), new CampaignStatDto(null, "Lore", "lck")), null, null, null)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("abbreviation");
-        assertThatThrownBy(() -> campaignStats.update(player, sessionId, new UpdateCampaignStatsRequest(edited)))
+        assertThatThrownBy(() -> campaignStats.update(player, sessionId, new UpdateCampaignStatsRequest(edited, null, null, null)))
                 .isInstanceOf(ResponseStatusException.class);
     }
 

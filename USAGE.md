@@ -309,7 +309,7 @@ campaign. The players never see them.
   **Download** / **Download all** write them back. Sample tables are in `systems/Drakar & Demoner/tables/`.
 - The **editor** shows the table's rows (weight, its share of the table, result) and its sub-tables below. Drag a
   row's handle (or Alt+Up/Down) to move it. **Save** stores the changes; problems the server finds (a negative
-  weight, a stray bracket) are shown above the table, warnings (a `$[name]` no table answers to) do not stop the save.
+  weight, an unclosed `${` or `$[`) are shown above the table, warnings (a `$[name]` no table answers to) do not stop the save.
 - **Roll** (right) rolls a table 1-100 times, with optional starting parameters, and shows the results as JSON
   (the result text and the attributes collected along the way). It rolls the saved tables.
 
@@ -325,15 +325,14 @@ campaign. The players never see them.
 ```
 
 - `$[name]` in a result rolls that table, as in forms: a sub-table of the table (or of a table around it) first,
-  then a table of the project. Names are letters, digits and `_`. (`[name]` is the old way to write it and still
-  works, so a result can't hold a literal bracket.)
+  then a table of the project. Names are letters, digits and `_`. Other brackets are plain text; `$$[` is a
+  literal `$[`.
 - `weight` (1 if left out) is the row's chance relative to the other rows.
 - `expressions` are evaluated and replace `$1`, `$2`, ... in the result and the attributes: numbers, `+ - * /`,
   parentheses, `'text'`, `d(6)`, `d2()` to `d1000()`, `nd(3, 6)` (3d6), `floor`, `ceil`, `round`, `abs`, `min`, `max`,
   `clamp(value, min, max)` (e.g. `clamp(nd(3, 6) - 2, 3, 18)`).
 - `${expression}` in the result and the attributes is evaluated where it stands, e.g. `"${nd(2, 6)} gp"` or
-  `"${floor($value/10)}d6"`; `$1` inside it is the first expression's value. `$$` is a literal `$`. (`${1}` is the
-  old way to write `$1` and still works.)
+  `"${floor($value/10)}d6"`; `$1` inside it is the first expression's value. `$$` is a literal `$`.
 - Expressions can choose: `cond ? a : b`, chained for else-if (`$v <= 5 ? '' : $v <= 10 ? 'd4' : 'd6'`), with
   `== != < <= > >=` and `&& || !`. Comparisons give 1 or 0, `==` compares text when a side is text
   (`$ras == 'orch'`), and only the chosen branch is rolled. Example: `"${$STY > 15 ? 'stark' : 'svag'}"`.
@@ -348,8 +347,9 @@ campaign. The players never see them.
   attributes come with every result of it. No row is needed just to set them. In the editor they are behind
   **Parameters & attributes** by the table's name.
 - A range table (`"type": "range"`, rows with a `range` such as `1-4`, `26-*`, `*-0` or `*` for the rest) picks the
-  row whose range holds its `value`: an expression such as `"value": "$value"`, read with the roll's variables, or
-  else the `value:N` parameter.
+  row whose range holds its `value`: an expression read with the roll's variables, `$value` unless the table sets
+  another (`"value": "$STY + $STO"`, the **Value** field in the editor). When rolling a range table on its own, give
+  the value under **Variables**, e.g. `value=31`.
 - Variables (`$name`, case sensitive) come from forms: a table rolled from a form reads the form's variables
   (`${STO=nd(3,6)}` makes `$STO`), and `$[skadebonus value=$STO+$STY]` gives the roll a variable of its own. What a
   table sets stays in its roll. A tag whose variable is set later in the form waits for it.

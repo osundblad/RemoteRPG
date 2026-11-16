@@ -204,20 +204,20 @@ class GeneratorTests {
                 """), false);
 
         assertThat(generator.table(aliceGm, alice, p.id(), "bonus").table().type()).isEqualTo("range");
-        assertThat(generator.roll(aliceGm, alice, p.id(), new GeneratorRollRequest("bonus", 1, List.of("value:15"))))
+        assertThat(generator.roll(aliceGm, alice, p.id(), new GeneratorRollRequest("bonus", 1, null, "value=15")))
                 .extracting(GeneratorRollResultDto::result).containsExactly("d4");
-        assertThat(generator.roll(aliceGm, alice, p.id(), new GeneratorRollRequest("bonus", 1, List.of("value:99"))))
+        assertThat(generator.roll(aliceGm, alice, p.id(), new GeneratorRollRequest("bonus", 1, null, "value=99")))
                 .extracting(GeneratorRollResultDto::result).containsExactly("d6");
         assertThatThrownBy(() -> generator.roll(aliceGm, alice, p.id(), new GeneratorRollRequest("bonus", 1, null)))
                 .satisfies(e -> {
                     assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST);
-                    assertThat(e.getMessage()).contains("needs the parameter value");
+                    assertThat(e.getMessage()).contains("Variable [value] not found");
                 });
 
         assertThatThrownBy(() -> generator.saveTable(aliceGm, alice, p.id(), "bonus", new TableJson("bonus", "range",
                 null, null, List.of(new EntryJson(null, "1-5", "a", null, null, null, null, null, null),
                 new EntryJson(null, "5-9", "b", null, null, null, null, null, null),
-                new EntryJson(null, "4", "c", null, null, null, null, null, null)), List.of())))
+                new EntryJson(null, "4", "c", null, null, null, null, null, null)), List.of(), null)))
                 .satisfies(e -> {
                     assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST);
                     assertThat(e.getMessage()).contains("row 2: the range 5-9 overlaps another row")
@@ -249,7 +249,7 @@ class GeneratorTests {
 
         GeneratorTableDto saved = generator.saveTable(aliceGm, alice, p.id(), "weapon", new TableJson("weapon",
                 null, List.of(), Map.of("note", List.of("costs $1")),
-                List.of(new EntryJson(1, null, "x", null, null, null, null, null, null)), List.of()));
+                List.of(new EntryJson(1, null, "x", null, null, null, null, null, null)), List.of(), null));
         assertThat(saved.warnings()).containsExactly("weapon: there is no expression 1 for $1");
     }
 
@@ -272,18 +272,18 @@ class GeneratorTests {
         generator.createTable(aliceGm, alice, p.id(), "loot");
 
         GeneratorTableDto saved = generator.saveTable(aliceGm, alice, p.id(), "loot", new TableJson("loot",
-                List.of(new EntryJson(3, null, "[coins] and [gem]", null, null, null, null, null, null)),
+                List.of(new EntryJson(3, null, "$[coins] and $[gem]", null, null, null, null, null, null)),
                 List.of(new TableJson("coins",
                         List.of(new EntryJson(1, null, "$1 gp", null, null, null, List.of("d(6)*10"), null, null)),
                         List.of()))));
         assertThat(saved.warnings()).containsExactly("loot, row 1: no table called gem");
 
         assertThatThrownBy(() -> generator.saveTable(aliceGm, alice, p.id(), "loot", new TableJson("loot",
-                List.of(new EntryJson(-1, null, "[bad name]", null, Map.of("x", "%2"), null, null, null, null)),
+                List.of(new EntryJson(-1, null, "$[bad name]", null, Map.of("x", "%2"), null, null, null, null)),
                 List.of())))
                 .satisfies(e -> {
                     assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST);
-                    assertThat(e.getMessage()).contains("negative").contains("brackets").contains("weight modifier");
+                    assertThat(e.getMessage()).contains("negative").contains("must hold a table name").contains("weight modifier");
                 });
     }
 
@@ -310,7 +310,7 @@ class GeneratorTests {
 
         GeneratorTableDto saved = generator.saveTable(aliceGm, alice, p.id(), "magic_items", new TableJson(
                 "  magic weapons ",
-                List.of(new EntryJson(1, null, "[sharp_blades]", null, null, null, null, null, null)),
+                List.of(new EntryJson(1, null, "$[sharp_blades]", null, null, null, null, null, null)),
                 List.of(new TableJson(" sharp blades", List.of(), List.of()))));
         assertThat(saved.name()).isEqualTo("magic_weapons");
         assertThat(saved.table().subTables()).extracting(TableJson::name).containsExactly("sharp_blades");
@@ -368,7 +368,7 @@ class GeneratorTests {
             assertThat(generator.roll(aliceGm, alice, p.id(), new GeneratorRollRequest(table, 50, List.of())))
                     .as(table)
                     .hasSize(50)
-                    .allSatisfy(roll -> assertThat(roll.result()).doesNotContain("[").doesNotContain("${"));
+                    .allSatisfy(roll -> assertThat(roll.result()).doesNotContain("$[").doesNotContain("${"));
         }
         assertThat(generator.roll(aliceGm, alice, p.id(), new GeneratorRollRequest("vapen", 20, List.of())))
                 .allSatisfy(roll -> assertThat(roll.attributes()).containsEntry("typ", List.of("vapen")));
@@ -610,7 +610,7 @@ class GeneratorTests {
     void rollingReportsBrokenTables() {
         GeneratorProjectDto p = project("Broken", false);
         generator.upload(aliceGm, alice, p.id(), files("a.json",
-                "{\"table\": {\"name\": \"a\", \"entries\": [{\"result\": \"[missing]\"}]}}"), false);
+                "{\"table\": {\"name\": \"a\", \"entries\": [{\"result\": \"$[missing]\"}]}}"), false);
 
         assertThatThrownBy(() -> generator.roll(aliceGm, alice, p.id(), new GeneratorRollRequest("a", 1, null)))
                 .satisfies(e -> {

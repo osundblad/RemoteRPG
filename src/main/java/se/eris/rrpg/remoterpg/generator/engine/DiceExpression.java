@@ -351,7 +351,7 @@ public final class DiceExpression {
             } while (accept(','));
             expect(')');
         }
-        String function = name.startsWith("Math.") ? name.substring(5) : name;
+        String function = name;
         if (function.matches("d\\d+")) {
             arguments(name, args, 0);
             return roll(Integer.parseInt(function.substring(1)));

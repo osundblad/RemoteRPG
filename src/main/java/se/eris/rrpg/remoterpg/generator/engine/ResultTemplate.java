@@ -9,27 +9,25 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Fills in the {@code $} parts of an entry's result text and attribute values:
+ * The {@code $} parts of an entry's result text and attribute values:
  * <ul>
  *     <li>{@code $1}, {@code $2} ... the value of the entry's 1st, 2nd ... expression (digits only, so {@code $1m}
  *     is the value followed by m). A reference without an expression is left as it is.</li>
  *     <li>{@code ${expression}} is evaluated with the roll's variables, e.g. {@code ${floor($value/10)}};
  *     {@code $1} inside it is the expression value.</li>
- *     <li>{@code $[table]} rolls the table, like forms do; {@code [table]} is the old way to write it and still
- *     works.</li>
- *     <li>{@code $$} is a literal {@code $}.</li>
- *     <li>{@code ${1}} is the old way to write {@code $1} and still works.</li>
+ *     <li>{@code $[table]} rolls the table (in a result; in an attribute value it stays as it is).</li>
+ *     <li>{@code $$} is a literal {@code $}. Anything else, brackets too, is plain text.</li>
  * </ul>
  */
 public final class ResultTemplate {
 
-    private static final Pattern DIGITS = Pattern.compile("\\d+");
     private static final Pattern REF = Pattern.compile("\\$(\\d+)");
+    private static final Pattern TABLE = Pattern.compile(EvaluatableString.TABLE_NAME);
 
     private ResultTemplate() {
     }
 
-    /** A part of a template: literal text, a reference to the n:th expression or an inline expression. */
+    /** A part of a template: literal text, a reference to the n:th expression, an inline expression or a roll. */
     public sealed interface Part {
     }
 
@@ -42,8 +40,17 @@ public final class ResultTemplate {
     public record Inline(String expression) implements Part {
     }
 
+    public record Roll(String table) implements Part {
+
+        /** As it is written: {@code $[table]}. */
+        public String written() {
+            return "$[" + table + "]";
+        }
+    }
+
     /**
-     * @throws IllegalArgumentException when a {@code ${} is never closed
+     * @throws IllegalArgumentException when a {@code ${} or {@code $[} is never closed, or {@code $[...]} does not
+     *                                  hold a table name
      */
     public static List<Part> parse(String text) {
         List<Part> parts = new ArrayList<>();
@@ -68,17 +75,19 @@ public final class ResultTemplate {
                 flush(literal, parts);
                 parts.add(new Ref(Integer.parseInt(text.substring(i + 1, end))));
                 i = end;
-            } else if (next == '[') {
-                // $[table]: the $ only marks the roll, the [table] is rolled by EvaluatableString
-                i++;
-            } else if (next == '{') {
-                int end = text.indexOf('}', i + 2);
+            } else if (next == '[' || next == '{') {
+                char close = next == '[' ? ']' : '}';
+                int end = text.indexOf(close, i + 2);
                 if (end < 0) {
-                    throw new IllegalArgumentException("${ is never closed in [%s]".formatted(text));
+                    throw new IllegalArgumentException("$%s is never closed in [%s]".formatted(next, text));
                 }
                 String inner = text.substring(i + 2, end).strip();
+                if (next == '[' && !TABLE.matcher(inner).matches()) {
+                    throw new IllegalArgumentException(
+                            "$[%s] must hold a table name (letters, digits, _)".formatted(inner));
+                }
                 flush(literal, parts);
-                parts.add(DIGITS.matcher(inner).matches() ? new Ref(Integer.parseInt(inner)) : new Inline(inner));
+                parts.add(next == '[' ? new Roll(inner) : new Inline(inner));
                 i = end + 1;
             } else {
                 literal.append(c);
@@ -96,19 +105,37 @@ public final class ResultTemplate {
         }
     }
 
-    /** The text with its references and inline expressions filled in. */
-    public static String apply(String text, List<String> values, Evaluator evaluator, VariableContext variables) {
-        StringBuilder out = new StringBuilder(text.length());
-        for (Part part : parse(text)) {
+    /**
+     * The parts with their references and inline expressions filled in: only {@link Text} and {@link Roll} are left.
+     */
+    public static List<Part> fill(List<Part> parts, List<String> values, Evaluator evaluator,
+                                  VariableContext variables) {
+        List<Part> filled = new ArrayList<>(parts.size());
+        StringBuilder text = new StringBuilder();
+        for (Part part : parts) {
             switch (part) {
-                case Text(String literal) -> out.append(literal);
-                case Ref(int n) -> out.append(ref(n, values, "$" + n));
+                case Text(String literal) -> text.append(literal);
+                case Ref(int n) -> text.append(ref(n, values, "$" + n));
                 case Inline(String expression) -> {
-                    String filled = replaceRefs(expression, n -> literal(ref(n, values, "$" + n)));
+                    String withRefs = replaceRefs(expression, n -> literal(ref(n, values, "$" + n)));
                     // a VariableNotInContextException is passed on: a form waits for the variable and rolls again
-                    out.append(evaluator.evalExpression(Expression.from(filled), variables));
+                    text.append(evaluator.evalExpression(withRefs, variables));
+                }
+                case Roll roll -> {
+                    flush(text, filled);
+                    filled.add(roll);
                 }
             }
+        }
+        flush(text, filled);
+        return filled;
+    }
+
+    /** The text with its references and inline expressions filled in; a {@code $[table]} stays as it is written. */
+    public static String apply(String text, List<String> values, Evaluator evaluator, VariableContext variables) {
+        StringBuilder out = new StringBuilder(text.length());
+        for (Part part : fill(parse(text), values, evaluator, variables)) {
+            out.append(part instanceof Roll roll ? roll.written() : ((Text) part).text());
         }
         return out.toString();
     }
@@ -140,7 +167,7 @@ public final class ResultTemplate {
         return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'";
     }
 
-    private static String ref(int n,List<String> values, String original) {
+    private static String ref(int n, List<String> values, String original) {
         return n >= 1 && n <= values.size() ? values.get(n - 1) : original;
     }
 }

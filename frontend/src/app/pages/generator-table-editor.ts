@@ -55,7 +55,7 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
       <select
         class="type"
         [attr.aria-label]="'Type of ' + shownName()"
-        title="Weights: rows come up by their weight. Ranges: the row whose range holds the value parameter comes up."
+        title="Weights: rows come up by their weight. Ranges: the row whose range holds the table's value comes up."
         [disabled]="readOnly()"
         (change)="setType($event)"
       >
@@ -120,9 +120,22 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
     }
 
     @if (range()) {
+      <label class="range-value">
+        <span class="label">Value</span>
+        <input
+          type="text"
+          [attr.aria-label]="'Value of ' + shownName()"
+          placeholder="$value"
+          [value]="table().value ?? ''"
+          [readOnly]="readOnly()"
+          (change)="emit({ value: valueOf($event).trim() || undefined })"
+        />
+      </label>
       <p class="hint range-hint">
-        Rolled with the parameter value (for example value:7, or set by an earlier row): the row
-        whose range holds it comes up. 5-* is 5 and up, *-0 is 0 and below, * every other value.
+        The row whose range holds the value comes up. The value is an expression read with the
+        roll's variables, $value when left empty: set it with Variables value=7 when rolling, or
+        $[table value=$STY+$STO] in a form. 5-* is 5 and up, *-0 is 0 and below, * every other
+        value.
       </p>
     }
     @if (entries().length > 0) {
@@ -429,6 +442,17 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
     }
     .col-range {
       width: 5rem;
+    }
+    .range-value {
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      margin-bottom: 0.3rem;
+    }
+    .range-value input {
+      flex: 1;
+      min-width: 0;
+      font-family: monospace;
     }
     .range-hint {
       margin-bottom: 0.4rem;

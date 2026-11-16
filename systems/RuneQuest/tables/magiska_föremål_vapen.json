@@ -150,7 +150,7 @@
             "entries": [
               {"weight": 20, "result": "$[material_klinga_metall]", "limits": {"broken": 1}, "attributes": {"trasig": ["Kräver en smed med FV$1 för att laga"]}, "expressions": ["d(8)+17"], "parameters": ["vapen:material_klinga:broken"], "weightMods": {"vapen:material_klinga:broken": "X", "omagiskt": "X"}},
               {"weight": 20, "result": "$[material_klinga_metall]", "limits": {"broken": 1}, "attributes": {"trasig": ["Kräver en smed med FV$1 för att laga"]}, "expressions": ["d(12)+5"], "parameters": ["vapen:material_klinga:broken"], "weightMods": {"vapen:material_klinga:broken": "X", "omagiskt": "*4"}},
-              {"weight": 100, "result": "$[material_klinga_metall]", "limits": {"broken": 1}, "attributes": {"trasig": ["Slö -$2 skada kräver en smed med FV$1 för att skärpa"]}, "expressions": ["d(8)+14", "Math.min(d(3),d(3))"]},
+              {"weight": 100, "result": "$[material_klinga_metall]", "limits": {"broken": 1}, "attributes": {"trasig": ["Slö -$2 skada kräver en smed med FV$1 för att skärpa"]}, "expressions": ["d(8)+14", "min(d(3),d(3))"]},
               {"weight": 500, "result": "brons", "attributes": {"material": ["brons"], "effekt": ["-1 skada (brons)", "-2 BV (brons)"]}},
               {"weight": 300, "result": "järn", "weightMods": {"ras:orch": "*2"}, "attributes": {"material": ["järn"]}},
               {"weight": 180, "result": "koppar", "weightMods": {"ras:orch": "/2"}, "attributes": {"material": ["koppar"], "effekt": ["-1 skada (koppar)", "-1 BV (koppar)"]}},
@@ -177,7 +177,7 @@
             "name": "material_klinga_udda",
             "entries": [
               {"weight": 5, "result": "$[material_klinga_udda]", "limits": {"broken": 1}, "attributes": {"trasig": ["Knäckt kräver hantverk FV$1 för att laga"]}, "expressions": ["d(6)+19"]},
-              {"weight": 15, "result": "$[material_klinga_udda]", "limits": {"broken": 1}, "attributes": {"trasig": ["Slö -$2 skada kräver hantverk FV$1 för att skärpa"]}, "expressions": ["d(8)+14", "Math.min(d(3),d(3))"]},
+              {"weight": 15, "result": "$[material_klinga_udda]", "limits": {"broken": 1}, "attributes": {"trasig": ["Slö -$2 skada kräver hantverk FV$1 för att skärpa"]}, "expressions": ["d(8)+14", "min(d(3),d(3))"]},
               {"weight": 200, "result": "sten", "weightMods": {"ras:orch": "*2", "ålder:uråldrigt": "*2"}, "attributes": {"material": ["sten"], "effekt": ["-2 BV (sten)"]}},
               {"weight": 200, "result": "ben", "weightMods": {"ras:orch": "*2", "ålder:uråldrigt": "*2"}, "attributes": {"material": ["ben"], "effekt": ["-1 skada (ben)", "-2 BV (ben)"]}},
               {"weight": 10, "result": "drakben", "weightMods": {"ålder:uråldrigt": "*2"}, "attributes": {"material": ["drakben"], "effekt": ["+1 skada (drakben)", "+10 BV (drakben)"]}},
@@ -342,8 +342,8 @@
           {"weight": 100, "result": "$[magiska_effekter_generella]$[magiska_effekter_generella]", "limits": {"magiska_effekter_generella": 1}},
           {"weight": 100, "result": "$[magiska_effekter_generella]", "expressions": ["d(3)"], "attributes": {"effekt": ["+$1 BV (magi)"]}, "parameters": ["vapen:magiska_effekter:bv"], "weightMods": {"vapen:magiska_effekter:bv": "X"}},
           {"weight": 100, "result": "$[magiska_effekter_generella]", "expressions": ["d(4)"], "attributes": {"effekt": ["+$1 BV (magi)"]}, "parameters": ["vapen:magiska_effekter:bv"], "weightMods": {"vapen:magiska_effekter:bv": "X"}},
-          {"weight": 75, "result": "", "expressions": ["Math.min(d(8),d(12))"], "attributes": {"effekt": ["+$1 BV (magi)"]}, "parameters": ["vapen:magiska_effekter:bv"], "weightMods": {"vapen:magiska_effekter:bv": "X"}},
-          {"weight": 250, "result": "", "attributes": {"effekt": ["$1 skada och CL (magi)"]}, "expressions": ["Math.min(d4(),d4(),d10())"], "parameters": ["vapen:magiska_effekter:skada","vapen:magiska_effekter:CL"], "weightMods": {"vapen:magiska_effekter:skada": "X", "vapen:magiska_effekter:CL": "X"}},
+          {"weight": 75, "result": "", "expressions": ["min(d(8),d(12))"], "attributes": {"effekt": ["+$1 BV (magi)"]}, "parameters": ["vapen:magiska_effekter:bv"], "weightMods": {"vapen:magiska_effekter:bv": "X"}},
+          {"weight": 250, "result": "", "attributes": {"effekt": ["$1 skada och CL (magi)"]}, "expressions": ["min(d4(),d4(),d10())"], "parameters": ["vapen:magiska_effekter:skada","vapen:magiska_effekter:CL"], "weightMods": {"vapen:magiska_effekter:skada": "X", "vapen:magiska_effekter:CL": "X"}},
           {"weight": 150, "result": "", "attributes": {"effekt": ["+1 skada (magi)"]}, "parameters": ["vapen:magiska_effekter:skada"], "weightMods": {"vapen:magiska_effekter:skada": "X"}},
           {"weight": 75, "result": "", "attributes": {"effekt": ["+2 skada (magi)"]}, "parameters": ["vapen:magiska_effekter:skada"], "weightMods": {"vapen:magiska_effekter:skada": "X"}},
           {"weight": 10, "result": "", "attributes": {"effekt": ["+3 skada (magi)"]}, "parameters": ["vapen:magiska_effekter:skada"], "weightMods": {"vapen:magiska_effekter:skada": "X"}},

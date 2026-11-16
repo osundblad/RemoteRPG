@@ -87,4 +87,4 @@ hit points:
 derived values:
   skadebonus:
     section: weapons
-    formula: $[skadebonus sty=$STY, sto=$STO]
+    formula: $[skadebonus value=$STY+$STO]

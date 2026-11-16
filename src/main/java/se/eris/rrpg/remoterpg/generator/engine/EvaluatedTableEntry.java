@@ -15,7 +15,7 @@ public class EvaluatedTableEntry {
     public static EvaluatedTableEntry from(TableEntryBase entry, List<String> values, Evaluator evaluator,
                                            VariableContext variables) {
         UnaryOperator<String> fill = text -> ResultTemplate.apply(text, values, evaluator, variables);
-        EvaluatableString result = new EvaluatableString(fill.apply(entry.result().asString()));
+        EvaluatableString result = entry.result().fill(values, evaluator, variables);
         Attributes attributes = entry.getAttributes().mapValues(fill);
         return new EvaluatedTableEntry(result, attributes);
     }

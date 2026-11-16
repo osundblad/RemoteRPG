@@ -55,18 +55,6 @@ public record CampaignArchive(
 
     public static final int FORMAT_VERSION = 1;
 
-    /** Without derived values, as archives were made before them. */
-    public CampaignArchive(int formatVersion, Instant exportedAt, String name, boolean playersMoveAnyPc,
-                           boolean playersAddTokens, boolean playersDraw, int doorThickness, Instant createdAt,
-                           List<ImageEntry> images, List<MapEntry> maps, List<StateEntry> states,
-                           HitPointsEntry hitPoints, List<StatEntry> stats, List<SheetEntry> sheets,
-                           List<SkillEntry> skills, Boolean trackExperience, StatModifierStyle statModifierStyle,
-                           List<GearEntry> gear, List<GearEntry> weapons) {
-        this(formatVersion, exportedAt, name, playersMoveAnyPc, playersAddTokens, playersDraw, doorThickness,
-                createdAt, images, maps, states, hitPoints, stats, sheets, skills, trackExperience, statModifierStyle,
-                gear, weapons, null);
-    }
-
     /**
      * The campaign's hit point settings, with the hit location tables in the GM's order. {@code hitLocationsUsed} is
      * missing (used) in older archives, {@code locationsReduceTotal} (off) in those made before it could be set.
