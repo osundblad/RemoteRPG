@@ -260,7 +260,7 @@ export function tableProblem(table: HitLocationTable, totalHp: boolean): string 
     .row {
       display: flex;
       align-items: center;
-      gap: 0.4rem;
+      gap: var(--space-sm);
     }
     .head {
       margin-bottom: 0.6rem;
@@ -270,7 +270,7 @@ export function tableProblem(table: HitLocationTable, totalHp: boolean): string 
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 0.3rem;
+      gap: var(--space-xs);
       font-weight: 600;
     }
     .die input {
@@ -286,12 +286,12 @@ export function tableProblem(table: HitLocationTable, totalHp: boolean): string 
       flex-shrink: 0;
     }
     input[type='number'] {
-      padding-inline: 0.45rem;
+      padding-inline: var(--space-sm);
     }
     .rolls {
       display: flex;
       align-items: center;
-      gap: 0.25rem;
+      gap: var(--space-xs);
     }
     .rolls input {
       width: 4rem;
@@ -306,7 +306,7 @@ export function tableProblem(table: HitLocationTable, totalHp: boolean): string 
       padding: 0;
       display: flex;
       flex-direction: column;
-      gap: 0.4rem;
+      gap: var(--space-sm);
     }
     li.empty {
       color: var(--muted);
@@ -320,24 +320,24 @@ export function tableProblem(table: HitLocationTable, totalHp: boolean): string 
     .hint {
       margin: 0 0 0.5rem;
       color: var(--muted);
-      font-size: 0.85rem;
+      font-size: var(--text-sm);
     }
     .buttons {
       display: flex;
       align-items: center;
-      gap: 0.6rem;
+      gap: var(--space-sm);
       margin-top: 0.75rem;
     }
     .small {
       display: inline-flex;
       align-items: center;
-      gap: 0.3rem;
+      gap: var(--space-xs);
     }
     .problem,
     .file-problem,
     .notice {
       margin: 0.5rem 0 0;
-      font-size: 0.9rem;
+      font-size: var(--text-sm);
     }
     .problem,
     .file-problem {

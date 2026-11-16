@@ -495,10 +495,10 @@ function randomDrawColor(): string {
 
     .player-view {
       text-align: center;
-      padding: 0.3rem 1rem;
+      padding: var(--space-xs) var(--space-lg);
       background: #c08a1e;
       color: #000;
-      font-size: 0.9rem;
+      font-size: var(--text-sm);
     }
 
     .body.previewing {

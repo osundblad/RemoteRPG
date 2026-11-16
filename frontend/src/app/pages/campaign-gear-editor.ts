@@ -116,7 +116,7 @@ import { SaveBar } from '../ui/save-bar';
   styles: `
     .heading {
       margin: 0.8rem 0 0.4rem;
-      font-size: 0.9rem;
+      font-size: var(--text-sm);
     }
     .search {
       width: 100%;
@@ -125,12 +125,12 @@ import { SaveBar } from '../ui/save-bar';
     }
     .notice {
       margin: 0.5rem 0 0;
-      font-size: 0.85rem;
+      font-size: var(--text-sm);
     }
     .hint {
       margin: 0 0 0.5rem;
       color: var(--muted);
-      font-size: 0.85rem;
+      font-size: var(--text-sm);
     }
     app-save-bar {
       margin-top: 0.6rem;

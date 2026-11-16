@@ -392,9 +392,9 @@ const SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
     .content {
       display: flex;
       flex-direction: column;
-      gap: 0.6rem;
+      gap: var(--space-sm);
       width: var(--toolbar-width, 150px);
-      padding: 0.75rem;
+      padding: var(--space-md);
       overflow-y: auto;
     }
 
@@ -404,18 +404,18 @@ const SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
 
     .title {
       margin: 0;
-      font-size: 0.95rem;
+      font-size: var(--text-md);
     }
 
     .group {
       display: flex;
       flex-direction: column;
-      gap: 0.6rem;
+      gap: var(--space-sm);
     }
 
     .tools {
       display: flex;
-      gap: 0.4rem;
+      gap: var(--space-sm);
     }
 
     .view-tools .grow {
@@ -435,7 +435,7 @@ const SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
     /* Tool rows hold four equal buttons and wrap onto more lines when there are more. */
     .compact {
       flex-wrap: wrap;
-      gap: 0.25rem;
+      gap: var(--space-xs);
     }
 
     .compact button {

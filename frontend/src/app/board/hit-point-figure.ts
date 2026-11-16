@@ -216,10 +216,10 @@ export function parseHpChange(text: string): number | null {
       position: fixed;
       z-index: 41;
       --cell: 3rem;
-      padding: 0.5rem 0.6rem 0.6rem;
+      padding: var(--space-sm) var(--space-sm) var(--space-sm);
       background: var(--panel);
       border: 1px solid var(--border);
-      border-radius: 10px;
+      border-radius: var(--radius);
       box-shadow: 0 8px 24px #0009;
       max-width: calc(100vw - 16px);
       max-height: calc(100vh - 16px);
@@ -229,19 +229,19 @@ export function parseHpChange(text: string): number | null {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 0.5rem;
+      gap: var(--space-sm);
       margin-bottom: 0.4rem;
     }
     .close {
-      padding: 0 0.4rem;
-      font-size: 1.1rem;
+      padding: 0 var(--space-sm);
+      font-size: var(--text-lg);
       line-height: 1.2;
     }
     .muted {
       max-width: 18rem;
       margin: 0;
       color: var(--muted);
-      font-size: 0.9rem;
+      font-size: var(--text-sm);
     }
     .grid {
       display: grid;
@@ -266,15 +266,15 @@ export function parseHpChange(text: string): number | null {
     .part {
       display: flex;
       flex-direction: column;
-      gap: 0.1rem;
+      gap: var(--space-2xs);
       height: 100%;
-      padding: 0.2rem 0.25rem;
+      padding: var(--space-xs) var(--space-xs);
       border: 1px solid var(--border-strong);
-      border-radius: 8px;
+      border-radius: var(--radius);
       background: #ffffff0d;
       overflow: hidden auto;
       container-type: inline-size;
-      font-size: 0.72rem;
+      font-size: var(--text-xs);
       line-height: 1.15;
       cursor: pointer;
     }
@@ -294,13 +294,13 @@ export function parseHpChange(text: string): number | null {
     }
     .part.maimed {
       background: #8a1c1c66;
-      border-color: #ff5252;
+      border-color: var(--error-strong);
     }
     .title {
       display: flex;
       align-items: center;
-      gap: 0.2rem;
-      color: #ff6b6b;
+      gap: var(--space-xs);
+      color: var(--error-strong);
     }
     .name {
       all: unset;
@@ -319,7 +319,7 @@ export function parseHpChange(text: string): number | null {
     .hp-line {
       display: flex;
       justify-content: space-between;
-      gap: 0.3rem;
+      gap: var(--space-xs);
     }
     .numbers {
       color: var(--muted);
@@ -356,7 +356,7 @@ export function parseHpChange(text: string): number | null {
       height: 9px;
       padding: 0;
       border: 1px solid #ffffffaa;
-      border-radius: 2px;
+      border-radius: var(--radius-sm);
       background: transparent;
       cursor: pointer;
     }
@@ -367,9 +367,9 @@ export function parseHpChange(text: string): number | null {
     .change {
       display: flex;
       align-items: center;
-      gap: 0.4rem;
+      gap: var(--space-sm);
       margin-top: 0.5rem;
-      font-size: 0.9rem;
+      font-size: var(--text-sm);
     }
     .change input {
       flex: 1;
@@ -378,7 +378,7 @@ export function parseHpChange(text: string): number | null {
     .problem {
       margin: 0.4rem 0 0;
       color: var(--error);
-      font-size: 0.85rem;
+      font-size: var(--text-sm);
       max-width: 22rem;
     }
   `,

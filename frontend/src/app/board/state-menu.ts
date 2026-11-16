@@ -188,7 +188,7 @@ function sector(from: number, to: number): string {
       position: absolute;
       right: -0.55rem;
       bottom: -0.35rem;
-      font-size: 0.7rem;
+      font-size: var(--text-xs);
       font-weight: 700;
       line-height: 1;
       color: #ffd60a;
@@ -204,7 +204,7 @@ function sector(from: number, to: number): string {
       padding: 0;
       transform: translate(-50%, -50%);
       border-radius: 50%;
-      font-size: 0.75rem;
+      font-size: var(--text-xs);
       font-weight: 700;
       background: #1e1f24f0;
       border: 1px solid #ffffff88;
@@ -222,16 +222,16 @@ function sector(from: number, to: number): string {
       display: flex;
       flex-direction: column;
       align-items: center;
-      padding: 0.2rem 0.5rem;
+      padding: var(--space-xs) var(--space-sm);
       white-space: nowrap;
       background: #1e1f24e6;
       border: 1px solid var(--border-strong);
-      border-radius: 6px;
-      font-size: 0.8rem;
+      border-radius: var(--radius);
+      font-size: var(--text-sm);
     }
     .caption span {
       color: var(--muted);
-      font-size: 0.7rem;
+      font-size: var(--text-xs);
     }
   `,
 })

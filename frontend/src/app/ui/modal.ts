@@ -40,15 +40,15 @@ let nextId = 0;
     .dialog {
       max-height: calc(100vh - 2rem);
       overflow: auto;
-      padding: 1.25rem;
+      padding: var(--space-lg);
       background: var(--panel);
       border: 1px solid var(--border);
-      border-radius: 12px;
+      border-radius: var(--radius-lg);
       box-shadow: 0 10px 40px #000000b0;
     }
     h2 {
       margin: 0 0 0.75rem;
-      font-size: 1.1rem;
+      font-size: var(--text-lg);
     }
   `,
 })

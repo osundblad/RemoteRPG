@@ -348,49 +348,49 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
       padding: 0;
       display: flex;
       flex-direction: column;
-      gap: 0.3rem;
+      gap: var(--space-xs);
     }
     .gear > li {
       display: flex;
       flex-direction: column;
-      gap: 0.25rem;
-      padding: 0.3rem;
-      border: 1px solid #444;
-      border-radius: 4px;
+      gap: var(--space-xs);
+      padding: var(--space-xs);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
     }
     .gear.compact {
       max-height: 50vh;
       overflow-y: auto;
-      gap: 0.15rem;
+      gap: var(--space-2xs);
     }
     .gear.compact > li {
-      padding: 0.15rem 0.3rem;
+      padding: var(--space-2xs) var(--space-xs);
     }
     .gear.compact > li.open {
-      padding-bottom: 0.4rem;
+      padding-bottom: var(--space-sm);
     }
     .row,
     .selection {
       display: flex;
       align-items: center;
-      gap: 0.4rem;
+      gap: var(--space-sm);
     }
     .selection {
       margin-bottom: 0.3rem;
-      font-size: 0.85rem;
+      font-size: var(--text-sm);
     }
     .selection label {
       display: flex;
       align-items: center;
-      gap: 0.3rem;
+      gap: var(--space-xs);
     }
     .toggle {
       flex: 1;
       min-width: 0;
       display: flex;
       align-items: baseline;
-      gap: 0.5rem;
-      padding: 0.1rem 0.2rem;
+      gap: var(--space-sm);
+      padding: var(--space-2xs) var(--space-xs);
       border: none;
       background: none;
       color: inherit;
@@ -410,13 +410,13 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
       text-overflow: ellipsis;
       white-space: nowrap;
       color: var(--muted);
-      font-size: 0.85rem;
+      font-size: var(--text-sm);
     }
     .gear > li.empty {
       border: none;
       padding: 0;
       color: var(--muted);
-      font-size: 0.85rem;
+      font-size: var(--text-sm);
     }
     .head,
     .weapon,
@@ -424,11 +424,11 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
     .add-change {
       display: flex;
       align-items: center;
-      gap: 0.3rem;
+      gap: var(--space-xs);
     }
     .weapon {
-      padding-left: 0.8rem;
-      font-size: 0.85rem;
+      padding-left: var(--space-md);
+      font-size: var(--text-sm);
     }
     .name,
     .skill,
@@ -444,22 +444,22 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
     .on {
       display: flex;
       align-items: center;
-      gap: 0.2rem;
-      font-size: 0.8rem;
+      gap: var(--space-xs);
+      font-size: var(--text-sm);
       color: var(--muted);
     }
     .changes {
-      padding-left: 0.8rem;
-      font-size: 0.85rem;
+      padding-left: var(--space-md);
+      font-size: var(--text-sm);
     }
     .icon {
       display: inline-flex;
-      padding: 0.2rem;
+      padding: var(--space-xs);
     }
     .add {
       display: flex;
       align-items: center;
-      gap: 0.4rem;
+      gap: var(--space-sm);
       margin-top: 0.3rem;
     }
   `,

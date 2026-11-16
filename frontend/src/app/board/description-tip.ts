@@ -55,18 +55,18 @@ const MARGIN = 8;
       max-width: 18rem;
       max-height: 60vh;
       overflow: auto;
-      padding: 0.5rem 0.6rem;
+      padding: var(--space-sm) var(--space-sm);
       color: var(--text);
       background: var(--panel);
-      border: 1px solid #555;
-      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
       box-shadow: 0 4px 16px #0008;
       pointer-events: none;
     }
     /* Like the token card on the board: one line of plain text. */
     .tip.compact {
-      padding: 0.4rem 0.6rem;
-      font-size: 0.85rem;
+      padding: var(--space-sm) var(--space-sm);
+      font-size: var(--text-sm);
       line-height: 1.2;
       white-space: nowrap;
     }

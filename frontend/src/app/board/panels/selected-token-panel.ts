@@ -103,7 +103,7 @@ import { ImageColorSelector } from '../image-color-selector';
     :host {
       display: flex;
       flex-direction: column;
-      gap: 0.5rem;
+      gap: var(--space-sm);
     }
     p {
       margin: 0;
@@ -111,12 +111,12 @@ import { ImageColorSelector } from '../image-color-selector';
     fieldset {
       display: flex;
       flex-direction: column;
-      gap: 0.5rem;
+      gap: var(--space-sm);
       min-width: 0;
       margin: 0;
-      padding: 0.4rem 0.5rem 0.5rem;
-      border: 1px solid #555;
-      border-radius: 4px;
+      padding: var(--space-sm) var(--space-sm) var(--space-sm);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
     }
     legend {
       max-width: 100%;

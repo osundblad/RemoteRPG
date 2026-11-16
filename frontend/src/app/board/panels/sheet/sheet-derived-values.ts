@@ -27,14 +27,14 @@ import { SheetValue } from '../../../core/models';
     .derived-values {
       display: flex;
       flex-direction: column;
-      gap: 0.1rem;
+      gap: var(--space-2xs);
       margin: 0.2rem 0 0;
-      font-size: 0.85rem;
+      font-size: var(--text-sm);
     }
     .derived-values div {
       display: flex;
       justify-content: space-between;
-      gap: 0.5rem;
+      gap: var(--space-sm);
     }
     dt {
       color: var(--muted);

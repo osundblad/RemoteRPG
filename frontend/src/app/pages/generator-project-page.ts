@@ -571,23 +571,23 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
     header {
       display: flex;
       align-items: center;
-      gap: 0.8rem;
-      padding: 0.6rem 1rem;
+      gap: var(--space-md);
+      padding: var(--space-sm) var(--space-lg);
       background: var(--panel);
     }
     .title {
       display: flex;
       flex-wrap: wrap;
       align-items: baseline;
-      gap: 0.2rem 0.8rem;
+      gap: var(--space-xs) var(--space-md);
     }
     h1 {
       margin: 0;
-      font-size: 1.25rem;
+      font-size: var(--text-xl);
     }
     h2 {
       margin: 0 0 0.6rem;
-      font-size: 1rem;
+      font-size: var(--text-md);
     }
     .meta,
     .description,
@@ -596,12 +596,12 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
       color: var(--muted);
     }
     .meta {
-      font-size: 0.85rem;
+      font-size: var(--text-sm);
     }
     .description {
       flex-basis: 100%;
       margin: 0;
-      font-size: 0.9rem;
+      font-size: var(--text-sm);
     }
     .spacer {
       flex: 1;
@@ -610,18 +610,18 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      padding: 0.35rem 0.6rem;
+      padding: var(--space-xs) var(--space-sm);
     }
     .with-icon {
       display: inline-flex;
       align-items: center;
-      gap: 0.35rem;
+      gap: var(--space-xs);
     }
     .project-form {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 0.5rem;
+      gap: var(--space-sm);
       flex: 1;
     }
     .project-form .wide {
@@ -631,10 +631,10 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
     .check {
       display: inline-flex;
       align-items: center;
-      gap: 0.3rem;
+      gap: var(--space-xs);
     }
     .error {
-      color: #ff8a8a;
+      color: var(--error);
       margin: 0.5rem 1rem 0;
       white-space: pre-wrap;
       font-family: inherit;
@@ -646,9 +646,9 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
       z-index: 50;
       max-width: min(40rem, calc(100vw - 2rem));
       margin: 0;
-      padding: 0.5rem 0.8rem;
+      padding: var(--space-sm) var(--space-md);
       border: 1px solid var(--border-strong);
-      border-radius: 8px;
+      border-radius: var(--radius);
       background: #1f3a2a;
       box-shadow: 0 10px 30px #000000aa;
       transform: translateX(-50%);
@@ -672,8 +672,8 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
       min-height: 0;
       display: grid;
       grid-template-columns: 14rem minmax(0, 1fr) 22rem;
-      gap: 1rem;
-      padding: 1rem;
+      gap: var(--space-lg);
+      padding: var(--space-lg);
     }
     .layout > * {
       min-height: 0;
@@ -682,7 +682,7 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
     .tables {
       display: flex;
       flex-direction: column;
-      gap: 0.5rem;
+      gap: var(--space-sm);
       align-items: stretch;
     }
     .tables ul {
@@ -691,33 +691,33 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
       padding: 0;
       display: flex;
       flex-direction: column;
-      gap: 0.2rem;
+      gap: var(--space-xs);
     }
     .table-button {
       width: 100%;
       text-align: left;
-      padding: 0.35rem 0.6rem;
+      padding: var(--space-xs) var(--space-sm);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
     .new-table {
       display: flex;
-      gap: 0.3rem;
+      gap: var(--space-xs);
     }
     .new-table input {
       flex: 1;
       min-width: 0;
-      padding: 0.3rem 0.5rem;
+      padding: var(--space-xs) var(--space-sm);
     }
     .hint {
       margin: 0;
-      font-size: 0.8rem;
+      font-size: var(--text-sm);
     }
     .editor {
-      padding: 0.8rem 1rem;
+      padding: var(--space-md) var(--space-lg);
       background: var(--panel);
-      border-radius: 10px;
+      border-radius: var(--radius);
     }
     .editor.raw {
       display: flex;
@@ -739,28 +739,28 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
     .editor-actions {
       display: flex;
       align-items: center;
-      gap: 0.5rem;
+      gap: var(--space-sm);
       margin-bottom: 0.8rem;
     }
     .unsaved {
       color: #e0b050;
-      font-size: 0.85rem;
+      font-size: var(--text-sm);
     }
     .save-error {
       margin: 0 0 0.8rem;
     }
     .tabs {
       display: flex;
-      gap: 0.25rem;
+      gap: var(--space-xs);
       margin-bottom: 0.8rem;
       border-bottom: 1px solid var(--border);
     }
     .tabs button {
       margin-bottom: -1px;
-      padding: 0.4rem 0.9rem;
+      padding: var(--space-sm) var(--space-lg);
       border: 1px solid transparent;
       border-bottom: 0;
-      border-radius: 8px 8px 0 0;
+      border-radius: var(--radius) var(--radius) 0 0;
       background: none;
       color: var(--muted);
     }
@@ -774,15 +774,15 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
     }
     ul.warnings {
       margin: 0 0 0.8rem;
-      padding: 0.5rem 0.8rem 0.5rem 1.8rem;
-      border-radius: 8px;
+      padding: var(--space-sm) var(--space-md) var(--space-sm) var(--space-2xl);
+      border-radius: var(--radius);
       background: #3a331f;
-      font-size: 0.85rem;
+      font-size: var(--text-sm);
     }
     .roll form {
       display: flex;
       flex-direction: column;
-      gap: 0.6rem;
+      gap: var(--space-sm);
     }
     .results-head {
       display: flex;
@@ -790,14 +790,14 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
       justify-content: space-between;
       margin: 1rem 0 0.4rem;
       color: var(--muted);
-      font-size: 0.85rem;
+      font-size: var(--text-sm);
     }
     pre.results {
       margin: 0;
-      padding: 0.7rem;
+      padding: var(--space-md);
       background: #00000055;
-      border-radius: 8px;
-      font-size: 0.8rem;
+      border-radius: var(--radius);
+      font-size: var(--text-sm);
       white-space: pre-wrap;
       word-break: break-word;
     }
@@ -810,12 +810,12 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
     .file-actions {
       display: flex;
       flex-wrap: wrap;
-      gap: 0.3rem;
+      gap: var(--space-xs);
       margin-bottom: 0.4rem;
     }
     .form-name {
       min-width: 10rem;
-      padding: 0.3rem 0.5rem;
+      padding: var(--space-xs) var(--space-sm);
     }
     ol.form-results {
       list-style: none;
@@ -823,11 +823,11 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
       padding: 0;
       display: flex;
       flex-direction: column;
-      gap: 0.8rem;
+      gap: var(--space-md);
     }
     .form-result-actions {
       display: flex;
-      gap: 0.3rem;
+      gap: var(--space-xs);
       justify-content: flex-end;
       margin-bottom: 0.3rem;
     }

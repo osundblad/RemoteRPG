@@ -67,15 +67,15 @@ const NOTE_ORDER = new Intl.Collator(undefined, { sensitivity: 'base', numeric: 
       padding: 0;
       display: flex;
       flex-direction: column;
-      gap: 0.1rem;
-      font-size: 0.9rem;
+      gap: var(--space-2xs);
+      font-size: var(--text-sm);
     }
     .note-list li {
       display: flex;
       align-items: center;
-      gap: 0.35rem;
-      padding: 0.2rem 0.3rem;
-      border-radius: 4px;
+      gap: var(--space-xs);
+      padding: var(--space-xs) var(--space-xs);
+      border-radius: var(--radius-sm);
       cursor: pointer;
       user-select: none;
     }
@@ -107,7 +107,7 @@ const NOTE_ORDER = new Intl.Collator(undefined, { sensitivity: 'base', numeric: 
     .note-action {
       display: inline-flex;
       align-items: center;
-      padding: 0.1rem;
+      padding: var(--space-2xs);
       border: none;
       background: none;
       color: var(--muted);

@@ -126,7 +126,7 @@ interface Drag {
     }
     .tools {
       display: flex;
-      gap: 0.4rem;
+      gap: var(--space-sm);
       margin-bottom: 0.4rem;
     }
     .grid {
@@ -145,7 +145,7 @@ interface Drag {
         calc(var(--cell) / 2) calc(var(--cell) / 2),
         calc(var(--cell) / 2) calc(var(--cell) / 2);
       border: 1px solid var(--border);
-      border-radius: 6px;
+      border-radius: var(--radius);
       touch-action: none;
     }
     .box {
@@ -157,9 +157,9 @@ interface Drag {
     .body {
       width: 100%;
       height: 100%;
-      padding: 0.15rem;
-      border-radius: 8px;
-      font-size: 0.75rem;
+      padding: var(--space-2xs);
+      border-radius: var(--radius);
+      font-size: var(--text-xs);
       line-height: 1.1;
       overflow: hidden;
       overflow-wrap: anywhere;
@@ -192,15 +192,15 @@ interface Drag {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 0.3rem;
+      gap: var(--space-xs);
       margin: 0.4rem 0 0;
       color: var(--muted);
-      font-size: 0.85rem;
+      font-size: var(--text-sm);
     }
     .small {
       display: inline-flex;
       align-items: center;
-      gap: 0.2rem;
+      gap: var(--space-xs);
     }
   `,
 })

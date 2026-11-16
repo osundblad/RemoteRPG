@@ -43,7 +43,7 @@ import { ImageSelector } from './image-selector';
     :host {
       display: flex;
       flex-direction: column;
-      gap: 0.5rem;
+      gap: var(--space-sm);
     }
   `,
 })

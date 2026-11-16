@@ -127,7 +127,7 @@ import { tabParticipant } from '../core/tab-login';
     .home {
       max-width: 880px;
       margin: 0 auto;
-      padding: 3rem 1rem;
+      padding: 3rem var(--space-lg);
     }
     h1 {
       margin-bottom: 0;
@@ -139,16 +139,16 @@ import { tabParticipant } from '../core/tab-login';
     .cards {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-      gap: 1.5rem;
+      gap: var(--space-xl);
       margin-top: 2rem;
     }
     .card {
       display: flex;
       flex-direction: column;
-      gap: 0.9rem;
+      gap: var(--space-lg);
       background: var(--panel);
-      padding: 1.5rem;
-      border-radius: 12px;
+      padding: var(--space-xl);
+      border-radius: var(--radius-lg);
     }
     .card h2 {
       margin: 0;
@@ -156,13 +156,13 @@ import { tabParticipant } from '../core/tab-login';
     label {
       display: flex;
       flex-direction: column;
-      gap: 0.3rem;
-      font-size: 0.9rem;
+      gap: var(--space-xs);
+      font-size: var(--text-sm);
       color: var(--muted);
     }
     .hint {
       margin: 0;
-      font-size: 0.85rem;
+      font-size: var(--text-sm);
       color: var(--muted);
     }
     .continue {
@@ -174,31 +174,31 @@ import { tabParticipant } from '../core/tab-login';
       padding: 0;
       display: flex;
       flex-direction: column;
-      gap: 0.5rem;
+      gap: var(--space-sm);
     }
     .continue li {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 1rem;
+      gap: var(--space-lg);
     }
     .who {
       display: flex;
       flex-direction: column;
-      gap: 0.1rem;
+      gap: var(--space-2xs);
     }
     .error {
       background: #5a1d1d;
-      padding: 0.7rem 1rem;
-      border-radius: 8px;
+      padding: var(--space-md) var(--space-lg);
+      border-radius: var(--radius);
     }
     a.button {
       display: inline-block;
       text-align: center;
       text-decoration: none;
       font: inherit;
-      padding: 0.5rem 0.7rem;
-      border-radius: 8px;
+      padding: var(--space-sm) var(--space-md);
+      border-radius: var(--radius);
       border: 1px solid transparent;
       background: var(--accent);
       color: #fff;

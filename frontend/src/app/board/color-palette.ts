@@ -54,7 +54,7 @@ const PALETTE_COLUMNS = 5;
     :host {
       display: flex;
       flex-direction: column;
-      gap: 0.6rem;
+      gap: var(--space-sm);
     }
 
     .color {
@@ -65,20 +65,20 @@ const PALETTE_COLUMNS = 5;
     .palette {
       display: grid;
       grid-template-columns: repeat(5, 1fr);
-      gap: 0.3rem;
+      gap: var(--space-xs);
     }
 
     .swatch {
       width: 100%;
       aspect-ratio: 1;
       padding: 0;
-      border: 1px solid var(--border, #888);
-      border-radius: 4px;
+      border: 1px solid var(--muted);
+      border-radius: var(--radius-sm);
       cursor: pointer;
     }
 
     .swatch.active {
-      outline: 2px solid var(--accent, #4a90d9);
+      outline: 2px solid var(--accent);
       outline-offset: 1px;
     }
 

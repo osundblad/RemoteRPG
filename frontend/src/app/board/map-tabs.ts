@@ -102,24 +102,24 @@ const TAB_TYPE = 'application/x-rrpg-map-tab';
     :host {
       display: block;
       background: var(--bg);
-      padding: 0.35rem 0.75rem 0;
+      padding: var(--space-xs) var(--space-md) 0;
       border-bottom: 1px solid #ffffff14;
     }
     .tabs {
       display: flex;
       align-items: flex-end;
-      gap: 0.25rem;
+      gap: var(--space-xs);
       overflow-x: auto;
     }
     .tab {
       display: flex;
       align-items: center;
-      gap: 0.35rem;
-      padding: 0.25rem 0.5rem;
+      gap: var(--space-xs);
+      padding: var(--space-xs) var(--space-sm);
       background: var(--panel);
       border: 1px solid #ffffff14;
       border-bottom: none;
-      border-radius: 8px 8px 0 0;
+      border-radius: var(--radius) var(--radius) 0 0;
       color: var(--muted);
       white-space: nowrap;
     }
@@ -165,7 +165,7 @@ const TAB_TYPE = 'application/x-rrpg-map-tab';
     .add {
       background: none;
       border: none;
-      padding: 0.15rem 0.3rem;
+      padding: var(--space-2xs) var(--space-xs);
       color: inherit;
     }
     .close {
@@ -173,10 +173,10 @@ const TAB_TYPE = 'application/x-rrpg-map-tab';
     }
     .close:hover:not(:disabled) {
       opacity: 1;
-      color: #ff6b6b;
+      color: var(--error-strong);
     }
     .add {
-      font-size: 1.2rem;
+      font-size: var(--text-xl);
       line-height: 1;
       align-self: center;
     }
@@ -187,7 +187,7 @@ const TAB_TYPE = 'application/x-rrpg-map-tab';
       height: 1rem;
     }
     .rename {
-      padding: 0.1rem 0.3rem;
+      padding: var(--space-2xs) var(--space-xs);
       width: 9rem;
     }
   `,

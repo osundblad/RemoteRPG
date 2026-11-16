@@ -694,12 +694,12 @@ function readFoldedSections(): ReadonlySet<string> {
       fieldset {
         display: flex;
         flex-direction: column;
-        gap: 0.4rem;
+        gap: var(--space-sm);
         min-width: 0;
         margin: 0;
-        padding: 0.4rem 0.5rem;
-        border: 1px solid #555;
-        border-radius: 4px;
+        padding: var(--space-sm) var(--space-sm);
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-sm);
       }
       legend {
         font-weight: 600;
@@ -707,17 +707,17 @@ function readFoldedSections(): ReadonlySet<string> {
       .hint {
         margin: 0;
         color: var(--muted);
-        font-size: 0.85rem;
+        font-size: var(--text-sm);
       }
       .gear,
       .gear-edit,
       .description {
         display: flex;
         flex-direction: column;
-        gap: 0.2rem;
+        gap: var(--space-xs);
       }
       .add-gear {
-        font-size: 0.85rem;
+        font-size: var(--text-sm);
       }
       .skills,
       .problems {
@@ -726,13 +726,13 @@ function readFoldedSections(): ReadonlySet<string> {
         padding: 0;
         display: flex;
         flex-direction: column;
-        gap: 0.15rem;
-        font-size: 0.85rem;
+        gap: var(--space-2xs);
+        font-size: var(--text-sm);
       }
       .skills li {
         display: flex;
         align-items: center;
-        gap: 0.5rem;
+        gap: var(--space-sm);
       }
       .skill-name {
         flex: 1;
@@ -745,31 +745,31 @@ function readFoldedSections(): ReadonlySet<string> {
         min-width: 1rem;
         text-align: right;
         color: var(--muted);
-        font-size: 0.75rem;
+        font-size: var(--text-xs);
         font-variant-numeric: tabular-nums;
       }
       .problems {
-        padding-left: 1.1rem;
+        padding-left: var(--space-lg);
         list-style: disc;
         color: var(--error);
       }
       .actions {
         display: flex;
         flex-wrap: wrap;
-        gap: 0.4rem;
+        gap: var(--space-sm);
       }
       .edit {
         display: flex;
         flex-direction: column;
-        gap: 0.4rem;
+        gap: var(--space-sm);
       }
       .edit .stats label {
         display: flex;
         flex-direction: column;
         align-items: center;
-        gap: 0.1rem;
+        gap: var(--space-2xs);
         color: var(--muted);
-        font-size: 0.7rem;
+        font-size: var(--text-xs);
       }
       .edit .stats input {
         width: 100%;
@@ -779,7 +779,7 @@ function readFoldedSections(): ReadonlySet<string> {
         width: 3rem;
       }
       .edit .skills li {
-        gap: 0.3rem;
+        gap: var(--space-xs);
       }
       .edit .skills input[type='text'] {
         flex: 1;
@@ -796,7 +796,7 @@ function readFoldedSections(): ReadonlySet<string> {
       }
       .edit .icon {
         display: inline-flex;
-        padding: 0.2rem;
+        padding: var(--space-xs);
       }
       .edit > .small,
       .add-skill {
@@ -805,8 +805,8 @@ function readFoldedSections(): ReadonlySet<string> {
       .edit .table {
         display: flex;
         align-items: center;
-        gap: 0.4rem;
-        font-size: 0.85rem;
+        gap: var(--space-sm);
+        font-size: var(--text-sm);
       }
     `,
   ],

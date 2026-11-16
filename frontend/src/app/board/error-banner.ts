@@ -9,9 +9,9 @@ import { Component, input, output } from '@angular/core';
   styles: `
     :host {
       display: flex;
-      gap: 1rem;
+      gap: var(--space-lg);
       align-items: center;
-      padding: 0.5rem 1rem;
+      padding: var(--space-sm) var(--space-lg);
       background: #5a1d1d;
     }
   `,

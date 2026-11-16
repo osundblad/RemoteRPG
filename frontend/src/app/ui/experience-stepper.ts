@@ -39,9 +39,9 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
       display: inline-flex;
       flex: none;
       align-items: center;
-      gap: 0.15rem;
+      gap: var(--space-2xs);
       color: var(--muted);
-      font-size: 0.75rem;
+      font-size: var(--text-xs);
     }
     .xp-count {
       min-width: 1.4rem;
@@ -56,7 +56,7 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
       height: 1.1rem;
       padding: 0;
       line-height: 1;
-      font-size: 0.8rem;
+      font-size: var(--text-sm);
     }
   `,
 })

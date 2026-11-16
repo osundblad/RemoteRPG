@@ -155,7 +155,7 @@ export interface RollRequest {
     :host {
       display: flex;
       flex-direction: column;
-      gap: 0.6rem;
+      gap: var(--space-sm);
       min-height: 0;
       flex: 1;
     }
@@ -168,11 +168,11 @@ export interface RollRequest {
       overflow-y: auto;
       display: flex;
       flex-direction: column;
-      gap: 0.35rem;
+      gap: var(--space-xs);
     }
     .roll {
-      padding: 0.35rem 0.5rem;
-      border-radius: 6px;
+      padding: var(--space-xs) var(--space-sm);
+      border-radius: var(--radius);
       background: #ffffff0d;
     }
     .roll.mine {
@@ -181,8 +181,8 @@ export interface RollRequest {
     .who {
       display: flex;
       align-items: center;
-      gap: 0.4rem;
-      font-size: 0.8rem;
+      gap: var(--space-sm);
+      font-size: var(--text-sm);
       opacity: 0.85;
     }
     .notation {
@@ -200,7 +200,7 @@ export interface RollRequest {
       display: flex;
       align-items: baseline;
       justify-content: space-between;
-      gap: 0.5rem;
+      gap: var(--space-sm);
     }
     .lines {
       margin: 0.15rem 0 0;
@@ -208,7 +208,7 @@ export interface RollRequest {
       list-style: none;
     }
     .lines .total {
-      font-size: 1rem;
+      font-size: var(--text-md);
     }
     /*
      * One row per PC and a column for the dice and the total of each separate roll, so the PCs' first rolls line up,
@@ -218,7 +218,7 @@ export interface RollRequest {
       display: grid;
       grid-template-columns: minmax(0, 1fr) repeat(var(--results, 1), auto auto);
       align-items: baseline;
-      gap: 0.1rem 0.4rem;
+      gap: var(--space-2xs) var(--space-sm);
     }
     .pc-line {
       display: contents;
@@ -227,36 +227,36 @@ export interface RollRequest {
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      font-size: 0.85rem;
+      font-size: var(--text-sm);
     }
     .pc-grid .total {
       text-align: right;
     }
     /* A thin line before each roll after the first. */
     .pc-grid .dice.later {
-      padding-left: 0.4rem;
+      padding-left: var(--space-sm);
       border-left: 1px solid var(--border-strong);
     }
     .options {
       display: flex;
       flex-wrap: wrap;
-      gap: 0.3rem 1rem;
+      gap: var(--space-xs) var(--space-lg);
     }
     .dice {
       font-family: ui-monospace, monospace;
-      font-size: 0.8rem;
+      font-size: var(--text-sm);
       overflow-wrap: anywhere;
     }
     .total {
-      font-size: 1.2rem;
+      font-size: var(--text-xl);
     }
     .empty {
       opacity: 0.7;
-      font-size: 0.85rem;
+      font-size: var(--text-sm);
     }
     .roller {
       display: flex;
-      gap: 0.4rem;
+      gap: var(--space-sm);
     }
     .notation-field {
       flex: 1;
@@ -266,7 +266,7 @@ export interface RollRequest {
     .add {
       display: inline-flex;
       align-items: center;
-      padding: 0.35rem;
+      padding: var(--space-xs);
     }
     .custom {
       overflow: hidden;
@@ -283,7 +283,7 @@ export interface RollRequest {
     .quick {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
-      gap: 0.3rem;
+      gap: var(--space-xs);
     }
   `,
 })

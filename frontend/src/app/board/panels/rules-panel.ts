@@ -168,18 +168,18 @@ import { InfoTip } from '../../ui/info-tip';
     :host {
       display: flex;
       flex-direction: column;
-      gap: 0.5rem;
+      gap: var(--space-sm);
     }
 
     fieldset {
       display: flex;
       flex-direction: column;
-      gap: 0.5rem;
+      gap: var(--space-sm);
       min-width: 0;
       margin: 0.2rem 0 0;
-      padding: 0.4rem 0.5rem;
-      border: 1px solid #555;
-      border-radius: 4px;
+      padding: var(--space-sm) var(--space-sm);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
     }
   `,
 })

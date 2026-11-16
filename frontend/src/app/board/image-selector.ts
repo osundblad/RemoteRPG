@@ -99,15 +99,15 @@ import { ConfirmDialog } from './confirm-dialog';
     :host {
       display: flex;
       flex-direction: column;
-      gap: 0.4rem;
+      gap: var(--space-sm);
     }
     .hint.error {
-      color: #ff8a8a;
+      color: var(--error);
     }
     .file-row {
       display: flex;
       align-items: center;
-      gap: 0.4rem;
+      gap: var(--space-sm);
     }
     .file-row .search {
       flex: 1;
@@ -119,9 +119,9 @@ import { ConfirmDialog } from './confirm-dialog';
     .file-button {
       display: inline-flex;
       align-items: center;
-      padding: 0.25rem 0.5rem;
-      border: 1px solid #555;
-      border-radius: 4px;
+      padding: var(--space-xs) var(--space-sm);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
       cursor: pointer;
     }
     ul.images {
@@ -130,16 +130,16 @@ import { ConfirmDialog } from './confirm-dialog';
       padding: 0;
       display: flex;
       flex-direction: column;
-      gap: 0.25rem;
+      gap: var(--space-xs);
       max-height: 14rem;
       overflow-y: auto;
     }
     ul.images button {
       display: flex;
       align-items: center;
-      gap: 0.5rem;
+      gap: var(--space-sm);
       width: 100%;
-      padding: 0.25rem;
+      padding: var(--space-xs);
       text-align: left;
       cursor: pointer;
     }
@@ -147,7 +147,7 @@ import { ConfirmDialog } from './confirm-dialog';
       width: 2.5rem;
       height: 2.5rem;
       object-fit: cover;
-      border-radius: 3px;
+      border-radius: var(--radius-sm);
       flex: none;
     }
     ul.images span {

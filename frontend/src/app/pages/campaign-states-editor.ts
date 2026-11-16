@@ -151,7 +151,7 @@ export const MAX_STATE_NAME = 40;
       display: grid;
       grid-template-columns: auto auto minmax(0, 1fr) 3rem 3.75rem auto;
       align-items: center;
-      gap: 0.4rem;
+      gap: var(--space-sm);
     }
     .header {
       margin-bottom: 0.25rem;
@@ -162,7 +162,7 @@ export const MAX_STATE_NAME = 40;
       text-align: center;
       white-space: nowrap;
       color: var(--muted);
-      font-size: 0.8rem;
+      font-size: var(--text-sm);
     }
     .header .may-act {
       grid-column: 5;
@@ -178,7 +178,7 @@ export const MAX_STATE_NAME = 40;
       padding: 0;
       display: flex;
       flex-direction: column;
-      gap: 0.4rem;
+      gap: var(--space-sm);
     }
     input.turns,
     input.may-act {
@@ -202,15 +202,15 @@ export const MAX_STATE_NAME = 40;
       z-index: 10;
       display: grid;
       grid-template-columns: repeat(6, 2.2rem);
-      gap: 0.25rem;
-      padding: 0.4rem;
+      gap: var(--space-xs);
+      padding: var(--space-sm);
       background: var(--panel);
       border: 1px solid var(--border-strong);
-      border-radius: 8px;
+      border-radius: var(--radius);
       box-shadow: 0 6px 24px var(--scrim);
     }
     .icon-grid .active {
-      outline: 2px solid var(--accent, #4a90d9);
+      outline: 2px solid var(--accent);
     }
   `,
 })

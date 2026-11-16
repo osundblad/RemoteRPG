@@ -367,15 +367,15 @@ const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: s
     }
     .tabs {
       display: flex;
-      gap: 0.25rem;
+      gap: var(--space-xs);
       border-bottom: 1px solid var(--border);
     }
     .tabs button {
       margin-bottom: -1px;
-      padding: 0.5rem 1rem;
+      padding: var(--space-sm) var(--space-lg);
       border: 1px solid transparent;
       border-bottom: 0;
-      border-radius: 8px 8px 0 0;
+      border-radius: var(--radius) var(--radius) 0 0;
       background: none;
       color: var(--muted);
     }
@@ -388,15 +388,15 @@ const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: s
       color: var(--text);
     }
     .panel {
-      padding: 1.25rem;
+      padding: var(--space-lg);
       background: var(--panel);
       border: 1px solid var(--border);
       border-top: 0;
-      border-radius: 0 0 10px 10px;
+      border-radius: 0 0 var(--radius) var(--radius);
     }
     h2 {
       margin: 0 0 0.5rem;
-      font-size: 0.95rem;
+      font-size: var(--text-md);
       color: var(--muted);
     }
     section + section {
@@ -408,13 +408,13 @@ const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: s
       padding: 0;
       display: flex;
       flex-direction: column;
-      gap: 0.5rem;
+      gap: var(--space-sm);
     }
     .rows li {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 1rem;
+      gap: var(--space-lg);
     }
     .key {
       min-width: 7rem;
@@ -422,13 +422,13 @@ const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: s
       font-variant: small-caps;
     }
     .key.capturing {
-      outline: 2px solid var(--accent, #4a90d9);
+      outline: 2px solid var(--accent);
     }
     .setting-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 1rem;
+      gap: var(--space-lg);
     }
     .setting-row input[type='number'] {
       width: 5rem;
@@ -472,7 +472,7 @@ const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: s
     .choices {
       display: flex;
       flex-direction: column;
-      gap: 0.4rem;
+      gap: var(--space-sm);
       margin: 0;
       padding: 0;
       border: 0;
@@ -483,7 +483,7 @@ const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: s
     .shared {
       margin: 0 0 1.25rem;
       color: var(--muted);
-      font-size: 0.9rem;
+      font-size: var(--text-sm);
     }
   `,
 })

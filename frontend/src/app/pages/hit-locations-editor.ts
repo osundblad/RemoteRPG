@@ -168,14 +168,14 @@ interface Editing {
     .track {
       display: flex;
       align-items: center;
-      gap: 0.4rem;
+      gap: var(--space-sm);
       margin-bottom: 0.6rem;
     }
     .head,
     .row {
       display: flex;
       align-items: center;
-      gap: 0.4rem;
+      gap: var(--space-sm);
     }
     .head {
       margin-bottom: 0.3rem;
@@ -213,13 +213,13 @@ interface Editing {
       padding: 0;
       display: flex;
       flex-direction: column;
-      gap: 0.4rem;
+      gap: var(--space-sm);
     }
     .default {
       width: 4.5rem;
       flex-shrink: 0;
       color: var(--muted);
-      font-size: 0.85rem;
+      font-size: var(--text-sm);
     }
     .add-table {
       margin-bottom: 0.75rem;
@@ -227,7 +227,7 @@ interface Editing {
     .reduce {
       display: flex;
       align-items: center;
-      gap: 0.4rem;
+      gap: var(--space-sm);
       margin: 0 0 0.6rem;
       cursor: pointer;
     }
@@ -237,11 +237,11 @@ interface Editing {
     .hint {
       margin: 0 0 0.5rem;
       color: var(--muted);
-      font-size: 0.85rem;
+      font-size: var(--text-sm);
     }
     .aside {
       color: var(--muted);
-      font-size: 0.85rem;
+      font-size: var(--text-sm);
     }
   `,
 })

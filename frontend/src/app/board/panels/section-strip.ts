@@ -46,9 +46,9 @@ const SECTION_TYPE = 'application/x-rrpg-section';
     :host {
       display: flex;
       flex-direction: column;
-      gap: 0.3rem;
+      gap: var(--space-xs);
       flex-shrink: 0;
-      padding: 0.4rem 0.3rem;
+      padding: var(--space-sm) var(--space-xs);
       background: #1c1d24;
     }
     :host(.left) {
@@ -61,7 +61,7 @@ const SECTION_TYPE = 'application/x-rrpg-section';
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      padding: 0.4rem;
+      padding: var(--space-sm);
       border-color: transparent;
       background: none;
       color: var(--muted);

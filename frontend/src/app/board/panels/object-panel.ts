@@ -445,7 +445,7 @@ const MAX_SIZE = 50;
     :host {
       display: flex;
       flex-direction: column;
-      gap: 0.5rem;
+      gap: var(--space-sm);
     }
     p {
       margin: 0;
@@ -459,10 +459,10 @@ const MAX_SIZE = 50;
     .row {
       display: flex;
       align-items: center;
-      gap: 0.1rem;
-      padding-right: 0.2rem;
+      gap: var(--space-2xs);
+      padding-right: var(--space-xs);
       border: 1px solid transparent;
-      border-radius: 4px;
+      border-radius: var(--radius-sm);
     }
     .row:hover {
       background: #ffffff0d;
@@ -477,7 +477,7 @@ const MAX_SIZE = 50;
     .grip {
       flex: none;
       display: inline-flex;
-      padding: 0.15rem;
+      padding: var(--space-2xs);
       color: var(--muted);
       cursor: grab;
     }
@@ -490,10 +490,10 @@ const MAX_SIZE = 50;
       min-width: 0;
       display: flex;
       align-items: center;
-      gap: 0.4rem;
-      padding: 0.2rem 0.3rem;
+      gap: var(--space-sm);
+      padding: var(--space-xs) var(--space-xs);
       text-align: left;
-      font-size: 0.85rem;
+      font-size: var(--text-sm);
       background: none;
       border-color: transparent;
     }
@@ -502,7 +502,7 @@ const MAX_SIZE = 50;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      padding: 0.2rem;
+      padding: var(--space-xs);
       background: none;
       border-color: transparent;
       color: var(--muted);
@@ -541,12 +541,12 @@ const MAX_SIZE = 50;
     fieldset {
       display: flex;
       flex-direction: column;
-      gap: 0.5rem;
+      gap: var(--space-sm);
       min-width: 0;
       margin: 0;
-      padding: 0.4rem 0.5rem 0.5rem;
-      border: 1px solid #555;
-      border-radius: 4px;
+      padding: var(--space-sm) var(--space-sm) var(--space-sm);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
     }
     legend {
       max-width: 100%;
@@ -557,11 +557,11 @@ const MAX_SIZE = 50;
     }
     .size {
       display: flex;
-      gap: 0.4rem;
+      gap: var(--space-sm);
     }
     .shape {
       display: flex;
-      gap: 1rem;
+      gap: var(--space-lg);
     }
     .size .field {
       flex: 1;

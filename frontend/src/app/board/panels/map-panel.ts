@@ -264,18 +264,18 @@ export const MIN_OPACITY_PERCENT = 5;
     :host {
       display: flex;
       flex-direction: column;
-      gap: 0.4rem;
+      gap: var(--space-sm);
     }
     .size {
       display: flex;
-      gap: 0.5rem;
+      gap: var(--space-sm);
     }
     .size .field {
       flex: 1;
     }
     .grow {
       display: flex;
-      gap: 0.6rem;
+      gap: var(--space-sm);
       align-items: center;
     }
     .anchor {
@@ -289,7 +289,7 @@ export const MIN_OPACITY_PERCENT = 5;
       padding: 0;
       min-width: 0;
       border: 1px solid #666;
-      border-radius: 2px;
+      border-radius: var(--radius-sm);
       background: transparent;
     }
     .anchor .cell.selected {
@@ -302,13 +302,13 @@ export const MIN_OPACITY_PERCENT = 5;
     .offset {
       display: flex;
       align-items: center;
-      gap: 0.5rem;
+      gap: var(--space-sm);
     }
     .offset label {
       flex: 1;
       display: flex;
       align-items: center;
-      gap: 0.3rem;
+      gap: var(--space-xs);
       min-width: 0;
     }
     .offset input {
@@ -320,30 +320,30 @@ export const MIN_OPACITY_PERCENT = 5;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 0.4rem;
+      gap: var(--space-sm);
     }
     .icon-button {
       display: inline-flex;
       align-items: center;
       justify-content: center;
       min-width: 0;
-      padding: 0.15rem 0.3rem;
+      padding: var(--space-2xs) var(--space-xs);
     }
     .grow-actions {
       display: flex;
       flex-direction: column;
-      gap: 0.3rem;
+      gap: var(--space-xs);
       flex: 1;
     }
     fieldset {
       display: flex;
       flex-direction: column;
-      gap: 0.4rem;
+      gap: var(--space-sm);
       min-width: 0;
       margin: 0.2rem 0 0;
-      padding: 0.4rem 0.5rem;
-      border: 1px solid #555;
-      border-radius: 4px;
+      padding: var(--space-sm) var(--space-sm);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
     }
     fieldset.grid.off label:not(.check) {
       opacity: 0.45;
@@ -353,7 +353,7 @@ export const MIN_OPACITY_PERCENT = 5;
       box-sizing: border-box;
     }
     .hint.error {
-      color: #ff8a8a;
+      color: var(--error);
     }
   `,
 })

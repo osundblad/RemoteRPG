@@ -121,7 +121,7 @@ export const MAX_STAT_ABBREVIATION = 8;
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 0.4rem 1rem;
+      gap: var(--space-sm) var(--space-lg);
       margin: 0 0 0.75rem;
       padding: 0;
       border: none;
@@ -134,14 +134,14 @@ export const MAX_STAT_ABBREVIATION = 8;
     .style label {
       display: flex;
       align-items: center;
-      gap: 0.3rem;
+      gap: var(--space-xs);
     }
     .sample {
       font-weight: 600;
       font-variant-numeric: tabular-nums;
     }
     .sample .down {
-      color: #ff6b5b;
+      color: var(--error-strong);
     }
     .sample .base {
       color: var(--muted);
@@ -153,12 +153,12 @@ export const MAX_STAT_ABBREVIATION = 8;
       padding: 0;
       display: flex;
       flex-direction: column;
-      gap: 0.4rem;
+      gap: var(--space-sm);
     }
     li {
       display: flex;
       align-items: center;
-      gap: 0.4rem;
+      gap: var(--space-sm);
     }
     li.empty {
       color: var(--muted);

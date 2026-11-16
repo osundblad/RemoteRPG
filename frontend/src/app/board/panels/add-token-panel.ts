@@ -179,17 +179,17 @@ import { InfoTip } from '../../ui/info-tip';
     :host {
       display: flex;
       flex-direction: column;
-      gap: 0.5rem;
+      gap: var(--space-sm);
     }
     fieldset {
       display: flex;
       flex-direction: column;
-      gap: 0.4rem;
+      gap: var(--space-sm);
       min-width: 0;
       margin: 0.2rem 0 0;
-      padding: 0.4rem 0.5rem;
-      border: 1px solid #555;
-      border-radius: 4px;
+      padding: var(--space-sm) var(--space-sm);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
     }
     legend.title {
       max-width: 100%;
@@ -200,19 +200,19 @@ import { InfoTip } from '../../ui/info-tip';
     }
     .problems {
       margin: 0;
-      padding-left: 1.1rem;
+      padding-left: var(--space-lg);
       color: var(--error);
-      font-size: 0.85rem;
+      font-size: var(--text-sm);
     }
     .sheet {
       margin: 0;
-      font-size: 0.85rem;
+      font-size: var(--text-sm);
       overflow-wrap: anywhere;
     }
     .sheet-row {
       display: flex;
       align-items: center;
-      gap: 0.4rem;
+      gap: var(--space-sm);
     }
     textarea {
       resize: vertical;

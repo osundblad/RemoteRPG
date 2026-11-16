@@ -35,7 +35,7 @@ export interface ChangedValue {
     :host {
       display: inline-flex;
       align-items: baseline;
-      gap: 0.2rem;
+      gap: var(--space-xs);
       padding: 0;
       border: none;
       background: none;
@@ -47,7 +47,7 @@ export interface ChangedValue {
       font-weight: 400;
     }
     :host-context(.lowered) .mark {
-      color: #ff6b5b;
+      color: var(--error-strong);
     }
     :host-context(.raised) .mark {
       color: var(--success);

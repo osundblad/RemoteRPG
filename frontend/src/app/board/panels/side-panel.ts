@@ -258,19 +258,19 @@ import { TokenList } from './token-list';
     .content {
       display: flex;
       flex-direction: column;
-      gap: 0.6rem;
+      gap: var(--space-sm);
       width: var(--side-panel-width, 260px);
-      padding: 0.75rem;
+      padding: var(--space-md);
       overflow-y: auto;
     }
     .title {
       margin: 0;
-      font-size: 0.95rem;
+      font-size: var(--text-md);
     }
     .tokens {
       display: flex;
       flex-direction: column;
-      gap: 0.6rem;
+      gap: var(--space-sm);
     }
     .tokens.fill {
       min-height: 0;

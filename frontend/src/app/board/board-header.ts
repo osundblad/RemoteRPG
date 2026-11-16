@@ -100,8 +100,8 @@ import { solidColor } from './color-box';
     :host {
       display: flex;
       align-items: center;
-      gap: 1rem;
-      padding: 0.5rem 1rem;
+      gap: var(--space-lg);
+      padding: var(--space-sm) var(--space-lg);
       background: var(--panel);
       flex-wrap: wrap;
     }
@@ -111,12 +111,12 @@ import { solidColor } from './color-box';
     .who,
     .conn {
       color: var(--muted);
-      font-size: 0.9rem;
+      font-size: var(--text-sm);
     }
     .who {
       display: inline-flex;
       align-items: center;
-      gap: 0.35rem;
+      gap: var(--space-xs);
     }
     .role {
       display: inline-flex;
@@ -126,8 +126,8 @@ import { solidColor } from './color-box';
     }
     .invite code {
       background: #000;
-      padding: 0.15rem 0.45rem;
-      border-radius: 6px;
+      padding: var(--space-2xs) var(--space-sm);
+      border-radius: var(--radius);
       letter-spacing: 0.1em;
     }
     .separator {
@@ -139,13 +139,13 @@ import { solidColor } from './color-box';
     .tool {
       display: inline-flex;
       align-items: center;
-      gap: 0.35rem;
+      gap: var(--space-xs);
       color: var(--muted);
     }
     .tool-color {
       width: 14px;
       height: 14px;
-      border-radius: 3px;
+      border-radius: var(--radius-sm);
       border: 1px solid #ffffff59;
     }
     .view-toggle.active {
@@ -156,7 +156,7 @@ import { solidColor } from './color-box';
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      padding: 0.35rem;
+      padding: var(--space-xs);
     }
   `,
 })

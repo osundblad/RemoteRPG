@@ -29,7 +29,7 @@ import { Modal } from '../ui/modal';
     .buttons {
       display: flex;
       justify-content: flex-end;
-      gap: 0.6rem;
+      gap: var(--space-sm);
     }
   `,
 })

@@ -73,22 +73,22 @@ let nextId = 0;
       max-height: 16rem;
       overflow-y: auto;
       margin: 0.1rem 0 0;
-      padding: 0.2rem 0;
+      padding: var(--space-xs) 0;
       list-style: none;
-      background: var(--panel, #222);
-      border: 1px solid #555;
-      border-radius: 4px;
+      background: var(--panel);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
     }
     li {
       display: flex;
       justify-content: space-between;
-      gap: 0.75rem;
-      padding: 0.2rem 0.5rem;
+      gap: var(--space-md);
+      padding: var(--space-xs) var(--space-sm);
       white-space: nowrap;
       cursor: pointer;
     }
     li.active {
-      background: var(--accent, #3b6ea5);
+      background: var(--accent);
     }
     li.none {
       color: var(--muted);
@@ -96,7 +96,7 @@ let nextId = 0;
     }
     .more {
       color: var(--muted);
-      font-size: 0.85rem;
+      font-size: var(--text-sm);
     }
   `,
 })

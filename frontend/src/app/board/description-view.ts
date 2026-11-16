@@ -16,7 +16,7 @@ import { MarkdownPipe } from '../core/markdown.pipe';
     :host {
       display: block;
       overflow-wrap: anywhere;
-      font-size: 0.85rem;
+      font-size: var(--text-sm);
     }
     .empty {
       margin: 0;

@@ -101,18 +101,18 @@ export interface TipAnchor {
       margin: 0;
       z-index: 50;
       max-width: 16rem;
-      padding: 0.4rem 0.6rem;
+      padding: var(--space-sm) var(--space-sm);
       color: var(--text);
       background: var(--panel);
-      border: 1px solid #555;
-      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
       box-shadow: 0 4px 16px #0008;
       pointer-events: none;
-      font-size: 0.85rem;
+      font-size: var(--text-sm);
     }
     .label {
       display: flex;
-      gap: 1rem;
+      gap: var(--space-lg);
       margin: 0;
       font-weight: 600;
     }
@@ -131,12 +131,12 @@ export interface TipAnchor {
       padding: 0;
       display: flex;
       flex-direction: column;
-      gap: 0.2rem;
+      gap: var(--space-xs);
     }
     li {
       display: flex;
       align-items: center;
-      gap: 0.4rem;
+      gap: var(--space-sm);
       white-space: nowrap;
     }
     app-icon {
@@ -158,8 +158,8 @@ export interface TipAnchor {
     .state-list.after,
     .wounds.after {
       margin-top: 0.3rem;
-      padding-top: 0.3rem;
-      border-top: 1px solid #555;
+      padding-top: var(--space-xs);
+      border-top: 1px solid var(--border-strong);
     }
     .wounds .left {
       color: var(--error);
@@ -169,9 +169,9 @@ export interface TipAnchor {
     }
     .left {
       margin-left: auto;
-      padding-left: 0.6rem;
+      padding-left: var(--space-sm);
       color: #ffd60a;
-      font-size: 0.75rem;
+      font-size: var(--text-xs);
     }
   `,
 })

@@ -34,7 +34,7 @@ import { Icon } from './icon';
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 1rem;
+      gap: var(--space-lg);
       margin-bottom: 1.5rem;
     }
     h1,
@@ -46,10 +46,10 @@ import { Icon } from './icon';
     }
     .actions {
       display: flex;
-      gap: 0.5rem;
+      gap: var(--space-sm);
     }
     .back {
-      padding: 0.35rem 0.6rem;
+      padding: var(--space-xs) var(--space-sm);
     }
   `,
 })

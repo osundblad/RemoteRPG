@@ -37,25 +37,25 @@ import { Icon } from '../../ui/icon';
     :host {
       display: flex;
       flex-direction: column;
-      gap: 0.25rem;
+      gap: var(--space-xs);
       min-width: 0;
-      padding: 0.25rem 0.4rem 0.35rem;
-      border: 1px solid #444;
-      border-radius: 4px;
+      padding: var(--space-xs) var(--space-sm) var(--space-xs);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
     }
     :host(.folded) {
-      padding-bottom: 0.25rem;
+      padding-bottom: var(--space-xs);
     }
     .section-head {
       display: flex;
       align-items: center;
-      gap: 0.2rem;
+      gap: var(--space-xs);
       user-select: none;
       cursor: default;
     }
     .heading {
       color: var(--muted);
-      font-size: 0.75rem;
+      font-size: var(--text-xs);
       text-transform: uppercase;
       letter-spacing: 0.04em;
     }
@@ -85,7 +85,7 @@ import { Icon } from '../../ui/icon';
     .section-body {
       display: flex;
       flex-direction: column;
-      gap: 0.25rem;
+      gap: var(--space-xs);
       min-width: 0;
     }
   `,

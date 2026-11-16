@@ -12,10 +12,34 @@
   /* Text that tells something went wrong or worked. */
   --error: #ff8a80;
   --success: #46c46a;
+  /* The red for marks that must stand out: a lowered value, a hovered trashcan, a field with a mistake. */
+  --error-strong: #ff6b6b;
   /* Background of destructive buttons. */
   --danger: #8b2b2b;
   /* Dims the page behind a modal dialog. */
   --scrim: #000000a0;
+
+  /* Type sizes: fine print, small text (labels, hints, panels), body text, headings, page titles. */
+  --text-xs: 0.75rem;
+  --text-sm: 0.85rem;
+  --text-md: 1rem;
+  --text-lg: 1.1rem;
+  --text-xl: 1.25rem;
+
+  /* Spacing for gaps and padding. */
+  --space-2xs: 0.125rem;
+  --space-xs: 0.25rem;
+  --space-sm: 0.5rem;
+  --space-md: 0.75rem;
+  --space-lg: 1rem;
+  --space-xl: 1.5rem;
+  --space-2xl: 2rem;
+
+  /* Corners: small marks and chips, controls and boxes, dialogs. Round things use 50% or 999px. */
+  --radius-sm: 4px;
+  --radius: 8px;
+  --radius-lg: 12px;
+
   color-scheme: dark;
 }
 
@@ -44,13 +68,13 @@ button {
   color: inherit;
   background: var(--field);
   border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 0.5rem 0.7rem;
+  border-radius: var(--radius);
+  padding: var(--space-sm) var(--space-md);
 }
 
 input[type='file'] {
-  padding: 0.3rem;
-  font-size: 0.8rem;
+  padding: var(--space-xs);
+  font-size: var(--text-sm);
 }
 
 textarea {
@@ -92,15 +116,15 @@ button.primary {
 .field {
   display: flex;
   flex-direction: column;
-  gap: 0.2rem;
-  font-size: 0.85rem;
+  gap: var(--space-xs);
+  font-size: var(--text-sm);
   color: var(--muted);
 }
 
 .field.check {
   flex-direction: row;
   align-items: center;
-  gap: 0.5rem;
+  gap: var(--space-sm);
   color: var(--text);
 }
 
@@ -110,7 +134,7 @@ button.primary {
 
 .hint {
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: var(--text-sm);
   margin: 0;
 }
 
@@ -127,22 +151,22 @@ button.trash {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 0.2rem;
+  padding: var(--space-xs);
   color: var(--muted);
 }
 button.trash:hover:not(:disabled) {
-  color: #e5534b;
+  color: var(--error-strong);
 }
 /* A button showing only an icon, e.g. <app-icon name="trash" [size]="16" />, with an aria-label. */
 button.icon {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 0.3rem;
+  padding: var(--space-xs);
 }
 button.small {
-  padding: 0.2rem 0.6rem;
-  font-size: 0.8rem;
+  padding: var(--space-xs) var(--space-sm);
+  font-size: var(--text-sm);
 }
 
 /*
@@ -168,11 +192,11 @@ button.color-box.active {
 /* Status text next to buttons: why something cannot be done or failed, or that it worked. */
 .problem {
   color: var(--error);
-  font-size: 0.9rem;
+  font-size: var(--text-sm);
 }
 .saved {
   color: var(--success);
-  font-size: 0.9rem;
+  font-size: var(--text-sm);
 }
 
 /* A list of rows that can be reordered (ui/row-reorder.ts): a line marks where a dragged row would land. */
@@ -187,5 +211,5 @@ button.color-box.active {
 .page {
   max-width: var(--page-width, 1100px);
   margin: 0 auto;
-  padding: 2rem 1rem;
+  padding: var(--space-2xl) var(--space-lg);
 }

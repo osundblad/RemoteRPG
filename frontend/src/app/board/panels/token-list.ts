@@ -414,12 +414,12 @@ function loadCollapsed(): ReadonlySet<TokenType> {
     :host {
       display: flex;
       flex-direction: column;
-      gap: 0.4rem;
+      gap: var(--space-sm);
     }
     .new {
       display: flex;
       flex-wrap: wrap;
-      gap: 0.4rem;
+      gap: var(--space-sm);
     }
     .new button {
       flex: 1 1 auto;
@@ -427,16 +427,16 @@ function loadCollapsed(): ReadonlySet<TokenType> {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 0.25rem;
+      gap: var(--space-xs);
     }
     .filter {
-      padding: 0.3rem 0.5rem;
-      font-size: 0.85rem;
+      padding: var(--space-xs) var(--space-sm);
+      font-size: var(--text-sm);
     }
     .list {
       display: flex;
       flex-direction: column;
-      gap: 0.4rem;
+      gap: var(--space-sm);
       max-height: 14rem;
       overflow-y: auto;
     }
@@ -455,15 +455,15 @@ function loadCollapsed(): ReadonlySet<TokenType> {
     .group-head {
       display: flex;
       align-items: center;
-      gap: 0.3rem;
-      padding: 0 0.2rem 0.15rem;
-      font-size: 0.75rem;
+      gap: var(--space-xs);
+      padding: 0 var(--space-xs) var(--space-2xs);
+      font-size: var(--text-xs);
       color: var(--muted);
       user-select: none;
     }
     .collapse {
       display: inline-flex;
-      padding: 0.1rem;
+      padding: var(--space-2xs);
       border: none;
       background: none;
       color: var(--muted);
@@ -490,10 +490,10 @@ function loadCollapsed(): ReadonlySet<TokenType> {
     .row {
       display: flex;
       align-items: center;
-      gap: 0.1rem;
-      padding-right: 0.2rem;
+      gap: var(--space-2xs);
+      padding-right: var(--space-xs);
       border: 1px solid transparent;
-      border-radius: 4px;
+      border-radius: var(--radius-sm);
     }
     .row:hover {
       background: #ffffff0d;
@@ -519,13 +519,13 @@ function loadCollapsed(): ReadonlySet<TokenType> {
       color: #ffb3a7;
     }
     .states.wounds.down {
-      color: #ff5252;
+      color: var(--error-strong);
     }
     .turn-bar {
       display: flex;
       align-items: center;
-      gap: 0.3rem;
-      font-size: 0.85rem;
+      gap: var(--space-xs);
+      font-size: var(--text-sm);
     }
     .turn {
       font-weight: 600;
@@ -536,7 +536,7 @@ function loadCollapsed(): ReadonlySet<TokenType> {
     }
     .step {
       display: inline-flex;
-      padding: 0 0.15rem;
+      padding: 0 var(--space-2xs);
       line-height: 0;
       background: none;
       border-color: transparent;
@@ -571,10 +571,10 @@ function loadCollapsed(): ReadonlySet<TokenType> {
       min-width: 0;
       display: flex;
       align-items: center;
-      gap: 0.4rem;
-      padding: 0.2rem 0.3rem;
+      gap: var(--space-sm);
+      padding: var(--space-xs) var(--space-xs);
       text-align: left;
-      font-size: 0.85rem;
+      font-size: var(--text-sm);
       background: none;
       border-color: transparent;
     }
@@ -583,7 +583,7 @@ function loadCollapsed(): ReadonlySet<TokenType> {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      padding: 0.2rem;
+      padding: var(--space-xs);
       background: none;
       border-color: transparent;
       color: var(--muted);
@@ -594,7 +594,7 @@ function loadCollapsed(): ReadonlySet<TokenType> {
     }
     .search-hint {
       margin: -0.2rem 0 0;
-      font-size: 0.75rem;
+      font-size: var(--text-xs);
       color: var(--muted);
     }
     .stat-value {
@@ -602,11 +602,11 @@ function loadCollapsed(): ReadonlySet<TokenType> {
       box-sizing: border-box;
       min-width: 1.6rem;
       height: 1rem;
-      padding: 0 0.2rem;
-      border-radius: 0.5rem;
+      padding: 0 var(--space-xs);
+      border-radius: var(--radius);
       background: #5b7cfa55;
       border: 1px solid var(--border-strong);
-      font-size: 0.7rem;
+      font-size: var(--text-xs);
       font-weight: 600;
       line-height: calc(1rem - 2px);
       text-align: center;

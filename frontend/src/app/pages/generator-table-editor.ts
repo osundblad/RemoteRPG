@@ -384,13 +384,13 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
     .head {
       display: flex;
       align-items: center;
-      gap: 0.6rem;
+      gap: var(--space-sm);
       margin-bottom: 0.5rem;
     }
     .name {
       display: flex;
       align-items: center;
-      gap: 0.5rem;
+      gap: var(--space-sm);
       font-weight: 600;
     }
     .name input {
@@ -398,18 +398,18 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
       min-width: 14rem;
     }
     .problem {
-      color: #ff8a8a;
-      font-size: 0.8rem;
+      color: var(--error);
+      font-size: var(--text-sm);
     }
     input.invalid {
-      border-color: #e5534b;
+      border-color: var(--error-strong);
     }
     .columns {
       display: flex;
-      gap: 0.5rem;
+      gap: var(--space-sm);
       color: var(--muted);
-      font-size: 0.75rem;
-      padding-left: 2rem;
+      font-size: var(--text-xs);
+      padding-left: var(--space-2xl);
     }
     .col-weight {
       width: 4.5rem;
@@ -424,7 +424,7 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
     .range-value {
       display: flex;
       align-items: center;
-      gap: 0.4rem;
+      gap: var(--space-sm);
       margin-bottom: 0.3rem;
     }
     .range-value input {
@@ -444,20 +444,20 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
       padding: 0;
       display: flex;
       flex-direction: column;
-      gap: 0.3rem;
+      gap: var(--space-xs);
     }
     .line {
       display: flex;
       align-items: center;
-      gap: 0.5rem;
+      gap: var(--space-sm);
     }
     input.weight {
       width: 4.5rem;
-      padding: 0.3rem 0.4rem;
+      padding: var(--space-xs) var(--space-sm);
     }
     input.range {
       width: 5rem;
-      padding: 0.3rem 0.4rem;
+      padding: var(--space-xs) var(--space-sm);
     }
     input.weight.modded {
       color: var(--accent);
@@ -467,25 +467,25 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
       width: 3rem;
       text-align: right;
       color: var(--muted);
-      font-size: 0.8rem;
+      font-size: var(--text-sm);
       font-variant-numeric: tabular-nums;
     }
     input.result {
       flex: 1;
       min-width: 10rem;
-      padding: 0.3rem 0.5rem;
+      padding: var(--space-xs) var(--space-sm);
     }
     .more {
       white-space: nowrap;
     }
     .extras {
       margin: 0.4rem 0 0.6rem 2rem;
-      padding: 0.6rem;
+      padding: var(--space-sm);
       border: 1px solid #ffffff18;
-      border-radius: 8px;
+      border-radius: var(--radius);
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
-      gap: 0.8rem;
+      gap: var(--space-md);
     }
     .extras.table-extras {
       margin: 0 0 0.6rem;
@@ -493,16 +493,16 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
     .extra {
       display: flex;
       flex-direction: column;
-      gap: 0.3rem;
+      gap: var(--space-xs);
     }
     .label {
-      font-size: 0.8rem;
+      font-size: var(--text-sm);
       color: var(--muted);
     }
     .expression {
       display: flex;
       align-items: center;
-      gap: 0.4rem;
+      gap: var(--space-sm);
     }
     .expression input {
       flex: 1;
@@ -510,7 +510,7 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
     .limits label {
       display: flex;
       flex-direction: column;
-      gap: 0.3rem;
+      gap: var(--space-xs);
     }
     .limits input {
       width: 6rem;
@@ -520,27 +520,27 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
       color: inherit;
       background: var(--field);
       border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 0.4rem 0.6rem;
+      border-radius: var(--radius);
+      padding: var(--space-sm) var(--space-sm);
       resize: vertical;
     }
     .hint {
       color: var(--muted);
-      font-size: 0.75rem;
+      font-size: var(--text-xs);
       margin: 0;
     }
     li.empty {
       color: var(--muted);
-      font-size: 0.9rem;
+      font-size: var(--text-sm);
     }
     .actions {
       display: flex;
-      gap: 0.5rem;
+      gap: var(--space-sm);
       margin-bottom: 0.75rem;
     }
     details.sub {
       margin: 0.5rem 0 0.75rem 0.5rem;
-      padding: 0.5rem 0 0.25rem 0.9rem;
+      padding: var(--space-sm) 0 var(--space-xs) var(--space-lg);
       border-left: 2px solid var(--border);
     }
     details.sub > summary {

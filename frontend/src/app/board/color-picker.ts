@@ -195,7 +195,7 @@ const MARGIN = 8;
       width: 100%;
       height: 100%;
       min-height: 2rem;
-      padding: 0.25rem;
+      padding: var(--space-xs);
       background:
         linear-gradient(to top right, transparent 50%, var(--swatch-solid) 50%) content-box,
         linear-gradient(var(--swatch), var(--swatch)) content-box,
@@ -208,28 +208,28 @@ const MARGIN = 8;
       margin: 0;
       z-index: 1000;
       width: 15rem;
-      padding: 0.6rem;
+      padding: var(--space-sm);
       display: flex;
       flex-direction: column;
-      gap: 0.5rem;
+      gap: var(--space-sm);
       overflow: visible;
       background: var(--panel);
       color: var(--text);
       border: 1px solid var(--border-strong);
-      border-radius: 10px;
+      border-radius: var(--radius);
       box-shadow: 0 10px 30px #000000aa;
-      font-size: 0.85rem;
+      font-size: var(--text-sm);
     }
     .swatches {
       display: grid;
       grid-template-columns: repeat(5, 1fr);
-      gap: 0.3rem;
+      gap: var(--space-xs);
     }
     .swatch {
       aspect-ratio: 1;
       padding: 0;
-      border: 1px solid #888;
-      border-radius: 4px;
+      border: 1px solid var(--muted);
+      border-radius: var(--radius-sm);
     }
     .swatch.active {
       outline: 2px solid var(--accent);
@@ -238,7 +238,7 @@ const MARGIN = 8;
     .area {
       position: relative;
       height: 9rem;
-      border-radius: 6px;
+      border-radius: var(--radius);
       background-image:
         linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent);
       cursor: crosshair;
@@ -294,25 +294,25 @@ const MARGIN = 8;
     .row {
       display: flex;
       align-items: center;
-      gap: 0.4rem;
+      gap: var(--space-sm);
     }
     .preview {
       flex: none;
       width: 2rem;
       height: 2rem;
       border: 1px solid var(--border-strong);
-      border-radius: 6px;
+      border-radius: var(--radius);
     }
     .hex {
       flex: 1;
       min-width: 0;
-      padding: 0.3rem 0.5rem;
+      padding: var(--space-xs) var(--space-sm);
       font-family: ui-monospace, monospace;
     }
     .dropper {
       display: inline-flex;
       align-items: center;
-      padding: 0.35rem;
+      padding: var(--space-xs);
     }
   `,
 })

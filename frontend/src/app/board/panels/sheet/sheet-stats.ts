@@ -79,23 +79,23 @@ export interface StatRow extends ChangedValue {
         display: flex;
         flex-direction: column;
         align-items: center;
-        padding: 0.15rem;
-        border: 1px solid #444;
-        border-radius: 4px;
+        padding: var(--space-2xs);
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-sm);
       }
       .stats dt {
         display: flex;
         align-items: center;
-        gap: 0.2rem;
+        gap: var(--space-xs);
         color: var(--muted);
-        font-size: 0.7rem;
+        font-size: var(--text-xs);
       }
       .step {
-        padding: 0 0.2rem;
+        padding: 0 var(--space-xs);
         border: none;
         background: none;
         color: var(--accent);
-        font-size: 0.8rem;
+        font-size: var(--text-sm);
         font-weight: 700;
         line-height: 1;
         cursor: pointer;

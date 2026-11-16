@@ -168,7 +168,7 @@ const SECTION_LABELS: Record<DerivedSection, string> = {
       display: flex;
       flex-direction: column;
       align-items: flex-start;
-      gap: 0.3rem;
+      gap: var(--space-xs);
       margin: 0 0 0.75rem;
     }
     .tables-list {
@@ -177,13 +177,13 @@ const SECTION_LABELS: Record<DerivedSection, string> = {
       padding: 0;
       display: flex;
       flex-direction: column;
-      gap: 0.2rem;
+      gap: var(--space-xs);
       align-self: stretch;
     }
     .hint {
       margin: 0 0 0.5rem;
       color: var(--muted);
-      font-size: 0.9rem;
+      font-size: var(--text-sm);
     }
     .derived {
       list-style: none;
@@ -191,7 +191,7 @@ const SECTION_LABELS: Record<DerivedSection, string> = {
       padding: 0;
       display: flex;
       flex-direction: column;
-      gap: 0.4rem;
+      gap: var(--space-sm);
     }
     .derived .name {
       flex: 0 1 10rem;
@@ -204,7 +204,7 @@ const SECTION_LABELS: Record<DerivedSection, string> = {
     li {
       display: flex;
       align-items: center;
-      gap: 0.4rem;
+      gap: var(--space-sm);
     }
     li.empty {
       color: var(--muted);

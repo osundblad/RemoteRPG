@@ -104,7 +104,7 @@ export interface WeaponRow<Skill = unknown> {
       .weapon-list {
         display: grid;
         grid-template-columns: auto auto 1fr auto;
-        column-gap: 0.75rem;
+        column-gap: var(--space-md);
       }
       .weapon-list li {
         display: grid;
@@ -114,7 +114,7 @@ export interface WeaponRow<Skill = unknown> {
       .weapon-skill {
         display: inline-flex;
         align-items: center;
-        gap: 0.35rem;
+        gap: var(--space-xs);
       }
       .weapon-skill .missing {
         color: var(--muted);
@@ -123,7 +123,7 @@ export interface WeaponRow<Skill = unknown> {
         display: inline-flex;
         align-self: center;
         margin-left: auto;
-        padding: 0.1rem;
+        padding: var(--space-2xs);
         border: none;
         background: none;
         color: var(--muted);
@@ -137,9 +137,9 @@ export interface WeaponRow<Skill = unknown> {
         grid-column: 1 / -1;
         display: flex;
         align-items: center;
-        gap: 0.5rem;
-        padding-left: 1.4rem;
-        font-size: 0.8rem;
+        gap: var(--space-sm);
+        padding-left: var(--space-xl);
+        font-size: var(--text-sm);
       }
       .more-label {
         color: var(--muted);
@@ -147,11 +147,11 @@ export interface WeaponRow<Skill = unknown> {
       .durability {
         display: inline-flex;
         align-items: center;
-        gap: 0.2rem;
-        font-size: 0.8rem;
+        gap: var(--space-xs);
+        font-size: var(--text-sm);
       }
       .durability .step {
-        padding: 0 0.35rem;
+        padding: 0 var(--space-xs);
         line-height: 1.2;
       }
       .durability .broken {

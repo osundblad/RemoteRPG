@@ -107,7 +107,7 @@ export interface NoteHover {
       align-items: center;
       justify-content: center;
       margin: 0;
-      color: var(--muted, #aaa);
+      color: var(--muted);
       pointer-events: none;
     }
     .canvas {

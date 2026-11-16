@@ -72,8 +72,8 @@ import { Icon } from '../../ui/icon';
       list-style: none;
       display: grid;
       grid-template-columns: 1fr auto auto auto;
-      column-gap: 0.4rem;
-      row-gap: 0.35rem;
+      column-gap: var(--space-sm);
+      row-gap: var(--space-xs);
     }
     li {
       display: grid;

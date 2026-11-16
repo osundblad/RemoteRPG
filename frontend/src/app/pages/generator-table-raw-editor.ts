@@ -23,7 +23,7 @@ import { Component, input, output } from '@angular/core';
     :host {
       display: flex;
       flex-direction: column;
-      gap: 0.4rem;
+      gap: var(--space-sm);
       min-height: 0;
     }
     textarea {
@@ -31,22 +31,22 @@ import { Component, input, output } from '@angular/core';
       min-height: 8rem;
       resize: none;
       overflow: auto;
-      padding: 0.6rem 0.7rem;
+      padding: var(--space-sm) var(--space-md);
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 0.85rem;
+      font-size: var(--text-sm);
       line-height: 1.45;
       tab-size: 2;
     }
     textarea.invalid {
-      border-color: #ff8a8a;
+      border-color: var(--error);
     }
     .error,
     .hint {
       margin: 0;
-      font-size: 0.85rem;
+      font-size: var(--text-sm);
     }
     .error {
-      color: #ff8a8a;
+      color: var(--error);
     }
     .hint {
       color: var(--muted);

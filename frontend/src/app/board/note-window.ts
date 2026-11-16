@@ -110,19 +110,19 @@ export interface NoteEdit {
       max-height: 70vh;
       display: flex;
       flex-direction: column;
-      background: var(--panel, #1e1e1e);
-      border: 1px solid var(--border, #555);
-      border-radius: 6px;
+      background: var(--panel);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
     }
     .titlebar {
       display: flex;
       align-items: center;
-      gap: 0.5rem;
-      padding: 0.4rem 0.6rem;
-      background: var(--panel-strong, #2a2a2a);
-      border-bottom: 1px solid var(--border, #555);
-      border-radius: 6px 6px 0 0;
+      gap: var(--space-sm);
+      padding: var(--space-sm) var(--space-sm);
+      background: var(--panel-strong);
+      border-bottom: 1px solid var(--border-strong);
+      border-radius: var(--radius) var(--radius) 0 0;
       cursor: move;
       touch-action: none;
       user-select: none;
@@ -140,20 +140,20 @@ export interface NoteEdit {
       height: 1.6rem;
       line-height: 1;
       padding: 0;
-      font-size: 1.1rem;
+      font-size: var(--text-lg);
     }
     .content {
       display: flex;
       flex-direction: column;
-      gap: 0.6rem;
-      padding: 0.6rem;
+      gap: var(--space-sm);
+      padding: var(--space-sm);
       overflow-y: auto;
     }
     .field {
       display: flex;
       flex-direction: column;
-      gap: 0.25rem;
-      font-size: 0.85rem;
+      gap: var(--space-xs);
+      font-size: var(--text-sm);
     }
     .field input,
     .field textarea {
@@ -167,20 +167,20 @@ export interface NoteEdit {
     .reveal {
       display: flex;
       align-items: center;
-      gap: 0.4rem;
-      font-size: 0.85rem;
+      gap: var(--space-sm);
+      font-size: var(--text-sm);
     }
     .preview {
-      border: 1px dashed var(--border, #555);
-      border-radius: 4px;
-      padding: 0.4rem;
+      border: 1px dashed var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: var(--space-sm);
     }
     .preview-label {
       display: block;
-      font-size: 0.72rem;
+      font-size: var(--text-xs);
       text-transform: uppercase;
       letter-spacing: 0.04em;
-      color: var(--muted, #aaa);
+      color: var(--muted);
       margin-bottom: 0.25rem;
     }
     .delete {

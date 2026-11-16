@@ -24,21 +24,21 @@ import { Component, input, output } from '@angular/core';
     :host {
       display: flex;
       flex-direction: column;
-      gap: 0.6rem;
+      gap: var(--space-sm);
       min-height: 0;
     }
     .hint {
       margin: 0;
       color: var(--muted);
-      font-size: 0.8rem;
+      font-size: var(--text-sm);
       line-height: 1.5;
     }
     textarea {
       min-height: 24rem;
       resize: vertical;
-      padding: 0.6rem 0.7rem;
+      padding: var(--space-sm) var(--space-md);
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 0.85rem;
+      font-size: var(--text-sm);
       line-height: 1.45;
       tab-size: 2;
     }

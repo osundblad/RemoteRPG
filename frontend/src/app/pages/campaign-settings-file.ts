@@ -81,24 +81,24 @@ import { STATE_ICONS } from '../ui/icons';
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 0.5rem;
+      gap: var(--space-sm);
       margin-bottom: 1.25rem;
     }
     .small {
       display: inline-flex;
       align-items: center;
-      gap: 0.3rem;
+      gap: var(--space-xs);
     }
     .status {
       color: var(--muted);
-      font-size: 0.9rem;
+      font-size: var(--text-sm);
     }
     .saved {
       color: var(--success);
     }
     .problem {
       color: var(--error);
-      font-size: 0.9rem;
+      font-size: var(--text-sm);
     }
   `,
 })

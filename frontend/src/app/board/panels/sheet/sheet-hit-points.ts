@@ -121,7 +121,7 @@ export interface HpRow {
         color: #ffb3a7;
       }
       .hp .down .name {
-        color: #ff5252;
+        color: var(--error-strong);
         font-weight: 600;
       }
       .hp .unsaved input {
@@ -135,7 +135,7 @@ export interface HpRow {
         width: 3rem;
         flex-shrink: 0;
         color: #9ab8ff;
-        font-size: 0.8rem;
+        font-size: var(--text-sm);
         text-align: center;
         white-space: nowrap;
       }
@@ -150,7 +150,7 @@ export interface HpRow {
       }
       .heal {
         display: inline-flex;
-        padding: 0.15rem;
+        padding: var(--space-2xs);
         border: none;
         background: none;
         color: var(--success);
@@ -164,7 +164,7 @@ export interface HpRow {
       .unsaved-note {
         margin: 0;
         color: var(--muted);
-        font-size: 0.8rem;
+        font-size: var(--text-sm);
       }
       .link {
         padding: 0;

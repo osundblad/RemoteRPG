@@ -41,14 +41,14 @@ import { ColorPicker } from './color-picker';
   styles: `
     :host {
       display: flex;
-      gap: 0.4rem;
+      gap: var(--space-sm);
     }
 
     .palette {
       flex: 1;
       display: grid;
       grid-template-columns: repeat(5, 1fr);
-      gap: 0.4rem;
+      gap: var(--space-sm);
     }
 
     .color {
@@ -61,7 +61,7 @@ import { ColorPicker } from './color-picker';
       align-items: center;
       justify-content: center;
       height: 2.2rem;
-      padding: 0 0.6rem;
+      padding: 0 var(--space-sm);
     }
   `,
 })

@@ -120,19 +120,19 @@ export const MAX_SKILL_NAME = 40;
     .track {
       display: flex;
       align-items: center;
-      gap: 0.4rem;
+      gap: var(--space-sm);
       margin-bottom: 0.6rem;
       cursor: pointer;
     }
     .hint {
       color: var(--muted);
-      font-size: 0.85rem;
+      font-size: var(--text-sm);
     }
     .grant {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 0.5rem;
+      gap: var(--space-sm);
       margin-bottom: 0.6rem;
     }
     .skills {
@@ -141,13 +141,13 @@ export const MAX_SKILL_NAME = 40;
       padding: 0;
       display: flex;
       flex-direction: column;
-      gap: 0.4rem;
+      gap: var(--space-sm);
     }
     li {
       display: flex;
       align-items: center;
-      gap: 0.4rem;
-      padding-left: 1.25rem;
+      gap: var(--space-sm);
+      padding-left: var(--space-lg);
     }
     li.group {
       padding-left: 0;
