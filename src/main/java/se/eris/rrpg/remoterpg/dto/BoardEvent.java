@@ -15,7 +15,8 @@ import java.util.UUID;
  * {@code stats} its new list of stats (and {@code statModifierStyle} how modified stats are shown, {@code derivedValues}
  * the values sheets work out from them and {@code tablesProjectIds} the projects whose tables those may roll on), {@code skills} its
  * new list of skills (and {@code trackExperience} whether PCs/NPCs collect experience in them), {@code gear} its
- * library of gear. {@code sheet} is a character's changed sheet, which never goes on the players topic: it is sent to
+ * library of gear. {@code roll} is a roll of the dice; a hidden one goes only to the GM and the roller.
+ * {@code sheet} is a character's changed sheet, which never goes on the players topic: it is sent to
  * the GM and, privately, to the player controlling the PC. Each factory sets only the fields of its event.
  * The GM topic gets every event; the players topic gets a filtered view (see PlayerFilter).
  */
@@ -27,7 +28,7 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
                          List<CampaignStateDto> states, HitPointsDto hitPoints, List<CampaignStatDto> stats,
                          CharacterSheetDto sheet, List<CampaignSkillDto> skills, Boolean trackExperience,
                          StatModifierStyle statModifierStyle, List<GearDto> gear,
-                         List<DerivedValue> derivedValues, List<UUID> tablesProjectIds) {
+                         List<DerivedValue> derivedValues, List<UUID> tablesProjectIds, RollDto roll) {
 
     /** An event of the type about the map (null: campaign wide), settled, with nothing else set yet. */
     private static BoardEventBuilder of(EventType type, UUID mapId) {
@@ -167,6 +168,11 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
     /** Somebody points at a spot on a map; shown briefly and never stored. */
     public static BoardEvent ping(UUID mapId, PingDto ping) {
         return of(EventType.PING, mapId).ping(ping).build();
+    }
+
+    /** A roll of the dice, for the whole campaign. */
+    public static BoardEvent rolled(RollDto roll) {
+        return of(EventType.ROLLED, null).roll(roll).build();
     }
 
     /** The campaign's hit point settings were saved. */

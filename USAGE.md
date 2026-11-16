@@ -28,7 +28,7 @@ This file contains usage instructions for RemoteRPG, if you want information on 
    tokens** and **Can draw**. With **Can add tokens** on, players get the add form in the "Tokens" panel; their tokens are PC tokens that are
    automatically assigned to them (at most 10 per player), and they may delete their own PCs.
 
-The sections of the right-hand panel (People, Rules, Map, Tokens, Objects) fold open and closed by clicking their heading.
+The sections of the right-hand panel (People, Rules, Map, Tokens, Objects, Dice) fold open and closed by clicking their heading.
 Drag a heading up or down to put the sections in the order you like, or focus the grip at the right of the heading and
 use the arrow keys. The order and the folds are remembered in your browser.
 
@@ -274,6 +274,22 @@ map, if they may see it). The GM's own view stays put. A player's Shift ping is 
 
 A ping on another map makes that map's tab blink in the pinger's colour for a few seconds. Players never get pings
 from maps that are hidden from them.
+
+### Rolling dice
+
+The **Dice** section of the right-hand panel rolls dice for everybody to see. Type dice in the field and press
+**Roll** (or Enter), or click one of the buttons from **d4** to **d100** to roll a single die. The field keeps what you
+typed, so you can roll it again.
+
+Dice are written like `2d6+1`, `d20` or `3T6-2` (`T` is the Swedish way of writing `d`), with `+` and `-` between
+dice and numbers; at most 100 dice at once. A word starts a named part of the roll, so a damage such as
+`1T6+1 sb: +T4` shows the skadebonus dice on their own.
+
+The dice are rolled on the server, and the log lists every roll with who rolled it, what they rolled, each die that came
+up and the total, newest at the bottom. Tick **Hidden from players** (GM) or **Only to the GM** (players) to roll
+secretly: then only the GM and the one who rolled see it, marked with a slashed eye. The log keeps the campaign's last
+200 rolls while the server runs; it is not saved and is gone after a restart. You can roll a few times a second at
+most.
 
 ## Maps
 

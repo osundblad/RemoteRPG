@@ -317,6 +317,56 @@ class BoardRealtimeTests {
     }
 
     @Test
+    void aRollReachesEverybodyAHiddenOneOnlyTheGmAndTheRollerAndRapidRepeatsAreRefused() throws Exception {
+        Client gm = new Client();
+        JsonNode created = gm.post("/api/sessions", "{\"sessionName\":\"Campaign\",\"displayName\":\"GM\"}");
+        UUID sessionId = UUID.fromString(created.get("sessionId").asString());
+        Client alice = new Client();
+        String aliceId = alice.post("/api/sessions/join",
+                "{\"joinCode\":\"" + created.get("joinCode").asString() + "\",\"displayName\":\"Alice\"}")
+                .get("participantId").asString();
+        Client bob = new Client();
+        bob.post("/api/sessions/join",
+                "{\"joinCode\":\"" + created.get("joinCode").asString() + "\",\"displayName\":\"Bob\"}");
+
+        StompSession gmWs = gm.connect();
+        StompSession aliceWs = alice.connect();
+        StompSession bobWs = bob.connect();
+        BlockingQueue<JsonNode> gmEvents = subscribe(gmWs, "/topic/session/" + sessionId + "/board/gm");
+        BlockingQueue<JsonNode> playerEvents = subscribe(bobWs, "/topic/session/" + sessionId + "/board/players");
+        BlockingQueue<JsonNode> aliceRolls = subscribe(aliceWs, "/user/queue/roll");
+        BlockingQueue<JsonNode> bobRolls = subscribe(bobWs, "/user/queue/roll");
+        BlockingQueue<JsonNode> aliceErrors = subscribe(aliceWs, "/user/queue/errors");
+        Thread.sleep(500); // let the subscriptions register
+
+        String destination = "/app/session/" + sessionId + "/roll";
+        aliceWs.send(destination, json.readTree("{\"notation\":\"2d6+1\",\"hidden\":false}"));
+        JsonNode rolled = next(playerEvents);
+        assertThat(rolled.get("type").asString()).isEqualTo("ROLLED");
+        assertThat(rolled.get("roll").get("participantId").asString()).isEqualTo(aliceId);
+        assertThat(rolled.get("roll").get("total").asInt()).isBetween(3, 13);
+        assertThat(next(gmEvents).get("roll").get("name").asString()).isEqualTo("Alice");
+
+        Thread.sleep(300); // past the time between rolls
+        aliceWs.send(destination, json.readTree("{\"notation\":\"d20\",\"hidden\":true}"));
+        assertThat(next(gmEvents).get("roll").get("hidden").asBoolean()).isTrue();
+        assertThat(next(aliceRolls).get("roll").get("notation").asString()).isEqualTo("d20");
+        assertThat(playerEvents.poll(500, TimeUnit.MILLISECONDS)).isNull();
+        assertThat(bobRolls.poll(100, TimeUnit.MILLISECONDS)).isNull();
+
+        // Two rolls at once: one of them is refused.
+        aliceWs.send(destination, json.readTree("{\"notation\":\"d6\",\"hidden\":false}"));
+        aliceWs.send(destination, json.readTree("{\"notation\":\"d6\",\"hidden\":false}"));
+        assertThat(next(aliceErrors).get("status").asInt()).isEqualTo(429);
+        assertThat(next(gmEvents).get("type").asString()).isEqualTo("ROLLED");
+        assertThat(gmEvents.poll(500, TimeUnit.MILLISECONDS)).isNull();
+
+        gmWs.disconnect();
+        aliceWs.disconnect();
+        bobWs.disconnect();
+    }
+
+    @Test
     void anonymousUsersAreRejected() throws Exception {
         Client anonymous = new Client();
         assertThat(anonymous.status("/api/me")).isEqualTo(401);

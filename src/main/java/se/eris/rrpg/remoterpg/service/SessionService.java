@@ -67,13 +67,15 @@ public class SessionService {
     private final CampaignStats campaignStats;
     private final CampaignSkills campaignSkills;
     private final CampaignGears campaignGears;
+    private final DiceRolls diceRolls;
 
     public SessionService(GameSessionRepository sessions, ParticipantRepository participants,
                           TokenRepository tokens, StrokeRepository strokes, GameMapRepository maps,
                           WallRepository walls, NoteRepository notes, MapObjectRepository objects,
                           StoredImageRepository images, FogService fog, PresenceService presence,
                           CampaignStates campaignStates, HitLocations hitLocations, CampaignStats campaignStats,
-                          CampaignSkills campaignSkills, CampaignGears campaignGears) {
+                          CampaignSkills campaignSkills, CampaignGears campaignGears, DiceRolls diceRolls) {
+        this.diceRolls = diceRolls;
         this.campaignGears = campaignGears;
         this.campaignStates = campaignStates;
         this.campaignStats = campaignStats;
@@ -131,6 +133,7 @@ public class SessionService {
         sessions.flush();
         fog.removeMaps(mapIds);
         presence.removeSession(sessionId);
+        diceRolls.forget(sessionId);
     }
 
     /**
@@ -271,7 +274,8 @@ public class SessionService {
                 session.getRules().statModifierStyle(),
                 campaignGears.list(sessionId),
                 session.getRules().derivedValues(),
-                session.getRules().tablesProjectIds());
+                session.getRules().tablesProjectIds(),
+                diceRolls.visibleTo(actor, sessionId, asPlayers));
     }
 
     private MapBoardDto mapBoard(boolean seesAll, GameMap map) {

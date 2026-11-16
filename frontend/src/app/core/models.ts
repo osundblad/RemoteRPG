@@ -610,6 +610,39 @@ export interface BoardSnapshot {
    * one of the project highest up counts (missing: none).
    */
   tablesProjectIds?: string[];
+  /** The campaign's recent rolls the viewer may see, oldest first (missing: none). */
+  rolls?: Roll[];
+}
+
+/** A rolled term: dice (sides above 0) with the faces that came up, or a plain number; value includes the sign. */
+export interface RolledTerm {
+  sign: number;
+  count: number;
+  sides: number;
+  dice: number[];
+  value: number;
+}
+
+/** A part of a roll, named by a word in the notation (e.g. "sb" in "1T6+1 sb: +T4"); the first is often unnamed. */
+export interface RolledPart {
+  label: string | null;
+  terms: RolledTerm[];
+  total: number;
+}
+
+/** A roll of the dice in the campaign's log. A hidden roll is seen only by the GM and the one who rolled it. */
+export interface Roll {
+  id: string;
+  participantId: string;
+  /** The roller's name when they rolled. */
+  name: string;
+  /** What was rolled, as written, e.g. "2d6+1". */
+  notation: string;
+  parts: RolledPart[];
+  total: number;
+  hidden: boolean;
+  /** When, as an ISO timestamp. */
+  at: string;
 }
 
 export type BoardEventType =
@@ -650,7 +683,8 @@ export type BoardEventType =
   | 'PARTICIPANT_REMOVED'
   | 'GM_VIEW_REQUEST'
   | 'GM_VIEW'
-  | 'PING';
+  | 'PING'
+  | 'ROLLED';
 
 /** Someone pointed at a spot on a map. With {@code pull} (GM only) everybody's view jumps there. */
 export interface Ping {
@@ -692,6 +726,8 @@ export interface BoardEvent {
   gmView: GmView | null;
   /** Set for PING. */
   ping?: Ping | null;
+  /** Set for ROLLED. */
+  roll?: Roll | null;
   /** Set for OBJECT_ADDED, OBJECT_MOVED and OBJECT_UPDATED. */
   object?: MapObject | null;
   /** Set for OBJECT_REMOVED. */

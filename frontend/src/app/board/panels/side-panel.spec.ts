@@ -62,6 +62,7 @@ const section_Objects = 'Objects';
 const section_Rules = 'Rules';
 const section_Map = 'Map';
 const section_People = 'People';
+const section_Dice = 'Dice';
 
 describe('SidePanel section order', () => {
   afterEach(() => localStorage.clear());
@@ -74,6 +75,7 @@ describe('SidePanel section order', () => {
       section_Map,
       section_PCNPC,
       section_Objects,
+      section_Dice,
     ]);
     gm.nudge(section_PCNPC, 'ArrowUp');
     gm.nudge(section_PCNPC, 'ArrowUp');
@@ -84,6 +86,7 @@ describe('SidePanel section order', () => {
       section_Rules,
       section_Map,
       section_Objects,
+      section_Dice,
     ]);
 
     expect(setup('GM').shownOrder()).toEqual([
@@ -92,19 +95,31 @@ describe('SidePanel section order', () => {
       section_Rules,
       section_Map,
       section_Objects,
+      section_Dice,
     ]);
   });
 
   it('keeps the GM-only sections, after the shared ones, when a player reorders on the same browser', () => {
     setup('GM').nudge(section_Map, 'ArrowUp');
     const player = setup('PLAYER');
-    expect(player.shownOrder()).toEqual([section_People, section_PCNPC, section_Objects]);
+    expect(player.shownOrder()).toEqual([
+      section_People,
+      section_PCNPC,
+      section_Objects,
+      section_Dice,
+    ]);
     player.nudge(section_PCNPC, 'ArrowUp');
-    expect(player.shownOrder()).toEqual([section_PCNPC, section_People, section_Objects]);
+    expect(player.shownOrder()).toEqual([
+      section_PCNPC,
+      section_People,
+      section_Objects,
+      section_Dice,
+    ]);
     expect(setup('GM').shownOrder()).toEqual([
       section_PCNPC,
       section_People,
       section_Objects,
+      section_Dice,
       section_Map,
       section_Rules,
     ]);
@@ -145,6 +160,19 @@ describe('SidePanel sections', () => {
     clickStrip(fixture, root, section_Map);
     expect(root.classList).not.toContain('collapsed');
     expect(shownTitle(setup('GM').root)).toBe(section_Map);
+  });
+
+  it('gives everybody a Dice section that passes rolls on', () => {
+    const { fixture, root } = setup('PLAYER');
+    const rolls: { notation: string; hidden: boolean }[] = [];
+    fixture.componentInstance.rolled.subscribe((r) => rolls.push(r));
+    clickStrip(fixture, root, section_Dice);
+    expect(shownTitle(root)).toBe(section_Dice);
+
+    root
+      .querySelector<HTMLButtonElement>('app-dice-panel [aria-label="Roll one die"] button')!
+      .click();
+    expect(rolls).toEqual([{ notation: 'd4', hidden: false }]);
   });
 
   it('shows a player PCs/NPCs when the section remembered is one only the GM has', () => {

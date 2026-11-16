@@ -38,5 +38,6 @@ public enum EventType {
     PARTICIPANT_REMOVED,
     GM_VIEW_REQUEST,
     GM_VIEW,
-    PING
+    PING,
+    ROLLED
 }

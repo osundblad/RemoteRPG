@@ -334,6 +334,8 @@ function randomDrawColor(): string {
         (stateTurnsGmOnlyChange)="store.setStateTurnsGmOnly($event)"
         (actedChange)="store.setActed($event.tokenId, $event.acted)"
         [sheets]="store.sheets()"
+        [rolls]="store.rolls()"
+        (rolled)="store.roll($event.notation, $event.hidden)"
         (sheetsWanted)="store.ensureSheets($event)"
         (experienceAdded)="store.addExperience($event.tokenId, $event.skill, $event.add)"
         (nextTurn)="store.nextTurn()"

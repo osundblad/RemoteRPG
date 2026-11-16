@@ -75,6 +75,19 @@ public class BoardEventPublisher {
         change.tokens().forEach(event -> publish(change.sessionId(), event));
     }
 
+    /**
+     * Sends a roll to everybody, or a hidden one only to the game master and, on their private queue
+     * ({@code /user/queue/roll}), to the player who rolled it.
+     */
+    public void publishRoll(UUID sessionId, BoardEvent event) {
+        if (!event.roll().hidden()) {
+            publish(sessionId, event);
+            return;
+        }
+        toGm(sessionId, event);
+        template.convertAndSendToUser(event.roll().participantId().toString(), "/queue/roll", event);
+    }
+
     /** Fog changes come with a ready-made event per audience. Sent after the change has been committed. */
     @Order(2)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)

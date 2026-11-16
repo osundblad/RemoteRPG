@@ -42,6 +42,9 @@ public class PlayerFilter {
             // Sheets go privately to the players they belong to, never on the players topic.
             case GM_VIEW_REQUEST, GM_VIEW, SHEET_CHANGED:
                 return null;
+            // A hidden roll goes privately to the player who rolled it (see BoardEventPublisher.publishRoll).
+            case ROLLED:
+                return event.roll().hidden() ? null : event;
             default:
                 break;
         }

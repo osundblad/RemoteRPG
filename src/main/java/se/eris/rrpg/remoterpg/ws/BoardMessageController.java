@@ -28,6 +28,8 @@ import se.eris.rrpg.remoterpg.dto.MoveObjectCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveObjectCommand;
 import se.eris.rrpg.remoterpg.dto.ReorderObjectsCommand;
 import se.eris.rrpg.remoterpg.dto.UpdateObjectCommand;
+import se.eris.rrpg.remoterpg.dto.RollCommand;
+import se.eris.rrpg.remoterpg.service.DiceRolls;
 import se.eris.rrpg.remoterpg.dto.ErrorMessage;
 import se.eris.rrpg.remoterpg.dto.GmView;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
@@ -80,6 +82,8 @@ public class BoardMessageController {
 
     /** A participant pings at most this often. */
     static final long PING_INTERVAL_MS = 400;
+    /** A participant rolls at most this often, so a stuck key cannot flood the dice log. */
+    static final long ROLL_INTERVAL_MS = 250;
 
     private final BoardService board;
     private final MapService maps;
@@ -87,6 +91,7 @@ public class BoardMessageController {
     private final SessionService sessions;
     private final PresenceService presence;
     private final BoardEventPublisher publisher;
+    private final DiceRolls dice;
 
     /** When the game master was last asked for their view, per session, so the ask stays at most once a second. */
     private final ConcurrentMap<UUID, Long> lastGmViewRequest = new ConcurrentHashMap<>();
@@ -96,9 +101,12 @@ public class BoardMessageController {
 
     /** When each participant last pinged. */
     private final ConcurrentMap<UUID, Long> lastPing = new ConcurrentHashMap<>();
+    /** When each participant last rolled. */
+    private final ConcurrentMap<UUID, Long> lastRoll = new ConcurrentHashMap<>();
 
     public BoardMessageController(BoardService board, MapService maps, FogService fog, SessionService sessions,
-                                  PresenceService presence, BoardEventPublisher publisher) {
+                                  PresenceService presence, BoardEventPublisher publisher, DiceRolls dice) {
+        this.dice = dice;
         this.board = board;
         this.maps = maps;
         this.fog = fog;
@@ -462,6 +470,30 @@ public class BoardMessageController {
         if (allowed[0]) {
             publisher.publish(sessionId, event);
         }
+    }
+
+    // ---- dice ----
+
+    /**
+     * Anyone rolls dice; everybody sees the result, or for a hidden roll only the game master and the roller. Rolls
+     * closer together than {@link #ROLL_INTERVAL_MS} are refused.
+     */
+    @MessageMapping("/session/{sessionId}/roll")
+    public void roll(@DestinationVariable UUID sessionId, @Payload RollCommand cmd, Principal principal) {
+        ParticipantPrincipal actor = Principals.from(principal);
+        long now = System.currentTimeMillis();
+        boolean[] allowed = {false};
+        lastRoll.compute(actor.participantId(), (_, previous) -> {
+            if (previous != null && now - previous < ROLL_INTERVAL_MS) {
+                return previous;
+            }
+            allowed[0] = true;
+            return now;
+        });
+        if (!allowed[0]) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Rolling too fast, wait a moment");
+        }
+        publisher.publishRoll(sessionId, BoardEvent.rolled(dice.roll(actor, sessionId, cmd)));
     }
 
     // ---- show GM view ----

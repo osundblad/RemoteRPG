@@ -13,6 +13,7 @@ import {
   withTokenPosition,
 } from './board-state';
 import { BoardSocketService, EventSource } from './board-socket.service';
+import { mergeRolls } from './rolls';
 import { setTabParticipant } from './tab-login';
 import {
   AddNoteCommand,
@@ -36,6 +37,7 @@ import {
   MapState,
   Note,
   Participant,
+  Roll,
   ServerError,
   SessionInfo,
   SessionSettings,
@@ -67,6 +69,8 @@ export class BoardStore {
   /** The latest GM view a player received after asking to follow; the page jumps to it. */
   readonly incomingGmView = signal<GmView | null>(null);
   /** The latest ping on any map; a fresh object every time, so pinging the same spot twice still shows twice. */
+  /** The campaign's recent rolls the viewer may see, oldest first. */
+  readonly rolls = signal<readonly Roll[]>([]);
   /** The latest sheet change the viewer may see (the GM any, a player those of the PCs they control). */
   readonly changedSheet = signal<CharacterSheet | null>(null);
   /** Every sheet the viewer may see, once {@link ensureSheets} loaded them; kept up to date by sheet changes. */
@@ -137,6 +141,7 @@ export class BoardStore {
     setTabParticipant(info.participantId);
     this.me.set(info);
     this.board.set(null);
+    this.rolls.set([]);
     this.resetSheets();
     this.selectedMapId.set(null);
     this.viewAsPlayers.set(info.role === 'GM' && loadViewAsPlayers(info.sessionId));
@@ -182,6 +187,7 @@ export class BoardStore {
     this.socket.disconnect();
     this.me.set(null);
     this.board.set(null);
+    this.rolls.set([]);
     this.resetSheets();
     this.viewAsPlayers.set(false);
     try {
@@ -660,6 +666,22 @@ export class BoardStore {
     this.socket.send('gm-view/publish', view);
   }
 
+  // ---- dice ----
+
+  /**
+   * Rolls dice written like "2d6+1" on the server; the result arrives in {@link rolls}. A hidden roll is seen only
+   * by the GM and the roller.
+   */
+  roll(notation: string, hidden: boolean): void {
+    this.socket.send('roll', { notation, hidden });
+  }
+
+  /** Adds rolls to the log; the GM seeing the board as the players does not see hidden rolls. */
+  private addRolls(rolls: readonly Roll[]): void {
+    const hideHidden = this.isGm() && this.viewAsPlayers();
+    this.rolls.update((current) => mergeRolls(current, rolls, hideHidden));
+  }
+
   // ---- ping ----
 
   /** Points at a spot on the shown map for everybody. With {@code pull} the GM also moves everybody's view there. */
@@ -895,6 +917,7 @@ export class BoardStore {
         return applyEvent(state, event);
       }, snapshot);
       this.board.set(board);
+      this.addRolls(snapshot.rolls ?? []);
       if (unknownMap) {
         void this.sync(); // a map was revealed while loading, and the snapshot predates it
       }
@@ -921,6 +944,13 @@ export class BoardStore {
     if (event.type === 'SHEET_CHANGED') {
       if (event.sheet) {
         this.sheetChanged(event.sheet);
+      }
+      return;
+    }
+    if (event.type === 'ROLLED') {
+      // The GM gets a public roll on both board topics; the log takes each roll once.
+      if (event.roll) {
+        this.addRolls([event.roll]);
       }
       return;
     }

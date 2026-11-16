@@ -19,6 +19,7 @@ import {
   ImageUrlBuilder,
   ImportableToken,
   MapObject,
+  Roll,
   MapState,
   NewToken,
   Participant,
@@ -31,6 +32,7 @@ import {
 } from '../../core/models';
 import { Bounds } from '../board-growth';
 import { AddTokenPanel } from './add-token-panel';
+import { DicePanel, RollRequest } from './dice-panel';
 import { canSeeSheet, CharacterSheetPanel } from './character-sheet-panel';
 import { MapPanel } from './map-panel';
 import { NewObject, ObjectPanel, ObjectPictureFile } from './object-panel';
@@ -64,6 +66,7 @@ import { TokenList } from './token-list';
     AddTokenPanel,
     SelectedTokenPanel,
     CharacterSheetPanel,
+    DicePanel,
     SectionStrip,
     TokenList,
   ],
@@ -73,6 +76,14 @@ import { TokenList } from './token-list';
         <div class="content" role="region" [attr.aria-label]="labelOf(section)">
           <h2 class="title">{{ labelOf(section) }}</h2>
           @switch (section) {
+            @case ('Dice') {
+              <app-dice-panel
+                [rolls]="rolls()"
+                [selfId]="me()?.participantId ?? null"
+                [isGm]="isGm()"
+                (rolled)="rolled.emit($event)"
+              />
+            }
             @case ('People') {
               <app-people-panel
                 [participants]="b.participants"
@@ -291,6 +302,10 @@ export class SidePanel {
   readonly pictureSize = input<() => { width: number; height: number } | null>(() => null);
   /** The sheets the viewer may see, for the stat/skill search in the PC/NPC list. */
   readonly sheets = input<readonly CharacterSheet[]>([]);
+  /** The campaign's recent rolls the viewer may see, oldest first. */
+  readonly rolls = input<readonly Roll[]>([]);
+  /** Dice to roll, from the Dice section. */
+  readonly rolled = output<RollRequest>();
   /** The stat/skill search needs the sheets of these tokens. */
   readonly sheetsWanted = output<string[]>();
   /** A + or - by the skill selected in the PC/NPC list. */
@@ -358,8 +373,8 @@ export class SidePanel {
   /** The sections the viewer has, in the order they chose by dragging (remembered across page loads). */
   protected readonly sections = computed(() => {
     const shown: readonly SectionName[] = this.isGm()
-      ? ['People', 'Rules', 'Map', 'Tokens', 'Objects']
-      : ['People', 'Tokens', 'Objects'];
+      ? ['People', 'Rules', 'Map', 'Tokens', 'Objects', 'Dice']
+      : ['People', 'Tokens', 'Objects', 'Dice'];
     return inSavedOrder(shown, this.sectionOrder());
   });
   private readonly sectionOrder = signal(loadSectionOrder(SECTION_ORDER_KEY, SECTION_NAMES));
@@ -521,8 +536,15 @@ export class SidePanel {
 const SECTION_KEY = 'rrpg.sidePanelSection';
 const SECTION_ORDER_KEY = 'rrpg.sidePanelOrder';
 
-type SectionName = 'People' | 'Rules' | 'Map' | 'Tokens' | 'Objects';
-const SECTION_NAMES: readonly SectionName[] = ['People', 'Rules', 'Map', 'Tokens', 'Objects'];
+type SectionName = 'People' | 'Rules' | 'Map' | 'Tokens' | 'Objects' | 'Dice';
+const SECTION_NAMES: readonly SectionName[] = [
+  'People',
+  'Rules',
+  'Map',
+  'Tokens',
+  'Objects',
+  'Dice',
+];
 
 const SECTIONS: Record<SectionName, StripSection<SectionName>> = {
   People: { id: 'People', label: 'People', icon: 'people' },
@@ -530,4 +552,5 @@ const SECTIONS: Record<SectionName, StripSection<SectionName>> = {
   Map: { id: 'Map', label: 'Map', icon: 'map' },
   Tokens: { id: 'Tokens', label: 'PCs/NPCs', icon: 'pc' },
   Objects: { id: 'Objects', label: 'Objects', icon: 'objects' },
+  Dice: { id: 'Dice', label: 'Dice', icon: 'dice' },
 };

@@ -59,6 +59,10 @@ export class BoardSocketService {
         client.subscribe('/user/queue/sheet', (message: IMessage) =>
           handlers.onEvent(JSON.parse(message.body) as BoardEvent, 'private'),
         ),
+        // A player's own hidden rolls arrive privately; the GM gets every hidden roll on the GM topic.
+        client.subscribe('/user/queue/roll', (message: IMessage) =>
+          handlers.onEvent(JSON.parse(message.body) as BoardEvent, 'private'),
+        ),
       ];
       this.state.set('connected');
       handlers.onConnected();
