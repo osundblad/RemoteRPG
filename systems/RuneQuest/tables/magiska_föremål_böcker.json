@@ -77,8 +77,8 @@
         "entries": [
           {"weight": 3, "result": "(nybörjare)$[tid]$[erf_poäng]", "expressions": ["d(4)-1"], "attributes": {"FV": ["0-$1"]}, "parameters": ["böcker:färdighets_bonus:nybörjare"]},
           {"weight": 5, "result": "(nybörjare)$[tid]$[erf_poäng]", "expressions": ["d(3)-1", "d(4)+3"], "attributes": {"FV": ["$1-$2"]}, "parameters": ["böcker:färdighets_bonus:nybörjare"]},
-          {"weight": 5, "result": "(lärljunge)$[tid]$[erf_poäng]", "expressions": ["d(4)+3", "d(4)+7"], "attributes": {"FV": ["$1-$2"]}},
-          {"weight": 5, "result": "(lärljunge)$[tid]$[erf_poäng]", "expressions": ["d(4)+6", "d(4)+10"], "attributes": {"FV": ["$1-$2"]}},
+          {"weight": 5, "result": "(lärjunge)$[tid]$[erf_poäng]", "expressions": ["d(4)+3", "d(4)+7"], "attributes": {"FV": ["$1-$2"]}},
+          {"weight": 5, "result": "(lärjunge)$[tid]$[erf_poäng]", "expressions": ["d(4)+6", "d(4)+10"], "attributes": {"FV": ["$1-$2"]}},
           {"weight": 5, "result": "(erfaren)$[tid]$[erf_poäng]", "attributes": {"FV": ["11-15"]}},
           {"weight": 5, "result": "(erfaren)$[tid]$[erf_poäng]", "attributes": {"FV": ["13-17"]}},
           {"weight": 4, "result": "(erfaren)$[tid]$[erf_poäng]", "attributes": {"FV": ["16-20"]}},
