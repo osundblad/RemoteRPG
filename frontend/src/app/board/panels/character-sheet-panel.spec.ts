@@ -186,6 +186,65 @@ describe('CharacterSheetPanel', () => {
     expect(root.querySelector('button.heal')).toBeNull();
   });
 
+  describe('sections', () => {
+    beforeEach(() => localStorage.removeItem('rrpg.sheet.foldedSections'));
+
+    const headings = (root: HTMLElement) =>
+      [...root.querySelectorAll('app-sheet-section .heading')].map((h) => h.textContent?.trim());
+
+    it('are boxed under headings, gear as Gear/Effects', async () => {
+      loadSheet.mockResolvedValue(sheet({ gear: [sword, dragonskin] }));
+      const { root } = await create();
+      expect(headings(root)).toEqual(['Stats', 'Skills', 'Hit points', 'Gear/Effects', 'Weapons']);
+      expect(root.querySelector('app-sheet-section [aria-label="Stats"]')).not.toBeNull();
+    });
+
+    it('fold with the arrow after the heading and by double-clicking it, and stay folded', async () => {
+      const { root, settle } = await create();
+      const skills = () =>
+        [...root.querySelectorAll('app-sheet-section')].find(
+          (s) => s.querySelector('.heading')?.textContent?.trim() === 'Skills',
+        )!;
+      const arrow = () => skills().querySelector('button.fold') as HTMLButtonElement;
+      expect(arrow().getAttribute('aria-expanded')).toBe('true');
+      expect(skills().querySelector('ul.skills')).not.toBeNull();
+
+      arrow().click();
+      await settle();
+      expect(skills().classList.contains('folded')).toBe(true);
+      expect(skills().querySelector('ul.skills')).toBeNull();
+      expect(arrow().getAttribute('aria-label')).toBe('Unfold Skills');
+      expect(JSON.parse(localStorage.getItem('rrpg.sheet.foldedSections')!)).toEqual(['skills']);
+
+      skills().querySelector('.section-head')!.dispatchEvent(new MouseEvent('dblclick'));
+      await settle();
+      expect(skills().querySelector('ul.skills')).not.toBeNull();
+      expect(localStorage.getItem('rrpg.sheet.foldedSections')).toBe('[]');
+    });
+
+    it('start folded as they were left, also when editing', async () => {
+      localStorage.setItem('rrpg.sheet.foldedSections', JSON.stringify(['stats', 'weapons']));
+      loadSheet.mockResolvedValue(sheet({ gear: [sword] }));
+      const { root, fixture, settle } = await create();
+      expect(root.querySelector('dl.stats')).toBeNull();
+      expect(root.querySelector('.weapon-list')).toBeNull();
+      expect(root.querySelector('ul.skills')).not.toBeNull();
+
+      fixture.componentRef.setInput('editing', true);
+      await settle();
+      expect(headings(root)).toEqual(['Stats', 'Skills', 'Hit points', 'Gear/Effects', 'Weapons']);
+      expect(root.querySelector('.edit .stats')).toBeNull();
+      expect(root.querySelector('[aria-label="Edit weapons"] app-gear-editor')).toBeNull();
+      expect(root.querySelector('[aria-label="Edit gear"] app-gear-editor')).not.toBeNull();
+    });
+
+    it('ignore what cannot be read from storage', async () => {
+      localStorage.setItem('rrpg.sheet.foldedSections', '{not json');
+      const { root } = await create();
+      expect(root.querySelector('dl.stats')).not.toBeNull();
+    });
+  });
+
   it('is titled with the token name and type', async () => {
     const { root } = await create();
     expect(root.querySelector('legend')?.textContent?.trim()).toBe('Orc 1 (NPC)');
@@ -925,7 +984,11 @@ describe('CharacterSheetPanel', () => {
       expect(failed.textContent?.trim()).toBe('–');
       expect(failed.getAttribute('title')).toBe('There is no stat KAR');
       // after the weapon list, inside the weapon section
-      expect(weapons.lastElementChild?.classList.contains('derived-values')).toBe(true);
+      expect(
+        weapons
+          .querySelector('.section-body')
+          ?.lastElementChild?.classList.contains('derived-values'),
+      ).toBe(true);
 
       const stats = root.querySelector('[aria-label="Derived values: stats"]')!;
       expect(stats.previousElementSibling?.getAttribute('aria-label')).toBe('Stats');
@@ -968,7 +1031,7 @@ describe('CharacterSheetPanel', () => {
       loadSheet.mockResolvedValue(sheet({ gear: [sword, dragonskin] }));
       const { root, fixture, settle } = await create();
       const groups = [...root.querySelectorAll('.gear[role=group]')];
-      expect(groups.map((g) => g.getAttribute('aria-label'))).toEqual(['Gear', 'Weapons']);
+      expect(groups.map((g) => g.getAttribute('aria-label'))).toEqual(['Gear/Effects', 'Weapons']);
       const weapons = groups[1];
       expect(weapons.querySelector('label')?.textContent?.trim()).toBe('Sword');
       expect(weapons.querySelector('.effects')?.textContent).toBe('1D8');

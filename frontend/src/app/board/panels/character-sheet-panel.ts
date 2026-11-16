@@ -48,6 +48,7 @@ import {
 import { locationsOf, tableOf } from '../../core/hit-tables';
 import { DescriptionView } from '../description-view';
 import { ExperienceStepper } from '../../ui/experience-stepper';
+import { SheetSection } from './sheet-section';
 import { cleanGear, GearEditor, gearProblem, MAX_GEAR } from '../../ui/gear-editor';
 import { Icon } from '../../ui/icon';
 
@@ -123,6 +124,18 @@ export function errorText(e: unknown, fallback: string): string {
     : fallback;
 }
 
+/** Where the folded sheet sections are remembered, in this browser. */
+const FOLDED_SECTIONS_KEY = 'rrpg.sheet.foldedSections';
+
+function readFoldedSections(): ReadonlySet<string> {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(FOLDED_SECTIONS_KEY) ?? '[]');
+    return new Set(Array.isArray(stored) ? stored.filter((s) => typeof s === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
+
 /**
  * The sheet of the selected PC/NPC's character, for the GM and the player controlling the PC: stats, skills, and HP
  * as current / max, in total and per hit location the campaign uses. Current HP is changed here, and saved once it
@@ -141,7 +154,7 @@ export function errorText(e: unknown, fallback: string): string {
  */
 @Component({
   selector: 'app-character-sheet-panel',
-  imports: [DescriptionView, ExperienceStepper, GearEditor, Icon, NgTemplateOutlet],
+  imports: [DescriptionView, ExperienceStepper, GearEditor, Icon, NgTemplateOutlet, SheetSection],
   template: `
     <fieldset>
       <legend>{{ token().label }} ({{ token().type }})</legend>
@@ -158,156 +171,182 @@ export function errorText(e: unknown, fallback: string): string {
             ></textarea>
           </label>
           @if (stats().length) {
-            <div class="stats">
-              @for (stat of stats(); track stat.id) {
-                <label [title]="stat.name">
-                  <span>{{ stat.abbreviation }}</span>
-                  <input
-                    type="number"
-                    min="0"
-                    [max]="maxValue"
-                    [attr.aria-label]="stat.name"
-                    [value]="d.stats[stat.id!] ?? ''"
-                    (input)="editStat(stat.id!, $event)"
-                  />
-                </label>
-              }
-            </div>
-          }
-          <ul class="skills" aria-label="Skills">
-            @for (skill of d.skills; track $index; let i = $index) {
-              <li>
-                <input
-                  type="text"
-                  maxlength="60"
-                  placeholder="Skill"
-                  aria-label="Skill name"
-                  [value]="skill.name"
-                  (input)="editSkill(i, { name: text($event) })"
-                />
-                <input
-                  type="number"
-                  min="0"
-                  [max]="maxValue"
-                  [attr.aria-label]="'Value of ' + (skill.name || 'the skill')"
-                  [value]="skill.value"
-                  (input)="editSkill(i, { value: text($event) })"
-                />
-                @if (trackExperience()) {
-                  <input
-                    type="number"
-                    class="xp-field"
-                    min="0"
-                    placeholder="XP"
-                    title="Experience"
-                    [attr.aria-label]="'Experience in ' + (skill.name || 'the skill')"
-                    [value]="skill.experience"
-                    (input)="editSkill(i, { experience: text($event) })"
-                  />
-                  @if (isGm()) {
+            <app-sheet-section
+              heading="Stats"
+              [folded]="isFolded('stats')"
+              (foldedChange)="setFolded('stats', $event)"
+            >
+              <div class="stats">
+                @for (stat of stats(); track stat.id) {
+                  <label [title]="stat.name">
+                    <span>{{ stat.abbreviation }}</span>
                     <input
                       type="number"
-                      class="xp-field held-field"
-                      min="0"
-                      placeholder="Held"
-                      title="Experience held back from the player"
-                      [attr.aria-label]="'Held experience in ' + (skill.name || 'the skill')"
-                      [value]="skill.held"
-                      (input)="editSkill(i, { held: text($event) })"
-                    />
-                  }
-                }
-                <button
-                  type="button"
-                  class="icon"
-                  [attr.aria-label]="'Remove ' + (skill.name || 'skill')"
-                  (click)="removeSkill(i)"
-                >
-                  <app-icon name="trash" [size]="14" />
-                </button>
-              </li>
-            }
-          </ul>
-          <button type="button" class="small" (click)="addSkill()">Add skill</button>
-          @if (tableChoices().length) {
-            <label class="table">
-              Hit locations
-              <select aria-label="Hit location table" (change)="setTable($event)">
-                @for (table of tableChoices(); track table.id) {
-                  <option [value]="table.id" [selected]="table === editTable()">
-                    {{ table.name }}
-                  </option>
-                }
-              </select>
-            </label>
-          }
-          @if (editTotal() || editLocations().length) {
-            <ul class="hp" aria-label="Max hit points">
-              @if (editTotal()) {
-                <li>
-                  <span class="name">Total HP</span>
-                  <input
-                    type="number"
-                    min="0"
-                    [max]="maxValue"
-                    aria-label="Max HP of Total HP"
-                    [value]="d.total"
-                    (input)="editDraft({ total: text($event) })"
-                  />
-                  @if (totalArmor()) {
-                    <input
-                      type="number"
-                      class="ap-field"
                       min="0"
                       [max]="maxValue"
-                      placeholder="AP"
-                      title="Base armor points"
-                      aria-label="AP of Total HP"
-                      [value]="d.totalAp"
-                      (input)="editDraft({ totalAp: text($event) })"
+                      [attr.aria-label]="stat.name"
+                      [value]="d.stats[stat.id!] ?? ''"
+                      (input)="editStat(stat.id!, $event)"
                     />
-                  }
-                </li>
-              }
-              @if (editLocations().length) {
-                <li class="hp-columns" aria-hidden="true">
-                  <span class="spacer-col"></span>
-                  <span class="hp-col">HP</span>
-                  @if (locationArmor()) {
-                    <span class="ap-col">AP</span>
-                  }
-                </li>
-              }
-              @for (location of editLocations(); track location.id) {
+                  </label>
+                }
+              </div>
+            </app-sheet-section>
+          }
+          <app-sheet-section
+            heading="Skills"
+            [folded]="isFolded('skills')"
+            (foldedChange)="setFolded('skills', $event)"
+          >
+            <ul class="skills" aria-label="Skills">
+              @for (skill of d.skills; track $index; let i = $index) {
                 <li>
-                  <span class="name">{{ location.name }}</span>
+                  <input
+                    type="text"
+                    maxlength="60"
+                    placeholder="Skill"
+                    aria-label="Skill name"
+                    [value]="skill.name"
+                    (input)="editSkill(i, { name: text($event) })"
+                  />
                   <input
                     type="number"
                     min="0"
                     [max]="maxValue"
-                    [attr.aria-label]="'Max HP of ' + location.name"
-                    [value]="d.locations[location.id!] ?? ''"
-                    (input)="editLocation(location.id!, $event)"
+                    [attr.aria-label]="'Value of ' + (skill.name || 'the skill')"
+                    [value]="skill.value"
+                    (input)="editSkill(i, { value: text($event) })"
                   />
-                  @if (locationArmor()) {
+                  @if (trackExperience()) {
                     <input
                       type="number"
-                      class="ap-field"
+                      class="xp-field"
                       min="0"
-                      [max]="maxValue"
-                      placeholder="AP"
-                      title="Base armor points"
-                      [attr.aria-label]="'AP of ' + location.name"
-                      [value]="d.locationAp[location.id!] ?? ''"
-                      (input)="editLocationAp(location.id!, $event)"
+                      placeholder="XP"
+                      title="Experience"
+                      [attr.aria-label]="'Experience in ' + (skill.name || 'the skill')"
+                      [value]="skill.experience"
+                      (input)="editSkill(i, { experience: text($event) })"
                     />
+                    @if (isGm()) {
+                      <input
+                        type="number"
+                        class="xp-field held-field"
+                        min="0"
+                        placeholder="Held"
+                        title="Experience held back from the player"
+                        [attr.aria-label]="'Held experience in ' + (skill.name || 'the skill')"
+                        [value]="skill.held"
+                        (input)="editSkill(i, { held: text($event) })"
+                      />
+                    }
                   }
+                  <button
+                    type="button"
+                    class="icon"
+                    [attr.aria-label]="'Remove ' + (skill.name || 'skill')"
+                    (click)="removeSkill(i)"
+                  >
+                    <app-icon name="trash" [size]="14" />
+                  </button>
                 </li>
               }
             </ul>
+            <button type="button" class="small add-skill" (click)="addSkill()">Add skill</button>
+          </app-sheet-section>
+          @if (tableChoices().length || editTotal() || editLocations().length) {
+            <app-sheet-section
+              heading="Hit points"
+              [folded]="isFolded('hp')"
+              (foldedChange)="setFolded('hp', $event)"
+            >
+              @if (tableChoices().length) {
+                <label class="table">
+                  Hit locations
+                  <select aria-label="Hit location table" (change)="setTable($event)">
+                    @for (table of tableChoices(); track table.id) {
+                      <option [value]="table.id" [selected]="table === editTable()">
+                        {{ table.name }}
+                      </option>
+                    }
+                  </select>
+                </label>
+              }
+              @if (editTotal() || editLocations().length) {
+                <ul class="hp" aria-label="Max hit points">
+                  @if (editTotal()) {
+                    <li>
+                      <span class="name">Total HP</span>
+                      <input
+                        type="number"
+                        min="0"
+                        [max]="maxValue"
+                        aria-label="Max HP of Total HP"
+                        [value]="d.total"
+                        (input)="editDraft({ total: text($event) })"
+                      />
+                      @if (totalArmor()) {
+                        <input
+                          type="number"
+                          class="ap-field"
+                          min="0"
+                          [max]="maxValue"
+                          placeholder="AP"
+                          title="Base armor points"
+                          aria-label="AP of Total HP"
+                          [value]="d.totalAp"
+                          (input)="editDraft({ totalAp: text($event) })"
+                        />
+                      }
+                    </li>
+                  }
+                  @if (editLocations().length) {
+                    <li class="hp-columns" aria-hidden="true">
+                      <span class="spacer-col"></span>
+                      <span class="hp-col">HP</span>
+                      @if (locationArmor()) {
+                        <span class="ap-col">AP</span>
+                      }
+                    </li>
+                  }
+                  @for (location of editLocations(); track location.id) {
+                    <li>
+                      <span class="name">{{ location.name }}</span>
+                      <input
+                        type="number"
+                        min="0"
+                        [max]="maxValue"
+                        [attr.aria-label]="'Max HP of ' + location.name"
+                        [value]="d.locations[location.id!] ?? ''"
+                        (input)="editLocation(location.id!, $event)"
+                      />
+                      @if (locationArmor()) {
+                        <input
+                          type="number"
+                          class="ap-field"
+                          min="0"
+                          [max]="maxValue"
+                          placeholder="AP"
+                          title="Base armor points"
+                          [attr.aria-label]="'AP of ' + location.name"
+                          [value]="d.locationAp[location.id!] ?? ''"
+                          (input)="editLocationAp(location.id!, $event)"
+                        />
+                      }
+                    </li>
+                  }
+                </ul>
+              }
+            </app-sheet-section>
           }
-          <div class="gear-edit" role="group" aria-label="Edit gear">
-            <span class="heading">Gear</span>
+          <app-sheet-section
+            heading="Gear/Effects"
+            [folded]="isFolded('gear')"
+            (foldedChange)="setFolded('gear', $event)"
+            class="gear-edit"
+            role="group"
+            aria-label="Edit gear"
+          >
             <app-gear-editor
               [gear]="d.gear"
               (gearChange)="editDraft({ gear: $event })"
@@ -349,9 +388,15 @@ export function errorText(e: unknown, fallback: string): string {
                 (change)="uploadGear($event)"
               />
             </app-gear-editor>
-          </div>
-          <div class="gear-edit" role="group" aria-label="Edit weapons">
-            <span class="heading">Weapons</span>
+          </app-sheet-section>
+          <app-sheet-section
+            heading="Weapons"
+            [folded]="isFolded('weapons')"
+            (foldedChange)="setFolded('weapons', $event)"
+            class="gear-edit"
+            role="group"
+            aria-label="Edit weapons"
+          >
             <app-gear-editor
               [gear]="d.weapons"
               (gearChange)="editDraft({ weapons: $event })"
@@ -395,7 +440,7 @@ export function errorText(e: unknown, fallback: string): string {
                 (change)="uploadGear($event, true)"
               />
             </app-gear-editor>
-          </div>
+          </app-sheet-section>
           <p class="hint">Empty or invalid values (not 0 to {{ maxValue }}) are left out.</p>
         </div>
       } @else if (sheet(); as s) {
@@ -409,72 +454,88 @@ export function errorText(e: unknown, fallback: string): string {
             }
           </p>
         }
-        @if (statRows().length) {
-          <dl class="stats" aria-label="Stats">
-            @for (row of statRows(); track row.abbreviation) {
-              <div
-                [title]="row.title"
-                [class.lowered]="row.change < 0"
-                [class.raised]="row.change > 0"
-              >
-                <dt>
-                  @if (readOnly()) {
-                    <span class="abbreviation">{{ row.abbreviation }}</span>
-                  } @else {
-                    <button
-                      type="button"
-                      class="step"
-                      [attr.aria-label]="'Lower ' + row.name"
-                      [disabled]="row.temporary <= 0"
-                      (click)="stepStat(row.statId, -1)"
-                    >
-                      -</button
-                    ><span class="abbreviation">{{ row.abbreviation }}</span
-                    ><button
-                      type="button"
-                      class="step"
-                      [attr.aria-label]="'Raise ' + row.name"
-                      [disabled]="row.temporary >= maxValue"
-                      (click)="stepStat(row.statId, 1)"
-                    >
-                      +
-                    </button>
-                  }
-                </dt>
-                <dd [attr.aria-label]="row.title">
-                  @if (row.modifier && !readOnly()) {
-                    <button
-                      type="button"
-                      class="modified"
-                      [title]="row.title + ', click to reset'"
-                      (click)="setModifier(row.statId, 0)"
-                    >
-                      <ng-container *ngTemplateOutlet="changed; context: { $implicit: row }" />
-                    </button>
-                  } @else if (row.change) {
-                    <span class="modified">
-                      <ng-container *ngTemplateOutlet="changed; context: { $implicit: row }" />
-                    </span>
-                  } @else {
-                    {{ row.value }}
-                  }
-                </dd>
-              </div>
+        @if (statRows().length || valuesIn('stats').length) {
+          <app-sheet-section
+            heading="Stats"
+            [folded]="isFolded('stats')"
+            (foldedChange)="setFolded('stats', $event)"
+          >
+            @if (statRows().length) {
+              <dl class="stats" aria-label="Stats">
+                @for (row of statRows(); track row.abbreviation) {
+                  <div
+                    [title]="row.title"
+                    [class.lowered]="row.change < 0"
+                    [class.raised]="row.change > 0"
+                  >
+                    <dt>
+                      @if (readOnly()) {
+                        <span class="abbreviation">{{ row.abbreviation }}</span>
+                      } @else {
+                        <button
+                          type="button"
+                          class="step"
+                          [attr.aria-label]="'Lower ' + row.name"
+                          [disabled]="row.temporary <= 0"
+                          (click)="stepStat(row.statId, -1)"
+                        >
+                          -</button
+                        ><span class="abbreviation">{{ row.abbreviation }}</span
+                        ><button
+                          type="button"
+                          class="step"
+                          [attr.aria-label]="'Raise ' + row.name"
+                          [disabled]="row.temporary >= maxValue"
+                          (click)="stepStat(row.statId, 1)"
+                        >
+                          +
+                        </button>
+                      }
+                    </dt>
+                    <dd [attr.aria-label]="row.title">
+                      @if (row.modifier && !readOnly()) {
+                        <button
+                          type="button"
+                          class="modified"
+                          [title]="row.title + ', click to reset'"
+                          (click)="setModifier(row.statId, 0)"
+                        >
+                          <ng-container *ngTemplateOutlet="changed; context: { $implicit: row }" />
+                        </button>
+                      } @else if (row.change) {
+                        <span class="modified">
+                          <ng-container *ngTemplateOutlet="changed; context: { $implicit: row }" />
+                        </span>
+                      } @else {
+                        {{ row.value }}
+                      }
+                    </dd>
+                  </div>
+                }
+              </dl>
             }
-          </dl>
+            <ng-container *ngTemplateOutlet="derived; context: { $implicit: 'stats' }" />
+          </app-sheet-section>
         }
-        <ng-container *ngTemplateOutlet="derived; context: { $implicit: 'stats' }" />
-        @if (s.skills.length) {
-          <ul class="skills" aria-label="Skills">
-            @for (skill of skillRows(); track skill.name) {
-              <li>
-                <span class="skill-name">{{ skill.name }}</span>
-                <ng-container *ngTemplateOutlet="skillValue; context: { $implicit: skill }" />
-              </li>
+        @if (s.skills.length || valuesIn('skills').length) {
+          <app-sheet-section
+            heading="Skills"
+            [folded]="isFolded('skills')"
+            (foldedChange)="setFolded('skills', $event)"
+          >
+            @if (s.skills.length) {
+              <ul class="skills" aria-label="Skills">
+                @for (skill of skillRows(); track skill.name) {
+                  <li>
+                    <span class="skill-name">{{ skill.name }}</span>
+                    <ng-container *ngTemplateOutlet="skillValue; context: { $implicit: skill }" />
+                  </li>
+                }
+              </ul>
             }
-          </ul>
+            <ng-container *ngTemplateOutlet="derived; context: { $implicit: 'skills' }" />
+          </app-sheet-section>
         }
-        <ng-container *ngTemplateOutlet="derived; context: { $implicit: 'skills' }" />
         <ng-template #skillValue let-skill>
           <span
             class="value"
@@ -513,90 +574,104 @@ export function errorText(e: unknown, fallback: string): string {
             }
           }
         </ng-template>
-        @if (hpRows().length) {
-          <ul class="hp" aria-label="Hit points">
-            @for (row of hpRows(); track row.key) {
-              @if (row.key === firstLocationKey()) {
-                <li class="hp-columns">
-                  <span class="spacer-col">
-                    @if (!hasTotalRow() && locationRowsHaveAp()) {
+        @if (hpRows().length || valuesIn('hp').length) {
+          <app-sheet-section
+            heading="Hit points"
+            [folded]="isFolded('hp')"
+            (foldedChange)="setFolded('hp', $event)"
+          >
+            @if (hpRows().length) {
+              <ul class="hp" aria-label="Hit points">
+                @for (row of hpRows(); track row.key) {
+                  @if (row.key === firstLocationKey()) {
+                    <li class="hp-columns">
+                      <span class="spacer-col">
+                        @if (!hasTotalRow() && locationRowsHaveAp()) {
+                          <ng-container *ngTemplateOutlet="healAllButton" />
+                        }
+                      </span>
+                      <span class="hp-col current" aria-hidden="true">HP</span>
+                      @if (locationRowsHaveAp()) {
+                        <span class="ap-col" aria-hidden="true">AP</span>
+                      } @else if (!hasTotalRow()) {
+                        <ng-container *ngTemplateOutlet="healAllButton" />
+                      } @else {
+                        <span class="ap-col" aria-hidden="true"></span>
+                      }
+                    </li>
+                  }
+                  <li
+                    [class.hurt]="row.current < row.max"
+                    [class.down]="row.current <= 0"
+                    [class.unsaved]="row.unsaved"
+                  >
+                    <span class="name">{{ row.name }}</span>
+                    @if (readOnly()) {
+                      <span class="current-hp" [attr.aria-label]="'Current HP of ' + row.name">{{
+                        row.current
+                      }}</span>
+                    } @else {
+                      <input
+                        type="number"
+                        [min]="minHp"
+                        [max]="row.max"
+                        [attr.aria-label]="'Current HP of ' + row.name"
+                        [value]="row.current"
+                        (input)="editHp(row.key, row.locationId, row.max, $event)"
+                      />
+                    }
+                    <span class="max">/ {{ row.max }}</span>
+                    @if (row.ap !== null) {
+                      <span
+                        class="ap"
+                        [title]="row.apTitle"
+                        [attr.aria-label]="row.ap + ' armor points at ' + row.name"
+                        >{{ row.ap }}</span
+                      >
+                    } @else if (row.locationId !== null) {
+                      <span class="ap-gap" aria-hidden="true"></span>
+                    }
+                    @if (row.locationId === null) {
                       <ng-container *ngTemplateOutlet="healAllButton" />
                     }
-                  </span>
-                  <span class="hp-col current" aria-hidden="true">HP</span>
-                  @if (locationRowsHaveAp()) {
-                    <span class="ap-col" aria-hidden="true">AP</span>
-                  } @else if (!hasTotalRow()) {
-                    <ng-container *ngTemplateOutlet="healAllButton" />
-                  } @else {
-                    <span class="ap-col" aria-hidden="true"></span>
+                  </li>
+                }
+              </ul>
+              <ng-template #healAllButton>
+                <span class="heal-col">
+                  @if (!readOnly()) {
+                    <button
+                      type="button"
+                      class="heal"
+                      aria-label="Heal"
+                      title="Heal: Total HP and every hit location back to max"
+                      [disabled]="allHealed()"
+                      (click)="healAll()"
+                    >
+                      <app-icon name="heal" [size]="16" />
+                    </button>
                   }
-                </li>
+                </span>
+              </ng-template>
+              @if (pending().size) {
+                <p class="unsaved-note" role="status">
+                  Unsaved: saved 10 s after the last change.
+                  <button type="button" class="link" (click)="save()">Save now</button>
+                </p>
               }
-              <li
-                [class.hurt]="row.current < row.max"
-                [class.down]="row.current <= 0"
-                [class.unsaved]="row.unsaved"
-              >
-                <span class="name">{{ row.name }}</span>
-                @if (readOnly()) {
-                  <span class="current-hp" [attr.aria-label]="'Current HP of ' + row.name">{{
-                    row.current
-                  }}</span>
-                } @else {
-                  <input
-                    type="number"
-                    [min]="minHp"
-                    [max]="row.max"
-                    [attr.aria-label]="'Current HP of ' + row.name"
-                    [value]="row.current"
-                    (input)="editHp(row.key, row.locationId, row.max, $event)"
-                  />
-                }
-                <span class="max">/ {{ row.max }}</span>
-                @if (row.ap !== null) {
-                  <span
-                    class="ap"
-                    [title]="row.apTitle"
-                    [attr.aria-label]="row.ap + ' armor points at ' + row.name"
-                    >{{ row.ap }}</span
-                  >
-                } @else if (row.locationId !== null) {
-                  <span class="ap-gap" aria-hidden="true"></span>
-                }
-                @if (row.locationId === null) {
-                  <ng-container *ngTemplateOutlet="healAllButton" />
-                }
-              </li>
             }
-          </ul>
-          <ng-template #healAllButton>
-            <span class="heal-col">
-              @if (!readOnly()) {
-                <button
-                  type="button"
-                  class="heal"
-                  aria-label="Heal"
-                  title="Heal: Total HP and every hit location back to max"
-                  [disabled]="allHealed()"
-                  (click)="healAll()"
-                >
-                  <app-icon name="heal" [size]="16" />
-                </button>
-              }
-            </span>
-          </ng-template>
-          @if (pending().size) {
-            <p class="unsaved-note" role="status">
-              Unsaved: saved 10 s after the last change.
-              <button type="button" class="link" (click)="save()">Save now</button>
-            </p>
-          }
+            <ng-container *ngTemplateOutlet="derived; context: { $implicit: 'hp' }" />
+          </app-sheet-section>
         }
-        <ng-container *ngTemplateOutlet="derived; context: { $implicit: 'hp' }" />
         @if (sheetGear().length || valuesIn('gear').length) {
-          <div class="gear" role="group" aria-label="Gear">
-            <span class="heading">Gear</span>
+          <app-sheet-section
+            heading="Gear/Effects"
+            [folded]="isFolded('gear')"
+            (foldedChange)="setFolded('gear', $event)"
+            class="gear"
+            role="group"
+            aria-label="Gear/Effects"
+          >
             <ul class="gear-list">
               @for (g of sheetGear(); track g.id) {
                 <li [class.off]="!g.active">
@@ -616,11 +691,17 @@ export function errorText(e: unknown, fallback: string): string {
               }
             </ul>
             <ng-container *ngTemplateOutlet="derived; context: { $implicit: 'gear' }" />
-          </div>
+          </app-sheet-section>
         }
         @if (sheetWeapons().length || valuesIn('weapons').length) {
-          <div class="gear" role="group" aria-label="Weapons">
-            <span class="heading">Weapons</span>
+          <app-sheet-section
+            heading="Weapons"
+            [folded]="isFolded('weapons')"
+            (foldedChange)="setFolded('weapons', $event)"
+            class="gear"
+            role="group"
+            aria-label="Weapons"
+          >
             <ul class="gear-list weapon-list">
               @for (w of weaponRows(); track w.gear.id) {
                 @let g = w.gear;
@@ -697,7 +778,7 @@ export function errorText(e: unknown, fallback: string): string {
               }
             </ul>
             <ng-container *ngTemplateOutlet="derived; context: { $implicit: 'weapons' }" />
-          </div>
+          </app-sheet-section>
         }
         <ng-template #derived let-section>
           @if (valuesIn(section); as values) {
@@ -907,12 +988,6 @@ export function errorText(e: unknown, fallback: string): string {
       font-size: 0.8rem;
       text-align: center;
       white-space: nowrap;
-    }
-    .heading {
-      color: var(--muted);
-      font-size: 0.75rem;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
     }
     .gear,
     .gear-edit,
@@ -1207,7 +1282,8 @@ export function errorText(e: unknown, fallback: string): string {
       display: inline-flex;
       padding: 0.2rem;
     }
-    .edit > .small {
+    .edit > .small,
+    .add-skill {
       align-self: flex-start;
     }
     .edit .table {
@@ -1394,6 +1470,29 @@ export class CharacterSheetPanel {
   });
   /** The weapons whose second line (durability) is unfolded, by id; folded by default. */
   protected readonly unfolded = signal<ReadonlySet<string>>(new Set());
+  /** The sheet sections folded (stats, skills, hp, gear, weapons), the same on every sheet and remembered. */
+  private readonly foldedSections = signal<ReadonlySet<string>>(readFoldedSections());
+
+  protected isFolded(section: string): boolean {
+    return this.foldedSections().has(section);
+  }
+
+  protected setFolded(section: string, folded: boolean): void {
+    this.foldedSections.update((set) => {
+      const next = new Set(set);
+      if (folded) {
+        next.add(section);
+      } else {
+        next.delete(section);
+      }
+      return next;
+    });
+    try {
+      localStorage.setItem(FOLDED_SECTIONS_KEY, JSON.stringify([...this.foldedSections()]));
+    } catch {
+      // only remembered where storage works
+    }
+  }
 
   protected toggleFold(id: string): void {
     this.unfolded.update((ids) => {
