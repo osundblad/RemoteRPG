@@ -17,6 +17,12 @@ public class EvaluatableString {
     /** Letters (any language and case), digits and underscores. */
     public static final String TABLE_NAME = "[\\p{L}\\p{N}_]+";
 
+    /**
+     * A variable name: a letter (any language and case, so {@code åsa} is one), then letters, digits and underscores.
+     * Forms assign it ({@code åsa=3d6}) and expressions read it ({@code $åsa}).
+     */
+    public static final String VARIABLE_NAME = "\\p{L}[\\p{L}\\p{Nd}_]*";
+
     private final String result;
     private final List<Part> parts;
 

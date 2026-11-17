@@ -89,6 +89,11 @@ class FormFillerTests {
     }
 
     @Test
+    void variableNamesCanHaveLettersOfAnyLanguage() {
+        assertThat(fill("Styrka: ${styrka_å=nd(3,6)} == ${$styrka_å}")).isEqualTo("Styrka: 18 == 18");
+    }
+
+    @Test
     void missingVariablesAreIgnored() {
         assertThat(fill("FYS: ${nd(3,6)} == ${$fys}")).isEqualTo("FYS: 18 == ${$fys}");
     }
@@ -176,6 +181,14 @@ class FormFillerTests {
             assertThat(scope.get("a")).contains(20.0);
             assertThat(scope.get("value")).contains(31.0);
             assertThat(scope.get("name")).contains("x, y");
+        }
+
+        @Test
+        void aNameCanHaveLettersOfAnyLanguage() {
+            assign("åsa=3, ö_2 = $åsa + 1");
+
+            assertThat(scope.get("åsa")).contains(3.0);
+            assertThat(scope.get("ö_2")).contains(4.0);
         }
 
         @ParameterizedTest

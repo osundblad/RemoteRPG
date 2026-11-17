@@ -38,7 +38,8 @@ public final class FormFiller {
     public static final String RESULT = "result";
 
     /** {@code name=expression} among a tag's parameters. */
-    private static final Pattern ASSIGNMENT = Pattern.compile("(\\p{Alpha}\\w*)\\s*=\\s*(.+)", Pattern.DOTALL);
+    private static final Pattern ASSIGNMENT =
+            Pattern.compile("(" + EvaluatableString.VARIABLE_NAME + ")\\s*=\\s*(.+)", Pattern.DOTALL);
 
     private static final Pattern HEAD = Pattern.compile(
             "(" + EvaluatableString.TABLE_NAME + ")(?:#(" + EvaluatableString.TABLE_NAME + "))?(?:\\.([^\\s.#]+))?");

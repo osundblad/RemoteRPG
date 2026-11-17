@@ -1,6 +1,8 @@
 package se.eris.rrpg.remoterpg.generator.engine;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import se.eris.rrpg.remoterpg.generator.VariableContext;
 
 import java.util.function.IntUnaryOperator;
@@ -125,6 +127,16 @@ class DiceExpressionTests {
         assertThat(eval("1 ? 2 : 1 / 0")).isEqualTo("2");
         assertThat(eval("1 ? 2 : clamp(1, 5, $missing) + ndh(3, $missing, 6) + 'a' * 2")).isEqualTo("2");
         assertThatThrownBy(() -> eval("1 ? $missing : 0")).isInstanceOf(VariableNotInContextException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"åsa", "Ölstyrka", "s_2", "ÄR_3"})
+    void aVariableNameHasLettersOfAnyLanguageDigitsAndUnderscores(String name) {
+        VariableContext v = VariableContext.newInstance();
+
+        assertThat(eval(name + "=4", v)).isEqualTo("4");
+        assertThat(v.get(name)).contains(4.0);
+        assertThat(eval("$" + name + " + 1", v)).isEqualTo("5");
     }
 
     @Test

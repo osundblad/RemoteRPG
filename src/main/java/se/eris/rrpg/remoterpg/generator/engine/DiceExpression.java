@@ -86,7 +86,7 @@ public final class DiceExpression {
         if (expression.length() > MAX_LENGTH) {
             throw new IllegalArgumentException("Expression longer than %d characters".formatted(MAX_LENGTH));
         }
-        Pattern EXPRESSION = Pattern.compile("^((\\p{Alpha}[\\w]*)=(?!=))?(.*)$", Pattern.DOTALL);
+        Pattern EXPRESSION = Pattern.compile("^((" + EvaluatableString.VARIABLE_NAME + ")=(?!=))?(.*)$", Pattern.DOTALL);
         Matcher matcher = EXPRESSION.matcher(expression);
         if (matcher.matches()) {
             String dice = matcher.group(3);
@@ -336,7 +336,8 @@ public final class DiceExpression {
 
     private String identifier() {
         int start = pos;
-        while (pos < text.length() && (Character.isLetterOrDigit(text.charAt(pos)) || text.charAt(pos) == '.')) {
+        while (pos < text.length()
+                && (Character.isLetterOrDigit(text.charAt(pos)) || text.charAt(pos) == '_' || text.charAt(pos) == '.')) {
             pos++;
         }
         return text.substring(start, pos);
