@@ -1,0 +1,52 @@
+package se.eris.rrpg.remoterpg.web;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
+import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.config.RrpgAuthProperties;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+
+import java.security.Principal;
+import java.util.UUID;
+
+/**
+ * Who may administer which campaigns on the admin page. With the hosting gate on, the server's administrators are the
+ * hosts signed in with an allowlisted Google account: they may manage every campaign and import new ones. Any other
+ * game master (e.g. one who came back with a rejoin link) manages only their own campaign. With the gate off nobody
+ * signs in, so, as before, every game master administers the whole server.
+ */
+@Component
+public class AdminAccess {
+
+    private final RrpgAuthProperties auth;
+
+    public AdminAccess(RrpgAuthProperties auth) {
+        this.auth = auth;
+    }
+
+    /** Whether the caller may manage every campaign of the server. */
+    public boolean serverAdmin(Principal principal) {
+        if (!auth.requireGoogleLogin()) {
+            return true;
+        }
+        return principal instanceof Authentication authentication && authentication.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_" + RrpgAuthProperties.HOST_ROLE));
+    }
+
+    /** Requires a server administrator, or the game master of this campaign. */
+    public void requireAdminOf(Principal principal, ParticipantPrincipal actor, UUID sessionId) {
+        if (!serverAdmin(principal) && !(actor.isGm() && actor.sessionId().equals(sessionId))) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Only a host signed in with Google may manage other campaigns");
+        }
+    }
+
+    /** Requires a server administrator, e.g. to import a new campaign. */
+    public void requireServerAdmin(Principal principal) {
+        if (!serverAdmin(principal)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Only a host signed in with Google may do that");
+        }
+    }
+}

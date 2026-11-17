@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import se.eris.rrpg.remoterpg.config.RrpgAuthProperties;
 import se.eris.rrpg.remoterpg.dto.AuthStatus;
+import se.eris.rrpg.remoterpg.security.CampaignLoginFilter;
 
 /** Lets the SPA find out whether it must offer a Google sign-in before someone can run a game. */
 @RestController
@@ -25,7 +26,8 @@ public class AuthController {
         if (!loginRequired) {
             return new AuthStatus(false, true, null);
         }
-        boolean canHost = authentication != null && authentication.getAuthorities().stream()
+        boolean canHost = authentication != null && CampaignLoginFilter.stillAllowed(authentication, auth)
+                && authentication.getAuthorities().stream()
                 .anyMatch(a -> a.getAuthority().equals("ROLE_" + RrpgAuthProperties.HOST_ROLE));
         String email = null;
         if (authentication instanceof OAuth2AuthenticationToken token) {

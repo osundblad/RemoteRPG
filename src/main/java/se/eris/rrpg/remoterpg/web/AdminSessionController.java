@@ -36,7 +36,10 @@ import java.security.Principal;
 import java.util.List;
 import java.util.UUID;
 
-/** Administration of all campaigns. Every operation is restricted to authenticated game masters. */
+/**
+ * Administration of campaigns, for game masters: every campaign for a server administrator, only their own for any
+ * other game master (see {@link AdminAccess}).
+ */
 @RestController
 @RequestMapping("/api/admin/sessions")
 public class AdminSessionController {
@@ -45,9 +48,11 @@ public class AdminSessionController {
     private final ImageService images;
     private final ArchiveService archives;
     private final Thumbnails thumbnails;
+    private final AdminAccess access;
 
     public AdminSessionController(SessionService sessions, ImageService images, ArchiveService archives,
-                                  Thumbnails thumbnails) {
+                                  Thumbnails thumbnails, AdminAccess access) {
+        this.access = access;
         this.sessions = sessions;
         this.images = images;
         this.archives = archives;
@@ -56,18 +61,26 @@ public class AdminSessionController {
 
     @GetMapping
     public List<AdminSessionDto> list(Principal principal) {
-        return sessions.listAll(Principals.from(principal));
+        ParticipantPrincipal actor = Principals.from(principal);
+        List<AdminSessionDto> all = sessions.listAll(actor);
+        return access.serverAdmin(principal)
+                ? all
+                : all.stream().filter(session -> session.id().equals(actor.sessionId())).toList();
     }
 
     @DeleteMapping("/{sessionId}")
     public void delete(@PathVariable UUID sessionId, Principal principal) {
-        sessions.delete(Principals.from(principal), sessionId);
+        ParticipantPrincipal actor = Principals.from(principal);
+        access.requireAdminOf(principal, actor, sessionId);
+        sessions.delete(actor, sessionId);
     }
 
     /** The campaign's game master with their rejoin key; joining with it switches the caller to that campaign. */
     @GetMapping("/{sessionId}/game-master")
     public SessionInfo gameMaster(@PathVariable UUID sessionId, Principal principal) {
-        return sessions.gameMasterOf(Principals.from(principal), sessionId);
+        ParticipantPrincipal actor = Principals.from(principal);
+        access.requireAdminOf(principal, actor, sessionId);
+        return sessions.gameMasterOf(actor, sessionId);
     }
 
     /** Downloads the campaign as a ZIP archive: a campaign.json and every image. */
@@ -75,6 +88,7 @@ public class AdminSessionController {
     public void export(@PathVariable UUID sessionId, Principal principal, HttpServletResponse response)
             throws IOException {
         ParticipantPrincipal actor = Principals.from(principal);
+        access.requireAdminOf(principal, actor, sessionId);
         String name = archives.exportName(actor, sessionId);
         response.setContentType("application/zip");
         response.setHeader(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
@@ -84,10 +98,14 @@ public class AdminSessionController {
         archives.export(actor, sessionId, response.getOutputStream());
     }
 
-    /** Creates a new campaign from an exported archive, with the caller as its game master. */
+    /**
+     * Creates a new campaign from an exported archive, with the caller as its game master. Like creating a campaign,
+     * this needs a server administrator: with the hosting gate on, a host signed in with Google.
+     */
     @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public SessionInfo importArchive(@RequestParam("file") MultipartFile file, Principal principal)
             throws IOException {
+        access.requireServerAdmin(principal);
         try (InputStream in = file.getInputStream()) {
             return archives.importArchive(Principals.from(principal), in);
         }
@@ -95,7 +113,9 @@ public class AdminSessionController {
 
     @GetMapping("/{sessionId}/images")
     public List<ImageDto> images(@PathVariable UUID sessionId, Principal principal) {
-        return images.list(Principals.from(principal), sessionId);
+        ParticipantPrincipal actor = Principals.from(principal);
+        access.requireAdminOf(principal, actor, sessionId);
+        return images.list(actor, sessionId);
     }
 
     /** Adds every image in a ZIP archive to the campaign, keeping the archive's folders as the images' folders. */
@@ -103,20 +123,26 @@ public class AdminSessionController {
     public ImageImportResult importImages(@PathVariable UUID sessionId, @RequestParam("file") MultipartFile file,
                                           @RequestParam(defaultValue = "TOKEN") ImageType type, Principal principal)
             throws IOException {
+        ParticipantPrincipal actor = Principals.from(principal);
+        access.requireAdminOf(principal, actor, sessionId);
         try (InputStream in = file.getInputStream()) {
-            return images.importLibrary(Principals.from(principal), sessionId, in, type);
+            return images.importLibrary(actor, sessionId, in, type);
         }
     }
 
     @PatchMapping("/{sessionId}/images/{imageId}")
     public ImageDto renameImage(@PathVariable UUID sessionId, @PathVariable UUID imageId,
                                 @Valid @RequestBody RenameImageRequest request, Principal principal) {
-        return images.rename(Principals.from(principal), sessionId, imageId, request.name());
+        ParticipantPrincipal actor = Principals.from(principal);
+        access.requireAdminOf(principal, actor, sessionId);
+        return images.rename(actor, sessionId, imageId, request.name());
     }
 
     @GetMapping("/{sessionId}/images/{imageId}/data")
     public ResponseEntity<byte[]> imageData(@PathVariable UUID sessionId, @PathVariable UUID imageId,
                                             @RequestParam(required = false) Integer size, Principal principal) {
-        return ImageResponses.of(images.getForAdmin(Principals.from(principal), sessionId, imageId), size, thumbnails);
+        ParticipantPrincipal actor = Principals.from(principal);
+        access.requireAdminOf(principal, actor, sessionId);
+        return ImageResponses.of(images.getForAdmin(actor, sessionId, imageId), size, thumbnails);
     }
 }

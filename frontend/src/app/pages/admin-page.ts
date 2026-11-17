@@ -19,27 +19,33 @@ import { PageHeader } from '../ui/page-header';
     <main class="page">
       <app-page-header
         heading="Game sessions"
-        subtitle="All campaigns stored on this RemoteRPG server."
+        [subtitle]="
+          serverAdmin()
+            ? 'All campaigns stored on this RemoteRPG server.'
+            : 'Your campaign. Sign in with Google as a host to manage every campaign on this server.'
+        "
       >
-        <input
-          #importInput
-          type="file"
-          class="sr-only"
-          accept=".zip,application/zip"
-          tabindex="-1"
-          aria-hidden="true"
-          (change)="importFile($event)"
-        />
-        <button
-          type="button"
-          class="with-icon"
-          [disabled]="importing()"
-          title="Create a new campaign from a file made with Export"
-          (click)="importInput.click()"
-        >
-          <app-icon name="import" [size]="16" />
-          {{ importing() ? 'Importing...' : 'Import campaign' }}
-        </button>
+        @if (serverAdmin()) {
+          <input
+            #importInput
+            type="file"
+            class="sr-only"
+            accept=".zip,application/zip"
+            tabindex="-1"
+            aria-hidden="true"
+            (change)="importFile($event)"
+          />
+          <button
+            type="button"
+            class="with-icon"
+            [disabled]="importing()"
+            title="Create a new campaign from a file made with Export"
+            (click)="importInput.click()"
+          >
+            <app-icon name="import" [size]="16" />
+            {{ importing() ? 'Importing...' : 'Import campaign' }}
+          </button>
+        }
       </app-page-header>
 
       @if (error(); as message) {
@@ -496,6 +502,11 @@ export class AdminPage implements OnInit {
   protected readonly deleting = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly importing = signal(false);
+  /**
+   * Whether the caller administers the whole server: always without the Google sign-in gate, else only a host signed
+   * in with Google. Anyone else sees and manages just their own campaign, and cannot import one.
+   */
+  protected readonly serverAdmin = signal(true);
   protected readonly opening = signal(false);
   /** The caller's identity in the campaign imported last, so they can enter it. */
   protected readonly imported = signal<SessionInfo | null>(null);
@@ -525,12 +536,22 @@ export class AdminPage implements OnInit {
   });
 
   async ngOnInit(): Promise<void> {
+    void this.loadAuthStatus();
     try {
       this.sessions.set(await firstValueFrom(this.api.adminSessions()));
     } catch {
       this.error.set('Could not load game sessions.');
     } finally {
       this.loading.set(false);
+    }
+  }
+
+  private async loadAuthStatus(): Promise<void> {
+    try {
+      const status = await firstValueFrom(this.api.authStatus());
+      this.serverAdmin.set(!status.loginRequired || status.canHost);
+    } catch {
+      // Keep offering everything: the server refuses what the caller may not do.
     }
   }
 

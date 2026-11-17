@@ -163,7 +163,8 @@ RRPG_GM_ALLOWLIST=example@gmail.com,another.gm.example@gmail.com
 ```
 
 Now the home page shows **Sign in with Google** instead of the create form until an allowlisted account signs in.
-Anyone else is refused. Leaving `SPRING_PROFILES_ACTIVE` unset keeps hosting open to everyone (as in `.env.dev`).
+Anyone else is refused. The allowlist is checked on every request, so taking an email off it (and restarting) ends
+that host's sign-in at once. Leaving `SPRING_PROFILES_ACTIVE` unset keeps hosting open to everyone (as in `.env.dev`).
 The gate is also off in development (`-Pdev` / `ng serve`) and in the tests.
 
 ### Trying it locally with Docker first
@@ -261,7 +262,13 @@ campaign** turns such a file (up to 100 MB) into a new campaign on this or anoth
 master; players join it with its new join code. Participants are not exported, so PC tokens come back unassigned.
 
 The swap icon to the left of a campaign's **Export** button switches you to that campaign as its game master (it is
-greyed out for the campaign you are in). Like Export and Delete, it is open to every game master on the server.
+greyed out for the campaign you are in).
+
+Who sees which campaigns here depends on the Google sign-in gate. With it on, a host signed in with an allowlisted
+Google account manages every campaign on the server: switching, Export, Delete and Import. A game master who is not
+signed in (for example one who came back with a rejoin link) sees and manages only their own campaign and cannot
+import. With the gate off nobody signs in, so every game master manages every campaign: only run a server without the
+gate for people you trust.
 ## Tests
 
 ```bash

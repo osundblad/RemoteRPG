@@ -5,7 +5,7 @@ import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiService } from '../core/api.service';
 import { BoardStore } from '../core/board.store';
-import { AdminSession, ImageInfo, SessionInfo } from '../core/models';
+import { AdminSession, AuthStatus, ImageInfo, SessionInfo } from '../core/models';
 import { RejoinKeysService } from '../core/rejoin-keys.service';
 import { chooseFile } from '../../testing/dom-helpers';
 import { AdminPage } from './admin-page';
@@ -58,7 +58,10 @@ const importedInfo: SessionInfo = {
   rejoinKey: 'new-key',
 };
 
-async function render(campaigns: AdminSession[] = [campaign]) {
+async function render(
+  campaigns: AdminSession[] = [campaign],
+  authStatus: AuthStatus = { loginRequired: false, canHost: true, email: null },
+) {
   const importSession = vi.fn(() => of(importedInfo));
   const joinSession = vi.fn(() => of(importedInfo));
   const enter = vi.fn();
@@ -84,6 +87,7 @@ async function render(campaigns: AdminSession[] = [campaign]) {
         provide: ApiService,
         useValue: {
           adminSessions: () => of(campaigns),
+          authStatus: () => of(authStatus),
           deleteAdminSession,
           adminSessionImages,
           renameImage,
@@ -127,6 +131,30 @@ describe('AdminPage', () => {
     expect(root.querySelector('tbody')?.textContent).toContain('4');
     expect(root.querySelector('tbody')?.textContent).toContain('3');
     expect(root.querySelector('tbody')?.textContent).toContain('7');
+  });
+
+  it('offers importing a campaign to a host signed in with Google, or to every GM without the sign-in gate', async () => {
+    const importButton = (root: HTMLElement) =>
+      [...root.querySelectorAll('button')].find((b) => b.textContent?.includes('Import campaign'));
+
+    expect(importButton((await render()).root)).toBeDefined();
+    TestBed.resetTestingModule();
+    const host = await render([campaign], { loginRequired: true, canHost: true, email: 'a@b.c' });
+    expect(importButton(host.root)).toBeDefined();
+    expect(host.root.textContent).toContain('All campaigns stored on this RemoteRPG server.');
+  });
+
+  it('offers no import to a GM who is not a signed-in host, and says why they see only their campaign', async () => {
+    const { root } = await render([currentCampaign], {
+      loginRequired: true,
+      canHost: false,
+      email: null,
+    });
+
+    expect(
+      [...root.querySelectorAll('button')].some((b) => b.textContent?.includes('Import campaign')),
+    ).toBe(false);
+    expect(root.textContent).toContain('Sign in with Google as a host to manage every campaign');
   });
 
   it('offers every campaign as a download', async () => {
