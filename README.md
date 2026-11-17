@@ -184,8 +184,9 @@ the forwarding will break when its address changes.
 
 That is all. Notes:
 
-- **Do not forward** 8080 (the app) or 5432 (the database). In the Compose setup they are not published to the
-  host at all, and they should never be reachable from the internet.
+- **Do not forward** 8080 (the app) or 5432 (the database). In the Compose setup the app is not published to the
+  host at all, and the database only on the host's own loopback address (`127.0.0.1:5432`, for a database tool on
+  the server itself); neither should ever be reachable from the internet.
 - UDP is not needed. WebSocket traffic runs over the same TCP port 443.
 - Also allow ports 80 and 443 in the host computer's firewall (on macOS: System Settings > Network > Firewall;
   on Linux: `ufw allow 80/tcp && ufw allow 443/tcp`).

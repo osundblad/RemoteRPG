@@ -12,7 +12,9 @@ services:
   db:
     image: postgres:18-alpine
     ports:
-      - "5432:5432"  # Expose Postgres port for external access (locally)
+      # Postgres on this computer only (e.g. for a database tool); never on the network. Docker's published ports
+      # bypass the host firewall, so "5432:5432" would open the database to the internet on a server.
+      - "127.0.0.1:5432:5432"
     environment:
       POSTGRES_DB: remoterpg
       POSTGRES_USER: remoterpg
