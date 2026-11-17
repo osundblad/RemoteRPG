@@ -4,6 +4,7 @@ import se.eris.rrpg.remoterpg.generator.engine.DiceExpression;
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatableString;
 import se.eris.rrpg.remoterpg.generator.engine.ResultTemplate;
 import se.eris.rrpg.remoterpg.generator.engine.WeightMods;
+import se.eris.rrpg.remoterpg.generator.engine.table.RangeTable;
 import se.eris.rrpg.remoterpg.generator.engine.table.range.IntRange;
 
 import java.util.ArrayDeque;
@@ -166,14 +167,11 @@ public final class TableValidator {
     }
 
     /** The value expression of a range table reads the roll's variables, which are not known here. */
+    /** A range table's value names the variable it looks up (blank: value); $name is read as name. */
     private void checkValue(String value, String where) {
-        if (value == null || value.isBlank()) {
-            return;
-        }
-        try {
-            DiceExpression.evaluate(value, _ -> 1, ValidatingVariableContext.newInstance());
-        } catch (RuntimeException e) {
-            errors.add("%s: the value %s: %s".formatted(where, value, e.getMessage()));
+        if (!RangeTable.isVariableName(RangeTable.variableOf(value))) {
+            errors.add("%s: the value %s is not a variable name (such as value or STO); work out a sum where the table is rolled, e.g. $[table value=$STO+$STY]"
+                    .formatted(where, value.strip()));
         }
     }
 

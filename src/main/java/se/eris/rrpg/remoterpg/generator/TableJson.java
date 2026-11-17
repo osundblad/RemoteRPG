@@ -17,8 +17,8 @@ import java.util.UUID;
 /**
  * A random table in the JSON format of the magic-item project: weighted entries and nested sub-tables. A table file
  * wraps it as {@code {"table": {...}}}. A {@code "range"} table picks the row whose range holds its {@code value}
- * instead of weighing its rows: the {@code value} expression (e.g. {@code "$value"}, read with the roll's variables),
- * or {@code $value} when it has none. {@code parameters} are set whenever the table is rolled (before its row is
+ * instead of weighing its rows: {@code value} names the variable it looks up ({@code "STO"}; {@code "$STO"} is read
+ * the same), or {@code value} when it has none. {@code parameters} are set whenever the table is rolled (before its row is
  * picked) and {@code attributes} are added to every result of it, so no row is needed just to set them.
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)

@@ -125,17 +125,16 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
         <input
           type="text"
           [attr.aria-label]="'Value of ' + shownName()"
-          placeholder="$value"
+          placeholder="value"
           [value]="table().value ?? ''"
           [readOnly]="readOnly()"
           (change)="emit({ value: valueOf($event).trim() || undefined })"
         />
       </label>
       <p class="hint range-hint">
-        The row whose range holds the value comes up. The value is an expression read with the
-        roll's variables, $value when left empty: set it with Variables value=7 when rolling, or
-        $[table value=$STY+$STO] in a form. 5-* is 5 and up, *-0 is 0 and below, * every other
-        value.
+        The row whose range holds the variable named here comes up, value when left empty (the rows
+        read it as $value, or $STO for STO): set it with Variables value=7 when rolling, or $[table
+        value=$STY+$STO] in a form. 5-* is 5 and up, *-0 is 0 and below, * every other value.
       </p>
     }
     @if (entries().length > 0) {

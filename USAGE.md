@@ -99,7 +99,7 @@ derived values:
 
 A formula can also roll a table, as forms do. Under **Tables from**, **Add tables project** and choose one of your table
 projects or a public one, as many as you need; their tables are then available as `$[table params]`, e.g. with a range
-table `skadebonus` whose value is `$value`. Drag the projects (or Alt+Up/Down on the handle) to order them: when two
+table `skadebonus` that looks up `value`. Drag the projects (or Alt+Up/Down on the handle) to order them: when two
 have a table with the same name, the one of the project highest up is used, so a project of house rules above the
 system's tables replaces just the tables it has:
 
@@ -429,9 +429,11 @@ campaign. The players never see them.
   attributes come with every result of it. No row is needed just to set them. In the editor they are behind
   **Parameters & attributes** by the table's name.
 - A range table (`"type": "range"`, rows with a `range` such as `1-4`, `26-*`, `*-0` or `*` for the rest) picks the
-  row whose range holds its `value`: an expression read with the roll's variables, `$value` unless the table sets
-  another (`"value": "$STY + $STO"`, the **Value** field in the editor). When rolling a range table on its own, give
-  the value under **Variables**, e.g. `value=31`.
+  row whose range holds the variable its `value` names: `value` unless the table names another (`"value": "STO"`,
+  the **Value** field in the editor; `"$STO"` is read the same). The rows read it under that name (`$value`, `$STO`);
+  nothing else is set for them, so a table that looks up `STO` can use `$value` for something else. A sum is worked
+  out where the table is rolled: `$[skadebonus value=$STY+$STO]`. When rolling a range table on its own, give the
+  variable under **Variables**, e.g. `value=31`.
 - Variables (`$name`, case-sensitive) come from forms: a table rolled from a form reads the form's variables
   (`${STO=nd(3,6)}` makes `$STO`), and `$[skadebonus value=$STO+$STY]` gives the roll a variable of its own. What a
   table sets stays in its roll. A tag whose variable is set later in the form waits for it.

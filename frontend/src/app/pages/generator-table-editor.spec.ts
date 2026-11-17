@@ -204,7 +204,7 @@ describe('GeneratorTableEditor', () => {
     expect(root.querySelector('textarea[aria-label="Weight mods of row 2"]')).toBeNull();
   });
 
-  it("sets a range table's value, $value when left empty, and has no value field for weights", () => {
+  it('sets the variable a range table looks up, value when left empty, and has no value field for weights', () => {
     const { root, changes, type } = render({
       name: 'skadebonus',
       type: 'range',
@@ -212,10 +212,10 @@ describe('GeneratorTableEditor', () => {
     });
     const value = root.querySelector('input[aria-label="Value of skadebonus"]') as HTMLInputElement;
     expect(value.value).toBe('');
-    expect(value.placeholder).toBe('$value');
+    expect(value.placeholder).toBe('value');
 
-    type('input[aria-label="Value of skadebonus"]', ' $STY + $STO ', 'change');
-    expect(changes.at(-1)?.value).toBe('$STY + $STO');
+    type('input[aria-label="Value of skadebonus"]', ' STO ', 'change');
+    expect(changes.at(-1)?.value).toBe('STO');
     type('input[aria-label="Value of skadebonus"]', '  ', 'change');
     expect(changes.at(-1)).not.toHaveProperty('value', expect.anything());
 

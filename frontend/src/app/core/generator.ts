@@ -67,7 +67,7 @@ export type TableType = 'weight' | 'range';
 export interface RandomTable {
   name: string;
   type?: TableType;
-  /** A range table's value to look up, an expression read with the roll's variables (missing: {@code $value}). */
+  /** The name of the variable a range table looks up, e.g. {@code STO} ({@code $STO} reads the same; missing: {@code value}). */
   value?: string;
   parameters?: string[];
   attributes?: Record<string, string[]>;

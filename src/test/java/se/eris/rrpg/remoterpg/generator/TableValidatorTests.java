@@ -125,8 +125,8 @@ class TableValidatorTests {
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {"$value", "$STO + $STY", "$ras == 'orch' ? 1 : 2", "floor($STO / 2)"})
-        void aGoodValueHasNoProblems(String value) {
+        @ValueSource(strings = {"value", "STO", "$value", " $STO ", "  "})
+        void aVariableNameHasNoProblems(String value) {
             TableValidator.Result checked = validate(range(value));
 
             assertThat(checked.errors()).isEmpty();
@@ -134,9 +134,15 @@ class TableValidatorTests {
         }
 
         @Test
-        void aBadValueIsAnError() {
-            assertThat(validate(range("$value +")).errors()).singleElement().asString()
-                    .startsWith("r: the value $value +: ");
+        void noValueHasNoProblems() {
+            assertThat(validate(range(null)).errors()).isEmpty();
+        }
+
+        @ParameterizedTest
+        @ValueSource(strings = {"$STO + $STY", "$ras == 'orch' ? 1 : 2", "floor($STO / 2)", "7", "$value +"})
+        void anExpressionIsAnError(String value) {
+            assertThat(validate(range(value)).errors()).singleElement().asString()
+                    .startsWith("r: the value %s is not a variable name".formatted(value));
         }
 
         @Test

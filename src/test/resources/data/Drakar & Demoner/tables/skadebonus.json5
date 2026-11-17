@@ -1,45 +1,44 @@
 {
   "table": {
-    "type": "range",
     "name": "skadebonus",
-    "value": "$value", // "nd(2,6)"
+    "type": "range",
     "entries": [
       {
-        "range": "*-26",
-        "result": ""
+        "range": "*-26"
       },
       {
         "range": "27-29",
-        "result": "+1"
+        "result": " sb: +1"
       },
       {
         "range": "30-32",
-        "result": "+T2"
+        "result": " sb: +T2"
       },
       {
         "range": "33-40",
-        "result": "+T4"
+        "result": " sb: +T4"
       },
       {
         "range": "41-50",
-        "result": "+T6"
+        "result": " sb: +T6"
       },
       {
         "range": "51-60",
-        "result": "+T10"
+        "result": " sb: +T10"
       },
       {
         "range": "61-80",
-        "result": "+2T6"
+        "result": " sb: +2T6"
       },
       {
         "range": "81-100",
-        "result": "+3T6"
+        "result": " sb: +3T6"
       },
       {
-        "range": "101-*", // + T6/40
-        "result": "${ceil(($value-20)/40)+1}d6"
-      },
-    ]
+        "range": "101-*",
+        "result": " sb: ${ceil(($value-20)/40)+1}d6"
+      }
+    ],
+    "value": "value"
   }
 }
