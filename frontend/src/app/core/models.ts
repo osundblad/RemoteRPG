@@ -689,6 +689,7 @@ export type BoardEventType =
   | 'MAP_UPDATED'
   | 'MAP_REMOVED'
   | 'SETTINGS_CHANGED'
+  | 'SESSION_RENAMED'
   | 'STATES_CHANGED'
   | 'HIT_POINTS_CHANGED'
   | 'STATS_CHANGED'
@@ -734,6 +735,8 @@ export interface BoardEvent {
   participant: Participant | null;
   /** Set for SETTINGS_CHANGED. */
   settings: SessionSettings | null;
+  /** Set for SESSION_RENAMED: the campaign's new name. */
+  sessionName?: string | null;
   wall: Wall | null;
   wallId: string | null;
   note: Note | null;

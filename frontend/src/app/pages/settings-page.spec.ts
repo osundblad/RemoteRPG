@@ -28,7 +28,12 @@ describe('SettingsPage', () => {
       providers: [
         {
           provide: BoardStore,
-          useValue: { isGm: signal(isGm), board: signal({ settings: rules }), updateSettings },
+          useValue: {
+            isGm: signal(isGm),
+            board: signal({ settings: rules, sessionName: 'Dragons' }),
+            me: signal(null),
+            updateSettings,
+          },
         },
         { provide: Router, useValue: { navigate } },
       ],
@@ -109,6 +114,9 @@ describe('SettingsPage', () => {
       'Skills',
       'Gear',
     ]);
+    expect(
+      (root.querySelector('input[aria-label="Campaign name"]') as HTMLInputElement).value,
+    ).toBe('Dragons');
     expect(root.querySelector('app-campaign-states-editor')).not.toBeNull();
     expect(root.querySelector('app-hit-locations-editor')).not.toBeNull();
     expect(root.querySelector('app-campaign-gear-editor')).not.toBeNull();

@@ -694,6 +694,18 @@ export class BoardStore {
     this.sendToMap('ping', { x, y, pull: pull && this.seesAsGm() });
   }
 
+  /** GM: renames the campaign. Rejects with the server's error when the name is not accepted. */
+  async renameCampaign(name: string): Promise<void> {
+    const saved = await firstValueFrom(this.api.renameSession(this.requireSessionId(), name));
+    this.campaignRenamed(saved.name);
+  }
+
+  /** Shows the campaign's new name, whether this tab renamed it or the name came with an event. */
+  private campaignRenamed(sessionName: string): void {
+    this.board.update((board) => (board ? { ...board, sessionName } : board));
+    this.me.update((me) => (me ? { ...me, sessionName } : me));
+  }
+
   /** GM: saves the campaign's list of states. Rejects with the server's error when the list is not accepted. */
   async saveCampaignStates(states: CampaignState[]): Promise<void> {
     const sessionId = this.me()?.sessionId;
@@ -1021,6 +1033,10 @@ export class BoardStore {
         void this.sync();
         return;
       }
+    }
+    if (event.type === 'SESSION_RENAMED' && event.sessionName) {
+      this.campaignRenamed(event.sessionName);
+      return;
     }
     this.board.update((current) => (current ? applyEvent(current, event) : current));
   }

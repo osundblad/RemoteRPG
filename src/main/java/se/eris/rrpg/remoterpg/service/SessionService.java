@@ -49,6 +49,8 @@ public class SessionService {
     /** No 0/O/1/I/L so codes are easy to read out loud. */
     private static final String CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
     private static final int CODE_LENGTH = 8;
+    /** The longest campaign name (the column is VARCHAR(100)). */
+    public static final int MAX_NAME_LENGTH = 100;
 
     private final SecureRandom random = new SecureRandom();
     private final GameSessionRepository sessions;
@@ -153,13 +155,31 @@ public class SessionService {
     }
 
     public SessionInfo create(CreateSessionRequest request) {
-        GameSession session = sessions.save(new GameSession(request.sessionName().trim(), newJoinCode()));
+        GameSession session = sessions.save(new GameSession(validName(request.sessionName()), newJoinCode()));
         maps.save(new GameMap(session.getId(), "Map 1", 0, true));
         campaignStates.addDefaults(session.getId());
         hitLocations.addDefaults(session.getId());
         campaignStats.addDefaults(session.getId());
         Participant gm = participants.save(new Participant(session.getId(), request.displayName().trim(), Role.GM));
         return info(session, gm);
+    }
+
+    /** GM: gives the campaign a new name (stripped), for everybody in it. */
+    public BoardEvent rename(ParticipantPrincipal actor, UUID sessionId, String name) {
+        Access.requireGm(actor, sessionId);
+        GameSession session = sessions.findById(sessionId)
+                .orElseThrow(() -> Errors.notFound("Session not found"));
+        session.setName(validName(name));
+        return BoardEvent.sessionRenamed(session.getName());
+    }
+
+    /** The name stripped; 1-{@link #MAX_NAME_LENGTH} characters. */
+    static String validName(String name) {
+        String stripped = name == null ? "" : name.strip();
+        if (stripped.isEmpty() || stripped.length() > MAX_NAME_LENGTH) {
+            throw Errors.badRequest("Campaign name must be 1-" + MAX_NAME_LENGTH + " characters");
+        }
+        return stripped;
     }
 
     public record JoinResult(SessionInfo info, ParticipantDto participant) {

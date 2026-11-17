@@ -180,6 +180,7 @@ function randomDrawColor(): string {
       [toolColor]="toolColor()"
       [viewAsPlayers]="store.viewAsPlayers()"
       (viewAsPlayersChange)="store.setViewAsPlayers($event)"
+      (renamed)="renameCampaign($event)"
       (leave)="leave()"
       (openAdmin)="router.navigate(['/admin'])"
       (openGenerator)="router.navigate(['/generator'])"
@@ -1389,6 +1390,19 @@ export class BoardPage {
     }
     return importableTokens(this.store.board()?.maps ?? [], active.id);
   });
+
+  /** GM: renames the campaign from the header; says why when the server refuses the name. */
+  protected async renameCampaign(name: string): Promise<void> {
+    try {
+      await this.store.renameCampaign(name);
+    } catch (e) {
+      this.store.lastError.set(
+        e instanceof HttpErrorResponse && typeof e.error?.message === 'string'
+          ? e.error.message
+          : 'Could not rename the campaign.',
+      );
+    }
+  }
 
   protected async leave(): Promise<void> {
     await this.store.leave();

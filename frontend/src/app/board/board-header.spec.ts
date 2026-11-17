@@ -91,3 +91,69 @@ describe('BoardHeader player view switch', () => {
     expect(toggle(render(false).root)).toBeNull();
   });
 });
+
+describe('BoardHeader rename', () => {
+  function startRename(isGm: boolean) {
+    const { fixture, root } = render(isGm);
+    const renamed: string[] = [];
+    fixture.componentInstance.renamed.subscribe((name) => renamed.push(name));
+    root.querySelector('strong')!.dispatchEvent(new MouseEvent('dblclick'));
+    fixture.detectChanges();
+    const input = root.querySelector(
+      'input[aria-label="Campaign name"]',
+    ) as HTMLInputElement | null;
+    const key = (k: string) => {
+      input!.dispatchEvent(new KeyboardEvent('keydown', { key: k }));
+      fixture.detectChanges();
+    };
+    return { fixture, root, renamed, input, key };
+  }
+
+  it('lets the GM rename the campaign with a double-click and Enter', () => {
+    const { root, renamed, input, key } = startRename(true);
+    expect(input!.value).toBe('Campaign');
+
+    input!.value = '  Dragons  ';
+    key('Enter');
+
+    expect(renamed).toEqual(['Dragons']);
+    expect(root.querySelector('input[aria-label="Campaign name"]')).toBeNull();
+  });
+
+  it('saves on leaving the field, once', () => {
+    const { renamed, input, key } = startRename(true);
+    input!.value = 'Dragons';
+    key('Enter');
+    input!.dispatchEvent(new Event('blur'));
+
+    expect(renamed).toEqual(['Dragons']);
+  });
+
+  it.each(['Campaign', ' Campaign ', '', '   '])(
+    'emits nothing for a name that is unchanged or blank: [%s]',
+    (name) => {
+      const { renamed, input, key } = startRename(true);
+      input!.value = name;
+      key('Enter');
+
+      expect(renamed).toEqual([]);
+    },
+  );
+
+  it('cancels with Escape', () => {
+    const { root, renamed, input, key } = startRename(true);
+    input!.value = 'Dragons';
+    key('Escape');
+
+    expect(renamed).toEqual([]);
+    expect(root.querySelector('input[aria-label="Campaign name"]')).toBeNull();
+    expect(root.querySelector('strong')!.textContent).toBe('Campaign');
+  });
+
+  it('does not let a player rename the campaign', () => {
+    const { root, input } = startRename(false);
+
+    expect(input).toBeNull();
+    expect(root.querySelector('strong')!.getAttribute('title')).toBe('');
+  });
+});

@@ -182,6 +182,11 @@ export class ApiService {
     });
   }
 
+  /** GM: renames the campaign and returns the name as stored. */
+  renameSession(sessionId: string, name: string): Observable<{ name: string }> {
+    return this.http.put<{ name: string }>(`/api/sessions/${sessionId}/name`, { name });
+  }
+
   /** GM: saves the campaign's whole list of PC/NPC states, in order, and returns it as stored. */
   saveCampaignStates(sessionId: string, states: CampaignState[]): Observable<CampaignState[]> {
     return this.http.put<CampaignState[]>(`/api/sessions/${sessionId}/states`, { states });

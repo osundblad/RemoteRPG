@@ -20,6 +20,8 @@ This file contains usage instructions for RemoteRPG, if you want information on 
 ## Playing
 
 1. The GM opens the site, enters a campaign name and their name, and clicks **Create game as Game Master**.
+   The GM can rename the campaign later: double-click its name at the top of the board, or change it under
+   **Settings › Campaign**. Everybody in the campaign sees the new name at once.
 2. The GM sends the **invite link** (button "Copy invite link") or the 8-character **join code** to the players.
 3. Players open the link, or enter the code on the front page, type a name, and join.
 4. The GM uploads a map (right panel > Map, per map), then adds tokens (right panel > Tokens). A PC token is
