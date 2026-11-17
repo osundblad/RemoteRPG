@@ -1,54 +1,20 @@
-## TODO
+# TODO
 
-### Bugs:
-
-typ: should be a set
-```json
-[
-  {
-    "result": "Dvärgyxa koppar klinga och skaft av ask",
-    "attributes": {
-      "material": [
-        "koppar",
-        "ask"
-      ],
-      "effekt": [
-        "-1 skada (koppar)",
-        "-1 BV (koppar)",
-        "+1 CL dravapen (magi)"
-      ],
-      "typ": [
-        "vapen",
-        "vapen"
-      ],
-      "ålder": [
-        "gammal"
-      ]
-    }
-  }
-]
-```
+## Bugs:
 
 ## Features:
 
-* table for calculation eg damage bonus: no roll just parameter input {$sto + $str}
-* Page for generating PCs/monsters etc
-* Search/filter PC/NPCs skills (if more than 10)
-* Set equipped weapon/shield
-* Show PC/NPC equipped weapon in popover (or side view)
-* Fold PC/NPCs in the Token list
+* separate icon for shields, ranged weapons (and maybe thrown) 
 * Language/system specific abbreviations: D20 → T20, HP → KP, AP → ABS
-* Allow folding of left side (multiple left side tabs)
-  * Draw
-  * Play (show last Selected NPC)
 
 * Object and image generator page
   * Trees
   * Pools (with decorations)
   * store objects/tokens with images (zip)
 
-* Open dice rolls
-* GM private messaging to players, for example, "you are controlled act to help the enemy in non-obvious ways"
+* Messaging
+  * to all  
+  * GM private messaging to selected players, for example, "you are controlled act to help the enemy in non-obvious ways"
 
 * Admin page only for GM
   * Add labels to images: token, map, object
