@@ -39,3 +39,6 @@ src/main/resources/static/
 .env
 .env.prod
 .env.*.local
+
+### macOS ###
+.DS_Store
