@@ -13,22 +13,45 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 public final class RangeTable extends Table {
 
     private final List<RangeTableEntry> entries = new ArrayList<>();
     private RangeTableEntry fallback;
-    /** Gives the value to look up: {@code $value} unless the table says otherwise. */
-    private final String value;
-    /** The variable the row reads the looked-up value from. */
-    public static final String VALUE = "value";
-    /** The value of a table that does not say how to work it out: the variable {@code value}. */
-    public static final String DEFAULT_VALUE = "$" + VALUE;
+    /**
+     * The name of the variable whose value is looked up, as the table gives it (stripped of a leading {@code $});
+     * checked when rolling, so one bad table does not stop the others of its project.
+     */
+    private final String variable;
+    /** The variable a table looks up when it does not name another. */
+    public static final String DEFAULT_VARIABLE = "value";
+    /** A variable name, as a form assigns it ({@code STO=3d6}). */
+    private static final Pattern VARIABLE_NAME = Pattern.compile("\\p{Alpha}\\w*");
 
-    /** @param value the expression giving the value to look up; null or blank: {@link #DEFAULT_VALUE} */
+    /**
+     * @param value the name of the variable to look up, with or without a leading {@code $}; null or blank:
+     *              {@link #DEFAULT_VARIABLE}
+     */
     public static RangeTable from(String name, String value, List<RangeTableEntry> entries, Collection<Table> subTables, Set<Parameter> parameters, Attributes attributes) {
-        return new RangeTable(name, value == null || value.isBlank() ? DEFAULT_VALUE : value.strip(),
-                entries, subTables, parameters, attributes);
+        return new RangeTable(name, variableOf(value), entries, subTables, parameters, attributes);
+    }
+
+    /**
+     * The variable a table's {@code value} names: the text without a leading {@code $} (as tables used to write it),
+     * {@link #DEFAULT_VARIABLE} when blank. It is a variable name only when {@link #isVariableName} says so.
+     */
+    public static String variableOf(String value) {
+        if (value == null || value.isBlank()) {
+            return DEFAULT_VARIABLE;
+        }
+        String text = value.strip();
+        return text.startsWith("$") ? text.substring(1) : text;
+    }
+
+    /** Whether the text is a variable name: a letter, then letters, digits and _. */
+    public static boolean isVariableName(String text) {
+        return text != null && VARIABLE_NAME.matcher(text).matches();
     }
 
     /**
@@ -36,12 +59,12 @@ public final class RangeTable extends Table {
      */
     private RangeTable() {
         super("used only to validate ranges", Set.of(), Set.of(), Attributes.empty());
-        this.value = null;
+        this.variable = null;
     }
 
-    private RangeTable(String name, String value, List<RangeTableEntry> entries, Collection<Table> subTables, Set<Parameter> parameters, Attributes attributes) {
+    private RangeTable(String name, String variable, List<RangeTableEntry> entries, Collection<Table> subTables, Set<Parameter> parameters, Attributes attributes) {
         super(name, subTables, parameters, attributes);
-        this.value = value;
+        this.variable = variable;
         addAll(entries);
     }
 
@@ -103,28 +126,33 @@ public final class RangeTable extends Table {
     }
 
     /**
-     * The value to look up: the table's value expression read with the roll's variables. A missing variable is passed
-     * on as it is, so a form waits for it.
+     * The value to look up: the table's variable, read from the roll's variables. A missing variable is passed on as
+     * it is, so a form waits for it.
      */
     private int value(RollContext context) {
-        String text = context.random().evalExpression(value, context.variables());
+        if (!isVariableName(variable)) {
+            throw new IllegalArgumentException("Table %s: the value %s is not a variable name (such as value or STO)"
+                    .formatted(getName(), variable));
+        }
+        String text = context.random().evalExpression("$" + variable, context.variables());
         double number;
         try {
             number = Double.parseDouble(text.strip());
         } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("Table %s: the value %s is not a number".formatted(getName(), text));
+            throw new IllegalArgumentException("Table %s: $%s is %s, not a number".formatted(getName(), variable, text));
         }
         if (number != Math.rint(number)) {
-            throw new IllegalArgumentException("Table %s: the value %s is not a whole number (floor or round it)"
-                    .formatted(getName(), text));
+            throw new IllegalArgumentException("Table %s: $%s is %s, not a whole number (floor or round it)"
+                    .formatted(getName(), variable, text));
         }
         return (int) number;
     }
 
     @Override
     /**
-     * The row whose range holds the value; its result and expressions read the looked-up value as {@code $value}
-     * (whether it came from the value expression or the parameter), in a scope of their own.
+     * The row whose range holds the table's variable; its result and expressions read the variable under its own
+     * name, in a scope of their own. No other variable is set for the row, so a table can use {@code $value} for
+     * something else when it looks up another variable.
      */
     public EvaluatedTableEntry roll(RollContext context) {
         Parameters parameters = context.parameters();
@@ -134,7 +162,6 @@ public final class RangeTable extends Table {
         parameters.addAll(entry.getParameters());
         context.usedLimits().addUse(entry);
         VariableContext row = context.variables().child();
-        row.put(VALUE, (double) value);
         return entry.getExpressions().evaluate(entry, context.random(), row).withAttributesFirst(getAttributes());
     }
 }

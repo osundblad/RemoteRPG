@@ -47,11 +47,11 @@ class TableJsonTests {
     void theValueIsReadAndWrittenAsJson() {
         JsonMapper json = JsonMapper.builder().build();
         TableJson read = json.readValue("""
-                {"name": "r", "type": "range", "value": "$STO + $STY", "entries": [{"range": "*", "result": "x"}]}
+                {"name": "r", "type": "range", "value": "STO", "entries": [{"range": "*", "result": "x"}]}
                 """, TableJson.class);
 
-        assertThat(read.value()).isEqualTo("$STO + $STY");
-        assertThat(json.writeValueAsString(read)).contains("\"value\":\"$STO + $STY\"");
+        assertThat(read.value()).isEqualTo("STO");
+        assertThat(json.writeValueAsString(read)).contains("\"value\":\"STO\"");
         assertThat(json.writeValueAsString(new TableJson("t", List.of(), List.of()))).doesNotContain("value");
     }
 }

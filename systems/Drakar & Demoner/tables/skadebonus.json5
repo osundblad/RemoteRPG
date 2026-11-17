@@ -39,6 +39,6 @@
         "result": " sb: ${ceil(($value-20)/40)+1}d6"
       }
     ],
-    "value": "$value"
+    "value": "value"
   }
 }
