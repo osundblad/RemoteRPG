@@ -79,8 +79,9 @@ pressed, and the add-token form while one of the buttons below opens it:
 - **Edit your own PC (player):** press the pencil on a PC you control to change its **Name**, **Description**,
   **Color** and **Image**. The owner and vision stay with the GM.
 - **Descriptions** are written in Markdown (`**bold**`, `*italic*`, `- lists`, `[links](https://...)`) and are
-  shown to everybody who can see the token. Descriptions written before they became public (when they were the GM's
-  private notes) are now visible to the players too, so check them.
+  shown to everybody who can see the token. Pictures from other websites are not shown (they would tell that site
+  who is looking), and neither are inline styles or forms. Descriptions written before they became public (when they
+  were the GM's private notes) are now visible to the players too, so check them.
 
 ### Derived values (GM)
 

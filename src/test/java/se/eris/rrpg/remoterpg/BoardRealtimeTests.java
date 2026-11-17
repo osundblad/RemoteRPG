@@ -448,6 +448,21 @@ class BoardRealtimeTests {
     }
 
     @Test
+    void pagesAndTheApiCarryTheContentSecurityPolicy() throws Exception {
+        Client browser = new Client();
+        for (String path : new String[]{"/", "/api/auth/status"}) {
+            HttpResponse<Void> response = browser.http.send(browser.request(path).build(),
+                    HttpResponse.BodyHandlers.discarding());
+            String policy = response.headers().firstValue("Content-Security-Policy").orElse("");
+            assertThat(policy).as(path)
+                    .contains("script-src 'self'", "img-src 'self' data: blob:", "frame-ancestors 'none'")
+                    .doesNotContain("unsafe-eval");
+            // The defaults stay.
+            assertThat(response.headers().firstValue("X-Content-Type-Options")).as(path).contains("nosniff");
+        }
+    }
+
+    @Test
     void aPlayerCannotSendStraightToATopic() throws Exception {
         Client gm = new Client();
         JsonNode created = gm.post("/api/sessions", "{\"sessionName\":\"Campaign\",\"displayName\":\"GM\"}");

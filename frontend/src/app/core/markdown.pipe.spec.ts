@@ -1,0 +1,71 @@
+import { TestBed } from '@angular/core/testing';
+import { SafeHtml } from '@angular/platform-browser';
+import { describe, expect, it } from 'vitest';
+import { MarkdownPipe } from './markdown.pipe';
+
+/** The HTML the pipe produces, as the browser would render it. */
+function render(markdown: string): HTMLElement {
+  const pipe = TestBed.runInInjectionContext(() => new MarkdownPipe());
+  const div = document.createElement('div');
+  // bypassSecurityTrustHtml wraps the string; unwrap it the way Angular's [innerHTML] binding does.
+  div.innerHTML = (
+    pipe.transform(markdown) as SafeHtml & { changingThisBreaksApplicationSecurity: string }
+  ).changingThisBreaksApplicationSecurity;
+  return div;
+}
+
+describe('MarkdownPipe', () => {
+  it('keeps the documented formatting and links', () => {
+    const html = render(
+      '**bold** *italic* ~~gone~~\n\n- one\n- two\n\n[map](https://example.com/map "Map")',
+    );
+    expect(html.querySelector('strong')?.textContent).toBe('bold');
+    expect(html.querySelector('em')?.textContent).toBe('italic');
+    expect(html.querySelector('del')?.textContent).toBe('gone');
+    expect(html.querySelectorAll('li')).toHaveLength(2);
+    const link = html.querySelector('a')!;
+    expect(link.getAttribute('href')).toBe('https://example.com/map');
+    expect(link.getAttribute('title')).toBe('Map');
+  });
+
+  it('keeps tables and headings', () => {
+    const html = render('# Loot\n\n| Item | Gold |\n| :--- | ---: |\n| Ring | 50 |');
+    expect(html.querySelector('h1')?.textContent).toBe('Loot');
+    expect(html.querySelector('td[align="right"]')?.textContent).toBe('50');
+  });
+
+  it('drops scripts and event handlers', () => {
+    const html = render(
+      '<script>alert(1)</script><p onclick="alert(2)">hi</p><a href="javascript:alert(3)">x</a>',
+    );
+    expect(html.querySelector('script')).toBeNull();
+    expect(html.querySelector('p')?.getAttribute('onclick')).toBeNull();
+    expect(html.querySelector('a')?.getAttribute('href')).toBeNull();
+  });
+
+  it('drops inline styles, so player text cannot cover the app with a fake dialog', () => {
+    const html = render('<div style="position:fixed;inset:0;z-index:99999">Session expired</div>');
+    expect(html.querySelector('[style]')).toBeNull();
+    expect(html.textContent).toContain('Session expired');
+  });
+
+  it('drops forms and their fields', () => {
+    const html = render(
+      '<form action="https://evil.example/steal"><input name="password"><button>Sign in</button></form>' +
+        '<textarea></textarea><select></select>',
+    );
+    expect(html.querySelector('form, input, button, textarea, select')).toBeNull();
+  });
+
+  it("keeps embedded pictures and this server's, but not pictures from elsewhere", () => {
+    const html = render(
+      '![embedded](data:image/png;base64,AA==) ![ours](/api/sessions/s1/images/i1) ' +
+        '![tracker](https://tracker.example/pixel.png) ![sneaky](//tracker.example/p.png)',
+    );
+    const src = (alt: string) => html.querySelector(`img[alt="${alt}"]`)?.getAttribute('src');
+    expect(src('embedded')).toBe('data:image/png;base64,AA==');
+    expect(src('ours')).toBe('/api/sessions/s1/images/i1');
+    expect(src('tracker')).toBeNull();
+    expect(src('sneaky')).toBeNull();
+  });
+});

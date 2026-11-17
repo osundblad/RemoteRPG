@@ -10,6 +10,8 @@ import {
   Text,
   Texture,
 } from 'pixi.js';
+// Pixi compiles shader code with new Function unless this is loaded; the Content-Security-Policy forbids that.
+import 'pixi.js/unsafe-eval';
 import { CampaignState, Fog, MapObject, Note, Stroke, Token, Wall, WallKind } from '../core/models';
 import { iconSvg, stateIcon } from '../ui/icons';
 import { Bounds } from './board-growth';

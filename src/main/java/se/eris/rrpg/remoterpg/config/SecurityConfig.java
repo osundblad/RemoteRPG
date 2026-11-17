@@ -10,7 +10,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.core.GrantedAuthority;
@@ -37,6 +36,25 @@ import se.eris.rrpg.remoterpg.security.SessionLogin;
 @Configuration
 @EnableConfigurationProperties(RrpgAuthProperties.class)
 class SecurityConfig {
+
+    /**
+     * Where the app may load things from: only from itself, so that even text that got past the markdown sanitiser
+     * could not run a script, load a remote image or post a form elsewhere. Styles may be inline (Angular adds component
+     * styles that way); images may also be data: and blob: URLs (icons, uploaded previews, Pixi textures). The app may
+     * not be framed. Google sign-in is a navigation, which the policy does not restrict.
+     */
+    static final String CONTENT_SECURITY_POLICY = String.join("; ",
+            "default-src 'self'",
+            "script-src 'self'",
+            "style-src 'self' 'unsafe-inline'",
+            "img-src 'self' data: blob:",
+            "font-src 'self' data:",
+            "connect-src 'self'",
+            "worker-src 'self' blob:",
+            "object-src 'none'",
+            "base-uri 'self'",
+            "form-action 'self'",
+            "frame-ancestors 'none'");
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, RrpgAuthProperties auth, SessionLogin logins,
@@ -72,7 +90,7 @@ class SecurityConfig {
                 .exceptionHandling(ex -> ex.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 // POST /api/logout (SessionController) logs out only the tab's campaign.
                 .logout(AbstractHttpConfigurer::disable)
-                .headers(Customizer.withDefaults());
+                .headers(headers -> headers.contentSecurityPolicy(csp -> csp.policyDirectives(CONTENT_SECURITY_POLICY)));
 
         if (gateHosting && googleAvailable) {
             http.oauth2Login(oauth -> oauth
