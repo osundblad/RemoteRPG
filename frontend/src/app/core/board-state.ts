@@ -33,6 +33,7 @@ function stacked(objects: MapObject[]): MapObject[] {
 const MAP_EVENTS = new Set(['MAP_ADDED', 'MAP_UPDATED', 'MAP_REMOVED']);
 const CAMPAIGN_EVENTS = new Set([
   'SETTINGS_CHANGED',
+  'SESSION_RENAMED',
   'STATES_CHANGED',
   'HIT_POINTS_CHANGED',
   'STATS_CHANGED',
@@ -82,6 +83,8 @@ function applyCampaignEvent(state: BoardState, event: BoardEvent): BoardState {
   switch (event.type) {
     case 'SETTINGS_CHANGED':
       return { ...state, settings: event.settings ?? state.settings };
+    case 'SESSION_RENAMED':
+      return { ...state, sessionName: event.sessionName ?? state.sessionName };
     case 'STATES_CHANGED':
       return { ...state, states: event.states ?? state.states };
     case 'HIT_POINTS_CHANGED':

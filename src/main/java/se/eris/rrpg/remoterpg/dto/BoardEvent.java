@@ -28,7 +28,8 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
                          List<CampaignStateDto> states, HitPointsDto hitPoints, List<CampaignStatDto> stats,
                          CharacterSheetDto sheet, List<CampaignSkillDto> skills, Boolean trackExperience,
                          StatModifierStyle statModifierStyle, List<GearDto> gear,
-                         List<DerivedValue> derivedValues, List<UUID> tablesProjectIds, RollDto roll) {
+                         List<DerivedValue> derivedValues, List<UUID> tablesProjectIds, RollDto roll,
+                         String sessionName) {
 
     /** An event of the type about the map (null: campaign wide), settled, with nothing else set yet. */
     private static BoardEventBuilder of(EventType type, UUID mapId) {
@@ -125,6 +126,11 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
 
     public static BoardEvent mapRemoved(UUID mapId) {
         return of(EventType.MAP_REMOVED, mapId).build();
+    }
+
+    /** The campaign got a new name. */
+    public static BoardEvent sessionRenamed(String sessionName) {
+        return of(EventType.SESSION_RENAMED, null).sessionName(sessionName).build();
     }
 
     public static BoardEvent settingsChanged(SessionSettings settings) {

@@ -174,6 +174,14 @@ describe('applyEvent', () => {
     expect(town(state).tokens[0].ownerParticipantId).toBe('p1');
   });
 
+  it("takes the campaign's new name", () => {
+    const state = applyEvent(
+      { ...empty, sessionName: 'Old' },
+      event({ type: 'SESSION_RENAMED', sessionName: 'New' }),
+    );
+    expect(state.sessionName).toBe('New');
+  });
+
   it('tracks the game rules', () => {
     const state = applyEvent(
       empty,

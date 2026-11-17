@@ -1,18 +1,38 @@
-import { Component, computed, input, output, signal } from '@angular/core';
+import { Component, computed, ElementRef, input, output, signal, viewChild } from '@angular/core';
 import { ConnectionState } from '../core/board-socket.service';
 import { Icon } from '../ui/icon';
 import { ToolDisplay } from './board-toolbar';
 import { solidColor } from './color-box';
 
 /**
- * Top bar: campaign, who you are, the invite code (GM), the tool in hand with its color, the player view switch (GM),
+ * Top bar: campaign (the GM renames it with a double-click), who you are, the invite code (GM), the tool in hand with its color, the player view switch (GM),
  * connection status and leave.
  */
 @Component({
   selector: 'app-board-header',
   imports: [Icon],
   template: `
-    <strong>{{ sessionName() }}</strong>
+    @if (renaming()) {
+      <input
+        #rename
+        class="rename"
+        type="text"
+        maxlength="100"
+        aria-label="Campaign name"
+        [value]="sessionName()"
+        (keydown.enter)="commitRename(rename.value)"
+        (keydown.escape)="renaming.set(false)"
+        (blur)="commitRename(rename.value)"
+      />
+    } @else {
+      <strong
+        class="campaign"
+        [class.renamable]="isGm()"
+        [title]="isGm() ? 'Double-click to rename' : ''"
+        (dblclick)="startRename()"
+        >{{ sessionName() }}</strong
+      >
+    }
     <span class="who">
       {{ displayName() }}
       <span
@@ -97,6 +117,14 @@ import { solidColor } from './color-box';
     </button>
   `,
   styles: `
+    .campaign.renamable {
+      cursor: text;
+    }
+    .rename {
+      padding: var(--space-2xs) var(--space-xs);
+      width: 14rem;
+      font-weight: 600;
+    }
     :host {
       display: flex;
       align-items: center;
@@ -178,12 +206,41 @@ export class BoardHeader {
   /** GM only: the board is shown as the players see it. */
   readonly viewAsPlayers = input(false);
   readonly viewAsPlayersChange = output<boolean>();
+  /** GM: the campaign's new name, trimmed and different from the current one. */
+  readonly renamed = output<string>();
   readonly leave = output<void>();
   readonly openAdmin = output<void>();
   readonly openGenerator = output<void>();
   readonly openSettings = output<void>();
 
   protected readonly copied = signal(false);
+  /** Whether the GM is editing the campaign's name. */
+  protected readonly renaming = signal(false);
+  private readonly renameInput = viewChild<ElementRef<HTMLInputElement>>('rename');
+
+  protected startRename(): void {
+    if (!this.isGm()) {
+      return;
+    }
+    this.renaming.set(true);
+    // The input only exists after the next render.
+    setTimeout(() => {
+      const input = this.renameInput()?.nativeElement;
+      input?.focus();
+      input?.select();
+    });
+  }
+
+  protected commitRename(value: string): void {
+    if (!this.renaming()) {
+      return; // Enter already committed; the blur that follows removing the input is ignored
+    }
+    this.renaming.set(false);
+    const name = value.trim();
+    if (name && name !== this.sessionName()) {
+      this.renamed.emit(name);
+    }
+  }
 
   protected async copyInvite(code: string): Promise<void> {
     const link = `${location.origin}/#/join/${code}`;

@@ -39,6 +39,7 @@ import se.eris.rrpg.remoterpg.dto.ImageUploaded;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.RejoinKeyResponse;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
+import se.eris.rrpg.remoterpg.dto.SessionNameDto;
 import se.eris.rrpg.remoterpg.dto.SetMapRequest;
 import se.eris.rrpg.remoterpg.dto.UpdateCampaignStatesRequest;
 import se.eris.rrpg.remoterpg.dto.HitPointsDto;
@@ -176,6 +177,15 @@ public class SessionController {
     public RejoinKeyResponse rejoinKey(@PathVariable UUID sessionId, @PathVariable UUID participantId,
                                        Principal principal) {
         return sessions.rejoinKeyOf(Principals.from(principal), sessionId, participantId);
+    }
+
+    /** GM: renames the campaign for everybody in it and returns the name as stored. */
+    @PutMapping("/sessions/{sessionId}/name")
+    public SessionNameDto rename(@PathVariable UUID sessionId, @RequestBody SessionNameDto request,
+                                 Principal principal) {
+        BoardEvent event = sessions.rename(Principals.from(principal), sessionId, request.name());
+        publisher.publish(sessionId, event);
+        return new SessionNameDto(event.sessionName());
     }
 
     /** GM: saves the campaign's list of PC/NPC states and returns it as stored. */

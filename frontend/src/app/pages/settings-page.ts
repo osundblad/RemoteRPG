@@ -15,6 +15,7 @@ import {
 import { PageHeader } from '../ui/page-header';
 import { InfoTip } from '../ui/info-tip';
 import { CampaignGearEditor } from './campaign-gear-editor';
+import { CampaignNameEditor } from './campaign-name-editor';
 import { CampaignSettingsFile } from './campaign-settings-file';
 import { CampaignStatesEditor } from './campaign-states-editor';
 import { CampaignSkillsEditor } from './campaign-skills-editor';
@@ -109,6 +110,7 @@ const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: s
   imports: [
     PageHeader,
     CampaignGearEditor,
+    CampaignNameEditor,
     CampaignSettingsFile,
     CampaignStatesEditor,
     CampaignSkillsEditor,
@@ -271,6 +273,7 @@ const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: s
             </fieldset>
           </section>
         } @else {
+          <app-campaign-name-editor class="campaign-name" />
           <p class="shared">
             Saved for this campaign and used by everybody in it, unlike the other tabs, which are
             kept in this browser. The stats, skills, PC/NPC states and hit points can be downloaded
@@ -479,6 +482,9 @@ const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: s
     }
     .choices legend {
       padding: 0;
+    }
+    .campaign-name {
+      margin-bottom: 1.25rem;
     }
     .shared {
       margin: 0 0 1.25rem;

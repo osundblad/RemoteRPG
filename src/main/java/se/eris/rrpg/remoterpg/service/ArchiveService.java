@@ -110,7 +110,7 @@ public class ArchiveService {
     /** The fog bitmaps are at most {@code FogGrid.MAX_CELLS} bits; the fields of vision are larger. */
     private static final int MAX_FOG_BITMAP_BYTES = 64 * 1024;
     private static final int MAX_FOG_BYTES = 4 * 1024 * 1024;
-    private static final int MAX_SESSION_NAME = 100;
+    private static final int MAX_SESSION_NAME = SessionService.MAX_NAME_LENGTH;
     private static final int MAX_IMAGE_NAME = 100;
     private static final int MAX_TOKEN_LABEL = 50;
 

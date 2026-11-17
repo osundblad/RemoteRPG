@@ -35,7 +35,7 @@ public class PlayerFilter {
                 return event.map().revealed() ? event : null;
             case MAP_UPDATED:
                 return event.map().revealed() ? event : BoardEvent.mapRemoved(event.mapId());
-            case MAP_REMOVED, SETTINGS_CHANGED, STATES_CHANGED, HIT_POINTS_CHANGED, STATS_CHANGED, SKILLS_CHANGED,
+            case MAP_REMOVED, SETTINGS_CHANGED, SESSION_RENAMED, STATES_CHANGED, HIT_POINTS_CHANGED, STATS_CHANGED, SKILLS_CHANGED,
                  GEAR_CHANGED, PARTICIPANT_JOINED, PARTICIPANT_CONNECTED, PARTICIPANT_AWAY, PARTICIPANT_DISCONNECTED, PARTICIPANT_REMOVED:
                 return event;
             // GM-view messages are routed on their own; they must never ride the normal broadcast to players.
