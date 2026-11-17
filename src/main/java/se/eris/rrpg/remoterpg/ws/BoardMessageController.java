@@ -8,6 +8,7 @@ import org.springframework.messaging.handler.annotation.MessageExceptionHandler;
 import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.messaging.simp.annotation.SendToUser;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
@@ -93,6 +94,7 @@ public class BoardMessageController {
     private final BoardEventPublisher publisher;
     private final DiceRolls dice;
     private final ParticipantSockets sockets;
+    private final DragRelays drags;
 
     /** When the game master was last asked for their view, per session, so the ask stays at most once a second. */
     private final ConcurrentMap<UUID, Long> lastGmViewRequest = new ConcurrentHashMap<>();
@@ -105,11 +107,24 @@ public class BoardMessageController {
     /** When each participant last rolled. */
     private final ConcurrentMap<UUID, Long> lastRoll = new ConcurrentHashMap<>();
 
+    /**
+     * Forgets the times of pings, rolls and requests for the GM's view older than a minute, so the maps do not keep an
+     * entry for every participant and campaign there has ever been. Only the last few hundred milliseconds matter.
+     */
+    @Scheduled(fixedRate = 60_000)
+    public void forgetOldTimes() {
+        long cutoff = System.currentTimeMillis() - 60_000;
+        lastPing.values().removeIf(at -> at < cutoff);
+        lastRoll.values().removeIf(at -> at < cutoff);
+        lastGmViewRequest.values().removeIf(at -> at < cutoff);
+    }
+
     public BoardMessageController(BoardService board, MapService maps, FogService fog, SessionService sessions,
                                   PresenceService presence, BoardEventPublisher publisher, DiceRolls dice,
-                                  ParticipantSockets sockets) {
+                                  ParticipantSockets sockets, DragRelays drags) {
         this.dice = dice;
         this.sockets = sockets;
+        this.drags = drags;
         this.board = board;
         this.maps = maps;
         this.fog = fog;
@@ -133,6 +148,9 @@ public class BoardMessageController {
     @MessageMapping("/session/{sessionId}/map/{mapId}/token/move")
     public void moveToken(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload MoveTokenCommand cmd, Principal principal) {
         ParticipantPrincipal actor = Principals.from(principal);
+        if (!drags.allow(actor.participantId(), cmd.tokenId(), cmd.done())) {
+            return;
+        }
         publisher.publish(sessionId, board.moveToken(actor, sessionId, mapId, cmd));
     }
 
@@ -196,7 +214,11 @@ public class BoardMessageController {
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/note/move")
     public void moveNote(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload MoveNoteCommand cmd, Principal principal) {
-        publisher.publish(sessionId, board.moveNote(Principals.from(principal), sessionId, mapId, cmd));
+        ParticipantPrincipal actor = Principals.from(principal);
+        if (!drags.allow(actor.participantId(), cmd.noteId(), cmd.done())) {
+            return;
+        }
+        publisher.publish(sessionId, board.moveNote(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/note/update")
@@ -216,7 +238,11 @@ public class BoardMessageController {
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/object/move")
     public void moveObject(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload MoveObjectCommand cmd, Principal principal) {
-        publisher.publish(sessionId, board.moveObject(Principals.from(principal), sessionId, mapId, cmd));
+        ParticipantPrincipal actor = Principals.from(principal);
+        if (!drags.allow(actor.participantId(), cmd.objectId(), cmd.done())) {
+            return;
+        }
+        publisher.publish(sessionId, board.moveObject(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/object/update")

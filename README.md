@@ -242,6 +242,9 @@ Environment variables used by the app:
 | `SERVER_SERVLET_SESSION_COOKIE_SECURE`     | `false`                                      | Set `true` when served over HTTPS (Compose does this)  |
 | `RRPG_GM_ALLOWLIST`                        | (empty)                                      | Emails allowed to host, comma separated (prod profile) |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | (empty)                                      | Google OAuth client, used by the `prod` profile        |
+| `RRPG_IMAGES_PLAYERCAMPAIGNLIMIT`          | `1GB`                                        | Players may upload while a campaign's images are below |
+| `RRPG_JOIN_MAXFAILURES`                    | `10`                                         | Wrong join codes an address may try per window         |
+| `RRPG_JOIN_WINDOW`                         | `10m`                                        | That window                                            |
 
 The Google sign-in gate for hosting is on only with the `prod` profile (`SPRING_PROFILES_ACTIVE=prod`); see
 [Restricting who can run a game](#restricting-who-can-run-a-game).
@@ -253,8 +256,8 @@ trial). Compose reads the env file only for its own `${...}` substitution; nothi
 argument, so the same image works for every environment.
 
 Uploaded images are stored in the database, with a limit of 100 MB per file for the game master and 10 MB for
-players (PNG, JPEG, GIF or WebP). Back up the
-`db-data` Docker volume if you want to keep your campaigns safe.
+players (PNG, JPEG, GIF or WebP). Players can upload only while the campaign's images take up less than 1 GB in all;
+the game master is never stopped by that. Back up the `db-data` Docker volume if you want to keep your campaigns safe.
 
 A single campaign can also be saved from the **Game sessions** page: **Export** downloads a `.rrpg.zip` holding a
 `campaign.json` (settings, maps, tokens, walls, drawings, notes and fog of war) and every image as a file. **Import

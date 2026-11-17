@@ -35,7 +35,7 @@ import static org.assertj.core.api.Assertions.tuple;
 
 /** Importing a ZIP file of images, with its folders, into a campaign's image library. */
 @Import(TestcontainersConfiguration.class)
-@SpringBootTest
+@SpringBootTest(properties = "rrpg.images.player-campaign-limit=25MB")
 class ImageLibraryTests {
 
     private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0};
@@ -72,6 +72,19 @@ class ImageLibraryTests {
                 .hasMessageContaining("up to 10 MB");
         assertThat(images.store(player, sessionId, upload(limit), ImageType.TOKEN)).isNotNull();
         assertThat(images.store(gm, sessionId, upload(large), ImageType.BACKGROUND)).isNotNull();
+    }
+
+    @Test
+    void playersStopUploadingOnceTheCampaignsImagesAreFull_theGmDoesNot() {
+        byte[] nineMb = new byte[9 * 1024 * 1024];
+        System.arraycopy(PNG, 0, nineMb, 0, PNG.length);
+
+        images.store(player, sessionId, upload(nineMb), ImageType.TOKEN);
+        images.store(player, sessionId, upload(nineMb), ImageType.TOKEN); // 18 MB of the 25 MB
+        assertThatThrownBy(() -> images.store(player, sessionId, upload(nineMb), ImageType.TOKEN))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("images are full");
+        assertThat(images.store(gm, sessionId, upload(nineMb), ImageType.BACKGROUND)).isNotNull();
     }
 
     private static MockMultipartFile upload(byte[] data) {

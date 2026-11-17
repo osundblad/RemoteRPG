@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { of, throwError } from 'rxjs';
@@ -14,6 +15,7 @@ async function render(
   logins: SessionInfo[] = [],
   store: Record<string, unknown> = { restore: async () => false },
   navigate = async (_: unknown) => true,
+  api: Record<string, unknown> = {},
 ) {
   TestBed.configureTestingModule({
     providers: [
@@ -23,6 +25,7 @@ async function render(
           authStatus: () => of(status),
           me: () => throwError(() => new Error('no session')),
           logins: () => of(logins),
+          ...api,
         },
       },
       { provide: BoardStore, useValue: store },
@@ -61,6 +64,44 @@ describe('HomePage hosting gate', () => {
 
     expect(el.querySelector('input[name="sessionName"]')).not.toBeNull();
     expect(el.querySelector('a.button')).toBeNull();
+  });
+});
+
+describe('HomePage joining', () => {
+  async function joinFailingWith(status: number): Promise<HTMLElement> {
+    const el = await render(
+      { loginRequired: false, canHost: true, email: null },
+      [],
+      undefined,
+      undefined,
+      {
+        joinSession: () => throwError(() => new HttpErrorResponse({ status })),
+      },
+    );
+    const type = (name: string, text: string) => {
+      const input = el.querySelector(`input[name="${name}"]`) as HTMLInputElement;
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+    };
+    type('joinCode', 'ABCD2345');
+    type('playerName', 'Alice');
+    TestBed.tick();
+    (
+      el.querySelector('input[name="joinCode"]')!.closest('form') as HTMLFormElement
+    ).requestSubmit();
+    await new Promise((resolve) => setTimeout(resolve));
+    TestBed.tick();
+    return el;
+  }
+
+  it('says when a join code is wrong', async () => {
+    expect((await joinFailingWith(404)).textContent).toContain(
+      'No game found with that join code.',
+    );
+  });
+
+  it('says when there were too many wrong join codes', async () => {
+    expect((await joinFailingWith(429)).textContent).toContain('Too many wrong join codes.');
   });
 });
 

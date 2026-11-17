@@ -353,6 +353,9 @@ export class HomePage implements OnInit {
       if (e.status === 404) {
         return 'No game found with that join code.';
       }
+      if (e.status === 429) {
+        return 'Too many wrong join codes. Wait a few minutes, then try again.';
+      }
       if (e.status === 0) {
         return 'Cannot reach the server.';
       }

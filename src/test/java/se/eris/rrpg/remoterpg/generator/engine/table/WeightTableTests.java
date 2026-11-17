@@ -10,6 +10,7 @@ import se.eris.rrpg.remoterpg.generator.engine.Limits;
 import se.eris.rrpg.remoterpg.generator.engine.MissingTableException;
 import se.eris.rrpg.remoterpg.generator.engine.Parameter;
 import se.eris.rrpg.remoterpg.generator.engine.Parameters;
+import se.eris.rrpg.remoterpg.generator.engine.RollBudget;
 import se.eris.rrpg.remoterpg.generator.engine.RollContext;
 import se.eris.rrpg.remoterpg.generator.engine.RollResult;
 import se.eris.rrpg.remoterpg.generator.VariableContext;
@@ -17,12 +18,15 @@ import se.eris.rrpg.remoterpg.generator.engine.TableDepthException;
 import se.eris.rrpg.remoterpg.generator.engine.table.weight.WeightTableEntry;
 import se.eris.rrpg.remoterpg.generator.engine.WeightMods;
 
+import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 /** The table engine ported from the magic-item project. */
 class WeightTableTests {
@@ -284,6 +288,46 @@ class WeightTableTests {
 
         assertThatThrownBy(() -> TableEvaluation.fromTables(RollContext.of(random, Parameters.empty()), List.of(loop)).roll("loop"))
                 .isInstanceOf(TableDepthException.class);
+    }
+
+    @Test
+    void aTableThatFansOutStopsLongBeforeItWouldFinish() {
+        // Each level rolls the next twice: thirty levels would be about two billion rolls.
+        List<Table> levels = new ArrayList<>();
+        for (int i = 0; i < 30; i++) {
+            levels.add(WeightTable.from("t" + i,
+                    Set.of(WeightTableEntry.from(1, new EvaluatableString("$[t" + (i + 1) + "]$[t" + (i + 1) + "]")))));
+        }
+        levels.add(WeightTable.from("t30", Set.of(WeightTableEntry.from(1, new EvaluatableString("x")))));
+        TableEvaluation evaluation = TableEvaluation.fromTables(RollContext.of(random, Parameters.empty()), levels);
+
+        assertTimeoutPreemptively(Duration.ofSeconds(10), () ->
+                assertThatThrownBy(() -> evaluation.roll("t0"))
+                        .isInstanceOf(RollBudget.RollTooLargeException.class)
+                        .isInstanceOf(IllegalStateException.class)
+                        .hasMessageContaining("more than " + RollBudget.MAX_TABLE_ROLLS + " tables"));
+    }
+
+    @Test
+    void aResultThatGrowsTooLongStops() {
+        String half = "x".repeat(RollBudget.MAX_RESULT_LENGTH / 2 + 1);
+        WeightTable outer = WeightTable.from("outer",
+                Set.of(WeightTableEntry.from(1, new EvaluatableString(half + "$[inner]"))));
+        WeightTable inner = WeightTable.from("inner", Set.of(WeightTableEntry.from(1, new EvaluatableString(half))));
+
+        assertThatThrownBy(() -> TableEvaluation.fromTables(RollContext.of(random, Parameters.empty()),
+                List.of(outer, inner)).roll("outer"))
+                .isInstanceOf(RollBudget.RollTooLargeException.class)
+                .hasMessageContaining("[outer]");
+    }
+
+    @Test
+    void eachRollHasABudgetOfItsOwn() {
+        WeightTable small = WeightTable.from("small", Set.of(WeightTableEntry.from(1, new EvaluatableString("ok"))));
+        for (int i = 0; i < RollBudget.MAX_TABLE_ROLLS + 5; i++) {
+            assertThat(TableEvaluation.fromTables(RollContext.of(random, Parameters.empty()), List.of(small))
+                    .roll("small").string()).isEqualTo("ok");
+        }
     }
 
     @Test

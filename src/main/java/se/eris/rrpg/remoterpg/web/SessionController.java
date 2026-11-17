@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -80,13 +81,15 @@ public class SessionController {
     private final CampaignGears campaignGears;
 
     private final GeneratorOwner owners;
+    private final JoinThrottle joinThrottle;
 
     public SessionController(SessionService sessions, MapService maps, ImageService images, SessionLogin login,
                              BoardEventPublisher publisher, Thumbnails thumbnails, CampaignStates campaignStates,
                              HitLocations hitLocations, CampaignStats campaignStats,
                              CharacterSheets characterSheets, CampaignSkills campaignSkills,
-                             CampaignGears campaignGears, GeneratorOwner owners) {
+                             CampaignGears campaignGears, GeneratorOwner owners, JoinThrottle joinThrottle) {
         this.owners = owners;
+        this.joinThrottle = joinThrottle;
         this.campaignGears = campaignGears;
         this.campaignSkills = campaignSkills;
         this.campaignStates = campaignStates;
@@ -109,10 +112,23 @@ public class SessionController {
         return info;
     }
 
-    /** Joins a session as a player using the GM's join code. */
+    /**
+     * Joins a session as a player using the GM's join code. Wrong codes are counted, against guessing (see
+     * {@link JoinThrottle}).
+     */
     @PostMapping("/sessions/join")
     public SessionInfo join(@Valid @RequestBody JoinSessionRequest request, HttpServletRequest httpRequest) {
-        SessionService.JoinResult result = sessions.join(request);
+        String client = httpRequest.getRemoteAddr();
+        joinThrottle.check(client);
+        SessionService.JoinResult result;
+        try {
+            result = sessions.join(request);
+        } catch (ResponseStatusException wrongCode) {
+            if (wrongCode.getStatusCode() == HttpStatus.NOT_FOUND) {
+                joinThrottle.failed(client);
+            }
+            throw wrongCode;
+        }
         SessionInfo info = result.info();
         login.login(new ParticipantPrincipal(info.participantId(), info.sessionId(), info.role()), httpRequest);
         publisher.publish(info.sessionId(), BoardEvent.participantJoined(result.participant()));

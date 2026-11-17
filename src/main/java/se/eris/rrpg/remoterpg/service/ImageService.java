@@ -1,7 +1,9 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.unit.DataSize;
 import org.springframework.web.multipart.MultipartFile;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.ImageType;
@@ -32,11 +34,18 @@ public class ImageService {
     private final StoredImageRepository images;
     private final GameMapRepository maps;
     private final GameSessionRepository sessions;
+    /**
+     * Players may upload only while the campaign's images take up less than this, so a player cannot fill the
+     * database. The game master is never stopped by it.
+     */
+    private final long playerCampaignLimitBytes;
 
-    public ImageService(StoredImageRepository images, GameMapRepository maps, GameSessionRepository sessions) {
+    public ImageService(StoredImageRepository images, GameMapRepository maps, GameSessionRepository sessions,
+                        @Value("${rrpg.images.player-campaign-limit:1GB}") DataSize playerCampaignLimit) {
         this.images = images;
         this.maps = maps;
         this.sessions = sessions;
+        this.playerCampaignLimitBytes = playerCampaignLimit.toBytes();
     }
 
     /** The longest name we keep; also the database column width. */
@@ -57,6 +66,9 @@ public class ImageService {
         }
         if (!actor.isGm() && file.getSize() > MAX_PLAYER_UPLOAD_BYTES) {
             throw Errors.badRequest("Players may upload images of up to 10 MB");
+        }
+        if (!actor.isGm() && images.totalBytesBySessionId(sessionId) + file.getSize() > playerCampaignLimitBytes) {
+            throw Errors.badRequest("The campaign's images are full; ask the game master to upload the picture");
         }
         try {
             byte[] data = file.getBytes();

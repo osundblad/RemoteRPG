@@ -63,6 +63,7 @@ public class TableEvaluation {
         if (depth > MAX_DEPTH) {
             throw new TableDepthException(table.getName(), MAX_DEPTH);
         }
+        context.budget().spend(table.getName());
         EvaluatedTableEntry entry = table.roll(context);
         try {
             List<RollResult> evaluated = entry.getEvaluations().stream()
@@ -70,7 +71,9 @@ public class TableEvaluation {
                             ? TableEvaluation.fromSubTables(this, table).roll(evaluation, depth + 1)
                             : roll(evaluation, depth + 1))
                     .toList();
-            return entry.applyEvaluations(evaluated);
+            RollResult result = entry.applyEvaluations(evaluated);
+            context.budget().checkLength(table.getName(), result.string());
+            return result;
         } catch (MissingTableException e) {
             throw new IllegalStateException("Missing referred table [%s] in table [%s]"
                     .formatted(e.getTableName(), table.getName()));
