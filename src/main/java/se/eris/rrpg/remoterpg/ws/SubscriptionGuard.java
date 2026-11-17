@@ -13,17 +13,32 @@ import se.eris.rrpg.remoterpg.security.Principals;
 
 import java.util.UUID;
 
-/** Only lets a participant subscribe to topics of the session they belong to. */
+/**
+ * Guards what clients send in: a participant may only subscribe to topics of the session they belong to, and may only
+ * send to the application's handlers ({@value #APP_PREFIX}...), never straight to a topic or queue, where the broker
+ * would hand the message to every subscriber as if the server had sent it.
+ */
 @Component
 public class SubscriptionGuard implements ChannelInterceptor {
 
     private static final String SESSION_TOPIC_PREFIX = "/topic/session/";
     private static final String USER_QUEUE_PREFIX = "/user/queue/";
+    static final String APP_PREFIX = "/app/";
 
     @Override
     public Message<?> preSend(Message<?> message, MessageChannel channel) {
         StompHeaderAccessor accessor = MessageHeaderAccessor.getAccessor(message, StompHeaderAccessor.class);
-        if (accessor == null || !StompCommand.SUBSCRIBE.equals(accessor.getCommand())) {
+        if (accessor == null) {
+            return message;
+        }
+        if (StompCommand.SEND.equals(accessor.getCommand())) {
+            String destination = accessor.getDestination();
+            if (destination == null || !destination.startsWith(APP_PREFIX)) {
+                throw new MessagingException("Sending not allowed: " + destination);
+            }
+            return message;
+        }
+        if (!StompCommand.SUBSCRIBE.equals(accessor.getCommand())) {
             return message;
         }
         String destination = accessor.getDestination();

@@ -28,6 +28,7 @@ import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
+import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.security.CampaignLoginFilter;
 import se.eris.rrpg.remoterpg.security.CsrfCookieFilter;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
@@ -39,6 +40,7 @@ class SecurityConfig {
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, RrpgAuthProperties auth, SessionLogin logins,
+                                            ParticipantRepository participants,
                                             ObjectProvider<ClientRegistrationRepository> clientRegistrations) {
         boolean gateHosting = auth.requireGoogleLogin();
         boolean googleAvailable = clientRegistrations.getIfAvailable() != null;
@@ -66,7 +68,7 @@ class SecurityConfig {
                         .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
                 .addFilterAfter(new CsrfCookieFilter(), BasicAuthenticationFilter.class)
                 // Each request is the campaign login its tab names; see SessionLogin.
-                .addFilterAfter(new CampaignLoginFilter(logins), BasicAuthenticationFilter.class)
+                .addFilterAfter(new CampaignLoginFilter(logins, participants), BasicAuthenticationFilter.class)
                 .exceptionHandling(ex -> ex.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 // POST /api/logout (SessionController) logs out only the tab's campaign.
                 .logout(AbstractHttpConfigurer::disable)

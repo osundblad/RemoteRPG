@@ -25,7 +25,9 @@ import java.util.UUID;
 /**
  * Small copies of stored images for lists (image search, token list, administration), so a search that matches twenty
  * map backgrounds does not download twenty full-size maps. Stored images never change, so the copies are cached.
- * WebP, which the JDK cannot decode, and anything that fails to decode are served as the original.
+ * WebP, which the JDK cannot decode, anything that fails to decode, and images that would take more than
+ * {@link #MAX_DECODED_PIXELS} to decode are served as the original, which is never cached: the cache only ever holds
+ * small copies, however large the uploads are.
  */
 @Component
 public class Thumbnails {
@@ -34,6 +36,11 @@ public class Thumbnails {
     static final int[] SIZES = {64, 128, 256, 512};
     private static final int MAX_CACHED = 1000;
     private static final float JPEG_QUALITY = 0.85f;
+    /**
+     * The most pixels decoded for a thumbnail (about 64 MB as ARGB). Subsampling keeps a large map well below it; only
+     * an image with an extreme shape, such as one pixel wide and a hundred million high, cannot be brought under it.
+     */
+    static final long MAX_DECODED_PIXELS = 16_000_000;
 
     public record Thumbnail(String contentType, byte[] data) {
     }
@@ -58,6 +65,9 @@ public class Thumbnails {
             }
         }
         Thumbnail made = make(image, key.size());
+        if (made == null) {
+            return new Thumbnail(image.getContentType(), image.getData());
+        }
         synchronized (cache) {
             cache.put(key, made);
         }
@@ -73,12 +83,12 @@ public class Thumbnails {
         return SIZES[SIZES.length - 1];
     }
 
+    /** A smaller copy of the image; null when the original should be served instead. */
     private static Thumbnail make(StoredImage image, int size) {
-        Thumbnail original = new Thumbnail(image.getContentType(), image.getData());
         try {
             BufferedImage source = read(image.getData(), size);
             if (source == null) {
-                return original;
+                return null;
             }
             int shorter = Math.min(source.getWidth(), source.getHeight());
             double scale = Math.min(1.0, (double) size / shorter);
@@ -98,19 +108,20 @@ public class Thumbnails {
             byte[] data = alpha ? writePng(scaled) : writeJpeg(scaled);
             // A tiny original can be smaller than its re-encoded copy.
             if (data.length >= image.getData().length) {
-                return original;
+                return null;
             }
             return new Thumbnail(alpha ? "image/png" : "image/jpeg", data);
         } catch (IOException | RuntimeException e) {
-            return original;
+            return null;
         }
     }
 
     /**
      * Decodes the first frame, skipping pixels while reading so that a huge map is never fully held in memory: the
-     * result is at most about twice the wanted size before the final smooth scaling.
+     * result is at most about twice the wanted size before the final smooth scaling. Null when it cannot be decoded,
+     * or when even subsampled it would be more than {@link #MAX_DECODED_PIXELS}.
      */
-    private static BufferedImage read(byte[] data, int size) throws IOException {
+    static BufferedImage read(byte[] data, int size) throws IOException {
         try (ImageInputStream in = ImageIO.createImageInputStream(new ByteArrayInputStream(data))) {
             if (in == null) {
                 return null;
@@ -122,8 +133,13 @@ public class Thumbnails {
             ImageReader reader = readers.next();
             try {
                 reader.setInput(in, true, true);
-                int shorter = Math.min(reader.getWidth(0), reader.getHeight(0));
+                int width = reader.getWidth(0);
+                int height = reader.getHeight(0);
+                int shorter = Math.min(width, height);
                 int step = Math.max(1, shorter / (size * 2));
+                if (decodedPixels(width, height, step) > MAX_DECODED_PIXELS) {
+                    return null;
+                }
                 ImageReadParam param = reader.getDefaultReadParam();
                 param.setSourceSubsampling(step, step, 0, 0);
                 return reader.read(0, param);
@@ -131,6 +147,11 @@ public class Thumbnails {
                 reader.dispose();
             }
         }
+    }
+
+    /** The pixels of an image of this size read with every {@code step}th pixel in each direction. */
+    static long decodedPixels(int width, int height, int step) {
+        return ((long) width + step - 1) / step * (((long) height + step - 1) / step);
     }
 
     private static byte[] writePng(BufferedImage image) throws IOException {

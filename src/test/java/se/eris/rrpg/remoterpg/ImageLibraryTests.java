@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.Role;
@@ -21,6 +22,7 @@ import se.eris.rrpg.remoterpg.service.SessionService;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -57,6 +59,23 @@ class ImageLibraryTests {
         sessionId = info.sessionId();
         SessionInfo joined = sessions.join(new JoinSessionRequest(info.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(joined.participantId(), sessionId, Role.PLAYER);
+    }
+
+    @Test
+    void playersMayUploadImagesOfUpTo10Mb_theGmLarger() {
+        byte[] large = new byte[(int) ImageService.MAX_PLAYER_UPLOAD_BYTES + 1];
+        System.arraycopy(PNG, 0, large, 0, PNG.length);
+        byte[] limit = Arrays.copyOf(large, (int) ImageService.MAX_PLAYER_UPLOAD_BYTES);
+
+        assertThatThrownBy(() -> images.store(player, sessionId, upload(large), ImageType.TOKEN))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("up to 10 MB");
+        assertThat(images.store(player, sessionId, upload(limit), ImageType.TOKEN)).isNotNull();
+        assertThat(images.store(gm, sessionId, upload(large), ImageType.BACKGROUND)).isNotNull();
+    }
+
+    private static MockMultipartFile upload(byte[] data) {
+        return new MockMultipartFile("file", "big.png", "image/png", data);
     }
 
     @Test

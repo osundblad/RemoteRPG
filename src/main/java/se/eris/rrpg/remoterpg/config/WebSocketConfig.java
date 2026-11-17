@@ -11,6 +11,7 @@ import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBr
 import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
 import org.springframework.web.socket.config.annotation.WebSocketTransportRegistration;
+import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 import se.eris.rrpg.remoterpg.ws.SubscriptionGuard;
 
 import java.util.Arrays;
@@ -21,11 +22,13 @@ import java.util.Arrays;
 class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     private final SubscriptionGuard subscriptionGuard;
+    private final ParticipantSockets participantSockets;
     private final String[] extraAllowedOrigins;
 
-    WebSocketConfig(SubscriptionGuard subscriptionGuard,
+    WebSocketConfig(SubscriptionGuard subscriptionGuard, ParticipantSockets participantSockets,
                     @Value("${rrpg.allowed-origins:}") String allowedOrigins) {
         this.subscriptionGuard = subscriptionGuard;
+        this.participantSockets = participantSockets;
         this.extraAllowedOrigins = Arrays.stream(allowedOrigins.split(","))
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
@@ -69,5 +72,7 @@ class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     @Override
     public void configureWebSocketTransport(WebSocketTransportRegistration registration) {
         registration.setMessageSizeLimit(128 * 1024);
+        // Tracks each participant's connections, so a removed player can be cut off.
+        registration.addDecoratorFactory(participantSockets);
     }
 }

@@ -13,6 +13,7 @@ import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.context.SecurityContextHolderStrategy;
 import org.springframework.web.filter.OncePerRequestFilter;
+import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -20,15 +21,18 @@ import java.util.List;
 
 /**
  * Authenticates a request as the campaign login it names (see {@link SessionLogin}), for this request only. A Google
- * sign-in kept in the HTTP session stays, and its authorities (the host role) are added to the participant's.
+ * sign-in kept in the HTTP session stays, and its authorities (the host role) are added to the participant's. A login
+ * whose participant no longer exists (removed by the GM, or the campaign deleted) authenticates nothing.
  */
 public class CampaignLoginFilter extends OncePerRequestFilter {
 
     private final SessionLogin logins;
+    private final ParticipantRepository participants;
     private final SecurityContextHolderStrategy strategy = SecurityContextHolder.getContextHolderStrategy();
 
-    public CampaignLoginFilter(SessionLogin logins) {
+    public CampaignLoginFilter(SessionLogin logins, ParticipantRepository participants) {
         this.logins = logins;
+        this.participants = participants;
     }
 
     @Override
@@ -40,7 +44,9 @@ public class CampaignLoginFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        ParticipantPrincipal principal = logins.selected(request).orElse(null);
+        ParticipantPrincipal principal = logins.selected(request)
+                .filter(p -> participants.existsById(p.participantId()))
+                .orElse(null);
         if (principal != null) {
             Authentication stored = strategy.getContext().getAuthentication();
             List<GrantedAuthority> authorities = new ArrayList<>();

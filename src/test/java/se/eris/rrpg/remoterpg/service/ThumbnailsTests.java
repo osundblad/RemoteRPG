@@ -9,8 +9,11 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.Random;
 import java.util.UUID;
+import java.util.zip.CRC32;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -64,6 +67,35 @@ class ThumbnailsTests {
     }
 
     @Test
+    void originalsAreNeverCached_soLargeUndecodableUploadsCannotFillTheMemory() {
+        byte[] webp = {'R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'E', 'B', 'P', 1, 2, 3};
+        StoredImage image = image("image/webp", webp);
+
+        assertThat(thumbnails.of(image, 64)).isNotSameAs(thumbnails.of(image, 64));
+    }
+
+    @Test
+    void anImageThatWouldTakeTooManyPixelsToDecodeIsNotDecoded() throws IOException {
+        // Only the header: one pixel wide and a hundred million high. Subsampling cannot shrink the one pixel, so
+        // decoding it would take a hundred million pixels. Without the limit, reading would start and fail (or run
+        // out of memory with real pixel data).
+        byte[] bomb = pngHeader(1, 100_000_000);
+
+        assertThat(Thumbnails.read(bomb, 64)).isNull();
+        Thumbnails.Thumbnail thumbnail = thumbnails.of(image("image/png", bomb), 64);
+        assertThat(thumbnail.data()).isEqualTo(bomb);
+    }
+
+    @Test
+    void aLargeMapIsSubsampledBelowThePixelLimit() {
+        // A 20000 x 20000 map read for a 512 thumbnail skips 19 of every 20 pixels.
+        int step = 20_000 / (512 * 2);
+        assertThat(Thumbnails.decodedPixels(20_000, 20_000, step)).isLessThan(Thumbnails.MAX_DECODED_PIXELS);
+        assertThat(Thumbnails.decodedPixels(1, 100_000_000, 1)).isGreaterThan(Thumbnails.MAX_DECODED_PIXELS);
+        assertThat(Thumbnails.decodedPixels(10, 10, 3)).isEqualTo(16);
+    }
+
+    @Test
     void theSameThumbnailIsReused() throws IOException {
         StoredImage map = image("image/png", encode(noise(600, 400, false), "png"));
 
@@ -76,6 +108,21 @@ class ThumbnailsTests {
         assertThat(Thumbnails.snap(80)).isEqualTo(128);
         assertThat(Thumbnails.snap(256)).isEqualTo(256);
         assertThat(Thumbnails.snap(5000)).isEqualTo(512);
+    }
+
+    /** The PNG signature and a header chunk declaring the size, without any pixel data. */
+    private static byte[] pngHeader(int width, int height) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        out.write(new byte[]{(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A});
+        ByteBuffer header = ByteBuffer.allocate(17);
+        header.put("IHDR".getBytes(StandardCharsets.US_ASCII)).putInt(width).putInt(height)
+                .put((byte) 8).put((byte) 0).put((byte) 0).put((byte) 0).put((byte) 0); // 8-bit grey
+        CRC32 crc = new CRC32();
+        crc.update(header.array());
+        out.write(ByteBuffer.allocate(4).putInt(13).array());
+        out.write(header.array());
+        out.write(ByteBuffer.allocate(4).putInt((int) crc.getValue()).array());
+        return out.toByteArray();
     }
 
     private static StoredImage image(String contentType, byte[] data) {

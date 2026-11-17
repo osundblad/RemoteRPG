@@ -250,7 +250,8 @@ them with an env file: `docker compose --env-file .env.prod up -d --build` (or `
 trial). Compose reads the env file only for its own `${...}` substitution; nothing here is a Docker build
 argument, so the same image works for every environment.
 
-Uploaded images are stored in the database, with a limit of 100 MB per file (PNG, JPEG, GIF or WebP). Back up the
+Uploaded images are stored in the database, with a limit of 100 MB per file for the game master and 10 MB for
+players (PNG, JPEG, GIF or WebP). Back up the
 `db-data` Docker volume if you want to keep your campaigns safe.
 
 A single campaign can also be saved from the **Game sessions** page: **Export** downloads a `.rrpg.zip` holding a

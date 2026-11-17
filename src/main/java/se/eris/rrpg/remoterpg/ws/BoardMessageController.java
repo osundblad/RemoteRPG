@@ -92,6 +92,7 @@ public class BoardMessageController {
     private final PresenceService presence;
     private final BoardEventPublisher publisher;
     private final DiceRolls dice;
+    private final ParticipantSockets sockets;
 
     /** When the game master was last asked for their view, per session, so the ask stays at most once a second. */
     private final ConcurrentMap<UUID, Long> lastGmViewRequest = new ConcurrentHashMap<>();
@@ -105,8 +106,10 @@ public class BoardMessageController {
     private final ConcurrentMap<UUID, Long> lastRoll = new ConcurrentHashMap<>();
 
     public BoardMessageController(BoardService board, MapService maps, FogService fog, SessionService sessions,
-                                  PresenceService presence, BoardEventPublisher publisher, DiceRolls dice) {
+                                  PresenceService presence, BoardEventPublisher publisher, DiceRolls dice,
+                                  ParticipantSockets sockets) {
         this.dice = dice;
+        this.sockets = sockets;
         this.board = board;
         this.maps = maps;
         this.fog = fog;
@@ -437,13 +440,17 @@ public class BoardMessageController {
         }
     }
 
-    /** GM only: removes a player and unassigns their tokens to the GM. */
+    /**
+     * GM only: removes a player and unassigns their tokens to the GM. The player's open connections are closed once the
+     * removal is announced, so they stop getting the game's events; their login no longer works for a new one.
+     */
     @MessageMapping("/session/{sessionId}/participant/{participantId}/remove")
     public void removeParticipant(@DestinationVariable UUID sessionId, @DestinationVariable UUID participantId,
                                   Principal principal) {
         ParticipantPrincipal actor = Principals.from(principal);
         sessions.removeParticipant(actor, sessionId, participantId)
                 .forEach(event -> publisher.publish(sessionId, event));
+        sockets.close(participantId);
     }
 
     // ---- pings ----

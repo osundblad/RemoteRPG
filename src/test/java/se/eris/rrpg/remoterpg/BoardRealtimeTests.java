@@ -24,10 +24,12 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** End to end over real HTTP and WebSocket: login, subscribe, move tokens, receive broadcasts. */
 @Import(TestcontainersConfiguration.class)
@@ -443,5 +445,63 @@ class BoardRealtimeTests {
         assertThat(browser.get("/api/me").get("sessionName").asString()).isEqualTo("First");
         browser.participant = UUID.randomUUID().toString();
         assertThat(browser.status("/api/me")).isEqualTo(401);
+    }
+
+    @Test
+    void aPlayerCannotSendStraightToATopic() throws Exception {
+        Client gm = new Client();
+        JsonNode created = gm.post("/api/sessions", "{\"sessionName\":\"Campaign\",\"displayName\":\"GM\"}");
+        UUID sessionId = UUID.fromString(created.get("sessionId").asString());
+        Client player = new Client();
+        player.post("/api/sessions/join",
+                "{\"joinCode\":\"" + created.get("joinCode").asString() + "\",\"displayName\":\"Mallory\"}");
+
+        StompSession gmWs = gm.connect();
+        BlockingQueue<JsonNode> gmEvents = subscribe(gmWs, "/topic/session/" + sessionId + "/board/gm");
+        BlockingQueue<JsonNode> playersTopic = subscribe(gmWs, "/topic/session/" + sessionId + "/board/players");
+        StompSession playerWs = player.connect();
+        Thread.sleep(500); // let the subscriptions register
+
+        // A forged roll "by the GM", sent to the topics instead of to a handler: the broker must not pass it on.
+        JsonNode forged = json.readTree("{\"type\":\"ROLLED\",\"roll\":{\"total\":20}}");
+        playerWs.send("/topic/session/" + sessionId + "/board/players", forged);
+        playerWs.send("/topic/session/" + sessionId + "/board/gm", forged);
+
+        assertThat(playersTopic.poll(1, TimeUnit.SECONDS)).isNull();
+        assertThat(gmEvents.poll(200, TimeUnit.MILLISECONDS)).isNull();
+    }
+
+    @Test
+    void aRemovedPlayerIsCutOff() throws Exception {
+        Client gm = new Client();
+        JsonNode created = gm.post("/api/sessions", "{\"sessionName\":\"Campaign\",\"displayName\":\"GM\"}");
+        UUID sessionId = UUID.fromString(created.get("sessionId").asString());
+        Client player = new Client();
+        String playerId = player.post("/api/sessions/join",
+                "{\"joinCode\":\"" + created.get("joinCode").asString() + "\",\"displayName\":\"Mallory\"}")
+                .get("participantId").asString();
+
+        StompSession gmWs = gm.connect();
+        BlockingQueue<JsonNode> gmEvents = subscribe(gmWs, "/topic/session/" + sessionId + "/board/gm");
+        StompSession playerWs = player.connect();
+        subscribe(playerWs, "/topic/session/" + sessionId + "/board/players");
+        Thread.sleep(500); // let the subscriptions register
+        assertThat(player.status("/api/sessions/" + sessionId + "/board")).isEqualTo(200);
+
+        gmWs.send("/app/session/" + sessionId + "/participant/" + playerId + "/remove", json.readTree("{}"));
+        assertThat(next(gmEvents).get("type").asString()).isEqualTo("PARTICIPANT_REMOVED");
+
+        // The open connection is closed, the login no longer works over HTTP, and a new connection is refused.
+        awaitDisconnected(playerWs);
+        assertThat(player.status("/api/sessions/" + sessionId + "/board")).isEqualTo(401);
+        assertThat(player.status("/api/me")).isEqualTo(401);
+        assertThatThrownBy(player::connect).isInstanceOf(ExecutionException.class);
+    }
+
+    private static void awaitDisconnected(StompSession session) throws InterruptedException {
+        for (int i = 0; i < 100 && session.isConnected(); i++) {
+            Thread.sleep(50);
+        }
+        assertThat(session.isConnected()).as("the connection was closed").isFalse();
     }
 }

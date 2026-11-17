@@ -12,9 +12,15 @@ export interface SocketHandlers {
   onConnected(): void;
   onEvent(event: BoardEvent, source: EventSource): void;
   onError(error: ServerError): void;
-  /** The server refused the connection or a subscription (STOMP ERROR frame); the client keeps reconnecting. */
+  /**
+   * The server refused the connection or a subscription (STOMP ERROR frame), or closed the connection because the
+   * participant was removed from the game; the client keeps reconnecting until the caller disconnects.
+   */
   onRefused(message: string): void;
 }
+
+/** The close code the server uses when it cuts off a participant the GM removed (WebSocket "policy violation"). */
+export const REMOVED_CLOSE_CODE = 1008;
 
 /** STOMP over WebSocket. Reconnects automatically; the caller resyncs from a REST snapshot on every connect. */
 @Injectable({ providedIn: 'root' })
@@ -67,9 +73,13 @@ export class BoardSocketService {
       this.state.set('connected');
       handlers.onConnected();
     };
-    client.onWebSocketClose = () => {
-      if (this.client === client) {
-        this.state.set('connecting');
+    client.onWebSocketClose = (event: CloseEvent) => {
+      if (this.client !== client) {
+        return;
+      }
+      this.state.set('connecting');
+      if (event.code === REMOVED_CLOSE_CODE) {
+        handlers.onRefused(event.reason || 'Removed from the game');
       }
     };
     client.onStompError = (frame) => handlers.onRefused(frame.headers['message'] ?? 'STOMP error');

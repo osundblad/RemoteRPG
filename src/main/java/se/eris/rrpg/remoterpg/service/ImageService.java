@@ -41,6 +41,11 @@ public class ImageService {
 
     /** The longest name we keep; also the database column width. */
     private static final int MAX_NAME_LENGTH = 100;
+    /**
+     * The largest image a player may upload: plenty for a token picture. The game master may upload up to the server's
+     * multipart limit (100 MB), for map backgrounds.
+     */
+    public static final long MAX_PLAYER_UPLOAD_BYTES = 10L * 1024 * 1024;
     /** The longest folder path we keep; also the database column width. */
     private static final int MAX_FOLDER_LENGTH = 255;
 
@@ -49,6 +54,9 @@ public class ImageService {
         Access.requireMember(actor, sessionId);
         if (file == null || file.isEmpty()) {
             throw Errors.badRequest("Empty file");
+        }
+        if (!actor.isGm() && file.getSize() > MAX_PLAYER_UPLOAD_BYTES) {
+            throw Errors.badRequest("Players may upload images of up to 10 MB");
         }
         try {
             byte[] data = file.getBytes();
