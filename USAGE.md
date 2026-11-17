@@ -434,8 +434,8 @@ campaign. The players never see them.
   nothing else is set for them, so a table that looks up `STO` can use `$value` for something else. A sum is worked
   out where the table is rolled: `$[skadebonus value=$STY+$STO]`. When rolling a range table on its own, give the
   variable under **Variables**, e.g. `value=31`.
-- Variables (`$name`, case-sensitive) come from forms: a table rolled from a form reads the form's variables
-  (`${STO=nd(3,6)}` makes `$STO`), and `$[skadebonus value=$STO+$STY]` gives the roll a variable of its own. What a
-  table sets stays in its roll. A tag whose variable is set later in the form waits for it.
+- Variables (`$name`, case-sensitive; a letter of any language, then letters, digits and `_`, e.g. `$styrka_å`) come
+  from forms: a table rolled from a form reads the form's variables (`${STO=nd(3,6)}` makes `$STO`), and
+  `$[skadebonus value=$STO+$STY]` gives the roll a variable of its own. What a table sets stays in its roll. A tag whose variable is set later in the form waits for it.
 - `limit` caps how often the row comes up in one roll; `limits` share a cap between rows: `{"a": 1}` (or `t:a`)
   within the table, `{"g:a": 1}` across all tables.

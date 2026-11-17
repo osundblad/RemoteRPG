@@ -125,7 +125,7 @@ class TableValidatorTests {
         }
 
         @ParameterizedTest
-        @ValueSource(strings = {"value", "STO", "$value", " $STO ", "  "})
+        @ValueSource(strings = {"value", "STO", "$value", " $STO ", "  ", "åsa", "$Ö_2"})
         void aVariableNameHasNoProblems(String value) {
             TableValidator.Result checked = validate(range(value));
 

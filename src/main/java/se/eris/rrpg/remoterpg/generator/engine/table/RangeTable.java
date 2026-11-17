@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.generator.engine.table;
 
 import se.eris.rrpg.remoterpg.generator.VariableContext;
 import se.eris.rrpg.remoterpg.generator.engine.Attributes;
+import se.eris.rrpg.remoterpg.generator.engine.EvaluatableString;
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatedTableEntry;
 import se.eris.rrpg.remoterpg.generator.engine.RollContext;
 import se.eris.rrpg.remoterpg.generator.engine.Parameter;
@@ -27,7 +28,7 @@ public final class RangeTable extends Table {
     /** The variable a table looks up when it does not name another. */
     public static final String DEFAULT_VARIABLE = "value";
     /** A variable name, as a form assigns it ({@code STO=3d6}). */
-    private static final Pattern VARIABLE_NAME = Pattern.compile("\\p{Alpha}\\w*");
+    private static final Pattern VARIABLE_NAME = Pattern.compile(EvaluatableString.VARIABLE_NAME);
 
     /**
      * @param value the name of the variable to look up, with or without a leading {@code $}; null or blank:
@@ -49,7 +50,7 @@ public final class RangeTable extends Table {
         return text.startsWith("$") ? text.substring(1) : text;
     }
 
-    /** Whether the text is a variable name: a letter, then letters, digits and _. */
+    /** Whether the text is a variable name: a letter (any language), then letters, digits and _. */
     public static boolean isVariableName(String text) {
         return text != null && VARIABLE_NAME.matcher(text).matches();
     }

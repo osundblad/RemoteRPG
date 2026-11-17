@@ -71,6 +71,12 @@ class RangeTableValueTests {
     }
 
     @Test
+    void theVariableCanHaveLettersOfAnyLanguage() {
+        assertThat(roll(skadebonus("$styrka_å", "${floor($styrka_å/10)}d6"), Parameters.empty(),
+                variables("styrka_å", 31.0))).isEqualTo("3d6");
+    }
+
+    @Test
     void withoutAValueTheVariableValueIsUsed() {
         assertThat(roll(skadebonus(null), Parameters.empty(), variables("value", 12.0))).isEqualTo("d4");
         assertThat(roll(skadebonus("  "), Parameters.empty(), variables("value", 12.0))).isEqualTo("d4");
@@ -140,7 +146,7 @@ class RangeTableValueTests {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"value", "STO", "s_2"})
+    @ValueSource(strings = {"value", "STO", "s_2", "åsa", "Ö_2"})
     void aVariableName(String name) {
         assertThat(RangeTable.isVariableName(name)).isTrue();
     }
