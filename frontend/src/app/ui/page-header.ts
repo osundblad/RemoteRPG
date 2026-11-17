@@ -46,6 +46,7 @@ import { Icon } from './icon';
     }
     .actions {
       display: flex;
+      align-items: center;
       gap: var(--space-sm);
     }
     .back {
@@ -54,7 +55,9 @@ import { Icon } from './icon';
   `,
 })
 export class PageHeader {
+  /** The page's title. */
   readonly heading = input.required<string>();
+  /** A line under the title, e.g. what the page is for; left out when not given. */
   readonly subtitle = input<string>();
 
   protected readonly router = inject(Router);

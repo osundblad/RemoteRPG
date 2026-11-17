@@ -213,9 +213,6 @@ const SEARCH_DELAY_MS = 300;
       color: var(--muted);
       font-size: var(--text-sm);
     }
-    .spacer {
-      flex: 1;
-    }
     button.link {
       background: none;
       border: 0;

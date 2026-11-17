@@ -48,6 +48,8 @@ export class SaveBar {
   /** Why saving failed, or null. */
   readonly error = input<string | null>(null);
 
+  /** Revert: the parent puts the draft back to what is saved. */
   readonly revert = output<void>();
+  /** Save: the parent saves the draft. */
   readonly save = output<void>();
 }

@@ -8,14 +8,13 @@ import { gearLibraryToYaml } from '../core/campaign-settings-yaml';
 import { Gear } from '../core/models';
 import { downloadText, sheetFileName } from '../core/sheet-yaml';
 import { cleanGear, GearEditor, gearProblem, MAX_GEAR } from '../ui/gear-editor';
+import { SaveBar } from '../ui/save-bar';
 
 /**
  * GM: the campaign's library of gear (armor, items, effects) and weapons: what each piece changes while it is on, and
- * a weapon's damage and durability. Edited as a
- * draft and saved for the whole campaign. PCs/NPCs get copies on their sheets, which changing the library leaves as
- * they are.
+ * a weapon's damage and durability. Edited as a draft and saved for the whole campaign. PCs/NPCs get copies on their
+ * sheets, which changing the library leaves as they are.
  */
-import { SaveBar } from '../ui/save-bar';
 @Component({
   selector: 'app-campaign-gear-editor',
   imports: [SaveBar, GearEditor],

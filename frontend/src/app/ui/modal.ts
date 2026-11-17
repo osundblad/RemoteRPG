@@ -1,21 +1,34 @@
-import { Component, input, output } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  DestroyRef,
+  ElementRef,
+  inject,
+  input,
+  output,
+  viewChild,
+} from '@angular/core';
 
 let nextId = 0;
 
+/** The modals showing, the last on top: Escape cancels only that one. */
+const showing: Modal[] = [];
+
 /**
- * A modal dialog box over a dimmed page, with a heading and the projected content below it. Escape cancels; a click
- * on the dimmed page cancels too unless {@link closeOnBackdrop} is false (for dialogs holding a draft).
+ * A modal dialog box over a dimmed page, with a heading and the projected content below it. Escape cancels the top
+ * one wherever the focus is; a click on the dimmed page cancels too unless {@link closeOnBackdrop} is false (for
+ * dialogs holding a draft). It takes the focus when it opens (unless its content already has it) and gives it back
+ * when it closes.
  */
 @Component({
   selector: 'app-modal',
+  host: { '(document:keydown.escape)': 'escape()' },
   template: `
-    <div
-      class="backdrop"
-      (click)="closeOnBackdrop() && cancelled.emit()"
-      (keydown.escape)="cancelled.emit()"
-    >
+    <div class="backdrop" (click)="closeOnBackdrop() && cancelled.emit()">
       <div
+        #dialog
         class="dialog"
+        tabindex="-1"
         role="dialog"
         aria-modal="true"
         [attr.aria-labelledby]="headingId"
@@ -46,6 +59,9 @@ let nextId = 0;
       border-radius: var(--radius-lg);
       box-shadow: 0 10px 40px #000000b0;
     }
+    .dialog:focus {
+      outline: none;
+    }
     h2 {
       margin: 0 0 0.75rem;
       font-size: var(--text-lg);
@@ -53,12 +69,39 @@ let nextId = 0;
   `,
 })
 export class Modal {
+  /** The title at the top of the box, which also names the dialog for screen readers. */
   readonly heading = input.required<string>();
   /** The widest the box gets, as a CSS length; it stays inside the window. */
   readonly width = input('26rem');
+  /** Whether a click on the dimmed page cancels; false for a dialog holding a draft. */
   readonly closeOnBackdrop = input(true);
 
+  /** Escape, or a click on the dimmed page: the parent closes the dialog. */
   readonly cancelled = output<void>();
 
   protected readonly headingId = `modal-heading-${nextId++}`;
+  private readonly dialog = viewChild.required<ElementRef<HTMLElement>>('dialog');
+
+  constructor() {
+    const before = document.activeElement;
+    showing.push(this);
+    afterNextRender(() => {
+      const box = this.dialog().nativeElement;
+      if (!box.contains(document.activeElement)) {
+        box.focus();
+      }
+    });
+    inject(DestroyRef).onDestroy(() => {
+      showing.splice(showing.indexOf(this), 1);
+      if (before instanceof HTMLElement && before.isConnected) {
+        before.focus();
+      }
+    });
+  }
+
+  protected escape(): void {
+    if (showing.at(-1) === this) {
+      this.cancelled.emit();
+    }
+  }
 }

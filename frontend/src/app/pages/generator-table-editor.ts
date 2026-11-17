@@ -397,10 +397,6 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
       font-weight: 600;
       min-width: 14rem;
     }
-    .problem {
-      color: var(--error);
-      font-size: var(--text-sm);
-    }
     input.invalid {
       border-color: var(--error-strong);
     }
@@ -604,7 +600,7 @@ export class GeneratorTableEditor {
     return '$' + '{' + (index + 1) + '}';
   }
 
-  /** The row's weight mods, e.g. "vapen +10, omagiskt X"; empty when it has none. */
+  /** The row's weight mods, e.g. "weapon +10, nonmagical X"; empty when it has none. */
   protected modsOf(entry: TableEntry): string {
     return Object.entries(entry.weightMods ?? {})
       .map(([parameter, mod]) => `${parameter} ${mod}`)

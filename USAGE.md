@@ -106,7 +106,7 @@ system's tables replaces just the tables it has:
 formula: "$[skadebonus value=$STY+$STO]"
 ```
 
-`$[table.attribute]` gives an attribute of the roll instead, and a result that is a number, counts as one
+`$[table.attribute]` gives an attribute of the roll instead, and a result that is a number counts as one
 (`$[bonus] + 1`).
 
 The stats count as the sheet shows them now: with a temporary change (- and + by a stat) and the gear that is on, so

@@ -6,6 +6,7 @@ import {
   input,
   linkedSignal,
   model,
+  untracked,
   viewChildren,
 } from '@angular/core';
 import {
@@ -564,11 +565,21 @@ export class GearEditor {
   private readonly count = computed(() => this.gear().length);
   /** The piece to open when the list changes length next (the one just added). */
   private openNext: number | null = null;
-  /** The piece open in compact mode; a change in the number of pieces closes it (or opens one just added). */
-  protected readonly expanded = linkedSignal<number, number | null>({
+  /**
+   * The pieces open in compact mode, by index. A change in the number of pieces keeps open only those without a name
+   * (and opens one just added); typing a name leaves a piece open, so its name field stays where the user is typing.
+   */
+  protected readonly expanded = linkedSignal<number, ReadonlySet<number>>({
     source: this.count,
     computation: () => {
-      const open = this.openNext;
+      const open = new Set(
+        untracked(this.gear)
+          .map((g, i) => (g.name.trim() ? -1 : i))
+          .filter((i) => i >= 0),
+      );
+      if (this.openNext !== null) {
+        open.add(this.openNext);
+      }
       this.openNext = null;
       return open;
     },
@@ -585,13 +596,25 @@ export class GearEditor {
     return shown.length > 0 && shown.every((i) => this.selected().has(i));
   });
 
-  /** Whether the piece's editor shows: always outside compact mode, and for a piece without a name yet. */
+  /** Whether the piece's editor shows: always outside compact mode, else while it is open. */
   protected isOpen(index: number): boolean {
-    return !this.compact() || this.expanded() === index || !this.gear()[index]?.name.trim();
+    return !this.compact() || this.expanded().has(index);
   }
 
+  /**
+   * Closes the piece, or opens it instead of the other open pieces with a name (those without one stay open, as they
+   * still need one).
+   */
   protected toggle(index: number): void {
-    this.expanded.update((open) => (open === index ? null : index));
+    this.expanded.update((open) => {
+      if (open.has(index)) {
+        const next = new Set(open);
+        next.delete(index);
+        return next;
+      }
+      const gear = this.gear();
+      return new Set([...[...open].filter((i) => !gear[i]?.name.trim()), index]);
+    });
   }
 
   /**

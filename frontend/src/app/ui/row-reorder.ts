@@ -107,11 +107,13 @@ function isLowerHalf(event: DragEvent): boolean {
   },
 })
 export class ReorderRow {
+  /** The list's reordering, shared by all its rows. */
   readonly reorder = input.required<RowReorder>({ alias: 'appReorderRow' });
   /** The row's place in the list. */
   readonly index = input.required<number>({ alias: 'reorderIndex' });
   /** How many rows the list has, so Alt+Down stops at the end. */
   readonly count = input.required<number>({ alias: 'reorderCount' });
+  /** The row's element, which the grip drags and the drop line marks. */
   readonly element: HTMLElement = inject(ElementRef).nativeElement;
 }
 

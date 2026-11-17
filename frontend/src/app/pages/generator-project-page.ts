@@ -146,7 +146,7 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
       <p class="error" role="alert">{{ message }}</p>
     }
     @for (n of notices(); track n.id) {
-      <p class="notice" role="status" [style.--notice-ms]="noticeMs + 'ms'">{{ n.text }}</p>
+      <p class="notice" role="status">{{ n.text }}</p>
     }
 
     <div class="layout">
@@ -603,9 +603,6 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
       margin: 0;
       font-size: var(--text-sm);
     }
-    .spacer {
-      flex: 1;
-    }
     .icon {
       display: inline-flex;
       align-items: center;
@@ -655,7 +652,7 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
       pointer-events: none;
       animation:
         notice-in 150ms ease-out,
-        notice-out 150ms ease-in calc(var(--notice-ms) - 150ms) forwards;
+        notice-out 150ms ease-in ${NOTICE_MS - 150}ms forwards;
     }
     @keyframes notice-in {
       from {
@@ -847,7 +844,6 @@ export class GeneratorProjectPage implements OnInit {
   protected readonly tables = signal<GeneratorTableSummary[]>([]);
   protected readonly forms = signal<GeneratorFormSummary[]>([]);
   protected readonly error = signal<string | null>(null);
-  protected readonly noticeMs = NOTICE_MS;
   /** Each notice gets an id of its own, so a new one is a new element and fades in again. */
   private readonly notice = signal<{ id: number; text: string } | null>(null);
   protected readonly notices = computed(() => {

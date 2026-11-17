@@ -175,6 +175,29 @@ describe('CampaignGearEditor', () => {
     expect(root.querySelector('input[aria-label="Gear name"]')).toBeNull();
   });
 
+  it('keeps a new piece open while it gets its name, and closes it on request', async () => {
+    const { root, settle, button, type, titles } = await create();
+    button('Add gear')[0].click();
+    await settle();
+    button('Add gear')[0].click();
+    await settle();
+    const names = () => [
+      ...root.querySelectorAll<HTMLInputElement>('input[aria-label="Gear name"]'),
+    ];
+    expect(names()).toHaveLength(2);
+    const first = names()[0];
+    type(first, 'D');
+    expect(names()).toHaveLength(2);
+    expect(names()[0]).toBe(first);
+    type(first, 'Dragonskin');
+
+    // the second has no name yet, and its chevron closes it all the same
+    button('Close gear')[0].click();
+    await settle();
+    expect(names().map((n) => n.value)).toEqual(['Dragonskin']);
+    expect(titles('Gear')).toEqual(['Leather', 'Dragonskin', '(no name)']);
+  });
+
   it('has no armor points without armor', async () => {
     const { root, toggle } = await create({ ...hitPoints, armorEnabled: false });
     await toggle('Leather');

@@ -377,8 +377,6 @@ export function parseHpChange(text: string): number | null {
     }
     .problem {
       margin: 0.4rem 0 0;
-      color: var(--error);
-      font-size: var(--text-sm);
       max-width: 22rem;
     }
   `,

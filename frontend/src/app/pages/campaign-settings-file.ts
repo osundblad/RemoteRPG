@@ -93,13 +93,6 @@ import { STATE_ICONS } from '../ui/icons';
       color: var(--muted);
       font-size: var(--text-sm);
     }
-    .saved {
-      color: var(--success);
-    }
-    .problem {
-      color: var(--error);
-      font-size: var(--text-sm);
-    }
   `,
 })
 export class CampaignSettingsFile {

@@ -105,9 +105,6 @@ import { solidColor } from './color-box';
       background: var(--panel);
       flex-wrap: wrap;
     }
-    .spacer {
-      flex: 1;
-    }
     .who,
     .conn {
       color: var(--muted);

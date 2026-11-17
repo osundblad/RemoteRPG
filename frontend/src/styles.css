@@ -170,6 +170,21 @@ button.small {
 }
 
 /*
+ * The color of a .color-box and the same color without its transparency, which the templates set on each box (e.g.
+ * [style.--color]="t.color"). Registered so that a box without them shows the checkerboard rather than nothing.
+ */
+@property --color {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: transparent;
+}
+@property --color-solid {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: transparent;
+}
+
+/*
  * A box showing a color, set with --color and --color-solid (the color without its transparency, see solidColor in
  * board/color-box.ts).
  * A see-through color is split along the diagonal: the top right half shows the color itself, the bottom left half
@@ -189,7 +204,10 @@ button.color-box.active {
   flex: 1;
 }
 
-/* Status text next to buttons: why something cannot be done or failed, or that it worked. */
+/*
+ * Status text next to buttons: why something cannot be done or failed, or that it worked. Every .problem and .saved
+ * in the app is such a line; a component gives it only its own placement (margins, width).
+ */
 .problem {
   color: var(--error);
   font-size: var(--text-sm);
@@ -207,9 +225,16 @@ button.color-box.active {
   box-shadow: 0 2px 0 var(--accent);
 }
 
-/* The column of a full page (home, settings, admin, random tables); --page-width sets how wide it gets. */
+/* How wide the column of a full page gets; a page may set a wider one on an element around it (e.g. admin). */
+@property --page-width {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 1100px;
+}
+
+/* The column of a full page (home, settings, admin, random tables). */
 .page {
-  max-width: var(--page-width, 1100px);
+  max-width: var(--page-width);
   margin: 0 auto;
   padding: var(--space-2xl) var(--space-lg);
 }
