@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -43,8 +44,11 @@ import java.util.stream.Stream;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
+import static org.assertj.core.api.Assertions.as;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
+import static org.assertj.core.api.InstanceOfAssertFactories.STRING;
 
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
@@ -156,17 +160,176 @@ class GeneratorTests {
         GeneratorProjectDto p = project("Upload", false);
 
         GeneratorUploadResult result = generator.upload(aliceGm, alice, p.id(),
-                files("paths.json", PATHS, "broken.json", "{nope", "list.json", "{\"tables\": [\"a\"]}"), false);
+                files("paths.json", PATHS, "broken.json", "{nope"), false);
 
-        assertThat(result.added()).containsExactly("paths", "list.json");
-        assertThat(result.errors()).containsExactly("broken.json: not valid JSON");
-        assertThat(generator.forms(aliceGm, alice, p.id())).extracting(GeneratorFormSummaryDto::name).containsExactly("list.json");
+        // The broken file is added too, to be fixed in the Raw tab; the other tables roll meanwhile.
+        assertThat(result.added()).containsExactly("paths", "broken");
+        assertThat(result.toFix()).singleElement(as(STRING)).startsWith("broken: not valid JSON (line 1, column ");
+        assertThat(result.errors()).isEmpty();
+        assertThat(result.undecided()).isEmpty();
         List<GeneratorRollResultDto> rolls = generator.roll(aliceGm, alice, p.id(),
                 new GeneratorRollRequest("paths", 20, List.of()));
         assertThat(rolls).hasSize(20).allSatisfy(roll -> {
             assertThat(roll.result()).matches("turns (left|right) [1-9]00m");
             assertThat(roll.attributes()).containsEntry("kind", List.of("path"));
         });
+    }
+
+    @Nested
+    class JsonFilesThatAreNotClearlyTables {
+
+        private final String noEntries = "{\"tables\": [\"a\"]}";
+        /** A table with a missing bracket, or a form with a tag: it does not parse, and it has a $[...] tag. */
+        private final String brokenWithTags = "{table: {name: 'loot', entries: [{result: '$[paths]'}}}";
+
+        @Test
+        void areAskedAbout_andNothingIsSavedMeanwhile() {
+            GeneratorProjectDto p = project("Undecided", false);
+
+            GeneratorUploadResult result = generator.upload(aliceGm, alice, p.id(),
+                    files("paths.json", PATHS, "list.json", noEntries, "loot.json5", brokenWithTags), false);
+
+            assertThat(result.undecided()).extracting(GeneratorUploadResult.Undecided::file)
+                    .containsExactly("list.json", "loot.json5");
+            assertThat(result.undecided().get(0).reason()).isEqualTo("valid JSON, but it has no table entries");
+            assertThat(result.undecided().get(1).reason()).startsWith("not valid JSON5 (line 1, column ");
+            assertThat(result.added()).isEmpty();
+            assertThat(generator.tables(aliceGm, alice, p.id())).isEmpty();
+            assertThat(generator.forms(aliceGm, alice, p.id())).isEmpty();
+        }
+
+        @Test
+        void areSavedAsTheUploaderSays() {
+            GeneratorProjectDto p = project("Decided", false);
+
+            GeneratorUploadResult result = generator.upload(aliceGm, alice, p.id(),
+                    files("paths.json", PATHS, "list.json", noEntries, "loot.json5", brokenWithTags), false,
+                    Map.of("list.json", GeneratorService.FileKind.FORM, "loot.json5", GeneratorService.FileKind.TABLE));
+
+            assertThat(result.undecided()).isEmpty();
+            assertThat(result.added()).containsExactlyInAnyOrder("paths", "list.json", "loot");
+            assertThat(generator.forms(aliceGm, alice, p.id())).extracting(GeneratorFormSummaryDto::name)
+                    .containsExactly("list.json");
+            // Read as a table, the broken file is kept to be fixed, saying where it is broken.
+            assertThat(result.toFix()).singleElement(as(STRING)).startsWith("loot: not valid JSON5 (line 1, column ");
+            assertThat(result.errors()).isEmpty();
+        }
+
+        @Test
+        void aFileSaidToBeATableWithNoEntriesIsKeptToBeFixed() {
+            GeneratorProjectDto p = project("No entries", false);
+
+            GeneratorUploadResult result = generator.upload(aliceGm, alice, p.id(), files("list.json", noEntries),
+                    false, Map.of("list.json", GeneratorService.FileKind.TABLE));
+
+            assertThat(result.toFix()).containsExactly("list: it has no entries");
+            assertThat(generator.forms(aliceGm, alice, p.id())).isEmpty();
+        }
+
+        @Test
+        void aSkippedFileIsLeftOut_andTheRestIsUploaded() {
+            GeneratorProjectDto p = project("Skip", false);
+
+            GeneratorUploadResult result = generator.upload(aliceGm, alice, p.id(),
+                    files("paths.json", PATHS, "list.json", noEntries), false,
+                    Map.of("list.json", GeneratorService.FileKind.SKIP));
+
+            assertThat(result.undecided()).isEmpty();
+            assertThat(result.added()).containsExactly("paths");
+            assertThat(generator.forms(aliceGm, alice, p.id())).isEmpty();
+        }
+
+        @Test
+        void aWellFormedTableIsNeverAskedAbout() {
+            GeneratorProjectDto p = project("Clear", false);
+
+            GeneratorUploadResult result = generator.upload(aliceGm, alice, p.id(),
+                    files("loot.json5", "{table: {name: 'loot', entries: [{result: '$[paths]'}]}}", "paths.json", PATHS),
+                    false);
+
+            assertThat(result.undecided()).isEmpty();
+            assertThat(result.added()).containsExactlyInAnyOrder("loot", "paths");
+        }
+    }
+
+    @Nested
+    class TablesToFix {
+
+        private final String broken = "{table: {name: 'loot', entries: [{result: 'gold'}}  // missing ]";
+
+        private GeneratorProjectDto uploadBroken(String name) {
+            GeneratorProjectDto p = project(name, false);
+            generator.upload(aliceGm, alice, p.id(), files("paths.json", PATHS, "loot.json5", broken), false);
+            return p;
+        }
+
+        @Test
+        void areListedAndOpenedAsUploaded_withWhy() {
+            GeneratorProjectDto p = uploadBroken("Listed");
+
+            assertThat(generator.tables(aliceGm, alice, p.id()))
+                    .extracting(GeneratorTableSummaryDto::name, t -> t.problem() != null)
+                    .containsExactly(tuple("loot", true), tuple("paths", false));
+            GeneratorTableDto loot = generator.table(aliceGm, alice, p.id(), "loot");
+            assertThat(loot.table()).isNull();
+            assertThat(loot.raw()).isEqualTo(broken);
+            assertThat(loot.problem()).startsWith("not valid JSON5 (line 1, column ");
+        }
+
+        @Test
+        void cannotBeRolled_butTheOtherTablesCan() {
+            GeneratorProjectDto p = uploadBroken("Rolled");
+
+            assertThatThrownBy(() -> generator.roll(aliceGm, alice, p.id(), new GeneratorRollRequest("loot", 1, List.of())))
+                    .satisfies(e -> {
+                        assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST);
+                        assertThat(e.getMessage()).contains("needs fixing in the Raw tab");
+                    });
+            assertThat(generator.roll(aliceGm, alice, p.id(), new GeneratorRollRequest("paths", 1, List.of())))
+                    .hasSize(1);
+        }
+
+        @Test
+        void areUsableOnceSavedFixed() {
+            GeneratorProjectDto p = uploadBroken("Fixed");
+
+            GeneratorTableDto saved = generator.saveTable(aliceGm, alice, p.id(), "loot", new TableJson("loot",
+                    List.of(new EntryJson(1, null, "gold", null, null, null, null, null, null)), List.of()));
+
+            assertThat(saved.problem()).isNull();
+            assertThat(generator.table(aliceGm, alice, p.id(), "loot").raw()).isNull();
+            assertThat(generator.roll(aliceGm, alice, p.id(), new GeneratorRollRequest("loot", 1, List.of())))
+                    .extracting(GeneratorRollResultDto::result).containsExactly("gold");
+        }
+
+        @Test
+        void downloadAsUploaded() throws Exception {
+            GeneratorProjectDto p = uploadBroken("Downloaded");
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+
+            generator.download(aliceGm, alice, p.id(), out);
+
+            Map<String, String> entries = new LinkedHashMap<>();
+            try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(out.toByteArray()))) {
+                for (ZipEntry entry; (entry = zip.getNextEntry()) != null; ) {
+                    entries.put(entry.getName(), new String(zip.readAllBytes(), StandardCharsets.UTF_8));
+                }
+            }
+            assertThat(entries).containsEntry("loot.json5", broken).containsKey("paths.json");
+        }
+
+        @Test
+        void aTableBreakingTheFormatsRulesIsKeptToBeFixedToo() {
+            GeneratorProjectDto p = project("Rules", false);
+
+            GeneratorUploadResult result = generator.upload(aliceGm, alice, p.id(),
+                    files("odd.json", "{\"table\": {\"name\": \"odd\", \"entries\": [{\"weight\": -1, \"result\": \"x\"}]}}"),
+                    false);
+
+            assertThat(result.added()).containsExactly("odd");
+            assertThat(result.toFix()).singleElement(as(STRING)).startsWith("odd: ").contains("negative");
+            assertThat(generator.table(aliceGm, alice, p.id(), "odd").raw()).contains("\"weight\" : -1");
+        }
     }
 
     @Test
@@ -189,8 +352,8 @@ class GeneratorTests {
 
         GeneratorUploadResult result = generator.upload(aliceGm, alice, p.id(), upload, false);
 
-        assertThat(result.added()).containsExactly("coins", "gems");
-        assertThat(result.errors()).containsExactly("broken.json5: not valid JSON5");
+        assertThat(result.added()).containsExactlyInAnyOrder("coins", "broken", "gems");
+        assertThat(result.toFix()).singleElement(as(STRING)).startsWith("broken: not valid JSON5 (line 1");
         assertThat(generator.roll(aliceGm, alice, p.id(), new GeneratorRollRequest("coins", 5, List.of())))
                 .allSatisfy(roll -> assertThat(roll.result()).matches("[1-6]0 gp"));
     }

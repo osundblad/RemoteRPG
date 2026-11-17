@@ -40,6 +40,7 @@ import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.Principal;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -176,17 +177,34 @@ public class GeneratorController {
         return generator.rollForm(Principals.from(principal), owners.of(request), projectId, name, body);
     }
 
+    /**
+     * Adds the uploaded table and form files. {@code tableFiles}, {@code formFiles} and {@code skipFiles} name the
+     * .json/.json5 files that an earlier upload returned as undecided, as the uploader chose; skipped ones are left out.
+     */
     @PostMapping(value = "/projects/{projectId}/tables/upload", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public GeneratorUploadResult upload(@PathVariable UUID projectId, @RequestParam("files") List<MultipartFile> files,
-                                        @RequestParam(defaultValue = "false") boolean replace, Principal principal,
-                                        HttpServletRequest request) throws IOException {
+                                        @RequestParam(defaultValue = "false") boolean replace,
+                                        @RequestParam(required = false) List<String> tableFiles,
+                                        @RequestParam(required = false) List<String> formFiles,
+                                        @RequestParam(required = false) List<String> skipFiles,
+                                        Principal principal, HttpServletRequest request) throws IOException {
         Map<String, byte[]> contents = new LinkedHashMap<>();
         for (MultipartFile file : files) {
             String name = file.getOriginalFilename() == null ? "table.json" : file.getOriginalFilename();
             contents.put(name, file.getBytes());
         }
+        Map<String, GeneratorService.FileKind> kinds = new HashMap<>();
+        if (tableFiles != null) {
+            tableFiles.forEach(name -> kinds.put(name, GeneratorService.FileKind.TABLE));
+        }
+        if (formFiles != null) {
+            formFiles.forEach(name -> kinds.put(name, GeneratorService.FileKind.FORM));
+        }
+        if (skipFiles != null) {
+            skipFiles.forEach(name -> kinds.put(name, GeneratorService.FileKind.SKIP));
+        }
         GeneratorUploadResult result = generator.upload(Principals.from(principal), owners.of(request), projectId,
-                contents, replace);
+                contents, replace, kinds);
         tablesChanged(projectId);
         return result;
     }

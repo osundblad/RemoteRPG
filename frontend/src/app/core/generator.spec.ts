@@ -46,6 +46,18 @@ describe('generator table helpers', () => {
     });
   });
 
+  it('reads JSON5 and table files as uploaded', () => {
+    expect(
+      parseTableJson("// a table\n{table: {name: 'paths', entries: [{result: 'left',},],},}"),
+    ).toEqual({ table: { name: 'paths', entries: [{ result: 'left' }] } });
+  });
+
+  it('tells where JSON5 is broken', () => {
+    expect(parseTableJson("{name: 'paths',\n  entries: [}")).toEqual({
+      error: expect.stringMatching(/^Line 2, column 13: /),
+    });
+  });
+
   it('tells when the JSON is not a table', () => {
     expect(parseTableJson('[]')).toEqual({ error: 'The table must be a JSON object.' });
     expect(parseTableJson('{"entries": []}')).toEqual({ error: 'The table needs a "name".' });

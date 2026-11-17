@@ -11,6 +11,7 @@ import {
   GeneratorTable,
   GeneratorTableSummary,
   GeneratorUploadResult,
+  UploadFileKind,
   RandomTable,
 } from './generator';
 
@@ -132,17 +133,27 @@ export class GeneratorApiService {
   }
 
   /**
-   * Table files (.json, .json5), form files (.yaml, .yml, .txt, .md, or .json/.json5 that is not a table) or ZIPs of them, with forms
-   * in a forms folder; tables and forms that exist are only replaced with {@code replace}.
+   * Table files (.json, .json5), form files (.yaml, .yml, .txt, .md) or ZIPs of them, with forms in a forms folder;
+   * tables and forms that exist are only replaced with {@code replace}. {@code kinds} says what the .json/.json5 files
+   * an earlier upload returned as undecided are.
    */
   upload(
     projectId: string,
     files: readonly File[],
     replace: boolean,
+    kinds: Readonly<Record<string, UploadFileKind>> = {},
   ): Observable<GeneratorUploadResult> {
     const body = new FormData();
     for (const file of files) {
       body.append('files', file, file.name);
+    }
+    const fields: Record<UploadFileKind, string> = {
+      TABLE: 'tableFiles',
+      FORM: 'formFiles',
+      SKIP: 'skipFiles',
+    };
+    for (const [name, kind] of Object.entries(kinds)) {
+      body.append(fields[kind], name);
     }
     return this.http.post<GeneratorUploadResult>(
       `/api/generator/projects/${projectId}/tables/upload`,

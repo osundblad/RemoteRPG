@@ -11,7 +11,10 @@ import lombok.Setter;
 import java.time.Instant;
 import java.util.UUID;
 
-/** A random table of a {@link GeneratorProject}, kept as the JSON of the magic-item table format. */
+/**
+ * A random table of a {@link GeneratorProject}, kept as the JSON of the magic-item table format, or as uploaded text
+ * that is still to be fixed (see {@link #problem}).
+ */
 @Entity
 @Table(name = "generator_table")
 @Getter
@@ -34,6 +37,12 @@ public class GeneratorTable {
 
     @Column(nullable = false)
     private Instant updatedAt;
+
+    /**
+     * Why the table cannot be used yet, for a file uploaded as it was so it can be fixed in the Raw tab; null for a
+     * usable table. With a problem, {@link #content} is the uploaded text rather than the table format's JSON.
+     */
+    private String problem;
 
     public GeneratorTable(UUID projectId, String name, String content) {
         this.id = UUID.randomUUID();

@@ -26,7 +26,7 @@
               }
             ],
             "styles": ["src/styles.css"],
-            "allowedCommonJsDependencies": ["@stomp/stompjs", "@xmldom/xmldom"]
+            "allowedCommonJsDependencies": ["@stomp/stompjs", "@xmldom/xmldom", "json5"]
           },
           "configurations": {
             "production": {

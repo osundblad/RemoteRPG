@@ -168,7 +168,7 @@ public class GeneratorService {
     public List<GeneratorTableSummaryDto> tables(ParticipantPrincipal actor, String owner, UUID projectId) {
         readable(actor, owner, projectId);
         return tables.findByProjectIdOrderByNameAsc(projectId).stream()
-                .map(t -> new GeneratorTableSummaryDto(t.getName(), t.getUpdatedAt()))
+                .map(t -> new GeneratorTableSummaryDto(t.getName(), t.getUpdatedAt(), t.getProblem()))
                 .toList();
     }
 
@@ -177,6 +177,10 @@ public class GeneratorService {
         readable(actor, owner, projectId);
         GeneratorTable table = tables.findByProjectIdAndName(projectId, name)
                 .orElseThrow(() -> Errors.notFound("No table called " + name));
+        if (table.getProblem() != null) {
+            return new GeneratorTableDto(table.getName(), null, List.of(), table.getUpdatedAt(), table.getContent(),
+                    table.getProblem());
+        }
         TableJson content = parse(table);
         return new GeneratorTableDto(table.getName(), content,
                 TableValidator.validate(content, tableNames(projectId)).warnings(), table.getUpdatedAt());
@@ -223,6 +227,7 @@ public class GeneratorService {
         List<String> warnings = requireValid(named, names);
         table.setName(newName);
         table.setContent(write(named));
+        table.setProblem(null);
         table.setUpdatedAt(Instant.now());
         touch(actor, project);
         return new GeneratorTableDto(newName, named, warnings, table.getUpdatedAt());
@@ -316,16 +321,32 @@ public class GeneratorService {
         return results;
     }
 
-    /**
-     * Adds the tables and forms in the files: magic-item table files ({@code {"table": {...}}}) in .json or .json5, a
-     * bare table, form files (.yaml, .yml, .txt, .md, or .json/.json5 that is not a table), or a ZIP of such files,
-     * where everything in a {@code forms/} folder is a form. Tables and forms that exist are replaced only with {@code replace}.
-     */
+    /** What a .json or .json5 file that is not clearly a table is, as the uploader says; SKIP leaves it out. */
+    public enum FileKind { TABLE, FORM, SKIP }
+
+    /** {@link #upload(ParticipantPrincipal, String, UUID, Map, boolean, Map)} with no file's kind given. */
     @Transactional
     public GeneratorUploadResult upload(ParticipantPrincipal actor, String owner, UUID projectId,
                                         Map<String, byte[]> files, boolean replace) {
+        return upload(actor, owner, projectId, files, replace, Map.of());
+    }
+
+    /**
+     * Adds the tables and forms in the files: magic-item table files ({@code {"table": {...}}}) in .json or .json5, a
+     * bare table, form files (.yaml, .yml, .txt, .md), or a ZIP of such files, where everything in a {@code forms/}
+     * folder is a form. Tables and forms that exist are replaced only with {@code replace}.
+     * <p>
+     * A .json or .json5 file is read as a table first. One that is not clearly a table (it does not parse but holds
+     * {@code $[...]} or {@code ${...}} tags, or it parses but has no entries) may be a broken table or a form: unless
+     * {@code kinds} says which (by file name, as reported), nothing is saved and the file is returned as undecided.
+     * A table that cannot be used (it does not parse, has no entries, or breaks the format's rules) is still added,
+     * as uploaded and with why, to be fixed in the Raw tab.
+     */
+    @Transactional
+    public GeneratorUploadResult upload(ParticipantPrincipal actor, String owner, UUID projectId,
+                                        Map<String, byte[]> files, boolean replace, Map<String, FileKind> kinds) {
         GeneratorProject project = owned(actor, owner, projectId);
-        Found found = new Found();
+        Found found = new Found(kinds);
         List<String> errors = new ArrayList<>();
         files.forEach((fileName, bytes) -> {
             if (fileName.toLowerCase().endsWith(".zip")) {
@@ -334,27 +355,30 @@ public class GeneratorService {
                 errors.add(fileName + ": not a table or form file");
             }
         });
+        if (!found.undecided.isEmpty()) {
+            return new GeneratorUploadResult(List.of(), List.of(), List.of(), errors, found.undecided, List.of());
+        }
         Set<String> names = tableNames(projectId);
         names.addAll(found.tables.keySet());
+        names.addAll(found.toFix.keySet());
         List<String> added = new ArrayList<>();
         List<String> replaced = new ArrayList<>();
         List<String> conflicts = new ArrayList<>();
+        List<String> toFix = new ArrayList<>();
         found.tables.forEach((name, content) -> {
             TableValidator.Result result = TableValidator.validate(content, names);
             if (!result.errors().isEmpty()) {
-                errors.add(name + ": " + String.join("; ", result.errors()));
+                // Kept as it was uploaded, so it can be fixed in the Raw tab.
+                found.toFix.put(name, new ToFix(json.writerWithDefaultPrettyPrinter().writeValueAsString(content),
+                        String.join("; ", result.errors())));
                 return;
             }
-            GeneratorTable existing = tables.findByProjectIdAndName(projectId, name).orElse(null);
-            if (existing == null) {
-                tables.save(new GeneratorTable(projectId, name, write(content)));
-                added.add(name);
-            } else if (replace) {
-                existing.setContent(write(content));
-                existing.setUpdatedAt(Instant.now());
-                replaced.add(name);
-            } else {
-                conflicts.add(name);
+            saveUploadedTable(projectId, name, write(content), null, replace, added, replaced, conflicts);
+        });
+        found.toFix.forEach((name, broken) -> {
+            if (saveUploadedTable(projectId, name, broken.text(), broken.problem(), replace, added, replaced,
+                    conflicts)) {
+                toFix.add(name + ": " + broken.problem());
             }
         });
         found.forms.forEach((name, content) -> {
@@ -373,7 +397,32 @@ public class GeneratorService {
         if (!added.isEmpty() || !replaced.isEmpty()) {
             touch(actor, project);
         }
-        return new GeneratorUploadResult(added, replaced, conflicts, errors);
+        return new GeneratorUploadResult(added, replaced, conflicts, errors, List.of(), toFix);
+    }
+
+    /**
+     * Adds an uploaded table, or replaces the one of the same name with {@code replace}; otherwise it is a conflict.
+     * Returns whether it was saved.
+     */
+    private boolean saveUploadedTable(UUID projectId, String name, String content, String problem, boolean replace,
+                                      List<String> added, List<String> replaced, List<String> conflicts) {
+        GeneratorTable existing = tables.findByProjectIdAndName(projectId, name).orElse(null);
+        if (existing == null) {
+            GeneratorTable table = new GeneratorTable(projectId, name, content);
+            table.setProblem(problem);
+            tables.save(table);
+            added.add(name);
+            return true;
+        }
+        if (replace) {
+            existing.setContent(content);
+            existing.setProblem(problem);
+            existing.setUpdatedAt(Instant.now());
+            replaced.add(name);
+            return true;
+        }
+        conflicts.add(name);
+        return false;
     }
 
     /**
@@ -385,8 +434,14 @@ public class GeneratorService {
         readable(actor, owner, projectId);
         ZipOutputStream zip = new ZipOutputStream(out);
         for (GeneratorTable table : tables.findByProjectIdOrderByNameAsc(projectId)) {
-            zip.putNextEntry(new ZipEntry(table.getName() + ".json"));
-            zip.write(json.writerWithDefaultPrettyPrinter().writeValueAsBytes(new TableJson.File(parse(table))));
+            if (table.getProblem() != null) {
+                // as it was uploaded, to be fixed; JSON5 reads any of it that is JSON as well
+                zip.putNextEntry(new ZipEntry(table.getName() + ".json5"));
+                zip.write(table.getContent().getBytes(StandardCharsets.UTF_8));
+            } else {
+                zip.putNextEntry(new ZipEntry(table.getName() + ".json"));
+                zip.write(json.writerWithDefaultPrettyPrinter().writeValueAsBytes(new TableJson.File(parse(table))));
+            }
             zip.closeEntry();
         }
         for (GeneratorForm form : forms.findByProjectIdOrderByNameAsc(projectId)) {
@@ -409,6 +464,12 @@ public class GeneratorService {
                                              GeneratorRollRequest request) {
         readable(actor, owner, projectId);
         int times = rollTimes(request.times());
+        tables.findByProjectIdAndName(projectId, request.table())
+                .filter(table -> table.getProblem() != null)
+                .ifPresent(table -> {
+                    throw Errors.badRequest("Table %s needs fixing in the Raw tab first: %s"
+                            .formatted(table.getName(), table.getProblem()));
+                });
         List<Table> models = models(projectId);
         if (models.stream().noneMatch(t -> t.getName().equals(request.table()))) {
             throw Errors.notFound("No table called " + request.table());
@@ -499,6 +560,9 @@ public class GeneratorService {
     private List<Table> models(UUID projectId) {
         List<Table> models = new ArrayList<>();
         for (GeneratorTable table : tables.findByProjectIdOrderByNameAsc(projectId)) {
+            if (table.getProblem() != null) {
+                continue; // still to be fixed; rolling it says so
+            }
             try {
                 models.add(parse(table).toModel());
             } catch (IllegalArgumentException e) {
@@ -612,6 +676,23 @@ public class GeneratorService {
     private static final class Found {
         final Map<String, TableJson> tables = new LinkedHashMap<>();
         final Map<String, String> forms = new LinkedHashMap<>();
+        /** What the uploader says the files that are not clearly tables are. */
+        final Map<String, FileKind> kinds;
+        final List<GeneratorUploadResult.Undecided> undecided = new ArrayList<>();
+        /** Tables that cannot be used yet, as uploaded, by name. */
+        final Map<String, ToFix> toFix = new LinkedHashMap<>();
+
+        Found(Map<String, FileKind> kinds) {
+            this.kinds = kinds;
+        }
+
+        boolean hasTable(String name) {
+            return tables.containsKey(name) || toFix.containsKey(name);
+        }
+    }
+
+    /** An uploaded table that cannot be used yet: its text as uploaded, and why. */
+    private record ToFix(String text, String problem) {
     }
 
     /**
@@ -627,36 +708,76 @@ public class GeneratorService {
         if (!Json5.EXTENSIONS.contains(extension)) {
             return false;
         }
+        FileKind kind = found.kinds.get(fileName);
+        if (kind == FileKind.SKIP) {
+            return true;
+        }
+        if (kind == FileKind.FORM) {
+            addForm(fileName, bytes, found, errors);
+            return true;
+        }
+        String format = extension.equals("json5") ? "JSON5" : "JSON";
+        String text = text(bytes);
         JsonNode node;
         try {
             node = json5.readTree(bytes);
         } catch (JacksonException e) {
-            String text = text(bytes);
-            if (text.contains("$[") || text.contains("${")) {
-                addForm(fileName, bytes, found, errors);
+            String invalid = "not valid " + format + " (" + describe(e) + ")";
+            if (kind == null && (text.contains("$[") || text.contains("${"))) {
+                // A table with a mistake in it, or a form with tags: only the uploader knows.
+                found.undecided.add(new GeneratorUploadResult.Undecided(fileName, invalid));
             } else {
-                errors.add(fileName + ": not valid " + (extension.equals("json5") ? "JSON5" : "JSON"));
+                addTableToFix(fileName, text, invalid, found, errors);
             }
             return true;
         }
         JsonNode tableNode = node.has("table") ? node.get("table") : node;
         if (!tableNode.isObject() || !tableNode.has("entries")) {
-            addForm(fileName, bytes, found, errors);
+            if (kind == FileKind.TABLE) {
+                addTableToFix(fileName, text, "it has no entries", found, errors);
+            } else {
+                found.undecided.add(new GeneratorUploadResult.Undecided(fileName,
+                        "valid " + format + ", but it has no table entries"));
+            }
             return true;
         }
         try {
             TableJson table = json.treeToValue(tableNode, TableJson.class);
             String name = TableJson.tableName(
                     table.name() == null || table.name().isBlank() ? baseName(fileName) : table.name());
-            if (found.tables.containsKey(name)) {
+            if (found.hasTable(name)) {
                 errors.add(fileName + ": another file also has table " + name);
             } else {
                 found.tables.put(name, table.withTableNames().withName(name));
             }
         } catch (JacksonException e) {
-            errors.add(fileName + ": not a table file");
+            addTableToFix(fileName, text, "not in the table format (" + describe(e) + ")", found, errors);
         }
         return true;
+    }
+
+    /** A table file that cannot be used yet, kept as uploaded and named after the file, to be fixed in the Raw tab. */
+    private static void addTableToFix(String fileName, String text, String problem, Found found, List<String> errors) {
+        String name = baseName(fileName).strip().replaceAll("[^\\p{L}\\p{N}_]+", "_");
+        if (name.isEmpty()) {
+            errors.add(fileName + ": " + problem);
+        } else if (text.length() > MAX_FORM_CHARS) {
+            errors.add(fileName + ": " + problem + "; too large to keep");
+        } else if (found.hasTable(name)) {
+            errors.add(fileName + ": another file also has table " + name);
+        } else {
+            found.toFix.put(name, new ToFix(text, problem));
+        }
+    }
+
+    /** Where and why a file did not parse, e.g. "line 3, column 7: Unexpected character ('}')". */
+    private static String describe(JacksonException e) {
+        String message = e.getOriginalMessage();
+        int newline = message.indexOf('\n');
+        String first = newline < 0 ? message : message.substring(0, newline);
+        return e.getLocation() == null || e.getLocation().getLineNr() < 1
+                ? first
+                : "line %d, column %d: %s".formatted(e.getLocation().getLineNr(), e.getLocation().getColumnNr(), first);
     }
 
     private static void addForm(String fileName, byte[] bytes, Found found, List<String> errors) {

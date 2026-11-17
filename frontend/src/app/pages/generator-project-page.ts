@@ -24,6 +24,8 @@ import {
   tableJson,
   toFormName,
   toTableName,
+  UndecidedFile,
+  UploadFileKind,
   withStoredNames,
 } from '../core/generator';
 import { errorText, GeneratorApiService } from '../core/generator-api.service';
@@ -32,6 +34,7 @@ import { Icon } from '../ui/icon';
 import { GeneratorFormEditor } from './generator-form-editor';
 import { GeneratorTableEditor } from './generator-table-editor';
 import { GeneratorTableRawEditor } from './generator-table-raw-editor';
+import { UploadKindDialog } from './upload-kind-dialog';
 
 type TableTab = 'design' | 'raw';
 
@@ -56,6 +59,7 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
   selector: 'app-generator-project-page',
   imports: [
     ConfirmDialog,
+    UploadKindDialog,
     GeneratorFormEditor,
     GeneratorTableEditor,
     GeneratorTableRawEditor,
@@ -197,6 +201,12 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
                 (click)="select(t.name)"
               >
                 {{ shown(t.name) }}
+                @if (t.problem) {
+                  <span class="to-fix" [title]="'Needs fixing in the Raw tab: ' + t.problem">
+                    <app-icon name="info" [size]="12" />
+                    <span class="sr-only">(needs fixing)</span>
+                  </span>
+                }
               </button>
             </li>
           } @empty {
@@ -561,6 +571,14 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
       (confirmed)="replaceConflicts()"
       (cancelled)="conflicts.set([])"
     />
+    @if (undecided().length > 0) {
+      <app-upload-kind-dialog
+        [files]="undecided()"
+        [skip]="undecidedCanSkip()"
+        (chosen)="uploadAs($event)"
+        (cancelled)="cancelUndecided()"
+      />
+    }
   `,
   styles: `
     :host {
@@ -689,6 +707,9 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
       display: flex;
       flex-direction: column;
       gap: var(--space-xs);
+    }
+    .to-fix {
+      color: var(--error);
     }
     .table-button {
       width: 100%;
@@ -866,9 +887,13 @@ export class GeneratorProjectPage implements OnInit {
   protected readonly loadingTable = signal(false);
   protected readonly saving = signal(false);
   protected readonly saveError = signal<string | null>(null);
-  protected readonly warnings = computed(
-    () => this.savedForm()?.warnings ?? this.saved()?.warnings ?? [],
-  );
+  protected readonly warnings = computed(() => {
+    const problem = this.saved()?.problem;
+    if (problem) {
+      return [`Fix this table in the Raw tab before it can be rolled: ${problem}`];
+    }
+    return this.savedForm()?.warnings ?? this.saved()?.warnings ?? [];
+  });
   protected readonly tableTabs = TABLE_TABS;
   protected readonly tableTab = signal<TableTab>('design');
   /** The Raw tab's text; while it is valid, {@code draft} is the table it holds. */
@@ -884,9 +909,13 @@ export class GeneratorProjectPage implements OnInit {
     const saved = this.saved();
     const draft = this.draft();
     const form = this.savedForm();
+    if (saved && saved.table === null) {
+      // A table still to be fixed: changed once its uploaded text is.
+      return this.rawText() !== (saved.raw ?? '');
+    }
     return (
       !!this.rawError() ||
-      (!!saved && !!draft && !sameTable(saved.table, withStoredNames(draft))) ||
+      (!!saved && !!draft && !!saved.table && !sameTable(saved.table, withStoredNames(draft))) ||
       (!!form &&
         (this.formDraft() !== form.content || toFormName(this.formNameDraft()) !== form.name))
     );
@@ -910,6 +939,11 @@ export class GeneratorProjectPage implements OnInit {
         : 'Replace tables and forms?';
   });
   private uploadedFiles: File[] = [];
+  /** What the user said the uploaded files that are not clearly tables are, kept for a Replace that follows. */
+  private uploadKinds: Record<string, UploadFileKind> = {};
+  /** Uploaded .json/.json5 files that may be tables or forms: the user is asked, and nothing is saved meanwhile. */
+  protected readonly undecided = signal<UndecidedFile[]>([]);
+  private undecidedReplace = false;
 
   protected readonly editingProject = signal(false);
   protected readonly editName = signal('');
@@ -992,8 +1026,13 @@ export class GeneratorProjectPage implements OnInit {
       this.formDraft.set(form.content);
       this.formNameDraft.set(form.name);
     } else {
-      this.draft.set(this.saved()?.table ?? null);
-      this.syncRaw();
+      const saved = this.saved();
+      if (saved && saved.table === null) {
+        this.openToFix(saved);
+      } else {
+        this.draft.set(saved?.table ?? null);
+        this.syncRaw();
+      }
     }
     this.saveError.set(null);
   }
@@ -1207,7 +1246,37 @@ export class GeneratorProjectPage implements OnInit {
     input.value = '';
     if (files.length > 0) {
       this.uploadedFiles = files;
+      this.uploadKinds = {};
       await this.upload(false);
+    }
+  }
+
+  /** Uploads the files again, now that the user has said what the undecided ones are. */
+  protected async uploadAs(kinds: Record<string, UploadFileKind>): Promise<void> {
+    this.undecided.set([]);
+    this.uploadKinds = { ...this.uploadKinds, ...kinds };
+    await this.upload(this.undecidedReplace);
+  }
+
+  /**
+   * Whether the dialog's other button skips the undecided files and uploads the rest: when more was uploaded than
+   * them (several files, or a ZIP). With a single file it cancels the upload.
+   */
+  protected readonly undecidedCanSkip = computed(
+    () =>
+      this.undecided().length > 0 &&
+      (this.uploadedFiles.length > 1 ||
+        this.uploadedFiles.some((f) => f.name.toLowerCase().endsWith('.zip'))),
+  );
+
+  protected async cancelUndecided(): Promise<void> {
+    const undecided = this.undecided();
+    const skip = this.undecidedCanSkip();
+    this.undecided.set([]);
+    if (skip) {
+      await this.uploadAs(Object.fromEntries(undecided.map((f) => [f.file, 'SKIP' as const])));
+    } else {
+      this.showNotice('Nothing was uploaded.');
     }
   }
 
@@ -1232,7 +1301,15 @@ export class GeneratorProjectPage implements OnInit {
       downloadBlob(form.name, new Blob([form.content], { type: 'text/plain' }));
       return;
     }
-    const table = this.saved()?.table;
+    const saved = this.saved();
+    if (saved && saved.table === null) {
+      downloadBlob(
+        `${safeFileName(saved.name, 'table')}.json5`,
+        new Blob([saved.raw ?? ''], { type: 'application/json' }),
+      );
+      return;
+    }
+    const table = saved?.table;
     if (table) {
       downloadBlob(
         `${safeFileName(table.name, 'table')}.json`,
@@ -1430,9 +1507,23 @@ export class GeneratorProjectPage implements OnInit {
     this.clearOpen();
     this.selected.set(table.name);
     this.saved.set(table);
-    this.draft.set(table.table);
-    this.syncRaw();
+    if (table.table === null) {
+      this.openToFix(table);
+    } else {
+      this.draft.set(table.table);
+      this.syncRaw();
+    }
     this.rollTable.set(table.name);
+  }
+
+  /**
+   * Opens a table still to be fixed in the Raw tab with its uploaded text. While the text does not hold a table, the
+   * editor works on an empty one of that name; the Raw tab's error says what to fix.
+   */
+  private openToFix(table: GeneratorTable): void {
+    this.tableTab.set('raw');
+    this.draft.set({ name: table.name, entries: [] });
+    this.editRaw(table.raw ?? '');
   }
 
   /** Opens the form; {@code roll} makes it the one to roll as well. */
@@ -1453,8 +1544,13 @@ export class GeneratorProjectPage implements OnInit {
     this.showNotice(null);
     try {
       const result = await firstValueFrom(
-        this.api.upload(this.projectId, this.uploadedFiles, replace),
+        this.api.upload(this.projectId, this.uploadedFiles, replace, this.uploadKinds),
       );
+      if (result.undecided.length > 0) {
+        this.undecidedReplace = replace;
+        this.undecided.set(result.undecided);
+        return;
+      }
       const parts = [];
       if (result.added.length > 0) {
         parts.push(`Added ${result.added.join(', ')}.`);
@@ -1463,8 +1559,15 @@ export class GeneratorProjectPage implements OnInit {
         parts.push(`Replaced ${result.replaced.join(', ')}.`);
       }
       this.showNotice(parts.length > 0 ? parts.join(' ') : null);
+      const problems = [];
       if (result.errors.length > 0) {
-        this.error.set(`Left out:\n${result.errors.join('\n')}`);
+        problems.push(`Left out:\n${result.errors.join('\n')}`);
+      }
+      if (result.toFix.length > 0) {
+        problems.push(`Added, but to be fixed in the Raw tab:\n${result.toFix.join('\n')}`);
+      }
+      if (problems.length > 0) {
+        this.error.set(problems.join('\n\n'));
       }
       await this.loadTables();
       const open = this.selected();

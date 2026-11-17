@@ -2,7 +2,13 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
-import { GeneratorForm, GeneratorProject, GeneratorTable, RandomTable } from '../core/generator';
+import {
+  GeneratorForm,
+  GeneratorProject,
+  GeneratorTable,
+  GeneratorUploadResult,
+  RandomTable,
+} from '../core/generator';
 import { GeneratorApiService } from '../core/generator-api.service';
 import { PendingSheetImport } from '../core/pending-sheet-import';
 import { GeneratorProjectPage } from './generator-project-page';
@@ -33,7 +39,7 @@ const paths: GeneratorTable = {
   updatedAt: '',
 };
 
-async function render(mine = true) {
+async function render(mine = true, overrides: Record<string, unknown> = {}) {
   const api = {
     project: vi.fn(() => of({ ...project, mine })),
     tables: vi.fn(() =>
@@ -47,7 +53,16 @@ async function render(mine = true) {
       of({ ...paths, table, warnings: [] }),
     ),
     roll: vi.fn(() => of([{ result: 'turns left', attributes: { kind: ['path'] } }])),
-    upload: vi.fn(() => of({ added: ['direction'], replaced: [], errors: [], conflicts: [] })),
+    upload: vi.fn(() =>
+      of<GeneratorUploadResult>({
+        added: ['direction'],
+        replaced: [],
+        errors: [],
+        conflicts: [],
+        undecided: [],
+        toFix: [],
+      }),
+    ),
     forms: vi.fn(() => of([{ name: 'orc.yaml', updatedAt: '' }])),
     form: vi.fn(() => of(orc)),
     saveForm: vi.fn((_: string, __: string, name: string, content: string) =>
@@ -55,6 +70,7 @@ async function render(mine = true) {
     ),
     rollForm: vi.fn(() => of(['type: NPC\nname: Grak\n', 'type: NPC\nname: Urg\n'])),
   };
+  Object.assign(api, overrides);
   const router = { navigate: vi.fn(async () => true) };
   TestBed.configureTestingModule({
     providers: [
@@ -228,6 +244,177 @@ describe('GeneratorProjectPage', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe('a .json or .json5 file that is not clearly a table', () => {
+    const dialogButton = (root: HTMLElement, label: string) =>
+      [...root.querySelectorAll('[role=dialog] button')].find(
+        (b) => b.textContent?.trim() === label,
+      ) as HTMLButtonElement;
+
+    async function uploadUndecided(files = [new File(['{'], 'loot.json5')]) {
+      const page = await render();
+      page.api.upload.mockReturnValueOnce(
+        of<GeneratorUploadResult>({
+          added: [],
+          replaced: [],
+          errors: [],
+          conflicts: [],
+          undecided: [{ file: 'loot.json5', reason: 'not valid JSON5 (line 3, column 7: oops)' }],
+          toFix: [],
+        }),
+      );
+      const input = page.root.querySelector('input[type=file]') as HTMLInputElement;
+      Object.defineProperty(input, 'files', {
+        value: files,
+        configurable: true,
+      });
+      input.dispatchEvent(new Event('change'));
+      await page.settle();
+      await page.settle();
+      return page;
+    }
+
+    it('asks whether it is a table or a form, saying why', async () => {
+      const { root } = await uploadUndecided();
+
+      const dialog = root.querySelector('[role=dialog]')!;
+      expect(dialog.textContent).toContain('Table or form?');
+      expect(dialog.textContent).toContain('loot.json5');
+      expect(dialog.textContent).toContain('line 3, column 7');
+      // A table is what such a file usually is.
+      expect((dialog.querySelector('input[type=radio]') as HTMLInputElement).checked).toBe(true);
+    });
+
+    it('uploads again as the user says', async () => {
+      const { root, api, settle } = await uploadUndecided();
+
+      const form = root.querySelectorAll('[role=dialog] input[type=radio]')[1] as HTMLInputElement;
+      form.checked = true;
+      form.dispatchEvent(new Event('change'));
+      dialogButton(root, 'Upload').click();
+      await settle();
+      await settle();
+
+      expect(api.upload).toHaveBeenLastCalledWith('p1', [expect.any(File)], false, {
+        'loot.json5': 'FORM',
+      });
+      expect(root.querySelector('[role=dialog]')).toBeNull();
+      expect(root.textContent).toContain('Added direction.');
+    });
+
+    it('uploads nothing when cancelled', async () => {
+      const { root, api, settle } = await uploadUndecided();
+
+      dialogButton(root, 'Cancel').click();
+      await settle();
+
+      expect(api.upload).toHaveBeenCalledTimes(1);
+      expect(root.querySelector('[role=dialog]')).toBeNull();
+      expect(root.textContent).toContain('Nothing was uploaded.');
+    });
+
+    it('skips it and uploads the rest when several files were uploaded', async () => {
+      const { root, api, settle } = await uploadUndecided([
+        new File(['{'], 'loot.json5'),
+        new File(['{}'], 'paths.json'),
+      ]);
+      expect(dialogButton(root, 'Cancel')).toBeUndefined();
+
+      dialogButton(root, 'Skip').click();
+      await settle();
+      await settle();
+
+      expect(api.upload).toHaveBeenLastCalledWith(
+        'p1',
+        [expect.any(File), expect.any(File)],
+        false,
+        {
+          'loot.json5': 'SKIP',
+        },
+      );
+      expect(root.textContent).toContain('Added direction.');
+    });
+  });
+
+  describe('a table uploaded broken', () => {
+    const raw = "{table: {name: 'paths', entries: [{result: 'left'}}";
+
+    async function openBroken() {
+      const problem = 'not valid JSON5 (line 1, column 50: oops)';
+      return render(true, {
+        tables: vi.fn(() => of([{ name: 'paths', updatedAt: '', problem }])),
+        table: vi.fn(() =>
+          of<GeneratorTable>({
+            name: 'paths',
+            table: null,
+            warnings: [],
+            updatedAt: '',
+            raw,
+            problem,
+          }),
+        ),
+      });
+    }
+
+    it('is marked in the list and opens in the Raw tab, saying what to fix', async () => {
+      const { root } = await openBroken();
+
+      expect(root.querySelector('.table-button .to-fix')?.getAttribute('title')).toContain(
+        'Needs fixing in the Raw tab',
+      );
+      expect(root.querySelector('[role=tab][aria-selected=true]')?.textContent?.trim()).toBe('Raw');
+      expect(root.querySelector('ul.warnings')?.textContent).toContain(
+        'Fix this table in the Raw tab before it can be rolled',
+      );
+      expect(root.textContent).toContain('Line 1');
+      const design = [...root.querySelectorAll('[role=tab]')].find(
+        (t) => t.textContent?.trim() === 'Design',
+      ) as HTMLButtonElement;
+      expect(design.disabled).toBe(true);
+    });
+
+    it('is saved as a table once fixed in the Raw tab, JSON5 and all', async () => {
+      const { api, fixture, button, settle } = await openBroken();
+      expect(button('Save')?.disabled).toBe(true);
+
+      (fixture.componentInstance as unknown as { editRaw(text: string): void }).editRaw(
+        "{table: {name: 'paths', entries: [{result: 'left'}]}}",
+      );
+      fixture.detectChanges();
+      button('Save')!.click();
+      await settle();
+
+      expect(api.saveTable).toHaveBeenCalledWith('p1', 'paths', {
+        name: 'paths',
+        entries: [{ result: 'left' }],
+      });
+    });
+  });
+
+  it('says which uploaded tables are to be fixed', async () => {
+    const { root, api, settle } = await render();
+    api.upload.mockReturnValueOnce(
+      of<GeneratorUploadResult>({
+        added: ['loot'],
+        replaced: [],
+        errors: [],
+        conflicts: [],
+        undecided: [],
+        toFix: ['loot: not valid JSON5 (line 1, column 9: oops)'],
+      }),
+    );
+    const input = root.querySelector('input[type=file]') as HTMLInputElement;
+    Object.defineProperty(input, 'files', {
+      value: [new File(['{'], 'loot.json5')],
+      configurable: true,
+    });
+    input.dispatchEvent(new Event('change'));
+    await settle();
+    await settle();
+
+    expect(root.textContent).toContain('Added, but to be fixed in the Raw tab:');
+    expect(root.textContent).toContain('loot: not valid JSON5 (line 1, column 9: oops)');
   });
 
   it('rechecks the warnings when the window gets focus', async () => {

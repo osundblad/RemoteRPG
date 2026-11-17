@@ -90,4 +90,49 @@ class GeneratorHttpTests {
         assertThat(filled.statusCode()).isEqualTo(200);
         assertThat(json.readTree(filled.body()).get(1).asString()).isEqualTo("type: NPC\nname: 2");
     }
+
+    @Test
+    void anUndecidedFileIsUploadedAgainAsTheUserSays() throws Exception {
+        assertThat(post("/api/sessions", "{\"sessionName\":\"Gen\",\"displayName\":\"GM\"}").statusCode())
+                .isEqualTo(200);
+        String id = json.readTree(post("/api/generator/projects",
+                "{\"name\":\"Upload " + UUID.randomUUID() + "\",\"description\":\"\",\"isPublic\":false}").body())
+                .get("id").asString();
+        String list = "{\"tables\": [\"a\"]}";
+
+        JsonNode first = json.readTree(upload(id, "list.json", list, null).body());
+        assertThat(first.get("undecided").get(0).get("file").asString()).isEqualTo("list.json");
+        assertThat(first.get("added")).isEmpty();
+
+        HttpResponse<String> second = upload(id, "list.json", list, "formFiles=list.json");
+        assertThat(second.statusCode()).isEqualTo(200);
+        JsonNode result = json.readTree(second.body());
+        assertThat(result.get("undecided")).isEmpty();
+        assertThat(result.get("added").get(0).asString()).isEqualTo("list.json");
+        assertThat(json.readTree(get("/api/generator/projects/" + id + "/forms").body()).get(0).get("name").asString())
+                .isEqualTo("list.json");
+    }
+
+    /** Uploads one file; {@code kind} is an extra form field like {@code formFiles=list.json}, or null. */
+    private HttpResponse<String> upload(String projectId, String fileName, String content, String kind)
+            throws Exception {
+        String boundary = "b0undary";
+        StringBuilder body = new StringBuilder("--" + boundary + "\r\n"
+                + "Content-Disposition: form-data; name=\"files\"; filename=\"" + fileName + "\"\r\n"
+                + "Content-Type: application/json\r\n\r\n" + content + "\r\n");
+        if (kind != null) {
+            String[] field = kind.split("=", 2);
+            body.append("--").append(boundary).append("\r\n")
+                    .append("Content-Disposition: form-data; name=\"").append(field[0]).append("\"\r\n\r\n")
+                    .append(field[1]).append("\r\n");
+        }
+        body.append("--").append(boundary).append("--\r\n");
+        return http.send(HttpRequest.newBuilder(
+                                URI.create("http://localhost:" + port + "/api/generator/projects/" + projectId
+                                        + "/tables/upload"))
+                        .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+                        .header("X-XSRF-TOKEN", xsrf())
+                        .POST(HttpRequest.BodyPublishers.ofString(body.toString())).build(),
+                HttpResponse.BodyHandlers.ofString());
+    }
 }

@@ -377,8 +377,18 @@ campaign. The players never see them.
   use and download a project, read only. **Public projects** finds other GMs' public projects by name, description or
   GM.
 - In a project, the **tables** are listed on the left. **Add** creates an empty table, **Upload** adds table files
-  (`.json` or `.json5`, the format of the magic-item project, or a ZIP of them; tables that exist are replaced after asking), and
-  **Download** / **Download all** write them back. Sample tables are in `systems/Drakar & Demoner/tables/`.
+  (`.json` or `.json5`, the format of the magic-item project, or a ZIP of them; tables that exist are replaced after
+  asking), and **Download** / **Download all** write them back. Sample tables are in
+  `systems/Drakar & Demoner/tables/`.
+- A `.json` or `.json5` file is always read as a table first. When it is not clearly one (it does not parse but has
+  `$[...]` or `${...}` tags, or it parses but has no `entries`), the upload asks whether it is a **Table** or a
+  **Form** and says why, before anything is saved. When several files (or a ZIP) are uploaded, **Skip** leaves those
+  files out and uploads the rest; with one file, **Cancel** uploads nothing. Files in a ZIP's `forms/` folder are
+  always forms.
+- A table file that cannot be used as it is (it does not parse, has no entries, or breaks a rule such as a negative
+  weight) is still added, as uploaded, and marked in the list. It opens in the **Raw** tab with what to fix (the line
+  and column of a mistake); the Raw tab takes JSON5 too. Once saved fixed it is an ordinary table; until then it
+  cannot be rolled, and **Download all** writes it as it was uploaded.
 - The **editor** shows the table's rows (weight, its share of the table, result) and its sub-tables below. Drag a
   row's handle (or Alt+Up/Down) to move it. **Save** stores the changes; problems the server finds (a negative
   weight, an unclosed `${` or `$[`) are shown above the table, warnings (a `$[name]` no table answers to) do not stop the save.

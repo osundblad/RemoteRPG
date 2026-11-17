@@ -1,3 +1,5 @@
+import JSON5 from 'json5';
+
 /**
  * Random tables in the JSON format of the magic-item project, and the game masters' projects that hold them. A
  * result's {@code $[name]} rolls the table of that name: a sub-table of the table (or of the tables around it) first,
@@ -32,6 +34,8 @@ export interface GeneratorProjectInput {
 export interface GeneratorTableSummary {
   name: string;
   updatedAt: string;
+  /** Why the table cannot be used yet (it was uploaded broken, to be fixed in the Raw tab); null when it can. */
+  problem: string | null;
 }
 
 /**
@@ -72,11 +76,17 @@ export interface RandomTable {
 }
 
 /** A table with what may not work when it is rolled (for example a {@code $[name]} no table answers to). */
+/**
+ * A table of a project. One uploaded broken, to be fixed in the Raw tab, has no {@code table} but the uploaded text in
+ * {@code raw} and why it cannot be used in {@code problem}.
+ */
 export interface GeneratorTable {
   name: string;
-  table: RandomTable;
+  table: RandomTable | null;
   warnings: string[];
   updatedAt: string;
+  raw?: string | null;
+  problem?: string | null;
 }
 
 export interface GeneratorRollResult {
@@ -89,7 +99,23 @@ export interface GeneratorUploadResult {
   replaced: string[];
   conflicts: string[];
   errors: string[];
+  /**
+   * .json/.json5 files that may be a table or a form. When there are any, nothing was saved: the upload is to be sent
+   * again saying which each of them is.
+   */
+  undecided: UndecidedFile[];
+  /** Tables added as uploaded although they cannot be used yet, each with why: to be fixed in the Raw tab. */
+  toFix: string[];
 }
+
+/** An uploaded file that may be a table or a form, and why it is not clearly a table. */
+export interface UndecidedFile {
+  file: string;
+  reason: string;
+}
+
+/** What the uploader says an undecided file is; SKIP leaves it out of the upload. */
+export type UploadFileKind = 'TABLE' | 'FORM' | 'SKIP';
 
 export interface GeneratorFormSummary {
   name: string;
@@ -379,10 +405,33 @@ export function parseTableJson(text: string): { table: RandomTable } | { error: 
   try {
     value = JSON.parse(text);
   } catch (e) {
-    return { error: jsonErrorText(text, e instanceof Error ? e.message : String(e)) };
+    // JSON5 too (comments, unquoted names, trailing commas), as table files are uploaded.
+    try {
+      value = JSON5.parse(text);
+    } catch (e5) {
+      return { error: json5ErrorText(e5) ?? jsonErrorText(text, errorMessage(e)) };
+    }
+  }
+  // A table file as uploaded, {"table": {...}}, holds the table.
+  if (isObject(value) && value['name'] === undefined && isObject(value['table'])) {
+    value = value['table'];
   }
   const error = tableShapeError(value, 'The table');
   return error ? { error } : { table: value as RandomTable };
+}
+
+function errorMessage(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+/** "Line 3, column 7: invalid character '}'" from JSON5's error, or null when it has no position. */
+function json5ErrorText(e: unknown): string | null {
+  const error = e as { lineNumber?: number; columnNumber?: number; message?: string };
+  if (typeof error?.lineNumber !== 'number' || typeof error.columnNumber !== 'number') {
+    return null;
+  }
+  const detail = (error.message ?? '').replace(/^JSON5: /, '').replace(/ at \d+:\d+$/, '');
+  return `Line ${error.lineNumber}, column ${error.columnNumber}: ${detail}`;
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
