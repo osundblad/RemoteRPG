@@ -295,6 +295,44 @@ describe('CharacterSheetPanel', () => {
     expect(root.querySelector('.hp li:nth-child(4)')?.classList).toContain('down');
   });
 
+  it('shows the rolls of the hit die that hit each location, none for Total HP', async () => {
+    const { root } = await create();
+    const rolls = [...root.querySelectorAll('.hp li:not(.hp-columns) .rolls')];
+    // The text read out includes the hidden "hit on"; the visible part is just the rolls.
+    expect(rolls.map((e) => e.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      '',
+      'hit on 20',
+      'hit on 10-12',
+    ]);
+    expect(rolls.map((e) => e.querySelector('.sr-only')?.textContent)).toEqual([
+      undefined,
+      'hit on ',
+      'hit on ',
+    ]);
+    expect(rolls.map((e) => e.getAttribute('title'))).toEqual([null, 'Hit on 20', 'Hit on 10-12']);
+  });
+
+  it('makes the rolls column as wide as the longest rolls', async () => {
+    const d100 = {
+      ...hitPoints.tables[0],
+      die: 100,
+      locations: [
+        { id: 'l1', number: 1, name: 'Head', rollFrom: 1, rollTo: 50, box: null },
+        { id: 'l2', number: 2, name: 'Chest', rollFrom: 51, rollTo: 100, box: null },
+      ],
+    };
+    const { root } = await create({ ...hitPoints, tables: [d100] });
+    expect(
+      (root.querySelector('ul.hp') as HTMLElement).style.getPropertyValue('--rolls-chars'),
+    ).toBe('6');
+  });
+
+  it('shows no rolls column when the campaign uses no hit locations', async () => {
+    const { root } = await create({ ...hitPoints, hitLocationsUsed: false });
+    expect(root.querySelector('.hp .name')?.textContent).toBe('Total HP');
+    expect(root.querySelector('.hp .rolls')).toBeNull();
+  });
+
   it('lowers and raises a stat with - and +, and resets it by clicking the modified value', async () => {
     const { root, settle, fixture } = await create();
     fixture.componentRef.setInput('modifierStyle', 'DELTA');
@@ -1318,7 +1356,7 @@ describe('CharacterSheetPanel', () => {
       expect(ap('Total HP')).toBeUndefined();
       expect(
         [...root.querySelectorAll('.hp-columns span')].map((s) => s.textContent?.trim()),
-      ).toEqual(['', 'HP', 'AP']);
+      ).toEqual(['', '', 'HP', 'AP']);
       expect(root.querySelector('.hp .ap')?.getAttribute('title')).toBe(
         'Armor points: 2 base, Dragonskin +6, Cursed +1',
       );
@@ -1336,7 +1374,7 @@ describe('CharacterSheetPanel', () => {
       expect(root.querySelector('.hp .ap')).toBeNull();
       expect(
         [...root.querySelectorAll('.hp-columns span')].map((s) => s.textContent?.trim()),
-      ).toEqual(['', 'HP', '']);
+      ).toEqual(['', '', 'HP', '']);
     });
   });
 });

@@ -46,7 +46,7 @@ import {
   sheetToYaml,
   withoutUnknownNames,
 } from '../../core/sheet-yaml';
-import { locationsOf, tableOf } from '../../core/hit-tables';
+import { locationsOf, rollsOf, tableOf } from '../../core/hit-tables';
 import { DescriptionView } from '../description-view';
 import { ExperienceStepper } from '../../ui/experience-stepper';
 import { SheetSection } from './sheet-section';
@@ -1078,6 +1078,7 @@ export class CharacterSheetPanel {
       max: number;
       ap: number | null;
       apTitle: string;
+      rolls: string;
     }[] = [];
     const apOf = (base: number, number: number | null) => {
       const ap = armorPoints(sheet, base, number);
@@ -1089,6 +1090,7 @@ export class CharacterSheetPanel {
         key: TOTAL,
         name: 'Total HP',
         locationId: null,
+        rolls: '',
         ...sheet.total,
         ...(this.totalArmor() ? apOf(sheet.totalAp ?? 0, null) : noAp),
       });
@@ -1104,6 +1106,7 @@ export class CharacterSheetPanel {
             locationId: l.locationId,
             current: l.current,
             max: l.max,
+            rolls: rollsOf(location),
             ...(this.locationArmor() ? apOf(l.ap ?? 0, location.number) : noAp),
           });
         }

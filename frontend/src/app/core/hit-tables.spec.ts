@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { locationsByNumber, locationsOf, tableNamed, tableOf } from './hit-tables';
+import { locationsByNumber, locationsOf, rollsOf, tableNamed, tableOf } from './hit-tables';
 import { HitLocationTable, HitPoints } from './models';
 
 const humanoid: HitLocationTable = {
@@ -57,5 +57,12 @@ describe('hit location tables', () => {
       ['h3', 3, 'Head'],
       ['b4', 4, 'Tail'],
     ]);
+  });
+});
+
+describe('rollsOf', () => {
+  it('gives a range of rolls, or the one roll', () => {
+    expect(rollsOf({ rollFrom: 1, rollTo: 3 })).toBe('1-3');
+    expect(rollsOf({ rollFrom: 20, rollTo: 20 })).toBe('20');
   });
 });

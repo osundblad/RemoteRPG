@@ -15,7 +15,7 @@ import {
 import { BoardStore } from '../core/board.store';
 import { armorPoints, armorTitle } from '../core/gear';
 import { usedArea } from '../core/hit-figure';
-import { tableOf } from '../core/hit-tables';
+import { rollsOf, tableOf } from '../core/hit-tables';
 import { CharacterSheet, HitLocationBox } from '../core/models';
 import { Icon } from '../ui/icon';
 import { closeFromBackdrop, suppressContextMenu } from './backdrop';
@@ -436,10 +436,7 @@ export class HitPointFigure {
             box: location.box,
             max: values?.max ?? null,
             current: values?.current ?? 0,
-            rolls:
-              location.rollFrom === location.rollTo
-                ? `${location.rollFrom}`
-                : `${location.rollFrom}-${location.rollTo}`,
+            rolls: rollsOf(location),
             ...(armor && values ? apOf(values.ap ?? 0, location.number) : noAp),
           });
         }

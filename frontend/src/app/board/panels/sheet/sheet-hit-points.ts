@@ -12,6 +12,8 @@ export interface HpRow {
   max: number;
   ap: number | null;
   apTitle: string;
+  /** The rolls of the hit die that hit the location, e.g. "1-3"; empty for Total HP. */
+  rolls: string;
   /** Changed here and not saved yet. */
   unsaved: boolean;
 }
@@ -24,7 +26,7 @@ export interface HpRow {
   selector: 'app-sheet-hit-points',
   imports: [Icon, NgTemplateOutlet],
   template: `
-    <ul class="hp" aria-label="Hit points">
+    <ul class="hp" aria-label="Hit points" [style.--rolls-chars]="rollsChars()">
       @for (row of rows(); track row.key) {
         @if (row.key === firstLocationKey()) {
           <li class="hp-columns">
@@ -33,6 +35,9 @@ export interface HpRow {
                 <ng-container *ngTemplateOutlet="healAllButton" />
               }
             </span>
+            @if (hasRolls()) {
+              <span class="rolls-col" aria-hidden="true"></span>
+            }
             <span class="hp-col current" aria-hidden="true">HP</span>
             @if (locationRowsHaveAp()) {
               <span class="ap-col" aria-hidden="true">AP</span>
@@ -49,6 +54,13 @@ export interface HpRow {
           [class.unsaved]="row.unsaved"
         >
           <span class="name">{{ row.name }}</span>
+          @if (hasRolls()) {
+            <span class="rolls" [attr.title]="row.rolls ? 'Hit on ' + row.rolls : null">
+              @if (row.rolls) {
+                <span class="sr-only">hit on </span>{{ row.rolls }}
+              }
+            </span>
+          }
           @if (readOnly()) {
             <span class="current-hp" [attr.aria-label]="'Current HP of ' + row.name">{{
               row.current
@@ -127,6 +139,20 @@ export interface HpRow {
       .hp .unsaved input {
         outline: 1px dashed var(--accent);
       }
+      /* Wide enough for the longest rolls, e.g. "51-100" of a d100 table; the header cell is in the rows' font size
+         so that its ch is the same. */
+      .hp .rolls,
+      .hp-columns .rolls-col {
+        width: max(2.6rem, calc(var(--rolls-chars) * 1ch + 0.4rem));
+        flex-shrink: 0;
+        font-size: var(--text-sm);
+        text-align: center;
+      }
+      .hp .rolls {
+        color: var(--muted);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
       .hp .ap-gap {
         width: 3rem;
         flex-shrink: 0;
@@ -194,6 +220,12 @@ export class SheetHitPoints {
   );
   protected readonly locationRowsHaveAp = computed(() =>
     this.rows().some((r) => r.locationId !== null && r.ap !== null),
+  );
+  /** Whether a row has rolls of the hit die, so the rolls column is shown. */
+  protected readonly hasRolls = computed(() => this.rows().some((r) => r.rolls !== ''));
+  /** The length of the longest rolls, which the rolls column is made wide enough for. */
+  protected readonly rollsChars = computed(() =>
+    Math.max(0, ...this.rows().map((r) => r.rolls.length)),
   );
   protected readonly hasTotalRow = computed(() => this.rows().some((r) => r.locationId === null));
   /** Whether every row is at its max HP, counting changes not saved yet: nothing to heal. */

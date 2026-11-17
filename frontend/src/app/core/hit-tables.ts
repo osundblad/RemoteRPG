@@ -51,3 +51,10 @@ export function locationsByNumber(tables: readonly HitLocationTable[]): HitLocat
   }
   return [...byNumber.values()].map(({ names, ...l }) => ({ ...l, name: names.join(' / ') }));
 }
+
+/** The rolls of the hit die that hit a location, e.g. "1-3", or "20" when it is a single roll. */
+export function rollsOf(location: Pick<HitLocation, 'rollFrom' | 'rollTo'>): string {
+  return location.rollFrom === location.rollTo
+    ? `${location.rollFrom}`
+    : `${location.rollFrom}-${location.rollTo}`;
+}
