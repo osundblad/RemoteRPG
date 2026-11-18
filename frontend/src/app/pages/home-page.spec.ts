@@ -25,6 +25,8 @@ async function render(
           authStatus: () => of(status),
           me: () => throwError(() => new Error('no session')),
           logins: () => of(logins),
+          enterLogin: (participantId: string) =>
+            of(logins.find((l) => l.participantId === participantId)),
           ...api,
         },
       },
@@ -149,7 +151,7 @@ describe('HomePage games of this browser', () => {
     );
     expect(rows).toEqual(['SasserineOlle (Game Master) Open', 'C1Olle (player) Open']);
     (el.querySelector('[aria-label="Open C1 as Olle"]') as HTMLButtonElement).click();
-    await Promise.resolve();
+    await new Promise((resolve) => setTimeout(resolve));
     expect(enter).toHaveBeenCalledWith(expect.objectContaining({ participantId: 'p2' }));
     expect(navigate).toHaveBeenCalledWith(['/board']);
   });
@@ -166,6 +168,43 @@ describe('HomePage games of this browser', () => {
     expect(navigate).toHaveBeenCalledWith(['/board']);
     expect(el.querySelector('.continue')).toBeNull();
     expect(tabParticipant()).toBe('p1');
+  });
+
+  it("logs this browser in to a game before opening it, e.g. one of the user's from another device", async () => {
+    const enter = vi.fn();
+    const enterLogin = vi.fn(() => of(login('Elsewhere', 'p9', 'PLAYER')));
+    const el = await render(
+      { loginRequired: true, canHost: true, email: 'olle@example.com', role: 'USER' },
+      [login('Elsewhere', 'p9', 'PLAYER')],
+      { restore: async () => false, enter },
+      async () => true,
+      { enterLogin },
+    );
+
+    expect(el.textContent).toContain('Your games, and the ones this browser is in.');
+    (el.querySelector('[aria-label="Open Elsewhere as Olle"]') as HTMLButtonElement).click();
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(enterLogin).toHaveBeenCalledWith('p9');
+    expect(enter).toHaveBeenCalledWith(expect.objectContaining({ participantId: 'p9' }));
+  });
+
+  it('says so when a game cannot be opened', async () => {
+    const enter = vi.fn();
+    const el = await render(
+      open,
+      [login('Gone', 'p3', 'PLAYER')],
+      { restore: async () => false, enter },
+      async () => true,
+      { enterLogin: () => throwError(() => new Error('404')) },
+    );
+
+    (el.querySelector('[aria-label="Open Gone as Olle"]') as HTMLButtonElement).click();
+    await new Promise((resolve) => setTimeout(resolve));
+    TestBed.tick();
+
+    expect(enter).not.toHaveBeenCalled();
+    expect(el.textContent).toContain('Could not open Gone.');
   });
 
   it('shows no Continue card when the browser is in no game', async () => {

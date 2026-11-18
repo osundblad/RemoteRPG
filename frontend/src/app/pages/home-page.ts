@@ -23,7 +23,14 @@ import { tabParticipant } from '../core/tab-login';
         @if (logins().length) {
           <section class="card continue">
             <h2>Continue</h2>
-            <p class="hint">This browser is in these games. Each tab can be in a different one.</p>
+            <p class="hint">
+              {{
+                auth()?.email
+                  ? 'Your games, and the ones this browser is in.'
+                  : 'This browser is in these games.'
+              }}
+              Each tab can be in a different one.
+            </p>
             <ul>
               @for (login of logins(); track login.participantId) {
                 <li>
@@ -278,8 +285,15 @@ export class HomePage implements OnInit {
     }
   }
 
+  /** Opens a game of the list in this tab, logging this browser in to it if it is the user's from another device. */
   protected async open(login: SessionInfo): Promise<void> {
-    this.store.enter(login);
+    this.error.set(null);
+    try {
+      this.store.enter(await firstValueFrom(this.api.enterLogin(login.participantId)));
+    } catch {
+      this.error.set(`Could not open ${login.sessionName}.`);
+      return;
+    }
     await this.router.navigate(['/board']);
   }
 

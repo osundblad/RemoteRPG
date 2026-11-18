@@ -1,10 +1,6 @@
 package se.eris.rrpg.remoterpg.security;
 
 import jakarta.servlet.http.HttpServletRequest;
-import jakarta.servlet.http.HttpSession;
-import org.springframework.security.core.context.SecurityContext;
-import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
-import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.config.RrpgAuthProperties;
 import se.eris.rrpg.remoterpg.service.Users;
@@ -42,19 +38,10 @@ public class GeneratorOwner {
     }
 
     private String approvedGoogleEmail(HttpServletRequest request) {
-        HttpSession session = request.getSession(false);
-        if (session == null) {
-            return null;
-        }
-        Object stored = session.getAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY);
-        if (stored instanceof SecurityContext context
-                && context.getAuthentication() instanceof OAuth2AuthenticationToken token) {
-            if (!users.roleOf(token).map(Users.ServerRole::canHost).orElse(false)) {
-                return null;
-            }
-            Object claim = token.getPrincipal().getAttribute("email");
-            return claim == null ? null : claim.toString().trim().toLowerCase(Locale.ROOT);
-        }
-        return null;
+        return UserAccess.googleSignIn(request)
+                .filter(token -> users.roleOf(token).map(Users.ServerRole::canHost).orElse(false))
+                .map(token -> token.getPrincipal().getAttribute("email"))
+                .map(email -> email.toString().trim().toLowerCase(Locale.ROOT))
+                .orElse(null);
     }
 }

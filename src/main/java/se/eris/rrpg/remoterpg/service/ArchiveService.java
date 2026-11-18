@@ -357,6 +357,14 @@ public class ArchiveService {
      * returned info (with the new join code and the game master's rejoin key) lets them enter it.
      */
     public SessionInfo importArchive(ParticipantPrincipal actor, InputStream in) {
+        return importArchive(actor, in, null);
+    }
+
+    /**
+     * A new campaign from an archive, with the caller as its game master; a signed-in {@code userId} owns it and is
+     * its GM (see AccessControl.md).
+     */
+    public SessionInfo importArchive(ParticipantPrincipal actor, InputStream in, UUID userId) {
         Access.requireGm(actor);
         Contents contents = read(in);
         CampaignArchive archive = parse(contents.campaignFile(), contents.campaign());
@@ -381,6 +389,7 @@ public class ArchiveService {
                 hitPointsEnabled && Boolean.TRUE.equals(hitPoints.armorEnabled()),
                 archive.trackExperience(), archive.statModifierStyle(), derivedValues(archive), null));
         List<HitLocationTableDto> tableList = hitLocationTables(hitPoints);
+        session.setOwnerUserId(userId);
         sessions.save(session);
         UUID sessionId = session.getId();
         hitLocations.addAll(sessionId, tableList);
@@ -388,7 +397,9 @@ public class ArchiveService {
         String gmName = participants.findById(actor.participantId())
                 .map(Participant::getDisplayName)
                 .orElse("Game Master");
-        Participant gm = participants.save(new Participant(sessionId, gmName, Role.GM));
+        Participant newGm = new Participant(sessionId, gmName, Role.GM);
+        newGm.setUserId(userId);
+        Participant gm = participants.save(newGm);
 
         Map<UUID, UUID> imageIds = importImages(sessionId, listOf(archive.images()), contents.files());
         campaignStats.addAll(sessionId, archive.stats() == null

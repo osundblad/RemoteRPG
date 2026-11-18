@@ -6,9 +6,11 @@ import se.eris.rrpg.remoterpg.config.RrpgAuthProperties;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
+import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 
 import java.time.Instant;
 import java.util.Locale;
+import java.util.Optional;
 
 /**
  * The people who sign in with Google, and what each may do on the server (see AccessControl.md). The role is worked
@@ -46,16 +48,19 @@ public class Users {
     }
 
     private final AppUserRepository users;
+    private final GameSessionRepository campaigns;
     private final RrpgAuthProperties auth;
 
-    public Users(AppUserRepository users, RrpgAuthProperties auth) {
+    public Users(AppUserRepository users, GameSessionRepository campaigns, RrpgAuthProperties auth) {
         this.users = users;
+        this.campaigns = campaigns;
         this.auth = auth;
     }
 
     /**
      * Records a sign-in: a new user starts as pending (a superadmin as approved); a known one keeps their status, with
-     * the email and name Google gives now. Returns their role.
+     * the email and name Google gives now. The first superadmin is given the campaigns that have no owner (those from
+     * before user accounts). Returns their role.
      */
     public ServerRole signedIn(GoogleAccount account) {
         AppUser user = users.findByGoogleSub(account.sub())
@@ -66,8 +71,21 @@ public class Users {
         if (isSuperadmin(account)) {
             user.setStatus(UserStatus.APPROVED);
         }
-        users.save(user);
+        // Written now: the bulk update below refers to the user, and runs straight in the database.
+        users.saveAndFlush(user);
+        if (isSuperadmin(account) && auth.isFirstSuperadmin(account.email())) {
+            campaigns.assignOwnerless(user.getId());
+        }
         return roleOf(account);
+    }
+
+    /** The user of the account, unless they have never signed in or are blocked. */
+    @Transactional(readOnly = true)
+    public Optional<AppUser> userOf(GoogleAccount account) {
+        if (roleOf(account) == ServerRole.BLOCKED) {
+            return Optional.empty();
+        }
+        return users.findByGoogleSub(account.sub());
     }
 
     /** What the account may do now; PENDING for an account that has not signed in yet (and is no superadmin). */

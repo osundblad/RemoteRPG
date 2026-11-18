@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.web;
 
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.ContentDisposition;
@@ -24,6 +25,7 @@ import se.eris.rrpg.remoterpg.dto.RenameImageRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.Principals;
+import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.ArchiveService;
 import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.SessionService;
@@ -49,10 +51,12 @@ public class AdminSessionController {
     private final ArchiveService archives;
     private final Thumbnails thumbnails;
     private final AdminAccess access;
+    private final UserAccess users;
 
     public AdminSessionController(SessionService sessions, ImageService images, ArchiveService archives,
-                                  Thumbnails thumbnails, AdminAccess access) {
+                                  Thumbnails thumbnails, AdminAccess access, UserAccess users) {
         this.access = access;
+        this.users = users;
         this.sessions = sessions;
         this.images = images;
         this.archives = archives;
@@ -103,11 +107,12 @@ public class AdminSessionController {
      * this needs an approved user when the hosting gate is on.
      */
     @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public SessionInfo importArchive(@RequestParam("file") MultipartFile file, Principal principal)
-            throws IOException {
+    public SessionInfo importArchive(@RequestParam("file") MultipartFile file, Principal principal,
+                                     HttpServletRequest request) throws IOException {
         access.requireHost(principal);
         try (InputStream in = file.getInputStream()) {
-            return archives.importArchive(Principals.from(principal), in);
+            return archives.importArchive(Principals.from(principal), in,
+                    users.currentUserId(request).orElse(null));
         }
     }
 

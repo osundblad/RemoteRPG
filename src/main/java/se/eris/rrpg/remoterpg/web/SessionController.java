@@ -46,6 +46,7 @@ import se.eris.rrpg.remoterpg.dto.HitPointsDto;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.Principals;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
+import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.CampaignGears;
 import se.eris.rrpg.remoterpg.service.CampaignStates;
 import se.eris.rrpg.remoterpg.service.CampaignSkills;
@@ -61,7 +62,9 @@ import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 
 import java.security.Principal;
 import java.util.List;
+import java.util.Set;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.UUID;
 
 @RestController
@@ -83,13 +86,16 @@ public class SessionController {
 
     private final GeneratorOwner owners;
     private final JoinThrottle joinThrottle;
+    private final UserAccess users;
 
     public SessionController(SessionService sessions, MapService maps, ImageService images, SessionLogin login,
                              BoardEventPublisher publisher, Thumbnails thumbnails, CampaignStates campaignStates,
                              HitLocations hitLocations, CampaignStats campaignStats,
                              CharacterSheets characterSheets, CampaignSkills campaignSkills,
-                             CampaignGears campaignGears, GeneratorOwner owners, JoinThrottle joinThrottle) {
+                             CampaignGears campaignGears, GeneratorOwner owners, JoinThrottle joinThrottle,
+                             UserAccess users) {
         this.owners = owners;
+        this.users = users;
         this.joinThrottle = joinThrottle;
         this.campaignGears = campaignGears;
         this.campaignSkills = campaignSkills;
@@ -105,10 +111,13 @@ public class SessionController {
         this.thumbnails = thumbnails;
     }
 
-    /** Creates a session; the caller becomes its game master and is logged in. */
+    /**
+     * Creates a session; the caller becomes its game master and is logged in. A user signed in with Google owns it
+     * (see AccessControl.md).
+     */
     @PostMapping("/sessions")
     public SessionInfo create(@Valid @RequestBody CreateSessionRequest request, HttpServletRequest httpRequest) {
-        SessionInfo info = sessions.create(request);
+        SessionInfo info = sessions.create(request, users.currentUserId(httpRequest).orElse(null));
         login.login(new ParticipantPrincipal(info.participantId(), info.sessionId(), info.role()), httpRequest);
         return info;
     }
@@ -123,7 +132,7 @@ public class SessionController {
         joinThrottle.check(client);
         SessionService.JoinResult result;
         try {
-            result = sessions.join(request);
+            result = sessions.join(request, users.currentUserId(httpRequest).orElse(null));
         } catch (ResponseStatusException wrongCode) {
             if (wrongCode.getStatusCode() == HttpStatus.NOT_FOUND) {
                 joinThrottle.failed(client);
@@ -142,18 +151,41 @@ public class SessionController {
         return sessions.me(Principals.from(principal));
     }
 
-    /** Every campaign this browser is logged in to, the latest first, for choosing one in a new tab. */
+    /**
+     * Every campaign this browser is logged in to, the latest first, then the other campaigns of the user signed in
+     * with Google (from any device), for choosing one in a new tab. Open one with {@link #enter}.
+     */
     @GetMapping("/me/logins")
     public List<SessionInfo> logins(HttpServletRequest request) {
         List<SessionInfo> infos = new ArrayList<>();
+        Set<UUID> listed = new HashSet<>();
         for (ParticipantPrincipal principal : login.all(request)) {
             try {
                 infos.add(sessions.me(principal));
+                listed.add(principal.participantId());
             } catch (ResponseStatusException gone) {
                 // the campaign or the participant was deleted
             }
         }
+        users.currentUserId(request).ifPresent(userId -> sessions.campaignsOf(userId).stream()
+                .filter(info -> !listed.contains(info.participantId()))
+                .forEach(infos::add));
         return infos;
+    }
+
+    /**
+     * Logs this browser in as one of the campaigns of {@link #logins}: one it is logged in to already, or one of the
+     * signed-in user's own (404 for any other).
+     */
+    @PostMapping("/me/logins/{participantId}")
+    public SessionInfo enter(@PathVariable UUID participantId, HttpServletRequest request) {
+        ParticipantPrincipal principal = login.all(request).stream()
+                .filter(p -> p.participantId().equals(participantId))
+                .findFirst()
+                .orElseGet(() -> sessions.ownParticipant(users.currentUserId(request).orElse(null), participantId));
+        SessionInfo info = sessions.me(principal);
+        login.login(principal, request);
+        return info;
     }
 
     /** Logs the tab's campaign login out; the browser's other campaigns stay logged in. */

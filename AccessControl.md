@@ -6,7 +6,7 @@ This is the model to build towards; the "Today" notes say where the code is now.
 ## Identities
 
 - **Guest:** joins a campaign with its join code and a display name, and comes back with the rejoin key. A guest
-  exists only inside that one campaign and has no server-wide rights. (Today: every player is a guest.)
+  exists only inside that one campaign and has no server-wide rights.
 - **User:** signs in with Google. A new user starts as *pending* until an admin approves them; an admin can also
   *block* them.
 
@@ -69,8 +69,8 @@ while signed in.
 1. **Users** (done): a user table (Google `sub`, email, name, status pending/approved/blocked, admin flag).
    Superadmins come from `RRPG_SUPERADMINS`; the hosts of the older `RRPG_GM_ALLOWLIST` were moved there. Everyone
    can sign in; status is checked per request. Until the admin page of phase 3, only superadmins can host.
-2. **Membership:** participants linked to users (guests have none), campaigns to their owner. Signing in lists the
-   user's campaigns. Existing campaigns are migrated as described above.
+2. **Membership** (done): participants linked to users (guests have none), campaigns to their owner. Signing in lists
+   the user's campaigns, on any device. Existing campaigns go to the first superadmin when they sign in.
 3. **Admin:** a user administration page (approve, block, make admin); campaign ownership transfer.
 4. **Campaign roles:** owner versus GM; GMs add and remove players and add users by email; the owner manages GMs;
    entering as a player gives player rights.

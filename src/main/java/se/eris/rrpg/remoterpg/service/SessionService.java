@@ -155,12 +155,24 @@ public class SessionService {
     }
 
     public SessionInfo create(CreateSessionRequest request) {
-        GameSession session = sessions.save(new GameSession(validName(request.sessionName()), newJoinCode()));
+        return create(request, null);
+    }
+
+    /**
+     * A new campaign with the caller as its game master. A signed-in {@code userId} owns it and is its GM (see
+     * AccessControl.md); null creates it for a guest GM, as without the Google sign-in gate.
+     */
+    public SessionInfo create(CreateSessionRequest request, UUID userId) {
+        GameSession newSession = new GameSession(validName(request.sessionName()), newJoinCode());
+        newSession.setOwnerUserId(userId);
+        GameSession session = sessions.save(newSession);
         maps.save(new GameMap(session.getId(), "Map 1", 0, true));
         campaignStates.addDefaults(session.getId());
         hitLocations.addDefaults(session.getId());
         campaignStats.addDefaults(session.getId());
-        Participant gm = participants.save(new Participant(session.getId(), request.displayName().trim(), Role.GM));
+        Participant newGm = new Participant(session.getId(), request.displayName().trim(), Role.GM);
+        newGm.setUserId(userId);
+        Participant gm = participants.save(newGm);
         return info(session, gm);
     }
 
@@ -186,17 +198,55 @@ public class SessionService {
     }
 
     public JoinResult join(JoinSessionRequest request) {
+        return join(request, null);
+    }
+
+    /**
+     * Joins the campaign with its join code. A signed-in {@code userId} who is in it already gets their participant
+     * back, rejoin key or not; a rejoin key of a guest links that guest to them; otherwise they join as a new player
+     * of theirs. Without a user (a guest), the rejoin key gives the participant back, or a new player joins.
+     */
+    public JoinResult join(JoinSessionRequest request, UUID userId) {
         String code = request.joinCode().trim().toUpperCase(Locale.ROOT);
         GameSession session = sessions.findByJoinCode(code)
                 .orElseThrow(() -> Errors.notFound("No session with that join code"));
         String name = request.displayName().trim();
-        Participant participant = rejoining(session, request.rejoinKey())
+        Optional<Participant> own = userId == null
+                ? Optional.empty()
+                : participants.findBySessionIdAndUserId(session.getId(), userId);
+        Participant participant = own.or(() -> rejoining(session, request.rejoinKey()))
                 .map(returning -> {
                     returning.setDisplayName(name); // a returning player may pick a different name
+                    if (userId != null && returning.getUserId() == null) {
+                        returning.setUserId(userId); // a guest who signed in: theirs from now on
+                    }
                     return returning;
                 })
-                .orElseGet(() -> participants.save(new Participant(session.getId(), name, Role.PLAYER)));
+                .orElseGet(() -> {
+                    Participant newPlayer = new Participant(session.getId(), name, Role.PLAYER);
+                    newPlayer.setUserId(userId);
+                    return participants.save(newPlayer);
+                });
         return new JoinResult(info(session, participant), ParticipantDto.from(participant));
+    }
+
+    /** The campaigns the user is in, the newest membership first. */
+    @Transactional(readOnly = true)
+    public List<SessionInfo> campaignsOf(UUID userId) {
+        return participants.findByUserIdOrderByCreatedAtDesc(userId).stream()
+                .flatMap(participant -> sessions.findById(participant.getSessionId())
+                        .map(session -> info(session, participant)).stream())
+                .toList();
+    }
+
+    /** The user's own participant, to log in as from any device; 404 when it is not theirs. */
+    @Transactional(readOnly = true)
+    public ParticipantPrincipal ownParticipant(UUID userId, UUID participantId) {
+        return participants.findById(participantId)
+                .filter(participant -> userId != null && userId.equals(participant.getUserId()))
+                .map(participant -> new ParticipantPrincipal(participant.getId(), participant.getSessionId(),
+                        participant.getRole()))
+                .orElseThrow(() -> Errors.notFound("Not your campaign"));
     }
 
     private Optional<Participant> rejoining(GameSession session, String rejoinKey) {

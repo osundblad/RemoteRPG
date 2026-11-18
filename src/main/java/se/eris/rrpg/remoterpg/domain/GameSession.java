@@ -36,6 +36,9 @@ public class GameSession {
     @Column(nullable = false)
     private Instant createdAt;
 
+    /** The user who owns the campaign (see AccessControl.md); null for a campaign nobody signed in created. */
+    private UUID ownerUserId;
+
     public GameSession(String name, String joinCode) {
         this.id = UUID.randomUUID();
         this.name = name;

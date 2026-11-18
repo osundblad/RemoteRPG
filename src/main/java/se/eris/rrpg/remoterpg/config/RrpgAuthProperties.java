@@ -23,6 +23,11 @@ public record RrpgAuthProperties(boolean requireGoogleLogin, List<String> supera
         superadmins = superadmins == null ? List.of() : superadmins;
     }
 
+    /** True when the email is the first superadmin's: they own the campaigns from before user accounts. */
+    public boolean isFirstSuperadmin(String email) {
+        return email != null && !superadmins.isEmpty() && superadmins.getFirst().trim().equalsIgnoreCase(email.trim());
+    }
+
     /** True when the email is a superadmin's (case-insensitive, trimmed). */
     public boolean isSuperadmin(String email) {
         if (email == null) {

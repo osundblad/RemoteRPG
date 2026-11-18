@@ -46,6 +46,9 @@ public class Participant {
     @Column(nullable = false)
     private Instant createdAt;
 
+    /** The signed-in user this participant is, or null for a guest (see AccessControl.md). */
+    private UUID userId;
+
     public Participant(UUID sessionId, String displayName, Role role) {
         this.id = UUID.randomUUID();
         this.sessionId = sessionId;

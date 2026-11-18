@@ -70,9 +70,17 @@ export class ApiService {
     return this.http.get<SessionInfo>('/api/me');
   }
 
-  /** Every campaign this browser is logged in to, the latest first. */
+  /**
+   * Every campaign this browser is logged in to, the latest first, then the other campaigns of the user signed in
+   * with Google.
+   */
   logins(): Observable<SessionInfo[]> {
     return this.http.get<SessionInfo[]>('/api/me/logins');
+  }
+
+  /** Logs this browser in as one of {@link logins}, e.g. a campaign the signed-in user joined on another device. */
+  enterLogin(participantId: string): Observable<SessionInfo> {
+    return this.http.post<SessionInfo>(`/api/me/logins/${encodeURIComponent(participantId)}`, {});
   }
 
   logout(): Observable<void> {

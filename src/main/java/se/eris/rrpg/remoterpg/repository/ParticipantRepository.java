@@ -14,4 +14,10 @@ public interface ParticipantRepository extends JpaRepository<Participant, UUID> 
     Optional<Participant> findByIdAndSessionId(UUID id, UUID sessionId);
 
     Optional<Participant> findBySessionIdAndRejoinKey(UUID sessionId, String rejoinKey);
+
+    /** The user's participant in the campaign, if they are in it. */
+    Optional<Participant> findBySessionIdAndUserId(UUID sessionId, UUID userId);
+
+    /** Every campaign membership of the user, the newest first. */
+    List<Participant> findByUserIdOrderByCreatedAtDesc(UUID userId);
 }

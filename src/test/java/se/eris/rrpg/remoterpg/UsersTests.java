@@ -6,7 +6,11 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
+import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
+import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
+import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.service.Users.GoogleAccount;
 import se.eris.rrpg.remoterpg.service.Users.ServerRole;
@@ -24,6 +28,10 @@ class UsersTests {
     Users users;
     @Autowired
     AppUserRepository repository;
+    @Autowired
+    SessionService sessions;
+    @Autowired
+    GameSessionRepository campaigns;
 
     private static GoogleAccount account(String email) {
         return new GoogleAccount(UUID.randomUUID().toString(), email, true, "Someone");
@@ -103,6 +111,31 @@ class UsersTests {
         assertThat(users.signedIn(after)).isEqualTo(ServerRole.USER);
         assertThat(stored(after).getEmail()).isEqualTo("new.address@example.com");
         assertThat(stored(after).getName()).isEqualTo("Renamed");
+    }
+
+    @Test
+    void theFirstSuperadminIsGivenTheCampaignsFromBeforeUserAccounts() {
+        SessionInfo old = sessions.create(new CreateSessionRequest("From before accounts", "GM"));
+        GoogleAccount second = account("other.boss@example.com");
+        users.signedIn(second);
+        assertThat(campaigns.findById(old.sessionId()).orElseThrow().getOwnerUserId()).isNull();
+
+        GoogleAccount first = account("boss@example.com");
+        users.signedIn(first);
+
+        assertThat(campaigns.findById(old.sessionId()).orElseThrow().getOwnerUserId()).isEqualTo(stored(first).getId());
+    }
+
+    @Test
+    void aBlockedUserHasNoUser() {
+        GoogleAccount account = account("blocked@example.com");
+        users.signedIn(account);
+        AppUser user = stored(account);
+        assertThat(users.userOf(account)).map(AppUser::getId).contains(user.getId());
+        user.setStatus(UserStatus.BLOCKED);
+        repository.save(user);
+
+        assertThat(users.userOf(account)).isEmpty();
     }
 
     @Test
