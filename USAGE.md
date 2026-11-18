@@ -262,7 +262,9 @@ Anyone who has the join code can join the game. Treat the code like a password a
 ### Owner, GMs and players
 
 On a server where people sign in with Google ([AccessControl.md](AccessControl.md)), the campaign belongs to whoever
-created it: its **owner**. In **People**:
+created it: its **owner**. In **People**, icons after each name show who is who: a crown for each GM (gold for the
+owner), a shield for an admin of the server, and a dashed person for a guest who joined without signing in. A person
+can have several, e.g. a GM who is also an admin.
 
 - The owner makes a signed-in player a GM (**Make GM**) and back (**Make player**), removes GMs who have gone, and can
   give the campaign to another GM (**Make owner**). A guest who joined without signing in can only be a player.

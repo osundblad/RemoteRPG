@@ -77,6 +77,14 @@ describe('PeoplePanel', () => {
     vi.unstubAllGlobals();
   });
 
+  it('marks nobody a guest where nobody is signed in', () => {
+    const fixture = create({ selfId: 'a', isGm: false });
+    const root = fixture.nativeElement as HTMLElement;
+
+    expect(root.querySelector('.badge.guest')).toBeNull();
+    expect(root.querySelectorAll('.badge')).toHaveLength(1); // Gwen's GM crown
+  });
+
   it('lets the GM copy a link for themselves and every player, and remove disconnected players', () => {
     const removed: string[] = [];
     const fixture = create({ selfId: 'g', isGm: true, rejoinLink: async (p) => link(p) });
@@ -134,7 +142,9 @@ describe('PeoplePanel', () => {
     it('lets the owner make signed-in players GMs, GMs players, and give the campaign to a GM', () => {
       const { root, store, button, fixture } = createOwned('o');
 
-      expect(root.textContent).toContain('Owner');
+      expect(root.querySelector('.badge.owner')?.getAttribute('title')).toBe(
+        'Game Master, owner of the campaign',
+      );
       expect(button('Make Alice a GM')).not.toBeNull();
       expect(button('Make Gus a GM')).toBeNull(); // a guest cannot be a GM
       expect(button('Make Olle a player')).toBeNull(); // the owner stays GM
@@ -153,6 +163,33 @@ describe('PeoplePanel', () => {
         ) as HTMLButtonElement
       ).click();
       expect(store.transferOwnership).toHaveBeenCalledWith('h');
+    });
+
+    it('shows a crown for every GM, gold for the owner, a shield for admins and a mark for guests', () => {
+      const store = { setParticipantRole: vi.fn(), transferOwnership: vi.fn(), addMember: vi.fn() };
+      TestBed.configureTestingModule({ providers: [{ provide: BoardStore, useValue: store }] });
+      const fixture = TestBed.createComponent(PeoplePanel);
+      fixture.componentRef.setInput('participants', [
+        { ...owned[0], admin: true },
+        ...owned.slice(1),
+      ] satisfies Participant[]);
+      fixture.componentRef.setInput('selfId', 'a');
+      fixture.componentRef.setInput('isGm', false);
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
+      const badges = (name: string) =>
+        [
+          ...[...root.querySelectorAll('li')]
+            .find((li) => li.querySelector('.name')?.textContent?.includes(name))!
+            .querySelectorAll('.badge'),
+        ].map((b) => b.getAttribute('title'));
+
+      // Olle owns the campaign and is an admin: both icons.
+      expect(badges('Olle')).toEqual(['Game Master, owner of the campaign', 'Admin of the server']);
+      expect(badges('Hedda')).toEqual(['Game Master']);
+      expect(badges('Alice')).toEqual([]);
+      expect(badges('Gus')).toEqual(['Guest: joined without signing in']);
+      expect(root.textContent).toContain('(Game Master, owner)');
     });
 
     it('gives another GM no say over roles or GMs', () => {

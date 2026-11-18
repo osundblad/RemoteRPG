@@ -190,7 +190,7 @@ public class Users {
     }
 
     /** Whether the user is an approved admin, or a superadmin from the configuration. */
-    private boolean isAdmin(AppUser user) {
+    public boolean isAdmin(AppUser user) {
         return auth.isSuperadmin(user.getEmail()) || (user.isAdmin() && user.getStatus() == UserStatus.APPROVED);
     }
 

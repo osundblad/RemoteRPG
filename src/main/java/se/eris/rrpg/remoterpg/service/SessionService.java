@@ -18,6 +18,7 @@ import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.NoteDto;
 import se.eris.rrpg.remoterpg.dto.ParticipantDto;
+import se.eris.rrpg.remoterpg.dto.Presence;
 import se.eris.rrpg.remoterpg.dto.RejoinKeyResponse;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.WallDto;
@@ -77,6 +78,7 @@ public class SessionService {
     private final CampaignGears campaignGears;
     private final DiceRolls diceRolls;
     private final AppUserRepository users;
+    private final Users userService;
 
     public SessionService(GameSessionRepository sessions, ParticipantRepository participants,
                           TokenRepository tokens, StrokeRepository strokes, GameMapRepository maps,
@@ -84,7 +86,8 @@ public class SessionService {
                           StoredImageRepository images, FogService fog, PresenceService presence,
                           CampaignStates campaignStates, HitLocations hitLocations, CampaignStats campaignStats,
                           CampaignSkills campaignSkills, CampaignGears campaignGears, DiceRolls diceRolls,
-                          AppUserRepository users) {
+                          AppUserRepository users, Users userService) {
+        this.userService = userService;
         this.diceRolls = diceRolls;
         this.users = users;
         this.campaignGears = campaignGears;
@@ -269,7 +272,7 @@ public class SessionService {
                     return participants.save(newPlayer);
                 });
         return new JoinResult(info(session, participant),
-                ParticipantDto.from(participant, session.getOwnerUserId()));
+                participantDto(participant, Presence.DISCONNECTED, session));
     }
 
     /**
@@ -284,6 +287,16 @@ public class SessionService {
         return DisplayNames.checked(typed, false);
     }
 
+    /**
+     * The participant as everybody in the campaign sees them, with whether they own it and whether their user is an
+     * admin or superadmin of the server.
+     */
+    private ParticipantDto participantDto(Participant participant, Presence presence, GameSession session) {
+        boolean admin = participant.getUserId() != null
+                && users.findById(participant.getUserId()).map(userService::isAdmin).orElse(false);
+        return ParticipantDto.from(participant, presence, session.getOwnerUserId(), admin);
+    }
+
     /** An event for one campaign. */
     public record CampaignEvent(UUID sessionId, BoardEvent event) {
     }
@@ -296,9 +309,7 @@ public class SessionService {
         return participants.findByUserIdOrderByCreatedAtDesc(userId).stream()
                 .flatMap(participant -> sessions.findById(participant.getSessionId()).stream().map(session -> {
                     participant.setDisplayName(displayName);
-                    return new CampaignEvent(session.getId(), BoardEvent.participantUpdated(ParticipantDto.from(
-                            participant, presence.presenceOf(session.getId(), participant.getId()),
-                            session.getOwnerUserId())));
+                    return new CampaignEvent(session.getId(), BoardEvent.participantUpdated(participantDto(participant, presence.presenceOf(session.getId(), participant.getId()), session)));
                 }))
                 .toList();
     }
@@ -377,7 +388,7 @@ public class SessionService {
             token.setOwnerParticipantId(null);
             events.add(BoardEvent.tokenUpdated(token.getMapId(), TokenDto.from(tokens.save(token))));
         }
-        ParticipantDto removed = ParticipantDto.from(member, session.getOwnerUserId());
+        ParticipantDto removed = participantDto(member, Presence.DISCONNECTED, session);
         participants.delete(member);
         presence.remove(sessionId, participantId);
         events.add(BoardEvent.participantRemoved(removed));
@@ -405,8 +416,7 @@ public class SessionService {
             throw Errors.badRequest("Only someone signed in with Google can be a game master");
         }
         member.setRole(role);
-        return BoardEvent.participantUpdated(ParticipantDto.from(member,
-                presence.presenceOf(sessionId, participantId), session.getOwnerUserId()));
+        return BoardEvent.participantUpdated(participantDto(member, presence.presenceOf(sessionId, participantId), session));
     }
 
     /**
@@ -425,8 +435,7 @@ public class SessionService {
         Participant previous = participants.findById(actor.participantId()).orElseThrow();
         session.setOwnerUserId(next.getUserId());
         return List.of(previous, next).stream()
-                .map(p -> BoardEvent.participantUpdated(ParticipantDto.from(p,
-                        presence.presenceOf(sessionId, p.getId()), session.getOwnerUserId())))
+                .map(p -> BoardEvent.participantUpdated(participantDto(p, presence.presenceOf(sessionId, p.getId()), session)))
                 .toList();
     }
 
@@ -448,8 +457,7 @@ public class SessionService {
         }
         Participant member = new Participant(sessionId, user.getDisplayName(), Role.PLAYER);
         member.setUserId(user.getId());
-        return BoardEvent.participantUpdated(ParticipantDto.from(participants.save(member),
-                session.getOwnerUserId()));
+        return BoardEvent.participantUpdated(participantDto(participants.save(member), Presence.DISCONNECTED, session));
     }
 
     /** GM: a new join code; the old one no longer lets anyone join. Returns the new code. */
@@ -529,8 +537,7 @@ public class SessionService {
                 BoardService.settingsOf(session),
                 boards,
                 participants.findBySessionIdOrderByCreatedAt(sessionId).stream()
-                        .map(p -> ParticipantDto.from(p, presence.presenceOf(sessionId, p.getId()),
-                                session.getOwnerUserId()))
+                        .map(p -> participantDto(p, presence.presenceOf(sessionId, p.getId()), session))
                         .toList(),
                 campaignStates.list(sessionId),
                 hitLocations.get(sessionId),

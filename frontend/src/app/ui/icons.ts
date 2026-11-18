@@ -284,6 +284,17 @@ export const ICONS = {
     paths: ['M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2'],
     circles: [{ cx: 12, cy: 7, r: 4 }],
   },
+  /** A person in a dashed outline: a guest, who joined without signing in. */
+  guest: {
+    paths: [
+      { d: 'M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2', dash: '2.5 2.5' },
+      { d: 'M16 7a4 4 0 1 1-8 0a4 4 0 1 1 8 0', dash: '2.5 2.5' },
+    ],
+  },
+  /** A shield with a tick: an admin or superadmin of the server. */
+  shield: {
+    paths: ['M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z', 'm9 12 2 2 4-4'],
+  },
   /** A slanted pencil with a line across its tip: edit. */
   edit: {
     paths: ['M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z', 'm15 5 4 4'],

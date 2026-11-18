@@ -7,22 +7,23 @@ import java.util.UUID;
 
 /**
  * A participant as everybody in the campaign sees them. {@code account}: a signed-in user rather than a guest;
- * {@code owner}: the user who owns the campaign (see AccessControl.md).
+ * {@code owner}: the user who owns the campaign; {@code admin}: an admin or superadmin of the server (see
+ * AccessControl.md).
  */
 public record ParticipantDto(UUID id, String displayName, Role role, Presence presence, boolean account,
-                             boolean owner) {
+                             boolean owner, boolean admin) {
 
-    public static ParticipantDto from(Participant p, UUID ownerUserId) {
-        return from(p, Presence.DISCONNECTED, ownerUserId);
-    }
-
-    public static ParticipantDto from(Participant p, Presence presence, UUID ownerUserId) {
+    /**
+     * The participant as they are now: {@code ownerUserId} is the campaign's owner, {@code admin} whether their user is
+     * an admin or superadmin.
+     */
+    public static ParticipantDto from(Participant p, Presence presence, UUID ownerUserId, boolean admin) {
         return new ParticipantDto(p.getId(), p.getDisplayName(), p.getRole(), presence, p.getUserId() != null,
-                p.getUserId() != null && p.getUserId().equals(ownerUserId));
+                p.getUserId() != null && p.getUserId().equals(ownerUserId), admin);
     }
 
     /** Only who it is, e.g. for a presence change. */
     public static ParticipantDto stub(UUID participantId, Presence presence) {
-        return new ParticipantDto(participantId, null, null, presence, false, false);
+        return new ParticipantDto(participantId, null, null, presence, false, false, false);
     }
 }

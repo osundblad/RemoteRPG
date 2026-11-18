@@ -87,6 +87,21 @@ class CampaignRolesTests {
     }
 
     @Test
+    void everybodySeesWhoIsAnAdminOfTheServer_andWhoIsAGuest() {
+        AppUser ownerAccount = users.findById(ownerUser).orElseThrow();
+        ownerAccount.setStatus(UserStatus.APPROVED);
+        ownerAccount.setAdmin(true);
+        users.save(ownerAccount);
+
+        var seen = sessions.snapshot(alice, campaign.sessionId()).participants();
+
+        assertThat(seen).filteredOn(ParticipantDto::admin).extracting(ParticipantDto::id)
+                .containsExactly(owner.participantId());
+        assertThat(seen).filteredOn(p -> !p.account()).extracting(ParticipantDto::id)
+                .containsExactly(guest.participantId());
+    }
+
+    @Test
     void theOwnerMakesASignedInPlayerGm_andBackAgain() {
         BoardEvent event = sessions.setRole(owner, campaign.sessionId(), alice.participantId(), Role.GM);
 

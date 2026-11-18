@@ -59,6 +59,8 @@ export interface Participant {
   account?: boolean;
   /** The user who owns the campaign. */
   owner?: boolean;
+  /** An admin or superadmin of the server. */
+  admin?: boolean;
 }
 
 /** Whether running a game needs a Google sign-in, and whether this visitor may. */

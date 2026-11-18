@@ -21,7 +21,32 @@ import { ConfirmDialog } from '../confirm-dialog';
         <li>
           <span class="name">
             {{ p.displayName }}
-            <small>{{ p.owner ? 'Owner' : p.role === 'GM' ? 'GM' : '' }}</small>
+            <span class="badges">
+              @if (p.role === 'GM') {
+                <span
+                  class="badge"
+                  [class.owner]="p.owner"
+                  [title]="p.owner ? 'Game Master, owner of the campaign' : 'Game Master'"
+                >
+                  <app-icon name="game-master" [size]="14" />
+                  <span class="sr-only">{{
+                    p.owner ? '(Game Master, owner)' : '(Game Master)'
+                  }}</span>
+                </span>
+              }
+              @if (p.admin) {
+                <span class="badge admin" title="Admin of the server">
+                  <app-icon name="shield" [size]="14" />
+                  <span class="sr-only">(admin)</span>
+                </span>
+              }
+              @if (!p.account && accounts()) {
+                <span class="badge guest" title="Guest: joined without signing in">
+                  <app-icon name="guest" [size]="14" />
+                  <span class="sr-only">(guest)</span>
+                </span>
+              }
+            </span>
           </span>
           @if (p.id === selfId()) {
             @if (rejoinLink()) {
@@ -166,6 +191,21 @@ import { ConfirmDialog } from '../confirm-dialog';
     }
     .trash {
       grid-column: 4;
+    }
+    .badges {
+      display: inline-flex;
+      gap: var(--space-2xs);
+      vertical-align: middle;
+      color: var(--muted);
+    }
+    .badge {
+      display: inline-flex;
+    }
+    .badge.owner {
+      color: #e6b33a;
+    }
+    .badge.admin {
+      color: var(--accent);
     }
     .manage {
       grid-column: 1 / -1;
