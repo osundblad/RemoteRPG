@@ -126,6 +126,25 @@ class CampaignLoginFilterTests {
     }
 
     @Test
+    void theLoginOfABlockedUsersParticipantAuthenticatesNothing() throws Exception {
+        UUID userId = UUID.randomUUID();
+        ParticipantPrincipal login = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.PLAYER);
+        Participant participant = new Participant(login.sessionId(), "Blocked", Role.PLAYER);
+        participant.setId(login.participantId());
+        participant.setUserId(userId);
+        when(users.roleOf(any())).thenReturn(Users.ServerRole.USER);
+        when(logins.selected(any())).thenReturn(Optional.of(login));
+        when(participants.findById(login.participantId())).thenReturn(Optional.of(participant));
+        when(users.isBlocked(userId)).thenReturn(true);
+        SecurityContextHolder.clearContext();
+        Authentication[] seen = new Authentication[1];
+        filter.doFilter(new MockHttpServletRequest("GET", "/api/me"), new MockHttpServletResponse(),
+                (_, _) -> seen[0] = SecurityContextHolder.getContext().getAuthentication());
+
+        assertThat(seen[0]).isNull();
+    }
+
+    @Test
     void aRemovedParticipantsLoginAuthenticatesNothing() throws Exception {
         ParticipantPrincipal gone = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.PLAYER);
         when(users.roleOf(any())).thenReturn(Users.ServerRole.USER);

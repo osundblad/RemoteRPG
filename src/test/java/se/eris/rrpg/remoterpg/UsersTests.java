@@ -139,6 +139,24 @@ class UsersTests {
     }
 
     @Test
+    void aBlockedUserIsBlocked_butNeverASuperadmin() {
+        GoogleAccount account = account("to-block@example.com");
+        users.signedIn(account);
+        AppUser user = stored(account);
+        assertThat(users.isBlocked(user.getId())).isFalse();
+        user.setStatus(UserStatus.BLOCKED);
+        repository.save(user);
+        assertThat(users.isBlocked(user.getId())).isTrue();
+
+        GoogleAccount boss = account("boss@example.com");
+        users.signedIn(boss);
+        AppUser bossUser = stored(boss);
+        bossUser.setStatus(UserStatus.BLOCKED);
+        repository.save(bossUser);
+        assertThat(users.isBlocked(bossUser.getId())).isFalse();
+    }
+
+    @Test
     void someoneWhoNeverSignedInIsPending() {
         assertThat(users.roleOf(account("stranger@example.com"))).isEqualTo(ServerRole.PENDING);
     }

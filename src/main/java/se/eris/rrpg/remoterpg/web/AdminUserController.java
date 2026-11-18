@@ -9,10 +9,13 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import se.eris.rrpg.remoterpg.config.RrpgAuthProperties;
+import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.dto.AdminUserDto;
 import se.eris.rrpg.remoterpg.dto.UpdateUserRequest;
 import se.eris.rrpg.remoterpg.security.UserAccess;
+import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.Users;
+import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 
 import java.util.List;
 import java.util.UUID;
@@ -27,10 +30,14 @@ public class AdminUserController {
 
     private final Users users;
     private final UserAccess access;
+    private final SessionService sessions;
+    private final ParticipantSockets sockets;
 
-    public AdminUserController(Users users, UserAccess access) {
+    public AdminUserController(Users users, UserAccess access, SessionService sessions, ParticipantSockets sockets) {
         this.users = users;
         this.access = access;
+        this.sessions = sessions;
+        this.sockets = sockets;
     }
 
     @GetMapping
@@ -38,10 +45,18 @@ public class AdminUserController {
         return users.list(actor(authentication, request));
     }
 
+    /**
+     * Changes the user. Blocking also ends their open connections in every campaign at once; their logins stop working
+     * on their next request (see {@link se.eris.rrpg.remoterpg.security.CampaignLoginFilter}).
+     */
     @PatchMapping("/{userId}")
     public AdminUserDto update(@PathVariable UUID userId, @RequestBody UpdateUserRequest body,
                                Authentication authentication, HttpServletRequest request) {
-        return users.update(actor(authentication, request), userId, body);
+        AdminUserDto updated = users.update(actor(authentication, request), userId, body);
+        if (updated.status() == UserStatus.BLOCKED) {
+            sessions.participantIdsOf(userId).forEach(sockets::close);
+        }
+        return updated;
     }
 
     /** The caller's role, from what the request was authenticated with this time, and their own user id. */

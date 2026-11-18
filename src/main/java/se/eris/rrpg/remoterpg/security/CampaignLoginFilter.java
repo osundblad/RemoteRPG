@@ -25,7 +25,7 @@ import java.util.Optional;
 /**
  * Authenticates a request as the campaign login it names (see {@link SessionLogin}), for this request only, in the
  * participant's role as it is now. A login whose participant no longer exists (removed by the GM, or the campaign
- * deleted) authenticates nothing.
+ * deleted), or is a user who has been blocked, authenticates nothing.
  * <p>
  * A Google sign-in kept in the HTTP session gets the roles its user has now (see {@link UserAccess}), not the ones it
  * was signed in with, and they are added to the participant's; a blocked user's sign-in is dropped.
@@ -71,10 +71,12 @@ public class CampaignLoginFilter extends OncePerRequestFilter {
 
     /**
      * The login as its participant is now: with the role they have in the campaign now (so making someone GM, or no
-     * longer GM, takes effect at once), or as a player when a GM entered as one. Empty when the participant is gone.
+     * longer GM, takes effect at once), or as a player when a GM entered as one. Empty when the participant is gone,
+     * or is a user who has been blocked.
      */
     private Optional<ParticipantPrincipal> current(ParticipantPrincipal stored) {
         return participants.findById(stored.participantId())
+                .filter(participant -> participant.getUserId() == null || !users.isBlocked(participant.getUserId()))
                 .map(participant -> new ParticipantPrincipal(participant.getId(), participant.getSessionId(),
                         stored.asPlayer() ? Role.PLAYER : participant.getRole(),
                         stored.asPlayer() && participant.getRole() == Role.GM));

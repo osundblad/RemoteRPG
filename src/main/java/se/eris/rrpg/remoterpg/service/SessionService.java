@@ -263,6 +263,12 @@ public class SessionService {
                 .toList();
     }
 
+    /** The participants the user is, in every campaign: e.g. to cut them off when the user is blocked. */
+    @Transactional(readOnly = true)
+    public List<UUID> participantIdsOf(UUID userId) {
+        return participants.findByUserIdOrderByCreatedAtDesc(userId).stream().map(Participant::getId).toList();
+    }
+
     /** The user's own participant, to log in as from any device; 404 when it is not theirs. */
     @Transactional(readOnly = true)
     public ParticipantPrincipal ownParticipant(UUID userId, UUID participantId) {

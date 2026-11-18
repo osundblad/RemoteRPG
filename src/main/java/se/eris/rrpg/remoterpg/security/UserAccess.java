@@ -69,6 +69,11 @@ public class UserAccess {
         return googleSignIn(request).flatMap(UserAccess::accountOf).flatMap(users::userOf).map(AppUser::getId);
     }
 
+    /** Whether the user is blocked now: their campaign logins stop working. */
+    public boolean isBlocked(UUID userId) {
+        return users.isBlocked(userId);
+    }
+
     /** The sign-in's role now; empty when it is no Google sign-in. */
     public Optional<Users.ServerRole> roleOf(Authentication authentication) {
         return accountOf(authentication).map(users::roleOf);

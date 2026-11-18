@@ -1,7 +1,7 @@
 # Access control
 
 Who may do what in RemoteRPG: server roles for people with accounts (RBAC), and roles within each campaign (ACL).
-This is the model to build towards; the "Today" notes say where the code is now.
+All five phases below are built; the one "Today" note says where the code still differs.
 
 ## Identities
 
@@ -79,4 +79,6 @@ while signed in.
    codes; the owner makes and removes GMs and hands the campaign over; entering as a player gives player rights.
    A login's role is read from the database on every request. In a campaign nobody owns (made without Google
    sign-in), every GM does what the owner does.
-5. **Immediate effect:** blocked users and removed GMs are cut off at once, as removed players already are.
+5. **Immediate effect** (done): blocked users and removed GMs are cut off at once, as removed players are: their
+   campaign logins stop working on the next request, and their open connections are closed. A guest login the same
+   person made without signing in is not theirs as a user, and is not affected.

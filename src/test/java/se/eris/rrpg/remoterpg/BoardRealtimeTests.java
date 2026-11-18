@@ -3,6 +3,17 @@ package se.eris.rrpg.remoterpg;
 import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import se.eris.rrpg.remoterpg.domain.AppUser;
+import se.eris.rrpg.remoterpg.domain.Participant;
+import se.eris.rrpg.remoterpg.domain.UserStatus;
+import se.eris.rrpg.remoterpg.dto.UpdateUserRequest;
+import se.eris.rrpg.remoterpg.repository.AppUserRepository;
+import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
+import se.eris.rrpg.remoterpg.web.AdminUserController;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
 import org.springframework.messaging.converter.JacksonJsonMessageConverter;
@@ -22,6 +33,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.ExecutionException;
@@ -38,6 +50,12 @@ class BoardRealtimeTests {
 
     @LocalServerPort
     int port;
+    @Autowired
+    AppUserRepository appUsers;
+    @Autowired
+    ParticipantRepository participantRepository;
+    @Autowired
+    AdminUserController adminUsers;
 
     private final ObjectMapper json = new ObjectMapper();
 
@@ -518,5 +536,39 @@ class BoardRealtimeTests {
             Thread.sleep(50);
         }
         assertThat(session.isConnected()).as("the connection was closed").isFalse();
+    }
+
+    @Test
+    void aBlockedUserIsCutOffInEveryCampaign() throws Exception {
+        Client gm = new Client();
+        JsonNode created = gm.post("/api/sessions", "{\"sessionName\":\"Campaign\",\"displayName\":\"GM\"}");
+        UUID sessionId = UUID.fromString(created.get("sessionId").asString());
+        Client player = new Client();
+        UUID playerId = UUID.fromString(player.post("/api/sessions/join",
+                "{\"joinCode\":\"" + created.get("joinCode").asString() + "\",\"displayName\":\"Mallory\"}")
+                .get("participantId").asString());
+        // Mallory is a signed-in user (as if she had joined while signed in with Google).
+        AppUser mallory = appUsers.save(new AppUser(UUID.randomUUID().toString(), "mallory-" + playerId + "@example.com",
+                "Mallory"));
+        Participant participant = participantRepository.findById(playerId).orElseThrow();
+        participant.setUserId(mallory.getId());
+        participantRepository.save(participant);
+
+        StompSession playerWs = player.connect();
+        subscribe(playerWs, "/topic/session/" + sessionId + "/board/players");
+        Thread.sleep(500); // let the subscription register
+        assertThat(player.status("/api/me")).isEqualTo(200);
+
+        // A superadmin blocks her on the Users page.
+        AppUser root = appUsers.save(new AppUser(UUID.randomUUID().toString(), "root-" + playerId + "@example.com",
+                "Root"));
+        adminUsers.update(mallory.getId(), new UpdateUserRequest(UserStatus.BLOCKED, null),
+                UsernamePasswordAuthenticationToken.authenticated(root, null,
+                        List.of(new SimpleGrantedAuthority("ROLE_SUPERADMIN"))),
+                new MockHttpServletRequest());
+
+        awaitDisconnected(playerWs);
+        assertThat(player.status("/api/me")).isEqualTo(401);
+        assertThat(player.status("/api/sessions/" + sessionId + "/board")).isEqualTo(401);
     }
 }

@@ -164,6 +164,17 @@ public class Users {
                 auth.isSuperadmin(user.getEmail()), user.getCreatedAt(), user.getLastSignedInAt());
     }
 
+    /**
+     * Whether the user is blocked now; a superadmin from the configuration never is. Their campaign logins stop
+     * working at once (see AccessControl.md).
+     */
+    @Transactional(readOnly = true)
+    public boolean isBlocked(UUID userId) {
+        return users.findById(userId)
+                .map(user -> user.getStatus() == UserStatus.BLOCKED && !auth.isSuperadmin(user.getEmail()))
+                .orElse(false);
+    }
+
     /** The user of the account, unless they have never signed in or are blocked. */
     @Transactional(readOnly = true)
     public Optional<AppUser> userOf(GoogleAccount account) {
