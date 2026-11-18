@@ -193,7 +193,7 @@ Below the list the GM also finds:
 - **Import objects (zip):** puts the objects of a zip from the [object generator](#object-generator) on the shown
   map, laid out in rows around the middle of your view, hidden from the players like any new object. Their pictures
   go into the campaign's image library, under **Objects/** and the zip's name (`Forest.objects.zip` →
-  `Objects/Forest`), to reuse for other objects. **Make objects** opens the object generator in a new tab.
+  `Objects/Forest`), to reuse for other objects. **Make objects** opens the object generator; its back arrow returns to the board.
 
 **Darkness** (with fog of war) turns an object into an area the PCs can barely see in, such as a darkness spell. A
 line of sight reaches only **Vision inside** squares (0 to 30) into it, whether the PC stands inside it or looks in

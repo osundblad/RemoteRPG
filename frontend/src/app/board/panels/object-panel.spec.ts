@@ -42,7 +42,10 @@ describe('ObjectPanel import', () => {
     input.dispatchEvent(new Event('change'));
 
     expect(imported).toEqual([file]);
-    expect(el.querySelector('a[href="#/objects"]')?.textContent).toContain('Make objects');
+    const make = el.querySelector('a[href="#/objects"]');
+    expect(make?.textContent).toContain('Make objects');
+    // In this tab: going there and back again should not pile up tabs.
+    expect(make?.getAttribute('target')).toBeNull();
     expect(
       [...el.querySelectorAll('button')].some((b) =>
         b.textContent?.includes('Import objects (zip)'),

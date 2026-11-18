@@ -237,10 +237,7 @@ const MAX_SIZE = 50;
           (change)="onImport($event)"
         />
       </div>
-      <p class="make">
-        <a href="#/objects" target="_blank" rel="noopener">Make objects</a> on the object generator
-        page.
-      </p>
+      <p class="make"><a href="#/objects">Make objects</a> on the object generator page.</p>
     }
 
     @if (selected(); as o) {
