@@ -1,0 +1,77 @@
+# Access control
+
+Who may do what in RemoteRPG: server roles for people with accounts (RBAC), and roles within each campaign (ACL).
+This is the model to build towards; the "Today" notes say where the code is now.
+
+## Identities
+
+- **Guest:** joins a campaign with its join code and a display name, and comes back with the rejoin key. A guest
+  exists only inside that one campaign and has no server-wide rights. (Today: every player is a guest.)
+- **User:** signs in with Google. A new user starts as *pending* until an admin approves them; an admin can also
+  *block* them. (Today: only hosts sign in, and only the emails in `RRPG_GM_ALLOWLIST` may.)
+
+## Server roles (RBAC)
+
+| Role          | Who                                                                                                   | Can                                                                                                     |
+|---------------|-------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------|
+| superadmin    | Emails in configuration (`RRPG_SUPERADMINS`), never stored in the database, so nobody can lock themselves out | Everything an admin can, and make or unmake admins                                                       |
+| admin         | Users a superadmin made admin                                                                         | Approve, block and unblock users; see every campaign; transfer a campaign's ownership; delete campaigns |
+| approved user | Users an admin approved                                                                               | Create campaigns (becoming their owner); play in campaigns; own random-table projects                   |
+| pending user  | Signed in, not yet approved                                                                           | Play in campaigns they are invited to or join by code; nothing else                                     |
+| blocked user  | Blocked by an admin                                                                                   | Nothing: their sessions and connections end at once                                                     |
+
+## Campaign roles (ACL, per campaign)
+
+| Role   | Who                                                     | Can                                                                                                          |
+|--------|---------------------------------------------------------|--------------------------------------------------------------------------------------------------------------|
+| owner  | One user: the creator, until ownership is transferred   | Everything a GM can, and: delete the campaign, transfer ownership to another GM, make GMs, remove GMs        |
+| GM     | Users the owner made GMs (the owner is always a GM)     | Run the game: everything in the campaign except the owner's rights; add and remove players; regenerate the join code |
+| player | Users or guests who joined or were added                | Play: what the campaign's rules allow (move and edit their own tokens, roll, ping, draw if allowed...)        |
+
+- **Entering:** a user enters any campaign they belong to, from any device: signing in lists them all. A GM may enter
+  **as a player**: the server then grants only player rights for that session. (Today: the Player view only changes
+  what the GM sees.)
+- **Joining:** the join code adds the joiner as a player: a signed-in user becomes a member they can come back to; a
+  guest gets a rejoin key. The GM can also add an existing user directly (by email). A join code stays valid until a
+  GM regenerates it, which stops new joins with the old one.
+- **Leaving and removal:** a GM removes a player, or the owner removes a GM; it takes effect at once (sessions,
+  connections, and their tokens go back to the GMs). A campaign always has its owner as a GM; the owner can leave only
+  by transferring ownership first.
+
+## Resources
+
+- **Tokens:** owned by one player of the campaign, or by the GMs when it has no owner. One owner keeps the interface
+  simple; several owners per token (e.g. a shared companion) may come later. The owner moves and edits their tokens,
+  and sees and edits their characters' sheets; the GMs can do anything with any token. Players never remove other
+  players' tokens. (Today: as described; a player may remove a token they own only while the campaign lets players add
+  tokens.)
+- **Objects, walls, fog, notes, maps:** the GMs'. Players see what is revealed to them; objects marked as movable by
+  players can be moved by them.
+- **Image library:** per campaign. GMs manage it; players can upload a picture for their own token, within limits.
+- **Random-table projects:** owned by an approved user; private or public (read-only for every other approved user).
+  A campaign that uses a project can roll on it regardless.
+
+## Enforcement
+
+- Every check is made by the server, on every request and WebSocket message. The frontend only hides what you cannot
+  do.
+- A user's server role and status are checked on every request, so blocking, unapproving or demoting takes effect
+  immediately, not when the sign-in expires.
+
+## Existing campaigns
+
+Campaigns from before accounts are given to the first superadmin (the first email in `RRPG_SUPERADMINS`) as owner.
+Their participants stay guests, with their rejoin keys; a player can link themselves to an account by joining again
+while signed in.
+
+## Implementation phases
+
+1. **Users:** a user table (Google `sub`, email, name, status pending/approved/blocked, admin flag). Superadmins come
+   from `RRPG_SUPERADMINS` (today's `RRPG_GM_ALLOWLIST` becomes it). Everyone can sign in; status is checked per
+   request.
+2. **Membership:** participants linked to users (guests have none), campaigns to their owner. Signing in lists the
+   user's campaigns. Existing campaigns are migrated as described above.
+3. **Admin:** a user administration page (approve, block, make admin); campaign ownership transfer.
+4. **Campaign roles:** owner versus GM; GMs add and remove players and add users by email; the owner manages GMs;
+   entering as a player gives player rights.
+5. **Immediate effect:** blocked users and removed GMs are cut off at once, as removed players already are.
