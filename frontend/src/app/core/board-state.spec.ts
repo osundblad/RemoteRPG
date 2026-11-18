@@ -340,6 +340,39 @@ describe('applyEvent', () => {
     expect(removed.participants).toHaveLength(0);
   });
 
+  it('updates a participant whose role changed, keeping how present they are, and adds one a GM added', () => {
+    const bob = { id: 'p', displayName: 'Bob', role: 'PLAYER', presence: 'DISCONNECTED' } as const;
+    const joined = applyEvent(
+      empty,
+      event({ type: 'PARTICIPANT_JOINED', mapId: null, participant: bob }),
+    );
+
+    const promoted = applyEvent(
+      joined,
+      event({
+        type: 'PARTICIPANT_UPDATED',
+        mapId: null,
+        participant: { ...bob, role: 'GM', presence: 'DISCONNECTED', account: true },
+      }),
+    );
+    expect(promoted.participants).toEqual([
+      { ...bob, role: 'GM', presence: 'CONNECTED', account: true },
+    ]);
+
+    const added = applyEvent(
+      promoted,
+      event({
+        type: 'PARTICIPANT_UPDATED',
+        mapId: null,
+        participant: { id: 'c', displayName: 'Cara', role: 'PLAYER', presence: 'DISCONNECTED' },
+      }),
+    );
+    expect(added.participants.map((p) => [p.id, p.presence])).toEqual([
+      ['p', 'CONNECTED'],
+      ['c', 'DISCONNECTED'],
+    ]);
+  });
+
   it('does not mutate the previous state', () => {
     const before = applyEvent(empty, event({ type: 'TOKEN_ADDED', token }));
     const after = withTokenPosition(before, 'm1', 't1', 9, 9);

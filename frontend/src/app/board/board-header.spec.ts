@@ -157,3 +157,36 @@ describe('BoardHeader rename', () => {
     expect(root.querySelector('strong')!.getAttribute('title')).toBe('');
   });
 });
+
+describe('BoardHeader campaign roles', () => {
+  it('lets a GM ask for a new join code', () => {
+    const { fixture, root } = render(true);
+    fixture.componentRef.setInput('joinCode', 'ABCD');
+    fixture.detectChanges();
+    let asked = 0;
+    fixture.componentInstance.newJoinCode.subscribe(() => asked++);
+
+    (
+      [...root.querySelectorAll('button')].find(
+        (b) => b.textContent?.trim() === 'New code',
+      ) as HTMLButtonElement
+    ).click();
+
+    expect(asked).toBe(1);
+  });
+
+  it('lets a GM who entered as a player go back to being GM', () => {
+    const { fixture, root } = render(false);
+    const back = () =>
+      [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Back to GM');
+    expect(back()).toBeUndefined();
+    fixture.componentRef.setInput('asPlayer', true);
+    fixture.detectChanges();
+    let asked = 0;
+    fixture.componentInstance.backToGm.subscribe(() => asked++);
+
+    (back() as HTMLButtonElement).click();
+
+    expect(asked).toBe(1);
+  });
+});

@@ -1,7 +1,12 @@
 import { TestBed } from '@angular/core/testing';
 import { Client } from '@stomp/stompjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BoardSocketService, REMOVED_CLOSE_CODE, SocketHandlers } from './board-socket.service';
+import {
+  BoardSocketService,
+  REMOVED_CLOSE_CODE,
+  ROLE_CHANGED_CLOSE_CODE,
+  SocketHandlers,
+} from './board-socket.service';
 
 /** The STOMP client the service activated last, so a test can play the server's part. */
 let lastClient: Client;
@@ -30,6 +35,16 @@ describe('BoardSocketService', () => {
     } as CloseEvent);
     expect(handlers.onRefused).toHaveBeenCalledWith('Removed from the game');
     expect(service.state()).toBe('connecting');
+  });
+
+  it('reports a changed role, so the caller enters again in it', () => {
+    const onRoleChanged = vi.fn();
+    service.connect('s1', 'p1', false, { ...handlers, onRoleChanged });
+
+    lastClient.onWebSocketClose({ code: ROLE_CHANGED_CLOSE_CODE, reason: '' } as CloseEvent);
+
+    expect(onRoleChanged).toHaveBeenCalled();
+    expect(handlers.onRefused).not.toHaveBeenCalled();
   });
 
   it('just reconnects after any other lost connection', () => {

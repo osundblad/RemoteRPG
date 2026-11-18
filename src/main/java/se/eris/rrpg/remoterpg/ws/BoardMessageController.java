@@ -52,6 +52,7 @@ import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
 import se.eris.rrpg.remoterpg.dto.SessionSettings;
 import se.eris.rrpg.remoterpg.dto.RevealTokenCommand;
 import se.eris.rrpg.remoterpg.dto.SetActedCommand;
+import se.eris.rrpg.remoterpg.dto.SetRoleCommand;
 import se.eris.rrpg.remoterpg.dto.SetTokenStateCommand;
 import se.eris.rrpg.remoterpg.dto.StatesCommand;
 import se.eris.rrpg.remoterpg.dto.SetTurnCommand;
@@ -477,6 +478,27 @@ public class BoardMessageController {
         sessions.removeParticipant(actor, sessionId, participantId)
                 .forEach(event -> publisher.publish(sessionId, event));
         sockets.close(participantId);
+    }
+
+    /**
+     * Owner: makes a participant a GM or a player. Their open connections are closed once it is announced, so they
+     * come back in their new role (a GM's connection carries what a player may not see).
+     */
+    @MessageMapping("/session/{sessionId}/participant/{participantId}/role")
+    public void setRole(@DestinationVariable UUID sessionId, @DestinationVariable UUID participantId,
+                        @Payload SetRoleCommand cmd, Principal principal) {
+        ParticipantPrincipal actor = Principals.from(principal);
+        publisher.publish(sessionId, sessions.setRole(actor, sessionId, participantId, cmd.role()));
+        sockets.close(participantId, ParticipantSockets.ROLE_CHANGED);
+    }
+
+    /** Owner: gives the campaign to another GM who is signed in. */
+    @MessageMapping("/session/{sessionId}/participant/{participantId}/owner")
+    public void transferOwnership(@DestinationVariable UUID sessionId, @DestinationVariable UUID participantId,
+                                  Principal principal) {
+        ParticipantPrincipal actor = Principals.from(principal);
+        sessions.transferOwnership(actor, sessionId, participantId)
+                .forEach(event -> publisher.publish(sessionId, event));
     }
 
     // ---- pings ----

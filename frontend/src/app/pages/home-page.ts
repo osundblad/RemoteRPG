@@ -49,6 +49,16 @@ import { tabParticipant } from '../core/tab-login';
                   >
                     Open
                   </button>
+                  @if (login.role === 'GM') {
+                    <button
+                      type="button"
+                      [attr.aria-label]="'Open ' + login.sessionName + ' as a player'"
+                      title="Enter with only a player's rights, to see and do what your players can"
+                      (click)="open(login, true)"
+                    >
+                      As player
+                    </button>
+                  }
                 </li>
               }
             </ul>
@@ -290,11 +300,14 @@ export class HomePage implements OnInit {
     }
   }
 
-  /** Opens a game of the list in this tab, logging this browser in to it if it is the user's from another device. */
-  protected async open(login: SessionInfo): Promise<void> {
+  /**
+   * Opens a game of the list in this tab, logging this browser in to it if it is the user's from another device; a
+   * GM may enter as a player, with only a player's rights.
+   */
+  protected async open(login: SessionInfo, asPlayer = false): Promise<void> {
     this.error.set(null);
     try {
-      this.store.enter(await firstValueFrom(this.api.enterLogin(login.participantId)));
+      this.store.enter(await firstValueFrom(this.api.enterLogin(login.participantId, asPlayer)));
     } catch {
       this.error.set(`Could not open ${login.sessionName}.`);
       return;

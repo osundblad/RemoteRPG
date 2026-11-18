@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.dto.AddMemberRequest;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.BoardSnapshot;
 import se.eris.rrpg.remoterpg.dto.CampaignStateDto;
@@ -62,6 +63,7 @@ import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 
 import java.security.Principal;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -178,14 +180,31 @@ public class SessionController {
      * signed-in user's own (404 for any other).
      */
     @PostMapping("/me/logins/{participantId}")
-    public SessionInfo enter(@PathVariable UUID participantId, HttpServletRequest request) {
-        ParticipantPrincipal principal = login.all(request).stream()
+    public SessionInfo enter(@PathVariable UUID participantId,
+                             @RequestParam(defaultValue = "false") boolean asPlayer, HttpServletRequest request) {
+        ParticipantPrincipal known = login.all(request).stream()
                 .filter(p -> p.participantId().equals(participantId))
                 .findFirst()
                 .orElseGet(() -> sessions.ownParticipant(users.currentUserId(request).orElse(null), participantId));
+        // The role is checked again on every request; asPlayer makes a GM act as a player (see AccessControl.md).
+        ParticipantPrincipal principal = new ParticipantPrincipal(known.participantId(), known.sessionId(),
+                known.role(), asPlayer);
         SessionInfo info = sessions.me(principal);
         login.login(principal, request);
         return info;
+    }
+
+    /** GM: adds a user who has signed in, by email, as a player; the campaign is then in their list. */
+    @PostMapping("/sessions/{sessionId}/members")
+    public void addMember(@PathVariable UUID sessionId, @Valid @RequestBody AddMemberRequest body,
+                          Principal principal) {
+        publisher.publish(sessionId, sessions.addMember(Principals.from(principal), sessionId, body.email()));
+    }
+
+    /** GM: a new join code; the old one no longer lets anyone join. */
+    @PostMapping("/sessions/{sessionId}/join-code")
+    public Map<String, String> newJoinCode(@PathVariable UUID sessionId, Principal principal) {
+        return Map.of("joinCode", sessions.newJoinCode(Principals.from(principal), sessionId));
     }
 
     /** Logs the tab's campaign login out; the browser's other campaigns stay logged in. */

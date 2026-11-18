@@ -168,7 +168,7 @@ describe('HomePage games of this browser', () => {
     const rows = [...el.querySelectorAll('.continue li')].map((li) =>
       li.textContent?.replace(/\s+/g, ' ').trim(),
     );
-    expect(rows).toEqual(['SasserineOlle (Game Master) Open', 'C1Olle (player) Open']);
+    expect(rows).toEqual(['SasserineOlle (Game Master) Open As player', 'C1Olle (player) Open']);
     (el.querySelector('[aria-label="Open C1 as Olle"]') as HTMLButtonElement).click();
     await new Promise((resolve) => setTimeout(resolve));
     expect(enter).toHaveBeenCalledWith(expect.objectContaining({ participantId: 'p2' }));
@@ -204,8 +204,26 @@ describe('HomePage games of this browser', () => {
     (el.querySelector('[aria-label="Open Elsewhere as Olle"]') as HTMLButtonElement).click();
     await new Promise((resolve) => setTimeout(resolve));
 
-    expect(enterLogin).toHaveBeenCalledWith('p9');
+    expect(enterLogin).toHaveBeenCalledWith('p9', false);
     expect(enter).toHaveBeenCalledWith(expect.objectContaining({ participantId: 'p9' }));
+  });
+
+  it('lets a GM enter their game as a player', async () => {
+    const enter = vi.fn();
+    const enterLogin = vi.fn(() => of({ ...login('Sasserine', 'p1', 'PLAYER'), asPlayer: true }));
+    const el = await render(
+      open,
+      [login('Sasserine', 'p1', 'GM')],
+      { restore: async () => false, enter },
+      async () => true,
+      { enterLogin },
+    );
+
+    (el.querySelector('[aria-label="Open Sasserine as a player"]') as HTMLButtonElement).click();
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(enterLogin).toHaveBeenCalledWith('p1', true);
+    expect(enter).toHaveBeenCalledWith(expect.objectContaining({ asPlayer: true }));
   });
 
   it('says so when a game cannot be opened', async () => {

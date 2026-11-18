@@ -11,6 +11,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
+import se.eris.rrpg.remoterpg.domain.Participant;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.service.Users;
@@ -48,10 +49,17 @@ class CampaignLoginFilterTests {
 
     /** What the request is authenticated as, after the filter, with the sign-in in the session and maybe a login. */
     private Authentication filtered(Users.ServerRole role, ParticipantPrincipal login) throws Exception {
+        return filtered(role, login, login == null ? Role.PLAYER : login.role());
+    }
+
+    /** As above, with the participant's role in the campaign now ({@code dbRole}). */
+    private Authentication filtered(Users.ServerRole role, ParticipantPrincipal login, Role dbRole) throws Exception {
         when(users.roleOf(any())).thenReturn(role);
         when(logins.selected(any())).thenReturn(Optional.ofNullable(login));
         if (login != null) {
-            when(participants.existsById(login.participantId())).thenReturn(true);
+            Participant participant = new Participant(login.sessionId(), "Someone", dbRole);
+            participant.setId(login.participantId());
+            when(participants.findById(login.participantId())).thenReturn(Optional.of(participant));
         }
         SecurityContextHolder.setContext(new SecurityContextImpl(google()));
         Authentication[] seen = new Authentication[1];
@@ -89,6 +97,46 @@ class CampaignLoginFilterTests {
     @Test
     void aBlockedUsersSignInIsDropped() throws Exception {
         assertThat(filtered(Users.ServerRole.BLOCKED, null)).isNull();
+    }
+
+    @Test
+    void aLoginActsInTheRoleTheParticipantHasNow() throws Exception {
+        UUID participantId = UUID.randomUUID();
+        UUID sessionId = UUID.randomUUID();
+
+        Authentication demoted = filtered(Users.ServerRole.USER,
+                new ParticipantPrincipal(participantId, sessionId, Role.GM), Role.PLAYER);
+        assertThat(((ParticipantPrincipal) demoted.getPrincipal()).role()).isEqualTo(Role.PLAYER);
+        assertThat(roles(demoted)).contains("ROLE_PLAYER").doesNotContain("ROLE_GM");
+
+        Authentication promoted = filtered(Users.ServerRole.USER,
+                new ParticipantPrincipal(participantId, sessionId, Role.PLAYER), Role.GM);
+        assertThat(roles(promoted)).contains("ROLE_GM");
+    }
+
+    @Test
+    void aGmWhoEnteredAsAPlayerActsAsOne() throws Exception {
+        Authentication authentication = filtered(Users.ServerRole.USER,
+                new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.GM, true), Role.GM);
+
+        ParticipantPrincipal principal = (ParticipantPrincipal) authentication.getPrincipal();
+        assertThat(principal.role()).isEqualTo(Role.PLAYER);
+        assertThat(principal.asPlayer()).isTrue();
+        assertThat(roles(authentication)).contains("ROLE_PLAYER").doesNotContain("ROLE_GM");
+    }
+
+    @Test
+    void aRemovedParticipantsLoginAuthenticatesNothing() throws Exception {
+        ParticipantPrincipal gone = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.PLAYER);
+        when(users.roleOf(any())).thenReturn(Users.ServerRole.USER);
+        when(logins.selected(any())).thenReturn(Optional.of(gone));
+        when(participants.findById(gone.participantId())).thenReturn(Optional.empty());
+        SecurityContextHolder.clearContext();
+        Authentication[] seen = new Authentication[1];
+        filter.doFilter(new MockHttpServletRequest("GET", "/api/me"), new MockHttpServletResponse(),
+                (_, _) -> seen[0] = SecurityContextHolder.getContext().getAuthentication());
+
+        assertThat(seen[0]).isNull();
     }
 
     @Test

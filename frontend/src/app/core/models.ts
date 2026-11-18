@@ -40,6 +40,10 @@ export interface SessionInfo {
   role: Role;
   /** The caller's own secret for coming back as the same participant. Never share it, except via a rejoin link. */
   rejoinKey: string;
+  /** Whether the caller owns the campaign (see AccessControl.md). */
+  owner?: boolean;
+  /** A GM who entered as a player, and so acts as one. */
+  asPlayer?: boolean;
 }
 
 /** Builds the URL of an image's bytes; with {@code size}, of a small copy for lists. */
@@ -51,6 +55,10 @@ export interface Participant {
   role: Role;
   /** How present the participant is, from their heartbeat (within ~15s, ~30s, or longer ago). */
   presence: Presence;
+  /** Signed in with Google rather than a guest: only they can be made GMs. */
+  account?: boolean;
+  /** The user who owns the campaign. */
+  owner?: boolean;
 }
 
 /** Whether running a game needs a Google sign-in, and whether this visitor may. */
@@ -724,6 +732,7 @@ export type BoardEventType =
   | 'PARTICIPANT_AWAY'
   | 'PARTICIPANT_DISCONNECTED'
   | 'PARTICIPANT_REMOVED'
+  | 'PARTICIPANT_UPDATED'
   | 'GM_VIEW_REQUEST'
   | 'GM_VIEW'
   | 'PING'

@@ -29,8 +29,8 @@ This is the model to build towards; the "Today" notes say where the code is now.
 | player | Users or guests who joined or were added                | Play: what the campaign's rules allow (move and edit their own tokens, roll, ping, draw if allowed...)        |
 
 - **Entering:** a user enters any campaign they belong to, from any device: signing in lists them all. A GM may enter
-  **as a player**: the server then grants only player rights for that session. (Today: the Player view only changes
-  what the GM sees.)
+  **as a player**: the server then grants only player rights for that session. (The Player view, which only changes
+  what the GM sees, remains as well.)
 - **Joining:** the join code adds the joiner as a player: a signed-in user becomes a member they can come back to; a
   guest gets a rejoin key. The GM can also add an existing user directly (by email). A join code stays valid until a
   GM regenerates it, which stops new joins with the old one.
@@ -75,6 +75,8 @@ while signed in.
    unblock users, and for superadmins to make admins; the **Game sessions** page shows each campaign's owner and lets
    an admin give it to another approved user. The Game sessions page still needs its viewer to be a GM in some
    campaign.
-4. **Campaign roles:** owner versus GM; GMs add and remove players and add users by email; the owner manages GMs;
-   entering as a player gives player rights.
+4. **Campaign roles** (done): owner versus GM; GMs add and remove players, add users by email and make new join
+   codes; the owner makes and removes GMs and hands the campaign over; entering as a player gives player rights.
+   A login's role is read from the database on every request. In a campaign nobody owns (made without Google
+   sign-in), every GM does what the owner does.
 5. **Immediate effect:** blocked users and removed GMs are cut off at once, as removed players already are.

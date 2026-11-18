@@ -6,8 +6,17 @@ import java.io.Serializable;
 import java.security.Principal;
 import java.util.UUID;
 
-/** The authenticated identity: one participant of exactly one game session. */
-public record ParticipantPrincipal(UUID participantId, UUID sessionId, Role role) implements Principal, Serializable {
+/**
+ * The authenticated identity: one participant of exactly one game session, and the role they act in. A GM who
+ * entered the campaign as a player ({@code asPlayer}) acts as a player (see AccessControl.md).
+ */
+public record ParticipantPrincipal(UUID participantId, UUID sessionId, Role role, boolean asPlayer)
+        implements Principal, Serializable {
+
+    /** A login in the participant's own role. */
+    public ParticipantPrincipal(UUID participantId, UUID sessionId, Role role) {
+        this(participantId, sessionId, role, false);
+    }
 
     @Override
     public String getName() {

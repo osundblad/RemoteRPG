@@ -13,16 +13,19 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.context.SecurityContextHolderStrategy;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.web.filter.OncePerRequestFilter;
+import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.service.Users;
 
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /**
- * Authenticates a request as the campaign login it names (see {@link SessionLogin}), for this request only. A login
- * whose participant no longer exists (removed by the GM, or the campaign deleted) authenticates nothing.
+ * Authenticates a request as the campaign login it names (see {@link SessionLogin}), for this request only, in the
+ * participant's role as it is now. A login whose participant no longer exists (removed by the GM, or the campaign
+ * deleted) authenticates nothing.
  * <p>
  * A Google sign-in kept in the HTTP session gets the roles its user has now (see {@link UserAccess}), not the ones it
  * was signed in with, and they are added to the participant's; a blocked user's sign-in is dropped.
@@ -50,9 +53,7 @@ public class CampaignLoginFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         Authentication google = currentGoogleSignIn(strategy.getContext().getAuthentication());
-        ParticipantPrincipal principal = logins.selected(request)
-                .filter(p -> participants.existsById(p.participantId()))
-                .orElse(null);
+        ParticipantPrincipal principal = logins.selected(request).flatMap(this::current).orElse(null);
         SecurityContext context = strategy.createEmptyContext();
         if (principal != null) {
             List<GrantedAuthority> authorities = new ArrayList<>();
@@ -66,6 +67,17 @@ public class CampaignLoginFilter extends OncePerRequestFilter {
         }
         strategy.setContext(context);
         chain.doFilter(request, response);
+    }
+
+    /**
+     * The login as its participant is now: with the role they have in the campaign now (so making someone GM, or no
+     * longer GM, takes effect at once), or as a player when a GM entered as one. Empty when the participant is gone.
+     */
+    private Optional<ParticipantPrincipal> current(ParticipantPrincipal stored) {
+        return participants.findById(stored.participantId())
+                .map(participant -> new ParticipantPrincipal(participant.getId(), participant.getSessionId(),
+                        stored.asPlayer() ? Role.PLAYER : participant.getRole(),
+                        stored.asPlayer() && participant.getRole() == Role.GM));
     }
 
     /**

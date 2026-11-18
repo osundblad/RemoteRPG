@@ -8,6 +8,7 @@ import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.Participant;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.Token;
+import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.dto.AdminSessionDto;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.BoardSnapshot;
@@ -249,7 +250,8 @@ public class SessionService {
                     newPlayer.setUserId(userId);
                     return participants.save(newPlayer);
                 });
-        return new JoinResult(info(session, participant), ParticipantDto.from(participant));
+        return new JoinResult(info(session, participant),
+                ParticipantDto.from(participant, session.getOwnerUserId()));
     }
 
     /** The campaigns the user is in, the newest membership first. */
@@ -297,27 +299,139 @@ public class SessionService {
     }
 
     /**
-     * GM only: removes a player from the game. Every token they controlled is unassigned (its owner is cleared, so
-     * it becomes a GM-controlled token). Returns the events to broadcast: a token update per freed token, then the
-     * removal itself.
+     * Removes someone from the game (see AccessControl.md): a GM removes players, the owner removes GMs; the owner
+     * cannot be removed. Every token they controlled is unassigned (its owner is cleared, so it becomes a
+     * GM-controlled token). Returns the events to broadcast: a token update per freed token, then the removal itself.
      */
     public List<BoardEvent> removeParticipant(ParticipantPrincipal actor, UUID sessionId, UUID participantId) {
         Access.requireGm(actor, sessionId);
-        Participant player = participants.findByIdAndSessionId(participantId, sessionId)
+        GameSession session = sessions.findById(sessionId)
+                .orElseThrow(() -> Errors.notFound("Session not found"));
+        Participant member = participants.findByIdAndSessionId(participantId, sessionId)
                 .orElseThrow(() -> Errors.notFound("Participant not found"));
-        if (player.getRole() == Role.GM) {
-            throw Errors.badRequest("The game master cannot be removed");
+        if (isOwner(session, member) || member.getId().equals(actor.participantId())) {
+            throw Errors.badRequest(isOwner(session, member)
+                    ? "The campaign's owner cannot be removed"
+                    : "You cannot remove yourself");
+        }
+        if (member.getRole() == Role.GM) {
+            requireOwner(actor, session);
         }
         List<BoardEvent> events = new ArrayList<>();
         for (Token token : tokens.findByOwnerParticipantId(participantId)) {
             token.setOwnerParticipantId(null);
             events.add(BoardEvent.tokenUpdated(token.getMapId(), TokenDto.from(tokens.save(token))));
         }
-        ParticipantDto removed = ParticipantDto.from(player);
-        participants.delete(player);
+        ParticipantDto removed = ParticipantDto.from(member, session.getOwnerUserId());
+        participants.delete(member);
         presence.remove(sessionId, participantId);
         events.add(BoardEvent.participantRemoved(removed));
         return events;
+    }
+
+    /**
+     * Owner: makes a participant a GM or a player (see AccessControl.md). Only someone signed in can be a GM, and the
+     * owner stays one. Returns the event to broadcast; the caller ends the participant's connections, so they come
+     * back in their new role.
+     */
+    public BoardEvent setRole(ParticipantPrincipal actor, UUID sessionId, UUID participantId, Role role) {
+        GameSession session = sessions.findById(sessionId)
+                .orElseThrow(() -> Errors.notFound("Session not found"));
+        requireOwner(actor, session);
+        if (role == null) {
+            throw Errors.badRequest("A role is required");
+        }
+        Participant member = participants.findByIdAndSessionId(participantId, sessionId)
+                .orElseThrow(() -> Errors.notFound("Participant not found"));
+        if (isOwner(session, member) || member.getId().equals(actor.participantId())) {
+            throw Errors.badRequest("You stay a game master of your own campaign");
+        }
+        if (role == Role.GM && member.getUserId() == null && session.getOwnerUserId() != null) {
+            throw Errors.badRequest("Only someone signed in with Google can be a game master");
+        }
+        member.setRole(role);
+        return BoardEvent.participantUpdated(ParticipantDto.from(member,
+                presence.presenceOf(sessionId, participantId), session.getOwnerUserId()));
+    }
+
+    /**
+     * Owner: gives the campaign to another GM who is signed in (see AccessControl.md). Returns the events to
+     * broadcast: both participants, as they are now.
+     */
+    public List<BoardEvent> transferOwnership(ParticipantPrincipal actor, UUID sessionId, UUID participantId) {
+        GameSession session = sessions.findById(sessionId)
+                .orElseThrow(() -> Errors.notFound("Session not found"));
+        requireOwner(actor, session);
+        Participant next = participants.findByIdAndSessionId(participantId, sessionId)
+                .orElseThrow(() -> Errors.notFound("Participant not found"));
+        if (next.getRole() != Role.GM || next.getUserId() == null) {
+            throw Errors.badRequest("The campaign can only be given to a game master who is signed in");
+        }
+        Participant previous = participants.findById(actor.participantId()).orElseThrow();
+        session.setOwnerUserId(next.getUserId());
+        return List.of(previous, next).stream()
+                .map(p -> BoardEvent.participantUpdated(ParticipantDto.from(p,
+                        presence.presenceOf(sessionId, p.getId()), session.getOwnerUserId())))
+                .toList();
+    }
+
+    /**
+     * GM: adds a user who has signed in (and is not blocked) as a player, by their email (see AccessControl.md); the
+     * campaign is then in their list. Returns the event to broadcast.
+     */
+    public BoardEvent addMember(ParticipantPrincipal actor, UUID sessionId, String email) {
+        Access.requireGm(actor, sessionId);
+        GameSession session = sessions.findById(sessionId)
+                .orElseThrow(() -> Errors.notFound("Session not found"));
+        String normalized = email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
+        AppUser user = users.findByEmailOrderByLastSignedInAtDesc(normalized).stream()
+                .filter(u -> u.getStatus() != UserStatus.BLOCKED)
+                .findFirst()
+                .orElseThrow(() -> Errors.notFound("Nobody with that email has signed in here"));
+        if (participants.findBySessionIdAndUserId(sessionId, user.getId()).isPresent()) {
+            throw Errors.badRequest(normalized + " is in the campaign already");
+        }
+        String name = user.getName() == null || user.getName().isBlank()
+                ? normalized.substring(0, Math.max(1, normalized.indexOf('@')))
+                : user.getName().strip();
+        Participant member = new Participant(sessionId, name.length() > 50 ? name.substring(0, 50) : name,
+                Role.PLAYER);
+        member.setUserId(user.getId());
+        return BoardEvent.participantUpdated(ParticipantDto.from(participants.save(member),
+                session.getOwnerUserId()));
+    }
+
+    /** GM: a new join code; the old one no longer lets anyone join. Returns the new code. */
+    public String newJoinCode(ParticipantPrincipal actor, UUID sessionId) {
+        Access.requireGm(actor, sessionId);
+        GameSession session = sessions.findById(sessionId)
+                .orElseThrow(() -> Errors.notFound("Session not found"));
+        session.setJoinCode(newJoinCode());
+        return session.getJoinCode();
+    }
+
+    /** Whether the caller owns the campaign, or (for a campaign nobody owns) is one of its GMs. */
+    @Transactional(readOnly = true)
+    public boolean ownsOrRuns(ParticipantPrincipal actor, UUID sessionId) {
+        return actor.isGm() && actor.sessionId().equals(sessionId) && sessions.findById(sessionId)
+                .map(session -> session.getOwnerUserId() == null || participants.findById(actor.participantId())
+                        .map(p -> isOwner(session, p)).orElse(false))
+                .orElse(false);
+    }
+
+    /**
+     * Requires the campaign's owner, acting as a GM (see AccessControl.md). In a campaign nobody owns (made without
+     * Google sign-in), every GM may do what the owner does.
+     */
+    private void requireOwner(ParticipantPrincipal actor, GameSession session) {
+        Access.requireGm(actor, session.getId());
+        if (session.getOwnerUserId() == null) {
+            return;
+        }
+        boolean owner = participants.findById(actor.participantId()).map(p -> isOwner(session, p)).orElse(false);
+        if (!owner) {
+            throw Errors.forbidden("Only the campaign's owner can do that");
+        }
     }
 
     @Transactional(readOnly = true)
@@ -326,7 +440,7 @@ public class SessionService {
                 .orElseThrow(() -> Errors.notFound("Session no longer exists"));
         Participant participant = participants.findByIdAndSessionId(actor.participantId(), actor.sessionId())
                 .orElseThrow(() -> Errors.notFound("Participant no longer exists"));
-        return info(session, participant);
+        return info(session, participant, actor.asPlayer());
     }
 
     @Transactional(readOnly = true)
@@ -356,7 +470,8 @@ public class SessionService {
                 BoardService.settingsOf(session),
                 boards,
                 participants.findBySessionIdOrderByCreatedAt(sessionId).stream()
-                        .map(p -> ParticipantDto.from(p, presence.presenceOf(sessionId, p.getId())))
+                        .map(p -> ParticipantDto.from(p, presence.presenceOf(sessionId, p.getId()),
+                                session.getOwnerUserId()))
                         .toList(),
                 campaignStates.list(sessionId),
                 hitLocations.get(sessionId),
@@ -423,14 +538,26 @@ public class SessionService {
     }
 
     static SessionInfo info(GameSession session, Participant participant) {
+        return info(session, participant, false);
+    }
+
+    /** The participant as they act: as a player, for a GM who entered as one ({@code asPlayer}). */
+    static SessionInfo info(GameSession session, Participant participant, boolean asPlayer) {
+        Role role = asPlayer ? Role.PLAYER : participant.getRole();
         return new SessionInfo(
                 session.getId(),
                 session.getName(),
-                participant.getRole() == Role.GM ? session.getJoinCode() : null,
+                role == Role.GM ? session.getJoinCode() : null,
                 participant.getId(),
                 participant.getDisplayName(),
-                participant.getRole(),
-                participant.getRejoinKey());
+                role,
+                participant.getRejoinKey(),
+                isOwner(session, participant),
+                asPlayer && participant.getRole() == Role.GM);
+    }
+
+    private static boolean isOwner(GameSession session, Participant participant) {
+        return participant.getUserId() != null && participant.getUserId().equals(session.getOwnerUserId());
     }
 
     /** A join code no session uses yet. */

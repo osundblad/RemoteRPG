@@ -181,6 +181,9 @@ function randomDrawColor(): string {
       [viewAsPlayers]="store.viewAsPlayers()"
       (viewAsPlayersChange)="store.setViewAsPlayers($event)"
       (renamed)="renameCampaign($event)"
+      [asPlayer]="!!store.me()?.asPlayer"
+      (newJoinCode)="newJoinCode()"
+      (backToGm)="enterAs(false)"
       (leave)="leave()"
       (openAdmin)="router.navigate(['/admin'])"
       (openGenerator)="router.navigate(['/generator'])"
@@ -1400,6 +1403,26 @@ export class BoardPage {
         e instanceof HttpErrorResponse && typeof e.error?.message === 'string'
           ? e.error.message
           : 'Could not rename the campaign.',
+      );
+    }
+  }
+
+  /** GM: a new join code; the old one and invite links with it stop working. */
+  protected async newJoinCode(): Promise<void> {
+    try {
+      await this.store.newJoinCode();
+    } catch {
+      this.store.lastError.set('Could not make a new join code.');
+    }
+  }
+
+  /** A GM who entered as a player goes back to running the game, or the other way round. */
+  protected async enterAs(asPlayer: boolean): Promise<void> {
+    try {
+      await this.store.enterAs(asPlayer);
+    } catch {
+      this.store.lastError.set(
+        asPlayer ? 'Could not enter as a player.' : 'Could not go back to being GM.',
       );
     }
   }

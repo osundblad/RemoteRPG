@@ -254,8 +254,23 @@ reveal them. **One exception:** the map picture itself is
 sent in full and only covered by the fog on screen, so a technically skilled player could download it. If that
 matters, split the map into parts or only upload what is already known to the party.
 
-Anyone who has the join code can join the game, and there are no accounts. Treat the code like a password and
-share it only with your group.
+Anyone who has the join code can join the game. Treat the code like a password and share it only with your group;
+**New code** next to it in the top bar makes a new one, and the old code (and invite links with it) stop working.
+
+### Owner, GMs and players
+
+On a server where people sign in with Google ([AccessControl.md](AccessControl.md)), the campaign belongs to whoever
+created it: its **owner**. In **People**:
+
+- The owner makes a signed-in player a GM (**Make GM**) and back (**Make player**), removes GMs who have gone, and can
+  give the campaign to another GM (**Make owner**). A guest who joined without signing in can only be a player.
+- Every GM removes players who have gone, and adds someone who has signed in on the server by their email: the
+  campaign then shows up on their home page.
+- In a campaign made without Google sign-in nobody owns it, and every GM can do all of this.
+
+A changed role takes effect at once: the person's board reconnects in the new role. A GM can also enter the campaign
+**as a player** from the home page (**As player**): then the server gives them only a player's rights, and **Back to
+GM** in the top bar returns.
 
 ### Player view (GM)
 

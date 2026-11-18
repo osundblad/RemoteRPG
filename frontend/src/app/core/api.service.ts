@@ -81,8 +81,22 @@ export class ApiService {
   }
 
   /** Logs this browser in as one of {@link logins}, e.g. a campaign the signed-in user joined on another device. */
-  enterLogin(participantId: string): Observable<SessionInfo> {
-    return this.http.post<SessionInfo>(`/api/me/logins/${encodeURIComponent(participantId)}`, {});
+  enterLogin(participantId: string, asPlayer = false): Observable<SessionInfo> {
+    return this.http.post<SessionInfo>(
+      `/api/me/logins/${encodeURIComponent(participantId)}`,
+      {},
+      { params: { asPlayer } },
+    );
+  }
+
+  /** GM: adds a user who has signed in, by email, as a player. */
+  addMember(sessionId: string, email: string): Observable<void> {
+    return this.http.post<void>(`/api/sessions/${sessionId}/members`, { email });
+  }
+
+  /** GM: a new join code; the old one no longer lets anyone join. */
+  newJoinCode(sessionId: string): Observable<{ joinCode: string }> {
+    return this.http.post<{ joinCode: string }>(`/api/sessions/${sessionId}/join-code`, {});
   }
 
   logout(): Observable<void> {

@@ -110,7 +110,7 @@ public class PresenceService {
 
     /** A lightweight participant carrying only the id the clients need to update their list. */
     private ParticipantDto stub(UUID participantId) {
-        return new ParticipantDto(participantId, null, null, Presence.DISCONNECTED);
+        return ParticipantDto.stub(participantId, Presence.DISCONNECTED);
     }
 
     private long now() {

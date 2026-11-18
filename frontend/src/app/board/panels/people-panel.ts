@@ -1,21 +1,27 @@
-import { Component, input, output, signal } from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { BoardStore } from '../../core/board.store';
 import { Participant, Presence } from '../../core/models';
 import { Icon } from '../../ui/icon';
+import { ConfirmDialog } from '../confirm-dialog';
 
 /**
  * Who is in the game. Everyone sees a connection dot for every other participant (green while connected, yellow when
  * the heartbeat has gone quiet, grey once disconnected) and a button that copies their own personal rejoin link.
- * The GM additionally gets a link button for each player and can remove a player who has gone.
+ * The GM additionally gets a link button for each player, can remove a player who has gone, and can add someone who
+ * has signed in by email. The campaign's owner also makes players GMs and back, removes GMs, and can hand the campaign
+ * to another GM (see AccessControl.md).
  */
 @Component({
   selector: 'app-people-panel',
-  imports: [Icon],
+  imports: [Icon, ConfirmDialog],
   template: `
     <ul>
       @for (p of participants(); track p.id) {
         <li>
           <span class="name">
-            {{ p.displayName }} <small>{{ p.role === 'GM' ? 'GM' : '' }}</small>
+            {{ p.displayName }}
+            <small>{{ p.owner ? 'Owner' : p.role === 'GM' ? 'GM' : '' }}</small>
           </span>
           @if (p.id === selfId()) {
             @if (rejoinLink()) {
@@ -49,7 +55,11 @@ import { Icon } from '../../ui/icon';
               [attr.aria-label]="p.displayName + ' is ' + presenceLabel(p.presence)"
               [title]="presenceTitle(p.presence)"
             ></span>
-            @if (isGm() && p.role === 'PLAYER' && p.presence === 'DISCONNECTED') {
+            @if (
+              isGm() &&
+              p.presence === 'DISCONNECTED' &&
+              (p.role === 'PLAYER' || (ownerManages() && !p.owner))
+            ) {
               <button
                 type="button"
                 class="trash"
@@ -60,10 +70,72 @@ import { Icon } from '../../ui/icon';
                 <app-icon name="trash" [size]="16" />
               </button>
             }
+            @if (ownerManages() && !p.owner) {
+              <span class="manage">
+                @if (p.role === 'PLAYER') {
+                  @if (p.account || !ownedCampaign()) {
+                    <button
+                      type="button"
+                      class="small"
+                      [attr.aria-label]="'Make ' + p.displayName + ' a GM'"
+                      title="Make a game master: they can do everything in the campaign"
+                      (click)="store.setParticipantRole(p.id, 'GM')"
+                    >
+                      Make GM
+                    </button>
+                  }
+                } @else {
+                  <button
+                    type="button"
+                    class="small"
+                    [attr.aria-label]="'Make ' + p.displayName + ' a player'"
+                    (click)="store.setParticipantRole(p.id, 'PLAYER')"
+                  >
+                    Make player
+                  </button>
+                  @if (p.account && ownedCampaign()) {
+                    <button
+                      type="button"
+                      class="small"
+                      [attr.aria-label]="'Give the campaign to ' + p.displayName"
+                      (click)="handOver.set(p)"
+                    >
+                      Make owner
+                    </button>
+                  }
+                }
+              </span>
+            }
           }
         </li>
       }
     </ul>
+    @if (isGm() && accounts()) {
+      <form class="add" (submit)="$event.preventDefault(); add(email.value); email.value = ''">
+        <input
+          #email
+          type="email"
+          required
+          aria-label="Email of someone to add"
+          placeholder="Add by email (signed in here)"
+        />
+        <button type="submit" class="small" [disabled]="adding()">Add</button>
+      </form>
+      @if (addError(); as message) {
+        <p class="error" role="alert">{{ message }}</p>
+      }
+    }
+    <app-confirm-dialog
+      [open]="handOver() !== null"
+      heading="Give the campaign away?"
+      [message]="
+        (handOver()?.displayName ?? '') +
+        ' becomes the owner: they can delete the campaign, make GMs and remove them, you included.'
+      "
+      confirmLabel="Give it away"
+      (confirmed)="confirmHandOver()"
+      (cancelled)="handOver.set(null)"
+    />
   `,
   styles: `
     ul {
@@ -95,6 +167,25 @@ import { Icon } from '../../ui/icon';
     .trash {
       grid-column: 4;
     }
+    .manage {
+      grid-column: 1 / -1;
+      display: flex;
+      gap: var(--space-xs);
+    }
+    .add {
+      display: flex;
+      gap: var(--space-xs);
+      margin-top: var(--space-sm);
+    }
+    .add input {
+      flex: 1;
+      min-width: 0;
+    }
+    .error {
+      margin: var(--space-xs) 0 0;
+      color: var(--error);
+      font-size: var(--text-sm);
+    }
     .dot {
       width: 0.7rem;
       height: 0.7rem;
@@ -123,7 +214,53 @@ export class PeoplePanel {
   /** GM only: asks to remove a player (the page confirms first). */
   readonly remove = output<Participant>();
 
+  protected readonly store = inject(BoardStore);
   protected readonly copied = signal<string | null>(null);
+  /** The GM the owner is about to give the campaign to, while the dialog asks. */
+  protected readonly handOver = signal<Participant | null>(null);
+  protected readonly adding = signal(false);
+  protected readonly addError = signal<string | null>(null);
+
+  /** Whether the campaign has an owner: one made by someone signed in with Google. */
+  protected readonly ownedCampaign = computed(() => this.participants().some((p) => p.owner));
+  /** Whether people here sign in with Google, so someone can be added by email. */
+  protected readonly accounts = computed(() => this.participants().some((p) => p.account));
+  /**
+   * Whether the viewer does what the owner does: the owner, or any GM of a campaign nobody owns (made without
+   * Google sign-in).
+   */
+  protected readonly ownerManages = computed(
+    () =>
+      this.isGm() &&
+      (!this.ownedCampaign() || this.participants().some((p) => p.id === this.selfId() && p.owner)),
+  );
+
+  protected async add(email: string): Promise<void> {
+    if (!email.trim()) {
+      return;
+    }
+    this.adding.set(true);
+    this.addError.set(null);
+    try {
+      await this.store.addMember(email.trim());
+    } catch (e) {
+      this.addError.set(
+        e instanceof HttpErrorResponse && typeof e.error?.message === 'string'
+          ? e.error.message
+          : `Could not add ${email.trim()}.`,
+      );
+    } finally {
+      this.adding.set(false);
+    }
+  }
+
+  protected confirmHandOver(): void {
+    const next = this.handOver();
+    this.handOver.set(null);
+    if (next) {
+      this.store.transferOwnership(next.id);
+    }
+  }
 
   protected presenceLabel(presence: Presence): string {
     return presence === 'CONNECTED' ? 'connected' : presence === 'AWAY' ? 'away' : 'disconnected';

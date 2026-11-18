@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.dto.AdminSessionDto;
 import se.eris.rrpg.remoterpg.dto.ImageDto;
@@ -80,7 +82,10 @@ public class AdminSessionController {
     @DeleteMapping("/{sessionId}")
     public void delete(@PathVariable UUID sessionId, Principal principal) {
         ParticipantPrincipal actor = Principals.from(principal);
-        access.requireAdminOf(principal, actor, sessionId);
+        // Only the owner deletes a campaign, or an admin (see AccessControl.md).
+        if (!access.serverAdmin(principal) && !sessions.ownsOrRuns(actor, sessionId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the campaign's owner or an admin can delete it");
+        }
         sessions.delete(actor, sessionId);
     }
 

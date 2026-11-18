@@ -17,7 +17,12 @@ export interface SocketHandlers {
    * participant was removed from the game; the client keeps reconnecting until the caller disconnects.
    */
   onRefused(message: string): void;
+  /** The participant's role changed (the owner made them GM or player): the caller enters again in the new role. */
+  onRoleChanged?(): void;
 }
+
+/** The close code the server uses when a participant's role changed (one of the codes left to applications). */
+export const ROLE_CHANGED_CLOSE_CODE = 4001;
 
 /** The close code the server uses when it cuts off a participant the GM removed (WebSocket "policy violation"). */
 export const REMOVED_CLOSE_CODE = 1008;
@@ -80,6 +85,8 @@ export class BoardSocketService {
       this.state.set('connecting');
       if (event.code === REMOVED_CLOSE_CODE) {
         handlers.onRefused(event.reason || 'Removed from the game');
+      } else if (event.code === ROLE_CHANGED_CLOSE_CODE) {
+        handlers.onRoleChanged?.();
       }
     };
     client.onStompError = (frame) => handlers.onRefused(frame.headers['message'] ?? 'STOMP error');

@@ -1,0 +1,210 @@
+package se.eris.rrpg.remoterpg;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.domain.AppUser;
+import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.domain.UserStatus;
+import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.EventType;
+import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
+import se.eris.rrpg.remoterpg.dto.ParticipantDto;
+import se.eris.rrpg.remoterpg.dto.SessionInfo;
+import se.eris.rrpg.remoterpg.repository.AppUserRepository;
+import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.SessionService;
+
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/** The owner, the GMs and the players of a campaign (see AccessControl.md). */
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest
+class CampaignRolesTests {
+
+    @Autowired
+    SessionService sessions;
+    @Autowired
+    AppUserRepository users;
+    @Autowired
+    ParticipantRepository participants;
+
+    String tag;
+    UUID ownerUser;
+    UUID aliceUser;
+    SessionInfo campaign;
+    ParticipantPrincipal owner;
+    ParticipantPrincipal alice;
+    ParticipantPrincipal guest;
+
+    private UUID user(String name) {
+        return users.save(new AppUser(UUID.randomUUID().toString(), name + "-" + tag + "@example.com", name)).getId();
+    }
+
+    private static ParticipantPrincipal principal(SessionInfo info) {
+        return new ParticipantPrincipal(info.participantId(), info.sessionId(), info.role());
+    }
+
+    private ParticipantPrincipal asGm(ParticipantPrincipal p) {
+        return new ParticipantPrincipal(p.participantId(), p.sessionId(), Role.GM);
+    }
+
+    private Role roleOf(ParticipantPrincipal p) {
+        return participants.findById(p.participantId()).orElseThrow().getRole();
+    }
+
+    private static HttpStatus status(Throwable e) {
+        return HttpStatus.valueOf(((ResponseStatusException) e).getStatusCode().value());
+    }
+
+    @BeforeEach
+    void setUp() {
+        tag = UUID.randomUUID().toString().substring(0, 8);
+        ownerUser = user("owner");
+        aliceUser = user("alice");
+        campaign = sessions.create(new CreateSessionRequest("Roles", "Owner"), ownerUser);
+        owner = principal(campaign);
+        alice = principal(sessions.join(new JoinSessionRequest(campaign.joinCode(), "Alice", null), aliceUser).info());
+        guest = principal(sessions.join(new JoinSessionRequest(campaign.joinCode(), "Gus", null)).info());
+    }
+
+    @Test
+    void theOwnerKnowsThemselvesAsOwner_andEverybodySeesWhoIs() {
+        assertThat(sessions.me(owner).owner()).isTrue();
+        assertThat(sessions.me(alice).owner()).isFalse();
+        assertThat(sessions.snapshot(alice, campaign.sessionId()).participants())
+                .filteredOn(ParticipantDto::owner).extracting(ParticipantDto::id)
+                .containsExactly(owner.participantId());
+    }
+
+    @Test
+    void theOwnerMakesASignedInPlayerGm_andBackAgain() {
+        BoardEvent event = sessions.setRole(owner, campaign.sessionId(), alice.participantId(), Role.GM);
+
+        assertThat(event.type()).isEqualTo(EventType.PARTICIPANT_UPDATED);
+        assertThat(event.participant().role()).isEqualTo(Role.GM);
+        assertThat(roleOf(alice)).isEqualTo(Role.GM);
+
+        sessions.setRole(owner, campaign.sessionId(), alice.participantId(), Role.PLAYER);
+        assertThat(roleOf(alice)).isEqualTo(Role.PLAYER);
+    }
+
+    @Test
+    void onlyTheOwnerChangesRoles_aGuestCannotBeGm_andTheOwnerStaysGm() {
+        sessions.setRole(owner, campaign.sessionId(), alice.participantId(), Role.GM);
+
+        assertThatThrownBy(() -> sessions.setRole(asGm(alice), campaign.sessionId(), guest.participantId(), Role.GM))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+        assertThatThrownBy(() -> sessions.setRole(owner, campaign.sessionId(), guest.participantId(), Role.GM))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
+        assertThatThrownBy(() -> sessions.setRole(owner, campaign.sessionId(), owner.participantId(), Role.PLAYER))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
+    }
+
+    @Test
+    void aGmRemovesPlayers_onlyTheOwnerRemovesGms_andNobodyTheOwner() {
+        sessions.setRole(owner, campaign.sessionId(), alice.participantId(), Role.GM);
+        ParticipantPrincipal aliceGm = asGm(alice);
+        UUID bobUser = user("bob");
+        ParticipantPrincipal bob = principal(
+                sessions.join(new JoinSessionRequest(campaign.joinCode(), "Bob", null), bobUser).info());
+        sessions.setRole(owner, campaign.sessionId(), bob.participantId(), Role.GM);
+
+        sessions.removeParticipant(aliceGm, campaign.sessionId(), guest.participantId());
+        assertThat(participants.existsById(guest.participantId())).isFalse();
+        assertThatThrownBy(() -> sessions.removeParticipant(aliceGm, campaign.sessionId(), bob.participantId()))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+        assertThatThrownBy(() -> sessions.removeParticipant(aliceGm, campaign.sessionId(), owner.participantId()))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
+
+        sessions.removeParticipant(owner, campaign.sessionId(), bob.participantId());
+        assertThat(participants.existsById(bob.participantId())).isFalse();
+    }
+
+    @Test
+    void theOwnerHandsTheCampaignToAnotherSignedInGm() {
+        assertThatThrownBy(() -> sessions.transferOwnership(owner, campaign.sessionId(), alice.participantId()))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
+        sessions.setRole(owner, campaign.sessionId(), alice.participantId(), Role.GM);
+
+        assertThat(sessions.transferOwnership(owner, campaign.sessionId(), alice.participantId()))
+                .extracting(e -> e.participant().owner()).containsExactly(false, true);
+
+        assertThat(sessions.me(asGm(alice)).owner()).isTrue();
+        assertThat(sessions.me(owner).owner()).isFalse();
+        assertThat(sessions.ownsOrRuns(owner, campaign.sessionId())).isFalse();
+        assertThat(sessions.ownsOrRuns(asGm(alice), campaign.sessionId())).isTrue();
+    }
+
+    @Test
+    void aGmAddsASignedInUserByEmail() {
+        UUID carolUser = user("carol");
+
+        BoardEvent added = sessions.addMember(owner, campaign.sessionId(), " Carol-" + tag + "@EXAMPLE.com ");
+
+        assertThat(added.participant().displayName()).isEqualTo("carol");
+        assertThat(added.participant().account()).isTrue();
+        assertThat(sessions.campaignsOf(carolUser)).extracting(SessionInfo::sessionId)
+                .containsExactly(campaign.sessionId());
+        assertThatThrownBy(() -> sessions.addMember(owner, campaign.sessionId(), "carol-" + tag + "@example.com"))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
+        assertThatThrownBy(() -> sessions.addMember(owner, campaign.sessionId(), "nobody-" + tag + "@example.com"))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.NOT_FOUND));
+        assertThatThrownBy(() -> sessions.addMember(alice, campaign.sessionId(), "owner-" + tag + "@example.com"))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+    }
+
+    @Test
+    void aBlockedUserCannotBeAdded() {
+        AppUser dave = users.findById(user("dave")).orElseThrow();
+        dave.setStatus(UserStatus.BLOCKED);
+        users.save(dave);
+
+        assertThatThrownBy(() -> sessions.addMember(owner, campaign.sessionId(), dave.getEmail()))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.NOT_FOUND));
+    }
+
+    @Test
+    void aNewJoinCodeStopsTheOldOne() {
+        String code = sessions.newJoinCode(owner, campaign.sessionId());
+
+        assertThat(code).isNotEqualTo(campaign.joinCode());
+        assertThatThrownBy(() -> sessions.join(new JoinSessionRequest(campaign.joinCode(), "Late", null)))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.NOT_FOUND));
+        assertThat(sessions.join(new JoinSessionRequest(code, "Late", null)).info().sessionId())
+                .isEqualTo(campaign.sessionId());
+        assertThatThrownBy(() -> sessions.newJoinCode(alice, campaign.sessionId()))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+    }
+
+    @Test
+    void aGmWhoEntersAsAPlayerIsOne() {
+        SessionInfo asPlayer = sessions.me(new ParticipantPrincipal(owner.participantId(), owner.sessionId(),
+                Role.PLAYER, true));
+
+        assertThat(asPlayer.role()).isEqualTo(Role.PLAYER);
+        assertThat(asPlayer.asPlayer()).isTrue();
+        assertThat(asPlayer.joinCode()).isNull();
+    }
+
+    @Test
+    void inACampaignNobodyOwns_everyGmDoesWhatAnOwnerDoes() {
+        SessionInfo open = sessions.create(new CreateSessionRequest("Nobody's", "GM"));
+        ParticipantPrincipal gm = principal(open);
+        ParticipantPrincipal player = principal(sessions.join(new JoinSessionRequest(open.joinCode(), "P", null)).info());
+
+        sessions.setRole(gm, open.sessionId(), player.participantId(), Role.GM);
+
+        assertThat(roleOf(player)).isEqualTo(Role.GM);
+        assertThat(sessions.ownsOrRuns(gm, open.sessionId())).isTrue();
+    }
+}

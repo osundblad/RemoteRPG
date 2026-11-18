@@ -50,8 +50,26 @@ import { solidColor } from './color-box';
         <button type="button" class="small" (click)="copyInvite(code)">
           {{ copied() ? 'Copied' : 'Copy invite link' }}
         </button>
+        <button
+          type="button"
+          class="small"
+          title="A new join code: the old one, and invite links with it, stop working"
+          (click)="newJoinCode.emit()"
+        >
+          New code
+        </button>
       </span>
       <span class="separator" aria-hidden="true"></span>
+    }
+    @if (asPlayer()) {
+      <button
+        type="button"
+        class="small"
+        title="You entered as a player and have only a player's rights; go back to running the game"
+        (click)="backToGm.emit()"
+      >
+        Back to GM
+      </button>
     }
     @if (tool(); as t) {
       <span class="tool" role="status" [attr.aria-label]="toolText()" [title]="toolText()">
@@ -208,6 +226,11 @@ export class BoardHeader {
   readonly viewAsPlayersChange = output<boolean>();
   /** GM: the campaign's new name, trimmed and different from the current one. */
   readonly renamed = output<string>();
+  /** GM: asks for a new join code. */
+  readonly newJoinCode = output<void>();
+  /** Whether a GM entered as a player (see AccessControl.md), who can go back to being GM. */
+  readonly asPlayer = input(false);
+  readonly backToGm = output<void>();
   readonly leave = output<void>();
   readonly openAdmin = output<void>();
   readonly openGenerator = output<void>();

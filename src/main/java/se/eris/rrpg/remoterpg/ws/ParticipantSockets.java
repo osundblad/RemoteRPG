@@ -25,8 +25,10 @@ import java.util.concurrent.ConcurrentMap;
 @Component
 public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
 
-    /** Sent to a removed participant's connections; the app treats it like any lost connection. */
+    /** Sent to a removed participant's connections: the app says they are no longer in the campaign. */
     static final CloseStatus REMOVED = CloseStatus.POLICY_VIOLATION.withReason("Removed from the game");
+    /** Sent when a participant's role changed: the app asks who it is again and reconnects in the new role. */
+    public static final CloseStatus ROLE_CHANGED = new CloseStatus(4001, "Your role changed");
 
     private final ConcurrentMap<UUID, Set<WebSocketSession>> open = new ConcurrentHashMap<>();
 
@@ -58,15 +60,20 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
 
     /** Closes every open connection of the participant, e.g. when the GM removes them from the game. */
     public void close(UUID participantId) {
+        close(participantId, REMOVED);
+    }
+
+    /** Closes every open connection of the participant with the status, e.g. {@link #ROLE_CHANGED}. */
+    public void close(UUID participantId, CloseStatus status) {
         Set<WebSocketSession> sessions = open.remove(participantId);
         if (sessions == null) {
             return;
         }
         for (WebSocketSession session : sessions) {
             try {
-                session.close(REMOVED);
+                session.close(status);
             } catch (IOException e) {
-                log.debug("Could not close the connection of removed participant {}", participantId, e);
+                log.debug("Could not close a connection of participant {}", participantId, e);
             }
         }
     }

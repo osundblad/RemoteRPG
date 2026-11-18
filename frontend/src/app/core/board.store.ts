@@ -37,6 +37,7 @@ import {
   MapState,
   Note,
   Participant,
+  Role,
   Roll,
   ServerError,
   SessionInfo,
@@ -155,6 +156,7 @@ export class BoardStore {
       onEvent: (event, source) => this.onEvent(event, source),
       onError: (error) => this.onServerError(error),
       onRefused: (message) => void this.onRefused(info.sessionId, message),
+      onRoleChanged: () => void this.onRoleChanged(info.sessionId),
     });
     this.startHeartbeat();
   }
@@ -180,6 +182,55 @@ export class BoardStore {
     this.stopHeartbeat();
     this.socket.disconnect();
     this.lastError.set('You are no longer in this campaign. Reload the page to join again.');
+  }
+
+  /** The owner made this participant GM or player: enters again as they are now, on a connection for that role. */
+  private async onRoleChanged(sessionId: string): Promise<void> {
+    try {
+      const info = await firstValueFrom(this.api.me());
+      if (this.me()?.sessionId === sessionId && info.sessionId === sessionId) {
+        this.enter(info);
+      }
+    } catch {
+      // The connection keeps retrying; a reload sorts it out.
+    }
+  }
+
+  /** Owner: makes a participant a GM or a player. */
+  setParticipantRole(participantId: string, role: Role): void {
+    this.socket.send(`participant/${participantId}/role`, { role });
+  }
+
+  /** Owner: gives the campaign to another GM who is signed in. */
+  transferOwnership(participantId: string): void {
+    this.socket.send(`participant/${participantId}/owner`);
+  }
+
+  /** GM: adds a user who has signed in, by email, as a player. */
+  async addMember(email: string): Promise<void> {
+    const me = this.me();
+    if (me) {
+      await firstValueFrom(this.api.addMember(me.sessionId, email));
+    }
+  }
+
+  /** GM: a new join code; the old one stops working. */
+  async newJoinCode(): Promise<void> {
+    const me = this.me();
+    if (!me) {
+      return;
+    }
+    const { joinCode } = await firstValueFrom(this.api.newJoinCode(me.sessionId));
+    this.me.update((m) => (m ? { ...m, joinCode } : m));
+    this.board.update((b) => (b ? { ...b, joinCode } : b));
+  }
+
+  /** A GM enters their campaign as a player (only player rights), or back as GM. */
+  async enterAs(asPlayer: boolean): Promise<void> {
+    const me = this.me();
+    if (me) {
+      this.enter(await firstValueFrom(this.api.enterLogin(me.participantId, asPlayer)));
+    }
   }
 
   async leave(): Promise<void> {

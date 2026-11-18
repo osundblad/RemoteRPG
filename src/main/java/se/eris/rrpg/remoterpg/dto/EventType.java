@@ -37,6 +37,8 @@ public enum EventType {
     PARTICIPANT_AWAY,
     PARTICIPANT_DISCONNECTED,
     PARTICIPANT_REMOVED,
+    /** A participant's role, or whether they own the campaign, changed; or a GM added them. */
+    PARTICIPANT_UPDATED,
     GM_VIEW_REQUEST,
     GM_VIEW,
     PING,

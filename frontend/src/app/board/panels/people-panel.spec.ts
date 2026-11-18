@@ -1,5 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
+import { HttpErrorResponse } from '@angular/common/http';
+import { BoardStore } from '../../core/board.store';
 import { Participant } from '../../core/models';
 import { PeoplePanel } from './people-panel';
 
@@ -98,5 +100,93 @@ describe('PeoplePanel', () => {
 
     trash.click();
     expect(removed).toEqual(['c']);
+  });
+
+  describe('in a campaign with an owner', () => {
+    const owned: Participant[] = [
+      {
+        id: 'o',
+        displayName: 'Olle',
+        role: 'GM',
+        presence: 'CONNECTED',
+        account: true,
+        owner: true,
+      },
+      { id: 'h', displayName: 'Hedda', role: 'GM', presence: 'DISCONNECTED', account: true },
+      { id: 'a', displayName: 'Alice', role: 'PLAYER', presence: 'CONNECTED', account: true },
+      { id: 'g', displayName: 'Gus', role: 'PLAYER', presence: 'CONNECTED' },
+    ];
+
+    function createOwned(selfId: string, addMember = vi.fn(async () => undefined)) {
+      const store = { setParticipantRole: vi.fn(), transferOwnership: vi.fn(), addMember };
+      TestBed.configureTestingModule({ providers: [{ provide: BoardStore, useValue: store }] });
+      const fixture = TestBed.createComponent(PeoplePanel);
+      fixture.componentRef.setInput('participants', owned);
+      fixture.componentRef.setInput('selfId', selfId);
+      fixture.componentRef.setInput('isGm', true);
+      fixture.detectChanges();
+      const root = fixture.nativeElement as HTMLElement;
+      const button = (label: string) =>
+        root.querySelector(`[aria-label="${label}"]`) as HTMLButtonElement | null;
+      return { fixture, root, store, button };
+    }
+
+    it('lets the owner make signed-in players GMs, GMs players, and give the campaign to a GM', () => {
+      const { root, store, button, fixture } = createOwned('o');
+
+      expect(root.textContent).toContain('Owner');
+      expect(button('Make Alice a GM')).not.toBeNull();
+      expect(button('Make Gus a GM')).toBeNull(); // a guest cannot be a GM
+      expect(button('Make Olle a player')).toBeNull(); // the owner stays GM
+      expect(button('remove Hedda')).not.toBeNull(); // the owner removes GMs
+
+      button('Make Alice a GM')!.click();
+      expect(store.setParticipantRole).toHaveBeenCalledWith('a', 'GM');
+      button('Make Hedda a player')!.click();
+      expect(store.setParticipantRole).toHaveBeenCalledWith('h', 'PLAYER');
+
+      button('Give the campaign to Hedda')!.click();
+      fixture.detectChanges();
+      (
+        [...root.querySelectorAll('button')].find(
+          (b) => b.textContent?.trim() === 'Give it away',
+        ) as HTMLButtonElement
+      ).click();
+      expect(store.transferOwnership).toHaveBeenCalledWith('h');
+    });
+
+    it('gives another GM no say over roles or GMs', () => {
+      const { button } = createOwned('h');
+
+      expect(button('Make Alice a GM')).toBeNull();
+      expect(button('Make Hedda a player')).toBeNull();
+      expect(button('remove Olle')).toBeNull();
+    });
+
+    it('lets a GM add someone who signed in, by email, and says why not', async () => {
+      const addMember = vi
+        .fn()
+        .mockResolvedValueOnce(undefined)
+        .mockRejectedValueOnce(
+          new HttpErrorResponse({
+            status: 404,
+            error: { message: 'Nobody with that email has signed in here' },
+          }),
+        );
+      const { root, fixture } = createOwned('h', addMember);
+      const input = root.querySelector('input[type=email]') as HTMLInputElement;
+      const form = input.closest('form') as HTMLFormElement;
+
+      input.value = ' new@example.com ';
+      form.requestSubmit();
+      await fixture.whenStable();
+      expect(addMember).toHaveBeenCalledWith('new@example.com');
+
+      input.value = 'nobody@example.com';
+      form.requestSubmit();
+      await new Promise((resolve) => setTimeout(resolve));
+      fixture.detectChanges();
+      expect(root.querySelector('.error')?.textContent).toContain('Nobody with that email');
+    });
   });
 });

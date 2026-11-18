@@ -44,6 +44,7 @@ const CAMPAIGN_EVENTS = new Set([
   'PARTICIPANT_AWAY',
   'PARTICIPANT_DISCONNECTED',
   'PARTICIPANT_REMOVED',
+  'PARTICIPANT_UPDATED',
 ]);
 
 /** Applies a server event to the board state. Pure and idempotent, so replays and duplicates are harmless. */
@@ -128,6 +129,21 @@ function applyCampaignEvent(state: BoardState, event: BoardEvent): BoardState {
             ),
           }
         : state;
+    case 'PARTICIPANT_UPDATED': {
+      // A changed role or owner, or someone a GM added: as they are, keeping how present they are.
+      const updated = event.participant;
+      if (!updated) {
+        return state;
+      }
+      const known = state.participants.find((p) => p.id === updated.id);
+      return {
+        ...state,
+        participants: upsert<Participant>(state.participants, {
+          ...updated,
+          presence: known?.presence ?? updated.presence,
+        }),
+      };
+    }
     case 'PARTICIPANT_REMOVED':
       return event.participant
         ? {
