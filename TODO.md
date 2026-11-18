@@ -144,3 +144,7 @@ ___
 * 2026-11-18 Logo: a face-on d20 in the site's blues with a gold map pin on its top face (logo.svg), beside the name on
   the home page, as the favicon and on the Telegram return page; logo-512.png is the Telegram bot's and the Discord
   application's picture.
+* 2026-11-18 Display names: every user has one, unique ignoring case and trimmed, given from their sign-in and changed
+  by them on the home page or by admins and superadmins on the Users page; their name in every campaign follows.
+  Signed-in users are not asked for a name when creating or joining a campaign. Names that look like an admin's (also
+  disguised with accents, lookalike digits or spacing) are only for admins and superadmins, users and guests alike.
