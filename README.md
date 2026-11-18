@@ -186,6 +186,10 @@ stays one user (see [AccessControl.md](AccessControl.md)).
 
 Restart with `docker compose --env-file .env.prod up -d` after changing `.env.prod`.
 
+Telegram's and Discord's own sign-in pages show the bot's and the application's picture: give both the logo,
+`frontend/public/logo-512.png`. For Telegram, send `/setuserpic` to @BotFather, pick the bot and send the picture; for
+Discord, upload it as the **App Icon** under **General Information** in the developer portal.
+
 ### Trying it locally with Docker first
 
 `docker compose --env-file .env.dev up -d --build` serves <https://localhost> using Caddy's own local

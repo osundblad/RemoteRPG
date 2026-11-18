@@ -43,6 +43,17 @@ async function render(
   return fixture.nativeElement as HTMLElement;
 }
 
+describe('HomePage heading', () => {
+  it('shows the logo beside the name', async () => {
+    const el = await render({ loginRequired: false, canHost: true, email: null });
+
+    const logo = el.querySelector('h1 img.logo') as HTMLImageElement;
+    expect(logo.getAttribute('src')).toBe('logo.svg');
+    expect(logo.getAttribute('alt')).toBe(''); // the heading's text names it
+    expect(el.querySelector('h1')?.textContent?.trim()).toBe('RemoteRPG');
+  });
+});
+
 describe('HomePage hosting gate', () => {
   it('shows the Google sign-in and hides the create form when hosting needs sign-in', async () => {
     const el = await render({ loginRequired: true, canHost: false, email: null });

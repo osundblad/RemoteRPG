@@ -4,7 +4,8 @@
     <meta charset="utf-8" />
     <title>Signing in with Telegram - RemoteRPG</title>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <link rel="icon" type="image/x-icon" href="favicon.ico" />
+    <link rel="icon" href="favicon.ico" sizes="32x32 48x48" />
+    <link rel="icon" type="image/svg+xml" href="logo.svg" />
     <style>
       body {
         margin: 0;
@@ -24,11 +25,20 @@
       a {
         color: #5b7cfa;
       }
+      main {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 1rem;
+      }
     </style>
     <!-- Telegram sends people back here with the signed result in the URL fragment; this posts it to the server. -->
     <script src="telegram-login.js" defer></script>
   </head>
   <body>
-    <p id="message" role="status">Signing in with Telegram...</p>
+    <main>
+      <img src="logo.svg" alt="RemoteRPG" width="96" height="96" />
+      <p id="message" role="status">Signing in with Telegram...</p>
+    </main>
   </body>
 </html>

@@ -26,7 +26,7 @@ interface SignInOption {
   imports: [NgTemplateOutlet],
   template: `
     <main class="home">
-      <h1>RemoteRPG</h1>
+      <h1><img class="logo" src="logo.svg" alt="" width="72" height="72" />RemoteRPG</h1>
       <p class="tagline">A shared tabletop for your paper RPG, over the internet.</p>
 
       @if (error()) {
@@ -196,7 +196,14 @@ interface SignInOption {
       padding: 3rem var(--space-lg);
     }
     h1 {
+      display: flex;
+      align-items: center;
+      gap: var(--space-md);
       margin-bottom: 0;
+      font-size: 2.4rem;
+    }
+    .logo {
+      filter: drop-shadow(0 0 14px #5b7cfa55);
     }
     .tagline {
       color: var(--muted);
