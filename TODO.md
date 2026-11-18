@@ -2,12 +2,6 @@
 
 ## Next
 
-* People list icons
-    * the owner shown by the crown icon used in the top bar, instead of the text "Owner" after the GM
-    * a guest icon for participants who are not signed in (anonymous)
-    * an admin icon for admins and superadmins
-    * a person can have several icons, e.g. GM and admin
-
 ## Bugs
 
 ## Interesting features to think about
@@ -156,3 +150,6 @@ ___
   by them on the home page or by admins and superadmins on the Users page; their name in every campaign follows.
   Signed-in users are not asked for a name when creating or joining a campaign. Names that look like an admin's (also
   disguised with accents, lookalike digits or spacing) are only for admins and superadmins, users and guests alike.
+* 2026-11-18 People list icons: the top bar's crown for each GM (gold for the campaign's owner, instead of the text
+  "Owner"), a shield for admins and superadmins, and a dashed person for guests who joined without signing in; a
+  person can have several, e.g. GM and admin.
