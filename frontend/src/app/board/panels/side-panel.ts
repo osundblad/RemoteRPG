@@ -143,6 +143,7 @@ import { TokenList } from './token-list';
                 (rotated)="objectRotated.emit($event)"
                 (pictureChosen)="objectPictureChosen.emit($event)"
                 (reordered)="objectsReordered.emit($event)"
+                (duplicated)="objectDuplicated.emit($event)"
               />
             }
             @case ('Tokens') {
@@ -362,6 +363,7 @@ export class SidePanel {
   readonly objectRotated = output<{ objectId: string; rotation: number }>();
   readonly objectPictureChosen = output<ObjectPictureFile>();
   readonly objectsReordered = output<string[]>();
+  readonly objectDuplicated = output<string>();
   /** GM only: asks to remove a player from the game. */
   readonly removeParticipant = output<Participant>();
 

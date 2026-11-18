@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
-import { ObjectMenu, restacked, StackPlace } from './object-menu';
+import { ObjectMenu, ObjectMenuChoice, restacked } from './object-menu';
 
 describe('restacked', () => {
   const bottomFirst = ['a', 'b', 'c', 'd'];
@@ -29,7 +29,7 @@ describe('ObjectMenu', () => {
     fixture.componentRef.setInput('y', 80);
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
-    const chosen: StackPlace[] = [];
+    const chosen: ObjectMenuChoice[] = [];
     let closed = 0;
     fixture.componentInstance.chosen.subscribe((place) => chosen.push(place));
     fixture.componentInstance.closed.subscribe(() => closed++);
@@ -40,12 +40,20 @@ describe('ObjectMenu', () => {
     return { root, chosen, closed: () => closed, item };
   }
 
-  it('brings the object to the front or sends it to the back, and closes', () => {
+  it('brings the object to the front, sends it to the back or duplicates it, and closes', () => {
     const { item, chosen, closed } = create();
     item('Bring to front').click();
     item('Send to back').click();
-    expect(chosen).toEqual(['front', 'back']);
-    expect(closed()).toBe(2);
+    item('Duplicate').click();
+    expect(chosen).toEqual(['front', 'back', 'duplicate']);
+    expect(closed()).toBe(3);
+  });
+
+  it('offers to duplicate a lone object, which has no front or back to go to', () => {
+    const { item } = create(true, true);
+    expect(item('Bring to front').disabled).toBe(true);
+    expect(item('Send to back').disabled).toBe(true);
+    expect(item('Duplicate').disabled).toBe(false);
   });
 
   it('disables the move to where the object already is', () => {

@@ -32,7 +32,7 @@ import { normalizeDegrees, Tool } from '../board/pixi-board';
 import { NewObject, ObjectPictureFile } from '../board/panels/object-panel';
 import { SidePanel } from '../board/panels/side-panel';
 import { StateChange, StateMenu } from '../board/state-menu';
-import { ObjectMenu, restacked, StackPlace } from '../board/object-menu';
+import { ObjectMenu, ObjectMenuChoice, restacked } from '../board/object-menu';
 import { StatesTip } from '../board/states-tip';
 import { HitPointFigure } from '../board/hit-point-figure';
 import { controllerName, shownStates } from '../board/token-states';
@@ -383,6 +383,7 @@ function randomDrawColor(): string {
         (objectRotated)="rotateObjectTo($event.objectId, $event.rotation)"
         (objectPictureChosen)="setObjectPicture($event)"
         (objectsReordered)="store.reorderObjects($event)"
+        (objectDuplicated)="store.duplicateObject($event)"
       />
     </div>
 
@@ -406,7 +407,7 @@ function randomDrawColor(): string {
         [atBack]="target.atBack"
         [x]="objectMenu()!.x"
         [y]="objectMenu()!.y"
-        (chosen)="restackObject(target.object.id, $event)"
+        (chosen)="objectMenuChosen(target.object.id, $event)"
         (closed)="objectMenu.set(null)"
       />
     }
@@ -1009,22 +1010,25 @@ export class BoardPage {
     }
   }
 
-  /** Only with something to restack against: a lone object has neither a front nor a back to go to. */
   protected openObjectMenu(objectId: string, x: number, y: number): void {
     const objects = this.store.activeMap()?.objects ?? [];
-    if (this.store.isGm() && objects.length > 1 && objects.some((o) => o.id === objectId)) {
+    if (this.store.isGm() && objects.some((o) => o.id === objectId)) {
       this.selectObject(objectId);
       this.objectMenu.set({ objectId, x, y });
     }
   }
 
-  protected restackObject(objectId: string, place: StackPlace): void {
+  protected objectMenuChosen(objectId: string, choice: ObjectMenuChoice): void {
+    if (choice === 'duplicate') {
+      this.store.duplicateObject(objectId);
+      return;
+    }
     const objects = this.store.activeMap()?.objects ?? [];
     this.store.reorderObjects(
       restacked(
         objects.map((o) => o.id),
         objectId,
-        place,
+        choice,
       ),
     );
   }

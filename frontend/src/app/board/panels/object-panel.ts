@@ -22,7 +22,7 @@ import { DescriptionTip } from '../description-tip';
 import { DescriptionView } from '../description-view';
 import { ImageColorSelector } from '../image-color-selector';
 import { solidColor } from '../color-box';
-import { ObjectMenu, restacked, StackPlace } from '../object-menu';
+import { ObjectMenu, ObjectMenuChoice, restacked } from '../object-menu';
 
 /** How opaque darkness starts, so that the players see the floor where their PCs see into it. */
 export const DARKNESS_OPACITY = 0.6;
@@ -74,7 +74,7 @@ const MAX_SIZE = 50;
         [atBack]="target.atBack"
         [x]="menu()!.x"
         [y]="menu()!.y"
-        (chosen)="restack(target.object.id, $event)"
+        (chosen)="menuChosen(target.object.id, $event)"
         (closed)="menu.set(null)"
       />
     }
@@ -674,6 +674,8 @@ export class ObjectPanel {
   readonly pictureChosen = output<ObjectPictureFile>();
   /** The objects restacked: every id, the top one first. */
   readonly reordered = output<string[]>();
+  /** An object to copy, from its right-click menu. */
+  readonly duplicated = output<string>();
 
   protected readonly thumbnailSize = THUMBNAIL_SIZE;
   protected readonly minSize = MIN_SIZE;
@@ -1022,9 +1024,9 @@ export class ObjectPanel {
     }
   }
 
-  /** A right click on a row, for the GM with more than one object: selects it and opens its menu. */
+  /** A right click on a row, for the GM: selects it and opens its menu. */
   protected openMenu(event: MouseEvent, o: MapObject): void {
-    if (this.readOnly() || this.objects().length < 2) {
+    if (this.readOnly()) {
       return;
     }
     event.preventDefault();
@@ -1032,12 +1034,16 @@ export class ObjectPanel {
     this.menu.set({ id: o.id, x: event.clientX, y: event.clientY });
   }
 
-  protected restack(id: string, place: StackPlace): void {
+  protected menuChosen(id: string, choice: ObjectMenuChoice): void {
+    if (choice === 'duplicate') {
+      this.duplicated.emit(id);
+      return;
+    }
     this.emitOrder(
       restacked(
         this.objects().map((o) => o.id),
         id,
-        place,
+        choice,
       ),
     );
   }

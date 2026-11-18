@@ -555,6 +555,11 @@ export class BoardStore {
     this.sendToMap('object/add', command);
   }
 
+  /** GM only: a copy of the object, one square right of and below it, on top; it shows the same picture. */
+  duplicateObject(objectId: string): void {
+    this.sendToMap('object/duplicate', { objectId });
+  }
+
   /**
    * Moves and turns an object locally right away and relays it; {@code done} persists it on the server. The GM may
    * move any object, players those the GM lets them move.

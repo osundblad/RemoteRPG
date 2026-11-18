@@ -25,6 +25,7 @@ import se.eris.rrpg.remoterpg.dto.MoveNoteCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveNoteCommand;
 import se.eris.rrpg.remoterpg.dto.UpdateNoteCommand;
 import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
+import se.eris.rrpg.remoterpg.dto.DuplicateObjectCommand;
 import se.eris.rrpg.remoterpg.dto.MoveObjectCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveObjectCommand;
 import se.eris.rrpg.remoterpg.dto.ReorderObjectsCommand;
@@ -249,6 +250,11 @@ public class BoardMessageController {
     @MessageMapping("/session/{sessionId}/map/{mapId}/object/update")
     public void updateObject(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload UpdateObjectCommand cmd, Principal principal) {
         publisher.publish(sessionId, board.updateObject(Principals.from(principal), sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/object/duplicate")
+    public void duplicateObject(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload DuplicateObjectCommand cmd, Principal principal) {
+        publisher.publish(sessionId, board.duplicateObject(Principals.from(principal), sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/object/reorder")

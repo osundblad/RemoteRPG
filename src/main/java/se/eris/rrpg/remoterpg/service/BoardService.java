@@ -24,6 +24,7 @@ import se.eris.rrpg.remoterpg.dto.AddWallCommand;
 import se.eris.rrpg.remoterpg.dto.AddWallsCommand;
 import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
 import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
+import se.eris.rrpg.remoterpg.dto.DuplicateObjectCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CopyTokensCommand;
 import se.eris.rrpg.remoterpg.dto.EraseStrokeCommand;
@@ -726,6 +727,45 @@ public class BoardService {
         object.setDescription(description(cmd.description()));
         object = objects.save(object);
         return BoardEvent.objectAdded(mapId, MapObjectDto.from(object));
+    }
+
+    /**
+     * GM only: a copy of an object, with everything but its id, one square right of and below it (as far as the
+     * coordinates allow) and on top of the other objects. It shows the same picture, not a copy of it.
+     */
+    public BoardEvent duplicateObject(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                      DuplicateObjectCommand cmd) {
+        gmMap(actor, sessionId, mapId);
+        if (cmd.objectId() == null) {
+            throw Errors.badRequest("Object id is required");
+        }
+        MapObject original = objects.findByIdAndMapId(cmd.objectId(), mapId)
+                .orElseThrow(() -> Errors.notFound("Object not found"));
+        if (objects.countByMapId(mapId) >= MAX_OBJECTS_PER_MAP) {
+            throw Errors.badRequest("Too many objects");
+        }
+        MapObject copy = new MapObject(sessionId, mapId, original.getName(), original.getImageId(),
+                offset(original.getX()), offset(original.getY()), original.getWidth(), original.getHeight(),
+                objects.maxStackOrder(mapId) + 1);
+        copy.setDescription(original.getDescription());
+        copy.setColor(original.getColor());
+        copy.setRotation(original.getRotation());
+        copy.setPlayersCanMove(original.isPlayersCanMove());
+        copy.setRevealed(original.isRevealed());
+        copy.setBlocksVision(original.isBlocksVision());
+        copy.setVisionLimit(original.getVisionLimit());
+        copy.setOpacity(original.getOpacity());
+        copy.setRound(original.isRound());
+        copy = objects.save(copy);
+        if (copy.affectsVision()) {
+            fog.autoRecalculate(mapId);
+        }
+        return BoardEvent.objectAdded(mapId, MapObjectDto.from(copy));
+    }
+
+    /** A coordinate one square further on, kept within the allowed range. */
+    private static double offset(double coordinate) {
+        return Math.min(coordinate + MapService.SQUARE, MAX_COORDINATE);
     }
 
     /**

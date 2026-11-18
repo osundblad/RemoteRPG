@@ -16,6 +16,7 @@ import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
 import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.DuplicateObjectCommand;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
 import se.eris.rrpg.remoterpg.dto.FogUpdate;
@@ -220,6 +221,45 @@ class MapObjectTests {
         assertThatThrownBy(() -> board.reorderObjects(gm, sessionId, mapId,
                 new ReorderObjectsCommand(List.of(first, second))))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("out of date");
+    }
+
+    @Test
+    void theGmDuplicatesAnObjectWithEverythingButItsIdOneSquareFurtherOnAndOnTop() {
+        UUID id = add(100, 100).object().id();
+        board.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(id, "Smoke", picture, 2, 3, true, true,
+                false, false, "#336699", "Thick *smoke*", 2, 0.6));
+        board.moveObject(gm, sessionId, mapId, new MoveObjectCommand(id, 140, 210, 45, true));
+        UUID above = add(300, 300).object().id();
+        MapObjectDto original = objectsOf(gm).getFirst();
+
+        BoardEvent duplicated = board.duplicateObject(gm, sessionId, mapId, new DuplicateObjectCommand(id));
+
+        assertThat(duplicated.type()).isEqualTo(EventType.OBJECT_ADDED);
+        MapObjectDto copy = duplicated.object();
+        assertThat(copy.id()).isNotEqualTo(id);
+        assertThat(copy).usingRecursiveComparison()
+                .ignoringFields("id", "x", "y", "stackOrder")
+                .isEqualTo(original);
+        // The same picture, not a copy of it.
+        assertThat(copy.imageId()).isEqualTo(picture);
+        assertThat(images.list(gm, sessionId)).hasSize(1);
+        assertThat(copy.x()).isEqualTo(210);
+        assertThat(copy.y()).isEqualTo(280);
+        assertThat(objectsOf(gm)).extracting(MapObjectDto::id).containsExactly(id, above, copy.id());
+        // Revealed like the original, so the players get it too.
+        assertThat(objectsOf(player)).extracting(MapObjectDto::id).contains(copy.id());
+    }
+
+    @Test
+    void onlyTheGmDuplicatesObjectsOfTheMap() {
+        UUID id = add(100, 100).object().id();
+        assertThatThrownBy(() -> board.duplicateObject(player, sessionId, mapId, new DuplicateObjectCommand(id)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        assertThatThrownBy(() -> board.duplicateObject(gm, sessionId, mapId, new DuplicateObjectCommand(UUID.randomUUID())))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
+        assertThatThrownBy(() -> board.duplicateObject(gm, sessionId, mapId, new DuplicateObjectCommand(null)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        assertThat(objectsOf(gm)).hasSize(1);
     }
 
     @Test

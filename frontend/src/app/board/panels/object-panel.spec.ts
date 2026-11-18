@@ -360,8 +360,10 @@ describe('ObjectPanel', () => {
       const el: HTMLElement = fixture.nativeElement;
       const picked: (string | null)[] = [];
       const orders: string[][] = [];
+      const duplicated: string[] = [];
       fixture.componentInstance.picked.subscribe((id) => picked.push(id));
       fixture.componentInstance.reordered.subscribe((order) => orders.push(order));
+      fixture.componentInstance.duplicated.subscribe((id) => duplicated.push(id));
       const rightClick = (name: string) => {
         const row = [...el.querySelectorAll<HTMLElement>('.row')].find(
           (r) => r.querySelector('.name')?.textContent === name,
@@ -380,7 +382,7 @@ describe('ObjectPanel', () => {
         [...el.querySelectorAll<HTMLButtonElement>('app-object-menu [role=menuitem]')].find(
           (b) => b.textContent?.trim() === text,
         );
-      return { fixture, el, picked, orders, rightClick, item };
+      return { fixture, el, picked, orders, duplicated, rightClick, item };
     }
 
     it('selects the object and brings it to the front or sends it to the back', () => {
@@ -406,13 +408,22 @@ describe('ObjectPanel', () => {
       expect(item('Send to back')!.disabled).toBe(false);
     });
 
-    it('is not offered to players, or for a lone object', () => {
+    it('duplicates the object, also when it is the only one', () => {
+      const { fixture, rightClick, item, duplicated, orders } = setupMenu([table]);
+      expect(rightClick('Table').defaultPrevented).toBe(true);
+      expect(item('Bring to front')!.disabled).toBe(true);
+      expect(item('Send to back')!.disabled).toBe(true);
+      item('Duplicate')!.click();
+      fixture.detectChanges();
+      expect(duplicated).toEqual(['o1']);
+      expect(orders).toEqual([]);
+      expect(item('Duplicate')).toBeUndefined();
+    });
+
+    it('is not offered to players', () => {
       const player = setupMenu([table, chair], true);
       expect(player.rightClick('Chair').defaultPrevented).toBe(false);
       expect(player.item('Send to back')).toBeUndefined();
-      const lone = setupMenu([table]);
-      expect(lone.rightClick('Table').defaultPrevented).toBe(false);
-      expect(lone.item('Send to back')).toBeUndefined();
     });
   });
 

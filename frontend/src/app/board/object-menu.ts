@@ -12,6 +12,9 @@ import { closeFromBackdrop, suppressContextMenu } from './backdrop';
 /** Where an object goes in the stack: drawn over every other object, or under all of them. */
 export type StackPlace = 'front' | 'back';
 
+/** What the GM picked in the menu: a place in the stack, or a copy of the object. */
+export type ObjectMenuChoice = StackPlace | 'duplicate';
+
 /**
  * The map's objects, top first (as the GM's object list and {@code object/reorder} take them), with {@code id} moved
  * to the top ("front") or the bottom ("back"). {@code bottomFirst} is the order the map keeps them in.
@@ -22,11 +25,12 @@ export function restacked(bottomFirst: readonly string[], id: string, place: Sta
 }
 
 const WIDTH = 168;
-const HEIGHT = 80;
+const HEIGHT = 112;
 
 /**
- * The GM's menu for an object right-clicked on the board: bring it to the front or send it to the back, as moving it
- * to the top or the bottom of the object list does. Escape or a press elsewhere closes it.
+ * The GM's menu for an object right-clicked on the board or in the object list: bring it to the front or send it to
+ * the back, as moving it to the top or the bottom of the object list does, or duplicate it. Escape or a press
+ * elsewhere closes it.
  */
 @Component({
   selector: 'app-object-menu',
@@ -47,6 +51,7 @@ const HEIGHT = 80;
       <button #item type="button" role="menuitem" [disabled]="atBack()" (click)="choose('back')">
         Send to back
       </button>
+      <button #item type="button" role="menuitem" (click)="choose('duplicate')">Duplicate</button>
     </div>
   `,
   styles: `
@@ -91,7 +96,7 @@ export class ObjectMenu {
   /** Where the pointer was, in viewport pixels. */
   readonly x = input.required<number>();
   readonly y = input.required<number>();
-  readonly chosen = output<StackPlace>();
+  readonly chosen = output<ObjectMenuChoice>();
   readonly closed = output<void>();
 
   protected readonly suppressContextMenu = suppressContextMenu;
@@ -113,8 +118,8 @@ export class ObjectMenu {
     closeFromBackdrop(event, () => this.closed.emit());
   }
 
-  protected choose(place: StackPlace): void {
-    this.chosen.emit(place);
+  protected choose(choice: ObjectMenuChoice): void {
+    this.chosen.emit(choice);
     this.closed.emit();
   }
 
