@@ -153,3 +153,7 @@ ___
 * 2026-11-18 People list icons: the top bar's crown for each GM (gold for the campaign's owner, instead of the text
   "Owner"), a shield for admins and superadmins, and a dashed person for guests who joined without signing in; a
   person can have several, e.g. GM and admin.
+* 2026-11-18 Development sign-in: the dev-sign-in profile (`./mvnw spring-boot:test-run
+  -Dspring-boot.run.profiles=dev-sign-in`) turns sign-in on and offers made-up users to sign in as: Sigrid
+  (superadmin), Ada (admin), Ulla (approved user) and Pelle (waiting for approval), or a guest; linked from the home
+  page in development builds. It lives in the test sources only, so it never reaches the production jar.
