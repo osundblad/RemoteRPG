@@ -2,17 +2,18 @@
 
 ## Next
 
+* Object generator page, standing on its own outside campaigns like the Table/Form page: generates varied objects
+  such as trees, pools, tables and effects (e.g. the Darkness spell)
+    * saves zip files with the objects' data (size, color, image, ...) and the PNG or JPEG files they use
+    * generators with settings: trees (type, color scheme, size), pools (random designs, with decorations)
+    * Perlin noise for shapes that look hand-made
+
 ## Bugs
 
 ## Interesting features to think about
 
 * separate icon for shields, ranged weapons (and maybe thrown)
 * Language/system specific abbreviations: D20 → T20, HP → KP, AP → ABS
-
-* Object and image generator page
-    * Trees
-    * Pools (with decorations)
-    * store objects/tokens with images (zip)
 
 * Messaging
     * to all
