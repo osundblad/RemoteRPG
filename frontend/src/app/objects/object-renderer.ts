@@ -1,0 +1,106 @@
+import { Injectable } from '@angular/core';
+import { PX_PER_SQUARE } from './object-generator';
+import { generatorOf, SetItem, specOf } from './objects-archive';
+
+/**
+ * Draws the generated objects on canvases: the full-size picture, as a PNG for the archive, and a preview fitted into
+ * a smaller canvas. A service of its own so the page's tests can stand in for it (jsdom has no canvas).
+ */
+@Injectable({ providedIn: 'root' })
+export class ObjectRenderer {
+  /** The item's picture at {@link PX_PER_SQUARE}, on a new canvas; null where the browser cannot draw. */
+  draw(item: SetItem): HTMLCanvasElement | null {
+    const spec = specOf(item);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(spec.width * PX_PER_SQUARE);
+    canvas.height = Math.round(spec.height * PX_PER_SQUARE);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      return null;
+    }
+    generatorOf(item.generator).draw(ctx, item.settings, item.seed);
+    return canvas;
+  }
+
+  /** The item's picture as PNG bytes. */
+  async png(item: SetItem): Promise<Uint8Array> {
+    const canvas = this.draw(item);
+    if (!canvas) {
+      throw new Error('This browser cannot draw the pictures');
+    }
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+    if (!blob) {
+      throw new Error('Could not make the picture');
+    }
+    return new Uint8Array(await blob.arrayBuffer());
+  }
+
+  /**
+   * Draws the item into the preview canvas, fitted and centred, over a grid of the board's squares so its size shows.
+   * A darkness, which has no picture, is drawn as the dark disc the board shows. Returns whether it could draw.
+   */
+  preview(target: HTMLCanvasElement, item: SetItem): boolean {
+    const ctx = target.getContext('2d');
+    if (!ctx) {
+      return false;
+    }
+    const spec = specOf(item);
+    const scale = Math.min(target.width / spec.width, target.height / spec.height) * 0.9;
+    const left = (target.width - spec.width * scale) / 2;
+    const top = (target.height - spec.height * scale) / 2;
+    ctx.clearRect(0, 0, target.width, target.height);
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+    ctx.lineWidth = 1;
+    for (let x = left % scale; x < target.width; x += scale) {
+      ctx.beginPath();
+      ctx.moveTo(x + 0.5, 0);
+      ctx.lineTo(x + 0.5, target.height);
+      ctx.stroke();
+    }
+    for (let y = top % scale; y < target.height; y += scale) {
+      ctx.beginPath();
+      ctx.moveTo(0, y + 0.5);
+      ctx.lineTo(target.width, y + 0.5);
+      ctx.stroke();
+    }
+    if (!spec.image) {
+      ctx.globalAlpha = spec.opacity;
+      ctx.fillStyle = spec.color;
+      ctx.beginPath();
+      ctx.ellipse(
+        left + (spec.width * scale) / 2,
+        top + (spec.height * scale) / 2,
+        (spec.width * scale) / 2,
+        (spec.height * scale) / 2,
+        0,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      return true;
+    }
+    const picture = this.draw(item);
+    if (!picture) {
+      return false;
+    }
+    ctx.save();
+    if (spec.round) {
+      // As the board shows a round object: its picture cut to a circle.
+      ctx.beginPath();
+      ctx.ellipse(
+        left + (spec.width * scale) / 2,
+        top + (spec.height * scale) / 2,
+        (spec.width * scale) / 2,
+        (spec.height * scale) / 2,
+        0,
+        0,
+        Math.PI * 2,
+      );
+      ctx.clip();
+    }
+    ctx.drawImage(picture, left, top, spec.width * scale, spec.height * scale);
+    ctx.restore();
+    return true;
+  }
+}

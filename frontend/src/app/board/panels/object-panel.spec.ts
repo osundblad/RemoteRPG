@@ -21,6 +21,39 @@ describe('movedTo', () => {
   });
 });
 
+describe('ObjectPanel import', () => {
+  it('lets the GM import an objects zip, and links to the object generator', () => {
+    const fixture = TestBed.createComponent(ObjectPanel);
+    fixture.componentRef.setInput('objects', []);
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    const imported: File[] = [];
+    fixture.componentInstance.imported.subscribe((file) => imported.push(file));
+    const input = el.querySelector('input[aria-label="Objects zip file"]') as HTMLInputElement;
+    const file = new File([new Uint8Array([1])], 'Forest.objects.zip', { type: 'application/zip' });
+
+    Object.defineProperty(input, 'files', { value: [file], configurable: true });
+    input.dispatchEvent(new Event('change'));
+
+    expect(imported).toEqual([file]);
+    expect(el.querySelector('a[href="#/objects"]')?.textContent).toContain('Make objects');
+    expect(
+      [...el.querySelectorAll('button')].some((b) =>
+        b.textContent?.includes('Import objects (zip)'),
+      ),
+    ).toBe(true);
+  });
+
+  it('offers no import to players', () => {
+    const fixture = TestBed.createComponent(ObjectPanel);
+    fixture.componentRef.setInput('objects', []);
+    fixture.componentRef.setInput('readOnly', true);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('input[aria-label="Objects zip file"]')).toBeNull();
+  });
+});
+
 describe('ObjectPanel', () => {
   const table: MapObject = {
     id: 'o1',

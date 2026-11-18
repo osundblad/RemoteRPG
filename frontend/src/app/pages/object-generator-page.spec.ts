@@ -1,0 +1,142 @@
+import { TestBed } from '@angular/core/testing';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ObjectRenderer } from '../objects/object-renderer';
+import { unzip } from '../objects/zip-writer.spec';
+import { ObjectGeneratorPage } from './object-generator-page';
+
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+
+function render() {
+  const renderer = { preview: vi.fn(() => true), png: vi.fn(async () => PNG) };
+  TestBed.configureTestingModule({ providers: [{ provide: ObjectRenderer, useValue: renderer }] });
+  const fixture = TestBed.createComponent(ObjectGeneratorPage);
+  fixture.detectChanges();
+  const el = fixture.nativeElement as HTMLElement;
+  const button = (text: string) =>
+    [...el.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === text,
+    ) as HTMLButtonElement;
+  const click = (text: string) => {
+    button(text).click();
+    fixture.detectChanges();
+  };
+  const control = <T extends HTMLElement>(name: string) =>
+    el.querySelector(`[name="${name}"]`) as T | null;
+  const change = (name: string, value: string | boolean) => {
+    const input = control<HTMLInputElement>(name)!;
+    if (typeof value === 'boolean') {
+      input.checked = value;
+    } else {
+      input.value = value;
+    }
+    input.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+  };
+  const rows = () => [...el.querySelectorAll('.set li')];
+  return { fixture, el, renderer, button, click, control, change, rows };
+}
+
+describe('ObjectGeneratorPage', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    TestBed.resetTestingModule();
+  });
+
+  it('offers the settings of each kind of object, some only where they apply', () => {
+    const { el, click, control, change } = render();
+
+    expect(el.querySelector('[role="tab"][aria-selected="true"]')?.textContent?.trim()).toBe(
+      'Trees',
+    );
+    expect(control('type')).not.toBeNull();
+    expect(control('scheme')).not.toBeNull();
+
+    click('Pools');
+    expect(control('liquid')).not.toBeNull();
+    expect(control('plants')).not.toBeNull();
+    change('liquid', 'lava');
+    expect(control('plants')).toBeNull();
+    expect(control('bubbles')).not.toBeNull();
+
+    click('Effects');
+    expect(control('visionLimit')).not.toBeNull();
+    expect(el.textContent).toContain('darkness: sees 0 squares in');
+    change('effect', 'fog');
+    expect(control('visionLimit')).toBeNull();
+    expect(control('blocksVision')).not.toBeNull();
+  });
+
+  it('collects objects in a set, each a new design, to rename and remove', () => {
+    const { el, click, change, rows, fixture } = render();
+    change('size', '4.5');
+    expect(el.querySelector('.preview')?.textContent).toContain('4.5 squares across');
+
+    click('Add to the set');
+    click('Add to the set');
+
+    expect(rows()).toHaveLength(2);
+    expect(el.textContent).toContain('The set (2)');
+    const items = (
+      fixture.componentInstance as unknown as { items: () => { seed: number }[] }
+    ).items();
+    expect(items[0].seed).not.toBe(items[1].seed);
+
+    const name = rows()[0].querySelector('input') as HTMLInputElement;
+    name.value = 'Old oak';
+    name.dispatchEvent(new Event('change'));
+    (rows()[1].querySelector('button[aria-label^="Remove"]') as HTMLButtonElement).click();
+    fixture.detectChanges();
+
+    expect(rows()).toHaveLength(1);
+    expect((rows()[0].querySelector('input') as HTMLInputElement).value).toBe('Old oak');
+  });
+
+  it('downloads the set as a zip of objects.json and the pictures, named as asked', async () => {
+    const { click, change, renderer, fixture } = render();
+    let saved: Blob | null = null;
+    let fileName = '';
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => {
+      saved = blob as Blob;
+      return 'blob:x';
+    });
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => undefined);
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      fileName = this.download;
+    });
+    click('Add to the set');
+    click('Effects');
+    click('Add to the set');
+    change('fileName', 'Dark wood');
+
+    click('Download zip');
+    await fixture.whenStable();
+    await vi.waitFor(() => expect(saved).not.toBeNull());
+
+    expect(fileName).toBe('Dark wood.objects.zip');
+    expect(renderer.png).toHaveBeenCalledTimes(1); // the darkness has no picture
+    const files = unzip(new Uint8Array(await saved!.arrayBuffer()));
+    expect([...files.keys()]).toEqual(['objects.json', 'images/Tree.png']);
+    const json = JSON.parse(new TextDecoder().decode(files.get('objects.json')));
+    expect(json.objects.map((o: { name: string }) => o.name)).toEqual(['Tree', 'Darkness']);
+  });
+
+  it('remembers the settings and the set in this browser', () => {
+    const first = render();
+    first.click('Pools');
+    first.change('liquid', 'acid');
+    first.click('Add to the set');
+    TestBed.resetTestingModule();
+
+    const again = render();
+
+    expect(again.el.querySelector('[role="tab"][aria-selected="true"]')?.textContent?.trim()).toBe(
+      'Pools',
+    );
+    expect(again.control<HTMLSelectElement>('liquid')?.value).toBe('acid');
+    expect(again.rows()).toHaveLength(1);
+    expect((again.rows()[0].querySelector('input') as HTMLInputElement).value).toBe('Acid pool');
+  });
+});

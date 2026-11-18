@@ -1,0 +1,44 @@
+import { afterRenderEffect, Component, ElementRef, inject, input, viewChild } from '@angular/core';
+import { ObjectRenderer } from './object-renderer';
+import { SetItem, specOf } from './objects-archive';
+
+/** A generated object drawn into a square canvas, over the board's squares: the big preview, and the thumbnails. */
+@Component({
+  selector: 'app-object-preview',
+  template: `<canvas
+    #canvas
+    role="img"
+    [attr.aria-label]="label()"
+    [width]="size()"
+    [height]="size()"
+  ></canvas>`,
+  styles: `
+    :host {
+      display: inline-block;
+      line-height: 0;
+    }
+    canvas {
+      max-width: 100%;
+      border-radius: var(--radius-sm);
+      background: #2b2d26;
+    }
+  `,
+})
+export class ObjectPreview {
+  readonly item = input.required<SetItem>();
+  /** Pixels across. */
+  readonly size = input(360);
+  private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
+  private readonly renderer = inject(ObjectRenderer);
+
+  protected label(): string {
+    const spec = specOf(this.item());
+    return `${spec.name}, ${spec.width} by ${spec.height} squares`;
+  }
+
+  constructor() {
+    afterRenderEffect(() => {
+      this.renderer.preview(this.canvas().nativeElement, this.item());
+    });
+  }
+}

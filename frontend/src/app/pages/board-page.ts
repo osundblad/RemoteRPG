@@ -375,6 +375,7 @@ function randomDrawColor(): string {
         (objectCentered)="canvas().centerOn($event.x, $event.y)"
         (objectRemoved)="objectToRemove.set($event)"
         (objectAdded)="addObject($event)"
+        (objectsImported)="importObjects($event)"
         (objectChanged)="store.updateObject($event)"
         (objectRotated)="rotateObjectTo($event.objectId, $event.rotation)"
         (objectPictureChosen)="setObjectPicture($event)"
@@ -1052,6 +1053,16 @@ export class BoardPage {
         color: object.color,
       });
     });
+  }
+
+  /** Puts the objects of a zip from the object generator page on the map, hidden, around the middle of the view. */
+  protected async importObjects(file: File): Promise<void> {
+    const center = this.canvas().viewCenter();
+    try {
+      await this.store.importObjects(file, center.x, center.y);
+    } catch (e) {
+      this.store.lastError.set(uploadFailure('objects', e));
+    }
   }
 
   protected async setObjectPicture({ objectId, file }: ObjectPictureFile): Promise<void> {

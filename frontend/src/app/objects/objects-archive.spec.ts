@@ -1,0 +1,74 @@
+import { describe, expect, it } from 'vitest';
+import {
+  buildArchive,
+  describe as describeSet,
+  safeName,
+  SetItem,
+  specOf,
+} from './objects-archive';
+import { unzip } from './zip-writer.spec';
+
+const item = (id: string, extra: Partial<SetItem> = {}): SetItem => ({
+  id,
+  generator: 'tree',
+  settings: { type: 'leafy', scheme: 'summer', size: 3 },
+  seed: 1,
+  name: 'Oak',
+  ...extra,
+});
+
+describe('objects archive', () => {
+  it('describes each object under its name, with a picture of its own, and darkness without one', () => {
+    const { file, images } = describeSet([
+      item('a'),
+      item('b'),
+      item('c', { name: '  Ö/k:?  ' }),
+      item('d', { generator: 'effect', settings: { effect: 'darkness', size: 5 }, name: 'Gloom' }),
+    ]);
+
+    expect(file.format).toBe('rrpg-objects');
+    expect(images).toEqual(['images/Oak.png', 'images/Oak 2.png', 'images/Ök.png', null]);
+    expect(file.objects.map((o) => o.name)).toEqual(['Oak', 'Oak', 'Ö/k:?', 'Gloom']);
+    expect(file.objects[0]).toEqual({
+      name: 'Oak',
+      description: '',
+      width: 3,
+      height: 3,
+      round: true,
+      color: '#3f7a2f',
+      opacity: 1,
+      blocksVision: false,
+      visionLimit: null,
+      image: 'images/Oak.png',
+    });
+    expect(file.objects[3]).toMatchObject({ image: null, visionLimit: 0, color: '#000000' });
+  });
+
+  it("falls back to the generator's name for an item without one", () => {
+    expect(specOf(item('a', { name: '   ' })).name).toBe('Tree');
+    expect(safeName('***')).toBe('object');
+  });
+
+  it('zips objects.json and a PNG per object with a picture', async () => {
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+    const drawn: string[] = [];
+
+    const archive = await buildArchive(
+      [
+        item('a'),
+        item('d', { generator: 'effect', settings: { effect: 'darkness' }, name: 'Gloom' }),
+      ],
+      async (i) => {
+        drawn.push(i.id);
+        return png;
+      },
+    );
+
+    const files = unzip(archive);
+    expect([...files.keys()]).toEqual(['objects.json', 'images/Oak.png']);
+    expect(drawn).toEqual(['a']);
+    const json = JSON.parse(new TextDecoder().decode(files.get('objects.json')));
+    expect(json.objects).toHaveLength(2);
+    expect([...files.get('images/Oak.png')!]).toEqual([...png]);
+  });
+});

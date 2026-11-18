@@ -661,6 +661,13 @@ export class BoardStore {
     return `${location.origin}/#/join/${joinCode}?${query.toString()}`;
   }
 
+  /** GM: puts the objects of a zip from the object generator page on the shown map, around (x, y). */
+  async importObjects(file: File, x: number, y: number): Promise<number> {
+    const sessionId = this.requireSessionId();
+    const mapId = this.requireMapId();
+    return (await firstValueFrom(this.api.importObjects(sessionId, mapId, file, x, y))).added;
+  }
+
   async uploadImage(file: File, type: ImageType = 'TOKEN'): Promise<string> {
     const sessionId = this.requireSessionId();
     return (await firstValueFrom(this.api.uploadImage(sessionId, file, type))).imageId;

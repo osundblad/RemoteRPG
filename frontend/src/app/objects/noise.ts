@@ -1,0 +1,112 @@
+/**
+ * Deterministic randomness and noise for the object generators: the same seed always gives the same picture. The
+ * Perlin noise follows Domination2's PerlinNoise2D (stateless lattice hashing, eight gradients, a quintic fade), with a
+ * 32-bit hash instead of its 64-bit one: the values differ from Domination2's, the character does not.
+ */
+
+/** A random number generator: each call gives the next number in [0, 1). */
+export type Random = () => number;
+
+/** Mulberry32: a small, fast generator whose sequence is fixed by the seed. */
+export function random(seed: number): Random {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** A number in [min, max) from the generator. */
+export function between(rand: Random, min: number, max: number): number {
+  return min + rand() * (max - min);
+}
+
+/** A whole number from min to max, both included. */
+export function wholeBetween(rand: Random, min: number, max: number): number {
+  return Math.floor(between(rand, min, max + 1));
+}
+
+/** A hash of a lattice point and a seed, as an unsigned 32-bit number. */
+export function hash(x: number, y: number, seed: number): number {
+  let h = (seed ^ Math.imul(x, 0x27d4eb2d) ^ Math.imul(y, 0x165667b1)) >>> 0;
+  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
+const R = Math.SQRT1_2;
+const GRADIENTS: readonly (readonly [number, number])[] = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+  [R, R],
+  [-R, R],
+  [R, -R],
+  [-R, -R],
+];
+
+const fade = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
+const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+
+function gradientDot(gx: number, gy: number, ox: number, oy: number, seed: number): number {
+  const g = GRADIENTS[hash(gx, gy, seed) & 7];
+  return g[0] * ox + g[1] * oy;
+}
+
+/** Perlin noise in [-1, 1] at (x, y); {@code scale} is the wavelength, in the units of x and y. */
+export function perlin(x: number, y: number, scale: number, seed: number): number {
+  const sx = x / scale;
+  const sy = y / scale;
+  const x0 = Math.floor(sx);
+  const y0 = Math.floor(sy);
+  const ox = sx - x0;
+  const oy = sy - y0;
+  const top = lerp(
+    gradientDot(x0, y0, ox, oy, seed),
+    gradientDot(x0 + 1, y0, ox - 1, oy, seed),
+    fade(ox),
+  );
+  const bottom = lerp(
+    gradientDot(x0, y0 + 1, ox, oy - 1, seed),
+    gradientDot(x0 + 1, y0 + 1, ox - 1, oy - 1, seed),
+    fade(ox),
+  );
+  return Math.max(-1, Math.min(1, lerp(top, bottom, fade(oy)) * Math.SQRT2));
+}
+
+/**
+ * Layers of Perlin noise, each half the wavelength and half the strength of the one before, in about [-1, 1]
+ * (fractal Brownian motion).
+ */
+export function fbm(x: number, y: number, scale: number, seed: number, octaves = 4): number {
+  let sum = 0;
+  let amplitude = 1;
+  let total = 0;
+  for (let octave = 0; octave < octaves; octave++) {
+    sum += amplitude * perlin(x, y, scale / 2 ** octave, seed + octave * 1013);
+    total += amplitude;
+    amplitude /= 2;
+  }
+  return sum / total;
+}
+
+/**
+ * The point moved by noise, as Domination2's domain warp does: a smooth, random displacement of up to about
+ * {@code strength}, so shapes and textures sampled at the moved point look natural rather than regular.
+ */
+export function warp(
+  x: number,
+  y: number,
+  scale: number,
+  strength: number,
+  seed: number,
+): { x: number; y: number } {
+  return {
+    x: x + perlin(x, y, scale, seed + 101) * strength,
+    y: y + perlin(x, y, scale, seed + 211) * strength,
+  };
+}

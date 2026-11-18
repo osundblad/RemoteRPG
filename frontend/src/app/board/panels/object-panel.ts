@@ -183,7 +183,27 @@ const MAX_SIZE = 50;
         >
           + Object
         </button>
+        <button
+          type="button"
+          class="small"
+          title="Objects made on the object generator page: placed hidden in the middle of your view"
+          (click)="importFile.click()"
+        >
+          Import objects (zip)
+        </button>
+        <input
+          #importFile
+          type="file"
+          hidden
+          accept=".zip,application/zip"
+          aria-label="Objects zip file"
+          (change)="onImport($event)"
+        />
       </div>
+      <p class="make">
+        <a href="#/objects" target="_blank" rel="noopener">Make objects</a> on the object generator
+        page.
+      </p>
     }
 
     @if (selected(); as o) {
@@ -572,9 +592,15 @@ const MAX_SIZE = 50;
     }
     .new {
       display: flex;
+      gap: var(--space-xs);
     }
     .new button {
       flex: 1;
+    }
+    .make {
+      margin: var(--space-xs) 0 0;
+      font-size: var(--text-xs);
+      color: var(--muted);
     }
   `,
 })
@@ -601,6 +627,8 @@ export class ObjectPanel {
   readonly centered = output<MapObject>();
   readonly removed = output<MapObject>();
   readonly added = output<NewObject>();
+  /** A zip from the object generator page, to import onto the map. */
+  readonly imported = output<File>();
   readonly changed = output<UpdateObjectCommand>();
   readonly rotated = output<{ objectId: string; rotation: number }>();
   readonly pictureChosen = output<ObjectPictureFile>();
@@ -635,6 +663,16 @@ export class ObjectPanel {
     () =>
       !!this.name().trim() && validSize(this.width()) && (this.round() || validSize(this.height())),
   );
+
+  protected onImport(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    // Cleared, so choosing the same file again imports it again.
+    input.value = '';
+    if (file) {
+      this.imported.emit(file);
+    }
+  }
 
   constructor() {
     // Selecting an object closes the add form, so clearing the selection later does not bring it back.

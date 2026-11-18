@@ -7,6 +7,7 @@ import { AdminPage } from './pages/admin-page';
 import { AdminUsersPage } from './pages/admin-users-page';
 import { BoardPage } from './pages/board-page';
 import { GeneratorPage } from './pages/generator-page';
+import { ObjectGeneratorPage } from './pages/object-generator-page';
 import { GeneratorProjectPage, unsavedTableGuard } from './pages/generator-project-page';
 import { HomePage } from './pages/home-page';
 import { SettingsPage } from './pages/settings-page';
@@ -58,6 +59,8 @@ export const routes: Routes = [
   { path: 'admin/users', component: AdminUsersPage },
   { path: 'settings', component: SettingsPage, canActivate: [requireLogin] },
   { path: 'generator', component: GeneratorPage, canActivate: [requireGm] },
+  // Open to everybody: it only draws in the browser and downloads a zip.
+  { path: 'objects', component: ObjectGeneratorPage },
   {
     path: 'generator/:projectId',
     component: GeneratorProjectPage,

@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.web;
 
+import se.eris.rrpg.remoterpg.service.ObjectImportService;
+
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -70,6 +72,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.io.InputStream;
+import java.io.IOException;
 import java.util.UUID;
 
 @RestController
@@ -93,13 +97,15 @@ public class SessionController {
     private final JoinThrottle joinThrottle;
     private final UserAccess users;
     private final Users userService;
+    private final ObjectImportService objectImports;
 
     public SessionController(SessionService sessions, MapService maps, ImageService images, SessionLogin login,
                              BoardEventPublisher publisher, Thumbnails thumbnails, CampaignStates campaignStates,
                              HitLocations hitLocations, CampaignStats campaignStats,
                              CharacterSheets characterSheets, CampaignSkills campaignSkills,
                              CampaignGears campaignGears, GeneratorOwner owners, JoinThrottle joinThrottle,
-                             UserAccess users, Users userService) {
+                             UserAccess users, Users userService, ObjectImportService objectImports) {
+        this.objectImports = objectImports;
         this.owners = owners;
         this.users = users;
         this.userService = userService;
@@ -418,6 +424,27 @@ public class SessionController {
                                 @RequestParam(value = "type", defaultValue = "TOKEN") ImageType type,
                                 Principal principal) {
         return new ImageUploaded(images.store(Principals.from(principal), sessionId, file, type));
+    }
+
+    /**
+     * GM only: puts the objects of an archive from the object generator page on the map, hidden, around
+     * ({@code x}, {@code y}) in board pixels (the GM's view), with their images in the image library. Returns how
+     * many were added; everybody gets them as they would one added on the board.
+     */
+    @PostMapping(value = "/sessions/{sessionId}/maps/{mapId}/objects/import",
+            consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public Map<String, Integer> importObjects(@PathVariable UUID sessionId, @PathVariable UUID mapId,
+                                              @RequestParam("file") MultipartFile file,
+                                              @RequestParam(value = "x", defaultValue = "0") double x,
+                                              @RequestParam(value = "y", defaultValue = "0") double y,
+                                              Principal principal) throws IOException {
+        List<BoardEvent> events;
+        try (InputStream in = file.getInputStream()) {
+            events = objectImports.importObjects(Principals.from(principal), sessionId, mapId,
+                    file.getOriginalFilename(), in, x, y);
+        }
+        events.forEach(event -> publisher.publish(sessionId, event));
+        return Map.of("added", events.size());
     }
 
     /** The campaign's images of one type, for a game master reusing an existing background or token picture. */

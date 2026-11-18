@@ -16,6 +16,7 @@ This file contains usage instructions for RemoteRPG, if you want information on 
 - [Maps](#maps)
 - [Rejoining a game](#rejoining)
 - [Random tables (GM)](#random-tables-gm)
+- [Object generator](#object-generator)
 
 ## Playing
 
@@ -182,6 +183,10 @@ Below the list the GM also finds:
   one object per number: Chair 2, Chair 3, Chair 4 and Chair 5. Ascending ranges up to 50 wide only; anything else is
   treated as a plain name. To exclude the numbers from the name add a `!` before the range, for example `Chair[!1-3]`,
   to add all the objects with just the name `Chair`.
+- **Import objects (zip):** puts the objects of a zip from the [object generator](#object-generator) on the shown
+  map, laid out in rows around the middle of your view, hidden from the players like any new object. Their pictures
+  go into the campaign's image library, under **Objects/** and the zip's name (`Forest.objects.zip` →
+  `Objects/Forest`), to reuse for other objects. **Make objects** opens the object generator in a new tab.
 
 **Darkness** (with fog of war) turns an object into an area the PCs can barely see in, such as a darkness spell. A
 line of sight reaches only **Vision inside** squares (0 to 30) into it, whether the PC stands inside it or looks in
@@ -460,3 +465,26 @@ campaign. The players never see them.
   `$[skadebonus value=$STO+$STY]` gives the roll a variable of its own. What a table sets stays in its roll. A tag whose variable is set later in the form waits for it.
 - `limit` caps how often the row comes up in one roll; `limits` share a cap between rows: `{"a": 1}` (or `t:a`)
   within the table, `{"g:a": 1}` across all tables.
+
+## Object generator
+
+The **Object generator** page (linked at the bottom of the front page, and from the Objects panel) makes map objects
+at random: trees, pools, tables and effects. Anyone can use it, in a campaign or not; it draws in the browser and
+stores nothing on the server. Its settings and the set being made are remembered in the browser.
+
+- Pick a kind in the tabs and set it up; the preview shows the object over the board's squares, at its size.
+  - **Trees:** a leafy tree, pine, palm, dead tree or bush; summer, spring (in bloom), autumn, winter (snowy) or dark
+    forest colors; size in squares across. **Blocks vision** makes it block the PCs' view with fog of war.
+  - **Pools:** water, murky water, lava, acid, blood or ice; width and height; a smooth, natural or ragged shore;
+    stones round the edge, lily pads and reeds (water), bubbles (murky water, lava, acid, blood).
+  - **Tables:** rectangular or round, the wood, a cloth, and plates, mugs and a candle on top.
+  - **Effects:** darkness (the board's own [darkness](#the-objects-panel), with how far the PCs see into it), fog,
+    smoke, poison gas or fire.
+- **New design** draws the same settings differently; each object comes out different (shapes are made with noise,
+  so they look hand-drawn rather than regular). **Add to the set** adds the object shown, and rolls a new design for
+  the next.
+- In **The set**, rename an object, click its picture to bring it back to the generator (to make another like it),
+  or remove it.
+- **Download zip** saves the set as `<File name>.objects.zip`: `objects.json` (each object's name, size, shape,
+  color, opacity, whether it blocks vision or is darkness, and its picture) and the PNG pictures. Import it in a
+  campaign with **Import objects (zip)** in the [Objects panel](#the-objects-panel).

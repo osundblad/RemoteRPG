@@ -231,6 +231,26 @@ export class ApiService {
     );
   }
 
+  /**
+   * GM: imports an objects zip from the object generator page onto the map, the objects placed hidden around
+   * ({@code x}, {@code y}) in board pixels. Returns how many were added; they arrive over the board's connection.
+   */
+  importObjects(
+    sessionId: string,
+    mapId: string,
+    file: File,
+    x: number,
+    y: number,
+  ): Observable<{ added: number }> {
+    const body = new FormData();
+    body.append('file', file);
+    return this.http.post<{ added: number }>(
+      `/api/sessions/${sessionId}/maps/${mapId}/objects/import`,
+      body,
+      { params: { x: String(Math.round(x)), y: String(Math.round(y)) } },
+    );
+  }
+
   setMapImage(
     sessionId: string,
     mapId: string,

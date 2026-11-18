@@ -1,0 +1,480 @@
+import { Component, computed, inject, signal } from '@angular/core';
+import { downloadBlob, safeFileName } from '../core/generator';
+import { random } from '../objects/noise';
+import {
+  Field,
+  GeneratorId,
+  ObjectGenerator,
+  SettingValue,
+  Settings,
+} from '../objects/object-generator';
+import { ObjectPreview } from '../objects/object-preview';
+import { ObjectRenderer } from '../objects/object-renderer';
+import { buildArchive, GENERATORS, generatorOf, SetItem, specOf } from '../objects/objects-archive';
+import { Icon } from '../ui/icon';
+import { PageHeader } from '../ui/page-header';
+
+/** Where the page keeps its settings and the set being made, in this browser only. */
+const STORAGE_KEY = 'rrpg.objectGenerator';
+/** A set holds at most as many objects as one import takes (ObjectImportService.MAX_OBJECTS). */
+export const MAX_SET = 200;
+
+interface Saved {
+  generator: GeneratorId;
+  settings: Partial<Record<GeneratorId, Settings>>;
+  items: SetItem[];
+  fileName: string;
+}
+
+/** A new design's seed: any 32-bit number. */
+function newSeed(): number {
+  return Math.floor(Math.random() * 2 ** 32);
+}
+
+function load(): Partial<Saved> {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    return stored ? (JSON.parse(stored) as Partial<Saved>) : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Makes map objects at random, standing on its own like the random tables (anyone may use it; nothing is stored on
+ * the server): trees, pools, tables and effects, each with its settings and a design that "New design" rolls again.
+ * The objects collected in the set download as a zip, which a GM imports onto a map in the Objects panel.
+ */
+@Component({
+  selector: 'app-object-generator-page',
+  imports: [PageHeader, ObjectPreview, Icon],
+  template: `
+    <main class="page">
+      <app-page-header
+        heading="Object generator"
+        subtitle="Trees, pools, tables and effects for your maps, made at random. Download them as a zip and import it in a campaign's Objects panel."
+      />
+
+      @if (error(); as message) {
+        <p class="error" role="alert">{{ message }}</p>
+      }
+
+      <div class="layout">
+        <section class="maker" aria-label="Make an object">
+          <div class="tabs" role="tablist">
+            @for (g of generators; track g.id) {
+              <button
+                type="button"
+                role="tab"
+                [attr.aria-selected]="g.id === generatorId()"
+                [class.active]="g.id === generatorId()"
+                (click)="choose(g.id)"
+              >
+                {{ g.label }}
+              </button>
+            }
+          </div>
+
+          <div class="settings">
+            @for (field of visibleFields(); track field.key) {
+              @switch (field.type) {
+                @case ('select') {
+                  <label [title]="field.title ?? ''">
+                    {{ field.label }}
+                    <select [name]="field.key" (change)="set(field, selected($event))">
+                      @for (option of options(field); track option.value) {
+                        <option
+                          [value]="option.value"
+                          [selected]="option.value === settings()[field.key]"
+                        >
+                          {{ option.label }}
+                        </option>
+                      }
+                    </select>
+                  </label>
+                }
+                @case ('number') {
+                  <label [title]="field.title ?? ''">
+                    {{ field.label }}
+                    <input
+                      type="number"
+                      [name]="field.key"
+                      [min]="bounds(field).min"
+                      [max]="bounds(field).max"
+                      [step]="bounds(field).step"
+                      [value]="settings()[field.key]"
+                      (change)="setNumber(field, $event)"
+                    />
+                  </label>
+                }
+                @case ('checkbox') {
+                  <label class="check" [title]="field.title ?? ''">
+                    <input
+                      type="checkbox"
+                      [name]="field.key"
+                      [checked]="settings()[field.key] === true"
+                      (change)="set(field, checked($event))"
+                    />
+                    {{ field.label }}
+                  </label>
+                }
+              }
+            }
+          </div>
+
+          <div class="preview">
+            <app-object-preview [item]="current()" [size]="360" />
+            <p class="hint">{{ sizeText(current()) }}</p>
+          </div>
+
+          <div class="buttons">
+            <button
+              type="button"
+              title="The same settings, drawn differently"
+              (click)="seed.set(nextSeed())"
+            >
+              <app-icon name="dice" [size]="16" /> New design
+            </button>
+            <button
+              type="button"
+              class="primary"
+              [disabled]="items().length >= maxSet"
+              (click)="add()"
+            >
+              Add to the set
+            </button>
+          </div>
+        </section>
+
+        <section class="set" aria-labelledby="set-heading">
+          <h2 id="set-heading">The set ({{ items().length }})</h2>
+          @if (items().length === 0) {
+            <p class="hint">
+              Objects you add are listed here, to download together as one zip file.
+            </p>
+          } @else {
+            <ul>
+              @for (item of items(); track item.id) {
+                <li>
+                  <button
+                    type="button"
+                    class="thumb"
+                    [attr.aria-label]="'Open ' + item.name + ' in the generator'"
+                    title="Open in the generator, to make another like it"
+                    (click)="open(item)"
+                  >
+                    <app-object-preview [item]="item" [size]="64" />
+                  </button>
+                  <span class="about">
+                    <input
+                      maxlength="50"
+                      [attr.aria-label]="'Name of ' + item.name"
+                      [value]="item.name"
+                      (change)="rename(item, $event)"
+                    />
+                    <span class="hint">{{ sizeText(item) }}</span>
+                  </span>
+                  <button
+                    type="button"
+                    class="trash"
+                    [attr.aria-label]="'Remove ' + item.name"
+                    title="Remove from the set"
+                    (click)="remove(item)"
+                  >
+                    <app-icon name="trash" [size]="16" />
+                  </button>
+                </li>
+              }
+            </ul>
+          }
+          <label>
+            File name
+            <input
+              name="fileName"
+              maxlength="60"
+              [value]="fileName()"
+              (change)="fileName.set(value($event)); save()"
+            />
+          </label>
+          <div class="buttons">
+            <button
+              type="button"
+              class="primary"
+              [disabled]="items().length === 0 || busy()"
+              (click)="download()"
+            >
+              {{ busy() ? 'Drawing...' : 'Download zip' }}
+            </button>
+            @if (items().length) {
+              <button type="button" (click)="clear()">Empty the set</button>
+            }
+          </div>
+          <p class="hint">
+            In a campaign, a GM imports the zip with <strong>Import objects (zip)</strong> in the
+            Objects panel: the objects are placed, hidden, where the GM is looking, and their
+            pictures go into the image library.
+          </p>
+        </section>
+      </div>
+    </main>
+  `,
+  styles: `
+    .error {
+      color: var(--error);
+    }
+    .layout {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-xl);
+      align-items: flex-start;
+    }
+    section {
+      padding: var(--space-lg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      background: var(--panel);
+    }
+    .maker {
+      flex: 1 1 380px;
+      max-width: 520px;
+    }
+    .set {
+      flex: 1 1 300px;
+    }
+    h2 {
+      margin: 0 0 var(--space-md);
+      font-size: var(--text-lg);
+    }
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-xs);
+      margin-bottom: var(--space-md);
+    }
+    .tabs .active {
+      border-color: var(--accent);
+      background: var(--accent);
+      color: #fff;
+    }
+    .settings {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+      gap: var(--space-sm) var(--space-md);
+      margin-bottom: var(--space-md);
+    }
+    label {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2xs);
+      font-size: var(--text-sm);
+    }
+    label.check {
+      flex-direction: row;
+      align-items: center;
+      gap: var(--space-xs);
+    }
+    .preview {
+      text-align: center;
+    }
+    .hint {
+      color: var(--muted);
+      font-size: var(--text-sm);
+    }
+    .buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-sm);
+      margin: var(--space-md) 0;
+    }
+    ul {
+      list-style: none;
+      margin: 0 0 var(--space-md);
+      padding: 0;
+    }
+    li {
+      display: flex;
+      align-items: center;
+      gap: var(--space-sm);
+      padding: var(--space-xs) 0;
+      border-bottom: 1px solid #ffffff16;
+    }
+    .thumb {
+      padding: 0;
+      border: none;
+      background: none;
+      cursor: pointer;
+    }
+    .about {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      gap: var(--space-2xs);
+    }
+    .trash {
+      padding: var(--space-xs);
+      border: none;
+      background: none;
+      color: var(--muted);
+    }
+    .trash:hover {
+      color: var(--error-strong);
+    }
+  `,
+})
+export class ObjectGeneratorPage {
+  protected readonly generators = GENERATORS;
+  protected readonly maxSet = MAX_SET;
+  private readonly renderer = inject(ObjectRenderer);
+  private readonly saved = load();
+
+  protected readonly generatorId = signal<GeneratorId>(this.saved.generator ?? 'tree');
+  private readonly settingsBy = signal<Partial<Record<GeneratorId, Settings>>>(
+    this.saved.settings ?? {},
+  );
+  protected readonly seed = signal(newSeed());
+  protected readonly items = signal<SetItem[]>(
+    Array.isArray(this.saved.items) ? this.saved.items : [],
+  );
+  protected readonly fileName = signal(this.saved.fileName ?? 'Objects');
+  protected readonly busy = signal(false);
+  protected readonly error = signal<string | null>(null);
+  private counter = 0;
+
+  protected readonly generator = computed<ObjectGenerator>(() => generatorOf(this.generatorId()));
+  /** The chosen generator's settings: its defaults, with what was changed. */
+  protected readonly settings = computed<Settings>(() => ({
+    ...this.generator().defaults,
+    ...this.settingsBy()[this.generatorId()],
+  }));
+  protected readonly visibleFields = computed(() =>
+    this.generator().fields.filter((field) => !field.showIf || field.showIf(this.settings())),
+  );
+  /** The object being made, as it would be added. */
+  protected readonly current = computed<SetItem>(() => ({
+    id: 'current',
+    generator: this.generatorId(),
+    settings: this.settings(),
+    seed: this.seed(),
+    name: this.generator().spec(this.settings()).name,
+  }));
+
+  protected choose(id: GeneratorId): void {
+    this.generatorId.set(id);
+    this.save();
+  }
+
+  protected set(field: Field, value: SettingValue): void {
+    const id = this.generatorId();
+    this.settingsBy.update((all) => ({ ...all, [id]: { ...all[id], [field.key]: value } }));
+    this.save();
+  }
+
+  protected setNumber(field: Field, event: Event): void {
+    const value = Number((event.target as HTMLInputElement).value);
+    if (field.type === 'number' && Number.isFinite(value)) {
+      this.set(field, Math.max(field.min, Math.min(field.max, value)));
+    }
+  }
+
+  /** A seed for the next design: random, but never the same as the current one. */
+  protected nextSeed(): number {
+    const seed = newSeed();
+    return seed === this.seed() ? (seed + 1) >>> 0 : seed;
+  }
+
+  protected add(): void {
+    if (this.items().length >= MAX_SET) {
+      return;
+    }
+    const item = { ...this.current(), id: `${Date.now()}-${this.counter++}` };
+    this.items.update((items) => [...items, item]);
+    // The next one comes out different, as one usually wants several trees, not the same one twice.
+    this.seed.set((random(item.seed)() * 2 ** 32) >>> 0);
+    this.save();
+  }
+
+  /** Loads the item's generator, settings and design into the maker. */
+  protected open(item: SetItem): void {
+    this.generatorId.set(item.generator);
+    this.settingsBy.update((all) => ({ ...all, [item.generator]: { ...item.settings } }));
+    this.seed.set(item.seed);
+    this.save();
+  }
+
+  protected rename(item: SetItem, event: Event): void {
+    const name = (event.target as HTMLInputElement).value.trim();
+    this.items.update((items) => items.map((i) => (i.id === item.id ? { ...i, name } : i)));
+    this.save();
+  }
+
+  protected remove(item: SetItem): void {
+    this.items.update((items) => items.filter((i) => i.id !== item.id));
+    this.save();
+  }
+
+  protected clear(): void {
+    this.items.set([]);
+    this.save();
+  }
+
+  protected async download(): Promise<void> {
+    this.busy.set(true);
+    this.error.set(null);
+    try {
+      const archive = await buildArchive(this.items(), (item) => this.renderer.png(item));
+      downloadBlob(
+        `${safeFileName(this.fileName(), 'objects')}.objects.zip`,
+        new Blob([archive.slice().buffer as ArrayBuffer], { type: 'application/zip' }),
+      );
+    } catch (e) {
+      this.error.set(e instanceof Error ? e.message : 'Could not make the zip file');
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  protected sizeText(item: SetItem): string {
+    const spec = specOf(item);
+    const size = spec.round
+      ? `${spec.width} squares across`
+      : `${spec.width} × ${spec.height} squares`;
+    return spec.visionLimit === null
+      ? size
+      : `${size}, darkness: sees ${spec.visionLimit} ${spec.visionLimit === 1 ? 'square' : 'squares'} in`;
+  }
+
+  protected options(field: Field) {
+    return field.type === 'select' ? field.options : [];
+  }
+
+  protected bounds(field: Field) {
+    return field.type === 'number' ? field : { min: 0, max: 0, step: 1 };
+  }
+
+  protected selected(event: Event): string {
+    return (event.target as HTMLSelectElement).value;
+  }
+
+  protected checked(event: Event): boolean {
+    return (event.target as HTMLInputElement).checked;
+  }
+
+  protected value(event: Event): string {
+    return (event.target as HTMLInputElement).value;
+  }
+
+  /** Remembers the settings and the set in this browser, so they are there next time. */
+  protected save(): void {
+    try {
+      const saved: Saved = {
+        generator: this.generatorId(),
+        settings: this.settingsBy(),
+        items: this.items(),
+        fileName: this.fileName(),
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+    } catch {
+      // Private windows and full storage: the page works without remembering.
+    }
+  }
+}

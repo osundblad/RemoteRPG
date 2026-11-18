@@ -138,6 +138,7 @@ import { TokenList } from './token-list';
                 (centered)="objectCentered.emit($event)"
                 (removed)="objectRemoved.emit($event)"
                 (added)="objectAdded.emit($event)"
+                (imported)="objectsImported.emit($event)"
                 (changed)="objectChanged.emit($event)"
                 (rotated)="objectRotated.emit($event)"
                 (pictureChosen)="objectPictureChosen.emit($event)"
@@ -355,6 +356,8 @@ export class SidePanel {
   readonly objectCentered = output<MapObject>();
   readonly objectRemoved = output<MapObject>();
   readonly objectAdded = output<NewObject>();
+  /** A zip from the object generator page, to import onto the map. */
+  readonly objectsImported = output<File>();
   readonly objectChanged = output<UpdateObjectCommand>();
   readonly objectRotated = output<{ objectId: string; rotation: number }>();
   readonly objectPictureChosen = output<ObjectPictureFile>();
