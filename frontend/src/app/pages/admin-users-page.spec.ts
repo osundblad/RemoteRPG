@@ -8,6 +8,7 @@ import { AdminUsersPage } from './admin-users-page';
 
 const user = (email: string, extra: Partial<AdminUser> = {}): AdminUser => ({
   id: email,
+  displayName: email,
   email,
   name: null,
   status: 'APPROVED',
@@ -20,7 +21,7 @@ const user = (email: string, extra: Partial<AdminUser> = {}): AdminUser => ({
 });
 
 const users: AdminUser[] = [
-  user('new@example.com', { status: 'PENDING', name: 'New Person' }),
+  user('new@example.com', { status: 'PENDING', displayName: 'New Person' }),
   user('player@example.com'),
   user('helper@example.com', { admin: true }),
   user('root@example.com', { superadmin: true }),
@@ -28,7 +29,13 @@ const users: AdminUser[] = [
 ];
 
 async function render(role: ServerRole, list: AdminUser[] | Error = users) {
-  const status: AuthStatus = { loginRequired: true, canHost: true, email: 'me@example.com', role };
+  const status: AuthStatus = {
+    loginRequired: true,
+    canHost: true,
+    email: 'me@example.com',
+    role,
+    displayName: 'me@example.com',
+  };
   const updateUser = vi.fn((id: string, change: Partial<AdminUser>) =>
     of({ ...users.find((u) => u.id === id)!, ...change }),
   );
@@ -52,8 +59,11 @@ async function render(role: ServerRole, list: AdminUser[] | Error = users) {
   const root = fixture.nativeElement as HTMLElement;
   const row = (email: string) =>
     [...root.querySelectorAll('tbody tr')].find((r) => r.textContent?.includes(email))!;
+  /** The buttons that change a user, Rename (which every row has) left out. */
   const buttons = (email: string) =>
-    [...row(email).querySelectorAll('button')].map((b) => b.textContent?.trim());
+    [...row(email).querySelectorAll('button')]
+      .map((b) => b.textContent?.trim())
+      .filter((label) => label !== 'Rename');
   return { fixture, root, row, buttons, updateUser };
 }
 
@@ -70,7 +80,13 @@ describe('AdminUsersPage', () => {
   it('shows how each signs in, and someone without an email by their name', async () => {
     const { row } = await render('ADMIN', [
       ...users,
-      user('tg', { email: null, name: 'Tove Telegram', methods: ['TELEGRAM'], status: 'PENDING' }),
+      user('tg', {
+        email: null,
+        name: 'Tove',
+        displayName: 'Tove Telegram',
+        methods: ['TELEGRAM'],
+        status: 'PENDING',
+      }),
       user('both@example.com', { methods: ['GOOGLE', 'DISCORD'] }),
     ]);
 
@@ -102,12 +118,37 @@ describe('AdminUsersPage', () => {
   it('approves a user and shows the change', async () => {
     const { fixture, row, updateUser } = await render('ADMIN');
 
-    (row('new@example.com').querySelector('button') as HTMLButtonElement).click();
+    (
+      row('new@example.com').querySelector('[aria-label="Approve New Person"]') as HTMLButtonElement
+    ).click();
     await new Promise((resolve) => setTimeout(resolve));
     fixture.detectChanges();
 
     expect(updateUser).toHaveBeenCalledWith('new@example.com', { status: 'APPROVED' });
     expect(row('new@example.com').textContent).toContain('Approved');
+  });
+
+  it('lets an admin rename anyone, themselves and superadmins included', async () => {
+    const { fixture, row, updateUser } = await render('ADMIN');
+    expect(
+      row('root@example.com').querySelector('[aria-label="Rename root@example.com"]'),
+    ).not.toBeNull();
+
+    (
+      row('player@example.com').querySelector(
+        '[aria-label="Rename player@example.com"]',
+      ) as HTMLButtonElement
+    ).click();
+    fixture.detectChanges();
+    const field = row('player@example.com').querySelector(
+      'input[aria-label="New name for player@example.com"]',
+    ) as HTMLInputElement;
+    field.value = 'Pip';
+    (field.closest('form') as HTMLFormElement).requestSubmit();
+    await new Promise((resolve) => setTimeout(resolve));
+    fixture.detectChanges();
+
+    expect(updateUser).toHaveBeenCalledWith('player@example.com', { displayName: 'Pip' });
   });
 
   it('says so when the users cannot be loaded', async () => {

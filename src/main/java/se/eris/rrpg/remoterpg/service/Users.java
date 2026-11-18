@@ -98,8 +98,8 @@ public class Users {
         String email = normalized(account.email());
         boolean verified = account.emailVerified() && email != null;
         UserIdentity identity = identities.findByProviderAndSubject(account.provider(), account.subject())
-                .orElseGet(() -> new UserIdentity(userFor(email, verified, account.name(), signedInUserId).getId(),
-                        account.provider(), account.subject()));
+                .orElseGet(() -> new UserIdentity(userFor(email, verified, account.name(), signedInUserId,
+                        isSuperadmin(account)).getId(), account.provider(), account.subject()));
         identity.setEmail(email);
         identity.setEmailVerified(verified);
         identity.setName(account.name());
@@ -126,7 +126,7 @@ public class Users {
     }
 
     /** The user a new way to sign in is for: see {@link #signedIn(Account, UUID)}. Saved, if new. */
-    private AppUser userFor(String email, boolean verified, String name, UUID signedInUserId) {
+    private AppUser userFor(String email, boolean verified, String name, UUID signedInUserId, boolean superadmin) {
         if (verified) {
             Optional<AppUser> same = identities.findByEmailAndEmailVerifiedTrue(email).stream()
                     .map(identity -> users.findById(identity.getUserId()))
@@ -143,7 +143,55 @@ public class Users {
                 return current.get();
             }
         }
-        return users.saveAndFlush(new AppUser(verified ? email : null, name));
+        String base = name != null && !name.isBlank() ? name
+                : email != null ? email.substring(0, email.indexOf('@') < 1 ? email.length() : email.indexOf('@'))
+                : null;
+        return users.saveAndFlush(new AppUser(verified ? email : null, name, freeDisplayName(base, superadmin)));
+    }
+
+    /**
+     * A display name for a new user from the name a provider gave (else "Player"): trimmed and cut to length; not one
+     * that looks like an admin's unless they are a superadmin; and, if someone has it already (ignoring case),
+     * with " 2", " 3"... after it.
+     */
+    private String freeDisplayName(String base, boolean superadmin) {
+        String name = base == null ? "" : base.strip();
+        if (name.isEmpty() || (!superadmin && DisplayNames.looksLikeAdmin(name))) {
+            name = "Player";
+        }
+        name = name.substring(0, Math.min(name.length(), DisplayNames.MAX_LENGTH)).strip();
+        String candidate = name;
+        for (int n = 2; users.findByDisplayNameIgnoreCase(candidate).isPresent(); n++) {
+            String suffix = " " + n;
+            candidate = name.substring(0, Math.min(name.length(), DisplayNames.MAX_LENGTH - suffix.length())).strip()
+                    + suffix;
+        }
+        return candidate;
+    }
+
+    /**
+     * Changes the name the user is shown by (see AccessControl.md): the user themselves, or an admin or superadmin
+     * for anyone. Trimmed; 409 when someone else has it (ignoring case); 400 when it looks like an admin's and the user
+     * is not an admin. The caller renames the user's participants in their campaigns.
+     */
+    public AppUser setDisplayName(Actor actor, UUID userId, String name) {
+        if (actor == null || !(userId.equals(actor.userId()) || (actor.role() != null && actor.role().isAdmin()))) {
+            throw Errors.forbidden("Only you or an admin can change your name");
+        }
+        AppUser user = users.findById(userId).orElseThrow(() -> Errors.notFound("No such user"));
+        String cleaned = DisplayNames.checked(name, isAdmin(user));
+        users.findByDisplayNameIgnoreCase(cleaned)
+                .filter(other -> !other.getId().equals(userId))
+                .ifPresent(other -> {
+                    throw Errors.conflict("Someone is called " + cleaned + " already");
+                });
+        user.setDisplayName(cleaned);
+        return users.saveAndFlush(user);
+    }
+
+    /** Whether the user is an approved admin, or a superadmin from the configuration. */
+    private boolean isAdmin(AppUser user) {
+        return auth.isSuperadmin(user.getEmail()) || (user.isAdmin() && user.getStatus() == UserStatus.APPROVED);
     }
 
     /** Every user, those waiting for approval first, then by email; for admins (see AccessControl.md). */
@@ -157,23 +205,41 @@ public class Users {
                         identity -> identity.getProvider().name(), Collectors.toList())));
         return all.stream()
                 .sorted(Comparator.comparing((AppUser user) -> user.getStatus() != UserStatus.PENDING)
-                        .thenComparing(Users::label))
+                        .thenComparing(AppUser::getDisplayName, String.CASE_INSENSITIVE_ORDER))
                 .map(user -> dto(user, methods.getOrDefault(user.getId(), List.of())))
                 .toList();
     }
 
     /**
-     * Changes a user's status or admin flag (see AccessControl.md). Admins approve, block and unblock users; only a
-     * superadmin changes an admin, or makes or unmakes admins. Nobody changes a superadmin (they are named in the
-     * configuration) or themselves, so nobody can lock themselves out. Takes effect on the user's next request.
+     * Changes a user's status, admin flag or display name (see AccessControl.md). Admins approve, block and unblock
+     * users; only a superadmin changes an admin, or makes or unmakes admins. Nobody changes a superadmin's status (they
+     * are named in the configuration) or their own, so nobody can lock themselves out. Admins rename anyone. Takes
+     * effect on the user's next request.
      */
     public AdminUserDto update(Actor actor, UUID userId, UpdateUserRequest request) {
         requireAdmin(actor);
         AppUser user = users.findById(userId).orElseThrow(() -> Errors.notFound("No such user"));
+        if (request.status() != null || request.admin() != null) {
+            changeStatusOrAdmin(actor, user, request);
+        }
+        if (request.displayName() != null) {
+            // Admins and superadmins rename anyone, other admins, superadmins and themselves included.
+            user = setDisplayName(actor, userId, request.displayName());
+        }
+        return dto(user, identities.findByUserIdIn(List.of(userId)).stream()
+                .map(identity -> identity.getProvider().name())
+                .toList());
+    }
+
+    /**
+     * Changes the user's status or admin flag: never a superadmin's (they are named in the configuration) or the
+     * caller's own; an admin's only by a superadmin, who alone makes and unmakes admins.
+     */
+    private void changeStatusOrAdmin(Actor actor, AppUser user, UpdateUserRequest request) {
         if (auth.isSuperadmin(user.getEmail())) {
             throw Errors.badRequest("Superadmins are set in the configuration, not here");
         }
-        if (userId.equals(actor.userId())) {
+        if (user.getId().equals(actor.userId())) {
             throw Errors.badRequest("You cannot change your own account");
         }
         boolean superadmin = actor.role() == ServerRole.SUPERADMIN;
@@ -195,9 +261,7 @@ public class Users {
         if (user.getStatus() != UserStatus.APPROVED) {
             user.setAdmin(false); // an admin who is blocked or unapproved is no admin
         }
-        return dto(users.save(user), identities.findByUserIdIn(List.of(userId)).stream()
-                .map(identity -> identity.getProvider().name())
-                .toList());
+        users.save(user);
     }
 
     /** The approved user with the email (as Google last gave it); 404 when there is none. */
@@ -213,12 +277,9 @@ public class Users {
                 .orElseThrow(() -> Errors.notFound("No approved user with that email"));
     }
 
-    /** How a user is shown: their email, or their name when they have none (signed in only with Telegram). */
+    /** How a user is shown where an email is wanted: their email, or their display name when they have none. */
     public static String label(AppUser user) {
-        if (user.getEmail() != null) {
-            return user.getEmail();
-        }
-        return user.getName() == null || user.getName().isBlank() ? "(no name)" : user.getName();
+        return user.getEmail() != null ? user.getEmail() : user.getDisplayName();
     }
 
     private static void requireAdmin(Actor actor) {
@@ -228,7 +289,8 @@ public class Users {
     }
 
     private AdminUserDto dto(AppUser user, List<String> methods) {
-        return new AdminUserDto(user.getId(), user.getEmail(), user.getName(), user.getStatus(), user.isAdmin(),
+        return new AdminUserDto(user.getId(), user.getDisplayName(), user.getEmail(), user.getName(), user.getStatus(),
+                user.isAdmin(),
                 auth.isSuperadmin(user.getEmail()), user.getCreatedAt(), user.getLastSignedInAt(), methods);
     }
 

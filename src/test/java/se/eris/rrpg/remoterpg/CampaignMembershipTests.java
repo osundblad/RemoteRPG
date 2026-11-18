@@ -41,7 +41,7 @@ class CampaignMembershipTests {
     UUID alice;
 
     private UUID user(String email) {
-        return users.save(new AppUser(email, email)).getId();
+        return users.save(new AppUser(email, email, "User " + UUID.randomUUID().toString().substring(0, 8))).getId();
     }
 
     @BeforeEach
@@ -80,7 +80,8 @@ class CampaignMembershipTests {
         SessionInfo again = sessions.join(new JoinSessionRequest(campaign.joinCode(), "Ali", null), alice).info();
 
         assertThat(again.participantId()).isEqualTo(first.participantId());
-        assertThat(again.displayName()).isEqualTo("Ali");
+        // A signed-in user is shown by their display name, whatever they type.
+        assertThat(again.displayName()).isEqualTo(first.displayName()).isNotEqualTo("Ali");
         assertThat(sessions.campaignsOf(alice)).extracting(SessionInfo::participantId)
                 .containsExactly(first.participantId());
     }

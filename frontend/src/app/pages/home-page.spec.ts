@@ -93,6 +93,7 @@ describe('HomePage hosting gate', () => {
       email: 'olle@example.com',
       role: 'USER',
       providers: ['GOOGLE', 'DISCORD'],
+      displayName: 'Olle',
     });
 
     expect(el.textContent?.replace(/\s+/g, ' ')).toContain(
@@ -102,11 +103,21 @@ describe('HomePage hosting gate', () => {
   });
 
   it('shows the create form for an allowed, signed-in host', async () => {
-    const el = await render({ loginRequired: true, canHost: true, email: 'olle@eris.se' });
+    const el = await render({
+      loginRequired: true,
+      canHost: true,
+      email: 'olle@eris.se',
+      role: 'USER',
+      displayName: 'Olle',
+    });
 
     expect(el.querySelector('input[name="sessionName"]')).not.toBeNull();
     expect(el.querySelector('a.button')).toBeNull();
-    expect(el.textContent).toContain('olle@eris.se');
+    expect(el.textContent?.replace(/\s+/g, ' ')).toContain('Signed in as Olle');
+    // Signed in, they are not asked for a name: their display name is used.
+    expect(el.querySelector('input[name="gmName"]')).toBeNull();
+    expect(el.querySelector('input[name="playerName"]')).toBeNull();
+    expect(el.textContent).toContain('You join as Olle.');
   });
 
   it('links an admin to the users', async () => {
@@ -115,6 +126,7 @@ describe('HomePage hosting gate', () => {
       canHost: true,
       email: 'boss@example.com',
       role: 'SUPERADMIN',
+      displayName: 'Boss',
     });
     expect(admin.querySelector('a[href="#/admin/users"]')?.textContent).toContain('Manage users');
     expect(admin.querySelector('a[href="#/admin"]')?.textContent).toContain('Game sessions');
@@ -125,6 +137,7 @@ describe('HomePage hosting gate', () => {
       canHost: true,
       email: 'u@example.com',
       role: 'USER',
+      displayName: 'U',
     });
     expect(user.querySelector('a[href="#/admin/users"]')).toBeNull();
   });
@@ -135,9 +148,10 @@ describe('HomePage hosting gate', () => {
       canHost: false,
       email: 'new@example.com',
       role: 'PENDING',
+      displayName: 'Newbie',
     });
 
-    expect(el.textContent).toContain('Signed in as new@example.com.');
+    expect(el.textContent?.replace(/\s+/g, ' ')).toContain('Signed in as Newbie');
     expect(el.textContent).toContain('waiting for an admin to approve it');
     expect(el.querySelector('input[name="sessionName"]')).toBeNull();
     expect(el.querySelector('a.button')).toBeNull();
@@ -148,6 +162,73 @@ describe('HomePage hosting gate', () => {
 
     expect(el.querySelector('input[name="sessionName"]')).not.toBeNull();
     expect(el.querySelector('a.button')).toBeNull();
+  });
+});
+
+describe('HomePage display name', () => {
+  const signedIn = {
+    loginRequired: true,
+    canHost: true,
+    email: 'olle@example.com',
+    role: 'USER',
+    displayName: 'Olle',
+  } as const;
+
+  it('lets a signed-in user change their name, and says why the server refused one', async () => {
+    const setDisplayName = vi
+      .fn()
+      .mockReturnValueOnce(
+        throwError(
+          () =>
+            new HttpErrorResponse({
+              status: 400,
+              error: { message: "Names that look like an admin's are only for admins" },
+            }),
+        ),
+      )
+      .mockReturnValueOnce(of({ displayName: 'Olle the Bold' }));
+    const el = await render(signedIn, [], undefined, undefined, { setDisplayName });
+    const change = () =>
+      [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Change')!;
+    const save = async (name: string) => {
+      const field = el.querySelector('input[name="displayName"]') as HTMLInputElement;
+      field.value = name;
+      (field.closest('form') as HTMLFormElement).requestSubmit();
+      await new Promise((resolve) => setTimeout(resolve));
+      TestBed.tick();
+    };
+
+    change().click();
+    TestBed.tick();
+    await save('Admin');
+    expect(el.textContent).toContain("Names that look like an admin's are only for admins");
+
+    await save('  Olle the Bold ');
+    expect(setDisplayName).toHaveBeenLastCalledWith('  Olle the Bold ');
+    expect(el.textContent?.replace(/\s+/g, ' ')).toContain('Signed in as Olle the Bold');
+    expect(el.querySelector('input[name="displayName"]')).toBeNull();
+  });
+
+  it('joins a signed-in user under their display name, without asking for one', async () => {
+    const joinSession = vi.fn(() => of({ sessionId: 's', participantId: 'p' } as SessionInfo));
+    const el = await render(
+      signedIn,
+      [],
+      { restore: async () => false, enter: vi.fn() },
+      undefined,
+      {
+        joinSession,
+      },
+    );
+    const code = el.querySelector('input[name="joinCode"]') as HTMLInputElement;
+    code.value = 'ABCD2345';
+    code.dispatchEvent(new Event('input'));
+    TestBed.tick();
+
+    (code.closest('form') as HTMLFormElement).requestSubmit();
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(joinSession).toHaveBeenCalledWith('ABCD2345', null, null);
   });
 });
 

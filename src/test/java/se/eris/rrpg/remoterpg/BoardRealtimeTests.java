@@ -549,7 +549,7 @@ class BoardRealtimeTests {
                 .get("participantId").asString());
         // Mallory is a signed-in user (as if she had joined while signed in with Google).
         AppUser mallory = appUsers.save(new AppUser("mallory-" + playerId + "@example.com",
-                "Mallory"));
+                "Mallory", "Mallory " + playerId.toString().substring(0, 8)));
         Participant participant = participantRepository.findById(playerId).orElseThrow();
         participant.setUserId(mallory.getId());
         participantRepository.save(participant);
@@ -561,7 +561,7 @@ class BoardRealtimeTests {
 
         // A superadmin blocks her on the Users page.
         AppUser root = appUsers.save(new AppUser("root-" + playerId + "@example.com",
-                "Root"));
+                "Root", "Chief " + playerId.toString().substring(0, 8)));
         adminUsers.update(mallory.getId(), new UpdateUserRequest(UserStatus.BLOCKED, null),
                 UsernamePasswordAuthenticationToken.authenticated(root, null,
                         List.of(new SimpleGrantedAuthority("ROLE_SUPERADMIN"))),

@@ -15,6 +15,7 @@ import se.eris.rrpg.remoterpg.dto.UpdateUserRequest;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.Users;
+import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 
 import java.util.List;
@@ -32,12 +33,15 @@ public class AdminUserController {
     private final UserAccess access;
     private final SessionService sessions;
     private final ParticipantSockets sockets;
+    private final BoardEventPublisher publisher;
 
-    public AdminUserController(Users users, UserAccess access, SessionService sessions, ParticipantSockets sockets) {
+    public AdminUserController(Users users, UserAccess access, SessionService sessions, ParticipantSockets sockets,
+                               BoardEventPublisher publisher) {
         this.users = users;
         this.access = access;
         this.sessions = sessions;
         this.sockets = sockets;
+        this.publisher = publisher;
     }
 
     @GetMapping
@@ -55,6 +59,11 @@ public class AdminUserController {
         AdminUserDto updated = users.update(actor(authentication, request), userId, body);
         if (updated.status() == UserStatus.BLOCKED) {
             sessions.participantIdsOf(userId).forEach(sockets::close);
+        }
+        if (body.displayName() != null) {
+            // Their name in every campaign they are in changes too, and its players see it at once.
+            sessions.renameMember(userId, updated.displayName())
+                    .forEach(change -> publisher.publish(change.sessionId(), change.event()));
         }
         return updated;
     }

@@ -57,14 +57,15 @@ export class ApiService {
     return this.http.get<AuthStatus>('/api/auth/status');
   }
 
-  createSession(sessionName: string, displayName: string): Observable<SessionInfo> {
+  /** A guest gives their name; a signed-in user's display name is used ({@code displayName} null). */
+  createSession(sessionName: string, displayName: string | null): Observable<SessionInfo> {
     return this.http.post<SessionInfo>('/api/sessions', { sessionName, displayName });
   }
 
   /** With a {@code rejoinKey} the caller becomes the participant it belongs to, if the key is valid. */
   joinSession(
     joinCode: string,
-    displayName: string,
+    displayName: string | null,
     rejoinKey: string | null = null,
   ): Observable<SessionInfo> {
     return this.http.post<SessionInfo>('/api/sessions/join', { joinCode, displayName, rejoinKey });
@@ -129,6 +130,11 @@ export class ApiService {
     return this.http.put<void>(`/api/admin/sessions/${sessionId}/owner`, { email });
   }
 
+  /** Changes the signed-in user's own display name; trimmed and checked by the server. */
+  setDisplayName(displayName: string): Observable<{ displayName: string }> {
+    return this.http.put<{ displayName: string }>('/api/me/display-name', { displayName });
+  }
+
   /** Every user, those waiting for approval first; admins only. */
   adminUsers(): Observable<AdminUser[]> {
     return this.http.get<AdminUser[]>('/api/admin/users');
@@ -137,7 +143,7 @@ export class ApiService {
   /** Admin: approves, blocks or unblocks a user; a superadmin also makes or unmakes admins. */
   updateUser(
     userId: string,
-    change: { status?: UserStatus; admin?: boolean },
+    change: { status?: UserStatus; admin?: boolean; displayName?: string },
   ): Observable<AdminUser> {
     return this.http.patch<AdminUser>(`/api/admin/users/${userId}`, change);
   }

@@ -13,6 +13,16 @@ All five phases below are built.
   gives none), or when they are signed in already on that browser. A superadmin is someone whose verified email is in
   `RRPG_SUPERADMINS`, whichever way they then sign in.
 
+### Names
+
+- A user has a **display name**: unique ignoring case, without leading or trailing spaces, 1-50 characters. A new
+  user is given the name their sign-in gave (numbered " 2", " 3"... when taken). They change it themselves on the home
+  page; admins and superadmins change anyone's on the Users page. Their name in every campaign they are in follows it.
+- A signed-in user is never asked for a name when creating or joining a campaign: their display name is used.
+- A guest types a name when they join; it is trimmed the same way, and need not be unique.
+- Names that look like an admin's (admin, administrator, superadmin, moderator, staff, root, system, also disguised
+  with accents, lookalike digits and signs, or spaces) are only for admins and superadmins, users and guests alike.
+
 ## Server roles (RBAC)
 
 | Role          | Who                                                                                                   | Can                                                                                                     |

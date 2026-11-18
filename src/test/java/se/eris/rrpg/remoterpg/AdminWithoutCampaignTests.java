@@ -80,7 +80,8 @@ class AdminWithoutCampaignTests {
     }
 
     private AppUser approvedUser(String name) {
-        AppUser user = new AppUser(name + "-" + UUID.randomUUID() + "@example.com", name);
+        String tag = UUID.randomUUID().toString().substring(0, 8);
+        AppUser user = new AppUser(name + "-" + tag + "@example.com", name, name + " " + tag);
         user.setStatus(UserStatus.APPROVED);
         users.save(user);
         // Signs in with Google; its id there is the user's id, which browserOf uses.

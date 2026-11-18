@@ -53,7 +53,7 @@ class AdminUsersTests {
     Actor asSuperadmin;
 
     private AppUser user(String email, UserStatus status, boolean isAdmin) {
-        AppUser user = new AppUser(email, email);
+        AppUser user = new AppUser(email, email, "User " + UUID.randomUUID().toString().substring(0, 8));
         user.setStatus(status);
         user.setAdmin(isAdmin);
         return repository.save(user);

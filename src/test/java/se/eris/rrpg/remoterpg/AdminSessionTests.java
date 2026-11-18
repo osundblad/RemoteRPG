@@ -57,7 +57,7 @@ class AdminSessionTests {
 
     @BeforeEach
     void setUp() {
-        SessionInfo adminInfo = sessions.create(new CreateSessionRequest("Admin campaign", "Admin GM"));
+        SessionInfo adminInfo = sessions.create(new CreateSessionRequest("Admin campaign", "Keeper GM"));
         admin = new ParticipantPrincipal(adminInfo.participantId(), adminInfo.sessionId(), Role.GM);
 
         target = sessions.create(new CreateSessionRequest("Target campaign", "Target GM"));

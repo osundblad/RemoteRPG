@@ -46,7 +46,7 @@ class UserAccessTests {
 
     @Test
     void theCurrentUserIsTheSignedInOne() {
-        AppUser olle = new AppUser("olle@example.com", "Olle");
+        AppUser olle = new AppUser("olle@example.com", "Olle", "Olle");
         when(users.userOf(any())).thenReturn(Optional.of(olle));
 
         assertThat(access.currentUserId(signedIn())).contains(olle.getId());

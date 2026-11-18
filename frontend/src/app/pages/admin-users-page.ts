@@ -57,9 +57,35 @@ const STATUS_LABELS: Record<UserStatus, string> = {
               @for (user of users(); track user.id) {
                 <tr [class.pending]="user.status === 'PENDING'">
                   <td>
-                    <strong>{{ label(user) }}</strong>
-                    @if (user.email && user.name) {
-                      <span class="muted">{{ user.name }}</span>
+                    @if (renaming() === user.id) {
+                      <form
+                        class="rename"
+                        (submit)="$event.preventDefault(); rename(user, nameField.value)"
+                      >
+                        <input
+                          #nameField
+                          maxlength="50"
+                          [attr.aria-label]="'New name for ' + user.displayName"
+                          [value]="user.displayName"
+                        />
+                        <button type="submit" class="small" [disabled]="busy()">Save</button>
+                        <button type="button" class="small" (click)="renaming.set(null)">
+                          Cancel
+                        </button>
+                      </form>
+                    } @else {
+                      <strong>{{ user.displayName }}</strong>
+                      <button
+                        type="button"
+                        class="link"
+                        [attr.aria-label]="'Rename ' + user.displayName"
+                        (click)="renaming.set(user.id)"
+                      >
+                        Rename
+                      </button>
+                    }
+                    @if (user.email) {
+                      <span class="muted">{{ user.email }}</span>
                     }
                   </td>
                   <td>{{ methodsText(user) }}</td>
@@ -146,6 +172,19 @@ const STATUS_LABELS: Record<UserStatus, string> = {
     tr.pending td:first-child {
       border-left: 3px solid var(--accent);
     }
+    .rename {
+      display: flex;
+      gap: var(--space-xs);
+    }
+    button.link {
+      padding: 0 var(--space-xs);
+      border: none;
+      background: none;
+      color: var(--accent);
+      font-size: var(--text-sm);
+      text-decoration: underline;
+      cursor: pointer;
+    }
     .muted {
       display: block;
       color: var(--muted);
@@ -206,25 +245,34 @@ export class AdminUsersPage implements OnInit {
     );
   }
 
-  /** How a user is shown: their email, or their name when they have none (signed in only with Telegram). */
+  /** How a user is shown: by their display name. */
   protected label(user: AdminUser): string {
-    return user.email ?? user.name ?? '(no name)';
+    return user.displayName;
+  }
+
+  /** The user being renamed, or null. */
+  protected readonly renaming = signal<string | null>(null);
+
+  /** Admins rename anyone; their name in the campaigns they are in changes too. */
+  protected async rename(user: AdminUser, name: string): Promise<void> {
+    await this.update(user, { displayName: name });
+    if (!this.error()) {
+      this.renaming.set(null);
+    }
   }
 
   protected methodsText(user: AdminUser): string {
     return user.methods.map((m) => METHOD_LABELS[m]).join(', ');
   }
 
-  /** Whether the user is the viewer, who is shown by email, or by name when they have none. */
+  /** Whether the user is the viewer, by the display name they are shown by. */
   private isViewer(user: AdminUser, viewer: AuthStatus): boolean {
-    return user.email
-      ? user.email === viewer.email?.toLowerCase()
-      : !!user.name && user.name === viewer.email;
+    return user.displayName === viewer.displayName;
   }
 
   protected async update(
     user: AdminUser,
-    change: { status?: UserStatus; admin?: boolean },
+    change: { status?: UserStatus; admin?: boolean; displayName?: string },
   ): Promise<void> {
     this.busy.set(true);
     this.error.set(null);

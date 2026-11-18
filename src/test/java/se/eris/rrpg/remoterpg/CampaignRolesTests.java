@@ -47,7 +47,7 @@ class CampaignRolesTests {
     ParticipantPrincipal guest;
 
     private UUID user(String name) {
-        return users.save(new AppUser(name + "-" + tag + "@example.com", name)).getId();
+        return users.save(new AppUser(name + "-" + tag + "@example.com", name, name + " " + tag)).getId();
     }
 
     private static ParticipantPrincipal principal(SessionInfo info) {
@@ -151,7 +151,7 @@ class CampaignRolesTests {
 
         BoardEvent added = sessions.addMember(owner, campaign.sessionId(), " Carol-" + tag + "@EXAMPLE.com ");
 
-        assertThat(added.participant().displayName()).isEqualTo("carol");
+        assertThat(added.participant().displayName()).isEqualTo("carol " + tag); // their display name
         assertThat(added.participant().account()).isTrue();
         assertThat(sessions.campaignsOf(carolUser)).extracting(SessionInfo::sessionId)
                 .containsExactly(campaign.sessionId());

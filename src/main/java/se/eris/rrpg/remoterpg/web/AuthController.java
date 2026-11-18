@@ -17,6 +17,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.config.RrpgAuthProperties;
+import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.SignInProvider;
 import se.eris.rrpg.remoterpg.dto.AuthStatus;
 import se.eris.rrpg.remoterpg.security.TelegramLogin;
@@ -59,7 +60,7 @@ public class AuthController {
     @GetMapping("/status")
     public AuthStatus status(Authentication authentication) {
         if (!auth.requireGoogleLogin()) {
-            return new AuthStatus(false, true, null, null, List.of(), null);
+            return new AuthStatus(false, true, null, null, List.of(), null, null);
         }
         List<String> providers = new ArrayList<>(List.of(SignInProvider.GOOGLE.name()));
         if (discord) {
@@ -74,8 +75,12 @@ public class AuthController {
         String shown = role == null ? null : UserAccess.accountOf(authentication)
                 .map(account -> account.email() != null ? account.email() : account.name())
                 .orElse(null);
+        String displayName = role == null ? null : UserAccess.accountOf(authentication)
+                .flatMap(users::userOf)
+                .map(AppUser::getDisplayName)
+                .orElse(null);
         return new AuthStatus(true, role != null && role.canHost(), shown, role == null ? null : role.name(),
-                providers, telegram.botId());
+                providers, telegram.botId(), displayName);
     }
 
     /**

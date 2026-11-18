@@ -17,8 +17,10 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.dto.AddMemberRequest;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.DisplayNameRequest;
 import se.eris.rrpg.remoterpg.dto.BoardSnapshot;
 import se.eris.rrpg.remoterpg.dto.CampaignStateDto;
 import se.eris.rrpg.remoterpg.dto.CampaignSkillDto;
@@ -58,6 +60,7 @@ import se.eris.rrpg.remoterpg.service.HitLocations;
 import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.SessionService;
+import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.service.Thumbnails;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 
@@ -89,15 +92,17 @@ public class SessionController {
     private final GeneratorOwner owners;
     private final JoinThrottle joinThrottle;
     private final UserAccess users;
+    private final Users userService;
 
     public SessionController(SessionService sessions, MapService maps, ImageService images, SessionLogin login,
                              BoardEventPublisher publisher, Thumbnails thumbnails, CampaignStates campaignStates,
                              HitLocations hitLocations, CampaignStats campaignStats,
                              CharacterSheets characterSheets, CampaignSkills campaignSkills,
                              CampaignGears campaignGears, GeneratorOwner owners, JoinThrottle joinThrottle,
-                             UserAccess users) {
+                             UserAccess users, Users userService) {
         this.owners = owners;
         this.users = users;
+        this.userService = userService;
         this.joinThrottle = joinThrottle;
         this.campaignGears = campaignGears;
         this.campaignSkills = campaignSkills;
@@ -179,6 +184,22 @@ public class SessionController {
      * Logs this browser in as one of the campaigns of {@link #logins}: one it is logged in to already, or one of the
      * signed-in user's own (404 for any other).
      */
+    /**
+     * Changes the signed-in user's own display name (see AccessControl.md); their name in every campaign they are in
+     * changes too, and its players see it at once.
+     */
+    @PutMapping("/me/display-name")
+    public Map<String, String> setDisplayName(@Valid @RequestBody DisplayNameRequest body, HttpServletRequest request) {
+        AppUser me = users.currentUser(request)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Sign in first"));
+        Users.ServerRole role = UserAccess.signIn(request).flatMap(users::roleOf).orElse(Users.ServerRole.PENDING);
+        AppUser renamed = userService.setDisplayName(new Users.Actor(role, me.getId()), me.getId(),
+                body.displayName());
+        sessions.renameMember(renamed.getId(), renamed.getDisplayName())
+                .forEach(change -> publisher.publish(change.sessionId(), change.event()));
+        return Map.of("displayName", renamed.getDisplayName());
+    }
+
     @PostMapping("/me/logins/{participantId}")
     public SessionInfo enter(@PathVariable UUID participantId,
                              @RequestParam(defaultValue = "false") boolean asPlayer, HttpServletRequest request) {

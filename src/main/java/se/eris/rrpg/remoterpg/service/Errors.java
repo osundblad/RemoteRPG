@@ -16,6 +16,10 @@ final class Errors {
         return new ResponseStatusException(HttpStatus.NOT_FOUND, message);
     }
 
+    static ResponseStatusException conflict(String message) {
+        return new ResponseStatusException(HttpStatus.CONFLICT, message);
+    }
+
     static ResponseStatusException badRequest(String message) {
         return new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
     }

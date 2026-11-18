@@ -75,6 +75,8 @@ export interface AuthStatus {
   providers?: SignInProvider[];
   /** Telegram's id for the server's bot, which opens Telegram's login page; null when Telegram is not offered. */
   telegramBotId?: string | null;
+  /** The name the signed-in user is shown by: used, instead of asking, when they create or join a campaign. */
+  displayName?: string | null;
 }
 
 /** A way to sign in (see AccessControl.md). */
@@ -102,6 +104,8 @@ export interface AdminSession {
 /** A user on the users page (see AccessControl.md). */
 export interface AdminUser {
   id: string;
+  /** The name they are shown by: unique, changed by them or an admin. */
+  displayName: string;
   /** Null for someone who signs in only with Telegram. */
   email: string | null;
   name: string | null;

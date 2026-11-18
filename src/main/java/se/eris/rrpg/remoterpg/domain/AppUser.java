@@ -31,7 +31,12 @@ public class AppUser {
     /** The email a provider last verified; null when none has. */
     private String email;
 
+    /** The name a provider last gave. */
     private String name;
+
+    /** The name the user is shown by: unique ignoring case, changed by them or an admin (see AccessControl.md). */
+    @Column(nullable = false)
+    private String displayName;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -47,8 +52,9 @@ public class AppUser {
     @Column(nullable = false)
     private Instant lastSignedInAt;
 
-    public AppUser(String email, String name) {
+    public AppUser(String email, String name, String displayName) {
         this.id = UUID.randomUUID();
+        this.displayName = displayName;
         this.email = email;
         this.name = name;
         this.status = UserStatus.PENDING;

@@ -81,7 +81,7 @@ interface SignInOption {
         @if (awaitingApproval()) {
           <section class="card">
             <h2>Run a game</h2>
-            <p class="hint">Signed in as {{ auth()?.email }}.</p>
+            <ng-container *ngTemplateOutlet="signedIn" />
             <p class="hint">
               Your account is waiting for an admin to approve it. Until then you can join games as a
               player.
@@ -103,14 +103,13 @@ interface SignInOption {
         } @else {
           <form class="card" (submit)="$event.preventDefault(); create()">
             <h2>Run a game</h2>
-            @if (auth()?.email; as email) {
-              <p class="hint">
-                Signed in as {{ email }}.
-                @if (isAdmin()) {
-                  <a href="#/admin/users">Manage users</a>
-                  · <a href="#/admin">Game sessions</a>
-                }
-              </p>
+            @if (auth()?.displayName) {
+              <ng-container *ngTemplateOutlet="signedIn" />
+              @if (isAdmin()) {
+                <p class="hint">
+                  <a href="#/admin/users">Manage users</a> · <a href="#/admin">Game sessions</a>
+                </p>
+              }
               <ng-container *ngTemplateOutlet="addSignIn" />
             }
             <label>
@@ -123,17 +122,22 @@ interface SignInOption {
                 (input)="sessionName.set(value($event))"
               />
             </label>
-            <label>
-              Your name
-              <input
-                name="gmName"
-                maxlength="50"
-                required
-                [value]="gmName()"
-                (input)="gmName.set(value($event))"
-              />
-            </label>
-            <button type="submit" [disabled]="busy() || !sessionName().trim() || !gmName().trim()">
+            @if (!signedInName()) {
+              <label>
+                Your name
+                <input
+                  name="gmName"
+                  maxlength="50"
+                  required
+                  [value]="gmName()"
+                  (input)="gmName.set(value($event))"
+                />
+              </label>
+            }
+            <button
+              type="submit"
+              [disabled]="busy() || !sessionName().trim() || (!signedInName() && !gmName().trim())"
+            >
               Create game as Game Master
             </button>
           </form>
@@ -158,22 +162,54 @@ interface SignInOption {
               <strong>{{ who.displayName }}</strong> gives you your own characters again.
             </p>
           }
-          <label>
-            Your name
-            <input
-              name="playerName"
-              maxlength="50"
-              required
-              [value]="playerName()"
-              (input)="playerName.set(value($event))"
-            />
-          </label>
-          <button type="submit" [disabled]="busy() || !joinCode().trim() || !playerName().trim()">
+          @if (signedInName(); as name) {
+            <p class="hint">
+              You join as <strong>{{ name }}</strong
+              >.
+            </p>
+          } @else {
+            <label>
+              Your name
+              <input
+                name="playerName"
+                maxlength="50"
+                required
+                [value]="playerName()"
+                (input)="playerName.set(value($event))"
+              />
+            </label>
+          }
+          <button
+            type="submit"
+            [disabled]="busy() || !joinCode().trim() || (!signedInName() && !playerName().trim())"
+          >
             {{ returning()?.role === 'GM' ? 'Rejoin as Game Master' : 'Join as player' }}
           </button>
         </form>
       </div>
     </main>
+
+    <!-- Who is signed in, by the name they are shown by, which they can change. -->
+    <ng-template #signedIn>
+      @if (editingName()) {
+        <form class="rename" (submit)="$event.preventDefault(); saveName(nameField.value)">
+          <input
+            #nameField
+            name="displayName"
+            maxlength="50"
+            aria-label="Your name"
+            [value]="signedInName() ?? ''"
+          />
+          <button type="submit" class="small" [disabled]="busy()">Save</button>
+          <button type="button" class="small" (click)="editingName.set(false)">Cancel</button>
+        </form>
+      } @else {
+        <p class="hint">
+          Signed in as <strong>{{ signedInName() }}</strong>
+          <button type="button" class="link" (click)="editingName.set(true)">Change</button>
+        </p>
+      }
+    </ng-template>
 
     <!-- Signed in already: signing in another way too makes it another way in to the same account. -->
     <ng-template #addSignIn>
@@ -279,6 +315,22 @@ interface SignInOption {
     a.button:hover {
       filter: brightness(1.1);
     }
+    .rename {
+      display: flex;
+      gap: var(--space-xs);
+    }
+    .rename input {
+      flex: 1;
+      min-width: 0;
+    }
+    button.link {
+      padding: 0 var(--space-xs);
+      border: none;
+      background: none;
+      color: var(--accent);
+      text-decoration: underline;
+      cursor: pointer;
+    }
     .sign-in {
       display: flex;
       flex-direction: column;
@@ -382,6 +434,30 @@ export class HomePage implements OnInit {
     await this.router.navigate(['/board']);
   }
 
+  /** The name the signed-in user is shown by; they are not asked for a name. Null for a guest. */
+  protected readonly signedInName = computed(() => this.auth()?.displayName ?? null);
+  /** Whether the signed-in user is changing their name. */
+  protected readonly editingName = signal(false);
+
+  /** Saves the signed-in user's new name; their name in their campaigns changes too. */
+  protected async saveName(name: string): Promise<void> {
+    this.busy.set(true);
+    this.error.set(null);
+    try {
+      const { displayName } = await firstValueFrom(this.api.setDisplayName(name));
+      this.auth.update((auth) => (auth ? { ...auth, displayName } : auth));
+      this.editingName.set(false);
+    } catch (e) {
+      this.error.set(
+        e instanceof HttpErrorResponse && typeof e.error?.message === 'string'
+          ? e.error.message
+          : 'Could not change your name.',
+      );
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
   /** An admin or superadmin: they manage the users. */
   protected isAdmin(): boolean {
     const role = this.auth()?.role;
@@ -428,7 +504,11 @@ export class HomePage implements OnInit {
 
   protected create(): Promise<void> {
     return this.enter(
-      () => this.api.createSession(this.sessionName().trim(), this.gmName().trim()),
+      () =>
+        this.api.createSession(
+          this.sessionName().trim(),
+          this.signedInName() ? null : this.gmName().trim(),
+        ),
       (info) => info.joinCode,
     );
   }
@@ -437,7 +517,7 @@ export class HomePage implements OnInit {
     const code = this.joinCode().trim();
     const key = this.linkKey ?? this.rejoinKeys.get(code)?.rejoinKey ?? null;
     return this.enter(
-      () => this.api.joinSession(code, this.playerName().trim(), key),
+      () => this.api.joinSession(code, this.signedInName() ? null : this.playerName().trim(), key),
       () => code,
     );
   }

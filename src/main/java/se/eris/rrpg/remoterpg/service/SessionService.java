@@ -203,6 +203,7 @@ public class SessionService {
      * AccessControl.md); null creates it for a guest GM, as without the Google sign-in gate.
      */
     public SessionInfo create(CreateSessionRequest request, UUID userId) {
+        String gmName = nameFor(userId, request.displayName());
         GameSession newSession = new GameSession(validName(request.sessionName()), newJoinCode());
         newSession.setOwnerUserId(userId);
         GameSession session = sessions.save(newSession);
@@ -210,7 +211,7 @@ public class SessionService {
         campaignStates.addDefaults(session.getId());
         hitLocations.addDefaults(session.getId());
         campaignStats.addDefaults(session.getId());
-        Participant newGm = new Participant(session.getId(), request.displayName().trim(), Role.GM);
+        Participant newGm = new Participant(session.getId(), gmName, Role.GM);
         newGm.setUserId(userId);
         Participant gm = participants.save(newGm);
         return info(session, gm);
@@ -250,7 +251,7 @@ public class SessionService {
         String code = request.joinCode().trim().toUpperCase(Locale.ROOT);
         GameSession session = sessions.findByJoinCode(code)
                 .orElseThrow(() -> Errors.notFound("No session with that join code"));
-        String name = request.displayName().trim();
+        String name = nameFor(userId, request.displayName());
         Optional<Participant> own = userId == null
                 ? Optional.empty()
                 : participants.findBySessionIdAndUserId(session.getId(), userId);
@@ -269,6 +270,37 @@ public class SessionService {
                 });
         return new JoinResult(info(session, participant),
                 ParticipantDto.from(participant, session.getOwnerUserId()));
+    }
+
+    /**
+     * The name someone is shown by in a campaign: a signed-in user's display name (they are not asked for one), or
+     * the name a guest typed, trimmed and not one that looks like an admin's (see AccessControl.md).
+     */
+    private String nameFor(UUID userId, String typed) {
+        if (userId != null) {
+            return users.findById(userId).map(AppUser::getDisplayName)
+                    .orElseThrow(() -> Errors.notFound("No such user"));
+        }
+        return DisplayNames.checked(typed, false);
+    }
+
+    /** An event for one campaign. */
+    public record CampaignEvent(UUID sessionId, BoardEvent event) {
+    }
+
+    /**
+     * Gives the user's participants in every campaign their new display name; returns the event each campaign's
+     * players get, so they see the name change at once.
+     */
+    public List<CampaignEvent> renameMember(UUID userId, String displayName) {
+        return participants.findByUserIdOrderByCreatedAtDesc(userId).stream()
+                .flatMap(participant -> sessions.findById(participant.getSessionId()).stream().map(session -> {
+                    participant.setDisplayName(displayName);
+                    return new CampaignEvent(session.getId(), BoardEvent.participantUpdated(ParticipantDto.from(
+                            participant, presence.presenceOf(session.getId(), participant.getId()),
+                            session.getOwnerUserId())));
+                }))
+                .toList();
     }
 
     /** The campaigns the user is in, the newest membership first. */
@@ -414,11 +446,7 @@ public class SessionService {
         if (participants.findBySessionIdAndUserId(sessionId, user.getId()).isPresent()) {
             throw Errors.badRequest(normalized + " is in the campaign already");
         }
-        String name = user.getName() == null || user.getName().isBlank()
-                ? normalized.substring(0, Math.max(1, normalized.indexOf('@')))
-                : user.getName().strip();
-        Participant member = new Participant(sessionId, name.length() > 50 ? name.substring(0, 50) : name,
-                Role.PLAYER);
+        Participant member = new Participant(sessionId, user.getDisplayName(), Role.PLAYER);
         member.setUserId(user.getId());
         return BoardEvent.participantUpdated(ParticipantDto.from(participants.save(member),
                 session.getOwnerUserId()));

@@ -1,0 +1,205 @@
+package se.eris.rrpg.remoterpg;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.domain.AppUser;
+import se.eris.rrpg.remoterpg.domain.SignInProvider;
+import se.eris.rrpg.remoterpg.domain.UserStatus;
+import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.EventType;
+import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
+import se.eris.rrpg.remoterpg.dto.SessionInfo;
+import se.eris.rrpg.remoterpg.dto.UpdateUserRequest;
+import se.eris.rrpg.remoterpg.repository.AppUserRepository;
+import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.SessionService;
+import se.eris.rrpg.remoterpg.service.Users;
+import se.eris.rrpg.remoterpg.service.Users.Account;
+import se.eris.rrpg.remoterpg.service.Users.Actor;
+import se.eris.rrpg.remoterpg.service.Users.ServerRole;
+
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/** The names users are shown by, and guests' names (see AccessControl.md). */
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest(properties = "rrpg.auth.superadmins=head@example.com, first.head@example.com")
+class DisplayNameTests {
+
+    @Autowired
+    Users users;
+    @Autowired
+    AppUserRepository repository;
+    @Autowired
+    SessionService sessions;
+    @Autowired
+    ParticipantRepository participants;
+
+    private static String tag() {
+        return UUID.randomUUID().toString().substring(0, 8);
+    }
+
+    private AppUser signIn(String name) {
+        Account account = new Account(SignInProvider.DISCORD, UUID.randomUUID().toString(), null, false, name);
+        users.signedIn(account);
+        return users.userOf(account).orElseThrow();
+    }
+
+    private static HttpStatus status(Throwable e) {
+        return HttpStatus.valueOf(((ResponseStatusException) e).getStatusCode().value());
+    }
+
+    private static Actor self(AppUser user) {
+        return new Actor(ServerRole.USER, user.getId());
+    }
+
+    @Test
+    void aNewUserIsCalledWhatTheProviderGave_numberedWhenTaken() {
+        String name = "Bilbo " + tag();
+
+        assertThat(signIn("  " + name + " ").getDisplayName()).isEqualTo(name);
+        assertThat(signIn(name.toUpperCase()).getDisplayName()).isEqualTo(name.toUpperCase() + " 2");
+        assertThat(signIn(name).getDisplayName()).isEqualTo(name + " 3");
+    }
+
+    @Test
+    void aNewUserIsNotCalledLikeAnAdmin_unlessTheyAreASuperadmin() {
+        assertThat(signIn("Admin " + tag()).getDisplayName()).startsWith("Player");
+
+        // A superadmin of their own, signing in for the first time only here.
+        Account head = Account.google(UUID.randomUUID().toString(), "first.head@example.com", true, "Admin Head");
+        users.signedIn(head);
+        assertThat(users.userOf(head).orElseThrow().getDisplayName()).isEqualTo("Admin Head");
+    }
+
+    @Test
+    void aUserChangesTheirOwnName_trimmed() {
+        AppUser user = signIn("Frodo " + tag());
+        String name = "Mr Underhill " + tag();
+
+        assertThat(users.setDisplayName(self(user), user.getId(), "  " + name + "  ").getDisplayName())
+                .isEqualTo(name);
+    }
+
+    @Test
+    void namesAreUniqueIgnoringCase() {
+        AppUser sam = signIn("Sam " + tag());
+        AppUser other = signIn("Other " + tag());
+
+        assertThatThrownBy(() -> users.setDisplayName(self(other), other.getId(), sam.getDisplayName().toUpperCase()))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.CONFLICT));
+        // Changing the case of one's own name is fine.
+        assertThat(users.setDisplayName(self(sam), sam.getId(), sam.getDisplayName().toLowerCase()).getDisplayName())
+                .isEqualTo(sam.getDisplayName().toLowerCase());
+    }
+
+    @Test
+    void onlyAnAdminChangesSomeoneElsesName() {
+        AppUser merry = signIn("Merry " + tag());
+        AppUser pippin = signIn("Pippin " + tag());
+
+        assertThatThrownBy(() -> users.setDisplayName(self(pippin), merry.getId(), "Fool " + tag()))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+        String name = "Meriadoc " + tag();
+        assertThat(users.update(new Actor(ServerRole.SUPERADMIN, null), merry.getId(),
+                new UpdateUserRequest(null, null, name)).displayName()).isEqualTo(name);
+    }
+
+    @Test
+    void anAdminRenamesAnyone_otherAdminsAndSuperadminsIncluded() {
+        AppUser otherAdmin = signIn("Círdan " + tag());
+        otherAdmin.setStatus(UserStatus.APPROVED);
+        otherAdmin.setAdmin(true);
+        repository.save(otherAdmin);
+        Account head = Account.google(UUID.randomUUID().toString(), "head@example.com", true, "Head");
+        users.signedIn(head);
+        AppUser superadmin = users.userOf(head).orElseThrow();
+        Actor admin = new Actor(ServerRole.ADMIN, null);
+
+        String renamed = "Shipwright " + tag();
+        assertThat(users.update(admin, otherAdmin.getId(), new UpdateUserRequest(null, null, renamed)).displayName())
+                .isEqualTo(renamed);
+        String headName = "The Head " + tag();
+        assertThat(users.update(admin, superadmin.getId(), new UpdateUserRequest(null, null, headName))
+                .displayName()).isEqualTo(headName);
+        // Their status, though, stays out of an admin's reach.
+        assertThatThrownBy(() -> users.update(admin, superadmin.getId(),
+                new UpdateUserRequest(UserStatus.BLOCKED, null, null)))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
+    }
+
+    @Test
+    void namesThatLookLikeAnAdminsAreOnlyForAdmins() {
+        AppUser user = signIn("Gollum " + tag());
+        assertThatThrownBy(() -> users.setDisplayName(self(user), user.getId(), "4dm1n " + tag()))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
+        // Not even an admin can give a non-admin such a name.
+        assertThatThrownBy(() -> users.setDisplayName(new Actor(ServerRole.SUPERADMIN, null), user.getId(),
+                "Admin " + tag()))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
+
+        AppUser admin = signIn("Elrond " + tag());
+        admin.setStatus(UserStatus.APPROVED);
+        admin.setAdmin(true);
+        repository.save(admin);
+        String name = "Admin Elrond " + tag();
+        assertThat(users.setDisplayName(self(admin), admin.getId(), name).getDisplayName()).isEqualTo(name);
+    }
+
+    @Test
+    void aSignedInUserIsNotAskedForANameInCampaigns_andARenameFollowsThem() {
+        AppUser gm = signIn("Gandalf " + tag());
+        AppUser player = signIn("Aragorn " + tag());
+
+        SessionInfo campaign = sessions.create(new CreateSessionRequest("Fellowship", null), gm.getId());
+        SessionInfo joined = sessions.join(new JoinSessionRequest(campaign.joinCode(), "typed, ignored", null),
+                player.getId()).info();
+        assertThat(campaign.displayName()).isEqualTo(gm.getDisplayName());
+        assertThat(joined.displayName()).isEqualTo(player.getDisplayName());
+
+        String name = "Strider " + tag();
+        users.setDisplayName(self(player), player.getId(), name);
+        var changes = sessions.renameMember(player.getId(), name);
+
+        assertThat(changes).singleElement().satisfies(change -> {
+            assertThat(change.sessionId()).isEqualTo(campaign.sessionId());
+            assertThat(change.event().type()).isEqualTo(EventType.PARTICIPANT_UPDATED);
+            assertThat(change.event().participant().displayName()).isEqualTo(name);
+        });
+        assertThat(participants.findById(joined.participantId()).orElseThrow().getDisplayName()).isEqualTo(name);
+    }
+
+    @Test
+    void aGmAddsAUserUnderTheirDisplayName() {
+        AppUser gm = signIn("Galadriel " + tag());
+        AppUser added = signIn("Celeborn " + tag());
+        added.setEmail("celeborn-" + tag() + "@example.com");
+        repository.save(added);
+        SessionInfo campaign = sessions.create(new CreateSessionRequest("Lothlórien", null), gm.getId());
+
+        var event = sessions.addMember(new ParticipantPrincipal(campaign.participantId(), campaign.sessionId(),
+                campaign.role()), campaign.sessionId(), added.getEmail());
+
+        assertThat(event.participant().displayName()).isEqualTo(added.getDisplayName());
+    }
+
+    @Test
+    void aGuestsNameIsTrimmed_andNeverLooksLikeAnAdmins() {
+        SessionInfo campaign = sessions.create(new CreateSessionRequest("Guests", "  Host  "));
+        assertThat(campaign.displayName()).isEqualTo("Host");
+
+        assertThatThrownBy(() -> sessions.join(new JoinSessionRequest(campaign.joinCode(), "Moderator", null)))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
+        assertThatThrownBy(() -> sessions.create(new CreateSessionRequest("Fake", "a d m i n")))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
+        assertThatThrownBy(() -> sessions.join(new JoinSessionRequest(campaign.joinCode(), "   ", null)))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
+    }
+}
