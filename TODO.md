@@ -2,12 +2,6 @@
 
 ## Next
 
-* Object generator page, standing on its own outside campaigns like the Table/Form page: generates varied objects
-  such as trees, pools, tables and effects (e.g. the Darkness spell)
-    * saves zip files with the objects' data (size, color, image, ...) and the PNG or JPEG files they use
-    * generators with settings: trees (type, color scheme, size), pools (random designs, with decorations)
-    * Perlin noise for shapes that look hand-made
-
 ## Bugs
 
 ## Interesting features to think about
@@ -158,3 +152,8 @@ ___
   -Dspring-boot.run.profiles=dev-sign-in`) turns sign-in on and offers made-up users to sign in as: Sigrid
   (superadmin), Ada (admin), Ulla (approved user) and Pelle (waiting for approval), or a guest; linked from the home
   page in development builds. It lives in the test sources only, so it never reaches the production jar.
+* 2026-11-18 Object generator page (`/objects`, open to anyone, nothing stored on the server): trees (leafy, pine,
+  palm, dead, bush; seasons), pools (water, murky, lava, acid, blood, ice; shore, stones, lily pads, reeds,
+  bubbles), tables (rectangular or round, wood, cloth, things on top) and effects (darkness, fog, smoke, poison gas,
+  fire), drawn with Perlin noise and outlines after Domination2. A set downloads as a `.objects.zip` (objects.json
+  and PNGs), which the Objects panel imports onto a map, hidden, with the pictures in the image library.
