@@ -69,6 +69,7 @@ describe('HomePage hosting gate', () => {
       role: 'SUPERADMIN',
     });
     expect(admin.querySelector('a[href="#/admin/users"]')?.textContent).toContain('Manage users');
+    expect(admin.querySelector('a[href="#/admin"]')?.textContent).toContain('Game sessions');
     TestBed.resetTestingModule();
 
     const user = await render({

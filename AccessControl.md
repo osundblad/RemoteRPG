@@ -73,8 +73,7 @@ while signed in.
    the user's campaigns, on any device. Existing campaigns go to the first superadmin when they sign in.
 3. **Admin** (done): a **Users** page (`#/admin/users`, linked from the home page for admins) to approve, block and
    unblock users, and for superadmins to make admins; the **Game sessions** page shows each campaign's owner and lets
-   an admin give it to another approved user. The Game sessions page still needs its viewer to be a GM in some
-   campaign.
+   an admin give it to another approved user. Admins use both pages without being in any campaign.
 4. **Campaign roles** (done): owner versus GM; GMs add and remove players, add users by email and make new join
    codes; the owner makes and removes GMs and hands the campaign over; entering as a player gives player rights.
    A login's role is read from the database on every request. In a campaign nobody owns (made without Google

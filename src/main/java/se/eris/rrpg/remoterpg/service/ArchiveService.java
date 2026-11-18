@@ -192,6 +192,12 @@ public class ArchiveService {
     @Transactional(readOnly = true)
     public String exportName(ParticipantPrincipal actor, UUID sessionId) {
         Access.requireGm(actor);
+        return exportName(sessionId);
+    }
+
+    /** The name of the campaign about to be exported, for a caller who has checked who may export it. */
+    @Transactional(readOnly = true)
+    public String exportName(UUID sessionId) {
         return session(sessionId).getName();
     }
 
@@ -201,8 +207,6 @@ public class ArchiveService {
         return (safe.isEmpty() ? "campaign" : safe) + ".rrpg.zip";
     }
 
-    /** Writes the campaign's archive to {@code out}, which is left open. Available to game masters only. */
-    @Transactional(readOnly = true)
     /** The archive's derived values, checked against its stats (the defaults when it has none). */
     private static List<DerivedValue> derivedValues(CampaignArchive archive) {
         List<DerivedValue> derived = listOf(archive.derivedValues());
@@ -223,8 +227,16 @@ public class ArchiveService {
         return DerivedValues.cleaned(derived);
     }
 
+    /** Writes the campaign's archive to {@code out}, which is left open. Available to game masters only. */
+    @Transactional(readOnly = true)
     public void export(ParticipantPrincipal actor, UUID sessionId, OutputStream out) throws IOException {
         Access.requireGm(actor);
+        export(sessionId, out);
+    }
+
+    /** Writes the campaign's archive to {@code out}, which is left open, for a caller who has checked who may. */
+    @Transactional(readOnly = true)
+    public void export(UUID sessionId, OutputStream out) throws IOException {
         GameSession session = session(sessionId);
         List<ImageEntry> imageEntries = images.describeBySessionId(sessionId).stream()
                 .map(ArchiveService::imageEntry)
@@ -366,6 +378,17 @@ public class ArchiveService {
      */
     public SessionInfo importArchive(ParticipantPrincipal actor, InputStream in, UUID userId) {
         Access.requireGm(actor);
+        String gmName = participants.findById(actor.participantId())
+                .map(Participant::getDisplayName)
+                .orElse("Game Master");
+        return importArchive(in, gmName, userId);
+    }
+
+    /**
+     * A new campaign from an archive, with a game master called {@code gmName}; a signed-in {@code userId} owns it and
+     * is that GM. For a caller who has checked who may import.
+     */
+    public SessionInfo importArchive(InputStream in, String gmName, UUID userId) {
         Contents contents = read(in);
         CampaignArchive archive = parse(contents.campaignFile(), contents.campaign());
         if (archive.formatVersion() < 1 || archive.formatVersion() > CampaignArchive.FORMAT_VERSION) {
@@ -394,9 +417,6 @@ public class ArchiveService {
         UUID sessionId = session.getId();
         hitLocations.addAll(sessionId, tableList);
 
-        String gmName = participants.findById(actor.participantId())
-                .map(Participant::getDisplayName)
-                .orElse("Game Master");
         Participant newGm = new Participant(sessionId, gmName, Role.GM);
         newGm.setUserId(userId);
         Participant gm = participants.save(newGm);

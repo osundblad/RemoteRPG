@@ -89,6 +89,7 @@ import { tabParticipant } from '../core/tab-login';
                 Signed in as {{ email }}.
                 @if (isAdmin()) {
                   <a href="#/admin/users">Manage users</a>
+                  · <a href="#/admin">Game sessions</a>
                 }
               </p>
             }

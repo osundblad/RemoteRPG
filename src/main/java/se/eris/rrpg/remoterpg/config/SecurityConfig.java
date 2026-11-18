@@ -74,7 +74,8 @@ class SecurityConfig {
                             .requestMatchers(HttpMethod.GET, "/api/me/logins").permitAll()
                             .requestMatchers("/api/auth/**", "/oauth2/**", "/login/**").permitAll()
                             .requestMatchers("/api/admin/users/**").hasRole(RrpgAuthProperties.ADMIN_ROLE)
-                            .requestMatchers("/api/admin/**").hasRole("GM")
+                            // GMs manage their own campaign; admins every one, in a campaign or not
+                            .requestMatchers("/api/admin/**").hasAnyRole("GM", RrpgAuthProperties.ADMIN_ROLE)
                             .requestMatchers("/api/**", "/ws/**").authenticated()
                             .anyRequest().permitAll();
                 })

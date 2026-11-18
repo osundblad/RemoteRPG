@@ -41,11 +41,12 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.security.Principal;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Administration of campaigns, for game masters: every campaign for a server administrator, only their own for any
- * other game master (see {@link AdminAccess}).
+ * Administration of campaigns: every campaign for a server administrator, who need not be in a campaign themselves,
+ * and only their own for any other game master (see {@link AdminAccess}).
  */
 @RestController
 @RequestMapping("/api/admin/sessions")
@@ -72,29 +73,30 @@ public class AdminSessionController {
 
     @GetMapping
     public List<AdminSessionDto> list(Principal principal) {
+        List<AdminSessionDto> all = sessions.listAll();
+        if (access.serverAdmin(principal)) {
+            return all;
+        }
         ParticipantPrincipal actor = Principals.from(principal);
-        List<AdminSessionDto> all = sessions.listAll(actor);
-        return access.serverAdmin(principal)
-                ? all
-                : all.stream().filter(session -> session.id().equals(actor.sessionId())).toList();
+        return all.stream().filter(session -> session.id().equals(actor.sessionId())).toList();
     }
 
     @DeleteMapping("/{sessionId}")
     public void delete(@PathVariable UUID sessionId, Principal principal) {
-        ParticipantPrincipal actor = Principals.from(principal);
         // Only the owner deletes a campaign, or an admin (see AccessControl.md).
-        if (!access.serverAdmin(principal) && !sessions.ownsOrRuns(actor, sessionId)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only the campaign's owner or an admin can delete it");
+        if (!access.serverAdmin(principal)
+                && !login(principal).map(actor -> sessions.ownsOrRuns(actor, sessionId)).orElse(false)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Only the campaign's owner or an admin can delete it");
         }
-        sessions.delete(actor, sessionId);
+        sessions.deleteCampaign(sessionId);
     }
 
     /** The campaign's game master with their rejoin key; joining with it switches the caller to that campaign. */
     @GetMapping("/{sessionId}/game-master")
     public SessionInfo gameMaster(@PathVariable UUID sessionId, Principal principal) {
-        ParticipantPrincipal actor = Principals.from(principal);
-        access.requireAdminOf(principal, actor, sessionId);
-        return sessions.gameMasterOf(actor, sessionId);
+        access.requireAdminOf(principal, login(principal).orElse(null), sessionId);
+        return sessions.gameMasterOf(sessionId);
     }
 
     /** Admin: gives the campaign to the approved user with the email (see AccessControl.md). */
@@ -109,36 +111,42 @@ public class AdminSessionController {
     @GetMapping("/{sessionId}/export")
     public void export(@PathVariable UUID sessionId, Principal principal, HttpServletResponse response)
             throws IOException {
-        ParticipantPrincipal actor = Principals.from(principal);
-        access.requireAdminOf(principal, actor, sessionId);
-        String name = archives.exportName(actor, sessionId);
+        access.requireAdminOf(principal, login(principal).orElse(null), sessionId);
+        String name = archives.exportName(sessionId);
         response.setContentType("application/zip");
         response.setHeader(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
                 .filename(ArchiveService.fileName(name), StandardCharsets.UTF_8)
                 .build()
                 .toString());
-        archives.export(actor, sessionId, response.getOutputStream());
+        archives.export(sessionId, response.getOutputStream());
     }
 
     /**
-     * Creates a new campaign from an exported archive, with the caller as its game master. Like creating a campaign,
-     * this needs an approved user when the hosting gate is on.
+     * Creates a new campaign from an exported archive, with the caller as its game master: named as in their campaign
+     * login, or as their Google account when they have none. Like creating a campaign, this needs an approved user
+     * when the hosting gate is on.
      */
     @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public SessionInfo importArchive(@RequestParam("file") MultipartFile file, Principal principal,
                                      HttpServletRequest request) throws IOException {
         access.requireHost(principal);
+        String gmName = login(principal)
+                .map(actor -> sessions.me(actor).displayName())
+                .or(() -> UserAccess.googleSignIn(request).flatMap(UserAccess::accountOf)
+                        .map(account -> account.name() == null || account.name().isBlank()
+                                ? account.email()
+                                : account.name()))
+                .orElse("Game Master");
         try (InputStream in = file.getInputStream()) {
-            return archives.importArchive(Principals.from(principal), in,
+            return archives.importArchive(in, gmName.length() > 50 ? gmName.substring(0, 50) : gmName,
                     users.currentUserId(request).orElse(null));
         }
     }
 
     @GetMapping("/{sessionId}/images")
     public List<ImageDto> images(@PathVariable UUID sessionId, Principal principal) {
-        ParticipantPrincipal actor = Principals.from(principal);
-        access.requireAdminOf(principal, actor, sessionId);
-        return images.list(actor, sessionId);
+        access.requireAdminOf(principal, login(principal).orElse(null), sessionId);
+        return images.list(sessionId);
     }
 
     /** Adds every image in a ZIP archive to the campaign, keeping the archive's folders as the images' folders. */
@@ -146,26 +154,32 @@ public class AdminSessionController {
     public ImageImportResult importImages(@PathVariable UUID sessionId, @RequestParam("file") MultipartFile file,
                                           @RequestParam(defaultValue = "TOKEN") ImageType type, Principal principal)
             throws IOException {
-        ParticipantPrincipal actor = Principals.from(principal);
-        access.requireAdminOf(principal, actor, sessionId);
+        access.requireAdminOf(principal, login(principal).orElse(null), sessionId);
         try (InputStream in = file.getInputStream()) {
-            return images.importLibrary(actor, sessionId, in, type);
+            return images.importLibrary(sessionId, in, type);
         }
     }
 
     @PatchMapping("/{sessionId}/images/{imageId}")
     public ImageDto renameImage(@PathVariable UUID sessionId, @PathVariable UUID imageId,
                                 @Valid @RequestBody RenameImageRequest request, Principal principal) {
-        ParticipantPrincipal actor = Principals.from(principal);
-        access.requireAdminOf(principal, actor, sessionId);
-        return images.rename(actor, sessionId, imageId, request.name());
+        access.requireAdminOf(principal, login(principal).orElse(null), sessionId);
+        return images.rename(sessionId, imageId, request.name());
     }
 
     @GetMapping("/{sessionId}/images/{imageId}/data")
     public ResponseEntity<byte[]> imageData(@PathVariable UUID sessionId, @PathVariable UUID imageId,
                                             @RequestParam(required = false) Integer size, Principal principal) {
-        ParticipantPrincipal actor = Principals.from(principal);
-        access.requireAdminOf(principal, actor, sessionId);
-        return ImageResponses.of(images.getForAdmin(actor, sessionId, imageId), size, thumbnails);
+        access.requireAdminOf(principal, login(principal).orElse(null), sessionId);
+        return ImageResponses.of(images.getForAdmin(sessionId, imageId), size, thumbnails);
+    }
+
+    /** The caller's campaign login; empty for an admin who came here signed in with Google but in no campaign. */
+    private static Optional<ParticipantPrincipal> login(Principal principal) {
+        try {
+            return Optional.of(Principals.from(principal));
+        } catch (ResponseStatusException none) {
+            return Optional.empty();
+        }
     }
 }

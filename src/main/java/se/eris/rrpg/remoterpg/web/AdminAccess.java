@@ -43,9 +43,12 @@ public class AdminAccess {
                 .anyMatch(a -> a.getAuthority().equals("ROLE_" + role));
     }
 
-    /** Requires a server administrator, or the game master of this campaign. */
+    /**
+     * Requires a server administrator, or the game master of this campaign; {@code actor} is the caller's campaign
+     * login, or null when they have none (an admin signed in with Google only).
+     */
     public void requireAdminOf(Principal principal, ParticipantPrincipal actor, UUID sessionId) {
-        if (!serverAdmin(principal) && !(actor.isGm() && actor.sessionId().equals(sessionId))) {
+        if (!serverAdmin(principal) && !(actor != null && actor.isGm() && actor.sessionId().equals(sessionId))) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only an admin may manage other campaigns");
         }
     }

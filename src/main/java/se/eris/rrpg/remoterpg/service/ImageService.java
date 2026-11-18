@@ -90,6 +90,11 @@ public class ImageService {
      */
     public ImageImportResult importLibrary(ParticipantPrincipal actor, UUID sessionId, InputStream in, ImageType type) {
         Access.requireGm(actor);
+        return importLibrary(sessionId, in, type);
+    }
+
+    /** {@link #importLibrary(ParticipantPrincipal, UUID, InputStream, ImageType)} for a caller who has checked. */
+    public ImageImportResult importLibrary(UUID sessionId, InputStream in, ImageType type) {
         if (!sessions.existsById(sessionId)) {
             throw Errors.notFound("Session not found");
         }
@@ -159,6 +164,12 @@ public class ImageService {
     @Transactional(readOnly = true)
     public List<ImageDto> list(ParticipantPrincipal actor, UUID sessionId) {
         Access.requireGm(actor);
+        return list(sessionId);
+    }
+
+    /** Every image of a campaign, newest first, for the admin page: the caller has checked who may see them. */
+    @Transactional(readOnly = true)
+    public List<ImageDto> list(UUID sessionId) {
         return images.findBySessionIdOrderByCreatedAtDesc(sessionId).stream().map(ImageDto::from).toList();
     }
 
@@ -166,6 +177,12 @@ public class ImageService {
     @Transactional(readOnly = true)
     public StoredImage getForAdmin(ParticipantPrincipal actor, UUID sessionId, UUID imageId) {
         Access.requireGm(actor);
+        return getForAdmin(sessionId, imageId);
+    }
+
+    /** The bytes of any campaign's image, for the admin page: the caller has checked who may see them. */
+    @Transactional(readOnly = true)
+    public StoredImage getForAdmin(UUID sessionId, UUID imageId) {
         return images.findByIdAndSessionId(imageId, sessionId)
                 .orElseThrow(() -> Errors.notFound("Image not found"));
     }
@@ -188,6 +205,11 @@ public class ImageService {
     /** Renames an image. Available to game masters only. */
     public ImageDto rename(ParticipantPrincipal actor, UUID sessionId, UUID imageId, String name) {
         Access.requireGm(actor);
+        return rename(sessionId, imageId, name);
+    }
+
+    /** Renames an image, for the admin page: the caller has checked who may. */
+    public ImageDto rename(UUID sessionId, UUID imageId, String name) {
         String trimmed = name == null ? "" : name.trim();
         if (trimmed.isEmpty()) {
             throw Errors.badRequest("The image name cannot be empty");

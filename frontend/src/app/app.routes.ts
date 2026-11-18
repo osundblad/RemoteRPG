@@ -1,5 +1,7 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router, Routes } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
+import { ApiService } from './core/api.service';
 import { BoardStore } from './core/board.store';
 import { AdminPage } from './pages/admin-page';
 import { AdminUsersPage } from './pages/admin-users-page';
@@ -24,11 +26,34 @@ export const requireGm: CanActivateFn = async () => {
   return store.isGm() || router.parseUrl('/board');
 };
 
+/**
+ * The Game sessions page: for a GM (who manages their own campaign there), or for an admin signed in with Google,
+ * who manages every campaign without being in one (see AccessControl.md).
+ */
+export const requireGmOrAdmin: CanActivateFn = async () => {
+  const store = inject(BoardStore);
+  const router = inject(Router);
+  const api = inject(ApiService);
+  const inCampaign = await store.restore();
+  if (inCampaign && store.isGm()) {
+    return true;
+  }
+  try {
+    const role = (await firstValueFrom(api.authStatus())).role;
+    if (role === 'ADMIN' || role === 'SUPERADMIN') {
+      return true;
+    }
+  } catch {
+    // Not known to be an admin.
+  }
+  return router.parseUrl(inCampaign ? '/board' : '/');
+};
+
 export const routes: Routes = [
   { path: '', component: HomePage },
   { path: 'join/:code', component: HomePage },
   { path: 'board', component: BoardPage, canActivate: [requireLogin] },
-  { path: 'admin', component: AdminPage, canActivate: [requireGm] },
+  { path: 'admin', component: AdminPage, canActivate: [requireGmOrAdmin] },
   // Admins need not be in a campaign; the server lets only admins see the users.
   { path: 'admin/users', component: AdminUsersPage },
   { path: 'settings', component: SettingsPage, canActivate: [requireLogin] },

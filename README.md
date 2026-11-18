@@ -275,8 +275,9 @@ campaign on the server: switching, Export, Delete and Import, and **Change** giv
 approved user, by email). Any other game master sees and manages only their own campaign; an approved user can also
 import one, as they can create one.
 
-With the gate on, admins and superadmins also have a **Users** page (linked from the home page and the Game sessions
-page): new users wait there for approval, and admins approve, block and unblock them. Superadmins also make and
+Admins and superadmins need not be in any campaign to use this page: the home page links to it (**Game sessions**)
+once they are signed in. With the gate on, they also have a **Users** page (linked from the home page and the Game
+sessions page): new users wait there for approval, and admins approve, block and unblock them. Superadmins also make and
 unmake admins. Nobody can change a superadmin (they are in `RRPG_SUPERADMINS`) or their own account. With the gate off nobody signs in, so every game master manages every campaign: only run a server without the
 gate for people you trust.
 ## Tests

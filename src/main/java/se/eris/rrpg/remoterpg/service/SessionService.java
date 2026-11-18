@@ -108,6 +108,12 @@ public class SessionService {
     @Transactional(readOnly = true)
     public List<AdminSessionDto> listAll(ParticipantPrincipal actor) {
         Access.requireGm(actor);
+        return listAll();
+    }
+
+    /** Every campaign in the installation, newest first, for the admin page: the caller has checked who may. */
+    @Transactional(readOnly = true)
+    public List<AdminSessionDto> listAll() {
         List<GameSession> all = sessions.findAllByOrderByCreatedAtDesc();
         Map<UUID, String> ownerEmails = users.findAllById(all.stream().map(GameSession::getOwnerUserId)
                         .filter(Objects::nonNull).collect(Collectors.toSet())).stream()
@@ -168,6 +174,12 @@ public class SessionService {
     @Transactional(readOnly = true)
     public SessionInfo gameMasterOf(ParticipantPrincipal actor, UUID sessionId) {
         Access.requireGm(actor);
+        return gameMasterOf(sessionId);
+    }
+
+    /** The game master of any campaign, with their rejoin key, for a caller who has checked who may switch to it. */
+    @Transactional(readOnly = true)
+    public SessionInfo gameMasterOf(UUID sessionId) {
         GameSession session = sessions.findById(sessionId)
                 .orElseThrow(() -> Errors.notFound("Session not found"));
         Participant gm = participants.findBySessionIdOrderByCreatedAt(sessionId).stream()
