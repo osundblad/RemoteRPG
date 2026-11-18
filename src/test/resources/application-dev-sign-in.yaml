@@ -1,0 +1,9 @@
+# The development-only sign-in (DevSignInConfiguration, test sources), with
+# ./mvnw spring-boot:test-run -Dspring-boot.run.profiles=dev-sign-in
+# Hosting needs a sign-in, as in production, and the made-up superadmin is one.
+rrpg:
+  auth:
+    require-google-login: true
+    superadmins: superadmin@dev.test
+  dev:
+    sign-in: true

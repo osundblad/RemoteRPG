@@ -74,6 +74,22 @@ Docker restart, say). To start over: stop the backend, `docker rm -f` the `postg
 To try the GM and a player on one machine, open the GM in a normal window and the player in a private/incognito
 window. Each browser profile holds one login.
 
+### Signing in during development
+
+Development needs no sign-in, so nobody is a user, an admin or a superadmin there. To try those parts (the Users
+page, display names, approval), start the backend with the `dev-sign-in` profile:
+
+```bash
+./mvnw spring-boot:test-run -Dspring-boot.run.profiles=dev-sign-in
+```
+
+Hosting then needs a sign-in, as in production, and the home page links to **Development sign-in**
+(<http://localhost:4200/api/auth/dev>), where you sign in as one of a few made-up users: Sigrid (superadmin), Ada
+(admin), Ulla (approved user) or Pelle (waiting for approval), or sign out to be a guest. Each starts with that role
+the first time; changes made on the Users page are kept. Signing in starts a new browser session, so the browser's
+campaign logins end. Use a private window for a second person. This sign-in is in the test sources only
+(`DevSignInConfiguration`), so it never reaches the production jar.
+
 ## Host a game for friends over the internet
 
 This runs everything (Postgres, the app and an HTTPS reverse proxy) with Docker Compose.

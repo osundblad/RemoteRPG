@@ -1,6 +1,15 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, inject, input, OnInit, signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  inject,
+  InjectionToken,
+  input,
+  isDevMode,
+  OnInit,
+  signal,
+} from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import {
@@ -20,6 +29,9 @@ interface SignInOption {
   label: string;
   href: string;
 }
+
+/** Whether this is a development build (ng serve), where the development-only sign-in is offered. */
+export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () => isDevMode() });
 
 @Component({
   selector: 'app-home-page',
@@ -99,6 +111,7 @@ interface SignInOption {
                 <a class="button" [href]="option.href">Sign in with {{ option.label }}</a>
               }
             </div>
+            <ng-container *ngTemplateOutlet="devSignIn" />
           </section>
         } @else {
           <form class="card" (submit)="$event.preventDefault(); create()">
@@ -222,6 +235,14 @@ interface SignInOption {
           }
           to use it next time.
         </p>
+      }
+      <ng-container *ngTemplateOutlet="devSignIn" />
+    </ng-template>
+
+    <!-- Development builds only: the made-up users of the dev-sign-in profile (see README). -->
+    <ng-template #devSignIn>
+      @if (offerDevSignIn()) {
+        <p class="hint"><a [href]="devSignInUrl">Development sign-in</a>: switch made-up user</p>
       }
     </ng-template>
   `,
@@ -469,6 +490,12 @@ export class HomePage implements OnInit {
     const auth = this.auth();
     return auth !== null && auth.loginRequired && auth.role === 'PENDING';
   }
+
+  /** The page of the development-only sign-in (DevSignInConfiguration in the backend's test sources). */
+  protected readonly devSignInUrl = '/api/auth/dev';
+  private readonly devBuild = inject(DEV_BUILD);
+  /** Offered in a development build when the server asks for sign-in: there it can only be the made-up users. */
+  protected readonly offerDevSignIn = computed(() => this.devBuild && !!this.auth()?.loginRequired);
 
   /** Hosting is blocked until the visitor signs in with an approved Google account. */
   protected needsSignIn(): boolean {

@@ -8,7 +8,7 @@ import { BoardStore } from '../core/board.store';
 import { AuthStatus, SessionInfo } from '../core/models';
 import { RejoinKeysService } from '../core/rejoin-keys.service';
 import { setTabParticipant, tabParticipant } from '../core/tab-login';
-import { HomePage } from './home-page';
+import { DEV_BUILD, HomePage } from './home-page';
 
 async function render(
   status: AuthStatus,
@@ -16,9 +16,11 @@ async function render(
   store: Record<string, unknown> = { restore: async () => false },
   navigate = async (_: unknown) => true,
   api: Record<string, unknown> = {},
+  devBuild = false,
 ) {
   TestBed.configureTestingModule({
     providers: [
+      { provide: DEV_BUILD, useValue: devBuild },
       {
         provide: ApiService,
         useValue: {
@@ -162,6 +164,60 @@ describe('HomePage hosting gate', () => {
 
     expect(el.querySelector('input[name="sessionName"]')).not.toBeNull();
     expect(el.querySelector('a.button')).toBeNull();
+  });
+});
+
+describe('HomePage development sign-in', () => {
+  const link = (el: HTMLElement) => el.querySelector('a[href="/api/auth/dev"]');
+
+  it('is offered in a development build when the server asks for sign-in, signed in or not', async () => {
+    expect(
+      link(
+        await render(
+          { loginRequired: true, canHost: false, email: null },
+          [],
+          undefined,
+          undefined,
+          {},
+          true,
+        ),
+      ),
+    ).not.toBeNull();
+    TestBed.resetTestingModule();
+
+    const signedIn = await render(
+      {
+        loginRequired: true,
+        canHost: true,
+        email: 'a@dev.test',
+        role: 'ADMIN',
+        displayName: 'Ada',
+      },
+      [],
+      undefined,
+      undefined,
+      {},
+      true,
+    );
+    expect(link(signedIn)?.textContent).toContain('Development sign-in');
+  });
+
+  it('is not offered in a production build, or where nobody signs in', async () => {
+    expect(link(await render({ loginRequired: true, canHost: false, email: null }))).toBeNull();
+    TestBed.resetTestingModule();
+
+    expect(
+      link(
+        await render(
+          { loginRequired: false, canHost: true, email: null },
+          [],
+          undefined,
+          undefined,
+          {},
+          true,
+        ),
+      ),
+    ).toBeNull();
   });
 });
 

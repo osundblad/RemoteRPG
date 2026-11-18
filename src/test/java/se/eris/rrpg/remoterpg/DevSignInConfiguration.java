@@ -1,0 +1,195 @@
+package se.eris.rrpg.remoterpg;
+
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.http.MediaType;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
+import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.web.csrf.CsrfToken;
+import org.springframework.web.servlet.function.RouterFunction;
+import org.springframework.web.servlet.function.RouterFunctions;
+import org.springframework.web.servlet.function.ServerRequest;
+import org.springframework.web.servlet.function.ServerResponse;
+import se.eris.rrpg.remoterpg.domain.AppUser;
+import se.eris.rrpg.remoterpg.domain.SignInProvider;
+import se.eris.rrpg.remoterpg.domain.UserStatus;
+import se.eris.rrpg.remoterpg.repository.AppUserRepository;
+import se.eris.rrpg.remoterpg.security.UserAccess;
+import se.eris.rrpg.remoterpg.service.Users;
+
+import java.net.URI;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Collectors;
+
+import static org.springframework.web.util.HtmlUtils.htmlEscape;
+
+/**
+ * A sign-in for development only, where Google, Discord and Telegram are not set up: the page {@value #PATH} signs the
+ * browser in as one of a few made-up users, as if Google had (see {@link Persona}). It is on with the
+ * {@code dev-sign-in} profile ({@code ./mvnw spring-boot:test-run -Dspring-boot.run.profiles=dev-sign-in}), which also
+ * turns the hosting gate on and makes the superadmin persona a superadmin (see README). Like
+ * {@link DevContainersConfiguration} it lives in the test sources, so it never reaches the production jar; a
+ * functional route rather than a controller, so the component scan of the tests never picks it up.
+ */
+@TestConfiguration(proxyBeanMethods = false)
+class DevSignInConfiguration {
+
+    /** Under {@code /api/auth}, which is open to everyone (see SecurityConfig) and proxied by {@code ng serve}. */
+    static final String PATH = "/api/auth/dev";
+
+    /**
+     * The made-up users. A new one starts as the persona says (the superadmin by its email in the profile, the admin
+     * approved and an admin, the user approved, the pending one waiting); later changes, e.g. on the Users page, are
+     * kept.
+     */
+    enum Persona {
+        SUPERADMIN("Sigrid", "superadmin"),
+        ADMIN("Ada", "admin"),
+        USER("Ulla", "approved user"),
+        PENDING("Pelle", "waiting for approval");
+
+        final String firstName;
+        final String description;
+
+        Persona(String name, String description) {
+            this.firstName = name;
+            this.description = description;
+        }
+
+        String key() {
+            return name().toLowerCase();
+        }
+
+        String email() {
+            return key() + "@dev.test";
+        }
+
+        static Optional<Persona> of(String key) {
+            return Arrays.stream(values()).filter(p -> p.key().equals(key)).findFirst();
+        }
+    }
+
+    @Bean
+    @ConditionalOnBooleanProperty("rrpg.dev.sign-in")
+    RouterFunction<ServerResponse> devSignIn(Users users, AppUserRepository appUsers) {
+        DevSignIn signIn = new DevSignIn(users, appUsers);
+        return RouterFunctions.route()
+                .GET(PATH, signIn::page)
+                .POST(PATH, signIn::signIn)
+                .POST(PATH + "/sign-out", signIn::signOut)
+                .build();
+    }
+
+    /** The page and the sign-in itself. */
+    static class DevSignIn {
+
+        private final Users users;
+        private final AppUserRepository appUsers;
+
+        DevSignIn(Users users, AppUserRepository appUsers) {
+            this.users = users;
+            this.appUsers = appUsers;
+        }
+
+        /** A form per persona, and one to sign out; each posts with the CSRF token the server checks. */
+        ServerResponse page(ServerRequest request) {
+            HttpServletRequest servlet = request.servletRequest();
+            CsrfToken csrf = (CsrfToken) servlet.getAttribute(CsrfToken.class.getName());
+            String hidden = "<input type=\"hidden\" name=\"%s\" value=\"%s\">"
+                    .formatted(htmlEscape(csrf.getParameterName()), htmlEscape(csrf.getToken()));
+            String current = UserAccess.signIn(servlet).flatMap(UserAccess::accountOf)
+                    .map(account -> "Signed in as <strong>" + htmlEscape(String.valueOf(account.email()))
+                            + "</strong>.")
+                    .orElse("Not signed in: you are a guest.");
+            String personas = Arrays.stream(Persona.values())
+                    .map(p -> ("<form method=\"post\" action=\"%s\">%s<input type=\"hidden\" name=\"as\" value=\"%s\">"
+                            + "<button type=\"submit\">%s</button> %s, %s</form>")
+                            .formatted(PATH, hidden, p.key(), p.firstName, p.description, p.email()))
+                    .collect(Collectors.joining("\n"));
+            String html = """
+                    <!doctype html>
+                    <html lang="en"><head><meta charset="utf-8"><title>Development sign-in</title>
+                    <style>body{font-family:system-ui;background:#16171c;color:#e8e9ee;padding:1rem 2rem}
+                    form{margin:.5rem 0}button{min-width:6rem}a{color:#8ea4ff}</style></head>
+                    <body><h1>Development sign-in</h1>
+                    <p>%s Signing in starts a new browser session: campaign logins of this browser end.</p>
+                    %s
+                    <form method="post" action="%s/sign-out">%s<button type="submit">Sign out</button></form>
+                    <p><a href="/">Back to RemoteRPG</a></p></body></html>
+                    """.formatted(current, personas, PATH, hidden);
+            return ServerResponse.ok().contentType(MediaType.TEXT_HTML).body(html);
+        }
+
+        /** Signs the browser in as the persona, in a new session, as a Google sign-in would, then goes home. */
+        ServerResponse signIn(ServerRequest request) {
+            Optional<Persona> persona = request.param("as").flatMap(Persona::of);
+            if (persona.isEmpty()) {
+                return ServerResponse.badRequest().body("No such development user");
+            }
+            OAuth2AuthenticationToken token = token(persona.get());
+            Users.Account account = UserAccess.accountOf(token).orElseThrow();
+            boolean isNew = users.userOf(account).isEmpty();
+            // Not linked to whoever was signed in on the browser: each persona stays a user of their own.
+            users.signedIn(account);
+            if (isNew) {
+                startAs(persona.get(), users.userOf(account).orElseThrow());
+            }
+            HttpServletRequest servlet = request.servletRequest();
+            newSession(servlet);
+            SecurityContext context = SecurityContextHolder.createEmptyContext();
+            context.setAuthentication(token);
+            // Where HttpSessionSecurityContextRepository keeps it, and UserAccess reads it from.
+            servlet.getSession(true).setAttribute(
+                    HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY, context);
+            return ServerResponse.seeOther(URI.create("/")).build();
+        }
+
+        /** Ends the browser's session: its sign-in and its campaign logins. */
+        ServerResponse signOut(ServerRequest request) {
+            newSession(request.servletRequest());
+            return ServerResponse.seeOther(URI.create("/")).build();
+        }
+
+        private static void newSession(HttpServletRequest request) {
+            HttpSession session = request.getSession(false);
+            if (session != null) {
+                session.invalidate();
+            }
+            SecurityContextHolder.clearContext();
+        }
+
+        private void startAs(Persona persona, AppUser user) {
+            switch (persona) {
+                case ADMIN -> {
+                    user.setStatus(UserStatus.APPROVED);
+                    user.setAdmin(true);
+                }
+                case USER -> user.setStatus(UserStatus.APPROVED);
+                case SUPERADMIN, PENDING -> {
+                    return;
+                }
+            }
+            appUsers.save(user);
+        }
+
+        /** What Google would give for the persona: a subject, a verified email and a name. */
+        static OAuth2AuthenticationToken token(Persona persona) {
+            Map<String, Object> attributes = Map.of(
+                    "sub", "dev-" + persona.key(),
+                    "email", persona.email(),
+                    "email_verified", true,
+                    "name", persona.firstName);
+            DefaultOAuth2User user = new DefaultOAuth2User(List.of(), attributes, "sub");
+            return new OAuth2AuthenticationToken(user, user.getAuthorities(), SignInProvider.GOOGLE.registrationId());
+        }
+    }
+}
