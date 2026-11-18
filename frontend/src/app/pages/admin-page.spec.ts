@@ -19,6 +19,7 @@ const campaign: AdminSession = {
   mapCount: 3,
   imageCount: 7,
   createdAt: '2026-10-04T18:00:00Z',
+  ownerEmail: null,
 };
 
 const currentCampaign: AdminSession = {
@@ -67,6 +68,7 @@ async function render(
   const enter = vi.fn();
   const remember = vi.fn();
   const deleteAdminSession = vi.fn(() => of(void 0));
+  const setCampaignOwner = vi.fn(() => of(void 0));
   const adminSessionImages = vi.fn(() => of(images));
   const renameImage = vi.fn((_sessionId: string, imageId: string, name: string) =>
     of({ ...images.find((i) => i.id === imageId)!, name }),
@@ -89,6 +91,7 @@ async function render(
           adminSessions: () => of(campaigns),
           authStatus: () => of(authStatus),
           deleteAdminSession,
+          setCampaignOwner,
           adminSessionImages,
           renameImage,
           adminImageUrl: (sessionId: string, imageId: string) => `/img/${sessionId}/${imageId}`,
@@ -110,6 +113,7 @@ async function render(
     fixture,
     root: fixture.nativeElement as HTMLElement,
     deleteAdminSession,
+    setCampaignOwner,
     adminSessionImages,
     renameImage,
     importSession,
@@ -173,6 +177,39 @@ describe('AdminPage', () => {
 
     expect(importButton(root)).toBeUndefined();
     expect(root.textContent).toContain('Only an admin manages every campaign');
+  });
+
+  it('shows the owners, and lets a signed-in admin give a campaign to another', async () => {
+    const { root, fixture, setCampaignOwner } = await render(
+      [{ ...campaign, ownerEmail: 'olle@example.com' }],
+      { loginRequired: true, canHost: true, email: 'olle@example.com', role: 'SUPERADMIN' },
+    );
+    expect(root.querySelector('thead')?.textContent).toContain('Owner');
+    expect(root.querySelector('tbody')?.textContent).toContain('olle@example.com');
+    expect(
+      [...root.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Users'),
+    ).toBe(true);
+
+    (
+      root.querySelector('[aria-label="Change the owner of The Lost Mine"]') as HTMLButtonElement
+    ).click();
+    fixture.detectChanges();
+    const input = root.querySelector(
+      'input[aria-label="New owner of The Lost Mine"]',
+    ) as HTMLInputElement;
+    input.value = ' Alice@Example.com ';
+    (input.closest('form') as HTMLFormElement).requestSubmit();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(setCampaignOwner).toHaveBeenCalledWith('session-2', 'alice@example.com');
+    expect(root.querySelector('tbody')?.textContent).toContain('alice@example.com');
+  });
+
+  it('shows no owners without the sign-in gate', async () => {
+    const { root } = await render();
+
+    expect(root.querySelector('thead')?.textContent).not.toContain('Owner');
   });
 
   it('offers every campaign as a download', async () => {

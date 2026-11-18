@@ -78,7 +78,25 @@ export interface AdminSession {
   mapCount: number;
   imageCount: number;
   createdAt: string;
+  /** The email of the user who owns the campaign (see AccessControl.md), or null when nobody does. */
+  ownerEmail: string | null;
 }
+
+/** A user on the users page (see AccessControl.md). */
+export interface AdminUser {
+  id: string;
+  email: string;
+  name: string | null;
+  status: UserStatus;
+  admin: boolean;
+  /** Named in the configuration: cannot be changed on the page. */
+  superadmin: boolean;
+  createdAt: string;
+  lastSignedInAt: string;
+}
+
+/** Waiting for an admin, approved, or blocked. */
+export type UserStatus = 'PENDING' | 'APPROVED' | 'BLOCKED';
 
 /** The vision radius, in board squares, a PC gets when the GM activates its vision, unless the map sets another. */
 export const DEFAULT_VISION_RADIUS = 6;

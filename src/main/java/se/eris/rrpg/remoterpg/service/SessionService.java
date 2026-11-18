@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.Participant;
@@ -23,6 +24,7 @@ import se.eris.rrpg.remoterpg.fog.FogContext;
 import se.eris.rrpg.remoterpg.repository.WallRepository;
 import se.eris.rrpg.remoterpg.dto.StrokeDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
+import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
 import se.eris.rrpg.remoterpg.repository.NoteRepository;
@@ -38,9 +40,11 @@ import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Service
 @Transactional
@@ -70,14 +74,17 @@ public class SessionService {
     private final CampaignSkills campaignSkills;
     private final CampaignGears campaignGears;
     private final DiceRolls diceRolls;
+    private final AppUserRepository users;
 
     public SessionService(GameSessionRepository sessions, ParticipantRepository participants,
                           TokenRepository tokens, StrokeRepository strokes, GameMapRepository maps,
                           WallRepository walls, NoteRepository notes, MapObjectRepository objects,
                           StoredImageRepository images, FogService fog, PresenceService presence,
                           CampaignStates campaignStates, HitLocations hitLocations, CampaignStats campaignStats,
-                          CampaignSkills campaignSkills, CampaignGears campaignGears, DiceRolls diceRolls) {
+                          CampaignSkills campaignSkills, CampaignGears campaignGears, DiceRolls diceRolls,
+                          AppUserRepository users) {
         this.diceRolls = diceRolls;
+        this.users = users;
         this.campaignGears = campaignGears;
         this.campaignStates = campaignStates;
         this.campaignStats = campaignStats;
@@ -100,7 +107,11 @@ public class SessionService {
     @Transactional(readOnly = true)
     public List<AdminSessionDto> listAll(ParticipantPrincipal actor) {
         Access.requireGm(actor);
-        return sessions.findAllByOrderByCreatedAtDesc().stream().map(session -> {
+        List<GameSession> all = sessions.findAllByOrderByCreatedAtDesc();
+        Map<UUID, String> ownerEmails = users.findAllById(all.stream().map(GameSession::getOwnerUserId)
+                        .filter(Objects::nonNull).collect(Collectors.toSet())).stream()
+                .collect(Collectors.toMap(AppUser::getId, AppUser::getEmail));
+        return all.stream().map(session -> {
             List<Participant> members = participants.findBySessionIdOrderByCreatedAt(session.getId());
             String gameMaster = members.stream()
                     .filter(member -> member.getRole() == Role.GM)
@@ -115,8 +126,19 @@ public class SessionService {
                     members.size(),
                     maps.countBySessionId(session.getId()),
                     images.countBySessionId(session.getId()),
-                    session.getCreatedAt());
+                    session.getCreatedAt(),
+                    session.getOwnerUserId() == null ? null : ownerEmails.get(session.getOwnerUserId()));
         }).toList();
+    }
+
+    /**
+     * Gives the campaign to another owner (see AccessControl.md); the caller has checked that an admin asks and that
+     * the user is approved.
+     */
+    public void setOwner(UUID sessionId, UUID ownerUserId) {
+        GameSession session = sessions.findById(sessionId)
+                .orElseThrow(() -> Errors.notFound("Session not found"));
+        session.setOwnerUserId(ownerUserId);
     }
 
     /** Deletes a campaign and all of its data. Database cascades handle every relational child. */

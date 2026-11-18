@@ -12,5 +12,7 @@ public record AdminSessionDto(
         long participantCount,
         long mapCount,
         long imageCount,
-        Instant createdAt) {
+        Instant createdAt,
+        /** The email of the user who owns the campaign (see AccessControl.md), or null when nobody does. */
+        String ownerEmail) {
 }

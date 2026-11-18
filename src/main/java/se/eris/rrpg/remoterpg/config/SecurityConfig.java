@@ -63,7 +63,7 @@ class SecurityConfig {
         http
                 .authorizeHttpRequests(requests -> {
                     if (gateHosting) {
-                        // Only an allowlisted, signed-in host may create a game; joining stays open to everyone.
+                        // Only an approved user signed in with Google may create a game; joining stays open to everyone.
                         requests.requestMatchers(HttpMethod.POST, "/api/sessions")
                                 .hasRole(RrpgAuthProperties.HOST_ROLE);
                     } else {
@@ -73,6 +73,7 @@ class SecurityConfig {
                             .requestMatchers(HttpMethod.POST, "/api/sessions/join").permitAll()
                             .requestMatchers(HttpMethod.GET, "/api/me/logins").permitAll()
                             .requestMatchers("/api/auth/**", "/oauth2/**", "/login/**").permitAll()
+                            .requestMatchers("/api/admin/users/**").hasRole(RrpgAuthProperties.ADMIN_ROLE)
                             .requestMatchers("/api/admin/**").hasRole("GM")
                             .requestMatchers("/api/**", "/ws/**").authenticated()
                             .anyRequest().permitAll();

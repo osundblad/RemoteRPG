@@ -61,6 +61,25 @@ describe('HomePage hosting gate', () => {
     expect(el.textContent).toContain('olle@eris.se');
   });
 
+  it('links an admin to the users', async () => {
+    const admin = await render({
+      loginRequired: true,
+      canHost: true,
+      email: 'boss@example.com',
+      role: 'SUPERADMIN',
+    });
+    expect(admin.querySelector('a[href="#/admin/users"]')?.textContent).toContain('Manage users');
+    TestBed.resetTestingModule();
+
+    const user = await render({
+      loginRequired: true,
+      canHost: true,
+      email: 'u@example.com',
+      role: 'USER',
+    });
+    expect(user.querySelector('a[href="#/admin/users"]')).toBeNull();
+  });
+
   it('says a signed-in account waits for approval, with no create form or sign-in', async () => {
     const el = await render({
       loginRequired: true,

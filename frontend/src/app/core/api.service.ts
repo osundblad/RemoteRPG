@@ -3,6 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
   AdminSession,
+  AdminUser,
   AuthStatus,
   BoardSnapshot,
   CampaignSkill,
@@ -15,6 +16,7 @@ import {
   ImageInfo,
   ImageType,
   SessionInfo,
+  UserStatus,
   SheetInput,
   StatModifierStyle,
   DerivedValue,
@@ -93,6 +95,24 @@ export class ApiService {
   }
 
   /** Permanently removes a campaign and everything belonging to it. */
+  /** Admin: gives the campaign to the approved user with the email. */
+  setCampaignOwner(sessionId: string, email: string): Observable<void> {
+    return this.http.put<void>(`/api/admin/sessions/${sessionId}/owner`, { email });
+  }
+
+  /** Every user, those waiting for approval first; admins only. */
+  adminUsers(): Observable<AdminUser[]> {
+    return this.http.get<AdminUser[]>('/api/admin/users');
+  }
+
+  /** Admin: approves, blocks or unblocks a user; a superadmin also makes or unmakes admins. */
+  updateUser(
+    userId: string,
+    change: { status?: UserStatus; admin?: boolean },
+  ): Observable<AdminUser> {
+    return this.http.patch<AdminUser>(`/api/admin/users/${userId}`, change);
+  }
+
   deleteAdminSession(sessionId: string): Observable<void> {
     return this.http.delete<void>(`/api/admin/sessions/${sessionId}`);
   }

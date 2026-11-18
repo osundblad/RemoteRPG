@@ -75,7 +75,12 @@ import { tabParticipant } from '../core/tab-login';
           <form class="card" (submit)="$event.preventDefault(); create()">
             <h2>Run a game</h2>
             @if (auth()?.email; as email) {
-              <p class="hint">Signed in as {{ email }}.</p>
+              <p class="hint">
+                Signed in as {{ email }}.
+                @if (isAdmin()) {
+                  <a href="#/admin/users">Manage users</a>
+                }
+              </p>
             }
             <label>
               Campaign name
@@ -295,6 +300,12 @@ export class HomePage implements OnInit {
       return;
     }
     await this.router.navigate(['/board']);
+  }
+
+  /** An admin or superadmin: they manage the users. */
+  protected isAdmin(): boolean {
+    const role = this.auth()?.role;
+    return role === 'ADMIN' || role === 'SUPERADMIN';
   }
 
   /** Signed in, but not approved yet: hosting waits for an admin. */

@@ -25,6 +25,9 @@ import { PageHeader } from '../ui/page-header';
             : 'Your campaign. Only an admin manages every campaign on this server.'
         "
       >
+        @if (signedInAdmin()) {
+          <button type="button" (click)="router.navigate(['/admin/users'])">Users</button>
+        }
         @if (canImport()) {
           <input
             #importInput
@@ -74,6 +77,9 @@ import { PageHeader } from '../ui/page-header';
               <tr>
                 <th>Campaign</th>
                 <th>Game Master</th>
+                @if (accounts()) {
+                  <th>Owner</th>
+                }
                 <th>Join code</th>
                 <th>Participants</th>
                 <th>Maps</th>
@@ -93,6 +99,43 @@ import { PageHeader } from '../ui/page-header';
                     <code class="id">{{ session.id }}</code>
                   </td>
                   <td>{{ session.gameMaster }}</td>
+                  @if (accounts()) {
+                    <td>
+                      @if (ownerEditing() === session.id) {
+                        <form
+                          class="owner"
+                          (submit)="$event.preventDefault(); saveOwner(session, ownerInput.value)"
+                        >
+                          <input
+                            #ownerInput
+                            type="email"
+                            required
+                            [attr.aria-label]="'New owner of ' + session.name"
+                            placeholder="Email of an approved user"
+                            [value]="session.ownerEmail ?? ''"
+                          />
+                          <button type="submit" class="small" [disabled]="savingOwner()">
+                            Save
+                          </button>
+                          <button type="button" class="small" (click)="ownerEditing.set(null)">
+                            Cancel
+                          </button>
+                        </form>
+                      } @else {
+                        {{ session.ownerEmail ?? 'Nobody' }}
+                        @if (signedInAdmin()) {
+                          <button
+                            type="button"
+                            class="link"
+                            [attr.aria-label]="'Change the owner of ' + session.name"
+                            (click)="ownerEditing.set(session.id)"
+                          >
+                            Change
+                          </button>
+                        }
+                      }
+                    </td>
+                  }
                   <td>
                     <code>{{ session.joinCode }}</code>
                   </td>
@@ -375,6 +418,10 @@ import { PageHeader } from '../ui/page-header';
       margin-bottom: 1rem;
       color: var(--error);
     }
+    form.owner {
+      display: flex;
+      gap: var(--space-xs);
+    }
     button.link {
       background: none;
       border: 0;
@@ -509,6 +556,13 @@ export class AdminPage implements OnInit {
   protected readonly serverAdmin = signal(true);
   /** Whether the caller may import a campaign: like creating one, it needs an approved user when the gate is on. */
   protected readonly canImport = signal(true);
+  /** Whether people sign in with Google here, so campaigns have owners. */
+  protected readonly accounts = signal(false);
+  /** An admin signed in with Google: manages the users and gives campaigns to other owners. */
+  protected readonly signedInAdmin = computed(() => this.accounts() && this.serverAdmin());
+  /** The campaign whose owner is being changed, or null. */
+  protected readonly ownerEditing = signal<string | null>(null);
+  protected readonly savingOwner = signal(false);
   protected readonly opening = signal(false);
   /** The caller's identity in the campaign imported last, so they can enter it. */
   protected readonly imported = signal<SessionInfo | null>(null);
@@ -555,8 +609,34 @@ export class AdminPage implements OnInit {
         !status.loginRequired || status.role === 'ADMIN' || status.role === 'SUPERADMIN',
       );
       this.canImport.set(!status.loginRequired || status.canHost);
+      this.accounts.set(status.loginRequired);
     } catch {
       // Keep offering everything: the server refuses what the caller may not do.
+    }
+  }
+
+  /** Gives the campaign to the approved user with the email. */
+  protected async saveOwner(session: AdminSession, email: string): Promise<void> {
+    const owner = email.trim().toLowerCase();
+    if (!owner) {
+      return;
+    }
+    this.savingOwner.set(true);
+    this.error.set(null);
+    try {
+      await firstValueFrom(this.api.setCampaignOwner(session.id, owner));
+      this.sessions.update((all) =>
+        all.map((s) => (s.id === session.id ? { ...s, ownerEmail: owner } : s)),
+      );
+      this.ownerEditing.set(null);
+    } catch (e) {
+      this.error.set(
+        e instanceof HttpErrorResponse && e.status === 404
+          ? `${owner} is not an approved user.`
+          : `Could not change the owner of ${session.name}.`,
+      );
+    } finally {
+      this.savingOwner.set(false);
     }
   }
 

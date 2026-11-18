@@ -71,7 +71,10 @@ while signed in.
    can sign in; status is checked per request. Until the admin page of phase 3, only superadmins can host.
 2. **Membership** (done): participants linked to users (guests have none), campaigns to their owner. Signing in lists
    the user's campaigns, on any device. Existing campaigns go to the first superadmin when they sign in.
-3. **Admin:** a user administration page (approve, block, make admin); campaign ownership transfer.
+3. **Admin** (done): a **Users** page (`#/admin/users`, linked from the home page for admins) to approve, block and
+   unblock users, and for superadmins to make admins; the **Game sessions** page shows each campaign's owner and lets
+   an admin give it to another approved user. The Game sessions page still needs its viewer to be a GM in some
+   campaign.
 4. **Campaign roles:** owner versus GM; GMs add and remove players and add users by email; the owner manages GMs;
    entering as a player gives player rights.
 5. **Immediate effect:** blocked users and removed GMs are cut off at once, as removed players already are.

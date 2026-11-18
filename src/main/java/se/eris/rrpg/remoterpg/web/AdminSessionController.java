@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -23,12 +24,14 @@ import se.eris.rrpg.remoterpg.dto.ImageDto;
 import se.eris.rrpg.remoterpg.dto.ImageImportResult;
 import se.eris.rrpg.remoterpg.dto.RenameImageRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
+import se.eris.rrpg.remoterpg.dto.SetOwnerRequest;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.Principals;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.ArchiveService;
 import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.SessionService;
+import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.service.Thumbnails;
 
 import java.io.IOException;
@@ -52,10 +55,12 @@ public class AdminSessionController {
     private final Thumbnails thumbnails;
     private final AdminAccess access;
     private final UserAccess users;
+    private final Users userService;
 
     public AdminSessionController(SessionService sessions, ImageService images, ArchiveService archives,
-                                  Thumbnails thumbnails, AdminAccess access, UserAccess users) {
+                                  Thumbnails thumbnails, AdminAccess access, UserAccess users, Users userService) {
         this.access = access;
+        this.userService = userService;
         this.users = users;
         this.sessions = sessions;
         this.images = images;
@@ -85,6 +90,14 @@ public class AdminSessionController {
         ParticipantPrincipal actor = Principals.from(principal);
         access.requireAdminOf(principal, actor, sessionId);
         return sessions.gameMasterOf(actor, sessionId);
+    }
+
+    /** Admin: gives the campaign to the approved user with the email (see AccessControl.md). */
+    @PutMapping("/{sessionId}/owner")
+    public void setOwner(@PathVariable UUID sessionId, @Valid @RequestBody SetOwnerRequest body,
+                         Principal principal) {
+        access.requireServerAdmin(principal);
+        sessions.setOwner(sessionId, userService.approvedUserWithEmail(body.email()).getId());
     }
 
     /** Downloads the campaign as a ZIP archive: a campaign.json and every image. */

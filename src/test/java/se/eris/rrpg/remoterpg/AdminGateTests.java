@@ -18,6 +18,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -81,6 +82,15 @@ class AdminGateTests {
         String base = "/api/admin/sessions/" + mine.sessionId();
         assertThat(send("GET", base + "/export", null).statusCode()).isEqualTo(200);
         assertThat(send("GET", base + "/images", null).statusCode()).isEqualTo(200);
+    }
+
+    @Test
+    void cannotSeeOrChangeTheUsers_orGiveACampaignAway() throws Exception {
+        assertThat(send("GET", "/api/admin/users", null).statusCode()).isEqualTo(403);
+        assertThat(send("PATCH", "/api/admin/users/" + UUID.randomUUID(), "{\"status\":\"APPROVED\"}").statusCode())
+                .isEqualTo(403);
+        assertThat(send("PUT", "/api/admin/sessions/" + mine.sessionId() + "/owner", "{\"email\":\"a@b.c\"}")
+                .statusCode()).isEqualTo(403);
     }
 
     @Test

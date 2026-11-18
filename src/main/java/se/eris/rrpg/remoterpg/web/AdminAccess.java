@@ -50,6 +50,13 @@ public class AdminAccess {
         }
     }
 
+    /** Requires a server administrator, e.g. to give a campaign to another owner. */
+    public void requireServerAdmin(Principal principal) {
+        if (!serverAdmin(principal)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only an admin can do that");
+        }
+    }
+
     /** Requires someone who may create campaigns, e.g. to import one. */
     public void requireHost(Principal principal) {
         if (!host(principal)) {
