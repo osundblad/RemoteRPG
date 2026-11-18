@@ -141,3 +141,6 @@ ___
   email a provider verified (Google, Discord) or by signing in another way while signed in (Telegram gives no email).
   Superadmins are whoever has a verified email in RRPG_SUPERADMINS, whichever way they sign in. The home page offers
   the configured ways and lets someone signed in add another; the Users page shows how each user signs in.
+* 2026-11-18 Logo: a face-on d20 in the site's blues with a gold map pin on its top face (logo.svg), beside the name on
+  the home page, as the favicon and on the Telegram return page; logo-512.png is the Telegram bot's and the Discord
+  application's picture.
