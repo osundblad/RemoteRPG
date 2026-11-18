@@ -1,8 +1,5 @@
 # TODO
 
-Access control
-
-
 ## Bugs
 
 ## Interesting features to think about
@@ -25,8 +22,7 @@ Access control
         * filter by label
     * export/import image library
         * by label
-    * add super admin
-    * only owner can switch to/download/delete campaigns (+super admin)
+    * only owner can switch to/download campaigns (+super admin)
 
 * Export/import PC/NPCs
     * selected PCs (select multiple with command click)
@@ -131,3 +127,7 @@ ___
   off Total HP". Boxes and the setting are in the campaign settings file and campaign archives.
 * 2026-11-09 Heal: a green heart button on the Total HP line of the Sheet (in the AP column) sets Total HP and
   every hit location back to max, saved at once (beside the HP column header when the campaign has no Total HP).
+* 2026-11-18 Access control (see AccessControl.md): anyone signs in with Google and waits for an admin's approval;
+  superadmins in RRPG_SUPERADMINS (the GMs of the old RRPG_GM_ALLOWLIST); a Users page to approve, block and make
+  admins; campaign owners, GMs and players, with GMs entering as players; blocking takes effect at once. Only the
+  owner (or an admin) deletes a campaign; admins use the Game sessions page without being in a campaign.
