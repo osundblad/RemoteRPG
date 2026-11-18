@@ -1,6 +1,6 @@
 /**
- * What the object generator page knows about each kind of object it makes (trees, pools, tables, effects): the
- * settings it offers, the map object those settings describe, and how its picture is drawn.
+ * What the object generator page knows about each kind of object it makes (trees, ponds, pools, tables, statues,
+ * buildings, effects): the settings it offers, the map object those settings describe, and how its picture is drawn.
  */
 
 /** Pictures are drawn at twice the board's 70 pixels per square, so they stay sharp when zoomed in. */
@@ -53,7 +53,8 @@ export interface ObjectSpec {
   image: boolean;
 }
 
-export type GeneratorId = 'tree' | 'pool' | 'table' | 'effect';
+export type GeneratorId =
+  'tree' | 'pond' | 'stonePool' | 'table' | 'statue' | 'building' | 'effect';
 
 export interface ObjectGenerator {
   id: GeneratorId;

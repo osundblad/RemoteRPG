@@ -1,16 +1,37 @@
 import { describe, expect, it } from 'vitest';
 import { EFFECT_GENERATOR, effectPixels } from './effects';
 import { ObjectGenerator, PX_PER_SQUARE, Settings, shade, mixColors } from './object-generator';
+import { random } from './noise';
 import { GENERATORS } from './objects-archive';
 import { pathPoints, recordingContext } from './recording-context';
 
-/** Every combination of the generator's select options, from its defaults. */
+/** Beyond this many combinations, a spread of them is drawn, to keep the tests quick. */
+const MAX_COMBINATIONS = 250;
+
+/**
+ * Every combination of the generator's select options and checkboxes, from its defaults; for a generator with many,
+ * each option on its own and a fixed spread of the combinations. Also each number at its smallest and largest.
+ */
 function combinations(generator: ObjectGenerator): Settings[] {
   // Effects are textured pixel by pixel: small ones keep the test quick.
-  let all: Settings[] = [
-    { ...generator.defaults, ...(generator.id === 'effect' ? { size: 1 } : {}) },
-  ];
+  const defaults: Settings = {
+    ...generator.defaults,
+    ...(generator.id === 'effect' ? { size: 1 } : {}),
+  };
+  let all: Settings[] = [defaults];
+  const singles: Settings[] = [];
+  const extremes: Settings[] = [];
   for (const field of generator.fields) {
+    if (field.type === 'select') {
+      singles.push(...field.options.map((o) => ({ ...defaults, [field.key]: o.value })));
+    } else if (field.type === 'checkbox') {
+      singles.push({ ...defaults, [field.key]: !defaults[field.key] });
+    } else {
+      extremes.push(
+        { ...defaults, [field.key]: field.min },
+        { ...defaults, [field.key]: field.max },
+      );
+    }
     if (field.type === 'select') {
       all = all.flatMap((s) => field.options.map((o) => ({ ...s, [field.key]: o.value })));
     } else if (field.type === 'checkbox') {
@@ -20,7 +41,15 @@ function combinations(generator: ObjectGenerator): Settings[] {
       ]);
     }
   }
-  return all;
+  if (all.length <= MAX_COMBINATIONS) {
+    return [...all, ...extremes];
+  }
+  const pick = random(1);
+  return [
+    ...singles,
+    ...extremes,
+    ...Array.from({ length: MAX_COMBINATIONS }, () => all[Math.floor(pick() * all.length)]),
+  ];
 }
 
 function draw(generator: ObjectGenerator, settings: Settings, seed: number) {

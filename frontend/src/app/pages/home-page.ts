@@ -201,7 +201,8 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
         </form>
       </div>
       <p class="hint tools">
-        <a href="#/objects">Object generator</a>: trees, pools, tables and effects for your maps.
+        <a href="#/objects">Object generator</a>: trees, ponds, pools, tables, statues, buildings
+        and effects for your maps.
       </p>
     </main>
 

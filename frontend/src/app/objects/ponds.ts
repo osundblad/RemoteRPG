@@ -12,7 +12,7 @@ import {
 } from './object-generator';
 import { along, cloud, inside, offset, Point, shore, traceLobed, tracePolygon } from './shapes';
 
-/** Pools of water, lava and worse, with a natural shore: rectangular objects, see-through around the pool. */
+/** Ponds of water, lava and worse, with a natural shore: rectangular objects, see-through around the pond. */
 
 interface Liquid {
   name: string;
@@ -42,7 +42,7 @@ export const LIQUIDS: Record<string, Liquid> = {
     bubbles: false,
   },
   murky: {
-    name: 'Murky pool',
+    name: 'Murky pond',
     label: 'Murky water',
     deep: '#2c3a1c',
     shallow: '#66733d',
@@ -103,9 +103,9 @@ const ROUGHNESS: Record<string, number> = { smooth: 0.25, natural: 0.6, ragged: 
 const liquidOf = (settings: Settings) =>
   LIQUIDS[text(settings, 'liquid', 'water')] ?? LIQUIDS['water'];
 
-export const POOLS: ObjectGenerator = {
-  id: 'pool',
-  label: 'Pools',
+export const PONDS: ObjectGenerator = {
+  id: 'pond',
+  label: 'Ponds',
   fields: [
     {
       key: 'liquid',

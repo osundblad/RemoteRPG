@@ -19,7 +19,7 @@ const STORAGE_KEY = 'rrpg.objectGenerator';
 /** A set holds at most as many objects as one import takes (ObjectImportService.MAX_OBJECTS). */
 export const MAX_SET = 200;
 
-interface Saved {
+export interface Saved {
   generator: GeneratorId;
   settings: Partial<Record<GeneratorId, Settings>>;
   items: SetItem[];
@@ -34,15 +34,34 @@ function newSeed(): number {
 function load(): Partial<Saved> {
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
-    return stored ? (JSON.parse(stored) as Partial<Saved>) : {};
+    return stored ? migrated(JSON.parse(stored) as Partial<Saved>) : {};
   } catch {
     return {};
   }
 }
 
 /**
+ * What was saved before the natural pools were renamed ponds (and "pools" became the stone ones): their generator id
+ * "pool" is "pond" now, in the chosen tab, the settings and the set.
+ */
+export function migrated(saved: Partial<Saved>): Partial<Saved> {
+  const id = (generator: string | undefined) =>
+    (generator === 'pool' ? 'pond' : generator) as GeneratorId;
+  const settings = saved.settings as Record<string, Settings> | undefined;
+  const { pool, ...others } = settings ?? {};
+  return {
+    ...saved,
+    ...(saved.generator ? { generator: id(saved.generator) } : {}),
+    ...(settings ? { settings: pool && !others['pond'] ? { ...others, pond: pool } : others } : {}),
+    ...(Array.isArray(saved.items)
+      ? { items: saved.items.map((item) => ({ ...item, generator: id(item.generator) })) }
+      : {}),
+  };
+}
+
+/**
  * Makes map objects at random, standing on its own like the random tables (anyone may use it; nothing is stored on
- * the server): trees, pools, tables and effects, each with its settings and a design that "New design" rolls again.
+ * the server): trees, ponds, pools, tables, statues, buildings and effects, each with its settings and a design that "New design" rolls again.
  * The objects collected in the set download as a zip, which a GM imports onto a map in the Objects panel.
  */
 @Component({
@@ -52,7 +71,7 @@ function load(): Partial<Saved> {
     <main class="page">
       <app-page-header
         heading="Object generator"
-        subtitle="Trees, pools, tables and effects for your maps, made at random. Download them as a zip and import it in a campaign's Objects panel."
+        subtitle="Trees, ponds, pools, tables, statues, buildings and effects for your maps, made at random. Download them as a zip and import it in a campaign's Objects panel."
       />
 
       @if (error(); as message) {

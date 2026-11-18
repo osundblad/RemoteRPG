@@ -52,12 +52,29 @@ describe('ObjectGeneratorPage', () => {
     expect(control('type')).not.toBeNull();
     expect(control('scheme')).not.toBeNull();
 
-    click('Pools');
+    click('Ponds');
     expect(control('liquid')).not.toBeNull();
     expect(control('plants')).not.toBeNull();
     change('liquid', 'lava');
     expect(control('plants')).toBeNull();
     expect(control('bubbles')).not.toBeNull();
+
+    click('Pools');
+    expect(control('fountain')).not.toBeNull();
+    expect(control('figure')).toBeNull();
+    expect(control('coins')).not.toBeNull();
+    change('fountain', 'statue');
+    expect(control('figure')).not.toBeNull();
+    change('water', 'dry');
+    expect(control('coins')).toBeNull();
+    change('shape', 'round');
+    expect(control('height')).toBeNull();
+
+    click('Buildings');
+    expect(control('smoke')).not.toBeNull();
+    change('view', 'inside');
+    expect(control('smoke')).toBeNull();
+    expect(control('snow')).toBeNull();
 
     click('Effects');
     expect(control('visionLimit')).not.toBeNull();
@@ -125,7 +142,7 @@ describe('ObjectGeneratorPage', () => {
 
   it('remembers the settings and the set in this browser', () => {
     const first = render();
-    first.click('Pools');
+    first.click('Ponds');
     first.change('liquid', 'acid');
     first.click('Add to the set');
     TestBed.resetTestingModule();
@@ -133,10 +150,32 @@ describe('ObjectGeneratorPage', () => {
     const again = render();
 
     expect(again.el.querySelector('[role="tab"][aria-selected="true"]')?.textContent?.trim()).toBe(
-      'Pools',
+      'Ponds',
     );
     expect(again.control<HTMLSelectElement>('liquid')?.value).toBe('acid');
     expect(again.rows()).toHaveLength(1);
     expect((again.rows()[0].querySelector('input') as HTMLInputElement).value).toBe('Acid pool');
+  });
+
+  it('opens what was saved before pools were renamed ponds as ponds', () => {
+    localStorage.setItem(
+      'rrpg.objectGenerator',
+      JSON.stringify({
+        generator: 'pool',
+        settings: { pool: { liquid: 'lava' }, tree: { type: 'pine' } },
+        items: [
+          { id: '1', generator: 'pool', settings: { liquid: 'lava' }, seed: 3, name: 'Lava pool' },
+        ],
+        fileName: 'Old',
+      }),
+    );
+
+    const { el, control, rows } = render();
+
+    expect(el.querySelector('[role="tab"][aria-selected="true"]')?.textContent?.trim()).toBe(
+      'Ponds',
+    );
+    expect(control<HTMLSelectElement>('liquid')?.value).toBe('lava');
+    expect((rows()[0].querySelector('input') as HTMLInputElement).value).toBe('Lava pool');
   });
 });

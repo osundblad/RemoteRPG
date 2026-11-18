@@ -480,15 +480,28 @@ campaign. The players never see them.
 ## Object generator
 
 The **Object generator** page (linked at the bottom of the front page, and from the Objects panel) makes map objects
-at random: trees, pools, tables and effects. Anyone can use it, in a campaign or not; it draws in the browser and
+at random: trees, ponds, pools, tables, statues, buildings and effects. Anyone can use it, in a campaign or not; it draws in the browser and
 stores nothing on the server. Its settings and the set being made are remembered in the browser.
 
 - Pick a kind in the tabs and set it up; the preview shows the object over the board's squares, at its size.
   - **Trees:** a leafy tree, pine, palm, dead tree or bush; summer, spring (in bloom), autumn, winter (snowy) or dark
     forest colors; size in squares across. **Blocks vision** makes it block the PCs' view with fog of war.
-  - **Pools:** water, murky water, lava, acid, blood or ice; width and height; a smooth, natural or ragged shore;
+  - **Ponds:** water, murky water, lava, acid, blood or ice; width and height; a smooth, natural or ragged shore;
     stones round the edge, lily pads and reeds (water), bubbles (murky water, lava, acid, blood).
-  - **Tables:** rectangular or round, the wood, a cloth, and plates, mugs and a candle on top.
+  - **Pools:** made by people, with a rim of dressed stone: rectangular, round or eight-sided; granite, sandstone,
+    marble, basalt or red brick; clear or murky water, or dry; a fountain (a spout, tiered bowls or a statue); coins
+    in the water.
+  - **Tables:** rectangular or round (its planks run any way), the wood, a cloth, plates, mugs and a candle on top,
+    and chairs round it (within its size, for tables at least a square across).
+  - **Statues:** a warrior, knight, mage, priest, king or angel, seen from above and facing down; stone, marble,
+    bronze or gold; on a square or round plinth or none; size; optionally blocking vision.
+  - **Buildings:** a cottage, house or hall (by its size) with wooden, stone or timber-framed walls and a roof of
+    thatch, wooden shingles, slate or clay tiles; 0 to 4 chimneys (at the gable ends first, then on the long walls);
+    seen from outside (blocking vision; smoke from the chimneys, snow on the roof) or inside without the roof (floor,
+    walls with a door and windows, a fire in a hearth under each chimney).
+  - **Condition** (pools, statues and buildings): well kept, weathered (moss, cracks, verdigris on bronze) or old
+    and broken (stones missing from a pool's rim and its water low, a statue's head broken off, a building's roof
+    fallen in and its walls broken, with rubble).
   - **Effects:** darkness (the board's own [darkness](#the-objects-panel), with how far the PCs see into it), fog,
     smoke, poison gas or fire.
 - **New design** draws the same settings differently; each object comes out different (shapes are made with noise,

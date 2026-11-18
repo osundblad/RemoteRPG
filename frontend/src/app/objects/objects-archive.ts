@@ -1,12 +1,23 @@
 import { EFFECT_GENERATOR } from './effects';
 import { GeneratorId, ObjectGenerator, ObjectSpec, Settings } from './object-generator';
-import { POOLS } from './pools';
+import { BUILDINGS } from './buildings';
+import { PONDS } from './ponds';
+import { STATUES } from './statues';
+import { STONE_POOLS } from './stone-pools';
 import { TABLES } from './tables';
 import { TREES } from './trees';
 import { zip, ZipFile } from './zip-writer';
 
 /** The kinds of objects the page makes, in the order of its tabs. */
-export const GENERATORS: readonly ObjectGenerator[] = [TREES, POOLS, TABLES, EFFECT_GENERATOR];
+export const GENERATORS: readonly ObjectGenerator[] = [
+  TREES,
+  PONDS,
+  STONE_POOLS,
+  TABLES,
+  STATUES,
+  BUILDINGS,
+  EFFECT_GENERATOR,
+];
 
 export function generatorOf(id: GeneratorId): ObjectGenerator {
   return GENERATORS.find((g) => g.id === id) ?? TREES;

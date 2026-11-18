@@ -30,6 +30,17 @@ export const CLOTHS: Record<string, { label: string; color: string | null }> = {
 
 const isRound = (settings: Settings) => text(settings, 'shape') === 'round';
 
+/** The table's shorter side in squares: chairs need at least a square, or the top would be gone. */
+const shorterSide = (settings: Settings) => {
+  const width = number(settings, 'width', 2, 0.5, 8);
+  return isRound(settings) ? width : Math.min(width, number(settings, 'height', 1, 0.5, 8));
+};
+const hasChairs = (settings: Settings) => flag(settings, 'chairs') && shorterSide(settings) >= 1;
+
+/** How deep a chair is, and how much room it takes beside the next, in squares. */
+const CHAIR = 0.3;
+const CHAIR_SPACING = 0.75;
+
 export const TABLES: ObjectGenerator = {
   id: 'table',
   label: 'Tables',
@@ -66,8 +77,23 @@ export const TABLES: ObjectGenerator = {
       options: Object.entries(CLOTHS).map(([value, c]) => ({ value, label: c.label })),
     },
     { key: 'things', label: 'Plates, mugs and a candle', type: 'checkbox' },
+    {
+      key: 'chairs',
+      label: 'Chairs round it',
+      title: 'Within the size: the top gets smaller to make room',
+      type: 'checkbox',
+      showIf: (s) => shorterSide(s) >= 1,
+    },
   ],
-  defaults: { shape: 'rectangle', width: 2, height: 1, wood: 'oak', cloth: 'none', things: false },
+  defaults: {
+    shape: 'rectangle',
+    width: 2,
+    height: 1,
+    wood: 'oak',
+    cloth: 'none',
+    things: false,
+    chairs: false,
+  },
 
   spec(settings: Settings): ObjectSpec {
     const round = isRound(settings);
@@ -94,7 +120,11 @@ export const TABLES: ObjectGenerator = {
     const rand = random(seed);
     const wood = spec.color;
     const ink = Math.max(1.5, size * 0.015);
-    const margin = size * 0.07;
+    const chairs = hasChairs(settings);
+    const margin = size * 0.07 + (chairs ? CHAIR * PX_PER_SQUARE : 0);
+    if (chairs) {
+      drawChairs(ctx, w, h, margin, spec.round, wood, rand, ink);
+    }
     const top = (dx = 0, dy = 0, inset = 0) => {
       ctx.beginPath();
       if (spec.round) {
@@ -117,6 +147,13 @@ export const TABLES: ObjectGenerator = {
     ctx.save();
     top();
     ctx.clip();
+    if (spec.round) {
+      // A round top's planks run any way: the square they are drawn on is turned about the middle, still covering
+      // the disc. The angle comes from a stream of its own, so the rest of the design stays as the seed makes it.
+      ctx.translate(w / 2, h / 2);
+      ctx.rotate(random(seed ^ 0x5bd1e995)() * Math.PI);
+      ctx.translate(-w / 2, -h / 2);
+    }
     planks(ctx, w, h, size, wood, seed, rand, ink);
     ctx.restore();
 
@@ -150,7 +187,7 @@ export const TABLES: ObjectGenerator = {
       ctx.stroke();
     }
     if (flag(settings, 'things')) {
-      things(ctx, w, h, size, spec.round, rand, ink);
+      things(ctx, w, h, size, margin, spec.round, rand, ink);
     }
   },
 };
@@ -229,19 +266,18 @@ function things(
   w: number,
   h: number,
   size: number,
+  margin: number,
   round: boolean,
   rand: Random,
   ink: number,
 ): void {
   const placed: { x: number; y: number; r: number }[] = [];
   const count = Math.max(2, Math.round(((w * h) / PX_PER_SQUARE ** 2) * 2.5));
+  const edge = margin + size * 0.05;
   const usable = (x: number, y: number, r: number) =>
     round
-      ? Math.hypot(x - w / 2, y - h / 2) + r < w / 2 - size * 0.12
-      : x - r > size * 0.12 &&
-        x + r < w - size * 0.12 &&
-        y - r > size * 0.12 &&
-        y + r < h - size * 0.12;
+      ? Math.hypot(x - w / 2, y - h / 2) + r < w / 2 - edge
+      : x - r > edge && x + r < w - edge && y - r > edge && y + r < h - edge;
   let candle = true;
   for (let i = 0; i < count * 6 && placed.length < count; i++) {
     const kind = candle ? 'candle' : rand() < 0.55 ? 'plate' : 'mug';
@@ -298,5 +334,73 @@ function things(
       ctx.arc(x, y, r * 0.3, 0, Math.PI * 2);
       ctx.fill();
     }
+  }
+}
+
+/**
+ * Chairs in the band of {@code margin} round the top, facing it: round the rim of a round table, along the long sides
+ * of a rectangular one and at its ends.
+ */
+function drawChairs(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  margin: number,
+  round: boolean,
+  wood: string,
+  rand: Random,
+  ink: number,
+): void {
+  const depth = CHAIR * PX_PER_SQUARE;
+  const spacing = CHAIR_SPACING * PX_PER_SQUARE;
+  // Where each chair's middle is, and the way it faces (towards the table), in radians.
+  const seats: { x: number; y: number; facing: number }[] = [];
+  const band = margin - depth / 2;
+  if (round) {
+    const r = w / 2 - band;
+    const count = Math.max(3, Math.floor((2 * Math.PI * (r - depth)) / spacing));
+    const start = rand() * Math.PI * 2;
+    for (let i = 0; i < count; i++) {
+      const a = start + (i / count) * Math.PI * 2;
+      seats.push({ x: w / 2 + Math.cos(a) * r, y: h / 2 + Math.sin(a) * r, facing: a + Math.PI });
+    }
+  } else {
+    const side = (
+      length: number,
+      place: (t: number) => { x: number; y: number },
+      facing: number,
+    ) => {
+      const count = Math.floor(length / spacing);
+      for (let i = 0; i < count; i++) {
+        seats.push({ ...place((i + 0.5) / count), facing });
+      }
+    };
+    const across = w - 2 * margin;
+    const down = h - 2 * margin;
+    side(across, (t) => ({ x: margin + across * t, y: band }), Math.PI / 2);
+    side(across, (t) => ({ x: margin + across * t, y: h - band }), -Math.PI / 2);
+    side(down, (t) => ({ x: band, y: margin + down * t }), 0);
+    side(down, (t) => ({ x: w - band, y: margin + down * t }), Math.PI);
+  }
+  const color = shade(wood, -0.2);
+  for (const seat of seats) {
+    ctx.save();
+    ctx.translate(seat.x, seat.y);
+    ctx.rotate(seat.facing + between(rand, -0.12, 0.12));
+    const half = depth * 0.45;
+    // The seat, then the back on the side away from the table.
+    ctx.beginPath();
+    ctx.roundRect(-half, -half, half * 2, half * 2, half * 0.25);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = shade(wood, -0.65);
+    ctx.lineWidth = ink * 0.7;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.roundRect(-half - depth * 0.08, -half, depth * 0.16, half * 2, depth * 0.05);
+    ctx.fillStyle = shade(wood, -0.35);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
   }
 }

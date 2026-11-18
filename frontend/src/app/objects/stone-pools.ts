@@ -1,0 +1,635 @@
+import { between, perlin, random, Random, wholeBetween } from './noise';
+import {
+  flag,
+  number,
+  ObjectGenerator,
+  ObjectSpec,
+  PX_PER_SQUARE,
+  rgba,
+  Settings,
+  shade,
+  text,
+} from './object-generator';
+import { inside, offset, Point, tracePolygon } from './shapes';
+import { CONDITION_OPTIONS, CONDITIONS, cracks, drawFigure, FIGURES } from './statues';
+
+/**
+ * Pools made by people: a basin with a rim of dressed stone, round, rectangular or eight-sided, with water or dry,
+ * perhaps with a fountain in the middle. An old and broken one has lost stones from its rim and most of its water.
+ */
+
+export const POOL_STONES: Record<string, { label: string; color: string }> = {
+  granite: { label: 'Granite', color: '#8a8a86' },
+  sandstone: { label: 'Sandstone', color: '#c9a878' },
+  marble: { label: 'Marble', color: '#e4e1da' },
+  basalt: { label: 'Basalt', color: '#55565b' },
+  brick: { label: 'Red brick', color: '#9c4a32' },
+};
+
+interface Water {
+  label: string;
+  deep: string;
+  shallow: string;
+  glint: string;
+}
+
+export const POOL_WATERS: Record<string, Water | null> = {
+  clear: { label: 'Clear water', deep: '#1f6390', shallow: '#6fb8d8', glint: '#e8f8ff' },
+  murky: { label: 'Murky water', deep: '#33421f', shallow: '#6d7a40', glint: '#c4cf93' },
+  dry: null,
+};
+
+const WATER_OPTIONS = [
+  { value: 'clear', label: 'Clear water' },
+  { value: 'murky', label: 'Murky water' },
+  { value: 'dry', label: 'Dry' },
+];
+
+const shapeOf = (s: Settings) =>
+  ['round', 'octagon'].includes(text(s, 'shape')) ? text(s, 'shape') : 'rectangle';
+const stoneOf = (s: Settings) => (POOL_STONES[text(s, 'stone')] ?? POOL_STONES['granite']).color;
+const waterOf = (s: Settings) =>
+  text(s, 'water') in POOL_WATERS ? POOL_WATERS[text(s, 'water')] : POOL_WATERS['clear'];
+const fountainOf = (s: Settings) =>
+  ['spout', 'tiered', 'statue'].includes(text(s, 'fountain')) ? text(s, 'fountain') : 'none';
+const conditionOf = (s: Settings) =>
+  CONDITIONS[text(s, 'condition')] ? text(s, 'condition') : 'kept';
+
+export const STONE_POOLS: ObjectGenerator = {
+  id: 'stonePool',
+  label: 'Pools',
+  fields: [
+    {
+      key: 'shape',
+      label: 'Shape',
+      type: 'select',
+      options: [
+        { value: 'rectangle', label: 'Rectangular' },
+        { value: 'round', label: 'Round' },
+        { value: 'octagon', label: 'Eight-sided' },
+      ],
+    },
+    { key: 'width', label: 'Width (squares)', type: 'number', min: 1, max: 12, step: 0.5 },
+    {
+      key: 'height',
+      label: 'Height (squares)',
+      type: 'number',
+      min: 1,
+      max: 12,
+      step: 0.5,
+      showIf: (s) => shapeOf(s) === 'rectangle',
+    },
+    {
+      key: 'stone',
+      label: 'Stone',
+      type: 'select',
+      options: Object.entries(POOL_STONES).map(([value, st]) => ({ value, label: st.label })),
+    },
+    { key: 'water', label: 'Water', type: 'select', options: WATER_OPTIONS },
+    {
+      key: 'fountain',
+      label: 'Fountain',
+      type: 'select',
+      options: [
+        { value: 'none', label: 'None' },
+        { value: 'spout', label: 'A spout in the middle' },
+        { value: 'tiered', label: 'Tiered bowls' },
+        { value: 'statue', label: 'A statue' },
+      ],
+    },
+    {
+      key: 'figure',
+      label: 'Statue',
+      type: 'select',
+      options: Object.entries(FIGURES).map(([value, f]) => ({ value, label: f.label })),
+      showIf: (s) => fountainOf(s) === 'statue',
+    },
+    { key: 'condition', label: 'Condition', type: 'select', options: CONDITION_OPTIONS },
+    {
+      key: 'coins',
+      label: 'Coins in the water',
+      type: 'checkbox',
+      showIf: (s) => waterOf(s) !== null,
+    },
+  ],
+  defaults: {
+    shape: 'rectangle',
+    width: 3,
+    height: 2,
+    stone: 'granite',
+    water: 'clear',
+    fountain: 'none',
+    figure: 'angel',
+    condition: 'kept',
+    coins: false,
+  },
+
+  spec(settings: Settings): ObjectSpec {
+    const shape = shapeOf(settings);
+    const width = number(settings, 'width', 3, 1, 12);
+    const water = waterOf(settings);
+    const fountain = fountainOf(settings) !== 'none';
+    const what = fountain ? 'fountain' : 'pool';
+    const base = water ? what : `dry ${what}`;
+    const condition = conditionOf(settings);
+    const name = condition === 'ruined' ? `ruined ${base}` : base;
+    return {
+      name: name.charAt(0).toUpperCase() + name.slice(1),
+      description: '',
+      width,
+      height: shape === 'rectangle' ? number(settings, 'height', 2, 1, 12) : width,
+      round: shape === 'round',
+      color: water ? water.shallow : stoneOf(settings),
+      opacity: 1,
+      blocksVision: false,
+      visionLimit: null,
+      image: true,
+    };
+  },
+
+  draw(ctx: CanvasRenderingContext2D, settings: Settings, seed: number): void {
+    const spec = STONE_POOLS.spec(settings);
+    const w = spec.width * PX_PER_SQUARE;
+    const h = spec.height * PX_PER_SQUARE;
+    const size = Math.min(w, h);
+    const rand = random(seed);
+    const pool: Basin = {
+      ctx,
+      w,
+      h,
+      size,
+      shape: shapeOf(settings),
+      stone: stoneOf(settings),
+      water: waterOf(settings),
+      condition: conditionOf(settings),
+      seed,
+      rand,
+      ink: Math.max(1.5, size * 0.012),
+      margin: size * 0.05,
+      rim: Math.min(PX_PER_SQUARE * 0.3, size * 0.14),
+    };
+    const outer = outline(pool, 0);
+    const inner = outline(pool, pool.rim);
+
+    tracePolygon(
+      ctx,
+      outer.map((p) => ({ x: p.x + size * 0.025, y: p.y + size * 0.03 })),
+    );
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+    ctx.fill();
+    // The bedding under the rim shows in the joints, and where a stone is missing.
+    tracePolygon(ctx, outer);
+    ctx.fillStyle = pool.condition === 'ruined' ? '#5a4a36' : shade(pool.stone, -0.55);
+    ctx.fill();
+
+    basin(pool, inner);
+    if (pool.water && flag(settings, 'coins')) {
+      coins(pool, inner);
+    }
+    rimStones(pool);
+    tracePolygon(ctx, outer);
+    ctx.strokeStyle = shade(pool.stone, -0.7);
+    ctx.lineWidth = pool.ink;
+    ctx.stroke();
+
+    const fountain = fountainOf(settings);
+    if (fountain !== 'none') {
+      drawFountain(pool, inner, fountain, text(settings, 'figure', 'angel'));
+    }
+    if (pool.condition === 'ruined') {
+      rubble(pool, inner);
+    }
+  },
+};
+
+interface Basin {
+  ctx: CanvasRenderingContext2D;
+  w: number;
+  h: number;
+  size: number;
+  shape: string;
+  stone: string;
+  water: Water | null;
+  condition: string;
+  seed: number;
+  rand: Random;
+  ink: number;
+  /** Room left round the pool for its shadow. */
+  margin: number;
+  /** How wide the rim is. */
+  rim: number;
+}
+
+/** The pool's corners, or for a round one many points on its circle, {@code inset} in from the outside. */
+function outline(pool: Basin, inset: number): Point[] {
+  const cx = pool.w / 2;
+  const cy = pool.h / 2;
+  const rx = pool.w / 2 - pool.margin - inset;
+  const ry = pool.h / 2 - pool.margin - inset;
+  if (pool.shape === 'round') {
+    return Array.from({ length: 72 }, (_, i) => {
+      const a = (i / 72) * Math.PI * 2 - Math.PI / 2;
+      return { x: cx + Math.cos(a) * rx, y: cy + Math.sin(a) * ry };
+    });
+  }
+  if (pool.shape === 'octagon') {
+    const r = rx / Math.cos(Math.PI / 8);
+    return Array.from({ length: 8 }, (_, i) => {
+      const a = ((i + 0.5) / 8) * Math.PI * 2 - Math.PI / 2;
+      return { x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r };
+    });
+  }
+  return [
+    { x: cx - rx, y: cy - ry },
+    { x: cx + rx, y: cy - ry },
+    { x: cx + rx, y: cy + ry },
+    { x: cx - rx, y: cy + ry },
+  ];
+}
+
+/** The water, or the dry floor of the basin, with the rim's shadow along its upper left side. */
+function basin(pool: Basin, inner: Point[]): void {
+  const { ctx, w, h, size, rand, water, condition } = pool;
+  // An old pool has lost water: what is left lies lower, below a wet stain on the basin's wall.
+  const low = condition === 'ruined' && water !== null;
+  tracePolygon(ctx, inner);
+  ctx.fillStyle = shade(pool.stone, -0.35);
+  ctx.fill();
+  ctx.save();
+  tracePolygon(ctx, inner);
+  ctx.clip();
+  if (water) {
+    const surface = low ? offset(inner, -size * 0.06) : inner;
+    if (low) {
+      tracePolygon(ctx, offset(inner, -size * 0.03));
+      ctx.strokeStyle = rgba(shade(water.deep, -0.3), 0.5);
+      ctx.lineWidth = pool.ink * 1.5;
+      ctx.stroke();
+    }
+    tracePolygon(ctx, surface);
+    const depth = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, Math.max(w, h) / 2);
+    depth.addColorStop(0, water.deep);
+    depth.addColorStop(1, water.shallow);
+    ctx.fillStyle = depth;
+    ctx.fill();
+    if (condition !== 'kept') {
+      // Scum and leaves drifting.
+      for (let i = 0, n = Math.round(((w * h) / (size * size)) * 8); i < n; i++) {
+        const p = pointIn(surface, w, h, rand);
+        if (p) {
+          ctx.beginPath();
+          ctx.ellipse(p.x, p.y, size * 0.02, size * 0.01, rand() * Math.PI, 0, Math.PI * 2);
+          ctx.fillStyle = rand() < 0.5 ? '#6b5a2a' : '#4f6a2a';
+          ctx.fill();
+        }
+      }
+    }
+    // Ripples: short light arcs.
+    ctx.strokeStyle = rgba(water.glint, 0.4);
+    ctx.lineWidth = pool.ink * 0.5;
+    for (let i = 0, n = Math.round(((w * h) / (size * size)) * 8); i < n; i++) {
+      const p = pointIn(surface, w, h, rand);
+      if (p) {
+        const r = size * between(rand, 0.03, 0.07);
+        const start = between(rand, Math.PI * 1.05, Math.PI * 1.4);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r, start, start + between(rand, 0.6, 1.2));
+        ctx.stroke();
+      }
+    }
+  } else {
+    flagstones(pool, inner);
+  }
+  // The rim's shadow, the light coming from the top left.
+  tracePolygon(
+    ctx,
+    inner.map((p) => ({ x: p.x + size * 0.03, y: p.y + size * 0.035 })),
+  );
+  ctx.strokeStyle = 'rgba(0, 0, 0, 0.4)';
+  ctx.lineWidth = size * 0.07;
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** A random point inside the polygon, or null after a few misses. */
+function pointIn(polygon: Point[], w: number, h: number, rand: Random): Point | null {
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const x = rand() * w;
+    const y = rand() * h;
+    if (inside(polygon, x, y)) {
+      return { x, y };
+    }
+  }
+  return null;
+}
+
+/** The floor of a dry basin: courses of flagstones, with leaves, a puddle and, in an old one, weeds. */
+function flagstones(pool: Basin, inner: Point[]): void {
+  const { ctx, w, h, size, rand, stone } = pool;
+  const course = PX_PER_SQUARE * 0.35;
+  for (let y = 0, row = 0; y < h; y += course, row++) {
+    for (let x = row % 2 ? -course * 0.5 : 0; x < w;) {
+      const length = course * between(rand, 0.8, 1.6);
+      ctx.beginPath();
+      ctx.rect(x, y, length, course);
+      ctx.fillStyle = shade(stone, between(rand, -0.4, -0.2));
+      ctx.fill();
+      ctx.strokeStyle = shade(stone, -0.65);
+      ctx.lineWidth = pool.ink * 0.5;
+      ctx.stroke();
+      x += length;
+    }
+  }
+  if (pool.condition === 'kept') {
+    return;
+  }
+  for (let i = 0, n = Math.round(((w * h) / (size * size)) * 6); i < n; i++) {
+    const p = pointIn(inner, w, h, rand);
+    if (!p) {
+      continue;
+    }
+    if (pool.condition === 'ruined' && rand() < 0.4) {
+      // A tuft of weeds out of a joint.
+      ctx.strokeStyle = rand() < 0.5 ? '#5f7d33' : '#7f8f45';
+      ctx.lineWidth = pool.ink * 0.7;
+      for (let k = 0; k < 5; k++) {
+        const a = rand() * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(p.x + Math.cos(a) * size * 0.04, p.y + Math.sin(a) * size * 0.04);
+        ctx.stroke();
+      }
+    } else {
+      ctx.beginPath();
+      ctx.ellipse(p.x, p.y, size * 0.022, size * 0.011, rand() * Math.PI, 0, Math.PI * 2);
+      ctx.fillStyle = rand() < 0.5 ? '#8a5a2a' : '#a8742f';
+      ctx.fill();
+    }
+  }
+  const puddle = pointIn(offset(inner, -size * 0.12), w, h, rand);
+  if (puddle) {
+    ctx.beginPath();
+    ctx.ellipse(puddle.x, puddle.y, size * 0.1, size * 0.06, rand() * Math.PI, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(70, 110, 140, 0.55)';
+    ctx.fill();
+  }
+}
+
+/**
+ * The rim: dressed stones about half a square long, each a little different, the bedding showing between them. An
+ * old rim has stones knocked askew, cracked or gone.
+ */
+function rimStones(pool: Basin): void {
+  const { ctx, rand, stone, condition } = pool;
+  const block = PX_PER_SQUARE * 0.5;
+  const blocks: Point[][] = [];
+  if (pool.shape === 'round') {
+    const cx = pool.w / 2;
+    const r0 = pool.w / 2 - pool.margin;
+    const r1 = r0 - pool.rim;
+    const count = Math.max(6, Math.round((2 * Math.PI * r0) / block));
+    for (let i = 0; i < count; i++) {
+      const a0 = (i / count) * Math.PI * 2;
+      const a1 = ((i + 1) / count) * Math.PI * 2;
+      const arc = (r: number, from: number, to: number) =>
+        [0, 1, 2, 3].map((k) => {
+          const a = from + ((to - from) * k) / 3;
+          return { x: cx + Math.cos(a) * r, y: cx + Math.sin(a) * r };
+        });
+      blocks.push([...arc(r0, a0, a1), ...arc(r1, a1, a0)]);
+    }
+  } else {
+    const outer = outline(pool, 0);
+    const inner = outline(pool, pool.rim);
+    outer.forEach((o0, i) => {
+      const j = (i + 1) % outer.length;
+      const o1 = outer[j];
+      const i0 = inner[i];
+      const i1 = inner[j];
+      const count = Math.max(1, Math.round(Math.hypot(o1.x - o0.x, o1.y - o0.y) / block));
+      const lerp = (a: Point, b: Point, t: number) => ({
+        x: a.x + (b.x - a.x) * t,
+        y: a.y + (b.y - a.y) * t,
+      });
+      for (let k = 0; k < count; k++) {
+        blocks.push([
+          lerp(o0, o1, k / count),
+          lerp(o0, o1, (k + 1) / count),
+          lerp(i0, i1, (k + 1) / count),
+          lerp(i0, i1, k / count),
+        ]);
+      }
+    });
+  }
+  const joint = pool.ink * 0.35;
+  for (const corners of blocks) {
+    if (condition === 'ruined' && rand() < 0.15) {
+      continue; // fallen in, or carried off
+    }
+    const cx = corners.reduce((s, p) => s + p.x, 0) / corners.length;
+    const cy = corners.reduce((s, p) => s + p.y, 0) / corners.length;
+    // Shrunk towards its middle, so the bedding shows as a joint; an old stone sits askew.
+    const askew = condition === 'ruined' ? between(rand, -0.08, 0.08) : 0;
+    const shrunk = corners.map((p) => {
+      const dx = p.x - cx;
+      const dy = p.y - cy;
+      const d = Math.hypot(dx, dy) || 1;
+      const k = Math.max(0, d - joint) / d;
+      const rx = dx * k;
+      const ry = dy * k;
+      return {
+        x: cx + rx * Math.cos(askew) - ry * Math.sin(askew),
+        y: cy + rx * Math.sin(askew) + ry * Math.cos(askew),
+      };
+    });
+    tracePolygon(ctx, shrunk);
+    const lit = ctx.createLinearGradient(
+      cx - pool.rim,
+      cy - pool.rim,
+      cx + pool.rim,
+      cy + pool.rim,
+    );
+    const tone = between(rand, -0.12, 0.1);
+    lit.addColorStop(0, shade(stone, 0.18 + tone));
+    lit.addColorStop(1, shade(stone, -0.12 + tone));
+    ctx.fillStyle = lit;
+    ctx.fill();
+    ctx.strokeStyle = rgba(shade(stone, -0.6), 0.7);
+    ctx.lineWidth = pool.ink * 0.4;
+    ctx.stroke();
+    if (condition !== 'kept' && rand() < 0.35) {
+      ctx.beginPath();
+      ctx.ellipse(
+        cx,
+        cy,
+        pool.rim * between(rand, 0.15, 0.3),
+        pool.rim * between(rand, 0.1, 0.2),
+        rand() * Math.PI,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fillStyle = rgba(rand() < 0.7 ? '#5f7a3a' : '#7f8f45', 0.55);
+      ctx.fill();
+    }
+    if (condition !== 'kept' && rand() < 0.25) {
+      cracks(ctx, cx, cy, pool.rim * 0.45, shade(stone, -0.7), rand, pool.ink, 1);
+    }
+  }
+}
+
+/** The fountain in the middle: a spout on a pedestal, tiered bowls or a statue, with splashes where water falls. */
+function drawFountain(pool: Basin, inner: Point[], fountain: string, figure: string): void {
+  const { ctx, w, h, rand, stone, water, condition } = pool;
+  const cx = w / 2;
+  const cy = h / 2;
+  const room = Math.min(...inner.map((p) => Math.hypot(p.x - cx, p.y - cy)));
+  const flowing = water !== null && condition !== 'ruined';
+  const ring = (r: number, tone: number, filled: Water | null) => {
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    const lit = ctx.createRadialGradient(cx - r * 0.4, cy - r * 0.4, r * 0.1, cx, cy, r);
+    lit.addColorStop(0, shade(stone, 0.25 + tone));
+    lit.addColorStop(1, shade(stone, -0.2 + tone));
+    ctx.fillStyle = lit;
+    ctx.fill();
+    ctx.strokeStyle = shade(stone, -0.7);
+    ctx.lineWidth = pool.ink * 0.7;
+    ctx.stroke();
+    if (filled) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.78, 0, Math.PI * 2);
+      ctx.fillStyle = filled.shallow;
+      ctx.fill();
+      ctx.strokeStyle = rgba(filled.glint, 0.5);
+      ctx.lineWidth = pool.ink * 0.4;
+      ctx.stroke();
+    } else if (condition !== 'kept') {
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.78, 0, Math.PI * 2);
+      ctx.fillStyle = shade(stone, -0.35);
+      ctx.fill();
+    }
+  };
+  const splashes = (r: number) => {
+    if (!flowing || !water) {
+      return;
+    }
+    // Short broken arcs round where the water falls, as ripples spreading.
+    ctx.strokeStyle = rgba(water.glint, 0.65);
+    ctx.lineWidth = pool.ink * 0.45;
+    for (const spread of [1.04, 1.12]) {
+      for (let i = 0, n = wholeBetween(rand, 5, 8); i < n; i++) {
+        const a = (i / n) * Math.PI * 2 + between(rand, -0.2, 0.2);
+        ctx.beginPath();
+        ctx.arc(cx, cy, r * spread, a, a + between(rand, 0.25, 0.5));
+        ctx.stroke();
+      }
+    }
+  };
+  if (fountain === 'spout') {
+    const r = room * 0.28;
+    ring(r, 0, null);
+    ring(r * 0.45, 0.1, flowing ? water : null);
+    if (flowing && water) {
+      // Jets arching out from the spout into the pool.
+      ctx.strokeStyle = rgba(water.glint, 0.75);
+      ctx.lineWidth = pool.ink * 0.6;
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 + 0.3;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(a) * r * 0.3, cy + Math.sin(a) * r * 0.3);
+        ctx.quadraticCurveTo(
+          cx + Math.cos(a + 0.25) * r * 1.6,
+          cy + Math.sin(a + 0.25) * r * 1.6,
+          cx + Math.cos(a) * r * 2.2,
+          cy + Math.sin(a) * r * 2.2,
+        );
+        ctx.stroke();
+      }
+    }
+    splashes(r * 2.2);
+  } else if (fountain === 'tiered') {
+    const r = room * 0.4;
+    splashes(r * 1.08);
+    ring(r, 0, flowing ? water : null);
+    if (condition === 'ruined') {
+      // The upper bowl has broken off and lies in pieces in the lower one.
+      for (let i = 0; i < 3; i++) {
+        const a = rand() * Math.PI * 2;
+        const d = r * between(rand, 0.3, 0.6);
+        const s = r * between(rand, 0.12, 0.2);
+        ctx.beginPath();
+        ctx.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d, s, a, a + Math.PI * 1.1);
+        ctx.closePath();
+        ctx.fillStyle = shade(stone, between(rand, -0.15, 0.1));
+        ctx.fill();
+        ctx.strokeStyle = shade(stone, -0.7);
+        ctx.stroke();
+      }
+      ring(r * 0.14, -0.1, null);
+    } else {
+      splashes(r * 0.62);
+      ring(r * 0.55, 0.08, flowing ? water : null);
+      ring(r * 0.16, 0.2, null);
+    }
+  } else {
+    const r = room * 0.42;
+    splashes(r * 1.05);
+    ring(r, -0.05, null);
+    drawFigure(ctx, {
+      x: cx,
+      y: cy,
+      u: r * 1.6,
+      figure,
+      color: shade(stone, 0.1),
+      weathered: '#5f7a3a',
+      condition,
+      rand,
+      ink: pool.ink,
+    });
+  }
+}
+
+/** Stones from the rim lying about, tumbled into the basin. */
+function rubble(pool: Basin, inner: Point[]): void {
+  const { ctx, w, h, size, rand, stone, seed } = pool;
+  for (let i = 0, n = Math.round(((w * h) / (size * size)) * 3) + 2; i < n; i++) {
+    const p = pointIn(offset(inner, -size * 0.04), w, h, rand);
+    if (!p || perlin(p.x, p.y, size * 0.5, seed + 3) < -0.3) {
+      continue;
+    }
+    const r = pool.rim * between(rand, 0.25, 0.45);
+    const turn = rand() * Math.PI;
+    tracePolygon(
+      ctx,
+      [0, 1, 2, 3].map((k) => {
+        const a = turn + (k / 4) * Math.PI * 2 + between(rand, -0.2, 0.2);
+        return { x: p.x + Math.cos(a) * r, y: p.y + Math.sin(a) * r * 0.7 };
+      }),
+    );
+    ctx.fillStyle = shade(stone, between(rand, -0.15, 0.1));
+    ctx.fill();
+    ctx.strokeStyle = shade(stone, -0.7);
+    ctx.lineWidth = pool.ink * 0.5;
+    ctx.stroke();
+  }
+}
+
+/** Coins tossed in for luck, glinting under the water. */
+function coins(pool: Basin, inner: Point[]): void {
+  const { ctx, w, h, size, rand } = pool;
+  for (let i = 0, n = Math.round(((w * h) / (size * size)) * 10) + 4; i < n; i++) {
+    const p = pointIn(offset(inner, -size * 0.05), w, h, rand);
+    if (!p) {
+      continue;
+    }
+    const r = size * between(rand, 0.012, 0.018);
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, r, r * between(rand, 0.6, 1), rand() * Math.PI, 0, Math.PI * 2);
+    ctx.fillStyle = rgba(rand() < 0.75 ? '#e2b84a' : '#c0c4c8', 0.75);
+    ctx.fill();
+    ctx.strokeStyle = rgba('#5a4a1a', 0.5);
+    ctx.lineWidth = pool.ink * 0.3;
+    ctx.stroke();
+  }
+}
