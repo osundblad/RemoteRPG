@@ -1,0 +1,532 @@
+import { cellular, fbm, hash, perlin, warp } from '../objects/noise';
+
+/**
+ * The materials a map background can be made of. Each one gives the colour of any board pixel from its position and a
+ * seed alone, so a background of any size is one continuous picture: no tiles, no seams and nothing that repeats.
+ * Positions are board pixels, 70 to a square, so stones, bricks and planks keep their size on every map.
+ */
+
+/** A colour as red, green and blue from 0 to 255; materials write into one to avoid allocating per pixel. */
+export type Rgb = [number, number, number];
+
+/** What kind of ground a material is; the background dialog groups the materials by it. */
+export type MaterialGroup = 'ground' | 'floor' | 'liquid';
+
+/** One material: its name and the colour it has at each board pixel. */
+export interface Material {
+  readonly id: string;
+  readonly label: string;
+  readonly group: MaterialGroup;
+  /** Writes the colour at board pixel (x, y) into {@code out}; the same position and seed always give the same colour. */
+  pixel(x: number, y: number, seed: number, out: Rgb): void;
+}
+
+/** Board pixels per square, as on the board. */
+export const SQUARE = 70;
+
+const clamp01 = (t: number) => (t < 0 ? 0 : t > 1 ? 1 : t);
+
+/** 0 below {@code edge0}, 1 above {@code edge1}, and a smooth step between. */
+export function smoothstep(edge0: number, edge1: number, t: number): number {
+  const u = clamp01((t - edge0) / (edge1 - edge0));
+  return u * u * (3 - 2 * u);
+}
+
+/** A #rrggbb colour as numbers. */
+export function rgb(hex: string): Rgb {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+/** The colour {@code t} (0 to 1) of the way along evenly spaced colour stops. */
+function ramp(stops: readonly Rgb[], t: number, out: Rgb): void {
+  const scaled = clamp01(t) * (stops.length - 1);
+  const i = Math.min(Math.floor(scaled), stops.length - 2);
+  const f = scaled - i;
+  const a = stops[i];
+  const b = stops[i + 1];
+  out[0] = a[0] + (b[0] - a[0]) * f;
+  out[1] = a[1] + (b[1] - a[1]) * f;
+  out[2] = a[2] + (b[2] - a[2]) * f;
+}
+
+/** Mixes {@code colour} into {@code out} by {@code t} (0 keeps out, 1 is the colour). */
+function blend(out: Rgb, colour: Rgb, t: number): void {
+  out[0] += (colour[0] - out[0]) * t;
+  out[1] += (colour[1] - out[1]) * t;
+  out[2] += (colour[2] - out[2]) * t;
+}
+
+/** Makes {@code out} lighter (positive) or darker (negative) by a fraction of itself. */
+function brighten(out: Rgb, amount: number): void {
+  const f = 1 + amount;
+  out[0] *= f;
+  out[1] *= f;
+  out[2] *= f;
+}
+
+/** A number in [0, 1) fixed by a lattice point and a seed: per-pixel grain, or a colour per stone or plank. */
+function unit(x: number, y: number, seed: number): number {
+  return hash(x, y, seed) / 4294967296;
+}
+
+/** Fine grain: a random brightness per {@code size}-pixel speck, from -1 to 1. */
+function grain(x: number, y: number, size: number, seed: number): number {
+  return unit(Math.floor(x / size), Math.floor(y / size), seed) * 2 - 1;
+}
+
+/** Settings of a natural ground: colour stops from low to high noise and how its texture looks. */
+interface GroundLook {
+  /** Colours along the noise, from its low to its high values. */
+  colors: readonly string[];
+  /** Wavelength of the colour variation, in pixels. */
+  scale: number;
+  /** How strongly the noise spreads over the colours. */
+  contrast: number;
+  /** Strength of the per-speck grain. */
+  grain: number;
+  /** Size of a grain speck, in pixels. */
+  grainSize: number;
+  /** Strength of the fine mottling on top of the large variation. */
+  detail: number;
+}
+
+/** A natural ground: warped fractal noise over a colour ramp, with mottling and grain. */
+function ground(
+  id: string,
+  label: string,
+  look: GroundLook,
+  extra?: (x: number, y: number, seed: number, out: Rgb) => void,
+): Material {
+  const stops = look.colors.map(rgb);
+  return {
+    id,
+    label,
+    group: 'ground',
+    pixel(x, y, seed, out) {
+      const p = warp(x, y, look.scale * 1.5, look.scale * 0.3, seed);
+      const n = fbm(p.x, p.y, look.scale, seed, 5);
+      ramp(stops, 0.5 + n * look.contrast, out);
+      brighten(
+        out,
+        perlin(x, y, look.scale / 6, seed + 17) * look.detail +
+          grain(x, y, look.grainSize, seed + 23) * look.grain,
+      );
+      extra?.(x, y, seed, out);
+    },
+  };
+}
+
+const GRASS_BLADE = rgb('#9fbf4a');
+const SAND_SHADOW = rgb('#a88a55');
+const MUD_WATER = rgb('#4a4030');
+const MUD_SHINE = rgb('#8a8070');
+const SNOW_SHADOW = rgb('#a9bfd8');
+const PEBBLES = ['#7d7a72', '#9a958a', '#6b6a66', '#a89a84', '#857e70'].map(rgb);
+const GRAVEL_GAP = rgb('#3e3a33');
+const ROCK_CRACK = rgb('#3a3936');
+
+/** Grass: green mottling with light blade tips scattered through it. */
+const GRASS = ground(
+  'grass',
+  'Grass',
+  {
+    colors: ['#3f5a22', '#4f6e2a', '#5f7f30', '#7a8f3c'],
+    scale: 220,
+    contrast: 1.1,
+    grain: 0.12,
+    grainSize: 2,
+    detail: 0.12,
+  },
+  (x, y, seed, out) => {
+    const blades = unit(Math.floor(x / 2), Math.floor(y / 3), seed + 41);
+    if (blades > 0.93) {
+      blend(out, GRASS_BLADE, (blades - 0.93) * 6);
+    }
+  },
+);
+
+/** Dirt: brown earth with small dark clods. */
+const DIRT = ground('dirt', 'Dirt', {
+  colors: ['#5a4330', '#6e5238', '#7f6244', '#8e7253'],
+  scale: 180,
+  contrast: 1.2,
+  grain: 0.1,
+  grainSize: 2,
+  detail: 0.15,
+});
+
+/** Sand: pale and soft, with wind ripples. */
+const SAND = ground(
+  'sand',
+  'Sand',
+  {
+    colors: ['#c9a96e', '#d8bb80', '#e3c993', '#ecd7a6'],
+    scale: 260,
+    contrast: 0.9,
+    grain: 0.05,
+    grainSize: 1,
+    detail: 0.05,
+  },
+  (x, y, seed, out) => {
+    const bend = perlin(x, y, 160, seed + 51) * 40;
+    const ripple = Math.sin((x * 0.35 + y + bend) * 0.45);
+    blend(out, SAND_SHADOW, smoothstep(0.6, 1, ripple) * 0.25);
+  },
+);
+
+/** Mud: dark wet earth with shiny puddles. */
+const MUD = ground(
+  'mud',
+  'Mud',
+  {
+    colors: ['#3d3122', '#4c3c29', '#5b4931', '#66543a'],
+    scale: 160,
+    contrast: 1.3,
+    grain: 0.08,
+    grainSize: 2,
+    detail: 0.18,
+  },
+  (x, y, seed, out) => {
+    const wet = fbm(x, y, 120, seed + 61, 3);
+    const puddle = smoothstep(0.2, 0.28, wet);
+    if (puddle > 0) {
+      blend(out, MUD_WATER, puddle * 0.7);
+      blend(out, MUD_SHINE, smoothstep(0.5, 1, perlin(x, y, 18, seed + 63)) * puddle * 0.3);
+    }
+  },
+);
+
+/** Snow: white with soft blue shadows and a little sparkle. */
+const SNOW = ground(
+  'snow',
+  'Snow',
+  {
+    colors: ['#dfe7f0', '#eaf0f6', '#f4f7fa', '#fbfcfd'],
+    scale: 240,
+    contrast: 1,
+    grain: 0.02,
+    grainSize: 1,
+    detail: 0.03,
+  },
+  (x, y, seed, out) => {
+    const drift = fbm(x + 37, y, 140, seed + 71, 3);
+    blend(out, SNOW_SHADOW, smoothstep(0.1, 0.45, drift) * 0.35);
+    if (unit(x, y, seed + 73) > 0.997) {
+      brighten(out, 0.08);
+    }
+  },
+);
+
+/** Gravel: small stones of mixed colours, packed tight with dark gaps. */
+const GRAVEL: Material = {
+  id: 'gravel',
+  label: 'Gravel',
+  group: 'ground',
+  pixel(x, y, seed, out) {
+    const p = warp(x, y, 14, 3, seed);
+    const c = cellular(p.x, p.y, 8, seed + 81, 1);
+    const tone = unit(c.cellX, c.cellY, seed + 83);
+    const stone = PEBBLES[Math.floor(tone * PEBBLES.length)];
+    out[0] = stone[0];
+    out[1] = stone[1];
+    out[2] = stone[2];
+    // Lit from the top left: a pebble is lighter on the side towards the light, darker away from it.
+    const lit = (0.45 - c.f1) * 0.9 + perlin(x, y, 150, seed + 85) * 0.12;
+    brighten(out, lit + grain(x, y, 1, seed + 87) * 0.05);
+    blend(out, GRAVEL_GAP, (1 - smoothstep(0.02, 0.12, c.f2 - c.f1)) * 0.8);
+  },
+};
+
+/** Rock: bare grey stone with dark cracks. */
+const ROCK = ground(
+  'rock',
+  'Rock',
+  {
+    colors: ['#5f5e5a', '#76746e', '#8b8982', '#a19e96'],
+    scale: 200,
+    contrast: 1.3,
+    grain: 0.06,
+    grainSize: 1,
+    detail: 0.2,
+  },
+  (x, y, seed, out) => {
+    // Cracks follow the borders of large warped cells, broken up where a second noise is low.
+    const p = warp(x, y, 60, 25, seed + 91);
+    const c = cellular(p.x, p.y, 160, seed + 93);
+    const crack = 1 - smoothstep(0.003, 0.012, c.f2 - c.f1);
+    const broken = smoothstep(-0.1, 0.2, perlin(x, y, 110, seed + 95));
+    blend(out, ROCK_CRACK, crack * broken * 0.8);
+  },
+);
+
+/** Settings of a floor of laid stones: the stone colours, mortar, and how big and how irregular the stones are. */
+interface StoneLook {
+  colors: readonly string[];
+  mortar: string;
+  /** Size of a stone, in pixels. */
+  size: number;
+  /** 0 for a square grid of stones, 1 for fully irregular ones. */
+  jitter: number;
+  /** Width of the mortar between stones, in cells. */
+  joint: number;
+  /** How much brighter the middle of a stone is than its rim (rounded cobbles). */
+  dome: number;
+}
+
+/** A floor of laid stones: one colour per stone, worn texture, and mortar where two stones meet. */
+function stones(id: string, label: string, look: StoneLook): Material {
+  const palette = look.colors.map(rgb);
+  const mortar = rgb(look.mortar);
+  return {
+    id,
+    label,
+    group: 'floor',
+    pixel(x, y, seed, out) {
+      const p = warp(x, y, look.size * 0.8, look.size * 0.08, seed);
+      const c = cellular(p.x, p.y, look.size, seed + 101, look.jitter);
+      const stone = palette[Math.floor(unit(c.cellX, c.cellY, seed + 103) * palette.length)];
+      out[0] = stone[0];
+      out[1] = stone[1];
+      out[2] = stone[2];
+      const shade = (unit(c.cellX, c.cellY, seed + 105) - 0.5) * 0.2;
+      brighten(
+        out,
+        shade +
+          (0.4 - c.f1) * look.dome +
+          fbm(x, y, look.size * 0.6, seed + 107, 3) * 0.12 +
+          grain(x, y, 1, seed + 109) * 0.04,
+      );
+      const edge = c.f2 - c.f1;
+      brighten(out, -(1 - smoothstep(look.joint, look.joint * 3, edge)) * 0.25);
+      blend(out, mortar, 1 - smoothstep(look.joint * 0.5, look.joint, edge));
+    },
+  };
+}
+
+/** Flagstones: large, irregular slabs. */
+const FLAGSTONES = stones('flagstones', 'Flagstones', {
+  colors: ['#8a8a86', '#7c7b76', '#94918a', '#6f6e6a'],
+  mortar: '#3b3a37',
+  size: 48,
+  jitter: 0.75,
+  joint: 0.035,
+  dome: 0.1,
+});
+
+/** Cobblestones: small, rounded stones. */
+const COBBLESTONES = stones('cobblestones', 'Cobblestones', {
+  colors: ['#77736b', '#857f74', '#6a675f', '#8f8a7f', '#7b6f62'],
+  mortar: '#35322c',
+  size: 17,
+  jitter: 0.6,
+  joint: 0.07,
+  dome: 0.5,
+});
+
+/** Settings of a floor laid in courses: rows of bricks or planks of set sizes. */
+interface CourseLook {
+  colors: readonly string[];
+  gap: string;
+  /** Height of a course, in pixels. */
+  height: number;
+  /** Shortest and longest piece, in pixels; equal for bricks. */
+  minLength: number;
+  maxLength: number;
+  /** Width of the gap between pieces, in pixels. */
+  joint: number;
+  /** Whether the pieces show wood grain. */
+  wood: boolean;
+}
+
+/** Where a piece of a course starts and ends along x, and which piece it is. */
+function pieceAt(
+  x: number,
+  row: number,
+  look: CourseLook,
+  seed: number,
+): { start: number; end: number; index: number } {
+  if (look.minLength === look.maxLength) {
+    const offset = (row & 1) * look.minLength * 0.5;
+    const index = Math.floor((x + offset) / look.minLength);
+    const start = index * look.minLength - offset;
+    return { start, end: start + look.minLength, index };
+  }
+  // Pieces of varying lengths: each block of maxLength holds one joint at a random place in it.
+  const block = Math.floor(x / look.maxLength);
+  const jointAt = (b: number) =>
+    b * look.maxLength + unit(b, row, seed) * (look.maxLength - look.minLength);
+  let index = block;
+  let start = jointAt(block);
+  if (x < start) {
+    index = block - 1;
+    start = jointAt(block - 1);
+  }
+  return { start, end: jointAt(index + 1), index };
+}
+
+/** A floor of courses: bricks or planks in rows, one colour per piece, with dark gaps between. */
+function courses(id: string, label: string, look: CourseLook): Material {
+  const palette = look.colors.map(rgb);
+  const gap = rgb(look.gap);
+  return {
+    id,
+    label,
+    group: 'floor',
+    pixel(x, y, seed, out) {
+      const row = Math.floor(y / look.height);
+      const piece = pieceAt(x, row, look, seed + 111);
+      const tone = unit(piece.index, row, seed + 113);
+      const colour = palette[Math.floor(tone * palette.length)];
+      out[0] = colour[0];
+      out[1] = colour[1];
+      out[2] = colour[2];
+      if (look.wood) {
+        const along = x + piece.index * 97;
+        const across = y + perlin(along, row * 31, 60, seed + 115) * 4;
+        const ring = Math.sin(across * 1.3 + perlin(along, across, 25, seed + 117) * 3);
+        brighten(out, ring * 0.06 + perlin(along, y * 4, 40, seed + 119) * 0.08);
+      } else {
+        brighten(out, fbm(x, y, 14, seed + 121, 2) * 0.1 + grain(x, y, 1, seed + 123) * 0.05);
+      }
+      brighten(out, (unit(piece.index, row, seed + 125) - 0.5) * 0.12);
+      const top = y - row * look.height;
+      const edge = Math.min(x - piece.start, piece.end - x, top, look.height - top);
+      brighten(out, -(1 - smoothstep(look.joint, look.joint * 3, edge)) * 0.2);
+      blend(out, gap, 1 - smoothstep(look.joint * 0.5, look.joint, edge));
+    },
+  };
+}
+
+/** Brick: red bricks in running bond, four courses to a square. */
+const BRICK = courses('brick', 'Brick', {
+  colors: ['#8a3f2c', '#9a4a33', '#7c3826', '#a3563b', '#874530'],
+  gap: '#6b625a',
+  height: SQUARE / 4,
+  minLength: SQUARE / 2,
+  maxLength: SQUARE / 2,
+  joint: 1.5,
+  wood: false,
+});
+
+/** Wooden planks: four boards to a square, of different lengths. */
+const PLANKS = courses('planks', 'Wooden planks', {
+  colors: ['#8a6038', '#7a532f', '#94693f', '#6f4a2a', '#9c7045'],
+  gap: '#2e2013',
+  height: SQUARE / 4,
+  minLength: SQUARE * 1.5,
+  maxLength: SQUARE * 4,
+  joint: 1,
+  wood: true,
+});
+
+/** Settings of a liquid: its colours and how it glows or glitters. */
+interface LiquidLook {
+  colors: readonly string[];
+  /** The colour of the bright lines (light on water, glowing cracks in lava). */
+  glint: string;
+  /** Wavelength of the colour variation, in pixels. */
+  scale: number;
+  /** Wavelength of the bright lines, in pixels. */
+  lines: number;
+  /** How strong and how thin the bright lines are. */
+  strength: number;
+  sharpness: number;
+}
+
+/** A liquid: slow colour swirls with a net of bright ridged lines. */
+function liquid(id: string, label: string, look: LiquidLook): Material {
+  const stops = look.colors.map(rgb);
+  const glint = rgb(look.glint);
+  return {
+    id,
+    label,
+    group: 'liquid',
+    pixel(x, y, seed, out) {
+      const p = warp(x, y, look.scale, look.scale * 0.4, seed);
+      ramp(stops, 0.5 + fbm(p.x, p.y, look.scale, seed + 131, 4) * 1.1, out);
+      const q = warp(x, y, look.lines * 1.5, look.lines * 0.5, seed + 133);
+      const ridge = 1 - Math.abs(perlin(q.x, q.y, look.lines, seed + 135));
+      const strength = look.strength * (0.5 + 0.5 * perlin(x, y, look.scale * 0.7, seed + 137));
+      blend(out, glint, clamp01(ridge ** look.sharpness * strength));
+    },
+  };
+}
+
+const SHALLOW_WATER = liquid('shallow-water', 'Shallow water', {
+  colors: ['#2f6f78', '#3b8088', '#4a9196', '#5aa2a2'],
+  glint: '#bfe6e2',
+  scale: 220,
+  lines: 40,
+  strength: 0.5,
+  sharpness: 10,
+});
+
+const DEEP_WATER = liquid('deep-water', 'Deep water', {
+  colors: ['#0f2a45', '#163655', '#1d4264', '#245072'],
+  glint: '#6f9cc0',
+  scale: 260,
+  lines: 70,
+  strength: 0.35,
+  sharpness: 14,
+});
+
+const LAVA = liquid('lava', 'Lava', {
+  colors: ['#1c0b06', '#2e120a', '#3f1a0c', '#5a240e'],
+  glint: '#ffb238',
+  scale: 180,
+  lines: 55,
+  strength: 1.4,
+  sharpness: 8,
+});
+
+const ICE_CRACK = rgb('#f4fbff');
+const ICE_DEPTH = rgb('#5d8fb0');
+const ICE_STOPS = ['#9cc3dc', '#add0e4', '#c0dcec', '#d4e8f3'].map(rgb);
+
+/** Ice: pale blue with deep patches and a net of white cracks. */
+const ICE: Material = {
+  id: 'ice',
+  label: 'Ice',
+  group: 'liquid',
+  pixel(x, y, seed, out) {
+    const p = warp(x, y, 200, 70, seed);
+    ramp(ICE_STOPS, 0.5 + fbm(p.x, p.y, 240, seed + 141, 4) * 1.1, out);
+    blend(out, ICE_DEPTH, smoothstep(0.15, 0.5, fbm(x, y, 300, seed + 143, 3)) * 0.5);
+    const q = warp(x, y, 30, 6, seed + 145);
+    const c = cellular(q.x, q.y, 90, seed + 147);
+    blend(out, ICE_CRACK, (1 - smoothstep(0.004, 0.02, c.f2 - c.f1)) * 0.8);
+    brighten(out, perlin(x, y, 12, seed + 149) * 0.03);
+  },
+};
+
+/** Every material, grouped as the dialog shows them. */
+export const MATERIALS: readonly Material[] = [
+  GRASS,
+  DIRT,
+  SAND,
+  MUD,
+  SNOW,
+  GRAVEL,
+  ROCK,
+  FLAGSTONES,
+  COBBLESTONES,
+  BRICK,
+  PLANKS,
+  SHALLOW_WATER,
+  DEEP_WATER,
+  LAVA,
+  ICE,
+];
+
+/** The groups in the order the dialog shows them, with their headings. */
+export const MATERIAL_GROUPS: readonly { group: MaterialGroup; label: string }[] = [
+  { group: 'ground', label: 'Ground' },
+  { group: 'floor', label: 'Floors' },
+  { group: 'liquid', label: 'Liquids' },
+];
+
+/** The material with the given id; grass when there is none. */
+export function materialById(id: string): Material {
+  return MATERIALS.find((m) => m.id === id) ?? GRASS;
+}

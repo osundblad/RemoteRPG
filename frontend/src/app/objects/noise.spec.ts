@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { between, fbm, hash, perlin, random, warp, wholeBetween } from './noise';
+import { between, cellular, fbm, hash, perlin, random, warp, wholeBetween } from './noise';
 
 describe('random', () => {
   it('gives the same numbers for the same seed, in [0, 1), and others for another seed', () => {
@@ -75,5 +75,29 @@ describe('fbm and warp', () => {
       expect(Math.abs(p.x - i * 0.3)).toBeLessThanOrEqual(0.5);
       expect(Math.abs(p.y - i * 0.2)).toBeLessThanOrEqual(0.5);
     }
+  });
+});
+
+describe('cellular', () => {
+  it('is deterministic, with the nearest distance never above the second nearest', () => {
+    expect(cellular(12.5, 40.25, 10, 3)).toEqual(cellular(12.5, 40.25, 10, 3));
+    for (let i = 0; i < 300; i++) {
+      const c = cellular(i * 3.7, i * 1.9, 10, 3);
+      expect(c.f1).toBeGreaterThanOrEqual(0);
+      expect(c.f1).toBeLessThanOrEqual(c.f2);
+    }
+  });
+
+  it('gives one cell to the points around a feature point, and another cell further away', () => {
+    const centre = cellular(55, 55, 10, 0, 0);
+    expect(cellular(53, 57, 10, 0, 0)).toMatchObject({ cellX: centre.cellX, cellY: centre.cellY });
+    expect(cellular(75, 55, 10, 0, 0).cellX).not.toBe(centre.cellX);
+  });
+
+  it('lays the feature points on the cell centres without jitter', () => {
+    const c = cellular(55, 55, 10, 7, 0);
+    expect(c.f1).toBeCloseTo(0);
+    expect(c.f2).toBeCloseTo(1);
+    expect(c).toMatchObject({ cellX: 5, cellY: 5 });
   });
 });

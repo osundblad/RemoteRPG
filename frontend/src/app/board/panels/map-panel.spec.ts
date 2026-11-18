@@ -1,9 +1,11 @@
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BoardGrowth, ImageInfo, MapInfo } from '../../core/models';
 import { DEFAULT_GRID_PALETTE, SettingsService } from '../../core/settings.service';
 import { Bounds } from '../board-growth';
 import { chooseFile, clearImage, pickColor } from '../../../testing/dom-helpers';
+import { By } from '@angular/platform-browser';
+import { BackgroundDialog } from '../background-dialog';
 import { MapPanel } from './map-panel';
 
 /** The slider inside the label that starts with the given text. */
@@ -668,4 +670,49 @@ describe('MapPanel', () => {
       expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Image: Dungeon Entrance');
     });
   });
+
+  describe('generated background', () => {
+    // jsdom has no canvas: the dialog's preview then draws nothing, without jsdom's warning.
+    beforeEach(() => {
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+    });
+    afterEach(() => vi.restoreAllMocks());
+
+    it('opens the generator at the board size and sends what it makes on as the map picture', () => {
+      const { fixture, el } = setup(map(2100, 1400));
+      const chosen: File[] = [];
+      fixture.componentInstance.mapChosen.subscribe((file) => chosen.push(file));
+      expect(el.querySelector('app-background-dialog')).toBeNull();
+
+      buttonIn(el, 'Generate background').click();
+      fixture.detectChanges();
+      const dialog = fixture.debugElement.query(By.directive(BackgroundDialog));
+      expect(dialog.componentInstance.settings()).toMatchObject({
+        widthSquares: 30,
+        heightSquares: 20,
+      });
+
+      const file = new File(['x'], 'grass-1.webp', { type: 'image/webp' });
+      (dialog.componentInstance as BackgroundDialog).generated.emit(file);
+      fixture.detectChanges();
+
+      expect(chosen).toEqual([file]);
+      expect(el.querySelector('app-background-dialog')).toBeNull();
+    });
+
+    it('closes the generator when it is cancelled', () => {
+      const { fixture, el } = setup(map());
+      buttonIn(el, 'Generate background').click();
+      fixture.detectChanges();
+      fixture.debugElement.query(By.directive(BackgroundDialog)).componentInstance.cancelled.emit();
+      fixture.detectChanges();
+      expect(el.querySelector('app-background-dialog')).toBeNull();
+    });
+  });
 });
+
+function buttonIn(el: HTMLElement, text: string): HTMLButtonElement {
+  return Array.from(el.querySelectorAll('button')).find((b) =>
+    b.textContent?.includes(text),
+  ) as HTMLButtonElement;
+}

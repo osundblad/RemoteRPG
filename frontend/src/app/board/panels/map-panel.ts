@@ -18,6 +18,7 @@ import {
   growthToFit,
   SQUARE_PX,
 } from '../board-growth';
+import { BackgroundDialog } from '../background-dialog';
 import { ColorPicker } from '../color-picker';
 import { ImageColorSelector } from '../image-color-selector';
 import { Icon } from '../../ui/icon';
@@ -35,7 +36,7 @@ export const MIN_OPACITY_PERCENT = 5;
 /** The background picture and the size (in squares) of the map being shown. */
 @Component({
   selector: 'app-map-panel',
-  imports: [ColorPicker, Icon, ImageColorSelector],
+  imports: [BackgroundDialog, ColorPicker, Icon, ImageColorSelector],
   template: `
     <fieldset>
       <legend>Size</legend>
@@ -113,6 +114,23 @@ export const MIN_OPACITY_PERCENT = 5;
         (cleared)="backgroundCleared.emit()"
         (colorChange)="backgroundColorChange.emit($event)"
       />
+      <button
+        type="button"
+        title="Make a seamless background of grass, stone, water and more, the size of the board"
+        [disabled]="!map()"
+        (click)="generating.set(true)"
+      >
+        Generate background…
+      </button>
+      @if (generating()) {
+        <app-background-dialog
+          [initialWidth]="currentColumns()"
+          [initialHeight]="currentRows()"
+          [replaces]="!!map()?.mapImageId"
+          (generated)="generating.set(false); mapChosen.emit($event)"
+          (cancelled)="generating.set(false)"
+        />
+      }
       <div class="field">
         <div class="field-head">
           <label for="map-image-scale">Image scale: {{ scalePercent() }}%</label>
@@ -388,6 +406,9 @@ export class MapPanel {
   readonly pictureSize = input<() => { width: number; height: number } | null>(() => null);
   /** Whole squares to add on each side of the board; negative numbers (from Fit to content) remove squares. */
   readonly grow = output<BoardGrowth>();
+
+  /** Whether the dialog that generates a background is open. */
+  protected readonly generating = signal(false);
 
   protected readonly gridOn = computed(() => this.map()?.showGrid ?? true);
   protected readonly minOpacity = MIN_OPACITY_PERCENT;

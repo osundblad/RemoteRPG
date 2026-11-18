@@ -355,6 +355,14 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   default. It fills the board and the surrounding space, so it shows wherever the picture does not cover. It is per
   map, shown to everybody and kept in campaign archives. The five colors offered in its picker are the
   **Background palette** on the **Map** tab of the settings page.
+- **Generated background:** **Generate background…** in the **Background** group (GM only) makes a picture of the
+  ground instead of uploading one. Pick a material (grass, dirt, sand, mud, snow, gravel, rock, flagstones,
+  cobblestones, brick, wooden planks, shallow or deep water, lava or ice), optionally **patches** of a second one
+  (e.g. grass on flagstones) and how much they cover, and the size in squares (the board's size at first, at most 80
+  each way). The preview shows the whole picture on the left and a piece at full size on the right; **New design**
+  draws the same settings differently. The picture is one continuous texture with no seams or repeats, made at the
+  board's own scale, so it fits the grid as it is. **Generate** makes it the map's picture (replacing the current
+  one) and keeps it among the campaign's backgrounds. A big map takes a few seconds.
 - **Grid:** the **Grid** group under **Map** holds the **Overlay grid** checkbox, **Grid opacity** and **Grid color**. They are
   greyed out while Overlay grid is unticked. The **Overlay grid** checkbox (GM only) shows or hides the square grid over the picture, for the
   GM and the players, per map. It is on by default. Hide it when the picture already has its own grid. **Grid color**

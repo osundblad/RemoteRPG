@@ -110,3 +110,49 @@ export function warp(
     y: y + perlin(x, y, scale, seed + 211) * strength,
   };
 }
+
+/** The two nearest feature points of {@link cellular} noise and the lattice cell of the nearest. */
+export interface Cells {
+  /** Distance to the nearest feature point, in cells. */
+  f1: number;
+  /** Distance to the second nearest feature point, in cells; {@code f2 - f1} is small near the border of two cells. */
+  f2: number;
+  /** The lattice cell whose feature point is the nearest: the same for every point inside one cell shape. */
+  cellX: number;
+  cellY: number;
+}
+
+/**
+ * Cellular (Worley) noise: one feature point jittered inside each lattice cell of {@code size}, and the distances from
+ * (x, y) to the nearest two. The cells it outlines look like stones, cobbles or cracked ice; {@code jitter} from 0
+ * (a square grid) to 1 (fully irregular) says how far a feature point may stray from its cell's centre.
+ */
+export function cellular(x: number, y: number, size: number, seed: number, jitter = 0.9): Cells {
+  const sx = x / size;
+  const sy = y / size;
+  const x0 = Math.floor(sx);
+  const y0 = Math.floor(sy);
+  let f1 = Infinity;
+  let f2 = Infinity;
+  let cellX = x0;
+  let cellY = y0;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const cx = x0 + dx;
+      const cy = y0 + dy;
+      const h = hash(cx, cy, seed);
+      const px = cx + 0.5 + ((h & 0xffff) / 0xffff - 0.5) * jitter;
+      const py = cy + 0.5 + ((h >>> 16) / 0xffff - 0.5) * jitter;
+      const d = Math.hypot(px - sx, py - sy);
+      if (d < f1) {
+        f2 = f1;
+        f1 = d;
+        cellX = cx;
+        cellY = cy;
+      } else if (d < f2) {
+        f2 = d;
+      }
+    }
+  }
+  return { f1, f2, cellX, cellY };
+}
