@@ -354,7 +354,7 @@ export class SidePanel {
   readonly loadObjectImages = input<() => Promise<readonly ImageInfo[]>>(() => Promise.resolve([]));
   readonly objectPicked = output<string | null>();
   readonly objectCentered = output<MapObject>();
-  readonly objectRemoved = output<MapObject>();
+  readonly objectRemoved = output<MapObject[]>();
   readonly objectAdded = output<NewObject>();
   /** A zip from the object generator page, to import onto the map. */
   readonly objectsImported = output<File>();

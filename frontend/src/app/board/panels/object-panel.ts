@@ -1,4 +1,13 @@
-import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
 import { THUMBNAIL_SIZE } from '../../core/api.service';
 import {
   ImageInfo,
@@ -40,6 +49,8 @@ export interface ObjectPictureFile {
 
 /** The drag data type of an object row, so only object rows can be dropped on object rows. */
 const OBJECT_TYPE = 'application/x-rrpg-object';
+/** With more objects than this, a filter field is offered above the list, as for tokens. */
+export const OBJECT_FILTER_FROM = 10;
 
 const MIN_SIZE = 0.1;
 const MAX_SIZE = 50;
@@ -67,6 +78,16 @@ const MAX_SIZE = 50;
         (closed)="menu.set(null)"
       />
     }
+    @if (objects().length > filterFrom) {
+      <input
+        type="search"
+        class="filter"
+        placeholder="Filter objects"
+        aria-label="Filter objects"
+        [value]="filter()"
+        (input)="filter.set(inputValue($event))"
+      />
+    }
     @if (objects().length === 0) {
       <p class="hint">No objects on this map.</p>
     } @else {
@@ -76,13 +97,13 @@ const MAX_SIZE = 50;
         aria-label="Objects"
         [attr.title]="readOnly() ? null : 'Objects higher up are drawn on top of those below'"
       >
-        @for (o of stack(); track o.id) {
+        @for (o of shown(); track o.id) {
           <div
             #row
             role="listitem"
             class="row"
             [attr.draggable]="readOnly() ? null : 'true'"
-            [class.selected]="o.id === selected()?.id"
+            [class.selected]="o.id === selected()?.id || marked().has(o.id)"
             [class.unrevealed]="!o.revealed"
             [class.drop-before]="dropAt()?.id === o.id && !dropAt()?.after"
             [class.drop-after]="dropAt()?.id === o.id && dropAt()?.after"
@@ -112,7 +133,7 @@ const MAX_SIZE = 50;
               type="button"
               class="pick"
               [attr.aria-label]="'Select ' + o.name"
-              (click)="picked.emit(o.id)"
+              (click)="pick($event, o)"
               (dblclick)="centered.emit(o)"
             >
               @if (o.imageId) {
@@ -136,13 +157,13 @@ const MAX_SIZE = 50;
               <button
                 type="button"
                 class="action"
-                [attr.aria-label]="(o.revealed ? 'Hide ' : 'Reveal ') + o.name"
+                [attr.aria-label]="(o.revealed ? 'Hide ' : 'Reveal ') + targetsName(o)"
                 [title]="
                   o.revealed
                     ? 'Shown to the players. Click to hide it from them.'
                     : 'Hidden from the players. Click to reveal it to them.'
                 "
-                (click)="changed.emit(command(o, { revealed: !o.revealed }))"
+                (click)="reveal(o)"
               >
                 <app-icon [name]="o.revealed ? 'eye' : 'eye-off'" [size]="14" />
               </button>
@@ -171,14 +192,17 @@ const MAX_SIZE = 50;
               <button
                 type="button"
                 class="action trash"
-                [attr.aria-label]="'Delete ' + o.name"
+                [attr.aria-label]="'Delete ' + targetsName(o)"
                 title="Delete the object"
-                (click)="removed.emit(o)"
+                (click)="removed.emit(targets(o))"
               >
                 <app-icon name="trash" [size]="14" />
               </button>
             }
           </div>
+        }
+        @if (filter() && shown().length === 0) {
+          <p class="hint">No object matches.</p>
         }
       </div>
     }
@@ -489,8 +513,13 @@ const MAX_SIZE = 50;
       max-height: 14rem;
       overflow-y: auto;
     }
+    .filter {
+      padding: var(--space-xs) var(--space-sm);
+      font-size: var(--text-sm);
+    }
     .row {
       display: flex;
+      user-select: none;
       align-items: center;
       gap: var(--space-2xs);
       padding-right: var(--space-xs);
@@ -638,7 +667,8 @@ export class ObjectPanel {
   /** An object picked in the list, to select; null to clear the selection for a new object. */
   readonly picked = output<string | null>();
   readonly centered = output<MapObject>();
-  readonly removed = output<MapObject>();
+  /** The trash button: its object, or every selected object when it is one of several selected. */
+  readonly removed = output<MapObject[]>();
   readonly added = output<NewObject>();
   /** A zip from the object generator page, to import onto the map. */
   readonly imported = output<File>();
@@ -655,6 +685,25 @@ export class ObjectPanel {
 
   /** The objects as listed: the one drawn on top first. */
   protected readonly stack = computed(() => [...this.objects()].reverse());
+  protected readonly filterFrom = OBJECT_FILTER_FROM;
+  protected readonly filter = signal('');
+  /** The rows listed: those whose name matches the filter, when there are enough objects for one. */
+  protected readonly shown = computed(() => {
+    const needle =
+      this.objects().length > OBJECT_FILTER_FROM ? this.filter().trim().toLowerCase() : '';
+    return needle
+      ? this.stack().filter((o) => (o.name ?? '').toLowerCase().includes(needle))
+      : this.stack();
+  });
+  /**
+   * The GM's selection in the list: Ctrl/Cmd+click adds or takes away one object, Shift+click a range from the last
+   * one clicked. The eye and trash buttons of a selected row act on all of them. The selection on the map follows
+   * the last one clicked.
+   */
+  protected readonly marked = signal<ReadonlySet<string>>(new Set());
+  private anchorId: string | null = null;
+  /** The object this list last asked to select, so a selection made on the map can be told apart. */
+  private pickedHere: string | null = null;
   /** Where a row dragged over another one would land, for the drop marker. */
   protected readonly dropAt = signal<{ id: string; after: boolean } | null>(null);
 
@@ -707,6 +756,73 @@ export class ObjectPanel {
         this.adding.set(false);
       }
     });
+    // Selecting an object elsewhere (on the map) starts the list selection over with just that one.
+    effect(() => {
+      const id = this.selected()?.id ?? null;
+      untracked(() => {
+        if (id === null) {
+          this.marked.set(new Set());
+        } else if (id !== this.pickedHere || !this.marked().has(id)) {
+          this.marked.set(new Set([id]));
+          this.anchorId = id;
+        }
+      });
+    });
+  }
+
+  /** A click on a row's name: selects just it, or with Ctrl/Cmd or Shift adds to the GM's selection. */
+  protected pick(event: MouseEvent, o: MapObject): void {
+    const ids = this.shown().map((s) => s.id);
+    if (!this.readOnly() && event.shiftKey && this.anchorId && ids.includes(this.anchorId)) {
+      const [from, to] = [ids.indexOf(this.anchorId), ids.indexOf(o.id)].sort((a, b) => a - b);
+      this.marked.set(new Set(ids.slice(from, to + 1)));
+      this.pickFromList(o.id);
+    } else if (!this.readOnly() && (event.ctrlKey || event.metaKey)) {
+      const marked = new Set(this.marked());
+      this.anchorId = o.id;
+      if (marked.delete(o.id)) {
+        this.marked.set(marked);
+        if (this.selected()?.id === o.id) {
+          this.pickFromList([...marked].at(-1) ?? null);
+        }
+      } else {
+        this.marked.set(marked.add(o.id));
+        this.pickFromList(o.id);
+      }
+    } else {
+      this.anchorId = o.id;
+      this.marked.set(new Set([o.id]));
+      this.pickFromList(o.id);
+    }
+  }
+
+  private pickFromList(id: string | null): void {
+    this.pickedHere = id;
+    this.picked.emit(id);
+  }
+
+  /** The objects a row's eye and trash buttons act on: every selected one listed, if it is one of several. */
+  protected targets(o: MapObject): MapObject[] {
+    const marked = this.marked();
+    if (marked.size < 2 || !marked.has(o.id)) {
+      return [o];
+    }
+    return this.shown().filter((s) => marked.has(s.id));
+  }
+
+  protected targetsName(o: MapObject): string {
+    const count = this.targets(o).length;
+    return count > 1 ? `${count} objects` : (o.name ?? '');
+  }
+
+  /** Reveals the row's object, or hides it, with the others selected along with it. */
+  protected reveal(o: MapObject): void {
+    const revealed = !o.revealed;
+    for (const target of this.targets(o)) {
+      if (target.revealed !== revealed) {
+        this.changed.emit(this.command(target, { revealed }));
+      }
+    }
   }
 
   protected toggleAdding(): void {
@@ -901,8 +1017,9 @@ export class ObjectPanel {
 
   protected nudge(event: Event, o: MapObject, delta: -1 | 1): void {
     event.preventDefault();
+    const shown = this.shown().map((s) => s.id);
+    const neighbour = shown[shown.indexOf(o.id) + delta];
     const ids = this.stack().map((s) => s.id);
-    const neighbour = ids[ids.indexOf(o.id) + delta];
     if (neighbour) {
       this.emitOrder(movedTo(ids, o.id, neighbour, delta > 0));
     }

@@ -3,7 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { MapObject, UpdateObjectCommand } from '../../core/models';
 import { SettingsService } from '../../core/settings.service';
 import { colorSwatch, pickColor } from '../../../testing/dom-helpers';
-import { DARKNESS_OPACITY, movedTo, NewObject, ObjectPanel } from './object-panel';
+import {
+  DARKNESS_OPACITY,
+  movedTo,
+  NewObject,
+  OBJECT_FILTER_FROM,
+  ObjectPanel,
+} from './object-panel';
 
 describe('movedTo', () => {
   const ids = ['a', 'b', 'c', 'd'];
@@ -404,6 +410,123 @@ describe('ObjectPanel', () => {
       const lone = setupMenu([table]);
       expect(lone.rightClick('Table').defaultPrevented).toBe(false);
       expect(lone.item('Send to back')).toBeUndefined();
+    });
+  });
+
+  describe('filter and selection', () => {
+    const many = (count: number): MapObject[] =>
+      Array.from({ length: count }, (_, i) => ({
+        ...table,
+        id: `o${i + 1}`,
+        name: i % 2 ? `Chair ${i + 1}` : `Barrel ${i + 1}`,
+        revealed: i === 0,
+        stackOrder: i + 1,
+      }));
+
+    /** The panel inside a stand-in board page that selects what the list picks, as the real one does. */
+    function setupList(objects: MapObject[], readOnly = false) {
+      const fixture = TestBed.createComponent(ObjectPanel);
+      fixture.componentRef.setInput('objects', objects);
+      fixture.componentRef.setInput('readOnly', readOnly);
+      fixture.componentRef.setInput('editingId', null);
+      const panel = fixture.componentInstance;
+      const changes: UpdateObjectCommand[] = [];
+      const removed: string[][] = [];
+      panel.picked.subscribe((id) => {
+        fixture.componentRef.setInput('selected', objects.find((o) => o.id === id) ?? null);
+      });
+      panel.changed.subscribe((c) => changes.push(c));
+      panel.removed.subscribe((list) => removed.push(list.map((o) => o.id)));
+      fixture.detectChanges();
+      const el: HTMLElement = fixture.nativeElement;
+      const rows = () => [...el.querySelectorAll<HTMLElement>('.row')];
+      const names = () => rows().map((r) => r.querySelector('.name')?.textContent);
+      const marked = () =>
+        rows()
+          .filter((r) => r.classList.contains('selected'))
+          .map((r) => r.querySelector('.name')?.textContent);
+      const click = (name: string, keys: MouseEventInit = {}) => {
+        el.querySelector<HTMLButtonElement>(`button[aria-label="Select ${name}"]`)!.dispatchEvent(
+          new MouseEvent('click', { bubbles: true, ...keys }),
+        );
+        fixture.detectChanges();
+      };
+      const button = (label: string) =>
+        el.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`);
+      const filter = (text: string) => {
+        const input = el.querySelector<HTMLInputElement>('input[aria-label="Filter objects"]')!;
+        input.value = text;
+        input.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+      };
+      return { fixture, el, changes, removed, names, marked, click, button, filter };
+    }
+
+    it('offers a filter by name once there are more than a few objects', () => {
+      expect(
+        setupList(many(OBJECT_FILTER_FROM)).el.querySelector('[aria-label="Filter objects"]'),
+      ).toBeNull();
+      const { names, filter, el } = setupList(many(OBJECT_FILTER_FROM + 1));
+      filter(' chair ');
+      expect(names()).toEqual(['Chair 10', 'Chair 8', 'Chair 6', 'Chair 4', 'Chair 2']);
+      filter('stool');
+      expect(names()).toEqual([]);
+      expect(el.textContent).toContain('No object matches.');
+    });
+
+    it('adds and takes away one object with Ctrl or Cmd, and a range with Shift', () => {
+      const { click, marked } = setupList(many(5));
+      click('Barrel 5');
+      click('Barrel 3', { shiftKey: true });
+      expect(marked()).toEqual(['Barrel 5', 'Chair 4', 'Barrel 3']);
+      click('Chair 4', { ctrlKey: true });
+      expect(marked()).toEqual(['Barrel 5', 'Barrel 3']);
+      click('Barrel 1', { metaKey: true });
+      expect(marked()).toEqual(['Barrel 5', 'Barrel 3', 'Barrel 1']);
+      click('Chair 2');
+      expect(marked()).toEqual(['Chair 2']);
+    });
+
+    it('ranges over the rows the filter shows', () => {
+      const { click, marked, filter } = setupList(many(OBJECT_FILTER_FROM + 1));
+      filter('barrel');
+      click('Barrel 11');
+      click('Barrel 7', { shiftKey: true });
+      expect(marked()).toEqual(['Barrel 11', 'Barrel 9', 'Barrel 7']);
+    });
+
+    it('starts over with the object selected on the map', () => {
+      const { fixture, click, marked } = setupList(many(3));
+      click('Barrel 3');
+      click('Barrel 1', { shiftKey: true });
+      fixture.componentRef.setInput('selected', many(3)[1]);
+      fixture.detectChanges();
+      expect(marked()).toEqual(['Chair 2']);
+    });
+
+    it('reveals, hides and deletes every selected object with one of their buttons', () => {
+      const { click, button, changes, removed } = setupList(many(4));
+      click('Chair 4');
+      click('Chair 2', { shiftKey: true });
+      // Chair 2 is hidden: revealing it reveals the others selected, of which only Barrel 3 and Chair 4 are hidden.
+      button('Reveal 3 objects')!.click();
+      expect(changes.map((c) => [c.objectId, c.revealed])).toEqual([
+        ['o4', true],
+        ['o3', true],
+        ['o2', true],
+      ]);
+      button('Delete 3 objects')!.click();
+      expect(removed).toEqual([['o4', 'o3', 'o2']]);
+      // A row outside the selection still acts on its own object.
+      button('Delete Barrel 1')!.click();
+      expect(removed.at(-1)).toEqual(['o1']);
+    });
+
+    it('lets players select one object only', () => {
+      const { click, marked } = setupList(many(3), true);
+      click('Barrel 3');
+      click('Barrel 1', { shiftKey: true });
+      expect(marked()).toEqual(['Barrel 1']);
     });
   });
 });

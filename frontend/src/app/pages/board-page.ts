@@ -376,7 +376,7 @@ function randomDrawColor(): string {
         [loadObjectImages]="loadObjectImages"
         (objectPicked)="selectObject($event)"
         (objectCentered)="canvas().centerOn($event.x, $event.y)"
-        (objectRemoved)="objectToRemove.set($event)"
+        (objectRemoved)="objectsToRemove.set($event)"
         (objectAdded)="addObject($event)"
         (objectsImported)="importObjects($event)"
         (objectChanged)="store.updateObject($event)"
@@ -484,14 +484,16 @@ function randomDrawColor(): string {
     />
 
     <app-confirm-dialog
-      [open]="objectToRemove() !== null"
-      heading="Delete object?"
-      [message]="
-        (objectToRemove()?.name ?? '') + ' will be removed from the map. This cannot be undone.'
+      [open]="objectsToRemove() !== null"
+      [heading]="objectsToRemove()?.length === 1 ? 'Delete object?' : 'Delete objects?'"
+      [message]="removeObjectsMessage()"
+      [confirmLabel]="
+        objectsToRemove()?.length === 1
+          ? 'Delete object'
+          : 'Delete ' + (objectsToRemove()?.length ?? 0) + ' objects'
       "
-      confirmLabel="Delete object"
-      (confirmed)="confirmRemoveObject()"
-      (cancelled)="objectToRemove.set(null)"
+      (confirmed)="confirmRemoveObjects()"
+      (cancelled)="objectsToRemove.set(null)"
     />
   `,
   styles: `
@@ -642,7 +644,13 @@ export class BoardPage {
   protected readonly tokenToRemove = signal<Token | null>(null);
 
   /** The object the GM is about to delete, waiting for their confirmation. */
-  protected readonly objectToRemove = signal<MapObject | null>(null);
+  /** The objects whose trash button was pressed (one, or all those selected in the list), until confirmed. */
+  protected readonly objectsToRemove = signal<MapObject[] | null>(null);
+  protected readonly removeObjectsMessage = computed(() => {
+    const objects = this.objectsToRemove() ?? [];
+    const what = objects.length === 1 ? (objects[0].name ?? '') : `${objects.length} objects`;
+    return `${what} will be removed from the map. This cannot be undone.`;
+  });
 
   /** Maps pinged lately while another one was shown, with the pinger's colour; their tabs blink for a while. */
   protected readonly pingedMaps = signal<ReadonlyMap<string, string>>(new Map());
@@ -817,7 +825,7 @@ export class BoardPage {
       this.confirmClear() !== null ||
       this.mapToDelete() !== null ||
       this.tokenToRemove() !== null ||
-      this.objectToRemove() !== null
+      this.objectsToRemove() !== null
     ) {
       return;
     }
@@ -1138,15 +1146,14 @@ export class BoardPage {
     }
   }
 
-  protected confirmRemoveObject(): void {
-    const object = this.objectToRemove();
-    if (object) {
+  protected confirmRemoveObjects(): void {
+    for (const object of this.objectsToRemove() ?? []) {
       this.store.removeObject(object.id);
       if (this.selectedObjectId() === object.id) {
         this.selectedObjectId.set(null);
       }
     }
-    this.objectToRemove.set(null);
+    this.objectsToRemove.set(null);
   }
 
   protected readonly loadObjectImages = (): Promise<readonly ImageInfo[]> =>

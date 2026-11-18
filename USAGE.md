@@ -161,20 +161,26 @@ is written as in the library, without whether it is on or how much durability is
 The right-hand **Objects** panel lists the objects on the shown map, the one drawn on top first. The GM sees all of
 them, dimmed when hidden from the players; players see the objects revealed to them (with fog of war on, only those
 in view). Resting the pointer on a row pops up the object's formatted description. Click a row to select the object
-and see its name and formatted description below the list; double-click it to also center the map on it. The buttons
-at the end of a row:
+and see its name and formatted description below the list; double-click it to also center the map on it. With more
+than ten objects, a **Filter objects** field above the list shows only those whose name contains what you type.
+
+The GM can select several objects in the list: Ctrl+click (Cmd+click on a Mac) adds or takes away one, Shift+click
+selects the range from the last one clicked (among the rows shown). The eye and trash buttons of a selected row then
+reveal, hide or delete all of them; selecting an object on the map starts over with just that one. The buttons at the
+end of a row:
 
 - **Grip (GM):** drag a row up or down (or focus the grip and use the arrow keys) to draw the object above or below
   others. The GM can also right-click a row, or the object on the map (without dragging, which pans), for **Bring to
   front** and **Send to back**, which move its row to the top or the bottom of the list.
-- **Eye (GM):** reveal the object to the players, or hide it again. New objects start hidden.
+- **Eye (GM):** reveal the object to the players, or hide it again (with several selected: all of them, as the one
+  clicked). New objects start hidden.
 - **Pencil (GM):** open the object's editor below the list: **Name**, **Description** (Markdown, shown to the players
   once the object is revealed), image or color, shape and size, rotation, **Opacity** (10 to 100%, how see-through
   it is drawn, image included, for things like smoke, water or glass), and whether players can move it, see it, and
   whether it blocks the field of vision or is **Darkness**. Press it again, press **Done** or select something else to
   close it.
 - **Cross-hairs:** center the map view on the object.
-- **Trash (GM):** delete the object, after confirming.
+- **Trash (GM):** delete the object (or all those selected), after confirming.
 
 Below the list the GM also finds:
 
