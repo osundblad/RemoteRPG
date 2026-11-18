@@ -1,7 +1,7 @@
 # Access control
 
 Who may do what in RemoteRPG: server roles for people with accounts (RBAC), and roles within each campaign (ACL).
-All five phases below are built; the one "Today" note says where the code still differs.
+All five phases below are built.
 
 ## Identities
 
@@ -43,8 +43,7 @@ All five phases below are built; the one "Today" note says where the code still 
 - **Tokens:** owned by one player of the campaign, or by the GMs when it has no owner. One owner keeps the interface
   simple; several owners per token (e.g. a shared companion) may come later. The owner moves and edits their tokens,
   and sees and edits their characters' sheets; the GMs can do anything with any token. Players never remove other
-  players' tokens. (Today: as described; a player may remove a token they own only while the campaign lets players add
-  tokens.)
+  players' tokens, and remove their own only while the campaign lets players add tokens.
 - **Objects, walls, fog, notes, maps:** the GMs'. Players see what is revealed to them; objects marked as movable by
   players can be moved by them.
 - **Image library:** per campaign. GMs manage it; players can upload a picture for their own token, within limits.
