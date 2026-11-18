@@ -270,16 +270,19 @@ master; players join it with its new join code. Participants are not exported, s
 The swap icon to the left of a campaign's **Export** button switches you to that campaign as its game master (it is
 greyed out for the campaign you are in).
 
-Who sees which campaigns here depends on the Google sign-in gate. With it on, an admin or superadmin manages every
-campaign on the server: switching, Export, Delete and Import, and **Change** gives a campaign to another owner (an
-approved user, by email). Any other game master sees and manages only their own campaign; an approved user can also
-import one, as they can create one.
+Who sees which campaigns here depends on the Google sign-in gate. With it on, an admin or superadmin sees every
+campaign on the server and can delete it, manage its images and give it to another owner with **Change** (an approved
+user, by email). Switching to a campaign and **Export** are for its owner and superadmins only: the buttons show where
+you may use them. Any other game master sees and manages only their own campaign; an approved user can also import
+one, as they can create one.
 
 Admins and superadmins need not be in any campaign to use this page: the home page links to it (**Game sessions**)
 once they are signed in. With the gate on, they also have a **Users** page (linked from the home page and the Game
-sessions page): new users wait there for approval, and admins approve, block and unblock them. Superadmins also make and
-unmake admins. Nobody can change a superadmin (they are in `RRPG_SUPERADMINS`) or their own account. With the gate off nobody signs in, so every game master manages every campaign: only run a server without the
-gate for people you trust.
+sessions page): new users wait there for approval, and admins approve, block and unblock them. Superadmins also make
+and unmake admins. Nobody can change a superadmin (they are in `RRPG_SUPERADMINS`) or their own account.
+
+With the gate off nobody signs in, so every game master manages every campaign: only run a server without the gate
+for people you trust.
 ## Tests
 
 ```bash

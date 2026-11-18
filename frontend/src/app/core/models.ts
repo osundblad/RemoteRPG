@@ -88,6 +88,8 @@ export interface AdminSession {
   createdAt: string;
   /** The email of the user who owns the campaign (see AccessControl.md), or null when nobody does. */
   ownerEmail: string | null;
+  /** Whether the viewer may switch to the campaign and download it: its owner, or a superadmin. */
+  canOpen: boolean;
 }
 
 /** A user on the users page (see AccessControl.md). */

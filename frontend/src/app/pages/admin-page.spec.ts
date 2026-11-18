@@ -20,6 +20,7 @@ const campaign: AdminSession = {
   imageCount: 7,
   createdAt: '2026-10-04T18:00:00Z',
   ownerEmail: null,
+  canOpen: true,
 };
 
 const currentCampaign: AdminSession = {
@@ -210,6 +211,14 @@ describe('AdminPage', () => {
     const { root } = await render();
 
     expect(root.querySelector('thead')?.textContent).not.toContain('Owner');
+  });
+
+  it('offers switching and downloading only for campaigns the viewer may open', async () => {
+    const { root } = await render([{ ...campaign, canOpen: false }]);
+
+    expect(root.querySelector('[aria-label="Switch to The Lost Mine"]')).toBeNull();
+    expect(root.querySelector('[aria-label="Export The Lost Mine"]')).toBeNull();
+    expect(root.querySelector('[aria-label="Delete The Lost Mine"]')).not.toBeNull();
   });
 
   it('offers every campaign as a download', async () => {

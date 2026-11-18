@@ -14,7 +14,7 @@ All five phases below are built.
 
 | Role          | Who                                                                                                   | Can                                                                                                     |
 |---------------|-------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------|
-| superadmin    | Emails in configuration (`RRPG_SUPERADMINS`), never stored in the database, so nobody can lock themselves out | Everything an admin can, and make or unmake admins                                                       |
+| superadmin    | Emails in configuration (`RRPG_SUPERADMINS`), never stored in the database, so nobody can lock themselves out | Everything an admin can, and make or unmake admins; switch to and download any campaign                 |
 | admin         | Users a superadmin made admin                                                                         | Approve, block and unblock users; see every campaign; transfer a campaign's ownership; delete campaigns |
 | approved user | Users an admin approved                                                                               | Create campaigns (becoming their owner); play in campaigns; own random-table projects                   |
 | pending user  | Signed in, not yet approved                                                                           | Play in campaigns they are invited to or join by code; nothing else                                     |
@@ -24,7 +24,7 @@ All five phases below are built.
 
 | Role   | Who                                                     | Can                                                                                                          |
 |--------|---------------------------------------------------------|--------------------------------------------------------------------------------------------------------------|
-| owner  | One user: the creator, until ownership is transferred   | Everything a GM can, and: delete the campaign, transfer ownership to another GM, make GMs, remove GMs        |
+| owner  | One user: the creator, until ownership is transferred   | Everything a GM can, and: delete the campaign, switch to it and download it (Game sessions page), transfer ownership to another GM, make GMs, remove GMs |
 | GM     | Users the owner made GMs (the owner is always a GM)     | Run the game: everything in the campaign except the owner's rights; add and remove players; regenerate the join code |
 | player | Users or guests who joined or were added                | Play: what the campaign's rules allow (move and edit their own tokens, roll, ping, draw if allowed...)        |
 

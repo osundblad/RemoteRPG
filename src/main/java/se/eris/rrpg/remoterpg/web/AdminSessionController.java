@@ -71,14 +71,19 @@ public class AdminSessionController {
         this.thumbnails = thumbnails;
     }
 
+    /** The campaigns the caller manages, each saying whether they may switch to it and download it. */
     @GetMapping
-    public List<AdminSessionDto> list(Principal principal) {
+    public List<AdminSessionDto> list(Principal principal, HttpServletRequest request) {
         List<AdminSessionDto> all = sessions.listAll();
-        if (access.serverAdmin(principal)) {
-            return all;
+        Optional<ParticipantPrincipal> login = login(principal);
+        Optional<UUID> user = users.currentUserId(request);
+        if (!access.serverAdmin(principal)) {
+            ParticipantPrincipal actor = Principals.from(principal);
+            all = all.stream().filter(session -> session.id().equals(actor.sessionId())).toList();
         }
-        ParticipantPrincipal actor = Principals.from(principal);
-        return all.stream().filter(session -> session.id().equals(actor.sessionId())).toList();
+        return all.stream()
+                .map(session -> session.withCanOpen(canOpen(principal, login, user, session.id())))
+                .toList();
     }
 
     @DeleteMapping("/{sessionId}")
@@ -94,8 +99,8 @@ public class AdminSessionController {
 
     /** The campaign's game master with their rejoin key; joining with it switches the caller to that campaign. */
     @GetMapping("/{sessionId}/game-master")
-    public SessionInfo gameMaster(@PathVariable UUID sessionId, Principal principal) {
-        access.requireAdminOf(principal, login(principal).orElse(null), sessionId);
+    public SessionInfo gameMaster(@PathVariable UUID sessionId, Principal principal, HttpServletRequest request) {
+        requireCanOpen(principal, request, sessionId);
         return sessions.gameMasterOf(sessionId);
     }
 
@@ -109,9 +114,9 @@ public class AdminSessionController {
 
     /** Downloads the campaign as a ZIP archive: a campaign.json and every image. */
     @GetMapping("/{sessionId}/export")
-    public void export(@PathVariable UUID sessionId, Principal principal, HttpServletResponse response)
-            throws IOException {
-        access.requireAdminOf(principal, login(principal).orElse(null), sessionId);
+    public void export(@PathVariable UUID sessionId, Principal principal, HttpServletRequest request,
+                       HttpServletResponse response) throws IOException {
+        requireCanOpen(principal, request, sessionId);
         String name = archives.exportName(sessionId);
         response.setContentType("application/zip");
         response.setHeader(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
@@ -172,6 +177,30 @@ public class AdminSessionController {
                                             @RequestParam(required = false) Integer size, Principal principal) {
         access.requireAdminOf(principal, login(principal).orElse(null), sessionId);
         return ImageResponses.of(images.getForAdmin(sessionId, imageId), size, thumbnails);
+    }
+
+    /**
+     * Whether the caller may switch to the campaign and download it (see AccessControl.md): a superadmin, or its
+     * owner (the user signed in with Google on this browser). A campaign nobody owns is its own GMs'. Without the
+     * Google sign-in gate every game master may, as nobody signs in.
+     */
+    private boolean canOpen(Principal principal, Optional<ParticipantPrincipal> login, Optional<UUID> user,
+                            UUID sessionId) {
+        if (access.superadmin(principal)) {
+            return true;
+        }
+        UUID owner = sessions.ownerOf(sessionId);
+        if (owner == null) {
+            return login.map(actor -> actor.isGm() && actor.sessionId().equals(sessionId)).orElse(false);
+        }
+        return user.map(owner::equals).orElse(false);
+    }
+
+    private void requireCanOpen(Principal principal, HttpServletRequest request, UUID sessionId) {
+        if (!canOpen(principal, login(principal), users.currentUserId(request), sessionId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Only the campaign's owner or a superadmin can switch to it or download it");
+        }
     }
 
     /** The caller's campaign login; empty for an admin who came here signed in with Google but in no campaign. */

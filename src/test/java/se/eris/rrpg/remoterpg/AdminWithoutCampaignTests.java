@@ -8,26 +8,37 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextImpl;
+import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
+import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.domain.AppUser;
+import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.dto.AdminSessionDto;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
+import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.web.AdminSessionController;
 
 import java.security.Principal;
 import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * An admin signed in with Google uses the Game sessions page without being in any campaign (see AccessControl.md);
- * without the admin role and a campaign login, it is closed.
+ * The Game sessions page for people signed in with Google, in no campaign (see AccessControl.md): admins manage every
+ * campaign, but only a campaign's owner or a superadmin switches to it and downloads it.
  */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(properties = "rrpg.auth.require-google-login=true")
@@ -39,7 +50,10 @@ class AdminWithoutCampaignTests {
     SessionService sessions;
     @Autowired
     GameSessionRepository campaigns;
+    @Autowired
+    AppUserRepository users;
 
+    AppUser owner;
     SessionInfo campaign;
 
     /** As the request is authenticated for a Google sign-in with no campaign login: the user's roles only. */
@@ -48,48 +62,100 @@ class AdminWithoutCampaignTests {
                 Arrays.stream(roles).map(role -> new SimpleGrantedAuthority("ROLE_" + role)).toList());
     }
 
+    /** A request from a browser signed in with Google as the user. */
+    private static MockHttpServletRequest browserOf(AppUser user) {
+        DefaultOAuth2User google = new DefaultOAuth2User(List.of(),
+                Map.of("sub", user.getGoogleSub(), "email", user.getEmail(), "email_verified", true), "sub");
+        MockHttpSession session = new MockHttpSession();
+        session.setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,
+                new SecurityContextImpl(new OAuth2AuthenticationToken(google, List.of(), "google")));
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setSession(session);
+        return request;
+    }
+
+    private AppUser approvedUser(String name) {
+        AppUser user = new AppUser(UUID.randomUUID().toString(), name + "-" + UUID.randomUUID() + "@example.com",
+                name);
+        user.setStatus(UserStatus.APPROVED);
+        return users.save(user);
+    }
+
     private static HttpStatus status(Throwable e) {
         return HttpStatus.valueOf(((ResponseStatusException) e).getStatusCode().value());
     }
 
     @BeforeEach
     void setUp() {
-        campaign = sessions.create(new CreateSessionRequest("Someone's", "GM"));
+        owner = approvedUser("owner");
+        campaign = sessions.create(new CreateSessionRequest("Someone's", "Owner GM"), owner.getId());
     }
 
     @Test
-    void anAdminManagesEveryCampaignWithoutBeingInOne() throws Exception {
+    void anAdminManagesEveryCampaign_butDoesNotSwitchToOrDownloadOthers() {
         Principal adminUser = signedIn("GM_ALLOWED", "ADMIN");
+        MockHttpServletRequest browser = browserOf(approvedUser("admin"));
 
-        assertThat(admin.list(adminUser)).extracting(AdminSessionDto::id).contains(campaign.sessionId());
+        assertThat(admin.list(adminUser, browser)).filteredOn(s -> s.id().equals(campaign.sessionId()))
+                .singleElement().extracting(AdminSessionDto::canOpen).isEqualTo(false);
         assertThat(admin.images(campaign.sessionId(), adminUser)).isEmpty();
-        assertThat(admin.gameMaster(campaign.sessionId(), adminUser).participantId())
-                .isEqualTo(campaign.participantId());
-        MockHttpServletResponse exported = new MockHttpServletResponse();
-        admin.export(campaign.sessionId(), adminUser, exported);
-        assertThat(exported.getContentAsByteArray()).isNotEmpty();
-
-        // An import names its GM after the admin's Google account when they are in no campaign.
-        SessionInfo imported = admin.importArchive(
-                new MockMultipartFile("file", "c.rrpg.zip", "application/zip", exported.getContentAsByteArray()),
-                adminUser, new MockHttpServletRequest());
-        assertThat(imported.role().name()).isEqualTo("GM");
+        assertThatThrownBy(() -> admin.gameMaster(campaign.sessionId(), adminUser, browser))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+        assertThatThrownBy(() -> admin.export(campaign.sessionId(), adminUser, browser,
+                new MockHttpServletResponse()))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
 
         admin.delete(campaign.sessionId(), adminUser);
         assertThat(campaigns.existsById(campaign.sessionId())).isFalse();
     }
 
     @Test
-    void withoutTheAdminRoleOrACampaignLoginItIsClosed() {
+    void aSuperadminSwitchesToAndDownloadsAnyCampaign() throws Exception {
+        Principal superadmin = signedIn("GM_ALLOWED", "ADMIN", "SUPERADMIN");
+        MockHttpServletRequest browser = browserOf(approvedUser("root"));
+
+        assertThat(admin.list(superadmin, browser)).filteredOn(s -> s.id().equals(campaign.sessionId()))
+                .singleElement().extracting(AdminSessionDto::canOpen).isEqualTo(true);
+        assertThat(admin.gameMaster(campaign.sessionId(), superadmin, browser).participantId())
+                .isEqualTo(campaign.participantId());
+        MockHttpServletResponse exported = new MockHttpServletResponse();
+        admin.export(campaign.sessionId(), superadmin, browser, exported);
+        assertThat(exported.getContentAsByteArray()).isNotEmpty();
+
+        // An import names its GM after the superadmin's Google account, as they are in no campaign.
+        SessionInfo imported = admin.importArchive(
+                new MockMultipartFile("file", "c.rrpg.zip", "application/zip", exported.getContentAsByteArray()),
+                superadmin, browser);
+        assertThat(imported.role().name()).isEqualTo("GM");
+    }
+
+    @Test
+    void theOwnerSwitchesToAndDownloadsTheirOwn_anotherUserDoesNot() throws Exception {
         Principal approved = signedIn("GM_ALLOWED");
 
-        assertThatThrownBy(() -> admin.list(approved))
+        SessionInfo gm = admin.gameMaster(campaign.sessionId(), approved, browserOf(owner));
+        assertThat(gm.participantId()).isEqualTo(campaign.participantId());
+        MockHttpServletResponse exported = new MockHttpServletResponse();
+        admin.export(campaign.sessionId(), approved, browserOf(owner), exported);
+        assertThat(exported.getContentAsByteArray()).isNotEmpty();
+
+        MockHttpServletRequest someoneElse = browserOf(approvedUser("other"));
+        assertThatThrownBy(() -> admin.gameMaster(campaign.sessionId(), approved, someoneElse))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+        assertThatThrownBy(() -> admin.export(campaign.sessionId(), approved, someoneElse,
+                new MockHttpServletResponse()))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+    }
+
+    @Test
+    void withoutTheAdminRoleOrACampaignLoginTheListIsClosed() {
+        Principal approved = signedIn("GM_ALLOWED");
+
+        assertThatThrownBy(() -> admin.list(approved, new MockHttpServletRequest()))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.UNAUTHORIZED));
         assertThatThrownBy(() -> admin.images(campaign.sessionId(), approved))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
         assertThatThrownBy(() -> admin.delete(campaign.sessionId(), approved))
-                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
-        assertThatThrownBy(() -> admin.gameMaster(campaign.sessionId(), approved))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
         assertThat(campaigns.existsById(campaign.sessionId())).isTrue();
     }

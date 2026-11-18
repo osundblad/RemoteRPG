@@ -33,6 +33,11 @@ public class AdminAccess {
         return has(principal, RrpgAuthProperties.ADMIN_ROLE);
     }
 
+    /** Whether the caller is a superadmin; without the gate nobody signs in, so every game master counts as one. */
+    public boolean superadmin(Principal principal) {
+        return !auth.requireGoogleLogin() || has(principal, RrpgAuthProperties.SUPERADMIN_ROLE);
+    }
+
     /** Whether the caller may create campaigns: anyone without the gate, else an approved user. */
     public boolean host(Principal principal) {
         return !auth.requireGoogleLogin() || has(principal, RrpgAuthProperties.HOST_ROLE);

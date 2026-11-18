@@ -150,29 +150,31 @@ import { PageHeader } from '../ui/page-header';
                   <td>{{ session.createdAt | date: 'yyyy-MM-dd HH:mm' }}</td>
                   <td>
                     <div class="actions">
-                      <button
-                        type="button"
-                        class="swap"
-                        [disabled]="opening() || session.id === currentSessionId()"
-                        [attr.aria-label]="'Switch to ' + session.name"
-                        [title]="
-                          session.id === currentSessionId()
-                            ? 'This is your current campaign'
-                            : 'Switch to this campaign as its game master'
-                        "
-                        (click)="switchTo(session)"
-                      >
-                        <app-icon name="swap" [size]="16" />
-                      </button>
-                      <a
-                        class="export"
-                        [href]="exportUrl(session.id)"
-                        download
-                        [attr.aria-label]="'Export ' + session.name"
-                        title="Download the campaign and its images as a file"
-                      >
-                        <app-icon name="export" [size]="16" />
-                      </a>
+                      @if (session.canOpen) {
+                        <button
+                          type="button"
+                          class="swap"
+                          [disabled]="opening() || session.id === currentSessionId()"
+                          [attr.aria-label]="'Switch to ' + session.name"
+                          [title]="
+                            session.id === currentSessionId()
+                              ? 'This is your current campaign'
+                              : 'Switch to this campaign as its game master'
+                          "
+                          (click)="switchTo(session)"
+                        >
+                          <app-icon name="swap" [size]="16" />
+                        </button>
+                        <a
+                          class="export"
+                          [href]="exportUrl(session.id)"
+                          download
+                          [attr.aria-label]="'Export ' + session.name"
+                          title="Download the campaign and its images as a file"
+                        >
+                          <app-icon name="export" [size]="16" />
+                        </a>
+                      }
                       <button
                         type="button"
                         class="trash"

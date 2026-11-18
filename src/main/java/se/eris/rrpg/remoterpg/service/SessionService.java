@@ -39,6 +39,7 @@ import se.eris.rrpg.remoterpg.ws.PresenceService;
 
 import java.security.SecureRandom;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -134,7 +135,8 @@ public class SessionService {
                     maps.countBySessionId(session.getId()),
                     images.countBySessionId(session.getId()),
                     session.getCreatedAt(),
-                    session.getOwnerUserId() == null ? null : ownerEmails.get(session.getOwnerUserId()));
+                    session.getOwnerUserId() == null ? null : ownerEmails.get(session.getOwnerUserId()),
+                    false);
         }).toList();
     }
 
@@ -177,14 +179,17 @@ public class SessionService {
         return gameMasterOf(sessionId);
     }
 
-    /** The game master of any campaign, with their rejoin key, for a caller who has checked who may switch to it. */
+    /**
+     * The game master of any campaign, with their rejoin key, for a caller who has checked who may switch to it: the
+     * owner's own participant when they are in it, else the first GM.
+     */
     @Transactional(readOnly = true)
     public SessionInfo gameMasterOf(UUID sessionId) {
         GameSession session = sessions.findById(sessionId)
                 .orElseThrow(() -> Errors.notFound("Session not found"));
         Participant gm = participants.findBySessionIdOrderByCreatedAt(sessionId).stream()
                 .filter(member -> member.getRole() == Role.GM)
-                .findFirst()
+                .min(Comparator.comparing((Participant member) -> !isOwner(session, member)))
                 .orElseThrow(() -> Errors.notFound("The campaign has no game master"));
         return info(session, gm);
     }
@@ -426,6 +431,14 @@ public class SessionService {
                 .orElseThrow(() -> Errors.notFound("Session not found"));
         session.setJoinCode(newJoinCode());
         return session.getJoinCode();
+    }
+
+    /** The user who owns the campaign, or null when nobody does. */
+    @Transactional(readOnly = true)
+    public UUID ownerOf(UUID sessionId) {
+        return sessions.findById(sessionId)
+                .orElseThrow(() -> Errors.notFound("Session not found"))
+                .getOwnerUserId();
     }
 
     /** Whether the caller owns the campaign, or (for a campaign nobody owns) is one of its GMs. */

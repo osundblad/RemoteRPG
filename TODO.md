@@ -22,7 +22,6 @@
         * filter by label
     * export/import image library
         * by label
-    * only owner can switch to/download campaigns (+super admin)
 
 * Export/import PC/NPCs
     * selected PCs (select multiple with command click)
@@ -130,4 +129,5 @@ ___
 * 2026-11-18 Access control (see AccessControl.md): anyone signs in with Google and waits for an admin's approval;
   superadmins in RRPG_SUPERADMINS (the GMs of the old RRPG_GM_ALLOWLIST); a Users page to approve, block and make
   admins; campaign owners, GMs and players, with GMs entering as players; blocking takes effect at once. Only the
-  owner (or an admin) deletes a campaign; admins use the Game sessions page without being in a campaign.
+  owner (or an admin) deletes a campaign, and only the owner (or a superadmin) switches to it and downloads it;
+  admins use the Game sessions page without being in a campaign.
