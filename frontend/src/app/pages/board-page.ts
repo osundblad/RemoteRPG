@@ -32,6 +32,7 @@ import { normalizeDegrees, Tool } from '../board/pixi-board';
 import { NewObject, ObjectPictureFile } from '../board/panels/object-panel';
 import { SidePanel } from '../board/panels/side-panel';
 import { StateChange, StateMenu } from '../board/state-menu';
+import { ObjectMenu, restacked, StackPlace } from '../board/object-menu';
 import { StatesTip } from '../board/states-tip';
 import { HitPointFigure } from '../board/hit-point-figure';
 import { controllerName, shownStates } from '../board/token-states';
@@ -165,6 +166,7 @@ function randomDrawColor(): string {
     ConfirmDialog,
     BoardNotes,
     StateMenu,
+    ObjectMenu,
     StatesTip,
     HitPointFigure,
     PanelResizer,
@@ -308,6 +310,7 @@ function randomDrawColor(): string {
         (tokenHovered)="tokenHover.set($event)"
         (statesRequested)="openStates($event.tokenId, $event.clientX, $event.clientY)"
         (hitPointsRequested)="openHitPoints($event.tokenId, $event.clientX, $event.clientY)"
+        (objectMenuRequested)="openObjectMenu($event.objectId, $event.clientX, $event.clientY)"
       />
 
       <app-panel-resizer
@@ -393,6 +396,18 @@ function randomDrawColor(): string {
         [turnsAvailable]="!!store.activeMap()?.turnsEnabled"
         (changed)="setTokenState(token.id, $event)"
         (closed)="statesMenu.set(null)"
+      />
+    }
+
+    @if (objectMenuTarget(); as target) {
+      <app-object-menu
+        [objectLabel]="target.object.name ?? ''"
+        [atFront]="target.atFront"
+        [atBack]="target.atBack"
+        [x]="objectMenu()!.x"
+        [y]="objectMenu()!.y"
+        (chosen)="restackObject(target.object.id, $event)"
+        (closed)="objectMenu.set(null)"
       />
     }
 
@@ -580,6 +595,18 @@ export class BoardPage {
   });
 
   /** The PC or NPC whose states menu is open, and where. */
+  /** The object whose menu the GM opened with a right click, and where. */
+  protected readonly objectMenu = signal<{ objectId: string; x: number; y: number } | null>(null);
+  /** Closes by itself when the object goes away or its map is left. */
+  protected readonly objectMenuTarget = computed(() => {
+    const menu = this.objectMenu();
+    const objects = this.store.activeMap()?.objects ?? [];
+    const index = menu ? objects.findIndex((o) => o.id === menu.objectId) : -1;
+    if (index < 0) {
+      return null;
+    }
+    return { object: objects[index], atBack: index === 0, atFront: index === objects.length - 1 };
+  });
   protected readonly statesMenu = signal<{ tokenId: string; x: number; y: number } | null>(null);
   /** Closes by itself when the token goes away, its map is left or states are turned off. */
   /** The PC or NPC whose hit point figure is open (Ctrl/Cmd+click), and where. */
@@ -972,6 +999,26 @@ export class BoardPage {
     if (token && this.store.activeMap()?.statesEnabled && this.mayMark(token)) {
       this.statesMenu.set({ tokenId, x, y });
     }
+  }
+
+  /** Only with something to restack against: a lone object has neither a front nor a back to go to. */
+  protected openObjectMenu(objectId: string, x: number, y: number): void {
+    const objects = this.store.activeMap()?.objects ?? [];
+    if (this.store.isGm() && objects.length > 1 && objects.some((o) => o.id === objectId)) {
+      this.selectObject(objectId);
+      this.objectMenu.set({ objectId, x, y });
+    }
+  }
+
+  protected restackObject(objectId: string, place: StackPlace): void {
+    const objects = this.store.activeMap()?.objects ?? [];
+    this.store.reorderObjects(
+      restacked(
+        objects.map((o) => o.id),
+        objectId,
+        place,
+      ),
+    );
   }
 
   protected openHitPoints(tokenId: string, x: number, y: number): void {

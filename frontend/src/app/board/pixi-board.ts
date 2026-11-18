@@ -104,6 +104,9 @@ export interface BoardCallbacks {
   /** A Ctrl+click (Cmd+click on a Mac) on a PC or NPC: show its hit points at its centre (canvas pixels). */
   openHitPoints(tokenId: string, x: number, y: number): void;
 
+  /** The GM right-clicked an object without dragging: open its menu at {@code x}, {@code y} (canvas pixels). */
+  openObjectMenu(objectId: string, x: number, y: number): void;
+
   /**
    * The pointer entered a PC or NPC (its id, centre and on-screen radius, canvas pixels) or left it (null), to list
    * its states.
@@ -484,6 +487,8 @@ export class PixiBoard {
     shift: boolean;
   } | null = null;
   private shiftHeld = false;
+  /** The GM's right press on an object: a menu for it if released before it moves, else just a pan. */
+  private objectMenuPress: { id: string; start: Point } | null = null;
 
   private readonly tokenViews = new Map<string, TokenView>();
   private readonly noteViews = new Map<string, NoteView>();
@@ -871,6 +876,7 @@ export class PixiBoard {
     }
     this.mapId = mapId;
     this.cancelHold();
+    this.objectMenuPress = null;
     this.pings.filter((ping) => ping.mapId !== mapId).forEach((ping) => this.dropPing(ping));
     this.mode = 'none';
     this.panStart = null;
@@ -1069,6 +1075,15 @@ export class PixiBoard {
     if (this.activeEraser() && this.mode !== 'erase') {
       this.drawEraseHighlight();
     }
+    if (
+      this.objectMenuPress &&
+      Math.hypot(
+        e.global.x - this.objectMenuPress.start.x,
+        e.global.y - this.objectMenuPress.start.y,
+      ) > PING_HOLD_SLOP_PX
+    ) {
+      this.objectMenuPress = null;
+    }
     // A press that may still become a ping does not pan or drag until it has clearly moved.
     if (this.hold) {
       if (
@@ -1139,6 +1154,13 @@ export class PixiBoard {
 
   private readonly onPointerUp = (): void => {
     this.cancelHold();
+    if (this.objectMenuPress) {
+      const { id, start } = this.objectMenuPress;
+      this.objectMenuPress = null;
+      if (this.objectViews.has(id)) {
+        this.callbacks.openObjectMenu(id, start.x, start.y);
+      }
+    }
     if (this.mode === 'draw') {
       this.finishStroke();
     } else if (this.mode === 'drag' && this.drag) {
@@ -2512,6 +2534,9 @@ export class PixiBoard {
   }
 
   private onObjectPointerDown(id: string, container: Container, e: FederatedPointerEvent): void {
+    if (e.button === 2 && this.isGm) {
+      this.objectMenuPress = { id, start: e.global.clone() };
+    }
     if (e.button !== 0) {
       return; // let right/middle button bubble up to the stage so the board can still be panned
     }

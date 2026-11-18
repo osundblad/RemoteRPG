@@ -165,7 +165,8 @@ and see its name and formatted description below the list; double-click it to al
 at the end of a row:
 
 - **Grip (GM):** drag a row up or down (or focus the grip and use the arrow keys) to draw the object above or below
-  others.
+  others. On the map, the GM can also right-click an object (without dragging, which pans) for **Bring to front** and
+  **Send to back**, the same as moving its row to the top or the bottom of the list.
 - **Eye (GM):** reveal the object to the players, or hide it again. New objects start hidden.
 - **Pencil (GM):** open the object's editor below the list: **Name**, **Description** (Markdown, shown to the players
   once the object is revealed), image or color, shape and size, rotation, **Opacity** (10 to 100%, how see-through
