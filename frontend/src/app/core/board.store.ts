@@ -2,6 +2,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { computed, inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService } from './api.service';
+import { loadShownMap, saveShownMap } from './shown-map';
 import {
   applyEvent,
   BoardState,
@@ -144,7 +145,7 @@ export class BoardStore {
     this.board.set(null);
     this.rolls.set([]);
     this.resetSheets();
-    this.selectedMapId.set(null);
+    this.selectedMapId.set(loadShownMap(info.sessionId));
     this.viewAsPlayers.set(info.role === 'GM' && loadViewAsPlayers(info.sessionId));
     this.buffer = [];
     this.lastError.set(null);
@@ -263,7 +264,16 @@ export class BoardStore {
   // ---- maps (GM) ----
 
   selectMap(mapId: string): void {
+    this.showMap(mapId);
+  }
+
+  /** Shows a map, and remembers it for coming back to the board in this browser tab. */
+  private showMap(mapId: string): void {
     this.selectedMapId.set(mapId);
+    const sessionId = this.me()?.sessionId;
+    if (sessionId) {
+      saveShownMap(sessionId, mapId);
+    }
   }
 
   addMap(name = ''): void {
@@ -1076,7 +1086,7 @@ export class BoardStore {
       }
     }
     if (event.type === 'MAP_ADDED' && event.map && this.seesAsGm()) {
-      this.selectedMapId.set(event.map.id); // the GM wants to work on the map just added
+      this.showMap(event.map.id); // the GM wants to work on the map just added
     }
     const board = this.board();
     if (board && needsSync(board, event) && !this.seesAsGm()) {
