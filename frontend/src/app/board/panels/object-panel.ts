@@ -13,6 +13,7 @@ import { DescriptionTip } from '../description-tip';
 import { DescriptionView } from '../description-view';
 import { ImageColorSelector } from '../image-color-selector';
 import { solidColor } from '../color-box';
+import { ObjectMenu, restacked, StackPlace } from '../object-menu';
 
 /** How opaque darkness starts, so that the players see the floor where their PCs see into it. */
 export const DARKNESS_OPACITY = 0.6;
@@ -53,8 +54,19 @@ const MAX_SIZE = 50;
  */
 @Component({
   selector: 'app-object-panel',
-  imports: [DescriptionTip, DescriptionView, Icon, ImageColorSelector],
+  imports: [DescriptionTip, DescriptionView, Icon, ImageColorSelector, ObjectMenu],
   template: `
+    @if (menuTarget(); as target) {
+      <app-object-menu
+        [objectLabel]="target.object.name ?? ''"
+        [atFront]="target.atFront"
+        [atBack]="target.atBack"
+        [x]="menu()!.x"
+        [y]="menu()!.y"
+        (chosen)="restack(target.object.id, $event)"
+        (closed)="menu.set(null)"
+      />
+    }
     @if (objects().length === 0) {
       <p class="hint">No objects on this map.</p>
     } @else {
@@ -80,6 +92,7 @@ const MAX_SIZE = 50;
             (dragleave)="onDragLeave($event, o)"
             (drop)="onDrop($event, o)"
             (dragend)="dropAt.set(null)"
+            (contextmenu)="openMenu($event, o)"
           >
             <app-description-tip [anchor]="row" [description]="o.description" />
             @if (!readOnly()) {
@@ -645,6 +658,19 @@ export class ObjectPanel {
   /** Where a row dragged over another one would land, for the drop marker. */
   protected readonly dropAt = signal<{ id: string; after: boolean } | null>(null);
 
+  /** The row the GM right-clicked, for its front and back menu, and where. */
+  protected readonly menu = signal<{ id: string; x: number; y: number } | null>(null);
+  /** Closes by itself when the object goes away. */
+  protected readonly menuTarget = computed(() => {
+    const menu = this.menu();
+    const objects = this.objects();
+    const index = menu ? objects.findIndex((o) => o.id === menu.id) : -1;
+    if (index < 0) {
+      return null;
+    }
+    return { object: objects[index], atBack: index === 0, atFront: index === objects.length - 1 };
+  });
+
   protected readonly adding = signal(false);
   protected readonly name = signal('');
   protected readonly width = signal(1);
@@ -880,6 +906,26 @@ export class ObjectPanel {
     if (neighbour) {
       this.emitOrder(movedTo(ids, o.id, neighbour, delta > 0));
     }
+  }
+
+  /** A right click on a row, for the GM with more than one object: selects it and opens its menu. */
+  protected openMenu(event: MouseEvent, o: MapObject): void {
+    if (this.readOnly() || this.objects().length < 2) {
+      return;
+    }
+    event.preventDefault();
+    this.picked.emit(o.id);
+    this.menu.set({ id: o.id, x: event.clientX, y: event.clientY });
+  }
+
+  protected restack(id: string, place: StackPlace): void {
+    this.emitOrder(
+      restacked(
+        this.objects().map((o) => o.id),
+        id,
+        place,
+      ),
+    );
   }
 
   private emitOrder(topFirst: string[]): void {

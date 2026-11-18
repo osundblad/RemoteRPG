@@ -338,4 +338,72 @@ describe('ObjectPanel', () => {
       },
     ]);
   });
+
+  describe('right-click menu', () => {
+    const chair: MapObject = { ...table, id: 'o2', name: 'Chair', stackOrder: 2 };
+    const rug: MapObject = { ...table, id: 'o3', name: 'Rug', stackOrder: 3 };
+
+    function setupMenu(objects: MapObject[], readOnly = false) {
+      const fixture = TestBed.createComponent(ObjectPanel);
+      fixture.componentRef.setInput('objects', objects);
+      fixture.componentRef.setInput('readOnly', readOnly);
+      fixture.detectChanges();
+      const el: HTMLElement = fixture.nativeElement;
+      const picked: (string | null)[] = [];
+      const orders: string[][] = [];
+      fixture.componentInstance.picked.subscribe((id) => picked.push(id));
+      fixture.componentInstance.reordered.subscribe((order) => orders.push(order));
+      const rightClick = (name: string) => {
+        const row = [...el.querySelectorAll<HTMLElement>('.row')].find(
+          (r) => r.querySelector('.name')?.textContent === name,
+        )!;
+        const event = new MouseEvent('contextmenu', {
+          bubbles: true,
+          cancelable: true,
+          clientX: 50,
+          clientY: 60,
+        });
+        row.dispatchEvent(event);
+        fixture.detectChanges();
+        return event;
+      };
+      const item = (text: string) =>
+        [...el.querySelectorAll<HTMLButtonElement>('app-object-menu [role=menuitem]')].find(
+          (b) => b.textContent?.trim() === text,
+        );
+      return { fixture, el, picked, orders, rightClick, item };
+    }
+
+    it('selects the object and brings it to the front or sends it to the back', () => {
+      const { fixture, picked, orders, rightClick, item } = setupMenu([table, chair, rug]);
+      expect(rightClick('Chair').defaultPrevented).toBe(true);
+      expect(picked).toEqual(['o2']);
+      item('Bring to front')!.click();
+      fixture.detectChanges();
+      expect(item('Bring to front')).toBeUndefined();
+
+      rightClick('Chair');
+      item('Send to back')!.click();
+      expect(orders).toEqual([
+        ['o2', 'o3', 'o1'],
+        ['o3', 'o1', 'o2'],
+      ]);
+    });
+
+    it('disables the move to where the object already is', () => {
+      const { rightClick, item } = setupMenu([table, chair, rug]);
+      rightClick('Rug');
+      expect(item('Bring to front')!.disabled).toBe(true);
+      expect(item('Send to back')!.disabled).toBe(false);
+    });
+
+    it('is not offered to players, or for a lone object', () => {
+      const player = setupMenu([table, chair], true);
+      expect(player.rightClick('Chair').defaultPrevented).toBe(false);
+      expect(player.item('Send to back')).toBeUndefined();
+      const lone = setupMenu([table]);
+      expect(lone.rightClick('Table').defaultPrevented).toBe(false);
+      expect(lone.item('Send to back')).toBeUndefined();
+    });
+  });
 });
