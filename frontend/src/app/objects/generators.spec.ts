@@ -92,12 +92,11 @@ describe.each(GENERATORS.map((g) => [g.label, g] as const))('the %s generator', 
       expect(draw(generator, settings, 11).calls).toEqual(first.calls);
       const w = first.spec.width * PX_PER_SQUARE;
       const h = first.spec.height * PX_PER_SQUARE;
-      for (const p of pathPoints(first.calls)) {
-        expect(p.x).toBeGreaterThanOrEqual(-1);
-        expect(p.x).toBeLessThanOrEqual(w + 1);
-        expect(p.y).toBeGreaterThanOrEqual(-1);
-        expect(p.y).toBeLessThanOrEqual(h + 1);
-      }
+      // Checked as one list, which is far quicker than an expectation per point.
+      const off = pathPoints(first.calls).filter(
+        (p) => p.x < -1 || p.x > w + 1 || p.y < -1 || p.y > h + 1,
+      );
+      expect(off).toEqual([]);
     }
   });
 

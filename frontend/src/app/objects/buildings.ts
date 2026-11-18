@@ -326,24 +326,7 @@ function roof(house: House, snow: boolean): void {
     }
   }
   if (snow) {
-    // A blanket of snow, soft-edged: thick drifts where the noise is high, the roof showing through where it is low.
-    box(house, u0, eave, u1, breadth - eave);
-    ctx.fillStyle = rgba('#f4f8fb', 0.55);
-    ctx.fill();
-    for (let i = 0, n = Math.round(((length * breadth) / PX_PER_SQUARE ** 2) * 10); i < n; i++) {
-      const u = between(rand, u0, u1);
-      const v = between(rand, eave, breadth - eave);
-      const thick = perlin(u, v, PX_PER_SQUARE * 1.1, seed + 13) > -0.1;
-      const p = house.at(u, v);
-      const radius = PX_PER_SQUARE * between(rand, 0.25, 0.5);
-      const drift = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, radius);
-      drift.addColorStop(0, thick ? rgba('#f8fbfd', 0.75) : rgba(shade(r.color, -0.1), 0.45));
-      drift.addColorStop(1, thick ? rgba('#f8fbfd', 0) : rgba(shade(r.color, -0.1), 0));
-      ctx.fillStyle = drift;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, radius, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    snowCover(house, u0, u1, eave, ridge);
   }
   // The ridge, and the eaves inked.
   box(house, u0, ridge - PX_PER_SQUARE * 0.06, u1, ridge + PX_PER_SQUARE * 0.06);
@@ -359,6 +342,61 @@ function roof(house: House, snow: boolean): void {
   ctx.stroke();
   if (house.hole) {
     rafters(house, house.hole, u0, u1);
+  }
+}
+
+/**
+ * Snow lying on the roof in patches with crisp edges: irregular drifts, each with a thin blue shadow along its lower
+ * right edge, lying thicker where the noise is high and leaving the roof bare where it is low. The shaded slope's snow
+ * is a little bluer.
+ */
+function snowCover(house: House, u0: number, u1: number, eave: number, ridge: number): void {
+  const { ctx, length, breadth, rand, seed } = house;
+  const v1 = breadth - eave;
+  // Each drift stays on its own slope.
+  const clamp = (p: Point, top: number, bottom: number): Point =>
+    house.at(Math.min(u1, Math.max(u0, p.x)), Math.min(bottom, Math.max(top, p.y)));
+  const drifts: { outline: Point[]; shaded: boolean }[] = [];
+  const count = Math.round(((length * breadth) / PX_PER_SQUARE ** 2) * 2) + 2;
+  for (let i = 0, tries = 0; drifts.length < count && tries < count * 6; tries++) {
+    const u = between(rand, u0, u1);
+    const v = between(rand, eave, v1);
+    if (perlin(u, v, PX_PER_SQUARE * 1.4, seed + 13) < -0.15) {
+      continue;
+    }
+    const rx = PX_PER_SQUARE * between(rand, 0.45, 0.9);
+    const ry = PX_PER_SQUARE * between(rand, 0.3, 0.55);
+    const shaded = v > ridge;
+    drifts.push({
+      // Every eighth point of the shore is smooth enough for a drift, and keeps big roofs quick to draw.
+      outline: shore(u, v, rx, ry, seed + 31 + i++, rand, 0.7)
+        .filter((_, k) => k % 8 === 0)
+        .map((p) => (shaded ? clamp(p, ridge, v1) : clamp(p, eave, ridge))),
+      shaded,
+    });
+  }
+  // Shadows first, so where drifts overlap they merge into one patch with a single edge.
+  for (const drift of drifts) {
+    tracePolygon(
+      ctx,
+      drift.outline.map((p) => ({ x: p.x + house.ink * 1.2, y: p.y + house.ink * 1.4 })),
+    );
+    ctx.fillStyle = rgba('#7d93a8', 0.55);
+    ctx.fill();
+  }
+  for (const drift of drifts) {
+    tracePolygon(ctx, drift.outline);
+    ctx.fillStyle = drift.shaded ? '#dfe8f0' : '#f7fafc';
+    ctx.fill();
+  }
+  // Snow along the ridge, where it lies thickest.
+  for (const [from, to, color] of [
+    [ridge - PX_PER_SQUARE * 0.22, ridge, '#f7fafc'],
+    [ridge, ridge + PX_PER_SQUARE * 0.22, '#dfe8f0'],
+  ] as const) {
+    box(house, u0, from, u1, to);
+    ctx.fillStyle = color;
+    ctx.fill();
   }
 }
 
