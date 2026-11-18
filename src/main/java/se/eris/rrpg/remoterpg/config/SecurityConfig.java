@@ -1,8 +1,5 @@
 package se.eris.rrpg.remoterpg.config;
 
-import java.util.ArrayList;
-import java.util.List;
-
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -12,15 +9,12 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
-import org.springframework.security.core.GrantedAuthority;
-import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserRequest;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
 import org.springframework.security.oauth2.client.userinfo.OAuth2UserService;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2Error;
-import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
@@ -31,6 +25,8 @@ import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.security.CampaignLoginFilter;
 import se.eris.rrpg.remoterpg.security.CsrfCookieFilter;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
+import se.eris.rrpg.remoterpg.security.UserAccess;
+import se.eris.rrpg.remoterpg.service.Users;
 
 @Slf4j
 @Configuration
@@ -58,7 +54,8 @@ class SecurityConfig {
 
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, RrpgAuthProperties auth, SessionLogin logins,
-                                            ParticipantRepository participants,
+                                            ParticipantRepository participants, UserAccess userAccess,
+                                            Users users,
                                             ObjectProvider<ClientRegistrationRepository> clientRegistrations) {
         boolean gateHosting = auth.requireGoogleLogin();
         boolean googleAvailable = clientRegistrations.getIfAvailable() != null;
@@ -86,7 +83,7 @@ class SecurityConfig {
                         .csrfTokenRequestHandler(new CsrfTokenRequestAttributeHandler()))
                 .addFilterAfter(new CsrfCookieFilter(), BasicAuthenticationFilter.class)
                 // Each request is the campaign login its tab names; see SessionLogin.
-                .addFilterAfter(new CampaignLoginFilter(logins, participants, auth), BasicAuthenticationFilter.class)
+                .addFilterAfter(new CampaignLoginFilter(logins, participants, userAccess), BasicAuthenticationFilter.class)
                 .exceptionHandling(ex -> ex.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 // POST /api/logout (SessionController) logs out only the tab's campaign.
                 .logout(AbstractHttpConfigurer::disable)
@@ -94,7 +91,7 @@ class SecurityConfig {
 
         if (gateHosting && googleAvailable) {
             http.oauth2Login(oauth -> oauth
-                    .userInfoEndpoint(info -> info.oidcUserService(oidcUserService(auth)))
+                    .userInfoEndpoint(info -> info.oidcUserService(oidcUserService(users)))
                     .defaultSuccessUrl("/", true)
                     .failureUrl("/?denied"));
         } else if (gateHosting) {
@@ -106,21 +103,21 @@ class SecurityConfig {
     }
 
     /**
-     * Loads the Google user, rejects anyone not on the allowlist, and grants allowlisted hosts the host role so
-     * {@code POST /api/sessions} is permitted.
+     * Loads the Google user and records the sign-in (a new user starts as pending; see AccessControl.md). Only a
+     * blocked user is turned away. The roles are not kept with the sign-in: {@link CampaignLoginFilter} works them
+     * out on every request, so approving or blocking takes effect at once.
      */
-    private OAuth2UserService<OidcUserRequest, OidcUser> oidcUserService(RrpgAuthProperties auth) {
+    private OAuth2UserService<OidcUserRequest, OidcUser> oidcUserService(Users users) {
         OidcUserService delegate = new OidcUserService();
         return request -> {
             OidcUser user = delegate.loadUser(request);
-            if (!auth.allows(user.getEmail())) {
-                throw new OAuth2AuthenticationException(new OAuth2Error("not_allowed"),
-                        "This Google account may not host games");
+            Users.ServerRole role = users.signedIn(new Users.GoogleAccount(user.getSubject(), user.getEmail(),
+                    Boolean.TRUE.equals(user.getEmailVerified()), user.getFullName()));
+            if (role == Users.ServerRole.BLOCKED) {
+                throw new OAuth2AuthenticationException(new OAuth2Error("blocked"),
+                        "This Google account is blocked");
             }
-            List<GrantedAuthority> authorities = new ArrayList<>(user.getAuthorities());
-            authorities.add(new SimpleGrantedAuthority("ROLE_" + RrpgAuthProperties.HOST_ROLE));
-            // Identify the user by the stable OIDC "sub" claim (the default).
-            return new DefaultOidcUser(authorities, user.getIdToken(), user.getUserInfo());
+            return user;
         };
     }
 }

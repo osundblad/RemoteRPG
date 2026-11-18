@@ -22,10 +22,10 @@ import { PageHeader } from '../ui/page-header';
         [subtitle]="
           serverAdmin()
             ? 'All campaigns stored on this RemoteRPG server.'
-            : 'Your campaign. Sign in with Google as a host to manage every campaign on this server.'
+            : 'Your campaign. Only an admin manages every campaign on this server.'
         "
       >
-        @if (serverAdmin()) {
+        @if (canImport()) {
           <input
             #importInput
             type="file"
@@ -503,10 +503,12 @@ export class AdminPage implements OnInit {
   protected readonly error = signal<string | null>(null);
   protected readonly importing = signal(false);
   /**
-   * Whether the caller administers the whole server: always without the Google sign-in gate, else only a host signed
-   * in with Google. Anyone else sees and manages just their own campaign, and cannot import one.
+   * Whether the caller administers the whole server: always without the Google sign-in gate, else an admin or
+   * superadmin. Anyone else sees and manages just their own campaign (see AccessControl.md).
    */
   protected readonly serverAdmin = signal(true);
+  /** Whether the caller may import a campaign: like creating one, it needs an approved user when the gate is on. */
+  protected readonly canImport = signal(true);
   protected readonly opening = signal(false);
   /** The caller's identity in the campaign imported last, so they can enter it. */
   protected readonly imported = signal<SessionInfo | null>(null);
@@ -549,7 +551,10 @@ export class AdminPage implements OnInit {
   private async loadAuthStatus(): Promise<void> {
     try {
       const status = await firstValueFrom(this.api.authStatus());
-      this.serverAdmin.set(!status.loginRequired || status.canHost);
+      this.serverAdmin.set(
+        !status.loginRequired || status.role === 'ADMIN' || status.role === 'SUPERADMIN',
+      );
+      this.canImport.set(!status.loginRequired || status.canHost);
     } catch {
       // Keep offering everything: the server refuses what the caller may not do.
     }

@@ -35,23 +35,34 @@ class AdminAccessTests {
         private final AdminAccess access = new AdminAccess(new RrpgAuthProperties(true, List.of("host@example.com")));
 
         @Test
-        void aSignedInHostAdministersEveryCampaign() {
-            Principal host = signedIn(gm, "GM", RrpgAuthProperties.HOST_ROLE);
+        void anAdminAdministersEveryCampaign() {
+            Principal admin = signedIn(gm, "GM", RrpgAuthProperties.HOST_ROLE, RrpgAuthProperties.ADMIN_ROLE);
 
-            assertThat(access.serverAdmin(host)).isTrue();
-            assertThatCode(() -> access.requireAdminOf(host, gm, UUID.randomUUID())).doesNotThrowAnyException();
-            assertThatCode(() -> access.requireServerAdmin(host)).doesNotThrowAnyException();
+            assertThat(access.serverAdmin(admin)).isTrue();
+            assertThatCode(() -> access.requireAdminOf(admin, gm, UUID.randomUUID())).doesNotThrowAnyException();
+            assertThatCode(() -> access.requireHost(admin)).doesNotThrowAnyException();
         }
 
         @Test
-        void anyOtherGmAdministersOnlyTheirOwnCampaign() {
+        void anApprovedUserMayImportACampaign_butAdministersOnlyTheirOwn() {
+            Principal approved = signedIn(gm, "GM", RrpgAuthProperties.HOST_ROLE);
+
+            assertThat(access.serverAdmin(approved)).isFalse();
+            assertThatCode(() -> access.requireHost(approved)).doesNotThrowAnyException();
+            assertThatCode(() -> access.requireAdminOf(approved, gm, ownCampaign)).doesNotThrowAnyException();
+            assertThatThrownBy(() -> access.requireAdminOf(approved, gm, UUID.randomUUID()))
+                    .isInstanceOf(ResponseStatusException.class);
+        }
+
+        @Test
+        void anyOtherGmAdministersOnlyTheirOwnCampaign_andCannotImport() {
             Principal rejoined = signedIn(gm, "GM");
 
             assertThat(access.serverAdmin(rejoined)).isFalse();
             assertThatCode(() -> access.requireAdminOf(rejoined, gm, ownCampaign)).doesNotThrowAnyException();
             assertThatThrownBy(() -> access.requireAdminOf(rejoined, gm, UUID.randomUUID()))
                     .isInstanceOf(ResponseStatusException.class);
-            assertThatThrownBy(() -> access.requireServerAdmin(rejoined)).isInstanceOf(ResponseStatusException.class);
+            assertThatThrownBy(() -> access.requireHost(rejoined)).isInstanceOf(ResponseStatusException.class);
         }
 
         @Test

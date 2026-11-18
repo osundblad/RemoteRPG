@@ -11,10 +11,10 @@ import java.security.Principal;
 import java.util.UUID;
 
 /**
- * Who may administer which campaigns on the admin page. With the hosting gate on, the server's administrators are the
- * hosts signed in with an allowlisted Google account: they may manage every campaign and import new ones. Any other
- * game master (e.g. one who came back with a rejoin link) manages only their own campaign. With the gate off nobody
- * signs in, so, as before, every game master administers the whole server.
+ * Who may administer which campaigns on the admin page (see AccessControl.md). With the hosting gate on, the server's
+ * administrators are the admins and superadmins: they may manage every campaign. Any other game master (an approved
+ * user, or one who came back with a rejoin link) manages only their own campaign; importing a campaign, like creating
+ * one, needs an approved user. With the gate off nobody signs in, so every game master administers the whole server.
  */
 @Component
 public class AdminAccess {
@@ -30,23 +30,31 @@ public class AdminAccess {
         if (!auth.requireGoogleLogin()) {
             return true;
         }
+        return has(principal, RrpgAuthProperties.ADMIN_ROLE);
+    }
+
+    /** Whether the caller may create campaigns: anyone without the gate, else an approved user. */
+    public boolean host(Principal principal) {
+        return !auth.requireGoogleLogin() || has(principal, RrpgAuthProperties.HOST_ROLE);
+    }
+
+    private static boolean has(Principal principal, String role) {
         return principal instanceof Authentication authentication && authentication.getAuthorities().stream()
-                .anyMatch(a -> a.getAuthority().equals("ROLE_" + RrpgAuthProperties.HOST_ROLE));
+                .anyMatch(a -> a.getAuthority().equals("ROLE_" + role));
     }
 
     /** Requires a server administrator, or the game master of this campaign. */
     public void requireAdminOf(Principal principal, ParticipantPrincipal actor, UUID sessionId) {
         if (!serverAdmin(principal) && !(actor.isGm() && actor.sessionId().equals(sessionId))) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "Only a host signed in with Google may manage other campaigns");
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only an admin may manage other campaigns");
         }
     }
 
-    /** Requires a server administrator, e.g. to import a new campaign. */
-    public void requireServerAdmin(Principal principal) {
-        if (!serverAdmin(principal)) {
+    /** Requires someone who may create campaigns, e.g. to import one. */
+    public void requireHost(Principal principal) {
+        if (!host(principal)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "Only a host signed in with Google may do that");
+                    "Only an approved user signed in with Google may do that");
         }
     }
 }

@@ -5,25 +5,30 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import java.util.List;
 
 /**
- * Who may host (run) a game. When {@link #requireGoogleLogin()} is on, creating a session requires a Google
- * sign-in whose email is in {@link #gmAllowlist()}. Off by default, so development and tests need no Google setup.
+ * Who may do what on the server (see AccessControl.md). When {@link #requireGoogleLogin()} is on, people sign in with
+ * Google; the {@link #superadmins()} are named here, in configuration, so that nobody can lock them out through the
+ * database. Off by default, so development and tests need no Google setup.
  */
 @ConfigurationProperties(prefix = "rrpg.auth")
-public record RrpgAuthProperties(boolean requireGoogleLogin, List<String> gmAllowlist) {
+public record RrpgAuthProperties(boolean requireGoogleLogin, List<String> superadmins) {
+
+    /** The authority of a user who may create campaigns (an approved user); {@code POST /api/sessions} requires it. */
+    public static final String HOST_ROLE = "GM_ALLOWED";
+    /** The authority of an admin or superadmin: they administer every campaign and the users. */
+    public static final String ADMIN_ROLE = "ADMIN";
+    /** The authority of a superadmin, named in configuration. */
+    public static final String SUPERADMIN_ROLE = "SUPERADMIN";
 
     public RrpgAuthProperties {
-        gmAllowlist = gmAllowlist == null ? List.of() : gmAllowlist;
+        superadmins = superadmins == null ? List.of() : superadmins;
     }
 
-    /** True when the given email is on the allowlist (case-insensitive, trimmed). */
-    public boolean allows(String email) {
+    /** True when the email is a superadmin's (case-insensitive, trimmed). */
+    public boolean isSuperadmin(String email) {
         if (email == null) {
             return false;
         }
         String normalized = email.trim();
-        return gmAllowlist.stream().anyMatch(allowed -> allowed.trim().equalsIgnoreCase(normalized));
+        return superadmins.stream().anyMatch(admin -> admin.trim().equalsIgnoreCase(normalized));
     }
-
-    /** The authority granted to an allowlisted host; {@code POST /api/sessions} requires it. */
-    public static final String HOST_ROLE = "GM_ALLOWED";
 }

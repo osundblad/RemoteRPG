@@ -61,7 +61,12 @@ export interface AuthStatus {
   canHost: boolean;
   /** The signed-in Google email, when known. */
   email: string | null;
+  /** What the signed-in user may do on the server (see AccessControl.md); null when not signed in. */
+  role?: ServerRole | null;
 }
+
+/** A signed-in user waiting for approval, an approved one, an admin, or a superadmin named in configuration. */
+export type ServerRole = 'PENDING' | 'USER' | 'ADMIN' | 'SUPERADMIN';
 
 /** A campaign summary available to game masters on the administration page. */
 export interface AdminSession {

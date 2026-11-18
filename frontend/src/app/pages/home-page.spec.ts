@@ -59,6 +59,20 @@ describe('HomePage hosting gate', () => {
     expect(el.textContent).toContain('olle@eris.se');
   });
 
+  it('says a signed-in account waits for approval, with no create form or sign-in', async () => {
+    const el = await render({
+      loginRequired: true,
+      canHost: false,
+      email: 'new@example.com',
+      role: 'PENDING',
+    });
+
+    expect(el.textContent).toContain('Signed in as new@example.com.');
+    expect(el.textContent).toContain('waiting for an admin to approve it');
+    expect(el.querySelector('input[name="sessionName"]')).toBeNull();
+    expect(el.querySelector('a.button')).toBeNull();
+  });
+
   it('shows the create form with no sign-in when hosting is open', async () => {
     const el = await render({ loginRequired: false, canHost: true, email: null });
 

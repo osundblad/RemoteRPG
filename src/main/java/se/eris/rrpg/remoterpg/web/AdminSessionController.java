@@ -100,12 +100,12 @@ public class AdminSessionController {
 
     /**
      * Creates a new campaign from an exported archive, with the caller as its game master. Like creating a campaign,
-     * this needs a server administrator: with the hosting gate on, a host signed in with Google.
+     * this needs an approved user when the hosting gate is on.
      */
     @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public SessionInfo importArchive(@RequestParam("file") MultipartFile file, Principal principal)
             throws IOException {
-        access.requireServerAdmin(principal);
+        access.requireHost(principal);
         try (InputStream in = file.getInputStream()) {
             return archives.importArchive(Principals.from(principal), in);
         }

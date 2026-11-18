@@ -147,8 +147,8 @@ flag, Compose falls back to a `.env` file in this directory, if present. Use the
 ### Restricting who can run a game
 
 By default, anyone who can reach the site can create a game (joining is always open). To limit hosting to specific
-people, turn on the Google sign-in gate: only an allowlisted Google account may create a game. Players still join
-with just a join code and never sign in.
+people, turn on the Google sign-in gate: then only approved Google accounts may create a game. Players still join
+with just a join code and need not sign in. [AccessControl.md](AccessControl.md) describes the model.
 
 1. Create an OAuth 2.0 **Web application** client at
    <https://console.cloud.google.com/apis/credentials>. Set the authorized redirect URI to
@@ -159,12 +159,15 @@ with just a join code and never sign in.
 SPRING_PROFILES_ACTIVE=prod
 GOOGLE_CLIENT_ID=your-google-client-id
 GOOGLE_CLIENT_SECRET=your-google-client-secret
-RRPG_GM_ALLOWLIST=example@gmail.com,another.gm.example@gmail.com
+RRPG_SUPERADMINS=example@gmail.com,another.gm.example@gmail.com
 ```
 
-Now the home page shows **Sign in with Google** instead of the create form until an allowlisted account signs in.
-Anyone else is refused. The allowlist is checked on every request, so taking an email off it (and restarting) ends
-that host's sign-in at once. Leaving `SPRING_PROFILES_ACTIVE` unset keeps hosting open to everyone (as in `.env.dev`).
+Now the home page shows **Sign in with Google** instead of the create form. Anyone can sign in: a new account waits
+for an admin's approval before it can create games, and the superadmins in `RRPG_SUPERADMINS` are approved at once
+(their Google email must be verified). Roles are checked on every request, so taking an email off
+`RRPG_SUPERADMINS` (and restarting) ends that superadmin's rights at once. Before user accounts the setting was called
+`RRPG_GM_ALLOWLIST`: rename it to `RRPG_SUPERADMINS` in your env file. Leaving `SPRING_PROFILES_ACTIVE` unset keeps
+hosting open to everyone (as in `.env.dev`).
 The gate is also off in development (`-Pdev` / `ng serve`) and in the tests.
 
 ### Trying it locally with Docker first
@@ -240,7 +243,7 @@ Environment variables used by the app:
 | `DB_USER`, `DB_PASSWORD`                   | `remoterpg`, `remoterpg`                     | Database credentials                                   |
 | `RRPG_ALLOWED_ORIGINS`                     | (empty: same origin only)                    | Extra allowed WebSocket origins, comma separated       |
 | `SERVER_SERVLET_SESSION_COOKIE_SECURE`     | `false`                                      | Set `true` when served over HTTPS (Compose does this)  |
-| `RRPG_GM_ALLOWLIST`                        | (empty)                                      | Emails allowed to host, comma separated (prod profile) |
+| `RRPG_SUPERADMINS`                         | (empty)                                      | Superadmins' emails, comma separated (prod profile)    |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | (empty)                                      | Google OAuth client, used by the `prod` profile        |
 | `RRPG_IMAGES_PLAYERCAMPAIGNLIMIT`          | `1GB`                                        | Players may upload while a campaign's images are below |
 | `RRPG_JOIN_MAXFAILURES`                    | `10`                                         | Wrong join codes an address may try per window         |
@@ -250,7 +253,7 @@ The Google sign-in gate for hosting is on only with the `prod` profile (`SPRING_
 [Restricting who can run a game](#restricting-who-can-run-a-game).
 
 Used by `docker-compose.yaml`: `DOMAIN` (default `localhost`) and `POSTGRES_PASSWORD` (required);
-optionally `SPRING_PROFILES_ACTIVE`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `RRPG_GM_ALLOWLIST`. Supply
+optionally `SPRING_PROFILES_ACTIVE`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `RRPG_SUPERADMINS`. Supply
 them with an env file: `docker compose --env-file .env.prod up -d --build` (or `--env-file .env.dev` for a local
 trial). Compose reads the env file only for its own `${...}` substitution; nothing here is a Docker build
 argument, so the same image works for every environment.
@@ -267,10 +270,9 @@ master; players join it with its new join code. Participants are not exported, s
 The swap icon to the left of a campaign's **Export** button switches you to that campaign as its game master (it is
 greyed out for the campaign you are in).
 
-Who sees which campaigns here depends on the Google sign-in gate. With it on, a host signed in with an allowlisted
-Google account manages every campaign on the server: switching, Export, Delete and Import. A game master who is not
-signed in (for example one who came back with a rejoin link) sees and manages only their own campaign and cannot
-import. With the gate off nobody signs in, so every game master manages every campaign: only run a server without the
+Who sees which campaigns here depends on the Google sign-in gate. With it on, an admin or superadmin manages every
+campaign on the server: switching, Export, Delete and Import. Any other game master sees and manages only their own
+campaign; an approved user can also import one, as they can create one. With the gate off nobody signs in, so every game master manages every campaign: only run a server without the
 gate for people you trust.
 ## Tests
 

@@ -47,11 +47,20 @@ import { tabParticipant } from '../core/tab-login';
             </ul>
           </section>
         }
-        @if (needsSignIn()) {
+        @if (awaitingApproval()) {
+          <section class="card">
+            <h2>Run a game</h2>
+            <p class="hint">Signed in as {{ auth()?.email }}.</p>
+            <p class="hint">
+              Your account is waiting for an admin to approve it. Until then you can join games as a
+              player.
+            </p>
+          </section>
+        } @else if (needsSignIn()) {
           <section class="card">
             <h2>Run a game</h2>
             <p class="hint">
-              Running a game is restricted. Sign in with an approved Google account.
+              Running a game is restricted. Sign in with Google; an admin approves new accounts.
             </p>
             <a class="button" [href]="googleLoginUrl">Sign in with Google</a>
           </section>
@@ -238,7 +247,7 @@ export class HomePage implements OnInit {
   async ngOnInit(): Promise<void> {
     // A failed Google sign-in bounces back here with ?denied.
     if (typeof window !== 'undefined' && window.location.search.includes('denied')) {
-      this.error.set('That Google account is not allowed to run games.');
+      this.error.set('That Google account is blocked.');
     }
     await this.loadAuthStatus();
 
@@ -272,6 +281,12 @@ export class HomePage implements OnInit {
   protected async open(login: SessionInfo): Promise<void> {
     this.store.enter(login);
     await this.router.navigate(['/board']);
+  }
+
+  /** Signed in, but not approved yet: hosting waits for an admin. */
+  protected awaitingApproval(): boolean {
+    const auth = this.auth();
+    return auth !== null && auth.loginRequired && auth.role === 'PENDING';
   }
 
   /** Hosting is blocked until the visitor signs in with an approved Google account. */

@@ -133,28 +133,46 @@ describe('AdminPage', () => {
     expect(root.querySelector('tbody')?.textContent).toContain('7');
   });
 
-  it('offers importing a campaign to a host signed in with Google, or to every GM without the sign-in gate', async () => {
-    const importButton = (root: HTMLElement) =>
-      [...root.querySelectorAll('button')].find((b) => b.textContent?.includes('Import campaign'));
+  const importButton = (root: HTMLElement) =>
+    [...root.querySelectorAll('button')].find((b) => b.textContent?.includes('Import campaign'));
 
-    expect(importButton((await render()).root)).toBeDefined();
+  it('shows every campaign and import to an admin, and to every GM without the sign-in gate', async () => {
+    const open = await render();
+    expect(importButton(open.root)).toBeDefined();
+    expect(open.root.textContent).toContain('All campaigns stored on this RemoteRPG server.');
     TestBed.resetTestingModule();
-    const host = await render([campaign], { loginRequired: true, canHost: true, email: 'a@b.c' });
-    expect(importButton(host.root)).toBeDefined();
-    expect(host.root.textContent).toContain('All campaigns stored on this RemoteRPG server.');
+
+    const admin = await render([campaign], {
+      loginRequired: true,
+      canHost: true,
+      email: 'a@b.c',
+      role: 'ADMIN',
+    });
+    expect(importButton(admin.root)).toBeDefined();
+    expect(admin.root.textContent).toContain('All campaigns stored on this RemoteRPG server.');
   });
 
-  it('offers no import to a GM who is not a signed-in host, and says why they see only their campaign', async () => {
+  it('lets an approved user import, but says they manage only their own campaign', async () => {
+    const { root } = await render([currentCampaign], {
+      loginRequired: true,
+      canHost: true,
+      email: 'a@b.c',
+      role: 'USER',
+    });
+
+    expect(importButton(root)).toBeDefined();
+    expect(root.textContent).toContain('Your campaign. Only an admin manages every campaign');
+  });
+
+  it('offers no import to a GM who is not an approved user', async () => {
     const { root } = await render([currentCampaign], {
       loginRequired: true,
       canHost: false,
       email: null,
     });
 
-    expect(
-      [...root.querySelectorAll('button')].some((b) => b.textContent?.includes('Import campaign')),
-    ).toBe(false);
-    expect(root.textContent).toContain('Sign in with Google as a host to manage every campaign');
+    expect(importButton(root)).toBeUndefined();
+    expect(root.textContent).toContain('Only an admin manages every campaign');
   });
 
   it('offers every campaign as a download', async () => {
