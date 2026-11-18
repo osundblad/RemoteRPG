@@ -1,5 +1,13 @@
 # TODO
 
+## Next
+
+* People list icons
+    * the owner shown by the crown icon used in the top bar, instead of the text "Owner" after the GM
+    * a guest icon for participants who are not signed in (anonymous)
+    * an admin icon for admins and superadmins
+    * a person can have several icons, e.g. GM and admin
+
 ## Bugs
 
 ## Interesting features to think about
