@@ -731,7 +731,8 @@ public class BoardService {
 
     /**
      * GM only: a copy of an object, with everything but its id, one square right of and below it (as far as the
-     * coordinates allow) and on top of the other objects. It shows the same picture, not a copy of it.
+     * coordinates allow) and on top of the other objects. It shows the same picture, not a copy of it, and starts
+     * hidden from the players, like any new object.
      */
     public BoardEvent duplicateObject(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
                                       DuplicateObjectCommand cmd) {
@@ -751,7 +752,6 @@ public class BoardService {
         copy.setColor(original.getColor());
         copy.setRotation(original.getRotation());
         copy.setPlayersCanMove(original.isPlayersCanMove());
-        copy.setRevealed(original.isRevealed());
         copy.setBlocksVision(original.isBlocksVision());
         copy.setVisionLimit(original.getVisionLimit());
         copy.setOpacity(original.getOpacity());

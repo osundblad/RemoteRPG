@@ -172,8 +172,8 @@ end of a row:
 - **Grip (GM):** drag a row up or down (or focus the grip and use the arrow keys) to draw the object above or below
   others. The GM can also right-click a row, or the object on the map (without dragging, which pans), for **Bring to
   front** and **Send to back**, which move its row to the top or the bottom of the list, and **Duplicate**, which
-  puts a copy of it (everything but its place: one square right of and below it, on top) on the map. The copy shows
-  the same picture; nothing is uploaded again.
+  puts a copy of it (everything but its place: one square right of and below it, on top) on the map, hidden from the
+  players like any new object. The copy shows the same picture; nothing is uploaded again.
 - **Eye (GM):** reveal the object to the players, or hide it again (with several selected: all of them, as the one
   clicked). New objects start hidden.
 - **Pencil (GM):** open the object's editor below the list: **Name**, **Description** (Markdown, shown to the players

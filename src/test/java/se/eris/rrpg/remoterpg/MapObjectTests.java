@@ -224,7 +224,7 @@ class MapObjectTests {
     }
 
     @Test
-    void theGmDuplicatesAnObjectWithEverythingButItsIdOneSquareFurtherOnAndOnTop() {
+    void theGmDuplicatesAnObjectWithEverythingButItsIdOneSquareFurtherOnOnTopAndHidden() {
         UUID id = add(100, 100).object().id();
         board.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(id, "Smoke", picture, 2, 3, true, true,
                 false, false, "#336699", "Thick *smoke*", 2, 0.6));
@@ -238,7 +238,7 @@ class MapObjectTests {
         MapObjectDto copy = duplicated.object();
         assertThat(copy.id()).isNotEqualTo(id);
         assertThat(copy).usingRecursiveComparison()
-                .ignoringFields("id", "x", "y", "stackOrder")
+                .ignoringFields("id", "x", "y", "stackOrder", "revealed")
                 .isEqualTo(original);
         // The same picture, not a copy of it.
         assertThat(copy.imageId()).isEqualTo(picture);
@@ -246,8 +246,11 @@ class MapObjectTests {
         assertThat(copy.x()).isEqualTo(210);
         assertThat(copy.y()).isEqualTo(280);
         assertThat(objectsOf(gm)).extracting(MapObjectDto::id).containsExactly(id, above, copy.id());
-        // Revealed like the original, so the players get it too.
-        assertThat(objectsOf(player)).extracting(MapObjectDto::id).contains(copy.id());
+        // Hidden from the players, like any new object, although the original is revealed.
+        assertThat(original.revealed()).isTrue();
+        assertThat(copy.revealed()).isFalse();
+        assertThat(filter.forPlayers(duplicated)).isNull();
+        assertThat(objectsOf(player)).extracting(MapObjectDto::id).containsExactly(id);
     }
 
     @Test

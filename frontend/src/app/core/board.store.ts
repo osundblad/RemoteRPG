@@ -555,7 +555,7 @@ export class BoardStore {
     this.sendToMap('object/add', command);
   }
 
-  /** GM only: a copy of the object, one square right of and below it, on top; it shows the same picture. */
+  /** GM only: a hidden copy of the object, one square right of and below it, on top; it shows the same picture. */
   duplicateObject(objectId: string): void {
     this.sendToMap('object/duplicate', { objectId });
   }
