@@ -182,7 +182,7 @@ stays one user (see [AccessControl.md](AccessControl.md)).
   superadmin can sign in with Discord too.
 - **Telegram:** in Telegram, send `/newbot` to **@BotFather** and keep the token it gives; then `/setdomain` for that
   bot with your domain (Telegram only lets people sign in there, so not on localhost). Put the token in `.env.prod` as
-  `TELEGRAM_BOT_TOKEN`. Telegram gives no email: admins recognise Telegram users by their name on the Users page.
+  `TELEGRAM_BOT_TOKEN`. Telegram gives no email: admins recognize Telegram users by their name on the Users page.
 
 Restart with `docker compose --env-file .env.prod up -d` after changing `.env.prod`.
 
