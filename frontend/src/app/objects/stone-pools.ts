@@ -47,7 +47,16 @@ const WATER_OPTIONS = [
 
 const shapeOf = (s: Settings) =>
   ['round', 'octagon'].includes(text(s, 'shape')) ? text(s, 'shape') : 'rectangle';
-const stoneOf = (s: Settings) => (POOL_STONES[text(s, 'stone')] ?? POOL_STONES['granite']).color;
+const rimOf = (s: Settings) =>
+  ['small', 'concrete'].includes(text(s, 'rim')) ? text(s, 'rim') : 'large';
+/** Concrete is its own grey; stones are the chosen stone. */
+const stoneOf = (s: Settings) =>
+  rimOf(s) === 'concrete'
+    ? CONCRETE
+    : (POOL_STONES[text(s, 'stone')] ?? POOL_STONES['granite']).color;
+const CONCRETE = '#a7a39b';
+/** How wide the rim is, in squares. */
+const RIM_WIDTHS: Record<string, number> = { narrow: 0.18, medium: 0.3, wide: 0.45 };
 const waterOf = (s: Settings) =>
   text(s, 'water') in POOL_WATERS ? POOL_WATERS[text(s, 'water')] : POOL_WATERS['clear'];
 const fountainOf = (s: Settings) =>
@@ -80,10 +89,31 @@ export const STONE_POOLS: ObjectGenerator = {
       showIf: (s) => shapeOf(s) === 'rectangle',
     },
     {
+      key: 'rim',
+      label: 'Rim',
+      type: 'select',
+      options: [
+        { value: 'large', label: 'Large dressed stones' },
+        { value: 'small', label: 'Small stones' },
+        { value: 'concrete', label: 'Concrete, cast in one piece' },
+      ],
+    },
+    {
+      key: 'rimWidth',
+      label: 'Rim width',
+      type: 'select',
+      options: [
+        { value: 'narrow', label: 'Narrow' },
+        { value: 'medium', label: 'Medium' },
+        { value: 'wide', label: 'Wide' },
+      ],
+    },
+    {
       key: 'stone',
       label: 'Stone',
       type: 'select',
       options: Object.entries(POOL_STONES).map(([value, st]) => ({ value, label: st.label })),
+      showIf: (s) => rimOf(s) !== 'concrete',
     },
     { key: 'water', label: 'Water', type: 'select', options: WATER_OPTIONS },
     {
@@ -116,6 +146,8 @@ export const STONE_POOLS: ObjectGenerator = {
     shape: 'rectangle',
     width: 3,
     height: 2,
+    rim: 'large',
+    rimWidth: 'medium',
     stone: 'granite',
     water: 'clear',
     fountain: 'none',
@@ -166,7 +198,11 @@ export const STONE_POOLS: ObjectGenerator = {
       rand,
       ink: Math.max(1.5, size * 0.012),
       margin: size * 0.05,
-      rim: Math.min(PX_PER_SQUARE * 0.3, size * 0.14),
+      rim: Math.min(
+        PX_PER_SQUARE * (RIM_WIDTHS[text(settings, 'rimWidth')] ?? RIM_WIDTHS['medium']),
+        size * 0.2,
+      ),
+      rimKind: rimOf(settings),
     };
     const outer = outline(pool, 0);
     const inner = outline(pool, pool.rim);
@@ -179,7 +215,10 @@ export const STONE_POOLS: ObjectGenerator = {
     ctx.fill();
     // The bedding under the rim shows in the joints, and where a stone is missing.
     tracePolygon(ctx, outer);
-    ctx.fillStyle = pool.condition === 'ruined' ? '#5a4a36' : shade(pool.stone, -0.55);
+    ctx.fillStyle =
+      pool.condition === 'ruined'
+        ? '#5a4a36'
+        : shade(pool.stone, pool.rimKind === 'concrete' ? -0.3 : -0.55);
     ctx.fill();
 
     basin(pool, inner);
@@ -218,6 +257,8 @@ interface Basin {
   margin: number;
   /** How wide the rim is. */
   rim: number;
+  /** Large dressed stones, small stones in courses, or concrete. */
+  rimKind: string;
 }
 
 /** The pool's corners, or for a round one many points on its circle, {@code inset} in from the outside. */
@@ -376,48 +417,75 @@ function flagstones(pool: Basin, inner: Point[]): void {
 }
 
 /**
- * The rim: dressed stones about half a square long, each a little different, the bedding showing between them. An
- * old rim has stones knocked askew, cracked or gone.
+ * The rim: dressed stones, each a little different, the bedding showing between them; large ones across the whole
+ * rim, about as long as the design makes them, or small ones in courses with their joints staggered. Concrete is cast
+ * in one piece instead. An old rim has stones knocked askew, cracked or gone.
  */
 function rimStones(pool: Basin): void {
+  if (pool.rimKind === 'concrete') {
+    concreteRim(pool);
+    return;
+  }
   const { ctx, rand, stone, condition } = pool;
-  const block = PX_PER_SQUARE * 0.5;
+  const small = pool.rimKind === 'small';
+  const block = PX_PER_SQUARE * (small ? between(rand, 0.17, 0.26) : between(rand, 0.4, 0.75));
+  const courses = small ? Math.max(2, Math.round(pool.rim / (PX_PER_SQUARE * 0.15))) : 1;
+  // Where the joints fall along a run of {@code count} stones, from 0 to 1: staggered by half a stone in every other
+  // course, and each a little off, so no two stones are quite the same length.
+  const joints = (count: number, course: number): number[] => {
+    const offset = course % 2 ? 0.5 : 0;
+    const inner: number[] = [];
+    for (let k = 1; k <= count; k++) {
+      const t = (k - offset + between(rand, -0.22, 0.22)) / count;
+      if (t > 0.02 && t < 0.98) {
+        inner.push(t);
+      }
+    }
+    return [0, ...inner.sort((a, b) => a - b), 1];
+  };
   const blocks: Point[][] = [];
   if (pool.shape === 'round') {
     const cx = pool.w / 2;
     const r0 = pool.w / 2 - pool.margin;
-    const r1 = r0 - pool.rim;
-    const count = Math.max(6, Math.round((2 * Math.PI * r0) / block));
-    for (let i = 0; i < count; i++) {
-      const a0 = (i / count) * Math.PI * 2;
-      const a1 = ((i + 1) / count) * Math.PI * 2;
-      const arc = (r: number, from: number, to: number) =>
-        [0, 1, 2, 3].map((k) => {
-          const a = from + ((to - from) * k) / 3;
-          return { x: cx + Math.cos(a) * r, y: cx + Math.sin(a) * r };
-        });
-      blocks.push([...arc(r0, a0, a1), ...arc(r1, a1, a0)]);
+    const start = rand() * Math.PI * 2;
+    for (let c = 0; c < courses; c++) {
+      const ro = r0 - (pool.rim * c) / courses;
+      const ri = r0 - (pool.rim * (c + 1)) / courses;
+      const count = Math.max(6, Math.round((2 * Math.PI * (ro + ri)) / 2 / block));
+      const ts = joints(count, c);
+      for (let k = 0; k < ts.length - 1; k++) {
+        const a0 = start + ts[k] * Math.PI * 2;
+        const a1 = start + ts[k + 1] * Math.PI * 2;
+        const arc = (r: number, from: number, to: number) =>
+          [0, 1, 2, 3].map((n) => {
+            const a = from + ((to - from) * n) / 3;
+            return { x: cx + Math.cos(a) * r, y: cx + Math.sin(a) * r };
+          });
+        blocks.push([...arc(ro, a0, a1), ...arc(ri, a1, a0)]);
+      }
     }
   } else {
     const outer = outline(pool, 0);
     const inner = outline(pool, pool.rim);
+    const lerp = (a: Point, b: Point, t: number) => ({
+      x: a.x + (b.x - a.x) * t,
+      y: a.y + (b.y - a.y) * t,
+    });
     outer.forEach((o0, i) => {
       const j = (i + 1) % outer.length;
-      const o1 = outer[j];
-      const i0 = inner[i];
-      const i1 = inner[j];
-      const count = Math.max(1, Math.round(Math.hypot(o1.x - o0.x, o1.y - o0.y) / block));
-      const lerp = (a: Point, b: Point, t: number) => ({
-        x: a.x + (b.x - a.x) * t,
-        y: a.y + (b.y - a.y) * t,
-      });
-      for (let k = 0; k < count; k++) {
-        blocks.push([
-          lerp(o0, o1, k / count),
-          lerp(o0, o1, (k + 1) / count),
-          lerp(i0, i1, (k + 1) / count),
-          lerp(i0, i1, k / count),
-        ]);
+      // A point {@code t} along this side and {@code f} of the way in across the rim.
+      const at = (t: number, f: number) =>
+        lerp(lerp(o0, outer[j], t), lerp(inner[i], inner[j], t), f);
+      for (let c = 0; c < courses; c++) {
+        const f0 = c / courses;
+        const f1 = (c + 1) / courses;
+        const a = at(0, (f0 + f1) / 2);
+        const b = at(1, (f0 + f1) / 2);
+        const count = Math.max(1, Math.round(Math.hypot(b.x - a.x, b.y - a.y) / block));
+        const ts = joints(count, c + i);
+        for (let k = 0; k < ts.length - 1; k++) {
+          blocks.push([at(ts[k], f0), at(ts[k + 1], f0), at(ts[k + 1], f1), at(ts[k], f1)]);
+        }
       }
     });
   }
@@ -458,12 +526,13 @@ function rimStones(pool: Basin): void {
     ctx.lineWidth = pool.ink * 0.4;
     ctx.stroke();
     if (condition !== 'kept' && rand() < 0.35) {
+      const patch = small ? pool.rim / courses : pool.rim;
       ctx.beginPath();
       ctx.ellipse(
         cx,
         cy,
-        pool.rim * between(rand, 0.15, 0.3),
-        pool.rim * between(rand, 0.1, 0.2),
+        patch * between(rand, 0.15, 0.3),
+        patch * between(rand, 0.1, 0.2),
         rand() * Math.PI,
         0,
         Math.PI * 2,
@@ -477,12 +546,112 @@ function rimStones(pool: Basin): void {
   }
 }
 
+/**
+ * A rim of concrete cast in one piece: smooth, lightly mottled, with hairline cracks when weathered; an old one has
+ * spalled, chunks gone showing the coarse stones it was mixed with.
+ */
+function concreteRim(pool: Basin): void {
+  const { ctx, w, h, size, rand, stone, condition, seed } = pool;
+  const outer = outline(pool, 0);
+  const inner = outline(pool, pool.rim);
+  const ring = () => {
+    ctx.beginPath();
+    outer.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+    ctx.closePath();
+    inner.forEach((p, i) => (i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y)));
+    ctx.closePath();
+  };
+  // A random point on the rim, {@code f} of the way in from its outer edge (random when not given).
+  const onRim = (f = rand()): Point => {
+    const i = Math.floor(rand() * outer.length);
+    const j = (i + 1) % outer.length;
+    const t = rand();
+    const along = (a: Point[]) => ({
+      x: a[i].x + (a[j].x - a[i].x) * t,
+      y: a[i].y + (a[j].y - a[i].y) * t,
+    });
+    const o = along(outer);
+    const n = along(inner);
+    return { x: o.x + (n.x - o.x) * f, y: o.y + (n.y - o.y) * f };
+  };
+  ring();
+  const lit = ctx.createLinearGradient(0, 0, w, h);
+  lit.addColorStop(0, shade(stone, 0.18));
+  lit.addColorStop(1, shade(stone, -0.12));
+  ctx.fillStyle = lit;
+  ctx.fill('evenodd');
+  ctx.save();
+  ring();
+  ctx.clip('evenodd');
+  // Mottling: specks lighter and darker, following the noise.
+  for (let i = 0, n = Math.round(((w + h) / PX_PER_SQUARE) * 30); i < n; i++) {
+    const { x, y } = onRim();
+    ctx.beginPath();
+    ctx.arc(x, y, size * between(rand, 0.003, 0.008), 0, Math.PI * 2);
+    ctx.fillStyle = rgba(shade(stone, perlin(x, y, size * 0.3, seed) > 0 ? 0.3 : -0.35), 0.45);
+    ctx.fill();
+  }
+  if (condition === 'ruined') {
+    // Spalled patches: the surface gone, the aggregate showing.
+    for (let i = 0, n = wholeBetween(rand, 3, 6); i < n; i++) {
+      const { x: cx, y: cy } = onRim(0.5);
+      const r = pool.rim * between(rand, 0.4, 0.8);
+      tracePolygon(
+        ctx,
+        Array.from({ length: 7 }, (_, k) => {
+          const a = (k / 7) * Math.PI * 2;
+          const d = r * between(rand, 0.6, 1);
+          return { x: cx + Math.cos(a) * d, y: cy + Math.sin(a) * d * 0.8 };
+        }),
+      );
+      ctx.fillStyle = shade(stone, -0.35);
+      ctx.fill();
+      for (let k = 0; k < 6; k++) {
+        ctx.beginPath();
+        ctx.arc(
+          cx + between(rand, -0.6, 0.6) * r,
+          cy + between(rand, -0.5, 0.5) * r,
+          r * between(rand, 0.08, 0.16),
+          0,
+          Math.PI * 2,
+        );
+        ctx.fillStyle = shade('#8a8680', between(rand, -0.2, 0.2));
+        ctx.fill();
+      }
+    }
+  }
+  if (condition !== 'kept') {
+    for (let i = 0, n = condition === 'ruined' ? 6 : 3; i < n; i++) {
+      // Hairline cracks across the rim, kept within it.
+      const c = onRim(0.5);
+      cracks(ctx, c.x, c.y, pool.rim * 0.5, shade(stone, -0.6), rand, pool.ink, 1);
+    }
+  }
+  ctx.restore();
+  ring();
+  ctx.strokeStyle = shade(stone, -0.55);
+  ctx.lineWidth = pool.ink * 0.6;
+  ctx.stroke();
+}
+
 /** The fountain in the middle: a spout on a pedestal, tiered bowls or a statue, with splashes where water falls. */
 function drawFountain(pool: Basin, inner: Point[], fountain: string, figure: string): void {
   const { ctx, w, h, rand, stone, water, condition } = pool;
   const cx = w / 2;
   const cy = h / 2;
-  const room = Math.min(...inner.map((p) => Math.hypot(p.x - cx, p.y - cy)));
+  // How far the basin reaches from its middle: to its nearest side, not its corners.
+  const room = Math.min(
+    ...inner.map((p, i) => {
+      const q = inner[(i + 1) % inner.length];
+      const dx = q.x - p.x;
+      const dy = q.y - p.y;
+      const t = Math.max(
+        0,
+        Math.min(1, ((cx - p.x) * dx + (cy - p.y) * dy) / (dx * dx + dy * dy || 1)),
+      );
+      return Math.hypot(p.x + dx * t - cx, p.y + dy * t - cy);
+    }),
+  );
   const flowing = water !== null && condition !== 'ruined';
   const ring = (r: number, tone: number, filled: Water | null) => {
     ctx.beginPath();
