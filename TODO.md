@@ -27,6 +27,12 @@
     * selected PCs (select multiple with command click)
     * selected NPCs
 
+* More ways to sign in (Google, Discord and Telegram are done)
+    * email/username and password, stored hashed (needs email for verification and password reset)
+    * passkeys (Face ID, Touch ID, security keys)
+    * email magic link or code
+    * other OpenID Connect providers (Microsoft, Apple, GitHub, a self-hosted Keycloak/Authentik)
+
 ___
 
 ## Done
@@ -131,3 +137,7 @@ ___
   admins; campaign owners, GMs and players, with GMs entering as players; blocking takes effect at once. Only the
   owner (or an admin) deletes a campaign, and only the owner (or a superadmin) switches to it and downloads it;
   admins use the Game sessions page without being in a campaign.
+* 2026-11-18 Sign in with Discord and Telegram, besides Google: one user can have several ways to sign in, linked by an
+  email a provider verified (Google, Discord) or by signing in another way while signed in (Telegram gives no email).
+  Superadmins are whoever has a verified email in RRPG_SUPERADMINS, whichever way they sign in. The home page offers
+  the configured ways and lets someone signed in add another; the Users page shows how each user signs in.
