@@ -12,6 +12,8 @@
   /* Text that tells something went wrong or worked. */
   --error: #ff8a80;
   --success: #46c46a;
+  /* The Game Master's crown, in the top bar and for the owner in People. */
+  --gold: #e6b33a;
   /* The red for marks that must stand out: a lowered value, a hovered trashcan, a field with a mistake. */
   --error-strong: #ff6b6b;
   /* Background of destructive buttons. */

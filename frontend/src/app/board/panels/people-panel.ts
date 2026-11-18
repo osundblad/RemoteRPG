@@ -202,7 +202,7 @@ import { ConfirmDialog } from '../confirm-dialog';
       display: inline-flex;
     }
     .badge.owner {
-      color: #e6b33a;
+      color: var(--gold);
     }
     .badge.admin {
       color: var(--accent);

@@ -41,6 +41,19 @@ describe('BoardHeader tool', () => {
   });
 });
 
+describe('BoardHeader role', () => {
+  it('shows a GM the golden crown, and a player the plain person', () => {
+    const gm = render(true).root.querySelector('.role')!;
+    expect(gm.getAttribute('aria-label')).toBe('Game Master');
+    expect(gm.classList).toContain('gm');
+    TestBed.resetTestingModule();
+
+    const player = render(false).root.querySelector('.role')!;
+    expect(player.getAttribute('aria-label')).toBe('Player');
+    expect(player.classList).not.toContain('gm');
+  });
+});
+
 describe('BoardHeader admin access', () => {
   it('shows the admin button to a GM and emits when clicked', () => {
     const { fixture, root } = render(true);

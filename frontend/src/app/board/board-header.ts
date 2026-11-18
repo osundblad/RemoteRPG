@@ -37,6 +37,7 @@ import { solidColor } from './color-box';
       {{ displayName() }}
       <span
         class="role"
+        [class.gm]="isGm()"
         role="img"
         [attr.aria-label]="isGm() ? 'Game Master' : 'Player'"
         [title]="isGm() ? 'Game Master' : 'Player'"
@@ -163,6 +164,9 @@ import { solidColor } from './color-box';
     }
     .role {
       display: inline-flex;
+    }
+    .role.gm {
+      color: var(--gold);
     }
     .conn.ok {
       color: var(--success);
