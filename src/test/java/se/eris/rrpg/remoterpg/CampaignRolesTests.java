@@ -47,7 +47,7 @@ class CampaignRolesTests {
     ParticipantPrincipal guest;
 
     private UUID user(String name) {
-        return users.save(new AppUser(UUID.randomUUID().toString(), name + "-" + tag + "@example.com", name)).getId();
+        return users.save(new AppUser(name + "-" + tag + "@example.com", name)).getId();
     }
 
     private static ParticipantPrincipal principal(SessionInfo info) {

@@ -67,11 +67,18 @@ export interface AuthStatus {
   loginRequired: boolean;
   /** True when this visitor is allowed to create a game. */
   canHost: boolean;
-  /** The signed-in Google email, when known. */
+  /** The signed-in user's email, or their name when they have none (signed in only with Telegram). */
   email: string | null;
   /** What the signed-in user may do on the server (see AccessControl.md); null when not signed in. */
   role?: ServerRole | null;
+  /** The ways to sign in this server offers. */
+  providers?: SignInProvider[];
+  /** Telegram's id for the server's bot, which opens Telegram's login page; null when Telegram is not offered. */
+  telegramBotId?: string | null;
 }
+
+/** A way to sign in (see AccessControl.md). */
+export type SignInProvider = 'GOOGLE' | 'DISCORD' | 'TELEGRAM';
 
 /** A signed-in user waiting for approval, an approved one, an admin, or a superadmin named in configuration. */
 export type ServerRole = 'PENDING' | 'USER' | 'ADMIN' | 'SUPERADMIN';
@@ -95,7 +102,8 @@ export interface AdminSession {
 /** A user on the users page (see AccessControl.md). */
 export interface AdminUser {
   id: string;
-  email: string;
+  /** Null for someone who signs in only with Telegram. */
+  email: string | null;
   name: string | null;
   status: UserStatus;
   admin: boolean;
@@ -103,6 +111,8 @@ export interface AdminUser {
   superadmin: boolean;
   createdAt: string;
   lastSignedInAt: string;
+  /** The ways they sign in. */
+  methods: SignInProvider[];
 }
 
 /** Waiting for an admin, approved, or blocked. */

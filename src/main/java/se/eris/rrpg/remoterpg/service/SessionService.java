@@ -118,7 +118,7 @@ public class SessionService {
         List<GameSession> all = sessions.findAllByOrderByCreatedAtDesc();
         Map<UUID, String> ownerEmails = users.findAllById(all.stream().map(GameSession::getOwnerUserId)
                         .filter(Objects::nonNull).collect(Collectors.toSet())).stream()
-                .collect(Collectors.toMap(AppUser::getId, AppUser::getEmail));
+                .collect(Collectors.toMap(AppUser::getId, Users::label));
         return all.stream().map(session -> {
             List<Participant> members = participants.findBySessionIdOrderByCreatedAt(session.getId());
             String gameMaster = members.stream()

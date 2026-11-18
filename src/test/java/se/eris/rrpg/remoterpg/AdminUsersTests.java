@@ -8,6 +8,8 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.AppUser;
+import se.eris.rrpg.remoterpg.domain.SignInProvider;
+import se.eris.rrpg.remoterpg.domain.UserIdentity;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.dto.AdminSessionDto;
 import se.eris.rrpg.remoterpg.dto.AdminUserDto;
@@ -16,11 +18,12 @@ import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.UpdateUserRequest;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
+import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.service.Users.Actor;
-import se.eris.rrpg.remoterpg.service.Users.GoogleAccount;
+import se.eris.rrpg.remoterpg.service.Users.Account;
 import se.eris.rrpg.remoterpg.service.Users.ServerRole;
 
 import java.util.UUID;
@@ -38,6 +41,8 @@ class AdminUsersTests {
     @Autowired
     AppUserRepository repository;
     @Autowired
+    UserIdentityRepository identities;
+    @Autowired
     SessionService sessions;
 
     AppUser pending;
@@ -48,7 +53,7 @@ class AdminUsersTests {
     Actor asSuperadmin;
 
     private AppUser user(String email, UserStatus status, boolean isAdmin) {
-        AppUser user = new AppUser(UUID.randomUUID().toString(), email, email);
+        AppUser user = new AppUser(email, email);
         user.setStatus(status);
         user.setAdmin(isAdmin);
         return repository.save(user);
@@ -130,7 +135,9 @@ class AdminUsersTests {
 
     @Test
     void anApprovalTakesEffectAtOnce() {
-        GoogleAccount account = new GoogleAccount(pending.getGoogleSub(), pending.getEmail(), true, "P");
+        String sub = UUID.randomUUID().toString();
+        identities.save(new UserIdentity(pending.getId(), SignInProvider.GOOGLE, sub));
+        Account account = Account.google(sub, pending.getEmail(), true, "P");
         assertThat(users.roleOf(account)).isEqualTo(ServerRole.PENDING);
 
         users.update(asAdmin, pending.getId(), new UpdateUserRequest(UserStatus.APPROVED, null));

@@ -12,21 +12,29 @@ import org.springframework.security.config.annotation.web.configurers.AbstractHt
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserRequest;
 import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService;
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.client.userinfo.DefaultOAuth2UserService;
+import org.springframework.security.oauth2.client.userinfo.OAuth2UserRequest;
 import org.springframework.security.oauth2.client.userinfo.OAuth2UserService;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2Error;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
+import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfTokenRequestAttributeHandler;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
+import se.eris.rrpg.remoterpg.domain.SignInProvider;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.security.CampaignLoginFilter;
 import se.eris.rrpg.remoterpg.security.CsrfCookieFilter;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.Users;
+
+import java.util.UUID;
 
 @Slf4j
 @Configuration
@@ -93,7 +101,9 @@ class SecurityConfig {
 
         if (gateHosting && googleAvailable) {
             http.oauth2Login(oauth -> oauth
-                    .userInfoEndpoint(info -> info.oidcUserService(oidcUserService(users)))
+                    .userInfoEndpoint(info -> info
+                            .oidcUserService(oidcUserService(users, userAccess))
+                            .userService(discordUserService(users, userAccess)))
                     .defaultSuccessUrl("/", true)
                     .failureUrl("/?denied"));
         } else if (gateHosting) {
@@ -109,17 +119,48 @@ class SecurityConfig {
      * blocked user is turned away. The roles are not kept with the sign-in: {@link CampaignLoginFilter} works them
      * out on every request, so approving or blocking takes effect at once.
      */
-    private OAuth2UserService<OidcUserRequest, OidcUser> oidcUserService(Users users) {
+    private OAuth2UserService<OidcUserRequest, OidcUser> oidcUserService(Users users, UserAccess userAccess) {
         OidcUserService delegate = new OidcUserService();
         return request -> {
             OidcUser user = delegate.loadUser(request);
-            Users.ServerRole role = users.signedIn(new Users.GoogleAccount(user.getSubject(), user.getEmail(),
-                    Boolean.TRUE.equals(user.getEmailVerified()), user.getFullName()));
-            if (role == Users.ServerRole.BLOCKED) {
-                throw new OAuth2AuthenticationException(new OAuth2Error("blocked"),
-                        "This Google account is blocked");
-            }
+            refuseBlocked(users.signedIn(Users.Account.google(user.getSubject(), user.getEmail(),
+                    Boolean.TRUE.equals(user.getEmailVerified()), user.getFullName()), signedInUser(userAccess)));
             return user;
         };
+    }
+
+    /**
+     * Loads the Discord user (Discord is plain OAuth2, not OpenID Connect) and records the sign-in, as for Google:
+     * Discord gives the account's id, email, whether Discord verified it, and its names.
+     */
+    private OAuth2UserService<OAuth2UserRequest, OAuth2User> discordUserService(Users users, UserAccess userAccess) {
+        DefaultOAuth2UserService delegate = new DefaultOAuth2UserService();
+        return request -> {
+            OAuth2User user = delegate.loadUser(request);
+            Object email = user.getAttribute("email");
+            Object globalName = user.getAttribute("global_name");
+            Object username = user.getAttribute("username");
+            refuseBlocked(users.signedIn(new Users.Account(SignInProvider.DISCORD, user.getName(),
+                    email == null ? null : email.toString(), Boolean.TRUE.equals(user.getAttribute("verified")),
+                    globalName != null ? globalName.toString() : username == null ? null : username.toString()),
+                    signedInUser(userAccess)));
+            return user;
+        };
+    }
+
+    /**
+     * The user already signed in on the browser that is signing in now, if any: a new way to sign in becomes theirs
+     * (see AccessControl.md).
+     */
+    private static UUID signedInUser(UserAccess userAccess) {
+        return RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes
+                ? userAccess.currentUserId(attributes.getRequest()).orElse(null)
+                : null;
+    }
+
+    private static void refuseBlocked(Users.ServerRole role) {
+        if (role == Users.ServerRole.BLOCKED) {
+            throw new OAuth2AuthenticationException(new OAuth2Error("blocked"), "This account is blocked");
+        }
     }
 }

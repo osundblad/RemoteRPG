@@ -3,8 +3,14 @@ import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { errorText } from '../core/generator-api.service';
-import { AdminUser, AuthStatus, UserStatus } from '../core/models';
+import { AdminUser, AuthStatus, SignInProvider, UserStatus } from '../core/models';
 import { PageHeader } from '../ui/page-header';
+
+const METHOD_LABELS: Record<SignInProvider, string> = {
+  GOOGLE: 'Google',
+  DISCORD: 'Discord',
+  TELEGRAM: 'Telegram',
+};
 
 const STATUS_LABELS: Record<UserStatus, string> = {
   PENDING: 'Waiting for approval',
@@ -13,7 +19,7 @@ const STATUS_LABELS: Record<UserStatus, string> = {
 };
 
 /**
- * The users who signed in with Google, for admins and superadmins (see AccessControl.md): approve, block and unblock
+ * The users who signed in (with Google, Discord or Telegram), for admins and superadmins (see AccessControl.md): approve, block and unblock
  * them; a superadmin also makes and unmakes admins. The server decides what each may do; the page only offers it.
  */
 @Component({
@@ -23,7 +29,7 @@ const STATUS_LABELS: Record<UserStatus, string> = {
     <main class="page">
       <app-page-header
         heading="Users"
-        subtitle="People who signed in with Google. New users wait for an admin's approval before they can run games."
+        subtitle="People who signed in. New users wait for an admin's approval before they can run games."
       />
 
       @if (error(); as message) {
@@ -40,6 +46,7 @@ const STATUS_LABELS: Record<UserStatus, string> = {
             <thead>
               <tr>
                 <th>User</th>
+                <th>Signs in with</th>
                 <th>Status</th>
                 <th>Role</th>
                 <th>Last signed in</th>
@@ -50,11 +57,12 @@ const STATUS_LABELS: Record<UserStatus, string> = {
               @for (user of users(); track user.id) {
                 <tr [class.pending]="user.status === 'PENDING'">
                   <td>
-                    <strong>{{ user.email }}</strong>
-                    @if (user.name) {
+                    <strong>{{ label(user) }}</strong>
+                    @if (user.email && user.name) {
                       <span class="muted">{{ user.name }}</span>
                     }
                   </td>
+                  <td>{{ methodsText(user) }}</td>
                   <td>{{ user.superadmin ? 'Approved' : statusLabels[user.status] }}</td>
                   <td>{{ user.superadmin ? 'Superadmin' : user.admin ? 'Admin' : 'User' }}</td>
                   <td>{{ user.lastSignedInAt | date: 'yyyy-MM-dd HH:mm' }}</td>
@@ -66,7 +74,7 @@ const STATUS_LABELS: Record<UserStatus, string> = {
                             type="button"
                             class="small"
                             [disabled]="busy()"
-                            [attr.aria-label]="'Approve ' + user.email"
+                            [attr.aria-label]="'Approve ' + label(user)"
                             (click)="update(user, { status: 'APPROVED' })"
                           >
                             {{ user.status === 'BLOCKED' ? 'Unblock' : 'Approve' }}
@@ -77,7 +85,7 @@ const STATUS_LABELS: Record<UserStatus, string> = {
                             type="button"
                             class="small danger"
                             [disabled]="busy()"
-                            [attr.aria-label]="'Block ' + user.email"
+                            [attr.aria-label]="'Block ' + label(user)"
                             (click)="update(user, { status: 'BLOCKED' })"
                           >
                             Block
@@ -89,7 +97,7 @@ const STATUS_LABELS: Record<UserStatus, string> = {
                             class="small"
                             [disabled]="busy()"
                             [attr.aria-label]="
-                              (user.admin ? 'Unmake admin ' : 'Make admin ') + user.email
+                              (user.admin ? 'Unmake admin ' : 'Make admin ') + label(user)
                             "
                             (click)="update(user, { admin: !user.admin })"
                           >
@@ -193,9 +201,25 @@ export class AdminUsersPage implements OnInit {
     return (
       !user.superadmin &&
       !!viewer &&
-      user.email !== viewer.email?.toLowerCase() &&
+      !this.isViewer(user, viewer) &&
       (!user.admin || this.superadmin())
     );
+  }
+
+  /** How a user is shown: their email, or their name when they have none (signed in only with Telegram). */
+  protected label(user: AdminUser): string {
+    return user.email ?? user.name ?? '(no name)';
+  }
+
+  protected methodsText(user: AdminUser): string {
+    return user.methods.map((m) => METHOD_LABELS[m]).join(', ');
+  }
+
+  /** Whether the user is the viewer, who is shown by email, or by name when they have none. */
+  private isViewer(user: AdminUser, viewer: AuthStatus): boolean {
+    return user.email
+      ? user.email === viewer.email?.toLowerCase()
+      : !!user.name && user.name === viewer.email;
   }
 
   protected async update(
@@ -208,7 +232,7 @@ export class AdminUsersPage implements OnInit {
       const updated = await firstValueFrom(this.api.updateUser(user.id, change));
       this.users.update((users) => users.map((u) => (u.id === updated.id ? updated : u)));
     } catch (e) {
-      this.error.set(errorText(e, `Could not change ${user.email}.`));
+      this.error.set(errorText(e, `Could not change ${this.label(user)}.`));
     } finally {
       this.busy.set(false);
     }

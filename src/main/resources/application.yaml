@@ -42,3 +42,6 @@ rrpg:
     require-google-login: false
     # Superadmins' emails, when require-google-login is on. Comma-separated via RRPG_SUPERADMINS.
     superadmins: ${RRPG_SUPERADMINS:}
+    # Telegram sign-in (see README): the bot's token from @BotFather; empty leaves Telegram out.
+    telegram:
+      bot-token: ${TELEGRAM_BOT_TOKEN:}

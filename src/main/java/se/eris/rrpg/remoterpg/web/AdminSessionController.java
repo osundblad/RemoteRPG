@@ -137,10 +137,11 @@ public class AdminSessionController {
         access.requireHost(principal);
         String gmName = login(principal)
                 .map(actor -> sessions.me(actor).displayName())
-                .or(() -> UserAccess.googleSignIn(request).flatMap(UserAccess::accountOf)
+                .or(() -> UserAccess.signIn(request).flatMap(UserAccess::accountOf)
                         .map(account -> account.name() == null || account.name().isBlank()
                                 ? account.email()
-                                : account.name()))
+                                : account.name())
+                        .filter(name -> !name.isBlank()))
                 .orElse("Game Master");
         try (InputStream in = file.getInputStream()) {
             return archives.importArchive(in, gmName.length() > 50 ? gmName.substring(0, 50) : gmName,

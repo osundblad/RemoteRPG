@@ -38,15 +38,15 @@ class UserAccessTests {
 
     @Test
     void readsTheGoogleAccountOfTheSignIn() {
-        Users.GoogleAccount account = UserAccess.accountOf(UserAccess.googleSignIn(signedIn()).orElseThrow())
+        Users.Account account = UserAccess.accountOf(UserAccess.signIn(signedIn()).orElseThrow())
                 .orElseThrow();
 
-        assertThat(account).isEqualTo(new Users.GoogleAccount("42", "olle@example.com", true, "Olle"));
+        assertThat(account).isEqualTo(Users.Account.google("42", "olle@example.com", true, "Olle"));
     }
 
     @Test
     void theCurrentUserIsTheSignedInOne() {
-        AppUser olle = new AppUser("42", "olle@example.com", "Olle");
+        AppUser olle = new AppUser("olle@example.com", "Olle");
         when(users.userOf(any())).thenReturn(Optional.of(olle));
 
         assertThat(access.currentUserId(signedIn())).contains(olle.getId());

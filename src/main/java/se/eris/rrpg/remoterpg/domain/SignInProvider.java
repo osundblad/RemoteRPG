@@ -1,0 +1,25 @@
+package se.eris.rrpg.remoterpg.domain;
+
+import java.util.Locale;
+import java.util.Optional;
+
+/** A way to sign in (see AccessControl.md). */
+public enum SignInProvider {
+    GOOGLE,
+    DISCORD,
+    TELEGRAM;
+
+    /** The provider of a Spring OAuth2 client registration id ("google", "discord", "telegram"). */
+    public static Optional<SignInProvider> ofRegistration(String registrationId) {
+        try {
+            return Optional.of(valueOf(registrationId.toUpperCase(Locale.ROOT)));
+        } catch (IllegalArgumentException | NullPointerException unknown) {
+            return Optional.empty();
+        }
+    }
+
+    /** The Spring OAuth2 client registration id of the provider. */
+    public String registrationId() {
+        return name().toLowerCase(Locale.ROOT);
+    }
+}

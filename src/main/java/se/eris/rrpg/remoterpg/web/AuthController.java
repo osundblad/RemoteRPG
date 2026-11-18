@@ -1,38 +1,110 @@
 package se.eris.rrpg.remoterpg.web;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.config.RrpgAuthProperties;
+import se.eris.rrpg.remoterpg.domain.SignInProvider;
 import se.eris.rrpg.remoterpg.dto.AuthStatus;
+import se.eris.rrpg.remoterpg.security.TelegramLogin;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.Users;
 
-/** Lets the SPA find out whether it must offer a Google sign-in before someone can run a game. */
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Lets the SPA find out whether it must offer signing in before someone can run a game, and how; and completes a
+ * Telegram sign-in (Google and Discord sign in through Spring Security's OAuth2 login).
+ */
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {
 
-    private final RrpgAuthProperties auth;
-    private final UserAccess users;
+    /** Discord's client id while Discord is not set up: Spring needs one, but nobody can sign in with it. */
+    static final String UNSET = "unset";
 
-    public AuthController(RrpgAuthProperties auth, UserAccess users) {
+    private final RrpgAuthProperties auth;
+    private final UserAccess access;
+    private final Users users;
+    private final TelegramLogin telegram;
+    private final boolean discord;
+    private final SecurityContextRepository contexts = new HttpSessionSecurityContextRepository();
+
+    public AuthController(RrpgAuthProperties auth, UserAccess access, Users users, TelegramLogin telegram,
+                          @Value("${spring.security.oauth2.client.registration.discord.client-id:}")
+                          String discordClientId) {
         this.auth = auth;
+        this.access = access;
         this.users = users;
+        this.telegram = telegram;
+        this.discord = !discordClientId.isBlank() && !discordClientId.equals(UNSET);
     }
 
     /** Worked out from the user as they are now, not as they were when they signed in. */
     @GetMapping("/status")
     public AuthStatus status(Authentication authentication) {
         if (!auth.requireGoogleLogin()) {
-            return new AuthStatus(false, true, null, null);
+            return new AuthStatus(false, true, null, null, List.of(), null);
         }
-        Users.ServerRole role = users.roleOf(authentication)
+        List<String> providers = new ArrayList<>(List.of(SignInProvider.GOOGLE.name()));
+        if (discord) {
+            providers.add(SignInProvider.DISCORD.name());
+        }
+        if (telegram.enabled()) {
+            providers.add(SignInProvider.TELEGRAM.name());
+        }
+        Users.ServerRole role = access.roleOf(authentication)
                 .filter(r -> r != Users.ServerRole.BLOCKED)
                 .orElse(null);
-        String email = role == null ? null : UserAccess.accountOf(authentication)
-                .map(Users.GoogleAccount::email).orElse(null);
-        return new AuthStatus(true, role != null && role.canHost(), email, role == null ? null : role.name());
+        String shown = role == null ? null : UserAccess.accountOf(authentication)
+                .map(account -> account.email() != null ? account.email() : account.name())
+                .orElse(null);
+        return new AuthStatus(true, role != null && role.canHost(), shown, role == null ? null : role.name(),
+                providers, telegram.botId());
+    }
+
+    /**
+     * Signs the browser in with what Telegram's login page gave (see {@link TelegramLogin}); the page that Telegram
+     * sends the user back to posts it here. A user already signed in on the browser gets Telegram as another way to
+     * sign in. 401 when Telegram did not sign it or it is too old, 403 for a blocked user.
+     */
+    @PostMapping("/telegram")
+    public void telegram(@RequestBody Map<String, Object> fields, HttpServletRequest request,
+                         HttpServletResponse response) {
+        if (!auth.requireGoogleLogin() || !telegram.enabled()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Telegram sign-in is not set up");
+        }
+        OAuth2AuthenticationToken token;
+        try {
+            token = telegram.verify(fields);
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, e.getMessage());
+        }
+        Users.Account account = UserAccess.accountOf(token).orElseThrow();
+        Users.ServerRole role = users.signedIn(account, access.currentUserId(request).orElse(null));
+        if (role == Users.ServerRole.BLOCKED) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This account is blocked");
+        }
+        if (request.getSession(false) != null) {
+            request.changeSessionId(); // prevent session fixation, as Spring Security does for its own logins
+        }
+        SecurityContext context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(token);
+        contexts.saveContext(context, request, response);
     }
 }

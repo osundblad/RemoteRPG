@@ -18,11 +18,14 @@ import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.AppUser;
+import se.eris.rrpg.remoterpg.domain.SignInProvider;
+import se.eris.rrpg.remoterpg.domain.UserIdentity;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.dto.AdminSessionDto;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
+import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.web.AdminSessionController;
@@ -52,6 +55,8 @@ class AdminWithoutCampaignTests {
     GameSessionRepository campaigns;
     @Autowired
     AppUserRepository users;
+    @Autowired
+    UserIdentityRepository identities;
 
     AppUser owner;
     SessionInfo campaign;
@@ -65,7 +70,7 @@ class AdminWithoutCampaignTests {
     /** A request from a browser signed in with Google as the user. */
     private static MockHttpServletRequest browserOf(AppUser user) {
         DefaultOAuth2User google = new DefaultOAuth2User(List.of(),
-                Map.of("sub", user.getGoogleSub(), "email", user.getEmail(), "email_verified", true), "sub");
+                Map.of("sub", user.getId().toString(), "email", user.getEmail(), "email_verified", true), "sub");
         MockHttpSession session = new MockHttpSession();
         session.setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,
                 new SecurityContextImpl(new OAuth2AuthenticationToken(google, List.of(), "google")));
@@ -75,10 +80,12 @@ class AdminWithoutCampaignTests {
     }
 
     private AppUser approvedUser(String name) {
-        AppUser user = new AppUser(UUID.randomUUID().toString(), name + "-" + UUID.randomUUID() + "@example.com",
-                name);
+        AppUser user = new AppUser(name + "-" + UUID.randomUUID() + "@example.com", name);
         user.setStatus(UserStatus.APPROVED);
-        return users.save(user);
+        users.save(user);
+        // Signs in with Google; its id there is the user's id, which browserOf uses.
+        identities.save(new UserIdentity(user.getId(), SignInProvider.GOOGLE, user.getId().toString()));
+        return user;
     }
 
     private static HttpStatus status(Throwable e) {

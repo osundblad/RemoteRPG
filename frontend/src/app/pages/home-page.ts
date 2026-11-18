@@ -1,15 +1,29 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, inject, input, OnInit, signal } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
+import { Component, computed, inject, input, OnInit, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
-import { ApiService, GOOGLE_LOGIN_URL } from '../core/api.service';
+import {
+  ApiService,
+  DISCORD_LOGIN_URL,
+  GOOGLE_LOGIN_URL,
+  telegramLoginUrl,
+} from '../core/api.service';
 import { BoardStore } from '../core/board.store';
-import { AuthStatus, SessionInfo } from '../core/models';
+import { AuthStatus, SessionInfo, SignInProvider } from '../core/models';
 import { RejoinKeysService, RememberedParticipant } from '../core/rejoin-keys.service';
 import { tabParticipant } from '../core/tab-login';
 
+/** A way to sign in, as a link that starts it. */
+interface SignInOption {
+  provider: SignInProvider;
+  label: string;
+  href: string;
+}
+
 @Component({
   selector: 'app-home-page',
+  imports: [NgTemplateOutlet],
   template: `
     <main class="home">
       <h1>RemoteRPG</h1>
@@ -72,14 +86,19 @@ import { tabParticipant } from '../core/tab-login';
               Your account is waiting for an admin to approve it. Until then you can join games as a
               player.
             </p>
+            <ng-container *ngTemplateOutlet="addSignIn" />
           </section>
         } @else if (needsSignIn()) {
           <section class="card">
             <h2>Run a game</h2>
             <p class="hint">
-              Running a game is restricted. Sign in with Google; an admin approves new accounts.
+              Running a game is restricted. Sign in; an admin approves new accounts.
             </p>
-            <a class="button" [href]="googleLoginUrl">Sign in with Google</a>
+            <div class="sign-in">
+              @for (option of signInOptions(); track option.provider) {
+                <a class="button" [href]="option.href">Sign in with {{ option.label }}</a>
+              }
+            </div>
           </section>
         } @else {
           <form class="card" (submit)="$event.preventDefault(); create()">
@@ -92,6 +111,7 @@ import { tabParticipant } from '../core/tab-login';
                   · <a href="#/admin">Game sessions</a>
                 }
               </p>
+              <ng-container *ngTemplateOutlet="addSignIn" />
             }
             <label>
               Campaign name
@@ -154,6 +174,20 @@ import { tabParticipant } from '../core/tab-login';
         </form>
       </div>
     </main>
+
+    <!-- Signed in already: signing in another way too makes it another way in to the same account. -->
+    <ng-template #addSignIn>
+      @if (otherSignInOptions().length) {
+        <p class="hint">
+          Also sign in with
+          @for (option of otherSignInOptions(); track option.provider; let last = $last) {
+            <a [href]="option.href">{{ option.label }}</a
+            >{{ last ? '' : ' or ' }}
+          }
+          to use it next time.
+        </p>
+      }
+    </ng-template>
   `,
   styles: `
     .home {
@@ -238,6 +272,11 @@ import { tabParticipant } from '../core/tab-login';
     a.button:hover {
       filter: brightness(1.1);
     }
+    .sign-in {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-sm);
+    }
   `,
 })
 export class HomePage implements OnInit {
@@ -264,7 +303,27 @@ export class HomePage implements OnInit {
   protected readonly auth = signal<AuthStatus | null>(null);
   /** The games this browser is logged in to, offered to a tab that is in none yet. */
   protected readonly logins = signal<SessionInfo[]>([]);
-  protected readonly googleLoginUrl = GOOGLE_LOGIN_URL;
+  /** The ways to sign in besides Google, offered to someone signed in to add to their account. */
+  protected readonly otherSignInOptions = computed(() =>
+    this.signInOptions().filter((option) => option.provider !== 'GOOGLE'),
+  );
+
+  /** The ways to sign in this server offers, as links to start each. */
+  protected readonly signInOptions = computed((): SignInOption[] => {
+    const auth = this.auth();
+    const providers = auth?.providers?.length ? auth.providers : (['GOOGLE'] as SignInProvider[]);
+    return providers.flatMap((provider): SignInOption[] => {
+      if (provider === 'GOOGLE') {
+        return [{ provider, label: 'Google', href: GOOGLE_LOGIN_URL }];
+      }
+      if (provider === 'DISCORD') {
+        return [{ provider, label: 'Discord', href: DISCORD_LOGIN_URL }];
+      }
+      return auth?.telegramBotId
+        ? [{ provider, label: 'Telegram', href: telegramLoginUrl(auth.telegramBotId) }]
+        : [];
+    });
+  });
   private linkKey: string | null = null;
 
   async ngOnInit(): Promise<void> {

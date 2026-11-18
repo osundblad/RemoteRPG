@@ -170,6 +170,22 @@ for an admin's approval before it can create games, and the superadmins in `RRPG
 hosting open to everyone (as in `.env.dev`).
 The gate is also off in development (`-Pdev` / `ng serve`) and in the tests.
 
+#### More ways to sign in: Discord and Telegram
+
+With the gate on, people can also sign in with Discord or Telegram; each is offered only once it is set up. Someone
+who signs in a second way while signed in, or with Discord using the same verified email as their Google account,
+stays one user (see [AccessControl.md](AccessControl.md)).
+
+- **Discord:** create an application at <https://discord.com/developers/applications>, open **OAuth2**, and add the
+  redirect `https://<DOMAIN>/login/oauth2/code/discord`. Put its client id and secret in `.env.prod` as
+  `DISCORD_CLIENT_ID` and `DISCORD_CLIENT_SECRET`. Discord gives the account's email and whether it is verified, so a
+  superadmin can sign in with Discord too.
+- **Telegram:** in Telegram, send `/newbot` to **@BotFather** and keep the token it gives; then `/setdomain` for that
+  bot with your domain (Telegram only lets people sign in there, so not on localhost). Put the token in `.env.prod` as
+  `TELEGRAM_BOT_TOKEN`. Telegram gives no email: admins recognise Telegram users by their name on the Users page.
+
+Restart with `docker compose --env-file .env.prod up -d` after changing `.env.prod`.
+
 ### Trying it locally with Docker first
 
 `docker compose --env-file .env.dev up -d --build` serves <https://localhost> using Caddy's own local
@@ -244,6 +260,9 @@ Environment variables used by the app:
 | `RRPG_ALLOWED_ORIGINS`                     | (empty: same origin only)                    | Extra allowed WebSocket origins, comma separated       |
 | `SERVER_SERVLET_SESSION_COOKIE_SECURE`     | `false`                                      | Set `true` when served over HTTPS (Compose does this)  |
 | `RRPG_SUPERADMINS`                         | (empty)                                      | Superadmins' emails, comma separated (prod profile)    |
+| `DISCORD_CLIENT_ID`                        | `unset`                                      | Discord sign-in (prod profile); unset leaves it out    |
+| `DISCORD_CLIENT_SECRET`                    | `unset`                                      | Discord's client secret                                |
+| `TELEGRAM_BOT_TOKEN`                       | (empty)                                      | Telegram sign-in: the bot's token; empty leaves it out |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | (empty)                                      | Google OAuth client, used by the `prod` profile        |
 | `RRPG_IMAGES_PLAYERCAMPAIGNLIMIT`          | `1GB`                                        | Players may upload while a campaign's images are below |
 | `RRPG_JOIN_MAXFAILURES`                    | `10`                                         | Wrong join codes an address may try per window         |

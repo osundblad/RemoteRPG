@@ -53,6 +53,43 @@ describe('HomePage hosting gate', () => {
     expect(el.querySelector('input[name="sessionName"]')).toBeNull();
   });
 
+  it('offers each way to sign in the server has, Telegram through its login page', async () => {
+    const el = await render({
+      loginRequired: true,
+      canHost: false,
+      email: null,
+      providers: ['GOOGLE', 'DISCORD', 'TELEGRAM'],
+      telegramBotId: '123456',
+    });
+
+    const links = [...el.querySelectorAll('a.button')] as HTMLAnchorElement[];
+    expect(links.map((a) => a.textContent?.trim())).toEqual([
+      'Sign in with Google',
+      'Sign in with Discord',
+      'Sign in with Telegram',
+    ]);
+    expect(links[1].getAttribute('href')).toBe('/oauth2/authorization/discord');
+    const telegram = new URL(links[2].getAttribute('href')!);
+    expect(telegram.origin).toBe('https://oauth.telegram.org');
+    expect(telegram.searchParams.get('bot_id')).toBe('123456');
+    expect(telegram.searchParams.get('return_to')).toBe(`${location.origin}/telegram-login.html`);
+  });
+
+  it('lets someone signed in add another way to sign in', async () => {
+    const el = await render({
+      loginRequired: true,
+      canHost: true,
+      email: 'olle@example.com',
+      role: 'USER',
+      providers: ['GOOGLE', 'DISCORD'],
+    });
+
+    expect(el.textContent?.replace(/\s+/g, ' ')).toContain(
+      'Also sign in with Discord to use it next time.',
+    );
+    expect(el.querySelector('a[href="/oauth2/authorization/discord"]')).not.toBeNull();
+  });
+
   it('shows the create form for an allowed, signed-in host', async () => {
     const el = await render({ loginRequired: true, canHost: true, email: 'olle@eris.se' });
 

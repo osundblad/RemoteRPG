@@ -4,14 +4,16 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.config.RrpgAuthProperties;
 import se.eris.rrpg.remoterpg.domain.AppUser;
+import se.eris.rrpg.remoterpg.domain.SignInProvider;
+import se.eris.rrpg.remoterpg.domain.UserIdentity;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.dto.AdminUserDto;
 import se.eris.rrpg.remoterpg.dto.UpdateUserRequest;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
+import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
 
 import java.time.Instant;
-import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -55,50 +57,108 @@ public class Users {
     public record Actor(ServerRole role, UUID userId) {
     }
 
-    /** A Google account as the sign-in gives it. */
-    public record GoogleAccount(String sub, String email, boolean emailVerified, String name) {
+    /**
+     * A sign-in as the provider gives it: the provider's own id for the account ({@code subject}), the email and
+     * whether the provider verified it (Telegram gives none), and the name.
+     */
+    public record Account(SignInProvider provider, String subject, String email, boolean emailVerified, String name) {
+
+        /** A Google sign-in. */
+        public static Account google(String sub, String email, boolean emailVerified, String name) {
+            return new Account(SignInProvider.GOOGLE, sub, email, emailVerified, name);
+        }
     }
 
     private final AppUserRepository users;
+    private final UserIdentityRepository identities;
     private final GameSessionRepository campaigns;
     private final RrpgAuthProperties auth;
 
-    public Users(AppUserRepository users, GameSessionRepository campaigns, RrpgAuthProperties auth) {
+    public Users(AppUserRepository users, UserIdentityRepository identities, GameSessionRepository campaigns,
+                 RrpgAuthProperties auth) {
         this.users = users;
+        this.identities = identities;
         this.campaigns = campaigns;
         this.auth = auth;
     }
 
+    /** {@link #signedIn(Account, UUID)} with nobody signed in on the browser yet. */
+    public ServerRole signedIn(Account account) {
+        return signedIn(account, null);
+    }
+
     /**
-     * Records a sign-in: a new user starts as pending (a superadmin as approved); a known one keeps their status, with
-     * the email and name Google gives now. The first superadmin is given the campaigns that have no owner (those from
-     * before user accounts). Returns their role.
+     * Records a sign-in (see AccessControl.md). An account signed in with before is its user's. A new one becomes a
+     * way to sign in for: the user with the same verified email (so Google and Discord with one address are one
+     * person), else the user already signed in on this browser ({@code signedInUserId}), else a new user, pending
+     * until an admin approves them (a superadmin is approved at once). The first superadmin is given the campaigns
+     * that have no owner (those from before user accounts). Returns their role.
      */
-    public ServerRole signedIn(GoogleAccount account) {
-        AppUser user = users.findByGoogleSub(account.sub())
-                .orElseGet(() -> new AppUser(account.sub(), normalized(account.email()), account.name()));
-        user.setEmail(normalized(account.email()));
-        user.setName(account.name());
+    public ServerRole signedIn(Account account, UUID signedInUserId) {
+        String email = normalized(account.email());
+        boolean verified = account.emailVerified() && email != null;
+        UserIdentity identity = identities.findByProviderAndSubject(account.provider(), account.subject())
+                .orElseGet(() -> new UserIdentity(userFor(email, verified, account.name(), signedInUserId).getId(),
+                        account.provider(), account.subject()));
+        identity.setEmail(email);
+        identity.setEmailVerified(verified);
+        identity.setName(account.name());
+        identities.save(identity);
+
+        AppUser user = users.findById(identity.getUserId()).orElseThrow();
+        if (verified) {
+            user.setEmail(email); // only an email a provider verified is the user's
+        }
+        if (account.name() != null && !account.name().isBlank()) {
+            user.setName(account.name());
+        }
         user.setLastSignedInAt(Instant.now());
-        if (isSuperadmin(account)) {
+        boolean superadmin = isSuperadmin(account) || auth.isSuperadmin(user.getEmail());
+        if (superadmin) {
             user.setStatus(UserStatus.APPROVED);
         }
         // Written now: the bulk update below refers to the user, and runs straight in the database.
         users.saveAndFlush(user);
-        if (isSuperadmin(account) && auth.isFirstSuperadmin(account.email())) {
+        if (superadmin && auth.isFirstSuperadmin(user.getEmail())) {
             campaigns.assignOwnerless(user.getId());
         }
         return roleOf(account);
+    }
+
+    /** The user a new way to sign in is for: see {@link #signedIn(Account, UUID)}. Saved, if new. */
+    private AppUser userFor(String email, boolean verified, String name, UUID signedInUserId) {
+        if (verified) {
+            Optional<AppUser> same = identities.findByEmailAndEmailVerifiedTrue(email).stream()
+                    .map(identity -> users.findById(identity.getUserId()))
+                    .flatMap(Optional::stream)
+                    .findFirst()
+                    .or(() -> users.findByEmailOrderByLastSignedInAtDesc(email).stream().findFirst());
+            if (same.isPresent()) {
+                return same.get();
+            }
+        }
+        if (signedInUserId != null) {
+            Optional<AppUser> current = users.findById(signedInUserId).filter(user -> !isBlocked(user.getId()));
+            if (current.isPresent()) {
+                return current.get();
+            }
+        }
+        return users.saveAndFlush(new AppUser(verified ? email : null, name));
     }
 
     /** Every user, those waiting for approval first, then by email; for admins (see AccessControl.md). */
     @Transactional(readOnly = true)
     public List<AdminUserDto> list(Actor actor) {
         requireAdmin(actor);
-        return users.findAll().stream()
+        List<AppUser> all = users.findAll();
+        Map<UUID, List<String>> methods = identities.findByUserIdIn(all.stream().map(AppUser::getId).toList())
+                .stream()
+                .collect(Collectors.groupingBy(UserIdentity::getUserId, Collectors.mapping(
+                        identity -> identity.getProvider().name(), Collectors.toList())));
+        return all.stream()
                 .sorted(Comparator.comparing((AppUser user) -> user.getStatus() != UserStatus.PENDING)
-                        .thenComparing(AppUser::getEmail))
-                .map(this::dto)
+                        .thenComparing(Users::label))
+                .map(user -> dto(user, methods.getOrDefault(user.getId(), List.of())))
                 .toList();
     }
 
@@ -135,22 +195,30 @@ public class Users {
         if (user.getStatus() != UserStatus.APPROVED) {
             user.setAdmin(false); // an admin who is blocked or unapproved is no admin
         }
-        return dto(users.save(user));
+        return dto(users.save(user), identities.findByUserIdIn(List.of(userId)).stream()
+                .map(identity -> identity.getProvider().name())
+                .toList());
     }
 
     /** The approved user with the email (as Google last gave it); 404 when there is none. */
     @Transactional(readOnly = true)
     public AppUser approvedUserWithEmail(String email) {
-        return users.findByEmailOrderByLastSignedInAtDesc(normalized(email)).stream()
+        String normalized = normalized(email);
+        if (normalized == null) {
+            throw Errors.notFound("No approved user with that email");
+        }
+        return users.findByEmailOrderByLastSignedInAtDesc(normalized).stream()
                 .filter(user -> user.getStatus() == UserStatus.APPROVED || auth.isSuperadmin(user.getEmail()))
                 .findFirst()
                 .orElseThrow(() -> Errors.notFound("No approved user with that email"));
     }
 
-    /** The emails of the users, by id, for showing who owns what. */
-    @Transactional(readOnly = true)
-    public Map<UUID, String> emailsOf(Collection<UUID> userIds) {
-        return users.findAllById(userIds).stream().collect(Collectors.toMap(AppUser::getId, AppUser::getEmail));
+    /** How a user is shown: their email, or their name when they have none (signed in only with Telegram). */
+    public static String label(AppUser user) {
+        if (user.getEmail() != null) {
+            return user.getEmail();
+        }
+        return user.getName() == null || user.getName().isBlank() ? "(no name)" : user.getName();
     }
 
     private static void requireAdmin(Actor actor) {
@@ -159,9 +227,9 @@ public class Users {
         }
     }
 
-    private AdminUserDto dto(AppUser user) {
+    private AdminUserDto dto(AppUser user, List<String> methods) {
         return new AdminUserDto(user.getId(), user.getEmail(), user.getName(), user.getStatus(), user.isAdmin(),
-                auth.isSuperadmin(user.getEmail()), user.getCreatedAt(), user.getLastSignedInAt());
+                auth.isSuperadmin(user.getEmail()), user.getCreatedAt(), user.getLastSignedInAt(), methods);
     }
 
     /**
@@ -177,21 +245,26 @@ public class Users {
 
     /** The user of the account, unless they have never signed in or are blocked. */
     @Transactional(readOnly = true)
-    public Optional<AppUser> userOf(GoogleAccount account) {
+    public Optional<AppUser> userOf(Account account) {
         if (roleOf(account) == ServerRole.BLOCKED) {
             return Optional.empty();
         }
-        return users.findByGoogleSub(account.sub());
+        return identities.findByProviderAndSubject(account.provider(), account.subject())
+                .flatMap(identity -> users.findById(identity.getUserId()));
     }
 
-    /** What the account may do now; PENDING for an account that has not signed in yet (and is no superadmin). */
+    /**
+     * What the account may do now; PENDING for an account that has not signed in yet (and is no superadmin). A user
+     * whose verified email is a superadmin's is one, whichever way they signed in.
+     */
     @Transactional(readOnly = true)
-    public ServerRole roleOf(GoogleAccount account) {
+    public ServerRole roleOf(Account account) {
         if (isSuperadmin(account)) {
             return ServerRole.SUPERADMIN;
         }
-        return users.findByGoogleSub(account.sub())
-                .map(user -> switch (user.getStatus()) {
+        return identities.findByProviderAndSubject(account.provider(), account.subject())
+                .flatMap(identity -> users.findById(identity.getUserId()))
+                .map(user -> auth.isSuperadmin(user.getEmail()) ? ServerRole.SUPERADMIN : switch (user.getStatus()) {
                     case BLOCKED -> ServerRole.BLOCKED;
                     case PENDING -> ServerRole.PENDING;
                     case APPROVED -> user.isAdmin() ? ServerRole.ADMIN : ServerRole.USER;
@@ -203,11 +276,13 @@ public class Users {
      * Whether the account is a superadmin's: its email is in the configuration, and Google has verified that the
      * account holds that email (so nobody can claim a superadmin's address).
      */
-    private boolean isSuperadmin(GoogleAccount account) {
+    private boolean isSuperadmin(Account account) {
         return account.emailVerified() && auth.isSuperadmin(account.email());
     }
 
+    /** The email trimmed and in lower case; null for none. */
     private static String normalized(String email) {
-        return email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
+        String trimmed = email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
+        return trimmed.isEmpty() ? null : trimmed;
     }
 }

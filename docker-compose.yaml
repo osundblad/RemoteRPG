@@ -43,6 +43,10 @@ services:
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       # Comma-separated superadmins' emails (only used with the prod profile; see AccessControl.md).
       RRPG_SUPERADMINS: ${RRPG_SUPERADMINS:-}
+      # Optional ways to sign in besides Google (see README); each is offered only when set.
+      DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:-unset}
+      DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:-unset}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
 
   caddy:
     image: caddy:2-alpine

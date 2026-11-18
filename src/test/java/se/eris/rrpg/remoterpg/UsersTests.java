@@ -9,10 +9,11 @@ import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
+import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.Users;
-import se.eris.rrpg.remoterpg.service.Users.GoogleAccount;
+import se.eris.rrpg.remoterpg.service.Users.Account;
 import se.eris.rrpg.remoterpg.service.Users.ServerRole;
 
 import java.util.UUID;
@@ -29,21 +30,25 @@ class UsersTests {
     @Autowired
     AppUserRepository repository;
     @Autowired
+    UserIdentityRepository identities;
+    @Autowired
     SessionService sessions;
     @Autowired
     GameSessionRepository campaigns;
 
-    private static GoogleAccount account(String email) {
-        return new GoogleAccount(UUID.randomUUID().toString(), email, true, "Someone");
+    private static Account account(String email) {
+        return Account.google(UUID.randomUUID().toString(), email, true, "Someone");
     }
 
-    private AppUser stored(GoogleAccount account) {
-        return repository.findByGoogleSub(account.sub()).orElseThrow();
+    private AppUser stored(Account account) {
+        return identities.findByProviderAndSubject(account.provider(), account.subject())
+                .flatMap(identity -> repository.findById(identity.getUserId()))
+                .orElseThrow();
     }
 
     @Test
     void aNewUserWaitsForApproval() {
-        GoogleAccount account = account("new@example.com");
+        Account account = account("new@example.com");
 
         assertThat(users.signedIn(account)).isEqualTo(ServerRole.PENDING);
         assertThat(stored(account).getStatus()).isEqualTo(UserStatus.PENDING);
@@ -52,7 +57,7 @@ class UsersTests {
 
     @Test
     void aSuperadminFromTheConfigurationIsApprovedAtOnce() {
-        GoogleAccount boss = new GoogleAccount(UUID.randomUUID().toString(), "boss@EXAMPLE.com ", true, "Boss");
+        Account boss = Account.google(UUID.randomUUID().toString(), "boss@EXAMPLE.com ", true, "Boss");
 
         assertThat(users.signedIn(boss)).isEqualTo(ServerRole.SUPERADMIN);
         assertThat(stored(boss).getStatus()).isEqualTo(UserStatus.APPROVED);
@@ -61,14 +66,14 @@ class UsersTests {
 
     @Test
     void aSuperadminsEmailCountsOnlyWhenGoogleHasVerifiedIt() {
-        GoogleAccount claimed = new GoogleAccount(UUID.randomUUID().toString(), "boss@example.com", false, "Not boss");
+        Account claimed = Account.google(UUID.randomUUID().toString(), "boss@example.com", false, "Not boss");
 
         assertThat(users.signedIn(claimed)).isEqualTo(ServerRole.PENDING);
     }
 
     @Test
     void aSuperadminCannotBeBlockedThroughTheDatabase() {
-        GoogleAccount boss = account("other.boss@example.com");
+        Account boss = account("other.boss@example.com");
         users.signedIn(boss);
         AppUser user = stored(boss);
         user.setStatus(UserStatus.BLOCKED);
@@ -79,7 +84,7 @@ class UsersTests {
 
     @Test
     void approvingBlockingAndMakingAdminTakeEffectAtOnce() {
-        GoogleAccount account = account("player@example.com");
+        Account account = account("player@example.com");
         users.signedIn(account);
 
         AppUser user = stored(account);
@@ -100,14 +105,14 @@ class UsersTests {
     }
 
     @Test
-    void aUserIsKnownByTheirGoogleAccount_evenWhenTheirEmailChanges() {
-        GoogleAccount before = account("old@example.com");
+    void aUserIsKnownByTheirAccount_evenWhenTheirEmailChanges() {
+        Account before = account("old@example.com");
         users.signedIn(before);
         AppUser user = stored(before);
         user.setStatus(UserStatus.APPROVED);
         repository.save(user);
 
-        GoogleAccount after = new GoogleAccount(before.sub(), "new.address@example.com", true, "Renamed");
+        Account after = Account.google(before.subject(), "new.address@example.com", true, "Renamed");
         assertThat(users.signedIn(after)).isEqualTo(ServerRole.USER);
         assertThat(stored(after).getEmail()).isEqualTo("new.address@example.com");
         assertThat(stored(after).getName()).isEqualTo("Renamed");
@@ -116,11 +121,11 @@ class UsersTests {
     @Test
     void theFirstSuperadminIsGivenTheCampaignsFromBeforeUserAccounts() {
         SessionInfo old = sessions.create(new CreateSessionRequest("From before accounts", "GM"));
-        GoogleAccount second = account("other.boss@example.com");
+        Account second = account("other.boss@example.com");
         users.signedIn(second);
         assertThat(campaigns.findById(old.sessionId()).orElseThrow().getOwnerUserId()).isNull();
 
-        GoogleAccount first = account("boss@example.com");
+        Account first = account("boss@example.com");
         users.signedIn(first);
 
         assertThat(campaigns.findById(old.sessionId()).orElseThrow().getOwnerUserId()).isEqualTo(stored(first).getId());
@@ -128,7 +133,7 @@ class UsersTests {
 
     @Test
     void aBlockedUserHasNoUser() {
-        GoogleAccount account = account("blocked@example.com");
+        Account account = account("blocked@example.com");
         users.signedIn(account);
         AppUser user = stored(account);
         assertThat(users.userOf(account)).map(AppUser::getId).contains(user.getId());
@@ -140,7 +145,7 @@ class UsersTests {
 
     @Test
     void aBlockedUserIsBlocked_butNeverASuperadmin() {
-        GoogleAccount account = account("to-block@example.com");
+        Account account = account("to-block@example.com");
         users.signedIn(account);
         AppUser user = stored(account);
         assertThat(users.isBlocked(user.getId())).isFalse();
@@ -148,7 +153,7 @@ class UsersTests {
         repository.save(user);
         assertThat(users.isBlocked(user.getId())).isTrue();
 
-        GoogleAccount boss = account("boss@example.com");
+        Account boss = account("boss@example.com");
         users.signedIn(boss);
         AppUser bossUser = stored(boss);
         bossUser.setStatus(UserStatus.BLOCKED);

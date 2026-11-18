@@ -24,6 +24,21 @@ import {
 
 /** Where the browser is sent to start the Google sign-in (a server redirect, not an XHR). */
 export const GOOGLE_LOGIN_URL = '/oauth2/authorization/google';
+export const DISCORD_LOGIN_URL = '/oauth2/authorization/discord';
+
+/**
+ * Telegram's login page for the server's bot. Telegram sends the user back to {@code telegram-login.html} with the
+ * signed result in the URL fragment, and that page posts it to the server.
+ */
+export function telegramLoginUrl(botId: string, origin = location.origin): string {
+  const params = new URLSearchParams({
+    bot_id: botId,
+    origin,
+    request_access: 'write',
+    return_to: `${origin}/telegram-login.html`,
+  });
+  return `https://oauth.telegram.org/auth?${params}`;
+}
 
 /** Pixels asked for list thumbnails shown at 2.5rem (40 CSS pixels), sharp on high density screens too. */
 export const THUMBNAIL_SIZE = 128;

@@ -15,6 +15,7 @@ const user = (email: string, extra: Partial<AdminUser> = {}): AdminUser => ({
   superadmin: false,
   createdAt: '2026-11-18T08:00:00Z',
   lastSignedInAt: '2026-11-18T08:00:00Z',
+  methods: ['GOOGLE'],
   ...extra,
 });
 
@@ -64,6 +65,20 @@ describe('AdminUsersPage', () => {
     expect(row('new@example.com').textContent).toContain('New Person');
     expect(row('helper@example.com').textContent).toContain('Admin');
     expect(row('root@example.com').textContent).toContain('Superadmin');
+  });
+
+  it('shows how each signs in, and someone without an email by their name', async () => {
+    const { row } = await render('ADMIN', [
+      ...users,
+      user('tg', { email: null, name: 'Tove Telegram', methods: ['TELEGRAM'], status: 'PENDING' }),
+      user('both@example.com', { methods: ['GOOGLE', 'DISCORD'] }),
+    ]);
+
+    expect(row('Tove Telegram').textContent).toContain('Telegram');
+    expect(
+      row('Tove Telegram').querySelector('[aria-label="Approve Tove Telegram"]'),
+    ).not.toBeNull();
+    expect(row('both@example.com').textContent).toContain('Google, Discord');
   });
 
   it('lets an admin approve and block users, but not change admins, superadmins or themselves', async () => {

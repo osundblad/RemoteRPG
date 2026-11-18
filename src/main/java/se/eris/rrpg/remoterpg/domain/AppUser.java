@@ -14,8 +14,9 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * Someone who signs in with Google, known by Google's stable account id ({@code sub}); the email and name are as
- * Google last gave them. Superadmins are named in configuration, not here (see AccessControl.md).
+ * Someone who signs in: with Google, Discord or Telegram, each a {@link UserIdentity} of theirs. The email is the one
+ * a provider last verified (none for someone who signs in only with Telegram), the name the one last given.
+ * Superadmins are named in configuration, not here (see AccessControl.md).
  */
 @Entity
 @Table(name = "app_user")
@@ -27,10 +28,7 @@ public class AppUser {
     @Id
     private UUID id;
 
-    @Column(nullable = false, unique = true)
-    private String googleSub;
-
-    @Column(nullable = false)
+    /** The email a provider last verified; null when none has. */
     private String email;
 
     private String name;
@@ -49,9 +47,8 @@ public class AppUser {
     @Column(nullable = false)
     private Instant lastSignedInAt;
 
-    public AppUser(String googleSub, String email, String name) {
+    public AppUser(String email, String name) {
         this.id = UUID.randomUUID();
-        this.googleSub = googleSub;
         this.email = email;
         this.name = name;
         this.status = UserStatus.PENDING;

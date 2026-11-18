@@ -41,7 +41,7 @@ class CampaignMembershipTests {
     UUID alice;
 
     private UUID user(String email) {
-        return users.save(new AppUser(UUID.randomUUID().toString(), email, email)).getId();
+        return users.save(new AppUser(email, email)).getId();
     }
 
     @BeforeEach
