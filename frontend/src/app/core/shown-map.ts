@@ -1,12 +1,13 @@
 /**
- * The map each campaign last showed in this browser tab (sessionStorage survives a reload and the other pages), so
- * coming back to the board, for example from the tables or the object generator, shows the map that was left.
+ * The map each campaign last showed in this browser (localStorage, shared by its tabs), so coming back to the board
+ * shows the map that was left: from the tables or the settings, after a reload, or from the object generator, which
+ * opens in a tab of its own.
  */
 const SHOWN_MAP_KEY = 'rrpg.shownMaps';
 
 function shownMaps(): Record<string, string> {
   try {
-    const maps: unknown = JSON.parse(sessionStorage.getItem(SHOWN_MAP_KEY) ?? '{}');
+    const maps: unknown = JSON.parse(localStorage.getItem(SHOWN_MAP_KEY) ?? '{}');
     return maps && typeof maps === 'object' && !Array.isArray(maps)
       ? (maps as Record<string, string>)
       : {};
@@ -23,7 +24,7 @@ export function loadShownMap(sessionId: string): string | null {
 
 export function saveShownMap(sessionId: string, mapId: string): void {
   try {
-    sessionStorage.setItem(SHOWN_MAP_KEY, JSON.stringify({ ...shownMaps(), [sessionId]: mapId }));
+    localStorage.setItem(SHOWN_MAP_KEY, JSON.stringify({ ...shownMaps(), [sessionId]: mapId }));
   } catch {
     // Without storage the board just opens on the first map.
   }

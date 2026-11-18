@@ -338,8 +338,8 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
 
 - Click a tab to look at that map. Tokens, drawings, walls, doors and fog belong to one map; the rules under **Rules**
   (move all PCs, add tokens, draw) apply to the whole campaign, while the **Fog of war** box is per map. The browser
-  tab remembers the map you look at, so coming back to the board (from the tables, the object generator or
-  settings, or after a reload) shows the same map again.
+  remembers the map you look at in each campaign, so coming back to the board (from the tables, the object
+  generator or settings, after a reload, or in another tab) shows the same map again.
 - **+** adds a map (it opens straight away). Double-click a tab to rename it, **×** deletes it and everything on it.
   A campaign always keeps at least one map and has at most 20.
 - Drag a tab onto another one to move it there (GM only), or press **Alt+←/→** on the focused tab. The players see
