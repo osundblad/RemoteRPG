@@ -14,6 +14,7 @@ import { Roll, RolledPart, RolledTerm } from '../../core/models';
 import { keyLabel, MAX_CUSTOM_DICE, SettingsService } from '../../core/settings.service';
 import { Icon } from '../../ui/icon';
 import { DescriptionTip } from '../description-tip';
+import { TableRoller } from './table-roller';
 import { isTyping } from '../typing';
 
 /** The dice offered with one click. */
@@ -28,11 +29,12 @@ export interface RollRequest {
 
 /**
  * The dice log and roller: everybody's rolls, oldest first, and a field for dice like "2d6+1" with buttons for the
- * common dice. A hidden roll is seen only by the game master and the roller.
+ * common dice. A hidden roll is seen only by the game master and the roller. The GM also rolls their random tables
+ * here (see {@link TableRoller}).
  */
 @Component({
   selector: 'app-dice-panel',
-  imports: [Icon, DescriptionTip],
+  imports: [Icon, DescriptionTip, TableRoller],
   host: { '[class.compact]': 'compact()' },
   template: `
     <ol #log class="log" aria-label="Rolls" aria-live="polite" (scroll)="onLogScroll()">
@@ -152,6 +154,9 @@ export interface RollRequest {
         </label>
       }
     </div>
+    @if (isGm()) {
+      <app-table-roller />
+    }
   `,
   styles: `
     :host {

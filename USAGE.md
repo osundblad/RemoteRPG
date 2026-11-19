@@ -359,6 +359,11 @@ all PCs**: the dice are then rolled once for each PC on the shown map, and the l
 sorted by name. The log keeps the campaign's last 200 rolls while the server runs; it is not saved and is gone after
 a restart. You can roll a few times a second at most.
 
+The GM can also roll the random tables (see [Random tables](#random-tables-gm)) without leaving the board: open
+**Random tables** at the bottom of the Dice section, pick one of your tables or forms (grouped by project) and press
+**Roll**. The result shows below it as text, with the attributes collected along the way, the newest first (the last
+five); only the GM sees it. The table picked is remembered in your browser.
+
 ## Maps
 
 A campaign has one or more maps, shown as **tabs** along the top of the board:
