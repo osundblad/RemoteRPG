@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { recordingContext } from './recording-context';
-import { mottle, softInk, withCastShadow } from './realism';
+import { drawLayered, mottle, softInk, withCastShadow } from './realism';
 
 describe('realism', () => {
   it('makes a soft ink of the colour, partly see-through', () => {
@@ -28,5 +28,14 @@ describe('realism', () => {
     const { ctx, calls } = recordingContext(100, 100);
     mottle(ctx, 0, 0, 100, 100, 1, { scale: 10 });
     expect(calls).toEqual([]);
+  });
+
+  it('draws a layer straight onto the picture where there is no offscreen canvas', () => {
+    const { ctx, calls } = recordingContext(100, 100);
+    drawLayered(ctx, 5, (layer) => {
+      expect(layer).toBe(ctx);
+      layer.fillRect(0, 0, 10, 10);
+    });
+    expect(calls.map((c) => c.name)).toEqual(['fillRect']);
   });
 });

@@ -107,3 +107,26 @@ export function mottle(
   texture.putImageData(image, 0, 0);
   ctx.drawImage(texture.canvas, x, y, width, height);
 }
+
+/**
+ * Draws with {@code draw} onto a layer the size of the picture and puts the layer over the picture in one go, casting a
+ * single soft shadow {@code shadowReach} long; where there is no offscreen canvas (tests), draws straight onto the
+ * picture without the shadow.
+ */
+export function drawLayered(
+  ctx: CanvasRenderingContext2D,
+  shadowReach: number,
+  draw: (layer: CanvasRenderingContext2D) => void,
+): void {
+  const layer =
+    typeof OffscreenCanvas === 'undefined'
+      ? null
+      : new OffscreenCanvas(ctx.canvas.width, ctx.canvas.height).getContext('2d');
+  if (!layer) {
+    draw(ctx);
+    return;
+  }
+  // An offscreen context draws the same way as the picture's.
+  draw(layer as unknown as CanvasRenderingContext2D);
+  withCastShadow(ctx, shadowReach, () => ctx.drawImage(layer.canvas, 0, 0));
+}
