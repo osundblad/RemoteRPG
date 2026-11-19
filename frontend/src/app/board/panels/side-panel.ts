@@ -36,7 +36,7 @@ import { Bounds } from '../board-growth';
 import { AddTokenPanel } from './add-token-panel';
 import { Icon } from '../../ui/icon';
 import { DicePanel, RollRequest } from './dice-panel';
-import { canSeeSheet, CharacterSheetPanel } from './character-sheet-panel';
+import { canSeeSheet } from './character-sheet-panel';
 import { MapPanel } from './map-panel';
 import { NewObject, ObjectPanel, ObjectPictureFile } from './object-panel';
 import { PeoplePanel } from './people-panel';
@@ -68,7 +68,6 @@ import { TokenList } from './token-list';
     ObjectPanel,
     AddTokenPanel,
     SelectedTokenPanel,
-    CharacterSheetPanel,
     DicePanel,
     SectionStrip,
     TokenList,
@@ -154,10 +153,10 @@ import { TokenList } from './token-list';
                   />
                 }
                 @case ('Tokens') {
-                  <div class="tokens" [class.fill]="!canSeeSheet()">
+                  <div class="tokens fill">
                     <app-token-list
                       [tokens]="map()?.tokens ?? []"
-                      [fill]="!canSeeSheet()"
+                      [fill]="true"
                       [selectedId]="selectedToken()?.id ?? null"
                       [participants]="b.participants"
                       [selfId]="me()?.participantId ?? null"
@@ -200,7 +199,7 @@ import { TokenList } from './token-list';
                         [players]="players()"
                         [isGm]="isGm()"
                         [editing]="editingId() === selected.id && canEditSelected()"
-                        [showDescription]="!canSeeSheet()"
+                        [showDescription]="true"
                         (done)="editingId.set(null)"
                         [fogEnabled]="map()?.fogEnabled ?? false"
                         [defaultVision]="map()?.defaultVisionRadius ?? defaultVision"
@@ -215,18 +214,14 @@ import { TokenList } from './token-list';
                         (pictureCleared)="tokenPictureCleared.emit($event)"
                       />
                       @if (canSeeSheet()) {
-                        <app-character-sheet-panel
-                          [token]="selected"
-                          [stats]="b.stats"
-                          [skills]="b.skills"
-                          [hitPoints]="b.hitPoints"
-                          [trackExperience]="b.trackExperience ?? false"
-                          [modifierStyle]="b.statModifierStyle ?? 'CHEVRON'"
-                          [library]="b.gear ?? []"
-                          [editing]="sheetEditingId() === selected.id"
-                          (editRequested)="sheetEditingId.set(selected.id)"
-                          (editingDone)="sheetEditingId.set(null)"
-                        />
+                        <button
+                          type="button"
+                          class="small sheet-button"
+                          title="Show its sheet in the Sheet panel on the left: stats, skills, hit points, gear and weapons"
+                          (click)="sheetRequested.emit()"
+                        >
+                          <app-icon name="sheet" [size]="14" /> Sheet
+                        </button>
                       }
                     } @else if (newTypes().length && newTokenStart()) {
                       <app-add-token-panel
@@ -359,6 +354,12 @@ import { TokenList } from './token-list';
     .tokens.fill {
       min-height: 0;
     }
+    .sheet-button {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-xs);
+      align-self: flex-start;
+    }
   `,
   host: {
     '[class.collapsed]': 'shown() === null && !dicePinned()',
@@ -390,6 +391,8 @@ export class SidePanel {
   readonly rolls = input<readonly Roll[]>([]);
   /** Dice to roll, from the Dice section. */
   readonly rolled = output<RollRequest>();
+  /** The Sheet button: show the selected PC/NPC's sheet in the tools panel, its one home. */
+  readonly sheetRequested = output<void>();
   /** The stat/skill search needs the sheets of these tokens. */
   readonly sheetsWanted = output<string[]>();
   /** A + or - by the skill selected in the PC/NPC list. */
@@ -574,7 +577,6 @@ export class SidePanel {
   /** The token or object whose editor is open, from its edit button; selecting something else closes it. */
   protected readonly editingId = signal<string | null>(null);
   /** The token whose sheet is being edited, from Edit sheet in its Sheet section. */
-  protected readonly sheetEditingId = signal<string | null>(null);
 
   private readonly selectedTokenId = computed(() => this.selectedToken()?.id ?? null);
   private readonly selectedObjectId = computed(() => this.selectedObject()?.id ?? null);

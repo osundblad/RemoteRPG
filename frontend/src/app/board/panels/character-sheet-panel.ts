@@ -477,7 +477,7 @@ function readFoldedSections(): ReadonlySet<string> {
             @if (readOnly()) {
               No sheet yet.
             } @else {
-              No sheet yet: download the empty sheet, fill it in and upload it.
+              No sheet yet: press Edit sheet to fill it in, or upload a sheet file.
             }
           </p>
         }

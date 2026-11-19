@@ -268,6 +268,16 @@ describe('CharacterSheetPanel', () => {
     });
   });
 
+  it('says how to fill in an empty sheet: Edit sheet, or a sheet file', async () => {
+    loadSheet = vi.fn(async () =>
+      sheet({ stats: [], skills: [], total: undefined, locations: [] }),
+    );
+    const { root } = await create();
+    expect(root.textContent).toContain(
+      'No sheet yet: press Edit sheet to fill it in, or upload a sheet file.',
+    );
+  });
+
   it('is titled with the token name and type', async () => {
     const { root } = await create();
     expect(root.querySelector('legend')?.textContent?.trim()).toBe('Orc 1 (NPC)');

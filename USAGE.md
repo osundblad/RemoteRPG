@@ -75,7 +75,12 @@ The buttons at the end of a row:
   control while **Can add tokens** is on.
 
 Below the list, the panel shows the selected token's name and formatted description, its editor once the pencil is
-pressed, and the add-token form while one of the buttons below opens it:
+pressed, and the add-token form while one of the buttons below opens it. For a PC/NPC whose sheet you may see (the GM
+every one, a player their own PCs), **Sheet** opens its sheet in the **Sheet** section on the left, the one place sheets
+are shown and edited: stats, skills, hit points, gear and weapons, with **Edit sheet**, **Download** and **Upload**.
+That section follows the selection, and selecting such a PC/NPC while the left panel shows **Play** brings the sheet up
+by itself when selecting is set to show the selected thing's section (the default, on the **Misc** tab of the
+settings page).
 
 - **+ PC / + NPC:** the buttons below the list clear the selection and open the add form with that type, with the
   cursor in the name. The button stays pressed while its form is open; press it again to close the form and save

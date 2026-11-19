@@ -8,9 +8,11 @@ import {
   TOOL_SECTIONS,
   toolDisplay,
 } from './board-toolbar';
+import { CharacterSheetPanel } from './panels/character-sheet-panel';
 import { SIDE_SECTIONS } from './panels/side-panel';
 import { ColorPalette } from './color-palette';
-import { Note } from '../core/models';
+import { BoardState } from '../core/board-state';
+import { Note, Token } from '../core/models';
 
 describe('modifierHint', () => {
   it('words Alt as free placement for the tools that snap to the grid, and Ctrl by what they snap to', () => {
@@ -174,6 +176,61 @@ describe('BoardToolbar', () => {
     expect(root.querySelector('.content.sheet .hint')?.textContent).toContain('Select a PC or NPC');
     expect(root.querySelector('app-character-sheet-panel')).toBeNull();
     expect(shown.at(-1)).toBe('Sheet');
+  });
+
+  it("is the one home of the sheets: the selected PC/NPC's sheet, which Edit sheet turns into a form", () => {
+    const { fixture } = create(true, false);
+    const root = fixture.nativeElement as HTMLElement;
+    const shown: (string | null)[] = [];
+    fixture.componentInstance.sectionShown.subscribe((s) => shown.push(s));
+    fixture.componentRef.setInput('board', {
+      participants: [],
+      stats: [],
+      skills: [],
+      hitPoints: {
+        enabled: false,
+        totalHpUsed: true,
+        hitLocationsUsed: true,
+        die: 20,
+        locations: [],
+      },
+      gear: [],
+    } as unknown as BoardState);
+    fixture.componentRef.setInput('sheetToken', {
+      id: 't1',
+      type: 'NPC',
+      label: 'Orc',
+      description: null,
+      x: 0,
+      y: 0,
+      color: '#000000',
+      ownerParticipantId: null,
+      imageId: null,
+      visionRadius: 6,
+      revealed: true,
+      characterId: 't1',
+      rotation: 0,
+      acted: false,
+      states: [],
+      wounds: [],
+    } as Token);
+
+    fixture.componentInstance.showSheet(); // as the side panel's Sheet button asks
+    fixture.detectChanges();
+    TestBed.tick();
+    expect(shown.at(-1)).toBe('Sheet');
+    const sheet = root.querySelector('.content.sheet app-character-sheet-panel')!;
+    expect(sheet.querySelector('legend')?.textContent?.trim()).toBe('Orc (NPC)');
+
+    const edit = [...sheet.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Edit sheet',
+    )!;
+    edit.click();
+    fixture.detectChanges();
+    // The form itself, filled from the sheet once loaded, is the sheet panel's own (see its spec).
+    const panel = fixture.debugElement.query(By.directive(CharacterSheetPanel))
+      .componentInstance as CharacterSheetPanel;
+    expect(panel.editing()).toBe(true);
   });
 
   describe('Notes section', () => {

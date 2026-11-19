@@ -358,11 +358,16 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
                 [trackExperience]="b.trackExperience ?? false"
                 [modifierStyle]="b.statModifierStyle ?? 'CHEVRON'"
                 [library]="b.gear ?? []"
-                [readOnly]="true"
+                [editing]="sheetEditingId() === token.id"
+                (editRequested)="sheetEditingId.set(token.id)"
+                (editingDone)="sheetEditingId.set(null)"
               />
             }
           } @else {
-            <p class="hint">Select a PC or NPC to show its sheet here.</p>
+            <p class="hint">
+              Select a PC or NPC to show its sheet here: stats, skills, hit points, gear and
+              weapons.
+            </p>
           }
         }
       </div>
@@ -561,10 +566,21 @@ export class BoardToolbar {
 
   /** Shows the section of the clicked icon; clicking the shown one hides the toolbar. */
   protected pick(id: string): void {
-    const section = this.shown() === id ? null : (id as ToolSection);
+    this.show(this.shown() === id ? null : (id as ToolSection));
+  }
+
+  /** Shows the Sheet section, the one home of the character sheets (the side panel's Sheet button asks for it). */
+  showSheet(): void {
+    this.show('Sheet');
+  }
+
+  private show(section: ToolSection | null): void {
     this.picked.set(section);
     saveSection(SECTION_KEY, section);
   }
+
+  /** The PC/NPC whose sheet is open as a form (Edit sheet), if any; another PC/NPC's sheet shows as it is. */
+  protected readonly sheetEditingId = signal<string | null>(null);
 
   protected readonly wallButtons: readonly ToolButton[] = [...WALL_BUTTONS, WALL_ERASER];
   protected readonly noteButton = NOTE_BUTTON;

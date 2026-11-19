@@ -394,6 +394,7 @@ function randomDrawColor(): string {
         (tokenCentered)="centerToken($event)"
         (tokenRevealChange)="store.setTokenRevealed($event.tokenId, $event.revealed)"
         (removeParticipant)="participantToRemove.set($event)"
+        (sheetRequested)="toolbar()?.showSheet()"
         [selectedObject]="selectedObject()"
         [loadObjectImages]="loadObjectImages"
         (objectPicked)="selectObject($event)"
@@ -557,7 +558,7 @@ export class BoardPage {
   protected readonly settings = inject(SettingsService);
   protected readonly router = inject(Router);
   protected readonly canvas = viewChild.required(BoardCanvas);
-  private readonly toolbar = viewChild(BoardToolbar);
+  protected readonly toolbar = viewChild(BoardToolbar);
   /** The note windows and the question before deleting a note. */
   protected readonly notes = viewChild(BoardNotes);
   protected readonly sidePanel = viewChild(SidePanel);
@@ -725,9 +726,20 @@ export class BoardPage {
       const tokens = this.store.activeMap()?.tokens ?? [];
       const isGm = this.store.seesAsGm();
       const selfId = this.store.viewer()?.participantId;
-      untracked(() =>
-        this.pinnedToken.set(pinnedSheetToken(this.pinnedToken(), selected, tokens, isGm, selfId)),
-      );
+      untracked(() => {
+        const pinned = pinnedSheetToken(this.pinnedToken(), selected, tokens, isGm, selfId);
+        // A PC/NPC selected whose sheet the viewer may see brings up its sheet, its one home, when the tools panel
+        // shows nothing else of use (Play) and selecting is set to bring up what is selected.
+        if (
+          selected &&
+          pinned?.id === selected.id &&
+          this.toolbarSection() === 'Play' &&
+          this.settings.selectionFollow() === 'open'
+        ) {
+          this.toolbar()?.showSheet();
+        }
+        this.pinnedToken.set(pinned);
+      });
     });
     effect(() => {
       const widths = {

@@ -376,12 +376,26 @@ describe('SidePanel descriptions', () => {
     expect(root.querySelector('app-selected-token-panel textarea')).toBeNull();
 
     click('Select Orc'); // selecting something else closes the editor
+    expect(root.querySelector('.sheet-button')).toBeNull(); // not a sheet the player may see
     click('Select Pip');
-    // The player sees their PC's sheet, titled with its name, so there is no other box for it.
-    expect(root.querySelector('app-selected-token-panel fieldset')).toBeNull();
-    expect(root.querySelector('app-character-sheet-panel legend')?.textContent?.trim()).toBe(
+    // The sheet has one home, the Sheet panel on the left; here the PC shows as any token does, with a button to it.
+    expect(root.querySelector('app-character-sheet-panel')).toBeNull();
+    expect(root.querySelector('app-selected-token-panel legend')?.textContent?.trim()).toBe(
       'Pip (PC)',
     );
+  });
+
+  it('asks for the Sheet panel for a PC/NPC whose sheet the viewer may see', () => {
+    const { fixture, root, click } = withMap('GM');
+    let asked = 0;
+    fixture.componentInstance.sheetRequested.subscribe(() => asked++);
+    click('Select Orc');
+    const button = root.querySelector<HTMLButtonElement>('.sheet-button')!;
+    expect(button.textContent?.trim()).toBe('Sheet');
+
+    button.click();
+
+    expect(asked).toBe(1);
   });
 
   it('lists the revealed objects for players and shows the selected one formatted', () => {
