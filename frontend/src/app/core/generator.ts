@@ -94,6 +94,14 @@ export interface GeneratorRollResult {
   attributes: Record<string, string[]>;
 }
 
+/** "kind: path, road" lines for the attributes a table roll collected, in name order, leaving out empty ones. */
+export function attributeLines(attributes: Record<string, string[]>): string[] {
+  return Object.keys(attributes)
+    .sort((a, b) => a.localeCompare(b))
+    .filter((name) => attributes[name].length > 0)
+    .map((name) => `${name}: ${attributes[name].join(', ')}`);
+}
+
 export interface GeneratorUploadResult {
   added: string[];
   replaced: string[];

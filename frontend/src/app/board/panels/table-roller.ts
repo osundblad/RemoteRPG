@@ -1,5 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
+import { attributeLines } from '../../core/generator';
 import { errorText, GeneratorApiService } from '../../core/generator-api.service';
 
 /** A table or form of one of the GM's projects that can be rolled from the board. */
@@ -27,14 +28,6 @@ const KEPT = 5;
 /** The key a choice is kept and offered under. */
 export function choiceKey(choice: Pick<RollableChoice, 'projectId' | 'kind' | 'name'>): string {
   return `${choice.projectId}/${choice.kind}/${choice.name}`;
-}
-
-/** "kind: path, road" lines for the attributes a table roll collected, in name order. */
-export function attributeLines(attributes: Record<string, string[]>): string[] {
-  return Object.keys(attributes)
-    .sort((a, b) => a.localeCompare(b))
-    .filter((name) => attributes[name].length > 0)
-    .map((name) => `${name}: ${attributes[name].join(', ')}`);
 }
 
 /**

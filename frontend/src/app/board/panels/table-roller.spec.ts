@@ -2,7 +2,8 @@ import { TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GeneratorApiService } from '../../core/generator-api.service';
-import { attributeLines, choiceKey, TableRoller } from './table-roller';
+import { attributeLines } from '../../core/generator';
+import { choiceKey, TableRoller } from './table-roller';
 
 describe('attributeLines', () => {
   it('lists the attributes collected by name, leaving out empty ones', () => {

@@ -63,7 +63,8 @@ sorted by name. Resting the pointer on a row (or tabbing to it) pops up the toke
 controls it at the bottom ("Controlled by you" for your own, "the GM" for NPCs), and the GM sees a slashed eye on PCs
 whose vision is inactive (only with fog of war on). Click a row to select the token (the view stays where it is) and
 see its formatted description below the list; double-click it to also center the map on the token. With more than 10
-tokens a search field appears.
+tokens a search field appears. A player with no PC on the shown map is told there that the GM gives them one (or that
+they can add their own with **+ PC**, when the GM lets players add tokens).
 
 The buttons at the end of a row:
 
@@ -468,8 +469,9 @@ campaign. The players never see them.
 - The **editor** shows the table's rows (weight, its share of the table, result) and its sub-tables below. Drag a
   row's handle (or Alt+Up/Down) to move it. **Save** stores the changes; problems the server finds (a negative
   weight, an unclosed `${` or `$[`) are shown above the table, warnings (a `$[name]` no table answers to) do not stop the save.
-- **Roll** (right) rolls a table 1-100 times, with optional starting parameters, and shows the results as JSON
-  (the result text and the attributes collected along the way). It rolls the saved tables.
+- **Roll** (right) rolls a table 1-100 times, with optional starting parameters, and shows the results as text,
+  each with the attributes collected along the way under it; tick **JSON** to see them as the server sends them
+  (remembered in your browser). **Copy** copies them as shown. It rolls the saved tables.
 
 ### The table format
 

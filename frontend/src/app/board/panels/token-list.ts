@@ -358,6 +358,13 @@ function loadCollapsed(): ReadonlySet<TokenType> {
       </div>
     }
 
+    @if (withoutPc()) {
+      <p class="hint no-pc">
+        You have no PC on this map yet: the GM gives you one{{
+          newTypes().includes('PC') ? ', or add your own with + PC' : ''
+        }}.
+      </p>
+    }
     @if (newTypes().length) {
       <div class="new" role="group" aria-label="New token">
         @for (type of newTypes(); track type) {
@@ -909,6 +916,13 @@ export class TokenList {
       .map((s) => (s.turnsLeft === null ? s.name : `${s.name} (${turnsLeftText(s.turnsLeft)})`))
       .join(', ');
   }
+
+  /** A player who controls no PC on the shown map, told how they get one. */
+  protected readonly withoutPc = computed(
+    () =>
+      !this.isGm() &&
+      !this.tokens().some((t) => t.type === 'PC' && t.ownerParticipantId === this.selfId()),
+  );
 
   /**
    * Shows the token's card below the name part of its row, so the card hangs to the left of the action buttons and

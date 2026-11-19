@@ -425,8 +425,8 @@ describe('GeneratorProjectPage', () => {
     expect(root.querySelector('ul.warnings')).toBeNull();
   });
 
-  it('rolls and shows the results as JSON', async () => {
-    const { root, api, settle } = await render();
+  it('rolls and shows the results as text, or as JSON on request', async () => {
+    const { root, api, settle, fixture } = await render();
 
     const times = root.querySelector('input[aria-label="Times"]') as HTMLInputElement;
     times.value = '3';
@@ -447,9 +447,21 @@ describe('GeneratorProjectPage', () => {
       ['ras:alv', 'vapen'],
       'value=max(1, 2), STO=12',
     );
+    // As text by default: the result, and the attributes under it.
+    expect(
+      [...root.querySelectorAll('.table-results li div')].map((s) => s.textContent?.trim()),
+    ).toEqual(['turns left', 'kind: path']);
+
+    // As the server's JSON on request, remembered for next time.
+    const json = root.querySelector('.json-toggle input') as HTMLInputElement;
+    json.checked = true;
+    json.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
     expect(JSON.parse(root.querySelector('pre.results')?.textContent ?? '')).toEqual([
       { result: 'turns left', attributes: { kind: ['path'] } },
     ]);
+    expect(localStorage.getItem('rrpg.tableResultsAsJson')).toBe('true');
+    localStorage.removeItem('rrpg.tableResultsAsJson');
   });
 
   it('edits a form as text and saves it under a new name', async () => {

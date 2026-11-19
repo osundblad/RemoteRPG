@@ -9,6 +9,7 @@ import {
   GeneratorFormSummary,
   GeneratorProject,
   GeneratorRollResult,
+  attributeLines,
   GeneratorTable,
   GeneratorTableSummary,
   isFormName,
@@ -47,6 +48,17 @@ const TABLE_TABS: readonly { id: TableTab; label: string }[] = [
 const NOTICE_MS = 2500;
 
 /** Leaving the page with unsaved changes to a table or form asks first. */
+/** Keeps in this browser whether table results show as JSON. */
+const AS_JSON_KEY = 'rrpg.tableResultsAsJson';
+
+function loadAsJson(): boolean {
+  try {
+    return localStorage.getItem(AS_JSON_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
 export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =>
   !page.hasUnsavedChanges() || confirm('Leave without saving the changes?');
 
@@ -487,11 +499,31 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
         @if (results(); as r) {
           <div class="results-head">
             <span>{{ r.length }} {{ r.length === 1 ? 'result' : 'results' }}</span>
+            <label
+              class="field check json-toggle"
+              title="Show the results as the server sends them"
+            >
+              <input type="checkbox" [checked]="asJson()" (change)="setAsJson($event)" />
+              JSON
+            </label>
             <button type="button" class="small" (click)="copyResults()">
               {{ copied() ? 'Copied' : 'Copy' }}
             </button>
           </div>
-          <pre class="results" aria-label="Results">{{ resultsJson() }}</pre>
+          @if (asJson()) {
+            <pre class="results" aria-label="Results">{{ resultsJson() }}</pre>
+          } @else {
+            <ol class="form-results table-results" aria-label="Results">
+              @for (result of r; track $index) {
+                <li>
+                  <div>{{ result.result || '(the row has no text)' }}</div>
+                  @for (line of attributesOf(result); track $index) {
+                    <div class="hint">{{ line }}</div>
+                  }
+                </li>
+              }
+            </ol>
+          }
         }
         @if (formResults(); as r) {
           <div class="results-head">
@@ -810,6 +842,7 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
       color: var(--muted);
       font-size: var(--text-sm);
     }
+    .table-results li,
     pre.results {
       margin: 0;
       padding: var(--space-md);
@@ -961,6 +994,28 @@ export class GeneratorProjectPage implements OnInit {
   protected readonly rollError = signal<string | null>(null);
   protected readonly results = signal<GeneratorRollResult[] | null>(null);
   protected readonly resultsJson = computed(() => JSON.stringify(this.results(), null, 2));
+  /** The results as text, a result a paragraph with its attributes under it, as Copy gives them when not as JSON. */
+  protected readonly resultsText = computed(() =>
+    (this.results() ?? [])
+      .map((r) => [r.result, ...attributeLines(r.attributes)].join('\n'))
+      .join('\n\n'),
+  );
+  /** Whether the table results show as the server's JSON (for checking attributes) rather than as text. */
+  protected readonly asJson = signal(loadAsJson());
+
+  protected setAsJson(event: Event): void {
+    const on = (event.target as HTMLInputElement).checked;
+    this.asJson.set(on);
+    try {
+      localStorage.setItem(AS_JSON_KEY, String(on));
+    } catch {
+      // Remembering the choice is a convenience only.
+    }
+  }
+
+  protected attributesOf(result: GeneratorRollResult): string[] {
+    return attributeLines(result.attributes);
+  }
   protected readonly copied = signal(false);
   /** The filled-in texts of a form. */
   protected readonly formResults = signal<{ form: string; texts: string[] } | null>(null);
@@ -1392,7 +1447,7 @@ export class GeneratorProjectPage implements OnInit {
 
   protected async copyResults(): Promise<void> {
     try {
-      await navigator.clipboard.writeText(this.resultsJson());
+      await navigator.clipboard.writeText(this.asJson() ? this.resultsJson() : this.resultsText());
       this.copied.set(true);
       setTimeout(() => this.copied.set(false), 2000);
     } catch {

@@ -112,6 +112,19 @@ describe('TokenList', () => {
     localStorage.removeItem('rrpg.tokenListCollapsed');
   });
 
+  it('tells a player without a PC on the map how they get one', () => {
+    const hint = (root: HTMLElement) => root.querySelector('.no-pc')?.textContent?.trim() ?? null;
+    expect(hint(setup([token('3', 'Orc', 'NPC')], { selfId: 'alice' }).root)).toBe(
+      'You have no PC on this map yet: the GM gives you one.',
+    );
+    expect(hint(setup([], { selfId: 'alice', newTypes: ['PC'] }).root)).toBe(
+      'You have no PC on this map yet: the GM gives you one, or add your own with + PC.',
+    );
+    const own = token('1', 'Pip', 'PC', { ownerParticipantId: 'alice' });
+    expect(hint(setup([own], { selfId: 'alice' }).root)).toBeNull();
+    expect(hint(setup([], { isGm: true }).root)).toBeNull();
+  });
+
   it('lets the GM list only the NPCs visible to players', () => {
     const { fixture, root, button, groups } = setup(
       [token('1', 'Orc', 'NPC'), token('2', 'Spy', 'NPC', { revealed: false })],
