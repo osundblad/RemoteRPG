@@ -70,6 +70,13 @@ class TableValidatorTests {
         }
 
         @Test
+        void aBadRowExpressionIsAWarning_whenTheTableIsSavedRatherThanRolled() {
+            assertThat(validate(weight(row("$1 gp", "d(6"))).warnings()).singleElement().asString()
+                    .startsWith("t, row 1: expression 1: ");
+            assertThat(validate(weight(row("$1 gp", "d(6) * $STO"))).warnings()).isEmpty();
+        }
+
+        @Test
         void inlineExpressionsMayUseVariablesThatAreSetLater() {
             assertThat(validate(weight(row("${$STO > 10 ? 'stark' : 'svag'}"))).warnings()).isEmpty();
         }

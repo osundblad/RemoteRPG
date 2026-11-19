@@ -115,6 +115,10 @@ public final class TableValidator {
         int expressionCount = entry.expressions() == null ? 0 : entry.expressions().size();
         if (entry.expressions() != null && entry.expressions().stream().anyMatch(e -> e == null || e.isBlank())) {
             errors.add("%s: an expression is empty".formatted(where));
+        } else if (entry.expressions() != null) {
+            for (int i = 0; i < entry.expressions().size(); i++) {
+                checkExpression(entry.expressions().get(i), "%s: expression %d".formatted(where, i + 1));
+            }
         }
         if (problem == null) {
             checkRefs(entry.result(), expressionCount, where);
@@ -192,14 +196,21 @@ public final class TableValidator {
         }
         for (ResultTemplate.Part part : parts) {
             if (part instanceof ResultTemplate.Inline(String expression)) {
-                try {
-                    // the roll's variables are not known here, so every variable reads as 0
-                    DiceExpression.evaluate(ResultTemplate.replaceRefs(expression, _ -> "1"), _ -> 1,
-                            ValidatingVariableContext.newInstance());
-                } catch (RuntimeException e) {
-                    warnings.add("%s: ${%s}: %s".formatted(where, expression, e.getMessage()));
-                }
+                checkExpression(expression, "%s: ${%s}".formatted(where, expression));
             }
+        }
+    }
+
+    /**
+     * Warns when an expression cannot be worked out, so a mistake (such as "d(6") shows when the table is saved rather
+     * than when it is rolled. The roll's variables are not known here, so every variable reads as 0.
+     */
+    private void checkExpression(String expression, String where) {
+        try {
+            DiceExpression.evaluate(ResultTemplate.replaceRefs(expression, _ -> "1"), _ -> 1,
+                    ValidatingVariableContext.newInstance());
+        } catch (RuntimeException e) {
+            warnings.add("%s: %s".formatted(where, e.getMessage()));
         }
     }
 
