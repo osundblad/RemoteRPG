@@ -100,6 +100,24 @@ class NotesTests {
     }
 
     @Test
+    void aNoteCannotBeAddedWithTheIdOfANoteInAnotherCampaign_whichItWouldOtherwiseTakeOver() {
+        UUID theirs = addNote();
+        board.updateNote(gm, sessionId, mapId, new UpdateNoteCommand(theirs, "Secret door", "", "Behind the shelf", true));
+        SessionInfo mine = sessions.create(new CreateSessionRequest("Another campaign", "Mallory"));
+        var otherGm = new ParticipantPrincipal(mine.participantId(), mine.sessionId(), Role.GM);
+        UUID myMap = sessions.snapshot(otherGm, mine.sessionId()).maps().getFirst().id();
+
+        assertThatThrownBy(() -> board.addNote(otherGm, mine.sessionId(), myMap,
+                new AddNoteCommand(theirs, "Mine now", 1, 1)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        // The note stays where it was, as it was.
+        assertThat(notesOf(gm)).singleElement().satisfies(note -> {
+            assertThat(note.title()).isEqualTo("Secret door");
+            assertThat(note.gmText()).isEqualTo("Behind the shelf");
+        });
+    }
+
+    @Test
     void theGmRemovesANote() {
         UUID note = addNote();
         board.removeNote(gm, sessionId, mapId, new RemoveNoteCommand(note));

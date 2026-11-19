@@ -625,7 +625,8 @@ public class BoardService {
         if (cmd.id() == null) {
             throw Errors.badRequest("Note id is required");
         }
-        if (notes.findByIdAndMapId(cmd.id(), mapId).isPresent()) {
+        // Any note at all, on any map of any campaign: saving with a taken id would overwrite that note and move it here.
+        if (notes.existsById(cmd.id())) {
             throw Errors.badRequest("Note already exists");
         }
         requireCoordinate(cmd.x());
