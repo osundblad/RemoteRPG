@@ -742,6 +742,7 @@ export class BoardPage {
         return;
       }
       untracked(() => {
+        this.store.gmViewRequested.set(0); // answered (or not ours to answer): never again
         if (!this.store.isGm()) {
           return;
         }
@@ -760,6 +761,7 @@ export class BoardPage {
         return;
       }
       untracked(() => {
+        this.store.incomingGmView.set(null); // followed once, not again when the board page is made again
         const maps = this.store.board()?.maps ?? [];
         if (!maps.some((m) => m.id === view.mapId)) {
           return; // the GM is on a map we are not allowed to see
@@ -775,7 +777,10 @@ export class BoardPage {
     effect(() => {
       const incoming = this.store.incomingPing();
       if (incoming) {
-        untracked(() => this.showPing(incoming.mapId, incoming.ping));
+        untracked(() => {
+          this.store.incomingPing.set(null); // shown once, not again when the board page is made again
+          this.showPing(incoming.mapId, incoming.ping);
+        });
       }
     });
   }
