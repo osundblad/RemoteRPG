@@ -34,6 +34,16 @@ class WeightTableTests {
     private final BasicEvaluator random = new BasicEvaluator();
 
     @Test
+    void weightsAddingUpToMoreThanAnIntCanHoldAreAClearError() {
+        WeightTable huge = WeightTable.from("huge", List.of(
+                WeightTableEntry.from(1_500_000_000, new EvaluatableString("a")),
+                WeightTableEntry.from(1_500_000_000, new EvaluatableString("b"))));
+
+        assertThatThrownBy(() -> huge.roll(RollContext.of(random, Parameters.from())))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("add up to more than");
+    }
+
+    @Test
     void rollingAMissingTableFails() {
         TableEvaluation context = TableEvaluation.fromTables(RollContext.of(random, Parameters.from()), List.of(WeightTable.from("weapon", Set.of(
                         WeightTableEntry.from(1, new EvaluatableString("sword"), Attributes.empty()),

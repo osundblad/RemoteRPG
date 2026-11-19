@@ -32,6 +32,33 @@ class WeightModsTests {
         assertThat(mods.getAdaptedWeight(5, Parameters.empty(), _ -> false)).isEqualTo(5);
     }
 
+    @ParameterizedTest(name = "{1} on weight {0} gives {2}")
+    @CsvSource({
+            "10, *1/2, 5",
+            "10, *2/3, 6",
+            "10, *0, 0",
+            "10, *3, 30",
+            "2000000000, *1000, 2147483647",
+            "10, /4, 2",
+            "1, /4, 1",
+            "0, /4, 0",
+    })
+    void multiplyingAndDividingKeepTheWeightBetweenZeroAndTheLargest(int weight, String mod, int expected) {
+        WeightMods mods = WeightMods.from(Map.of("${1}", mod));
+
+        assertThat(mods.getAdaptedWeight(weight, Parameters.empty(), _ -> true)).isEqualTo(expected);
+    }
+
+    @Test
+    void dividingDoesNotBringBackARowSetToZero() {
+        Map<String, String> map = new LinkedHashMap<>();
+        map.put("ålder:uråldrig", "=0");
+        map.put("ras:dvärg", "/4");
+        WeightMods mods = WeightMods.from(map);
+
+        assertThat(mods.getAdaptedWeight(8, Parameters.from("ålder:uråldrig", "ras:dvärg"), _ -> false)).isZero();
+    }
+
     @Test
     void conditionsAndParametersApplyInModifierOrder() {
         Map<String, String> map = new LinkedHashMap<>();

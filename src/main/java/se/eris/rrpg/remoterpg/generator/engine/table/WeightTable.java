@@ -48,7 +48,12 @@ public final class WeightTable extends Table {
         parameters.addAll(this.getParameters());
         // each row's weight once, so a condition (which may roll dice) is read once and the total matches the rows
         int[] weights = entries.stream().mapToInt(entry -> entry.getAdaptedWeight(context)).toArray();
-        int tableAdaptedWeight = Arrays.stream(weights).sum();
+        long total = Arrays.stream(weights).asLongStream().sum();
+        if (total > Integer.MAX_VALUE) {
+            throw new IllegalArgumentException("The weights of table %s add up to more than %d"
+                    .formatted(getName(), Integer.MAX_VALUE));
+        }
+        int tableAdaptedWeight = (int) total;
         if (tableAdaptedWeight == 0) {
             return EvaluatedTableEntry.noPossibleResult(getName());
         }

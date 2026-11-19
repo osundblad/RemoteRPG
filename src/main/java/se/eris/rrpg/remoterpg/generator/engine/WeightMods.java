@@ -100,7 +100,8 @@ public class WeightMods {
                 if (n == 0) {
                     throw new IllegalArgumentException("Division by zero in [%s]".formatted(operator));
                 }
-                yield v -> Math.max(1, v / n);
+                // Dividing lowers a weight but never to 0 (that is "=0" or "X"), and leaves a 0 at 0.
+                yield v -> v <= 0 ? v : Math.max(1, v / n);
             }
             case "+" -> {
                 int n = Integer.parseInt(value);
@@ -115,12 +116,20 @@ public class WeightMods {
         };
     }
 
+    /**
+     * {@code v * n / m}, which may lower the weight (*1/2) as well as raise it, kept within what a weight can be: at
+     * least 0, and at most the largest int rather than overflowing.
+     */
+    private static int times(int v, int n, int m) {
+        return (int) Math.clamp((long) v * n / m, 0, Integer.MAX_VALUE);
+    }
+
     private static IntUnaryOperator multiplication(String expression) {
         String[] parts = expression.split("/");
         return switch (parts.length) {
             case 1 -> {
                 int n = Integer.parseInt(parts[0].trim());
-                yield v -> Math.max(v, v * n);
+                yield v -> times(v, n, 1);
             }
             case 2 -> {
                 int n = Integer.parseInt(parts[0].trim());
@@ -128,7 +137,7 @@ public class WeightMods {
                 if (m == 0) {
                     throw new IllegalArgumentException("Division by zero in [*%s]".formatted(expression));
                 }
-                yield v -> Math.max(v, v * n / m);
+                yield v -> times(v, n, m);
             }
             default -> throw new IllegalArgumentException(
                     "Unsupported operator multiple '/' in [*%s]".formatted(expression));

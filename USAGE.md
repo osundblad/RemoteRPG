@@ -465,7 +465,8 @@ campaign. The players never see them.
   (`$ras == 'orch'`), and only the chosen branch is rolled. Example: `"${$STY > 15 ? 'stark' : 'svag'}"`.
 - `attributes` are collected along all the tables rolled and come with the result.
 - `parameters` are set when the row is rolled; `weightMods` change a row's weight while a parameter is set:
-  `=N`, `*N`, `*N/M`, `/N`, `+N`, `-N` or `X` (never), applied in that order. Example:
+  `=N`, `*N`, `*N/M`, `/N`, `+N`, `-N` or `X` (never), applied in that order (`*1/2` halves a weight; `/N`
+  never lowers it below 1, nor raises a 0). Example:
   `"weightMods": {"ras:alv": "*10", "ras:orch": "=1"}`. A key `${condition}` applies while the condition, read with
   the roll's variables, is true: `{"${$sty < 13}": "X"}` leaves the row out for the weak. A condition whose
   variable is not set does not apply, as a parameter that is not set.
