@@ -257,13 +257,25 @@ public class MapService {
         if (cmd == null) {
             throw Errors.badRequest("Missing board size");
         }
+        for (int side : new int[]{cmd.left(), cmd.right(), cmd.top(), cmd.bottom()}) {
+            if (Math.abs(side) > MAX_SQUARES) {
+                throw Errors.badRequest("A side can move at most " + MAX_SQUARES + " squares");
+            }
+        }
         long width = map.getWorldWidth() + ((long) cmd.left() + cmd.right()) * SQUARE;
         long height = map.getWorldHeight() + ((long) cmd.top() + cmd.bottom()) * SQUARE;
-        if (Math.round((double) width / SQUARE) > MAX_SQUARES || Math.round((double) height / SQUARE) > MAX_SQUARES) {
+        // A board already larger (sized from a large picture) may still be made smaller.
+        if (tooLarge(width, map.getWorldWidth()) || tooLarge(height, map.getWorldHeight())) {
             throw Errors.badRequest("The board can be at most " + MAX_SQUARES + " squares wide and high");
         }
         if (width < SQUARE || height < SQUARE) {
             throw Errors.badRequest("The board must be at least one square wide and high");
+        }
+        long originX = map.getOriginX() - (long) cmd.left() * SQUARE;
+        long originY = map.getOriginY() - (long) cmd.top() * SQUARE;
+        if (movesOffTheBoard(originX, width, map.getOriginX(), map.getWorldWidth())
+                || movesOffTheBoard(originY, height, map.getOriginY(), map.getWorldHeight())) {
+            throw Errors.badRequest("The board would reach past where anything can be placed");
         }
         if (width == map.getWorldWidth() && height == map.getWorldHeight()) {
             return BoardEvent.mapUpdated(MapDto.from(map));
@@ -273,12 +285,28 @@ public class MapService {
         int oldOriginY = map.getOriginY();
         int oldWidth = map.getWorldWidth();
         int oldHeight = map.getWorldHeight();
-        map.setOriginX(oldOriginX - cmd.left() * SQUARE);
-        map.setOriginY(oldOriginY - cmd.top() * SQUARE);
+        map.setOriginX((int) originX);
+        map.setOriginY((int) originY);
         map.setWorldWidth((int) width);
         map.setWorldHeight((int) height);
         fog.onBoardResized(map, before, oldOriginX, oldOriginY, oldWidth, oldHeight);
         return BoardEvent.mapUpdated(MapDto.from(map));
+    }
+
+    /** Whether a side of {@code size} pixels is over the most squares, and larger than it was. */
+    private static boolean tooLarge(long size, int before) {
+        return Math.round((double) size / SQUARE) > MAX_SQUARES && size > before;
+    }
+
+    /**
+     * Whether a side from {@code start}, {@code size} long, reaches past where anything can be placed (±
+     * {@link BoardService#MAX_COORDINATE}) further than it did: nothing could be placed there, and the campaign could
+     * not be imported again.
+     */
+    private static boolean movesOffTheBoard(long start, long size, int startBefore, int sizeBefore) {
+        long end = start + size;
+        return (start < -BoardService.MAX_COORDINATE && start < startBefore)
+                || (end > BoardService.MAX_COORDINATE && end > (long) startBefore + sizeBefore);
     }
 
     /** Deletes a map with everything on it. A campaign always keeps at least one map. */

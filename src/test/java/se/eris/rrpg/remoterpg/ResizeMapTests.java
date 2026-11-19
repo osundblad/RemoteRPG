@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
@@ -20,6 +21,7 @@ import se.eris.rrpg.remoterpg.dto.ResizeMapCommand;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SetVisionCommand;
 import se.eris.rrpg.remoterpg.fog.FogContext;
+import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardService;
 import se.eris.rrpg.remoterpg.service.FogService;
@@ -44,6 +46,8 @@ class ResizeMapTests {
     BoardService board;
     @Autowired
     MapService maps;
+    @Autowired
+    GameMapRepository mapRows;
     @Autowired
     PlayerFilter filter;
     @Autowired
@@ -126,6 +130,44 @@ class ResizeMapTests {
         maps.resizeMap(gm, sessionId, town, new ResizeMapCommand(100, 90, 70, 90));
         assertThat(map(gm, town).worldWidth()).isEqualTo(14_000);
         assertThat(map(gm, town).worldHeight()).isEqualTo(14_000);
+    }
+
+    @Test
+    void eachSideMovesAtMostTwoHundredSquares_soNothingOverflows() {
+        assertThatThrownBy(() -> maps.resizeMap(gm, sessionId, town,
+                new ResizeMapCommand(31_000_000, 0, -30_999_999, 0)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        assertThat(map(gm, town).originX()).isZero();
+    }
+
+    @Test
+    void theBoardCannotBeMovedPastWhereAnythingCanBePlaced() {
+        // Growing on the left, then shrinking on the right, keeps the size but moves the board left, step by step.
+        int refusedAt = -1;
+        for (int step = 0; step < 20 && refusedAt < 0; step++) {
+            try {
+                maps.resizeMap(gm, sessionId, town, new ResizeMapCommand(150, 0, 0, 0));
+                maps.resizeMap(gm, sessionId, town, new ResizeMapCommand(0, 0, -150, 0));
+            } catch (ResponseStatusException e) {
+                assertThat(e.getStatusCode().value()).isEqualTo(400);
+                refusedAt = step;
+            }
+        }
+
+        assertThat(refusedAt).isPositive();
+        assertThat(map(gm, town).originX()).isGreaterThanOrEqualTo(-100_000);
+    }
+
+    @Test
+    void aBoardLargerThanTwoHundredSquaresMayStillShrink_butNotGrow() {
+        GameMap large = mapRows.findById(town).orElseThrow(); // squares are 70 pixels
+        large.setWorldWidth(250 * 70);
+        mapRows.save(large);
+
+        maps.resizeMap(gm, sessionId, town, new ResizeMapCommand(0, 0, -10, 0));
+        assertThat(map(gm, town).worldWidth()).isEqualTo(240 * 70);
+        assertThatThrownBy(() -> maps.resizeMap(gm, sessionId, town, new ResizeMapCommand(0, 0, 1, 0)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
     }
 
     @Test
