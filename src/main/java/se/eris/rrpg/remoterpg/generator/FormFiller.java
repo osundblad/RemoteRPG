@@ -82,51 +82,59 @@ public final class FormFiller {
     public static String fill(String form, BiFunction<Roll, VariableContext, RollResult> roller,
                               BiFunction<String, VariableContext, String> expressions) {
         VariableContext context = VariableContext.newInstance();
-        Parsed parsed = parse(form);
-        Map<String, List<String>> parameters = rollParameters(parsed.parts(), null);
+        List<Part> parts = parse(form).parts();
+        Map<String, List<String>> parameters = rollParameters(parts, null);
         Map<String, RollResult> rolls = new HashMap<>();
 
-        StringBuilder out;
-        int attempted;
-        int failed;
+        // Pass after pass, as long as some part waits for a variable that an earlier pass set. A part that is filled in
+        // becomes plain text, never read again as a form: a table result holding a tag, or the "$[" of an escaped "$$[",
+        // stays as it is, and a result that holds its own tag cannot make the form grow without end.
+        int waiting;
+        boolean progressed;
         do {
-            attempted = 0;
-            failed = 0;
-            out = new StringBuilder(form.length());
-            for (Part part : parsed.parts()) {
+            waiting = 0;
+            progressed = false;
+            List<Part> next = new ArrayList<>(parts.size());
+            for (Part part : parts) {
                 switch (part) {
-                    case Text text -> out.append(text.text());
+                    case Text text -> next.add(text);
                     case Expr expr -> {
                         try {
-                            attempted++;
-                            String result = expressions.apply(expr.expression(), context);
-                            out.append(result);
+                            next.add(new Text(expressions.apply(expr.expression(), context)));
+                            progressed = true;
                         } catch (VariableNotInContextException notInContext) {
-                            failed++;
-                            out.append(expr.original());
+                            waiting++;
+                            next.add(expr);
                         }
                     }
                     case Tag tag -> {
                         try {
-                            attempted++;
                             RollResult roll = rolls.computeIfAbsent(tag.key(), key -> roll(tag.table(),
-                                    parameters.get(key), context, roller, expressions));
-                            out.append(tag.part() == null || tag.part().equals(RESULT)
+                                    parameters.getOrDefault(key, List.of()), context, roller, expressions));
+                            next.add(new Text(tag.part() == null || tag.part().equals(RESULT)
                                     ? roll.string()
-                                    : String.join(", ", roll.attributes().get(tag.part())));
+                                    : String.join(", ", roll.attributes().get(tag.part()))));
+                            progressed = true;
                         } catch (VariableNotInContextException notInContext) {
-                            failed++;
-                            out.append(tag.raw());
+                            waiting++;
+                            next.add(tag);
                         }
                     }
                 }
             }
-            form = out.toString();
-            parsed = parse(form);
-        } while (hasFailedExpressions(failed) && madeProgress(attempted, failed));
-        // todo warn for circular references
+            parts = next;
+        } while (waiting > 0 && progressed);
 
-        return form;
+        // What still waits (a variable nobody sets, or tags that wait for each other) is left as it was written.
+        StringBuilder out = new StringBuilder(form.length());
+        for (Part part : parts) {
+            switch (part) {
+                case Text text -> out.append(text.text());
+                case Expr expr -> out.append(expr.original());
+                case Tag tag -> out.append(tag.raw());
+            }
+        }
+        return out.toString();
     }
 
     /** What is between {@code $[} and {@code ]}: the table, its label and part (null: none) and its parameters. */
@@ -204,13 +212,7 @@ public final class FormFiller {
         }
     }
 
-    private static boolean hasFailedExpressions(int failed) {
-        return failed > 0;
-    }
 
-    private static boolean madeProgress(int attempted, int failed) {
-        return attempted != failed;
-    }
 
     /**
      * What may be wrong with the form: tags that cannot be read, unknown tables, bad expressions.

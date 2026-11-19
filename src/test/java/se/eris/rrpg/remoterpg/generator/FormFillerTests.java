@@ -9,6 +9,7 @@ import se.eris.rrpg.remoterpg.generator.engine.DiceExpression;
 import se.eris.rrpg.remoterpg.generator.engine.RollResult;
 import se.eris.rrpg.remoterpg.generator.engine.VariableNotInContextException;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -16,6 +17,7 @@ import java.util.Set;
 import java.util.function.BiFunction;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class FormFillerTests {
@@ -25,8 +27,14 @@ class FormFillerTests {
     /** Rolls number n give "table n" with the attribute effekt "e n" and "f n". */
     private final List<VariableContext> scopes = new ArrayList<>();
 
-    /** A table "needs_x" reads the variable x; a table "sets_y" sets the variable y. */
+    /**
+     * A table "needs_x" reads the variable x; a table "sets_y" sets the variable y; a table "help" has a result that
+     * holds its own tag.
+     */
     private final BiFunction<FormFiller.Roll, VariableContext, RollResult> roller = (roll, variables) -> {
+        if (roll.table().equals("help")) {
+            return new RollResult("Use $[help]", Attributes.empty());
+        }
         if (roll.table().equals("needs_x")) {
             return new RollResult("x is " + variables.get("x")
                     .orElseThrow(() -> new VariableNotInContextException("x", variables)), Attributes.empty());
@@ -107,6 +115,20 @@ class FormFillerTests {
     void doubleDollarsAreLiteral() {
         assertThat(fill("$$[vapen] $${x} $$ $5 [a] {b}")).isEqualTo("$[vapen] ${x} $$ $5 [a] {b}");
         assertThat(rolls).isEmpty();
+    }
+
+    @Test
+    void doubleDollarsStayLiteral_alsoWhenAnotherPassIsNeeded() {
+        // ${a=$b} waits for b, so the form is filled in twice; the escaped tag must not become a roll in the second.
+        assertThat(fill("${a=$b} ${b=1} $$[foo]")).isEqualTo("1 1 $[foo]");
+        assertThat(rolls).isEmpty();
+    }
+
+    @Test
+    void aResultHoldingATagIsNotRolledAgain_soTheFormCannotGrowWithoutEnd() {
+        String filled = assertTimeoutPreemptively(Duration.ofSeconds(5), () -> fill("$[help] ${$typo}"));
+
+        assertThat(filled).isEqualTo("Use $[help] ${$typo}");
     }
 
     @Test
