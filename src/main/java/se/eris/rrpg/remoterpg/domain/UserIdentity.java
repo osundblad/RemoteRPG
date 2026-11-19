@@ -22,7 +22,7 @@ import java.util.UUID;
 @Getter
 @Setter
 @NoArgsConstructor
-public class UserIdentity {
+public class UserIdentity extends NewEntity {
 
     @Id
     private UUID id;

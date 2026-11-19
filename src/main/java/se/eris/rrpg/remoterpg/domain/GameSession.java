@@ -17,7 +17,7 @@ import java.util.UUID;
 @Getter
 @Setter
 @NoArgsConstructor
-public class GameSession {
+public class GameSession extends NewEntity {
 
     @Id
     private UUID id;

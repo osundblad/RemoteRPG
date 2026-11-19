@@ -18,7 +18,7 @@ import java.util.UUID;
 @Getter
 @Setter
 @NoArgsConstructor
-public class StoredImage {
+public class StoredImage extends NewEntity {
 
     @Id
     private UUID id;

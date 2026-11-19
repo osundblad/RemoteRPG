@@ -20,7 +20,7 @@ import java.util.UUID;
 @Getter
 @Setter
 @NoArgsConstructor
-public class GeneratorProject {
+public class GeneratorProject extends NewEntity {
 
     @Id
     private UUID id;

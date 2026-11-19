@@ -19,7 +19,7 @@ import java.util.UUID;
 @Getter
 @Setter
 @NoArgsConstructor
-public class CampaignSkill {
+public class CampaignSkill extends NewEntity {
 
     @Id
     private UUID id;

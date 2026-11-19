@@ -20,7 +20,7 @@ import java.util.UUID;
 @Getter
 @Setter
 @NoArgsConstructor
-public class GameMap {
+public class GameMap extends NewEntity {
 
     public static final int DEFAULT_WIDTH = 2100;
     public static final int DEFAULT_HEIGHT = 1400;

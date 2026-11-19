@@ -11,6 +11,10 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+    properties:
+      # Collections (a token's states, wounds and weapons) of up to this many entities load in one query each,
+      # rather than one query per entity.
+      hibernate.default_batch_fetch_size: 64
   session:
     jdbc:
       initialize-schema: never

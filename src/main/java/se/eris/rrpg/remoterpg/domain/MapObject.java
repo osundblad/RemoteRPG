@@ -21,7 +21,7 @@ import java.util.UUID;
 @Getter
 @Setter
 @NoArgsConstructor
-public class MapObject {
+public class MapObject extends NewEntity {
 
     public static final String DEFAULT_COLOR = "#808080";
 

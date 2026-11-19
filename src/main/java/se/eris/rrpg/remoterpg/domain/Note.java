@@ -20,7 +20,7 @@ import java.util.UUID;
 @Getter
 @Setter
 @NoArgsConstructor
-public class Note {
+public class Note extends NewEntity {
 
     @Id
     private UUID id;

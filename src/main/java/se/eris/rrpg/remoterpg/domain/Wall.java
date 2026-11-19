@@ -23,7 +23,7 @@ import java.util.UUID;
 @Getter
 @Setter
 @NoArgsConstructor
-public class Wall {
+public class Wall extends NewEntity {
 
     @Id
     private UUID id;

@@ -16,7 +16,7 @@ import java.util.UUID;
 @Getter
 @Setter
 @NoArgsConstructor
-public class CampaignState {
+public class CampaignState extends NewEntity {
 
     @Id
     private UUID id;

@@ -16,7 +16,7 @@ import java.util.UUID;
 @Getter
 @Setter
 @NoArgsConstructor
-public class HitLocation {
+public class HitLocation extends NewEntity {
 
     @Id
     private UUID id;

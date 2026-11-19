@@ -17,7 +17,7 @@ import java.util.UUID;
 @Getter
 @Setter
 @NoArgsConstructor
-public class Stroke {
+public class Stroke extends NewEntity {
 
     @Id
     private UUID id;

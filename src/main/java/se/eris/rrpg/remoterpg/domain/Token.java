@@ -26,7 +26,7 @@ import java.util.UUID;
 @Getter
 @Setter
 @NoArgsConstructor
-public class Token {
+public class Token extends NewEntity {
 
     @Id
     private UUID id;

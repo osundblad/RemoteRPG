@@ -20,7 +20,7 @@ import java.util.UUID;
 @Getter
 @Setter
 @NoArgsConstructor
-public class HitLocationTable {
+public class HitLocationTable extends NewEntity {
 
     @Id
     private UUID id;

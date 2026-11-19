@@ -17,7 +17,7 @@ import java.util.UUID;
 @Getter
 @Setter
 @NoArgsConstructor
-public class GeneratorForm {
+public class GeneratorForm extends NewEntity {
 
     @Id
     private UUID id;
