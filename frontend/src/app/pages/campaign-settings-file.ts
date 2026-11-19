@@ -22,6 +22,11 @@ import { downloadText, sheetFileName } from '../core/sheet-yaml';
 import { Icon } from '../ui/icon';
 import { STATE_ICONS } from '../ui/icons';
 
+/** "a", "a and b", "a, b and c". */
+function listed(items: readonly string[]): string {
+  return items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
+}
+
 /**
  * GM: downloads the campaign's stats, skills, PC/NPC states, hit point settings and gear as a file (YAML), and replaces
  * them with those of an uploaded one, after asking. What the file leaves out is emptied; stats are matched by
@@ -158,7 +163,14 @@ export class CampaignSettingsFile {
       return;
     }
     this.done.set(null);
-    const read = campaignSettingsFromYaml(await file.text(), STATE_ICONS);
+    let text: string;
+    try {
+      text = await file.text();
+    } catch {
+      this.problem.set(`Could not read ${file.name}.`);
+      return;
+    }
+    const read = campaignSettingsFromYaml(text, STATE_ICONS);
     if (!read.ok) {
       this.problem.set(`Not a settings file: ${read.problems.join(' ')}`);
       return;
@@ -167,7 +179,10 @@ export class CampaignSettingsFile {
     this.pending.set({ fileName: file.name, ...read });
   }
 
-  /** Stats, then skills, then states, then hit points; a refusal stops there and says why. */
+  /**
+   * Stats, then skills, then states, then hit points, then gear; a refusal stops there and says why, and which were
+   * replaced already (each is saved on its own), so the GM knows what the campaign has now.
+   */
   protected async replace(): Promise<void> {
     const p = this.pending();
     const board = this.board();
@@ -177,6 +192,7 @@ export class CampaignSettingsFile {
     }
     const matched = matchedToCampaign(p.stats, p.skills, p.states, p.hitPoints, board);
     this.saving.set(true);
+    const replaced: string[] = [];
     try {
       // the tables projects are not in the file: the campaign keeps its own
       await this.store.saveCampaignStats(
@@ -185,9 +201,13 @@ export class CampaignSettingsFile {
         p.derivedValues,
         board.tablesProjectIds ?? [],
       );
+      replaced.push('stats');
       await this.store.saveCampaignSkills(matched.skills, p.trackExperience);
+      replaced.push('skills');
       await this.store.saveCampaignStates(matched.states);
+      replaced.push('states');
       await this.store.saveHitPoints(matched.hitPoints);
+      replaced.push('hit points');
       const stats = this.store.board()?.stats ?? [];
       const library = this.store.board()?.gear ?? [];
       const fromFile = (g: GearInput, weapon: boolean): Gear => ({
@@ -200,10 +220,14 @@ export class CampaignSettingsFile {
       ]);
       this.done.set(p.ignored.length ? `Replaced; left out: ${p.ignored.join(', ')}.` : 'Replaced');
     } catch (e) {
-      this.problem.set(
+      const why =
         e instanceof HttpErrorResponse && typeof e.error?.message === 'string'
           ? e.error.message
-          : 'Could not replace the settings.',
+          : 'Could not replace the settings.';
+      this.problem.set(
+        replaced.length
+          ? `${why} The ${listed(replaced)} were replaced already; the rest is as it was.`
+          : why,
       );
     } finally {
       this.saving.set(false);

@@ -148,7 +148,7 @@ describe('CampaignSettingsFile', () => {
     expect(saveHitPoints).not.toHaveBeenCalled();
   });
 
-  it('says why the server refused, and then leaves the hit points alone', async () => {
+  it('says why the server refused, what was replaced already, and then leaves the hit points alone', async () => {
     saveCampaignStates.mockRejectedValue(
       new HttpErrorResponse({ status: 400, error: { message: 'Unknown state icon' } }),
     );
@@ -157,6 +157,9 @@ describe('CampaignSettingsFile', () => {
     button('Replace').click();
     await settle();
     expect(root.textContent).toContain('Unknown state icon');
+    expect(root.textContent).toContain(
+      'The stats and skills were replaced already; the rest is as it was.',
+    );
     expect(saveHitPoints).not.toHaveBeenCalled();
   });
 });
