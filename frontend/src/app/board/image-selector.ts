@@ -18,7 +18,8 @@ import { ConfirmDialog } from './confirm-dialog';
 /**
  * Picks an image by uploading a file, by reusing one already stored for the campaign, or from the server's image
  * library (which copies it into the campaign the first time, and is then reported as a campaign image). The search lists only
- * images of the given {@link imageType} (backgrounds for a map, token pictures for a token). The parent supplies a
+ * images of the given {@link imageType} (backgrounds for a map, token pictures for a token) whose folder and name hold every
+ * word typed. The parent supplies a
  * loader and a URL builder and decides what to do with the choice; this component only shows the picker and reports
  * what was chosen, keeping the just-picked name visible for the heading until a {@link resetKey} change forgets it.
  */
@@ -30,8 +31,8 @@ import { ConfirmDialog } from './confirm-dialog';
       <p class="hint">{{ h }}</p>
     }
     <div class="file-row">
-      <label class="file" title="Select File…">
-        <span class="file-button"><app-icon name="image" [size]="16" /></span>
+      <label class="file" title="Upload a picture from your computer">
+        <span class="file-button"><app-icon name="image" [size]="16" /> Upload...</span>
         <input
           type="file"
           accept="image/png,image/jpeg,image/gif,image/webp"
@@ -48,15 +49,6 @@ import { ConfirmDialog } from './confirm-dialog';
       >
         Library
       </button>
-      <input
-        type="search"
-        class="search"
-        [attr.aria-label]="searchLabel()"
-        [placeholder]="searchLabel()"
-        [value]="search()"
-        (focus)="ensureLoaded()"
-        (input)="search.set(value($event))"
-      />
       @if (clearable()) {
         <button
           type="button"
@@ -69,6 +61,16 @@ import { ConfirmDialog } from './confirm-dialog';
         </button>
       }
     </div>
+    <input
+      type="search"
+      class="search"
+      [attr.aria-label]="searchLabel()"
+      placeholder="Search this campaign"
+      [title]="searchLabel() + ': type part of a name or folder'"
+      [value]="search()"
+      (focus)="ensureLoaded()"
+      (input)="search.set(value($event))"
+    />
     @if (pickingFromLibrary()) {
       <app-library-picker
         (picked)="fromLibrary($event)"
@@ -86,10 +88,8 @@ import { ConfirmDialog } from './confirm-dialog';
       (confirmed)="clear()"
       (cancelled)="confirmingClear.set(false)"
     />
-    @if (search()) {
-      @if (invalidRegex()) {
-        <p class="hint error">Invalid search pattern.</p>
-      } @else if (matches().length === 0) {
+    @if (search().trim()) {
+      @if (matches().length === 0) {
         <p class="hint">No matching images.</p>
       } @else {
         <ul class="images">
@@ -131,23 +131,35 @@ import { ConfirmDialog } from './confirm-dialog';
       align-items: center;
       gap: var(--space-sm);
     }
-    .file-row .search {
-      flex: 1;
-      min-width: 0;
+    .search {
+      width: 100%;
+      box-sizing: border-box;
     }
     .library {
       flex: none;
     }
+    .file-row .trash {
+      margin-left: auto;
+    }
     .file input[type='file'] {
       display: none;
     }
+    /* Drawn as the button beside it, as it is one: it opens the file picker. */
     .file-button {
       display: inline-flex;
       align-items: center;
-      padding: var(--space-xs) var(--space-sm);
-      border: 1px solid var(--border-strong);
-      border-radius: var(--radius-sm);
+      gap: var(--space-xs);
+      padding: var(--space-sm) var(--space-md);
+      background: var(--field);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
       cursor: pointer;
+    }
+    .file-button:hover {
+      border-color: var(--accent);
+    }
+    .file:focus-within .file-button {
+      outline: 2px solid var(--accent);
     }
     ul.images {
       list-style: none;
@@ -247,14 +259,15 @@ export class ImageSelector {
   private readonly chosenName = signal<string | null>(null);
   private lastKey: string | number | null = null;
 
+  /** The search's label and placeholder: it looks through the pictures the campaign already has, not the library. */
   protected readonly searchLabel = computed(() => {
     switch (this.imageType()) {
       case 'BACKGROUND':
-        return 'Search backgrounds (regexp), e.g. ^dungeon|cave';
+        return 'Search campaign backgrounds';
       case 'OBJECT':
-        return 'Search object images (regexp), e.g. ^table|chest';
+        return 'Search campaign object pictures';
       default:
-        return 'Search token images (regexp), e.g. ^goblin|orc';
+        return 'Search campaign token pictures';
     }
   });
   protected readonly fileLabel = computed(() => {
@@ -268,29 +281,16 @@ export class ImageSelector {
     }
   });
 
-  /** The compiled search pattern, or null when the field is empty or the pattern is invalid. */
-  private readonly pattern = computed(() => {
-    const text = this.search().trim();
-    if (!text) {
-      return null;
-    }
-    try {
-      return new RegExp(text, 'i');
-    } catch {
-      return null;
-    }
-  });
-  protected readonly invalidRegex = computed(
-    () => this.search().trim().length > 0 && !this.pattern(),
-  );
+  /** The images whose folder and name hold every word typed, in any case. */
   protected readonly matches = computed(() => {
-    const pattern = this.pattern();
-    if (!pattern) {
+    const words = this.search().toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) {
       return [];
     }
-    return this.images().filter(
-      (image) => pattern.test(image.name) || (!!image.folder && pattern.test(image.folder)),
-    );
+    return this.images().filter((image) => {
+      const path = (image.folder ? `${image.folder}/${image.name}` : image.name).toLowerCase();
+      return words.every((word) => path.includes(word));
+    });
   });
 
   /** The chosen image's name: picked here, or resolved from the loaded list for the current image. */

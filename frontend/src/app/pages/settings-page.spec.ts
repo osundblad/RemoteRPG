@@ -6,7 +6,7 @@ import { BoardStore } from '../core/board.store';
 import { SessionSettings } from '../core/models';
 import { DEFAULT_PALETTES, SettingsService } from '../core/settings.service';
 import { pickColor } from '../../testing/dom-helpers';
-import { SettingsPage } from './settings-page';
+import { SettingsPage, unsavedSettingsGuard } from './settings-page';
 
 const rules: SessionSettings = {
   playersMoveAnyPc: false,
@@ -350,5 +350,56 @@ describe('SettingsPage', () => {
     const { root, navigate } = create(false);
     (root.querySelector('[aria-label="Back to board"]') as HTMLButtonElement).click();
     expect(navigate).toHaveBeenCalledWith(['/board']);
+  });
+
+  describe('unsaved campaign changes', () => {
+    function withUnsavedName() {
+      const made = create(true);
+      made.open('Campaign');
+      const name = made.root.querySelector('input[aria-label="Campaign name"]') as HTMLInputElement;
+      name.value = 'Dragons and more';
+      name.dispatchEvent(new Event('input'));
+      made.fixture.detectChanges();
+      return made;
+    }
+    const guard = (page: SettingsPage) =>
+      TestBed.runInInjectionContext(() =>
+        unsavedSettingsGuard(page, null as never, null as never, null as never),
+      );
+
+    it('lets the user leave the page freely while everything is saved', () => {
+      const confirm = vi.spyOn(window, 'confirm');
+      const { fixture } = create(true);
+      expect(fixture.componentInstance.hasUnsavedChanges()).toBe(false);
+      expect(guard(fixture.componentInstance)).toBe(true);
+      expect(confirm).not.toHaveBeenCalled();
+      confirm.mockRestore();
+    });
+
+    it('asks before leaving the page with a section unsaved', () => {
+      const { fixture } = withUnsavedName();
+      expect(fixture.componentInstance.hasUnsavedChanges()).toBe(true);
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false);
+      expect(guard(fixture.componentInstance)).toBe(false);
+      confirm.mockReturnValueOnce(true);
+      expect(guard(fixture.componentInstance)).toBe(true);
+      expect(confirm).toHaveBeenCalledWith('Leave without saving the changes?');
+      confirm.mockRestore();
+    });
+
+    it('asks before another tab takes the unsaved section away, and stays when told to', () => {
+      const { fixture, tab } = withUnsavedName();
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false);
+      tab('Misc').click();
+      fixture.detectChanges();
+      expect(tab('Campaign').getAttribute('aria-selected')).toBe('true');
+
+      confirm.mockReturnValueOnce(true);
+      tab('Misc').click();
+      fixture.detectChanges();
+      expect(tab('Misc').getAttribute('aria-selected')).toBe('true');
+      expect(fixture.componentInstance.hasUnsavedChanges()).toBe(false); // the draft is gone with its tab
+      confirm.mockRestore();
+    });
   });
 });

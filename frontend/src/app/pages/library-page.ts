@@ -15,7 +15,7 @@ import { PageHeader } from '../ui/page-header';
     <main class="page">
       <app-page-header
         heading="Image library"
-        subtitle="Pictures for maps: objects, tokens and backgrounds. Find them by name and labels; in a campaign, choose From the library wherever you pick a picture."
+        subtitle="Pictures for maps: objects, tokens and backgrounds. Find them by name and labels; in a campaign, press Library wherever you pick a picture."
       />
       <app-library-browser [canEdit]="canEdit()" />
     </main>

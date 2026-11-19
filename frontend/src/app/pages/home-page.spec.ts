@@ -17,6 +17,7 @@ async function render(
   navigate = async (_: unknown) => true,
   api: Record<string, unknown> = {},
   devBuild = false,
+  code?: string,
 ) {
   TestBed.configureTestingModule({
     providers: [
@@ -38,12 +39,25 @@ async function render(
     ],
   });
   const fixture = TestBed.createComponent(HomePage);
+  if (code) {
+    fixture.componentRef.setInput('code', code);
+  }
   fixture.detectChanges();
   await fixture.whenStable();
   await new Promise((resolve) => setTimeout(resolve));
   fixture.detectChanges();
+  await new Promise((resolve) => setTimeout(resolve));
   return fixture.nativeElement as HTMLElement;
 }
+
+describe('HomePage links', () => {
+  it('links to the help beside the object generator and the image library', async () => {
+    const el = await render({ loginRequired: false, canHost: true, email: null });
+
+    const links = [...el.querySelectorAll('.tools a')].map((a) => a.getAttribute('href'));
+    expect(links).toEqual(['#/help', '#/objects', '#/library']);
+  });
+});
 
 describe('HomePage heading', () => {
   it('shows the logo beside the name', async () => {
@@ -433,5 +447,49 @@ describe('HomePage games of this browser', () => {
   it('shows no Continue card when the browser is in no game', async () => {
     const el = await render(open);
     expect(el.querySelector('.continue')).toBeNull();
+  });
+});
+
+describe('HomePage invitation', () => {
+  const open = { loginRequired: true, canHost: false, email: null };
+  const joinCard = (el: HTMLElement) => el.querySelector('form.join') as HTMLFormElement;
+
+  it('puts joining first for someone who came with an invite link, with the cursor in their name', async () => {
+    const el = await render(open, [], undefined, undefined, {}, false, 'abcd2345');
+
+    const card = joinCard(el);
+    expect(card.classList).toContain('invited');
+    expect(card.querySelector('h2')?.textContent?.trim()).toBe('Join the game');
+    expect(card.textContent).toContain(
+      'You have been invited to a game. Enter your name and press Join.',
+    );
+    expect((card.querySelector('input[name="joinCode"]') as HTMLInputElement).value).toBe(
+      'ABCD2345',
+    );
+    expect(document.activeElement).toBe(card.querySelector('input[name="playerName"]'));
+  });
+
+  it('puts the cursor on Join for an invited user who is signed in, as their name is known', async () => {
+    const el = await render(
+      { loginRequired: true, canHost: true, email: 'ada@example.com', displayName: 'Ada' },
+      [],
+      undefined,
+      undefined,
+      {},
+      false,
+      'ABCD2345',
+    );
+
+    expect(joinCard(el).textContent).toContain('Press Join to take your seat.');
+    expect(document.activeElement?.textContent?.trim()).toBe('Join as player');
+  });
+
+  it('keeps the usual order and words without an invite', async () => {
+    const el = await render(open);
+
+    const card = joinCard(el);
+    expect(card.classList).not.toContain('invited');
+    expect(card.querySelector('h2')?.textContent?.trim()).toBe('Join a game');
+    expect(card.textContent).not.toContain('invited');
   });
 });

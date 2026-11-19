@@ -90,7 +90,9 @@ export interface NoteHover {
   template: `
     <div class="canvas" #host></div>
     @if (!map()) {
-      <p class="empty">The game master has not revealed a map yet.</p>
+      <p class="empty" role="status">
+        {{ loading() ? 'Loading the board...' : 'The game master has not revealed a map yet.' }}
+      </p>
     }
   `,
   styles: `
@@ -122,6 +124,8 @@ export interface NoteHover {
 export class BoardCanvas implements OnDestroy {
   /** The map to show; null when the player has not been shown any. */
   readonly map = input.required<MapState | null>();
+  /** Whether the board has not arrived from the server yet, so a missing map means nothing yet. */
+  readonly loading = input(false);
   readonly settings = input.required<SessionSettings | null>();
   readonly me = input.required<SessionInfo | null>();
   /** Resolves an image id to a URL. */

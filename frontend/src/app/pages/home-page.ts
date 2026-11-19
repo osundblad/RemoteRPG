@@ -3,12 +3,14 @@ import { NgTemplateOutlet } from '@angular/common';
 import {
   Component,
   computed,
+  ElementRef,
   inject,
   InjectionToken,
   input,
   isDevMode,
   OnInit,
   signal,
+  viewChild,
 } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
@@ -156,8 +158,15 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
           </form>
         }
 
-        <form class="card" (submit)="$event.preventDefault(); join()">
-          <h2>Join a game</h2>
+        <form
+          class="card join"
+          [class.invited]="invited()"
+          (submit)="$event.preventDefault(); join()"
+        >
+          <h2>{{ invited() ? 'Join the game' : 'Join a game' }}</h2>
+          @if (invited() && !returning()) {
+            <p class="hint">You have been invited to a game. {{ invitationNext() }}</p>
+          }
           <label>
             Join code
             <input
@@ -184,6 +193,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
             <label>
               Your name
               <input
+                #playerNameField
                 name="playerName"
                 maxlength="50"
                 required
@@ -193,6 +203,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
             </label>
           }
           <button
+            #joinButton
             type="submit"
             [disabled]="busy() || !joinCode().trim() || (!signedInName() && !playerName().trim())"
           >
@@ -201,9 +212,10 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
         </form>
       </div>
       <p class="hint tools">
-        <a href="#/objects">Object generator</a>: trees, ponds, pools, tables, statues, buildings
-        and effects for your maps. <a href="#/library">Image library</a>: ready-made pictures for
-        objects, tokens and backgrounds, once you are signed in or in a campaign.
+        <a href="#/help">Help</a>: how everything works. <a href="#/objects">Object generator</a>:
+        trees, ponds, pools, tables, statues, buildings and effects for your maps.
+        <a href="#/library">Image library</a>: ready-made pictures for objects, tokens and
+        backgrounds, once you are signed in or in a campaign.
       </p>
     </main>
 
@@ -306,6 +318,10 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
     }
     .continue {
       grid-column: 1 / -1;
+    }
+    /* Someone who followed an invite link came to join: that card comes first. */
+    .join.invited {
+      order: -1;
     }
     .continue ul {
       list-style: none;
@@ -415,6 +431,15 @@ export class HomePage implements OnInit {
   });
   private linkKey: string | null = null;
 
+  /** Whether the visitor came with an invite (or rejoin) link, which brings the join code. */
+  protected readonly invited = computed(() => !!this.code());
+  /** What an invited visitor does next. */
+  protected readonly invitationNext = computed(() =>
+    this.signedInName() ? 'Press Join to take your seat.' : 'Enter your name and press Join.',
+  );
+  private readonly playerNameField = viewChild<ElementRef<HTMLInputElement>>('playerNameField');
+  private readonly joinButton = viewChild<ElementRef<HTMLButtonElement>>('joinButton');
+
   async ngOnInit(): Promise<void> {
     // A failed Google sign-in bounces back here with ?denied.
     if (typeof window !== 'undefined' && window.location.search.includes('denied')) {
@@ -434,6 +459,7 @@ export class HomePage implements OnInit {
       this.returning.set({ rejoinKey: key, displayName: this.name() ?? '', role: 'PLAYER' });
       // Not logging in with the existing session, but this call also hands out the CSRF cookie that joining needs.
       await firstValueFrom(this.api.me()).catch(() => undefined);
+      this.focusJoin();
       return;
     }
     this.onJoinCode(this.joinCode());
@@ -441,6 +467,9 @@ export class HomePage implements OnInit {
     if (tabParticipant() && (await this.store.restore())) {
       await this.router.navigate(['/board']);
       return;
+    }
+    if (this.invited()) {
+      this.focusJoin();
     }
     try {
       this.logins.set(await firstValueFrom(this.api.logins()));
@@ -462,6 +491,19 @@ export class HomePage implements OnInit {
       return;
     }
     await this.router.navigate(['/board']);
+  }
+
+  /** Puts the cursor where an invited visitor goes next: their name, or Join when it is filled in or not asked. */
+  private focusJoin(): void {
+    // The fields show once the sign-in status has rendered.
+    setTimeout(() => {
+      const name = this.playerNameField()?.nativeElement;
+      if (name && !name.value) {
+        name.focus();
+      } else {
+        this.joinButton()?.nativeElement.focus();
+      }
+    });
   }
 
   /** The name the signed-in user is shown by; they are not asked for a name. Null for a guest. */

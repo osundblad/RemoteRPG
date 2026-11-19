@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { BoardState } from '../../core/board-state';
-import { MapObject, MapState, SessionInfo, Token } from '../../core/models';
+import { MapObject, MapState, Roll, SessionInfo, Token } from '../../core/models';
 import { PendingSheetImport } from '../../core/pending-sheet-import';
 import { SelectionFollow, SettingsService } from '../../core/settings.service';
 import { SidePanel } from './side-panel';
@@ -399,5 +399,65 @@ describe('SidePanel descriptions', () => {
       .click();
     fixture.detectChanges();
     expect(root.querySelector('app-object-panel legend')?.textContent?.trim()).toBe('Chest');
+  });
+});
+
+describe('SidePanel new rolls', () => {
+  afterEach(() => localStorage.clear());
+
+  const roll = (id: string, participantId = 'other'): Roll => ({
+    id,
+    participantId,
+    name: participantId,
+    notation: 'd20',
+    results: [{ parts: [], total: 7 }],
+    hidden: false,
+    at: '2026-01-01T00:00:00Z',
+  });
+  const badge = (root: HTMLElement) =>
+    root.querySelector('[aria-label="Dice section"] .badge')?.textContent?.trim() ?? null;
+
+  it("counts the others' rolls since the Dice section was last shown on its icon", () => {
+    const { fixture, root } = setup('PLAYER');
+    // The board arrives with the log so far, as after entering again: those rolls are not new.
+    fixture.componentRef.setInput('board', null);
+    fixture.detectChanges();
+    fixture.componentRef.setInput('board', board);
+    fixture.componentRef.setInput('rolls', [roll('old')]);
+    fixture.detectChanges();
+    expect(badge(root)).toBeNull();
+
+    fixture.componentRef.setInput('rolls', [roll('old'), roll('a'), roll('mine', 'p'), roll('b')]);
+    fixture.detectChanges();
+    expect(badge(root)).toBe('2'); // the viewer's own roll does not count
+    expect(
+      root.querySelector('[aria-label="Dice section"]')?.getAttribute('aria-description'),
+    ).toBe('2 new');
+
+    clickStrip(fixture, root, section_Dice);
+    fixture.detectChanges();
+    expect(badge(root)).toBeNull();
+
+    fixture.componentRef.setInput('rolls', [
+      roll('old'),
+      roll('a'),
+      roll('mine', 'p'),
+      roll('b'),
+      roll('c'),
+    ]);
+    fixture.detectChanges();
+    expect(badge(root)).toBeNull(); // seen as it comes in while the section shows
+  });
+
+  it('shows more than nine as 9+', () => {
+    const { fixture, root } = setup('GM');
+    fixture.componentRef.setInput('rolls', []);
+    fixture.detectChanges();
+    fixture.componentRef.setInput(
+      'rolls',
+      Array.from({ length: 12 }, (_, i) => roll(`r${i}`)),
+    );
+    fixture.detectChanges();
+    expect(badge(root)).toBe('9+');
   });
 });

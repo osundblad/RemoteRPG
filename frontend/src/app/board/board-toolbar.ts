@@ -163,12 +163,13 @@ const SECTION_ORDER_KEY = 'rrpg.toolbarOrder';
 export type ToolSection = 'Play' | 'Draw' | 'Walls' | 'Notes' | 'Sheet';
 const SECTION_NAMES: readonly ToolSection[] = ['Play', 'Draw', 'Walls', 'Notes', 'Sheet'];
 
-const SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
+/** The left strip's sections, with the icons that stand for them. */
+export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
   Play: { id: 'Play', label: 'Play', icon: 'pointer' },
   Draw: { id: 'Draw', label: 'Draw', icon: 'draw' },
-  Walls: { id: 'Walls', label: 'Walls', icon: 'wall' },
+  Walls: { id: 'Walls', label: 'Walls', icon: 'walls' },
   Notes: { id: 'Notes', label: 'Notes', icon: 'note' },
-  Sheet: { id: 'Sheet', label: 'Sheet', icon: 'pc' },
+  Sheet: { id: 'Sheet', label: 'Sheet', icon: 'sheet' },
 };
 
 /**
@@ -549,7 +550,7 @@ export class BoardToolbar {
       this.sectionOrder.set(saveSectionOrder(SECTION_ORDER_KEY, shown, this.sectionOrder()));
     }
   }
-  protected readonly strip = computed(() => this.sections().map((name) => SECTIONS[name]));
+  protected readonly strip = computed(() => this.sections().map((name) => TOOL_SECTIONS[name]));
   /** The section picked last, remembered across page loads; null while the toolbar is hidden. */
   private readonly picked = signal(loadSection<ToolSection>(SECTION_KEY, 'Play'));
   /** The picked section, or Play when the viewer does not have the one picked (drawing was taken away, say). */

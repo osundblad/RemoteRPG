@@ -94,10 +94,10 @@ describe('MapPanel', () => {
     expect(el.querySelector('.hint')).toBeNull();
   });
 
-  it('shows the file picker as an image icon titled "Select File"', () => {
+  it('shows the file picker as an Upload button with an image icon', () => {
     const { el } = setup(map());
     expect(el.querySelector('.file-button app-icon')).toBeTruthy();
-    expect(el.querySelector('label.file')?.getAttribute('title')).toBe('Select File…');
+    expect(el.querySelector('.file-button')?.textContent?.trim()).toBe('Upload...');
   });
 
   it('removes the background with the trashcan after confirming, only when there is one', () => {
@@ -143,6 +143,13 @@ describe('MapPanel', () => {
     expect(button.disabled).toBe(false);
     button.click();
     expect(emitted).toEqual([{ left: 5, top: 2, right: 5, bottom: 3 }]);
+  });
+
+  it('captions the grid of squares that picks the part of the board kept in place', () => {
+    const { el } = setup(map());
+    const box = el.querySelector('.anchor-box')!;
+    expect(box.querySelector('.anchor-label')?.textContent?.trim()).toBe('Keep in place');
+    expect(box.querySelectorAll('.anchor button.cell')).toHaveLength(9);
   });
 
   it('grows away from the chosen anchor, splitting whole squares around the centre', () => {
@@ -624,18 +631,11 @@ describe('MapPanel', () => {
       return { fixture, el, chosen, type };
     }
 
-    it('filters the backgrounds by a regular expression on the name', async () => {
+    it('filters the backgrounds by the text typed in their name', async () => {
       const { el, type } = await searchSetup();
-      type('^d');
+      type('cave');
       const items = Array.from(el.querySelectorAll('ul.images li'));
-      expect(items.map((li) => li.textContent?.trim())).toEqual(['Dark Cave', 'Dungeon Entrance']);
-    });
-
-    it('reports an invalid pattern without crashing', async () => {
-      const { el, type } = await searchSetup();
-      type('(');
-      expect(el.querySelector('ul.images')).toBeNull();
-      expect(el.textContent).toContain('Invalid search pattern.');
+      expect(items.map((li) => li.textContent?.trim())).toEqual(['Dark Cave']);
     });
 
     it('emits the chosen background image id', async () => {

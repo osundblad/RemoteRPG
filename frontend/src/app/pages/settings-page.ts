@@ -1,5 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, effect, HostListener, inject, signal } from '@angular/core';
+import { CanDeactivateFn } from '@angular/router';
 import { PaletteEditor } from '../board/palette-editor';
 import { BoardStore } from '../core/board.store';
 import {
@@ -14,6 +15,7 @@ import {
 } from '../core/settings.service';
 import { PageHeader } from '../ui/page-header';
 import { InfoTip } from '../ui/info-tip';
+import { UnsavedDrafts } from '../ui/unsaved-drafts';
 import { CampaignGearEditor } from './campaign-gear-editor';
 import { CampaignNameEditor } from './campaign-name-editor';
 import { CampaignSettingsFile } from './campaign-settings-file';
@@ -101,12 +103,20 @@ const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: s
   },
 };
 
+/** Asks before leaving the settings with campaign changes that are not saved. */
+export const unsavedSettingsGuard: CanDeactivateFn<SettingsPage> = (page) =>
+  !page.hasUnsavedChanges() || confirm(LEAVE_UNSAVED);
+
+const LEAVE_UNSAVED = 'Leave without saving the changes?';
+
 /**
  * The user's own preferences (shortcuts, the palettes offered in the color pickers, pencil width), kept in this
  * browser, and for the GM the door thickness and the Campaign tab, which are shared with everybody in the campaign.
+ * The Campaign tab's sections are saved one by one; leaving the tab or the page with one unsaved asks first.
  */
 @Component({
   selector: 'app-settings-page',
+  providers: [UnsavedDrafts],
   imports: [
     PageHeader,
     CampaignGearEditor,
@@ -135,7 +145,7 @@ const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: s
             [attr.aria-controls]="'settings-panel-' + t.id"
             [tabindex]="tab() === t.id ? 0 : -1"
             [class.active]="tab() === t.id"
-            (click)="tab.set(t.id)"
+            (click)="selectTab(t.id)"
             (keydown)="onTabKey($event)"
           >
             {{ t.label }}
@@ -505,8 +515,31 @@ export class SettingsPage {
   /** The folds of the Campaign tab that are open. */
   protected readonly open = signal<ReadonlySet<Fold>>(new Set(this.stored.open));
 
+  private readonly drafts = inject(UnsavedDrafts, { self: true });
+
   constructor() {
     effect(() => storeView({ tab: this.tab(), open: [...this.open()] }));
+  }
+
+  /** Whether a section of the Campaign tab has changes that are not saved. */
+  hasUnsavedChanges(): boolean {
+    return this.drafts.any();
+  }
+
+  /** Shows a tab, after asking when that leaves unsaved campaign changes behind; false when the user stays. */
+  protected selectTab(id: SettingsTab): boolean {
+    if (id !== this.tab() && this.hasUnsavedChanges() && !confirm(LEAVE_UNSAVED)) {
+      return false;
+    }
+    this.tab.set(id);
+    return true;
+  }
+
+  @HostListener('window:beforeunload', ['$event'])
+  protected beforeUnload(event: BeforeUnloadEvent): void {
+    if (this.hasUnsavedChanges()) {
+      event.preventDefault();
+    }
   }
 
   protected setOpen(fold: Fold, event: Event): void {
@@ -574,7 +607,9 @@ export class SettingsPage {
       return;
     }
     event.preventDefault();
-    this.tab.set(tabs[next].id);
+    if (!this.selectTab(tabs[next].id)) {
+      return;
+    }
     const tablist = (event.target as HTMLElement).parentElement;
     (tablist?.children[next] as HTMLElement | undefined)?.focus();
   }

@@ -383,7 +383,26 @@ export class SidePanel {
     return inSavedOrder(shown, this.sectionOrder());
   });
   private readonly sectionOrder = signal(loadSectionOrder(SECTION_ORDER_KEY, SECTION_NAMES));
-  protected readonly strip = computed(() => this.sections().map((name) => SECTIONS[name]));
+  protected readonly strip = computed(() =>
+    this.sections().map((name) => {
+      const unseen = name === 'Dice' ? this.unseenRolls() : 0;
+      return unseen ? { ...SIDE_SECTIONS[name], badge: unseen } : SIDE_SECTIONS[name];
+    }),
+  );
+
+  /**
+   * The ids of the rolls the viewer has seen: those there were when the board arrived, and all of them each time the
+   * Dice section shows; null while there is no board.
+   */
+  private readonly seenRolls = signal<ReadonlySet<string> | null>(null);
+  /** The rolls by others since the Dice section was last shown, counted on its icon so no roll goes unnoticed. */
+  protected readonly unseenRolls = computed(() => {
+    const seen = this.seenRolls();
+    const self = this.me()?.participantId;
+    return seen
+      ? this.rolls().filter((r) => !seen.has(r.id) && r.participantId !== self).length
+      : 0;
+  });
 
   /** The section picked last, remembered across page loads; null while the panel is hidden. */
   private readonly picked = signal(loadSection<SectionName>(SECTION_KEY, 'Tokens'));
@@ -394,7 +413,7 @@ export class SidePanel {
   });
 
   protected labelOf(name: SectionName): string {
-    return SECTIONS[name].label;
+    return SIDE_SECTIONS[name].label;
   }
 
   /** Shows the section of the clicked icon; clicking the shown one hides the panel. */
@@ -453,6 +472,18 @@ export class SidePanel {
   private readonly selectedObjectId = computed(() => this.selectedObject()?.id ?? null);
 
   constructor() {
+    effect(() => {
+      const rolls = this.rolls();
+      const loaded = !!this.board();
+      const diceShown = this.shown() === 'Dice';
+      untracked(() => {
+        if (!loaded) {
+          this.seenRolls.set(null); // entering again (another role, say) brings the log anew, all of it seen
+        } else if (diceShown || this.seenRolls() === null) {
+          this.seenRolls.set(new Set(rolls.map((r) => r.id)));
+        }
+      });
+    });
     const pending = inject(PendingSheetImport).take();
     if (pending) {
       this.show('Tokens');
@@ -551,7 +582,8 @@ const SECTION_NAMES: readonly SectionName[] = [
   'Dice',
 ];
 
-const SECTIONS: Record<SectionName, StripSection<SectionName>> = {
+/** The right strip's sections, with the icons that stand for them. */
+export const SIDE_SECTIONS: Record<SectionName, StripSection<SectionName>> = {
   People: { id: 'People', label: 'People', icon: 'people' },
   Rules: { id: 'Rules', label: 'Rules', icon: 'rules' },
   Map: { id: 'Map', label: 'Map', icon: 'map' },

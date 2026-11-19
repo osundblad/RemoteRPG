@@ -6,6 +6,8 @@ export interface StripSection<T extends string = string> {
   id: T;
   label: string;
   icon: IconName;
+  /** How many new things the section has that the viewer has not seen, shown on its icon; none or 0 shows nothing. */
+  badge?: number;
 }
 
 /** The drag data type of a strip button, so only sections can be dropped on sections. */
@@ -28,7 +30,8 @@ const SECTION_TYPE = 'application/x-rrpg-section';
         [class.drop-after]="dropAt()?.id === s.id && dropAt()!.after"
         [attr.aria-pressed]="s.id === active()"
         [attr.aria-label]="s.label + ' section'"
-        [title]="s.label"
+        [attr.aria-description]="s.badge ? s.badge + ' new' : null"
+        [title]="s.badge ? s.label + ' (' + s.badge + ' new)' : s.label"
         [attr.draggable]="reorderable() ? 'true' : null"
         (click)="picked.emit(s.id)"
         (keydown)="onKey($event, s.id)"
@@ -39,6 +42,9 @@ const SECTION_TYPE = 'application/x-rrpg-section';
         (drop)="onDrop($event, s.id)"
       >
         <app-icon [name]="s.icon" [size]="20" />
+        @if (s.badge) {
+          <span class="badge" aria-hidden="true">{{ s.badge > 9 ? '9+' : s.badge }}</span>
+        }
       </button>
     }
   `,
@@ -72,6 +78,24 @@ const SECTION_TYPE = 'application/x-rrpg-section';
     button.active {
       background: #ffffff1f;
       color: var(--text);
+    }
+    button {
+      position: relative;
+    }
+    .badge {
+      position: absolute;
+      top: 0;
+      right: 0;
+      min-width: 1rem;
+      padding: 0 3px;
+      box-sizing: border-box;
+      border-radius: 0.5rem;
+      background: var(--accent);
+      color: #fff;
+      font-size: 0.65rem;
+      font-weight: 700;
+      line-height: 1rem;
+      text-align: center;
     }
   `,
   host: {

@@ -31,6 +31,8 @@ describe('LibraryPage', () => {
   it('lets everyone browse', async () => {
     const el = await render(false);
     expect(el.querySelector('h1')?.textContent).toContain('Image library');
+    // Says to press the button that the pickers show: Library.
+    expect(el.textContent).toContain('press Library wherever you pick a picture');
     expect(el.querySelector('input[name="libraryName"]')).not.toBeNull();
     expect(el.querySelector('input[name="libraryUpload"]')).toBeNull();
   });

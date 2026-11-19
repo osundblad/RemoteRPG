@@ -33,6 +33,14 @@ function render(table: RandomTable = paths, readOnly = false) {
 }
 
 describe('GeneratorTableEditor', () => {
+  it('gives the syntax of a result above the rows as the tables use it', () => {
+    const { root } = render();
+
+    expect(root.querySelector('.col-result .hint')?.textContent?.trim()).toBe(
+      '$[name] rolls a table, $1 is the first expression',
+    );
+  });
+
   it('shows the rows with their share and the sub-tables nested', () => {
     const { root } = render();
 

@@ -34,9 +34,14 @@ This file contains usage instructions for RemoteRPG, if you want information on 
    tokens** and **Can draw**. With **Can add tokens** on, players get the add form in the "Tokens" panel; their tokens are PC tokens that are
    automatically assigned to them (at most 10 per player), and they may delete their own PCs.
 
-The sections of the right-hand panel (People, Rules, Map, Tokens, Objects, Dice) fold open and closed by clicking their heading.
-Drag a heading up or down to put the sections in the order you like, or focus the grip at the right of the heading and
-use the arrow keys. The order and the folds are remembered in your browser.
+The left and right panels each show one section at a time, picked with the icons along the edge of the window: on the
+left Play, Draw, Walls (GM), Notes and Sheet, on the right People, Rules (GM), Map (GM), PCs/NPCs, Objects and Dice.
+Click an icon to show its section, and the shown section's icon again to hide the panel and give the board the room.
+Drag an icon up or down to put the sections in the order you like, or focus it and press Alt+Up/Down. The order and the
+section shown are remembered in your browser. When others roll dice while the Dice section is hidden, its icon counts
+the new rolls until you show it.
+
+The **?** at the right end of the top bar opens this guide in a new tab, so the game stays open in its own.
 
 ### The PC/NPC panel
 
@@ -65,7 +70,7 @@ pressed, and the add-token form while one of the buttons below opens it:
   cursor in the name. The button stays pressed while its form is open; press it again to close the form and save
   space. Selecting a token also closes it. Players who may add PC tokens get **+ PC** only.
 - **Add a token (GM):** pick the type (PC or NPC), a name, a color, the controlling player (for PCs) and an
-  optional picture, then **Add to board**. Players, when allowed, only get a name and color; their token is a PC
+  optional picture, then **Add to board** (or press Enter in the name). Players, when allowed, only get a name and color; their token is a PC
   assigned to them. New tokens start with the first color of the **Token palette**, and the color picker offers
   its five colors; change them on the **Tokens** tab of the settings page (the GM also finds the
   **Object palette** for objects there). Token, object and drawing colors, and their palettes, can be see-through:
@@ -75,7 +80,7 @@ pressed, and the add-token form while one of the buttons below opens it:
   one token per number: Orc 2, Orc 3, Orc 4 and Orc 5. They are spread out so they do not land on top of each
   other. Ascending ranges up to 50 wide only; anything else is treated as a plain name. To exclude the numbers from the
   name add a `!` before the range, for example `Orc[!1-3]`, to add all the NPCs with the name `Orc`.
-- **Copy PCs/NPCs from other maps (GM):** press **Copy from map** (after **+ NPC**; greyed out when other maps have
+- **Copy PCs/NPCs from other maps (GM):** press **+ From map** (after **+ NPC**; greyed out when other maps have
   nothing to copy; press it again to close). The **Copy from other maps** box takes the place of the token details or 
   the add form: tick tokens that live on other maps and press **Copy to this map**. A token already on this map is not 
   offered again (a copy stays the same character as its original, even when either is renamed or given another owner). 
@@ -92,7 +97,7 @@ pressed, and the add-token form while one of the buttons below opens it:
 ### Derived values (GM)
 
 A campaign can give every PC/NPC sheet values worked out from its stats, such as a damage bonus. In the campaign
-settings, open **Derived values** (it has its own Save), **Add derived value** and give it a name, the sheet section it
+settings, open **Derived values** (it has its own Save; leaving the tab or the page with a section unsaved asks first), **Add derived value** and give it a name, the sheet section it
 is shown at the end of (stats, skills, hit points, gear or weapons) and a formula. The formula reads the stats by
 abbreviation (case-sensitive), with `+ - * /`, `floor`, `min`, `max`, … and `cond ? a : b` to choose:
 
@@ -272,7 +277,8 @@ sent in full and only covered by the fog on screen, so a technically skilled pla
 matters, split the map into parts or only upload what is already known to the party.
 
 Anyone who has the join code can join the game. Treat the code like a password and share it only with your group;
-**New code** next to it in the top bar makes a new one, and the old code (and invite links with it) stop working.
+**New code** next to it in the top bar makes a new one, after asking, and the old code (and invite links with it) stop
+working; players already in the game stay in it.
 
 ### Owner, GMs and players
 
@@ -550,7 +556,9 @@ pictures for maps: objects, tokens and backgrounds. Anyone signed in, with an ac
   **Clear labels** shows all pictures again. The newest come first; **Show more** fetches the next
   ones.
 - **Using a picture:** wherever you choose a picture in a campaign (an object in the Objects panel, a token's picture,
-  a map's background), **Library** opens the library; click a picture to use it. The campaign gets its own copy the
+  a map's background), **Upload...** takes a file from your computer, the search field under it finds the pictures the
+  campaign already has (type words of their name or folder), and **Library** opens the library; click a picture to use
+  it. The campaign gets its own copy the
   first time (in the folder "Library"), so it stays when the library changes and travels with campaign downloads;
   using it again reuses that copy. Players can use library pictures for their own tokens.
 - **Admins** (without the sign-in gate, any game master) also change the library:

@@ -125,6 +125,7 @@ import { InfoTip } from '../../ui/info-tip';
             [value]="label()"
             [attr.aria-describedby]="isGm() && type() === 'NPC' ? 'npc-range-info' : null"
             (input)="label.set(inputValue($event))"
+            (keydown.enter)="canSubmit() && submit()"
           />
         </label>
         <label class="field"
@@ -165,13 +166,7 @@ import { InfoTip } from '../../ui/info-tip';
         @if (!isGm()) {
           <p class="hint">The token is yours: only you (and the game master) can move it.</p>
         }
-        <button
-          type="button"
-          [disabled]="!label().trim() || (importing() && !sheet())"
-          (click)="submit()"
-        >
-          Add to board
-        </button>
+        <button type="button" [disabled]="!canSubmit()" (click)="submit()">Add to board</button>
       </fieldset>
     }
   `,
@@ -372,6 +367,11 @@ export class AddTokenPanel {
         : read.ignored,
     );
   }
+
+  /** Whether Add to board (or Enter in the name) adds: a name is typed, and an import has read its sheet. */
+  protected readonly canSubmit = computed(
+    () => !!this.label().trim() && (!this.importing() || !!this.sheet()),
+  );
 
   protected submit(): void {
     const gm = this.isGm();

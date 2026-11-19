@@ -1,0 +1,90 @@
+import { TestBed } from '@angular/core/testing';
+import { describe, expect, it, vi } from 'vitest';
+import { routes } from '../app.routes';
+import { headingSlug, HelpPage, usageHtml } from './help-page';
+
+describe('headingSlug', () => {
+  it.each([
+    ['Playing', 'playing'],
+    ['Random tables (GM)', 'random-tables-gm'],
+    ['The PC/NPC panel', 'the-pcnpc-panel'],
+    ['Controls:', 'controls'],
+    ['Föremål & vapen', 'föremål--vapen'],
+  ])('makes the id GitHub gives "%s"', (text, slug) => {
+    expect(headingSlug(text)).toBe(slug);
+  });
+});
+
+describe('usageHtml', () => {
+  const html = (markdown: string) => {
+    const doc = document.createElement('div');
+    doc.innerHTML = usageHtml(markdown);
+    return doc;
+  };
+
+  it('gives the headings ids, a number after repeated ones', () => {
+    const doc = html('# Usage\n\n## Maps\n\n### Notes\n\n## Notes');
+    expect([...doc.querySelectorAll('h1, h2, h3')].map((h) => h.id)).toEqual([
+      'usage',
+      'maps',
+      'notes',
+      'notes-1',
+    ]);
+  });
+
+  it('keeps links to sections, opens other sites in a new tab and leaves links to source files as text', () => {
+    const doc = html(
+      '[Maps](#maps), [site](https://example.com) and [README.md](README.md) for setting up.',
+    );
+    const links = [...doc.querySelectorAll('a')];
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['#maps', 'https://example.com']);
+    expect(links[1].target).toBe('_blank');
+    expect(links[1].rel).toBe('noopener');
+    expect(doc.textContent?.trim()).toBe('Maps, site and README.md for setting up.');
+  });
+
+  it('sanitises as any Markdown is', () => {
+    const doc = html('<script>alert(1)</script>\n\n<button>Click</button>\n\n**bold**');
+    expect(doc.querySelector('script, button')).toBeNull();
+    expect(doc.querySelector('strong')?.textContent).toBe('bold');
+  });
+});
+
+describe('HelpPage', () => {
+  it('shows the user guide, sections first in its contents', () => {
+    const fixture = TestBed.createComponent(HelpPage);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+
+    expect(root.querySelector('h1')?.textContent).toContain('RemoteRPG');
+    // Every link of the contents finds its section on the page.
+    const contents = [...root.querySelectorAll<HTMLAnchorElement>('a[href^="#"]')].slice(0, 6);
+    expect(contents.length).toBe(6);
+    for (const link of contents) {
+      expect(root.querySelector(link.getAttribute('href')!)).not.toBeNull();
+    }
+  });
+
+  it('scrolls to a section instead of following the link as a route', () => {
+    const fixture = TestBed.createComponent(HelpPage);
+    fixture.detectChanges();
+    document.body.appendChild(fixture.nativeElement);
+    const root = fixture.nativeElement as HTMLElement;
+    const link = root.querySelector<HTMLAnchorElement>('a[href="#maps"]')!;
+    const scroll = vi.fn();
+    root.querySelector<HTMLElement>('#maps')!.scrollIntoView = scroll;
+
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    link.dispatchEvent(click);
+
+    expect(click.defaultPrevented).toBe(true);
+    expect(scroll).toHaveBeenCalled();
+    fixture.nativeElement.remove();
+  });
+
+  it('is open to everybody, without a guard', () => {
+    const route = routes.find((r) => r.path === 'help');
+    expect(route?.loadComponent).toBeDefined();
+    expect(route?.canActivate).toBeUndefined();
+  });
+});

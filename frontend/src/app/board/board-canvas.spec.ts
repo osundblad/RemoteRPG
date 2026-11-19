@@ -63,4 +63,15 @@ describe('BoardCanvas', () => {
     expect(pixi.clear).toHaveBeenCalled();
     expect(fixture.nativeElement.textContent).toContain('not revealed a map yet');
   });
+
+  it('says the board is loading, not that no map is revealed, until it has arrived', async () => {
+    const { fixture } = await render();
+
+    fixture.componentRef.setInput('map', null);
+    fixture.componentRef.setInput('loading', true);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('Loading the board...');
+    expect(fixture.nativeElement.textContent).not.toContain('not revealed');
+  });
 });

@@ -181,6 +181,35 @@ export const ICONS = {
       { d: 'M3 17.5h18v2H3Z', fill: 'currentColor' },
     ],
   },
+  /** A brick wall in a frame: the section of wall tools, apart from the plain wall tool itself. */
+  walls: {
+    paths: [
+      'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z',
+      'M3 9h18',
+      'M3 15h18',
+      'M12 9v6',
+      'M8 3v6',
+      'M16 3v6',
+      'M8 15v6',
+      'M16 15v6',
+    ],
+  },
+  /** A clipboard with lines of text: a character sheet. */
+  sheet: {
+    paths: [
+      'M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2',
+      'M9 2h6a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1Z',
+      'M12 11h4',
+      'M12 16h4',
+      'M8 11h.01',
+      'M8 16h.01',
+    ],
+  },
+  /** A question mark in a circle: help. */
+  help: {
+    paths: ['M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3', 'M12 17h.01'],
+    circles: [{ cx: 12, cy: 12, r: 10 }],
+  },
   /** A thick ring around its centre point: a round wall. */
   'circle-wall': {
     paths: [{ d: 'M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0', width: 2.75 }],

@@ -179,15 +179,17 @@ function loadCollapsed(): ReadonlySet<TokenType> {
                   />
                 </button>
                 @if (isGm() && group.type === 'NPC') {
-                  <span class="reveal-filter">
-                    <input
-                      type="checkbox"
-                      aria-label="Only NPCs visible to players"
-                      title="Only list the NPCs the players can see"
-                      [checked]="onlyRevealed()"
-                      (change)="onlyRevealed.set(checked($event))"
-                    />
-                  </span>
+                  <label class="reveal-label" title="Only list the NPCs the players can see">
+                    <app-icon class="reveal-icon" name="eye" [size]="12" />
+                    <span class="reveal-filter">
+                      <input
+                        type="checkbox"
+                        aria-label="Only NPCs visible to players"
+                        [checked]="onlyRevealed()"
+                        (change)="onlyRevealed.set(checked($event))"
+                      />
+                    </span>
+                  </label>
                 }
               </div>
               @for (t of isCollapsed(group.type) ? [] : group.rows; track t.id) {
@@ -386,7 +388,7 @@ function loadCollapsed(): ReadonlySet<TokenType> {
             "
             (click)="newToken.emit('COPY')"
           >
-            + <app-icon name="map" [size]="14" /> &rarr;
+            + <app-icon name="map" [size]="14" /> From map
           </button>
         }
         <button
@@ -395,10 +397,10 @@ function loadCollapsed(): ReadonlySet<TokenType> {
           aria-label="Import from sheet file"
           [class.active]="activeMode() === 'IMPORT'"
           [attr.aria-pressed]="activeMode() === 'IMPORT'"
-          title="Add a PC or NPC from a sheet file (YAML)"
+          title="Add a PC or NPC from a sheet file (YAML), with the type, name and stats in it"
           (click)="sheetFile.click()"
         >
-          + <app-icon name="import" [size]="14" />
+          + <app-icon name="import" [size]="14" /> From file
         </button>
         <input
           #sheetFile
@@ -453,6 +455,7 @@ function loadCollapsed(): ReadonlySet<TokenType> {
       flex-direction: column;
     }
     .group-head {
+      white-space: nowrap;
       display: flex;
       align-items: center;
       gap: var(--space-xs);
@@ -479,8 +482,15 @@ function loadCollapsed(): ReadonlySet<TokenType> {
       display: inline-flex;
       justify-content: center;
       width: var(--action);
-      margin-left: auto;
       margin-right: calc(3 * var(--action) + 3 * 0.1rem + 0.2rem + 1px);
+    }
+    /* The filter's checkbox stays over the rows' eye buttons, with an eye before it to say what it filters by. */
+    .reveal-label {
+      display: inline-flex;
+      align-items: center;
+      margin-left: auto;
+      color: var(--muted);
+      cursor: pointer;
     }
     .reveal-filter input {
       margin: 0;
@@ -900,8 +910,13 @@ export class TokenList {
       .join(', ');
   }
 
+  /**
+   * Shows the token's card below the name part of its row, so the card hangs to the left of the action buttons and
+   * the next rows' buttons stay in sight.
+   */
   protected showStates(token: Token, event: MouseEvent): void {
-    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    const row = event.currentTarget as HTMLElement;
+    const rect = (row.querySelector('.pick') ?? row).getBoundingClientRect();
     this.statesHover.set({ tokenId: token.id, anchor: rect });
   }
 

@@ -277,6 +277,7 @@ function randomDrawColor(): string {
       <app-board-canvas
         [attr.title]="noteTooltip()"
         [map]="store.activeMap()"
+        [loading]="!store.board()"
         [settings]="canvasSettings()"
         [me]="store.viewer()"
         [imageUrl]="imageUrl"

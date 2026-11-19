@@ -4,6 +4,8 @@ WORKDIR /build/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend/ ./
+# The help page builds in the user guide from the root of the source.
+COPY USAGE.md /build/USAGE.md
 RUN npx ng build --configuration production
 
 # 2) Build the Spring Boot jar with the Angular app served as static resources

@@ -1,7 +1,14 @@
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { BoardToolbar, heldEraserFor, modifierHint, toolDisplay } from './board-toolbar';
+import {
+  BoardToolbar,
+  heldEraserFor,
+  modifierHint,
+  TOOL_SECTIONS,
+  toolDisplay,
+} from './board-toolbar';
+import { SIDE_SECTIONS } from './panels/side-panel';
 import { ColorPalette } from './color-palette';
 import { Note } from '../core/models';
 
@@ -19,6 +26,22 @@ describe('modifierHint', () => {
     expect(modifierHint('line', 'lines')).toBe(
       '(hold Alt to snap to the grid, Shift for horizontal, vertical and 45° lines, Ctrl to snap to the end of a line)',
     );
+  });
+});
+
+describe('section icons', () => {
+  it('gives every section of both strips an icon of its own', () => {
+    const icons = [...Object.values(TOOL_SECTIONS), ...Object.values(SIDE_SECTIONS)].map(
+      (s) => s.icon,
+    );
+    expect(new Set(icons).size).toBe(icons.length);
+  });
+
+  it('does not draw the Walls section like one of its tools', () => {
+    const wallTools = (['wall', 'circle-wall', 'door', 'secret', 'window'] as const).map(
+      (tool) => toolDisplay(tool).icon,
+    );
+    expect(wallTools).not.toContain(TOOL_SECTIONS.Walls.icon);
   });
 });
 

@@ -146,10 +146,7 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
           <span class="col-share">%</span>
         }
         <span class="col-result"
-          >Result
-          <span class="hint"
-            >[name] rolls a table, $&#123;1&#125; is the first expression</span
-          ></span
+          >Result <span class="hint">$[name] rolls a table, $1 is the first expression</span></span
         >
       </div>
     }

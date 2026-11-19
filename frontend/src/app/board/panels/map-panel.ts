@@ -67,18 +67,21 @@ export const MIN_OPACITY_PERCENT = 5;
         </label>
       </div>
       <div class="grow">
-        <div class="anchor" role="group" aria-label="Part of the board that stays in place">
-          @for (cell of anchorCells; track cell.label) {
-            <button
-              type="button"
-              class="cell"
-              [class.selected]="isAnchor(cell)"
-              [attr.aria-label]="'Keep ' + cell.label + ' in place'"
-              [attr.aria-pressed]="isAnchor(cell)"
-              [title]="'Grow away from the ' + cell.label"
-              (click)="anchor.set(cell)"
-            ></button>
-          }
+        <div class="anchor-box">
+          <span class="anchor-label" aria-hidden="true">Keep in place</span>
+          <div class="anchor" role="group" aria-label="Part of the board that stays in place">
+            @for (cell of anchorCells; track cell.label) {
+              <button
+                type="button"
+                class="cell"
+                [class.selected]="isAnchor(cell)"
+                [attr.aria-label]="'Keep ' + cell.label + ' in place'"
+                [attr.aria-pressed]="isAnchor(cell)"
+                [title]="'Grow away from the ' + cell.label"
+                (click)="anchor.set(cell)"
+              ></button>
+            }
+          </div>
         </div>
         <div class="grow-actions">
           <button type="button" [disabled]="!canApply()" (click)="apply()">Set board size</button>
@@ -295,6 +298,19 @@ export const MIN_OPACITY_PERCENT = 5;
       display: flex;
       gap: var(--space-sm);
       align-items: center;
+    }
+    /* The grid of squares is not self-explanatory: a caption over it says what picking one does. */
+    .anchor-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      flex: none;
+    }
+    .anchor-label {
+      font-size: var(--text-xs);
+      color: var(--muted);
+      white-space: nowrap;
     }
     .anchor {
       display: grid;

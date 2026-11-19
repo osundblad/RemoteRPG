@@ -3,14 +3,15 @@ import { ConnectionState } from '../core/board-socket.service';
 import { Icon } from '../ui/icon';
 import { ToolDisplay } from './board-toolbar';
 import { solidColor } from './color-box';
+import { ConfirmDialog } from './confirm-dialog';
 
 /**
  * Top bar: campaign (the GM renames it with a double-click), who you are, the invite code (GM), the tool in hand with its color, the player view switch (GM),
- * connection status and leave.
+ * connection status (a dot while connected, spelled out while not), leave, the GM's pages, settings and help.
  */
 @Component({
   selector: 'app-board-header',
-  imports: [Icon],
+  imports: [Icon, ConfirmDialog],
   template: `
     @if (renaming()) {
       <input
@@ -55,11 +56,19 @@ import { solidColor } from './color-box';
           type="button"
           class="small"
           title="A new join code: the old one, and invite links with it, stop working"
-          (click)="newJoinCode.emit()"
+          (click)="confirmingNewCode.set(true)"
         >
           New code
         </button>
       </span>
+      <app-confirm-dialog
+        [open]="confirmingNewCode()"
+        heading="Make a new join code?"
+        message="The current join code, and every invite link with it, stops working. Players already in the game stay in it; send the new link to anyone who still has to join."
+        confirmLabel="Make a new code"
+        (confirmed)="confirmingNewCode.set(false); newJoinCode.emit()"
+        (cancelled)="confirmingNewCode.set(false)"
+      />
       <span class="separator" aria-hidden="true"></span>
     }
     @if (asPlayer()) {
@@ -101,9 +110,11 @@ import { solidColor } from './color-box';
         {{ viewAsPlayers() ? 'Back to GM view' : 'Player view' }}
       </button>
     }
-    <span class="conn" [class.ok]="connection() === 'connected'">
-      {{ connection() === 'connected' ? 'Connected' : 'Reconnecting...' }}
-    </span>
+    @if (connection() === 'connected') {
+      <span class="conn ok" role="status" aria-label="Connected" title="Connected"></span>
+    } @else {
+      <span class="conn lost" role="status">Reconnecting...</span>
+    }
     <button type="button" class="small" (click)="leave.emit()">Leave</button>
     @if (isGm()) {
       <button
@@ -118,8 +129,8 @@ import { solidColor } from './color-box';
       <button
         type="button"
         class="icon"
-        aria-label="Admin"
-        title="Admin"
+        aria-label="Game sessions"
+        title="Game sessions: your campaigns, their downloads and images"
         (click)="openAdmin.emit()"
       >
         <app-icon name="admin" />
@@ -134,6 +145,16 @@ import { solidColor } from './color-box';
     >
       <app-icon name="settings" />
     </button>
+    <a
+      class="icon help"
+      href="#/help"
+      target="_blank"
+      rel="noopener"
+      aria-label="Help"
+      title="Help: how everything works (opens in a new tab, so the game stays open here)"
+    >
+      <app-icon name="help" />
+    </a>
   `,
   styles: `
     .campaign.renamable {
@@ -168,8 +189,19 @@ import { solidColor } from './color-box';
     .role.gm {
       color: var(--gold);
     }
+    /* Connected is the normal state, so it is only a small dot; losing the connection is spelled out. */
     .conn.ok {
-      color: var(--success);
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--success);
+    }
+    .conn.lost {
+      color: #000;
+      background: var(--gold);
+      padding: var(--space-2xs) var(--space-sm);
+      border-radius: var(--radius);
+      font-weight: 600;
     }
     .invite code {
       background: #000;
@@ -199,8 +231,18 @@ import { solidColor } from './color-box';
       background: #c08a1e;
       color: #000;
     }
+    /* Help is a link, as it opens in a new tab, drawn like the icon buttons beside it. */
+    a.icon {
+      background: var(--field);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+    a.icon:hover {
+      border-color: var(--accent);
+    }
     .icon {
       display: inline-flex;
+      color: inherit;
       align-items: center;
       justify-content: center;
       padding: var(--space-xs);
@@ -230,8 +272,10 @@ export class BoardHeader {
   readonly viewAsPlayersChange = output<boolean>();
   /** GM: the campaign's new name, trimmed and different from the current one. */
   readonly renamed = output<string>();
-  /** GM: asks for a new join code. */
+  /** GM: asks for a new join code, after confirming it. */
   readonly newJoinCode = output<void>();
+  /** Whether the GM pressed New code and has yet to confirm it, as a new code shuts out the old invite links. */
+  protected readonly confirmingNewCode = signal(false);
   /** Whether a GM entered as a player (see AccessControl.md), who can go back to being GM. */
   readonly asPlayer = input(false);
   readonly backToGm = output<void>();

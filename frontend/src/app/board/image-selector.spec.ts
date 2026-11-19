@@ -72,11 +72,18 @@ async function setup(
 }
 
 describe('ImageSelector', () => {
-  it('filters the images by a regular expression on the name', async () => {
+  it('filters the images by the text typed, in any case', async () => {
     const { el, type } = await setup();
-    type('^d');
+    type('ENTR');
     const items = Array.from(el.querySelectorAll('ul.images li'));
-    expect(items.map((li) => li.textContent?.trim())).toEqual(['Dark Cave', 'Dungeon Entrance']);
+    expect(items.map((li) => li.textContent?.trim())).toEqual(['Dungeon Entrance']);
+  });
+
+  it('finds the images that hold every word typed, in any order', async () => {
+    const { el, type } = await setup();
+    type('cave dark');
+    const items = Array.from(el.querySelectorAll('ul.images li'));
+    expect(items.map((li) => li.textContent?.trim())).toEqual(['Dark Cave']);
   });
 
   it('also finds images by their folder and shows the folder on hover', async () => {
@@ -97,11 +104,11 @@ describe('ImageSelector', () => {
     expect(img.getAttribute('loading')).toBe('lazy');
   });
 
-  it('reports an invalid pattern without crashing', async () => {
+  it('takes characters such as brackets as they are', async () => {
     const { el, type } = await setup();
     type('(');
     expect(el.querySelector('ul.images')).toBeNull();
-    expect(el.textContent).toContain('Invalid search pattern.');
+    expect(el.textContent).toContain('No matching images.');
   });
 
   it('shows nothing until something is typed', async () => {
@@ -143,10 +150,17 @@ describe('ImageSelector', () => {
     expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Image: Red Dragon');
   });
 
-  it('shows the file picker as an image icon titled "Select File"', async () => {
+  it('shows the file picker as a button with an image icon and the word Upload', async () => {
     const { el } = await setup();
     expect(el.querySelector('.file-button app-icon')).toBeTruthy();
-    expect(el.querySelector('label.file')?.getAttribute('title')).toBe('Select File…');
+    expect(el.querySelector('.file-button')?.textContent?.trim()).toBe('Upload...');
+  });
+
+  it('says the search looks through the pictures the campaign has', async () => {
+    const { el } = await setup();
+    const search = el.querySelector('input[type=search]')!;
+    expect(search.getAttribute('placeholder')).toBe('Search this campaign');
+    expect(search.getAttribute('aria-label')).toBe('Search campaign token pictures');
   });
 
   it('shows no heading without a title', async () => {

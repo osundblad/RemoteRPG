@@ -17,6 +17,7 @@ import { iconSvg, stateIcon } from '../ui/icons';
 import { Bounds } from './board-growth';
 import { decodeSights, FogMask } from './fog-mask';
 import { objectAlpha } from './object-alpha';
+import { TOKEN_NAME_FONT_SIZE, tokenNameScale } from './token-name';
 import {
   circleSegments,
   distanceToPolyline,
@@ -188,6 +189,8 @@ interface TokenView {
   token: Token;
   signature: string;
   selection: Graphics;
+  /** The name under it, kept upright and enlarged when zoomed out (see {@link tokenNameScale}). */
+  name: Text;
   /** The tick shown while the token has acted this turn. */
   actedBadge: Graphics;
   /** The badges of the states it is in, rebuilt when {@code statesSignature} changes. */
@@ -812,6 +815,7 @@ export class PixiBoard {
     const clamped = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, scale));
     this.world.scale.set(clamped);
     this.world.position.set(width / 2 - centerX * clamped, height / 2 - centerY * clamped);
+    this.fitTokenNames();
     this.drawGrid();
     this.updateRotateHandle();
   }
@@ -831,6 +835,7 @@ export class PixiBoard {
       (width - board.width * scale) / 2 - board.x * scale,
       (height - board.height * scale) / 2 - board.y * scale,
     );
+    this.fitTokenNames();
     this.drawGrid();
     this.updateRotateHandle();
   }
@@ -1039,6 +1044,7 @@ export class PixiBoard {
     const ratio = newScale / oldScale;
     this.world.position.set(px - (px - this.world.x) * ratio, py - (py - this.world.y) * ratio);
     this.world.scale.set(newScale);
+    this.fitTokenNames();
     this.drawGrid();
     this.updateRotateHandle();
     this.drawEraseHighlight();
@@ -2118,6 +2124,12 @@ export class PixiBoard {
     this.updateRotateHandle();
   }
 
+  /** Sizes the token names for the zoom, so they stay readable when zoomed out. */
+  private fitTokenNames(): void {
+    const scale = tokenNameScale(this.world.scale.x);
+    this.tokenViews.forEach((view) => view.name.scale.set(scale));
+  }
+
   /** Turns the token's face; the pointer shows once it faces any other way than up. */
   private faceToken(view: TokenView, rotation: number): void {
     view.face.angle = rotation;
@@ -2167,7 +2179,7 @@ export class PixiBoard {
       text: token.label,
       style: {
         fontFamily: 'system-ui, sans-serif',
-        fontSize: 14,
+        fontSize: TOKEN_NAME_FONT_SIZE,
         fontWeight: '600',
         fill: 0xffffff,
         stroke: { color: 0x000000, width: 4 },
@@ -2175,6 +2187,7 @@ export class PixiBoard {
     });
     name.anchor.set(0.5, 0);
     name.position.set(0, TOKEN_RADIUS + 4);
+    name.scale.set(tokenNameScale(this.world.scale.x));
     container.addChild(name);
 
     const selection = new Graphics()
@@ -2210,6 +2223,7 @@ export class PixiBoard {
       container,
       face,
       pointer,
+      name,
       token,
       signature,
       selection,

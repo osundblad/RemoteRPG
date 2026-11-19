@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { describe, expect, it, vi } from 'vitest';
 import {
   CampaignStat,
@@ -9,6 +10,7 @@ import {
   TokenType,
   Wound,
 } from '../../core/models';
+import { StatesTip } from '../states-tip';
 import { TokenList } from './token-list';
 
 const alice: Participant = {
@@ -116,6 +118,8 @@ describe('TokenList', () => {
       { isGm: true },
     );
     const box = button('Only NPCs visible to players') as unknown as HTMLInputElement;
+    // An eye before the box says what it filters by, as the eye buttons under it do.
+    expect(box.closest('label')?.querySelector('app-icon.reveal-icon')).not.toBeNull();
     expect(box.checked).toBe(false);
     expect(groups()[0].names).toEqual(['Orc', 'Spy']);
     box.click();
@@ -188,6 +192,24 @@ describe('TokenList', () => {
     expect(heading('Bo')).toEqual(['Bo', '[Player who left]']);
     expect(heading('Orc')).toEqual(['Orc', '[GM]']);
     expect(root.querySelector('app-states-tip')).toBeNull();
+  });
+
+  it("hangs the token's card below the name, clear of the next rows' buttons", () => {
+    const { fixture, root } = setup([token('1', 'Orc', 'NPC'), token('2', 'Elf', 'NPC')], {
+      isGm: true,
+    });
+    const row = root.querySelector('[role=listitem]') as HTMLElement;
+    const name = row.querySelector('.pick') as HTMLElement;
+    const box = (left: number, right: number) =>
+      ({ left, right, top: 10, bottom: 30, width: right - left, height: 20 }) as DOMRect;
+    row.getBoundingClientRect = () => box(0, 240);
+    name.getBoundingClientRect = () => box(0, 130);
+
+    row.dispatchEvent(new MouseEvent('mouseenter'));
+    fixture.detectChanges();
+
+    const tip = fixture.debugElement.query(By.directive(StatesTip)).componentInstance as StatesTip;
+    expect(tip.anchor().right).toBe(130);
   });
 
   it('shows the popup only after the pointer rests on the row', () => {
@@ -298,6 +320,12 @@ describe('TokenList', () => {
       b.getAttribute('aria-label'),
     );
     expect(labels).toEqual(['New PC', 'New NPC', 'Copy from map', 'Import from sheet file']);
+    // Their text says where the new tokens come from, beside the icons.
+    expect(
+      [...offered.root.querySelectorAll('.new button')].map((b) =>
+        b.textContent?.replace(/\s+/g, ' ').trim(),
+      ),
+    ).toEqual(['+ PC', '+ NPC', '+ From map', '+ From file']);
     const copy = offered.root.querySelector('[aria-label="Copy from map"]') as HTMLButtonElement;
     expect(copy.disabled).toBe(false);
     copy.click();

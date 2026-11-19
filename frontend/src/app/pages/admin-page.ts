@@ -92,11 +92,10 @@ import { PageHeader } from '../ui/page-header';
               @for (session of sessions(); track session.id) {
                 <tr [class.current]="session.id === currentSessionId()">
                   <td>
-                    <strong>{{ session.name }}</strong>
+                    <strong [title]="'Campaign id: ' + session.id">{{ session.name }}</strong>
                     @if (session.id === currentSessionId()) {
                       <span class="current-label">Current</span>
                     }
-                    <code class="id">{{ session.id }}</code>
                   </td>
                   <td>{{ session.gameMaster }}</td>
                   @if (accounts()) {
@@ -398,12 +397,6 @@ import { PageHeader } from '../ui/page-header';
     td:first-child {
       white-space: normal;
       min-width: 14rem;
-    }
-    .id {
-      display: block;
-      margin-top: 0.25rem;
-      color: var(--muted);
-      font-size: var(--text-xs);
     }
     .current-label {
       display: inline-block;

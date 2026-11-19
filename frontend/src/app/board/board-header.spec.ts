@@ -55,18 +55,18 @@ describe('BoardHeader role', () => {
 });
 
 describe('BoardHeader admin access', () => {
-  it('shows the admin button to a GM and emits when clicked', () => {
+  it('shows the Game sessions button to a GM, named as its page, and emits when clicked', () => {
     const { fixture, root } = render(true);
     const opened: boolean[] = [];
     fixture.componentInstance.openAdmin.subscribe(() => opened.push(true));
 
-    (root.querySelector('button[aria-label="Admin"]') as HTMLButtonElement).click();
+    (root.querySelector('button[aria-label="Game sessions"]') as HTMLButtonElement).click();
 
     expect(opened).toEqual([true]);
   });
 
-  it('does not show the admin button to a player', () => {
-    expect(render(false).root.querySelector('button[aria-label="Admin"]')).toBeNull();
+  it('does not show the Game sessions button to a player', () => {
+    expect(render(false).root.querySelector('button[aria-label="Game sessions"]')).toBeNull();
   });
 
   it('opens the random tables for a GM only', () => {
@@ -172,20 +172,31 @@ describe('BoardHeader rename', () => {
 });
 
 describe('BoardHeader campaign roles', () => {
-  it('lets a GM ask for a new join code', () => {
+  it('lets a GM ask for a new join code, only once they confirm', () => {
     const { fixture, root } = render(true);
     fixture.componentRef.setInput('joinCode', 'ABCD');
     fixture.detectChanges();
     let asked = 0;
     fixture.componentInstance.newJoinCode.subscribe(() => asked++);
-
-    (
+    const button = (label: string) =>
       [...root.querySelectorAll('button')].find(
-        (b) => b.textContent?.trim() === 'New code',
-      ) as HTMLButtonElement
-    ).click();
+        (b) => b.textContent?.trim() === label,
+      ) as HTMLButtonElement;
 
+    button('New code').click();
+    fixture.detectChanges();
+    expect(asked).toBe(0);
+    button('Cancel').click();
+    fixture.detectChanges();
+    expect(asked).toBe(0);
+    expect(button('Make a new code')).toBeUndefined();
+
+    button('New code').click();
+    fixture.detectChanges();
+    button('Make a new code').click();
+    fixture.detectChanges();
     expect(asked).toBe(1);
+    expect(button('Make a new code')).toBeUndefined();
   });
 
   it('lets a GM who entered as a player go back to being GM', () => {
@@ -201,5 +212,31 @@ describe('BoardHeader campaign roles', () => {
     (back() as HTMLButtonElement).click();
 
     expect(asked).toBe(1);
+  });
+});
+
+describe('BoardHeader connection', () => {
+  it('shows only a small dot while connected', () => {
+    const conn = render(true).root.querySelector('.conn')!;
+    expect(conn.classList).toContain('ok');
+    expect(conn.getAttribute('aria-label')).toBe('Connected');
+    expect(conn.textContent?.trim()).toBe('');
+  });
+
+  it('spells it out when the connection is lost', () => {
+    const { fixture, root } = render(false);
+    fixture.componentRef.setInput('connection', 'connecting');
+    fixture.detectChanges();
+    const conn = root.querySelector('.conn')!;
+    expect(conn.classList).toContain('lost');
+    expect(conn.textContent?.trim()).toBe('Reconnecting...');
+  });
+});
+
+describe('BoardHeader help', () => {
+  it.each([true, false])('links everybody to the help in a new tab (GM: %s)', (isGm) => {
+    const help = render(isGm).root.querySelector<HTMLAnchorElement>('a[aria-label="Help"]')!;
+    expect(help.getAttribute('href')).toBe('#/help');
+    expect(help.target).toBe('_blank');
   });
 });

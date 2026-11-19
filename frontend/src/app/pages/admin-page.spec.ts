@@ -137,7 +137,10 @@ describe('AdminPage', () => {
     expect(root.textContent).toContain('The Lost Mine');
     expect(root.textContent).toContain('Morgan');
     expect(root.textContent).toContain('ABCD2345');
-    expect(root.textContent).toContain('session-2');
+    // The campaign id is only for looking up, so it is on the name's tooltip rather than in the table.
+    expect(root.textContent).not.toContain('session-2');
+    const names = [...root.querySelectorAll('tbody strong')].map((n) => n.getAttribute('title'));
+    expect(names).toContain('Campaign id: session-2');
     expect(root.querySelector('tbody')?.textContent).toContain('4');
     expect(root.querySelector('tbody')?.textContent).toContain('3');
     expect(root.querySelector('tbody')?.textContent).toContain('7');

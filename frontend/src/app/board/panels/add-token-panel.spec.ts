@@ -32,6 +32,30 @@ function setup(isGm: boolean) {
 }
 
 describe('AddTokenPanel', () => {
+  it('adds the token when Enter is pressed in the name, once there is a name', () => {
+    const fixture = TestBed.createComponent(AddTokenPanel);
+    fixture.componentRef.setInput('isGm', true);
+    fixture.componentRef.setInput('players', [alice]);
+    fixture.detectChanges();
+    const emitted: NewToken[] = [];
+    fixture.componentInstance.tokenAdded.subscribe((t) => emitted.push(t));
+    const name = (fixture.nativeElement as HTMLElement).querySelector(
+      'input[aria-label=Name]',
+    ) as HTMLInputElement;
+    const enter = () => name.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+
+    enter();
+    expect(emitted).toEqual([]);
+
+    name.value = 'Orc [1-2]';
+    name.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    enter();
+    fixture.detectChanges();
+    expect(emitted).toMatchObject([{ label: 'Orc [1-2]' }]);
+    expect(name.value).toBe('');
+  });
+
   it('lets the game master pick the owner, defaulting to the first player', () => {
     const { emitted, root } = setup(true);
     expect(root.textContent).toContain('Controlled by');

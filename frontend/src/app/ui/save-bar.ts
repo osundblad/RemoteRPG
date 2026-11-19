@@ -1,9 +1,11 @@
-import { Component, input, output } from '@angular/core';
+import { Component, DestroyRef, inject, input, output } from '@angular/core';
+import { UnsavedDrafts } from './unsaved-drafts';
 
 /**
  * The row under a draft that is edited and then saved as a whole (the campaign's stats, skills, states, ...): the
  * editor's own buttons (projected, e.g. "Add stat") on the left; on the right why the draft cannot be saved, why
- * saving failed or that it was saved, then Revert and Save.
+ * saving failed or that it was saved, then Revert and Save. On a page that provides {@link UnsavedDrafts}, it tells the
+ * page whether its draft is unsaved.
  */
 @Component({
   selector: 'app-save-bar',
@@ -52,4 +54,11 @@ export class SaveBar {
   readonly revert = output<void>();
   /** Save: the parent saves the draft. */
   readonly save = output<void>();
+
+  constructor() {
+    const drafts = inject(UnsavedDrafts, { optional: true });
+    if (drafts) {
+      inject(DestroyRef).onDestroy(drafts.track(this.dirty));
+    }
+  }
 }
