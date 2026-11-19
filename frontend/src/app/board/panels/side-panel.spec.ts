@@ -555,3 +555,30 @@ describe('SidePanel pinned Dice', () => {
     expect(diceIcon(root).querySelector('.badge')).toBeNull();
   });
 });
+
+describe('SidePanel getting-started actions', () => {
+  afterEach(() => localStorage.clear());
+
+  it('shows a section on request, as its icon would', () => {
+    const { fixture, root } = setup('GM');
+    fixture.componentInstance.showSection('Map');
+    fixture.detectChanges();
+    expect(shownTitle(root)).toBe(section_Map);
+  });
+
+  it('opens the new PC form with nothing selected', () => {
+    const { fixture, root } = setup('GM');
+    const picked: (Token | null)[] = [];
+    fixture.componentInstance.tokenPicked.subscribe((token) => picked.push(token));
+    clickStrip(fixture, root, section_Rules);
+
+    fixture.componentInstance.newPc();
+    fixture.detectChanges();
+
+    expect(shownTitle(root)).toBe(section_PCNPC);
+    expect(root.querySelector('app-add-token-panel legend')?.textContent?.trim()).toBe(
+      'New Token (PC)',
+    );
+    expect(picked).toEqual([null]);
+  });
+});

@@ -28,6 +28,12 @@ import { ConfirmDialog } from '../board/confirm-dialog';
 import { ErrorBanner } from '../board/error-banner';
 import { MapTabs } from '../board/map-tabs';
 import { BoardNotes } from '../board/board-notes';
+import {
+  dismissGettingStarted,
+  GettingStarted,
+  gettingStartedDismissed,
+  mapIsEmpty,
+} from '../board/getting-started';
 import { nextRotationStep } from '../board/geometry';
 import { normalizeDegrees, Tool } from '../board/pixi-board';
 import { NewObject, ObjectPictureFile } from '../board/panels/object-panel';
@@ -160,6 +166,7 @@ function randomDrawColor(): string {
   selector: 'app-board-page',
   imports: [
     BoardHeader,
+    GettingStarted,
     ErrorBanner,
     MapTabs,
     BoardToolbar,
@@ -314,7 +321,19 @@ function randomDrawColor(): string {
         (statesRequested)="openStates($event.tokenId, $event.clientX, $event.clientY)"
         (hitPointsRequested)="openHitPoints($event.tokenId, $event.clientX, $event.clientY)"
         (objectMenuRequested)="openObjectMenu($event.objectId, $event.clientX, $event.clientY)"
-      />
+      >
+        @if (showGettingStarted()) {
+          <app-getting-started
+            [joinCode]="store.board()?.joinCode ?? null"
+            [invited]="playersJoined()"
+            [hasPcs]="campaignHasPcs()"
+            (pictureChosen)="uploadMap($event)"
+            (mapPanel)="sidePanel()?.showSection('Map')"
+            (addPc)="sidePanel()?.newPc()"
+            (dismissed)="dismissGettingStarted()"
+          />
+        }
+      </app-board-canvas>
 
       <app-panel-resizer
         side="right"
@@ -541,6 +560,26 @@ export class BoardPage {
   private readonly toolbar = viewChild(BoardToolbar);
   /** The note windows and the question before deleting a note. */
   protected readonly notes = viewChild(BoardNotes);
+  protected readonly sidePanel = viewChild(SidePanel);
+
+  /** Whether the GM has put the getting-started card away for good in this browser. */
+  private readonly gettingStartedDismissed = signal(gettingStartedDismissed());
+  /** The getting-started card: for the GM (not in the player view) on a map with nothing drawn on it yet. */
+  protected readonly showGettingStarted = computed(() => {
+    const map = this.store.activeMap();
+    return this.store.seesAsGm() && !this.gettingStartedDismissed() && !!map && mapIsEmpty(map);
+  });
+  protected readonly playersJoined = computed(() =>
+    (this.store.board()?.participants ?? []).some((p) => p.role === 'PLAYER'),
+  );
+  protected readonly campaignHasPcs = computed(() =>
+    (this.store.board()?.maps ?? []).some((m) => m.tokens.some((t) => t.type === 'PC')),
+  );
+
+  protected dismissGettingStarted(): void {
+    dismissGettingStarted();
+    this.gettingStartedDismissed.set(true);
+  }
 
   protected readonly tool = signal<Tool>('select');
   protected readonly penColor = signal(randomDrawColor());

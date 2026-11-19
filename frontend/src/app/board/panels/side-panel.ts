@@ -634,6 +634,18 @@ export class SidePanel {
     select();
   }
 
+  /** Shows a section, as when its icon is picked; for the getting-started card's buttons. */
+  showSection(section: 'Map' | 'Tokens'): void {
+    this.show(section);
+  }
+
+  /** Shows the PCs/NPCs section with the new PC form open, as + PC does. */
+  newPc(): void {
+    this.show('Tokens');
+    this.tokenPicked.emit(null);
+    this.newTokenStart.set({ mode: 'PC' });
+  }
+
   /** Opens the token form for the pressed button, or closes it when that button was already pressed. */
   protected startNewToken(mode: NewTokenMode): void {
     if (this.newTokenStart()?.mode === mode) {

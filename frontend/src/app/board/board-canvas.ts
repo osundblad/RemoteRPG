@@ -89,6 +89,8 @@ export interface NoteHover {
   selector: 'app-board-canvas',
   template: `
     <div class="canvas" #host></div>
+    <!-- Laid over the board by the page, e.g. the getting-started card. -->
+    <ng-content />
     @if (!map()) {
       <p class="empty" role="status">
         {{ loading() ? 'Loading the board...' : 'The game master has not revealed a map yet.' }}

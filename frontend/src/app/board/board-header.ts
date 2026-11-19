@@ -4,6 +4,7 @@ import { Icon } from '../ui/icon';
 import { ToolDisplay } from './board-toolbar';
 import { solidColor } from './color-box';
 import { ConfirmDialog } from './confirm-dialog';
+import { copyInviteLink } from './invite-link';
 
 /**
  * Top bar: campaign (the GM renames it with a double-click), who you are, the invite code (GM), the tool in hand with its color, the player view switch (GM),
@@ -314,13 +315,9 @@ export class BoardHeader {
   }
 
   protected async copyInvite(code: string): Promise<void> {
-    const link = `${location.origin}/#/join/${code}`;
-    try {
-      await navigator.clipboard.writeText(link);
+    if (await copyInviteLink(code)) {
       this.copied.set(true);
       setTimeout(() => this.copied.set(false), 2000);
-    } catch {
-      prompt('Copy this invite link:', link);
     }
   }
 }

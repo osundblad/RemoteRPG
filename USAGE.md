@@ -34,6 +34,12 @@ This file contains usage instructions for RemoteRPG, if you want information on 
    tokens** and **Can draw**. With **Can add tokens** on, players get the add form in the "Tokens" panel; their tokens are PC tokens that are
    automatically assigned to them (at most 10 per player), and they may delete their own PCs.
 
+On a map with nothing drawn on it yet (no picture, walls, drawings, objects or notes), the GM gets a **Getting
+started** card in the corner of the board with these steps: upload a map picture (or open the Map panel for the library
+and the background generator), copy the invite link, and add the PCs. A step gets a tick once it is done (players have
+joined, the campaign has PCs). The card goes away as soon as the map has something on it, is not shown in the player
+view, and **Got it, don't show this again** puts it away for good in this browser.
+
 The left and right panels each show one section at a time, picked with the icons along the edge of the window: on the
 left Play, Draw, Walls (GM), Notes and Sheet, on the right People, Rules (GM), Map (GM), PCs/NPCs, Objects and Dice.
 Click an icon to show its section, and the shown section's icon again to hide the panel and give the board the room.

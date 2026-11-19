@@ -1,3 +1,4 @@
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MapState, SessionInfo, SessionSettings } from '../core/models';
@@ -73,5 +74,29 @@ describe('BoardCanvas', () => {
 
     expect(fixture.nativeElement.textContent).toContain('Loading the board...');
     expect(fixture.nativeElement.textContent).not.toContain('not revealed');
+  });
+});
+
+@Component({
+  imports: [BoardCanvas],
+  template: `<app-board-canvas [map]="null" [settings]="null" [me]="null" [imageUrl]="url">
+    <p class="laid-over">Getting started</p>
+  </app-board-canvas>`,
+})
+class CanvasWithCard {
+  protected readonly url = () => '';
+}
+
+describe('BoardCanvas content', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('lays what the page puts in it over the board', async () => {
+    vi.spyOn(PixiBoard, 'create').mockResolvedValue(fakePixi() as unknown as PixiBoard);
+    const fixture = TestBed.createComponent(CanvasWithCard);
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    const canvas = (fixture.nativeElement as HTMLElement).querySelector('app-board-canvas')!;
+    expect(canvas.querySelector('.laid-over')?.textContent).toBe('Getting started');
   });
 });
