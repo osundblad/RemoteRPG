@@ -10,6 +10,7 @@ import {
   shade,
   text,
 } from './object-generator';
+import { foliage } from './foliage';
 import { mottle, softInk, withCastShadow } from './realism';
 import { cloud, Point, traceLobed, tracePolygon } from './shapes';
 
@@ -182,8 +183,37 @@ function litFill(
   return gradient;
 }
 
-/** A broadleaf crown: a lobed outline full of lit clumps of leaves, speckled with leaves, inked round the edge. */
+/** The colours the pixel-drawn foliage takes from a scheme; snow lies on the lit tops in winter. */
+const foliageColours = (scheme: Scheme) => ({
+  ...scheme,
+  snow: scheme === TREE_SCHEMES['winter'],
+});
+
+/**
+ * Draws pixel-drawn foliage (see foliage.ts) with its soft shadow on the ground; false where it cannot be made
+ * (tests), so the caller draws the crown as shapes instead.
+ */
+function drawFoliage(
+  ctx: CanvasRenderingContext2D,
+  canopy: OffscreenCanvas | null,
+  c: number,
+  r: number,
+): boolean {
+  if (!canopy) {
+    return false;
+  }
+  withCastShadow(ctx, r * 0.1, () => ctx.drawImage(canopy, 0, 0, c * 2, c * 2));
+  return true;
+}
+
+/**
+ * A broadleaf crown: clumps of leaves lit from the top left, drawn pixel by pixel; as shapes (a lobed outline full of
+ * lit clumps) where that cannot be done.
+ */
 function leafy({ ctx, c, r, scheme, seed, rand }: Tree): void {
+  if (drawFoliage(ctx, foliage('leafy', c * 2, r * 0.95, foliageColours(scheme), seed), c, r)) {
+    return;
+  }
   const lobes = wholeBetween(rand, 9, 13);
   const outline = cloud(c, c, r * 0.88, lobes, 1, rand);
   // The crown's soft shadow on the ground.
@@ -273,6 +303,9 @@ function speckle(
 
 /** A star of needles in tiers, each smaller and lighter than the one below, around a small top. */
 function pine({ ctx, c, r, scheme, seed, rand }: Tree): void {
+  if (drawFoliage(ctx, foliage('pine', c * 2, r * 0.97, foliageColours(scheme), seed), c, r)) {
+    return;
+  }
   const tiers = 4;
   const star = (
     radius: number,
@@ -501,6 +534,9 @@ function bush({ ctx, c, r, scheme, seed, rand }: Tree): void {
     if (reach > r) {
       clump.r *= r / reach;
     }
+  }
+  if (drawFoliage(ctx, foliage('bush', c * 2, r, foliageColours(scheme), seed, clumps), c, r)) {
+    return;
   }
   for (const clump of clumps) {
     const shape = cloud(clump.x, clump.y, clump.r, wholeBetween(rand, 7, 10), 1, rand);
