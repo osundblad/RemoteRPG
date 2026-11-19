@@ -55,6 +55,11 @@ import {
 const DRAG_GRACE_MS = 3000;
 /** Slider-like controls send at most this often, but always the last value. */
 const THROTTLE_MS = 100;
+/** The pause before trying a failed board load again, doubling with each failure up to the longest. */
+const SYNC_RETRY_MS = 1000;
+const SYNC_RETRY_MAX_MS = 30_000;
+/** How long an ask for a new map waits for it to arrive. */
+const MAP_ASK_MS = 10_000;
 
 @Injectable({ providedIn: 'root' })
 export class BoardStore {
@@ -66,11 +71,16 @@ export class BoardStore {
   readonly lastError = signal<string | null>(null);
   readonly connection = this.socket.state;
 
-  /** Bumped when a player asks the GM where they are looking; the page responds with the canvas view. */
+  /**
+   * Bumped when a player asks the GM where they are looking; the page responds with the canvas view, and sets it back
+   * to 0 so a board page made later (after Settings, say) does not answer an old ask.
+   */
   readonly gmViewRequested = signal(0);
-  /** The latest GM view a player received after asking to follow; the page jumps to it. */
+  /**
+   * The latest GM view a player received after asking to follow; the page jumps to it, and clears it so a board page
+   * made later does not jump to an old view.
+   */
   readonly incomingGmView = signal<GmView | null>(null);
-  /** The latest ping on any map; a fresh object every time, so pinging the same spot twice still shows twice. */
   /** The campaign's recent rolls the viewer may see, oldest first. */
   readonly rolls = signal<readonly Roll[]>([]);
   /** The latest sheet change the viewer may see (the GM any, a player those of the PCs they control). */
@@ -85,6 +95,10 @@ export class BoardStore {
    * reset is for another viewer, and is dropped.
    */
   private sheetsGeneration = 0;
+  /**
+   * The latest ping on any map; a fresh object every time, so pinging the same spot twice still shows twice. The page
+   * shows it and clears it, so a board page made later does not show (or follow) an old ping.
+   */
   readonly incomingPing = signal<{ mapId: string; ping: Ping } | null>(null);
 
   /** Per destination: a send happened recently, and what is waiting to be sent when the pause is over. */
@@ -121,6 +135,13 @@ export class BoardStore {
   private buffer: BoardEvent[] | null = [];
   /** Counts snapshot loads, so an answer that a newer load has overtaken is dropped. */
   private syncGeneration = 0;
+  /**
+   * When this tab asked for new maps that have not arrived yet: the GM is shown the map they added, not one another GM
+   * added. An ask older than {@link MAP_ASK_MS} (refused, say) no longer counts.
+   */
+  private mapsAsked: number[] = [];
+  /** Failed board loads in a row, for the pause before the next try. */
+  private syncFailures = 0;
   private readonly localDrags = new Map<string, ReturnType<typeof setTimeout>>();
 
   /** How often the browser tells the server it is still here, so others see a live presence indicator. */
@@ -282,6 +303,7 @@ export class BoardStore {
   }
 
   addMap(name = ''): void {
+    this.mapsAsked.push(Date.now());
     this.socket.send('maps/add', { name });
   }
 
@@ -998,6 +1020,13 @@ export class BoardStore {
 
   // ---- internals ----
 
+  /** Whether a new map is one this tab asked for (and takes that ask). */
+  private askedForMap(): boolean {
+    const now = Date.now();
+    this.mapsAsked = this.mapsAsked.filter((at) => now - at < MAP_ASK_MS);
+    return this.mapsAsked.shift() !== undefined;
+  }
+
   private async sync(): Promise<void> {
     const sessionId = this.me()?.sessionId;
     if (!sessionId) {
@@ -1019,17 +1048,36 @@ export class BoardStore {
         unknownMap = unknownMap || needsSync(state, event);
         return applyEvent(state, event);
       }, snapshot);
+      this.syncFailures = 0;
       this.board.set(board);
       this.addRolls(snapshot.rolls ?? []);
       if (unknownMap) {
         void this.sync(); // a map was revealed while loading, and the snapshot predates it
       }
-    } catch {
+    } catch (e) {
       if (generation !== this.syncGeneration) {
         return;
       }
       this.buffer = null;
-      this.lastError.set('Could not load the board. Retrying when the connection returns.');
+      // The connection may well stay up (the server answered with an error, or not at all), so nothing else would load
+      // the board again: try again after a pause that grows, unless something newer loads it first. A refusal (no
+      // longer in the campaign, say) is not tried again.
+      const passing = !(e instanceof HttpErrorResponse) || e.status === 0 || e.status >= 500;
+      if (!passing) {
+        this.lastError.set('Could not load the board.');
+        return;
+      }
+      this.lastError.set('Could not load the board. Trying again…');
+      const pause = Math.min(SYNC_RETRY_MAX_MS, SYNC_RETRY_MS * 2 ** this.syncFailures++);
+      setTimeout(() => {
+        if (
+          generation === this.syncGeneration &&
+          this.me()?.sessionId === sessionId &&
+          this.connection() === 'connected'
+        ) {
+          void this.sync();
+        }
+      }, pause);
     }
   }
 
@@ -1103,8 +1151,8 @@ export class BoardStore {
         return;
       }
     }
-    if (event.type === 'MAP_ADDED' && event.map && this.seesAsGm()) {
-      this.showMap(event.map.id); // the GM wants to work on the map just added
+    if (event.type === 'MAP_ADDED' && event.map && this.seesAsGm() && this.askedForMap()) {
+      this.showMap(event.map.id); // this GM wants to work on the map they just added
     }
     const board = this.board();
     if (board && needsSync(board, event) && !this.seesAsGm()) {
