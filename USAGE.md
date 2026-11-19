@@ -517,9 +517,8 @@ stores nothing on the server. Its settings and the set being made are remembered
   - **Condition** (pools, statues and buildings): well kept, weathered (moss, cracks, verdigris on bronze) or old
     and broken (stones missing from a pool's rim or its concrete spalled, and its water low; a statue's head knocked
     off, leaving a stump, or what it holds snapped, or both, the pieces lying about it (a giant face loses its
-    chin); moss, verdigris or tarnish
-    in patches; a building's roof fallen in and its walls
-    broken, with rubble).
+    chin); moss, verdigris or tarnish in patches; a building's roof fallen in, in holes of different sizes with
+    ragged edges and the rafters, purlins and ridge beam showing, some snapped, and its walls broken, with rubble).
   - **Effects:** darkness (the board's own [darkness](#the-objects-panel), with how far the PCs see into it), fog,
     smoke, poison gas or fire.
 - **New design** draws the same settings differently; each object comes out different (shapes are made with noise,

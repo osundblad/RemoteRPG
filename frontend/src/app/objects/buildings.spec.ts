@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest';
+import { roofHoles } from './buildings';
+import { PX_PER_SQUARE } from './object-generator';
+
+const SEEDS = Array.from({ length: 40 }, (_, i) => i * 7919 + 1);
+
+/** The middle of a hole and how far its edge reaches from it. */
+function extent(hole: { x: number; y: number }[]) {
+  const x = hole.reduce((t, p) => t + p.x, 0) / hole.length;
+  const y = hole.reduce((t, p) => t + p.y, 0) / hole.length;
+  return { x, y, r: Math.max(...hole.map((p) => Math.hypot(p.x - x, p.y - y))) };
+}
+
+describe('roofHoles', () => {
+  const length = 8 * PX_PER_SQUARE;
+  const breadth = 5 * PX_PER_SQUARE;
+  const eave = 10;
+
+  it('is the same for the same seed and different for others', () => {
+    expect(roofHoles(length, breadth, eave, 5)).toEqual(roofHoles(length, breadth, eave, 5));
+    expect(roofHoles(length, breadth, eave, 6)).not.toEqual(roofHoles(length, breadth, eave, 5));
+  });
+
+  it('makes a random number of holes, more on a big roof, at least one on a small one', () => {
+    const counts = SEEDS.map((seed) => roofHoles(length, breadth, eave, seed).length);
+    expect(Math.min(...counts)).toBeGreaterThanOrEqual(1);
+    expect(Math.max(...counts)).toBeLessThanOrEqual(4);
+    expect(new Set(counts).size).toBeGreaterThan(1);
+    const small = SEEDS.map(
+      (seed) => roofHoles(2 * PX_PER_SQUARE, 2 * PX_PER_SQUARE, eave, seed).length,
+    );
+    expect(small.every((n) => n === 1)).toBe(true);
+  });
+
+  it('makes holes of different sizes, within the eaves, none overlapping another', () => {
+    const sizes = new Set<number>();
+    for (const seed of SEEDS) {
+      const holes = roofHoles(length, breadth, eave, seed);
+      for (const hole of holes) {
+        sizes.add(Math.round(extent(hole).r / 10));
+        for (const p of hole) {
+          expect(p.x).toBeGreaterThanOrEqual(eave);
+          expect(p.x).toBeLessThanOrEqual(length - eave);
+          expect(p.y).toBeGreaterThanOrEqual(eave);
+          expect(p.y).toBeLessThanOrEqual(breadth - eave);
+        }
+      }
+      holes.forEach((a, i) =>
+        holes.slice(i + 1).forEach((b) => {
+          const ea = extent(a);
+          const eb = extent(b);
+          expect(Math.hypot(ea.x - eb.x, ea.y - eb.y)).toBeGreaterThan((ea.r + eb.r) * 0.8);
+        }),
+      );
+    }
+    expect(sizes.size).toBeGreaterThan(3);
+  });
+
+  it('gives a hole a ragged edge rather than a smooth one', () => {
+    const [hole] = roofHoles(length, breadth, eave, 3);
+    const c = extent(hole);
+    const radii = hole.map((p) => Math.hypot(p.x - c.x, p.y - c.y));
+    // Neighbouring points of a ragged edge differ in reach by more than a smooth curve's would.
+    const jumps = radii.slice(1).map((r, i) => Math.abs(r - radii[i]));
+    expect(Math.max(...jumps)).toBeGreaterThan(PX_PER_SQUARE * 0.02);
+  });
+});
