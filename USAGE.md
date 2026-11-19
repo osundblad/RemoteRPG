@@ -553,7 +553,9 @@ pictures for maps: objects, tokens and backgrounds. Anyone signed in, with an ac
 - **Admins** (without the sign-in gate, any game master) also change the library:
   - **Upload pictures** (PNG, JPEG, GIF or WebP, up to 20 MB each): they are named after their files and get the
     labels chosen in the filter.
-  - Rename a picture in its name field, add a label with **+ label**, take one off with its **×**, and delete a picture
-    with its trashcan (campaigns keep their copies).
+  - Click a picture to select it (click it again to let go); the tools above the pictures then apply to it. Rename it
+    in its name field, take a label off with its **×**, and delete it with its trashcan (campaigns keep their copies).
+    To add labels, type part of a name in **Find a label**: the labels it lacks that match are listed A to Z; click one,
+    or press Enter for the first. The tools stay in view while you scroll, so you can label one picture after another.
   - **Add label** creates a label; under **Manage labels** labels are renamed (the pictures keep them) or deleted
     (taken off every picture).

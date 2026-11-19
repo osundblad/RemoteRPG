@@ -1,4 +1,15 @@
-import { Component, DestroyRef, effect, inject, input, output, signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  ElementRef,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { LibraryImage, LibraryLabel } from '../core/models';
@@ -11,8 +22,8 @@ const SEARCH_DELAY = 250;
 /**
  * The image library: a name search, the labels to filter by (an image must carry every chosen one), and the matching
  * pictures, newest first, more on request. With {@code pick}, clicking a picture chooses it; with {@code canEdit} (an
- * admin) pictures can be uploaded (with the chosen labels), renamed, labelled and deleted, and labels added, renamed
- * and deleted.
+ * admin) pictures can be uploaded (with the chosen labels), and labels added, renamed and deleted; clicking a picture
+ * selects it for the one set of tools that renames, labels (through a label search) and deletes it.
  */
 @Component({
   selector: 'app-library-browser',
@@ -45,7 +56,7 @@ const SEARCH_DELAY = 250;
       </div>
     </div>
 
-    @if (canEdit() && !pick()) {
+    @if (editing()) {
       <div class="admin">
         <label class="upload">
           <app-icon name="import" [size]="16" /> Upload pictures
@@ -93,6 +104,68 @@ const SEARCH_DELAY = 250;
           }
         </details>
       </div>
+      <section class="editor" aria-label="Selected picture">
+        @if (selected(); as image) {
+          <img class="thumb" [src]="thumbnail(image)" alt="" />
+          <div class="editor-fields">
+            <div class="editor-row">
+              <input
+                class="editor-name"
+                [attr.aria-label]="'Name of ' + image.name"
+                maxlength="100"
+                [value]="image.name"
+                (change)="rename(image, $event)"
+              />
+              <button
+                type="button"
+                class="icon-button"
+                [attr.aria-label]="'Delete ' + image.name"
+                (click)="imageToDelete.set(image)"
+              >
+                <app-icon name="trash" [size]="14" />
+              </button>
+            </div>
+            <div class="image-labels">
+              @for (label of image.labels; track label.id) {
+                <span class="tag">
+                  {{ label.name }}
+                  <button
+                    type="button"
+                    class="remove"
+                    [attr.aria-label]="'Take ' + label.name + ' off ' + image.name"
+                    (click)="removeLabel(image, label.id)"
+                  >
+                    ×
+                  </button>
+                </span>
+              } @empty {
+                <span class="hint">No labels yet.</span>
+              }
+            </div>
+            <input
+              #labelSearch
+              type="search"
+              name="labelSearch"
+              [attr.aria-label]="'Find a label for ' + image.name"
+              placeholder="Find a label"
+              [value]="labelQuery()"
+              (input)="searchLabels($event)"
+              (keydown.enter)="addFirstMatch(image, $event)"
+            />
+            <div class="matches" role="group" aria-label="Matching labels">
+              @for (label of matches(); track label.id) {
+                <button type="button" class="match" (click)="addLabelTo(image, label.id)">
+                  {{ label.name }}
+                </button>
+              } @empty {
+                <span class="hint">No matching labels.</span>
+              }
+            </div>
+          </div>
+        } @else {
+          <p class="hint">Select a picture to rename, label or delete it.</p>
+        }
+      </section>
     }
 
     @if (error(); as message) {
@@ -101,7 +174,7 @@ const SEARCH_DELAY = 250;
 
     <ul class="grid">
       @for (image of images(); track image.id) {
-        <li class="card">
+        <li class="card" [class.selected]="image.id === selectedId()">
           @if (pick()) {
             <button
               type="button"
@@ -111,54 +184,23 @@ const SEARCH_DELAY = 250;
             >
               <img [src]="thumbnail(image)" alt="" loading="lazy" />
             </button>
+          } @else if (editing()) {
+            <button
+              type="button"
+              class="picture"
+              [attr.aria-label]="'Select ' + image.name"
+              [attr.aria-pressed]="image.id === selectedId()"
+              (click)="select(image)"
+            >
+              <img [src]="thumbnail(image)" alt="" loading="lazy" />
+            </button>
           } @else {
             <img class="picture" [src]="thumbnail(image)" [alt]="image.name" loading="lazy" />
           }
-          @if (canEdit() && !pick()) {
-            <input
-              class="name"
-              [attr.aria-label]="'Name of ' + image.name"
-              maxlength="100"
-              [value]="image.name"
-              (change)="rename(image, $event)"
-            />
-          } @else {
-            <span class="name">{{ image.name }}</span>
-          }
+          <span class="name">{{ image.name }}</span>
           <div class="image-labels">
             @for (label of image.labels; track label.id) {
-              <span class="tag">
-                {{ label.name }}
-                @if (canEdit() && !pick()) {
-                  <button
-                    type="button"
-                    class="remove"
-                    [attr.aria-label]="'Take ' + label.name + ' off ' + image.name"
-                    (click)="removeLabel(image, label.id)"
-                  >
-                    ×
-                  </button>
-                }
-              </span>
-            }
-            @if (canEdit() && !pick()) {
-              <select
-                [attr.aria-label]="'Add a label to ' + image.name"
-                (change)="addLabelTo(image, $event)"
-              >
-                <option value="">+ label</option>
-                @for (label of labelsMissing(image); track label.id) {
-                  <option [value]="label.id">{{ label.name }}</option>
-                }
-              </select>
-              <button
-                type="button"
-                class="icon-button"
-                [attr.aria-label]="'Delete ' + image.name"
-                (click)="imageToDelete.set(image)"
-              >
-                <app-icon name="trash" [size]="14" />
-              </button>
+              <span class="tag">{{ label.name }}</span>
             }
           </div>
         </li>
@@ -332,9 +374,60 @@ const SEARCH_DELAY = 250;
       color: var(--muted);
       cursor: pointer;
     }
-    .image-labels select {
+    .card.selected .picture {
+      border-color: var(--accent);
+      outline: 2px solid var(--accent);
+    }
+    /* Stays in view while scrolling through the pictures, so others can be selected and labelled in turn. */
+    .editor {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      display: flex;
+      gap: var(--space-md);
+      align-items: flex-start;
+      margin-top: var(--space-md);
+      padding: var(--space-sm);
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+    }
+    .editor .hint {
+      margin: 0;
+    }
+    .thumb {
+      flex: none;
+      width: 6rem;
+      aspect-ratio: 1;
+      object-fit: contain;
+      background: #00000033;
+      border-radius: var(--radius-sm);
+    }
+    .editor-fields {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      gap: 0.35rem;
+      min-width: 0;
+    }
+    .editor-row {
+      display: flex;
+      gap: var(--space-sm);
+      align-items: center;
+    }
+    .editor-name {
+      flex: 1;
+      min-width: 0;
+    }
+    .matches {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.35rem;
+    }
+    .match {
+      border-radius: 999px;
+      padding: 0 0.5rem;
       font-size: var(--text-sm);
-      max-width: 6rem;
     }
     .empty {
       color: var(--muted);
@@ -362,6 +455,30 @@ export class LibraryBrowser {
   protected readonly error = signal<string | null>(null);
   protected readonly imageToDelete = signal<LibraryImage | null>(null);
   protected readonly labelToDelete = signal<LibraryLabel | null>(null);
+  /** Changing the library here: an admin browsing, not picking. */
+  protected readonly editing = computed(() => this.canEdit() && !this.pick());
+  /** The id of the picture the tools apply to, if any. */
+  protected readonly selectedId = signal<string | null>(null);
+  /** The selected picture, while it is among those shown. */
+  protected readonly selected = computed(
+    () => this.images().find((i) => i.id === this.selectedId()) ?? null,
+  );
+  /** What is typed in the label search. */
+  protected readonly labelQuery = signal('');
+  /** The labels the selected picture lacks whose names contain the label search, A to Z. */
+  protected readonly matches = computed(() => {
+    const image = this.selected();
+    if (!image) {
+      return [];
+    }
+    const query = this.labelQuery().trim().toLowerCase();
+    return this.labels()
+      .filter(
+        (l) => !image.labels.some((has) => has.id === l.id) && l.name.toLowerCase().includes(query),
+      )
+      .sort((a, b) => a.name.localeCompare(b.name));
+  });
+  private readonly labelSearch = viewChild<ElementRef<HTMLInputElement>>('labelSearch');
   private page = 0;
   /** Counts searches, so an answer to an older one is ignored. */
   private searches = 0;
@@ -381,8 +498,23 @@ export class LibraryBrowser {
     return this.api.libraryImageUrl(image.id, 256);
   }
 
-  protected labelsMissing(image: LibraryImage): LibraryLabel[] {
-    return this.labels().filter((l) => !image.labels.some((has) => has.id === l.id));
+  /** Selects a picture for the tools, or lets go of it when it is the one selected. */
+  protected select(image: LibraryImage): void {
+    this.selectedId.set(this.selectedId() === image.id ? null : image.id);
+    this.labelQuery.set('');
+  }
+
+  protected searchLabels(event: Event): void {
+    this.labelQuery.set((event.target as HTMLInputElement).value);
+  }
+
+  /** Enter in the label search adds the first label that matches. */
+  protected async addFirstMatch(image: LibraryImage, event: Event): Promise<void> {
+    event.preventDefault();
+    const first = this.matches()[0];
+    if (first) {
+      await this.addLabelTo(image, first.id);
+    }
   }
 
   protected typed(event: Event): void {
@@ -490,16 +622,16 @@ export class LibraryBrowser {
     );
   }
 
-  protected async addLabelTo(image: LibraryImage, event: Event): Promise<void> {
-    const select = event.target as HTMLSelectElement;
-    const labelId = select.value;
-    select.value = '';
-    if (!labelId) {
-      return;
+  /** Adds a label to a picture, then empties the label search, ready for the next one. */
+  protected async addLabelTo(image: LibraryImage, labelId: string): Promise<void> {
+    if (
+      await this.change('add the label', async () =>
+        this.replace(await firstValueFrom(this.api.addLibraryLabel(image.id, labelId))),
+      )
+    ) {
+      this.labelQuery.set('');
+      this.labelSearch()?.nativeElement.focus();
     }
-    await this.change('add the label', async () =>
-      this.replace(await firstValueFrom(this.api.addLibraryLabel(image.id, labelId))),
-    );
     await this.loadLabels();
   }
 
@@ -522,6 +654,9 @@ export class LibraryBrowser {
       )
     ) {
       this.images.update((all) => all.filter((i) => i.id !== image.id));
+      if (this.selectedId() === image.id) {
+        this.selectedId.set(null);
+      }
       await this.loadLabels();
     }
   }
