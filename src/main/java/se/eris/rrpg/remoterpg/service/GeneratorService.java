@@ -69,6 +69,9 @@ public class GeneratorService {
     public static final int MAX_ROLLS = 100;
     private static final int SEARCH_LIMIT = 50;
     private static final int MAX_FILE_BYTES = 5 * 1024 * 1024;
+    /** A ZIP is read up to this many table and form files, and this many bytes of them unpacked in all. */
+    static final int MAX_ZIP_FILES = 2_000;
+    static final long MAX_ZIP_BYTES = 50L * 1024 * 1024;
     private static final int MAX_FORM_CHARS = 200_000;
     private static final int MAX_NAME_LENGTH = 100;
     private static final String FORMS_FOLDER = "forms/";
@@ -804,6 +807,8 @@ public class GeneratorService {
     private void unzip(String fileName, byte[] bytes, Found found, List<String> errors) {
         try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(bytes))) {
             ZipEntry entry;
+            int files = 0;
+            long unpacked = 0;
             while ((entry = zip.getNextEntry()) != null) {
                 String entryName = entry.getName();
                 String file = entryName.substring(entryName.lastIndexOf('/') + 1);
@@ -814,14 +819,26 @@ public class GeneratorService {
                 if (!form && !FORM_EXTENSIONS.contains(extension(file)) && !Json5.EXTENSIONS.contains(extension(file))) {
                     continue;
                 }
+                // A ZIP of a few MB may unpack to far more: what is read of it is bounded in count and size.
+                if (++files > MAX_ZIP_FILES) {
+                    errors.add(fileName + ": only the first %d files were read".formatted(MAX_ZIP_FILES));
+                    return;
+                }
                 byte[] content = zip.readNBytes(MAX_FILE_BYTES + 1);
                 if (content.length > MAX_FILE_BYTES) {
                     errors.add(entryName + ": larger than 5 MB");
                     continue;
                 }
+                unpacked += content.length;
+                if (unpacked > MAX_ZIP_BYTES) {
+                    errors.add(fileName + ": larger than %d MB unpacked; the rest was not read"
+                            .formatted(MAX_ZIP_BYTES / 1024 / 1024));
+                    return;
+                }
                 readFile(file, content, form, found, errors);
             }
-        } catch (IOException e) {
+        } catch (IOException | IllegalArgumentException e) {
+            // IllegalArgumentException: an entry name that is not valid UTF-8.
             errors.add(fileName + ": not a ZIP file");
         }
     }

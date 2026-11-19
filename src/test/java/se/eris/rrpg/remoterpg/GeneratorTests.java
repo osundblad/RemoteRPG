@@ -514,6 +514,25 @@ class GeneratorTests {
         assertThat(generator.upload(aliceGm, alice, copy.id(), upload, false).added()).containsExactly("paths");
     }
 
+    @Test
+    void aZipIsReadUpToTwoThousandFiles() throws Exception {
+        ByteArrayOutputStream zip = new ByteArrayOutputStream();
+        try (ZipOutputStream out = new ZipOutputStream(zip)) {
+            for (int i = 0; i <= 2_000; i++) {
+                out.putNextEntry(new ZipEntry("t" + i + ".json"));
+                out.write("not json".getBytes(StandardCharsets.UTF_8));
+                out.closeEntry();
+            }
+        }
+        GeneratorProjectDto p = project("Many files", false);
+
+        GeneratorUploadResult result = generator.upload(aliceGm, alice, p.id(), Map.of("many.zip", zip.toByteArray()),
+                false);
+
+        assertThat(result.errors()).contains("many.zip: only the first 2000 files were read");
+        assertThat(result.errors()).noneMatch(error -> error.startsWith("t2000.json"));
+    }
+
     /** The magic-item project's tables (a copy of systems/RuneQuest) upload without errors and roll. */
     @Test
     void theSampleTablesRoll() throws Exception {
