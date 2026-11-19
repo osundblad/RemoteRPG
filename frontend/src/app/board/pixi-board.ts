@@ -499,6 +499,10 @@ export class PixiBoard {
   /** Walls asked to be removed and not yet gone, so an erase drag does not ask the server twice. */
   private readonly erasingWalls = new Set<string>();
   private readonly textures = new Map<string, Promise<Texture>>();
+  /** The decoded pictures behind the textures loaded from URLs, to free when a texture is let go. */
+  private readonly bitmaps = new Map<string, ImageBitmap>();
+  /** The URL of the map picture on the board now: the one texture let go when another picture replaces it. */
+  private shownMapUrl: string | null = null;
 
   private fogMask: FogMask | null = null;
   private fogSprite: Sprite | null = null;
@@ -2001,17 +2005,27 @@ export class PixiBoard {
     const request = ++this.mapRequest;
     if (!state.mapUrl) {
       this.mapLayer.removeChildren().forEach((child) => child.destroy());
+      this.showingMapPicture(null);
       this.callbacks.pictureChanged(null);
       return;
     }
     this.callbacks.pictureChanged(null); // until the new picture has loaded
-    this.loadTexture(state.mapUrl)
+    const url = state.mapUrl;
+    this.loadTexture(url)
       .then((texture) => {
-        if (this.destroyed || request !== this.mapRequest) {
+        if (this.destroyed) {
+          return;
+        }
+        if (request !== this.mapRequest) {
+          // Another map was chosen while this picture loaded: let it go, unless it is wanted or shown after all.
+          if (url !== this.mapUrl && url !== this.shownMapUrl) {
+            this.forgetTexture(url);
+          }
           return;
         }
         this.mapLayer.removeChildren().forEach((child) => child.destroy());
         this.mapLayer.addChild(new Sprite(texture));
+        this.showingMapPicture(url);
         this.callbacks.pictureChanged({ width: texture.width, height: texture.height });
       })
       .catch((error) => console.error('Could not load map image', error));
@@ -2982,6 +2996,32 @@ export class PixiBoard {
   }
 
   /** Fetches with the session cookie and decodes manually: image URLs have no file extension for Pixi to sniff. */
+  /**
+   * The map picture now on the board (null: none). The one it replaces is let go: a map picture may be 4096 pixels
+   * across, some 64 MB of graphics memory, and a GM going through many maps would otherwise keep every one of them.
+   * Coming back to a map loads its picture again (from the browser's cache, mostly).
+   */
+  private showingMapPicture(url: string | null): void {
+    const previous = this.shownMapUrl;
+    this.shownMapUrl = url;
+    if (previous && previous !== url) {
+      this.forgetTexture(previous);
+    }
+  }
+
+  /** Frees a texture loaded from a URL and its decoded picture; the next use loads it again. */
+  private forgetTexture(url: string): void {
+    const texture = this.textures.get(url);
+    this.textures.delete(url);
+    texture
+      ?.then((t) => {
+        t.destroy(true);
+        this.bitmaps.get(url)?.close();
+        this.bitmaps.delete(url);
+      })
+      .catch(() => undefined);
+  }
+
   private loadTexture(url: string): Promise<Texture> {
     let texture = this.textures.get(url);
     if (!texture) {
@@ -2993,7 +3033,10 @@ export class PixiBoard {
           return response.blob();
         })
         .then((blob) => createImageBitmap(blob))
-        .then((bitmap) => Texture.from(bitmap));
+        .then((bitmap) => {
+          this.bitmaps.set(url, bitmap);
+          return Texture.from(bitmap);
+        });
       texture.catch(() => this.textures.delete(url));
       this.textures.set(url, texture);
     }
