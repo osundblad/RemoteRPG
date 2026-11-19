@@ -141,17 +141,20 @@ public class SessionController {
      */
     @PostMapping("/sessions/join")
     public SessionInfo join(@Valid @RequestBody JoinSessionRequest request, HttpServletRequest httpRequest) {
-        String client = httpRequest.getRemoteAddr();
-        joinThrottle.check(client);
+        JoinThrottle.Attempt attempt = joinThrottle.attempt(httpRequest.getRemoteAddr());
         SessionService.JoinResult result;
         try {
             result = sessions.join(request, users.currentUserId(httpRequest).orElse(null));
-        } catch (ResponseStatusException wrongCode) {
-            if (wrongCode.getStatusCode() == HttpStatus.NOT_FOUND) {
-                joinThrottle.failed(client);
+        } catch (ResponseStatusException e) {
+            if (e.getStatusCode() != HttpStatus.NOT_FOUND) {
+                attempt.cleared(); // only a wrong code counts
             }
-            throw wrongCode;
+            throw e;
+        } catch (RuntimeException e) {
+            attempt.cleared();
+            throw e;
         }
+        attempt.cleared();
         SessionInfo info = result.info();
         login.login(new ParticipantPrincipal(info.participantId(), info.sessionId(), info.role()), httpRequest);
         publisher.publish(info.sessionId(), BoardEvent.participantJoined(result.participant()));

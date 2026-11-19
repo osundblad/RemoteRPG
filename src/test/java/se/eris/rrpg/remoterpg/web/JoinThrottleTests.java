@@ -42,11 +42,10 @@ class JoinThrottleTests {
     @Test
     void aClientIsStoppedAfterTooManyWrongCodes() {
         for (int i = 0; i < 3; i++) {
-            throttle.check("10.0.0.1");
-            throttle.failed("10.0.0.1");
+            throttle.attempt("10.0.0.1"); // a wrong code: not cleared
         }
 
-        assertThatThrownBy(() -> throttle.check("10.0.0.1"))
+        assertThatThrownBy(() -> throttle.attempt("10.0.0.1"))
                 .isInstanceOfSatisfying(ResponseStatusException.class,
                         e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.TOO_MANY_REQUESTS));
     }
@@ -54,27 +53,59 @@ class JoinThrottleTests {
     @Test
     void otherClientsAreNotStopped() {
         for (int i = 0; i < 3; i++) {
-            throttle.failed("10.0.0.1");
+            throttle.attempt("10.0.0.1");
         }
 
-        assertThatCode(() -> throttle.check("10.0.0.2")).doesNotThrowAnyException();
+        assertThatCode(() -> throttle.attempt("10.0.0.2")).doesNotThrowAnyException();
     }
 
     @Test
     void wrongCodesOutOfTheWindowNoLongerCount() {
-        throttle.failed("10.0.0.1");
+        throttle.attempt("10.0.0.1");
         clock.now = clock.now.plus(Duration.ofMinutes(6));
-        throttle.failed("10.0.0.1");
-        throttle.failed("10.0.0.1");
-        assertThatThrownBy(() -> throttle.check("10.0.0.1")).isInstanceOf(ResponseStatusException.class);
+        throttle.attempt("10.0.0.1");
+        throttle.attempt("10.0.0.1");
+        assertThatThrownBy(() -> throttle.attempt("10.0.0.1")).isInstanceOf(ResponseStatusException.class);
 
         clock.now = clock.now.plus(Duration.ofMinutes(5)); // the first is now eleven minutes old
-        assertThatCode(() -> throttle.check("10.0.0.1")).doesNotThrowAnyException();
+        assertThatCode(() -> throttle.attempt("10.0.0.1")).doesNotThrowAnyException();
+    }
+
+    @Test
+    void rightCodesAreNotCounted() {
+        for (int i = 0; i < 10; i++) {
+            throttle.attempt("10.0.0.1").cleared();
+        }
+
+        assertThatCode(() -> throttle.attempt("10.0.0.1")).doesNotThrowAnyException();
+    }
+
+    @Test
+    void guessesSentAtOnceGetNoMoreTriesThanOneByOne() throws Exception {
+        java.util.concurrent.atomic.AtomicInteger passed = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);
+        try (var threads = java.util.concurrent.Executors.newFixedThreadPool(20)) {
+            for (int i = 0; i < 20; i++) {
+                threads.submit(() -> {
+                    go.await();
+                    try {
+                        throttle.attempt("10.0.0.1"); // each a wrong code
+                        passed.incrementAndGet();
+                    } catch (ResponseStatusException tooMany) {
+                        // refused
+                    }
+                    return null;
+                });
+            }
+            go.countDown();
+        }
+
+        assertThat(passed).hasValue(3);
     }
 
     @Test
     void theSweepForgetsClientsWithNothingRecent() {
-        throttle.failed("10.0.0.1");
+        throttle.attempt("10.0.0.1");
         throttle.sweep();
         assertThat(throttle.clients()).isEqualTo(1);
 

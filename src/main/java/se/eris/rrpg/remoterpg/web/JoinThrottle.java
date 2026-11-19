@@ -41,27 +41,45 @@ public class JoinThrottle {
         this.clock = clock;
     }
 
-    /** Refuses with 429 Too Many Requests while the client has used up its wrong codes. */
-    public void check(String client) {
-        Deque<Instant> recent = failures.get(client);
-        if (recent == null) {
-            return;
-        }
-        synchronized (recent) {
-            forgetOld(recent);
-            if (recent.size() >= maxFailures) {
-                throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
-                        "Too many wrong join codes; try again in a few minutes");
+    /**
+     * Starts a join attempt, counted as a wrong code until {@link Attempt#cleared} says it was not one; refuses with
+     * 429 Too Many Requests while the client has used up its wrong codes. Counting first, in one step with the check,
+     * keeps many guesses sent at once from all passing the check before any of them is counted.
+     */
+    public Attempt attempt(String client) {
+        while (true) {
+            Deque<Instant> recent = failures.computeIfAbsent(client, _ -> new ArrayDeque<>());
+            synchronized (recent) {
+                if (failures.get(client) != recent) {
+                    continue; // swept away meanwhile: count in the one there is now
+                }
+                forgetOld(recent);
+                if (recent.size() >= maxFailures) {
+                    throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                            "Too many wrong join codes; try again in a few minutes");
+                }
+                Instant at = clock.instant();
+                recent.addLast(at);
+                return new Attempt(recent, at);
             }
         }
     }
 
-    /** Counts a wrong code from the client. */
-    public void failed(String client) {
-        Deque<Instant> recent = failures.computeIfAbsent(client, _ -> new ArrayDeque<>());
-        synchronized (recent) {
-            forgetOld(recent);
-            recent.addLast(clock.instant());
+    /** A join attempt, counted as a wrong code unless it is cleared. */
+    public static final class Attempt {
+        private final Deque<Instant> recent;
+        private final Instant at;
+
+        private Attempt(Deque<Instant> recent, Instant at) {
+            this.recent = recent;
+            this.at = at;
+        }
+
+        /** The code was right (or the request failed for another reason): it no longer counts. */
+        public void cleared() {
+            synchronized (recent) {
+                recent.removeFirstOccurrence(at);
+            }
         }
     }
 
