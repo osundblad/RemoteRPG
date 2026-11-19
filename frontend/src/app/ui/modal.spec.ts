@@ -1,7 +1,7 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
-import { Modal } from './modal';
+import { anyModalOpen, Modal } from './modal';
 
 @Component({
   imports: [Modal],
@@ -97,6 +97,18 @@ describe('Modal', () => {
     fixture.destroy();
     expect(document.activeElement).toBe(before);
     before.remove();
+  });
+
+  it('tells the page whether any dialog is open, so its shortcuts can wait', () => {
+    expect(anyModalOpen()).toBe(false);
+    const { fixture, host } = create(true, true);
+    expect(anyModalOpen()).toBe(true);
+
+    host.second.set(false);
+    fixture.detectChanges();
+    expect(anyModalOpen()).toBe(true);
+    fixture.destroy();
+    expect(anyModalOpen()).toBe(false);
   });
 
   it('cancels only the top dialog with Escape', () => {

@@ -14,6 +14,11 @@ let nextId = 0;
 /** The modals showing, the last on top: Escape cancels only that one. */
 const showing: Modal[] = [];
 
+/** Whether a modal dialog is open anywhere: then the page's keyboard shortcuts must not act behind it. */
+export function anyModalOpen(): boolean {
+  return showing.length > 0;
+}
+
 /**
  * A modal dialog box over a dimmed page, with a heading and the projected content below it. Escape cancels the top
  * one wherever the focus is; a click on the dimmed page cancels too unless {@link closeOnBackdrop} is false (for

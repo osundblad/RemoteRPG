@@ -52,6 +52,7 @@ import {
 } from '../core/models';
 import { ActionId, SettingsService } from '../core/settings.service';
 import { pingColor } from '../board/ping-color';
+import { anyModalOpen } from '../ui/modal';
 import { PanelResizer } from '../ui/panel-resizer';
 import { isTyping } from '../board/typing';
 /** How long a map's tab blinks after a ping on it while another map was shown. */
@@ -828,12 +829,8 @@ export class BoardPage {
     if (event.ctrlKey || event.metaKey || event.altKey || (event.repeat && !arrow)) {
       return;
     }
-    if (
-      this.confirmClear() !== null ||
-      this.mapToDelete() !== null ||
-      this.tokenToRemove() !== null ||
-      this.objectsToRemove() !== null
-    ) {
+    // Any dialog, the board's own or one a panel opened (a confirmation, Generate background, …).
+    if (anyModalOpen()) {
       return;
     }
     if (isTyping(event.target)) {
