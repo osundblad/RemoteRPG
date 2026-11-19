@@ -42,3 +42,6 @@ src/main/resources/static/
 
 ### macOS ###
 .DS_Store
+
+# Screenshots, snapshots and downloads of the Playwright MCP browser tool.
+.playwright-mcp/
