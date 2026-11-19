@@ -41,12 +41,16 @@ export class ObjectPreview {
       const canvas = this.canvas().nativeElement;
       const item = this.item();
       this.renderer.preview(canvas, item);
-      // Drawn again once the generator has loaded what it draws with, unless another item is shown by then.
-      void this.renderer.ready(item).then(() => {
-        if (this.item() === item) {
-          this.renderer.preview(canvas, item);
-        }
-      });
+      // Drawn again once the generator has loaded what it draws with, unless another item is shown by then. What could
+      // not be loaded stays left out of the preview; a download says so.
+      this.renderer.ready(item)?.then(
+        () => {
+          if (this.item() === item) {
+            this.renderer.preview(canvas, item);
+          }
+        },
+        () => undefined,
+      );
     });
   }
 }

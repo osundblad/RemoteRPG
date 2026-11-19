@@ -64,7 +64,8 @@ export interface ObjectGenerator {
   spec(settings: Settings): ObjectSpec;
   /**
    * Loads what drawing needs before it can draw synchronously, such as the statue parts' pictures; left out when
-   * nothing is needed. Drawing before it has finished leaves those things out.
+   * nothing is needed. Drawing before it has finished leaves those things out. Rejects when something could not be
+   * loaded; called again, it tries again.
    */
   prepare?(): Promise<void>;
   /**

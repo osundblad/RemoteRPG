@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { PX_PER_SQUARE } from './object-generator';
+import { GeneratorId, PX_PER_SQUARE } from './object-generator';
 import { generatorOf, SetItem, specOf } from './objects-archive';
 
 /**
@@ -8,9 +8,22 @@ import { generatorOf, SetItem, specOf } from './objects-archive';
  */
 @Injectable({ providedIn: 'root' })
 export class ObjectRenderer {
-  /** Waits until the item's generator has loaded what it draws with (such as the statue parts' pictures). */
-  ready(item: SetItem): Promise<void> {
-    return generatorOf(item.generator).prepare?.() ?? Promise.resolve();
+  /** The generators that have loaded what they draw with. */
+  private readonly prepared = new Set<GeneratorId>();
+
+  /**
+   * Waits until the item's generator has loaded what it draws with (such as the statue parts' pictures); rejects when
+   * it could not. Null when there is nothing to wait for (nothing is needed, or it is loaded already), so a preview
+   * is drawn once rather than drawn again after waiting for nothing.
+   */
+  ready(item: SetItem): Promise<void> | null {
+    const generator = generatorOf(item.generator);
+    if (!generator.prepare || this.prepared.has(item.generator)) {
+      return null;
+    }
+    return generator.prepare().then(() => {
+      this.prepared.add(item.generator);
+    });
   }
 
   /** The item's picture at {@link PX_PER_SQUARE}, on a new canvas; null where the browser cannot draw. */

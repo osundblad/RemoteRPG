@@ -23,7 +23,7 @@ describe('ObjectRenderer', () => {
       .spyOn(STATUES, 'prepare')
       .mockReturnValue(new Promise<void>((resolve) => (loaded = resolve)));
     let ready = false;
-    const waiting = renderer.ready(item('statue')).then(() => (ready = true));
+    const waiting = renderer.ready(item('statue'))!.then(() => (ready = true));
     await Promise.resolve();
     expect(prepare).toHaveBeenCalled();
     expect(ready).toBe(false);
@@ -32,7 +32,21 @@ describe('ObjectRenderer', () => {
     expect(ready).toBe(true);
 
     expect(TREES.prepare).toBeUndefined();
-    await expect(renderer.ready(item('tree'))).resolves.toBeUndefined();
+    expect(renderer.ready(item('tree'))).toBeNull();
+    // Loaded once, there is nothing more to wait for, so a preview is not drawn twice.
+    expect(renderer.ready(item('statue'))).toBeNull();
+  });
+
+  it('waits again after loading failed, and rejects so a download says so', async () => {
+    const renderer = TestBed.inject(ObjectRenderer);
+    const prepare = vi
+      .spyOn(STATUES, 'prepare')
+      .mockRejectedValueOnce(new Error('Some statue pictures could not be loaded'))
+      .mockResolvedValueOnce(undefined);
+
+    await expect(renderer.png(item('statue'))).rejects.toThrow('could not be loaded');
+    await expect(renderer.ready(item('statue'))).resolves.toBeUndefined();
+    expect(prepare).toHaveBeenCalledTimes(2);
   });
 
   it('loads what the generator needs before drawing the PNG', async () => {
