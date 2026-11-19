@@ -162,6 +162,25 @@ class LibraryTests {
                     .satisfies(i -> assertThat(i.id()).isEqualTo(image.id()))
                     .satisfies(i -> assertThat(i.labels()).isEmpty());
         }
+
+        @Test
+        void thatNoPictureCarries_areDeletedTogether() {
+            LibraryLabelDto lion = label("lion");
+            LibraryLabelDto unused = label("unused");
+            LibraryLabelDto takenOff = label("taken off");
+            LibraryImageDto image = upload(tag + " lion", lion.id(), takenOff.id());
+            library.removeLabel(image.id(), takenOff.id());
+
+            // Other tests' unused labels in the shared database go too, so only at least these two.
+            assertThat(library.deleteUnusedLabels()).isGreaterThanOrEqualTo(2);
+
+            assertThat(library.labels()).extracting(LibraryLabelDto::id)
+                    .contains(lion.id())
+                    .doesNotContain(unused.id(), takenOff.id());
+            assertThat(library.search(tag, List.of(lion.id()), 0).images()).singleElement()
+                    .satisfies(i -> assertThat(i.labels()).extracting(LibraryImageDto.Label::id)
+                            .containsExactly(lion.id()));
+        }
     }
 
     @Nested

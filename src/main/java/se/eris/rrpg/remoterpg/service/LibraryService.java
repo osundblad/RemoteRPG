@@ -194,6 +194,11 @@ public class LibraryService {
         labels.delete(label(labelId));
     }
 
+    /** Deletes every label no image carries, to tidy up; how many went. */
+    public int deleteUnusedLabels() {
+        return labels.deleteUnused();
+    }
+
     // ---- Using an image in a campaign -----------------------------------------------------------------------------
 
     /**

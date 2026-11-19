@@ -544,9 +544,10 @@ The **Image library** page (linked from the home page, the object generator and 
 pictures for maps: objects, tokens and backgrounds. Anyone signed in, with an account or in a campaign, can browse it.
 
 - **Finding pictures:** type part of a name, and choose labels to filter by: a picture must carry every chosen label
-  (e.g. "lion" and "statue"). The labels not chosen are listed A to Z with how many pictures carry them; type in
-  **Find a label** to narrow the list, then click one (or press Enter for the first). A chosen label's **×** takes it
-  off the filter, and **Clear labels** shows all pictures again. The newest come first; **Show more** fetches the next
+  (e.g. "lion" and "statue"). The labels not chosen are listed A to Z with how many pictures carry them: the 30 most
+  used, with how many more there are. Type in **Find a label** to narrow the list (labels that start with what you
+  type come first), then click one (or press Enter for the first). A chosen label's **×** takes it off the filter, and
+  **Clear labels** shows all pictures again. The newest come first; **Show more** fetches the next
   ones.
 - **Using a picture:** wherever you choose a picture in a campaign (an object in the Objects panel, a token's picture,
   a map's background), **Library** opens the library; click a picture to use it. The campaign gets its own copy the
@@ -563,4 +564,8 @@ pictures for maps: objects, tokens and backgrounds. Anyone signed in, with an ac
     with what you typed; press Enter to create the label and put it on the picture (a label that already has that name,
     in any case, is put on instead), or Escape to leave it. The tools stay in view while you scroll, so you can label
     one picture after another.
-  - Under **Manage labels** labels are renamed (the pictures keep them) or deleted (taken off every picture).
+  - **Manage labels** lists the labels the same way, with a **Find a label** search and **Unused only** for the
+    labels on no picture. Click a label to select it: rename it in its name field (Escape puts the name back; the
+    pictures keep the label), click **show them** to filter the pictures by it, or delete it with the trashcan. A label
+    on no picture goes at once; for one in use you are first told on how many pictures it is (they keep their other
+    labels). With **Unused only** on, **Delete all … unused labels** deletes every label on no picture at once.

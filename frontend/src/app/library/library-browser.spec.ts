@@ -41,6 +41,7 @@ function setup(
     createLabel: vi.fn((name: string) => of({ id: 'l3', name, count: 0 })),
     renameLabel: vi.fn((id: string, name: string) => of({ id, name, count: 2 })),
     deleteLabel: vi.fn(() => of(undefined)),
+    deleteUnusedLabels: vi.fn(() => of(1)),
   };
   TestBed.configureTestingModule({ providers: [{ provide: ApiService, useValue: api }] });
   const fixture = TestBed.createComponent(LibraryBrowser);
@@ -308,21 +309,77 @@ describe('LibraryBrowser', () => {
       expect(api.addLibraryLabel).not.toHaveBeenCalled();
     });
 
-    it('renames and deletes labels', async () => {
-      const { el, api, settle, button } = setup({ canEdit: true });
-      await settle();
+    describe('under Manage labels', () => {
+      const manage = (el: HTMLElement, name: string) =>
+        [...el.querySelectorAll('app-label-manager .match')].find((m) =>
+          m.textContent?.trim().startsWith(name),
+        ) as HTMLButtonElement;
 
-      const rename = el.querySelector('input[aria-label="Name of label lion"]') as HTMLInputElement;
-      rename.value = 'big cat';
-      rename.dispatchEvent(new Event('change'));
-      await settle();
-      expect(api.renameLabel).toHaveBeenCalledWith('l1', 'big cat');
+      it('renames a label, and shows the pictures that carry it', async () => {
+        const { el, api, settle, button } = setup({ canEdit: true });
+        await settle();
 
-      (el.querySelector('button[aria-label="Delete label statue"]') as HTMLButtonElement).click();
-      await settle();
-      button('Delete').click();
-      await settle();
-      expect(api.deleteLabel).toHaveBeenCalledWith('l2');
+        manage(el, 'lion').click();
+        await settle();
+        const rename = el.querySelector(
+          'input[aria-label="Name of label lion"]',
+        ) as HTMLInputElement;
+        rename.value = 'big cat';
+        rename.dispatchEvent(new Event('change'));
+        await settle();
+        expect(api.renameLabel).toHaveBeenCalledWith('l1', 'big cat');
+
+        button('show them').click();
+        await settle();
+        expect(api.libraryImages).toHaveBeenLastCalledWith('', ['l1'], 0);
+      });
+
+      it('deletes a label in use after asking, and stops filtering by it', async () => {
+        const { el, api, settle, button } = setup({ canEdit: true });
+        await settle();
+        button('statue').click();
+        await settle();
+
+        manage(el, 'statue').click();
+        await settle();
+        (el.querySelector('button[aria-label="Delete label statue"]') as HTMLButtonElement).click();
+        await settle();
+        expect(el.textContent).toContain('Delete statue? It is on one picture');
+        button('Delete').click();
+        await settle();
+        await settle();
+
+        expect(api.deleteLabel).toHaveBeenCalledWith('l2');
+        expect(api.libraryImages).toHaveBeenLastCalledWith('', [], 0);
+      });
+
+      it('deletes the unused labels together, and stops filtering by them', async () => {
+        const OLD: LibraryLabel = { id: 'l3', name: 'old', count: 0 };
+        const { el, api, settle, button } = setup({
+          canEdit: true,
+          labels: [LION, STATUE, OLD],
+        });
+        await settle();
+        button('old').click();
+        await settle();
+        expect(api.libraryImages).toHaveBeenLastCalledWith('', ['l3'], 0);
+
+        const unused = el.querySelector('input[name="unusedOnly"]') as HTMLInputElement;
+        unused.checked = true;
+        unused.dispatchEvent(new Event('change'));
+        await settle();
+        button('Delete all 1 unused label').click();
+        await settle();
+        api.libraryLabels.mockReturnValue(of([LION, STATUE]));
+        [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Delete')!.click();
+        // Deleting waits for the server, reloads the labels, then searches without the deleted ones.
+        await settle();
+        await settle();
+        await settle();
+
+        expect(api.deleteUnusedLabels).toHaveBeenCalledTimes(1);
+        expect(api.libraryImages).toHaveBeenLastCalledWith('', [], 0);
+      });
     });
 
     it('says when a change fails', async () => {

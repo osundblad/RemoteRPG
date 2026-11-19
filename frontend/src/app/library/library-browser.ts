@@ -14,6 +14,7 @@ import { ApiService } from '../core/api.service';
 import { LibraryImage, LibraryLabel } from '../core/models';
 import { ConfirmDialog } from '../board/confirm-dialog';
 import { Icon } from '../ui/icon';
+import { LabelManager } from './label-manager';
 import { LabelPicker } from './label-picker';
 
 /** How long typing in the name search waits before searching, in milliseconds. */
@@ -28,7 +29,7 @@ const SEARCH_DELAY = 250;
  */
 @Component({
   selector: 'app-library-browser',
-  imports: [ConfirmDialog, Icon, LabelPicker],
+  imports: [ConfirmDialog, Icon, LabelManager, LabelPicker],
   template: `
     <div class="filters">
       <input
@@ -77,27 +78,13 @@ const SEARCH_DELAY = 250;
         </span>
         <details class="manage">
           <summary>Manage labels</summary>
-          @for (label of labels(); track label.id) {
-            <div class="label-row">
-              <input
-                [attr.aria-label]="'Name of label ' + label.name"
-                maxlength="50"
-                [value]="label.name"
-                (change)="renameLabel(label, $event)"
-              />
-              <span class="count">{{ label.count }} pictures</span>
-              <button
-                type="button"
-                class="icon-button"
-                [attr.aria-label]="'Delete label ' + label.name"
-                (click)="labelToDelete.set(label)"
-              >
-                <app-icon name="trash" [size]="14" />
-              </button>
-            </div>
-          } @empty {
-            <p class="hint">No labels yet.</p>
-          }
+          <app-label-manager
+            [labels]="labels()"
+            [rename]="renameLabel"
+            [remove]="deleteLabel"
+            [removeUnused]="deleteUnusedLabels"
+            (show)="showLabel($event)"
+          />
         </details>
       </div>
       <section class="editor" aria-label="Selected picture">
@@ -199,18 +186,6 @@ const SEARCH_DELAY = 250;
       (confirmed)="deleteImage()"
       (cancelled)="imageToDelete.set(null)"
     />
-    <app-confirm-dialog
-      [open]="!!labelToDelete()"
-      heading="Delete label"
-      [message]="
-        'Delete the label ' +
-        (labelToDelete()?.name ?? '') +
-        '? The pictures keep their other labels.'
-      "
-      confirmLabel="Delete"
-      (confirmed)="deleteLabel()"
-      (cancelled)="labelToDelete.set(null)"
-    />
   `,
   styles: `
     :host {
@@ -252,12 +227,6 @@ const SEARCH_DELAY = 250;
     }
     .manage {
       flex-basis: 100%;
-    }
-    .label-row {
-      display: flex;
-      gap: var(--space-sm);
-      align-items: center;
-      margin-top: 0.35rem;
     }
     .hint {
       color: var(--muted);
@@ -385,7 +354,6 @@ export class LibraryBrowser {
   protected readonly loading = signal(false);
   protected readonly error = signal<string | null>(null);
   protected readonly imageToDelete = signal<LibraryImage | null>(null);
-  protected readonly labelToDelete = signal<LibraryLabel | null>(null);
   /** Changing the library here: an admin browsing, not picking. */
   protected readonly editing = computed(() => this.canEdit() && !this.pick());
   /** The id of the picture the tools apply to, if any. */
@@ -594,31 +562,44 @@ export class LibraryBrowser {
     return label;
   }
 
-  protected async renameLabel(label: LibraryLabel, event: Event): Promise<void> {
-    const name = (event.target as HTMLInputElement).value.trim();
-    if (!name || name === label.name) {
-      return;
-    }
-    if (
-      await this.change(`rename the label (is there one called ${name}?)`, () =>
-        firstValueFrom(this.api.renameLabel(label.id, name)),
-      )
-    ) {
+  /** Renames a label from Manage labels; the pictures shown carry the new name. */
+  protected readonly renameLabel = async (label: LibraryLabel, name: string): Promise<boolean> => {
+    const renamed = await this.change(`rename the label (is there one called ${name}?)`, () =>
+      firstValueFrom(this.api.renameLabel(label.id, name)),
+    );
+    if (renamed) {
       await Promise.all([this.loadLabels(), this.search()]);
     }
-  }
+    return renamed;
+  };
 
-  protected async deleteLabel(): Promise<void> {
-    const label = this.labelToDelete();
-    this.labelToDelete.set(null);
-    if (!label) {
-      return;
-    }
-    if (
-      await this.change('delete the label', () => firstValueFrom(this.api.deleteLabel(label.id)))
-    ) {
-      this.chosen.update((ids) => new Set([...ids].filter((id) => id !== label.id)));
+  /** Deletes a label from Manage labels, and stops filtering by it. */
+  protected readonly deleteLabel = async (label: LibraryLabel): Promise<boolean> => {
+    const deleted = await this.change('delete the label', () =>
+      firstValueFrom(this.api.deleteLabel(label.id)),
+    );
+    if (deleted) {
+      this.unchooseLabel(label.id);
       await Promise.all([this.loadLabels(), this.search()]);
     }
+    return deleted;
+  };
+
+  /** Deletes every label on no picture, and stops filtering by those. */
+  protected readonly deleteUnusedLabels = async (): Promise<boolean> => {
+    const deleted = await this.change('delete the unused labels', () =>
+      firstValueFrom(this.api.deleteUnusedLabels()),
+    );
+    if (deleted) {
+      await this.loadLabels();
+      const left = new Set(this.labels().map((l) => l.id));
+      this.chosen.set(new Set([...this.chosen()].filter((id) => left.has(id))));
+    }
+    return deleted;
+  };
+
+  /** Filters the pictures by just this label, to see which carry it. */
+  protected showLabel(labelId: string): void {
+    this.chosen.set(new Set([labelId]));
   }
 }

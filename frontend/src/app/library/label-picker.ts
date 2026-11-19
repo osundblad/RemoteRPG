@@ -12,10 +12,11 @@ import {
 } from '@angular/core';
 import { LibraryLabel } from '../core/models';
 import { Icon } from '../ui/icon';
+import { LABEL_LIMIT, matchLabels } from './label-match';
 
 /**
  * Chooses library labels: the chosen ones as tags with a × each, a search for the others, and the labels that match it
- * listed A to Z, wrapping like words in a sentence. A click on a match, or Enter for the first, adds it. With
+ * listed A to Z, wrapping like words in a sentence (at most {@link LABEL_LIMIT}; see matchLabels). A click on a match, or Enter for the first, adds it. With
  * {@code create}, a + after the search opens a field for a new label (filled in with the search), and Enter creates it.
  * The library uses it both to filter by labels and to label the selected picture.
  */
@@ -101,6 +102,9 @@ import { Icon } from '../ui/icon';
             No label matches.
           }
         </span>
+      }
+      @if (found().more) {
+        <span class="hint">and {{ found().more }} more — type to narrow</span>
       }
     </div>
   `,
@@ -192,6 +196,8 @@ export class LabelPicker {
    * is no +.
    */
   readonly create = input<((name: string) => Promise<boolean>) | null>(null);
+  /** How many matches show at most. */
+  readonly limit = input(LABEL_LIMIT);
   /** A label chosen, by id. */
   readonly added = output<string>();
   /** A chosen label taken off, by id. */
@@ -203,14 +209,11 @@ export class LabelPicker {
   protected readonly query = signal('');
   /** Whether the new label's field shows instead of the search. */
   protected readonly creating = signal(false);
-  /** The labels not chosen whose names contain what is typed, A to Z. */
-  protected readonly matches = computed(() => {
-    const chosen = new Set(this.chosen().map((l) => l.id));
-    const query = this.query().trim().toLowerCase();
-    return this.labels()
-      .filter((l) => !chosen.has(l.id) && l.name.toLowerCase().includes(query))
-      .sort((a, b) => a.name.localeCompare(b.name));
-  });
+  /** The labels not chosen whose names contain what is typed, at most {@link limit}, A to Z (see matchLabels). */
+  protected readonly found = computed(() =>
+    matchLabels(this.labels(), this.query(), new Set(this.chosen().map((l) => l.id)), this.limit()),
+  );
+  protected readonly matches = computed(() => this.found().shown);
   /** The chosen label named exactly as typed (in any case), if any. */
   protected readonly alreadyChosen = computed(() => {
     const query = this.query().trim().toLowerCase();

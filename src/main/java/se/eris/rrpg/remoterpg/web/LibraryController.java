@@ -124,6 +124,13 @@ public class LibraryController {
         return library.renameLabel(labelId, body.name());
     }
 
+    /** Deletes the labels no image carries; answers how many went. */
+    @DeleteMapping("/labels/unused")
+    public int deleteUnusedLabels(Principal principal) {
+        access.requireLibraryEditor(principal);
+        return library.deleteUnusedLabels();
+    }
+
     @DeleteMapping("/labels/{labelId}")
     public void deleteLabel(@PathVariable UUID labelId, Principal principal) {
         access.requireLibraryEditor(principal);

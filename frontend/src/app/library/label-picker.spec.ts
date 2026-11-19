@@ -148,6 +148,20 @@ describe('LabelPicker', () => {
     expect(counted.matches().map((m) => m?.replace(/\s+/g, ' '))).toContain('lion 2');
   });
 
+  it('shows at most the limit, the most used when nothing is typed, and says how many more', async () => {
+    const { el, fixture, search, settle, matches, type } = setup();
+    fixture.componentRef.setInput('limit', 2);
+    await settle();
+
+    // lion (2) and statue (1) are used most.
+    expect(matches()).toEqual(['lion', 'statue']);
+    expect(el.querySelector('.matches')?.textContent).toContain('and 2 more — type to narrow');
+
+    await type(search(), 'a');
+    // animal starts with "a"; then the most used of those containing it.
+    expect(matches()).toEqual(['animal', 'statue']);
+  });
+
   it('has no + without a way to create labels', async () => {
     const { plus, settle } = setup();
     await settle();

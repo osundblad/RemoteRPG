@@ -288,6 +288,11 @@ export class ApiService {
     return this.http.post<LibraryLabel>('/api/library/labels', { name });
   }
 
+  /** Deletes the labels no picture carries; answers how many went. Admins only. */
+  deleteUnusedLabels(): Observable<number> {
+    return this.http.delete<number>('/api/library/labels/unused');
+  }
+
   renameLabel(labelId: string, name: string): Observable<LibraryLabel> {
     return this.http.patch<LibraryLabel>(`/api/library/labels/${labelId}`, { name });
   }

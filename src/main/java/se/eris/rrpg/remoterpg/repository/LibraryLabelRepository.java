@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.repository;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import se.eris.rrpg.remoterpg.domain.LibraryLabel;
 import se.eris.rrpg.remoterpg.dto.LibraryLabelDto;
@@ -19,4 +20,10 @@ public interface LibraryLabelRepository extends JpaRepository<LibraryLabel, UUID
             + " (select count(i) from LibraryImage i join i.labels x where x = l))"
             + " from LibraryLabel l order by lower(l.name)")
     List<LibraryLabelDto> describeAll();
+
+    /** Deletes the labels no image carries; how many went. */
+    @Modifying(clearAutomatically = true)
+    @Query("delete from LibraryLabel l where not exists"
+            + " (select i from LibraryImage i join i.labels x where x = l)")
+    int deleteUnused();
 }
