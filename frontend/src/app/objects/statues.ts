@@ -120,6 +120,13 @@ export const STATUES: ObjectGenerator = {
         { value: 'none', label: 'None' },
       ],
     },
+    {
+      key: 'plaque',
+      label: 'Plaque',
+      title: 'A bronze plaque at the front of the plinth',
+      type: 'checkbox',
+      showIf: (s) => text(s, 'plinth', 'square') !== 'none',
+    },
     { key: 'size', label: 'Size (squares across)', type: 'number', min: 1, max: 4, step: 0.5 },
     { key: 'condition', label: 'Condition', type: 'select', options: CONDITION_OPTIONS },
     {
@@ -134,6 +141,7 @@ export const STATUES: ObjectGenerator = {
     weapon: 'any',
     material: 'stone',
     plinth: 'square',
+    plaque: true,
     size: 1.5,
     condition: 'kept',
     blocksVision: false,
@@ -169,7 +177,14 @@ export const STATUES: ObjectGenerator = {
     // Metal stands on granite; stone and marble on a plinth of their own stone, a little darker.
     const plinthColor = metal ? '#7d7b76' : shade(material.color, -0.12);
     if (plinth !== 'none') {
-      drawPlinth(ctx, size, plinth === 'round', plinthColor, condition, rand, ink);
+      drawPlinth(ctx, size, {
+        round: plinth === 'round',
+        plaque: flag(settings, 'plaque'),
+        color: plinthColor,
+        condition,
+        rand,
+        ink,
+      });
     }
     drawStatue(ctx, {
       x: size / 2,
@@ -188,16 +203,20 @@ export const STATUES: ObjectGenerator = {
   },
 };
 
-/** A plinth filling the picture: a slab with a bevelled top and a plaque at the front. */
+/** A plinth filling the picture: a slab with a bevelled top and, if chosen, a plaque at the front. */
 function drawPlinth(
   ctx: CanvasRenderingContext2D,
   size: number,
-  round: boolean,
-  color: string,
-  condition: string,
-  rand: Random,
-  ink: number,
+  plinth: {
+    round: boolean;
+    plaque: boolean;
+    color: string;
+    condition: string;
+    rand: Random;
+    ink: number;
+  },
 ): void {
+  const { round, color, condition, rand, ink } = plinth;
   const margin = size * 0.05;
   const slab = (inset: number, dx = 0, dy = 0) => {
     ctx.beginPath();
@@ -265,13 +284,15 @@ function drawPlinth(
     ctx.fillStyle = rgba(shade(color, rand() < 0.5 ? 0.4 : -0.4), 0.5);
     ctx.fill();
   }
-  // A bronze plaque at the front.
-  ctx.fillStyle = '#7a5a2e';
-  ctx.strokeStyle = '#3a2a14';
-  ctx.beginPath();
-  ctx.rect(size * 0.4, size - margin - size * 0.05, size * 0.2, size * 0.035);
-  ctx.fill();
-  ctx.stroke();
+  if (plinth.plaque) {
+    // A bronze plaque at the front.
+    ctx.fillStyle = '#7a5a2e';
+    ctx.strokeStyle = '#3a2a14';
+    ctx.beginPath();
+    ctx.rect(size * 0.4, size - margin - size * 0.05, size * 0.2, size * 0.035);
+    ctx.fill();
+    ctx.stroke();
+  }
   if (condition === 'ruined') {
     // Chips out of the edge, and cracks running in from it.
     for (let i = 0, n = wholeBetween(rand, 2, 4); i < n; i++) {

@@ -84,6 +84,27 @@ describe('the Statues generator', () => {
     expect(name('dragon', 'weathered')).toBe('Weathered statue of a dragon');
   });
 
+  describe('the plaque on the plinth', () => {
+    const plaqueDrawn = (settings: Record<string, unknown>) => {
+      const { ctx, calls } = recordingContext(300, 300);
+      STATUES.draw(ctx, { ...STATUES.defaults, ...settings } as never, 4);
+      return calls.some((c) => c.name === 'set fillStyle' && c.args[0] === '#7a5a2e');
+    };
+    const field = STATUES.fields.find((f) => f.key === 'plaque')!;
+
+    it('is there by default, and left off when unticked', () => {
+      expect(plaqueDrawn({})).toBe(true);
+      expect(plaqueDrawn({ plaque: false })).toBe(false);
+      expect(plaqueDrawn({ plinth: 'round', plaque: false })).toBe(false);
+    });
+
+    it('is offered only with a plinth', () => {
+      expect(field.type).toBe('checkbox');
+      expect(field.showIf!({ ...STATUES.defaults, plinth: 'round' })).toBe(true);
+      expect(field.showIf!({ ...STATUES.defaults, plinth: 'none' })).toBe(false);
+    });
+  });
+
   it('offers only figures standing up for a fountain', () => {
     const field = STONE_POOLS.fields.find((f) => f.key === 'figure');
     const offered = field && field.type === 'select' ? field.options.map((o) => o.value) : [];

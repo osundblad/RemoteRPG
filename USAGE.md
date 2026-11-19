@@ -514,9 +514,10 @@ stores nothing on the server. Its settings and the set being made are remembered
     with a book; a king with crown and sceptre; an angel), a bust, a giant face or hooded face lying flat (sometimes
     crowned), beasts (a lion lying down, a gargoyle, a dragon, a coiled serpent), or broken pieces lying about (a
     fallen head or helmet, a hand, a foot, a forearm and rubble); stone, marble, bronze or gold; on a square or round
-    plinth or none; size; optionally blocking vision. They are put together from drawn parts (bodies, heads, arms,
-    weapons, wings, tails) varied a little by each design; `frontend/tools/statue-parts/README.md` explains how to
-    draw or add parts. A fountain's statue is one of the figures standing up.
+    plinth, with or without a bronze plaque at the front, or none; size; optionally blocking vision. They are put
+    together from drawn parts (bodies, heads, arms, weapons, wings, tails) varied a little by each design;
+    `frontend/tools/statue-parts/README.md` explains how to draw or add parts. A fountain's statue is one of the
+    figures standing up.
   - **Buildings:** a cottage, house or hall (by its size) with wooden, stone or timber-framed walls and a roof of
     thatch, wooden shingles, slate or clay tiles; 0 to 4 chimneys (at the gable ends first, then on the long walls);
     seen from outside (blocking vision; smoke from the chimneys, snow on the roof) or inside without the roof (floor,
