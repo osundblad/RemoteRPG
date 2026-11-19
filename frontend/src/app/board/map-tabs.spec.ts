@@ -134,6 +134,18 @@ describe('MapTabs', () => {
     expect(single.root.querySelector('button.close')).toBeNull();
   });
 
+  it('lets the GM rename a tab from the keyboard with F2, and not a player', () => {
+    const gm = create(true);
+    tabs(gm.root)[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', bubbles: true }));
+    gm.fixture.detectChanges();
+    expect(gm.root.querySelector<HTMLInputElement>('input.rename')?.value).toBe(maps[1].name);
+
+    const player = create(false);
+    tabs(player.root)[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'F2', bubbles: true }));
+    player.fixture.detectChanges();
+    expect(player.root.querySelector('input.rename')).toBeNull();
+  });
+
   describe('moving tabs', () => {
     const cave: MapInfo = { ...maps[1], id: 'c', name: 'Cave', sortOrder: 2 };
     const three = [...maps, cave];

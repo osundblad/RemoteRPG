@@ -62,10 +62,11 @@ const TAB_TYPE = 'application/x-rrpg-map-tab';
               [attr.aria-selected]="map.id === activeId()"
               [attr.data-map-id]="map.id"
               [title]="
-                isGm() ? 'Double-click to rename. Drag, or Alt+arrow keys, to move' : map.name
+                isGm() ? 'Double-click or F2 to rename. Drag, or Alt+arrow keys, to move' : map.name
               "
               (click)="selected.emit(map.id)"
               (dblclick)="startRename(map)"
+              (keydown.f2)="startRename(map)"
               (keydown.alt.arrowleft)="nudge($event, map, -1)"
               (keydown.alt.arrowright)="nudge($event, map, 1)"
             >
