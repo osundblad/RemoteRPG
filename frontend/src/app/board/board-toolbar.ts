@@ -252,7 +252,8 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
             </div>
           }
           <p class="hint">
-            Scroll to zoom. Drag the background (or use the right mouse button) to pan.
+            Scroll to zoom. Drag the background (or use the right mouse button) to pan. Ctrl+Z
+            (Cmd+Z on a Mac) puts back what you moved last.
           </p>
         }
 

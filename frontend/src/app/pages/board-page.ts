@@ -17,6 +17,7 @@ import {
   NoteMove,
   StrokeDraft,
   TokenHover,
+  ObjectMove,
   TokenMove,
 } from '../board/board-canvas';
 import { Bounds } from '../board/board-growth';
@@ -28,6 +29,7 @@ import { ConfirmDialog } from '../board/confirm-dialog';
 import { ErrorBanner } from '../board/error-banner';
 import { MapTabs } from '../board/map-tabs';
 import { BoardNotes } from '../board/board-notes';
+import { MoveHistory } from '../board/move-history';
 import {
   dismissGettingStarted,
   GettingStarted,
@@ -298,9 +300,7 @@ function randomDrawColor(): string {
         (tokenSelected)="selectToken($event)"
         (objectSelected)="selectObject($event)"
         (tokenMoved)="moveToken($event)"
-        (objectMoved)="
-          store.moveObject($event.objectId, $event.x, $event.y, $event.rotation, $event.done)
-        "
+        (objectMoved)="moveObject($event)"
         (strokeDrawn)="addStroke($event)"
         (strokeErased)="store.eraseStroke($event)"
         (wallDrawn)="
@@ -888,6 +888,20 @@ export class BoardPage {
   /** Keyboard shortcuts. Ignored while typing or while a dialog is open; modifiers are left to the browser. */
   @HostListener('document:keydown', ['$event'])
   protected onKeydown(event: KeyboardEvent): void {
+    // Ctrl+Z (Cmd+Z on a Mac) undoes the last move or turn of a token or object, outside text fields and dialogs.
+    if (
+      (event.ctrlKey || event.metaKey) &&
+      !event.shiftKey &&
+      !event.altKey &&
+      event.key.toLowerCase() === 'z' &&
+      !anyModalOpen() &&
+      !isTyping(event.target)
+    ) {
+      if (this.undoMove()) {
+        event.preventDefault();
+      }
+      return;
+    }
     const arrow = arrowStep(event.key);
     // Held arrow keys repeat, stepping on through the tools or colors.
     if (event.ctrlKey || event.metaKey || event.altKey || (event.repeat && !arrow)) {
@@ -1248,8 +1262,79 @@ export class BoardPage {
   protected readonly loadTokenImages = (): Promise<readonly ImageInfo[]> =>
     this.store.listTokenImages();
 
+  /** The moves and turns of tokens and objects made here, for Ctrl+Z (Cmd+Z on a Mac) to undo. */
+  private readonly moves = new MoveHistory();
+
   protected moveToken(move: TokenMove): void {
+    const mapId = this.store.activeMap()?.id;
+    const token = this.store.activeMap()?.tokens.find((t) => t.id === move.tokenId);
+    if (mapId && token) {
+      this.moves.moving({
+        kind: 'token',
+        id: token.id,
+        mapId,
+        x: token.x,
+        y: token.y,
+        rotation: token.rotation ?? 0,
+      });
+    }
     this.store.moveToken(move.tokenId, move.x, move.y, move.rotation, move.done);
+    if (mapId && move.done) {
+      this.moves.moved({
+        kind: 'token',
+        id: move.tokenId,
+        mapId,
+        x: move.x,
+        y: move.y,
+        rotation: move.rotation,
+      });
+    }
+  }
+
+  protected moveObject(move: ObjectMove): void {
+    const mapId = this.store.activeMap()?.id;
+    const object = this.store.activeMap()?.objects.find((o) => o.id === move.objectId);
+    if (mapId && object) {
+      this.moves.moving({
+        kind: 'object',
+        id: object.id,
+        mapId,
+        x: object.x,
+        y: object.y,
+        rotation: object.rotation,
+      });
+    }
+    this.store.moveObject(move.objectId, move.x, move.y, move.rotation, move.done);
+    if (mapId && move.done) {
+      this.moves.moved({
+        kind: 'object',
+        id: move.objectId,
+        mapId,
+        x: move.x,
+        y: move.y,
+        rotation: move.rotation,
+      });
+    }
+  }
+
+  /** Puts the token or object moved last on the shown map back where it stood; true when there was one. */
+  private undoMove(): boolean {
+    const map = this.store.activeMap();
+    if (!map) {
+      return false;
+    }
+    for (let p = this.moves.undo(map.id); p; p = this.moves.undo(map.id)) {
+      // Something deleted since cannot be put back; the move before it can.
+      if (p.kind === 'token' && map.tokens.some((t) => t.id === p.id)) {
+        this.store.moveToken(p.id, p.x, p.y, p.rotation, true);
+        return true;
+      }
+      if (p.kind === 'object' && map.objects.some((o) => o.id === p.id)) {
+        this.store.moveObject(p.id, p.x, p.y, p.rotation, true);
+        return true;
+      }
+    }
+    return false;
   }
 
   /** The GM dropped the note tool: create a note and open its editor straight away. */
