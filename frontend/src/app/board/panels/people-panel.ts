@@ -61,7 +61,8 @@ import { ConfirmDialog } from '../confirm-dialog';
               </button>
             }
           } @else {
-            @if (isGm() && rejoinLink() && p.role === 'PLAYER') {
+            <!-- Only a guest's link: someone with an account comes back by signing in. -->
+            @if (isGm() && rejoinLink() && p.role === 'PLAYER' && !p.account) {
               <button
                 type="button"
                 class="small link"
@@ -249,7 +250,7 @@ export class PeoplePanel {
   readonly selfId = input<string | null>(null);
   /** Whether the viewer is the game master, who also gets per-player link and remove controls. */
   readonly isGm = input<boolean>(false);
-  /** Creates a personal rejoin link for a participant (the viewer's own, or any player's for the GM). */
+  /** Creates a personal rejoin link for a participant (the viewer's own, or a guest player's for the GM). */
   readonly rejoinLink = input<((participant: Participant) => Promise<string>) | null>(null);
   /** GM only: asks to remove a player (the page confirms first). */
   readonly remove = output<Participant>();

@@ -287,7 +287,7 @@ export class SidePanel {
   /** The map being shown; per map options (fog, background) apply to it. */
   readonly map = input.required<MapState | null>();
   readonly me = input.required<SessionInfo | null>();
-  /** Creates a personal rejoin link for a participant (the viewer's own, or any player's for the GM). */
+  /** Creates a personal rejoin link for a participant (the viewer's own, or a guest player's for the GM). */
   readonly rejoinLink = input<((participant: Participant) => Promise<string>) | null>(null);
   readonly selectedToken = input.required<Token | null>();
   /** Tokens on other maps that can be copied onto the shown one (GM only). */

@@ -47,6 +47,11 @@ All five phases below are built.
 - **Joining:** the join code adds the joiner as a player: a signed-in user becomes a member they can come back to; a
   guest gets a rejoin key. The GM can also add an existing user directly (by email). A join code stays valid until a
   GM regenerates it, which stops new joins with the old one.
+- **Rejoin keys:** everyone may get their own; a GM may get a guest's, to send them a rejoin link. Nobody gets the key
+  of someone with an account (they come back by signing in), and such a key only ever lets that account back in: a
+  co-GM cannot become the owner, or anyone else, with it.
+- **Switching to a campaign** from the Game sessions page (its owner, or a superadmin) logs the browser in as its game
+  master on the server; it does not join with their key, so it renames and links nothing.
 - **Leaving and removal:** a GM removes a player, or the owner removes a GM; it takes effect at once (sessions,
   connections, and their tokens go back to the GMs). A campaign always has its owner as a GM; the owner can leave only
   by transferring ownership first.

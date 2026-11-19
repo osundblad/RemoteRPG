@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.ImageType;
+import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.AdminSessionDto;
 import se.eris.rrpg.remoterpg.dto.ImageDto;
 import se.eris.rrpg.remoterpg.dto.ImageImportResult;
@@ -29,6 +30,7 @@ import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SetOwnerRequest;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.Principals;
+import se.eris.rrpg.remoterpg.security.SessionLogin;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.ArchiveService;
 import se.eris.rrpg.remoterpg.service.ImageService;
@@ -59,9 +61,12 @@ public class AdminSessionController {
     private final AdminAccess access;
     private final UserAccess users;
     private final Users userService;
+    private final SessionLogin login;
 
     public AdminSessionController(SessionService sessions, ImageService images, ArchiveService archives,
-                                  Thumbnails thumbnails, AdminAccess access, UserAccess users, Users userService) {
+                                  Thumbnails thumbnails, AdminAccess access, UserAccess users, Users userService,
+                                  SessionLogin login) {
+        this.login = login;
         this.access = access;
         this.userService = userService;
         this.users = users;
@@ -97,11 +102,17 @@ public class AdminSessionController {
         sessions.deleteCampaign(sessionId);
     }
 
-    /** The campaign's game master with their rejoin key; joining with it switches the caller to that campaign. */
-    @GetMapping("/{sessionId}/game-master")
-    public SessionInfo gameMaster(@PathVariable UUID sessionId, Principal principal, HttpServletRequest request) {
+    /**
+     * Switches this browser to the campaign as its game master (its owner, or the first GM): logs it in as that
+     * participant, for its owner or a superadmin (see AccessControl.md). Nothing about the participant changes: an
+     * admin who enters does not rename the owner or take over a guest game master, as joining with their key would.
+     */
+    @PostMapping("/{sessionId}/enter")
+    public SessionInfo enter(@PathVariable UUID sessionId, Principal principal, HttpServletRequest request) {
         requireCanOpen(principal, request, sessionId);
-        return sessions.gameMasterOf(sessionId);
+        SessionInfo gm = sessions.gameMasterOf(sessionId);
+        login.login(new ParticipantPrincipal(gm.participantId(), sessionId, Role.GM), request);
+        return gm;
     }
 
     /** Admin: gives the campaign to the approved user with the email (see AccessControl.md). */

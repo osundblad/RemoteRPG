@@ -711,13 +711,9 @@ export class AdminPage implements OnInit {
     this.opening.set(true);
     this.error.set(null);
     try {
-      const gm = await firstValueFrom(this.api.adminGameMaster(session.id));
-      this.rejoinKeys.remember(session.joinCode, {
-        rejoinKey: gm.rejoinKey,
-        displayName: gm.displayName,
-        role: gm.role,
-      });
-      await this.enterAs(session.joinCode, gm);
+      // Logged in as the campaign's game master by the server; nothing about them changes.
+      this.store.enter(await firstValueFrom(this.api.adminEnter(session.id)));
+      await this.router.navigate(['/board']);
     } catch {
       this.error.set(`Could not switch to ${session.name}.`);
     } finally {

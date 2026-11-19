@@ -70,7 +70,7 @@ class AdminGateTests {
     @Test
     void cannotManageOtherCampaigns() throws Exception {
         String base = "/api/admin/sessions/" + other.sessionId();
-        assertThat(send("GET", base + "/game-master", null).statusCode()).isEqualTo(403);
+        assertThat(send("POST", base + "/enter", null).statusCode()).isEqualTo(403);
         assertThat(send("GET", base + "/export", null).statusCode()).isEqualTo(403);
         assertThat(send("GET", base + "/images", null).statusCode()).isEqualTo(403);
         assertThat(send("DELETE", base, null).statusCode()).isEqualTo(403);

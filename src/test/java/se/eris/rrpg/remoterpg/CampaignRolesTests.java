@@ -222,4 +222,44 @@ class CampaignRolesTests {
         assertThat(roleOf(player)).isEqualTo(Role.GM);
         assertThat(sessions.ownsOrRuns(gm, open.sessionId())).isTrue();
     }
+
+    @Test
+    void aCoGmCannotGetTheOwnersKey_andCannotComeBackAsTheOwnerWithIt() {
+        sessions.setRole(owner, campaign.sessionId(), alice.participantId(), Role.GM);
+        ParticipantPrincipal coGm = asGm(alice);
+
+        assertThatThrownBy(() -> sessions.rejoinKeyOf(coGm, campaign.sessionId(), owner.participantId()))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+        // Had they the key anyway, neither as a guest (in a private window) nor signed in as themselves does it work.
+        String ownersKey = campaign.rejoinKey();
+        JoinSessionRequest asOwner = new JoinSessionRequest(campaign.joinCode(), "Mallory", ownersKey);
+        assertThatThrownBy(() -> sessions.join(asOwner))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+        // Signed in, they get their own place back, whatever key they bring.
+        assertThat(sessions.join(asOwner, aliceUser).info().participantId()).isEqualTo(alice.participantId());
+        // Someone with an account who is not in the campaign yet is refused the owner's place too.
+        assertThatThrownBy(() -> sessions.join(asOwner, user("mallory")))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+        assertThat(sessions.me(owner).displayName()).isNotEqualTo("Mallory");
+    }
+
+    @Test
+    void theGmGetsAGuestsKey_butNotThatOfSomeoneWithAnAccount() {
+        assertThat(sessions.rejoinKeyOf(owner, campaign.sessionId(), guest.participantId()).rejoinKey()).isNotBlank();
+        assertThatThrownBy(() -> sessions.rejoinKeyOf(owner, campaign.sessionId(), alice.participantId()))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+        // Everyone still gets their own.
+        assertThat(sessions.rejoinKeyOf(alice, campaign.sessionId(), alice.participantId()).rejoinKey()).isNotBlank();
+    }
+
+    @Test
+    void theOwnerComesBackWithTheirOwnKey_andAGuestWithTheirs() {
+        SessionInfo back = sessions.join(new JoinSessionRequest(campaign.joinCode(), "Owner", campaign.rejoinKey()),
+                ownerUser).info();
+        assertThat(back.participantId()).isEqualTo(owner.participantId());
+
+        String guestKey = sessions.me(guest).rejoinKey();
+        SessionInfo guestBack = sessions.join(new JoinSessionRequest(campaign.joinCode(), "Gus", guestKey)).info();
+        assertThat(guestBack.participantId()).isEqualTo(guest.participantId());
+    }
 }

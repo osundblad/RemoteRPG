@@ -248,7 +248,8 @@ public class SessionService {
     /**
      * Joins the campaign with its join code. A signed-in {@code userId} who is in it already gets their participant
      * back, rejoin key or not; a rejoin key of a guest links that guest to them; otherwise they join as a new player
-     * of theirs. Without a user (a guest), the rejoin key gives the participant back, or a new player joins.
+     * of theirs. Without a user (a guest), the rejoin key gives the participant back, or a new player joins. A rejoin
+     * key of someone with another account is refused: they come back by signing in, and nobody else may be them.
      */
     public JoinResult join(JoinSessionRequest request, UUID userId) {
         String code = request.joinCode().trim().toUpperCase(Locale.ROOT);
@@ -260,6 +261,9 @@ public class SessionService {
                 : participants.findBySessionIdAndUserId(session.getId(), userId);
         Participant participant = own.or(() -> rejoining(session, request.rejoinKey()))
                 .map(returning -> {
+                    if (returning.getUserId() != null && !returning.getUserId().equals(userId)) {
+                        throw Errors.forbidden("That place in the campaign belongs to an account; sign in to come back");
+                    }
                     returning.setDisplayName(name); // a returning player may pick a different name
                     if (userId != null && returning.getUserId() == null) {
                         returning.setUserId(userId); // a guest who signed in: theirs from now on
@@ -349,16 +353,21 @@ public class SessionService {
 
     /**
      * The secret that lets a participant come back as themselves, with the session's join code so a full rejoin link
-     * can be built. Anyone may ask for their own; only the game master may ask for another participant's.
+     * can be built. Anyone may ask for their own; the game master may ask for a guest's (someone without an account),
+     * to send it to them. Someone with an account comes back by signing in, so nobody else gets their key: it would let
+     * a co-GM come back as the owner.
      */
     @Transactional(readOnly = true)
     public RejoinKeyResponse rejoinKeyOf(ParticipantPrincipal actor, UUID sessionId, UUID participantId) {
         Access.requireMember(actor, sessionId);
-        if (!actor.participantId().equals(participantId)) {
-            Access.requireGm(actor, sessionId);
-        }
         Participant participant = participants.findByIdAndSessionId(participantId, sessionId)
                 .orElseThrow(() -> Errors.notFound("Participant not found"));
+        if (!actor.participantId().equals(participantId)) {
+            Access.requireGm(actor, sessionId);
+            if (participant.getUserId() != null) {
+                throw Errors.forbidden("They have an account, and come back by signing in");
+            }
+        }
         GameSession session = sessions.findById(sessionId)
                 .orElseThrow(() -> Errors.notFound("Session not found"));
         return new RejoinKeyResponse(participant.getRejoinKey(), session.getJoinCode());

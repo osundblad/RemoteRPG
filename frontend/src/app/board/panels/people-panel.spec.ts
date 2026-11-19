@@ -110,6 +110,22 @@ describe('PeoplePanel', () => {
     expect(removed).toEqual(['c']);
   });
 
+  it('offers the GM no link for a player with an account, who comes back by signing in', () => {
+    const withAccount: Participant[] = [
+      { id: 'g', displayName: 'Gwen', role: 'GM', presence: 'CONNECTED' },
+      { id: 'a', displayName: 'Alice', role: 'PLAYER', presence: 'CONNECTED', account: true },
+      { id: 'b', displayName: 'Bob', role: 'PLAYER', presence: 'CONNECTED' },
+    ];
+    const fixture = create({ selfId: 'g', isGm: true, rejoinLink: async (p) => link(p) });
+    fixture.componentRef.setInput('participants', withAccount);
+    fixture.detectChanges();
+
+    expect(linkButtons(fixture.nativeElement).map((b) => b.getAttribute('aria-label'))).toEqual([
+      'link for Gwen',
+      'link for Bob',
+    ]);
+  });
+
   describe('in a campaign with an owner', () => {
     const owned: Participant[] = [
       {

@@ -73,7 +73,7 @@ export class ApiService {
 
   /**
    * The secret that lets a participant come back as themselves, with the join code so a full link can be built. A
-   * participant may ask for their own; the game master may ask for anyone's.
+   * participant may ask for their own; the game master may ask for a guest's (someone with an account signs in).
    */
   rejoinKey(
     sessionId: string,
@@ -153,8 +153,12 @@ export class ApiService {
   }
 
   /** A campaign's game master with their rejoin key; joining with it switches to that campaign. */
-  adminGameMaster(sessionId: string): Observable<SessionInfo> {
-    return this.http.get<SessionInfo>(`/api/admin/sessions/${sessionId}/game-master`);
+  /**
+   * Switches this browser to the campaign as its game master, for its owner or a superadmin; nothing about that game
+   * master changes.
+   */
+  adminEnter(sessionId: string): Observable<SessionInfo> {
+    return this.http.post<SessionInfo>(`/api/admin/sessions/${sessionId}/enter`, null);
   }
 
   /** Downloads a campaign as a ZIP archive, for a plain link. The server permits game masters only. */

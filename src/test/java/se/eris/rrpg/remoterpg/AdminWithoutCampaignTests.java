@@ -18,6 +18,9 @@ import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.AppUser;
+import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.security.SessionLogin;
 import se.eris.rrpg.remoterpg.domain.SignInProvider;
 import se.eris.rrpg.remoterpg.domain.UserIdentity;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
@@ -57,6 +60,8 @@ class AdminWithoutCampaignTests {
     AppUserRepository users;
     @Autowired
     UserIdentityRepository identities;
+    @Autowired
+    SessionLogin logins;
 
     AppUser owner;
     SessionInfo campaign;
@@ -107,7 +112,7 @@ class AdminWithoutCampaignTests {
         assertThat(admin.list(adminUser, browser)).filteredOn(s -> s.id().equals(campaign.sessionId()))
                 .singleElement().extracting(AdminSessionDto::canOpen).isEqualTo(false);
         assertThat(admin.images(campaign.sessionId(), adminUser)).isEmpty();
-        assertThatThrownBy(() -> admin.gameMaster(campaign.sessionId(), adminUser, browser))
+        assertThatThrownBy(() -> admin.enter(campaign.sessionId(), adminUser, browser))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
         assertThatThrownBy(() -> admin.export(campaign.sessionId(), adminUser, browser,
                 new MockHttpServletResponse()))
@@ -124,8 +129,17 @@ class AdminWithoutCampaignTests {
 
         assertThat(admin.list(superadmin, browser)).filteredOn(s -> s.id().equals(campaign.sessionId()))
                 .singleElement().extracting(AdminSessionDto::canOpen).isEqualTo(true);
-        assertThat(admin.gameMaster(campaign.sessionId(), superadmin, browser).participantId())
+        String ownersName = sessions.me(new ParticipantPrincipal(campaign.participantId(), campaign.sessionId(),
+                Role.GM)).displayName();
+        assertThat(admin.enter(campaign.sessionId(), superadmin, browser).participantId())
                 .isEqualTo(campaign.participantId());
+        // The browser is in the campaign as its game master, and the owner keeps their name.
+        assertThat(logins.selected(browser)).hasValueSatisfying(login -> {
+            assertThat(login.participantId()).isEqualTo(campaign.participantId());
+            assertThat(login.isGm()).isTrue();
+        });
+        assertThat(sessions.me(new ParticipantPrincipal(campaign.participantId(), campaign.sessionId(), Role.GM))
+                .displayName()).isEqualTo(ownersName);
         MockHttpServletResponse exported = new MockHttpServletResponse();
         admin.export(campaign.sessionId(), superadmin, browser, exported);
         assertThat(exported.getContentAsByteArray()).isNotEmpty();
@@ -141,14 +155,14 @@ class AdminWithoutCampaignTests {
     void theOwnerSwitchesToAndDownloadsTheirOwn_anotherUserDoesNot() throws Exception {
         Principal approved = signedIn("GM_ALLOWED");
 
-        SessionInfo gm = admin.gameMaster(campaign.sessionId(), approved, browserOf(owner));
+        SessionInfo gm = admin.enter(campaign.sessionId(), approved, browserOf(owner));
         assertThat(gm.participantId()).isEqualTo(campaign.participantId());
         MockHttpServletResponse exported = new MockHttpServletResponse();
         admin.export(campaign.sessionId(), approved, browserOf(owner), exported);
         assertThat(exported.getContentAsByteArray()).isNotEmpty();
 
         MockHttpServletRequest someoneElse = browserOf(approvedUser("other"));
-        assertThatThrownBy(() -> admin.gameMaster(campaign.sessionId(), approved, someoneElse))
+        assertThatThrownBy(() -> admin.enter(campaign.sessionId(), approved, someoneElse))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
         assertThatThrownBy(() -> admin.export(campaign.sessionId(), approved, someoneElse,
                 new MockHttpServletResponse()))

@@ -72,6 +72,7 @@ async function render(
   const setCampaignOwner = vi.fn(() => of(void 0));
   const adminSessionImages = vi.fn((_sessionId: string) => of(images));
   const adminSessions = vi.fn(() => of(campaigns));
+  const adminEnter = vi.fn((sessionId: string) => of({ ...importedInfo, sessionId }));
   const renameImage = vi.fn((_sessionId: string, imageId: string, name: string) =>
     of({ ...images.find((i) => i.id === imageId)!, name }),
   );
@@ -91,6 +92,7 @@ async function render(
         provide: ApiService,
         useValue: {
           adminSessions,
+          adminEnter,
           authStatus: () => of(authStatus),
           deleteAdminSession,
           setCampaignOwner,
@@ -118,6 +120,7 @@ async function render(
     setCampaignOwner,
     adminSessionImages,
     adminSessions,
+    adminEnter,
     renameImage,
     importSession,
     joinSession,
@@ -221,6 +224,19 @@ describe('AdminPage', () => {
     expect(root.querySelector('[aria-label="Switch to The Lost Mine"]')).toBeNull();
     expect(root.querySelector('[aria-label="Export The Lost Mine"]')).toBeNull();
     expect(root.querySelector('[aria-label="Delete The Lost Mine"]')).not.toBeNull();
+  });
+
+  it('switches to a campaign as its game master through the server, without joining with their key', async () => {
+    const { fixture, root, adminEnter, enter, navigate, remember } = await render();
+
+    (root.querySelector('[aria-label="Switch to The Lost Mine"]') as HTMLButtonElement).click();
+    await fixture.whenStable();
+
+    expect(adminEnter).toHaveBeenCalledWith('session-2');
+    expect(enter).toHaveBeenCalledWith(expect.objectContaining({ sessionId: 'session-2' }));
+    expect(navigate).toHaveBeenCalledWith(['/board']);
+    // No key is kept for joining later: it would only work for the account it belongs to.
+    expect(remember).not.toHaveBeenCalled();
   });
 
   it('offers every campaign as a download', async () => {
