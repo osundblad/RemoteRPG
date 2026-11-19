@@ -63,12 +63,14 @@ import { copyInviteLink } from './invite-link';
         <button
           type="button"
           class="small labelled"
+          aria-label="Invite"
           aria-haspopup="dialog"
           [attr.aria-expanded]="inviteOpen()"
           title="The invite link and join code for the players"
           (click)="inviteOpen.set(!inviteOpen())"
         >
-          <app-icon name="people" [size]="14" /> Invite
+          <app-icon name="people" [size]="14" />
+          <span class="word">Invite</span>
         </button>
         @if (inviteOpen()) {
           <div class="invite-box" role="dialog" aria-label="Invite players">
@@ -155,7 +157,8 @@ import { copyInviteLink } from './invite-link';
         title="Random tables: your table projects and other game masters' public ones"
         (click)="openGenerator.emit()"
       >
-        <app-icon name="dice" [size]="16" /> Tables
+        <app-icon name="dice" [size]="16" />
+        <span class="word">Tables</span>
       </button>
       <button
         type="button"
@@ -164,7 +167,8 @@ import { copyInviteLink } from './invite-link';
         title="Campaign: its name and rules, shared with everybody in it (stats, skills, hit points, gear...)"
         (click)="openCampaign.emit()"
       >
-        <app-icon name="rules" [size]="16" /> Campaign
+        <app-icon name="rules" [size]="16" />
+        <span class="word">Campaign</span>
       </button>
       <button
         type="button"
@@ -173,7 +177,8 @@ import { copyInviteLink } from './invite-link';
         title="Game sessions: your campaigns, their downloads and images"
         (click)="openAdmin.emit()"
       >
-        <app-icon name="admin" [size]="16" /> Game sessions
+        <app-icon name="admin" [size]="16" />
+        <span class="word">Game sessions</span>
       </button>
     }
     <button
@@ -183,7 +188,8 @@ import { copyInviteLink } from './invite-link';
       title="Settings: your own preferences in this browser (shortcuts, palettes, ...)"
       (click)="openSettings.emit()"
     >
-      <app-icon name="settings" [size]="16" /> Settings
+      <app-icon name="settings" [size]="16" />
+      <span class="word">Settings</span>
     </button>
     <a
       class="small labelled help"
@@ -193,7 +199,8 @@ import { copyInviteLink } from './invite-link';
       aria-label="Help"
       title="Help: how everything works (opens in a new tab, so the game stays open here)"
     >
-      <app-icon name="help" [size]="16" /> Help
+      <app-icon name="help" [size]="16" />
+      <span class="word">Help</span>
     </a>
   `,
   styles: `
@@ -288,6 +295,16 @@ import { copyInviteLink } from './invite-link';
       display: inline-flex;
       align-items: center;
       gap: var(--space-xs);
+    }
+    /* On a phone the page buttons keep only their icons (their names stay in the tooltips and for screen readers). */
+    @media (max-width: 640px) {
+      :host {
+        gap: var(--space-sm);
+        padding: var(--space-xs) var(--space-sm);
+      }
+      .labelled .word {
+        display: none;
+      }
     }
     .invite {
       position: relative;

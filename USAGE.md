@@ -45,7 +45,8 @@ The left and right panels each show one section at a time, picked with the icons
 left Play, Draw, Walls (GM), Notes and Sheet, on the right People, Rules (GM), Map (GM), PCs/NPCs, Objects and Dice.
 Click an icon to show its section, and the shown section's icon again to hide the panel and give the board the room.
 Drag an icon up or down to put the sections in the order you like, or focus it and press Alt+Up/Down. The order and the
-section shown are remembered in your browser. When others roll dice while the Dice section is hidden, its icon counts
+section shown are remembered in your browser. On a narrow screen (a tablet held upright, a phone) a section lies over
+the board instead of making it narrower, and the top bar's buttons show only their icons. When others roll dice while the Dice section is hidden, its icon counts
 the new rolls until you show it.
 
 To keep the dice in view all the time, press the pin by the **Dice** heading: Dice then stays at the bottom of the

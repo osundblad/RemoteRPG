@@ -539,6 +539,12 @@ function randomDrawColor(): string {
     app-board-toolbar.collapsed + app-panel-resizer {
       display: none;
     }
+    /* On a narrow screen the panels lie over the board (see their styles), so there is nothing to resize. */
+    @media (max-width: 900px) {
+      app-panel-resizer {
+        display: none;
+      }
+    }
 
     .player-view {
       text-align: center;

@@ -408,6 +408,27 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
       width: var(--sheet-width, 300px);
     }
 
+    /*
+     * On a narrow screen (a tablet held upright, a phone) the section lies over the board instead of narrowing it, so
+     * the board keeps the width; its icon hides it again.
+     */
+    @media (max-width: 900px) {
+      :host {
+        position: relative;
+      }
+      .content,
+      .content.sheet {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 100%;
+        z-index: 20;
+        max-width: calc(100vw - 7rem);
+        background: var(--panel);
+        box-shadow: 6px 0 18px #0009;
+      }
+    }
+
     .title {
       margin: 0;
       font-size: var(--text-md);

@@ -306,6 +306,22 @@ import { TokenList } from './token-list';
       width: var(--side-panel-width, 260px);
       min-height: 0;
     }
+    /* On a narrow screen the panel lies over the board instead of narrowing it; its icon hides it again. */
+    @media (max-width: 900px) {
+      :host {
+        position: relative;
+      }
+      .column {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        right: 100%;
+        z-index: 20;
+        max-width: calc(100vw - 7rem);
+        background: var(--panel);
+        box-shadow: -6px 0 18px #0009;
+      }
+    }
     .content {
       display: flex;
       flex-direction: column;

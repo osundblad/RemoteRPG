@@ -308,6 +308,17 @@ describe('BoardHeader page buttons', () => {
     expect(words).toEqual(['Tables', 'Campaign', 'Game sessions', 'Settings', 'Help']);
   });
 
+  it('keeps the names of the buttons whose words a phone hides, for screen readers and tooltips', () => {
+    const { fixture, root } = render(true);
+    fixture.componentRef.setInput('joinCode', 'ABCD');
+    fixture.detectChanges();
+    for (const button of root.querySelectorAll<HTMLElement>('.labelled')) {
+      const word = button.querySelector('.word')?.textContent?.trim();
+      expect(word).toBeTruthy();
+      expect(button.getAttribute('aria-label')).toContain(word === 'Tables' ? 'tables' : word);
+    }
+  });
+
   it('opens the Campaign page for the GM only', () => {
     const { fixture, root } = render(true);
     let opened = 0;
