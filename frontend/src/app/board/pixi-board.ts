@@ -506,7 +506,13 @@ export class PixiBoard {
 
   private fogMask: FogMask | null = null;
   private fogSprite: Sprite | null = null;
-  private wallSignature = '';
+  /**
+   * What the walls were last drawn from. The board's state is never changed in place, so the same walls array means
+   * the same walls: comparing it is enough, where serialising every wall on each render (as often as every 40 ms
+   * while someone drags) was not cheap on a map of many walls.
+   */
+  private wallsDrawn: { walls: RenderState['walls']; doorThickness: number; isGm: boolean } | null =
+    null;
   private wallDraft: { x1: number; y1: number; x2: number; y2: number } | null = null;
   /**
    * The running end of a wall or straight-line polyline: each click drops a connected segment from here, so the
@@ -1835,12 +1841,17 @@ export class PixiBoard {
    * plain wall.
    */
   private syncWalls(state: RenderState): void {
-    // The door thickness is part of the signature so changing it in the rules redraws the doors.
-    const signature = JSON.stringify({ walls: state.walls, doorThickness: state.doorThickness });
-    if (signature === this.wallSignature) {
+    // The door thickness and the viewer's role change how the walls look, so they redraw them too.
+    const drawn = this.wallsDrawn;
+    if (
+      drawn &&
+      drawn.walls === state.walls &&
+      drawn.doorThickness === state.doorThickness &&
+      drawn.isGm === this.isGm
+    ) {
       return;
     }
-    this.wallSignature = signature;
+    this.wallsDrawn = { walls: state.walls, doorThickness: state.doorThickness, isGm: this.isGm };
     this.drawEraseHighlight();
     const g = this.wallLayer.clear();
     for (const wall of state.walls) {
