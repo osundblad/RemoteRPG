@@ -36,7 +36,6 @@ public final class WeightTable extends Table {
             throw new IllegalArgumentException("A table must have a non empty name");
         }
         this.entries = List.copyOf(entries);
-        subTables.forEach(this::addSubTable);
     }
 
     /**

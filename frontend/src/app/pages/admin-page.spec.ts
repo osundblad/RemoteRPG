@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
-import { of } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiService } from '../core/api.service';
 import { BoardStore } from '../core/board.store';
@@ -70,7 +70,8 @@ async function render(
   const remember = vi.fn();
   const deleteAdminSession = vi.fn(() => of(void 0));
   const setCampaignOwner = vi.fn(() => of(void 0));
-  const adminSessionImages = vi.fn(() => of(images));
+  const adminSessionImages = vi.fn((_sessionId: string) => of(images));
+  const adminSessions = vi.fn(() => of(campaigns));
   const renameImage = vi.fn((_sessionId: string, imageId: string, name: string) =>
     of({ ...images.find((i) => i.id === imageId)!, name }),
   );
@@ -89,7 +90,7 @@ async function render(
       {
         provide: ApiService,
         useValue: {
-          adminSessions: () => of(campaigns),
+          adminSessions,
           authStatus: () => of(authStatus),
           deleteAdminSession,
           setCampaignOwner,
@@ -116,6 +117,7 @@ async function render(
     deleteAdminSession,
     setCampaignOwner,
     adminSessionImages,
+    adminSessions,
     renameImage,
     importSession,
     joinSession,
@@ -253,6 +255,44 @@ describe('AdminPage', () => {
     expect(joinSession).toHaveBeenCalledWith('NEWCODE2', 'Admin', 'new-key');
     expect(enter).toHaveBeenCalledWith(importedInfo);
     expect(navigate).toHaveBeenCalledWith(['/board']);
+  });
+
+  it('says an import worked when only reloading the list failed, so it is not imported twice', async () => {
+    const { fixture, root, importSession, adminSessions } = await render();
+    adminSessions.mockReturnValue(throwError(() => new Error('offline')));
+
+    chooseFile(root, 'lost-mine.rrpg.zip');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(importSession).toHaveBeenCalledTimes(1);
+    expect(root.querySelector('[role="status"]')?.textContent).toContain('NEWCODE2');
+    expect(root.textContent).toContain(
+      'The campaign was imported, but the list could not be reloaded',
+    );
+    expect(root.textContent).not.toContain('Could not import the campaign');
+  });
+
+  it('shows the images of the campaign opened last, when an earlier one answers later', async () => {
+    const { fixture, adminSessionImages } = await render();
+    const slow = new Subject<ImageInfo[]>();
+    adminSessionImages.mockImplementation((sessionId: string) =>
+      sessionId === 'first' ? slow : of(images),
+    );
+    const page = fixture.componentInstance as unknown as {
+      toggleImages(id: string): Promise<void>;
+      images(): ImageInfo[];
+      imagesLoading(): boolean;
+    };
+
+    const first = page.toggleImages('first');
+    await page.toggleImages('second');
+    slow.next([{ ...images[0], id: 'from-first' }]);
+    slow.complete();
+    await first;
+
+    expect(page.images().map((i) => i.id)).toEqual(images.map((i) => i.id));
+    expect(page.imagesLoading()).toBe(false);
   });
 
   it('marks the current campaign and warns that deleting it removes the GM from the game', async () => {

@@ -29,6 +29,13 @@ import java.util.stream.IntStream;
 public final class DiceExpression {
 
     /**
+     * An expression, perhaps assigning its value to a variable first: {@code name=} or {@code name = } before it (but
+     * not {@code ==}, a comparison). Group 2 is the variable, group 3 the expression.
+     */
+    private static final Pattern ASSIGNMENT = Pattern.compile(
+            "^(\\s*(" + EvaluatableString.VARIABLE_NAME + ")\\s*=(?!=))?(.*)$", Pattern.DOTALL);
+
+    /**
      * Rolls the table of a {@code $[...]} in an expression.
      */
     @FunctionalInterface
@@ -86,15 +93,14 @@ public final class DiceExpression {
         if (expression.length() > MAX_LENGTH) {
             throw new IllegalArgumentException("Expression longer than %d characters".formatted(MAX_LENGTH));
         }
-        Pattern EXPRESSION = Pattern.compile("^((" + EvaluatableString.VARIABLE_NAME + ")=(?!=))?(.*)$", Pattern.DOTALL);
-        Matcher matcher = EXPRESSION.matcher(expression);
+        Matcher matcher = ASSIGNMENT.matcher(expression);
         if (matcher.matches()) {
             String dice = matcher.group(3);
             DiceExpression diceExpression = new DiceExpression(dice, random, context, tables);
             Object value = diceExpression.conditional();
             diceExpression.skipSpace();
             if (diceExpression.pos < dice.length()) {
-                throw diceExpression.error("Unexpected '%s'".formatted(expression.charAt(diceExpression.pos)));
+                throw diceExpression.error("Unexpected '%s'".formatted(dice.charAt(diceExpression.pos)));
             }
             context.put(matcher.group(2), value);
             return format(value);

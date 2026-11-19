@@ -667,15 +667,23 @@ export class AdminPage implements OnInit {
         });
       }
       this.imported.set(info);
-      this.sessions.set(await firstValueFrom(this.api.adminSessions()));
     } catch (e) {
       this.error.set(
         e instanceof HttpErrorResponse && e.status === 413
           ? 'The file is too large to import; the limit is 100 MB.'
           : 'Could not import the campaign. Choose a file made with Export.',
       );
+      return;
     } finally {
       this.importing.set(false);
+    }
+    // The import is done; a list that fails to load must not say it failed (importing again would make two).
+    try {
+      this.sessions.set(await firstValueFrom(this.api.adminSessions()));
+    } catch {
+      this.error.set(
+        'The campaign was imported, but the list could not be reloaded; reload the page.',
+      );
     }
   }
 
@@ -760,14 +768,22 @@ export class AdminPage implements OnInit {
     this.libraryNotice.set(null);
     this.libraryError.set(null);
     this.imagesLoading.set(true);
+    // Another campaign may be opened while this one's images load: then its answer is not shown.
+    const stillOpen = () => this.expandedId() === sessionId;
     try {
       const loaded = await firstValueFrom(this.api.adminSessionImages(sessionId));
-      this.images.set(loaded);
-      this.drafts.set(Object.fromEntries(loaded.map((image) => [image.id, image.name])));
+      if (stillOpen()) {
+        this.images.set(loaded);
+        this.drafts.set(Object.fromEntries(loaded.map((image) => [image.id, image.name])));
+      }
     } catch {
-      this.imagesError.set('Could not load the images.');
+      if (stillOpen()) {
+        this.imagesError.set('Could not load the images.');
+      }
     } finally {
-      this.imagesLoading.set(false);
+      if (stillOpen()) {
+        this.imagesLoading.set(false);
+      }
     }
   }
 

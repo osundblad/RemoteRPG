@@ -1,6 +1,7 @@
 import {
   Component,
   computed,
+  DestroyRef,
   effect,
   HostListener,
   inject,
@@ -553,9 +554,11 @@ export class BoardPage {
   protected readonly selectedId = signal<string | null>(null);
   /** The selected object; only one thing is selected at a time, a token or an object. */
   protected readonly selectedObjectId = signal<string | null>(null);
-  /** While the end-line key is held in a draw or wall tool: the eraser taken and the tool to return to. */
-  /** The eraser held with the end-line key; {@code code} is that physical key, so releasing it ends the eraser even
-   *  when Shift, pressed or released in between, made it report another character. */
+  /**
+   * While the end-line key is held in a draw or wall tool: the eraser taken and the tool to return to. {@code code} is
+   * that physical key, so releasing it ends the eraser even when Shift, pressed or released in between, made it report
+   * another character.
+   */
   private heldEraser: { eraser: Tool; previous: Tool; code?: string } | null = null;
 
   /** The title of the note under the pointer, shown as the board's tooltip. */
@@ -610,8 +613,8 @@ export class BoardPage {
     }
     return { object: objects[index], atBack: index === 0, atFront: index === objects.length - 1 };
   });
+  /** The PC or NPC whose states menu is open, and where. */
   protected readonly statesMenu = signal<{ tokenId: string; x: number; y: number } | null>(null);
-  /** Closes by itself when the token goes away, its map is left or states are turned off. */
   /** The PC or NPC whose hit point figure is open (Ctrl/Cmd+click), and where. */
   protected readonly hitPointsAt = signal<{ tokenId: string; x: number; y: number } | null>(null);
   protected readonly hitPointsToken = computed(() => {
@@ -619,6 +622,8 @@ export class BoardPage {
     const tokens = this.store.board()?.hitPoints.enabled ? this.store.activeMap()?.tokens : null;
     return (at && tokens?.find((t) => t.id === at.tokenId)) || null;
   });
+  /** The token of the open states menu; it closes by itself when the token goes away, its map is left or states are
+   * turned off. */
   protected readonly statesMenuToken = computed(() => {
     const menu = this.statesMenu();
     const map = this.store.activeMap();
@@ -644,7 +649,6 @@ export class BoardPage {
   /** The token a player is about to remove, waiting for their confirmation. */
   protected readonly tokenToRemove = signal<Token | null>(null);
 
-  /** The object the GM is about to delete, waiting for their confirmation. */
   /** The objects whose trash button was pressed (one, or all those selected in the list), until confirmed. */
   protected readonly objectsToRemove = signal<MapObject[] | null>(null);
   protected readonly removeObjectsMessage = computed(() => {
@@ -673,6 +677,8 @@ export class BoardPage {
   protected readonly pinnedToken = signal<Token | null>(null);
 
   constructor() {
+    // The pinged-map marks' timers would otherwise run on after the board is left.
+    inject(DestroyRef).onDestroy(() => this.pingedTimers.forEach((timer) => clearTimeout(timer)));
     effect(() => {
       const selected = this.selectedToken();
       const tokens = this.store.activeMap()?.tokens ?? [];
@@ -994,10 +1000,13 @@ export class BoardPage {
     }
   }
 
-  /** The GM may mark any PC or NPC as acted or in a state; a player only the ones they control. */
+  /**
+   * The GM may mark any PC or NPC as acted or in a state; a player only the ones they control. A GM viewing the board
+   * as the players gets the players' rights here too.
+   */
   private mayMark(token: Token): boolean {
     return (
-      this.store.isGm() ||
+      this.store.seesAsGm() ||
       (!!token.ownerParticipantId &&
         token.ownerParticipantId === this.store.viewer()?.participantId)
     );
@@ -1012,7 +1021,7 @@ export class BoardPage {
 
   protected openObjectMenu(objectId: string, x: number, y: number): void {
     const objects = this.store.activeMap()?.objects ?? [];
-    if (this.store.isGm() && objects.some((o) => o.id === objectId)) {
+    if (this.store.seesAsGm() && objects.some((o) => o.id === objectId)) {
       this.selectObject(objectId);
       this.objectMenu.set({ objectId, x, y });
     }
@@ -1392,12 +1401,19 @@ export class BoardPage {
   }
 
   protected async setTokenPicture(tokenId: string, file: File): Promise<void> {
-    const token = this.selectedToken();
-    if (!token) {
+    if (!this.selectedToken()) {
       return;
     }
     try {
       const imageId = await this.store.uploadImage(file);
+      // The token as it is now: its label or colour may have changed while the picture uploaded.
+      const token = this.store
+        .board()
+        ?.maps.flatMap((m) => m.tokens)
+        .find((t) => t.id === tokenId);
+      if (!token) {
+        return;
+      }
       this.store.updateToken({
         tokenId,
         label: token.label,
@@ -1502,7 +1518,6 @@ export class BoardPage {
   }
 }
 
-/** True when the focus is on a text field, so a keyboard shortcut would get in the way of typing. */
 /**
  * The characters on other maps that are not on the active one yet, one token each, whatever their copies are called.
  */

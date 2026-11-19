@@ -149,12 +149,12 @@ public final class RangeTable extends Table {
         return (int) number;
     }
 
-    @Override
     /**
      * The row whose range holds the table's variable; its result and expressions read the variable under its own
      * name, in a scope of their own. No other variable is set for the row, so a table can use {@code $value} for
      * something else when it looks up another variable.
      */
+    @Override
     public EvaluatedTableEntry roll(RollContext context) {
         Parameters parameters = context.parameters();
         parameters.addAll(getParameters());

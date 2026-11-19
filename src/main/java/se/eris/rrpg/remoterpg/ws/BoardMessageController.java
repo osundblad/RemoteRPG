@@ -110,8 +110,9 @@ public class BoardMessageController {
     private final ConcurrentMap<UUID, Long> lastRoll = new ConcurrentHashMap<>();
 
     /**
-     * Forgets the times of pings, rolls and requests for the GM's view older than a minute, so the maps do not keep an
-     * entry for every participant and campaign there has ever been. Only the last few hundred milliseconds matter.
+     * Forgets the times of pings, rolls and requests for the GM's view older than a minute, and who waited for a view the
+     * GM never shared, so the maps do not keep an entry for every participant and campaign there has ever been. Only
+     * the last few hundred milliseconds matter.
      */
     @Scheduled(fixedRate = 60_000)
     public void forgetOldTimes() {
@@ -119,6 +120,9 @@ public class BoardMessageController {
         lastPing.values().removeIf(at -> at < cutoff);
         lastRoll.values().removeIf(at -> at < cutoff);
         lastGmViewRequest.values().removeIf(at -> at < cutoff);
+        // Nobody has asked for the GM's view in a minute (every ask records or falls within a recorded time): a GM
+        // who never answered leaves no waiting list behind.
+        pendingGmViewRequests.keySet().removeIf(sessionId -> !lastGmViewRequest.containsKey(sessionId));
     }
 
     public BoardMessageController(BoardService board, MapService maps, FogService fog, SessionService sessions,

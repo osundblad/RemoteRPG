@@ -278,6 +278,14 @@ class BoardServiceAuthorizationTests {
     }
 
     @Test
+    void refusesAStrokeWithAMissingPoint_ratherThanFailing() {
+        var stroke = new AddStrokeCommand("#000000", 3, java.util.Arrays.asList(0.0, null, 10.0, 10.0));
+
+        assertThatThrownBy(() -> board.addStroke(gm, sessionId, mapId, stroke))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+    }
+
+    @Test
     void playersCannotDrawUntilTheGmAllowsIt() {
         var stroke = new AddStrokeCommand("#000000", 3, List.of(0.0, 0.0, 10.0, 10.0));
         board.updateSettings(gm, sessionId, new SessionSettings(false, false, false));

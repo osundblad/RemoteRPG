@@ -174,7 +174,7 @@ public class SessionService {
 
     /**
      * The game master of any campaign, with their rejoin key, so a game master on the admin page can switch to it.
-     * Any game master may already export or delete every campaign, so this gives away nothing more.
+     * Only for tests: who may do this is decided by AdminAccess (see AccessControl.md), which this does not check.
      */
     @Transactional(readOnly = true)
     public SessionInfo gameMasterOf(ParticipantPrincipal actor, UUID sessionId) {

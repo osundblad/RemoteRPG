@@ -695,6 +695,21 @@ class ArchiveTests {
     }
 
     @Test
+    void anArchiveWithAFileNameThatIsNotUtf8IsRefused_ratherThanFailing() throws IOException {
+        // A ZIP written with another character set, without the flag that says its names are UTF-8.
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(out, StandardCharsets.ISO_8859_1)) {
+            zip.putNextEntry(new ZipEntry("Ölstyrka.png"));
+            zip.write(new byte[]{1, 2, 3});
+            zip.closeEntry();
+        }
+
+        assertThatThrownBy(() -> archives.importArchive(gm, new ByteArrayInputStream(out.toByteArray())))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("400");
+    }
+
+    @Test
     void theCampaignFileMayBeJson5() throws IOException {
         Map<String, byte[]> entries = unzip(export(sessionId));
         String campaign = new String(entries.remove("campaign.json"), StandardCharsets.UTF_8).strip();

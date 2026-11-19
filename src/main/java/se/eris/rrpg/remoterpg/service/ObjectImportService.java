@@ -21,6 +21,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipException;
@@ -98,6 +99,9 @@ public class ObjectImportService {
         }
         if (file.objects().size() > MAX_OBJECTS) {
             throw Errors.badRequest("An archive holds at most " + MAX_OBJECTS + " objects");
+        }
+        if (file.objects().stream().anyMatch(Objects::isNull)) {
+            throw Errors.badRequest(OBJECTS_FILE + " has an empty object");
         }
         if (objects.countByMapId(mapId) + file.objects().size() > BoardService.MAX_OBJECTS_PER_MAP) {
             throw Errors.badRequest("Too many objects");
@@ -193,12 +197,18 @@ public class ObjectImportService {
             double left = x / MapService.SQUARE - width / 2;
             double height = rowHeight(r);
             for (MapObject object : r) {
-                object.setX(Math.round((left + object.getWidth() / 2) * MapService.SQUARE * 100) / 100.0);
-                object.setY(Math.round((top + height / 2) * MapService.SQUARE * 100) / 100.0);
+                // Kept on the board: objects laid out round a spot near its edge may otherwise reach past it.
+                object.setX(onBoard(Math.round((left + object.getWidth() / 2) * MapService.SQUARE * 100) / 100.0));
+                object.setY(onBoard(Math.round((top + height / 2) * MapService.SQUARE * 100) / 100.0));
                 left += object.getWidth() + GAP_SQUARES;
             }
             top += height + GAP_SQUARES;
         }
+    }
+
+    /** The coordinate, moved within the range every board position must be in. */
+    private static double onBoard(double coordinate) {
+        return Math.clamp(coordinate, -BoardService.MAX_COORDINATE, BoardService.MAX_COORDINATE);
     }
 
     /** The height of a row of {@link #layOut}: that of its tallest object. */

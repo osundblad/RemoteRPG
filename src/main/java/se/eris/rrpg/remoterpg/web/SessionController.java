@@ -187,10 +187,6 @@ public class SessionController {
     }
 
     /**
-     * Logs this browser in as one of the campaigns of {@link #logins}: one it is logged in to already, or one of the
-     * signed-in user's own (404 for any other).
-     */
-    /**
      * Changes the signed-in user's own display name (see AccessControl.md); their name in every campaign they are in
      * changes too, and its players see it at once.
      */
@@ -206,6 +202,10 @@ public class SessionController {
         return Map.of("displayName", renamed.getDisplayName());
     }
 
+    /**
+     * Logs this browser in as one of the campaigns of {@link #logins}: one it is logged in to already, or one of the
+     * signed-in user's own (404 for any other).
+     */
     @PostMapping("/me/logins/{participantId}")
     public SessionInfo enter(@PathVariable UUID participantId,
                              @RequestParam(defaultValue = "false") boolean asPlayer, HttpServletRequest request) {

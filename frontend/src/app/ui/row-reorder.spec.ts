@@ -29,6 +29,12 @@ describe('moveItem', () => {
     expect(moveItem(['a', 'b', 'c', 'd'], 0, 2)).toEqual(['b', 'c', 'a', 'd']);
     expect(moveItem(['a', 'b', 'c', 'd'], 3, 0)).toEqual(['d', 'a', 'b', 'c']);
   });
+
+  it('leaves the list as it is for an item that is not in it', () => {
+    expect(moveItem(['a', 'b'], 5, 0)).toEqual(['a', 'b']);
+    expect(moveItem(['a', 'b'], NaN, 0)).toEqual(['a', 'b']);
+    expect(moveItem(['a', 'b'], -1, 0)).toEqual(['a', 'b']);
+  });
 });
 
 describe('RowReorder', () => {

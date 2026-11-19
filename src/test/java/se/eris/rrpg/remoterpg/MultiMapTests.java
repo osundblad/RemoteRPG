@@ -184,6 +184,9 @@ class MultiMapTests {
         assertThatThrownBy(() -> board.copyTokens(player, sessionId, dungeon,
                 new CopyTokensCommand(List.of(hireling), 0, 0)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        assertThatThrownBy(() -> board.copyTokens(gm, sessionId, dungeon,
+                new CopyTokensCommand(java.util.Arrays.asList(aria, null), 0, 0)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
     }
 
     @Test

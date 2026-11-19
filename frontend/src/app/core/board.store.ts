@@ -80,6 +80,11 @@ export class BoardStore {
   /** The tokens there were when the sheets were last loaded; a token not among them may have a sheet not loaded. */
   private sheetsLoadedFor: ReadonlySet<string> | null = null;
   private sheetsLoading: Promise<void> | null = null;
+  /**
+   * Counts resets of the sheets (another campaign, the GM viewing as players): a load started before the latest
+   * reset is for another viewer, and is dropped.
+   */
+  private sheetsGeneration = 0;
   readonly incomingPing = signal<{ mapId: string; ping: Ping } | null>(null);
 
   /** Per destination: a send happened recently, and what is waiting to be sent when the pause is over. */
@@ -857,11 +862,12 @@ export class BoardStore {
       return this.sheetsLoading ?? Promise.resolve();
     }
     const sessionId = this.requireSessionId();
+    const generation = this.sheetsGeneration;
     const loadedFor = new Set(this.board()?.maps.flatMap((m) => m.tokens.map((t) => t.id)) ?? []);
     tokenIds.forEach((id) => loadedFor.add(id));
-    this.sheetsLoading = firstValueFrom(this.api.sheets(sessionId))
+    const loading: Promise<void> = firstValueFrom(this.api.sheets(sessionId))
       .then((sheets) => {
-        if (this.me()?.sessionId === sessionId) {
+        if (generation === this.sheetsGeneration && this.me()?.sessionId === sessionId) {
           this.sheets.set(sheets);
           this.sheetsLoadedFor = loadedFor;
         }
@@ -869,11 +875,18 @@ export class BoardStore {
       .catch(() => {
         // Searching sheets is a convenience; without them the list just shows no values.
       })
-      .finally(() => (this.sheetsLoading = null));
-    return this.sheetsLoading;
+      .finally(() => {
+        if (this.sheetsLoading === loading) {
+          this.sheetsLoading = null;
+        }
+      });
+    this.sheetsLoading = loading;
+    return loading;
   }
 
   private resetSheets(): void {
+    this.sheetsGeneration++;
+    this.sheetsLoading = null;
     this.sheets.set([]);
     this.sheetsLoadedFor = null;
   }
@@ -1138,21 +1151,32 @@ export class BoardStore {
     this.localDrags.delete(tokenId);
   }
 
-  /** For controls that change continuously: the first value goes out at once, later ones at most every 100 ms. */
-  private sendThrottled(destination: string, payload: unknown): void {
-    const state = this.throttles.get(destination);
+  /**
+   * For controls that change continuously: the first value goes out at once, later ones at most every 100 ms. Each
+   * goes to the map shown when it was set, also when it goes out later after the GM switched to another map.
+   */
+  private sendThrottled(
+    destination: string,
+    payload: unknown,
+    mapId: string | undefined = this.activeMap()?.id,
+  ): void {
+    if (!mapId) {
+      return;
+    }
+    const key = `${mapId}/${destination}`;
+    const state = this.throttles.get(key);
     if (state) {
       state.pending = payload;
       state.hasPending = true;
       return;
     }
-    this.sendToMap(destination, payload);
+    this.socket.send(`map/${mapId}/${destination}`, payload);
     const entry = { pending: undefined as unknown, hasPending: false };
-    this.throttles.set(destination, entry);
+    this.throttles.set(key, entry);
     setTimeout(() => {
-      this.throttles.delete(destination);
+      this.throttles.delete(key);
       if (entry.hasPending) {
-        this.sendThrottled(destination, entry.pending);
+        this.sendThrottled(destination, entry.pending, mapId);
       }
     }, THROTTLE_MS);
   }

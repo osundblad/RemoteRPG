@@ -217,6 +217,31 @@ describe('ObjectGeneratorPage', () => {
     });
   });
 
+  it('opens with what is usable of broken saved data, rather than failing', () => {
+    localStorage.setItem(
+      'rrpg.objectGenerator',
+      JSON.stringify({
+        generator: 'nonsense',
+        settings: 'not an object',
+        items: [
+          { id: '1', generator: 'tree', settings: { type: 'pine' }, seed: 3, name: 'Pine' },
+          { id: '2', generator: 'tree', seed: 3, name: 'No settings' },
+          { id: '3', generator: 'unknown', settings: {}, seed: 3, name: 'Unknown kind' },
+          { id: '4', generator: 'tree', settings: {}, seed: 'x', name: 'Bad seed' },
+          null,
+        ],
+      }),
+    );
+
+    const { el, rows } = render();
+
+    expect(el.querySelector('[role="tab"][aria-selected="true"]')?.textContent?.trim()).toBe(
+      'Trees',
+    );
+    expect(rows()).toHaveLength(1);
+    expect((rows()[0].querySelector('input') as HTMLInputElement).value).toBe('Pine');
+  });
+
   it('opens what was saved before pools were renamed ponds as ponds', () => {
     localStorage.setItem(
       'rrpg.objectGenerator',

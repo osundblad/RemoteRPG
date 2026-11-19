@@ -166,7 +166,6 @@ public final class TableValidator {
         }
     }
 
-    /** The value expression of a range table reads the roll's variables, which are not known here. */
     /** A range table's value names the variable it looks up (blank: value); $name is read as name. */
     private void checkValue(String value, String where) {
         if (!RangeTable.isVariableName(RangeTable.variableOf(value))) {

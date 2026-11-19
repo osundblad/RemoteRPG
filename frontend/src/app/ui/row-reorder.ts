@@ -1,9 +1,15 @@
 import { Component, Directive, ElementRef, inject, input, signal } from '@angular/core';
 import { Icon } from './icon';
 
-/** The list with the item at {@code from} moved to {@code to} (its index in the new list). */
+/**
+ * The list with the item at {@code from} moved to {@code to} (its index in the new list); unchanged when
+ * {@code from} is no item of it.
+ */
 export function moveItem<T>(list: readonly T[], from: number, to: number): T[] {
   const copy = list.slice();
+  if (!Number.isInteger(from) || from < 0 || from >= list.length) {
+    return copy;
+  }
   const [item] = copy.splice(from, 1);
   copy.splice(to, 0, item);
   return copy;
@@ -60,6 +66,9 @@ export class RowReorder {
     }
     event.preventDefault();
     const from = Number(data);
+    if (!Number.isInteger(from) || from < 0) {
+      return; // not a row of this list (a drag from elsewhere that carries the same type)
+    }
     const place = index + (isLowerHalf(event) ? 1 : 0);
     const to = from < place ? place - 1 : place;
     if (to !== from) {

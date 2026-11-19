@@ -211,6 +211,9 @@ public class BoardService {
         if (ids.size() > MAX_TOKENS_PER_MAP) {
             throw Errors.badRequest("Too many tokens");
         }
+        if (ids.stream().anyMatch(Objects::isNull)) {
+            throw Errors.badRequest("Token id is required");
+        }
         requireCoordinate(cmd.x());
         requireCoordinate(cmd.y());
         List<Token> here = tokens.findByMapIdOrderByCreatedAt(mapId);
@@ -1109,7 +1112,8 @@ public class BoardService {
             throw Errors.badRequest("Stroke width must be at least 0.5");
         }
         List<Double> points = cmd.points();
-        if (points == null || points.size() < 2 || points.size() % 2 != 0 || points.size() > MAX_STROKE_VALUES) {
+        if (points == null || points.size() < 2 || points.size() % 2 != 0 || points.size() > MAX_STROKE_VALUES
+                || points.stream().anyMatch(Objects::isNull)) {
             throw Errors.badRequest("Invalid stroke points");
         }
         points.forEach(BoardService::requireCoordinate);

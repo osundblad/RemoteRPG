@@ -536,6 +536,9 @@ public class ArchiveService {
             }
         } catch (ZipException e) {
             throw Errors.badRequest("The file is not a valid campaign archive");
+        } catch (IllegalArgumentException e) {
+            // Some JDKs throw this rather than a ZipException for an entry name that is not valid UTF-8.
+            throw Errors.badRequest("The archive has a file whose name cannot be read");
         } catch (IOException e) {
             throw Errors.badRequest("Could not read the archive");
         }

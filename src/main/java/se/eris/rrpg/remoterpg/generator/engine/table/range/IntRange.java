@@ -14,7 +14,7 @@ public record IntRange(Integer from, Integer to) {
 
     public IntRange {
         if (from != null && to != null && from > to) {
-            throw new IllegalArgumentException("Invalid range: from (%s) is less than to (%s".formatted(from, to));
+            throw new IllegalArgumentException("Invalid range: from (%s) is greater than to (%s)".formatted(from, to));
         }
     }
     public static IntRange parse(String s) {

@@ -149,6 +149,20 @@ class ObjectImportTests {
                 tuple(700.0, 700 + 2.75 * 70));
     }
 
+    @Test
+    void keepsObjectsLaidOutAtTheEdgeOfTheBoardOnIt() throws IOException {
+        // Every board position is within ±100 000 pixels; objects laid out round a spot on that edge stay inside.
+        double edge = 100_000;
+        byte[] archive = objectsArchive("[{\"name\":\"A\",\"width\":4},{\"name\":\"B\",\"width\":4}]");
+
+        imports.importObjects(gm, sessionId, mapId, "Edge.objects.zip", new ByteArrayInputStream(archive), edge, -edge);
+
+        assertThat(onMap()).hasSize(2).allSatisfy(o -> {
+            assertThat(Math.abs(o.getX())).isLessThanOrEqualTo(edge);
+            assertThat(Math.abs(o.getY())).isLessThanOrEqualTo(edge);
+        });
+    }
+
     @Nested
     class Refused {
 
@@ -180,6 +194,14 @@ class ObjectImportTests {
                     + "[{\"name\":\"A\",\"width\":1,\"image\":\"a.txt\"}]}").getBytes(StandardCharsets.UTF_8));
             notAnImage.put("a.txt", "hello".getBytes(StandardCharsets.UTF_8));
             assertThatThrownBy(() -> importArchive(gm, zip(notAnImage))).hasMessageContaining("is not a PNG");
+            assertThat(onMap()).isEmpty();
+        }
+
+        @Test
+        void whenAnObjectIsEmpty() throws IOException {
+            assertThatThrownBy(() -> importArchive(gm, objectsArchive("[{\"name\":\"A\",\"width\":1},null]")))
+                    .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST))
+                    .hasMessageContaining("an empty object");
             assertThat(onMap()).isEmpty();
         }
 

@@ -40,7 +40,7 @@ function newSeed(): number {
 function load(): Partial<Saved> {
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
-    return stored ? migrated(JSON.parse(stored) as Partial<Saved>) : {};
+    return stored ? usable(migrated(JSON.parse(stored) as Partial<Saved>)) : {};
   } catch {
     return {};
   }
@@ -60,8 +60,44 @@ export function migrated(saved: Partial<Saved>): Partial<Saved> {
     ...(saved.generator ? { generator: id(saved.generator) } : {}),
     ...(settings ? { settings: pool && !others['pond'] ? { ...others, pond: pool } : others } : {}),
     ...(Array.isArray(saved.items)
-      ? { items: saved.items.map((item) => ({ ...item, generator: id(item.generator) })) }
+      ? {
+          // Anything that is not an object is left for usable() to drop.
+          items: saved.items.map((item) =>
+            item && typeof item === 'object' ? { ...item, generator: id(item.generator) } : item,
+          ),
+        }
       : {}),
+  };
+}
+
+/**
+ * What was saved, without anything this page could not show: saved data may be from an older version or edited by
+ * hand, and one broken item must not keep the page from opening. Keeps the set's well-formed items (at most a full
+ * set), and the settings and chosen generator only when they are of the right kind.
+ */
+export function usable(saved: Partial<Saved>): Partial<Saved> {
+  const known = (id: unknown): id is GeneratorId => GENERATORS.some((g) => g.id === id);
+  const isObject = (value: unknown): value is Record<string, unknown> =>
+    typeof value === 'object' && value !== null && !Array.isArray(value);
+  const items = Array.isArray(saved.items)
+    ? saved.items
+        .filter(
+          (item: unknown): item is SetItem =>
+            isObject(item) &&
+            typeof item['id'] === 'string' &&
+            typeof item['name'] === 'string' &&
+            known(item['generator']) &&
+            isObject(item['settings']) &&
+            Number.isFinite(item['seed']),
+        )
+        .slice(0, MAX_SET)
+    : undefined;
+  return {
+    ...(known(saved.generator) ? { generator: saved.generator } : {}),
+    ...(isObject(saved.settings) ? { settings: saved.settings } : {}),
+    ...(items ? { items } : {}),
+    ...(typeof saved.fileName === 'string' ? { fileName: saved.fileName } : {}),
+    ...(Number.isInteger(saved.detail) ? { detail: saved.detail } : {}),
   };
 }
 

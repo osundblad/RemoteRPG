@@ -156,11 +156,12 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
         return of(EventType.PARTICIPANT_DISCONNECTED, null).participant(participant).build();
     }
 
-    /** The game master removed a participant from the game for good. */
+    /** A participant changed: their name, role, or the account they are linked to. */
     public static BoardEvent participantUpdated(ParticipantDto participant) {
         return of(EventType.PARTICIPANT_UPDATED, null).participant(participant).build();
     }
 
+    /** The game master removed a participant from the game for good. */
     public static BoardEvent participantRemoved(ParticipantDto participant) {
         return of(EventType.PARTICIPANT_REMOVED, null).participant(participant).build();
     }

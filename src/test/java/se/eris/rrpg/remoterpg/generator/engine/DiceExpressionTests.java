@@ -152,6 +152,21 @@ class DiceExpressionTests {
     }
 
     @Test
+    void anAssignmentMayHaveSpacesAroundItsEquals_asTagParametersMay() {
+        VariableContext v = VariableContext.newInstance();
+
+        assertThat(eval("x = 5", v)).isEqualTo("5");
+        assertThat(eval(" y =$x + 1", v)).isEqualTo("6");
+        assertThat(v.get("y")).contains(6.0);
+        assertThat(eval("$x == 5", v)).isEqualTo("1");
+    }
+
+    @Test
+    void anUnexpectedCharacterAfterAnAssignmentIsNamedRightly() {
+        assertThatThrownBy(() -> eval("x=1 2")).hasMessageContaining("Unexpected '2'");
+    }
+
+    @Test
     void supportsArithmeticAndFunctions() {
         assertThat(eval("2 + 3 * 4")).isEqualTo("14");
         assertThat(eval("(2 + 3) * 4")).isEqualTo("20");
