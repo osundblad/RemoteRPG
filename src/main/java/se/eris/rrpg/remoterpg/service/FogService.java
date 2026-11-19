@@ -70,6 +70,11 @@ public class FogService {
 
     /** What players currently know, per map. Rebuilt from the database after every committed change. */
     private final ConcurrentMap<UUID, Known> cache = new ConcurrentHashMap<>();
+    /**
+     * How many committed changes each map has had: what was loaded while a change committed may be from before it, and
+     * must not stay in the cache.
+     */
+    private final ConcurrentMap<UUID, Long> changes = new ConcurrentHashMap<>();
 
     /**
      * Whether the players know about a map, the fog state they see on it, and whether the turns left on states are
@@ -113,9 +118,15 @@ public class FogService {
         if (cached != null) {
             return cached;
         }
+        long before = changes.getOrDefault(mapId, 0L);
         Known loaded = maps.findById(mapId).map(map -> new Known(map.isRevealed(), load(map), map.isStateTurnsGmOnly()))
                 .orElse(new Known(false, FogContext.disabled(), true));
         cache.put(mapId, loaded);
+        // A change committed while loading may have been read or not: it is not kept then (the next caller loads
+        // again). A change is counted before its entry is removed, so either it is seen here or it removes this one.
+        if (changes.getOrDefault(mapId, 0L) != before) {
+            cache.remove(mapId, loaded);
+        }
         return loaded;
     }
 
@@ -123,7 +134,13 @@ public class FogService {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void invalidate(FogChanged changed) {
-        cache.remove(changed.mapId());
+        forget(changed.mapId());
+    }
+
+    /** Counts a committed change of the map, then drops what the cache knows of it (see {@link #known}). */
+    private void forget(UUID mapId) {
+        changes.merge(mapId, 1L, Long::sum);
+        cache.remove(mapId);
     }
 
     /** Tells the cache that something about a map (its name, visibility, existence) changed. */
@@ -133,7 +150,7 @@ public class FogService {
 
     /** Drops cached map visibility after a whole campaign is deleted. */
     public void removeMaps(List<UUID> mapIds) {
-        mapIds.forEach(cache::remove);
+        mapIds.forEach(this::forget);
     }
 
     /**

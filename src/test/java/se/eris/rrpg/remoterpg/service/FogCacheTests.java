@@ -1,0 +1,58 @@
+package se.eris.rrpg.remoterpg.service;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
+import se.eris.rrpg.remoterpg.domain.GameMap;
+import se.eris.rrpg.remoterpg.repository.FogStateRepository;
+import se.eris.rrpg.remoterpg.repository.GameMapRepository;
+import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
+import se.eris.rrpg.remoterpg.repository.StrokeRepository;
+import se.eris.rrpg.remoterpg.repository.TokenRepository;
+import se.eris.rrpg.remoterpg.repository.WallRepository;
+
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+/** What the players know of a map is cached; a change that commits while it is being loaded must not be lost. */
+class FogCacheTests {
+
+    private final GameMapRepository maps = mock(GameMapRepository.class);
+    private final FogService fog = new FogService(maps, mock(FogStateRepository.class), mock(WallRepository.class),
+            mock(TokenRepository.class), mock(StrokeRepository.class), mock(MapObjectRepository.class),
+            mock(ApplicationEventPublisher.class));
+    private final GameMap map = new GameMap(UUID.randomUUID(), "Town", 0, true);
+
+    private void committed() {
+        fog.invalidate(new FogChanged(map.getSessionId(), map.getId(), null, null));
+    }
+
+    @Test
+    void whatWasLoadedWhileAChangeCommittedIsNotKept() {
+        // The map is read as revealed; before the reader stores it, the GM's hiding commits.
+        when(maps.findById(map.getId())).thenAnswer(_ -> {
+            GameMap read = new GameMap(map.getSessionId(), "Town", 0, true);
+            map.setRevealed(false);
+            committed();
+            return Optional.of(read);
+        }).thenAnswer(_ -> Optional.of(map));
+
+        assertThat(fog.isRevealed(map.getId())).isTrue(); // the reader's own answer is what it read
+        assertThat(fog.isRevealed(map.getId())).isFalse(); // but the next one loads the change
+    }
+
+    @Test
+    void whatWasLoadedWithNoChangeMeanwhileIsKept() {
+        when(maps.findById(map.getId())).thenReturn(Optional.of(map));
+
+        assertThat(fog.isRevealed(map.getId())).isTrue();
+        map.setRevealed(false); // not committed: the cache still answers
+        assertThat(fog.isRevealed(map.getId())).isTrue();
+
+        committed();
+        assertThat(fog.isRevealed(map.getId())).isFalse();
+    }
+}
