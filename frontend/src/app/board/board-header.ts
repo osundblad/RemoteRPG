@@ -1,4 +1,14 @@
-import { Component, computed, ElementRef, input, output, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  computed,
+  ElementRef,
+  HostListener,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { ConnectionState } from '../core/board-socket.service';
 import { Icon } from '../ui/icon';
 import { ToolDisplay } from './board-toolbar';
@@ -7,8 +17,9 @@ import { ConfirmDialog } from './confirm-dialog';
 import { copyInviteLink } from './invite-link';
 
 /**
- * Top bar: campaign (the GM renames it with a double-click), who you are, the invite code (GM), the tool in hand with its color, the player view switch (GM),
- * connection status (a dot while connected, spelled out while not), leave, the GM's pages, settings and help.
+ * Top bar: campaign (the GM renames it with a double-click), who you are, Invite (GM: a box with the invite link and
+ * join code), the tool in hand with its color, the player view switch (GM), connection status (a dot while connected,
+ * spelled out while not), leave, and the GM's pages, settings and help, each with an icon and a word.
  */
 @Component({
   selector: 'app-board-header',
@@ -49,18 +60,37 @@ import { copyInviteLink } from './invite-link';
     </span>
     @if (isGm() && joinCode(); as code) {
       <span class="invite">
-        Join code <code>{{ code }}</code>
-        <button type="button" class="small" (click)="copyInvite(code)">
-          {{ copied() ? 'Copied' : 'Copy invite link' }}
-        </button>
         <button
           type="button"
-          class="small"
-          title="A new join code: the old one, and invite links with it, stop working"
-          (click)="confirmingNewCode.set(true)"
+          class="small labelled"
+          aria-haspopup="dialog"
+          [attr.aria-expanded]="inviteOpen()"
+          title="The invite link and join code for the players"
+          (click)="inviteOpen.set(!inviteOpen())"
         >
-          New code
+          <app-icon name="people" [size]="14" /> Invite
         </button>
+        @if (inviteOpen()) {
+          <div class="invite-box" role="dialog" aria-label="Invite players">
+            <p>Send the players the link. They can also type the join code on the front page.</p>
+            <p class="code-row">
+              Join code <code>{{ code }}</code>
+            </p>
+            <div class="buttons">
+              <button type="button" class="small primary" (click)="copyInvite(code)">
+                {{ copied() ? 'Copied' : 'Copy invite link' }}
+              </button>
+              <button
+                type="button"
+                class="small"
+                title="A new join code: the old one, and invite links with it, stop working"
+                (click)="confirmingNewCode.set(true)"
+              >
+                New code
+              </button>
+            </div>
+          </div>
+        }
       </span>
       <app-confirm-dialog
         [open]="confirmingNewCode()"
@@ -120,41 +150,41 @@ import { copyInviteLink } from './invite-link';
     @if (isGm()) {
       <button
         type="button"
-        class="icon"
+        class="small labelled"
         aria-label="Random tables"
         title="Random tables: your table projects and other game masters' public ones"
         (click)="openGenerator.emit()"
       >
-        <app-icon name="dice" />
+        <app-icon name="dice" [size]="16" /> Tables
       </button>
       <button
         type="button"
-        class="icon"
+        class="small labelled"
         aria-label="Game sessions"
         title="Game sessions: your campaigns, their downloads and images"
         (click)="openAdmin.emit()"
       >
-        <app-icon name="admin" />
+        <app-icon name="admin" [size]="16" /> Game sessions
       </button>
     }
     <button
       type="button"
-      class="icon"
+      class="small labelled"
       aria-label="Settings"
       title="Settings"
       (click)="openSettings.emit()"
     >
-      <app-icon name="settings" />
+      <app-icon name="settings" [size]="16" /> Settings
     </button>
     <a
-      class="icon help"
+      class="small labelled help"
       href="#/help"
       target="_blank"
       rel="noopener"
       aria-label="Help"
       title="Help: how everything works (opens in a new tab, so the game stays open here)"
     >
-      <app-icon name="help" />
+      <app-icon name="help" [size]="16" /> Help
     </a>
   `,
   styles: `
@@ -232,14 +262,50 @@ import { copyInviteLink } from './invite-link';
       background: #c08a1e;
       color: #000;
     }
-    /* Help is a link, as it opens in a new tab, drawn like the icon buttons beside it. */
-    a.icon {
+    /* Help is a link, as it opens in a new tab, drawn like the buttons beside it. */
+    a.help {
+      padding: var(--space-xs) var(--space-sm);
       background: var(--field);
       border: 1px solid var(--border);
       border-radius: var(--radius);
+      font-size: var(--text-sm);
+      text-decoration: none;
+      color: inherit;
     }
-    a.icon:hover {
+    a.help:hover {
       border-color: var(--accent);
+    }
+    .labelled {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-xs);
+    }
+    .invite {
+      position: relative;
+    }
+    .invite-box {
+      position: absolute;
+      top: calc(100% + var(--space-xs));
+      left: 0;
+      z-index: 60;
+      width: 18rem;
+      padding: var(--space-md);
+      background: var(--panel);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      box-shadow: 0 6px 24px #0009;
+    }
+    .invite-box p {
+      margin: 0 0 var(--space-sm);
+      color: var(--muted);
+      font-size: var(--text-sm);
+    }
+    .invite-box .code-row {
+      color: var(--text);
+    }
+    .invite-box .buttons {
+      display: flex;
+      gap: var(--space-xs);
     }
     .icon {
       display: inline-flex;
@@ -286,6 +352,24 @@ export class BoardHeader {
   readonly openSettings = output<void>();
 
   protected readonly copied = signal(false);
+  /** Whether the invite box is open; Escape or a click elsewhere closes it. */
+  protected readonly inviteOpen = signal(false);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+
+  @HostListener('document:keydown.escape')
+  protected closeInviteOnEscape(): void {
+    if (!this.confirmingNewCode()) {
+      this.inviteOpen.set(false);
+    }
+  }
+
+  @HostListener('document:click', ['$event'])
+  protected closeInviteOutside(event: MouseEvent): void {
+    const invite = this.host.nativeElement.querySelector('.invite');
+    if (this.inviteOpen() && !this.confirmingNewCode() && !invite?.contains(event.target as Node)) {
+      this.inviteOpen.set(false);
+    }
+  }
   /** Whether the GM is editing the campaign's name. */
   protected readonly renaming = signal(false);
   private readonly renameInput = viewChild<ElementRef<HTMLInputElement>>('rename');

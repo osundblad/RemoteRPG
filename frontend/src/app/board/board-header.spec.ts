@@ -182,6 +182,8 @@ describe('BoardHeader campaign roles', () => {
       [...root.querySelectorAll('button')].find(
         (b) => b.textContent?.trim() === label,
       ) as HTMLButtonElement;
+    button('Invite').click();
+    fixture.detectChanges();
 
     button('New code').click();
     fixture.detectChanges();
@@ -238,5 +240,71 @@ describe('BoardHeader help', () => {
     const help = render(isGm).root.querySelector<HTMLAnchorElement>('a[aria-label="Help"]')!;
     expect(help.getAttribute('href')).toBe('#/help');
     expect(help.target).toBe('_blank');
+  });
+});
+
+describe('BoardHeader invite', () => {
+  function withCode() {
+    const made = render(true);
+    made.fixture.componentRef.setInput('joinCode', 'ABCD2345');
+    made.fixture.detectChanges();
+    const invite = () =>
+      [...made.root.querySelectorAll('button')].find(
+        (b) => b.textContent?.trim() === 'Invite',
+      ) as HTMLButtonElement;
+    const box = () => made.root.querySelector('[role=dialog][aria-label="Invite players"]');
+    return { ...made, invite, box };
+  }
+
+  it('keeps the join code and invite link in a box behind one Invite button', () => {
+    const { fixture, invite, box } = withCode();
+    expect(box()).toBeNull();
+    expect(invite().getAttribute('aria-expanded')).toBe('false');
+
+    invite().click();
+    fixture.detectChanges();
+
+    expect(invite().getAttribute('aria-expanded')).toBe('true');
+    expect(box()?.querySelector('code')?.textContent).toBe('ABCD2345');
+    expect(box()?.textContent).toContain('Copy invite link');
+    expect(box()?.textContent).toContain('New code');
+  });
+
+  it('closes the box with Escape or a click elsewhere, but not with a click in it', () => {
+    const { fixture, root, invite, box } = withCode();
+    document.body.appendChild(root);
+    invite().click();
+    fixture.detectChanges();
+
+    (box() as HTMLElement).click();
+    fixture.detectChanges();
+    expect(box()).not.toBeNull();
+
+    document.body.click();
+    fixture.detectChanges();
+    expect(box()).toBeNull();
+
+    invite().click();
+    fixture.detectChanges();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+    expect(box()).toBeNull();
+    root.remove();
+  });
+
+  it('gives no Invite to players', () => {
+    const { root } = render(false);
+    expect(
+      [...root.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Invite'),
+    ).toBe(false);
+  });
+});
+
+describe('BoardHeader page buttons', () => {
+  it('says in words what each page button opens', () => {
+    const words = [...render(true).root.querySelectorAll('.labelled')].map((b) =>
+      b.textContent?.trim(),
+    );
+    expect(words).toEqual(['Tables', 'Game sessions', 'Settings', 'Help']);
   });
 });

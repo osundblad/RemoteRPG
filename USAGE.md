@@ -25,7 +25,8 @@ This file contains usage instructions for RemoteRPG, if you want information on 
    is used), and clicks **Create game as Game Master**.
    The GM can rename the campaign later: double-click its name at the top of the board, or change it under
    **Settings › Campaign**. Everybody in the campaign sees the new name at once.
-2. The GM sends the **invite link** (button "Copy invite link") or the 8-character **join code** to the players.
+2. The GM sends the **invite link** (**Invite** in the top bar, then **Copy invite link**) or the 8-character **join
+   code** shown there to the players.
 3. Players open the link, or enter the code on the front page, type a name (signed-in players join under their
    display name, which they can change on the front page), and join.
 4. The GM uploads a map (right panel > Map, per map), then adds tokens (right panel > Tokens). A PC token is
@@ -52,7 +53,7 @@ right panel, under whichever section you pick (alone, it fills the panel), and i
 icon then puts the cursor in the dice field. Press the pin again to make Dice a section like the others. The pin is
 remembered in your browser.
 
-The **?** at the right end of the top bar opens this guide in a new tab, so the game stays open in its own.
+**Help** at the right end of the top bar opens this guide in a new tab, so the game stays open in its own.
 
 ### The PC/NPC panel
 
@@ -293,7 +294,7 @@ sent in full and only covered by the fog on screen, so a technically skilled pla
 matters, split the map into parts or only upload what is already known to the party.
 
 Anyone who has the join code can join the game. Treat the code like a password and share it only with your group;
-**New code** next to it in the top bar makes a new one, after asking, and the old code (and invite links with it) stop
+**New code** in the **Invite** box of the top bar makes a new one, after asking, and the old code (and invite links with it) stop
 working; players already in the game stay in it.
 
 ### Owner, GMs and players
@@ -437,7 +438,7 @@ Players have no accounts, but each player gets a secret **rejoin key** that prov
 
 ## Random tables (GM)
 
-The die button in the top bar (GM only) opens **Random tables**: projects of tables to roll on, apart from any
+**Tables** in the top bar (GM only) opens **Random tables**: projects of tables to roll on, apart from any
 campaign. The players never see them.
 
 - **Projects** belong to the Google account you signed in with to host (without the Google sign-in, as in

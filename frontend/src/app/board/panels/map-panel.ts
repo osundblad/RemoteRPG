@@ -39,66 +39,6 @@ export const MIN_OPACITY_PERCENT = 5;
   imports: [BackgroundDialog, ColorPicker, Icon, ImageColorSelector],
   template: `
     <fieldset>
-      <legend>Size</legend>
-      <div class="size">
-        <label class="field"
-          >Width
-          <input
-            type="number"
-            aria-label="Board width in squares"
-            [min]="currentColumns()"
-            [max]="max"
-            step="1"
-            [value]="columns()"
-            (input)="columns.set(numberOf($event))"
-          />
-        </label>
-        <label class="field"
-          >Height
-          <input
-            type="number"
-            aria-label="Board height in squares"
-            [min]="currentRows()"
-            [max]="max"
-            step="1"
-            [value]="rows()"
-            (input)="rows.set(numberOf($event))"
-          />
-        </label>
-      </div>
-      <div class="grow">
-        <div class="anchor-box">
-          <span class="anchor-label" aria-hidden="true">Keep in place</span>
-          <div class="anchor" role="group" aria-label="Part of the board that stays in place">
-            @for (cell of anchorCells; track cell.label) {
-              <button
-                type="button"
-                class="cell"
-                [class.selected]="isAnchor(cell)"
-                [attr.aria-label]="'Keep ' + cell.label + ' in place'"
-                [attr.aria-pressed]="isAnchor(cell)"
-                [title]="'Grow away from the ' + cell.label"
-                (click)="anchor.set(cell)"
-              ></button>
-            }
-          </div>
-        </div>
-        <div class="grow-actions">
-          <button type="button" [disabled]="!canApply()" (click)="apply()">Set board size</button>
-          <button type="button" [disabled]="!map()" (click)="fit()">Fit to content</button>
-        </div>
-      </div>
-      @if (shrinking() || fitMessage()) {
-        <p class="hint" [class.error]="shrinking()">
-          @if (shrinking()) {
-            Set board size can only grow the board; Fit to content also shrinks it.
-          } @else {
-            {{ fitMessage() }}
-          }
-        </p>
-      }
-    </fieldset>
-    <fieldset>
       <legend>Background</legend>
       <app-image-color-selector
         imageType="BACKGROUND"
@@ -243,6 +183,66 @@ export const MIN_OPACITY_PERCENT = 5;
           </button>
         </div>
       </div>
+    </fieldset>
+    <fieldset>
+      <legend>Size</legend>
+      <div class="size">
+        <label class="field"
+          >Width
+          <input
+            type="number"
+            aria-label="Board width in squares"
+            [min]="currentColumns()"
+            [max]="max"
+            step="1"
+            [value]="columns()"
+            (input)="columns.set(numberOf($event))"
+          />
+        </label>
+        <label class="field"
+          >Height
+          <input
+            type="number"
+            aria-label="Board height in squares"
+            [min]="currentRows()"
+            [max]="max"
+            step="1"
+            [value]="rows()"
+            (input)="rows.set(numberOf($event))"
+          />
+        </label>
+      </div>
+      <div class="grow">
+        <div class="anchor-box">
+          <span class="anchor-label" aria-hidden="true">Keep in place</span>
+          <div class="anchor" role="group" aria-label="Part of the board that stays in place">
+            @for (cell of anchorCells; track cell.label) {
+              <button
+                type="button"
+                class="cell"
+                [class.selected]="isAnchor(cell)"
+                [attr.aria-label]="'Keep ' + cell.label + ' in place'"
+                [attr.aria-pressed]="isAnchor(cell)"
+                [title]="'Grow away from the ' + cell.label"
+                (click)="anchor.set(cell)"
+              ></button>
+            }
+          </div>
+        </div>
+        <div class="grow-actions">
+          <button type="button" [disabled]="!canApply()" (click)="apply()">Set board size</button>
+          <button type="button" [disabled]="!map()" (click)="fit()">Fit to content</button>
+        </div>
+      </div>
+      @if (shrinking() || fitMessage()) {
+        <p class="hint" [class.error]="shrinking()">
+          @if (shrinking()) {
+            Set board size can only grow the board; Fit to content also shrinks it.
+          } @else {
+            {{ fitMessage() }}
+          }
+        </p>
+      }
     </fieldset>
     <fieldset class="grid" [class.off]="!gridOn()">
       <legend>Grid</legend>

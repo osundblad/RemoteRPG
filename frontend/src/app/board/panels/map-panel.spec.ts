@@ -51,9 +51,8 @@ describe('MapPanel', () => {
     const emitted: BoardGrowth[] = [];
     fixture.componentInstance.grow.subscribe((growth) => emitted.push(growth));
     const el: HTMLElement = fixture.nativeElement;
-    const numbers = Array.from(el.querySelectorAll('input[type=number]')).filter(
-      (input) => !input.getAttribute('aria-label')?.includes('offset'),
-    ) as HTMLInputElement[];
+    const sizeField = (label: string) =>
+      el.querySelector(`input[aria-label="${label}"]`) as HTMLInputElement;
     const buttonNamed = (text: string) =>
       Array.from(el.querySelectorAll('button')).find((b) =>
         b.textContent?.includes(text),
@@ -79,8 +78,8 @@ describe('MapPanel', () => {
       fixture,
       el,
       emitted,
-      width: numbers[0],
-      height: numbers[1],
+      width: sizeField('Board width in squares'),
+      height: sizeField('Board height in squares'),
       button,
       fit,
       anchor,
@@ -88,6 +87,15 @@ describe('MapPanel', () => {
       hint,
     };
   }
+
+  it('puts the picture first, as it is what a new map needs first, then the size and the grid', () => {
+    const { el } = setup(map());
+    expect([...el.querySelectorAll('legend')].map((l) => l.textContent?.trim())).toEqual([
+      'Background',
+      'Size',
+      'Grid',
+    ]);
+  });
 
   it('shows no image heading without a background', () => {
     const { el } = setup(map());
