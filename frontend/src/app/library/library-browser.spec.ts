@@ -330,11 +330,13 @@ describe('LibraryBrowser', () => {
       api.createLabel.mockReturnValue(throwError(() => new Error('conflict')));
       await settle();
 
-      await createLabel('.filters', 'lion');
+      await createLabel('.filters', 'griffin');
 
-      expect(el.querySelector('.error')?.textContent).toContain('Could not add the label lion');
+      expect(el.querySelector('.error')?.textContent).toContain('Could not add the label griffin');
       // The field stays open with the name, to correct it.
-      expect((el.querySelector('input[name="newLabel"]') as HTMLInputElement).value).toBe('lion');
+      expect((el.querySelector('input[name="newLabel"]') as HTMLInputElement).value).toBe(
+        'griffin',
+      );
     });
   });
 });

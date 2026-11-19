@@ -560,6 +560,7 @@ pictures for maps: objects, tokens and backgrounds. Anyone signed in, with an ac
     in its name field, take a label off with its **×**, and delete it with its trashcan (campaigns keep their copies).
     To add labels, type part of a name in **Find a label**: the labels it lacks that match are listed A to Z; click one,
     or press Enter for the first. For a label that does not exist yet, click **+** after the search: a field opens
-    with what you typed; press Enter to create the label and put it on the picture, or Escape to leave it. The tools
-    stay in view while you scroll, so you can label one picture after another.
+    with what you typed; press Enter to create the label and put it on the picture (a label that already has that name,
+    in any case, is put on instead), or Escape to leave it. The tools stay in view while you scroll, so you can label
+    one picture after another.
   - Under **Manage labels** labels are renamed (the pictures keep them) or deleted (taken off every picture).

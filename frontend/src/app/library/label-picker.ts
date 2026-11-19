@@ -93,6 +93,8 @@ import { Icon } from '../ui/icon';
         <span class="hint">
           @if (!query().trim()) {
             No other labels.
+          } @else if (alreadyChosen(); as label) {
+            {{ label.name }} is already chosen.
           } @else if (create() && !creating()) {
             No label matches. Use + to create “{{ query().trim() }}”.
           } @else {
@@ -209,9 +211,16 @@ export class LabelPicker {
       .filter((l) => !chosen.has(l.id) && l.name.toLowerCase().includes(query))
       .sort((a, b) => a.name.localeCompare(b.name));
   });
+  /** The chosen label named exactly as typed (in any case), if any. */
+  protected readonly alreadyChosen = computed(() => {
+    const query = this.query().trim().toLowerCase();
+    return this.chosen().find((l) => l.name.toLowerCase() === query) ?? null;
+  });
   private readonly search = viewChild<ElementRef<HTMLInputElement>>('search');
   private readonly plus = viewChild<ElementRef<HTMLButtonElement>>('plus');
   private readonly newLabel = viewChild<ElementRef<HTMLInputElement>>('newLabel');
+  /** Whether a new label is being created, waiting for the server. */
+  private submitting = false;
 
   /** Empties the search and closes the new label's field, as when picking for something else. */
   reset(): void {
@@ -254,16 +263,35 @@ export class LabelPicker {
     }
   }
 
+  /**
+   * Creates the label named in the field. A label by that name (in any case) is used instead, as creating it again
+   * would fail; a second submit while the first is still waiting for the server is ignored.
+   */
   protected async submitNew(event: Event): Promise<void> {
     event.preventDefault();
     const name = this.query().trim();
     const create = this.create();
-    if (!name || !create) {
+    if (!name || !create || this.submitting) {
       return;
     }
-    if (await create(name)) {
-      this.reset();
-      this.focusAfterRender(() => this.search());
+    const existing = this.labels().find((l) => l.name.toLowerCase() === name.toLowerCase());
+    if (existing) {
+      if (this.chosen().some((l) => l.id === existing.id)) {
+        this.reset();
+        this.focusAfterRender(() => this.search());
+      } else {
+        this.add(existing.id);
+      }
+      return;
+    }
+    this.submitting = true;
+    try {
+      if (await create(name)) {
+        this.reset();
+        this.focusAfterRender(() => this.search());
+      }
+    } finally {
+      this.submitting = false;
     }
   }
 

@@ -175,6 +175,61 @@ describe('LabelPicker', () => {
       expect(document.activeElement).toBe(search());
     });
 
+    it('uses the label there is by that name, in any case, instead of creating it again', async () => {
+      const create = vi.fn(async () => true);
+      const { added, search, settle, plus, newField, type } = setup({ create });
+      await settle();
+      plus()!.click();
+      await settle();
+
+      await type(newField()!, ' Lion ');
+      newField()!.form!.dispatchEvent(new Event('submit'));
+      await settle();
+
+      expect(create).not.toHaveBeenCalled();
+      expect(added).toEqual(['l']);
+      expect(newField()).toBeNull();
+      expect(search().value).toBe('');
+    });
+
+    it('just closes the field when the label by that name is already chosen', async () => {
+      const create = vi.fn(async () => true);
+      const { el, added, search, settle, plus, newField, type } = setup({
+        create,
+        chosen: [{ id: 'l', name: 'lion' }],
+      });
+      await settle();
+      await type(search(), 'lion');
+      expect(el.querySelector('.matches')?.textContent).toContain('lion is already chosen.');
+
+      plus()!.click();
+      await settle();
+      newField()!.form!.dispatchEvent(new Event('submit'));
+      await settle();
+
+      expect(create).not.toHaveBeenCalled();
+      expect(added).toEqual([]);
+      expect(newField()).toBeNull();
+    });
+
+    it('creates a label once when submitted again while waiting for the server', async () => {
+      let answer: (created: boolean) => void = () => undefined;
+      const create = vi.fn(() => new Promise<boolean>((resolve) => (answer = resolve)));
+      const { settle, plus, newField, type } = setup({ create });
+      await settle();
+      plus()!.click();
+      await settle();
+      await type(newField()!, 'griffin');
+
+      newField()!.form!.dispatchEvent(new Event('submit'));
+      newField()!.form!.dispatchEvent(new Event('submit'));
+      answer(true);
+      await settle();
+
+      expect(create).toHaveBeenCalledTimes(1);
+      expect(newField()).toBeNull();
+    });
+
     it('keeps the field open with the name when creating fails', async () => {
       const create = vi.fn(async () => false);
       const { settle, plus, newField, type } = setup({ create });
@@ -182,12 +237,12 @@ describe('LabelPicker', () => {
       plus()!.click();
       await settle();
 
-      await type(newField()!, 'lion');
+      await type(newField()!, 'griffin');
       newField()!.form!.dispatchEvent(new Event('submit'));
       await settle();
 
-      expect(create).toHaveBeenCalledWith('lion');
-      expect(newField()?.value).toBe('lion');
+      expect(create).toHaveBeenCalledWith('griffin');
+      expect(newField()?.value).toBe('griffin');
     });
 
     it('closes the field on Escape, or when left empty, without creating', async () => {
