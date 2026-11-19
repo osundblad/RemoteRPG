@@ -10,6 +10,7 @@ import {
   shade,
   text,
 } from './object-generator';
+import { mottle, softInk, withCastShadow } from './realism';
 
 /** Wooden tables seen from above: planks with grain and knots, and perhaps a cloth and things on top. */
 
@@ -140,9 +141,12 @@ export const TABLES: ObjectGenerator = {
       }
     };
 
-    top(size * 0.04, size * 0.05);
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
-    ctx.fill();
+    // The table's soft shadow on the floor.
+    withCastShadow(ctx, size * 0.05, () => {
+      top();
+      ctx.fillStyle = wood;
+      ctx.fill();
+    });
 
     ctx.save();
     top();
@@ -155,6 +159,7 @@ export const TABLES: ObjectGenerator = {
       ctx.translate(-w / 2, -h / 2);
     }
     planks(ctx, w, h, size, wood, seed, rand, ink);
+    mottle(ctx, 0, 0, w, h, seed + 5, { scale: size * 0.15, light: 30, dark: 40 });
     ctx.restore();
 
     // A bevel: light along the top left of the edge, the outline inked.
@@ -163,27 +168,35 @@ export const TABLES: ObjectGenerator = {
     ctx.lineWidth = ink;
     ctx.stroke();
     top();
-    ctx.strokeStyle = shade(wood, -0.65);
-    ctx.lineWidth = ink;
+    ctx.strokeStyle = softInk(shade(wood, -0.65), 0.5);
+    ctx.lineWidth = ink * 0.7;
     ctx.stroke();
 
     const cloth = (CLOTHS[text(settings, 'cloth')] ?? CLOTHS['none']).color;
     if (cloth) {
-      top(0, 0, size * 0.14);
-      const lit = ctx.createRadialGradient(
-        w * 0.35,
-        h * 0.3,
-        size * 0.05,
-        w / 2,
-        h / 2,
-        Math.max(w, h) * 0.6,
+      withCastShadow(
+        ctx,
+        size * 0.015,
+        () => {
+          top(0, 0, size * 0.14);
+          const lit = ctx.createRadialGradient(
+            w * 0.35,
+            h * 0.3,
+            size * 0.05,
+            w / 2,
+            h / 2,
+            Math.max(w, h) * 0.6,
+          );
+          lit.addColorStop(0, shade(cloth, 0.25));
+          lit.addColorStop(1, shade(cloth, -0.15));
+          ctx.fillStyle = lit;
+          ctx.fill();
+        },
+        0.6,
       );
-      lit.addColorStop(0, shade(cloth, 0.25));
-      lit.addColorStop(1, shade(cloth, -0.15));
-      ctx.fillStyle = lit;
-      ctx.fill();
-      ctx.strokeStyle = shade(cloth, -0.45);
-      ctx.lineWidth = ink * 0.7;
+      top(0, 0, size * 0.14);
+      ctx.strokeStyle = softInk(shade(cloth, -0.45), 0.5);
+      ctx.lineWidth = ink * 0.5;
       ctx.stroke();
     }
     if (flag(settings, 'things')) {
@@ -250,7 +263,7 @@ function planks(
       }
     }
     if (i > 0) {
-      ctx.strokeStyle = rgba(shade(wood, -0.7), 0.8);
+      ctx.strokeStyle = rgba(shade(wood, -0.7), 0.55);
       ctx.lineWidth = Math.max(1, ink * 0.6);
       ctx.beginPath();
       ctx.moveTo(...at(0, v0));
@@ -290,25 +303,36 @@ function things(
     placed.push({ x, y, r });
     candle = false;
     if (kind === 'plate') {
-      ctx.fillStyle = '#f1efe6';
-      ctx.strokeStyle = '#6f6a5c';
-      ctx.lineWidth = ink * 0.6;
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
+      withCastShadow(
+        ctx,
+        r * 0.12,
+        () => {
+          ctx.fillStyle = '#f1efe6';
+          ctx.beginPath();
+          ctx.arc(x, y, r, 0, Math.PI * 2);
+          ctx.fill();
+        },
+        0.6,
+      );
+      ctx.strokeStyle = softInk('#6f6a5c', 0.6);
+      ctx.lineWidth = ink * 0.4;
       ctx.stroke();
       ctx.beginPath();
       ctx.arc(x, y, r * 0.65, 0, Math.PI * 2);
       ctx.strokeStyle = 'rgba(111, 106, 92, 0.5)';
       ctx.stroke();
     } else if (kind === 'mug') {
-      ctx.fillStyle = '#7a5a3a';
-      ctx.fillRect(x + r * 0.7, y - r * 0.25, r * 0.6, r * 0.5);
+      withCastShadow(ctx, r * 0.3, () => {
+        ctx.fillStyle = '#7a5a3a';
+        ctx.fillRect(x + r * 0.7, y - r * 0.25, r * 0.6, r * 0.5);
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      });
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#3a2a1a';
-      ctx.lineWidth = ink * 0.6;
+      ctx.strokeStyle = softInk('#3a2a1a', 0.5);
+      ctx.lineWidth = ink * 0.4;
       ctx.stroke();
       ctx.fillStyle = '#c99a3a';
       ctx.beginPath();
@@ -322,12 +346,14 @@ function things(
       ctx.beginPath();
       ctx.arc(x, y, r * 3, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = '#f3ead2';
-      ctx.strokeStyle = '#8a7a5a';
-      ctx.lineWidth = ink * 0.5;
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
+      withCastShadow(ctx, r * 0.3, () => {
+        ctx.fillStyle = '#f3ead2';
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.strokeStyle = softInk('#8a7a5a', 0.6);
+      ctx.lineWidth = ink * 0.4;
       ctx.stroke();
       ctx.fillStyle = '#ffcf4a';
       ctx.beginPath();
@@ -389,12 +415,19 @@ function drawChairs(
     ctx.rotate(seat.facing + between(rand, -0.12, 0.12));
     const half = depth * 0.45;
     // The seat, then the back on the side away from the table.
+    // The chair's soft shadow; shadow offsets ignore the rotation, so it falls to the bottom right anyway.
+    ctx.save();
+    ctx.shadowColor = 'rgba(20, 28, 40, 0.4)';
+    ctx.shadowBlur = depth * 0.12;
+    ctx.shadowOffsetX = depth * 0.12;
+    ctx.shadowOffsetY = depth * 0.16;
     ctx.beginPath();
     ctx.roundRect(-half, -half, half * 2, half * 2, half * 0.25);
     ctx.fillStyle = color;
     ctx.fill();
-    ctx.strokeStyle = shade(wood, -0.65);
-    ctx.lineWidth = ink * 0.7;
+    ctx.restore();
+    ctx.strokeStyle = softInk(shade(wood, -0.65), 0.5);
+    ctx.lineWidth = ink * 0.5;
     ctx.stroke();
     ctx.beginPath();
     ctx.roundRect(-half - depth * 0.08, -half, depth * 0.16, half * 2, depth * 0.05);

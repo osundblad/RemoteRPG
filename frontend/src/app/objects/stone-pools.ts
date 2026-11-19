@@ -11,6 +11,7 @@ import {
   text,
 } from './object-generator';
 import { inside, offset, Point, tracePolygon } from './shapes';
+import { mottle, softInk, withCastShadow } from './realism';
 import { loadStatueParts } from './statue-part-library';
 import { CONDITION_OPTIONS, CONDITIONS, cracks, drawStatue, FIGURES } from './statues';
 
@@ -217,28 +218,34 @@ export const STONE_POOLS: ObjectGenerator = {
     const outer = outline(pool, 0);
     const inner = outline(pool, pool.rim);
 
-    tracePolygon(
-      ctx,
-      outer.map((p) => ({ x: p.x + size * 0.025, y: p.y + size * 0.03 })),
-    );
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
-    ctx.fill();
-    // The bedding under the rim shows in the joints, and where a stone is missing.
-    tracePolygon(ctx, outer);
-    ctx.fillStyle =
-      pool.condition === 'ruined'
-        ? '#5a4a36'
-        : shade(pool.stone, pool.rimKind === 'concrete' ? -0.3 : -0.55);
-    ctx.fill();
+    // The bedding under the rim shows in the joints, and where a stone is missing; it casts the pool's soft shadow.
+    withCastShadow(ctx, size * 0.035, () => {
+      tracePolygon(ctx, outer);
+      ctx.fillStyle =
+        pool.condition === 'ruined'
+          ? '#5a4a36'
+          : shade(pool.stone, pool.rimKind === 'concrete' ? -0.3 : -0.55);
+      ctx.fill();
+    });
 
     basin(pool, inner);
     if (pool.water && flag(settings, 'coins')) {
       coins(pool, inner);
     }
     rimStones(pool);
+    // The rim's stone mottled.
+    ctx.save();
+    ctx.beginPath();
+    for (const ring of [outer, inner]) {
+      ring.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+      ctx.closePath();
+    }
+    ctx.clip('evenodd');
+    mottle(ctx, 0, 0, w, h, seed + 11, { scale: size * 0.06, light: 55, dark: 70 });
+    ctx.restore();
     tracePolygon(ctx, outer);
-    ctx.strokeStyle = shade(pool.stone, -0.7);
-    ctx.lineWidth = pool.ink;
+    ctx.strokeStyle = softInk(shade(pool.stone, -0.6), 0.5);
+    ctx.lineWidth = pool.ink * 0.6;
     ctx.stroke();
 
     const fountain = fountainOf(settings);
@@ -351,14 +358,20 @@ function basin(pool: Basin, inner: Point[]): void {
   } else {
     flagstones(pool, inner);
   }
-  // The rim's shadow, the light coming from the top left.
-  tracePolygon(
-    ctx,
-    inner.map((p) => ({ x: p.x + size * 0.03, y: p.y + size * 0.035 })),
-  );
-  ctx.strokeStyle = 'rgba(0, 0, 0, 0.4)';
-  ctx.lineWidth = size * 0.07;
-  ctx.stroke();
+  // The rim's shadow, the light coming from the top left: soft, in two widths.
+  for (const [width, alpha] of [
+    [0.1, 0.2],
+    [0.05, 0.28],
+  ] as const) {
+    tracePolygon(
+      ctx,
+      inner.map((p) => ({ x: p.x + size * 0.03, y: p.y + size * 0.035 })),
+    );
+    ctx.strokeStyle = rgba('#000000', alpha);
+    ctx.lineWidth = size * width;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+  }
   ctx.restore();
 }
 
@@ -385,7 +398,7 @@ function flagstones(pool: Basin, inner: Point[]): void {
       ctx.rect(x, y, length, course);
       ctx.fillStyle = shade(stone, between(rand, -0.4, -0.2));
       ctx.fill();
-      ctx.strokeStyle = shade(stone, -0.65);
+      ctx.strokeStyle = softInk(shade(stone, -0.65), 0.55);
       ctx.lineWidth = pool.ink * 0.5;
       ctx.stroke();
       x += length;
@@ -532,8 +545,8 @@ function rimStones(pool: Basin): void {
     lit.addColorStop(1, shade(stone, -0.12 + tone));
     ctx.fillStyle = lit;
     ctx.fill();
-    ctx.strokeStyle = rgba(shade(stone, -0.6), 0.7);
-    ctx.lineWidth = pool.ink * 0.4;
+    ctx.strokeStyle = softInk(shade(stone, -0.6), 0.45);
+    ctx.lineWidth = pool.ink * 0.35;
     ctx.stroke();
     if (condition !== 'kept' && rand() < 0.35) {
       const patch = small ? pool.rim / courses : pool.rim;
@@ -639,8 +652,8 @@ function concreteRim(pool: Basin): void {
   }
   ctx.restore();
   ring();
-  ctx.strokeStyle = shade(stone, -0.55);
-  ctx.lineWidth = pool.ink * 0.6;
+  ctx.strokeStyle = softInk(shade(stone, -0.55), 0.5);
+  ctx.lineWidth = pool.ink * 0.5;
   ctx.stroke();
 }
 
@@ -664,15 +677,20 @@ function drawFountain(pool: Basin, inner: Point[], fountain: string, figure: str
   );
   const flowing = water !== null && condition !== 'ruined';
   const ring = (r: number, tone: number, filled: Water | null) => {
+    // Each bowl casts its soft shadow on what lies under it.
+    withCastShadow(ctx, r * 0.12, () => {
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      const lit = ctx.createRadialGradient(cx - r * 0.4, cy - r * 0.4, r * 0.1, cx, cy, r);
+      lit.addColorStop(0, shade(stone, 0.25 + tone));
+      lit.addColorStop(1, shade(stone, -0.2 + tone));
+      ctx.fillStyle = lit;
+      ctx.fill();
+    });
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    const lit = ctx.createRadialGradient(cx - r * 0.4, cy - r * 0.4, r * 0.1, cx, cy, r);
-    lit.addColorStop(0, shade(stone, 0.25 + tone));
-    lit.addColorStop(1, shade(stone, -0.2 + tone));
-    ctx.fillStyle = lit;
-    ctx.fill();
-    ctx.strokeStyle = shade(stone, -0.7);
-    ctx.lineWidth = pool.ink * 0.7;
+    ctx.strokeStyle = softInk(shade(stone, -0.7), 0.5);
+    ctx.lineWidth = pool.ink * 0.5;
     ctx.stroke();
     if (filled) {
       ctx.beginPath();
@@ -742,7 +760,7 @@ function drawFountain(pool: Basin, inner: Point[], fountain: string, figure: str
         ctx.closePath();
         ctx.fillStyle = shade(stone, between(rand, -0.15, 0.1));
         ctx.fill();
-        ctx.strokeStyle = shade(stone, -0.7);
+        ctx.strokeStyle = softInk(shade(stone, -0.7), 0.5);
         ctx.stroke();
       }
       ring(r * 0.14, -0.1, null);
@@ -780,17 +798,19 @@ function rubble(pool: Basin, inner: Point[]): void {
     }
     const r = pool.rim * between(rand, 0.25, 0.45);
     const turn = rand() * Math.PI;
-    tracePolygon(
-      ctx,
-      [0, 1, 2, 3].map((k) => {
-        const a = turn + (k / 4) * Math.PI * 2 + between(rand, -0.2, 0.2);
-        return { x: p.x + Math.cos(a) * r, y: p.y + Math.sin(a) * r * 0.7 };
-      }),
-    );
-    ctx.fillStyle = shade(stone, between(rand, -0.15, 0.1));
-    ctx.fill();
-    ctx.strokeStyle = shade(stone, -0.7);
-    ctx.lineWidth = pool.ink * 0.5;
+    const piece = [0, 1, 2, 3].map((k) => {
+      const a = turn + (k / 4) * Math.PI * 2 + between(rand, -0.2, 0.2);
+      return { x: p.x + Math.cos(a) * r, y: p.y + Math.sin(a) * r * 0.7 };
+    });
+    const tone = between(rand, -0.15, 0.1);
+    withCastShadow(ctx, r * 0.3, () => {
+      tracePolygon(ctx, piece);
+      ctx.fillStyle = shade(stone, tone);
+      ctx.fill();
+    });
+    tracePolygon(ctx, piece);
+    ctx.strokeStyle = softInk(shade(stone, -0.7), 0.5);
+    ctx.lineWidth = pool.ink * 0.4;
     ctx.stroke();
   }
 }

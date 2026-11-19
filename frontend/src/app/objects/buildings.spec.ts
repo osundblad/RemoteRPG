@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { roofHoles } from './buildings';
+import { BUILDINGS, ROOFS, roofHoles } from './buildings';
+import { pathPoints, recordingContext } from './recording-context';
 import { PX_PER_SQUARE } from './object-generator';
 
 const SEEDS = Array.from({ length: 40 }, (_, i) => i * 7919 + 1);
@@ -63,5 +64,30 @@ describe('roofHoles', () => {
     // Neighbouring points of a ragged edge differ in reach by more than a smooth curve's would.
     const jumps = radii.slice(1).map((r, i) => Math.abs(r - radii[i]));
     expect(Math.max(...jumps)).toBeGreaterThan(PX_PER_SQUARE * 0.02);
+  });
+});
+
+describe('a fallen-in roof', () => {
+  it('draws its beams, splinters and debris within the picture, at every size', () => {
+    for (const [width, height] of [
+      [2, 2],
+      [4, 2],
+      [16, 3],
+      [4, 16],
+    ]) {
+      for (const roof of Object.keys(ROOFS)) {
+        for (const seed of [1, 5, 11, 23]) {
+          const settings = { ...BUILDINGS.defaults, roof, condition: 'ruined', width, height };
+          const w = width * PX_PER_SQUARE;
+          const h = height * PX_PER_SQUARE;
+          const { ctx, calls } = recordingContext(w, h);
+          BUILDINGS.draw(ctx, settings, seed);
+          const off = pathPoints(calls).filter(
+            (p) => p.x < -1 || p.x > w + 1 || p.y < -1 || p.y > h + 1,
+          );
+          expect(off, `${roof} ${width}×${height} seed ${seed}`).toEqual([]);
+        }
+      }
+    }
   });
 });

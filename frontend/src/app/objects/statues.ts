@@ -11,6 +11,7 @@ import {
   shade,
   text,
 } from './object-generator';
+import { mottle } from './realism';
 import { Point } from './shapes';
 import { statuePartImage, loadStatueParts } from './statue-part-library';
 import { FIGURE_CENTRE, FIGURE_UNITS, statuePart } from './statue-parts';
@@ -234,15 +235,21 @@ function drawPlinth(
   ctx.strokeStyle = rgba(shade(color, -0.5), 0.6);
   ctx.lineWidth = ink * 0.6;
   ctx.stroke();
-  // The stone mottled, and on an old plinth moss and grime, over the whole slab.
-  const texture = stoneTexture(size, Math.floor(rand() * 2 ** 32), condition);
-  if (texture) {
-    ctx.save();
-    slab(0);
-    ctx.clip();
-    ctx.drawImage(texture, 0, 0, size, size);
-    ctx.restore();
-  }
+  // The stone mottled, and on an old plinth moss in patches, over the whole slab.
+  const seed = Math.floor(rand() * 2 ** 32);
+  ctx.save();
+  slab(0);
+  ctx.clip();
+  mottle(ctx, 0, 0, size, size, seed, {
+    scale: size * 0.18,
+    light: 60,
+    dark: 75,
+    stain:
+      condition === 'kept'
+        ? undefined
+        : { color: [80, 100, 50], cover: condition === 'ruined' ? 0.3 : 0.18 },
+  });
+  ctx.restore();
   // The grain of the stone: specks lighter and darker.
   for (let i = 0; i < 40; i++) {
     const a = rand() * Math.PI * 2;
@@ -282,42 +289,6 @@ function drawPlinth(
   } else if (condition === 'weathered') {
     cracks(ctx, size / 2, size / 2, size * 0.42, rgba(shade(color, -0.6), 0.6), rand, ink * 0.7, 2);
   }
-}
-
-/**
- * Mottling for a plinth {@code size} pixels across: lighter and darker patches of the stone, at half the resolution
- * (they are soft anyway), and on a weathered or broken one moss and grime in patches. Null where there is no
- * offscreen canvas (tests).
- */
-function stoneTexture(size: number, seed: number, condition: string): OffscreenCanvas | null {
-  const half = Math.max(1, Math.round(size / 2));
-  const ctx = scratchCanvas(half, half);
-  if (!ctx) {
-    return null;
-  }
-  const image = ctx.createImageData(half, half);
-  const moss = condition === 'ruined' ? 0.12 : condition === 'weathered' ? 0.25 : 2;
-  for (let y = 0; y < half; y++) {
-    for (let x = 0; x < half; x++) {
-      const n = fbm(x, y, half * 0.18, seed, 4) + perlin(x, y, half * 0.025, seed + 9) * 0.25;
-      const i = (y * half + x) * 4;
-      const green = fbm(x, y, half * 0.25, seed + 21, 3);
-      if (green > moss) {
-        image.data[i] = 80;
-        image.data[i + 1] = 100;
-        image.data[i + 2] = 50;
-        image.data[i + 3] = Math.min(150, (green - moss) * 700);
-      } else {
-        const v = n > 0 ? 255 : 20;
-        image.data[i] = v;
-        image.data[i + 1] = v;
-        image.data[i + 2] = v + (n > 0 ? 0 : 10);
-        image.data[i + 3] = Math.min(255, Math.abs(n) * (n > 0 ? 60 : 75));
-      }
-    }
-  }
-  ctx.putImageData(image, 0, 0);
-  return ctx.canvas;
 }
 
 /** A random point on the plinth's edge. */

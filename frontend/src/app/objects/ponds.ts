@@ -10,6 +10,7 @@ import {
   shade,
   text,
 } from './object-generator';
+import { mottle, softInk, withCastShadow } from './realism';
 import { along, cloud, inside, offset, Point, shore, traceLobed, tracePolygon } from './shapes';
 
 /** Ponds of water, lava and worse, with a natural shore: rectangular objects, see-through around the pond. */
@@ -184,12 +185,19 @@ export const PONDS: ObjectGenerator = {
     const ink = Math.max(1.5, size * 0.012);
     const pool: Pool = { ctx, w, h, size, outline, liquid, seed, rand, ink };
 
-    // The bank: a band of earth or rock round the liquid.
-    tracePolygon(ctx, offset(outline, size * 0.045));
+    // The bank: a band of earth or rock round the liquid, mottled, its outer edge soft.
+    const bank = offset(outline, size * 0.045);
+    tracePolygon(ctx, bank);
     ctx.fillStyle = liquid.bank;
     ctx.fill();
-    ctx.strokeStyle = rgba(liquid.ink, 0.6);
-    ctx.lineWidth = ink * 0.6;
+    ctx.save();
+    tracePolygon(ctx, bank);
+    ctx.clip();
+    mottle(ctx, 0, 0, w, h, seed + 3, { scale: size * 0.05, light: 55, dark: 80 });
+    ctx.restore();
+    tracePolygon(ctx, bank);
+    ctx.strokeStyle = softInk(liquid.ink, 0.3);
+    ctx.lineWidth = ink * 0.5;
     ctx.stroke();
 
     tracePolygon(ctx, outline);
@@ -203,20 +211,28 @@ export const PONDS: ObjectGenerator = {
     tracePolygon(ctx, outline);
     ctx.clip();
     texture(pool, text(settings, 'liquid', 'water'));
-    // The bank's shadow on the liquid along the upper left shore, the light coming from the top left.
-    tracePolygon(
-      ctx,
-      outline.map((p) => ({ x: p.x + size * 0.03, y: p.y + size * 0.035 })),
-    );
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.35)';
-    ctx.lineWidth = size * 0.07;
-    ctx.stroke();
+    mottle(ctx, 0, 0, w, h, seed + 4, { scale: size * 0.12, light: 25, dark: 35 });
+    // The bank's shadow on the liquid along the upper left shore, the light coming from the top left: soft, in two
+    // widths.
+    for (const [width, alpha] of [
+      [0.1, 0.18],
+      [0.05, 0.25],
+    ] as const) {
+      tracePolygon(
+        ctx,
+        outline.map((p) => ({ x: p.x + size * 0.03, y: p.y + size * 0.035 })),
+      );
+      ctx.strokeStyle = rgba('#000000', alpha);
+      ctx.lineWidth = size * width;
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+    }
     ctx.restore();
 
-    // A double shore line, as Domination2 draws lakes: the shore inked, a light line just inside it.
+    // The shore's edge, soft, and the wet glint just inside it.
     tracePolygon(ctx, outline);
-    ctx.strokeStyle = liquid.ink;
-    ctx.lineWidth = ink;
+    ctx.strokeStyle = softInk(liquid.ink, 0.45);
+    ctx.lineWidth = ink * 0.6;
     ctx.stroke();
     tracePolygon(ctx, offset(outline, -size * 0.03));
     ctx.strokeStyle = rgba(liquid.glint, 0.45);
@@ -354,17 +370,28 @@ function lilyPads(pool: Pool): void {
     }
     const r = size * between(rand, 0.035, 0.065);
     const notch = rand() * Math.PI * 2;
-    ctx.beginPath();
-    ctx.moveTo(p.x, p.y);
-    ctx.arc(p.x, p.y, r, notch + 0.35, notch - 0.35 + Math.PI * 2);
-    ctx.closePath();
-    const leaf = ctx.createRadialGradient(p.x - r * 0.3, p.y - r * 0.3, r * 0.1, p.x, p.y, r);
-    leaf.addColorStop(0, '#8ccf5a');
-    leaf.addColorStop(1, '#3f7a2f');
-    ctx.fillStyle = leaf;
-    ctx.fill();
-    ctx.strokeStyle = '#1d3315';
-    ctx.lineWidth = pool.ink * 0.5;
+    const pad = () => {
+      ctx.beginPath();
+      ctx.moveTo(p.x, p.y);
+      ctx.arc(p.x, p.y, r, notch + 0.35, notch - 0.35 + Math.PI * 2);
+      ctx.closePath();
+    };
+    withCastShadow(
+      ctx,
+      r * 0.25,
+      () => {
+        pad();
+        const leaf = ctx.createRadialGradient(p.x - r * 0.3, p.y - r * 0.3, r * 0.1, p.x, p.y, r);
+        leaf.addColorStop(0, '#8ccf5a');
+        leaf.addColorStop(1, '#3f7a2f');
+        ctx.fillStyle = leaf;
+        ctx.fill();
+      },
+      0.6,
+    );
+    pad();
+    ctx.strokeStyle = softInk('#1d3315', 0.4);
+    ctx.lineWidth = pool.ink * 0.4;
     ctx.stroke();
     if (rand() < 0.35) {
       ctx.fillStyle = rand() < 0.5 ? '#f7c6dc' : '#fbfbf2';
@@ -394,7 +421,12 @@ function lilyPads(pool: Pool): void {
 function reeds(pool: Pool): void {
   const { ctx, size, rand, outline } = pool;
   const spots = along(offset(outline, -pool.size * 0.02), size * 0.18).filter(() => rand() < 0.4);
+  ctx.save();
   ctx.lineCap = 'round';
+  ctx.shadowColor = 'rgba(20, 28, 40, 0.35)';
+  ctx.shadowBlur = size * 0.01;
+  ctx.shadowOffsetX = size * 0.012;
+  ctx.shadowOffsetY = size * 0.016;
   for (const spot of spots) {
     for (let k = 0, n = wholeBetween(rand, 3, 5); k < n; k++) {
       // Fanning into the pool, so the reeds never reach past the picture.
@@ -423,6 +455,7 @@ function reeds(pool: Pool): void {
       }
     }
   }
+  ctx.restore();
 }
 
 /** Bubbles rising: rings with a highlight. */
@@ -455,15 +488,21 @@ function stones(pool: Pool): void {
     const x = spot.x + between(rand, -0.3, 0.3) * r;
     const y = spot.y + between(rand, -0.3, 0.3) * r;
     const grey = shade('#8a8680', between(rand, -0.25, 0.15));
+    const ry = r * between(rand, 0.65, 0.95);
+    const turn = rand() * Math.PI;
+    withCastShadow(ctx, r * 0.35, () => {
+      ctx.beginPath();
+      ctx.ellipse(x, y, r, ry, turn, 0, Math.PI * 2);
+      const lit = ctx.createRadialGradient(x - r * 0.4, y - r * 0.4, r * 0.1, x, y, r * 1.1);
+      lit.addColorStop(0, shade(grey, 0.4));
+      lit.addColorStop(1, shade(grey, -0.3));
+      ctx.fillStyle = lit;
+      ctx.fill();
+    });
     ctx.beginPath();
-    ctx.ellipse(x, y, r, r * between(rand, 0.65, 0.95), rand() * Math.PI, 0, Math.PI * 2);
-    const lit = ctx.createRadialGradient(x - r * 0.4, y - r * 0.4, r * 0.1, x, y, r * 1.1);
-    lit.addColorStop(0, shade(grey, 0.4));
-    lit.addColorStop(1, shade(grey, -0.3));
-    ctx.fillStyle = lit;
-    ctx.fill();
-    ctx.strokeStyle = '#2a2b28';
-    ctx.lineWidth = pool.ink * 0.5;
+    ctx.ellipse(x, y, r, ry, turn, 0, Math.PI * 2);
+    ctx.strokeStyle = softInk('#2a2b28', 0.3);
+    ctx.lineWidth = pool.ink * 0.35;
     ctx.stroke();
   }
 }

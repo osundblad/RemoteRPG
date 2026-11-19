@@ -10,6 +10,7 @@ import {
   shade,
   text,
 } from './object-generator';
+import { mottle, softInk, withCastShadow } from './realism';
 import { cloud, Point, shore, traceLobed, tracePolygon } from './shapes';
 import { CONDITION_OPTIONS, CONDITIONS, cracks } from './statues';
 
@@ -220,17 +221,19 @@ function box(house: House, u0: number, v0: number, u1: number, v1: number): void
   tracePolygon(house.ctx, [house.at(u0, v0), house.at(u1, v0), house.at(u1, v1), house.at(u0, v1)]);
 }
 
+/** The house's soft shadow on the ground, falling to the bottom right; the roof or the inside is drawn over it. */
 function shadow(house: House): void {
   const { ctx, w, h, margin } = house;
-  const d = PX_PER_SQUARE * 0.08;
-  tracePolygon(ctx, [
-    { x: margin + d, y: margin + d },
-    { x: w - margin + d * 0.6, y: margin + d },
-    { x: w - margin + d * 0.6, y: h - margin + d * 0.6 },
-    { x: margin + d, y: h - margin + d * 0.6 },
-  ]);
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
-  ctx.fill();
+  withCastShadow(ctx, PX_PER_SQUARE * 0.12, () => {
+    tracePolygon(ctx, [
+      { x: margin, y: margin },
+      { x: w - margin, y: margin },
+      { x: w - margin, y: h - margin },
+      { x: margin, y: h - margin },
+    ]);
+    ctx.fillStyle = house.walls.line;
+    ctx.fill();
+  });
 }
 
 /** Where the chimneys stand: first the two gable ends, then the middle of the back wall and of the front wall. */
@@ -334,24 +337,16 @@ function roof(house: House, snow: boolean): void {
     ctx.fill();
     courses(house, u0, u1, v0, v1, light);
   }
-  if (house.condition !== 'kept') {
-    // Moss in damp patches.
-    for (let i = 0, n = Math.round((length * breadth) / PX_PER_SQUARE ** 2); i < n; i++) {
-      const p = house.at(between(rand, u0, u1), between(rand, eave, breadth - eave));
-      ctx.beginPath();
-      ctx.ellipse(
-        p.x,
-        p.y,
-        PX_PER_SQUARE * between(rand, 0.08, 0.2),
-        PX_PER_SQUARE * between(rand, 0.05, 0.12),
-        rand() * Math.PI,
-        0,
-        Math.PI * 2,
-      );
-      ctx.fillStyle = rgba('#4f6a2a', between(rand, 0.25, 0.45));
-      ctx.fill();
-    }
-  }
+  // Weathering across the whole roof: lighter and darker patches, and on an old roof moss in damp patches.
+  mottle(ctx, 0, 0, house.w, house.h, seed + 23, {
+    scale: PX_PER_SQUARE * 0.6,
+    light: 35,
+    dark: 45,
+    stain:
+      house.condition === 'kept'
+        ? undefined
+        : { color: [79, 106, 42], cover: house.condition === 'ruined' ? 0.22 : 0.12, alpha: 140 },
+  });
   if (snow) {
     snowCover(house, u0, u1, eave, ridge);
   }
@@ -359,13 +354,13 @@ function roof(house: House, snow: boolean): void {
   box(house, u0, ridge - PX_PER_SQUARE * 0.06, u1, ridge + PX_PER_SQUARE * 0.06);
   ctx.fillStyle = snow ? '#eef3f6' : shade(r.color, house.roofKind === 'thatch' ? 0.15 : -0.3);
   ctx.fill();
-  ctx.strokeStyle = r.ink;
-  ctx.lineWidth = ink * 0.6;
+  ctx.strokeStyle = softInk(r.ink, 0.45);
+  ctx.lineWidth = ink * 0.5;
   ctx.stroke();
   ctx.restore();
   box(house, u0, eave, u1, breadth - eave);
-  ctx.strokeStyle = r.ink;
-  ctx.lineWidth = ink;
+  ctx.strokeStyle = softInk(r.ink, 0.55);
+  ctx.lineWidth = ink * 0.7;
   ctx.stroke();
   if (holes.length) {
     structure(house, holes, u0, u1, eave);
@@ -656,16 +651,23 @@ function structure(house: House, holes: Point[][], u0: number, u1: number, eave:
     const xs = hole.map((p) => p.x);
     const ys = hole.map((p) => p.y);
     const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    // What lies on the floor stays within the hole's box (and so on the picture); the hole's outline clips it anyway.
+    const within = (p: Point): Point => ({
+      x: Math.min(x1, Math.max(x0, p.x)),
+      y: Math.min(y1, Math.max(y0, p.y)),
+    });
     for (let i = 0, n = wholeBetween(rand, 4, 9); i < n; i++) {
       const c = { x: between(rand, x0, x1), y: between(rand, y0, y1) };
       const s = PX_PER_SQUARE * between(rand, 0.04, 0.09);
       const a = rand() * Math.PI;
       tracePolygon(
         ctx,
-        [0, 1.7, 3.1, 4.6].map((k) => ({
-          x: c.x + Math.cos(a + k) * s * between(rand, 0.6, 1.2),
-          y: c.y + Math.sin(a + k) * s * between(rand, 0.6, 1.2),
-        })),
+        [0, 1.7, 3.1, 4.6].map((k) =>
+          within({
+            x: c.x + Math.cos(a + k) * s * between(rand, 0.6, 1.2),
+            y: c.y + Math.sin(a + k) * s * between(rand, 0.6, 1.2),
+          }),
+        ),
       );
       ctx.fillStyle = shade(r.color, between(rand, -0.35, -0.1));
       ctx.fill();
@@ -677,11 +679,18 @@ function structure(house: House, holes: Point[][], u0: number, u1: number, eave:
       const c = { x: between(rand, x0, x1), y: between(rand, y0, y1) };
       const half = PX_PER_SQUARE * between(rand, 0.2, 0.5);
       const a = rand() * Math.PI;
+      // The beam's ends kept far enough inside that its width and splinters stay within the box too.
+      const width = PX_PER_SQUARE * 0.06;
+      const inset = width * 2;
+      const inner = (p: Point): Point => ({
+        x: Math.min(x1 - inset, Math.max(x0 + inset, p.x)),
+        y: Math.min(y1 - inset, Math.max(y0 + inset, p.y)),
+      });
       beam(
         house,
-        { x: c.x - Math.cos(a) * half, y: c.y - Math.sin(a) * half },
-        { x: c.x + Math.cos(a) * half, y: c.y + Math.sin(a) * half },
-        PX_PER_SQUARE * 0.06,
+        inner({ x: c.x - Math.cos(a) * half, y: c.y - Math.sin(a) * half }),
+        inner({ x: c.x + Math.cos(a) * half, y: c.y + Math.sin(a) * half }),
+        width,
         { splinterA: rand() < 0.6, splinterB: rand() < 0.6 },
       );
     }
@@ -694,7 +703,7 @@ function structure(house: House, holes: Point[][], u0: number, u1: number, eave:
   const spacing = PX_PER_SQUARE * 0.5;
   for (
     let u = u0 + spacing * between(rand, 0.3, 0.7);
-    u < u1;
+    u < u1 - PX_PER_SQUARE * 0.1;
     u += spacing * between(rand, 0.9, 1.1)
   ) {
     const fate = rand();
@@ -705,8 +714,15 @@ function structure(house: House, holes: Point[][], u0: number, u1: number, eave:
     if (fate < 0.45) {
       const at = between(rand, eave + PX_PER_SQUARE * 0.2, v1 - PX_PER_SQUARE * 0.2);
       const gap = PX_PER_SQUARE * between(rand, 0.1, 0.5);
-      beam(house, house.at(u, eave), house.at(u, at - gap / 2), width, { splinterB: true });
-      beam(house, house.at(u, at + gap / 2), house.at(u, v1), width, { splinterA: true });
+      // Each piece only where it has some length left: a break near the eave leaves none on that side, and a
+      // splintered end must not reach past the eave.
+      const room = PX_PER_SQUARE * 0.15;
+      if (at - gap / 2 > eave + room) {
+        beam(house, house.at(u, eave), house.at(u, at - gap / 2), width, { splinterB: true });
+      }
+      if (at + gap / 2 < v1 - room) {
+        beam(house, house.at(u, at + gap / 2), house.at(u, v1), width, { splinterA: true });
+      }
     } else {
       beam(house, house.at(u, eave), house.at(u, v1), width);
     }
@@ -727,9 +743,12 @@ function structure(house: House, holes: Point[][], u0: number, u1: number, eave:
     for (let u = u0; u < u1;) {
       const run = PX_PER_SQUARE * between(rand, 0.2, 0.9);
       if (rand() < 0.45) {
-        beam(house, house.at(u, v), house.at(Math.min(u1, u + run), v), PX_PER_SQUARE * 0.03, {
+        // A length that would end just short of the gable runs on to it, square: a splintered end there would
+        // reach past the roof.
+        const end = u + run > u1 - PX_PER_SQUARE * 0.1 ? u1 : u + run;
+        beam(house, house.at(u, v), house.at(end, v), PX_PER_SQUARE * 0.03, {
           splinterA: u > u0,
-          splinterB: u + run < u1,
+          splinterB: end < u1,
         });
       }
       u += run + PX_PER_SQUARE * between(rand, 0.1, 0.5);
@@ -804,16 +823,18 @@ function chimneys(house: House, snow: boolean): void {
   const s = chimneySize(house);
   for (const spot of chimneySpots(house)) {
     const c = roofSpot(house, spot);
-    ctx.beginPath();
-    ctx.rect(c.x - s / 2 + s * 0.2, c.y - s / 2 + s * 0.25, s, s);
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
-    ctx.fill();
+    // The stack casts its soft shadow down the roof.
+    const tone = between(rand, -0.05, 0.05);
+    withCastShadow(ctx, s * 0.35, () => {
+      ctx.beginPath();
+      ctx.rect(c.x - s / 2, c.y - s / 2, s, s);
+      ctx.fillStyle = shade(walls.chimney, tone);
+      ctx.fill();
+    });
     ctx.beginPath();
     ctx.rect(c.x - s / 2, c.y - s / 2, s, s);
-    ctx.fillStyle = shade(walls.chimney, between(rand, -0.05, 0.05));
-    ctx.fill();
-    ctx.strokeStyle = shade(walls.chimney, -0.65);
-    ctx.lineWidth = ink * 0.7;
+    ctx.strokeStyle = softInk(shade(walls.chimney, -0.65), 0.55);
+    ctx.lineWidth = ink * 0.5;
     ctx.stroke();
     // Courses of stone or brick.
     ctx.strokeStyle = rgba(shade(walls.chimney, -0.6), 0.6);
@@ -871,7 +892,7 @@ function interior(house: House): void {
       box(house, margin, v, length - margin, Math.min(v + plank, breadth - margin));
       ctx.fillStyle = shade('#9a7048', between(rand, -0.12, 0.06));
       ctx.fill();
-      ctx.strokeStyle = rgba('#3a2614', 0.5);
+      ctx.strokeStyle = rgba('#3a2614', 0.35);
       ctx.lineWidth = ink * 0.4;
       ctx.stroke();
       for (
@@ -901,13 +922,18 @@ function interior(house: House): void {
         );
         ctx.fillStyle = shade('#b3ab9b', between(rand, -0.15, 0.08));
         ctx.fill();
-        ctx.strokeStyle = rgba('#3f3c37', 0.7);
-        ctx.lineWidth = ink * 0.5;
+        ctx.strokeStyle = rgba('#3f3c37', 0.45);
+        ctx.lineWidth = ink * 0.45;
         ctx.stroke();
         u += step;
       }
     }
   }
+  mottle(ctx, 0, 0, house.w, house.h, house.seed + 29, {
+    scale: PX_PER_SQUARE * 0.5,
+    light: 30,
+    dark: 45,
+  });
   ctx.restore();
 
   // A hearth inside each chimney's wall: a stone surround with a fire, or cold ashes in a ruin.
@@ -924,8 +950,8 @@ function interior(house: House): void {
     }
     ctx.fillStyle = '#6f6a62';
     ctx.fill();
-    ctx.strokeStyle = '#2f2c28';
-    ctx.lineWidth = ink * 0.6;
+    ctx.strokeStyle = softInk('#2f2c28', 0.55);
+    ctx.lineWidth = ink * 0.5;
     ctx.stroke();
     const fire = house.at(hu, hv);
     if (condition === 'ruined') {
@@ -993,10 +1019,16 @@ function interior(house: House): void {
       } else {
         box(house, length - margin - t, a, length - margin, b);
       }
+      ctx.save();
+      ctx.shadowColor = 'rgba(20, 28, 40, 0.4)';
+      ctx.shadowBlur = PX_PER_SQUARE * 0.06;
+      ctx.shadowOffsetX = PX_PER_SQUARE * 0.05;
+      ctx.shadowOffsetY = PX_PER_SQUARE * 0.07;
       ctx.fillStyle = walls.color;
       ctx.fill();
-      ctx.strokeStyle = walls.line;
-      ctx.lineWidth = ink * 0.8;
+      ctx.restore();
+      ctx.strokeStyle = softInk(walls.line, 0.65);
+      ctx.lineWidth = ink * 0.6;
       ctx.stroke();
       // Joints between stones, or posts in a wooden or timber-framed wall, across it.
       const every = PX_PER_SQUARE * (walls.floor === 'flags' ? 0.35 : 0.9);

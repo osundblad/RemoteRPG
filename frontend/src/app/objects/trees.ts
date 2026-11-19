@@ -10,6 +10,7 @@ import {
   shade,
   text,
 } from './object-generator';
+import { mottle, softInk, withCastShadow } from './realism';
 import { cloud, Point, traceLobed, tracePolygon } from './shapes';
 
 /** Trees and bushes seen from above, round objects as wide as they are tall. */
@@ -78,8 +79,6 @@ const TYPES = [
   { value: 'dead', label: 'Dead tree', name: 'Dead tree' },
   { value: 'bush', label: 'Bush', name: 'Bush' },
 ];
-
-const SHADOW = 'rgba(0, 0, 0, 0.28)';
 
 export const TREES: ObjectGenerator = {
   id: 'tree',
@@ -186,14 +185,13 @@ function litFill(
 /** A broadleaf crown: a lobed outline full of lit clumps of leaves, speckled with leaves, inked round the edge. */
 function leafy({ ctx, c, r, scheme, seed, rand }: Tree): void {
   const lobes = wholeBetween(rand, 9, 13);
-  ctx.fillStyle = SHADOW;
-  traceLobed(ctx, cloud(c + r * 0.07, c + r * 0.09, r * 0.88, lobes, 1, random(seed + 1)));
-  ctx.fill();
-
   const outline = cloud(c, c, r * 0.88, lobes, 1, rand);
-  traceLobed(ctx, outline);
-  ctx.fillStyle = scheme.dark;
-  ctx.fill();
+  // The crown's soft shadow on the ground.
+  withCastShadow(ctx, r * 0.1, () => {
+    traceLobed(ctx, outline);
+    ctx.fillStyle = scheme.dark;
+    ctx.fill();
+  });
 
   ctx.save();
   traceLobed(ctx, outline);
@@ -207,20 +205,27 @@ function leafy({ ctx, c, r, scheme, seed, rand }: Tree): void {
       r: r * between(rand, 0.26, 0.42),
     };
   }).sort((a, b) => a.y - b.y || a.x - b.x);
+  // Each clump of leaves stands out by the shadow it casts on those under it, not by an outline.
   for (const clump of clumps) {
-    traceLobed(ctx, cloud(clump.x, clump.y, clump.r, wholeBetween(rand, 6, 9), 1.05, rand));
-    ctx.fillStyle = litFill(ctx, clump.x, clump.y, clump.r, scheme);
-    ctx.fill();
-    ctx.strokeStyle = rgba(scheme.ink, 0.35);
-    ctx.lineWidth = inkWidth(r) * 0.6;
-    ctx.stroke();
+    const shape = cloud(clump.x, clump.y, clump.r, wholeBetween(rand, 6, 9), 1.05, rand);
+    withCastShadow(
+      ctx,
+      r * 0.05,
+      () => {
+        traceLobed(ctx, shape);
+        ctx.fillStyle = litFill(ctx, clump.x, clump.y, clump.r, scheme);
+        ctx.fill();
+      },
+      0.7,
+    );
   }
+  mottle(ctx, c - r, c - r, r * 2, r * 2, seed + 5, { scale: r * 0.12, light: 45, dark: 60 });
   speckle(ctx, c, c, r, scheme, seed, rand, r * r * 0.03);
   ctx.restore();
 
   traceLobed(ctx, outline);
-  ctx.strokeStyle = scheme.ink;
-  ctx.lineWidth = inkWidth(r);
+  ctx.strokeStyle = softInk(scheme.ink, 0.35);
+  ctx.lineWidth = inkWidth(r) * 0.7;
   ctx.stroke();
 }
 
@@ -284,23 +289,29 @@ function pine({ ctx, c, r, scheme, seed, rand }: Tree): void {
       return { x: c + dx + Math.cos(angle) * rr, y: c + dy + Math.sin(angle) * rr };
     });
   };
-  ctx.fillStyle = SHADOW;
-  tracePolygon(ctx, star(r * 0.95, 14, r * 0.07, r * 0.09, random(seed + 1)));
-  ctx.fill();
   for (let tier = 0; tier < tiers; tier++) {
     const radius = r * 0.95 * (1 - tier * 0.23);
     const spikes = wholeBetween(rand, 13, 17) - tier * 2;
     const points = star(radius, spikes, 0, 0, rand);
-    tracePolygon(ctx, points);
     const lit = {
       ...scheme,
       base: shade(scheme.base, tier * 0.05),
       light: shade(scheme.light, tier * 0.05),
     };
-    ctx.fillStyle = litFill(ctx, c, c, radius, lit);
-    ctx.fill();
-    ctx.strokeStyle = scheme.ink;
-    ctx.lineWidth = inkWidth(r) * (tier === 0 ? 1 : 0.6);
+    // The lowest tier casts its shadow on the ground, each higher one on the tier under it.
+    withCastShadow(
+      ctx,
+      tier === 0 ? r * 0.1 : r * 0.04,
+      () => {
+        tracePolygon(ctx, points);
+        ctx.fillStyle = litFill(ctx, c, c, radius, lit);
+        ctx.fill();
+      },
+      tier === 0 ? 1 : 0.6,
+    );
+    tracePolygon(ctx, points);
+    ctx.strokeStyle = softInk(scheme.ink, 0.35);
+    ctx.lineWidth = inkWidth(r) * 0.5;
     ctx.stroke();
     // Needles: a light line from near the middle out to each spike.
     ctx.strokeStyle = rgba(scheme.light, 0.5);
@@ -359,17 +370,16 @@ function palm({ ctx, c, r, scheme, seed, rand }: Tree): void {
       });
     return [...side(1), ...side(-1).reverse()];
   };
-  ctx.fillStyle = SHADOW;
   for (const f of fronds) {
-    tracePolygon(ctx, frondShape(f.angle, f.length, f.bend, r * 0.07, r * 0.09));
-    ctx.fill();
-  }
-  for (const f of fronds) {
+    // Each frond casts its shadow on the ground and on the fronds under it.
+    withCastShadow(ctx, r * 0.08, () => {
+      tracePolygon(ctx, frondShape(f.angle, f.length, f.bend, 0, 0));
+      ctx.fillStyle = litFill(ctx, c, c, r, scheme);
+      ctx.fill();
+    });
     tracePolygon(ctx, frondShape(f.angle, f.length, f.bend, 0, 0));
-    ctx.fillStyle = litFill(ctx, c, c, r, scheme);
-    ctx.fill();
-    ctx.strokeStyle = scheme.ink;
-    ctx.lineWidth = inkWidth(r) * 0.7;
+    ctx.strokeStyle = softInk(scheme.ink, 0.35);
+    ctx.lineWidth = inkWidth(r) * 0.5;
     ctx.stroke();
     ctx.beginPath();
     ctx.moveTo(c, c);
@@ -390,8 +400,8 @@ function palm({ ctx, c, r, scheme, seed, rand }: Tree): void {
     speckle(ctx, c, c, r * 0.5, scheme, seed, rand, r * 0.4);
   }
   ctx.fillStyle = scheme.bark;
-  ctx.strokeStyle = shade(scheme.bark, -0.5);
-  ctx.lineWidth = inkWidth(r) * 0.6;
+  ctx.strokeStyle = softInk(shade(scheme.bark, -0.5), 0.5);
+  ctx.lineWidth = inkWidth(r) * 0.5;
   ctx.beginPath();
   ctx.arc(c, c, r * 0.09, 0, Math.PI * 2);
   ctx.fill();
@@ -452,16 +462,22 @@ function dead({ ctx, c, r, scheme, seed, rand }: Tree): void {
       ctx.stroke();
     }
   };
-  strokeAll(SHADOW, r * 0.06, r * 0.08, 1);
-  strokeAll(shade(scheme.bark, -0.55), 0, 0, 1.35);
+  // The branches' soft shadow on the ground, cast by their dark edge.
+  ctx.save();
+  ctx.shadowColor = 'rgba(20, 28, 40, 0.4)';
+  ctx.shadowBlur = r * 0.04;
+  ctx.shadowOffsetX = r * 0.05;
+  ctx.shadowOffsetY = r * 0.07;
+  strokeAll(rgba(shade(scheme.bark, -0.45), 0.7), 0, 0, 1.2);
+  ctx.restore();
   strokeAll(scheme.bark, 0, 0, 1);
   strokeAll(rgba(shade(scheme.bark, 0.35), 0.7), -r * 0.004, -r * 0.004, 0.35);
   if (scheme.accent && scheme === TREE_SCHEMES['winter']) {
     strokeAll(rgba(scheme.accent, 0.85), -r * 0.006, -r * 0.008, 0.3);
   }
   ctx.fillStyle = scheme.bark;
-  ctx.strokeStyle = shade(scheme.bark, -0.55);
-  ctx.lineWidth = inkWidth(r) * 0.8;
+  ctx.strokeStyle = softInk(shade(scheme.bark, -0.55), 0.6);
+  ctx.lineWidth = inkWidth(r) * 0.6;
   ctx.beginPath();
   ctx.arc(c, c, r * 0.12, 0, Math.PI * 2);
   ctx.fill();
@@ -486,23 +502,26 @@ function bush({ ctx, c, r, scheme, seed, rand }: Tree): void {
       clump.r *= r / reach;
     }
   }
-  ctx.fillStyle = SHADOW;
-  for (const clump of clumps) {
-    traceLobed(ctx, cloud(clump.x + r * 0.06, clump.y + r * 0.08, clump.r, 8, 1, random(seed + 1)));
-    ctx.fill();
-  }
   for (const clump of clumps) {
     const shape = cloud(clump.x, clump.y, clump.r, wholeBetween(rand, 7, 10), 1, rand);
+    withCastShadow(ctx, r * 0.08, () => {
+      traceLobed(ctx, shape);
+      ctx.fillStyle = litFill(ctx, clump.x, clump.y, clump.r, scheme);
+      ctx.fill();
+    });
     traceLobed(ctx, shape);
-    ctx.fillStyle = litFill(ctx, clump.x, clump.y, clump.r, scheme);
-    ctx.fill();
-    ctx.strokeStyle = scheme.ink;
-    ctx.lineWidth = inkWidth(r) * 0.8;
+    ctx.strokeStyle = softInk(scheme.ink, 0.35);
+    ctx.lineWidth = inkWidth(r) * 0.6;
     ctx.stroke();
     // Leaves and blossoms on this clump only, so none float beside the bush.
     ctx.save();
     traceLobed(ctx, shape);
     ctx.clip();
+    mottle(ctx, clump.x - clump.r, clump.y - clump.r, clump.r * 2, clump.r * 2, seed + 5, {
+      scale: r * 0.12,
+      light: 45,
+      dark: 60,
+    });
     speckle(ctx, clump.x, clump.y, clump.r, scheme, seed, rand, clump.r * clump.r * 0.03);
     ctx.restore();
   }
