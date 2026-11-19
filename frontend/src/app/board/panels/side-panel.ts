@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   Component,
   computed,
@@ -7,6 +8,7 @@ import {
   output,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { BoardState } from '../../core/board-state';
 import { PendingSheetImport } from '../../core/pending-sheet-import';
@@ -32,6 +34,7 @@ import {
 } from '../../core/models';
 import { Bounds } from '../board-growth';
 import { AddTokenPanel } from './add-token-panel';
+import { Icon } from '../../ui/icon';
 import { DicePanel, RollRequest } from './dice-panel';
 import { canSeeSheet, CharacterSheetPanel } from './character-sheet-panel';
 import { MapPanel } from './map-panel';
@@ -54,7 +57,7 @@ import { TokenList } from './token-list';
 
 /**
  * The right-hand column: one section at a time, picked with the icons on its right edge; which sections there are
- * depends on your role.
+ * depends on your role. Dice can be pinned, and then stays in view below the section shown, so nobody misses a roll.
  */
 @Component({
   selector: 'app-side-panel',
@@ -69,172 +72,187 @@ import { TokenList } from './token-list';
     DicePanel,
     SectionStrip,
     TokenList,
+    Icon,
+    NgTemplateOutlet,
   ],
   template: `
     @if (board(); as b) {
-      @if (shown(); as section) {
-        <div class="content" role="region" [attr.aria-label]="labelOf(section)">
-          <h2 class="title">{{ labelOf(section) }}</h2>
-          @switch (section) {
-            @case ('Dice') {
-              <app-dice-panel
-                [rolls]="rolls()"
-                [selfId]="me()?.participantId ?? null"
-                [isGm]="isGm()"
-                (rolled)="rolled.emit($event)"
-              />
-            }
-            @case ('People') {
-              <app-people-panel
-                [participants]="b.participants"
-                [selfId]="me()?.participantId ?? null"
-                [isGm]="isGm()"
-                [rejoinLink]="rejoinLink()"
-                (remove)="removeParticipant.emit($event)"
-              />
-            }
-            @case ('Rules') {
-              <app-rules-panel
-                [settings]="b.settings"
-                [map]="map()"
-                (settingsChange)="settingsChange.emit($event)"
-                (fogSettingsChange)="fogSettingsChange.emit($event)"
-                (defaultVisionChange)="defaultVisionChange.emit($event)"
-                (turnsEnabledChange)="turnsEnabledChange.emit($event)"
-                (statesEnabledChange)="statesEnabledChange.emit($event)"
-                (stateTurnsGmOnlyChange)="stateTurnsGmOnlyChange.emit($event)"
-              />
-            }
-            @case ('Map') {
-              <app-map-panel
-                [map]="map()"
-                [loadBackgrounds]="loadBackgrounds()"
-                [imageUrl]="imageUrl()"
-                [contentBounds]="contentBounds()"
-                [pictureSize]="pictureSize()"
-                (mapChosen)="mapChosen.emit($event)"
-                (backgroundChosen)="backgroundChosen.emit($event)"
-                (backgroundCleared)="backgroundCleared.emit()"
-                (backgroundColorChange)="backgroundColorChange.emit($event)"
-                (grow)="mapGrow.emit($event)"
-                (gridChange)="gridChange.emit($event)"
-                (gridColorChange)="gridColorChange.emit($event)"
-                (gridOpacityChange)="gridOpacityChange.emit($event)"
-                (imageScaleChange)="imageScaleChange.emit($event)"
-                (imageOffsetChange)="imageOffsetChange.emit($event)"
-              />
-            }
-            @case ('Objects') {
-              <app-object-panel
-                [objects]="map()?.objects ?? []"
-                [selected]="selectedObject()"
-                [readOnly]="!isGm()"
-                [editingId]="editingId()"
-                [loadObjectImages]="loadObjectImages()"
-                [imageUrl]="imageUrl()"
-                (picked)="objectPicked.emit($event)"
-                (editRequested)="edit($event.id, () => objectPicked.emit($event.id))"
-                (done)="editingId.set(null)"
-                (centered)="objectCentered.emit($event)"
-                (removed)="objectRemoved.emit($event)"
-                (added)="objectAdded.emit($event)"
-                (imported)="objectsImported.emit($event)"
-                (changed)="objectChanged.emit($event)"
-                (rotated)="objectRotated.emit($event)"
-                (pictureChosen)="objectPictureChosen.emit($event)"
-                (reordered)="objectsReordered.emit($event)"
-                (duplicated)="objectDuplicated.emit($event)"
-              />
-            }
-            @case ('Tokens') {
-              <div class="tokens" [class.fill]="!canSeeSheet()">
-                <app-token-list
-                  [tokens]="map()?.tokens ?? []"
-                  [fill]="!canSeeSheet()"
-                  [selectedId]="selectedToken()?.id ?? null"
-                  [participants]="b.participants"
-                  [selfId]="me()?.participantId ?? null"
-                  [isGm]="isGm()"
-                  [fogEnabled]="map()?.fogEnabled ?? false"
-                  [defaultVision]="map()?.defaultVisionRadius ?? defaultVision"
-                  [turnsEnabled]="map()?.turnsEnabled ?? false"
-                  [turn]="map()?.turn ?? 1"
-                  [statesEnabled]="map()?.statesEnabled ?? false"
-                  [campaignStates]="b.states"
-                  [campaignStats]="b.stats"
-                  [sheets]="sheets()"
-                  [trackExperience]="b.trackExperience ?? false"
-                  (sheetsWanted)="sheetsWanted.emit($event)"
-                  (experienceAdded)="experienceAdded.emit($event)"
-                  [showStateTurns]="showStateTurns()"
-                  [woundsShown]="b.hitPoints.enabled"
-                  [newTypes]="newTypes()"
-                  [offerCopy]="isGm()"
-                  [canCopy]="importable().length > 0"
-                  [activeMode]="newTokenStart()?.mode ?? null"
-                  [imageUrl]="imageUrl()"
-                  [canRemove]="canRemove()"
-                  [editingId]="editingId()"
-                  (picked)="tokenPicked.emit($event)"
-                  (editRequested)="edit($event.id, () => tokenPicked.emit($event))"
-                  (centered)="tokenCentered.emit($event)"
-                  (revealChange)="tokenRevealChange.emit($event)"
-                  (visionChange)="visionChange.emit($event)"
-                  (actedChange)="actedChange.emit($event)"
-                  (nextTurn)="nextTurn.emit()"
-                  (turnChange)="turnChange.emit($event)"
-                  (removed)="tokenRemoved.emit($event.id)"
-                  (newToken)="startNewToken($event)"
-                  (importFile)="startImport($event)"
-                />
-                @if (selectedToken(); as selected) {
-                  <app-selected-token-panel
-                    [token]="selected"
-                    [players]="players()"
-                    [isGm]="isGm()"
-                    [editing]="editingId() === selected.id && canEditSelected()"
-                    [showDescription]="!canSeeSheet()"
-                    (done)="editingId.set(null)"
-                    [fogEnabled]="map()?.fogEnabled ?? false"
-                    [defaultVision]="map()?.defaultVisionRadius ?? defaultVision"
-                    (ownerChange)="ownerChange.emit($event)"
-                    (visionChange)="visionChange.emit($event)"
-                    [loadTokenImages]="loadTokenImages()"
-                    [imageUrl]="imageUrl()"
-                    (colorChange)="tokenColorChange.emit($event)"
-                    (edited)="tokenEdited.emit($event)"
-                    (pictureChosen)="tokenPictureChosen.emit($event)"
-                    (pictureImageChosen)="tokenPictureImageChosen.emit($event)"
-                    (pictureCleared)="tokenPictureCleared.emit($event)"
-                  />
-                  @if (canSeeSheet()) {
-                    <app-character-sheet-panel
-                      [token]="selected"
-                      [stats]="b.stats"
-                      [skills]="b.skills"
-                      [hitPoints]="b.hitPoints"
-                      [trackExperience]="b.trackExperience ?? false"
-                      [modifierStyle]="b.statModifierStyle ?? 'CHEVRON'"
-                      [library]="b.gear ?? []"
-                      [editing]="sheetEditingId() === selected.id"
-                      (editRequested)="sheetEditingId.set(selected.id)"
-                      (editingDone)="sheetEditingId.set(null)"
-                    />
-                  }
-                } @else if (newTypes().length && newTokenStart()) {
-                  <app-add-token-panel
-                    [isGm]="isGm()"
-                    [players]="players()"
-                    [importable]="importable()"
-                    [loadTokenImages]="loadTokenImages()"
-                    [imageUrl]="imageUrl()"
-                    [start]="newTokenStart()"
-                    (tokenAdded)="tokenAdded.emit($event)"
-                    (tokensImported)="tokensImported.emit($event)"
-                  />
+      @if (shown() || dicePinned()) {
+        <div class="column">
+          @if (shown(); as section) {
+            <div class="content" role="region" [attr.aria-label]="labelOf(section)">
+              <div class="head">
+                <h2 class="title">{{ labelOf(section) }}</h2>
+                @if (section === 'Dice') {
+                  <ng-container *ngTemplateOutlet="pinButton" />
                 }
               </div>
-            }
+              @switch (section) {
+                @case ('Dice') {
+                  <ng-container *ngTemplateOutlet="dice" />
+                }
+                @case ('People') {
+                  <app-people-panel
+                    [participants]="b.participants"
+                    [selfId]="me()?.participantId ?? null"
+                    [isGm]="isGm()"
+                    [rejoinLink]="rejoinLink()"
+                    (remove)="removeParticipant.emit($event)"
+                  />
+                }
+                @case ('Rules') {
+                  <app-rules-panel
+                    [settings]="b.settings"
+                    [map]="map()"
+                    (settingsChange)="settingsChange.emit($event)"
+                    (fogSettingsChange)="fogSettingsChange.emit($event)"
+                    (defaultVisionChange)="defaultVisionChange.emit($event)"
+                    (turnsEnabledChange)="turnsEnabledChange.emit($event)"
+                    (statesEnabledChange)="statesEnabledChange.emit($event)"
+                    (stateTurnsGmOnlyChange)="stateTurnsGmOnlyChange.emit($event)"
+                  />
+                }
+                @case ('Map') {
+                  <app-map-panel
+                    [map]="map()"
+                    [loadBackgrounds]="loadBackgrounds()"
+                    [imageUrl]="imageUrl()"
+                    [contentBounds]="contentBounds()"
+                    [pictureSize]="pictureSize()"
+                    (mapChosen)="mapChosen.emit($event)"
+                    (backgroundChosen)="backgroundChosen.emit($event)"
+                    (backgroundCleared)="backgroundCleared.emit()"
+                    (backgroundColorChange)="backgroundColorChange.emit($event)"
+                    (grow)="mapGrow.emit($event)"
+                    (gridChange)="gridChange.emit($event)"
+                    (gridColorChange)="gridColorChange.emit($event)"
+                    (gridOpacityChange)="gridOpacityChange.emit($event)"
+                    (imageScaleChange)="imageScaleChange.emit($event)"
+                    (imageOffsetChange)="imageOffsetChange.emit($event)"
+                  />
+                }
+                @case ('Objects') {
+                  <app-object-panel
+                    [objects]="map()?.objects ?? []"
+                    [selected]="selectedObject()"
+                    [readOnly]="!isGm()"
+                    [editingId]="editingId()"
+                    [loadObjectImages]="loadObjectImages()"
+                    [imageUrl]="imageUrl()"
+                    (picked)="objectPicked.emit($event)"
+                    (editRequested)="edit($event.id, () => objectPicked.emit($event.id))"
+                    (done)="editingId.set(null)"
+                    (centered)="objectCentered.emit($event)"
+                    (removed)="objectRemoved.emit($event)"
+                    (added)="objectAdded.emit($event)"
+                    (imported)="objectsImported.emit($event)"
+                    (changed)="objectChanged.emit($event)"
+                    (rotated)="objectRotated.emit($event)"
+                    (pictureChosen)="objectPictureChosen.emit($event)"
+                    (reordered)="objectsReordered.emit($event)"
+                    (duplicated)="objectDuplicated.emit($event)"
+                  />
+                }
+                @case ('Tokens') {
+                  <div class="tokens" [class.fill]="!canSeeSheet()">
+                    <app-token-list
+                      [tokens]="map()?.tokens ?? []"
+                      [fill]="!canSeeSheet()"
+                      [selectedId]="selectedToken()?.id ?? null"
+                      [participants]="b.participants"
+                      [selfId]="me()?.participantId ?? null"
+                      [isGm]="isGm()"
+                      [fogEnabled]="map()?.fogEnabled ?? false"
+                      [defaultVision]="map()?.defaultVisionRadius ?? defaultVision"
+                      [turnsEnabled]="map()?.turnsEnabled ?? false"
+                      [turn]="map()?.turn ?? 1"
+                      [statesEnabled]="map()?.statesEnabled ?? false"
+                      [campaignStates]="b.states"
+                      [campaignStats]="b.stats"
+                      [sheets]="sheets()"
+                      [trackExperience]="b.trackExperience ?? false"
+                      (sheetsWanted)="sheetsWanted.emit($event)"
+                      (experienceAdded)="experienceAdded.emit($event)"
+                      [showStateTurns]="showStateTurns()"
+                      [woundsShown]="b.hitPoints.enabled"
+                      [newTypes]="newTypes()"
+                      [offerCopy]="isGm()"
+                      [canCopy]="importable().length > 0"
+                      [activeMode]="newTokenStart()?.mode ?? null"
+                      [imageUrl]="imageUrl()"
+                      [canRemove]="canRemove()"
+                      [editingId]="editingId()"
+                      (picked)="tokenPicked.emit($event)"
+                      (editRequested)="edit($event.id, () => tokenPicked.emit($event))"
+                      (centered)="tokenCentered.emit($event)"
+                      (revealChange)="tokenRevealChange.emit($event)"
+                      (visionChange)="visionChange.emit($event)"
+                      (actedChange)="actedChange.emit($event)"
+                      (nextTurn)="nextTurn.emit()"
+                      (turnChange)="turnChange.emit($event)"
+                      (removed)="tokenRemoved.emit($event.id)"
+                      (newToken)="startNewToken($event)"
+                      (importFile)="startImport($event)"
+                    />
+                    @if (selectedToken(); as selected) {
+                      <app-selected-token-panel
+                        [token]="selected"
+                        [players]="players()"
+                        [isGm]="isGm()"
+                        [editing]="editingId() === selected.id && canEditSelected()"
+                        [showDescription]="!canSeeSheet()"
+                        (done)="editingId.set(null)"
+                        [fogEnabled]="map()?.fogEnabled ?? false"
+                        [defaultVision]="map()?.defaultVisionRadius ?? defaultVision"
+                        (ownerChange)="ownerChange.emit($event)"
+                        (visionChange)="visionChange.emit($event)"
+                        [loadTokenImages]="loadTokenImages()"
+                        [imageUrl]="imageUrl()"
+                        (colorChange)="tokenColorChange.emit($event)"
+                        (edited)="tokenEdited.emit($event)"
+                        (pictureChosen)="tokenPictureChosen.emit($event)"
+                        (pictureImageChosen)="tokenPictureImageChosen.emit($event)"
+                        (pictureCleared)="tokenPictureCleared.emit($event)"
+                      />
+                      @if (canSeeSheet()) {
+                        <app-character-sheet-panel
+                          [token]="selected"
+                          [stats]="b.stats"
+                          [skills]="b.skills"
+                          [hitPoints]="b.hitPoints"
+                          [trackExperience]="b.trackExperience ?? false"
+                          [modifierStyle]="b.statModifierStyle ?? 'CHEVRON'"
+                          [library]="b.gear ?? []"
+                          [editing]="sheetEditingId() === selected.id"
+                          (editRequested)="sheetEditingId.set(selected.id)"
+                          (editingDone)="sheetEditingId.set(null)"
+                        />
+                      }
+                    } @else if (newTypes().length && newTokenStart()) {
+                      <app-add-token-panel
+                        [isGm]="isGm()"
+                        [players]="players()"
+                        [importable]="importable()"
+                        [loadTokenImages]="loadTokenImages()"
+                        [imageUrl]="imageUrl()"
+                        [start]="newTokenStart()"
+                        (tokenAdded)="tokenAdded.emit($event)"
+                        (tokensImported)="tokensImported.emit($event)"
+                      />
+                    }
+                  </div>
+                }
+              }
+            </div>
+          }
+          @if (dicePinned()) {
+            <div class="content dock" role="region" aria-label="Dice">
+              <div class="head">
+                <h2 class="title">Dice</h2>
+                <ng-container *ngTemplateOutlet="pinButton" />
+              </div>
+              <ng-container *ngTemplateOutlet="dice; context: { compact: !!shown() }" />
+            </div>
           }
         </div>
       }
@@ -243,12 +261,42 @@ import { TokenList } from './token-list';
         label="Side panel sections"
         [sections]="strip()"
         [active]="shown()"
+        [pinned]="dicePinned() ? 'Dice' : null"
         [reorderable]="true"
         (picked)="pick($event)"
         (moved)="moveSection($event.id, $event.target, $event.after)"
         (nudged)="nudgeSection($event.id, $event.delta)"
       />
     }
+
+    <ng-template #dice let-compact="compact">
+      <app-dice-panel
+        [compact]="!!compact"
+        [rolls]="rolls()"
+        [selfId]="me()?.participantId ?? null"
+        [isGm]="isGm()"
+        (rolled)="rolled.emit($event)"
+      />
+    </ng-template>
+
+    <!-- Pins Dice below the other sections, or takes it back among them. -->
+    <ng-template #pinButton>
+      <button
+        type="button"
+        class="pin"
+        [class.active]="dicePinned()"
+        [attr.aria-pressed]="dicePinned()"
+        aria-label="Keep Dice in view"
+        [title]="
+          dicePinned()
+            ? 'Unpin: Dice becomes a section like the others again'
+            : 'Pin: keep Dice in view below whichever section is shown'
+        "
+        (click)="setDicePinned(!dicePinned())"
+      >
+        <app-icon name="pin" [size]="14" />
+      </button>
+    </ng-template>
   `,
   styles: `
     :host {
@@ -257,17 +305,51 @@ import { TokenList } from './token-list';
       min-height: 0;
       background: var(--panel);
     }
+    .column {
+      display: flex;
+      flex-direction: column;
+      width: var(--side-panel-width, 260px);
+      min-height: 0;
+    }
     .content {
       display: flex;
       flex-direction: column;
       gap: var(--space-sm);
-      width: var(--side-panel-width, 260px);
+      flex: 1 1 auto;
+      min-height: 0;
       padding: var(--space-md);
       overflow-y: auto;
+    }
+    /* Pinned Dice: a fixed share of the column under the section shown, or all of it when none is. */
+    .dock {
+      flex: 0 0 auto;
+      height: clamp(20rem, 45%, 30rem);
+      border-top: 1px solid var(--border);
+    }
+    .dock:only-child {
+      flex: 1 1 auto;
+      height: auto;
+      border-top: none;
+    }
+    .head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-sm);
     }
     .title {
       margin: 0;
       font-size: var(--text-md);
+    }
+    .pin {
+      display: inline-flex;
+      padding: var(--space-xs);
+      border-color: transparent;
+      background: none;
+      color: var(--muted);
+    }
+    .pin.active {
+      color: var(--accent);
     }
     .tokens {
       display: flex;
@@ -279,7 +361,7 @@ import { TokenList } from './token-list';
     }
   `,
   host: {
-    '[class.collapsed]': 'shown() === null',
+    '[class.collapsed]': 'shown() === null && !dicePinned()',
   },
 })
 export class SidePanel {
@@ -409,8 +491,29 @@ export class SidePanel {
   /** The picked section, or PCs/NPCs when the viewer does not have the one picked (a player on the GM's browser). */
   protected readonly shown = computed<SectionName | null>(() => {
     const picked = this.picked();
+    if (picked === 'Dice' && this.dicePinned()) {
+      return null; // Dice shows pinned below, not twice
+    }
     return picked === null ? null : this.sections().includes(picked) ? picked : 'Tokens';
   });
+
+  /** Whether Dice stays in view below the section shown, remembered in this browser. */
+  protected readonly dicePinned = signal(loadPinned());
+  private readonly dicePanel = viewChild(DicePanel);
+
+  /**
+   * Pins Dice below the other sections, or takes it back among them. Pinning from the Dice section leaves Dice
+   * alone in the column until another section is picked; unpinning shows Dice as the section it was.
+   */
+  protected setDicePinned(pinned: boolean): void {
+    this.dicePinned.set(pinned);
+    savePinned(pinned);
+    if (pinned && this.picked() === 'Dice') {
+      this.show(null);
+    } else if (!pinned && this.shown() === null) {
+      this.show('Dice');
+    }
+  }
 
   protected labelOf(name: SectionName): string {
     return SIDE_SECTIONS[name].label;
@@ -418,6 +521,10 @@ export class SidePanel {
 
   /** Shows the section of the clicked icon; clicking the shown one hides the panel. */
   protected pick(id: string): void {
+    if (id === 'Dice' && this.dicePinned()) {
+      this.dicePanel()?.focusField(); // already in view: ready to roll
+      return;
+    }
     this.show(this.shown() === id ? null : (id as SectionName));
   }
 
@@ -429,7 +536,8 @@ export class SidePanel {
   /** What is selected on the board brings up its section, as the Misc setting says. */
   private follow(section: SectionName): void {
     const mode = this.settings.selectionFollow();
-    if (mode === 'never' || (mode === 'ifOpen' && this.shown() === null)) {
+    // Pinned Dice keeps the panel open, so "if open" brings up the section above it.
+    if (mode === 'never' || (mode === 'ifOpen' && this.shown() === null && !this.dicePinned())) {
       return;
     }
     if (this.shown() !== section) {
@@ -475,7 +583,7 @@ export class SidePanel {
     effect(() => {
       const rolls = this.rolls();
       const loaded = !!this.board();
-      const diceShown = this.shown() === 'Dice';
+      const diceShown = this.shown() === 'Dice' || this.dicePinned();
       untracked(() => {
         if (!loaded) {
           this.seenRolls.set(null); // entering again (another role, say) brings the log anew, all of it seen
@@ -570,6 +678,23 @@ export class SidePanel {
 }
 
 const SECTION_KEY = 'rrpg.sidePanelSection';
+const DICE_PINNED_KEY = 'rrpg.dicePinned';
+
+function loadPinned(): boolean {
+  try {
+    return localStorage.getItem(DICE_PINNED_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function savePinned(pinned: boolean): void {
+  try {
+    localStorage.setItem(DICE_PINNED_KEY, String(pinned));
+  } catch {
+    // Remembering the layout is a convenience only.
+  }
+}
 const SECTION_ORDER_KEY = 'rrpg.sidePanelOrder';
 
 type SectionName = 'People' | 'Rules' | 'Map' | 'Tokens' | 'Objects' | 'Dice';

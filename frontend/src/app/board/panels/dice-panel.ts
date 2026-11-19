@@ -33,6 +33,7 @@ export interface RollRequest {
 @Component({
   selector: 'app-dice-panel',
   imports: [Icon, DescriptionTip],
+  host: { '[class.compact]': 'compact()' },
   template: `
     <ol #log class="log" aria-label="Rolls" aria-live="polite" (scroll)="onLogScroll()">
       @for (roll of rolls(); track roll.id) {
@@ -99,6 +100,7 @@ export interface RollRequest {
     </ol>
     <form class="roller" (submit)="$event.preventDefault(); rollTyped()">
       <input
+        #notationField
         class="notation-field"
         aria-label="Dice"
         placeholder="2d6+1"
@@ -169,6 +171,10 @@ export interface RollRequest {
       display: flex;
       flex-direction: column;
       gap: var(--space-xs);
+    }
+    /* Pinned under another section, the log gives up room before the controls do. */
+    :host(.compact) .log {
+      min-height: 3rem;
     }
     .roll {
       padding: var(--space-xs) var(--space-sm);
@@ -290,6 +296,8 @@ export interface RollRequest {
 export class DicePanel {
   /** The rolls the viewer may see, oldest first. */
   readonly rolls = input.required<readonly Roll[]>();
+  /** Pinned in a share of the column: the log may shrink to a few lines, so the controls keep their room. */
+  readonly compact = input(false);
   /** The viewer's participant id, so their own rolls read "You". */
   readonly selfId = input<string | null>(null);
   readonly isGm = input(false);
@@ -323,6 +331,13 @@ export class DicePanel {
   );
 
   private readonly log = viewChild.required<ElementRef<HTMLElement>>('log');
+  private readonly notationField =
+    viewChild.required<ElementRef<HTMLInputElement>>('notationField');
+
+  /** Puts the cursor in the dice field, e.g. when the pinned Dice section's icon is clicked. */
+  focusField(): void {
+    this.notationField().nativeElement.focus();
+  }
   /**
    * The newest roll shown, to tell a new roll from other changes. The count would not do: once the log is full, a new
    * roll pushes out the oldest.

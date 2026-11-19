@@ -41,6 +41,11 @@ Drag an icon up or down to put the sections in the order you like, or focus it a
 section shown are remembered in your browser. When others roll dice while the Dice section is hidden, its icon counts
 the new rolls until you show it.
 
+To keep the dice in view all the time, press the pin by the **Dice** heading: Dice then stays at the bottom of the
+right panel, under whichever section you pick (alone, it fills the panel), and its icon stays lit. Clicking the Dice
+icon then puts the cursor in the dice field. Press the pin again to make Dice a section like the others. The pin is
+remembered in your browser.
+
 The **?** at the right end of the top bar opens this guide in a new tab, so the game stays open in its own.
 
 ### The PC/NPC panel

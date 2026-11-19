@@ -46,9 +46,9 @@ function setup(role: 'GM' | 'PLAYER') {
   return { fixture, root, shownOrder, nudge };
 }
 
-/** The title of the section shown, or null while the panel is hidden. */
+/** The title of the section shown, or null while the panel is hidden; pinned Dice below it does not count. */
 const shownTitle = (root: HTMLElement) =>
-  root.querySelector('.content > .title')?.textContent?.trim() ?? null;
+  root.querySelector('.content:not(.dock) .title')?.textContent?.trim() ?? null;
 
 const clickStrip = (fixture: { detectChanges(): void }, root: HTMLElement, section: string) => {
   root
@@ -341,6 +341,13 @@ describe('SidePanel descriptions', () => {
     expect(shownTitle(hidden.root)).toBeNull();
   });
 
+  it('counts the panel as open while it shows only the pinned Dice', () => {
+    localStorage.setItem('rrpg.dicePinned', 'true');
+    const pinned = following('ifOpen', true);
+    pinned.select('Pip');
+    expect(shownTitle(pinned.root)).toBe(section_PCNPC);
+  });
+
   it('can leave the panel as it is', () => {
     const shown = following('never', false);
     shown.select('Pip');
@@ -459,5 +466,92 @@ describe('SidePanel new rolls', () => {
     );
     fixture.detectChanges();
     expect(badge(root)).toBe('9+');
+  });
+});
+
+describe('SidePanel pinned Dice', () => {
+  afterEach(() => localStorage.clear());
+
+  const dock = (root: HTMLElement) => root.querySelector<HTMLElement>('.content.dock');
+  const diceIcon = (root: HTMLElement) =>
+    root.querySelector<HTMLButtonElement>('app-section-strip [aria-label="Dice section"]')!;
+  const pinButton = (root: HTMLElement) =>
+    root.querySelector<HTMLButtonElement>('button[aria-label="Keep Dice in view"]')!;
+  const press = (fixture: { detectChanges(): void }, button: HTMLButtonElement) => {
+    button.click();
+    fixture.detectChanges();
+  };
+
+  it('pins Dice from its section, alone in the column until another section is picked, and remembers it', () => {
+    const { fixture, root } = setup('PLAYER');
+    clickStrip(fixture, root, section_Dice);
+    expect(pinButton(root).getAttribute('aria-pressed')).toBe('false');
+
+    press(fixture, pinButton(root));
+
+    expect(shownTitle(root)).toBeNull();
+    expect(dock(root)?.querySelector('.title')?.textContent?.trim()).toBe('Dice');
+    expect(fixture.nativeElement.classList).not.toContain('collapsed');
+    expect(diceIcon(root).getAttribute('aria-pressed')).toBe('true');
+    expect(localStorage.getItem('rrpg.dicePinned')).toBe('true');
+
+    clickStrip(fixture, root, section_Objects);
+    expect(shownTitle(root)).toBe(section_Objects);
+    expect(dock(root)).not.toBeNull();
+    expect(dock(root)!.querySelector('app-dice-panel')!.classList).toContain('compact');
+  });
+
+  it('keeps Dice pinned on the next page load, under the section shown', () => {
+    localStorage.setItem('rrpg.dicePinned', 'true');
+    const { root } = setup('GM');
+    expect(shownTitle(root)).toBe(section_PCNPC);
+    expect(dock(root)).not.toBeNull();
+    expect(root.querySelectorAll('app-dice-panel')).toHaveLength(1);
+  });
+
+  it('puts the cursor in the dice field when the pinned Dice icon is clicked, keeping the section shown', () => {
+    localStorage.setItem('rrpg.dicePinned', 'true');
+    const { fixture, root } = setup('PLAYER');
+    document.body.appendChild(root);
+
+    press(fixture, diceIcon(root));
+
+    expect(shownTitle(root)).toBe(section_PCNPC);
+    expect(document.activeElement).toBe(dock(root)!.querySelector('input[aria-label="Dice"]'));
+    root.remove();
+  });
+
+  it('unpins back into the sections: under another section Dice just goes, alone it stays as the section', () => {
+    localStorage.setItem('rrpg.dicePinned', 'true');
+    const { fixture, root } = setup('PLAYER');
+    press(fixture, pinButton(root));
+    expect(dock(root)).toBeNull();
+    expect(shownTitle(root)).toBe(section_PCNPC);
+    expect(localStorage.getItem('rrpg.dicePinned')).toBe('false');
+
+    clickStrip(fixture, root, section_Dice);
+    press(fixture, pinButton(root)); // pinned, alone
+    press(fixture, pinButton(dock(root)!)); // and back
+    expect(dock(root)).toBeNull();
+    expect(shownTitle(root)).toBe(section_Dice);
+  });
+
+  it('counts no roll as new while Dice is pinned in view', () => {
+    localStorage.setItem('rrpg.dicePinned', 'true');
+    const { fixture, root } = setup('PLAYER');
+    fixture.componentRef.setInput('rolls', [
+      {
+        id: 'r1',
+        participantId: 'other',
+        name: 'Bo',
+        notation: 'd6',
+        results: [{ parts: [], total: 3 }],
+        hidden: false,
+        at: '2026-01-01T00:00:00Z',
+      },
+    ]);
+    fixture.detectChanges();
+    fixture.detectChanges();
+    expect(diceIcon(root).querySelector('.badge')).toBeNull();
   });
 });

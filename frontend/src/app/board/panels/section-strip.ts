@@ -25,13 +25,19 @@ const SECTION_TYPE = 'application/x-rrpg-section';
     @for (s of sections(); track s.id) {
       <button
         type="button"
-        [class.active]="s.id === active()"
+        [class.active]="s.id === active() || s.id === pinned()"
         [class.drop-before]="dropAt()?.id === s.id && !dropAt()!.after"
         [class.drop-after]="dropAt()?.id === s.id && dropAt()!.after"
-        [attr.aria-pressed]="s.id === active()"
+        [attr.aria-pressed]="s.id === active() || s.id === pinned()"
         [attr.aria-label]="s.label + ' section'"
-        [attr.aria-description]="s.badge ? s.badge + ' new' : null"
-        [title]="s.badge ? s.label + ' (' + s.badge + ' new)' : s.label"
+        [attr.aria-description]="s.id === pinned() ? 'pinned' : s.badge ? s.badge + ' new' : null"
+        [title]="
+          s.id === pinned()
+            ? s.label + ' (pinned below the other sections)'
+            : s.badge
+              ? s.label + ' (' + s.badge + ' new)'
+              : s.label
+        "
         [attr.draggable]="reorderable() ? 'true' : null"
         (click)="picked.emit(s.id)"
         (keydown)="onKey($event, s.id)"
@@ -110,6 +116,8 @@ export class SectionStrip {
   readonly sections = input.required<readonly StripSection[]>();
   /** The section shown, or null when the panel is hidden. */
   readonly active = input.required<string | null>();
+  /** A section kept in view below the shown one, marked as shown too; null when there is none. */
+  readonly pinned = input<string | null>(null);
   /** Which edge of the board the panel is on, for the border towards its content. */
   readonly side = input.required<'left' | 'right'>();
   readonly label = input('Sections');
