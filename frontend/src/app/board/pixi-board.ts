@@ -825,10 +825,29 @@ export class PixiBoard {
     this.updateRotateHandle();
   }
 
+  /**
+   * Shows no map: when the one shown is gone (a player's only revealed map was hidden), nothing of it, its picture,
+   * tokens, walls or explored fog, may stay on the screen. The next {@link render} shows a map again, fitted anew.
+   */
+  clear(): void {
+    if (this.destroyed || this.mapId === null) {
+      return;
+    }
+    this.cancelHold();
+    this.objectMenuPress = null;
+    this.pings.forEach((ping) => this.dropPing(ping));
+    this.mapId = null;
+    this.lastState = null;
+    this.world.visible = false;
+    this.pingLayer.visible = false;
+  }
+
   render(state: RenderState): void {
     if (this.destroyed) {
       return;
     }
+    this.world.visible = true;
+    this.pingLayer.visible = true;
     this.lastState = state;
     this.isGm = state.isGm;
     this.canDraw = state.isGm || state.playersDraw;

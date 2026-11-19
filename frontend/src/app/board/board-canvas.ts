@@ -183,7 +183,12 @@ export class BoardCanvas implements OnDestroy {
       const imageUrl = this.imageUrl();
       const campaignStates = this.campaignStates();
       const showStateTurns = this.showStateTurns();
-      if (!this.ready() || !map || !settings || !me || !this.pixi) {
+      if (!this.ready() || !this.pixi) {
+        return;
+      }
+      if (!map || !settings || !me) {
+        // No map to show (e.g. the GM hid the player's only revealed one): the last one must not stay on screen.
+        this.pixi.clear();
         return;
       }
       this.pixi.render({
