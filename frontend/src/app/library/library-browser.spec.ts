@@ -66,9 +66,37 @@ function setup(
     (el.querySelector(`button[aria-label="Select ${name}"]`) as HTMLButtonElement).click();
     await settle();
   };
-  const matches = () => [...el.querySelectorAll('.match')].map((m) => m.textContent?.trim());
+  const matches = (where = '.editor') =>
+    [...el.querySelectorAll(`${where} .match`)].map((m) =>
+      m.textContent?.replace(/\s+/g, ' ').trim(),
+    );
   const labelSearch = () => el.querySelector('input[name="labelSearch"]') as HTMLInputElement;
-  return { fixture, el, api, picked, settle, button, names, select, matches, labelSearch };
+  /** Opens the new label's field with the + in {@code where}, types the name and submits it. */
+  const createLabel = async (where: string, name: string) => {
+    (el.querySelector(`${where} button[aria-label="New label"]`) as HTMLButtonElement).click();
+    await settle();
+    const field = el.querySelector(`${where} input[name="newLabel"]`) as HTMLInputElement;
+    field.value = name;
+    field.dispatchEvent(new Event('input'));
+    field.form!.dispatchEvent(new Event('submit'));
+    // Creating waits for the server, reloads the labels, then adds the label to the filter or picture.
+    for (let i = 0; i < 4; i++) {
+      await settle();
+    }
+  };
+  return {
+    fixture,
+    el,
+    api,
+    picked,
+    settle,
+    button,
+    names,
+    select,
+    matches,
+    labelSearch,
+    createLabel,
+  };
 }
 
 describe('LibraryBrowser', () => {
@@ -79,12 +107,10 @@ describe('LibraryBrowser', () => {
   });
 
   it('shows the labels and the pictures, newest first, with their labels', async () => {
-    const { el, settle, names } = setup();
+    const { el, settle, names, matches } = setup();
     await settle();
 
-    expect(
-      [...el.querySelectorAll('.chip')].map((c) => c.textContent?.replace(/\s+/g, ' ').trim()),
-    ).toEqual(['lion 2', 'statue 1']);
+    expect(matches('.filters')).toEqual(['lion 2', 'statue 1']);
     expect(names()).toEqual(['Stone lion', 'Lion']);
     expect(el.querySelector('.card img')?.getAttribute('src')).toBe('/lib/a?size=256');
     expect([...el.querySelectorAll('.card')][0].querySelectorAll('.tag')).toHaveLength(2);
@@ -92,12 +118,13 @@ describe('LibraryBrowser', () => {
   });
 
   it('searches by the chosen labels, and by name after a pause in typing', async () => {
-    const { el, api, settle, button } = setup();
+    const { el, api, settle, button, matches } = setup();
     await settle();
 
     button('lion').click();
     await settle();
     expect(api.libraryImages).toHaveBeenLastCalledWith('', ['l1'], 0);
+    expect(matches('.filters')).toEqual(['statue 1']);
     button('statue').click();
     await settle();
     expect(api.libraryImages).toHaveBeenLastCalledWith('', ['l1', 'l2'], 0);
@@ -109,6 +136,10 @@ describe('LibraryBrowser', () => {
     await vi.advanceTimersByTimeAsync(300);
     await settle();
     expect(api.libraryImages).toHaveBeenLastCalledWith('stone', ['l1', 'l2'], 0);
+
+    (el.querySelector('button[aria-label="Stop filtering by lion"]') as HTMLButtonElement).click();
+    await settle();
+    expect(api.libraryImages).toHaveBeenLastCalledWith('stone', ['l2'], 0);
 
     button('Clear labels').click();
     await settle();
@@ -136,6 +167,7 @@ describe('LibraryBrowser', () => {
     expect(el.querySelector('input[name="libraryUpload"]')).toBeNull();
     expect(el.querySelector('.editor')).toBeNull();
     expect(el.querySelector('button[aria-label^="Select "]')).toBeNull();
+    expect(el.querySelector('button[aria-label="New label"]')).toBeNull();
   });
 
   describe('for an admin', () => {
@@ -194,7 +226,7 @@ describe('LibraryBrowser', () => {
       expect(names()).toContain('Big lion');
 
       expect(matches()).toEqual(['lion', 'statue']);
-      (el.querySelector('.match') as HTMLButtonElement).click();
+      (el.querySelector('.editor .match') as HTMLButtonElement).click();
       await settle();
       expect(api.addLibraryLabel).toHaveBeenCalledWith('b', 'l1');
 
@@ -216,10 +248,10 @@ describe('LibraryBrowser', () => {
       expect(el.querySelector('.editor')?.textContent).toContain('Select a picture');
     });
 
-    it('finds labels the picture lacks, A to Z, and adds them', async () => {
+    it('finds labels the selected picture lacks, A to Z, and adds them', async () => {
       const BEAST: LibraryLabel = { id: 'l3', name: 'Beast', count: 0 };
       const ANIMAL: LibraryLabel = { id: 'l4', name: 'animal', count: 0 };
-      const { el, api, settle, select, matches, labelSearch } = setup({
+      const { api, settle, select, matches, labelSearch } = setup({
         canEdit: true,
         labels: [STATUE, LION, BEAST, ANIMAL],
       });
@@ -230,45 +262,55 @@ describe('LibraryBrowser', () => {
       expect(matches()).toEqual(['animal', 'Beast']);
 
       await select('Lion');
-      expect(matches()).toEqual(['animal', 'Beast', 'lion', 'statue']);
-
-      labelSearch().value = 'A';
-      labelSearch().dispatchEvent(new Event('input'));
-      await settle();
-      expect(matches()).toEqual(['animal', 'Beast', 'statue']);
-
       labelSearch().value = 'st';
       labelSearch().dispatchEvent(new Event('input'));
       await settle();
       expect(matches()).toEqual(['Beast', 'statue']);
 
       labelSearch().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
-      // Adding waits for the server, then empties the search.
-      await settle();
       await settle();
       expect(api.addLibraryLabel).toHaveBeenLastCalledWith('b', 'l3');
-      expect(labelSearch().value).toBe('');
-
-      labelSearch().value = 'zebra';
-      labelSearch().dispatchEvent(new Event('input'));
-      await settle();
-      expect(matches()).toEqual([]);
-      expect(el.querySelector('.matches')?.textContent).toContain('No matching labels');
-      labelSearch().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
-      await settle();
-      expect(api.addLibraryLabel).toHaveBeenCalledTimes(1);
     });
 
-    it('adds, renames and deletes labels', async () => {
-      const { el, api, settle, button } = setup({ canEdit: true });
+    it('starts the next selected picture with an empty label search', async () => {
+      const { settle, select, labelSearch } = setup({ canEdit: true });
       await settle();
 
-      const add = el.querySelector('input[name="newLabel"]') as HTMLInputElement;
-      add.value = 'stone';
-      add.form!.dispatchEvent(new Event('submit'));
+      await select('Stone lion');
+      labelSearch().value = 'st';
+      labelSearch().dispatchEvent(new Event('input'));
       await settle();
-      expect(api.createLabel).toHaveBeenCalledWith('stone');
-      expect(add.value).toBe('');
+      await select('Lion');
+
+      expect(labelSearch().value).toBe('');
+    });
+
+    it('creates a label from the selected picture and puts it on the picture', async () => {
+      const { api, settle, select, createLabel } = setup({ canEdit: true });
+      await settle();
+
+      await select('Lion');
+      await createLabel('.editor', 'griffin');
+
+      expect(api.createLabel).toHaveBeenCalledWith('griffin');
+      expect(api.addLibraryLabel).toHaveBeenCalledWith('b', 'l3');
+    });
+
+    it('creates a label from the filter and filters by it, for new pictures', async () => {
+      const { el, api, settle, createLabel } = setup({ canEdit: true });
+      await settle();
+      expect(el.querySelector('input[name="newLabel"]')).toBeNull();
+
+      await createLabel('.filters', 'griffin');
+
+      expect(api.createLabel).toHaveBeenCalledWith('griffin');
+      expect(api.libraryImages).toHaveBeenLastCalledWith('', ['l3'], 0);
+      expect(api.addLibraryLabel).not.toHaveBeenCalled();
+    });
+
+    it('renames and deletes labels', async () => {
+      const { el, api, settle, button } = setup({ canEdit: true });
+      await settle();
 
       const rename = el.querySelector('input[aria-label="Name of label lion"]') as HTMLInputElement;
       rename.value = 'big cat';
@@ -284,16 +326,15 @@ describe('LibraryBrowser', () => {
     });
 
     it('says when a change fails', async () => {
-      const { el, api, settle } = setup({ canEdit: true });
+      const { el, api, settle, createLabel } = setup({ canEdit: true });
       api.createLabel.mockReturnValue(throwError(() => new Error('conflict')));
       await settle();
 
-      const add = el.querySelector('input[name="newLabel"]') as HTMLInputElement;
-      add.value = 'lion';
-      add.form!.dispatchEvent(new Event('submit'));
-      await settle();
+      await createLabel('.filters', 'lion');
 
       expect(el.querySelector('.error')?.textContent).toContain('Could not add the label lion');
+      // The field stays open with the name, to correct it.
+      expect((el.querySelector('input[name="newLabel"]') as HTMLInputElement).value).toBe('lion');
     });
   });
 });

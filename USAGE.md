@@ -543,19 +543,23 @@ stores nothing on the server. Its settings and the set being made are remembered
 The **Image library** page (linked from the home page, the object generator and the Objects panel) holds ready-made
 pictures for maps: objects, tokens and backgrounds. Anyone signed in, with an account or in a campaign, can browse it.
 
-- **Finding pictures:** type part of a name, and click labels to filter by them: a picture must carry every chosen
-  label (e.g. "lion" and "statue"). **Clear labels** shows them all again. The newest come first; **Show more**
-  fetches the next ones.
+- **Finding pictures:** type part of a name, and choose labels to filter by: a picture must carry every chosen label
+  (e.g. "lion" and "statue"). The labels not chosen are listed A to Z with how many pictures carry them; type in
+  **Find a label** to narrow the list, then click one (or press Enter for the first). A chosen label's **×** takes it
+  off the filter, and **Clear labels** shows all pictures again. The newest come first; **Show more** fetches the next
+  ones.
 - **Using a picture:** wherever you choose a picture in a campaign (an object in the Objects panel, a token's picture,
   a map's background), **Library** opens the library; click a picture to use it. The campaign gets its own copy the
   first time (in the folder "Library"), so it stays when the library changes and travels with campaign downloads;
   using it again reuses that copy. Players can use library pictures for their own tokens.
 - **Admins** (without the sign-in gate, any game master) also change the library:
   - **Upload pictures** (PNG, JPEG, GIF or WebP, up to 20 MB each): they are named after their files and get the
-    labels chosen in the filter.
+    labels chosen in the filter. The **+** after the filter's **Find a label** creates a label and adds it to the
+    filter, so the next uploads get it.
   - Click a picture to select it (click it again to let go); the tools above the pictures then apply to it. Rename it
     in its name field, take a label off with its **×**, and delete it with its trashcan (campaigns keep their copies).
     To add labels, type part of a name in **Find a label**: the labels it lacks that match are listed A to Z; click one,
-    or press Enter for the first. The tools stay in view while you scroll, so you can label one picture after another.
-  - **Add label** creates a label; under **Manage labels** labels are renamed (the pictures keep them) or deleted
-    (taken off every picture).
+    or press Enter for the first. For a label that does not exist yet, click **+** after the search: a field opens
+    with what you typed; press Enter to create the label and put it on the picture, or Escape to leave it. The tools
+    stay in view while you scroll, so you can label one picture after another.
+  - Under **Manage labels** labels are renamed (the pictures keep them) or deleted (taken off every picture).

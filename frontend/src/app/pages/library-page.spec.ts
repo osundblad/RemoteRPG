@@ -38,6 +38,6 @@ describe('LibraryPage', () => {
   it('gives an admin the tools for changing the library', async () => {
     const el = await render(true);
     expect(el.querySelector('input[name="libraryUpload"]')).not.toBeNull();
-    expect(el.querySelector('input[name="newLabel"]')).not.toBeNull();
+    expect(el.querySelector('button[aria-label="New label"]')).not.toBeNull();
   });
 });
