@@ -58,7 +58,6 @@ import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.repository.StrokeRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.repository.WallRepository;
-import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -188,13 +187,6 @@ public class ArchiveService {
                 .toList();
     }
 
-    /** The name of the campaign about to be exported, after checking the actor may export it. */
-    @Transactional(readOnly = true)
-    public String exportName(ParticipantPrincipal actor, UUID sessionId) {
-        Access.requireGm(actor);
-        return exportName(sessionId);
-    }
-
     /** The name of the campaign about to be exported, for a caller who has checked who may export it. */
     @Transactional(readOnly = true)
     public String exportName(UUID sessionId) {
@@ -225,13 +217,6 @@ public class ArchiveService {
             throw Errors.badRequest("Derived values: " + e.getMessage());
         }
         return DerivedValues.cleaned(derived);
-    }
-
-    /** Writes the campaign's archive to {@code out}, which is left open. Available to game masters only. */
-    @Transactional(readOnly = true)
-    public void export(ParticipantPrincipal actor, UUID sessionId, OutputStream out) throws IOException {
-        Access.requireGm(actor);
-        export(sessionId, out);
     }
 
     /** Writes the campaign's archive to {@code out}, which is left open, for a caller who has checked who may. */
@@ -363,26 +348,6 @@ public class ArchiveService {
     }
 
     // ---- import ----
-
-    /**
-     * Creates a new campaign from an archive made by {@link #export}. The actor becomes its game master; the
-     * returned info (with the new join code and the game master's rejoin key) lets them enter it.
-     */
-    public SessionInfo importArchive(ParticipantPrincipal actor, InputStream in) {
-        return importArchive(actor, in, null);
-    }
-
-    /**
-     * A new campaign from an archive, with the caller as its game master; a signed-in {@code userId} owns it and is
-     * its GM (see AccessControl.md).
-     */
-    public SessionInfo importArchive(ParticipantPrincipal actor, InputStream in, UUID userId) {
-        Access.requireGm(actor);
-        String gmName = participants.findById(actor.participantId())
-                .map(Participant::getDisplayName)
-                .orElse("Game Master");
-        return importArchive(in, gmName, userId);
-    }
 
     /**
      * A new campaign from an archive, with a game master called {@code gmName}; a signed-in {@code userId} owns it and

@@ -129,18 +129,16 @@ class ImageLibraryTests {
     void anArchiveWithoutImagesIsRejected() {
         assertThatThrownBy(() -> importLibrary(Map.of("notes.txt", "hello".getBytes())))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
-        assertThatThrownBy(() -> images.importLibrary(gm, sessionId, new ByteArrayInputStream(PNG), ImageType.TOKEN))
+        assertThatThrownBy(() -> images.importLibrary(sessionId, new ByteArrayInputStream(PNG), ImageType.TOKEN))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
-        assertThat(images.list(gm, sessionId)).isEmpty();
+        assertThat(images.list(sessionId)).isEmpty();
     }
 
     @Test
-    void playersCannotImportAndTheCampaignMustExist() {
+    void theCampaignMustExist() {
         Map<String, byte[]> files = Map.of("Goblin.png", PNG);
 
-        assertThatThrownBy(() -> images.importLibrary(player, sessionId, zip(files), ImageType.TOKEN))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> images.importLibrary(gm, UUID.randomUUID(), zip(files), ImageType.TOKEN))
+        assertThatThrownBy(() -> images.importLibrary(UUID.randomUUID(), zip(files), ImageType.TOKEN))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
     }
 
@@ -148,17 +146,17 @@ class ImageLibraryTests {
     void foldersComeAlongWhenACampaignIsExportedAndImported() throws IOException {
         importLibrary(Map.of("Monsters/Orc.png", PNG));
         ByteArrayOutputStream exported = new ByteArrayOutputStream();
-        archives.export(gm, sessionId, exported);
+        archives.export(sessionId, exported);
 
-        SessionInfo copy = archives.importArchive(gm, new ByteArrayInputStream(exported.toByteArray()));
+        SessionInfo copy = importArchive(new ByteArrayInputStream(exported.toByteArray()));
 
-        assertThat(images.list(gm, copy.sessionId()))
+        assertThat(images.list(copy.sessionId()))
                 .extracting(ImageDto::name, ImageDto::folder)
                 .containsExactly(tuple("Orc", "Monsters"));
     }
 
     private ImageImportResult importLibrary(Map<String, byte[]> files) throws IOException {
-        return images.importLibrary(gm, sessionId, zip(files), ImageType.TOKEN);
+        return images.importLibrary(sessionId, zip(files), ImageType.TOKEN);
     }
 
     private static ByteArrayInputStream zip(Map<String, byte[]> files) throws IOException {
@@ -171,5 +169,10 @@ class ImageLibraryTests {
             }
         }
         return new ByteArrayInputStream(out.toByteArray());
+    }
+
+    /** Imports the archive as the admin page does, with a game master called Morgan. */
+    private SessionInfo importArchive(java.io.InputStream in) {
+        return archives.importArchive(in, "Morgan", null);
     }
 }

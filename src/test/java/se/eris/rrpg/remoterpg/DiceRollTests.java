@@ -189,7 +189,7 @@ class DiceRollTests {
     @Test
     void aDeletedCampaignForgetsItsRolls() {
         dice.roll(alice, sessionId, RollCommand.of("d6", false));
-        sessions.delete(gm, sessionId);
+        sessions.deleteCampaign(sessionId);
 
         assertThat(dice.visibleTo(gm, sessionId, false)).isEmpty();
     }

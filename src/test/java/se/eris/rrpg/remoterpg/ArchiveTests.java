@@ -193,7 +193,7 @@ class ArchiveTests {
         board.copyTokens(gm, sessionId, secondMap, new CopyTokensCommand(List.of(pc), 105, 35));
 
         // When
-        SessionInfo imported = archives.importArchive(gm, new ByteArrayInputStream(export(sessionId)));
+        SessionInfo imported = importArchive(new ByteArrayInputStream(export(sessionId)));
 
         // Then
         assertThat(imported.sessionId()).isNotEqualTo(sessionId);
@@ -248,8 +248,8 @@ class ArchiveTests {
                 .extent(copiedWall.id(), length)).containsExactly(seen);
         // The images' bytes came along.
         UUID copiedBackground = copy.maps().getFirst().mapImageId();
-        assertThat(images.getForAdmin(gm, imported.sessionId(), copiedBackground).getData())
-                .isEqualTo(images.getForAdmin(gm, sessionId, background).getData());
+        assertThat(images.getForAdmin(imported.sessionId(), copiedBackground).getData())
+                .isEqualTo(images.getForAdmin(sessionId, background).getData());
     }
 
     @Test
@@ -279,7 +279,7 @@ class ArchiveTests {
         });
 
         // When
-        SessionInfo imported = archives.importArchive(gm, new ByteArrayInputStream(archive));
+        SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
 
         // Then
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
@@ -300,7 +300,7 @@ class ArchiveTests {
         });
 
         // When
-        SessionInfo imported = archives.importArchive(gm, new ByteArrayInputStream(archive));
+        SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
 
         // Then
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
@@ -319,7 +319,7 @@ class ArchiveTests {
             return campaign;
         });
 
-        SessionInfo imported = archives.importArchive(gm, new ByteArrayInputStream(archive));
+        SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
 
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
         assertThat(sessions.snapshot(newGm, imported.sessionId()).maps().getFirst().objects())
@@ -337,7 +337,7 @@ class ArchiveTests {
             return campaign;
         });
 
-        SessionInfo imported = archives.importArchive(gm, new ByteArrayInputStream(archive));
+        SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
 
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
         assertThat(sessions.snapshot(newGm, imported.sessionId()).maps().getFirst().objects())
@@ -353,7 +353,7 @@ class ArchiveTests {
             return campaign;
         });
 
-        SessionInfo imported = archives.importArchive(gm, new ByteArrayInputStream(archive));
+        SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
 
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
         assertThat(sessions.snapshot(newGm, imported.sessionId()).maps().getFirst().objects())
@@ -370,7 +370,7 @@ class ArchiveTests {
             return campaign;
         });
 
-        SessionInfo imported = archives.importArchive(gm, new ByteArrayInputStream(archive));
+        SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
 
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
         assertThat(sessions.snapshot(newGm, imported.sessionId()).maps().getFirst().objects())
@@ -388,7 +388,7 @@ class ArchiveTests {
             return campaign;
         });
 
-        SessionInfo imported = archives.importArchive(gm, new ByteArrayInputStream(archive));
+        SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
 
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
         assertThat(sessions.snapshot(newGm, imported.sessionId()).maps().getFirst().backgroundColor())
@@ -403,7 +403,7 @@ class ArchiveTests {
             return campaign;
         });
 
-        SessionInfo imported = archives.importArchive(gm, new ByteArrayInputStream(archive));
+        SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
 
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
         assertThat(sessions.snapshot(newGm, imported.sessionId()).maps().getFirst().defaultVisionRadius())
@@ -425,7 +425,7 @@ class ArchiveTests {
             return campaign;
         });
 
-        SessionInfo imported = archives.importArchive(gm, new ByteArrayInputStream(archive));
+        SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
 
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
         MapBoardDto map = sessions.snapshot(newGm, imported.sessionId()).maps().getFirst();
@@ -448,7 +448,7 @@ class ArchiveTests {
         board.setTokenState(gm, sessionId, mapId, new SetTokenStateCommand(orc, burning.id(), true, 3));
         board.setTokenState(gm, sessionId, mapId, new SetTokenStateCommand(orc, defaults.get(1).id(), true, null));
 
-        SessionInfo imported = archives.importArchive(gm, new ByteArrayInputStream(export(sessionId)));
+        SessionInfo imported = importArchive(new ByteArrayInputStream(export(sessionId)));
 
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
         var snapshot = sessions.snapshot(newGm, imported.sessionId());
@@ -474,7 +474,7 @@ class ArchiveTests {
             return campaign;
         });
 
-        SessionInfo imported = archives.importArchive(gm, new ByteArrayInputStream(archive));
+        SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
 
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
         var snapshot = sessions.snapshot(newGm, imported.sessionId());
@@ -501,7 +501,7 @@ class ArchiveTests {
     }
 
     private List<String> noActionStates(byte[] archive) {
-        SessionInfo imported = archives.importArchive(gm, new ByteArrayInputStream(archive));
+        SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
         return sessions.snapshot(newGm, imported.sessionId()).states().stream()
                 .filter(s -> !s.mayAct()).map(CampaignStateDto::name).toList();
@@ -514,7 +514,7 @@ class ArchiveTests {
                 new HitLocationDto(null, "Body", 3, 12, new HitLocationDto.Box(1, 2, 3, 4.5))), true,
                 new HitLocationDto.Box(5.5, 0, 2, 1.5)));
 
-        SessionInfo imported = archives.importArchive(gm, new ByteArrayInputStream(export(sessionId)));
+        SessionInfo imported = importArchive(new ByteArrayInputStream(export(sessionId)));
 
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
         HitPointsDto hitPoints = sessions.snapshot(newGm, imported.sessionId()).hitPoints();
@@ -546,7 +546,7 @@ class ArchiveTests {
         characterSheets.replace(gm, sessionId, wolf, new SheetInput(Map.of(), Map.of(),
                 new SheetInput.Hp(10, Map.of("2", 3), null, null, "Beast")));
 
-        SessionInfo imported = archives.importArchive(gm, new ByteArrayInputStream(export(sessionId)));
+        SessionInfo imported = importArchive(new ByteArrayInputStream(export(sessionId)));
 
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
         var snapshot = sessions.snapshot(newGm, imported.sessionId());
@@ -577,7 +577,7 @@ class ArchiveTests {
             return campaign;
         });
 
-        SessionInfo imported = archives.importArchive(gm, new ByteArrayInputStream(archive));
+        SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
 
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
         HitPointsDto hitPoints = sessions.snapshot(newGm, imported.sessionId()).hitPoints();
@@ -622,7 +622,7 @@ class ArchiveTests {
         characterSheets.setStatModifier(gm, sessionId, orc,
                 new SetStatModifierRequest(stats.getFirst().id(), -4));
 
-        SessionInfo imported = archives.importArchive(gm, new ByteArrayInputStream(export(sessionId)));
+        SessionInfo imported = importArchive(new ByteArrayInputStream(export(sessionId)));
 
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
         var snapshot = sessions.snapshot(newGm, imported.sessionId());
@@ -670,7 +670,7 @@ class ArchiveTests {
             return campaign;
         });
 
-        SessionInfo imported = archives.importArchive(gm, new ByteArrayInputStream(archive));
+        SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
 
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
         HitPointsDto hitPoints = sessions.snapshot(newGm, imported.sessionId()).hitPoints();
@@ -687,7 +687,7 @@ class ArchiveTests {
         long before = sessionRepository.count();
         byte[] archive = rewrite(export(sessionId), campaign -> campaign.put("doorThickness", 999));
 
-        assertThatThrownBy(() -> archives.importArchive(gm, new ByteArrayInputStream(archive)))
+        assertThatThrownBy(() -> importArchive(new ByteArrayInputStream(archive)))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("400")
                 .hasMessageContaining("door thickness");
@@ -704,7 +704,7 @@ class ArchiveTests {
             zip.closeEntry();
         }
 
-        assertThatThrownBy(() -> archives.importArchive(gm, new ByteArrayInputStream(out.toByteArray())))
+        assertThatThrownBy(() -> importArchive(new ByteArrayInputStream(out.toByteArray())))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("400");
     }
@@ -716,7 +716,7 @@ class ArchiveTests {
         String edited = "// edited by hand\n" + campaign.substring(0, campaign.length() - 1) + ",}";
         entries.put("campaign.json5", edited.getBytes(StandardCharsets.UTF_8));
 
-        SessionInfo imported = archives.importArchive(gm, new ByteArrayInputStream(zip(entries)));
+        SessionInfo imported = importArchive(new ByteArrayInputStream(zip(entries)));
 
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
         assertThat(sessions.snapshot(newGm, imported.sessionId()).maps())
@@ -728,7 +728,7 @@ class ArchiveTests {
         Map<String, byte[]> entries = unzip(export(sessionId));
         entries.put("campaign.json5", entries.get("campaign.json"));
 
-        assertThatThrownBy(() -> archives.importArchive(gm, new ByteArrayInputStream(zip(entries))))
+        assertThatThrownBy(() -> importArchive(new ByteArrayInputStream(zip(entries))))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("both campaign.json and campaign.json5");
     }
@@ -739,26 +739,16 @@ class ArchiveTests {
         Map<String, byte[]> entries = unzip(export(sessionId));
         entries.keySet().removeIf(name -> name.startsWith("images/"));
 
-        assertThatThrownBy(() -> archives.importArchive(gm, new ByteArrayInputStream(zip(entries))))
+        assertThatThrownBy(() -> importArchive(new ByteArrayInputStream(zip(entries))))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("lacks the image file");
     }
 
     @Test
     void aFileThatIsNotAnArchiveIsRejected() {
-        assertThatThrownBy(() -> archives.importArchive(gm, new ByteArrayInputStream("hello".getBytes())))
+        assertThatThrownBy(() -> importArchive(new ByteArrayInputStream("hello".getBytes())))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("400");
-    }
-
-    @Test
-    void playersCannotExportOrImport() throws IOException {
-        byte[] archive = export(sessionId);
-
-        assertThatThrownBy(() -> archives.export(player, sessionId, new ByteArrayOutputStream()))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> archives.importArchive(player, new ByteArrayInputStream(archive)))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
     }
 
     @Test
@@ -772,13 +762,13 @@ class ArchiveTests {
 
     private byte[] export(UUID session) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        archives.export(gm, session, out);
+        archives.export(session, out);
         return out.toByteArray();
     }
 
     private Map<UUID, String> imageNames(ParticipantPrincipal admin, UUID session) {
         Map<UUID, String> names = new LinkedHashMap<>();
-        images.list(admin, session).reversed().forEach(image -> names.put(image.id(), image.name()));
+        images.list(session).reversed().forEach(image -> names.put(image.id(), image.name()));
         return names;
     }
 
@@ -833,6 +823,11 @@ class ArchiveTests {
             }
         }
         return entries;
+    }
+
+    /** Imports the archive as the admin page does, with a game master called Morgan. */
+    private SessionInfo importArchive(java.io.InputStream in) {
+        return archives.importArchive(in, "Morgan", null);
     }
 
     private static byte[] zip(Map<String, byte[]> entries) throws IOException {

@@ -242,7 +242,7 @@ class MapObjectTests {
                 .isEqualTo(original);
         // The same picture, not a copy of it.
         assertThat(copy.imageId()).isEqualTo(picture);
-        assertThat(images.list(gm, sessionId)).hasSize(1);
+        assertThat(images.list(sessionId)).hasSize(1);
         assertThat(copy.x()).isEqualTo(210);
         assertThat(copy.y()).isEqualTo(280);
         assertThat(objectsOf(gm)).extracting(MapObjectDto::id).containsExactly(id, above, copy.id());

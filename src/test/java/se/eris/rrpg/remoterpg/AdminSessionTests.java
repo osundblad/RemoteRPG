@@ -72,7 +72,7 @@ class AdminSessionTests {
     void gameMastersCanListEverySessionWithDetails() {
         imageRepository.save(new StoredImage(target.sessionId(), "goblin", ImageType.TOKEN, "image/png", new byte[]{1}));
 
-        assertThat(sessions.listAll(admin))
+        assertThat(sessions.listAll())
                 .filteredOn(summary -> summary.id().equals(target.sessionId()))
                 .singleElement()
                 .satisfies(summary -> {
@@ -91,7 +91,7 @@ class AdminSessionTests {
         ParticipantPrincipal gm = new ParticipantPrincipal(target.participantId(), target.sessionId(), Role.GM);
         UUID id = images.store(gm, target.sessionId(), TestImages.png("Red Dragon.png"), ImageType.TOKEN);
 
-        assertThat(images.list(admin, target.sessionId()))
+        assertThat(images.list(target.sessionId()))
                 .filteredOn(image -> image.id().equals(id))
                 .singleElement()
                 .satisfies(image -> {
@@ -105,11 +105,11 @@ class AdminSessionTests {
         UUID id = imageRepository.save(
                 new StoredImage(target.sessionId(), "old", ImageType.BACKGROUND, "image/png", new byte[]{1})).getId();
 
-        assertThat(images.list(admin, target.sessionId()))
+        assertThat(images.list(target.sessionId()))
                 .extracting(image -> image.id())
                 .contains(id);
 
-        assertThat(images.rename(admin, target.sessionId(), id, "  Throne Room  ").name()).isEqualTo("Throne Room");
+        assertThat(images.rename(target.sessionId(), id, "  Throne Room  ").name()).isEqualTo("Throne Room");
         assertThat(imageRepository.findById(id)).get().extracting(StoredImage::getName).isEqualTo("Throne Room");
     }
 
@@ -119,9 +119,7 @@ class AdminSessionTests {
                 new StoredImage(target.sessionId(), "cave", ImageType.BACKGROUND, "image/png", new byte[]{1, 2, 3}))
                 .getId();
 
-        assertThat(images.getForAdmin(admin, target.sessionId(), id).getData()).containsExactly(1, 2, 3);
-        assertThatThrownBy(() -> images.getForAdmin(player, target.sessionId(), id))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        assertThat(images.getForAdmin(target.sessionId(), id).getData()).containsExactly(1, 2, 3);
     }
 
     @Test
@@ -129,20 +127,9 @@ class AdminSessionTests {
         UUID id = imageRepository.save(
                 new StoredImage(target.sessionId(), "old", ImageType.TOKEN, "image/png", new byte[]{1})).getId();
 
-        assertThatThrownBy(() -> images.rename(admin, target.sessionId(), id, "   "))
+        assertThatThrownBy(() -> images.rename(target.sessionId(), id, "   "))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("400");
-    }
-
-    @Test
-    void playersCannotListOrRenameImages() {
-        UUID id = imageRepository.save(
-                new StoredImage(target.sessionId(), "old", ImageType.TOKEN, "image/png", new byte[]{1})).getId();
-
-        assertThatThrownBy(() -> images.list(player, target.sessionId()))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> images.rename(player, target.sessionId(), id, "New"))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
     }
 
     @Test
@@ -171,7 +158,7 @@ class AdminSessionTests {
 
     @Test
     void gameMastersCanSwitchToAnyCampaignAsItsGameMaster() {
-        SessionInfo gm = sessions.gameMasterOf(admin, target.sessionId());
+        SessionInfo gm = sessions.gameMasterOf(target.sessionId());
 
         assertThat(gm.participantId()).isEqualTo(target.participantId());
         assertThat(gm.role()).isEqualTo(Role.GM);
@@ -180,21 +167,6 @@ class AdminSessionTests {
                 new JoinSessionRequest(gm.joinCode(), gm.displayName(), gm.rejoinKey())).info();
         assertThat(entered.participantId()).isEqualTo(target.participantId());
         assertThat(entered.role()).isEqualTo(Role.GM);
-    }
-
-    @Test
-    void playersCannotSwitchToAnotherCampaignAsItsGameMaster() {
-        assertThatThrownBy(() -> sessions.gameMasterOf(player, target.sessionId()))
-                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-    }
-
-    @Test
-    void playersCannotListOrDeleteSessions() {
-        assertThatThrownBy(() -> sessions.listAll(player)).isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("403");
-        assertThatThrownBy(() -> sessions.delete(player, target.sessionId())).isInstanceOf(ResponseStatusException.class)
-                .hasMessageContaining("403");
-        assertThat(sessionRepository.existsById(target.sessionId())).isTrue();
     }
 
     @Test
@@ -210,7 +182,7 @@ class AdminSessionTests {
         UUID othersImage = imageRepository.save(
                 new StoredImage(other.sessionId(), "orc", ImageType.TOKEN, "image/png", new byte[]{2})).getId();
 
-        sessions.delete(admin, target.sessionId());
+        sessions.deleteCampaign(target.sessionId());
 
         assertThat(sessionRepository.existsById(target.sessionId())).isFalse();
         assertThat(mapRepository.findById(targetMap)).isEmpty();

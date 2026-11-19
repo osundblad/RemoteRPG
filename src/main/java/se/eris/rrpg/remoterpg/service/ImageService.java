@@ -83,16 +83,6 @@ public class ImageService {
         }
     }
 
-    /**
-     * Stores every image in a ZIP archive as an image of the given type. Each image is named after its file and put
-     * in the folder it has inside the archive. Files that are not PNG, JPEG, GIF or WebP images are skipped and
-     * counted. Available to game masters only.
-     */
-    public ImageImportResult importLibrary(ParticipantPrincipal actor, UUID sessionId, InputStream in, ImageType type) {
-        Access.requireGm(actor);
-        return importLibrary(sessionId, in, type);
-    }
-
     /** {@link #importLibrary(ParticipantPrincipal, UUID, InputStream, ImageType)} for a caller who has checked. */
     public ImageImportResult importLibrary(UUID sessionId, InputStream in, ImageType type) {
         if (!sessions.existsById(sessionId)) {
@@ -160,24 +150,10 @@ public class ImageService {
         return folder;
     }
 
-    /** Every image of a campaign, newest first. Available to game masters only. */
-    @Transactional(readOnly = true)
-    public List<ImageDto> list(ParticipantPrincipal actor, UUID sessionId) {
-        Access.requireGm(actor);
-        return list(sessionId);
-    }
-
     /** Every image of a campaign, newest first, for the admin page: the caller has checked who may see them. */
     @Transactional(readOnly = true)
     public List<ImageDto> list(UUID sessionId) {
         return images.describeNewestFirstBySessionId(sessionId);
-    }
-
-    /** The bytes of any campaign's image, for the administration page. Available to game masters only. */
-    @Transactional(readOnly = true)
-    public StoredImage getForAdmin(ParticipantPrincipal actor, UUID sessionId, UUID imageId) {
-        Access.requireGm(actor);
-        return getForAdmin(sessionId, imageId);
     }
 
     /** The bytes of any campaign's image, for the admin page: the caller has checked who may see them. */
@@ -198,12 +174,6 @@ public class ImageService {
     @Transactional(readOnly = true)
     public List<ImageDto> listBackgrounds(ParticipantPrincipal actor, UUID sessionId) {
         return listByType(actor, sessionId, ImageType.BACKGROUND);
-    }
-
-    /** Renames an image. Available to game masters only. */
-    public ImageDto rename(ParticipantPrincipal actor, UUID sessionId, UUID imageId, String name) {
-        Access.requireGm(actor);
-        return rename(sessionId, imageId, name);
     }
 
     /** Renames an image, for the admin page: the caller has checked who may. */

@@ -108,13 +108,6 @@ public class SessionService {
         this.maps = maps;
     }
 
-    /** Every campaign in the installation, newest first. Available to game masters only. */
-    @Transactional(readOnly = true)
-    public List<AdminSessionDto> listAll(ParticipantPrincipal actor) {
-        Access.requireGm(actor);
-        return listAll();
-    }
-
     /** Every campaign in the installation, newest first, for the admin page: the caller has checked who may. */
     @Transactional(readOnly = true)
     public List<AdminSessionDto> listAll() {
@@ -153,12 +146,6 @@ public class SessionService {
         session.setOwnerUserId(ownerUserId);
     }
 
-    /** Deletes a campaign and all of its data. Database cascades handle every relational child. */
-    public void delete(ParticipantPrincipal actor, UUID sessionId) {
-        Access.requireGm(actor);
-        deleteCampaign(sessionId);
-    }
-
     /** Deletes a campaign and all of its data, without asking who wants it: for the server's own housekeeping. */
     public void deleteCampaign(UUID sessionId) {
         GameSession session = sessions.findById(sessionId)
@@ -170,16 +157,6 @@ public class SessionService {
         fog.removeMaps(mapIds);
         presence.removeSession(sessionId);
         diceRolls.forget(sessionId);
-    }
-
-    /**
-     * The game master of any campaign, with their rejoin key, so a game master on the admin page can switch to it.
-     * Only for tests: who may do this is decided by AdminAccess (see AccessControl.md), which this does not check.
-     */
-    @Transactional(readOnly = true)
-    public SessionInfo gameMasterOf(ParticipantPrincipal actor, UUID sessionId) {
-        Access.requireGm(actor);
-        return gameMasterOf(sessionId);
     }
 
     /**
