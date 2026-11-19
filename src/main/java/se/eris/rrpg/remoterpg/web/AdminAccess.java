@@ -14,7 +14,8 @@ import java.util.UUID;
  * Who may administer which campaigns on the admin page (see AccessControl.md). With the hosting gate on, the server's
  * administrators are the admins and superadmins: they may manage every campaign. Any other game master (an approved
  * user, or one who came back with a rejoin link) manages only their own campaign; importing a campaign, like creating
- * one, needs an approved user. With the gate off nobody signs in, so every game master administers the whole server.
+ * one, needs an approved user. With the gate off nobody signs in, so nobody is an administrator: each campaign's game
+ * masters manage that campaign alone (anyone may create a campaign then, so a wider right would be anyone's).
  */
 @Component
 public class AdminAccess {
@@ -27,15 +28,12 @@ public class AdminAccess {
 
     /** Whether the caller may manage every campaign of the server. */
     public boolean serverAdmin(Principal principal) {
-        if (!auth.requireGoogleLogin()) {
-            return true;
-        }
-        return has(principal, RrpgAuthProperties.ADMIN_ROLE);
+        return auth.requireGoogleLogin() && has(principal, RrpgAuthProperties.ADMIN_ROLE);
     }
 
-    /** Whether the caller is a superadmin; without the gate nobody signs in, so every game master counts as one. */
+    /** Whether the caller is a superadmin; without the gate nobody signs in, so nobody is one. */
     public boolean superadmin(Principal principal) {
-        return !auth.requireGoogleLogin() || has(principal, RrpgAuthProperties.SUPERADMIN_ROLE);
+        return auth.requireGoogleLogin() && has(principal, RrpgAuthProperties.SUPERADMIN_ROLE);
     }
 
     /** Whether the caller may create campaigns: anyone without the gate, else an approved user. */

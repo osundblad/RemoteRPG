@@ -83,8 +83,11 @@ public class AdminSessionController {
         Optional<ParticipantPrincipal> login = login(principal);
         Optional<UUID> user = users.currentUserId(request);
         if (!access.serverAdmin(principal)) {
+            // A game master sees their own campaign; a player manages nothing.
             ParticipantPrincipal actor = Principals.from(principal);
-            all = all.stream().filter(session -> session.id().equals(actor.sessionId())).toList();
+            all = actor.isGm()
+                    ? all.stream().filter(session -> session.id().equals(actor.sessionId())).toList()
+                    : List.of();
         }
         return all.stream()
                 .map(session -> session.withCanOpen(canOpen(principal, login, user, session.id())))

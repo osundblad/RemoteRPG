@@ -75,11 +75,14 @@ class AdminAccessTests {
     }
 
     @Test
-    void withoutTheSignInGateEveryGmAdministersTheServer() {
+    void withoutTheSignInGateAGmAdministersTheirOwnCampaignOnly_asAnyoneMayBeAGm() {
         AdminAccess access = new AdminAccess(new RrpgAuthProperties(false, List.of()));
         Principal anyGm = signedIn(gm, "GM");
 
-        assertThat(access.serverAdmin(anyGm)).isTrue();
-        assertThatCode(() -> access.requireAdminOf(anyGm, gm, UUID.randomUUID())).doesNotThrowAnyException();
+        assertThat(access.serverAdmin(anyGm)).isFalse();
+        assertThat(access.superadmin(anyGm)).isFalse();
+        assertThatCode(() -> access.requireAdminOf(anyGm, gm, gm.sessionId())).doesNotThrowAnyException();
+        assertThatThrownBy(() -> access.requireAdminOf(anyGm, gm, UUID.randomUUID()))
+                .isInstanceOf(ResponseStatusException.class);
     }
 }

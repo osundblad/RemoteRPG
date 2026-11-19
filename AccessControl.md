@@ -52,6 +52,9 @@ All five phases below are built.
   co-GM cannot become the owner, or anyone else, with it.
 - **Switching to a campaign** from the Game sessions page (its owner, or a superadmin) logs the browser in as its game
   master on the server; it does not join with their key, so it renames and links nothing.
+- **Without the sign-in gate** (open hosting) nobody signs in, so there are no admins or superadmins, and anyone may
+  create a campaign. A campaign's game masters manage that campaign alone on the Game sessions page (its images, switching
+  to it, downloading and deleting it); its players, and the game masters of other campaigns, manage nothing of it.
 - **Leaving and removal:** a GM removes a player, or the owner removes a GM; it takes effect at once (sessions,
   connections, and their tokens go back to the GMs). A campaign always has its owner as a GM; the owner can leave only
   by transferring ownership first.
