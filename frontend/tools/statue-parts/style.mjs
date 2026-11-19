@@ -28,9 +28,11 @@ const list = (value) => [].concat(value ?? []);
  * {@code { d, tone, shade, light, grooves, lines, dots, steady }}:
  * - d: its outline; tone: its lightness (0.8 by default)
  * - shade, light: paths washed darker or lighter, inside the outline
- * - grooves: carved lines; lines: fine ink lines; dots: rivets and studs as [cx, cy, r]
+ * - grooves: carved lines; lines: fine ink lines; hatch: faint strokes (fur, hair, scales); dots: rivets and
+ *   studs as [cx, cy, r]
  * - steady: no wobble, for straight blades and shafts
  * - evenodd: a shape with holes (a ring), filled by the even-odd rule
+ * - thin: lighter ink, for small shapes (claws, spikes) that heavy ink would blacken
  * The statue generator draws the shadow on the ground under the whole statue, so a part has none unless asked for
  * (halo), as a part used on its own elsewhere might want.
  */
@@ -40,6 +42,7 @@ export function part({ id, width, height, shapes: raw, halo = false, seed = 3 })
     d: wobble(s.d, seed + i, s.steady ? 0.12 : 0.45),
     grooves: list(s.grooves).map((g, k) => wobble(g, seed + i * 31 + k, 0.5)),
     lines: list(s.lines).map((g, k) => wobble(g, seed + i * 37 + k, 0.35)),
+    hatch: list(s.hatch),
   }));
   const span = Math.max(width, height);
   const defs = [
@@ -91,6 +94,11 @@ export function part({ id, width, height, shapes: raw, halo = false, seed = 3 })
       );
       body.push(
         `<path d="${d}" fill="none" stroke="${INK}" stroke-width="1.15" stroke-linecap="round" opacity="0.9"/>`,
+      );
+    }
+    if (s.hatch.length) {
+      body.push(
+        `<path d="${s.hatch.join(' ')}" fill="none" stroke="${INK}" stroke-width="0.7" stroke-linecap="round" opacity="0.32"/>`,
       );
     }
     for (const d of s.lines) {

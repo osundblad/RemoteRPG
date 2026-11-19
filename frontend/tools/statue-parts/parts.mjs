@@ -146,7 +146,7 @@ function spiral(t) {
   return {
     x: 100 + Math.cos(angle) * radius,
     y: 100 + Math.sin(angle) * radius * 0.95,
-    r: 4 + Math.min(1, t * 2.2) * 11,
+    r: 1.5 + Math.min(1, t * 2.2) * 13,
   };
 }
 
@@ -167,7 +167,7 @@ function coil(from, to) {
     );
   const left = edge(1);
   const right = edge(-1).reverse();
-  // The tail's tip is round; the other ends are hidden under the next length.
+  // The tail tapers to a point; the other ends are hidden under the next length.
   return {
     d: `M${left[0]} L${left.slice(1).join(' L')} L${right.join(' L')} Z`,
     tone: 0.8,
@@ -175,13 +175,156 @@ function coil(from, to) {
       .map((p) => `${(p.x - p.nx * p.r * 0.2).toFixed(1)} ${(p.y - p.ny * p.r * 0.2).toFixed(1)}`)
       .reverse()
       .join(' L')} Z`,
-    grooves: points
-      .filter((_, i) => i % 4 === 2)
-      .map(
-        (p) =>
-          `M${(p.x + p.nx * p.r * 0.75).toFixed(1)} ${(p.y + p.ny * p.r * 0.75).toFixed(1)} L${(p.x - p.nx * p.r * 0.75).toFixed(1)} ${(p.y - p.ny * p.r * 0.75).toFixed(1)}`,
-      ),
+    // A ridge along the back, and scales all over.
+    grooves: [
+      `M${points.map((p) => `${(p.x + p.nx * p.r * 0.15).toFixed(1)} ${(p.y + p.ny * p.r * 0.15).toFixed(1)}`).join(' L')}`,
+    ],
+    hatch: scaleField(20, 20, 180, 180, 5),
   };
+}
+
+/** Points along a smooth curve through the given points (Catmull-Rom), {@code per} between each pair. */
+function curve(points, per = 8) {
+  const out = [];
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = points[Math.max(0, i - 1)];
+    const p1 = points[i];
+    const p2 = points[i + 1];
+    const p3 = points[Math.min(points.length - 1, i + 2)];
+    for (let k = 0; k < per; k++) {
+      const t = k / per;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      const at = (a, b, c, d) =>
+        0.5 *
+        (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
+      out.push({ x: at(p0[0], p1[0], p2[0], p3[0]), y: at(p0[1], p1[1], p2[1], p3[1]) });
+    }
+  }
+  const last = points[points.length - 1];
+  out.push({ x: last[0], y: last[1] });
+  return out;
+}
+
+const fmt = (n) => n.toFixed(1);
+
+/**
+ * A tube along a smooth curve through {@code points}, its half-width going from {@code from} to {@code to}: a leg, a
+ * tail, a neck. Round at the end ({@code tip}: pointed instead), open (square) at the start, where it joins the body.
+ * With {@code bands}, carved rings across it every so often (scales, the segments of a tail).
+ */
+function tube(
+  points,
+  from,
+  to,
+  { tone = 0.8, bands = 0, tip = false, shadeSide = 1, extra = {} } = {},
+) {
+  const path = curve(points);
+  const n = path.length;
+  const frames = path.map((p, i) => {
+    const q = path[Math.min(n - 1, i + 1)];
+    const o = path[Math.max(0, i - 1)];
+    const len = Math.hypot(q.x - o.x, q.y - o.y) || 1;
+    const r = from + ((to - from) * i) / (n - 1);
+    return {
+      ...p,
+      nx: -(q.y - o.y) / len,
+      ny: (q.x - o.x) / len,
+      r,
+      tx: (q.x - o.x) / len,
+      ty: (q.y - o.y) / len,
+    };
+  });
+  const side = (k, scale = 1) =>
+    frames.map((f) => `${fmt(f.x + f.nx * f.r * k * scale)} ${fmt(f.y + f.ny * f.r * k * scale)}`);
+  const end = frames[n - 1];
+  const cap = tip
+    ? [`${fmt(end.x + end.tx * end.r * 2.2)} ${fmt(end.y + end.ty * end.r * 2.2)}`]
+    : Array.from({ length: 5 }, (_, i) => {
+        const a = Math.PI / 2 - (Math.PI * (i + 1)) / 6;
+        const c = Math.cos(a);
+        const sn = Math.sin(a);
+        return `${fmt(end.x + (end.nx * c + end.tx * sn) * end.r)} ${fmt(end.y + (end.ny * c + end.ty * sn) * end.r)}`;
+      });
+  const left = side(1);
+  const right = side(-1).reverse();
+  return {
+    d: `M${left[0]} L${[...left.slice(1), ...cap, ...right].join(' L')} Z`,
+    tone,
+    shade: `M${side(-shadeSide).join(' L')} L${side(-shadeSide * 0.1)
+      .reverse()
+      .join(' L')} Z`,
+    grooves: bands
+      ? frames
+          .filter((_, i) => i > 0 && i % bands === 0 && i < n - 1)
+          .map(
+            (f) =>
+              `M${fmt(f.x + f.nx * f.r * 0.85)} ${fmt(f.y + f.ny * f.r * 0.85)} Q${fmt(f.x + f.tx * f.r * 0.4)} ${fmt(f.y + f.ty * f.r * 0.4)} ${fmt(f.x - f.nx * f.r * 0.85)} ${fmt(f.y - f.ny * f.r * 0.85)}`,
+          )
+      : [],
+    ...extra,
+  };
+}
+
+/** Claws at the end of a limb: {@code count} small hooked points spread across its end, pointing along it. */
+function claws(x, y, angle, spread, length, count = 3) {
+  return Array.from({ length: count }, (_, i) => {
+    const offset = (i - (count - 1) / 2) * spread;
+    const bx = x - Math.sin(angle) * offset;
+    const by = y + Math.cos(angle) * offset;
+    const tx = bx + Math.cos(angle) * length;
+    const ty = by + Math.sin(angle) * length;
+    const w = length * 0.32;
+    return {
+      d: `M${fmt(bx - Math.sin(angle) * w)} ${fmt(by + Math.cos(angle) * w)} Q${fmt(tx - Math.sin(angle) * w * 0.4)} ${fmt(ty + Math.cos(angle) * w * 0.4)} ${fmt(tx)} ${fmt(ty)} Q${fmt(bx + Math.cos(angle) * length * 0.5)} ${fmt(by + Math.sin(angle) * length * 0.5)} ${fmt(bx + Math.sin(angle) * w)} ${fmt(by - Math.cos(angle) * w)} Z`,
+      tone: 0.92,
+      steady: true,
+      thin: true,
+    };
+  });
+}
+
+/** Rows of overlapping scales over a box, as carved arcs; clipped to the shape they are given to. */
+function scaleField(x0, y0, x1, y1, size) {
+  const arcs = [];
+  for (let row = 0, y = y0; y < y1; row++, y += size * 0.62) {
+    for (let x = x0 + (row % 2) * size * 0.5; x < x1; x += size) {
+      arcs.push(
+        `M${fmt(x - size * 0.5)} ${fmt(y)} Q${fmt(x)} ${fmt(y + size * 0.62)} ${fmt(x + size * 0.5)} ${fmt(y)}`,
+      );
+    }
+  }
+  return arcs;
+}
+
+/** Short strokes of fur over a box, leaning {@code angle} radians; clipped to the shape they are given to. */
+function furField(x0, y0, x1, y1, spacing, angle, length) {
+  const strokes = [];
+  let k = 0;
+  for (let y = y0; y < y1; y += spacing) {
+    for (let x = x0 + ((k++ * 7) % 5) * spacing * 0.2; x < x1; x += spacing * 1.3) {
+      const a = angle + Math.sin(x * 0.37 + y * 0.21) * 0.35;
+      strokes.push(
+        `M${fmt(x)} ${fmt(y)} L${fmt(x + Math.cos(a) * length)} ${fmt(y + Math.sin(a) * length)}`,
+      );
+    }
+  }
+  return strokes;
+}
+
+/** A shaggy ring of pointed locks round (cx, cy): a mane. */
+function locks(cx, cy, inner, outer, count, seed = 1) {
+  let d = '';
+  for (let i = 0; i < count; i++) {
+    const a0 = (i / count) * Math.PI * 2;
+    const a1 = ((i + 0.5) / count) * Math.PI * 2;
+    const wobble = 1 + Math.sin(i * 2.7 + seed) * 0.12;
+    const base = (a) => `${fmt(cx + Math.cos(a) * inner)} ${fmt(cy + Math.sin(a) * inner * 1.05)}`;
+    const tip = `${fmt(cx + Math.cos(a1 + 0.12) * outer * wobble)} ${fmt(cy + Math.sin(a1 + 0.12) * outer * wobble * 1.05)}`;
+    const bend = `${fmt(cx + Math.cos(a1 - 0.15) * outer * 0.9 * wobble)} ${fmt(cy + Math.sin(a1 - 0.15) * outer * 0.9 * wobble * 1.05)}`;
+    d += `${i ? ' L' : 'M'}${base(a0)} Q${bend} ${tip}`;
+  }
+  return d + ' Z';
 }
 
 export const PARTS = [
@@ -910,27 +1053,78 @@ export const PARTS = [
     width: 200,
     height: 200,
     shapes: [
-      // Hind legs folded under at the back.
-      dome(76, 66, 24, 28, 0.78, { grooves: ['M60 80 C64 88 74 92 84 90'] }),
-      dome(124, 66, 24, 28, 0.76, { grooves: ['M140 80 C136 88 126 92 116 90'] }),
-      // Front paws stretched out ahead.
-      ...[72, 108].map((x) => ({
-        d: `M${x} 136 L${x} 178 C${x} 189 ${x + 20} 189 ${x + 20} 178 L${x + 20} 136 Z`,
-        tone: 0.82,
-        shade: `M${x + 11} 136 L${x + 20} 136 L${x + 20} 178 C${x + 20} 185 ${x + 16} 188 ${x + 11} 188 Z`,
-        lines: [
-          `M${x + 5} 180 L${x + 5} 187`,
-          `M${x + 10} 181 L${x + 10} 188`,
-          `M${x + 15} 180 L${x + 15} 187`,
+      // Hind legs folded alongside the body, their paws forward.
+      tube(
+        [
+          [66, 70],
+          [62, 88],
+          [63, 106],
         ],
-      })),
+        9,
+        7.5,
+        { tone: 0.76 },
+      ),
+      tube(
+        [
+          [134, 70],
+          [138, 88],
+          [137, 106],
+        ],
+        9,
+        7.5,
+        { tone: 0.74, shadeSide: -1 },
+      ),
+      dome(63, 109, 8, 7, 0.82, {
+        lines: ['M59 114 L59 116', 'M63 115 L63 117', 'M67 114 L67 116'],
+      }),
+      dome(137, 109, 8, 7, 0.8, {
+        lines: ['M133 114 L133 116', 'M137 115 L137 117', 'M141 114 L141 116'],
+      }),
+      // The haunches, bulging either side of the hips.
+      dome(76, 64, 15, 21, 0.8, { hatch: furField(60, 42, 92, 86, 6, 1.9, 4) }),
+      dome(124, 64, 15, 21, 0.78, { hatch: furField(108, 42, 140, 86, 6, 1.2, 4) }),
+      // Forelegs stretched out ahead, ending in broad paws.
+      tube(
+        [
+          [78, 124],
+          [79, 150],
+          [80, 172],
+        ],
+        10,
+        8.5,
+        { tone: 0.8 },
+      ),
+      tube(
+        [
+          [122, 124],
+          [121, 150],
+          [120, 172],
+        ],
+        10,
+        8.5,
+        { tone: 0.78, shadeSide: -1 },
+      ),
+      dome(80, 176, 11, 9, 0.86, {
+        lines: ['M74 181 L74 185', 'M78 182 L78 186', 'M82 182 L82 186', 'M86 181 L86 185'],
+      }),
+      dome(120, 176, 11, 9, 0.84, {
+        lines: ['M114 181 L114 185', 'M118 182 L118 186', 'M122 182 L122 186', 'M126 181 L126 185'],
+      }),
+      // The body: hips at the back, a waist, the chest under the mane.
       {
-        d: 'M66 72 C64 46 82 30 100 30 C118 30 136 46 134 72 L136 118 C138 138 122 150 100 150 C78 150 62 138 64 118 Z',
+        d: 'M100 26 C116 26 128 36 130 52 C132 64 127 76 127 88 C127 100 134 112 132 126 C130 138 118 146 100 146 C82 146 70 138 68 126 C66 112 73 100 73 88 C73 76 68 64 70 52 C72 36 84 26 100 26 Z',
         tone: 0.82,
         shade:
-          'M106 31 C122 36 130 52 128 70 L132 118 C134 136 122 148 104 150 C118 120 118 60 106 31 Z',
-        light: 'M76 52 C80 40 88 34 96 33 L86 62 Z',
-        grooves: ['M100 36 L100 112', 'M78 88 C84 94 90 96 96 96', 'M122 88 C116 94 110 96 104 96'],
+          'M106 28 C122 32 130 46 130 58 C128 76 126 92 132 118 C132 134 120 144 104 146 C118 116 118 60 106 28 Z',
+        light: 'M76 46 C80 36 88 30 96 29 L86 60 Z',
+        grooves: [
+          'M100 30 C98 50 98 80 100 112',
+          'M78 94 C84 98 90 100 94 100',
+          'M76 104 C82 108 88 110 92 110',
+          'M122 94 C116 98 110 100 106 100',
+          'M124 104 C118 108 112 110 108 110',
+        ],
+        hatch: furField(66, 28, 134, 146, 7, 1.57, 4.5),
       },
     ],
   },
@@ -939,23 +1133,40 @@ export const PARTS = [
     width: 100,
     height: 100,
     shapes: [
+      { d: locks(50, 50, 28, 45, 18, 1), tone: 0.7, hatch: furField(2, 2, 98, 98, 5, 1.2, 5) },
+      { d: locks(50, 51, 24, 38, 16, 3), tone: 0.76, hatch: furField(10, 10, 90, 90, 5, 2.0, 4) },
+      dome(31, 33, 6.5, 6, 0.78),
+      dome(69, 33, 6.5, 6, 0.76),
       {
-        d: scallops(50, 46, 38, 40, 16, 6),
-        tone: 0.74,
-        shade: 'M56 4 C80 10 94 30 92 54 C90 76 74 90 56 92 C70 70 72 30 56 4 Z',
-        grooves: Array.from({ length: 12 }, (_, i) => {
-          const a = (i / 12) * Math.PI * 2;
-          return `M${(50 + Math.cos(a) * 22).toFixed(1)} ${(46 + Math.sin(a) * 24).toFixed(1)} L${(50 + Math.cos(a) * 36).toFixed(1)} ${(46 + Math.sin(a) * 38).toFixed(1)}`;
-        }),
+        ...dome(50, 50, 21, 25, 0.86),
+        grooves: [
+          'M36 46 C40 42 44 42 46 45',
+          'M64 46 C60 42 56 42 54 45',
+          'M44 34 C47 38 53 38 56 34',
+        ],
+        lines: ['M36 51 C39 53 42 53 45 51', 'M64 51 C61 53 58 53 55 51'],
       },
-      dome(33, 26, 6, 6, 0.8),
-      dome(67, 26, 6, 6, 0.78),
       {
-        ...dome(50, 50, 22, 26, 0.86),
-        grooves: ['M38 50 C42 46 46 46 48 48', 'M62 50 C58 46 54 46 52 48', 'M50 32 L50 44'],
+        d: 'M45 44 C45 52 43 58 43 63 L57 63 C57 58 55 52 55 44 Z',
+        tone: 0.9,
+        shade: 'M50 44 L55 44 C55 52 57 58 57 63 L50 63 Z',
       },
-      dome(50, 70, 13, 11, 0.9, { lines: ['M50 72 L50 79', 'M44 78 C47 81 53 81 56 78'] }),
-      dome(50, 64, 5, 4, 0.6),
+      dome(43, 70, 8.5, 7, 0.9, {
+        dots: [
+          [40, 70, 0.7],
+          [43, 72, 0.7],
+          [46, 69, 0.7],
+        ],
+      }),
+      dome(57, 70, 8.5, 7, 0.88, {
+        dots: [
+          [54, 69, 0.7],
+          [57, 72, 0.7],
+          [60, 70, 0.7],
+        ],
+      }),
+      { d: 'M44 61 C46 58 54 58 56 61 L50 67 Z', tone: 0.5 },
+      dome(50, 79, 6, 4, 0.84),
     ],
   },
   {
@@ -963,11 +1174,21 @@ export const PARTS = [
     width: 200,
     height: 200,
     shapes: [
-      {
-        d: 'M97 36 C97 22 82 14 66 18 C54 22 48 30 50 40 L44 42 C40 28 50 12 66 8 C86 4 104 16 103 36 Z',
-        tone: 0.78,
-      },
-      dome(46, 44, 7, 8, 0.72, { grooves: ['M42 42 L46 50', 'M48 40 L50 48'] }),
+      // From the rump round the flank, ending in a tuft beside the hind paw.
+      tube(
+        [
+          [100, 32],
+          [114, 22],
+          [136, 26],
+          [148, 46],
+          [150, 74],
+          [146, 98],
+        ],
+        4.2,
+        3,
+        { tone: 0.78 },
+      ),
+      dome(146, 104, 5.5, 8.5, 0.72, { hatch: furField(140, 96, 152, 112, 2.5, 1.6, 4) }),
     ],
   },
   {
@@ -975,37 +1196,86 @@ export const PARTS = [
     width: 200,
     height: 200,
     shapes: [
-      // Feet on either side at the back, toes clawed.
-      ...[66, 134].map((x) => ({
-        d: `M${x - 12} 60 C${x - 12} 50 ${x + 12} 50 ${x + 12} 60 L${x + 14} 84 L${x - 14} 84 Z`,
-        tone: 0.76,
-        lines: [`M${x - 10} 84 L${x - 12} 90`, `M${x} 84 L${x} 91`, `M${x + 10} 84 L${x + 12} 90`],
-      })),
-      // Arms reaching forward, the claws gripping the ledge in front.
-      ...[
-        [70, 66],
-        [130, 134],
-      ].map(([x, cx]) => ({
-        d: `M${x - 9} 104 L${cx - 11} 146 C${cx - 12} 156 ${cx + 12} 156 ${cx + 11} 146 L${x + 9} 104 Z`,
-        tone: 0.8,
-        lines: [
-          `M${cx - 8} 152 L${cx - 10} 160`,
-          `M${cx} 154 L${cx} 162`,
-          `M${cx + 8} 152 L${cx + 10} 160`,
+      // The tail, curled round the left foot.
+      tube(
+        [
+          [100, 46],
+          [86, 34],
+          [64, 36],
+          [52, 52],
+          [54, 74],
         ],
-      })),
-      // The hunched back, its spine ridged.
+        5,
+        2.2,
+        { tone: 0.76, tip: true },
+      ),
+      // Crouched hind legs: thighs either side, feet forward and out, clawed.
+      dome(74, 74, 15, 19, 0.78),
+      dome(126, 74, 15, 19, 0.76),
+      tube(
+        [
+          [72, 84],
+          [66, 96],
+          [62, 104],
+        ],
+        8,
+        7,
+        { tone: 0.8 },
+      ),
+      tube(
+        [
+          [128, 84],
+          [134, 96],
+          [138, 104],
+        ],
+        8,
+        7,
+        { tone: 0.78, shadeSide: -1 },
+      ),
+      ...claws(61, 109, 1.9, 5, 11),
+      ...claws(139, 109, 1.25, 5, 11),
+      // The hunched back: shoulder blades, a ridged spine.
       {
-        d: 'M62 82 C58 56 80 40 100 40 C120 40 142 56 138 82 C142 106 128 128 100 132 C72 128 58 106 62 82 Z',
+        d: 'M100 40 C118 40 132 54 132 74 C132 94 124 110 112 118 C106 122 94 122 88 118 C76 110 68 94 68 74 C68 54 82 40 100 40 Z',
         tone: 0.8,
-        shade: 'M106 41 C130 46 142 62 138 84 C136 106 124 126 104 132 C122 108 124 64 106 41 Z',
-        light: 'M68 66 C74 52 84 46 94 44 L80 76 Z',
-        grooves: ['M74 96 C82 104 92 108 100 108', 'M126 96 C118 104 108 108 100 108'],
+        shade: 'M106 41 C124 46 134 60 132 78 C130 98 120 114 106 120 C120 98 122 62 106 41 Z',
+        light: 'M74 62 C78 50 86 44 94 42 L82 72 Z',
+        grooves: [
+          'M84 70 C80 80 80 92 86 100',
+          'M116 70 C120 80 120 92 114 100',
+          // A ridge of spines down the back.
+          ...[52, 62, 72, 83, 94, 104].map((y, i) => {
+            const h = 2.4 + Math.min(i, 3) * 0.6;
+            return `M${100 - h} ${y + h} L100 ${y - h} L${100 + h} ${y + h}`;
+          }),
+        ],
+        hatch: scaleField(66, 38, 134, 122, 6),
       },
-      ...[48, 60, 72, 84, 96].map((y) => ({
-        d: `M97 ${y + 4} L100 ${y - 3} L103 ${y + 4} Z`,
-        tone: 0.86,
-      })),
+      // Arms reaching down to the ledge in front, bent at the elbow, the claws gripping.
+      tube(
+        [
+          [80, 104],
+          [70, 124],
+          [78, 144],
+        ],
+        7.5,
+        5.5,
+        { tone: 0.82 },
+      ),
+      tube(
+        [
+          [120, 104],
+          [130, 124],
+          [122, 144],
+        ],
+        7.5,
+        5.5,
+        { tone: 0.8, shadeSide: -1 },
+      ),
+      dome(79, 148, 7, 6, 0.84),
+      dome(121, 148, 7, 6, 0.82),
+      ...claws(79, 152, 1.57, 4.5, 10),
+      ...claws(121, 152, 1.57, 4.5, 10),
     ],
   },
   {
@@ -1013,21 +1283,46 @@ export const PARTS = [
     width: 60,
     height: 60,
     shapes: [
-      // Horns sweeping back.
-      { d: 'M21 24 C14 18 10 10 12 2 C16 8 22 14 27 20 Z', tone: 0.72 },
-      { d: 'M39 24 C46 18 50 10 48 2 C44 8 38 14 33 20 Z', tone: 0.7 },
+      // Horns curling back, ears pointing out.
+      tube(
+        [
+          [22, 22],
+          [16, 12],
+          [18, 3],
+          [24, 2],
+        ],
+        3.2,
+        1,
+        { tone: 0.72, tip: true, bands: 3 },
+      ),
+      tube(
+        [
+          [38, 22],
+          [44, 12],
+          [42, 3],
+          [36, 2],
+        ],
+        3.2,
+        1,
+        { tone: 0.7, tip: true, bands: 3, shadeSide: -1 },
+      ),
+      { d: 'M17 30 L3 24 L16 36 Z', tone: 0.8 },
+      { d: 'M43 30 L57 24 L44 36 Z', tone: 0.78 },
       {
-        ...dome(30, 32, 14, 16, 0.82),
-        grooves: ['M20 34 C24 30 28 30 29 33', 'M40 34 C36 30 32 30 31 33'],
+        ...dome(30, 33, 14, 15, 0.82),
+        // A scowl: brows slanting down to the middle over slit eyes.
+        grooves: ['M18 28 L28 33', 'M42 28 L32 33'],
+        lines: ['M21 34 L27 36', 'M39 34 L33 36'],
+        hatch: scaleField(16, 18, 44, 48, 4),
       },
-      // The snout, fangs over the lip.
+      // A broad snout, fangs over the lip.
       {
-        d: 'M22 40 C24 50 28 56 30 56 C32 56 36 50 38 40 C34 44 26 44 22 40 Z',
+        d: 'M21 40 C22 50 26 57 30 57 C34 57 38 50 39 40 C35 44 25 44 21 40 Z',
         tone: 0.86,
-        lines: ['M26 50 L27 54', 'M34 50 L33 54'],
+        lines: ['M25 50 L26 55', 'M35 50 L34 55', 'M27 54 L33 54'],
         dots: [
-          [27, 47, 1],
-          [33, 47, 1],
+          [27, 46, 1],
+          [33, 46, 1],
         ],
       },
     ],
@@ -1037,18 +1332,60 @@ export const PARTS = [
     width: 200,
     height: 200,
     shapes: [
+      // The membrane, scalloped between the finger tips.
       {
-        d: 'M80 78 C70 64 58 52 46 44 C36 36 24 30 12 26 C21 40 21 50 15 62 C26 70 28 82 25 96 C40 92 56 94 80 96 Z',
-        tone: 0.74,
-        shade: ['M46 46 C36 58 30 70 25 96 C40 92 56 94 80 96 Z'],
-        grooves: ['M46 46 L13 27', 'M46 46 L16 61', 'M46 46 L26 95', 'M46 46 L72 92'],
+        d: 'M82 80 L62 60 L44 46 L10 26 Q24 44 12 58 Q28 70 24 92 Q52 82 78 98 Z',
+        tone: 0.72,
+        shade: 'M44 46 L12 58 Q28 70 24 92 Q52 82 78 98 L82 80 Z',
+        hatch: [
+          'M40 50 Q30 60 20 62',
+          'M46 56 Q40 72 30 84',
+          'M56 66 Q56 80 52 88',
+          'M30 38 Q22 44 16 46',
+        ],
       },
-      // The arm bone along the wing's front edge, and its claw.
-      {
-        d: 'M82 82 C72 66 60 54 48 46 L44 42 C56 48 72 60 86 76 Z',
-        tone: 0.86,
-      },
-      { d: 'M46 44 L40 36 L48 40 Z', tone: 0.9 },
+      // Finger bones from the wrist, and the arm bone along the front edge.
+      tube(
+        [
+          [44, 46],
+          [26, 34],
+          [10, 26],
+        ],
+        2.4,
+        1.1,
+        { tone: 0.86 },
+      ),
+      tube(
+        [
+          [44, 46],
+          [28, 52],
+          [12, 58],
+        ],
+        2.4,
+        1.1,
+        { tone: 0.86 },
+      ),
+      tube(
+        [
+          [44, 46],
+          [34, 70],
+          [24, 92],
+        ],
+        2.4,
+        1.1,
+        { tone: 0.86 },
+      ),
+      tube(
+        [
+          [84, 84],
+          [62, 60],
+          [44, 46],
+        ],
+        5,
+        3,
+        { tone: 0.84 },
+      ),
+      ...claws(44, 46, -2.4, 0, 8, 1),
     ],
   },
   {
@@ -1056,44 +1393,80 @@ export const PARTS = [
     width: 200,
     height: 200,
     shapes: [
-      // Legs splayed out: hind legs to the back, forelegs to the front, each with three claws.
-      ...[
-        [80, 66, 56, 48],
-        [120, 66, 144, 48],
-        [82, 116, 58, 138],
-        [118, 116, 142, 138],
-      ].map(([x0, y0, x1, y1]) => {
-        const len = Math.hypot(x1 - x0, y1 - y0);
-        const nx = (-(y1 - y0) / len) * 7;
-        const ny = ((x1 - x0) / len) * 7;
-        const dx = ((x1 - x0) / len) * 7;
-        const dy = ((y1 - y0) / len) * 7;
-        return {
-          d: `M${(x0 + nx).toFixed(1)} ${(y0 + ny).toFixed(1)} L${(x1 + nx * 0.7).toFixed(1)} ${(y1 + ny * 0.7).toFixed(1)} C${(x1 + dx + nx * 0.7).toFixed(1)} ${(y1 + dy + ny * 0.7).toFixed(1)} ${(x1 + dx - nx * 0.7).toFixed(1)} ${(y1 + dy - ny * 0.7).toFixed(1)} ${(x1 - nx * 0.7).toFixed(1)} ${(y1 - ny * 0.7).toFixed(1)} L${(x0 - nx).toFixed(1)} ${(y0 - ny).toFixed(1)} Z`,
-          tone: 0.78,
-          lines: [-0.7, 0, 0.7].map(
-            (k) =>
-              `M${(x1 + dx * 0.6 + nx * k).toFixed(1)} ${(y1 + dy * 0.6 + ny * k).toFixed(1)} L${(x1 + dx * 1.5 + nx * k * 1.3).toFixed(1)} ${(y1 + dy * 1.5 + ny * k * 1.3).toFixed(1)}`,
-          ),
-        };
-      }),
+      // Hind legs bent out and back, forelegs bent out and forward, all clawed.
+      tube(
+        [
+          [84, 62],
+          [62, 64],
+          [56, 46],
+        ],
+        8.5,
+        6,
+        { tone: 0.78 },
+      ),
+      tube(
+        [
+          [116, 62],
+          [138, 64],
+          [144, 46],
+        ],
+        8.5,
+        6,
+        { tone: 0.76, shadeSide: -1 },
+      ),
+      ...claws(55, 41, -1.75, 4.5, 11),
+      ...claws(145, 41, -1.4, 4.5, 11),
+      tube(
+        [
+          [86, 110],
+          [64, 116],
+          [58, 136],
+        ],
+        8,
+        6,
+        { tone: 0.8 },
+      ),
+      tube(
+        [
+          [114, 110],
+          [136, 116],
+          [142, 136],
+        ],
+        8,
+        6,
+        { tone: 0.78, shadeSide: -1 },
+      ),
+      ...claws(57, 141, 1.75, 4.5, 11),
+      ...claws(143, 141, 1.4, 4.5, 11),
+      // The neck, curving to the head in front.
+      tube(
+        [
+          [100, 124],
+          [96, 138],
+          [102, 152],
+        ],
+        11,
+        8,
+        { tone: 0.82, bands: 3 },
+      ),
+      // Muscle over the hips and shoulders, where the legs join.
+      dome(88, 60, 12, 14, 0.78),
+      dome(112, 60, 12, 14, 0.76),
+      dome(86, 110, 14, 15, 0.8),
+      dome(114, 110, 14, 15, 0.78),
       {
-        d: 'M84 62 C82 44 92 34 100 34 C108 34 118 44 116 62 L121 110 C123 132 113 146 100 150 C87 146 77 132 79 110 Z',
+        d: 'M100 40 C110 40 115 48 115 60 C115 74 117 88 121 102 C125 118 117 132 100 136 C83 132 75 118 79 102 C83 88 85 74 85 60 C85 48 90 40 100 40 Z',
         tone: 0.82,
         shade:
-          'M104 35 C114 40 118 50 116 62 L121 110 C123 130 114 144 102 150 C112 120 112 64 104 35 Z',
-        light: 'M86 52 C88 42 94 37 98 36 L92 64 Z',
-        grooves: [
-          'M86 76 L100 84 L114 76',
-          'M84 92 L100 100 L116 92',
-          'M84 108 L100 116 L116 108',
-          'M86 124 L100 132 L114 124',
-        ],
+          'M104 41 C116 44 120 54 120 66 C120 82 124 98 122 114 C120 128 110 135 102 136 C112 114 112 64 104 41 Z',
+        light: 'M84 56 C86 48 92 43 96 42 L90 70 Z',
+        hatch: scaleField(76, 38, 124, 138, 7),
+        // A ridge of spines down the back, largest over the shoulders.
+        grooves: [48, 58, 68, 78, 88, 98, 108, 118].map((y, i) => {
+          const h = 2.5 + Math.min(i, 6) * 0.5;
+          return `M${100 - h} ${y + h} L100 ${y - h} L${100 + h} ${y + h}`;
+        }),
       },
-      ...[44, 58, 72, 86, 100, 114, 128].map((y) => ({
-        d: `M97.5 ${y + 3} L100 ${y - 4} L102.5 ${y + 3} Z`,
-        tone: 0.86,
-      })),
     ],
   },
   {
@@ -1101,18 +1474,50 @@ export const PARTS = [
     width: 100,
     height: 100,
     shapes: [
-      { d: 'M38 24 C30 18 24 10 24 2 C30 8 38 14 44 20 Z', tone: 0.72 },
-      { d: 'M62 24 C70 18 76 10 76 2 C70 8 62 14 56 20 Z', tone: 0.7 },
+      // Horns sweeping back, ridged.
+      tube(
+        [
+          [38, 22],
+          [30, 12],
+          [24, 2],
+        ],
+        4.5,
+        1.2,
+        { tone: 0.72, tip: true, bands: 3 },
+      ),
+      tube(
+        [
+          [62, 22],
+          [70, 12],
+          [76, 2],
+        ],
+        4.5,
+        1.2,
+        { tone: 0.7, tip: true, bands: 3, shadeSide: -1 },
+      ),
       {
-        d: 'M50 10 C64 10 72 22 70 38 L64 74 C62 88 56 94 50 94 C44 94 38 88 36 74 L30 38 C28 22 36 10 50 10 Z',
+        d: 'M50 10 C62 10 70 18 70 30 C70 42 66 54 62 66 C60 76 56 86 50 90 C44 86 40 76 38 66 C34 54 30 42 30 30 C30 18 38 10 50 10 Z',
         tone: 0.84,
-        shade: 'M54 11 C66 14 72 26 70 38 L64 74 C62 86 57 93 51 94 C60 70 62 34 54 11 Z',
-        light: 'M36 26 C38 18 44 13 48 12 L42 36 Z',
-        grooves: ['M34 40 C40 36 46 38 48 42', 'M66 40 C60 36 54 38 52 42', 'M50 18 L50 34'],
-        lines: ['M39 66 L37 76', 'M42 70 L40 80', 'M61 66 L63 76', 'M58 70 L60 80'],
+        shade:
+          'M54 11 C66 14 71 26 70 36 C68 50 64 64 60 74 C58 82 54 88 51 90 C58 66 62 34 54 11 Z',
+        light: 'M36 24 C38 16 44 12 48 12 L42 34 Z',
+        grooves: [
+          'M36 38 C41 33 46 34 48 38',
+          'M64 38 C59 33 54 34 52 38',
+          'M44 18 C47 22 53 22 56 18',
+        ],
+        lines: [
+          'M40 64 L39 72',
+          'M43 70 L42 78',
+          'M60 64 L61 72',
+          'M57 70 L58 78',
+          'M41 41 L46 42',
+          'M59 41 L54 42',
+        ],
+        hatch: scaleField(30, 10, 70, 60, 5),
         dots: [
-          [45, 88, 1.3],
-          [55, 88, 1.3],
+          [46, 84, 1.3],
+          [54, 84, 1.3],
         ],
       },
     ],
@@ -1122,20 +1527,21 @@ export const PARTS = [
     width: 200,
     height: 200,
     shapes: [
-      {
-        d: 'M94 40 C92 24 100 12 116 10 C136 8 154 18 160 34 C164 44 160 52 152 54 L146 50 C152 46 152 38 148 30 C142 20 130 16 118 18 C106 20 104 30 106 40 Z',
-        tone: 0.8,
-        grooves: ['M100 26 C104 20 110 16 118 14', 'M140 16 C148 20 154 26 156 34'],
-      },
-      { d: 'M146 50 L166 56 L152 70 Z', tone: 0.86 },
-      ...[
-        [120, 13],
-        [134, 13],
-        [148, 20],
-      ].map(([x, y]) => ({
-        d: `M${x - 4} ${y + 2} L${x} ${y - 6} L${x + 4} ${y + 2} Z`,
-        tone: 0.9,
-      })),
+      // A long tail curving away behind, tapering to a spade.
+      tube(
+        [
+          [100, 40],
+          [96, 24],
+          [108, 10],
+          [132, 10],
+          [150, 22],
+          [158, 42],
+        ],
+        7.5,
+        2.5,
+        { tone: 0.8, bands: 4 },
+      ),
+      { d: 'M150 44 L168 48 L162 62 L156 56 L150 64 L152 48 Z', tone: 0.86 },
     ],
   },
   {
@@ -1162,22 +1568,31 @@ export const PARTS = [
     width: 60,
     height: 60,
     shapes: [
-      // The cobra's hood, spread.
+      // The cobra's hood, spread, with the spectacle mark on its back.
       {
-        d: 'M30 4 C46 4 56 16 54 30 C52 42 42 50 30 52 C18 50 8 42 6 30 C4 16 14 4 30 4 Z',
+        d: 'M30 3 C46 3 57 15 55 30 C53 42 43 50 30 52 C17 50 7 42 5 30 C3 15 14 3 30 3 Z',
         tone: 0.78,
-        shade: 'M34 5 C48 8 56 20 54 32 C52 44 42 50 32 52 C42 40 42 20 34 5 Z',
-        grooves: ['M18 14 C22 22 22 32 18 40', 'M42 14 C38 22 38 32 42 40', 'M30 8 L30 24'],
-      },
-      {
-        d: 'M30 26 C38 26 42 34 40 44 C38 52 34 57 30 57 C26 57 22 52 20 44 C18 34 22 26 30 26 Z',
-        tone: 0.88,
-        dots: [
-          [25, 38, 1.4],
-          [35, 38, 1.4],
+        shade: 'M34 4 C48 7 57 19 55 32 C53 44 43 50 32 52 C42 40 42 20 34 4 Z',
+        grooves: [
+          'M16 14 C21 22 21 32 16 40',
+          'M44 14 C39 22 39 32 44 40',
+          'M22 18 C26 14 34 14 38 18 C36 24 24 24 22 18 Z',
         ],
-        lines: ['M27 52 L30 55 L33 52'],
+        hatch: scaleField(5, 3, 55, 52, 4),
       },
+      // The head, raised over the hood, its snout to the front.
+      {
+        d: 'M30 24 C38 24 43 31 42 40 C41 49 36 57 30 58 C24 57 19 49 18 40 C17 31 22 24 30 24 Z',
+        tone: 0.88,
+        shade: 'M32 25 C40 27 43 34 42 41 C41 50 36 56 31 58 C36 48 36 34 32 25 Z',
+        grooves: ['M24 30 C27 28 33 28 36 30'],
+        hatch: scaleField(18, 24, 42, 50, 3.5),
+        lines: ['M27 55 L30 57.5 L33 55'],
+      },
+      dome(20.5, 40, 2.6, 3.2, 0.5),
+      dome(39.5, 40, 2.6, 3.2, 0.5),
+      dome(27.5, 52, 0.9, 1, 0.4),
+      dome(32.5, 52, 0.9, 1, 0.4),
     ],
   },
 
