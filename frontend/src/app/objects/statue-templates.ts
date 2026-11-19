@@ -295,7 +295,7 @@ export const STATUE_TEMPLATES: readonly StatueTemplate[] = [
         name: 'head',
         socket: 'neck',
         parts: ['lion-head'],
-        size: 0.82,
+        size: 1.02,
         rotate: 8,
         layer: 6,
         breaks: 'off',

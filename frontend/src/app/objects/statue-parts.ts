@@ -108,7 +108,7 @@ export const STATUE_PARTS: readonly StatuePart[] = [
   figurePart('face-crown'),
   figurePart('lion-body', FIGURE_CENTRE, {
     centre: FIGURE_CENTRE,
-    neck: { x: 100, y: 128 },
+    neck: { x: 100, y: 118 },
     tail: { x: 100, y: 34 },
   }),
   { id: 'lion-head', file: 'lion-head.svg', width: 100, height: 100, pivot: { x: 50, y: 50 } },

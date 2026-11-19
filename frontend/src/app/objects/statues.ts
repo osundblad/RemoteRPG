@@ -211,14 +211,19 @@ function drawPlinth(
       );
     }
   };
-  slab(0, size * 0.03, size * 0.035);
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
-  ctx.fill();
+  // The plinth's own soft shadow on the ground, to the bottom right.
+  ctx.save();
+  ctx.shadowColor = 'rgba(25, 32, 45, 0.45)';
+  ctx.shadowBlur = size * 0.035;
+  ctx.shadowOffsetX = size * 0.025;
+  ctx.shadowOffsetY = size * 0.035;
   slab(0);
   ctx.fillStyle = shade(color, -0.15);
   ctx.fill();
-  ctx.strokeStyle = shade(color, -0.6);
-  ctx.lineWidth = ink;
+  ctx.restore();
+  slab(0);
+  ctx.strokeStyle = rgba(shade(color, -0.6), 0.7);
+  ctx.lineWidth = ink * 0.7;
   ctx.stroke();
   slab(size * 0.06);
   const lit = ctx.createLinearGradient(0, 0, size, size);
@@ -229,6 +234,15 @@ function drawPlinth(
   ctx.strokeStyle = rgba(shade(color, -0.5), 0.6);
   ctx.lineWidth = ink * 0.6;
   ctx.stroke();
+  // The stone mottled, and on an old plinth moss and grime, over the whole slab.
+  const texture = stoneTexture(size, Math.floor(rand() * 2 ** 32), condition);
+  if (texture) {
+    ctx.save();
+    slab(0);
+    ctx.clip();
+    ctx.drawImage(texture, 0, 0, size, size);
+    ctx.restore();
+  }
   // The grain of the stone: specks lighter and darker.
   for (let i = 0; i < 40; i++) {
     const a = rand() * Math.PI * 2;
@@ -265,7 +279,45 @@ function drawPlinth(
       ctx.restore();
     }
     cracks(ctx, size / 2, size / 2, size * 0.42, shade(color, -0.6), rand, ink, 3);
+  } else if (condition === 'weathered') {
+    cracks(ctx, size / 2, size / 2, size * 0.42, rgba(shade(color, -0.6), 0.6), rand, ink * 0.7, 2);
   }
+}
+
+/**
+ * Mottling for a plinth {@code size} pixels across: lighter and darker patches of the stone, at half the resolution
+ * (they are soft anyway), and on a weathered or broken one moss and grime in patches. Null where there is no
+ * offscreen canvas (tests).
+ */
+function stoneTexture(size: number, seed: number, condition: string): OffscreenCanvas | null {
+  const half = Math.max(1, Math.round(size / 2));
+  const ctx = scratchCanvas(half, half);
+  if (!ctx) {
+    return null;
+  }
+  const image = ctx.createImageData(half, half);
+  const moss = condition === 'ruined' ? 0.12 : condition === 'weathered' ? 0.25 : 2;
+  for (let y = 0; y < half; y++) {
+    for (let x = 0; x < half; x++) {
+      const n = fbm(x, y, half * 0.18, seed, 4) + perlin(x, y, half * 0.025, seed + 9) * 0.25;
+      const i = (y * half + x) * 4;
+      const green = fbm(x, y, half * 0.25, seed + 21, 3);
+      if (green > moss) {
+        image.data[i] = 80;
+        image.data[i + 1] = 100;
+        image.data[i + 2] = 50;
+        image.data[i + 3] = Math.min(150, (green - moss) * 700);
+      } else {
+        const v = n > 0 ? 255 : 20;
+        image.data[i] = v;
+        image.data[i + 1] = v;
+        image.data[i + 2] = v + (n > 0 ? 0 : 10);
+        image.data[i + 3] = Math.min(255, Math.abs(n) * (n > 0 ? 60 : 75));
+      }
+    }
+  }
+  ctx.putImageData(image, 0, 0);
+  return ctx.canvas;
 }
 
 /** A random point on the plinth's edge. */
@@ -493,10 +545,10 @@ export function drawStatue(ctx: CanvasRenderingContext2D, s: StatueDrawing): voi
     }
     // The statue's shadow on the ground, falling to the bottom right, a cool grey whatever its material.
     ctx.save();
-    ctx.shadowColor = 'rgba(40, 58, 82, 0.55)';
-    ctx.shadowBlur = s.u * 0.05;
-    ctx.shadowOffsetX = s.u * 0.025;
-    ctx.shadowOffsetY = s.u * 0.035;
+    ctx.shadowColor = 'rgba(25, 34, 48, 0.5)';
+    ctx.shadowBlur = s.u * 0.045;
+    ctx.shadowOffsetX = s.u * 0.055;
+    ctx.shadowOffsetY = s.u * 0.075;
     ctx.drawImage(tinted.canvas, 0, 0);
     ctx.restore();
   }

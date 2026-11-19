@@ -57,7 +57,7 @@ import { PartPoint, STATUE_PARTS, statuePart } from './statue-parts';
 import { STATUE_TEMPLATES } from './statue-templates';
 
 /** The pictures in public/statue-parts; a part added to the catalogue needs its file added here too. */
-const FILES: Record<string, string> = {
+const FILES: Record<string, string | Uint8Array> = {
   'arm-plate-forward.svg': armPlateForward,
   'arm-plate-in.svg': armPlateIn,
   'arm-sleeve-forward.svg': armSleeveForward,
@@ -119,10 +119,13 @@ describe('the statue parts', () => {
   });
 
   it.each(STATUE_PARTS.map((p) => [p.id, p] as const))(
-    '%s is an SVG of its size in units, its pivot, joints and snap inside it',
+    '%s has its picture (an SVG of its size in units), its pivot, joints and snap inside it',
     (_, part) => {
-      const svg = FILES[part.file];
-      expect(svg).toContain(`viewBox="0 0 ${part.width} ${part.height}"`);
+      const picture = FILES[part.file];
+      expect(picture).toBeDefined();
+      if (part.file.endsWith('.svg')) {
+        expect(picture).toContain(`viewBox="0 0 ${part.width} ${part.height}"`);
+      }
       expect(inside(part.pivot, part.width, part.height)).toBe(true);
       for (const socket of Object.values(part.sockets ?? {})) {
         expect(inside(socket, part.width, part.height)).toBe(true);
