@@ -30,11 +30,15 @@ export function inRange(value: number, min: number, max: number): boolean {
   return Number.isInteger(value) && value >= min && value <= max;
 }
 
-/** The rolls of a {@code die} no location covers, as ranges such as "13-15". */
+/**
+ * The rolls of a {@code die} no location covers, as ranges such as "13-15". Only the die's own rolls are looked at, so
+ * a range being typed (say "to 999999999") or a die too large to be allowed costs no more than the largest die.
+ */
 export function uncoveredRolls(locations: readonly HitLocation[], die: number): string[] {
+  die = Math.min(die, MAX_DIE);
   const covered = new Set<number>();
   for (const l of locations) {
-    for (let roll = l.rollFrom; roll <= l.rollTo; roll++) {
+    for (let roll = Math.max(1, l.rollFrom); roll <= Math.min(die, l.rollTo); roll++) {
       covered.add(roll);
     }
   }

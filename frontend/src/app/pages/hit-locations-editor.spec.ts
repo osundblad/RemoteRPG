@@ -49,6 +49,16 @@ describe('uncoveredRolls', () => {
     expect(uncoveredRolls([], 20)).toEqual(['1-20']);
     expect(uncoveredRolls(only(1, 4), 6)).toEqual(['5-6']);
   });
+
+  it('looks only at the rolls of the die, however large a range is typed', () => {
+    const only = (rollFrom: number, rollTo: number) => [
+      { id: null, number: null, name: 'A', rollFrom, rollTo, box: null },
+    ];
+    const started = performance.now();
+    expect(uncoveredRolls(only(3, 999_999_999), 20)).toEqual(['1-2']);
+    expect(uncoveredRolls(only(-999_999_999, 4), 6)).toEqual(['5-6']);
+    expect(performance.now() - started).toBeLessThan(100);
+  });
 });
 
 describe('HitLocationsEditor', () => {
