@@ -206,6 +206,9 @@ class AdminSessionTests {
                 .token().id();
         UUID imageId = imageRepository.save(
                 new StoredImage(target.sessionId(), "goblin", ImageType.TOKEN, "image/png", new byte[]{1})).getId();
+        SessionInfo other = sessions.create(new CreateSessionRequest("Untouched", "Their GM"));
+        UUID othersImage = imageRepository.save(
+                new StoredImage(other.sessionId(), "orc", ImageType.TOKEN, "image/png", new byte[]{2})).getId();
 
         sessions.delete(admin, target.sessionId());
 
@@ -214,5 +217,7 @@ class AdminSessionTests {
         assertThat(participantRepository.findById(target.participantId())).isEmpty();
         assertThat(tokenRepository.findById(tokenId)).isEmpty();
         assertThat(imageRepository.findById(imageId)).isEmpty();
+        // The images are deleted in one statement, for that campaign only.
+        assertThat(imageRepository.findById(othersImage)).isPresent();
     }
 }

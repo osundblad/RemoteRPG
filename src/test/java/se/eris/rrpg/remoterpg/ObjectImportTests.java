@@ -11,9 +11,9 @@ import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.Role;
-import se.eris.rrpg.remoterpg.domain.StoredImage;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.ImageDto;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
@@ -131,8 +131,8 @@ class ObjectImportTests {
         assertThat(placed.get(3).getImageId()).isNull();
         // The same image file is stored once, in a folder named after the archive.
         assertThat(placed.get(0).getImageId()).isEqualTo(placed.get(1).getImageId()).isNotNull();
-        List<StoredImage> library = images.findBySessionIdAndTypeOrderByCreatedAtDesc(sessionId, ImageType.OBJECT);
-        assertThat(library).extracting(StoredImage::getName, StoredImage::getFolder)
+        List<ImageDto> library = images.describeBySessionIdAndType(sessionId, ImageType.OBJECT);
+        assertThat(library).extracting(ImageDto::name, ImageDto::folder)
                 .containsExactlyInAnyOrder(tuple("Oak", "Objects/Forest"), tuple("Pond", "Objects/Forest"));
     }
 

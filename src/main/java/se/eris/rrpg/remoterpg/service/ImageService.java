@@ -170,7 +170,7 @@ public class ImageService {
     /** Every image of a campaign, newest first, for the admin page: the caller has checked who may see them. */
     @Transactional(readOnly = true)
     public List<ImageDto> list(UUID sessionId) {
-        return images.findBySessionIdOrderByCreatedAtDesc(sessionId).stream().map(ImageDto::from).toList();
+        return images.describeNewestFirstBySessionId(sessionId);
     }
 
     /** The bytes of any campaign's image, for the administration page. Available to game masters only. */
@@ -191,9 +191,7 @@ public class ImageService {
     @Transactional(readOnly = true)
     public List<ImageDto> listByType(ParticipantPrincipal actor, UUID sessionId, ImageType type) {
         Access.requireGm(actor, sessionId);
-        return images.findBySessionIdAndTypeOrderByCreatedAtDesc(sessionId, type).stream()
-                .map(ImageDto::from)
-                .toList();
+        return images.describeBySessionIdAndType(sessionId, type);
     }
 
     /** The background images of the actor's own campaign, newest first, for reuse as a map background. */
