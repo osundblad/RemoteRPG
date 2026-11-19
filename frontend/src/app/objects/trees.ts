@@ -12,67 +12,15 @@ import {
   text,
 } from './object-generator';
 import { foliage } from './foliage';
-import { drawLayered, mottle, softInk, withCastShadow } from './realism';
-import { cloud, Point, traceLobed, tracePolygon } from './shapes';
+import * as classic from './trees-classic';
+import { Tree } from './trees-classic';
+import { Scheme, TREE_SCHEMES } from './tree-schemes';
+import { drawLayered, softInk, withCastShadow } from './realism';
+import { Point, tracePolygon } from './shapes';
 
 /** Trees and bushes seen from above, round objects as wide as they are tall. */
 
-/** The colors of a tree's leaves in a season or setting. */
-interface Scheme {
-  /** The shaded underside of the leaves. */
-  dark: string;
-  base: string;
-  light: string;
-  /** Outlines. */
-  ink: string;
-  /** Blossoms, berries, odd leaves or snow, sprinkled on top; none when null. */
-  accent: string | null;
-  /** Bare branches. */
-  bark: string;
-}
-
-export const TREE_SCHEMES: Record<string, Scheme> = {
-  summer: {
-    dark: '#2a5520',
-    base: '#3f7a2f',
-    light: '#7cc456',
-    ink: '#1d3315',
-    accent: null,
-    bark: '#6b5240',
-  },
-  spring: {
-    dark: '#3b7428',
-    base: '#5aa03c',
-    light: '#a8e070',
-    ink: '#24451a',
-    accent: '#f4c2d7',
-    bark: '#6b5240',
-  },
-  autumn: {
-    dark: '#7a3412',
-    base: '#b3541e',
-    light: '#f2b84b',
-    ink: '#4a2410',
-    accent: '#d8402a',
-    bark: '#5e4635',
-  },
-  winter: {
-    dark: '#2f4a3c',
-    base: '#4d6b5a',
-    light: '#9fb8a8',
-    ink: '#22332a',
-    accent: '#f4f8fb',
-    bark: '#7a6e66',
-  },
-  dark: {
-    dark: '#132619',
-    base: '#1f3d2b',
-    light: '#47704f',
-    ink: '#0b150e',
-    accent: null,
-    bark: '#3f3129',
-  },
-};
+export { TREE_SCHEMES } from './tree-schemes';
 
 const TYPES = [
   { value: 'leafy', label: 'Leafy tree', name: 'Tree' },
@@ -126,6 +74,8 @@ export const TREES: ObjectGenerator = {
     };
   },
 
+  detailLevels: 2,
+
   draw(ctx: CanvasRenderingContext2D, settings: Settings, seed: number): void {
     const size = number(settings, 'size', 3, 0.5, 12) * PX_PER_SQUARE;
     const tree: Tree = {
@@ -136,7 +86,23 @@ export const TREES: ObjectGenerator = {
       seed,
       rand: random(seed),
     };
-    switch (text(settings, 'type', 'leafy')) {
+    const type = text(settings, 'type', 'leafy');
+    if (detailOf(settings) === 1) {
+      // The first level: the trees drawn as shapes, as they were.
+      switch (type) {
+        case 'pine':
+          return classic.pine(tree);
+        case 'palm':
+          return classic.palm(tree);
+        case 'dead':
+          return classic.dead(tree);
+        case 'bush':
+          return classic.bush(tree, classic.bushClumps(tree.c, tree.r, tree.rand));
+        default:
+          return classic.leafy(tree);
+      }
+    }
+    switch (type) {
       case 'pine':
         return pine(tree);
       case 'palm':
@@ -155,34 +121,8 @@ function scheme(settings: Settings): Scheme {
   return TREE_SCHEMES[text(settings, 'scheme', 'summer')] ?? TREE_SCHEMES['summer'];
 }
 
-interface Tree {
-  ctx: CanvasRenderingContext2D;
-  /** The centre, both across and down. */
-  c: number;
-  /** The radius of the crown. */
-  r: number;
-  scheme: Scheme;
-  seed: number;
-  rand: Random;
-}
-
-/** An outline width that suits the picture's size. */
-const inkWidth = (r: number) => Math.max(1.5, r * 0.02);
-
-/** A fill lit from the top left: light there, the base color in the middle, dark at the lower right. */
-function litFill(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  r: number,
-  scheme: Scheme,
-): CanvasGradient {
-  const gradient = ctx.createRadialGradient(x - r * 0.35, y - r * 0.4, r * 0.1, x, y, r * 1.15);
-  gradient.addColorStop(0, scheme.light);
-  gradient.addColorStop(0.5, scheme.base);
-  gradient.addColorStop(1, scheme.dark);
-  return gradient;
-}
+/** The level of detail: 1 for the trees drawn as shapes, 2 (the default) for the detailed ones. */
+const detailOf = (settings: Settings) => Math.round(number(settings, 'detail', 2, 1, 2));
 
 /** The colours the pixel-drawn foliage takes from a scheme; snow lies on the lit tops in winter. */
 const foliageColours = (scheme: Scheme) => ({
@@ -208,168 +148,31 @@ function drawFoliage(
 }
 
 /**
- * A broadleaf crown: clumps of leaves lit from the top left, drawn pixel by pixel; as shapes (a lobed outline full of
- * lit clumps) where that cannot be done.
+ * A broadleaf crown: clumps of leaves lit from the top left, drawn pixel by pixel; as shapes (the first level's crown)
+ * where that cannot be done.
  */
-function leafy({ ctx, c, r, scheme, seed, rand }: Tree): void {
-  if (drawFoliage(ctx, foliage('leafy', c * 2, r * 0.95, foliageColours(scheme), seed), c, r)) {
-    return;
-  }
-  const lobes = wholeBetween(rand, 9, 13);
-  const outline = cloud(c, c, r * 0.88, lobes, 1, rand);
-  // The crown's soft shadow on the ground.
-  withCastShadow(ctx, r * 0.1, () => {
-    traceLobed(ctx, outline);
-    ctx.fillStyle = scheme.dark;
-    ctx.fill();
-  });
-
-  ctx.save();
-  traceLobed(ctx, outline);
-  ctx.clip();
-  const clumps = Array.from({ length: wholeBetween(rand, 8, 13) }, () => {
-    const angle = rand() * Math.PI * 2;
-    const distance = Math.sqrt(rand()) * r * 0.58;
-    return {
-      x: c + Math.cos(angle) * distance,
-      y: c + Math.sin(angle) * distance,
-      r: r * between(rand, 0.26, 0.42),
-    };
-  }).sort((a, b) => a.y - b.y || a.x - b.x);
-  // Each clump of leaves stands out by the shadow it casts on those under it, not by an outline.
-  for (const clump of clumps) {
-    const shape = cloud(clump.x, clump.y, clump.r, wholeBetween(rand, 6, 9), 1.05, rand);
-    withCastShadow(
-      ctx,
-      r * 0.05,
-      () => {
-        traceLobed(ctx, shape);
-        ctx.fillStyle = litFill(ctx, clump.x, clump.y, clump.r, scheme);
-        ctx.fill();
-      },
-      0.7,
-    );
-  }
-  mottle(ctx, c - r, c - r, r * 2, r * 2, seed + 5, { scale: r * 0.12, light: 45, dark: 60 });
-  speckle(ctx, c, c, r, scheme, seed, rand, r * r * 0.03);
-  ctx.restore();
-
-  traceLobed(ctx, outline);
-  ctx.strokeStyle = softInk(scheme.ink, 0.35);
-  ctx.lineWidth = inkWidth(r) * 0.7;
-  ctx.stroke();
-}
-
-/** Small leaves light and dark over the crown, and the scheme's blossoms, berries or snow in patches. */
-function speckle(
-  ctx: CanvasRenderingContext2D,
-  cx: number,
-  cy: number,
-  r: number,
-  scheme: Scheme,
-  seed: number,
-  rand: Random,
-  count: number,
-): void {
-  for (let i = 0; i < count; i++) {
-    const angle = rand() * Math.PI * 2;
-    const distance = Math.sqrt(rand()) * r;
-    const x = cx + Math.cos(angle) * distance;
-    const y = cy + Math.sin(angle) * distance;
-    const patch = perlin(x, y, r * 0.5, seed + 7);
-    let color: string;
-    if (scheme.accent && patch > 0.25) {
-      color = scheme.accent;
-    } else {
-      color = rand() < 0.55 ? shade(scheme.light, 0.15) : shade(scheme.dark, -0.2);
-    }
-    // Accents (blossoms, snow) stand out; leaves only hint at texture.
-    ctx.fillStyle = rgba(
-      color,
-      color === scheme.accent ? between(rand, 0.7, 0.95) : between(rand, 0.25, 0.55),
-    );
-    ctx.beginPath();
-    ctx.ellipse(
-      x,
-      y,
-      r * between(rand, 0.007, 0.018),
-      r * between(rand, 0.004, 0.011),
-      angle,
-      0,
-      Math.PI * 2,
-    );
-    ctx.fill();
+function leafy(tree: Tree): void {
+  const { ctx, c, r, scheme, seed } = tree;
+  if (!drawFoliage(ctx, foliage('leafy', c * 2, r * 0.95, foliageColours(scheme), seed), c, r)) {
+    classic.leafy(tree);
   }
 }
 
-/** A star of needles in tiers, each smaller and lighter than the one below, around a small top. */
-function pine({ ctx, c, r, scheme, seed, rand }: Tree): void {
-  if (drawFoliage(ctx, foliage('pine', c * 2, r * 0.97, foliageColours(scheme), seed), c, r)) {
-    return;
+/** A pine: a dense star of branch tips drawn pixel by pixel; as shapes where that cannot be done. */
+function pine(tree: Tree): void {
+  const { ctx, c, r, scheme, seed } = tree;
+  if (!drawFoliage(ctx, foliage('pine', c * 2, r * 0.97, foliageColours(scheme), seed), c, r)) {
+    classic.pine(tree);
   }
-  const tiers = 4;
-  const star = (
-    radius: number,
-    spikes: number,
-    dx: number,
-    dy: number,
-    jitter: Random,
-  ): Point[] => {
-    const start = jitter() * Math.PI;
-    return Array.from({ length: spikes * 2 }, (_, k) => {
-      const angle = start + (k * Math.PI) / spikes;
-      const rr =
-        k % 2 === 0 ? radius * between(jitter, 0.92, 1.05) : radius * between(jitter, 0.6, 0.74);
-      return { x: c + dx + Math.cos(angle) * rr, y: c + dy + Math.sin(angle) * rr };
-    });
-  };
-  for (let tier = 0; tier < tiers; tier++) {
-    const radius = r * 0.95 * (1 - tier * 0.23);
-    const spikes = wholeBetween(rand, 13, 17) - tier * 2;
-    const points = star(radius, spikes, 0, 0, rand);
-    const lit = {
-      ...scheme,
-      base: shade(scheme.base, tier * 0.05),
-      light: shade(scheme.light, tier * 0.05),
-    };
-    // The lowest tier casts its shadow on the ground, each higher one on the tier under it.
-    withCastShadow(
-      ctx,
-      tier === 0 ? r * 0.1 : r * 0.04,
-      () => {
-        tracePolygon(ctx, points);
-        ctx.fillStyle = litFill(ctx, c, c, radius, lit);
-        ctx.fill();
-      },
-      tier === 0 ? 1 : 0.6,
-    );
-    tracePolygon(ctx, points);
-    ctx.strokeStyle = softInk(scheme.ink, 0.35);
-    ctx.lineWidth = inkWidth(r) * 0.5;
-    ctx.stroke();
-    // Needles: a light line from near the middle out to each spike.
-    ctx.strokeStyle = rgba(scheme.light, 0.5);
-    ctx.lineWidth = inkWidth(r) * 0.5;
-    points.forEach((p, k) => {
-      if (k % 2 === 0) {
-        ctx.beginPath();
-        ctx.moveTo(c + (p.x - c) * 0.35, c + (p.y - c) * 0.35);
-        ctx.lineTo(c + (p.x - c) * 0.85, c + (p.y - c) * 0.85);
-        ctx.stroke();
-      }
-    });
+}
+
+/** A bush: a few clumps of foliage drawn pixel by pixel; as shapes where that cannot be done. */
+function bush(tree: Tree): void {
+  const { ctx, c, r, scheme, seed, rand } = tree;
+  const clumps = classic.bushClumps(c, r, rand);
+  if (!drawFoliage(ctx, foliage('bush', c * 2, r, foliageColours(scheme), seed, clumps), c, r)) {
+    classic.bush(tree, clumps);
   }
-  if (scheme.accent) {
-    ctx.save();
-    tracePolygon(ctx, star(r * 0.95, 14, 0, 0, random(seed + 2)));
-    ctx.clip();
-    speckle(ctx, c, c, r * 0.9, scheme, seed, rand, r * r * 0.004);
-    ctx.restore();
-  }
-  ctx.fillStyle = shade(scheme.bark, -0.1);
-  ctx.beginPath();
-  ctx.arc(c, c, r * 0.05, 0, Math.PI * 2);
-  ctx.fill();
 }
 
 /** The direction the light comes from, on the picture: the top left. */
@@ -698,50 +501,4 @@ function branch(g: CanvasRenderingContext2D, limb: Limb, scheme: Scheme, rand: R
   g.strokeStyle = softInk(shade(scheme.bark, -0.55), thick ? 0.45 : 0.3);
   g.lineWidth = 0.6;
   g.stroke();
-}
-
-/** A few overlapping rounded clumps of leaves, low and dense. */
-function bush({ ctx, c, r, scheme, seed, rand }: Tree): void {
-  const clumps = Array.from({ length: wholeBetween(rand, 3, 6) }, (_, i) => {
-    const angle = rand() * Math.PI * 2;
-    const distance = i === 0 ? 0 : r * between(rand, 0.25, 0.48);
-    return {
-      x: c + Math.cos(angle) * distance,
-      y: c + Math.sin(angle) * distance,
-      r: r * between(rand, 0.4, 0.55),
-    };
-  }).sort((a, b) => a.y - b.y || a.x - b.x);
-  // Kept inside the picture: a clump never reaches past the crown's radius.
-  for (const clump of clumps) {
-    const reach = Math.hypot(clump.x - c, clump.y - c) + clump.r * 1.05;
-    if (reach > r) {
-      clump.r *= r / reach;
-    }
-  }
-  if (drawFoliage(ctx, foliage('bush', c * 2, r, foliageColours(scheme), seed, clumps), c, r)) {
-    return;
-  }
-  for (const clump of clumps) {
-    const shape = cloud(clump.x, clump.y, clump.r, wholeBetween(rand, 7, 10), 1, rand);
-    withCastShadow(ctx, r * 0.08, () => {
-      traceLobed(ctx, shape);
-      ctx.fillStyle = litFill(ctx, clump.x, clump.y, clump.r, scheme);
-      ctx.fill();
-    });
-    traceLobed(ctx, shape);
-    ctx.strokeStyle = softInk(scheme.ink, 0.35);
-    ctx.lineWidth = inkWidth(r) * 0.6;
-    ctx.stroke();
-    // Leaves and blossoms on this clump only, so none float beside the bush.
-    ctx.save();
-    traceLobed(ctx, shape);
-    ctx.clip();
-    mottle(ctx, clump.x - clump.r, clump.y - clump.r, clump.r * 2, clump.r * 2, seed + 5, {
-      scale: r * 0.12,
-      light: 45,
-      dark: 60,
-    });
-    speckle(ctx, clump.x, clump.y, clump.r, scheme, seed, rand, clump.r * clump.r * 0.03);
-    ctx.restore();
-  }
 }

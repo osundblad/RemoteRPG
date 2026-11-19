@@ -161,6 +161,57 @@ describe('ObjectGeneratorPage', () => {
     expect((again.rows()[0].querySelector('input') as HTMLInputElement).value).toBe('Acid pool');
   });
 
+  describe('level of detail', () => {
+    const items = (fixture: { componentInstance: unknown }) =>
+      (
+        fixture.componentInstance as { items: () => { settings: Record<string, unknown> }[] }
+      ).items();
+
+    it('offers the levels for the trees, the most detailed by default, and none for one-level generators', () => {
+      const { control, click } = render();
+      const detail = control<HTMLSelectElement>('detail')!;
+      expect([...detail.options].map((o) => o.textContent?.trim())).toEqual([
+        '1 — Simple',
+        '2 — Detailed',
+      ]);
+      expect(detail.value).toBe('2');
+      expect(detail.disabled).toBe(false);
+
+      click('Ponds');
+      expect(control<HTMLSelectElement>('detail')!.disabled).toBe(true);
+    });
+
+    it('draws and adds trees at the chosen level, and leaves generators without levels alone', () => {
+      const { change, click, renderer, fixture } = render();
+      change('detail', '1');
+      const previewed = renderer.preview.mock.calls.at(-1) as unknown as [
+        unknown,
+        { settings: Record<string, unknown> },
+      ];
+      expect(previewed[1].settings['detail']).toBe(1);
+      click('Add to the set');
+      click('Ponds');
+      click('Add to the set');
+
+      expect(items(fixture)[0].settings['detail']).toBe(1);
+      expect(items(fixture)[1].settings['detail']).toBeUndefined();
+    });
+
+    it("remembers the level, and takes an opened object's level", () => {
+      const first = render();
+      first.change('detail', '1');
+      first.click('Add to the set');
+      TestBed.resetTestingModule();
+
+      const again = render();
+      expect(again.control<HTMLSelectElement>('detail')!.value).toBe('1');
+      again.change('detail', '2');
+      (again.rows()[0].querySelector('button[aria-label^="Open"]') as HTMLButtonElement).click();
+      again.fixture.detectChanges();
+      expect(again.control<HTMLSelectElement>('detail')!.value).toBe('1');
+    });
+  });
+
   it('opens what was saved before pools were renamed ponds as ponds', () => {
     localStorage.setItem(
       'rrpg.objectGenerator',

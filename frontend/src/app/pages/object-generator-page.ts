@@ -24,7 +24,15 @@ export interface Saved {
   settings: Partial<Record<GeneratorId, Settings>>;
   items: SetItem[];
   fileName: string;
+  /** The level of detail chosen for the generators that have more than one. */
+  detail?: number;
 }
+
+/** The levels of detail a generator may offer (see ObjectGenerator.detailLevels); the last is the default. */
+export const DETAIL_LEVELS = [
+  { value: 1, label: '1 — Simple' },
+  { value: 2, label: '2 — Detailed' },
+];
 
 /** A new design's seed: any 32-bit number. */
 function newSeed(): number {
@@ -95,6 +103,26 @@ export function migrated(saved: Partial<Saved>): Partial<Saved> {
           </div>
 
           <div class="settings">
+            <label
+              [title]="
+                generator().detailLevels
+                  ? 'How much detail the objects are drawn with: simple shapes, or more lifelike'
+                  : 'Only trees have more than one level of detail so far'
+              "
+            >
+              Level of detail
+              <select
+                name="detail"
+                [disabled]="!generator().detailLevels"
+                (change)="setDetail(selected($event))"
+              >
+                @for (level of detailLevels; track level.value) {
+                  <option [value]="level.value" [selected]="level.value === detail()">
+                    {{ level.label }}
+                  </option>
+                }
+              </select>
+            </label>
             @for (field of visibleFields(); track field.key) {
               @switch (field.type) {
                 @case ('select') {
@@ -355,6 +383,13 @@ export class ObjectGeneratorPage {
     Array.isArray(this.saved.items) ? this.saved.items : [],
   );
   protected readonly fileName = signal(this.saved.fileName ?? 'Objects');
+  protected readonly detailLevels = DETAIL_LEVELS;
+  /** The level of detail for the generators that have more than one; the most detailed by default. */
+  protected readonly detail = signal(
+    DETAIL_LEVELS.some((l) => l.value === this.saved.detail)
+      ? this.saved.detail!
+      : DETAIL_LEVELS[DETAIL_LEVELS.length - 1].value,
+  );
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
   private counter = 0;
@@ -364,6 +399,7 @@ export class ObjectGeneratorPage {
   protected readonly settings = computed<Settings>(() => ({
     ...this.generator().defaults,
     ...this.settingsBy()[this.generatorId()],
+    ...(this.generator().detailLevels ? { detail: this.detail() } : {}),
   }));
   protected readonly visibleFields = computed(() =>
     this.generator().fields.filter((field) => !field.showIf || field.showIf(this.settings())),
@@ -412,8 +448,21 @@ export class ObjectGeneratorPage {
     this.save();
   }
 
-  /** Loads the item's generator, settings and design into the maker. */
+  /** The level of detail chosen from the page's list. */
+  protected setDetail(value: string): void {
+    const level = Number(value);
+    if (DETAIL_LEVELS.some((l) => l.value === level)) {
+      this.detail.set(level);
+      this.save();
+    }
+  }
+
+  /** Loads the item's generator, settings, level of detail and design into the maker. */
   protected open(item: SetItem): void {
+    const level = Number(item.settings['detail']);
+    if (DETAIL_LEVELS.some((l) => l.value === level)) {
+      this.detail.set(level);
+    }
     this.generatorId.set(item.generator);
     this.settingsBy.update((all) => ({ ...all, [item.generator]: { ...item.settings } }));
     this.seed.set(item.seed);
@@ -490,6 +539,7 @@ export class ObjectGeneratorPage {
         settings: this.settingsBy(),
         items: this.items(),
         fileName: this.fileName(),
+        detail: this.detail(),
       };
       localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
     } catch {

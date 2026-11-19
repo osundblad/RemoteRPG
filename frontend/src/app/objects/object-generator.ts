@@ -68,6 +68,11 @@ export interface ObjectGenerator {
    */
   prepare?(): Promise<void>;
   /**
+   * How many levels of detail it draws, chosen on the generator page and given as the "detail" setting (1 the
+   * simplest); left out for one.
+   */
+  detailLevels?: number;
+  /**
    * Draws the picture on a transparent canvas of {@code spec.width × spec.height} squares at
    * {@link PX_PER_SQUARE}; the same settings and seed always draw the same picture.
    */

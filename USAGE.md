@@ -494,6 +494,9 @@ stores nothing on the server. Its settings and the set being made are remembered
 - Pick a kind in the tabs and set it up; the preview shows the object over the board's squares, at its size.
   - **Trees:** a leafy tree, pine, palm, dead tree or bush; summer, spring (in bloom), autumn, winter (snowy) or dark
     forest colors; size in squares across. **Blocks vision** makes it block the PCs' view with fog of war.
+  - **Level of detail** (trees only, so far): **1 — Simple** draws them as shapes, a little like a cartoon;
+    **2 — Detailed** (the default) draws lifelike foliage, feathery palm fronds and branching dead trees. The choice is
+    remembered, and each object in the set keeps the level it was made with.
   - **Ponds:** water, murky water, lava, acid, blood or ice; width and height; a smooth, natural or ragged shore;
     stones round the edge, lily pads and reeds (water), bubbles (murky water, lava, acid, blood).
   - **Pools:** made by people: rectangular, round or eight-sided; a rim of large dressed stones (their length differs
