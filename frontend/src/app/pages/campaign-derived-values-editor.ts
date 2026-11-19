@@ -15,6 +15,7 @@ import { Icon } from '../ui/icon';
 import { SaveBar } from '../ui/save-bar';
 import { moveItem, RowReorder, ReorderHandle, ReorderRow } from '../ui/row-reorder';
 import { MAX_STAT_NAME } from './campaign-stats-editor';
+import { sameJson } from '../core/same-json';
 
 /** The server takes at most this many derived values. */
 export const MAX_DERIVED_VALUES = 20;
@@ -236,16 +237,20 @@ export class CampaignDerivedValuesEditor {
   protected readonly sectionLabels = SECTION_LABELS;
   protected readonly example = "Skadebonus: $STY + $STO > 25 ? '+T6' : ''";
 
+  // The same content again (a resync after a reconnect) keeps the draft being edited.
   private readonly storedDerived = computed<readonly DerivedValue[]>(
     () => this.board.board()?.derivedValues ?? [],
+    { equal: sameJson },
   );
   /** The derived values being edited; starts again from the saved ones whenever they change. */
   protected readonly derivedDraft = linkedSignal<DerivedValue[]>(() =>
     this.storedDerived().map((d) => ({ ...d })),
   );
   protected readonly maxTablesProjects = MAX_TABLES_PROJECTS;
+  // The same content again (a resync after a reconnect) keeps the draft being edited.
   private readonly storedTables = computed<readonly string[]>(
     () => this.board.board()?.tablesProjectIds ?? [],
+    { equal: sameJson },
   );
   /** The tables projects being chosen, in order; starts again from the saved ones whenever they change. */
   protected readonly tablesDraft = linkedSignal<string[]>(() => [...this.storedTables()]);

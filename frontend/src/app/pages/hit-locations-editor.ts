@@ -8,6 +8,7 @@ import { Icon } from '../ui/icon';
 import { SaveBar } from '../ui/save-bar';
 import { moveItem, RowReorder, ReorderHandle, ReorderRow } from '../ui/row-reorder';
 import { HitLocationTableDialog, tableProblem } from './hit-location-table-dialog';
+import { sameJson } from '../core/same-json';
 
 /** The server takes at most this many hit location tables. */
 export const MAX_HIT_LOCATION_TABLES = 12;
@@ -250,8 +251,10 @@ export class HitLocationsEditor {
 
   protected readonly maxTables = MAX_HIT_LOCATION_TABLES;
 
+  // The same content again (a resync after a reconnect) keeps the draft being edited.
   private readonly stored = computed<HitPoints>(
     () => this.board.board()?.hitPoints ?? NO_HIT_POINTS,
+    { equal: sameJson },
   );
   /** The settings being edited; starts again from the saved ones whenever those change. */
   protected readonly draft = linkedSignal<HitPoints>(() => this.copy(this.stored()));

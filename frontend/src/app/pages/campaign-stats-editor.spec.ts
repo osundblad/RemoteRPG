@@ -93,6 +93,21 @@ describe('CampaignStatsEditor', () => {
     );
   });
 
+  it('keeps what is being typed when the board is loaded again with the same stats', async () => {
+    const { board, inputs, type, fixture } = create();
+    type(inputs('Stat name')[0], 'Might');
+
+    // A reconnect brings a new snapshot: new objects with the same content.
+    board.set({ stats: [{ ...str }, { ...pow }], derivedValues: [], tablesProjectIds: [] });
+    fixture.detectChanges();
+    expect(inputs('Stat name')[0].value).toBe('Might');
+
+    // A real change to the saved stats does start the list again.
+    board.set({ stats: [str], derivedValues: [], tablesProjectIds: [] });
+    fixture.detectChanges();
+    expect(inputs('Stat name').map((i) => i.value)).toEqual(['Strength']);
+  });
+
   it('sends the saved derived values and tables projects along, so a stat they read is kept', async () => {
     const skadebonus = { name: 'Skadebonus', section: 'weapons' as const, formula: '$STR' };
     const { click } = createWith([skadebonus], ['p1']);

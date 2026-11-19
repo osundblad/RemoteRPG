@@ -14,6 +14,7 @@ import { CampaignStat, StatModifierStyle } from '../core/models';
 import { Icon } from '../ui/icon';
 import { SaveBar } from '../ui/save-bar';
 import { moveItem, RowReorder, ReorderHandle, ReorderRow } from '../ui/row-reorder';
+import { sameJson } from '../core/same-json';
 
 /** The server takes at most this many stats, with names and abbreviations of at most this many characters. */
 export const MAX_STATS = 24;
@@ -180,8 +181,10 @@ export class CampaignStatsEditor {
   protected readonly maxName = MAX_STAT_NAME;
   protected readonly maxAbbreviation = MAX_STAT_ABBREVIATION;
 
+  // The same content again (a resync after a reconnect) keeps the draft being edited.
   private readonly stored = computed<readonly CampaignStat[]>(
     () => this.board.board()?.stats ?? [],
+    { equal: sameJson },
   );
   /** The list being edited; starts again from the saved list whenever that changes. */
   protected readonly draft = linkedSignal<CampaignStat[]>(() =>

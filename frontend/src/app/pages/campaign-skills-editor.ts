@@ -14,6 +14,7 @@ import { ConfirmDialog } from '../board/confirm-dialog';
 import { Icon } from '../ui/icon';
 import { SaveBar } from '../ui/save-bar';
 import { moveItem, RowReorder, ReorderHandle, ReorderRow } from '../ui/row-reorder';
+import { sameJson } from '../core/same-json';
 
 /**
  * The server takes at most this many skills, and this many entries with the groups, with names of at most this many
@@ -176,8 +177,10 @@ export class CampaignSkillsEditor {
   protected readonly maxSkills = MAX_SKILLS;
   protected readonly maxName = MAX_SKILL_NAME;
 
+  // The same content again (a resync after a reconnect) keeps the draft being edited.
   private readonly stored = computed<readonly CampaignSkill[]>(
     () => this.board.board()?.skills ?? [],
+    { equal: sameJson },
   );
   /** The list being edited; starts again from the saved list whenever that changes. */
   protected readonly draft = linkedSignal<CampaignSkill[]>(() =>

@@ -15,6 +15,7 @@ import { Icon } from '../ui/icon';
 import { SaveBar } from '../ui/save-bar';
 import { STATE_ICONS, stateIcon } from '../ui/icons';
 import { moveItem, RowReorder, ReorderHandle, ReorderRow } from '../ui/row-reorder';
+import { sameJson } from '../core/same-json';
 
 /** The server takes at most this many states, with names of at most this many characters. */
 export const MAX_STATES = 24;
@@ -221,8 +222,10 @@ export class CampaignStatesEditor {
   protected readonly maxStates = MAX_STATES;
   protected readonly maxName = MAX_STATE_NAME;
 
+  // The same content again (a resync after a reconnect) keeps the draft being edited.
   private readonly stored = computed<readonly CampaignState[]>(
     () => this.board.board()?.states ?? [],
+    { equal: sameJson },
   );
   /** The list being edited; starts again from the saved list whenever that changes. */
   protected readonly draft = linkedSignal<CampaignState[]>(() =>

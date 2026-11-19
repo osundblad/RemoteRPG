@@ -9,6 +9,7 @@ import { Gear } from '../core/models';
 import { downloadText, sheetFileName } from '../core/sheet-yaml';
 import { cleanGear, GearEditor, gearProblem, MAX_GEAR } from '../ui/gear-editor';
 import { SaveBar } from '../ui/save-bar';
+import { sameJson } from '../core/same-json';
 
 /**
  * GM: the campaign's library of gear (armor, items, effects) and weapons: what each piece changes while it is on, and
@@ -139,7 +140,10 @@ import { SaveBar } from '../ui/save-bar';
 export class CampaignGearEditor {
   private readonly board = inject(BoardStore);
 
-  private readonly stored = computed<readonly Gear[]>(() => this.board.board()?.gear ?? []);
+  // The same content again (a resync after a reconnect) keeps the draft being edited.
+  private readonly stored = computed<readonly Gear[]>(() => this.board.board()?.gear ?? [], {
+    equal: sameJson,
+  });
   /** The library's gear and weapons being edited; start again from the saved ones whenever they change. */
   /** The saved gear and weapons, each sorted by name. */
   private readonly storedGear = computed(() => sortedByName(gearOfKind(this.stored(), false)));
