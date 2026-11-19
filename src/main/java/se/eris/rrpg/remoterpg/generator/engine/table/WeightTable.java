@@ -39,7 +39,9 @@ public final class WeightTable extends Table {
     }
 
     /**
-     * Without possible entries (none, or all at weight 0) the result is empty, with a failure attribute.
+     * A row picked by weight. Without possible entries (none, or all at weight 0) the result is empty, with a failure
+     * attribute. With only one possible row it is that row, without rolling: so a derived value, which may not roll
+     * dice, can look up a table of one row (see USAGE.md).
      */
     public EvaluatedTableEntry roll(RollContext context) {
         Parameters parameters = context.parameters();
@@ -50,17 +52,34 @@ public final class WeightTable extends Table {
         if (tableAdaptedWeight == 0) {
             return EvaluatedTableEntry.noPossibleResult(getName());
         }
+        if (Arrays.stream(weights).filter(weight -> weight > 0).count() == 1) {
+            return chosen(onlyPossible(weights), context);
+        }
         int roll = context.random().random(tableAdaptedWeight);
         for (int i = 0; ; i++) {
             roll -= weights[i];
             if (roll <= 0) {
-                WeightTableEntry entry = entries.get(i);
-                context.usedLimits().addUse(entry);
-                parameters.addAll(entry.getParameters());
-                return entry.getExpressions().evaluate(entry, context.random(), context.variables())
-                        .withAttributesFirst(getAttributes());
+                return chosen(i, context);
             }
         }
+    }
+
+    /** The index of the one row with a weight above 0. */
+    private static int onlyPossible(int[] weights) {
+        for (int i = 0; ; i++) {
+            if (weights[i] > 0) {
+                return i;
+            }
+        }
+    }
+
+    /** The row at the index, counted as used, with its parameters and expressions. */
+    private EvaluatedTableEntry chosen(int index, RollContext context) {
+        WeightTableEntry entry = entries.get(index);
+        context.usedLimits().addUse(entry);
+        context.parameters().addAll(entry.getParameters());
+        return entry.getExpressions().evaluate(entry, context.random(), context.variables())
+                .withAttributesFirst(getAttributes());
     }
 
 }

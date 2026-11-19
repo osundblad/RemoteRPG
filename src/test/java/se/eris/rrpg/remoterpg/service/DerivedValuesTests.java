@@ -115,7 +115,12 @@ class DerivedValuesTests {
                           {"range": "*", "result": "+${floor(($value - 21) / 10)}T6"}
                         ]}""")).toModel(),
                 se.eris.rrpg.remoterpg.generator.TableJson.class.cast(json("""
-                        {"name": "slump", "entries": [{"result": "a"}, {"result": "b"}]}""")).toModel());
+                        {"name": "slump", "entries": [{"result": "a"}, {"result": "b"}]}""")).toModel(),
+                se.eris.rrpg.remoterpg.generator.TableJson.class.cast(json("""
+                        {"name": "bonus", "entries": [{"result": "+T4"}]}""")).toModel(),
+                se.eris.rrpg.remoterpg.generator.TableJson.class.cast(json("""
+                        {"name": "enda", "entries": [{"result": "no", "weight": 0}, {"result": "yes", "weight": 3}]}"""))
+                        .toModel());
 
         private static Object json(String text) {
             return tools.jackson.databind.json.JsonMapper.builder().build()
@@ -143,6 +148,12 @@ class DerivedValuesTests {
             assertThat(of(sheet(13, 0, 13), "$[skadebonus.steg value=$STY+$STO]").getFirst().value()).isEqualTo("2");
             assertThat(of(sheet(13, 0, 13), "'Steg ' + ($[skadebonus.steg value=$STY+$STO] + 1)").getFirst().value())
                     .isEqualTo("Steg 3");
+        }
+
+        @Test
+        void aTableWithOnlyOnePossibleRowGivesItWithoutRolling() {
+            assertThat(of(sheet(13, 0, 13), "$[bonus]").getFirst().value()).isEqualTo("+T4");
+            assertThat(of(sheet(13, 0, 13), "$[enda]").getFirst().value()).isEqualTo("yes");
         }
 
         @Test
