@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
+import { tabParticipant } from './tab-login';
 import {
   AdminSession,
   AdminUser,
@@ -45,6 +46,24 @@ export const THUMBNAIL_SIZE = 128;
 
 function sizeQuery(size: number | undefined): string {
   return size ? `?size=${size}` : '';
+}
+
+/**
+ * The query of a URL the browser fetches by itself (an image's src, the map picture), which carries no request
+ * header: the size, if any, and the tab's campaign login (see tab-login.ts), so the server answers for this tab's
+ * campaign also when the browser's other tabs are in other campaigns.
+ */
+function tabQuery(size: number | undefined): string {
+  const params = new URLSearchParams();
+  if (size) {
+    params.set('size', String(size));
+  }
+  const participantId = tabParticipant();
+  if (participantId) {
+    params.set('participant', participantId);
+  }
+  const query = params.toString();
+  return query ? `?${query}` : '';
 }
 
 /** REST API. The XSRF cookie/header handshake with Spring Security is handled by HttpClient itself. */
@@ -207,7 +226,7 @@ export class ApiService {
 
   /** The bytes of any campaign's image, for the admin page previews. The server permits game masters only. */
   adminImageUrl(sessionId: string, imageId: string, size?: number): string {
-    return `/api/admin/sessions/${sessionId}/images/${imageId}/data${sizeQuery(size)}`;
+    return `/api/admin/sessions/${sessionId}/images/${imageId}/data${tabQuery(size)}`;
   }
 
   /** The campaign's images of one type, for choosing an existing background for a map or a picture for a token. */
@@ -429,6 +448,6 @@ export class ApiService {
 
   /** An image's bytes, or with {@code size} a small copy for lists (its shorter side about that many pixels). */
   imageUrl(sessionId: string, imageId: string, size?: number): string {
-    return `/api/sessions/${sessionId}/images/${imageId}${sizeQuery(size)}`;
+    return `/api/sessions/${sessionId}/images/${imageId}${tabQuery(size)}`;
   }
 }

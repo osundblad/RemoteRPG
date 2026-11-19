@@ -443,6 +443,10 @@ class BoardRealtimeTests {
         assertThat(browser.get("/api/me").get("sessionName").asString()).isEqualTo("First");
         assertThat(browser.get("/api/sessions/" + firstSession + "/board").get("sessionName").asString())
                 .isEqualTo("First");
+        // A request that cannot carry the header (an <img>, the map picture's fetch) names the tab in its query.
+        browser.participant = null;
+        assertThat(browser.get("/api/me?participant=" + firstGm).get("sessionName").asString()).isEqualTo("First");
+        browser.participant = firstGm;
 
         // The first campaign's tab gets its board over the WebSocket, though Second was joined later.
         StompSession ws = browser.connect();
