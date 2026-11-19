@@ -3,24 +3,28 @@ import {
   Component,
   computed,
   effect,
+  inject,
   input,
   output,
   signal,
 } from '@angular/core';
 import { THUMBNAIL_SIZE } from '../core/api.service';
-import { ImageInfo, ImageType, ImageUrlBuilder } from '../core/models';
+import { BoardStore } from '../core/board.store';
+import { ImageInfo, ImageType, ImageUrlBuilder, LibraryImage } from '../core/models';
+import { LibraryPicker } from '../library/library-picker';
 import { Icon } from '../ui/icon';
 import { ConfirmDialog } from './confirm-dialog';
 
 /**
- * Picks an image either by uploading a file or by reusing one already stored for the campaign. The search lists only
+ * Picks an image by uploading a file, by reusing one already stored for the campaign, or from the server's image
+ * library (which copies it into the campaign the first time, and is then reported as a campaign image). The search lists only
  * images of the given {@link imageType} (backgrounds for a map, token pictures for a token). The parent supplies a
  * loader and a URL builder and decides what to do with the choice; this component only shows the picker and reports
  * what was chosen, keeping the just-picked name visible for the heading until a {@link resetKey} change forgets it.
  */
 @Component({
   selector: 'app-image-selector',
-  imports: [Icon, ConfirmDialog],
+  imports: [Icon, ConfirmDialog, LibraryPicker],
   template: `
     @if (heading(); as h) {
       <p class="hint">{{ h }}</p>
@@ -35,6 +39,15 @@ import { ConfirmDialog } from './confirm-dialog';
           (change)="onFile($event)"
         />
       </label>
+      <button
+        type="button"
+        class="library"
+        title="Choose a picture from the image library"
+        [disabled]="usingLibrary()"
+        (click)="pickingFromLibrary.set(true)"
+      >
+        Library
+      </button>
       <input
         type="search"
         class="search"
@@ -56,6 +69,15 @@ import { ConfirmDialog } from './confirm-dialog';
         </button>
       }
     </div>
+    @if (pickingFromLibrary()) {
+      <app-library-picker
+        (picked)="fromLibrary($event)"
+        (cancelled)="pickingFromLibrary.set(false)"
+      />
+    }
+    @if (libraryError()) {
+      <p class="hint error">Could not use the library picture.</p>
+    }
     <app-confirm-dialog
       [open]="confirmingClear()"
       [heading]="clearTexts().heading"
@@ -112,6 +134,9 @@ import { ConfirmDialog } from './confirm-dialog';
     .file-row .search {
       flex: 1;
       min-width: 0;
+    }
+    .library {
+      flex: none;
     }
     .file input[type='file'] {
       display: none;
@@ -182,7 +207,12 @@ export class ImageSelector {
   /** The user confirmed removing the image currently in use. */
   readonly cleared = output<void>();
 
+  private readonly store = inject(BoardStore);
   protected readonly confirmingClear = signal(false);
+  protected readonly pickingFromLibrary = signal(false);
+  /** Set while a library picture is being copied into the campaign. */
+  protected readonly usingLibrary = signal(false);
+  protected readonly libraryError = signal(false);
   protected readonly clearTexts = computed(() => {
     switch (this.imageType()) {
       case 'BACKGROUND':
@@ -325,6 +355,27 @@ export class ImageSelector {
 
   protected urlFor(imageId: string): string {
     return this.imageUrl()(imageId, THUMBNAIL_SIZE);
+  }
+
+  /**
+   * Uses a picture from the image library: the campaign gets its copy (made the first time), which is then chosen as
+   * any campaign image would be.
+   */
+  protected async fromLibrary(picture: LibraryImage): Promise<void> {
+    this.pickingFromLibrary.set(false);
+    this.usingLibrary.set(true);
+    this.libraryError.set(false);
+    try {
+      const image = await this.store.useLibraryImage(picture, this.imageType());
+      if (this.loaded && !this.images().some((i) => i.id === image.id)) {
+        this.images.update((all) => [image, ...all]);
+      }
+      this.chooseExisting(image);
+    } catch {
+      this.libraryError.set(true);
+    } finally {
+      this.usingLibrary.set(false);
+    }
   }
 
   /** Reuse an existing image, remembering its name for the heading. */

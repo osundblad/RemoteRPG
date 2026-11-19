@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRouteSnapshot, Router, RouterStateSnapshot } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
-import { requireGm, requireGmOrAdmin } from './app.routes';
+import { requireGm, requireGmOrAdmin, requireSignedIn } from './app.routes';
 import { ApiService } from './core/api.service';
 import { BoardStore } from './core/board.store';
 import { ServerRole } from './core/models';
@@ -74,5 +74,39 @@ describe('Game sessions route guard', () => {
     expect(await activate(false, false, 'PENDING')).toBe('/');
     TestBed.resetTestingModule();
     expect(await activate(false, false, new Error('offline'))).toBe('/');
+  });
+});
+
+describe('image library route guard', () => {
+  async function activate(inCampaign: boolean, email: string | null | Error) {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: BoardStore, useValue: { restore: async () => inCampaign } },
+        { provide: Router, useValue: { parseUrl: (url: string) => url } },
+        {
+          provide: ApiService,
+          useValue: {
+            authStatus: () =>
+              email instanceof Error
+                ? throwError(() => email)
+                : of({ loginRequired: true, canHost: false, email }),
+          },
+        },
+      ],
+    });
+    return TestBed.runInInjectionContext(() =>
+      requireSignedIn({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot),
+    );
+  }
+
+  it('lets in someone in a campaign, or signed in with an account', async () => {
+    expect(await activate(true, null)).toBe(true);
+    expect(await activate(false, 'a@b.c')).toBe(true);
+  });
+
+  it('sends anyone else home', async () => {
+    expect(await activate(false, null)).toBe('/');
+    expect(await activate(false, new Error('offline'))).toBe('/');
   });
 });

@@ -202,7 +202,8 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
       </div>
       <p class="hint tools">
         <a href="#/objects">Object generator</a>: trees, ponds, pools, tables, statues, buildings
-        and effects for your maps.
+        and effects for your maps. <a href="#/library">Image library</a>: ready-made pictures for
+        objects, tokens and backgrounds, once you are signed in or in a campaign.
       </p>
     </main>
 

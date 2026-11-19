@@ -40,6 +40,7 @@ import se.eris.rrpg.remoterpg.dto.SetStatModifierRequest;
 import se.eris.rrpg.remoterpg.dto.UpdateCampaignStatsRequest;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.ImageDto;
+import se.eris.rrpg.remoterpg.dto.FromLibraryRequest;
 import se.eris.rrpg.remoterpg.dto.ImageUploaded;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.RejoinKeyResponse;
@@ -60,6 +61,7 @@ import se.eris.rrpg.remoterpg.service.CampaignStats;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.HitLocations;
 import se.eris.rrpg.remoterpg.service.ImageService;
+import se.eris.rrpg.remoterpg.service.LibraryService;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.Users;
@@ -98,14 +100,17 @@ public class SessionController {
     private final UserAccess users;
     private final Users userService;
     private final ObjectImportService objectImports;
+    private final LibraryService library;
 
     public SessionController(SessionService sessions, MapService maps, ImageService images, SessionLogin login,
                              BoardEventPublisher publisher, Thumbnails thumbnails, CampaignStates campaignStates,
                              HitLocations hitLocations, CampaignStats campaignStats,
                              CharacterSheets characterSheets, CampaignSkills campaignSkills,
                              CampaignGears campaignGears, GeneratorOwner owners, JoinThrottle joinThrottle,
-                             UserAccess users, Users userService, ObjectImportService objectImports) {
+                             UserAccess users, Users userService, ObjectImportService objectImports,
+                             LibraryService library) {
         this.objectImports = objectImports;
+        this.library = library;
         this.owners = owners;
         this.users = users;
         this.userService = userService;
@@ -448,6 +453,17 @@ public class SessionController {
         }
         events.forEach(event -> publisher.publish(sessionId, event));
         return Map.of("added", events.size());
+    }
+
+    /**
+     * Uses a picture from the image library in the campaign, for an object, a token or a background: the campaign's
+     * copy of it, made the first time. A player may only use one for a token.
+     */
+    @PostMapping("/sessions/{sessionId}/images/from-library")
+    public ImageUploaded fromLibrary(@PathVariable UUID sessionId, @Valid @RequestBody FromLibraryRequest body,
+                                     Principal principal) {
+        return new ImageUploaded(library.copyToCampaign(Principals.from(principal), sessionId,
+                body.libraryImageId(), body.type()));
     }
 
     /** The campaign's images of one type, for a game master reusing an existing background or token picture. */

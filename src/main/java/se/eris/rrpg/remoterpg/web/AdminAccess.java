@@ -63,6 +63,23 @@ public class AdminAccess {
         }
     }
 
+    /**
+     * Whether the caller may change the image library (upload, label, delete): a server admin; without the gate, where
+     * nobody signs in, any game master (players browse it only).
+     */
+    public boolean libraryEditor(Principal principal) {
+        return auth.requireGoogleLogin()
+                ? has(principal, RrpgAuthProperties.ADMIN_ROLE)
+                : has(principal, "GM") || has(principal, RrpgAuthProperties.ADMIN_ROLE);
+    }
+
+    /** Requires someone who may change the image library. */
+    public void requireLibraryEditor(Principal principal) {
+        if (!libraryEditor(principal)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only an admin may change the image library");
+        }
+    }
+
     /** Requires someone who may create campaigns, e.g. to import one. */
     public void requireHost(Principal principal) {
         if (!host(principal)) {

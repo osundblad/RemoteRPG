@@ -1,5 +1,8 @@
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it } from 'vitest';
+import { of } from 'rxjs';
+import { describe, expect, it, vi } from 'vitest';
+import { ApiService } from '../core/api.service';
+import { BoardStore } from '../core/board.store';
 import { ImageInfo } from '../core/models';
 import { chooseFile, clearImage } from '../../testing/dom-helpers';
 import { ImageSelector } from './image-selector';
@@ -224,5 +227,61 @@ describe('ImageSelector', () => {
     fixture.detectChanges();
     const el: HTMLElement = fixture.nativeElement;
     expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Image: Dungeon Entrance');
+  });
+});
+
+describe('ImageSelector, from the image library', () => {
+  it('opens the library, copies the chosen picture into the campaign and chooses that copy', async () => {
+    const lion = {
+      id: 'lib1',
+      name: 'Stone lion',
+      contentType: 'image/png',
+      width: 1,
+      height: 1,
+      labels: [],
+      createdAt: '',
+    };
+    const copy: ImageInfo = {
+      id: 'copy1',
+      name: 'Stone lion',
+      folder: 'Library',
+      type: 'OBJECT',
+      contentType: 'image/png',
+      createdAt: '',
+    };
+    const useLibraryImage = vi.fn(async () => copy);
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: BoardStore, useValue: { useLibraryImage } },
+        {
+          provide: ApiService,
+          useValue: {
+            libraryLabels: () => of([]),
+            libraryImages: () => of({ images: [lion], more: false }),
+            libraryImageUrl: () => '',
+          },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(ImageSelector);
+    fixture.componentRef.setInput('imageType', 'OBJECT');
+    fixture.componentRef.setInput('title', 'Image');
+    const chosen: ImageInfo[] = [];
+    fixture.componentInstance.imageChosen.subscribe((i) => chosen.push(i));
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+
+    [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Library')!.click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    (document.querySelector('button[aria-label="Choose Stone lion"]') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(useLibraryImage).toHaveBeenCalledWith(lion, 'OBJECT');
+    expect(chosen).toEqual([copy]);
+    expect(el.querySelector('app-library-picker')).toBeNull();
+    expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Image: Stone lion');
   });
 });

@@ -37,6 +37,10 @@ public interface StoredImageRepository extends JpaRepository<StoredImage, UUID> 
 
     long countBySessionId(UUID sessionId);
 
+    /** The campaign's copy of a library image for this use, if it has one. */
+    Optional<StoredImage> findFirstBySessionIdAndLibraryImageIdAndType(UUID sessionId, UUID libraryImageId,
+                                                                      ImageType type);
+
     /** The bytes the campaign's images take up. Reads the stored lengths, not the images. */
     @Query(value = "SELECT COALESCE(SUM(octet_length(data)), 0) FROM image WHERE session_id = :sessionId",
             nativeQuery = true)

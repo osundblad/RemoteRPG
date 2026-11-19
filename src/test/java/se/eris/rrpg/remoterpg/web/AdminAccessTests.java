@@ -85,4 +85,29 @@ class AdminAccessTests {
         assertThatThrownBy(() -> access.requireAdminOf(anyGm, gm, UUID.randomUUID()))
                 .isInstanceOf(ResponseStatusException.class);
     }
+
+    @Nested
+    class TheImageLibrary {
+
+        private final ParticipantPrincipal player =
+                new ParticipantPrincipal(UUID.randomUUID(), ownCampaign, Role.PLAYER);
+
+        @Test
+        void withTheGate_onlyAServerAdminChangesIt() {
+            AdminAccess access = new AdminAccess(new RrpgAuthProperties(true, List.of()));
+
+            assertThat(access.libraryEditor(signedIn(gm, "GM", RrpgAuthProperties.ADMIN_ROLE))).isTrue();
+            assertThat(access.libraryEditor(signedIn(gm, "GM", RrpgAuthProperties.HOST_ROLE))).isFalse();
+            assertThatThrownBy(() -> access.requireLibraryEditor(signedIn(player, "PLAYER")))
+                    .isInstanceOf(ResponseStatusException.class);
+        }
+
+        @Test
+        void withoutTheGate_anyGmChangesIt_butNotAPlayer() {
+            AdminAccess access = new AdminAccess(new RrpgAuthProperties(false, List.of()));
+
+            assertThatCode(() -> access.requireLibraryEditor(signedIn(gm, "GM"))).doesNotThrowAnyException();
+            assertThat(access.libraryEditor(signedIn(player, "PLAYER"))).isFalse();
+        }
+    }
 }

@@ -57,16 +57,24 @@ public class Thumbnails {
 
     /** The image scaled down so its shorter side is about {@code size} pixels; never scaled up. */
     public Thumbnail of(StoredImage image, int size) {
-        Key key = new Key(image.getId(), snap(size));
+        return of(image.getId(), image.getContentType(), image.getData(), size);
+    }
+
+    /**
+     * A picture known by {@code id} (a campaign's image or a library image; their ids never collide) scaled down so
+     * its shorter side is about {@code size} pixels; never scaled up.
+     */
+    public Thumbnail of(UUID id, String contentType, byte[] data, int size) {
+        Key key = new Key(id, snap(size));
         synchronized (cache) {
             Thumbnail cached = cache.get(key);
             if (cached != null) {
                 return cached;
             }
         }
-        Thumbnail made = make(image, key.size());
+        Thumbnail made = make(data, key.size());
         if (made == null) {
-            return new Thumbnail(image.getContentType(), image.getData());
+            return new Thumbnail(contentType, data);
         }
         synchronized (cache) {
             cache.put(key, made);
@@ -84,9 +92,9 @@ public class Thumbnails {
     }
 
     /** A smaller copy of the image; null when the original should be served instead. */
-    private static Thumbnail make(StoredImage image, int size) {
+    private static Thumbnail make(byte[] original, int size) {
         try {
-            BufferedImage source = read(image.getData(), size);
+            BufferedImage source = read(original, size);
             if (source == null) {
                 return null;
             }
@@ -107,7 +115,7 @@ public class Thumbnails {
             }
             byte[] data = alpha ? writePng(scaled) : writeJpeg(scaled);
             // A tiny original can be smaller than its re-encoded copy.
-            if (data.length >= image.getData().length) {
+            if (data.length >= original.length) {
                 return null;
             }
             return new Thumbnail(alpha ? "image/png" : "image/jpeg", data);

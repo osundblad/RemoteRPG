@@ -67,7 +67,12 @@ All five phases below are built.
   players' tokens, and remove their own only while the campaign lets players add tokens.
 - **Objects, walls, fog, notes, maps:** the GMs'. Players see what is revealed to them; objects marked as movable by
   players can be moved by them.
-- **Image library:** per campaign. GMs manage it; players can upload a picture for their own token, within limits.
+- **Campaign images:** per campaign. GMs manage them; players can upload a picture for their own token, within limits.
+- **Image library:** server-wide pictures with labels. Anyone signed in (with an account or a campaign login) browses
+  it. Admins upload, rename and delete pictures and add, rename and delete labels; without the sign-in gate, any GM
+  may. Using a picture in a campaign copies it among the campaign's images (reused when used again): a GM for objects,
+  tokens and backgrounds, a player for their token, within the player limits. Deleting a library picture leaves the
+  copies.
 - **Random-table projects:** owned by an approved user; private or public (read-only for every other approved user).
   A campaign that uses a project can roll on it regardless.
 

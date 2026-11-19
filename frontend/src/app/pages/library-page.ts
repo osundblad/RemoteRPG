@@ -1,0 +1,34 @@
+import { Component, inject, signal } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+import { ApiService } from '../core/api.service';
+import { LibraryBrowser } from '../library/library-browser';
+import { PageHeader } from '../ui/page-header';
+
+/**
+ * The image library page: pictures anyone signed in may browse by name and labels, and a game master may use in a
+ * campaign; admins upload, label, rename and delete them here (see AccessControl.md).
+ */
+@Component({
+  selector: 'app-library-page',
+  imports: [LibraryBrowser, PageHeader],
+  template: `
+    <main class="page">
+      <app-page-header
+        heading="Image library"
+        subtitle="Pictures for maps: objects, tokens and backgrounds. Find them by name and labels; in a campaign, choose From the library wherever you pick a picture."
+      />
+      <app-library-browser [canEdit]="canEdit()" />
+    </main>
+  `,
+})
+export class LibraryPage {
+  private readonly api = inject(ApiService);
+  protected readonly canEdit = signal(false);
+
+  constructor() {
+    void firstValueFrom(this.api.libraryAccess()).then(
+      (access) => this.canEdit.set(access.canEdit),
+      () => this.canEdit.set(false),
+    );
+  }
+}

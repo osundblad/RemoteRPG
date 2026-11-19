@@ -34,6 +34,7 @@ import {
   Ping,
   ImageInfo,
   ImageType,
+  LibraryImage,
   MapObject,
   MapState,
   Note,
@@ -708,6 +709,23 @@ export class BoardStore {
     const sessionId = this.requireSessionId();
     const mapId = this.requireMapId();
     return (await firstValueFrom(this.api.importObjects(sessionId, mapId, file, x, y))).added;
+  }
+
+  /**
+   * The campaign's copy of a picture from the image library for this use (an object, a token or a background), made
+   * the first time it is used, described as the campaign image it now is.
+   */
+  async useLibraryImage(image: LibraryImage, type: ImageType): Promise<ImageInfo> {
+    const sessionId = this.requireSessionId();
+    const { imageId } = await firstValueFrom(this.api.useLibraryImage(sessionId, image.id, type));
+    return {
+      id: imageId,
+      name: image.name,
+      folder: 'Library',
+      type,
+      contentType: image.contentType,
+      createdAt: new Date().toISOString(),
+    };
   }
 
   async uploadImage(file: File, type: ImageType = 'TOKEN'): Promise<string> {

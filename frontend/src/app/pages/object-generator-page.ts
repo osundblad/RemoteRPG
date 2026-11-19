@@ -115,6 +115,10 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
         heading="Object generator"
         subtitle="Trees, ponds, pools, tables, statues, buildings and effects for your maps, made at random. Download them as a zip and import it in a campaign's Objects panel."
       />
+      <p class="hint">
+        Looking for something ready-made? Signed in or in a campaign, browse the
+        <a href="#/library">image library</a>.
+      </p>
 
       @if (error(); as message) {
         <p class="error" role="alert">{{ message }}</p>

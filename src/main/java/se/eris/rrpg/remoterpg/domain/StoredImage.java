@@ -46,6 +46,9 @@ public class StoredImage extends NewEntity {
     @Column(nullable = false)
     private Instant createdAt;
 
+    /** The library image this is a campaign's copy of; null for an image uploaded to the campaign. */
+    private UUID libraryImageId;
+
     public StoredImage(UUID sessionId, String name, ImageType type, String contentType, byte[] data) {
         this.id = UUID.randomUUID();
         this.sessionId = sessionId;

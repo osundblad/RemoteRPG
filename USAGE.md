@@ -17,6 +17,7 @@ This file contains usage instructions for RemoteRPG, if you want information on 
 - [Rejoining a game](#rejoining)
 - [Random tables (GM)](#random-tables-gm)
 - [Object generator](#object-generator)
+- [Image library](#image-library)
 
 ## Playing
 
@@ -535,3 +536,23 @@ stores nothing on the server. Its settings and the set being made are remembered
 - **Download zip** saves the set as `<File name>.objects.zip`: `objects.json` (each object's name, size, shape,
   color, opacity, whether it blocks vision or is darkness, and its picture) and the PNG pictures. Import it in a
   campaign with **Import objects (zip)** in the [Objects panel](#the-objects-panel).
+
+## Image library
+
+The **Image library** page (linked from the home page, the object generator and the Objects panel) holds ready-made
+pictures for maps: objects, tokens and backgrounds. Anyone signed in, with an account or in a campaign, can browse it.
+
+- **Finding pictures:** type part of a name, and click labels to filter by them: a picture must carry every chosen
+  label (e.g. "lion" and "statue"). **Clear labels** shows them all again. The newest come first; **Show more**
+  fetches the next ones.
+- **Using a picture:** wherever you choose a picture in a campaign (an object in the Objects panel, a token's picture,
+  a map's background), **Library** opens the library; click a picture to use it. The campaign gets its own copy the
+  first time (in the folder "Library"), so it stays when the library changes and travels with campaign downloads;
+  using it again reuses that copy. Players can use library pictures for their own tokens.
+- **Admins** (without the sign-in gate, any game master) also change the library:
+  - **Upload pictures** (PNG, JPEG, GIF or WebP, up to 20 MB each): they are named after their files and get the
+    labels chosen in the filter.
+  - Rename a picture in its name field, add a label with **+ label**, take one off with its **×**, and delete a picture
+    with its trashcan (campaigns keep their copies).
+  - **Add label** creates a label; under **Manage labels** labels are renamed (the pictures keep them) or deleted
+    (taken off every picture).

@@ -1,0 +1,68 @@
+package se.eris.rrpg.remoterpg.domain;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToMany;
+import jakarta.persistence.Table;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+import java.time.Instant;
+import java.util.HashSet;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * A picture in the server-wide image library, uploaded by an admin and labelled. Campaigns never point at it: a game
+ * master using it gets a copy among the campaign's own images (see {@link StoredImage#getLibraryImageId()}).
+ */
+@Entity
+@Table(name = "library_image")
+@Getter
+@Setter
+@NoArgsConstructor
+public class LibraryImage extends NewEntity {
+
+    @Id
+    private UUID id;
+
+    @Column(nullable = false, length = 100)
+    private String name;
+
+    @Column(nullable = false)
+    private String contentType;
+
+    @Column(nullable = false)
+    private byte[] data;
+
+    /** In pixels; null when the picture could not be measured (WebP, which the JDK cannot read). */
+    private Integer width;
+    private Integer height;
+
+    /** The admin who uploaded it; null once their account is gone. */
+    private UUID uploadedBy;
+
+    @Column(nullable = false)
+    private Instant createdAt;
+
+    @ManyToMany
+    @JoinTable(name = "library_image_label", joinColumns = @JoinColumn(name = "image_id"),
+            inverseJoinColumns = @JoinColumn(name = "label_id"))
+    private Set<LibraryLabel> labels = new HashSet<>();
+
+    public LibraryImage(String name, String contentType, byte[] data, Integer width, Integer height,
+                        UUID uploadedBy) {
+        this.id = UUID.randomUUID();
+        this.name = name;
+        this.contentType = contentType;
+        this.data = data;
+        this.width = width;
+        this.height = height;
+        this.uploadedBy = uploadedBy;
+        this.createdAt = Instant.now();
+    }
+}

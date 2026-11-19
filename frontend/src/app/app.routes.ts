@@ -10,6 +10,7 @@ import { GeneratorPage } from './pages/generator-page';
 import { ObjectGeneratorPage } from './pages/object-generator-page';
 import { GeneratorProjectPage, unsavedTableGuard } from './pages/generator-project-page';
 import { HomePage } from './pages/home-page';
+import { LibraryPage } from './pages/library-page';
 import { SettingsPage } from './pages/settings-page';
 
 const requireLogin: CanActivateFn = async () => {
@@ -50,6 +51,27 @@ export const requireGmOrAdmin: CanActivateFn = async () => {
   return router.parseUrl(inCampaign ? '/board' : '/');
 };
 
+/**
+ * The image library: for anyone signed in, with an account or in a campaign (the server requires one or the other for
+ * everything under /api).
+ */
+export const requireSignedIn: CanActivateFn = async () => {
+  const store = inject(BoardStore);
+  const router = inject(Router);
+  const api = inject(ApiService);
+  if (await store.restore()) {
+    return true;
+  }
+  try {
+    if ((await firstValueFrom(api.authStatus())).email) {
+      return true;
+    }
+  } catch {
+    // Not known to be signed in.
+  }
+  return router.parseUrl('/');
+};
+
 export const routes: Routes = [
   { path: '', component: HomePage },
   { path: 'join/:code', component: HomePage },
@@ -61,6 +83,7 @@ export const routes: Routes = [
   { path: 'generator', component: GeneratorPage, canActivate: [requireGm] },
   // Open to everybody: it only draws in the browser and downloads a zip.
   { path: 'objects', component: ObjectGeneratorPage },
+  { path: 'library', component: LibraryPage, canActivate: [requireSignedIn] },
   {
     path: 'generator/:projectId',
     component: GeneratorProjectPage,
