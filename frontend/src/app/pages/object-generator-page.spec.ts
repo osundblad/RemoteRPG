@@ -167,18 +167,20 @@ describe('ObjectGeneratorPage', () => {
         fixture.componentInstance as { items: () => { settings: Record<string, unknown> }[] }
       ).items();
 
-    it('offers the levels for the trees, the most detailed by default, and none for one-level generators', () => {
-      const { control, click } = render();
-      const detail = control<HTMLSelectElement>('detail')!;
-      expect([...detail.options].map((o) => o.textContent?.trim())).toEqual([
-        '1 — Simple',
-        '2 — Detailed',
-      ]);
+    it('offers the levels beside the preview, the most detailed by default, and none for one-level generators', () => {
+      const { el, control, click } = render();
+      const detail = control<HTMLInputElement>('detail')!;
+      expect(detail.type).toBe('range');
+      expect(detail.closest('.preview')).not.toBeNull();
+      expect(detail.max).toBe('2');
       expect(detail.value).toBe('2');
       expect(detail.disabled).toBe(false);
+      expect(el.querySelector('app-detail-slider')?.textContent).toContain('Detailed');
 
       click('Ponds');
-      expect(control<HTMLSelectElement>('detail')!.disabled).toBe(true);
+      expect(control<HTMLInputElement>('detail')!.disabled).toBe(false);
+      click('Pools');
+      expect(control<HTMLInputElement>('detail')!.disabled).toBe(true);
     });
 
     it('draws and adds trees at the chosen level, and leaves generators without levels alone', () => {
@@ -192,9 +194,12 @@ describe('ObjectGeneratorPage', () => {
       click('Add to the set');
       click('Ponds');
       click('Add to the set');
+      click('Pools');
+      click('Add to the set');
 
       expect(items(fixture)[0].settings['detail']).toBe(1);
-      expect(items(fixture)[1].settings['detail']).toBeUndefined();
+      expect(items(fixture)[1].settings['detail']).toBe(1);
+      expect(items(fixture)[2].settings['detail']).toBeUndefined();
     });
 
     it("remembers the level, and takes an opened object's level", () => {
@@ -204,11 +209,11 @@ describe('ObjectGeneratorPage', () => {
       TestBed.resetTestingModule();
 
       const again = render();
-      expect(again.control<HTMLSelectElement>('detail')!.value).toBe('1');
+      expect(again.control<HTMLInputElement>('detail')!.value).toBe('1');
       again.change('detail', '2');
       (again.rows()[0].querySelector('button[aria-label^="Open"]') as HTMLButtonElement).click();
       again.fixture.detectChanges();
-      expect(again.control<HTMLSelectElement>('detail')!.value).toBe('1');
+      expect(again.control<HTMLInputElement>('detail')!.value).toBe('1');
     });
   });
 

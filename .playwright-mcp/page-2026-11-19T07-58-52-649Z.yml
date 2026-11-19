@@ -1,0 +1,26 @@
+- main [ref=e4]:
+  - heading "RemoteRPG" [level=1] [ref=e5]
+  - paragraph [ref=e6]: A shared tabletop for your paper RPG, over the internet.
+  - generic [ref=e7]:
+    - generic [ref=e8]:
+      - heading "Run a game" [level=2] [ref=e9]
+      - paragraph [ref=e10]: Running a game is restricted. Sign in; an admin approves new accounts.
+      - link "Sign in with Google" [ref=e12] [cursor=pointer]:
+        - /url: /oauth2/authorization/google
+      - paragraph [ref=e13]:
+        - link "Development sign-in" [ref=e14] [cursor=pointer]:
+          - /url: /api/auth/dev
+        - text: ": switch made-up user"
+    - generic [ref=e15]:
+      - heading "Join a game" [level=2] [ref=e16]
+      - generic [ref=e17]:
+        - text: Join code
+        - textbox "Join code" [ref=e18]
+      - generic [ref=e19]:
+        - text: Your name
+        - textbox "Your name" [ref=e20]
+      - button "Join as player" [disabled] [ref=e21]
+  - paragraph [ref=e22]:
+    - link "Object generator" [ref=e23] [cursor=pointer]:
+      - /url: "#/objects"
+    - text: ": trees, ponds, pools, tables, statues, buildings and effects for your maps."

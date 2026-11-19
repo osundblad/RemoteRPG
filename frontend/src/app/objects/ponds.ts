@@ -166,13 +166,17 @@ export const PONDS: ObjectGenerator = {
     };
   },
 
+  detailLevels: 2,
+
   draw(ctx: CanvasRenderingContext2D, settings: Settings, seed: number): void {
     const liquid = liquidOf(settings);
     const w = number(settings, 'width', 4, 1, 20) * PX_PER_SQUARE;
     const h = number(settings, 'height', 3, 1, 20) * PX_PER_SQUARE;
     const size = Math.min(w, h);
     const rand = random(seed);
-    const margin = size * 0.1;
+    const detail = Math.round(number(settings, 'detail', 2, 1, 2));
+    // Room round the pond for the bank, and for the stones on it when there are any.
+    const margin = size * (flag(settings, 'stones') ? 0.15 : 0.1);
     const outline = shore(
       w / 2,
       h / 2,
@@ -183,21 +187,24 @@ export const PONDS: ObjectGenerator = {
       ROUGHNESS[text(settings, 'shape', 'natural')] ?? 0.6,
     );
     const ink = Math.max(1.5, size * 0.012);
-    const pool: Pool = { ctx, w, h, size, outline, liquid, seed, rand, ink };
+    const pool: Pool = { ctx, w, h, size, outline, liquid, seed, rand, ink, detail };
+    const detailed = detail > 1;
 
-    // The bank: a band of earth or rock round the liquid, mottled, its outer edge soft.
+    // The bank: a band of earth or rock round the liquid; at the second level mottled, its outer edge soft.
     const bank = offset(outline, size * 0.045);
     tracePolygon(ctx, bank);
     ctx.fillStyle = liquid.bank;
     ctx.fill();
-    ctx.save();
+    if (detailed) {
+      ctx.save();
+      tracePolygon(ctx, bank);
+      ctx.clip();
+      mottle(ctx, 0, 0, w, h, seed + 3, { scale: size * 0.05, light: 55, dark: 80 });
+      ctx.restore();
+    }
     tracePolygon(ctx, bank);
-    ctx.clip();
-    mottle(ctx, 0, 0, w, h, seed + 3, { scale: size * 0.05, light: 55, dark: 80 });
-    ctx.restore();
-    tracePolygon(ctx, bank);
-    ctx.strokeStyle = softInk(liquid.ink, 0.3);
-    ctx.lineWidth = ink * 0.5;
+    ctx.strokeStyle = detailed ? softInk(liquid.ink, 0.3) : rgba(liquid.ink, 0.6);
+    ctx.lineWidth = ink * (detailed ? 0.5 : 0.6);
     ctx.stroke();
 
     tracePolygon(ctx, outline);
@@ -211,13 +218,17 @@ export const PONDS: ObjectGenerator = {
     tracePolygon(ctx, outline);
     ctx.clip();
     texture(pool, text(settings, 'liquid', 'water'));
-    mottle(ctx, 0, 0, w, h, seed + 4, { scale: size * 0.12, light: 25, dark: 35 });
-    // The bank's shadow on the liquid along the upper left shore, the light coming from the top left: soft, in two
-    // widths.
-    for (const [width, alpha] of [
-      [0.1, 0.18],
-      [0.05, 0.25],
-    ] as const) {
+    if (detailed) {
+      mottle(ctx, 0, 0, w, h, seed + 4, { scale: size * 0.12, light: 25, dark: 35 });
+    }
+    // The bank's shadow on the liquid along the upper left shore, the light coming from the top left: at the second
+    // level soft, in two widths; at the first one band.
+    for (const [width, alpha] of detailed
+      ? ([
+          [0.1, 0.18],
+          [0.05, 0.25],
+        ] as const)
+      : ([[0.07, 0.35]] as const)) {
       tracePolygon(
         ctx,
         outline.map((p) => ({ x: p.x + size * 0.03, y: p.y + size * 0.035 })),
@@ -229,10 +240,10 @@ export const PONDS: ObjectGenerator = {
     }
     ctx.restore();
 
-    // The shore's edge, soft, and the wet glint just inside it.
+    // The shore's edge (inked at the first level, soft at the second) and the wet glint just inside it.
     tracePolygon(ctx, outline);
-    ctx.strokeStyle = softInk(liquid.ink, 0.45);
-    ctx.lineWidth = ink * 0.6;
+    ctx.strokeStyle = detailed ? softInk(liquid.ink, 0.45) : liquid.ink;
+    ctx.lineWidth = ink * (detailed ? 0.6 : 1);
     ctx.stroke();
     tracePolygon(ctx, offset(outline, -size * 0.03));
     ctx.strokeStyle = rgba(liquid.glint, 0.45);
@@ -252,7 +263,7 @@ export const PONDS: ObjectGenerator = {
   },
 };
 
-interface Pool {
+export interface Pool {
   ctx: CanvasRenderingContext2D;
   w: number;
   h: number;
@@ -263,6 +274,8 @@ interface Pool {
   seed: number;
   rand: Random;
   ink: number;
+  /** The level of detail: 1 inked like a drawing, 2 with soft shadows and textures. */
+  detail: number;
 }
 
 /** A random point inside the pool, at least {@code fromShore} (a share of the size) away from the shore. */
@@ -331,8 +344,14 @@ function texture(pool: Pool, liquid: string): void {
       ctx.moveTo(x, y);
       for (let step = 0; step < 6; step++) {
         angle += between(rand, -0.7, 0.7);
-        x += Math.cos(angle) * size * 0.06;
-        y += Math.sin(angle) * size * 0.06;
+        const nx = x + Math.cos(angle) * size * 0.06;
+        const ny = y + Math.sin(angle) * size * 0.06;
+        // A crack ends at the shore rather than running out of the ice.
+        if (!inside(pool.outline, nx, ny)) {
+          break;
+        }
+        x = nx;
+        y = ny;
         ctx.lineTo(x, y);
       }
       ctx.strokeStyle = rgba(pool.liquid.ink, 0.5);
@@ -376,22 +395,22 @@ function lilyPads(pool: Pool): void {
       ctx.arc(p.x, p.y, r, notch + 0.35, notch - 0.35 + Math.PI * 2);
       ctx.closePath();
     };
-    withCastShadow(
-      ctx,
-      r * 0.25,
-      () => {
-        pad();
-        const leaf = ctx.createRadialGradient(p.x - r * 0.3, p.y - r * 0.3, r * 0.1, p.x, p.y, r);
-        leaf.addColorStop(0, '#8ccf5a');
-        leaf.addColorStop(1, '#3f7a2f');
-        ctx.fillStyle = leaf;
-        ctx.fill();
-      },
-      0.6,
-    );
+    const fill = () => {
+      pad();
+      const leaf = ctx.createRadialGradient(p.x - r * 0.3, p.y - r * 0.3, r * 0.1, p.x, p.y, r);
+      leaf.addColorStop(0, '#8ccf5a');
+      leaf.addColorStop(1, '#3f7a2f');
+      ctx.fillStyle = leaf;
+      ctx.fill();
+    };
+    if (pool.detail > 1) {
+      withCastShadow(ctx, r * 0.25, fill, 0.6);
+    } else {
+      fill();
+    }
     pad();
-    ctx.strokeStyle = softInk('#1d3315', 0.4);
-    ctx.lineWidth = pool.ink * 0.4;
+    ctx.strokeStyle = pool.detail > 1 ? softInk('#1d3315', 0.4) : '#1d3315';
+    ctx.lineWidth = pool.ink * (pool.detail > 1 ? 0.4 : 0.5);
     ctx.stroke();
     if (rand() < 0.35) {
       ctx.fillStyle = rand() < 0.5 ? '#f7c6dc' : '#fbfbf2';
@@ -423,10 +442,12 @@ function reeds(pool: Pool): void {
   const spots = along(offset(outline, -pool.size * 0.02), size * 0.18).filter(() => rand() < 0.4);
   ctx.save();
   ctx.lineCap = 'round';
-  ctx.shadowColor = 'rgba(20, 28, 40, 0.35)';
-  ctx.shadowBlur = size * 0.01;
-  ctx.shadowOffsetX = size * 0.012;
-  ctx.shadowOffsetY = size * 0.016;
+  if (pool.detail > 1) {
+    ctx.shadowColor = 'rgba(20, 28, 40, 0.35)';
+    ctx.shadowBlur = size * 0.01;
+    ctx.shadowOffsetX = size * 0.012;
+    ctx.shadowOffsetY = size * 0.016;
+  }
   for (const spot of spots) {
     for (let k = 0, n = wholeBetween(rand, 3, 5); k < n; k++) {
       // Fanning into the pool, so the reeds never reach past the picture.
@@ -479,30 +500,112 @@ function bubbles(pool: Pool): void {
   }
 }
 
-/** Stones along the bank, of different sizes, lit from the top left. */
+/** A stone on the bank or in the water: where, how big, its shape and grey, and whether it lies in the liquid. */
+export interface Stone {
+  x: number;
+  y: number;
+  r: number;
+  ry: number;
+  turn: number;
+  grey: string;
+  wet: boolean;
+}
+
+/**
+ * Where the stones lie: along the bank, mostly small with a few large, each shrunk if need be to stay inside the
+ * picture with its shadow; and now and then one to three larger ones on the shore line or just inside it, in the water.
+ */
+export function placeStones(pool: Pool): Stone[] {
+  const { size, rand, outline, w, h } = pool;
+  const stone = (x: number, y: number, r: number, wet: boolean): Stone => {
+    // Kept inside the picture, its shadow too (a third of its size to the bottom right).
+    const room = Math.min(x, y, w - x, h - y) / 1.4;
+    const fitted = Math.max(size * 0.01, Math.min(r, room));
+    return {
+      x,
+      y,
+      r: fitted,
+      ry: fitted * between(rand, 0.65, 0.95),
+      turn: rand() * Math.PI,
+      grey: shade('#8a8680', between(rand, -0.25, 0.15)),
+      wet,
+    };
+  };
+  const stones = along(offset(outline, size * 0.045), size * 0.07)
+    .filter(() => rand() < 0.6)
+    .map((spot) => {
+      // Mostly small, now and then a big one.
+      const r = size * (0.015 + 0.065 * rand() ** 2.2);
+      return stone(
+        spot.x + between(rand, -0.3, 0.3) * r,
+        spot.y + between(rand, -0.3, 0.3) * r,
+        r,
+        false,
+      );
+    });
+  if (rand() < 0.55) {
+    for (let k = 0, n = wholeBetween(rand, 1, 3); k < n; k++) {
+      const p = outline[Math.floor(rand() * outline.length)];
+      const towards = Math.atan2(h / 2 - p.y, w / 2 - p.x);
+      const r = size * between(rand, 0.04, 0.075);
+      // On the shore line (half in the water), or a little further in.
+      const into = between(rand, -0.2, 1.1) * r;
+      stones.push(stone(p.x + Math.cos(towards) * into, p.y + Math.sin(towards) * into, r, true));
+    }
+  }
+  return stones;
+}
+
+/**
+ * The stones, lit from the top left: at the first level inked, at the second with soft shadows. Those in the water are
+ * darker where they are wet, with a ripple round them.
+ */
 function stones(pool: Pool): void {
-  const { ctx, size, rand, outline } = pool;
-  const spots = along(offset(outline, size * 0.045), size * 0.07).filter(() => rand() < 0.6);
-  for (const spot of spots) {
-    const r = size * between(rand, 0.022, 0.05);
-    const x = spot.x + between(rand, -0.3, 0.3) * r;
-    const y = spot.y + between(rand, -0.3, 0.3) * r;
-    const grey = shade('#8a8680', between(rand, -0.25, 0.15));
-    const ry = r * between(rand, 0.65, 0.95);
-    const turn = rand() * Math.PI;
-    withCastShadow(ctx, r * 0.35, () => {
+  const { ctx, outline } = pool;
+  const detailed = pool.detail > 1;
+  for (const s of placeStones(pool)) {
+    const shape = () => {
       ctx.beginPath();
-      ctx.ellipse(x, y, r, ry, turn, 0, Math.PI * 2);
-      const lit = ctx.createRadialGradient(x - r * 0.4, y - r * 0.4, r * 0.1, x, y, r * 1.1);
-      lit.addColorStop(0, shade(grey, 0.4));
-      lit.addColorStop(1, shade(grey, -0.3));
+      ctx.ellipse(s.x, s.y, s.r, s.ry, s.turn, 0, Math.PI * 2);
+    };
+    const fill = () => {
+      shape();
+      const lit = ctx.createRadialGradient(
+        s.x - s.r * 0.4,
+        s.y - s.r * 0.4,
+        s.r * 0.1,
+        s.x,
+        s.y,
+        s.r * 1.1,
+      );
+      lit.addColorStop(0, shade(s.grey, 0.4));
+      lit.addColorStop(1, shade(s.grey, -0.3));
       ctx.fillStyle = lit;
       ctx.fill();
-    });
-    ctx.beginPath();
-    ctx.ellipse(x, y, r, ry, turn, 0, Math.PI * 2);
-    ctx.strokeStyle = softInk('#2a2b28', 0.3);
-    ctx.lineWidth = pool.ink * 0.35;
+    };
+    if (detailed) {
+      withCastShadow(ctx, s.r * 0.35, fill);
+    } else {
+      fill();
+    }
+    if (s.wet) {
+      // The part in the water: darker, and a ripple round the stone on the water.
+      ctx.save();
+      tracePolygon(ctx, outline);
+      ctx.clip();
+      shape();
+      ctx.fillStyle = rgba(pool.liquid.deep, 0.35);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(s.x, s.y, s.r * 1.25, s.ry * 1.25, s.turn, 0, Math.PI * 2);
+      ctx.strokeStyle = rgba(pool.liquid.glint, 0.5);
+      ctx.lineWidth = pool.ink * 0.5;
+      ctx.stroke();
+      ctx.restore();
+    }
+    shape();
+    ctx.strokeStyle = detailed ? softInk('#2a2b28', 0.3) : '#2a2b28';
+    ctx.lineWidth = pool.ink * (detailed ? 0.35 : 0.5);
     ctx.stroke();
   }
 }

@@ -8,6 +8,7 @@ import {
   SettingValue,
   Settings,
 } from '../objects/object-generator';
+import { DetailSlider } from '../objects/detail-slider';
 import { ObjectPreview } from '../objects/object-preview';
 import { ObjectRenderer } from '../objects/object-renderer';
 import { buildArchive, GENERATORS, generatorOf, SetItem, specOf } from '../objects/objects-archive';
@@ -28,11 +29,8 @@ export interface Saved {
   detail?: number;
 }
 
-/** The levels of detail a generator may offer (see ObjectGenerator.detailLevels); the last is the default. */
-export const DETAIL_LEVELS = [
-  { value: 1, label: '1 — Simple' },
-  { value: 2, label: '2 — Detailed' },
-];
+/** The level of detail chosen when none has been: the most detailed the generators draw so far. */
+export const DEFAULT_DETAIL = 2;
 
 /** A new design's seed: any 32-bit number. */
 function newSeed(): number {
@@ -74,7 +72,7 @@ export function migrated(saved: Partial<Saved>): Partial<Saved> {
  */
 @Component({
   selector: 'app-object-generator-page',
-  imports: [PageHeader, ObjectPreview, Icon],
+  imports: [PageHeader, DetailSlider, ObjectPreview, Icon],
   template: `
     <main class="page">
       <app-page-header
@@ -103,26 +101,6 @@ export function migrated(saved: Partial<Saved>): Partial<Saved> {
           </div>
 
           <div class="settings">
-            <label
-              [title]="
-                generator().detailLevels
-                  ? 'How much detail the objects are drawn with: simple shapes, or more lifelike'
-                  : 'Only trees have more than one level of detail so far'
-              "
-            >
-              Level of detail
-              <select
-                name="detail"
-                [disabled]="!generator().detailLevels"
-                (change)="setDetail(selected($event))"
-              >
-                @for (level of detailLevels; track level.value) {
-                  <option [value]="level.value" [selected]="level.value === detail()">
-                    {{ level.label }}
-                  </option>
-                }
-              </select>
-            </label>
             @for (field of visibleFields(); track field.key) {
               @switch (field.type) {
                 @case ('select') {
@@ -170,8 +148,15 @@ export function migrated(saved: Partial<Saved>): Partial<Saved> {
           </div>
 
           <div class="preview">
-            <app-object-preview [item]="current()" [size]="360" />
-            <p class="hint">{{ sizeText(current()) }}</p>
+            <app-detail-slider
+              [levels]="generator().detailLevels ?? 1"
+              [value]="shownDetail()"
+              (valueChange)="setDetail($event)"
+            />
+            <div class="picture">
+              <app-object-preview [item]="current()" [size]="360" />
+              <p class="hint">{{ sizeText(current()) }}</p>
+            </div>
           </div>
 
           <div class="buttons">
@@ -321,6 +306,12 @@ export function migrated(saved: Partial<Saved>): Partial<Saved> {
       gap: var(--space-xs);
     }
     .preview {
+      display: flex;
+      align-items: stretch;
+      justify-content: center;
+      gap: var(--space-md);
+    }
+    .picture {
       text-align: center;
     }
     .hint {
@@ -383,12 +374,11 @@ export class ObjectGeneratorPage {
     Array.isArray(this.saved.items) ? this.saved.items : [],
   );
   protected readonly fileName = signal(this.saved.fileName ?? 'Objects');
-  protected readonly detailLevels = DETAIL_LEVELS;
-  /** The level of detail for the generators that have more than one; the most detailed by default. */
+  /** The level of detail chosen for the generators that have more than one. */
   protected readonly detail = signal(
-    DETAIL_LEVELS.some((l) => l.value === this.saved.detail)
+    Number.isInteger(this.saved.detail) && this.saved.detail! >= 1
       ? this.saved.detail!
-      : DETAIL_LEVELS[DETAIL_LEVELS.length - 1].value,
+      : DEFAULT_DETAIL,
   );
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
@@ -396,10 +386,14 @@ export class ObjectGeneratorPage {
 
   protected readonly generator = computed<ObjectGenerator>(() => generatorOf(this.generatorId()));
   /** The chosen generator's settings: its defaults, with what was changed. */
+  /** The chosen level of detail as the current generator draws it: no more than the levels it has. */
+  protected readonly shownDetail = computed(() =>
+    Math.min(this.detail(), this.generator().detailLevels ?? 1),
+  );
   protected readonly settings = computed<Settings>(() => ({
     ...this.generator().defaults,
     ...this.settingsBy()[this.generatorId()],
-    ...(this.generator().detailLevels ? { detail: this.detail() } : {}),
+    ...(this.generator().detailLevels ? { detail: this.shownDetail() } : {}),
   }));
   protected readonly visibleFields = computed(() =>
     this.generator().fields.filter((field) => !field.showIf || field.showIf(this.settings())),
@@ -448,10 +442,9 @@ export class ObjectGeneratorPage {
     this.save();
   }
 
-  /** The level of detail chosen from the page's list. */
-  protected setDetail(value: string): void {
-    const level = Number(value);
-    if (DETAIL_LEVELS.some((l) => l.value === level)) {
+  /** The level of detail chosen with the slider. */
+  protected setDetail(level: number): void {
+    if (Number.isInteger(level) && level >= 1) {
       this.detail.set(level);
       this.save();
     }
@@ -460,7 +453,7 @@ export class ObjectGeneratorPage {
   /** Loads the item's generator, settings, level of detail and design into the maker. */
   protected open(item: SetItem): void {
     const level = Number(item.settings['detail']);
-    if (DETAIL_LEVELS.some((l) => l.value === level)) {
+    if (Number.isInteger(level) && level >= 1) {
       this.detail.set(level);
     }
     this.generatorId.set(item.generator);
