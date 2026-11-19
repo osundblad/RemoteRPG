@@ -1,0 +1,92 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import { recordingContext } from './recording-context';
+import { useStatuePartImages } from './statue-part-library';
+import { STATUE_PARTS } from './statue-parts';
+import { composeStatue } from './statue-templates';
+import { STONE_POOLS } from './stone-pools';
+import { drawStatue, FIGURES, STATUES } from './statues';
+import { STATUE_TEMPLATES } from './statue-templates';
+
+/** A stand-in picture per part, so the drawing calls show which part was drawn. */
+const STAND_INS = new Map(STATUE_PARTS.map((p) => [p.id, { part: p.id } as never]));
+
+beforeAll(() => useStatuePartImages(STAND_INS));
+
+function draw(condition: string, figure = 'warrior', seed = 4) {
+  const { ctx, calls } = recordingContext(300, 300);
+  drawStatue(ctx, {
+    x: 150,
+    y: 150,
+    u: 240,
+    figure,
+    color: '#a9a397',
+    weathered: '#5f7a3a',
+    condition,
+    seed,
+  });
+  return calls;
+}
+
+const drawnParts = (calls: { name: string; args: unknown[] }[]) =>
+  calls.filter((c) => c.name === 'drawImage').map((c) => (c.args[0] as { part: string }).part);
+
+describe('drawStatue', () => {
+  it('draws the composed parts in their order, each with its transform', () => {
+    const calls = draw('kept');
+    const composition = composeStatue(
+      'warrior',
+      { settings: { weapon: 'any' }, condition: 'kept' },
+      4,
+    );
+    expect(drawnParts(calls)).toEqual(composition.parts.map((p) => p.part));
+    expect(calls.filter((c) => c.name === 'setTransform')).toHaveLength(composition.parts.length);
+  });
+
+  it('draws the pieces of a broken statue first, clips what snapped, and cracks it', () => {
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const calls = draw('ruined', 'warrior', seed);
+      const composition = composeStatue(
+        'warrior',
+        { settings: { weapon: 'any' }, condition: 'ruined', bound: (240 * 0.6) / 1.2 },
+        seed,
+      );
+      expect(drawnParts(calls)).toEqual(
+        [...composition.fallen, ...composition.parts].map((p) => p.part),
+      );
+      const cut = [...composition.fallen, ...composition.parts].filter((p) => p.cut).length;
+      expect(calls.filter((c) => c.name === 'clip')).toHaveLength(cut);
+      expect(calls.some((c) => c.name === 'stroke')).toBe(true);
+    }
+  });
+
+  it('leaves out parts whose pictures have not loaded', () => {
+    useStatuePartImages(new Map([['body-armour', { part: 'body-armour' } as never]]));
+    try {
+      expect(drawnParts(draw('kept'))).toEqual(['body-armour']);
+    } finally {
+      useStatuePartImages(STAND_INS);
+    }
+  });
+});
+
+describe('the Statues generator', () => {
+  it('loads the parts before drawing', async () => {
+    await expect(STATUES.prepare!()).resolves.toBeUndefined();
+    await expect(STONE_POOLS.prepare!()).resolves.toBeUndefined();
+  });
+
+  it('offers every kind of statue there is a template for, named for the object it makes', () => {
+    expect(Object.keys(FIGURES).sort()).toEqual(STATUE_TEMPLATES.map((t) => t.id).sort());
+    const name = (figure: string, condition = 'kept') =>
+      STATUES.spec({ ...STATUES.defaults, figure, condition }).name;
+    expect(name('warrior')).toBe('Statue of a warrior');
+    expect(name('bust', 'ruined')).toBe('Broken bust');
+    expect(name('dragon', 'weathered')).toBe('Weathered statue of a dragon');
+  });
+
+  it('offers only figures standing up for a fountain', () => {
+    const field = STONE_POOLS.fields.find((f) => f.key === 'figure');
+    const offered = field && field.type === 'select' ? field.options.map((o) => o.value) : [];
+    expect(offered).toEqual(['warrior', 'knight', 'mage', 'priest', 'king', 'angel']);
+  });
+});

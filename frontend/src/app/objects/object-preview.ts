@@ -38,7 +38,15 @@ export class ObjectPreview {
 
   constructor() {
     afterRenderEffect(() => {
-      this.renderer.preview(this.canvas().nativeElement, this.item());
+      const canvas = this.canvas().nativeElement;
+      const item = this.item();
+      this.renderer.preview(canvas, item);
+      // Drawn again once the generator has loaded what it draws with, unless another item is shown by then.
+      void this.renderer.ready(item).then(() => {
+        if (this.item() === item) {
+          this.renderer.preview(canvas, item);
+        }
+      });
     });
   }
 }

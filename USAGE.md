@@ -502,16 +502,23 @@ stores nothing on the server. Its settings and the set being made are remembered
     or a statue); coins in the water.
   - **Tables:** rectangular or round (its planks run any way), the wood, a cloth, plates, mugs and a candle on top,
     and chairs round it (within its size, for tables at least a square across).
-  - **Statues:** a warrior (with a sword, spear, mace or axe of some length, chosen or at random, and a shield),
-    knight, mage, priest, king or angel, seen from above and facing down; stone, marble, bronze or gold; on a square
-    or round plinth or none; size; optionally blocking vision.
+  - **Statues**, seen from above and facing down: figures standing up (a warrior with a sword, spear, mace or axe,
+    chosen or at random, and a kite or round shield; a knight resting on a greatsword; a mage with a staff; a priest
+    with a book; a king with crown and sceptre; an angel), a bust, a giant face or hooded face lying flat (sometimes
+    crowned), beasts (a lion lying down, a gargoyle, a dragon, a coiled serpent), or broken pieces lying about (a
+    fallen head or helmet, a hand, a foot, a forearm and rubble); stone, marble, bronze or gold; on a square or round
+    plinth or none; size; optionally blocking vision. They are put together from drawn parts (bodies, heads, arms,
+    weapons, wings, tails) varied a little by each design; `frontend/tools/statue-parts/README.md` explains how to
+    draw or add parts. A fountain's statue is one of the figures standing up.
   - **Buildings:** a cottage, house or hall (by its size) with wooden, stone or timber-framed walls and a roof of
     thatch, wooden shingles, slate or clay tiles; 0 to 4 chimneys (at the gable ends first, then on the long walls);
     seen from outside (blocking vision; smoke from the chimneys, snow on the roof) or inside without the roof (floor,
     walls with a door and windows, a fire in a hearth under each chimney).
   - **Condition** (pools, statues and buildings): well kept, weathered (moss, cracks, verdigris on bronze) or old
     and broken (stones missing from a pool's rim or its concrete spalled, and its water low; a statue's head knocked
-    off, or what it holds snapped, or both, the pieces lying about it; a building's roof fallen in and its walls
+    off, leaving a stump, or what it holds snapped, or both, the pieces lying about it (a giant face loses its
+    chin); moss, verdigris or tarnish
+    in patches; a building's roof fallen in and its walls
     broken, with rubble).
   - **Effects:** darkness (the board's own [darkness](#the-objects-panel), with how far the PCs see into it), fog,
     smoke, poison gas or fire.

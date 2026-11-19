@@ -6,7 +6,7 @@ import {
   SetItem,
   specOf,
 } from './objects-archive';
-import { unzip } from './zip-writer.spec';
+import { unzip } from '../../testing/zip';
 
 const item = (id: string, extra: Partial<SetItem> = {}): SetItem => ({
   id,

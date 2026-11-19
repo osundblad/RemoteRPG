@@ -63,6 +63,11 @@ export interface ObjectGenerator {
   defaults: Settings;
   spec(settings: Settings): ObjectSpec;
   /**
+   * Loads what drawing needs before it can draw synchronously, such as the statue parts' pictures; left out when
+   * nothing is needed. Drawing before it has finished leaves those things out.
+   */
+  prepare?(): Promise<void>;
+  /**
    * Draws the picture on a transparent canvas of {@code spec.width × spec.height} squares at
    * {@link PX_PER_SQUARE}; the same settings and seed always draw the same picture.
    */

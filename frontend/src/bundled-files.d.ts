@@ -1,6 +1,7 @@
 /*
  * Files imported with Angular's import attributes, e.g. {@code import text from './x.yaml' with { loader: 'text' }}.
- * Only the specs use them, to check the copies of the systems/ files in src/test/resources/data.
+ * Only the specs use them, to check the copies of the systems/ files in src/test/resources/data and the statue parts'
+ * pictures in public/statue-parts.
  */
 declare module '*.yaml' {
   const content: string;
@@ -9,5 +10,10 @@ declare module '*.yaml' {
 
 declare module '*.zip' {
   const content: Uint8Array;
+  export default content;
+}
+
+declare module '*.svg' {
+  const content: string;
   export default content;
 }

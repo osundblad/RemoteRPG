@@ -8,6 +8,11 @@ import { generatorOf, SetItem, specOf } from './objects-archive';
  */
 @Injectable({ providedIn: 'root' })
 export class ObjectRenderer {
+  /** Waits until the item's generator has loaded what it draws with (such as the statue parts' pictures). */
+  ready(item: SetItem): Promise<void> {
+    return generatorOf(item.generator).prepare?.() ?? Promise.resolve();
+  }
+
   /** The item's picture at {@link PX_PER_SQUARE}, on a new canvas; null where the browser cannot draw. */
   draw(item: SetItem): HTMLCanvasElement | null {
     const spec = specOf(item);
@@ -24,6 +29,7 @@ export class ObjectRenderer {
 
   /** The item's picture as PNG bytes. */
   async png(item: SetItem): Promise<Uint8Array> {
+    await this.ready(item);
     const canvas = this.draw(item);
     if (!canvas) {
       throw new Error('This browser cannot draw the pictures');

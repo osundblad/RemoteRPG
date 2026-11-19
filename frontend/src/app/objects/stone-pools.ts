@@ -11,7 +11,8 @@ import {
   text,
 } from './object-generator';
 import { inside, offset, Point, tracePolygon } from './shapes';
-import { CONDITION_OPTIONS, CONDITIONS, cracks, drawFigure, FIGURES } from './statues';
+import { loadStatueParts } from './statue-part-library';
+import { CONDITION_OPTIONS, CONDITIONS, cracks, drawStatue, FIGURES } from './statues';
 
 /**
  * Pools made by people: a basin with a rim of dressed stone, round, rectangular or eight-sided, with water or dry,
@@ -59,6 +60,9 @@ const CONCRETE = '#a7a39b';
 const RIM_WIDTHS: Record<string, number> = { narrow: 0.18, medium: 0.3, wide: 0.45 };
 const waterOf = (s: Settings) =>
   text(s, 'water') in POOL_WATERS ? POOL_WATERS[text(s, 'water')] : POOL_WATERS['clear'];
+/** The fountain's statue: a figure standing up, an angel for anything else. */
+const fountainFigureOf = (s: Settings) =>
+  FIGURES[text(s, 'figure')]?.standing ? text(s, 'figure') : 'angel';
 const fountainOf = (s: Settings) =>
   ['spout', 'tiered', 'statue'].includes(text(s, 'fountain')) ? text(s, 'fountain') : 'none';
 const conditionOf = (s: Settings) =>
@@ -131,7 +135,10 @@ export const STONE_POOLS: ObjectGenerator = {
       key: 'figure',
       label: 'Statue',
       type: 'select',
-      options: Object.entries(FIGURES).map(([value, f]) => ({ value, label: f.label })),
+      // Only figures standing up: a bust or a face lying flat makes no fountain.
+      options: Object.entries(FIGURES)
+        .filter(([, f]) => f.standing)
+        .map(([value, f]) => ({ value, label: f.label })),
       showIf: (s) => fountainOf(s) === 'statue',
     },
     { key: 'condition', label: 'Condition', type: 'select', options: CONDITION_OPTIONS },
@@ -155,6 +162,9 @@ export const STONE_POOLS: ObjectGenerator = {
     condition: 'kept',
     coins: false,
   },
+
+  // The statue in a fountain is drawn from the statue parts.
+  prepare: loadStatueParts,
 
   spec(settings: Settings): ObjectSpec {
     const shape = shapeOf(settings);
@@ -233,7 +243,7 @@ export const STONE_POOLS: ObjectGenerator = {
 
     const fountain = fountainOf(settings);
     if (fountain !== 'none') {
-      drawFountain(pool, inner, fountain, text(settings, 'figure', 'angel'));
+      drawFountain(pool, inner, fountain, fountainFigureOf(settings));
     }
     if (pool.condition === 'ruined') {
       rubble(pool, inner);
@@ -745,7 +755,7 @@ function drawFountain(pool: Basin, inner: Point[], fountain: string, figure: str
     const r = room * 0.42;
     splashes(r * 1.05);
     ring(r, -0.05, null);
-    drawFigure(ctx, {
+    drawStatue(ctx, {
       x: cx,
       y: cy,
       u: r * 1.6,
@@ -753,8 +763,9 @@ function drawFountain(pool: Basin, inner: Point[], fountain: string, figure: str
       color: shade(stone, 0.1),
       weathered: '#5f7a3a',
       condition,
-      rand,
-      ink: pool.ink,
+      seed: Math.floor(rand() * 2 ** 32),
+      // Broken pieces lie in the basin.
+      reach: r,
     });
   }
 }

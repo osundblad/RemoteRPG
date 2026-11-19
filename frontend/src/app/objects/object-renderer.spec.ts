@@ -1,0 +1,52 @@
+import { TestBed } from '@angular/core/testing';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ObjectRenderer } from './object-renderer';
+import { SetItem } from './objects-archive';
+import { STATUES } from './statues';
+import { TREES } from './trees';
+
+const item = (generator: SetItem['generator']): SetItem => ({
+  id: '1',
+  generator,
+  settings: {},
+  seed: 1,
+  name: 'x',
+});
+
+describe('ObjectRenderer', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('waits for the generator to load what it draws with, and not at all when it needs nothing', async () => {
+    const renderer = TestBed.inject(ObjectRenderer);
+    let loaded!: () => void;
+    const prepare = vi
+      .spyOn(STATUES, 'prepare')
+      .mockReturnValue(new Promise<void>((resolve) => (loaded = resolve)));
+    let ready = false;
+    const waiting = renderer.ready(item('statue')).then(() => (ready = true));
+    await Promise.resolve();
+    expect(prepare).toHaveBeenCalled();
+    expect(ready).toBe(false);
+    loaded();
+    await waiting;
+    expect(ready).toBe(true);
+
+    expect(TREES.prepare).toBeUndefined();
+    await expect(renderer.ready(item('tree'))).resolves.toBeUndefined();
+  });
+
+  it('loads what the generator needs before drawing the PNG', async () => {
+    const renderer = TestBed.inject(ObjectRenderer);
+    const order: string[] = [];
+    vi.spyOn(STATUES, 'prepare').mockImplementation(async () => {
+      order.push('prepare');
+    });
+    vi.spyOn(renderer, 'draw').mockImplementation(() => {
+      order.push('draw');
+      return null;
+    });
+    // jsdom cannot draw, so the PNG fails, but only after loading.
+    await expect(renderer.png(item('statue'))).rejects.toThrow();
+    expect(order).toEqual(['prepare', 'draw']);
+  });
+});

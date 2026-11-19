@@ -1,13 +1,17 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ObjectRenderer } from '../objects/object-renderer';
-import { unzip } from '../objects/zip-writer.spec';
+import { unzip } from '../../testing/zip';
 import { ObjectGeneratorPage } from './object-generator-page';
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
 
 function render() {
-  const renderer = { preview: vi.fn(() => true), png: vi.fn(async () => PNG) };
+  const renderer = {
+    preview: vi.fn(() => true),
+    png: vi.fn(async () => PNG),
+    ready: vi.fn(async () => undefined),
+  };
   TestBed.configureTestingModule({ providers: [{ provide: ObjectRenderer, useValue: renderer }] });
   const fixture = TestBed.createComponent(ObjectGeneratorPage);
   fixture.detectChanges();

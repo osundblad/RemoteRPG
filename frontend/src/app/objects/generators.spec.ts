@@ -1,9 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { EFFECT_GENERATOR, effectPixels } from './effects';
 import { ObjectGenerator, PX_PER_SQUARE, Settings, shade, mixColors } from './object-generator';
 import { random } from './noise';
 import { GENERATORS } from './objects-archive';
 import { pathPoints, recordingContext } from './recording-context';
+import { useStatuePartImages } from './statue-part-library';
+import { STATUE_PARTS } from './statue-parts';
+
+// jsdom loads no pictures: the statue parts are stand-ins, which the recording context takes like any picture.
+beforeAll(() => {
+  useStatuePartImages(new Map(STATUE_PARTS.map((p) => [p.id, { stand: p.id } as never])));
+});
 
 /** Beyond this many combinations, a spread of them is drawn, to keep the tests quick. */
 const MAX_COMBINATIONS = 250;
