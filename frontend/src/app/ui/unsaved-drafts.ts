@@ -1,4 +1,5 @@
 import { computed, Injectable, Signal, signal } from '@angular/core';
+import { CanDeactivateFn } from '@angular/router';
 
 /**
  * The drafts on a page that are edited and then saved as a whole, so the page can warn before leaving loses them.
@@ -16,3 +17,12 @@ export class UnsavedDrafts {
     return () => this.drafts.update((drafts) => drafts.filter((d) => d !== dirty));
   }
 }
+
+/** A page that knows whether it has changes that are not saved. */
+export interface HasUnsavedChanges {
+  hasUnsavedChanges(): boolean;
+}
+
+/** Asks before leaving a page that has changes that are not saved. */
+export const unsavedChangesGuard: CanDeactivateFn<HasUnsavedChanges> = (page) =>
+  !page.hasUnsavedChanges() || confirm('Leave without saving the changes?');

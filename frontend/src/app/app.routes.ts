@@ -11,7 +11,8 @@ import { ObjectGeneratorPage } from './pages/object-generator-page';
 import { GeneratorProjectPage, unsavedTableGuard } from './pages/generator-project-page';
 import { HomePage } from './pages/home-page';
 import { LibraryPage } from './pages/library-page';
-import { SettingsPage, unsavedSettingsGuard } from './pages/settings-page';
+import { SettingsPage } from './pages/settings-page';
+import { unsavedChangesGuard } from './ui/unsaved-drafts';
 
 const requireLogin: CanActivateFn = async () => {
   const store = inject(BoardStore);
@@ -79,11 +80,13 @@ export const routes: Routes = [
   { path: 'admin', component: AdminPage, canActivate: [requireGmOrAdmin] },
   // Admins need not be in a campaign; the server lets only admins see the users.
   { path: 'admin/users', component: AdminUsersPage },
+  { path: 'settings', component: SettingsPage, canActivate: [requireLogin] },
+  // Loaded when opened: its editors are big and only the GM needs them, now and then.
   {
-    path: 'settings',
-    component: SettingsPage,
-    canActivate: [requireLogin],
-    canDeactivate: [unsavedSettingsGuard],
+    path: 'campaign',
+    loadComponent: () => import('./pages/campaign-page').then((m) => m.CampaignPage),
+    canActivate: [requireGm],
+    canDeactivate: [unsavedChangesGuard],
   },
   { path: 'generator', component: GeneratorPage, canActivate: [requireGm] },
   // Open to everybody: it only draws in the browser and downloads a zip.

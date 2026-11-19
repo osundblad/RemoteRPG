@@ -2,7 +2,8 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRouteSnapshot, Router, RouterStateSnapshot } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
-import { requireGm, requireGmOrAdmin, requireSignedIn } from './app.routes';
+import { requireGm, requireGmOrAdmin, requireSignedIn, routes } from './app.routes';
+import { unsavedChangesGuard } from './ui/unsaved-drafts';
 import { ApiService } from './core/api.service';
 import { BoardStore } from './core/board.store';
 import { ServerRole } from './core/models';
@@ -108,5 +109,14 @@ describe('image library route guard', () => {
   it('sends anyone else home', async () => {
     expect(await activate(false, null)).toBe('/');
     expect(await activate(false, new Error('offline'))).toBe('/');
+  });
+});
+
+describe('campaign route', () => {
+  it('is for the GM, and asks before unsaved changes are left', () => {
+    const route = routes.find((r) => r.path === 'campaign');
+    expect(route?.canActivate).toEqual([requireGm]);
+    expect(route?.canDeactivate).toEqual([unsavedChangesGuard]);
+    expect(route?.loadComponent).toBeDefined();
   });
 });

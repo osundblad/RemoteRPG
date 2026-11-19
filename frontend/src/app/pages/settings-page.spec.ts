@@ -6,7 +6,7 @@ import { BoardStore } from '../core/board.store';
 import { SessionSettings } from '../core/models';
 import { DEFAULT_PALETTES, SettingsService } from '../core/settings.service';
 import { pickColor } from '../../testing/dom-helpers';
-import { SettingsPage, unsavedSettingsGuard } from './settings-page';
+import { SettingsPage } from './settings-page';
 
 const rules: SessionSettings = {
   playersMoveAnyPc: false,
@@ -74,16 +74,9 @@ describe('SettingsPage', () => {
   const tabLabels = (root: HTMLElement) =>
     [...root.querySelectorAll('[role=tab]')].map((t) => t.textContent?.trim());
 
-  it('has a keyboard shortcuts tab, shown first, then draw and build, maps, tokens, misc and campaign', () => {
+  it('has a keyboard shortcuts tab, shown first, then draw and build, maps, tokens and misc', () => {
     const { root, tab } = create(true);
-    expect(tabLabels(root)).toEqual([
-      'Keyboard shortcuts',
-      'Draw',
-      'Maps',
-      'Tokens',
-      'Misc',
-      'Campaign',
-    ]);
+    expect(tabLabels(root)).toEqual(['Keyboard shortcuts', 'Draw', 'Maps', 'Tokens', 'Misc']);
     expect(tab('Keyboard shortcuts').getAttribute('aria-selected')).toBe('true');
     expect(tab('Draw').getAttribute('aria-selected')).toBe('false');
     expect(root.querySelector('[role=tabpanel]')?.getAttribute('aria-labelledby')).toBe(
@@ -103,59 +96,32 @@ describe('SettingsPage', () => {
     expect(document.activeElement).toBe(tab('Draw'));
   });
 
-  it('puts the campaign states, hit points, stats, derived values, skills and gear editors on the campaign tab', () => {
-    const { root, open } = create(true);
-    open('Campaign');
-    expect(headings(root)).toEqual([
-      'PC/NPC states',
-      'Hit points',
-      'Stats',
-      'Derived values',
-      'Skills',
-      'Gear',
-    ]);
-    expect(
-      (root.querySelector('input[aria-label="Campaign name"]') as HTMLInputElement).value,
-    ).toBe('Dragons');
-    expect(root.querySelector('app-campaign-states-editor')).not.toBeNull();
-    expect(root.querySelector('app-hit-locations-editor')).not.toBeNull();
-    expect(root.querySelector('app-campaign-gear-editor')).not.toBeNull();
-    expect(
-      root.querySelectorAll('details.fold')[3].querySelector('app-campaign-derived-values-editor'),
-    ).not.toBeNull();
-    const folds = [...root.querySelectorAll<HTMLDetailsElement>('details.fold')];
-    expect(folds.map((d) => d.open)).toEqual([false, false, false, false, false, false]);
-    (folds[3].querySelector('summary') as HTMLElement).click();
-    expect(folds.map((d) => d.open)).toEqual([false, false, false, true, false, false]);
-  });
-
-  it('opens again on the tab and with the folds it was left with, in this browser tab', () => {
+  it('opens again on the tab it was left on, in this browser tab', () => {
     const first = create(true);
-    first.open('Campaign');
-    const folds = [...first.root.querySelectorAll<HTMLDetailsElement>('details.fold')];
-    for (const i of [2, 3, 5]) {
-      folds[i].open = true;
-      folds[i].dispatchEvent(new Event('toggle'));
-    }
-    first.fixture.detectChanges();
+    first.open('Tokens');
     TestBed.resetTestingModule();
 
-    const { root, tab } = create(true);
-    expect(tab('Campaign').getAttribute('aria-selected')).toBe('true');
-    expect(
-      [...root.querySelectorAll<HTMLDetailsElement>('details.fold')].map((d) => d.open),
-    ).toEqual([false, false, true, true, false, true]);
+    const { tab } = create(true);
+    expect(tab('Tokens').getAttribute('aria-selected')).toBe('true');
     expect(localStorage.getItem('rrpg.settingsView')).toBeNull();
   });
 
-  it('opens on the first tab when the one it was left on is for the GM only', () => {
-    sessionStorage.setItem('rrpg.settingsView', JSON.stringify({ tab: 'campaign', open: [] }));
-    const { root, tab } = create(false);
-    expect(tab('Keyboard shortcuts').getAttribute('aria-selected')).toBe('true');
-    expect(root.querySelector('details.fold')).toBeNull();
+  it('opens on the first tab when the one it was left on is for the GM only, or gone', () => {
+    sessionStorage.setItem('rrpg.settingsView', JSON.stringify({ tab: 'maps' }));
+    expect(create(false).tab('Keyboard shortcuts').getAttribute('aria-selected')).toBe('true');
+    TestBed.resetTestingModule();
+    sessionStorage.setItem('rrpg.settingsView', JSON.stringify({ tab: 'campaign' }));
+    expect(create(true).tab('Keyboard shortcuts').getAttribute('aria-selected')).toBe('true');
   });
 
-  it('hides the maps and campaign tabs from players and skips them with the arrow keys', () => {
+  it('sends the GM to the Campaign page for what the campaign shares, which players are not told about', () => {
+    const gm = create(true).root.querySelector('.campaign-link a');
+    expect(gm?.getAttribute('href')).toBe('#/campaign');
+    TestBed.resetTestingModule();
+    expect(create(false).root.querySelector('.campaign-link')).toBeNull();
+  });
+
+  it('hides the maps tab from players and skips it with the arrow keys', () => {
     const { fixture, root, tab } = create(false);
     expect(tabLabels(root)).toEqual(['Keyboard shortcuts', 'Draw', 'Tokens', 'Misc']);
     tab('Keyboard shortcuts').dispatchEvent(
@@ -350,56 +316,5 @@ describe('SettingsPage', () => {
     const { root, navigate } = create(false);
     (root.querySelector('[aria-label="Back to board"]') as HTMLButtonElement).click();
     expect(navigate).toHaveBeenCalledWith(['/board']);
-  });
-
-  describe('unsaved campaign changes', () => {
-    function withUnsavedName() {
-      const made = create(true);
-      made.open('Campaign');
-      const name = made.root.querySelector('input[aria-label="Campaign name"]') as HTMLInputElement;
-      name.value = 'Dragons and more';
-      name.dispatchEvent(new Event('input'));
-      made.fixture.detectChanges();
-      return made;
-    }
-    const guard = (page: SettingsPage) =>
-      TestBed.runInInjectionContext(() =>
-        unsavedSettingsGuard(page, null as never, null as never, null as never),
-      );
-
-    it('lets the user leave the page freely while everything is saved', () => {
-      const confirm = vi.spyOn(window, 'confirm');
-      const { fixture } = create(true);
-      expect(fixture.componentInstance.hasUnsavedChanges()).toBe(false);
-      expect(guard(fixture.componentInstance)).toBe(true);
-      expect(confirm).not.toHaveBeenCalled();
-      confirm.mockRestore();
-    });
-
-    it('asks before leaving the page with a section unsaved', () => {
-      const { fixture } = withUnsavedName();
-      expect(fixture.componentInstance.hasUnsavedChanges()).toBe(true);
-      const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false);
-      expect(guard(fixture.componentInstance)).toBe(false);
-      confirm.mockReturnValueOnce(true);
-      expect(guard(fixture.componentInstance)).toBe(true);
-      expect(confirm).toHaveBeenCalledWith('Leave without saving the changes?');
-      confirm.mockRestore();
-    });
-
-    it('asks before another tab takes the unsaved section away, and stays when told to', () => {
-      const { fixture, tab } = withUnsavedName();
-      const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false);
-      tab('Misc').click();
-      fixture.detectChanges();
-      expect(tab('Campaign').getAttribute('aria-selected')).toBe('true');
-
-      confirm.mockReturnValueOnce(true);
-      tab('Misc').click();
-      fixture.detectChanges();
-      expect(tab('Misc').getAttribute('aria-selected')).toBe('true');
-      expect(fixture.componentInstance.hasUnsavedChanges()).toBe(false); // the draft is gone with its tab
-      confirm.mockRestore();
-    });
   });
 });

@@ -1,6 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, effect, HostListener, inject, signal } from '@angular/core';
-import { CanDeactivateFn } from '@angular/router';
 import { PaletteEditor } from '../board/palette-editor';
 import { BoardStore } from '../core/board.store';
 import {
@@ -15,17 +14,8 @@ import {
 } from '../core/settings.service';
 import { PageHeader } from '../ui/page-header';
 import { InfoTip } from '../ui/info-tip';
-import { UnsavedDrafts } from '../ui/unsaved-drafts';
-import { CampaignGearEditor } from './campaign-gear-editor';
-import { CampaignNameEditor } from './campaign-name-editor';
-import { CampaignSettingsFile } from './campaign-settings-file';
-import { CampaignStatesEditor } from './campaign-states-editor';
-import { CampaignSkillsEditor } from './campaign-skills-editor';
-import { CampaignDerivedValuesEditor } from './campaign-derived-values-editor';
-import { CampaignStatsEditor } from './campaign-stats-editor';
-import { HitLocationsEditor } from './hit-locations-editor';
 
-export type SettingsTab = 'shortcuts' | 'draw' | 'maps' | 'tokens' | 'misc' | 'campaign';
+export type SettingsTab = 'shortcuts' | 'draw' | 'maps' | 'tokens' | 'misc';
 
 /** The tabs, in order; the GM-only ones are left out for players. */
 const TABS: readonly { id: SettingsTab; label: string; gmOnly: boolean }[] = [
@@ -34,27 +24,19 @@ const TABS: readonly { id: SettingsTab; label: string; gmOnly: boolean }[] = [
   { id: 'maps', label: 'Maps', gmOnly: true },
   { id: 'tokens', label: 'Tokens', gmOnly: false },
   { id: 'misc', label: 'Misc', gmOnly: false },
-  { id: 'campaign', label: 'Campaign', gmOnly: true },
 ];
 
-/** The folds of the Campaign tab. */
-type Fold = 'states' | 'hitPoints' | 'stats' | 'derived' | 'skills' | 'gear';
-
-/**
- * The tab and the open folds, kept for this browser tab (sessionStorage survives a reload) so the page opens as it was
- * left.
- */
+/** The tab, kept for this browser tab (sessionStorage survives a reload) so the page opens as it was left. */
 const VIEW_KEY = 'rrpg.settingsView';
 
 interface StoredView {
   tab?: SettingsTab;
-  open?: Fold[];
 }
 
 function storedView(): StoredView {
   try {
     const view = JSON.parse(sessionStorage.getItem(VIEW_KEY) ?? '{}') as StoredView;
-    return { tab: view.tab, open: Array.isArray(view.open) ? view.open : [] };
+    return { tab: view.tab };
   } catch {
     return {};
   }
@@ -103,37 +85,23 @@ const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: s
   },
 };
 
-/** Asks before leaving the settings with campaign changes that are not saved. */
-export const unsavedSettingsGuard: CanDeactivateFn<SettingsPage> = (page) =>
-  !page.hasUnsavedChanges() || confirm(LEAVE_UNSAVED);
-
-const LEAVE_UNSAVED = 'Leave without saving the changes?';
-
 /**
- * The user's own preferences (shortcuts, the palettes offered in the color pickers, pencil width), kept in this
- * browser, and for the GM the door thickness and the Campaign tab, which are shared with everybody in the campaign.
- * The Campaign tab's sections are saved one by one; leaving the tab or the page with one unsaved asks first.
+ * The user's own preferences (shortcuts, the palettes offered in the color pickers, pencil width, what selecting does),
+ * kept in this browser, and for the GM the door thickness, which is the campaign's. What else the campaign shares with
+ * everybody in it is on the Campaign page.
  */
 @Component({
   selector: 'app-settings-page',
-  providers: [UnsavedDrafts],
-  imports: [
-    PageHeader,
-    CampaignGearEditor,
-    CampaignNameEditor,
-    CampaignSettingsFile,
-    CampaignStatesEditor,
-    CampaignSkillsEditor,
-    CampaignStatsEditor,
-    CampaignDerivedValuesEditor,
-    HitLocationsEditor,
-    InfoTip,
-    NgTemplateOutlet,
-    PaletteEditor,
-  ],
+  imports: [PageHeader, InfoTip, NgTemplateOutlet, PaletteEditor],
   template: `
     <main class="page">
-      <app-page-header heading="Settings" />
+      <app-page-header heading="Settings" subtitle="Your own preferences, kept in this browser." />
+      @if (store.isGm()) {
+        <p class="campaign-link">
+          What the campaign shares with everybody in it (its name, stats, skills, hit points, gear
+          ...) is on the <a href="#/campaign">Campaign</a> page.
+        </p>
+      }
 
       <div class="tabs" role="tablist" aria-label="Settings">
         @for (t of tabs(); track t.id) {
@@ -145,7 +113,7 @@ const LEAVE_UNSAVED = 'Leave without saving the changes?';
             [attr.aria-controls]="'settings-panel-' + t.id"
             [tabindex]="tab() === t.id ? 0 : -1"
             [class.active]="tab() === t.id"
-            (click)="selectTab(t.id)"
+            (click)="tab.set(t.id)"
             (keydown)="onTabKey($event)"
           >
             {{ t.label }}
@@ -282,99 +250,16 @@ const LEAVE_UNSAVED = 'Leave without saving the changes?';
               }
             </fieldset>
           </section>
-        } @else {
-          <app-campaign-name-editor class="campaign-name" />
-          <p class="shared">
-            Saved for this campaign and used by everybody in it, unlike the other tabs, which are
-            kept in this browser. The stats, skills, PC/NPC states and hit points can be downloaded
-            as a file, and replaced by uploading one (what it leaves out is emptied).
-          </p>
-          <app-campaign-settings-file />
-          <details class="fold" [open]="open().has('states')" (toggle)="setOpen('states', $event)">
-            <summary class="heading">
-              <h2>PC/NPC states</h2>
-              <app-info-tip
-                (click)="$event.preventDefault()"
-                tipId="states-info"
-                label="About PC/NPC states"
-                text="Shift+click a PC or NPC on the board to set its states, on maps with Track states switched on under Rules. States with Turns can be set for a number of turns, which New turn counts down. A PC or NPC in a state without May act is marked as having acted, every turn it is in it."
-              />
-            </summary>
-            <app-campaign-states-editor />
-          </details>
-          <details
-            class="fold"
-            [open]="open().has('hitPoints')"
-            (toggle)="setOpen('hitPoints', $event)"
-          >
-            <summary class="heading">
-              <h2>Hit points</h2>
-              <app-info-tip
-                (click)="$event.preventDefault()"
-                tipId="hit-locations-info"
-                label="About hit points"
-                text="Whether PCs and NPCs have Total HP, and their hit locations: a roll of the die picks the location that is hit (RuneQuest style). Total HP without hit locations is D&amp;D style."
-              />
-            </summary>
-            <app-hit-locations-editor />
-          </details>
-          <details class="fold" [open]="open().has('stats')" (toggle)="setOpen('stats', $event)">
-            <summary class="heading">
-              <h2>Stats</h2>
-              <app-info-tip
-                (click)="$event.preventDefault()"
-                tipId="stats-info"
-                label="About stats"
-                text="The stats every character sheet has a value for. Sheet files name them by their abbreviation; select a PC or NPC on the board to see, download or upload its sheet."
-              />
-            </summary>
-            <app-campaign-stats-editor />
-          </details>
-          <details
-            class="fold"
-            [open]="open().has('derived')"
-            (toggle)="setOpen('derived', $event)"
-          >
-            <summary class="heading">
-              <h2>Derived values</h2>
-              <app-info-tip
-                (click)="$event.preventDefault()"
-                tipId="derived-values-info"
-                label="About derived values"
-                text="Values every PC and NPC sheet shows, worked out from its stats, such as a damage bonus. A formula can roll the tables of the projects listed under Tables from; sheet text can show a value with {name}."
-              />
-            </summary>
-            <app-campaign-derived-values-editor />
-          </details>
-          <details class="fold" [open]="open().has('skills')" (toggle)="setOpen('skills', $event)">
-            <summary class="heading">
-              <h2>Skills</h2>
-              <app-info-tip
-                (click)="$event.preventDefault()"
-                tipId="skills-info"
-                label="About skills"
-                text="The skills every downloaded sheet file lists, also those a PC or NPC has no value in, in this order. Groups go into the files as comments above their skills. Sheets keep their values by skill name: taking a skill off the list leaves it on the sheets, renaming one renames it on them."
-              />
-            </summary>
-            <app-campaign-skills-editor />
-          </details>
-          <details class="fold" [open]="open().has('gear')" (toggle)="setOpen('gear', $event)">
-            <summary class="heading">
-              <h2>Gear</h2>
-              <app-info-tip
-                (click)="$event.preventDefault()"
-                tipId="gear-info"
-                label="About gear"
-                text="Armor, items and effects that change armor points (with armor points switched on under Hit points), stats and skills while they are on. PCs and NPCs get their own copies from this library on their sheets, where they are turned on and off; changing the library leaves those copies as they are."
-              />
-            </summary>
-            <app-campaign-gear-editor />
-          </details>
         }
       </div>
     </main>
   `,
   styles: `
+    .campaign-link {
+      margin: -0.75rem 0 1.25rem;
+      color: var(--muted);
+      font-size: var(--text-sm);
+    }
     main {
       --page-width: 40rem;
     }
@@ -454,34 +339,6 @@ const LEAVE_UNSAVED = 'Leave without saving the changes?';
     .heading h2 {
       margin: 0;
     }
-    .fold + .fold {
-      margin-top: 0.75rem;
-    }
-    .fold > summary {
-      cursor: pointer;
-      list-style: none;
-      user-select: none;
-    }
-    .fold > summary::-webkit-details-marker {
-      display: none;
-    }
-    .fold > summary::before {
-      content: '';
-      flex-shrink: 0;
-      width: 0;
-      height: 0;
-      margin-right: 0.45rem;
-      border-left: 0.35rem solid var(--muted);
-      border-top: 0.3rem solid transparent;
-      border-bottom: 0.3rem solid transparent;
-      transition: transform 0.15s;
-    }
-    .fold[open] > summary::before {
-      transform: rotate(90deg);
-    }
-    .fold:not([open]) > summary {
-      margin-bottom: 0;
-    }
     .choices {
       display: flex;
       flex-direction: column;
@@ -492,14 +349,6 @@ const LEAVE_UNSAVED = 'Leave without saving the changes?';
     }
     .choices legend {
       padding: 0;
-    }
-    .campaign-name {
-      margin-bottom: 1.25rem;
-    }
-    .shared {
-      margin: 0 0 1.25rem;
-      color: var(--muted);
-      font-size: var(--text-sm);
     }
   `,
 })
@@ -512,50 +361,10 @@ export class SettingsPage {
   protected readonly tab = signal<SettingsTab>(
     this.tabs().some((t) => t.id === this.stored.tab) ? this.stored.tab! : 'shortcuts',
   );
-  /** The folds of the Campaign tab that are open. */
-  protected readonly open = signal<ReadonlySet<Fold>>(new Set(this.stored.open));
-
-  private readonly drafts = inject(UnsavedDrafts, { self: true });
-
   constructor() {
-    effect(() => storeView({ tab: this.tab(), open: [...this.open()] }));
+    effect(() => storeView({ tab: this.tab() }));
   }
 
-  /** Whether a section of the Campaign tab has changes that are not saved. */
-  hasUnsavedChanges(): boolean {
-    return this.drafts.any();
-  }
-
-  /** Shows a tab, after asking when that leaves unsaved campaign changes behind; false when the user stays. */
-  protected selectTab(id: SettingsTab): boolean {
-    if (id !== this.tab() && this.hasUnsavedChanges() && !confirm(LEAVE_UNSAVED)) {
-      return false;
-    }
-    this.tab.set(id);
-    return true;
-  }
-
-  @HostListener('window:beforeunload', ['$event'])
-  protected beforeUnload(event: BeforeUnloadEvent): void {
-    if (this.hasUnsavedChanges()) {
-      event.preventDefault();
-    }
-  }
-
-  protected setOpen(fold: Fold, event: Event): void {
-    const isOpen = (event.target as HTMLDetailsElement).open;
-    if (isOpen !== this.open().has(fold)) {
-      this.open.update((folds) => {
-        const next = new Set(folds);
-        if (isOpen) {
-          next.add(fold);
-        } else {
-          next.delete(fold);
-        }
-        return next;
-      });
-    }
-  }
   protected readonly palettes = PALETTES;
   protected readonly selectionFollowOptions = SELECTION_FOLLOW_OPTIONS;
   protected readonly defaults = DEFAULT_PALETTES;
@@ -607,9 +416,7 @@ export class SettingsPage {
       return;
     }
     event.preventDefault();
-    if (!this.selectTab(tabs[next].id)) {
-      return;
-    }
+    this.tab.set(tabs[next].id);
     const tablist = (event.target as HTMLElement).parentElement;
     (tablist?.children[next] as HTMLElement | undefined)?.focus();
   }

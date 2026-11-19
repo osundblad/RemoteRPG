@@ -199,6 +199,7 @@ function randomDrawColor(): string {
       (openAdmin)="router.navigate(['/admin'])"
       (openGenerator)="router.navigate(['/generator'])"
       (openSettings)="router.navigate(['/settings'])"
+      (openCampaign)="router.navigate(['/campaign'])"
     />
 
     @if (store.lastError(); as message) {

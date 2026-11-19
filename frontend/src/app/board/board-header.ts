@@ -160,6 +160,15 @@ import { copyInviteLink } from './invite-link';
       <button
         type="button"
         class="small labelled"
+        aria-label="Campaign"
+        title="Campaign: its name and rules, shared with everybody in it (stats, skills, hit points, gear...)"
+        (click)="openCampaign.emit()"
+      >
+        <app-icon name="rules" [size]="16" /> Campaign
+      </button>
+      <button
+        type="button"
+        class="small labelled"
         aria-label="Game sessions"
         title="Game sessions: your campaigns, their downloads and images"
         (click)="openAdmin.emit()"
@@ -171,7 +180,7 @@ import { copyInviteLink } from './invite-link';
       type="button"
       class="small labelled"
       aria-label="Settings"
-      title="Settings"
+      title="Settings: your own preferences in this browser (shortcuts, palettes, ...)"
       (click)="openSettings.emit()"
     >
       <app-icon name="settings" [size]="16" /> Settings
@@ -350,6 +359,8 @@ export class BoardHeader {
   readonly openAdmin = output<void>();
   readonly openGenerator = output<void>();
   readonly openSettings = output<void>();
+  /** GM: the Campaign page, with what the campaign shares with everybody in it. */
+  readonly openCampaign = output<void>();
 
   protected readonly copied = signal(false);
   /** Whether the invite box is open; Escape or a click elsewhere closes it. */

@@ -305,6 +305,16 @@ describe('BoardHeader page buttons', () => {
     const words = [...render(true).root.querySelectorAll('.labelled')].map((b) =>
       b.textContent?.trim(),
     );
-    expect(words).toEqual(['Tables', 'Game sessions', 'Settings', 'Help']);
+    expect(words).toEqual(['Tables', 'Campaign', 'Game sessions', 'Settings', 'Help']);
+  });
+
+  it('opens the Campaign page for the GM only', () => {
+    const { fixture, root } = render(true);
+    let opened = 0;
+    fixture.componentInstance.openCampaign.subscribe(() => opened++);
+    (root.querySelector('button[aria-label="Campaign"]') as HTMLButtonElement).click();
+    expect(opened).toBe(1);
+    TestBed.resetTestingModule();
+    expect(render(false).root.querySelector('button[aria-label="Campaign"]')).toBeNull();
   });
 });

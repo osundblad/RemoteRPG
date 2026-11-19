@@ -1,0 +1,247 @@
+import { Component, effect, HostListener, inject, signal } from '@angular/core';
+import { InfoTip } from '../ui/info-tip';
+import { PageHeader } from '../ui/page-header';
+import { HasUnsavedChanges, UnsavedDrafts } from '../ui/unsaved-drafts';
+import { CampaignDerivedValuesEditor } from './campaign-derived-values-editor';
+import { CampaignGearEditor } from './campaign-gear-editor';
+import { CampaignNameEditor } from './campaign-name-editor';
+import { CampaignSettingsFile } from './campaign-settings-file';
+import { CampaignSkillsEditor } from './campaign-skills-editor';
+import { CampaignStatesEditor } from './campaign-states-editor';
+import { CampaignStatsEditor } from './campaign-stats-editor';
+import { HitLocationsEditor } from './hit-locations-editor';
+
+/** The sections of the page, folded open and closed. */
+type Fold = 'states' | 'hitPoints' | 'stats' | 'derived' | 'skills' | 'gear';
+const FOLDS: readonly Fold[] = ['states', 'hitPoints', 'stats', 'derived', 'skills', 'gear'];
+
+/** The open sections, kept for this browser tab (sessionStorage survives a reload) so the page opens as it was left. */
+const OPEN_KEY = 'rrpg.campaignView';
+
+function storedOpen(): Fold[] {
+  try {
+    const open: unknown = JSON.parse(sessionStorage.getItem(OPEN_KEY) ?? '[]');
+    return Array.isArray(open) ? open.filter((f): f is Fold => FOLDS.includes(f)) : [];
+  } catch {
+    return [];
+  }
+}
+
+function storeOpen(open: readonly Fold[]): void {
+  try {
+    sessionStorage.setItem(OPEN_KEY, JSON.stringify(open));
+  } catch {
+    // Without storage the page just opens with every section folded.
+  }
+}
+
+/**
+ * GM: what is saved for the campaign and used by everybody in it, apart from the preferences each user keeps in their
+ * own browser (the Settings page): its name, and the rules every character sheet follows (PC/NPC states, hit points,
+ * stats, derived values, skills and the gear library). Each section is saved on its own; leaving the page with one
+ * unsaved asks first ({@link unsavedChangesGuard} on its route).
+ */
+@Component({
+  selector: 'app-campaign-page',
+  providers: [UnsavedDrafts],
+  imports: [
+    PageHeader,
+    CampaignGearEditor,
+    CampaignNameEditor,
+    CampaignSettingsFile,
+    CampaignStatesEditor,
+    CampaignSkillsEditor,
+    CampaignStatsEditor,
+    CampaignDerivedValuesEditor,
+    HitLocationsEditor,
+    InfoTip,
+  ],
+  template: `
+    <main class="page">
+      <app-page-header
+        heading="Campaign"
+        subtitle="Saved for the campaign and used by everybody in it."
+      />
+      <div class="panel">
+        <app-campaign-name-editor class="campaign-name" />
+        <p class="shared">
+          The stats, skills, PC/NPC states and hit points can be downloaded as a file, and replaced
+          by uploading one (what it leaves out is emptied).
+        </p>
+        <app-campaign-settings-file />
+        <details class="fold" [open]="open().has('states')" (toggle)="setOpen('states', $event)">
+          <summary class="heading">
+            <h2>PC/NPC states</h2>
+            <app-info-tip
+              (click)="$event.preventDefault()"
+              tipId="states-info"
+              label="About PC/NPC states"
+              text="Shift+click a PC or NPC on the board to set its states, on maps with Track states switched on under Rules. States with Turns can be set for a number of turns, which New turn counts down. A PC or NPC in a state without May act is marked as having acted, every turn it is in it."
+            />
+          </summary>
+          <app-campaign-states-editor />
+        </details>
+        <details
+          class="fold"
+          [open]="open().has('hitPoints')"
+          (toggle)="setOpen('hitPoints', $event)"
+        >
+          <summary class="heading">
+            <h2>Hit points</h2>
+            <app-info-tip
+              (click)="$event.preventDefault()"
+              tipId="hit-locations-info"
+              label="About hit points"
+              text="Whether PCs and NPCs have Total HP, and their hit locations: a roll of the die picks the location that is hit (RuneQuest style). Total HP without hit locations is D&amp;D style."
+            />
+          </summary>
+          <app-hit-locations-editor />
+        </details>
+        <details class="fold" [open]="open().has('stats')" (toggle)="setOpen('stats', $event)">
+          <summary class="heading">
+            <h2>Stats</h2>
+            <app-info-tip
+              (click)="$event.preventDefault()"
+              tipId="stats-info"
+              label="About stats"
+              text="The stats every character sheet has a value for. Sheet files name them by their abbreviation; select a PC or NPC on the board to see, download or upload its sheet."
+            />
+          </summary>
+          <app-campaign-stats-editor />
+        </details>
+        <details class="fold" [open]="open().has('derived')" (toggle)="setOpen('derived', $event)">
+          <summary class="heading">
+            <h2>Derived values</h2>
+            <app-info-tip
+              (click)="$event.preventDefault()"
+              tipId="derived-values-info"
+              label="About derived values"
+              text="Values every PC and NPC sheet shows, worked out from its stats, such as a damage bonus. A formula can roll the tables of the projects listed under Tables from; sheet text can show a value with {name}."
+            />
+          </summary>
+          <app-campaign-derived-values-editor />
+        </details>
+        <details class="fold" [open]="open().has('skills')" (toggle)="setOpen('skills', $event)">
+          <summary class="heading">
+            <h2>Skills</h2>
+            <app-info-tip
+              (click)="$event.preventDefault()"
+              tipId="skills-info"
+              label="About skills"
+              text="The skills every downloaded sheet file lists, also those a PC or NPC has no value in, in this order. Groups go into the files as comments above their skills. Sheets keep their values by skill name: taking a skill off the list leaves it on the sheets, renaming one renames it on them."
+            />
+          </summary>
+          <app-campaign-skills-editor />
+        </details>
+        <details class="fold" [open]="open().has('gear')" (toggle)="setOpen('gear', $event)">
+          <summary class="heading">
+            <h2>Gear</h2>
+            <app-info-tip
+              (click)="$event.preventDefault()"
+              tipId="gear-info"
+              label="About gear"
+              text="Armor, items and effects that change armor points (with armor points switched on under Hit points), stats and skills while they are on. PCs and NPCs get their own copies from this library on their sheets, where they are turned on and off; changing the library leaves those copies as they are."
+            />
+          </summary>
+          <app-campaign-gear-editor />
+        </details>
+      </div>
+    </main>
+  `,
+  styles: `
+    main {
+      --page-width: 48rem;
+    }
+    .panel {
+      padding: var(--space-lg);
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+    }
+    h2 {
+      margin: 0 0 0.5rem;
+      font-size: var(--text-md);
+      color: var(--muted);
+    }
+    .heading {
+      display: flex;
+      align-items: center;
+      margin-bottom: 0.5rem;
+    }
+    .heading h2 {
+      margin: 0;
+    }
+    .fold + .fold {
+      margin-top: 0.75rem;
+    }
+    .fold > summary {
+      cursor: pointer;
+      list-style: none;
+      user-select: none;
+    }
+    .fold > summary::-webkit-details-marker {
+      display: none;
+    }
+    .fold > summary::before {
+      content: '';
+      flex-shrink: 0;
+      width: 0;
+      height: 0;
+      margin-right: 0.45rem;
+      border-left: 0.35rem solid var(--muted);
+      border-top: 0.3rem solid transparent;
+      border-bottom: 0.3rem solid transparent;
+      transition: transform 0.15s;
+    }
+    .fold[open] > summary::before {
+      transform: rotate(90deg);
+    }
+    .fold:not([open]) > summary {
+      margin-bottom: 0;
+    }
+    .campaign-name {
+      margin-bottom: 1.25rem;
+    }
+    .shared {
+      margin: 0 0 1.25rem;
+      color: var(--muted);
+      font-size: var(--text-sm);
+    }
+  `,
+})
+export class CampaignPage implements HasUnsavedChanges {
+  /** The sections that are open. */
+  protected readonly open = signal<ReadonlySet<Fold>>(new Set(storedOpen()));
+  private readonly drafts = inject(UnsavedDrafts, { self: true });
+
+  constructor() {
+    effect(() => storeOpen([...this.open()]));
+  }
+
+  /** Whether a section has changes that are not saved. */
+  hasUnsavedChanges(): boolean {
+    return this.drafts.any();
+  }
+
+  @HostListener('window:beforeunload', ['$event'])
+  protected beforeUnload(event: BeforeUnloadEvent): void {
+    if (this.hasUnsavedChanges()) {
+      event.preventDefault();
+    }
+  }
+
+  protected setOpen(fold: Fold, event: Event): void {
+    const isOpen = (event.target as HTMLDetailsElement).open;
+    if (isOpen !== this.open().has(fold)) {
+      this.open.update((folds) => {
+        const next = new Set(folds);
+        if (isOpen) {
+          next.add(fold);
+        } else {
+          next.delete(fold);
+        }
+        return next;
+      });
+    }
+  }
+}

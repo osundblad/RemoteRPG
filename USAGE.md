@@ -24,7 +24,7 @@ This file contains usage instructions for RemoteRPG, if you want information on 
 1. The GM opens the site, enters a campaign name (and their name, unless they are signed in: then their display name
    is used), and clicks **Create game as Game Master**.
    The GM can rename the campaign later: double-click its name at the top of the board, or change it under
-   **Settings › Campaign**. Everybody in the campaign sees the new name at once.
+   the **Campaign** page (**Campaign** in the top bar). Everybody in the campaign sees the new name at once.
 2. The GM sends the **invite link** (**Invite** in the top bar, then **Copy invite link**) or the 8-character **join
    code** shown there to the players.
 3. Players open the link, or enter the code on the front page, type a name (signed-in players join under their
@@ -113,8 +113,8 @@ settings page).
 
 ### Derived values (GM)
 
-A campaign can give every PC/NPC sheet values worked out from its stats, such as a damage bonus. In the campaign
-settings, open **Derived values** (it has its own Save; leaving the tab or the page with a section unsaved asks first), **Add derived value** and give it a name, the sheet section it
+A campaign can give every PC/NPC sheet values worked out from its stats, such as a damage bonus. On the **Campaign**
+page, open **Derived values** (it has its own Save; leaving the page with a section unsaved asks first), **Add derived value** and give it a name, the sheet section it
 is shown at the end of (stats, skills, hit points, gear or weapons) and a formula. The formula reads the stats by
 abbreviation (case-sensitive), with `+ - * /`, `floor`, `min`, `max`, … and `cond ? a : b` to choose:
 
@@ -156,7 +156,7 @@ their weapons' damage with the values filled in; a token's description shows `{n
 
 ### Gear and weapons (GM)
 
-The campaign settings keep a library of gear (armor, items, effects) and weapons to put on sheets. Besides **Add gear**
+The **Campaign** page keeps a library of gear (armor, items, effects) and weapons to put on sheets. Besides **Add gear**
 and **Add weapon**, **Upload gear** and **Upload weapons** read files: YAML files listing pieces by name (as
 `systems/Drakar & Demoner/gear/närstridsvapen.yaml`), sheet or campaign settings files, and ZIP archives of them, several
 at once. A piece with a name the library already has replaces it, so uploading an edited file again updates the library;
@@ -378,7 +378,7 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
 - **Background color:** the **Background** group under **Map** (GM only) sets the color of the board, dark gray by
   default. It fills the board and the surrounding space, so it shows wherever the picture does not cover. It is per
   map, shown to everybody and kept in campaign archives. The five colors offered in its picker are the
-  **Background palette** on the **Map** tab of the settings page.
+  **Background palette** on the **Maps** tab of the settings page.
 - **Generated background:** **Generate background…** in the **Background** group (GM only) makes a picture of the
   ground instead of uploading one. Pick a material (grass, dirt, sand, mud, snow, gravel, rock, flagstones,
   cobblestones, brick, wooden planks, shallow or deep water, lava or ice), optionally **patches** of a second one
@@ -391,7 +391,7 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   greyed out while Overlay grid is unticked. The **Overlay grid** checkbox (GM only) shows or hides the square grid over the picture, for the
   GM and the players, per map. It is on by default. Hide it when the picture already has its own grid. **Grid color**
   sets the color of the lines (white by default); pick one that stands out on your picture. The five colors offered
-  in its picker are the **Grid palette** on the **Map** tab of the settings page.
+  in its picker are the **Grid palette** on the **Maps** tab of the settings page.
   **Grid opacity** is a slider (5-100%, 50% by default, per map) that makes the lines fainter or stronger. On top of
   that the grid fades out by itself when you zoom out: it is fully shown at about 32 pixels per square and gone below
   about 6, so a zoomed-out board is not covered in lines.
