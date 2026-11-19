@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.CampaignGear;
@@ -48,6 +50,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -98,6 +101,9 @@ public class CharacterSheets {
     private final CampaignGears campaignGears;
 
     private final GeneratorService generator;
+    /** To read a character's tokens again once their sheet is locked (see {@link #lockSheet}). */
+    @PersistenceContext
+    private EntityManager entityManager;
 
     public CharacterSheets(CharacterSheetRepository sheets, CampaignStatRepository stats,
                            HitLocationTableRepository tables, HitLocationRepository locations,
@@ -146,7 +152,7 @@ public class CharacterSheets {
      */
     public Change replace(ParticipantPrincipal actor, UUID sessionId, UUID tokenId, SheetInput input) {
         Token token = accessible(actor, sessionId, tokenId);
-        CharacterSheet sheet = sheets.findById(token.getCharacterId())
+        CharacterSheet sheet = lockSheet(token)
                 .orElseGet(() -> new CharacterSheet(token.getCharacterId(), sessionId));
         apply(sheet, input, actor.isGm());
         remember(sheet, input);
@@ -167,7 +173,7 @@ public class CharacterSheets {
         if (request == null) {
             throw Errors.badRequest("The current HP is required");
         }
-        CharacterSheet sheet = sheets.findById(token.getCharacterId())
+        CharacterSheet sheet = lockSheet(token)
                 .orElseThrow(() -> Errors.badRequest("The character has no sheet"));
         int current = request.current();
         if (request.locationId() == null) {
@@ -207,7 +213,7 @@ public class CharacterSheets {
         if (request.experience() != null && request.experience() < 0) {
             throw Errors.badRequest("Experience cannot be below 0");
         }
-        CharacterSheet sheet = sheets.findById(token.getCharacterId())
+        CharacterSheet sheet = lockSheet(token)
                 .orElseThrow(() -> Errors.badRequest("The character has no sheet"));
         List<SkillValue> skills = new ArrayList<>(sheet.getSkills());
         int index = IntStream.range(0, skills.size())
@@ -233,7 +239,7 @@ public class CharacterSheets {
         if (request == null || request.statId() == null || request.modifier() == null) {
             throw Errors.badRequest("The stat and the modifier are required");
         }
-        CharacterSheet sheet = sheets.findById(token.getCharacterId())
+        CharacterSheet sheet = lockSheet(token)
                 .orElseThrow(() -> Errors.badRequest("The character has no sheet"));
         StatValue stat = sheet.getStats().stream().filter(s -> s.getStatId().equals(request.statId())).findFirst()
                 .orElseThrow(() -> Errors.badRequest("The character has no value for that stat"));
@@ -260,7 +266,7 @@ public class CharacterSheets {
         if (given != 1) {
             throw Errors.badRequest("Give either the gear to add or the gear to turn on or off");
         }
-        CharacterSheet sheet = sheets.findById(token.getCharacterId())
+        CharacterSheet sheet = lockSheet(token)
                 .orElseGet(() -> new CharacterSheet(token.getCharacterId(), sessionId));
         if (request.fromLibrary() != null) {
             CampaignGear template = campaignGears.get(sessionId, request.fromLibrary());
@@ -341,7 +347,7 @@ public class CharacterSheets {
     public Change grantHeldExperience(ParticipantPrincipal actor, UUID sessionId, UUID tokenId) {
         Access.requireGm(actor, sessionId);
         Token token = accessible(actor, sessionId, tokenId);
-        CharacterSheet sheet = sheets.findById(token.getCharacterId())
+        CharacterSheet sheet = lockSheet(token)
                 .orElseThrow(() -> Errors.badRequest("The character has no sheet"));
         grant(sheet);
         sheets.save(sheet);
@@ -667,6 +673,17 @@ public class CharacterSheets {
     }
 
     // ---- internals ----
+
+    /**
+     * The sheet of the token's character, locked until the change is saved, so another change of it waits rather than
+     * one of the two being lost. The character's tokens are read again then: they were read before the lock, and the
+     * change waited for may have changed their wounds, which this change writes anew.
+     */
+    private Optional<CharacterSheet> lockSheet(Token token) {
+        Optional<CharacterSheet> sheet = sheets.findForUpdate(token.getCharacterId());
+        tokens.findByCharacterId(token.getCharacterId()).forEach(entityManager::refresh);
+        return sheet;
+    }
 
     private Token accessible(ParticipantPrincipal actor, UUID sessionId, UUID tokenId) {
         Access.requireMember(actor, sessionId);

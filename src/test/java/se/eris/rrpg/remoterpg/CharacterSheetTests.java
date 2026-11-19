@@ -577,6 +577,38 @@ class CharacterSheetTests {
     }
 
     @Test
+    void hitsAtTwoLocationsAtOnceBothComeOffTotalHp() throws Exception {
+        sheets.replace(gm, sessionId, orc, orcSheet(5)); // Total 15, Head 5, Chest 6
+        hitLocations.update(gm, sessionId, new HitPointsDto(true, true, true, 20,
+                sessions.snapshot(gm, sessionId).hitPoints().defaultTable().locations(), true));
+        UUID head = locationId("Head");
+        UUID chest = locationId("Chest");
+
+        for (int round = 0; round < 5; round++) {
+            sheets.setCurrentHp(gm, sessionId, orc, new SetCurrentHpRequest(head, 5));
+            sheets.setCurrentHp(gm, sessionId, orc, new SetCurrentHpRequest(chest, 6));
+            sheets.setCurrentHp(gm, sessionId, orc, new SetCurrentHpRequest(null, 15));
+            java.util.concurrent.CyclicBarrier together = new java.util.concurrent.CyclicBarrier(2);
+            try (var threads = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+                var headHit = threads.submit(() -> {
+                    together.await();
+                    return sheets.setCurrentHp(gm, sessionId, orc, new SetCurrentHpRequest(head, 2));
+                });
+                var chestHit = threads.submit(() -> {
+                    together.await();
+                    return sheets.setCurrentHp(gm, sessionId, orc, new SetCurrentHpRequest(chest, 1));
+                });
+                headHit.get();
+                chestHit.get();
+            }
+
+            // 3 off the head and 5 off the chest.
+            assertThat(sheets.get(gm, sessionId, orc).total()).as("round %d", round)
+                    .isEqualTo(new CharacterSheetDto.Hp(15, 7));
+        }
+    }
+
+    @Test
     void woundsShowOnEveryTokenOfTheCharacterWithoutNumbersForPlayers() {
         trackHitPoints(true, true);
         sheets.replace(gm, sessionId, orc, orcSheet(5));

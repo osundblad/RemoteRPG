@@ -9,6 +9,7 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.DynamicUpdate;
 import se.eris.rrpg.remoterpg.fog.Segment;
 
 import java.time.Instant;
@@ -19,6 +20,9 @@ import java.util.UUID;
  * only ever learn about doors and windows, and only about those in explored areas.
  */
 @Entity
+// Only the columns that changed are written, so two changes at once to different fields (a player moving a token
+// while the GM renames it) are both kept.
+@DynamicUpdate
 @Table(name = "wall")
 @Getter
 @Setter

@@ -7,6 +7,7 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.DynamicUpdate;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -16,6 +17,9 @@ import java.util.UUID;
  * when revealed, players see the title and the player section (both markdown). The GM section is never sent to players.
  */
 @Entity
+// Only the columns that changed are written, so two changes at once to different fields (a player moving a token
+// while the GM renames it) are both kept.
+@DynamicUpdate
 @Table(name = "note")
 @Getter
 @Setter

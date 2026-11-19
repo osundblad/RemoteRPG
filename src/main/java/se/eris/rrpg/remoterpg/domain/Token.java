@@ -14,6 +14,7 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.DynamicUpdate;
 import org.hibernate.annotations.Formula;
 
 import java.time.Instant;
@@ -22,6 +23,9 @@ import java.util.List;
 import java.util.UUID;
 
 @Entity
+// Only the columns that changed are written, so two changes at once to different fields (a player moving a token
+// while the GM renames it) are both kept.
+@DynamicUpdate
 @Table(name = "token")
 @Getter
 @Setter

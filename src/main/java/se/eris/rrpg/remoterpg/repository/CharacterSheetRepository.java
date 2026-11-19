@@ -1,17 +1,29 @@
 package se.eris.rrpg.remoterpg.repository;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 public interface CharacterSheetRepository extends JpaRepository<CharacterSheet, UUID> {
 
     List<CharacterSheet> findBySessionId(UUID sessionId);
+
+    /**
+     * The sheet, locked until the transaction ends, to change it: a change made meanwhile (a player's hit points while
+     * the GM edits the gear) waits, and then reads what the first one saved, rather than both writing from the same
+     * sheet and one being lost.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s from CharacterSheet s where s.characterId = :characterId")
+    Optional<CharacterSheet> findForUpdate(@Param("characterId") UUID characterId);
 
     /** Deletes the sheets of characters that no longer have a token on any map. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
