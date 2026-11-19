@@ -69,6 +69,7 @@ import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
 import java.security.Principal;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -485,9 +486,13 @@ public class BoardMessageController {
     public void removeParticipant(@DestinationVariable UUID sessionId, @DestinationVariable UUID participantId,
                                   Principal principal) {
         ParticipantPrincipal actor = Principals.from(principal);
-        sessions.removeParticipant(actor, sessionId, participantId)
-                .forEach(event -> publisher.publish(sessionId, event));
-        sockets.close(participantId);
+        List<BoardEvent> events = sessions.removeParticipant(actor, sessionId, participantId);
+        try {
+            events.forEach(event -> publisher.publish(sessionId, event));
+        } finally {
+            // Closed even if announcing it failed: the removal is saved, and an open connection would go on.
+            sockets.close(participantId);
+        }
     }
 
     /**
@@ -498,8 +503,13 @@ public class BoardMessageController {
     public void setRole(@DestinationVariable UUID sessionId, @DestinationVariable UUID participantId,
                         @Payload SetRoleCommand cmd, Principal principal) {
         ParticipantPrincipal actor = Principals.from(principal);
-        publisher.publish(sessionId, sessions.setRole(actor, sessionId, participantId, cmd.role()));
-        sockets.close(participantId, ParticipantSockets.ROLE_CHANGED);
+        BoardEvent changed = sessions.setRole(actor, sessionId, participantId, cmd.role());
+        try {
+            publisher.publish(sessionId, changed);
+        } finally {
+            // Closed even if announcing it failed: the role is saved, and the old connection carries the old role.
+            sockets.close(participantId, ParticipantSockets.ROLE_CHANGED);
+        }
     }
 
     /** Owner: gives the campaign to another GM who is signed in. */

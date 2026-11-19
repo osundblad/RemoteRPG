@@ -531,6 +531,49 @@ class BoardRealtimeTests {
         assertThatThrownBy(player::connect).isInstanceOf(ExecutionException.class);
     }
 
+    @Test
+    void aRoleChangeReachesEverybody_andTheChangedParticipantReconnectsInTheNewRole() throws Exception {
+        Client gm = new Client();
+        JsonNode created = gm.post("/api/sessions", "{\"sessionName\":\"Campaign\",\"displayName\":\"GM\"}");
+        UUID sessionId = UUID.fromString(created.get("sessionId").asString());
+        String joinCode = created.get("joinCode").asString();
+        Client promoted = new Client();
+        String promotedId = promoted.post("/api/sessions/join",
+                "{\"joinCode\":\"" + joinCode + "\",\"displayName\":\"Robin\"}").get("participantId").asString();
+        Client bystander = new Client();
+        bystander.post("/api/sessions/join", "{\"joinCode\":\"" + joinCode + "\",\"displayName\":\"Sam\"}");
+
+        StompSession gmWs = gm.connect();
+        BlockingQueue<JsonNode> gmEvents = subscribe(gmWs, "/topic/session/" + sessionId + "/board/gm");
+        StompSession promotedWs = promoted.connect();
+        subscribe(promotedWs, "/topic/session/" + sessionId + "/board/players");
+        StompSession bystanderWs = bystander.connect();
+        BlockingQueue<JsonNode> playerEvents = subscribe(bystanderWs, "/topic/session/" + sessionId + "/board/players");
+        Thread.sleep(500); // let the subscriptions register
+
+        gmWs.send("/app/session/" + sessionId + "/participant/" + promotedId + "/role",
+                json.readTree("{\"role\":\"GM\"}"));
+
+        // The change reaches the players too (it used to fail on its way to them, after the GM got it).
+        JsonNode seenByPlayers = nextOfType(playerEvents, "PARTICIPANT_UPDATED");
+        assertThat(seenByPlayers.get("participant").get("role").asString()).isEqualTo("GM");
+        assertThat(nextOfType(gmEvents, "PARTICIPANT_UPDATED")).isNotNull();
+        // The promoted player's connection, made as a player, is closed so they come back as a game master.
+        awaitDisconnected(promotedWs);
+        assertThat(bystanderWs.isConnected()).isTrue();
+    }
+
+    /** The next event of the type, skipping others (presence updates and the like). */
+    private JsonNode nextOfType(BlockingQueue<JsonNode> queue, String type) throws Exception {
+        for (int i = 0; i < 20; i++) {
+            JsonNode event = next(queue);
+            if (type.equals(event.get("type").asString())) {
+                return event;
+            }
+        }
+        throw new AssertionError("No " + type + " event");
+    }
+
     private static void awaitDisconnected(StompSession session) throws InterruptedException {
         for (int i = 0; i < 100 && session.isConnected(); i++) {
             Thread.sleep(50);

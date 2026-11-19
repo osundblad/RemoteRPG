@@ -36,7 +36,8 @@ public class PlayerFilter {
             case MAP_UPDATED:
                 return event.map().revealed() ? event : BoardEvent.mapRemoved(event.mapId());
             case MAP_REMOVED, SETTINGS_CHANGED, SESSION_RENAMED, STATES_CHANGED, HIT_POINTS_CHANGED, STATS_CHANGED, SKILLS_CHANGED,
-                 GEAR_CHANGED, PARTICIPANT_JOINED, PARTICIPANT_CONNECTED, PARTICIPANT_AWAY, PARTICIPANT_DISCONNECTED, PARTICIPANT_REMOVED:
+                 GEAR_CHANGED, PARTICIPANT_JOINED, PARTICIPANT_CONNECTED, PARTICIPANT_AWAY, PARTICIPANT_DISCONNECTED, PARTICIPANT_REMOVED,
+                 PARTICIPANT_UPDATED:
                 return event;
             // GM-view messages are routed on their own; they must never ride the normal broadcast to players.
             // Sheets go privately to the players they belong to, never on the players topic.
@@ -49,7 +50,9 @@ public class PlayerFilter {
                 break;
         }
         UUID mapId = event.mapId();
-        if (!fog.isRevealed(mapId)) {
+        // Every event about the campaign as a whole is decided above; one that is not (a new kind) is held back from
+        // the players rather than looked up as a map, which would fail for every listener.
+        if (mapId == null || !fog.isRevealed(mapId)) {
             return null;
         }
         switch (event.type()) {
