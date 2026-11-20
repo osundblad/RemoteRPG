@@ -43,6 +43,7 @@ import se.eris.rrpg.remoterpg.service.BoardService;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -143,6 +144,91 @@ class UndoTests {
 
             board.removeToken(gm, sessionId, mapId, new RemoveTokenCommand(orc));
             assertThatThrownBy(() -> restore(gm, UUID.randomUUID())).isInstanceOf(ResponseStatusException.class);
+        }
+    }
+
+    /**
+     * Putting back is refused where adding would be, so undoing cannot get around a limit or the game master's rules;
+     * what is refused stays kept, to be put back once it may.
+     */
+    @Nested
+    class Limits {
+
+        private UUID addPc(String label) {
+            return board.addToken(player, sessionId, mapId, new AddTokenCommand(TokenType.PC, label, null, 10, 10,
+                    "#ff0000", null, null)).token().id();
+        }
+
+        @Test
+        void aPlayerCannotHaveMoreTokensThanTheirLimitByUndoing() {
+            board.updateSettings(gm, sessionId, new SessionSettings(false, true, false));
+            UUID undoId = UUID.randomUUID();
+            for (int i = 0; i < BoardService.MAX_TOKENS_PER_PLAYER; i++) {
+                board.removeToken(player, sessionId, mapId, new RemoveTokenCommand(addPc("Old " + i), undoId));
+            }
+            List<UUID> fresh = new ArrayList<>();
+            for (int i = 0; i < BoardService.MAX_TOKENS_PER_PLAYER; i++) {
+                fresh.add(addPc("New " + i));
+            }
+
+            assertThatThrownBy(() -> restore(player, undoId))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("at most");
+            assertThat(map().tokens()).hasSize(BoardService.MAX_TOKENS_PER_PLAYER);
+
+            fresh.forEach(id -> board.removeToken(player, sessionId, mapId, new RemoveTokenCommand(id)));
+            restore(player, undoId); // still kept after the refusal
+            assertThat(map().tokens()).hasSize(BoardService.MAX_TOKENS_PER_PLAYER)
+                    .allSatisfy(t -> assertThat(t.label()).startsWith("Old"));
+        }
+
+        @Test
+        void aPlayerCannotPutBackTokensOnceTheGmNoLongerLetsPlayersAddThem() {
+            board.updateSettings(gm, sessionId, new SessionSettings(false, true, false));
+            UUID pc = addPc("Pip");
+            UUID undoId = UUID.randomUUID();
+            board.removeToken(player, sessionId, mapId, new RemoveTokenCommand(pc, undoId));
+            board.updateSettings(gm, sessionId, new SessionSettings(false, false, false));
+
+            assertThatThrownBy(() -> restore(player, undoId))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("not allowed players to add");
+            assertThat(map().tokens()).isEmpty();
+
+            board.updateSettings(gm, sessionId, new SessionSettings(false, true, false));
+            restore(player, undoId);
+            assertThat(map().tokens()).extracting(TokenDto::id).containsExactly(pc);
+        }
+
+        /** Draw, clear with an undo, draw again, put back, and again: the drawings would grow without end. */
+        @Test
+        void aPlayerCannotDrawMoreThanTheirLimitByClearingAndUndoing() {
+            board.updateSettings(gm, sessionId, new SessionSettings(false, false, true));
+            for (int i = 0; i < BoardService.MAX_PLAYER_STROKES_PER_MAP; i++) {
+                board.addStroke(player, sessionId, mapId, new AddStrokeCommand("#000000", 2, List.of(0.0, (double) i, 10.0, (double) i)));
+            }
+            UUID undoId = UUID.randomUUID();
+            board.clearMyStrokes(player, sessionId, mapId, undoId);
+            board.addStroke(player, sessionId, mapId, new AddStrokeCommand("#000000", 2, List.of(0.0, 0.0, 5.0, 5.0)));
+
+            assertThatThrownBy(() -> restore(player, undoId))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Too many player drawings");
+            assertThat(map().strokes()).hasSize(1);
+
+            board.clearMyStrokes(player, sessionId, mapId, null);
+            restore(player, undoId);
+            assertThat(map().strokes()).hasSize(BoardService.MAX_PLAYER_STROKES_PER_MAP);
+        }
+
+        @Test
+        void aMapCannotHaveMoreNotesThanItsLimitByUndoing() {
+            UUID undoId = UUID.randomUUID();
+            UUID note = board.addNote(gm, sessionId, mapId, new AddNoteCommand(UUID.randomUUID(), "Kept", 10, 10)).note().id();
+            board.removeNote(gm, sessionId, mapId, new RemoveNoteCommand(note, undoId));
+            for (int i = 0; i < BoardService.MAX_NOTES_PER_MAP; i++) {
+                board.addNote(gm, sessionId, mapId, new AddNoteCommand(UUID.randomUUID(), "Note " + i, 10, i));
+            }
+
+            assertThatThrownBy(() -> restore(gm, undoId))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Too many notes");
         }
     }
 

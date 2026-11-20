@@ -16,6 +16,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -27,6 +28,11 @@ import java.util.concurrent.ConcurrentHashMap;
  * id are kept together and put back together. Each is kept for {@code rrpg.undo.keep} (30 minutes unless set), and a
  * campaign keeps its {@code rrpg.undo.max-per-session} newest (50 unless set); a restart forgets them all, as it should
  * for an undo.
+ * <p>
+ * What is kept is also bounded by its size, roughly in characters (see {@link Deleted#size()}): a campaign keeps its
+ * newest deletions up to {@code rrpg.undo.max-session-size} (5,000,000 unless set), and all campaigns together up to
+ * {@code rrpg.undo.max-total-size} (50,000,000 unless set). A drawing cleared with thousands of long strokes may be
+ * too large to keep; undoing it is then too late, as for one kept too long.
  */
 @Component
 public class UndoStash {
@@ -57,22 +63,60 @@ public class UndoStash {
         public UUID mapId() {
             return mapId;
         }
+
+        /**
+         * About how much memory it holds, in characters: the texts it keeps (drawings' points, notes, descriptions,
+         * imported sheets) and a fixed amount for each thing besides.
+         */
+        long size() {
+            long size = 0;
+            for (Token token : tokens) {
+                size += 500 + length(token.getDescription());
+            }
+            for (CharacterSheet sheet : sheets) {
+                size += 1_000 + length(sheet.getDescription()) + length(sheet.getSource());
+            }
+            for (Note note : notes) {
+                size += 200 + length(note.getTitle()) + length(note.getPlayerText()) + length(note.getGmText());
+            }
+            for (Stroke stroke : strokes) {
+                size += 100 + length(stroke.getPoints());
+            }
+            return size + 300L * objects.size() + 100L * walls.size() + 50L * addedWalls.size();
+        }
+
+        private static long length(String text) {
+            return text == null ? 0 : text.length();
+        }
     }
+
+    static final long MAX_SESSION_SIZE = 5_000_000;
+    static final long MAX_TOTAL_SIZE = 50_000_000;
 
     private final Duration keep;
     private final int maxPerSession;
+    private final long maxSessionSize;
+    private final long maxTotalSize;
     private final Clock clock;
     private final Map<UUID, Deleted> byUndoId = new ConcurrentHashMap<>();
 
     @Autowired
     public UndoStash(@Value("${rrpg.undo.keep:30m}") Duration keep,
-                     @Value("${rrpg.undo.max-per-session:50}") int maxPerSession) {
-        this(keep, maxPerSession, Clock.systemUTC());
+                     @Value("${rrpg.undo.max-per-session:50}") int maxPerSession,
+                     @Value("${rrpg.undo.max-session-size:" + MAX_SESSION_SIZE + "}") long maxSessionSize,
+                     @Value("${rrpg.undo.max-total-size:" + MAX_TOTAL_SIZE + "}") long maxTotalSize) {
+        this(keep, maxPerSession, maxSessionSize, maxTotalSize, Clock.systemUTC());
     }
 
     UndoStash(Duration keep, int maxPerSession, Clock clock) {
+        this(keep, maxPerSession, MAX_SESSION_SIZE, MAX_TOTAL_SIZE, clock);
+    }
+
+    UndoStash(Duration keep, int maxPerSession, long maxSessionSize, long maxTotalSize, Clock clock) {
         this.keep = keep;
         this.maxPerSession = maxPerSession;
+        this.maxSessionSize = maxSessionSize;
+        this.maxTotalSize = maxTotalSize;
         this.clock = clock;
     }
 
@@ -92,42 +136,98 @@ public class UndoStash {
                 throw Errors.badRequest("That undo id is in use");
             }
             existing.at = clock.instant();
+            trim(existing);
             return existing;
         }
         Deleted created = new Deleted(sessionId, mapId, actorId, clock.instant());
         byUndoId.put(undoId, created);
         dropOldest(sessionId);
+        trim(created);
         return created;
     }
 
     /**
-     * Takes what was deleted with {@code undoId}, for putting it back: only the participant who deleted it may, in the
-     * campaign it was deleted from. Refused (404) when nothing is kept under it, any more.
+     * What was deleted with {@code undoId}, left where it is, for checking whether it may be put back: only the
+     * participant who deleted it may, in the campaign it was deleted from. Refused (404) when nothing is kept under it,
+     * any more. {@link #remove} takes it once the checks pass, so a refusal leaves it to be undone later.
      */
-    synchronized Deleted take(UUID undoId, UUID sessionId, UUID actorId) {
+    synchronized Deleted peek(UUID undoId, UUID sessionId, UUID actorId) {
         if (undoId == null) {
             throw Errors.badRequest("Undo id is required");
         }
         Deleted deleted = byUndoId.get(undoId);
         if (deleted == null || isExpired(deleted)) {
             byUndoId.remove(undoId);
-            throw Errors.notFound("Too late to undo that: it is no longer kept");
+            throw tooLate();
         }
         if (!deleted.sessionId.equals(sessionId) || !deleted.actorId.equals(actorId)) {
             throw Errors.forbidden("Only the one who deleted it can put it back");
         }
-        byUndoId.remove(undoId);
         return deleted;
     }
 
-    /** Forgets what has been kept too long. */
+    /**
+     * Takes what {@link #peek} gave, for putting it back. Refused (404) when it is no longer kept, for example when
+     * it was put back meanwhile, so it is put back at most once.
+     */
+    synchronized void remove(UUID undoId, Deleted deleted) {
+        if (!byUndoId.remove(undoId, deleted)) {
+            throw tooLate();
+        }
+    }
+
+    /** {@link #peek} and {@link #remove} in one. */
+    synchronized Deleted take(UUID undoId, UUID sessionId, UUID actorId) {
+        Deleted deleted = peek(undoId, sessionId, actorId);
+        remove(undoId, deleted);
+        return deleted;
+    }
+
+    private static RuntimeException tooLate() {
+        return Errors.notFound("Too late to undo that: it is no longer kept");
+    }
+
+    /** Forgets what has been kept too long, and the oldest of what has grown too large. */
     @Scheduled(fixedRate = 60_000)
-    public void sweep() {
+    public synchronized void sweep() {
         byUndoId.values().removeIf(this::isExpired);
+        trim(null);
     }
 
     private boolean isExpired(Deleted deleted) {
         return deleted.at.plus(keep).isBefore(clock.instant());
+    }
+
+    /**
+     * Forgets the oldest deletions until each campaign keeps at most {@link #maxSessionSize} and all of them at most
+     * {@link #maxTotalSize}; never {@code current}, the one being added to now, which is the newest. Deletions grow
+     * after they are handed out, so this runs before each new deletion is kept, and in the sweep.
+     */
+    private void trim(Deleted current) {
+        List<Map.Entry<UUID, Deleted>> oldestFirst = byUndoId.entrySet().stream()
+                .sorted(Comparator.comparing((Map.Entry<UUID, Deleted> e) -> e.getValue().at))
+                .toList();
+        Map<UUID, Long> perSession = new HashMap<>();
+        long total = 0;
+        Map<UUID, Long> sizes = new HashMap<>();
+        for (Map.Entry<UUID, Deleted> e : oldestFirst) {
+            long size = e.getValue().size();
+            sizes.put(e.getKey(), size);
+            perSession.merge(e.getValue().sessionId, size, Long::sum);
+            total += size;
+        }
+        for (Map.Entry<UUID, Deleted> e : oldestFirst) {
+            Deleted deleted = e.getValue();
+            if (deleted == current) {
+                continue;
+            }
+            long size = sizes.get(e.getKey());
+            if (perSession.get(deleted.sessionId) > maxSessionSize || total > maxTotalSize) {
+                byUndoId.remove(e.getKey());
+                perSession.merge(deleted.sessionId, -size, Long::sum);
+                total -= size;
+            }
+        }
     }
 
     /** Keeps the campaign's newest {@link #maxPerSession}. */

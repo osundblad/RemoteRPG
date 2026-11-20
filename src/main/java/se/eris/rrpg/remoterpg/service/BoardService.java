@@ -98,7 +98,7 @@ public class BoardService {
     static final double MAX_COORDINATE = 100_000;
     static final int MAX_STROKE_VALUES = 4_000;
     static final int MAX_STROKES_PER_MAP = 5_000;
-    static final int MAX_PLAYER_STROKES_PER_MAP = 1_000;
+    public static final int MAX_PLAYER_STROKES_PER_MAP = 1_000;
     static final int MAX_TOKENS_PER_MAP = 500;
     public static final int MAX_TOKENS_PER_PLAYER = 10;
     static final int MAX_WALLS_PER_MAP = 2_000;
@@ -107,7 +107,7 @@ public class BoardService {
     /** The most turns a state can be set for. */
     static final int MAX_STATE_TURNS = 99;
     static final int MAX_VISION_RADIUS = 30;
-    static final int MAX_NOTES_PER_MAP = 200;
+    public static final int MAX_NOTES_PER_MAP = 200;
     static final int MAX_NOTE_TITLE = 100;
     static final int MAX_NOTE_TEXT = 10_000;
     static final int MAX_OBJECTS_PER_MAP = 500;
@@ -1273,11 +1273,13 @@ public class BoardService {
     /**
      * Puts back what the actor deleted with an undo id (see {@link UndoStash}), as it was and with its own ids: PCs
      * and NPCs with the sheets that went with them, objects, notes, drawings and walls (removing again what was left
-     * of a wall erased in part). Refused once it is no longer kept, when its map is gone, or when the actor may no
-     * longer make such changes; the events are those of adding each thing again.
+     * of a wall erased in part). Refused once it is no longer kept, when its map is gone, when the actor may no
+     * longer make such changes, or when putting it back would pass a limit that adding it would (tokens, per player
+     * too, objects, notes, walls, drawings); the events are those of adding each thing again. What is refused stays
+     * kept, to be put back once there is room.
      */
     public List<BoardEvent> restore(ParticipantPrincipal actor, UUID sessionId, RestoreCommand cmd) {
-        UndoStash.Deleted kept = undo.take(cmd.undoId(), sessionId, actor.participantId());
+        UndoStash.Deleted kept = undo.peek(cmd.undoId(), sessionId, actor.participantId());
         UUID mapId = kept.mapId();
         mapFor(actor, sessionId, mapId);
         if (!kept.objects.isEmpty() || !kept.notes.isEmpty() || !kept.walls.isEmpty()) {
@@ -1286,25 +1288,30 @@ public class BoardService {
         if (!kept.strokes.isEmpty()) {
             requireMayDraw(actor, sessionId, mapId);
         }
+        // What is still gone: the rest was put back some other way, or is there again
+        List<Token> backTokens = kept.tokens.stream().filter(t -> !tokens.existsById(t.getId())).toList();
+        List<MapObject> backObjects = kept.objects.stream().filter(o -> !objects.existsById(o.getId())).toList();
+        List<Note> backNotes = kept.notes.stream().filter(n -> !notes.existsById(n.getId())).toList();
+        List<Wall> backWalls = kept.walls.stream().filter(w -> !walls.existsById(w.getId())).toList();
+        List<Stroke> backStrokes = kept.strokes.stream().filter(st -> !strokes.existsById(st.getId())).toList();
+        long removedWalls = kept.addedWalls.stream().filter(id -> walls.findByIdAndMapId(id, mapId).isPresent()).count();
+        requireRoomFor(actor, sessionId, mapId, backTokens, backObjects.size(), backNotes.size(),
+                backWalls.size() - removedWalls, backStrokes);
+        undo.remove(cmd.undoId(), kept);
+
         List<BoardEvent> events = new ArrayList<>();
         kept.sheets.forEach(sheets::restore);
-        for (Token token : kept.tokens) {
-            if (!tokens.existsById(token.getId())) {
-                entityManager.persist(token);
-                events.add(BoardEvent.tokenAdded(mapId, TokenDto.from(token)));
-            }
+        for (Token token : backTokens) {
+            entityManager.persist(token);
+            events.add(BoardEvent.tokenAdded(mapId, TokenDto.from(token)));
         }
-        for (MapObject object : kept.objects) {
-            if (!objects.existsById(object.getId())) {
-                entityManager.persist(object);
-                events.add(BoardEvent.objectAdded(mapId, MapObjectDto.from(object)));
-            }
+        for (MapObject object : backObjects) {
+            entityManager.persist(object);
+            events.add(BoardEvent.objectAdded(mapId, MapObjectDto.from(object)));
         }
-        for (Note note : kept.notes) {
-            if (!notes.existsById(note.getId())) {
-                entityManager.persist(note);
-                events.add(BoardEvent.noteAdded(mapId, NoteDto.from(note)));
-            }
+        for (Note note : backNotes) {
+            entityManager.persist(note);
+            events.add(BoardEvent.noteAdded(mapId, NoteDto.from(note)));
         }
         for (UUID added : kept.addedWalls) {
             walls.findByIdAndMapId(added, mapId).ifPresent(wall -> {
@@ -1312,17 +1319,13 @@ public class BoardService {
                 events.add(BoardEvent.wallRemoved(mapId, wall.getId()));
             });
         }
-        for (Wall wall : kept.walls) {
-            if (!walls.existsById(wall.getId())) {
-                entityManager.persist(wall);
-                events.add(BoardEvent.wallAdded(mapId, WallDto.from(wall)));
-            }
+        for (Wall wall : backWalls) {
+            entityManager.persist(wall);
+            events.add(BoardEvent.wallAdded(mapId, WallDto.from(wall)));
         }
-        for (Stroke stroke : kept.strokes) {
-            if (!strokes.existsById(stroke.getId())) {
-                entityManager.persist(stroke);
-                events.add(BoardEvent.strokeAdded(mapId, StrokeDto.from(stroke)));
-            }
+        for (Stroke stroke : backStrokes) {
+            entityManager.persist(stroke);
+            events.add(BoardEvent.strokeAdded(mapId, StrokeDto.from(stroke)));
         }
         boolean vision = kept.tokens.stream().anyMatch(t -> t.getType() == TokenType.PC)
                 || !kept.walls.isEmpty() || !kept.addedWalls.isEmpty()
@@ -1332,6 +1335,51 @@ public class BoardService {
             fog.autoRecalculate(mapId);
         }
         return events;
+    }
+
+    /**
+     * Refuses putting things back that adding them would be refused for: a player putting back tokens while players may
+     * not add tokens, or past their own limit; and any limit of the map.
+     */
+    private void requireRoomFor(ParticipantPrincipal actor, UUID sessionId, UUID mapId, List<Token> backTokens,
+                                long backObjects, long backNotes, long moreWalls, List<Stroke> backStrokes) {
+        if (!backTokens.isEmpty()) {
+            if (!actor.isGm()) {
+                boolean allowed = sessions.findById(sessionId).map(s -> s.getRules().playersAddTokens())
+                        .orElse(false);
+                if (!allowed) {
+                    throw Errors.forbidden("The game master has not allowed players to add tokens");
+                }
+                long mine = backTokens.stream()
+                        .filter(t -> actor.participantId().equals(t.getOwnerParticipantId())).count();
+                if (tokens.countByMapIdAndOwnerParticipantId(mapId, actor.participantId()) + mine
+                        > MAX_TOKENS_PER_PLAYER) {
+                    throw Errors.badRequest("You can have at most " + MAX_TOKENS_PER_PLAYER + " tokens");
+                }
+            }
+            if (tokens.countByMapId(mapId) + backTokens.size() > MAX_TOKENS_PER_MAP) {
+                throw Errors.badRequest("Too many tokens");
+            }
+        }
+        if (backObjects > 0 && objects.countByMapId(mapId) + backObjects > MAX_OBJECTS_PER_MAP) {
+            throw Errors.badRequest("Too many objects");
+        }
+        if (backNotes > 0 && notes.countByMapId(mapId) + backNotes > MAX_NOTES_PER_MAP) {
+            throw Errors.badRequest("Too many notes");
+        }
+        if (moreWalls > 0 && walls.countByMapId(mapId) + moreWalls > MAX_WALLS_PER_MAP) {
+            throw Errors.badRequest("Too many walls");
+        }
+        if (!backStrokes.isEmpty()) {
+            if (strokes.countByMapId(mapId) + backStrokes.size() > MAX_STROKES_PER_MAP) {
+                throw Errors.badRequest("Too many strokes; clear the drawing first");
+            }
+            long playerDrawn = backStrokes.stream().filter(Stroke::isPlayerDrawn).count();
+            if (playerDrawn > 0
+                    && strokes.countByMapIdAndPlayerDrawnTrue(mapId) + playerDrawn > MAX_PLAYER_STROKES_PER_MAP) {
+                throw Errors.badRequest("Too many player drawings; clear them first");
+            }
+        }
     }
 
     // ---- pings ----

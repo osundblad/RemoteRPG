@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.domain.Stroke;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -99,5 +100,73 @@ class UndoStashTests {
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Only the one who deleted it");
         assertThat(stash.take(undoId, session, gm)).isNotNull();
         assertThatThrownBy(() -> stash.take(undoId, session, gm)).isInstanceOf(ResponseStatusException.class);
+    }
+
+    @Test
+    void lookingDoesNotTakeIt_andItIsTakenOnlyOnce() {
+        UndoStash stash = new UndoStash(Duration.ofMinutes(30), 50, new TestClock());
+        UUID undoId = UUID.randomUUID();
+        UndoStash.Deleted kept = stash.entry(undoId, session, map, gm);
+
+        assertThat(stash.peek(undoId, session, gm)).isSameAs(kept);
+        assertThat(stash.peek(undoId, session, gm)).isSameAs(kept);
+        stash.remove(undoId, kept);
+        assertThatThrownBy(() -> stash.remove(undoId, kept)).hasMessageContaining("Too late");
+        assertThatThrownBy(() -> stash.peek(undoId, session, gm)).hasMessageContaining("Too late");
+    }
+
+    private static Stroke strokeOf(int characters) {
+        return new Stroke(UUID.randomUUID(), UUID.randomUUID(), "#000000", 1, "1".repeat(characters), false);
+    }
+
+    @Test
+    void aCampaignKeepsItsNewestDeletionsUpToItsSize() {
+        TestClock clock = new TestClock();
+        UndoStash stash = new UndoStash(Duration.ofMinutes(30), 50, 1_000, 1_000_000, clock);
+        UUID first = UUID.randomUUID();
+        stash.entry(first, session, map, gm).strokes.add(strokeOf(600));
+        clock.now = clock.now.plusSeconds(1);
+        UUID second = UUID.randomUUID();
+        stash.entry(second, session, map, gm).strokes.add(strokeOf(600));
+        clock.now = clock.now.plusSeconds(1);
+        UUID other = UUID.randomUUID();
+        UUID otherSession = UUID.randomUUID();
+        stash.entry(other, otherSession, map, gm).strokes.add(strokeOf(600));
+
+        // the next deletion makes room: the first one goes, the campaign's newest and the other campaign's stay
+        stash.entry(UUID.randomUUID(), session, map, gm);
+
+        assertThatThrownBy(() -> stash.peek(first, session, gm)).hasMessageContaining("Too late");
+        assertThat(stash.peek(second, session, gm)).isNotNull();
+        assertThat(stash.peek(other, otherSession, gm)).isNotNull();
+    }
+
+    @Test
+    void allCampaignsTogetherKeepUpToTheTotalSize_andTheSweepTrimsWhatGrewMeanwhile() {
+        TestClock clock = new TestClock();
+        UndoStash stash = new UndoStash(Duration.ofMinutes(30), 50, 1_000_000, 1_000, clock);
+        UUID old = UUID.randomUUID();
+        UUID oldSession = UUID.randomUUID();
+        stash.entry(old, oldSession, map, gm).strokes.add(strokeOf(600));
+        clock.now = clock.now.plusSeconds(1);
+        UUID recent = UUID.randomUUID();
+        stash.entry(recent, session, map, gm).strokes.add(strokeOf(600));
+
+        stash.sweep();
+
+        assertThatThrownBy(() -> stash.peek(old, oldSession, gm)).hasMessageContaining("Too late");
+        assertThat(stash.peek(recent, session, gm)).isNotNull();
+    }
+
+    @Test
+    void theDeletionBeingKeptNowIsNeverDropped_evenWhenItIsLarge() {
+        UndoStash stash = new UndoStash(Duration.ofMinutes(30), 50, 1_000, 1_000, new TestClock());
+        UUID undoId = UUID.randomUUID();
+        stash.entry(undoId, session, map, gm).strokes.add(strokeOf(5_000));
+
+        // a further deletion with the same undo id adds to it
+        stash.entry(undoId, session, map, gm).strokes.add(strokeOf(10));
+
+        assertThat(stash.peek(undoId, session, gm).strokes).hasSize(2);
     }
 }
