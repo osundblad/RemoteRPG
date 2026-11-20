@@ -109,7 +109,9 @@ The buttons at the end of a row:
 Below the list, the panel shows the selected token's name and formatted description, its editor once a pencil is
 pressed, and the add-token form while one of the buttons below opens it. For a PC/NPC whose sheet you may see (the GM
 every one, a player their own PCs), **Sheet** opens its sheet in the **Sheet** section on the left, the one place sheets
-are shown and edited: stats, skills, hit points, gear and weapons, with **Edit sheet**, **Download** and **Upload**.
+are shown and edited: stats, skills, hit points, gear and weapons. The pencil on the top right of the sheet, or a
+double-click (or F2) on its name, opens **Edit sheet**, a form kept until **Save** (or dropped with **Cancel**);
+**Download** and **Upload** take the sheet as a file.
 That section follows the selection, and selecting such a PC/NPC while the left panel shows **Play** brings the sheet up
 by itself when selecting is set to show the selected thing's section (the default, on the **Misc** tab of the
 settings page).
@@ -208,7 +210,7 @@ per piece) to edit in a text editor; uploading it again with **Upload gear** upd
 piece's first line is its name, with a button to download just that piece as a file (named after it) to upload to
 another library or sheet.
 
-On a sheet, **Edit sheet** has a search box under Gear/Effects and Weapons to add a copy from the library: type part of
+On a sheet, **Edit sheet** (the pencil on the sheet) has a search box under Gear/Effects and Weapons to add a copy from the library: type part of
 a name, damage or skill and click a match, or pick it with the arrow keys and Enter. **Upload gear** and **Upload
 weapons** there take YAML files and ZIP archives too; a name the sheet already has gets a number. The sheet's gear and
 weapons are listed the same way as the library's: a line each (with a weapon's durability left, e.g. `3/12`, and "off"

@@ -58,6 +58,7 @@ import { SheetStats } from './sheet/sheet-stats';
 import { SheetWeaponList } from './sheet/sheet-weapon-list';
 import { gearProblem } from '../../ui/gear-editor';
 import { Icon } from '../../ui/icon';
+import { CARD_CORNER_STYLES } from './card-corner-styles';
 
 export { canSeeSheet } from './sheet/sheet-rules';
 
@@ -106,7 +107,30 @@ interface PendingHp {
   ],
   template: `
     <fieldset>
-      <legend>{{ token().label }} ({{ token().type }})</legend>
+      @if (draft()) {
+        <legend class="ellipsis" [title]="'Edit ' + name()">Edit {{ name() }}</legend>
+      } @else if (!readOnly()) {
+        <legend
+          class="ellipsis editable"
+          tabindex="0"
+          [title]="name() + ': double-click to edit the sheet'"
+          (dblclick)="editRequested.emit()"
+          (keydown.f2)="editRequested.emit()"
+        >
+          {{ name() }}
+        </legend>
+        <button
+          type="button"
+          class="corner icon"
+          aria-label="Edit sheet"
+          title="Edit the sheet: description, stats, skills, hit points, gear and weapons"
+          (click)="editRequested.emit()"
+        >
+          <app-icon name="edit" [size]="14" />
+        </button>
+      } @else {
+        <legend class="ellipsis" [title]="name()">{{ name() }}</legend>
+      }
       @if (draft(); as d) {
         <app-character-sheet-form
           [draft]="d"
@@ -128,7 +152,8 @@ interface PendingHp {
             @if (readOnly()) {
               No sheet yet.
             } @else {
-              No sheet yet: press Edit sheet to fill it in, or upload a sheet file.
+              No sheet yet: press the pencil (or double-click the name) to fill it in, or upload a
+              sheet file.
             }
           </p>
         }
@@ -269,27 +294,31 @@ interface PendingHp {
         <p class="hint" role="status">{{ text }}</p>
       }
       @if (!readOnly()) {
-        <div class="actions">
-          @if (draft()) {
-            <button type="button" class="small primary" [disabled]="saving()" (click)="saveDraft()">
-              {{ saving() ? 'Saving...' : 'Save' }}
-            </button>
-            <button type="button" class="small" (click)="editingDone.emit()">Cancel</button>
-          } @else if (hasHeld()) {
-            <button
-              type="button"
-              class="small"
-              title="Give the player the experience held back in each skill"
-              [disabled]="granting()"
-              (click)="grant()"
-            >
-              Grant held experience
-            </button>
-          }
-          @if (!draft()) {
-            <button type="button" class="small" (click)="editRequested.emit()">Edit sheet</button>
-          }
-        </div>
+        @if (draft() || hasHeld()) {
+          <div class="actions">
+            @if (draft()) {
+              <button
+                type="button"
+                class="small primary"
+                [disabled]="saving()"
+                (click)="saveDraft()"
+              >
+                {{ saving() ? 'Saving...' : 'Save' }}
+              </button>
+              <button type="button" class="small" (click)="editingDone.emit()">Cancel</button>
+            } @else if (hasHeld()) {
+              <button
+                type="button"
+                class="small"
+                title="Give the player the experience held back in each skill"
+                [disabled]="granting()"
+                (click)="grant()"
+              >
+                Grant held experience
+              </button>
+            }
+          </div>
+        }
         <!-- The sheet as a file, kept apart from saving the form. -->
         <div class="actions files" role="group" aria-label="Sheet file">
           <button
@@ -329,9 +358,7 @@ interface PendingHp {
     </fieldset>
   `,
   styles: `
-    legend {
-      font-weight: 600;
-    }
+    ${CARD_CORNER_STYLES}
     .gear {
       display: flex;
       flex-direction: column;
@@ -380,9 +407,11 @@ export class CharacterSheetPanel {
   readonly library = input<readonly Gear[]>([]);
   /** Shows the stats, skills and max HP as a form, opened by Edit sheet. */
   readonly editing = input(false);
+  /** The PC/NPC's name and type, as the title says them. */
+  protected readonly name = computed(() => `${this.token().label} (${this.token().type})`);
   /** Only shows the sheet: no buttons, inputs or steppers, and nothing is saved from here. */
   readonly readOnly = input(false);
-  /** The Edit sheet button, by Download. */
+  /** The pencil on the sheet's title, or a double-click or F2 on its name: open the form (Edit sheet). */
   readonly editRequested = output<void>();
   /** Save or Cancel in the form. */
   readonly editingDone = output<void>();

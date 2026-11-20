@@ -294,9 +294,7 @@ describe('BoardToolbar', () => {
     const sheet = root.querySelector('.column.sheet .content app-character-sheet-panel')!;
     expect(sheet.querySelector('legend')?.textContent?.trim()).toBe('Orc (NPC)');
 
-    const edit = [...sheet.querySelectorAll('button')].find(
-      (b) => b.textContent?.trim() === 'Edit sheet',
-    )!;
+    const edit = sheet.querySelector<HTMLButtonElement>('button[aria-label="Edit sheet"]')!;
     edit.click();
     fixture.detectChanges();
     // The form itself, filled from the sheet once loaded, is the sheet panel's own (see its spec).

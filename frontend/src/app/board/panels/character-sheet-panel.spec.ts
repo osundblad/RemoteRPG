@@ -202,6 +202,8 @@ describe('CharacterSheetPanel', () => {
     fixture.componentRef.setInput('readOnly', true);
     await settle();
     expect(root.querySelector('.actions')).toBeNull();
+    expect(root.querySelector('button.corner')).toBeNull();
+    expect(root.querySelector('legend')?.classList).not.toContain('editable');
     expect(root.querySelector('.hp input')).toBeNull();
     expect(root.querySelector('[aria-label="Current HP of Head"]')?.textContent?.trim()).toBe('3');
     expect(root.querySelector('app-stepper')).toBeNull();
@@ -268,13 +270,13 @@ describe('CharacterSheetPanel', () => {
     });
   });
 
-  it('says how to fill in an empty sheet: Edit sheet, or a sheet file', async () => {
+  it('says how to fill in an empty sheet: the pencil, or a sheet file', async () => {
     loadSheet = vi.fn(async () =>
       sheet({ stats: [], skills: [], total: undefined, locations: [] }),
     );
     const { root } = await create();
     expect(root.textContent).toContain(
-      'No sheet yet: press Edit sheet to fill it in, or upload a sheet file.',
+      'No sheet yet: press the pencil (or double-click the name) to fill it in, or upload a sheet file.',
     );
   });
 
@@ -651,17 +653,30 @@ describe('CharacterSheetPanel', () => {
     expect(root.querySelector('.problems')?.textContent).toContain('The file must list');
   });
 
-  it('offers Edit sheet, and keeps the file buttons on a row of their own, apart from Save', async () => {
+  it('opens Edit sheet from the pencil on its title, or a double-click or F2 on the name', async () => {
+    const { root, fixture } = await create();
+    let requested = 0;
+    fixture.componentInstance.editRequested.subscribe(() => requested++);
+    const pencil = root.querySelector<HTMLButtonElement>('button.corner')!;
+    expect(pencil.getAttribute('aria-label')).toBe('Edit sheet');
+    const legend = root.querySelector('legend')!;
+    expect(legend.title).toBe('Orc 1 (NPC): double-click to edit the sheet');
+
+    pencil.click();
+    legend.dispatchEvent(new MouseEvent('dblclick'));
+    legend.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2' }));
+
+    expect(requested).toBe(3);
+  });
+
+  it('keeps the file buttons on a row of their own, apart from Save, and names the form in its title', async () => {
     const { root, fixture, settle } = await create();
     const labels = () =>
       [...root.querySelectorAll('.actions')].map((row) =>
         [...row.querySelectorAll('button')].map((b) => b.textContent?.trim()),
       );
-    expect(labels()).toEqual([['Edit sheet'], ['Download', 'Upload']]);
-    let requested = 0;
-    fixture.componentInstance.editRequested.subscribe(() => requested++);
-    (root.querySelector('.actions button') as HTMLButtonElement).click();
-    expect(requested).toBe(1);
+    // No Edit sheet button: the pencil on the title opens the form.
+    expect(labels()).toEqual([['Download', 'Upload']]);
 
     fixture.componentRef.setInput('editing', true);
     await settle();
@@ -669,6 +684,8 @@ describe('CharacterSheetPanel', () => {
       ['Save', 'Cancel'],
       ['Download', 'Upload'],
     ]);
+    expect(root.querySelector('legend')?.textContent?.trim()).toBe('Edit Orc 1 (NPC)');
+    expect(root.querySelector('button.corner')).toBeNull();
   });
 
   describe('editing', () => {
