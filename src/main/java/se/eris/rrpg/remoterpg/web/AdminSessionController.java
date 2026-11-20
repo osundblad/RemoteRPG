@@ -170,20 +170,17 @@ public class AdminSessionController {
 
     /**
      * Creates a new campaign from an exported archive, with the caller as its game master: named as in their campaign
-     * login, or as their Google account when they have none. Like creating a campaign, this needs an approved user
+     * login, or by their display name when they have none. Like creating a campaign, this needs an approved user
      * when the hosting gate is on.
      */
     @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public SessionInfo importArchive(@RequestParam("file") MultipartFile file, Principal principal,
                                      HttpServletRequest request) throws IOException {
         access.requireHost(principal);
+        // The checked names only: not the sign-in provider's, which could look like an admin's
         String gmName = login(principal)
                 .map(actor -> sessions.me(actor).displayName())
-                .or(() -> UserAccess.signIn(request).flatMap(UserAccess::accountOf)
-                        .map(account -> account.name() == null || account.name().isBlank()
-                                ? account.email()
-                                : account.name())
-                        .filter(name -> !name.isBlank()))
+                .or(() -> users.currentUserId(request).flatMap(userService::displayNameOf))
                 .orElse("Game Master");
         try (InputStream in = file.getInputStream()) {
             return archives.importArchive(in, gmName.length() > 50 ? gmName.substring(0, 50) : gmName,

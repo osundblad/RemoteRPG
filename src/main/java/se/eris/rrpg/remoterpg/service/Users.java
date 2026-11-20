@@ -305,6 +305,12 @@ public class Users {
                 .orElse(false);
     }
 
+    /** The name the user is shown by, which has passed the checks of {@link DisplayNames}. */
+    @Transactional(readOnly = true)
+    public Optional<String> displayNameOf(UUID userId) {
+        return users.findById(userId).map(AppUser::getDisplayName).filter(name -> !name.isBlank());
+    }
+
     /** The user of the account, unless they have never signed in or are blocked. */
     @Transactional(readOnly = true)
     public Optional<AppUser> userOf(Account account) {

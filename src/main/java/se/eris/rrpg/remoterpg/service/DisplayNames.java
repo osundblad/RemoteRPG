@@ -9,8 +9,8 @@ import java.util.regex.Pattern;
  * The rules for the names people are shown by (see AccessControl.md): a user's display name, and a guest's name in a
  * campaign. A name is trimmed and 1-{@value #MAX_LENGTH} characters long. A name that looks like an admin's is only
  * for admins and superadmins, so nobody else can pass for one: it holds admin (so also administrator, superadmin) or
- * moderator anywhere, or staff, root or system as a word, also when disguised with accents, lookalike digits and
- * signs, or spaces between the letters.
+ * moderator anywhere, or staff, root or system as a word, also when disguised with accents, lookalike digits, signs
+ * or Cyrillic and Greek letters, or spaces between the letters.
  */
 public final class DisplayNames {
 
@@ -66,7 +66,10 @@ public final class DisplayNames {
         return cleaned;
     }
 
-    /** Lower case, accents taken off, and digits and signs that stand in for letters turned into those letters. */
+    /**
+     * Lower case, accents taken off, and digits, signs and Cyrillic and Greek letters that stand in for Latin letters
+     * turned into those letters.
+     */
     static String plain(String name) {
         String decomposed = Normalizer.normalize(name == null ? "" : name, Normalizer.Form.NFKD);
         String unaccented = MARKS.matcher(decomposed).replaceAll("").toLowerCase(Locale.ROOT);
@@ -79,6 +82,25 @@ public final class DisplayNames {
                 case '3' -> 'e';
                 case '5', '$' -> 's';
                 case '7' -> 't';
+                // Cyrillic and Greek letters that look like Latin ones (lower case, as the name is by now)
+                case 'а', 'α' -> 'a';
+                case 'ԁ' -> 'd';
+                case 'е', 'ё', 'є', 'ε' -> 'e';
+                case 'і', 'ї', 'ӏ', 'ι', 'ί' -> 'i';
+                case 'ј' -> 'j';
+                case 'к', 'κ' -> 'k';
+                case 'м' -> 'm';
+                case 'н', 'η' -> 'n';
+                case 'о', 'ο', 'ό', 'σ' -> 'o';
+                case 'р', 'ρ' -> 'p';
+                case 'г' -> 'r';
+                case 'ѕ' -> 's';
+                case 'т', 'τ' -> 't';
+                case 'с', 'ϲ' -> 'c';
+                case 'у', 'γ' -> 'y';
+                case 'х', 'χ' -> 'x';
+                case 'ν' -> 'v';
+                case 'υ', 'μ' -> 'u';
                 default -> c;
             });
         }

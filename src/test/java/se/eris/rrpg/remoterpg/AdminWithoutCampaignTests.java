@@ -150,11 +150,34 @@ class AdminWithoutCampaignTests {
         admin.export(campaign.sessionId(), superadmin, browser, exported);
         assertThat(exported.getContentAsByteArray()).isNotEmpty();
 
-        // An import names its GM after the superadmin's Google account, as they are in no campaign.
+        // An import names its GM by the superadmin's display name, as they are in no campaign.
         SessionInfo imported = admin.importArchive(
                 new MockMultipartFile("file", "c.rrpg.zip", "application/zip", exported.getContentAsByteArray()),
                 superadmin, browser);
         assertThat(imported.role().name()).isEqualTo("GM");
+    }
+
+    /**
+     * An import names its GM by the user's display name, which has passed the name checks, never by what the sign-in
+     * provider calls them: here an admin's name with a Cyrillic A.
+     */
+    @Test
+    void anImportNamesItsGmByTheUsersDisplayName_notTheProviders() throws Exception {
+        Principal approved = signedIn("GM_ALLOWED");
+        MockHttpServletResponse exported = new MockHttpServletResponse();
+        admin.export(campaign.sessionId(), approved, browserOf(owner), exported);
+        String tag = UUID.randomUUID().toString().substring(0, 8);
+        AppUser importer = new AppUser("importer-" + tag + "@example.com", "\u0410dministrator", "Kim " + tag);
+        importer.setStatus(UserStatus.APPROVED);
+        users.save(importer);
+        identities.save(new UserIdentity(importer.getId(), SignInProvider.GOOGLE, importer.getId().toString()));
+
+        SessionInfo imported = admin.importArchive(
+                new MockMultipartFile("file", "c.rrpg.zip", "application/zip", exported.getContentAsByteArray()),
+                approved, browserOf(importer));
+
+        assertThat(sessions.me(new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM))
+                .displayName()).isEqualTo("Kim " + tag);
     }
 
     @Test
