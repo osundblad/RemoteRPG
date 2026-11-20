@@ -406,6 +406,28 @@ describe('SidePanel descriptions', () => {
     );
   });
 
+  it("opens a player's own PC's editor from the pencil on its card, and closes it with Done there", () => {
+    const { fixture, root, click } = withMap('PLAYER');
+    click('Select Orc');
+    expect(root.querySelector('app-selected-token-panel .corner')).toBeNull();
+    click('Select Pip');
+    const legend = () => root.querySelector('app-selected-token-panel legend')?.textContent?.trim();
+    expect(legend()).toBe('Pip (PC)');
+
+    root.querySelector<HTMLButtonElement>('app-selected-token-panel button.corner')!.click();
+    fixture.detectChanges();
+
+    expect(legend()).toBe('Edit Pip (PC)');
+    expect(
+      root
+        .querySelector('app-token-list button[aria-label="Edit Pip"]')
+        ?.getAttribute('aria-pressed'),
+    ).toBe('true');
+    root.querySelector<HTMLButtonElement>('app-selected-token-panel button.corner')!.click();
+    fixture.detectChanges();
+    expect(legend()).toBe('Pip (PC)');
+  });
+
   it('asks for the Sheet panel for a PC/NPC whose sheet the viewer may see', () => {
     const { root, click } = withMap('GM');
     let asked = 0;

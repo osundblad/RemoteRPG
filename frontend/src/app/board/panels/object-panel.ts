@@ -17,6 +17,7 @@ import { DescriptionTip } from '../description-tip';
 import { DescriptionView } from '../description-view';
 import { solidColor } from '../color-box';
 import { ObjectMenu, ObjectMenuChoice, restacked } from '../object-menu';
+import { CARD_CORNER_STYLES } from './card-corner-styles';
 import { ENTITY_ROW_STYLES, LIST_FILTER_FROM } from './entity-row-styles';
 import { NewObjectForm } from './object/new-object-form';
 import { objectCommand, ObjectEditor } from './object/object-editor';
@@ -210,7 +211,28 @@ export type { NewObject } from './object/new-object-form';
     @if (selected(); as o) {
       @if (readOnly() || o.id !== editingId()) {
         <fieldset class="view">
-          <legend class="ellipsis" [title]="o.name ?? ''">{{ o.name }}</legend>
+          @if (readOnly()) {
+            <legend class="ellipsis" [title]="o.name ?? ''">{{ o.name }}</legend>
+          } @else {
+            <legend
+              class="ellipsis editable"
+              tabindex="0"
+              [title]="(o.name ?? '') + ': double-click to edit'"
+              (dblclick)="editRequested.emit(o)"
+              (keydown.f2)="editRequested.emit(o)"
+            >
+              {{ o.name }}
+            </legend>
+            <button
+              type="button"
+              class="corner icon"
+              [attr.aria-label]="'Edit ' + o.name"
+              title="Edit the name, description and look"
+              (click)="editRequested.emit(o)"
+            >
+              <app-icon name="edit" [size]="14" />
+            </button>
+          }
           <app-description-view [text]="o.description" />
         </fieldset>
       } @else {
@@ -222,6 +244,7 @@ export type { NewObject } from './object/new-object-form';
   `,
   styles: [
     ENTITY_ROW_STYLES,
+    CARD_CORNER_STYLES,
     `
       :host {
         display: flex;
@@ -243,10 +266,6 @@ export type { NewObject } from './object/new-object-form';
       }
       .swatch.round {
         border-radius: 50%;
-      }
-      legend {
-        max-width: 100%;
-        font-weight: 600;
       }
       .new {
         display: flex;
@@ -273,9 +292,9 @@ export class ObjectPanel {
   readonly readOnly = input(false);
   /** The object whose editor is open, instead of its formatted description. */
   readonly editingId = input<string | null>(null);
-  /** The edit button of an object. */
+  /** The edit button of an object, on its row or its card, or a double-click or F2 on the card's name. */
   readonly editRequested = output<MapObject>();
-  /** The Done button of the editor: back to the formatted description. */
+  /** Done, or Escape, in the editor: back to the formatted description. */
   readonly done = output<void>();
 
   /**

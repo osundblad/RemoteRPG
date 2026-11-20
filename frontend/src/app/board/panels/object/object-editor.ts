@@ -1,10 +1,11 @@
-import { Component, inject, input, output } from '@angular/core';
+import { afterNextRender, Component, ElementRef, inject, input, output } from '@angular/core';
 import { MapObject, MAX_VISION_RADIUS, UpdateObjectCommand } from '../../../core/models';
 import { readNumberField } from '../../../core/number-field';
 import { BoardActions } from '../../../pages/board/board-actions';
 import { ImageColorSelector } from '../../image-color-selector';
 import { ObjectShapeFields } from './object-shape-fields';
 import { checkedOf, valueOf } from '../../../ui/dom-events';
+import { CARD_CORNER_STYLES, closeOnEscape } from '../card-corner-styles';
 
 /** How opaque darkness starts, so that the players see the floor where their PCs see into it. */
 export const DARKNESS_OPACITY = 0.6;
@@ -44,16 +45,25 @@ export function objectCommand(
 /**
  * The GM's editor of an object on the map: name, description, picture or color, shape and size, rotation, opacity,
  * whether players may move and turn it, whether they can see it, and whether it blocks the PCs' view or is darkness
- * they see only a few squares into. Each field changes the object when it is left (a picture once chosen); Done
- * closes the editor.
+ * they see only a few squares into. Each field changes the object when it is left (a picture once chosen); Done, on the
+ * top right of the card, or Escape closes the editor. It takes the focus, on the name, when it opens.
  */
 @Component({
   selector: 'app-object-editor',
   imports: [ImageColorSelector, ObjectShapeFields],
+  host: { '(keydown.escape)': 'close($event)' },
   template: `
     @let o = object();
-    <fieldset>
+    <fieldset class="editor">
       <legend class="ellipsis" [title]="'Edit ' + (o.name ?? '')">Edit {{ o.name }}</legend>
+      <button
+        type="button"
+        class="corner small"
+        title="Close the editor; changes are saved as you go"
+        (click)="done.emit()"
+      >
+        Done
+      </button>
       <label class="field"
         >Name
         <input maxlength="50" [value]="o.name" (change)="onName(o, $event)" />
@@ -160,7 +170,6 @@ export function objectCommand(
           />
         </label>
       }
-      <button type="button" class="done" (click)="done.emit()">Done</button>
     </fieldset>
   `,
   styles: `
@@ -168,19 +177,23 @@ export function objectCommand(
     :host {
       display: contents;
     }
-    legend {
-      max-width: 100%;
-      font-weight: 600;
-    }
-    .done {
-      align-self: flex-end;
-    }
+    ${CARD_CORNER_STYLES}
   `,
 })
 export class ObjectEditor {
   readonly object = input.required<MapObject>();
-  /** The Done button: back to the formatted description. */
+  /** Done, or Escape in the editor: back to the formatted description. */
   readonly done = output<void>();
+
+  constructor() {
+    const host = inject<ElementRef<HTMLElement>>(ElementRef);
+    afterNextRender(() => host.nativeElement.querySelector<HTMLInputElement>('input')?.focus());
+  }
+
+  /** Escape in the editor: saves the field being typed in and closes the editor. */
+  protected close(event: Event): void {
+    closeOnEscape(event as KeyboardEvent, () => this.done.emit());
+  }
 
   /** Changes, turns and pictures the object, and searches the object images for reusing an existing picture. */
   protected readonly actions = inject(BoardActions);

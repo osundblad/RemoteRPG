@@ -1,35 +1,81 @@
-import { Component, effect, inject, input, output, signal } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  effect,
+  ElementRef,
+  inject,
+  Injector,
+  input,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
 import { DEFAULT_VISION_RADIUS, MAX_VISION_RADIUS, Participant, Token } from '../../core/models';
 import { readNumberField } from '../../core/number-field';
 import { BoardActions } from '../../pages/board/board-actions';
 import { DescriptionView } from '../description-view';
 import { ImageColorSelector } from '../image-color-selector';
 import { valueOf } from '../../ui/dom-events';
+import { Icon } from '../../ui/icon';
+import { CARD_CORNER_STYLES, closeOnEscape } from './card-corner-styles';
 
 /**
  * The selected token's name and type, with its character's formatted description, unless the sheet shows them; or, while
  * {@link editing}, its editor: name, color and picture, and for the GM the controlling player and vision of a PC.
  * Players only edit tokens they control. The description is the character's, not the map's: it is edited in the sheet.
+ * The pencil on the card, or a double-click (or F2) on its name, opens the editor; every field is saved as it changes,
+ * and Done in the same corner, or Escape, closes it.
  */
 @Component({
   selector: 'app-selected-token-panel',
-  imports: [DescriptionView, ImageColorSelector],
+  imports: [DescriptionView, ImageColorSelector, Icon],
+  host: { '(keydown.escape)': 'close($event)' },
   template: `
     @if (token(); as t) {
       @if (!editing()) {
         @if (showDescription()) {
           <fieldset class="view">
-            <legend class="ellipsis" [title]="t.label + ' (' + t.type + ')'">
-              {{ t.label }} ({{ t.type }})
-            </legend>
+            @if (canEdit()) {
+              <legend
+                class="ellipsis editable"
+                tabindex="0"
+                [title]="t.label + ' (' + t.type + '): double-click to edit'"
+                (dblclick)="editRequested.emit()"
+                (keydown.f2)="editRequested.emit()"
+              >
+                {{ t.label }} ({{ t.type }})
+              </legend>
+              <button
+                type="button"
+                class="corner icon"
+                [attr.aria-label]="'Edit ' + t.label"
+                title="Edit the name and look"
+                (click)="editRequested.emit()"
+              >
+                <app-icon name="edit" [size]="14" />
+              </button>
+            } @else {
+              <legend class="ellipsis" [title]="t.label + ' (' + t.type + ')'">
+                {{ t.label }} ({{ t.type }})
+              </legend>
+            }
             <app-description-view [text]="t.description" />
           </fieldset>
         }
       } @else {
-        <fieldset>
+        <fieldset class="editor">
           <legend class="ellipsis" [title]="'Edit ' + t.label + ' (' + t.type + ')'">
             Edit {{ t.label }} ({{ t.type }})
           </legend>
+          <button
+            type="button"
+            class="corner small"
+            title="Close the editor; changes are saved as you go"
+            (click)="done.emit()"
+          >
+            Done
+          </button>
           <label class="field"
             >Name
             <input
@@ -90,7 +136,6 @@ import { valueOf } from '../../ui/dom-events';
               }
             }
           }
-          <button type="button" class="done" (click)="done.emit()">Done</button>
         </fieldset>
       }
     } @else {
@@ -106,13 +151,7 @@ import { valueOf } from '../../ui/dom-events';
     p {
       margin: 0;
     }
-    legend {
-      max-width: 100%;
-      font-weight: 600;
-    }
-    .done {
-      align-self: flex-end;
-    }
+    ${CARD_CORNER_STYLES}
   `,
 })
 export class SelectedTokenPanel {
@@ -124,7 +163,11 @@ export class SelectedTokenPanel {
   readonly editing = input(false);
   /** Shows the name and description; off when the sheet below shows them. */
   readonly showDescription = input(true);
-  /** The Done button: back to the name and description. */
+  /** Whether the editor may be opened from the card: the GM's tokens and a player's own PCs. */
+  readonly canEdit = input(false);
+  /** The pencil on the card, or a double-click or F2 on its name: open the editor. */
+  readonly editRequested = output<void>();
+  /** Done, or Escape in the editor: back to the name and description. */
   readonly done = output<void>();
   /** Vision only matters under fog of war, so it is set only on maps that have it. */
   readonly fogEnabled = input(false);
@@ -140,6 +183,11 @@ export class SelectedTokenPanel {
   protected typing = false;
   protected readonly name = signal('');
 
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  /** The token whose editor is open, if any. */
+  private readonly editedId = computed(() => (this.editing() ? (this.token()?.id ?? null) : null));
+  private readonly injector = inject(Injector);
+
   constructor() {
     // Follow the selected token (and server edits), but never yank text away while it is being edited.
     effect(() => {
@@ -148,6 +196,25 @@ export class SelectedTokenPanel {
         this.name.set(t?.label ?? '');
       }
     });
+    // An opened editor takes the focus, on its name, so that Escape closes it right away; once, not on each server echo.
+    effect(() => {
+      if (this.editedId()) {
+        untracked(() =>
+          afterNextRender(
+            () => this.host.nativeElement.querySelector<HTMLInputElement>('.editor input')?.focus(),
+            { injector: this.injector },
+          ),
+        );
+      }
+    });
+  }
+
+  /** Escape in the editor: saves the field being typed in and closes the editor. */
+  protected close(event: Event): void {
+    if (!this.editing()) {
+      return;
+    }
+    closeOnEscape(event as KeyboardEvent, () => this.done.emit());
   }
 
   protected readonly maxVision = MAX_VISION_RADIUS;

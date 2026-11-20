@@ -94,17 +94,87 @@ describe('SelectedTokenPanel', () => {
     expect(el.querySelector('legend')?.textContent?.trim()).toBe('Edit Goblin (NPC)');
   });
 
-  it('closes the editor with Done', () => {
+  it('closes the editor with Done on the top of the card, the only Done there is', () => {
     const { fixture, el } = setup(npc);
     let done = 0;
     fixture.componentInstance.done.subscribe(() => done++);
     expect(el.querySelector('legend')?.textContent?.trim()).toBe('Edit Goblin (NPC)');
-    (
-      [...el.querySelectorAll('button')].find(
-        (b) => b.textContent?.trim() === 'Done',
-      ) as HTMLButtonElement
-    ).click();
+    const dones = [...el.querySelectorAll('button')].filter(
+      (b) => b.textContent?.trim() === 'Done',
+    );
+    expect(dones.length).toBe(1);
+    expect(dones[0].classList).toContain('corner');
+    expect(dones[0].title).toBe('Close the editor; changes are saved as you go');
+    dones[0].click();
     expect(done).toBe(1);
+  });
+
+  it('opens the editor from the pencil on the card, or a double-click or F2 on its name', () => {
+    const { fixture, el } = setup(npc, true, true, false);
+    fixture.componentRef.setInput('canEdit', true);
+    fixture.detectChanges();
+    let asked = 0;
+    fixture.componentInstance.editRequested.subscribe(() => asked++);
+    const pencil = el.querySelector<HTMLButtonElement>('button.corner')!;
+    expect(pencil.getAttribute('aria-label')).toBe('Edit Goblin');
+    const legend = el.querySelector('legend')!;
+    expect(legend.title).toBe('Goblin (NPC): double-click to edit');
+
+    pencil.click();
+    legend.dispatchEvent(new MouseEvent('dblclick'));
+    legend.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2' }));
+
+    expect(asked).toBe(3);
+  });
+
+  it('offers no pencil or double-click on a token the viewer may not edit', () => {
+    const { fixture, el } = setup(npc, false, true, false);
+    let asked = 0;
+    fixture.componentInstance.editRequested.subscribe(() => asked++);
+    expect(el.querySelector('button')).toBeNull();
+    const legend = el.querySelector('legend')!;
+    expect(legend.title).toBe('Goblin (NPC)');
+    legend.dispatchEvent(new MouseEvent('dblclick'));
+    expect(asked).toBe(0);
+  });
+
+  it('puts the focus on the name when the editor opens', async () => {
+    const { fixture, el } = setup(npc, true, true, false);
+    document.body.appendChild(el);
+    fixture.componentRef.setInput('editing', true);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(document.activeElement).toBe(field(el, 'Name'));
+    el.remove();
+  });
+
+  it('closes the editor with Escape, saving the name being typed first', () => {
+    const { fixture, el, actions } = setup(npc);
+    document.body.appendChild(el);
+    let done = 0;
+    fixture.componentInstance.done.subscribe(() => done++);
+    const name = field(el, 'Name') as HTMLInputElement;
+    name.focus();
+    // Leaving a changed field fires its change, as the browser does.
+    name.addEventListener('blur', () => name.dispatchEvent(new Event('change')));
+    name.value = 'Grub';
+
+    name.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+    expect(actions.editToken).toHaveBeenCalledWith('n1', 'Grub');
+    expect(done).toBe(1);
+    expect(document.activeElement).not.toBe(name);
+    el.remove();
+  });
+
+  it('leaves Escape to a control in the editor that used it', () => {
+    const { fixture, el } = setup(npc);
+    let done = 0;
+    fixture.componentInstance.done.subscribe(() => done++);
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+    escape.preventDefault();
+    field(el, 'Name').dispatchEvent(escape);
+    expect(done).toBe(0);
   });
 
   it('prefills the name and sends it on change, with no per-map description', () => {

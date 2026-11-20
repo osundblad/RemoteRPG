@@ -112,13 +112,63 @@ describe('ObjectPanel', () => {
     expect(el.querySelector('fieldset legend')?.textContent?.trim()).toBe('Table');
     // A long name is cut short on one line; the whole of it shows on hover.
     expect(el.querySelector('fieldset legend')?.classList).toContain('ellipsis');
-    expect(el.querySelector('fieldset legend')?.getAttribute('title')).toBe('Table');
+    expect(el.querySelector('fieldset legend')?.getAttribute('title')).toBe(
+      'Table: double-click to edit',
+    );
     expect(el.querySelector('app-description-view strong')?.textContent).toBe('heavy');
     expect(el.querySelector('fieldset input, fieldset textarea')).toBeNull();
     const requested: MapObject[] = [];
     fixture.componentInstance.editRequested.subscribe((o) => requested.push(o));
     (el.querySelector('button[aria-label="Edit Table"]') as HTMLButtonElement).click();
     expect(requested).toEqual([table]);
+  });
+
+  it('opens the editor from the pencil on the card, or a double-click or F2 on its name', () => {
+    const { fixture, el } = setup(table, { editing: false });
+    const requested: MapObject[] = [];
+    fixture.componentInstance.editRequested.subscribe((o) => requested.push(o));
+    const legend = el.querySelector('fieldset legend')!;
+
+    el.querySelector<HTMLButtonElement>('fieldset button.corner[aria-label="Edit Table"]')!.click();
+    legend.dispatchEvent(new MouseEvent('dblclick'));
+    legend.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2' }));
+
+    expect(requested).toEqual([table, table, table]);
+  });
+
+  it('offers players no pencil or double-click on the card', () => {
+    const { fixture, el } = setup({ ...table, revealed: true }, { readOnly: true, editing: false });
+    const requested: MapObject[] = [];
+    fixture.componentInstance.editRequested.subscribe((o) => requested.push(o));
+    expect(el.querySelector('fieldset button')).toBeNull();
+    const legend = el.querySelector('fieldset legend')!;
+    expect(legend.getAttribute('title')).toBe('Table');
+    legend.dispatchEvent(new MouseEvent('dblclick'));
+    expect(requested).toEqual([]);
+  });
+
+  it('closes the editor with Escape, saving the field being typed in first', async () => {
+    const { fixture, el, field } = setup(table, { editing: false });
+    document.body.appendChild(el);
+    const changes: UpdateObjectCommand[] = [];
+    let done = 0;
+    providedBoardActions().updateObject.mockImplementation((c) => changes.push(c));
+    fixture.componentInstance.done.subscribe(() => done++);
+    fixture.componentRef.setInput('editingId', table.id);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const name = field('Name');
+    // The editor takes the focus on its name when it opens.
+    expect(document.activeElement).toBe(name);
+    // Leaving a changed field fires its change, as the browser does.
+    name.addEventListener('blur', () => name.dispatchEvent(new Event('change')));
+    name.value = 'Desk';
+
+    name.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+
+    expect(changes).toEqual([expect.objectContaining({ objectId: 'o1', name: 'Desk' })]);
+    expect(done).toBe(1);
+    el.remove();
   });
 
   it('makes the selected object darkness, see-through and at first with no vision inside it', () => {
@@ -228,7 +278,7 @@ describe('ObjectPanel', () => {
     expect(rotations).toEqual([10.1, 270]);
   });
 
-  it('edits the description, and closes the editor with Done', () => {
+  it('edits the description, and closes the editor with Done on the top of the card', () => {
     const { fixture, el } = setup(table);
     const changes: UpdateObjectCommand[] = [];
     let done = 0;
@@ -242,11 +292,13 @@ describe('ObjectPanel', () => {
       expect.objectContaining({ objectId: 'o1', name: 'Table', description: 'Scratched' }),
     ]);
 
-    (
-      [...el.querySelectorAll('button')].find(
-        (b) => b.textContent?.trim() === 'Done',
-      ) as HTMLButtonElement
-    ).click();
+    const dones = [...el.querySelectorAll('button')].filter(
+      (b) => b.textContent?.trim() === 'Done',
+    );
+    // One Done, on the top of the card where the pencil was.
+    expect(dones.length).toBe(1);
+    expect(dones[0].classList).toContain('corner');
+    dones[0].click();
     expect(done).toBe(1);
   });
 
