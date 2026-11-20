@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it } from 'vitest';
 import { BoardState } from '../../core/board-state';
-import { MapObject, MapState, Roll, SessionInfo, Token } from '../../core/models';
+import { MapInfo, MapObject, MapState, Roll, SessionInfo, Token } from '../../core/models';
 import { PendingSheetImport } from '../../core/pending-sheet-import';
 import { SelectionFollow, SettingsService } from '../../core/settings.service';
 import { SidePanel } from './side-panel';
@@ -615,5 +615,60 @@ describe('SidePanel hiding', () => {
     TestBed.tick();
     expect(shownTitle(root)).toBeNull();
     expect(shown.at(-1)).toBeNull();
+  });
+});
+
+describe('SidePanel rules and map options', () => {
+  afterEach(() => localStorage.clear());
+
+  const town: MapInfo = {
+    id: 'm1',
+    name: 'Town',
+    mapImageId: null,
+    originX: 0,
+    originY: 0,
+    worldWidth: 2100,
+    worldHeight: 1400,
+    showGrid: true,
+    gridColor: '#ffffff',
+    backgroundColor: '#2b2d36',
+    gridOpacity: 0.5,
+    imageScale: 1,
+    imageOffsetX: 0,
+    imageOffsetY: 0,
+    fogEnabled: false,
+    autoRecalculateFog: false,
+    defaultVisionRadius: 6,
+    turnsEnabled: false,
+    turn: 1,
+    statesEnabled: false,
+    stateTurnsGmOnly: true,
+    sortOrder: 0,
+    revealed: true,
+  };
+  const legends = (root: HTMLElement) =>
+    [...root.querySelectorAll('.content:not(.dock) legend')].map((l) => l.textContent?.trim());
+
+  it("keeps the campaign's rules under Rules and the shown map's options in the Map section", () => {
+    const { fixture, root } = setup('GM');
+    fixture.componentRef.setInput('map', town);
+    const turns: boolean[] = [];
+    fixture.componentInstance.turnsEnabledChange.subscribe((on) => turns.push(on));
+
+    clickStrip(fixture, root, section_Rules);
+    expect(legends(root)).toEqual(['Players']);
+
+    clickStrip(fixture, root, section_Map);
+    expect(legends(root)).toEqual(expect.arrayContaining(['Fog of war', 'Turns', 'States']));
+    const box = root.querySelector<HTMLInputElement>('[aria-label="Track turns"]')!;
+    box.checked = true;
+    box.dispatchEvent(new Event('change'));
+    expect(turns).toEqual([true]);
+  });
+
+  it('has no map options while there is no map', () => {
+    const { fixture, root } = setup('GM');
+    clickStrip(fixture, root, section_Map);
+    expect(root.querySelector('app-map-rules-panel')).toBeNull();
   });
 });

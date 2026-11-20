@@ -253,8 +253,8 @@ and can move, turn and resize it like any other object; with automatic recalcula
 
 ### Fog of war
 
-Fog of war is set per map. Tick **Enable** in the **Fog of war** box under Rules (for the selected map
-tab) to hide the board from the players:
+Fog of war is set per map. Tick **Enable** in the **Fog of war** box at the end of the Map section (for the shown
+map tab) to hide the board from the players:
 
 - **Field of vision** is what the PC tokens see right now. Each PC has a vision radius (the GM changes it by
   selecting the token). A PC without vision gets the map's **Default vision** when the GM activates it; that is 6
@@ -374,7 +374,8 @@ five); only the GM sees it. The table picked is remembered in your browser.
 A campaign has one or more maps, shown as **tabs** along the top of the board:
 
 - Click a tab to look at that map. Tokens, drawings, walls, doors and fog belong to one map; the rules under **Rules**
-  (move all PCs, add tokens, draw) apply to the whole campaign, while the **Fog of war** box is per map. The browser
+  (move all PCs, add tokens, draw) apply to the whole campaign, while each map has its own **Fog of war**, **Turns**
+  and **States** boxes, at the end of the Map section. The browser
   remembers the map you look at in each campaign, so coming back to the board (from the tables, the object
   generator or settings, after a reload, or in another tab) shows the same map again.
 - **+** adds a map (it opens straight away). Double-click a tab (or press F2 on it) to rename it, **×** deletes it and everything on it.

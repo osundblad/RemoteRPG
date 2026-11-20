@@ -40,6 +40,7 @@ import { canSeeSheet } from './character-sheet-panel';
 import { MapPanel } from './map-panel';
 import { NewObject, ObjectPanel, ObjectPictureFile } from './object-panel';
 import { PeoplePanel } from './people-panel';
+import { MapRulesPanel } from './map-rules-panel';
 import { RulesPanel } from './rules-panel';
 import {
   inSavedOrder,
@@ -64,6 +65,7 @@ import { TokenList } from './token-list';
   imports: [
     PeoplePanel,
     RulesPanel,
+    MapRulesPanel,
     MapPanel,
     ObjectPanel,
     AddTokenPanel,
@@ -102,13 +104,7 @@ import { TokenList } from './token-list';
                 @case ('Rules') {
                   <app-rules-panel
                     [settings]="b.settings"
-                    [map]="map()"
                     (settingsChange)="settingsChange.emit($event)"
-                    (fogSettingsChange)="fogSettingsChange.emit($event)"
-                    (defaultVisionChange)="defaultVisionChange.emit($event)"
-                    (turnsEnabledChange)="turnsEnabledChange.emit($event)"
-                    (statesEnabledChange)="statesEnabledChange.emit($event)"
-                    (stateTurnsGmOnlyChange)="stateTurnsGmOnlyChange.emit($event)"
                   />
                 }
                 @case ('Map') {
@@ -129,6 +125,17 @@ import { TokenList } from './token-list';
                     (imageScaleChange)="imageScaleChange.emit($event)"
                     (imageOffsetChange)="imageOffsetChange.emit($event)"
                   />
+                  <!-- The shown map's own options, after its picture, size and grid. -->
+                  @if (map(); as m) {
+                    <app-map-rules-panel
+                      [map]="m"
+                      (fogSettingsChange)="fogSettingsChange.emit($event)"
+                      (defaultVisionChange)="defaultVisionChange.emit($event)"
+                      (turnsEnabledChange)="turnsEnabledChange.emit($event)"
+                      (statesEnabledChange)="statesEnabledChange.emit($event)"
+                      (stateTurnsGmOnlyChange)="stateTurnsGmOnlyChange.emit($event)"
+                    />
+                  }
                 }
                 @case ('Objects') {
                   <app-object-panel

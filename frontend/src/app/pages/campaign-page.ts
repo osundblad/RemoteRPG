@@ -76,7 +76,7 @@ function storeOpen(open: readonly Fold[]): void {
               (click)="$event.preventDefault()"
               tipId="states-info"
               label="About PC/NPC states"
-              text="Shift+click a PC or NPC on the board to set its states, on maps with Track states switched on under Rules. States with Turns can be set for a number of turns, which New turn counts down. A PC or NPC in a state without May act is marked as having acted, every turn it is in it."
+              text="Shift+click a PC or NPC on the board to set its states, on maps with Track states switched on in the Map panel. States with Turns can be set for a number of turns, which New turn counts down. A PC or NPC in a state without May act is marked as having acted, every turn it is in it."
             />
           </summary>
           <app-campaign-states-editor />
