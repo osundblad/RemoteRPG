@@ -4,8 +4,6 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
 import java.util.function.LongSupplier;
 
 /**
@@ -24,44 +22,33 @@ public class DragRelays {
     private record Key(UUID participantId, UUID itemId) {
     }
 
-    private final ConcurrentMap<Key, Long> lastRelayed = new ConcurrentHashMap<>();
-    private final LongSupplier clock;
+    private final MinInterval<Key> relayed;
 
     public DragRelays() {
         this(System::currentTimeMillis);
     }
 
     DragRelays(LongSupplier clock) {
-        this.clock = clock;
+        this.relayed = new MinInterval<>(MIN_INTERVAL_MS, clock);
     }
 
     /** Whether to pass on this position of the participant's drag of the item. */
     public boolean allow(UUID participantId, UUID itemId, boolean done) {
         Key key = new Key(participantId, itemId);
         if (done) {
-            lastRelayed.remove(key);
+            relayed.forget(key);
             return true;
         }
-        long now = clock.getAsLong();
-        boolean[] allowed = {false};
-        lastRelayed.compute(key, (_, previous) -> {
-            if (previous != null && now - previous < MIN_INTERVAL_MS) {
-                return previous;
-            }
-            allowed[0] = true;
-            return now;
-        });
-        return allowed[0];
+        return relayed.allow(key);
     }
 
     /** Forgets drags that stopped without a final position (e.g. a closed tab). */
     @Scheduled(fixedRate = FORGET_AFTER_MS)
     public void sweep() {
-        long cutoff = clock.getAsLong() - FORGET_AFTER_MS;
-        lastRelayed.values().removeIf(at -> at < cutoff);
+        relayed.forgetOlderThan(FORGET_AFTER_MS);
     }
 
     int tracked() {
-        return lastRelayed.size();
+        return relayed.size();
     }
 }

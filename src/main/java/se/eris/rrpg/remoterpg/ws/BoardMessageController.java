@@ -106,15 +106,16 @@ public class BoardMessageController {
     private final DragRelays drags;
 
     /** When the game master was last asked for their view, per session, so the ask stays at most once a second. */
-    private final ConcurrentMap<UUID, Long> lastGmViewRequest = new ConcurrentHashMap<>();
+    private final MinInterval<UUID> gmViewRequests = new MinInterval<>(GM_VIEW_REQUEST_INTERVAL_MS,
+            System::currentTimeMillis);
 
     /** Who is waiting to follow the GM's view, per session. The GM's next answer goes to exactly these players. */
     private final ConcurrentMap<UUID, Set<UUID>> pendingGmViewRequests = new ConcurrentHashMap<>();
 
     /** When each participant last pinged. */
-    private final ConcurrentMap<UUID, Long> lastPing = new ConcurrentHashMap<>();
+    private final MinInterval<UUID> pings = new MinInterval<>(PING_INTERVAL_MS, System::currentTimeMillis);
     /** When each participant last rolled. */
-    private final ConcurrentMap<UUID, Long> lastRoll = new ConcurrentHashMap<>();
+    private final MinInterval<UUID> rolls = new MinInterval<>(ROLL_INTERVAL_MS, System::currentTimeMillis);
 
     /**
      * Forgets the times of pings, rolls and requests for the GM's view older than a minute, and who waited for a view the
@@ -123,13 +124,12 @@ public class BoardMessageController {
      */
     @Scheduled(fixedRate = 60_000)
     public void forgetOldTimes() {
-        long cutoff = System.currentTimeMillis() - 60_000;
-        lastPing.values().removeIf(at -> at < cutoff);
-        lastRoll.values().removeIf(at -> at < cutoff);
-        lastGmViewRequest.values().removeIf(at -> at < cutoff);
+        pings.forgetOlderThan(60_000);
+        rolls.forgetOlderThan(60_000);
+        gmViewRequests.forgetOlderThan(60_000);
         // Nobody has asked for the GM's view in a minute (every ask records or falls within a recorded time): a GM
         // who never answered leaves no waiting list behind.
-        pendingGmViewRequests.keySet().removeIf(sessionId -> !lastGmViewRequest.containsKey(sessionId));
+        pendingGmViewRequests.keySet().removeIf(sessionId -> !gmViewRequests.seenWithin(sessionId, 60_000));
     }
 
     public BoardMessageController(BoardService board, MapService maps, FogService fog, SessionService sessions,
@@ -559,16 +559,7 @@ public class BoardMessageController {
                      Principal principal) {
         ParticipantPrincipal actor = Principals.from(principal);
         BoardEvent event = board.ping(actor, sessionId, mapId, cmd);
-        long now = System.currentTimeMillis();
-        boolean[] allowed = {false};
-        lastPing.compute(actor.participantId(), (_, previous) -> {
-            if (previous != null && now - previous < PING_INTERVAL_MS) {
-                return previous;
-            }
-            allowed[0] = true;
-            return now;
-        });
-        if (allowed[0]) {
+        if (pings.allow(actor.participantId())) {
             publisher.publish(sessionId, event);
         }
     }
@@ -582,16 +573,7 @@ public class BoardMessageController {
     @MessageMapping("/session/{sessionId}/roll")
     public void roll(@DestinationVariable UUID sessionId, @Payload RollCommand cmd, Principal principal) {
         ParticipantPrincipal actor = Principals.from(principal);
-        long now = System.currentTimeMillis();
-        boolean[] allowed = {false};
-        lastRoll.compute(actor.participantId(), (_, previous) -> {
-            if (previous != null && now - previous < ROLL_INTERVAL_MS) {
-                return previous;
-            }
-            allowed[0] = true;
-            return now;
-        });
-        if (!allowed[0]) {
+        if (!rolls.allow(actor.participantId())) {
             throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, "Rolling too fast, wait a moment");
         }
         publisher.publishRoll(sessionId, BoardEvent.rolled(dice.roll(actor, sessionId, cmd)));
@@ -611,13 +593,9 @@ public class BoardMessageController {
         }
         // Remember the asker even when the GM is not nudged again, so they still get the next shared view.
         pendingGmViewRequests.computeIfAbsent(sessionId, _ -> ConcurrentHashMap.newKeySet()).add(actor.participantId());
-        long now = System.currentTimeMillis();
-        Long previous = lastGmViewRequest.get(sessionId);
-        if (previous != null && now - previous < GM_VIEW_REQUEST_INTERVAL_MS) {
-            return;
+        if (gmViewRequests.allow(sessionId)) {
+            publisher.toGm(sessionId, BoardEvent.gmViewRequest());
         }
-        lastGmViewRequest.put(sessionId, now);
-        publisher.toGm(sessionId, BoardEvent.gmViewRequest());
     }
 
     /**
