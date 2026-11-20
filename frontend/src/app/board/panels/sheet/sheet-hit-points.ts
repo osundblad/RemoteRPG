@@ -4,6 +4,9 @@ import { Icon } from '../../../ui/icon';
 import { HP_LIST_STYLES } from './sheet-styles';
 import { valueOf } from '../../../ui/dom-events';
 
+/** Changed current HP is saved once it has not been changed for this long. */
+export const HP_SAVE_DELAY_MS = 10_000;
+
 /** A line of hit points: Total HP ({@code locationId} null) or a hit location, with its armor points (null: none). */
 export interface HpRow {
   key: string;
@@ -111,7 +114,7 @@ export interface HpRow {
     </ng-template>
     @if (unsaved()) {
       <p class="unsaved-note" role="status">
-        Unsaved: saved 10 s after the last change.
+        Unsaved: saved {{ saveDelaySeconds }} s after the last change.
         <button type="button" class="link" (click)="saveNow.emit()">Save now</button>
       </p>
     }
@@ -198,6 +201,7 @@ export interface HpRow {
   ],
 })
 export class SheetHitPoints {
+  protected readonly saveDelaySeconds = HP_SAVE_DELAY_MS / 1000;
   readonly rows = input.required<readonly HpRow[]>();
   readonly readOnly = input(false);
   readonly minHp = input.required<number>();

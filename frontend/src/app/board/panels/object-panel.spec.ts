@@ -10,6 +10,7 @@ import { LIST_FILTER_FROM } from './entity-row-styles';
 import { movedTo, NewObject, ObjectPanel } from './object-panel';
 import { DARKNESS_OPACITY } from './object/object-editor';
 import { NewObjectForm } from './object/new-object-form';
+import { ROTATE_SNAP_DEGREES } from '../pixi/turn-angle';
 
 describe('movedTo', () => {
   const ids = ['a', 'b', 'c', 'd'];
@@ -270,6 +271,8 @@ describe('ObjectPanel', () => {
     );
     const rotation = field('Rotation');
     expect(rotation.value).toBe('45');
+    // The arrows step by the angle a turn with Alt held snaps to.
+    expect(rotation.step).toBe(String(ROTATE_SNAP_DEGREES));
 
     expect(enter(rotation, '')).toBe('45');
     expect(enter(rotation, '405')).toBe('45');

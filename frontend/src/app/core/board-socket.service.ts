@@ -1,5 +1,5 @@
 import { Injectable, signal } from '@angular/core';
-import { Client, IMessage, StompSubscription } from '@stomp/stompjs';
+import { Client, IMessage, ReconnectionTimeMode, StompSubscription } from '@stomp/stompjs';
 import { BoardEvent, ServerError } from './models';
 
 export type ConnectionState = 'disconnected' | 'connecting' | 'connected';
@@ -27,6 +27,11 @@ export const ROLE_CHANGED_CLOSE_CODE = 4001;
 /** The close code the server uses when it cuts off a participant the GM removed (WebSocket "policy violation"). */
 export const REMOVED_CLOSE_CODE = 1008;
 
+/** How long the client waits before it tries again after a lost connection the first time. */
+export const FIRST_RECONNECT_DELAY_MS = 1_000;
+/** The longest the client waits between two tries to reconnect. */
+export const MAX_RECONNECT_DELAY_MS = 30_000;
+
 /** STOMP over WebSocket. Reconnects automatically; the caller resyncs from a REST snapshot on every connect. */
 @Injectable({ providedIn: 'root' })
 export class BoardSocketService {
@@ -45,7 +50,11 @@ export class BoardSocketService {
     const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
     const client = new Client({
       brokerURL: `${scheme}://${location.host}/ws?participant=${encodeURIComponent(participantId)}`,
-      reconnectDelay: 3000,
+      // The first retry comes soon; then each waits twice as long, up to a limit, so a server that is down for a
+      // while (a deploy, a restart) is not asked by every open tab every few seconds.
+      reconnectDelay: FIRST_RECONNECT_DELAY_MS,
+      reconnectTimeMode: ReconnectionTimeMode.EXPONENTIAL,
+      maxReconnectDelay: MAX_RECONNECT_DELAY_MS,
       heartbeatIncoming: 10000,
       heartbeatOutgoing: 10000,
     });

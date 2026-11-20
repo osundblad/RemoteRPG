@@ -50,7 +50,7 @@ import {
 } from './sheet/sheet-draft';
 import { SheetDerivedValues } from './sheet/sheet-derived-values';
 import { SheetGearList } from './sheet/sheet-gear-list';
-import { SheetHitPoints } from './sheet/sheet-hit-points';
+import { HP_SAVE_DELAY_MS, SheetHitPoints } from './sheet/sheet-hit-points';
 import { hpRowsOf, skillRowsOf, statRowsOf, TOTAL_HP_KEY, weaponRowsOf } from './sheet/sheet-rows';
 import { armorUsed, gearLocationsOf, MIN_CURRENT_HP } from './sheet/sheet-rules';
 import { SheetSkills } from './sheet/sheet-skills';
@@ -61,9 +61,6 @@ import { Icon } from '../../ui/icon';
 import { CARD_CORNER_STYLES } from './card-corner-styles';
 
 export { canSeeSheet } from './sheet/sheet-rules';
-
-/** Changed current HP is saved once it has not been changed for this long. */
-export const HP_SAVE_DELAY_MS = 10_000;
 
 /** A current HP not saved yet: of Total HP (locationId null) or of a hit location. */
 interface PendingHp {

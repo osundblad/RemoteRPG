@@ -1,8 +1,10 @@
 import { TestBed } from '@angular/core/testing';
-import { Client } from '@stomp/stompjs';
+import { Client, ReconnectionTimeMode } from '@stomp/stompjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   BoardSocketService,
+  FIRST_RECONNECT_DELAY_MS,
+  MAX_RECONNECT_DELAY_MS,
   REMOVED_CLOSE_CODE,
   ROLE_CHANGED_CLOSE_CODE,
   SocketHandlers,
@@ -52,6 +54,13 @@ describe('BoardSocketService', () => {
     lastClient.onWebSocketClose({ code: 1006, reason: '' } as CloseEvent);
     expect(handlers.onRefused).not.toHaveBeenCalled();
     expect(service.state()).toBe('connecting');
+  });
+
+  it('waits twice as long before each new try to reconnect, up to a limit', () => {
+    expect(lastClient.reconnectDelay).toBe(FIRST_RECONNECT_DELAY_MS);
+    expect(lastClient.reconnectTimeMode).toBe(ReconnectionTimeMode.EXPONENTIAL);
+    expect(lastClient.maxReconnectDelay).toBe(MAX_RECONNECT_DELAY_MS);
+    expect(MAX_RECONNECT_DELAY_MS).toBeGreaterThan(FIRST_RECONNECT_DELAY_MS);
   });
 
   it('ignores the close of a client it has already replaced', () => {

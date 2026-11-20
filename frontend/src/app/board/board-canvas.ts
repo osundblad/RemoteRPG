@@ -96,7 +96,12 @@ export interface NoteHover {
     <div class="canvas" #host></div>
     <!-- Laid over the board by the page, e.g. the getting-started card. -->
     <ng-content />
-    @if (!map()) {
+    @if (failed()) {
+      <p class="empty failed" role="alert">
+        The board cannot be shown: this browser could not start WebGL. Turn on hardware acceleration
+        in the browser's settings, or try another browser.
+      </p>
+    } @else if (!map()) {
       <p class="empty" role="status">
         {{ loading() ? 'Loading the board...' : 'The game master has not revealed a map yet.' }}
       </p>
@@ -118,6 +123,11 @@ export interface NoteHover {
       margin: 0;
       color: var(--muted);
       pointer-events: none;
+    }
+    .failed {
+      padding: var(--space-lg);
+      text-align: center;
+      color: var(--error);
     }
     .canvas {
       width: 100%;
@@ -188,6 +198,8 @@ export class BoardCanvas implements OnDestroy {
   private readonly host = viewChild.required<ElementRef<HTMLElement>>('host');
   private pixi: PixiBoard | null = null;
   private readonly ready = signal(false);
+  /** Whether the board could not start (no WebGL), so there is nothing to draw on. */
+  protected readonly failed = signal(false);
   private destroyed = false;
 
   /** Where the shown map's board is and how large; the same object for as long as those stay the same. */
@@ -372,59 +384,73 @@ export class BoardCanvas implements OnDestroy {
   }
 
   private async init(): Promise<void> {
-    const pixi = await PixiBoard.create(this.host().nativeElement, {
-      moveToken: (tokenId, x, y, rotation, done) =>
-        this.tokenMoved.emit({ tokenId, x, y, rotation, done }),
-      addStroke: (points) =>
-        this.strokeDrawn.emit({ color: this.penColor(), width: this.penWidth(), points }),
-      eraseStroke: (id) => this.strokeErased.emit(id),
-      selectToken: (id) => this.tokenSelected.emit(id),
-      selectObject: (id) => this.objectSelected.emit(id),
-      moveObject: (objectId, x, y, rotation, done) =>
-        this.objectMoved.emit({ objectId, x, y, rotation, done }),
-      addWall: (kind, x1, y1, x2, y2) => this.wallDrawn.emit({ kind, x1, y1, x2, y2 }),
-      addWalls: (kind, segments) => this.wallsDrawn.emit({ kind, segments }),
-      toggleDoor: (id) => this.doorToggled.emit(id),
-      revealSecretDoor: (id) => this.secretRevealed.emit(id),
-      removeWall: (id) => this.wallErased.emit(id),
-      eraseWallPiece: (id, x, y) => this.wallPieceErased.emit({ id, x, y }),
-      placeNote: (x, y) => this.notePlaced.emit({ x, y }),
-      moveNote: (noteId, x, y, done) => this.noteMoved.emit({ noteId, x, y, done }),
-      openNote: (id) => this.noteOpened.emit(id),
-      hoverNote: (noteId, clientX, clientY) =>
-        this.noteHovered.emit({ noteId, x: clientX, y: clientY }),
-      pictureChanged: (size) => this.picture.set(size),
-      ping: (x, y, pull) => this.pinged.emit({ x, y, pull }),
-      placementAreaChanged: (kind, area) => this.placementAreaChanged.emit({ kind, area }),
-      hoverToken: (tokenId, x, y, radius) => {
-        if (!tokenId) {
-          this.tokenHovered.emit(null);
-          return;
-        }
-        const rect = this.host().nativeElement.getBoundingClientRect();
-        const cx = rect.left + x;
-        const cy = rect.top + y;
-        this.tokenHovered.emit({
-          tokenId,
-          left: cx - radius,
-          top: cy - radius,
-          right: cx + radius,
-          bottom: cy + radius,
-        });
-      },
-      openStates: (tokenId, x, y) => {
-        const rect = this.host().nativeElement.getBoundingClientRect();
-        this.statesRequested.emit({ tokenId, clientX: rect.left + x, clientY: rect.top + y });
-      },
-      openHitPoints: (tokenId, x, y) => {
-        const rect = this.host().nativeElement.getBoundingClientRect();
-        this.hitPointsRequested.emit({ tokenId, clientX: rect.left + x, clientY: rect.top + y });
-      },
-      openObjectMenu: (objectId, x, y) => {
-        const rect = this.host().nativeElement.getBoundingClientRect();
-        this.objectMenuRequested.emit({ objectId, clientX: rect.left + x, clientY: rect.top + y });
-      },
-    });
+    let pixi: PixiBoard;
+    try {
+      pixi = await PixiBoard.create(this.host().nativeElement, {
+        moveToken: (tokenId, x, y, rotation, done) =>
+          this.tokenMoved.emit({ tokenId, x, y, rotation, done }),
+        addStroke: (points) =>
+          this.strokeDrawn.emit({ color: this.penColor(), width: this.penWidth(), points }),
+        eraseStroke: (id) => this.strokeErased.emit(id),
+        selectToken: (id) => this.tokenSelected.emit(id),
+        selectObject: (id) => this.objectSelected.emit(id),
+        moveObject: (objectId, x, y, rotation, done) =>
+          this.objectMoved.emit({ objectId, x, y, rotation, done }),
+        addWall: (kind, x1, y1, x2, y2) => this.wallDrawn.emit({ kind, x1, y1, x2, y2 }),
+        addWalls: (kind, segments) => this.wallsDrawn.emit({ kind, segments }),
+        toggleDoor: (id) => this.doorToggled.emit(id),
+        revealSecretDoor: (id) => this.secretRevealed.emit(id),
+        removeWall: (id) => this.wallErased.emit(id),
+        eraseWallPiece: (id, x, y) => this.wallPieceErased.emit({ id, x, y }),
+        placeNote: (x, y) => this.notePlaced.emit({ x, y }),
+        moveNote: (noteId, x, y, done) => this.noteMoved.emit({ noteId, x, y, done }),
+        openNote: (id) => this.noteOpened.emit(id),
+        hoverNote: (noteId, clientX, clientY) =>
+          this.noteHovered.emit({ noteId, x: clientX, y: clientY }),
+        pictureChanged: (size) => this.picture.set(size),
+        ping: (x, y, pull) => this.pinged.emit({ x, y, pull }),
+        placementAreaChanged: (kind, area) => this.placementAreaChanged.emit({ kind, area }),
+        hoverToken: (tokenId, x, y, radius) => {
+          if (!tokenId) {
+            this.tokenHovered.emit(null);
+            return;
+          }
+          const rect = this.host().nativeElement.getBoundingClientRect();
+          const cx = rect.left + x;
+          const cy = rect.top + y;
+          this.tokenHovered.emit({
+            tokenId,
+            left: cx - radius,
+            top: cy - radius,
+            right: cx + radius,
+            bottom: cy + radius,
+          });
+        },
+        openStates: (tokenId, x, y) => {
+          const rect = this.host().nativeElement.getBoundingClientRect();
+          this.statesRequested.emit({ tokenId, clientX: rect.left + x, clientY: rect.top + y });
+        },
+        openHitPoints: (tokenId, x, y) => {
+          const rect = this.host().nativeElement.getBoundingClientRect();
+          this.hitPointsRequested.emit({ tokenId, clientX: rect.left + x, clientY: rect.top + y });
+        },
+        openObjectMenu: (objectId, x, y) => {
+          const rect = this.host().nativeElement.getBoundingClientRect();
+          this.objectMenuRequested.emit({
+            objectId,
+            clientX: rect.left + x,
+            clientY: rect.top + y,
+          });
+        },
+      });
+    } catch (error) {
+      // Without WebGL there is nothing to draw on; the template says so instead of leaving the area empty.
+      console.error('Could not start the board', error);
+      if (!this.destroyed) {
+        this.failed.set(true);
+      }
+      return;
+    }
     if (this.destroyed) {
       pixi.destroy();
       return;

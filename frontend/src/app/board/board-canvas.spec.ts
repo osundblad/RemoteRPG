@@ -50,6 +50,23 @@ describe('BoardCanvas', () => {
     return { fixture, pixi };
   }
 
+  it('says so when the browser cannot start the board, instead of showing an empty area', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(PixiBoard, 'create').mockRejectedValue(new Error('WebGL unsupported'));
+    const fixture = TestBed.createComponent(BoardCanvas);
+    fixture.componentRef.setInput('map', map as unknown as MapState);
+    fixture.componentRef.setInput('settings', settings);
+    fixture.componentRef.setInput('me', me);
+    fixture.componentRef.setInput('imageUrl', (id: string) => `/img/${id}`);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const alert = (fixture.nativeElement as HTMLElement).querySelector('[role=alert]');
+    expect(alert?.textContent).toContain('could not start WebGL');
+    expect(error).toHaveBeenCalled();
+  });
+
   it('draws the map it is given', async () => {
     const { pixi } = await render();
 

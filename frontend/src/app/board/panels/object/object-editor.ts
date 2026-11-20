@@ -6,6 +6,7 @@ import { ImageColorSelector } from '../../image-color-selector';
 import { ObjectShapeFields } from './object-shape-fields';
 import { checkedOf, valueOf } from '../../../ui/dom-events';
 import { CARD_CORNER_STYLES, closeOnEscape } from '../card-corner-styles';
+import { ROTATE_SNAP_DEGREES } from '../../pixi/turn-angle';
 
 /** How opaque darkness starts, so that the players see the floor where their PCs see into it. */
 export const DARKNESS_OPACITY = 0.6;
@@ -106,7 +107,12 @@ export function objectCommand(
       />
       <label class="field"
         >Rotation (degrees)
-        <input type="number" step="15" [value]="o.rotation" (change)="onRotation(o, $event)" />
+        <input
+          type="number"
+          [step]="rotateStep"
+          [value]="o.rotation"
+          (change)="onRotation(o, $event)"
+        />
       </label>
       <label class="field" title="How see-through the object is drawn, its image included"
         >Opacity (%)
@@ -199,6 +205,8 @@ export class ObjectEditor {
   protected readonly actions = inject(BoardActions);
 
   protected readonly maxVision = MAX_VISION_RADIUS;
+  /** The rotation field steps by the angle Alt snaps a turn to. */
+  protected readonly rotateStep = ROTATE_SNAP_DEGREES;
   protected readonly colorTitle = OBJECT_COLOR_TITLE;
   protected readonly command = objectCommand;
 

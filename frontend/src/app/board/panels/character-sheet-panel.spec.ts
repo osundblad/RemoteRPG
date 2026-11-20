@@ -427,7 +427,10 @@ describe('CharacterSheetPanel', () => {
       await vi.advanceTimersByTimeAsync(6_000);
       await type('Total HP', '7');
       await type('Head', '3'); // the stored value: nothing to save
-      expect(root.querySelector('.unsaved-note')).not.toBeNull();
+      // The note tells the same delay the save waits for.
+      expect(root.querySelector('.unsaved-note')?.textContent).toContain(
+        'saved 10 s after the last change',
+      );
       await vi.advanceTimersByTimeAsync(9_999);
       expect(setCurrentHp).not.toHaveBeenCalled();
 
