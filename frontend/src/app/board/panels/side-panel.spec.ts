@@ -288,6 +288,7 @@ describe('SidePanel descriptions', () => {
     round: false,
     stackOrder: 1,
     color: '#808080',
+    overheadImageId: null,
   } satisfies MapObject;
 
   /** A side panel whose selection follows what it picks, like the board page's. */

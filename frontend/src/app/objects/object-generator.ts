@@ -49,9 +49,17 @@ export interface ObjectSpec {
   blocksVision: boolean;
   /** Darkness: how far a PC sees into it, in squares; null for an ordinary object. */
   visionLimit: number | null;
-  /** Whether it has a picture; darkness, for one, is a plain colored shape. */
+  /**
+   * Whether it has a picture beneath the tokens; darkness, for one, is a plain colored shape, and a tree whose crown
+   * is over the tokens has only that picture.
+   */
   image: boolean;
+  /** Whether it has a picture over the tokens, such as a tree's crown or a house's roof (see {@link ObjectGenerator.drawOverhead}). */
+  overhead: boolean;
 }
+
+/** Which of an object's pictures: the one beneath the tokens, or the one over them. */
+export type PicturePart = 'ground' | 'overhead';
 
 export type GeneratorId =
   'tree' | 'pond' | 'stonePool' | 'table' | 'statue' | 'building' | 'effect';
@@ -74,10 +82,31 @@ export interface ObjectGenerator {
    */
   detailLevels?: number;
   /**
-   * Draws the picture on a transparent canvas of {@code spec.width × spec.height} squares at
-   * {@link PX_PER_SQUARE}; the same settings and seed always draw the same picture.
+   * Draws the picture beneath the tokens on a transparent canvas of {@code spec.width × spec.height} squares at
+   * {@link PX_PER_SQUARE}; the same settings and seed always draw the same picture. Not called when the spec has no
+   * {@link ObjectSpec.image}.
    */
   draw(ctx: CanvasRenderingContext2D, settings: Settings, seed: number): void;
+  /**
+   * Draws the picture over the tokens, on a canvas like {@link draw}'s, when the spec has {@link ObjectSpec.overhead};
+   * left out by generators that never have one.
+   */
+  drawOverhead?(ctx: CanvasRenderingContext2D, settings: Settings, seed: number): void;
+}
+
+/** Draws the item's picture beneath or over the tokens, as its generator does. */
+export function drawPart(
+  generator: ObjectGenerator,
+  part: PicturePart,
+  ctx: CanvasRenderingContext2D,
+  settings: Settings,
+  seed: number,
+): void {
+  if (part === 'overhead') {
+    generator.drawOverhead?.(ctx, settings, seed);
+  } else {
+    generator.draw(ctx, settings, seed);
+  }
 }
 
 /** The setting as text, or its default when missing. */
@@ -128,12 +157,14 @@ export function detailLevel(generator: ObjectGenerator, settings: Settings): num
 
 /** What sets one generator's objects apart; {@link baseSpec} fills in the rest. */
 export type SpecParts = Pick<ObjectSpec, 'name' | 'width' | 'height' | 'color'> &
-  Partial<Pick<ObjectSpec, 'round' | 'opacity' | 'blocksVision' | 'visionLimit' | 'image'>>;
+  Partial<
+    Pick<ObjectSpec, 'round' | 'opacity' | 'blocksVision' | 'visionLimit' | 'image' | 'overhead'>
+  >;
 
 /**
  * The map object a generator describes, named with a capital first letter and without a description; unless the
- * parts say otherwise, a solid rectangle with a picture that neither blocks vision nor is darkness. The fields keep
- * the order objects.json has always had them in.
+ * parts say otherwise, a solid rectangle with a picture beneath the tokens and none over them, that neither blocks
+ * vision nor is darkness. The fields keep the order objects.json has always had them in.
  */
 export function baseSpec(parts: SpecParts): ObjectSpec {
   return {
@@ -147,6 +178,7 @@ export function baseSpec(parts: SpecParts): ObjectSpec {
     blocksVision: parts.blocksVision ?? false,
     visionLimit: parts.visionLimit ?? null,
     image: parts.image ?? true,
+    overhead: parts.overhead ?? false,
   };
 }
 

@@ -48,9 +48,13 @@ public class ObjectImportService {
     /** Space between imported objects, in squares. */
     private static final double GAP_SQUARES = 0.5;
 
-    /** One object of {@value #OBJECTS_FILE}; only the name and size are required. */
+    /**
+     * One object of {@value #OBJECTS_FILE}; only the name and size are required. {@code image} and
+     * {@code overheadImage} (the picture drawn over the tokens) are paths of files in the archive.
+     */
     public record ObjectEntry(String name, String description, Double width, Double height, Boolean round,
-                              String color, Double opacity, Boolean blocksVision, Integer visionLimit, String image) {
+                              String color, Double opacity, Boolean blocksVision, Integer visionLimit, String image,
+                              String overheadImage) {
     }
 
     /** The whole of {@value #OBJECTS_FILE}. */
@@ -125,6 +129,10 @@ public class ObjectImportService {
             MapObject object = object(sessionId, mapId, entry, ++stackOrder);
             if (entry.image() != null && !entry.image().isBlank()) {
                 object.setImageId(stored.computeIfAbsent(entry.image(),
+                        path -> storeImage(sessionId, folder, path, files.get(path))));
+            }
+            if (entry.overheadImage() != null && !entry.overheadImage().isBlank()) {
+                object.setOverheadImageId(stored.computeIfAbsent(entry.overheadImage(),
                         path -> storeImage(sessionId, folder, path, files.get(path))));
             }
             placed.add(object);

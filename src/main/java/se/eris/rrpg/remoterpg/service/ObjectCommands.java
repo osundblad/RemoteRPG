@@ -98,6 +98,7 @@ public class ObjectCommands {
                 offset(original.getX()), offset(original.getY()), original.getWidth(), original.getHeight(),
                 objects.maxStackOrder(mapId) + 1);
         copy.setDescription(original.getDescription());
+        copy.setOverheadImageId(original.getOverheadImageId());
         copy.setColor(original.getColor());
         copy.setRotation(original.getRotation());
         copy.setPlayersCanMove(original.isPlayersCanMove());
@@ -178,7 +179,7 @@ public class ObjectCommands {
     }
 
     /**
-     * GM only: name, description, picture, size, whether players may move it, whether they can see it, whether it
+     * GM only: name, description, picture and overhead picture, size, whether players may move it, whether they can see it, whether it
      * blocks the view, its form (rectangle or round), and its color.
      */
     public BoardEvent updateObject(ParticipantPrincipal actor, UUID sessionId, UUID mapId, UpdateObjectCommand cmd) {
@@ -190,6 +191,7 @@ public class ObjectCommands {
                 .orElseThrow(() -> Errors.notFound("Object not found"));
         String name = objectName(cmd.name());
         requireImage(sessionId, cmd.imageId());
+        requireImage(sessionId, cmd.overheadImageId());
         if (cmd.color() != null) {
             requireColor(cmd.color());
         }
@@ -203,6 +205,7 @@ public class ObjectCommands {
                 || object.isRound() != cmd.round()));
         object.setName(name);
         object.setImageId(cmd.imageId());
+        object.setOverheadImageId(cmd.overheadImageId());
         object.setWidth(width);
         object.setHeight(height);
         object.setPlayersCanMove(cmd.playersCanMove());

@@ -49,6 +49,12 @@ public class MapObject extends NewEntity {
     /** Null for an object without an image, drawn as a plain shape. */
     private UUID imageId;
 
+    /**
+     * A second picture drawn over the tokens, such as a tree's crown or a house's roof, and see-through while a token is
+     * under it; null for none. An object with only this picture shows nothing beneath the tokens.
+     */
+    private UUID overheadImageId;
+
     /** As {@code #rrggbb} or, see-through, {@code #rrggbbaa}; the object is drawn in it when it has no image. */
     @Column(nullable = false, length = 9)
     private String color = DEFAULT_COLOR;

@@ -3,6 +3,7 @@ import { MapObject, MAX_VISION_RADIUS, UpdateObjectCommand } from '../../../core
 import { readNumberField } from '../../../core/number-field';
 import { BoardActions } from '../../../pages/board/board-actions';
 import { ImageColorSelector } from '../../image-color-selector';
+import { ImageSelector } from '../../image-selector';
 import { ObjectShapeFields } from './object-shape-fields';
 import { checkedOf, valueOf } from '../../../ui/dom-events';
 import { CARD_CORNER_STYLES, closeOnEscape } from '../card-corner-styles';
@@ -14,10 +15,16 @@ export const DARKNESS_OPACITY = 0.6;
 /** The title of an object's color field: what the color is for. */
 export const OBJECT_COLOR_TITLE = 'The color of the object when it has no image';
 
+/** The title of an object's overhead picture: what it is for. */
+export const OVERHEAD_TITLE =
+  'A picture drawn over the tokens, such as a tree crown or a roof; see-through while a token is under it';
+
 /** A picture uploaded for the selected object, to set once stored. */
 export interface ObjectPictureFile {
   objectId: string;
   file: File;
+  /** The picture drawn over the tokens rather than the one beneath them. */
+  overhead?: boolean;
 }
 
 /** The update command for an object with some fields changed. */
@@ -39,19 +46,20 @@ export function objectCommand(
     description: o.description ?? '',
     visionLimit: o.visionLimit,
     opacity: o.opacity,
+    overheadImageId: o.overheadImageId,
     ...change,
   };
 }
 
 /**
- * The GM's editor of an object on the map: name, description, picture or color, shape and size, rotation, opacity,
+ * The GM's editor of an object on the map: name, description, picture or color, the picture over the tokens, shape and size, rotation, opacity,
  * whether players may move and turn it, whether they can see it, and whether it blocks the PCs' view or is darkness
  * they see only a few squares into. Each field changes the object when it is left (a picture once chosen); Done, on the
  * top right of the card, or Escape closes the editor. It takes the focus, on the name, when it opens.
  */
 @Component({
   selector: 'app-object-editor',
-  imports: [ImageColorSelector, ObjectShapeFields],
+  imports: [ImageColorSelector, ImageSelector, ObjectShapeFields],
   host: { '(keydown.escape)': 'close($event)' },
   template: `
     @let o = object();
@@ -95,6 +103,20 @@ export function objectCommand(
         (imageChosen)="actions.updateObject(command(o, { imageId: $event.id }))"
         (cleared)="actions.updateObject(command(o, { imageId: null }))"
         (colorChange)="actions.updateObject(command(o, { color: $event }))"
+      />
+      <app-image-selector
+        imageType="OBJECT"
+        title="Over the tokens"
+        qualifier="over the tokens"
+        [loadImages]="actions.loadObjectImages"
+        [imageUrl]="actions.imageUrl"
+        [currentImageId]="o.overheadImageId"
+        [resetKey]="o.id"
+        [clearable]="!!o.overheadImageId"
+        [attr.title]="overheadTitle"
+        (fileChosen)="actions.setObjectPicture({ objectId: o.id, file: $event, overhead: true })"
+        (imageChosen)="actions.updateObject(command(o, { overheadImageId: $event.id }))"
+        (cleared)="actions.updateObject(command(o, { overheadImageId: null }))"
       />
       <app-object-shape-fields
         [group]="'shape-' + o.id"
@@ -208,6 +230,7 @@ export class ObjectEditor {
   /** The rotation field steps by the angle Alt snaps a turn to. */
   protected readonly rotateStep = ROTATE_SNAP_DEGREES;
   protected readonly colorTitle = OBJECT_COLOR_TITLE;
+  protected readonly overheadTitle = OVERHEAD_TITLE;
   protected readonly command = objectCommand;
 
   protected onDescription(o: MapObject, event: Event): void {

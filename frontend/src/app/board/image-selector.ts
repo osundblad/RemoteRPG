@@ -196,6 +196,11 @@ export class ImageSelector {
   readonly titleOnlyWithImage = input(false, { transform: booleanAttribute });
   /** Which kind of image the search looks through, used for the search label. */
   readonly imageType = input.required<ImageType>();
+  /**
+   * What sets this picture apart from another of the same kind beside it (such as "over the tokens"), added to the
+   * labels of its controls so each can be told from the other; null for none.
+   */
+  readonly qualifier = input<string | null>(null);
   /** Loads the campaign's images of this type on demand, for the search. */
   readonly loadImages = input<() => Promise<readonly ImageInfo[]>>(() => Promise.resolve([]));
   /** Builds the URL for an image's bytes, for the search thumbnails. */
@@ -221,6 +226,14 @@ export class ImageSelector {
   protected readonly usingLibrary = signal(false);
   protected readonly libraryError = signal(false);
   protected readonly clearTexts = computed(() => {
+    const qualifier = this.qualifier();
+    if (qualifier) {
+      return {
+        label: `Remove image ${qualifier}`,
+        heading: `Remove image ${qualifier}?`,
+        message: `The image ${qualifier} will be removed.`,
+      };
+    }
     switch (this.imageType()) {
       case 'BACKGROUND':
         return {
@@ -258,23 +271,29 @@ export class ImageSelector {
   protected readonly searchLabel = computed(() => {
     switch (this.imageType()) {
       case 'BACKGROUND':
-        return 'Search campaign backgrounds';
+        return this.qualified('Search campaign backgrounds');
       case 'OBJECT':
-        return 'Search campaign object pictures';
+        return this.qualified('Search campaign object pictures');
       default:
-        return 'Search campaign token pictures';
+        return this.qualified('Search campaign token pictures');
     }
   });
   protected readonly fileLabel = computed(() => {
     switch (this.imageType()) {
       case 'BACKGROUND':
-        return 'Choose background image';
+        return this.qualified('Choose background image');
       case 'OBJECT':
-        return 'Choose object image';
+        return this.qualified('Choose object image');
       default:
-        return 'Choose token image';
+        return this.qualified('Choose token image');
     }
   });
+
+  /** The label with the {@link qualifier} after it, if any. */
+  private qualified(label: string): string {
+    const qualifier = this.qualifier();
+    return qualifier ? `${label} ${qualifier}` : label;
+  }
 
   /** The images whose folder and name hold every word typed, in any case. */
   protected readonly matches = computed(() => {

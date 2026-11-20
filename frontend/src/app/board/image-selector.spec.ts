@@ -170,6 +170,23 @@ describe('ImageSelector', () => {
     expect(search.getAttribute('aria-label')).toBe('Search campaign token pictures');
   });
 
+  it('tells its controls apart from those of a picture of the same kind beside it', async () => {
+    const { fixture, el } = await setup((f) => {
+      f.componentRef.setInput('imageType', 'OBJECT');
+      f.componentRef.setInput('qualifier', 'over the tokens');
+      f.componentRef.setInput('clearable', true);
+    });
+    const label = (selector: string) => el.querySelector(selector)?.getAttribute('aria-label');
+    expect(label('input[type=file]')).toBe('Choose object image over the tokens');
+    expect(label('input[type=search]')).toBe('Search campaign object pictures over the tokens');
+    expect(label('button.trash')).toBe('Remove image over the tokens');
+    (el.querySelector('button.trash') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(el.querySelector('[role=dialog]')?.textContent).toContain(
+      'The image over the tokens will be removed.',
+    );
+  });
+
   it('shows no heading without a title', async () => {
     const { el } = await setup();
     expect(el.querySelector('.hint')).toBeNull();

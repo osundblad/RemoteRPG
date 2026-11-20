@@ -185,6 +185,7 @@ describe('BoardCommands', () => {
       importObjects: vi.fn(() => Promise.resolve(1)),
       removeToken: vi.fn(),
       updateToken: vi.fn(),
+      updateObject: vi.fn(),
     };
     // The view shows the middle of the board, away from the placement areas along its edges.
     const viewRect = signal({ x: 700, y: 350, width: 700, height: 700 });
@@ -318,6 +319,30 @@ describe('BoardCommands', () => {
       ['Chair 2', 16 * 70 + 35, 18 * 70 + 35],
     ]);
     expect(commands.placedNotice()?.text).toBe('2 new objects are in the object area.');
+  });
+
+  it('sets an uploaded picture beneath the tokens or over them, keeping the other one', async () => {
+    const { commands, store, maps, upload } = setup();
+    const house = { id: 'inn', name: 'Inn', imageId: 'inside', overheadImageId: 'roof' };
+    maps.update((all) =>
+      all.map((m) => (m.id === 'm1' ? ({ ...m, objects: [house] } as unknown as MapState) : m)),
+    );
+    const file = new File(['x'], 'picture.png');
+
+    const roof = commands.setObjectPicture({ objectId: 'inn', file, overhead: true });
+    await upload('new roof');
+    await roof;
+    const inside = commands.setObjectPicture({ objectId: 'inn', file });
+    await upload('new inside');
+    await inside;
+
+    expect(store.uploadImage).toHaveBeenCalledWith(file, 'OBJECT');
+    expect(
+      store.updateObject.mock.calls.map(([c]) => [c.objectId, c.imageId, c.overheadImageId]),
+    ).toEqual([
+      ['inn', 'inside', 'new roof'],
+      ['inn', 'new inside', 'roof'],
+    ]);
   });
 
   it('copies PCs to the PC area and NPCs to the NPC area', () => {

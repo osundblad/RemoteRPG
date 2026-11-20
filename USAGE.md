@@ -238,7 +238,8 @@ end of a row:
 - **Eye (GM):** reveal the object to the players, or hide it again (with several selected: all of them, as the one
   clicked). New objects start hidden.
 - **Pencil (GM):** open the object's editor below the list: **Name**, **Description** (Markdown, shown to the players
-  once the object is revealed), image or color, shape and size, rotation, **Opacity** (10 to 100%, how see-through
+  once the object is revealed), image or color, a picture **Over the tokens** (see below), shape and size, rotation,
+  **Opacity** (10 to 100%, how see-through
   it is drawn, image included, for things like smoke, water or glass), and whether players can move it, see it, and
   whether it blocks the field of vision or is **Darkness**. The pencil on the selected object's card, or a double-click
   on its name, opens it too. Changes are saved as you make them; press **Done** on the top of the card, Escape, the
@@ -261,6 +262,15 @@ Below the list the GM also finds:
   new object. Their pictures
   go into the campaign's image library, under **Objects/** and the zip's name (`Forest.objects.zip` →
   `Objects/Forest`), to reuse for other objects. **Make objects** opens the object generator; its **Board** button returns to the board.
+
+**Over the tokens:** an object can have a second picture drawn over the tokens, such as a tree's crown or a house's
+roof. It turns see-through (to 35% of its opacity) while the centre of a token is under it, so the token shows, and
+covers the object again when the token leaves; it follows the token as it is dragged. For each viewer it fades over
+the tokens they see: a player's roof fades over their own PC and over the NPCs they can see, the GM's also over the
+NPCs inside that the players cannot see. With fog of war it is darkened like the ground around it. It only draws:
+clicks go through to the tokens beneath it, or to the object itself where there are none. An object can have both
+pictures (the inside of a house beneath the tokens, its roof over them), or only the one over the tokens (a tree).
+The picture over the tokens does not block vision; draw the walls of a house as walls.
 
 **Darkness** (with fog of war) turns an object into an area the PCs can barely see in, such as a darkness spell. A
 line of sight reaches only **Vision inside** squares (0 to 30) into it, whether the PC stands inside it or looks in
@@ -599,7 +609,9 @@ stores nothing on the server. Its settings and the set being made are remembered
 
 - Pick a kind in the tabs and set it up; the preview shows the object over the board's squares, at its size.
   - **Trees:** a leafy tree, pine, palm, dead tree or bush; summer, spring (in bloom), autumn, winter (snowy) or dark
-    forest colors; size in squares across. **Blocks vision** makes it block the PCs' view with fog of war.
+    forest colors; size in squares across. **Blocks vision** makes it block the PCs' view with fog of war. **Over the
+    tokens** (on by default) draws the whole tree [over the tokens](#the-objects-panel), see-through while one is
+    under it.
   - **Level of detail** (trees and ponds, so far): the upright slider beside the preview, from **Simple** at the bottom
     (drawn as shapes and inked, a little like a cartoon) to **Detailed** at the top (the default: lifelike foliage,
     feathery palm fronds, branching dead trees, ponds with soft shadows and textures). It is greyed out for objects
@@ -623,8 +635,10 @@ stores nothing on the server. Its settings and the set being made are remembered
     fountain's statue is one of the figures standing up.
   - **Buildings:** a cottage, house or hall (by its size) with wooden, stone or timber-framed walls and a roof of
     thatch, wooden shingles, slate or clay tiles; 0 to 4 chimneys (at the gable ends first, then on the long walls);
-    seen from outside (blocking vision; smoke from the chimneys, snow on the roof) or inside without the roof (floor,
-    walls with a door and windows, a fire in a hearth under each chimney).
+    seen from outside (blocking vision; smoke from the chimneys, snow on the roof), inside without the roof (floor,
+    walls with a door and windows, a fire in a hearth under each chimney), or inside with the roof
+    [over the tokens](#the-objects-panel): two pictures of the same house, the roof see-through while a token is
+    inside (draw its walls as walls on the map to block vision).
   - **Condition** (pools, statues and buildings): well kept, weathered (moss, cracks, verdigris on bronze) or old
     and broken (stones missing from a pool's rim or its concrete spalled, and its water low; a statue's head knocked
     off, leaving a stump, or what it holds snapped, or both, the pieces lying about it (a giant face loses its
@@ -638,7 +652,8 @@ stores nothing on the server. Its settings and the set being made are remembered
 - In **The set**, rename an object, click its picture to bring it back to the generator (to make another like it),
   or remove it.
 - **Download zip** saves the set as `<File name>.objects.zip`: `objects.json` (each object's name, size, shape,
-  color, opacity, whether it blocks vision or is darkness, and its picture) and the PNG pictures. Import it in a
+  color, opacity, whether it blocks vision or is darkness, and its pictures beneath and over the tokens) and the PNG
+  pictures (a house's roof as `<name> overhead.png`). Import it in a
   campaign with **Import objects (zip)** in the [Objects panel](#the-objects-panel).
 
 ## Image library

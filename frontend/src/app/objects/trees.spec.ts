@@ -91,3 +91,21 @@ describe('palms and dead trees', () => {
     expect(dead.filter((c) => c.name === 'closePath').length).toBeGreaterThan(60);
   });
 });
+
+describe('a tree over the tokens', () => {
+  it('is all crown, over the tokens, unless the GM keeps it beneath them', () => {
+    expect(TREES.spec(TREES.defaults)).toMatchObject({ image: false, overhead: true });
+    expect(TREES.spec({ ...TREES.defaults, overhead: false })).toMatchObject({
+      image: true,
+      overhead: false,
+    });
+  });
+
+  it('draws the whole tree over the tokens', () => {
+    const px = 3 * PX_PER_SQUARE;
+    const over = recordingContext(px, px);
+    TREES.drawOverhead!(over.ctx, TREES.defaults, 4);
+    expect(over.calls.length).toBeGreaterThan(0);
+    expect(over.calls).toEqual(draw('leafy', 'summer', 3, 4).calls);
+  });
+});

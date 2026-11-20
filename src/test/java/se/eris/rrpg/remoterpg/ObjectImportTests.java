@@ -26,6 +26,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -134,6 +135,28 @@ class ObjectImportTests {
         List<ImageDto> library = images.describeBySessionIdAndType(sessionId, ImageType.OBJECT);
         assertThat(library).extracting(ImageDto::name, ImageDto::folder)
                 .containsExactlyInAnyOrder(tuple("Oak", "Objects/Forest"), tuple("Pond", "Objects/Forest"));
+    }
+
+    @Test
+    void anObjectGetsItsOverheadPicture_aHouseItsRoofOverItsInsideAndATreeOnlyItsCrown() throws IOException {
+        byte[] archive = objectsArchive("""
+                [{"name":"House","width":4,"height":3,"image":"images/Inside.png","overheadImage":"images/Roof.png"},
+                 {"name":"Oak","width":3,"round":true,"overheadImage":"images/Oak.png"}]""",
+                "images/Inside.png", "images/Roof.png", "images/Oak.png");
+
+        List<BoardEvent> events = importArchive(gm, archive);
+
+        assertThat(events).extracting(e -> e.object().overheadImageId()).doesNotContainNull();
+        List<MapObject> placed = onMap();
+        assertThat(placed.get(0).getImageId()).isNotNull().isNotEqualTo(placed.get(0).getOverheadImageId());
+        assertThat(placed.get(1).getImageId()).isNull();
+        Map<UUID, String> names = new HashMap<>();
+        images.describeBySessionIdAndType(sessionId, ImageType.OBJECT).forEach(i -> names.put(i.id(), i.name()));
+        assertThat(names.get(placed.get(0).getOverheadImageId())).isEqualTo("Roof");
+        assertThat(names.get(placed.get(1).getOverheadImageId())).isEqualTo("Oak");
+        assertThatThrownBy(() -> importArchive(gm, objectsArchive(
+                "[{\"name\":\"A\",\"width\":1,\"overheadImage\":\"images/Gone.png\"}]")))
+                .hasMessageContaining("no image \"images/Gone.png\"");
     }
 
     @Test

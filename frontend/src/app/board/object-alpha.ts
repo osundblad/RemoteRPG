@@ -18,3 +18,20 @@ export function objectAlpha(object: MapObject, isGm: boolean, centreExplored: bo
   const alpha = darkness ? Math.min(object.opacity, GM_DARKNESS_ALPHA) : object.opacity;
   return shown ? alpha : alpha / 2;
 }
+
+/** How opaque an object's picture over the tokens is drawn, compared with the object, while a token is under it. */
+export const OVERHEAD_FADED_ALPHA = 0.35;
+
+/**
+ * How opaque an object's picture over the tokens (a crown, a roof) is drawn: as the object (see {@link objectAlpha}),
+ * and see-through while {@code covering} a token the viewer sees, so the token shows.
+ */
+export function overheadAlpha(
+  object: MapObject,
+  isGm: boolean,
+  centreExplored: boolean,
+  covering: boolean,
+): number {
+  const alpha = objectAlpha(object, isGm, centreExplored);
+  return covering ? alpha * OVERHEAD_FADED_ALPHA : alpha;
+}

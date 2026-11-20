@@ -1489,3 +1489,82 @@ test('pings on another map make its tab blink, and the GM can pull everybody the
   await gmContext.close();
   await playerContext.close();
 });
+
+test("an object's picture over the tokens turns see-through while a token is under it", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/');
+  await page.getByLabel('Campaign name').fill('Roof campaign');
+  await page.getByLabel('Your name').first().fill('Gwen');
+  await page.getByRole('button', { name: /Create game/ }).click();
+  await expect(page.getByRole('status', { name: 'Connected' })).toBeVisible();
+  // With fog of war the fog is drawn over the roof again, cut to its picture.
+  await show(page, 'Map');
+  await page.getByLabel('Fog of war', { exact: true }).check();
+
+  // A house as large as an object may be, with only a roof, over the tokens.
+  await show(page, 'Objects');
+  await page.getByRole('button', { name: 'New object' }).click();
+  await page.getByLabel('Name', { exact: true }).fill('House');
+  await page.getByLabel('Width (squares)').fill('50');
+  await page.getByLabel('Height (squares)').fill('50');
+  await page.getByRole('button', { name: 'Add to board' }).click();
+  await page.getByRole('button', { name: 'Edit House' }).click();
+  await page
+    .getByLabel('Choose object image over the tokens')
+    .setInputFiles({ name: 'roof.png', mimeType: 'image/png', buffer: pngOf(64, 64) });
+  const house = async () => (await snapshotOf(page)).maps[0].objects[0];
+  await expect.poll(async () => (await house())?.overheadImageId).toBeTruthy();
+  expect((await house()).imageId).toBeNull();
+  await page.locator('app-object-panel').getByRole('button', { name: 'Done' }).click();
+
+  // It starts in the objects area, its top left corner there. Dragged by its roof (presses go through it to the
+  // object beneath), a step at a time at the scale that fits the board, it comes to lie over the whole board.
+  await show(page, 'Play');
+  await page.getByRole('button', { name: 'Fit view' }).click();
+  await page.waitForTimeout(300);
+  const { worldWidth, worldHeight } = (await snapshotOf(page)).maps[0];
+  const box = (await page.locator('.canvas canvas').boundingBox())!;
+  const scale = Math.min(box.width / worldWidth, box.height / worldHeight) * 0.95;
+  const middle = { x: worldWidth / 2, y: worldHeight / 2 };
+  const step = (from: number, to: number) => Math.max(-250, Math.min(250, (to - from) * scale));
+  for (let i = 0; i < 8; i++) {
+    const before = await house();
+    if (Math.hypot(before.x - middle.x, before.y - middle.y) < 35) {
+      break;
+    }
+    const at = await centreOn(page, 'House', 'Objects');
+    await drag(page, at, {
+      x: at.x + step(before.x, middle.x),
+      y: at.y + step(before.y, middle.y),
+    });
+    await expect
+      .poll(async () => {
+        const after = await house();
+        return after.x !== before.x || after.y !== before.y;
+      })
+      .toBe(true);
+  }
+  const placed = await house();
+  expect(Math.hypot(placed.x - middle.x, placed.y - middle.y)).toBeLessThan(35);
+
+  const centre = await centreOn(page, 'House', 'Objects');
+  const roof = () =>
+    page.screenshot({ clip: { x: centre.x - 10, y: centre.y - 10, width: 20, height: 20 } });
+  const covered = await roof();
+
+  // A PC anywhere on the board is under the roof, which turns see-through so it shows.
+  await show(page, 'PCs/NPCs');
+  await page.getByRole('button', { name: 'New PC' }).click();
+  await page.getByLabel('Name', { exact: true }).fill('Alice');
+  await page.getByRole('button', { name: 'Add to board' }).click();
+  await expect.poll(async () => (await snapshotOf(page)).maps[0].tokens.length).toBe(1);
+  await expect.poll(async () => (await roof()).equals(covered)).toBe(false);
+
+  // Without it the roof covers the board again.
+  await page.getByRole('button', { name: 'Delete Alice' }).click();
+  await expect.poll(async () => (await roof()).equals(covered)).toBe(true);
+  expect(errors).toEqual([]);
+});

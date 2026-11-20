@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { MapObject, UpdateObjectCommand } from '../../core/models';
+import { ImageInfo, MapObject, UpdateObjectCommand } from '../../core/models';
 import { SettingsService } from '../../core/settings.service';
 import { provideBoardActions, providedBoardActions } from '../../../testing/board-actions';
 import { colorSwatch, pickColor } from '../../../testing/dom-helpers';
@@ -9,6 +9,7 @@ import { dataTransfer, dragEvent } from '../../../testing/drag-events';
 import { LIST_FILTER_FROM } from './entity-row-styles';
 import { movedTo, NewObject, ObjectPanel } from './object-panel';
 import { DARKNESS_OPACITY } from './object/object-editor';
+import { ImageSelector } from '../image-selector';
 import { NewObjectForm } from './object/new-object-form';
 import { ROTATE_SNAP_DEGREES } from '../pixi/turn-angle';
 
@@ -89,6 +90,7 @@ describe('ObjectPanel', () => {
     color: '#808080',
     round: false,
     stackOrder: 1,
+    overheadImageId: null,
   };
 
   function setup(selected: MapObject | null, { editing = true, readOnly = false } = {}) {
@@ -170,6 +172,29 @@ describe('ObjectPanel', () => {
     expect(changes).toEqual([expect.objectContaining({ objectId: 'o1', name: 'Desk' })]);
     expect(done).toBe(1);
     el.remove();
+  });
+
+  it('sets, uploads and removes the picture over the tokens, and keeps it when anything else changes', () => {
+    const { fixture, field } = setup({ ...table, overheadImageId: 'roof' });
+    const actions = providedBoardActions();
+    const changes: UpdateObjectCommand[] = [];
+    actions.updateObject.mockImplementation((c) => changes.push(c));
+    const overhead = fixture.debugElement
+      .queryAll(By.directive(ImageSelector))
+      .map((d) => d.componentInstance as ImageSelector)
+      .find((s) => s.title() === 'Over the tokens')!;
+    expect(overhead.currentImageId()).toBe('roof');
+    expect(overhead.clearable()).toBe(true);
+
+    overhead.imageChosen.emit({ id: 'crown' } as ImageInfo);
+    overhead.cleared.emit();
+    const file = new File(['x'], 'roof.png');
+    overhead.fileChosen.emit(file);
+    enter(field('Opacity'), '50');
+
+    expect(changes.map((c) => c.overheadImageId)).toEqual(['crown', null, 'roof']);
+    expect(changes.map((c) => c.imageId)).toEqual(['i1', 'i1', 'i1']);
+    expect(actions.setObjectPicture).toHaveBeenCalledWith({ objectId: 'o1', file, overhead: true });
   });
 
   it('makes the selected object darkness, see-through and at first with no vision inside it', () => {

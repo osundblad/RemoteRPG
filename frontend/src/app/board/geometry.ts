@@ -211,3 +211,71 @@ export function snapObjectCentre(
     y: Math.round((y - halfHeight) / step) * step + halfHeight,
   };
 }
+
+/** An object's place, size and form, as {@link insideObject} needs them. */
+export interface ObjectFootprint {
+  /** The centre, in board pixels. */
+  x: number;
+  y: number;
+  /** In squares, before rotation; a round object is {@code width} across. */
+  width: number;
+  height: number;
+  /** Clockwise, in degrees. */
+  rotation: number;
+  round: boolean;
+}
+
+/**
+ * Whether the board point (px, py) lies on an object: in its rectangle, turned about its centre, or in its disc when
+ * it is round. Points on the edge count. {@code square} is the size of a square in board pixels.
+ */
+export function insideObject(
+  object: ObjectFootprint,
+  px: number,
+  py: number,
+  square: number,
+): boolean {
+  const dx = px - object.x;
+  const dy = py - object.y;
+  const edge = 1e-9;
+  if (object.round) {
+    return Math.hypot(dx, dy) <= (object.width * square) / 2 + edge;
+  }
+  // The point turned back by the object's rotation, so the rectangle lies along the axes.
+  const radians = (object.rotation * Math.PI) / 180;
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+  const along = dx * cos + dy * sin;
+  const across = -dx * sin + dy * cos;
+  return (
+    Math.abs(along) <= (object.width * square) / 2 + edge &&
+    Math.abs(across) <= (object.height * square) / 2 + edge
+  );
+}
+
+/**
+ * The smallest rectangle along the axes that holds the object, turned as it is, in board pixels. {@code square} is
+ * the size of a square in board pixels.
+ */
+export function objectBounds(
+  object: ObjectFootprint,
+  square: number,
+): { left: number; top: number; right: number; bottom: number } {
+  let halfWidth = (object.width * square) / 2;
+  let halfHeight = object.round ? halfWidth : (object.height * square) / 2;
+  if (!object.round) {
+    const radians = (object.rotation * Math.PI) / 180;
+    const cos = Math.abs(Math.cos(radians));
+    const sin = Math.abs(Math.sin(radians));
+    [halfWidth, halfHeight] = [
+      halfWidth * cos + halfHeight * sin,
+      halfWidth * sin + halfHeight * cos,
+    ];
+  }
+  return {
+    left: object.x - halfWidth,
+    top: object.y - halfHeight,
+    right: object.x + halfWidth,
+    bottom: object.y + halfHeight,
+  };
+}

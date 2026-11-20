@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.WallKind;
@@ -36,12 +37,14 @@ import se.eris.rrpg.remoterpg.dto.SheetInput;
 import se.eris.rrpg.remoterpg.dto.StrokeDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.UpdateNoteCommand;
+import se.eris.rrpg.remoterpg.dto.UpdateObjectCommand;
 import se.eris.rrpg.remoterpg.dto.WallDto;
 import se.eris.rrpg.remoterpg.dto.WallIdCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardSettings;
 import se.eris.rrpg.remoterpg.service.BoardValidation;
 import se.eris.rrpg.remoterpg.service.DrawingCommands;
+import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.NoteCommands;
 import se.eris.rrpg.remoterpg.service.ObjectCommands;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
@@ -84,6 +87,8 @@ class UndoTests {
     UndoService undoService;
     @Autowired
     CharacterSheets characterSheets;
+    @Autowired
+    ImageService images;
 
     ParticipantPrincipal gm;
     ParticipantPrincipal player;
@@ -266,6 +271,21 @@ class UndoTests {
 
         assertThat(map().objects()).extracting(MapObjectDto::id).containsExactlyInAnyOrder(table, well);
         assertThat(map().objects()).extracting(MapObjectDto::description).contains("A sturdy table");
+    }
+
+    @Test
+    void putsBackAnObjectWithItsPictureOverTheTokens() {
+        UUID crown = images.store(gm, sessionId, TestImages.png("Crown.png"), ImageType.OBJECT);
+        UUID oak = objectCommands.addObject(gm, sessionId, mapId, new AddObjectCommand("Oak", null, 140, 175, 3, 3, true,
+                null, null)).object().id();
+        objectCommands.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(oak, "Oak", null, 3, 3, false, false,
+                false, true, null, null, null, null, crown));
+        UUID undoId = UUID.randomUUID();
+        objectCommands.removeObject(gm, sessionId, mapId, new RemoveObjectCommand(oak, undoId));
+
+        restore(gm, undoId);
+
+        assertThat(map().objects()).singleElement().extracting(MapObjectDto::overheadImageId).isEqualTo(crown);
     }
 
     @Test

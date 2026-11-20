@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { GeneratorId, PX_PER_SQUARE } from './object-generator';
+import { drawPart, GeneratorId, PicturePart, PX_PER_SQUARE } from './object-generator';
 import { generatorOf, SetItem, specOf } from './objects-archive';
 
 /**
@@ -26,8 +26,11 @@ export class ObjectRenderer {
     });
   }
 
-  /** The item's picture at {@link PX_PER_SQUARE}, on a new canvas; null where the browser cannot draw. */
-  draw(item: SetItem): HTMLCanvasElement | null {
+  /**
+   * The item's picture beneath the tokens, or over them ({@code part}), at {@link PX_PER_SQUARE}, on a new canvas;
+   * null where the browser cannot draw.
+   */
+  draw(item: SetItem, part: PicturePart = 'ground'): HTMLCanvasElement | null {
     const spec = specOf(item);
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(spec.width * PX_PER_SQUARE);
@@ -36,14 +39,14 @@ export class ObjectRenderer {
     if (!ctx) {
       return null;
     }
-    generatorOf(item.generator).draw(ctx, item.settings, item.seed);
+    drawPart(generatorOf(item.generator), part, ctx, item.settings, item.seed);
     return canvas;
   }
 
-  /** The item's picture as PNG bytes. */
-  async png(item: SetItem): Promise<Uint8Array> {
+  /** The item's picture beneath the tokens, or over them ({@code part}), as PNG bytes. */
+  async png(item: SetItem, part: PicturePart = 'ground'): Promise<Uint8Array> {
     await this.ready(item);
-    const canvas = this.draw(item);
+    const canvas = this.draw(item, part);
     if (!canvas) {
       throw new Error('This browser cannot draw the pictures');
     }
@@ -56,7 +59,8 @@ export class ObjectRenderer {
 
   /**
    * Draws the item into the preview canvas, fitted and centred, over a grid of the board's squares so its size shows.
-   * A darkness, which has no picture, is drawn as the dark disc the board shows. Returns whether it could draw.
+   * A darkness, which has no picture, is drawn as the dark disc the board shows; the picture over the tokens, if any,
+   * is drawn over the one beneath them. Returns whether it could draw.
    */
   preview(target: HTMLCanvasElement, item: SetItem): boolean {
     const ctx = target.getContext('2d');
@@ -82,7 +86,7 @@ export class ObjectRenderer {
       ctx.lineTo(target.width, y + 0.5);
       ctx.stroke();
     }
-    if (!spec.image) {
+    if (!spec.image && !spec.overhead) {
       ctx.globalAlpha = spec.opacity;
       ctx.fillStyle = spec.color;
       ctx.beginPath();
@@ -99,8 +103,11 @@ export class ObjectRenderer {
       ctx.globalAlpha = 1;
       return true;
     }
-    const picture = this.draw(item);
-    if (!picture) {
+    const pictures = [
+      spec.image ? this.draw(item, 'ground') : null,
+      spec.overhead ? this.draw(item, 'overhead') : null,
+    ].filter((picture) => picture !== null);
+    if (pictures.length === 0) {
       return false;
     }
     ctx.save();
@@ -118,7 +125,9 @@ export class ObjectRenderer {
       );
       ctx.clip();
     }
-    ctx.drawImage(picture, left, top, spec.width * scale, spec.height * scale);
+    for (const picture of pictures) {
+      ctx.drawImage(picture, left, top, spec.width * scale, spec.height * scale);
+    }
     ctx.restore();
     return true;
   }

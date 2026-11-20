@@ -84,6 +84,8 @@ const roofKey = (s: Settings) => (ROOFS[text(s, 'roof')] ? text(s, 'roof') : 'th
 const conditionOf = (s: Settings) =>
   CONDITIONS[text(s, 'condition')] ? text(s, 'condition') : 'kept';
 const showsRoof = (s: Settings) => text(s, 'view') !== 'inside';
+/** The roof is a picture of its own, over the tokens, and the inside the picture beneath them. */
+const layered = (s: Settings) => text(s, 'view') === 'layered';
 const chimneysOf = (s: Settings) => Math.round(numberSetting(BUILDINGS, 'chimneys', s));
 
 export const BUILDINGS: ObjectGenerator = {
@@ -112,6 +114,7 @@ export const BUILDINGS: ObjectGenerator = {
       options: [
         { value: 'roof', label: 'From outside, with its roof' },
         { value: 'inside', label: 'Inside, without the roof' },
+        { value: 'layered', label: 'Inside, with the roof over the tokens' },
       ],
     },
     { key: 'condition', label: 'Condition', type: 'select', options: CONDITION_OPTIONS },
@@ -141,40 +144,22 @@ export const BUILDINGS: ObjectGenerator = {
     const area = width * height;
     const kind = area <= 16 ? 'cottage' : area <= 48 ? 'house' : 'hall';
     const ruined = conditionOf(settings) === 'ruined';
-    const roof = showsRoof(settings);
+    const outside = showsRoof(settings) && !layered(settings);
     return baseSpec({
       name: `${ruined ? 'ruined ' : ''}${wallsOf(settings).name} ${kind}`,
       width,
       height,
-      color: roof ? roofOf(settings).color : wallsOf(settings).color,
+      color: outside ? roofOf(settings).color : wallsOf(settings).color,
       // Seen from outside it is solid; inside, the walls are better drawn as walls on the map.
-      blocksVision: roof,
+      blocksVision: outside,
+      overhead: layered(settings),
     });
   },
 
   draw(ctx: CanvasRenderingContext2D, settings: Settings, seed: number): void {
-    const w = numberSetting(BUILDINGS, 'width', settings) * PX_PER_SQUARE;
-    const h = numberSetting(BUILDINGS, 'height', settings) * PX_PER_SQUARE;
-    const across = w >= h;
-    const house: House = {
-      ctx,
-      w,
-      h,
-      length: across ? w : h,
-      breadth: across ? h : w,
-      at: (u, v) => (across ? { x: u, y: v } : { x: v, y: u }),
-      margin: PX_PER_SQUARE * 0.12,
-      walls: wallsOf(settings),
-      roof: roofOf(settings),
-      roofKind: roofKey(settings),
-      condition: conditionOf(settings),
-      chimneys: chimneysOf(settings),
-      seed,
-      rand: random(seed),
-      ink: Math.max(1.5, PX_PER_SQUARE * 0.02),
-    };
+    const house = houseOf(ctx, settings, seed);
     shadow(house);
-    if (!showsRoof(settings)) {
+    if (!showsRoof(settings) || layered(settings)) {
       interior(house);
       return;
     }
@@ -182,13 +167,47 @@ export const BUILDINGS: ObjectGenerator = {
       // The inside shows where the roof has fallen in.
       interior(house);
     }
-    roof(house, flag(settings, 'snow'));
-    chimneys(house, flag(settings, 'snow'));
-    if (flag(settings, 'smoke') && house.condition !== 'ruined') {
-      smoke(house);
-    }
+    roofTop(house, settings);
+  },
+
+  /** The roof of a layered house, over the tokens; its holes, when it has fallen in, show the inside beneath. */
+  drawOverhead(ctx: CanvasRenderingContext2D, settings: Settings, seed: number): void {
+    roofTop(houseOf(ctx, settings, seed), settings);
   },
 };
+
+/** The roof with its chimneys, snow and smoke. */
+function roofTop(house: House, settings: Settings): void {
+  roof(house, flag(settings, 'snow'));
+  chimneys(house, flag(settings, 'snow'));
+  if (flag(settings, 'smoke') && house.condition !== 'ruined') {
+    smoke(house);
+  }
+}
+
+/** The house the settings describe, drawn on {@code ctx}. */
+function houseOf(ctx: CanvasRenderingContext2D, settings: Settings, seed: number): House {
+  const w = numberSetting(BUILDINGS, 'width', settings) * PX_PER_SQUARE;
+  const h = numberSetting(BUILDINGS, 'height', settings) * PX_PER_SQUARE;
+  const across = w >= h;
+  return {
+    ctx,
+    w,
+    h,
+    length: across ? w : h,
+    breadth: across ? h : w,
+    at: (u, v) => (across ? { x: u, y: v } : { x: v, y: u }),
+    margin: PX_PER_SQUARE * 0.12,
+    walls: wallsOf(settings),
+    roof: roofOf(settings),
+    roofKind: roofKey(settings),
+    condition: conditionOf(settings),
+    chimneys: chimneysOf(settings),
+    seed,
+    rand: random(seed),
+    ink: Math.max(1.5, PX_PER_SQUARE * 0.02),
+  };
+}
 
 interface House {
   ctx: CanvasRenderingContext2D;

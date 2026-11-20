@@ -56,8 +56,14 @@ export const TREES: ObjectGenerator = {
       type: 'checkbox',
       title: 'With fog of war, the PCs cannot see past it',
     },
+    {
+      key: 'overhead',
+      label: 'Over the tokens',
+      type: 'checkbox',
+      title: 'Drawn over the tokens, and see-through while a token is under it',
+    },
   ],
-  defaults: { type: 'leafy', scheme: 'summer', size: 3, blocksVision: false },
+  defaults: { type: 'leafy', scheme: 'summer', size: 3, blocksVision: false, overhead: true },
 
   spec(settings: Settings): ObjectSpec {
     const size = numberSetting(TREES, 'size', settings);
@@ -69,10 +75,18 @@ export const TREES: ObjectGenerator = {
       round: true,
       color: colors.base,
       blocksVision: flag(settings, 'blocksVision'),
+      // Seen from above a tree is all crown: over the tokens, it has no picture beneath them.
+      image: !flag(settings, 'overhead'),
+      overhead: flag(settings, 'overhead'),
     });
   },
 
   detailLevels: 2,
+
+  /** The whole tree, when it is over the tokens. */
+  drawOverhead(ctx: CanvasRenderingContext2D, settings: Settings, seed: number): void {
+    TREES.draw(ctx, settings, seed);
+  },
 
   draw(ctx: CanvasRenderingContext2D, settings: Settings, seed: number): void {
     const size = numberSetting(TREES, 'size', settings) * PX_PER_SQUARE;

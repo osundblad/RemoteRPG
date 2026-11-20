@@ -82,6 +82,7 @@ const table: MapObject = {
   color: '#808080',
   round: false,
   stackOrder: 1,
+  overheadImageId: null,
 };
 
 const note: Note = {

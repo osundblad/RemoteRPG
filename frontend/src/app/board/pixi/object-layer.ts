@@ -4,22 +4,47 @@ import {
   FederatedPointerEvent,
   Graphics,
   Point,
+  PointData,
   Rectangle,
   Sprite,
+  Texture,
 } from 'pixi.js';
 import { MapObject } from '../../core/models';
 import { FogMask } from '../fog-mask';
-import { snapObjectCentre, snapToHalfSquares } from '../geometry';
-import { objectAlpha } from '../object-alpha';
+import { insideObject, objectBounds, snapObjectCentre, snapToHalfSquares } from '../geometry';
+import { objectAlpha, overheadAlpha } from '../object-alpha';
 import type { RenderState } from './board-api';
 import { BoardContext, DRAG_SEND_INTERVAL_MS, GRID_SIZE, SELECTION_COLOR } from './board-context';
+import { coverFrame } from './fog-cover';
 import type { Turnable } from './turning';
 
+/** An object's picture over the tokens (a crown, a roof). */
+interface OverheadView {
+  /** In board coordinates: the picture and the fog over it, as see-through as the picture is shown. */
+  group: Container;
+  /** The picture, placed and turned with the object; the selection outline over it. */
+  part: Container;
+  /**
+   * The picture again, never drawn, as the mask that cuts the fog over the picture to its shape; null until it
+   * loads. A round object's picture is cut to a disc, its mask is not: a picture with corners that are not
+   * see-through gets fog over them too.
+   */
+  shape: Sprite | null;
+  /** The fog over the picture, cut from the fog's picture around the object; null without fog or picture. */
+  cover: Sprite | null;
+  /** The fog and the object's place the cover was cut for; empty when there is none. */
+  coverKey: string;
+}
+
 interface ObjectView {
+  /** Beneath the tokens: the object's picture or colored shape, and what the pointer presses. */
   container: Container;
   object: MapObject;
   signature: string;
   selection: Graphics;
+  /** Whether the object's centre is explored, for how opaque it is drawn (see {@link objectAlpha}). */
+  explored: boolean;
+  overhead: OverheadView | null;
 }
 
 /** What the object layer passes on to the board, which decides what a press does. */
@@ -34,9 +59,25 @@ export interface ObjectEvents {
   lost(): void;
 }
 
-/** The objects on the map (furniture, doors drawn as pictures, anything the GM places), and dragging one. */
+/**
+ * The objects on the map (furniture, doors drawn as pictures, anything the GM places), and dragging one. Their
+ * pictures lie beneath the tokens, in {@link layer}; a picture over the tokens (a tree's crown, a house's roof) is in
+ * {@link overheadLayer}, and turns see-through while a token is under it (see {@link updateOverhead}).
+ */
 export class ObjectLayer {
   readonly layer = new Container();
+  /**
+   * The pictures over the tokens, above the fog, the tokens and the walls. They only draw: presses go through to the
+   * tokens, and to the object's own shape beneath them. The fog is drawn over each again, cut to its shape, so a roof
+   * is darkened just like the ground around it.
+   */
+  readonly overheadLayer = new Container();
+  /** The fog's picture over the board, which the covers are cut from; null when fog of war is off. */
+  private fogPicture: Sprite | null = null;
+  /** Counts the fog pictures, so a cover cut from an earlier one (since freed) is cut again. */
+  private fogVersion = 0;
+  /** The centres of the tokens shown, as last given to {@link updateOverhead}. */
+  private tokens: readonly PointData[] = [];
   private readonly views = new Map<string, ObjectView>();
   private drag: {
     id: string;
@@ -51,7 +92,9 @@ export class ObjectLayer {
   constructor(
     private readonly board: BoardContext,
     private readonly events: ObjectEvents,
-  ) {}
+  ) {
+    this.overheadLayer.eventMode = 'none';
+  }
 
   /** Whether the object is on the board. */
   has(id: string): boolean {
@@ -60,28 +103,37 @@ export class ObjectLayer {
 
   /**
    * Shows the objects of the state, in its order. The one being dragged or turned ({@code turningId}) keeps where the
-   * pointer put it; one that is gone ends its drag or turn, and its selection.
+   * pointer put it; one that is gone ends its drag or turn, and its selection. {@code fogPicture} is the fog drawn
+   * over the board, drawn again over the pictures over the tokens. How see-through those are is left to
+   * {@link updateOverhead}, which the board calls once the tokens are in place.
    */
-  sync(state: RenderState, fog: FogMask | null, turningId: string | null): void {
+  sync(
+    state: RenderState,
+    fog: FogMask | null,
+    fogPicture: Sprite | null,
+    turningId: string | null,
+  ): void {
     const seen = new Set<string>();
-    const stack: Container[] = [];
+    const stack: ObjectView[] = [];
     for (const object of state.objects) {
       seen.add(object.id);
       let view = this.views.get(object.id);
-      const signature = `${object.imageId}|${object.width}|${object.height}|${object.round}|${object.color}`;
+      const signature = `${object.imageId}|${object.overheadImageId}|${object.width}|${object.height}|${object.round}|${object.color}`;
       if (!view || view.signature !== signature) {
-        view?.container.destroy({ children: true });
+        if (view) {
+          this.destroyView(view);
+        }
         view = this.createView(object, signature, state);
         this.views.set(object.id, view);
         this.layer.addChild(view.container);
+        if (view.overhead) {
+          this.overheadLayer.addChild(view.overhead.group);
+        }
       }
-      stack.push(view.container);
+      stack.push(view);
       view.object = object;
-      view.container.alpha = objectAlpha(
-        object,
-        state.isGm,
-        !fog || fog.isExploredAt(object.x, object.y),
-      );
+      view.explored = !fog || fog.isExploredAt(object.x, object.y);
+      view.container.alpha = objectAlpha(object, state.isGm, view.explored);
       if (this.drag?.id !== object.id && turningId !== object.id) {
         view.container.position.set(object.x, object.y);
         view.container.angle = object.rotation;
@@ -90,7 +142,7 @@ export class ObjectLayer {
     }
     for (const [id, view] of this.views) {
       if (!seen.has(id)) {
-        view.container.destroy({ children: true });
+        this.destroyView(view);
         this.views.delete(id);
         if (this.drag?.id === id || turningId === id) {
           this.drag = null;
@@ -102,11 +154,97 @@ export class ObjectLayer {
       }
     }
     // The state lists objects bottom first, so the child order follows it.
-    stack.forEach((container, i) => {
-      if (this.layer.getChildAt(i) !== container) {
-        this.layer.setChildIndex(container, i);
+    restack(
+      this.layer,
+      stack.map((view) => view.container),
+    );
+    restack(
+      this.overheadLayer,
+      stack.flatMap((view) => (view.overhead ? [view.overhead.group] : [])),
+    );
+    if (fogPicture !== this.fogPicture) {
+      this.fogPicture = fogPicture;
+      this.fogVersion++;
+    }
+  }
+
+  /**
+   * Puts each picture over the tokens where its object is (also while it is dragged or turned), with the fog over it,
+   * and makes it see-through while it is over one of {@code tokens}, the centres of the tokens the viewer sees.
+   */
+  updateOverhead(tokens: readonly PointData[]): void {
+    this.tokens = tokens;
+    const isGm = this.board.viewer.isGm;
+    for (const view of this.views.values()) {
+      const overhead = view.overhead;
+      if (!overhead) {
+        continue;
       }
+      const { x, y, angle } = view.container;
+      const { width, height, round } = view.object;
+      const footprint = { x, y, width, height, rotation: angle, round };
+      const covering = tokens.some((t) => insideObject(footprint, t.x, t.y, GRID_SIZE));
+      overhead.group.alpha = overheadAlpha(view.object, isGm, view.explored, covering);
+      overhead.part.position.set(x, y);
+      overhead.part.angle = angle;
+      this.syncCover(overhead, footprint);
+    }
+  }
+
+  /**
+   * Cuts the fog over the picture over the tokens from the fog's picture, around the object, and masks it with the
+   * picture's shape: a small piece, so its mask costs little to draw. Cut again when the object or the fog changes.
+   */
+  private syncCover(overhead: OverheadView, footprint: Parameters<typeof objectBounds>[0]): void {
+    const fog = this.fogPicture;
+    const key =
+      fog && overhead.shape
+        ? `${this.fogVersion}|${footprint.x}|${footprint.y}|${footprint.rotation}`
+        : '';
+    if (key === overhead.coverKey) {
+      return;
+    }
+    overhead.coverKey = key;
+    if (overhead.cover) {
+      overhead.cover.mask = null;
+      overhead.cover.texture.destroy(); // only this piece: the fog layer frees its picture
+      overhead.cover.destroy();
+      overhead.cover = null;
+    }
+    if (!fog || !overhead.shape) {
+      return;
+    }
+    const frame = coverFrame(
+      {
+        x: fog.x,
+        y: fog.y,
+        scaleX: fog.scale.x,
+        scaleY: fog.scale.y,
+        width: fog.texture.width,
+        height: fog.texture.height,
+      },
+      objectBounds(footprint, GRID_SIZE),
+    );
+    if (!frame) {
+      return;
+    }
+    const piece = new Texture({
+      source: fog.texture.source,
+      frame: new Rectangle(frame.x, frame.y, frame.width, frame.height),
     });
+    const cover = new Sprite(piece);
+    cover.position.set(fog.x + frame.x * fog.scale.x, fog.y + frame.y * fog.scale.y);
+    cover.scale.copyFrom(fog.scale);
+    cover.mask = overhead.shape;
+    overhead.group.addChild(cover);
+    overhead.cover = cover;
+  }
+
+  /** Frees the object's pictures, beneath and over the tokens. */
+  private destroyView(view: ObjectView): void {
+    view.container.destroy({ children: true });
+    view.overhead?.cover?.texture.destroy();
+    view.overhead?.group.destroy({ children: true });
   }
 
   /** Outlines the selected object, if it is one of these. */
@@ -203,75 +341,94 @@ export class ObjectLayer {
 
   /**
    * The image stretched over width by height squares, centred on the object's position; in the object's color,
-   * see-through until the image loads, or solid for good when the object has no image. A round object's image fills a disc as wide as the object, cut from the
-   * middle like a token's.
+   * see-through until the image loads, or solid for good when the object has no image. A round object's image fills a
+   * disc as wide as the object, cut from the middle like a token's. An object with only a picture over the tokens has
+   * nothing beneath them but the shape the pointer presses; its picture over the tokens has the colored placeholder
+   * until it loads, and the selection outline, so a roof does not hide it.
    */
   private createView(object: MapObject, signature: string, state: RenderState): ObjectView {
-    const width = object.width * GRID_SIZE;
-    const height = object.height * GRID_SIZE;
-    const radius = width / 2;
     const container = new Container();
     container.hitArea = object.round
-      ? new Circle(0, 0, radius)
-      : new Rectangle(-width / 2, -height / 2, width, height);
+      ? new Circle(0, 0, (object.width * GRID_SIZE) / 2)
+      : new Rectangle(
+          (-object.width * GRID_SIZE) / 2,
+          (-object.height * GRID_SIZE) / 2,
+          object.width * GRID_SIZE,
+          object.height * GRID_SIZE,
+        );
     container.interactiveChildren = false;
+    if (object.imageId || !object.overheadImageId) {
+      this.addPicture(container, object, object.imageId && state.objectImageUrl(object.imageId));
+    }
 
-    const placeholder = (
-      object.round
-        ? new Graphics().circle(0, 0, radius)
-        : new Graphics().rect(-width / 2, -height / 2, width, height)
-    )
-      .fill({ color: object.color, alpha: object.imageId ? 0.6 : 1 })
-      .stroke({ width: 2, color: 0x404040 });
-    container.addChild(placeholder);
-    if (object.imageId) {
-      this.addImage(container, placeholder, object, state.objectImageUrl(object.imageId));
+    let overhead: OverheadView | null = null;
+    if (object.overheadImageId) {
+      const part = new Container();
+      const group = new Container();
+      group.addChild(part);
+      overhead = { group, part, shape: null, cover: null, coverKey: '' };
+      this.addPicture(part, object, state.objectImageUrl(object.overheadImageId), overhead);
     }
 
     const selection = (
       object.round
-        ? new Graphics().circle(0, 0, radius + 3)
-        : new Graphics().rect(-width / 2 - 3, -height / 2 - 3, width + 6, height + 6)
+        ? new Graphics().circle(0, 0, (object.width * GRID_SIZE) / 2 + 3)
+        : new Graphics().rect(
+            (-object.width * GRID_SIZE) / 2 - 3,
+            (-object.height * GRID_SIZE) / 2 - 3,
+            object.width * GRID_SIZE + 6,
+            object.height * GRID_SIZE + 6,
+          )
     ).stroke({ width: 3, color: SELECTION_COLOR });
     selection.visible = object.id === this.board.viewer.selectedId;
-    container.addChild(selection);
+    (overhead?.part ?? container).addChild(selection);
 
     container.on('pointerdown', (e: FederatedPointerEvent) =>
       this.events.pointerDown(object.id, container, e),
     );
-    return { container, object, signature, selection };
+    return { container, object, signature, selection, explored: true, overhead };
   }
 
-  /** Puts the object's image over its colored placeholder once loaded. */
-  private addImage(
+  /**
+   * Adds the object's picture from {@code url} to {@code container}, over a placeholder in the object's color:
+   * see-through until the picture loads, solid for good without one ({@code url} empty). A picture over the tokens
+   * also gets its {@link OverheadView.shape}, and the fog over it.
+   */
+  private addPicture(
     container: Container,
-    placeholder: Graphics,
     object: MapObject,
-    url: string,
+    url: string | null | undefined,
+    overhead: OverheadView | null = null,
   ): void {
     const width = object.width * GRID_SIZE;
     const height = object.height * GRID_SIZE;
-    const radius = width / 2;
+    const placeholder = (
+      object.round
+        ? new Graphics().circle(0, 0, width / 2)
+        : new Graphics().rect(-width / 2, -height / 2, width, height)
+    )
+      .fill({ color: object.color, alpha: url ? 0.6 : 1 })
+      .stroke({ width: 2, color: 0x404040 });
+    container.addChild(placeholder);
+    if (!url) {
+      return;
+    }
     this.board
       .loadTexture(url)
       .then((texture) => {
         if (container.destroyed) {
           return;
         }
-        const sprite = new Sprite(texture);
-        sprite.anchor.set(0.5);
-        if (object.round) {
-          sprite.scale.set(width / Math.min(texture.width, texture.height));
-          const mask = new Graphics().circle(0, 0, radius).fill(0xffffff);
-          sprite.mask = mask;
-          container.addChildAt(mask, 1);
-          container.addChildAt(sprite, 2);
-        } else {
-          sprite.width = width;
-          sprite.height = height;
-          container.addChildAt(sprite, 1);
-        }
+        // Just over the placeholder, beneath the selection outline.
+        pictureOf(texture, object).forEach((child, i) => container.addChildAt(child, 1 + i));
         placeholder.visible = false;
+        if (overhead) {
+          const shape = spriteOf(texture, object);
+          shape.renderable = false;
+          container.addChildAt(shape, 1);
+          overhead.shape = shape;
+          this.updateOverhead(this.tokens);
+        }
         this.board.requestRender();
       })
       .catch((error) => console.error('Could not load object image', error));
@@ -288,4 +445,41 @@ export class ObjectLayer {
     view.container.eventMode = interactive ? 'static' : 'none';
     view.container.cursor = !interactive ? 'default' : rotateHeld ? 'crosshair' : 'grab';
   }
+}
+
+/**
+ * The object's picture, centred: stretched over its width by height squares, or for a round object filling a disc as
+ * wide as the object, cut from the middle like a token's (the disc's mask comes first).
+ */
+function pictureOf(texture: Texture, object: MapObject): Container[] {
+  const sprite = spriteOf(texture, object);
+  if (!object.round) {
+    return [sprite];
+  }
+  const mask = new Graphics().circle(0, 0, (object.width * GRID_SIZE) / 2).fill(0xffffff);
+  sprite.mask = mask;
+  return [mask, sprite];
+}
+
+/** The object's picture as one sprite, centred and sized as {@link pictureOf} draws it, but not cut to a disc. */
+function spriteOf(texture: Texture, object: MapObject): Sprite {
+  const width = object.width * GRID_SIZE;
+  const sprite = new Sprite(texture);
+  sprite.anchor.set(0.5);
+  if (object.round) {
+    sprite.scale.set(width / Math.min(texture.width, texture.height));
+  } else {
+    sprite.width = width;
+    sprite.height = object.height * GRID_SIZE;
+  }
+  return sprite;
+}
+
+/** Puts the layer's children in the order given, bottom first. */
+function restack(layer: Container, order: readonly Container[]): void {
+  order.forEach((child, i) => {
+    if (layer.getChildAt(i) !== child) {
+      layer.setChildIndex(child, i);
+    }
+  });
 }

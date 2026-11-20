@@ -52,7 +52,7 @@ describe('detailLevel', () => {
 });
 
 describe('baseSpec', () => {
-  it('fills in an ordinary object with a picture, named with a capital, in the order of objects.json', () => {
+  it('fills in an ordinary object with a picture beneath the tokens and none over them, named with a capital, in the order of objects.json', () => {
     const spec = baseSpec({ name: 'ruined pool', width: 3, height: 2, color: '#123456' });
 
     expect(spec).toEqual({
@@ -66,6 +66,7 @@ describe('baseSpec', () => {
       blocksVision: false,
       visionLimit: null,
       image: true,
+      overhead: false,
     });
     expect(Object.keys(spec)).toEqual([
       'name',
@@ -78,6 +79,7 @@ describe('baseSpec', () => {
       'blocksVision',
       'visionLimit',
       'image',
+      'overhead',
     ]);
   });
 

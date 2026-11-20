@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BUILDINGS, ROOFS, roofHoles } from './buildings';
 import { pathPoints, recordingContext } from '../../testing/recording-context';
-import { PX_PER_SQUARE } from './object-generator';
+import { PX_PER_SQUARE, Settings } from './object-generator';
 
 const SEEDS = Array.from({ length: 40 }, (_, i) => i * 7919 + 1);
 
@@ -89,5 +89,41 @@ describe('a fallen-in roof', () => {
         }
       }
     }
+  });
+});
+
+describe('a house with its roof over the tokens', () => {
+  const layered: Settings = { ...BUILDINGS.defaults, view: 'layered' };
+  const calls = (draw: typeof BUILDINGS.draw, settings: Settings, seed = 3) => {
+    const { ctx, calls } = recordingContext(4 * PX_PER_SQUARE, 3 * PX_PER_SQUARE);
+    draw(ctx, settings, seed);
+    return calls;
+  };
+
+  it('has the inside beneath the tokens and the roof over them, and leaves the walls to the map', () => {
+    const spec = BUILDINGS.spec(layered);
+    expect(spec).toMatchObject({ image: true, overhead: true, blocksVision: false });
+    expect(spec.color).toBe(BUILDINGS.spec({ ...layered, view: 'inside' }).color);
+    expect(BUILDINGS.spec({ ...layered, view: 'roof' })).toMatchObject({
+      image: true,
+      overhead: false,
+      blocksVision: true,
+    });
+  });
+
+  it('draws the inside beneath the tokens, as the inside view does', () => {
+    expect(calls(BUILDINGS.draw, layered)).toEqual(
+      calls(BUILDINGS.draw, { ...layered, view: 'inside' }),
+    );
+  });
+
+  it('draws the roof over the tokens, chimneys and smoke included, the same for the same seed', () => {
+    const drawRoof = BUILDINGS.drawOverhead!;
+    const roof = calls(drawRoof, layered);
+    expect(roof.length).toBeGreaterThan(0);
+    expect(calls(drawRoof, layered)).toEqual(roof);
+    expect(roof).not.toEqual(calls(BUILDINGS.draw, layered));
+    expect(calls(drawRoof, { ...layered, chimneys: 0 }).length).toBeLessThan(roof.length);
+    expect(calls(drawRoof, { ...layered, smoke: true }).length).toBeGreaterThan(roof.length);
   });
 });

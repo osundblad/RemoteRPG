@@ -127,6 +127,11 @@ export interface MapObject {
   visionLimit: number | null;
   /** How opaque it is drawn, image included, from 0.1 (faint) to 1 (solid). */
   opacity: number;
+  /**
+   * A second picture drawn over the tokens, such as a tree's crown or a house's roof, and see-through while a token
+   * is under it; null for none. An object with only this picture shows nothing beneath the tokens.
+   */
+  overheadImageId: string | null;
 }
 
 export interface Stroke {
@@ -370,6 +375,8 @@ export interface UpdateObjectCommand {
   visionLimit: number | null;
   /** From 0.1 to 1; left out, the object keeps its opacity. */
   opacity?: number;
+  /** The picture drawn over the tokens, see {@link MapObject.overheadImageId}; null removes it. */
+  overheadImageId: string | null;
 }
 
 /** A token on another map that can be copied onto the current one (GM only). */

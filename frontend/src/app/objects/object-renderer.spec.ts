@@ -63,4 +63,18 @@ describe('ObjectRenderer', () => {
     await expect(renderer.png(item('statue'))).rejects.toThrow();
     expect(order).toEqual(['prepare', 'draw']);
   });
+
+  it("draws the picture over the tokens with the generator's drawOverhead, and the one beneath with draw", () => {
+    const renderer = TestBed.inject(ObjectRenderer);
+    const context = {} as CanvasRenderingContext2D;
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as never);
+    const ground = vi.spyOn(TREES, 'draw').mockImplementation(() => undefined);
+    const overhead = vi.spyOn(TREES, 'drawOverhead').mockImplementation(() => undefined);
+
+    expect(renderer.draw(item('tree'), 'overhead')).not.toBeNull();
+    expect(overhead).toHaveBeenCalledWith(context, {}, 1);
+    expect(ground).not.toHaveBeenCalled();
+    renderer.draw(item('tree'));
+    expect(ground).toHaveBeenCalledWith(context, {}, 1);
+  });
 });

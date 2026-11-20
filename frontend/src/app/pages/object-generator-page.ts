@@ -523,7 +523,9 @@ export class ObjectGeneratorPage {
     this.busy.set(true);
     this.error.set(null);
     try {
-      const archive = await buildArchive(this.items(), (item) => this.renderer.png(item));
+      const archive = await buildArchive(this.items(), (item, part) =>
+        this.renderer.png(item, part),
+      );
       downloadBlob(
         `${safeFileName(this.fileName(), 'objects')}.objects.zip`,
         new Blob([archive.slice().buffer as ArrayBuffer], { type: 'application/zip' }),
@@ -540,9 +542,10 @@ export class ObjectGeneratorPage {
     const size = spec.round
       ? `${spec.width} squares across`
       : `${spec.width} × ${spec.height} squares`;
-    return spec.visionLimit === null
-      ? size
-      : `${size}, darkness: sees ${spec.visionLimit} ${spec.visionLimit === 1 ? 'square' : 'squares'} in`;
+    if (spec.visionLimit !== null) {
+      return `${size}, darkness: sees ${spec.visionLimit} ${spec.visionLimit === 1 ? 'square' : 'squares'} in`;
+    }
+    return spec.overhead ? `${size}, ${spec.image ? 'roof' : 'all'} over the tokens` : size;
   }
 
   protected options(field: Field) {

@@ -10,6 +10,7 @@ import {
   tokenRect,
 } from '../../board/placement-areas';
 import { NewObject, ObjectPictureFile } from '../../board/panels/object-panel';
+import { objectCommand } from '../../board/panels/object/object-editor';
 import { normalizeDegrees } from '../../board/pixi-board';
 import { apiError } from '../../core/api-error';
 import { BoardStore } from '../../core/board.store';
@@ -301,26 +302,14 @@ export class BoardCommands {
     }
   }
 
-  async setObjectPicture({ objectId, file }: ObjectPictureFile): Promise<void> {
+  async setObjectPicture({ objectId, file, overhead }: ObjectPictureFile): Promise<void> {
     try {
       const imageId = await this.campaignImages.uploadImage(file, 'OBJECT');
       const object = this.store.activeMap()?.objects.find((o) => o.id === objectId);
       if (object) {
-        this.objectCommands.updateObject({
-          objectId,
-          name: object.name ?? '',
-          imageId,
-          width: object.width,
-          height: object.height,
-          playersCanMove: object.playersCanMove,
-          revealed: object.revealed,
-          blocksVision: object.blocksVision,
-          round: object.round,
-          color: object.color,
-          description: object.description ?? '',
-          visionLimit: object.visionLimit,
-          opacity: object.opacity,
-        });
+        this.objectCommands.updateObject(
+          objectCommand(object, overhead ? { overheadImageId: imageId } : { imageId }),
+        );
       }
     } catch (e) {
       this.store.lastError.set(uploadFailure('object image', e));

@@ -11,7 +11,7 @@ import { unzip } from '../../testing/zip';
 const item = (id: string, extra: Partial<SetItem> = {}): SetItem => ({
   id,
   generator: 'tree',
-  settings: { type: 'leafy', scheme: 'summer', size: 3 },
+  settings: { type: 'leafy', scheme: 'summer', size: 3, overhead: false },
   seed: 1,
   name: 'Oak',
   ...extra,
@@ -40,6 +40,7 @@ describe('objects archive', () => {
       blocksVision: false,
       visionLimit: null,
       image: 'images/Oak.png',
+      overheadImage: null,
     });
     expect(file.objects[3]).toMatchObject({ image: null, visionLimit: 0, color: '#000000' });
   });
@@ -70,5 +71,48 @@ describe('objects archive', () => {
     const json = JSON.parse(new TextDecoder().decode(files.get('objects.json')));
     expect(json.objects).toHaveLength(2);
     expect([...files.get('images/Oak.png')!]).toEqual([...png]);
+  });
+
+  it('gives a tree over the tokens only that picture, and a house its inside and its roof', () => {
+    const house = item('h', {
+      generator: 'building',
+      settings: { view: 'layered', width: 4, height: 3 },
+      name: 'Inn',
+    });
+    const { file, images, overheadImages } = describeSet([
+      item('a', { settings: { type: 'leafy', size: 3, overhead: true } }),
+      house,
+      item('b'),
+    ]);
+
+    expect(images).toEqual([null, 'images/Inn.png', 'images/Oak 2.png']);
+    expect(overheadImages).toEqual(['images/Oak.png', 'images/Inn overhead.png', null]);
+    expect(file.objects[0]).toMatchObject({ image: null, overheadImage: 'images/Oak.png' });
+    expect(file.objects[1]).toMatchObject({
+      image: 'images/Inn.png',
+      overheadImage: 'images/Inn overhead.png',
+      blocksVision: false,
+    });
+    expect(file.objects[1]).not.toHaveProperty('overhead');
+  });
+
+  it('zips both pictures of an object, each drawn as its part', async () => {
+    const drawn: string[] = [];
+    const archive = await buildArchive(
+      [item('h', { generator: 'building', settings: { view: 'layered' }, name: 'Inn' })],
+      async (i, part) => {
+        drawn.push(`${i.id} ${part}`);
+        return new Uint8Array([part === 'ground' ? 1 : 2]);
+      },
+    );
+
+    const files = unzip(archive);
+    expect([...files.keys()]).toEqual([
+      'objects.json',
+      'images/Inn.png',
+      'images/Inn overhead.png',
+    ]);
+    expect(drawn).toEqual(['h ground', 'h overhead']);
+    expect([...files.get('images/Inn overhead.png')!]).toEqual([2]);
   });
 });

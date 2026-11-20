@@ -4,6 +4,8 @@ import {
   distanceToPolyline,
   distanceToSegment,
   initials,
+  insideObject,
+  objectBounds,
   parseColor,
   nextRotationStep,
   snapObjectCentre,
@@ -118,5 +120,81 @@ describe('geometry', () => {
     expect(initials('Goblin')).toBe('GO');
     expect(initials('Sir Lancelot')).toBe('SL');
     expect(initials('  ')).toBe('?');
+  });
+
+  describe('insideObject', () => {
+    const square = 70;
+    // A 4 by 2 squares house centred on (700, 350): 280 by 140 pixels.
+    const house = { x: 700, y: 350, width: 4, height: 2, rotation: 0, round: false };
+
+    it('is the rectangle, edges included, when not turned', () => {
+      expect(insideObject(house, 700, 350, square)).toBe(true);
+      expect(insideObject(house, 700 + 140, 350 + 70, square)).toBe(true);
+      expect(insideObject(house, 700 + 141, 350, square)).toBe(false);
+      expect(insideObject(house, 700, 350 + 71, square)).toBe(false);
+    });
+
+    it('turns with the object', () => {
+      const turned = { ...house, rotation: 90 };
+      expect(insideObject(turned, 700, 350 + 130, square)).toBe(true);
+      expect(insideObject(turned, 700 + 130, 350, square)).toBe(false);
+      expect(insideObject({ ...house, rotation: 270 }, 700, 350 - 130, square)).toBe(true);
+    });
+
+    it('turns by any angle', () => {
+      const turned = { ...house, rotation: 45 };
+      // 100 pixels along the long side, turned 45 degrees clockwise (y grows downwards).
+      const along = 100 / Math.SQRT2;
+      expect(insideObject(turned, 700 + along, 350 + along, square)).toBe(true);
+      expect(insideObject(turned, 700 + along, 350 - along, square)).toBe(false);
+      // A corner of the unturned house is outside the turned one.
+      expect(insideObject(turned, 700 + 135, 350 + 65, square)).toBe(false);
+    });
+
+    it('is the disc of a round object, whatever its height and rotation', () => {
+      const tree = { x: 0, y: 0, width: 3, height: 1, rotation: 30, round: true };
+      expect(insideObject(tree, 105, 0, square)).toBe(true);
+      expect(insideObject(tree, 0, -105, square)).toBe(true);
+      expect(insideObject(tree, 75, 75, square)).toBe(false);
+      expect(insideObject(tree, 106, 0, square)).toBe(false);
+    });
+  });
+
+  describe('objectBounds', () => {
+    const square = 70;
+    const house = { x: 700, y: 350, width: 4, height: 2, rotation: 0, round: false };
+
+    it('is the rectangle when not turned, and swaps its sides at a quarter turn', () => {
+      expect(objectBounds(house, square)).toEqual({ left: 560, top: 280, right: 840, bottom: 420 });
+      const sideways = objectBounds({ ...house, rotation: 90 }, square);
+      expect(sideways.left).toBeCloseTo(630);
+      expect(sideways.top).toBeCloseTo(210);
+      expect(sideways.right).toBeCloseTo(770);
+      expect(sideways.bottom).toBeCloseTo(490);
+    });
+
+    it('holds every corner of a house turned any way', () => {
+      const turned = { ...house, rotation: 30 };
+      const bounds = objectBounds(turned, square);
+      const half = Math.hypot(140, 70);
+      expect(bounds.right - 700).toBeLessThanOrEqual(half);
+      expect(bounds.right - 700).toBeCloseTo(
+        140 * Math.cos(Math.PI / 6) + 70 * Math.sin(Math.PI / 6),
+      );
+      expect(bounds.bottom - 350).toBeCloseTo(
+        140 * Math.sin(Math.PI / 6) + 70 * Math.cos(Math.PI / 6),
+      );
+    });
+
+    it('is the square around the disc of a round object', () => {
+      expect(
+        objectBounds({ x: 0, y: 0, width: 3, height: 1, rotation: 45, round: true }, square),
+      ).toEqual({
+        left: -105,
+        top: -105,
+        right: 105,
+        bottom: 105,
+      });
+    });
   });
 });

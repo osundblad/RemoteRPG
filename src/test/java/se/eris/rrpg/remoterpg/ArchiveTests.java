@@ -202,11 +202,12 @@ class ArchiveTests {
         UUID objectId = objectCommands.addObject(gm, sessionId, mapId, new AddObjectCommand("Table", table, 140, 175, 2, 1.33, false, null, "A **sturdy** table"))
                 .object().id();
         objectCommands.moveObject(gm, sessionId, mapId, new MoveObjectCommand(objectId, 150, 180, 45, true));
-        objectCommands.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(objectId, "Table", table, 2, 1.33, true, true, true, false, null, null, null, null));
+        UUID canopy = images.store(gm, sessionId, TestImages.png("Canopy.png"), ImageType.OBJECT);
+        objectCommands.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(objectId, "Table", table, 2, 1.33, true, true, true, false, null, null, null, null, canopy));
         objectCommands.addObject(gm, sessionId, mapId, new AddObjectCommand("Well", table, 350, 175, 1.5, 1.5, true, null, null));
         UUID pillar = objectCommands.addObject(gm, sessionId, mapId, new AddObjectCommand("Pillar", null, 420, 175, 1, 1, true, "#aa3300", null))
                 .object().id();
-        objectCommands.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(pillar, "Darkness", null, 1, 1, false, false, false, true, null, null, 1, 0.6));
+        objectCommands.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(pillar, "Darkness", null, 1, 1, false, false, false, true, null, null, 1, 0.6, null));
         maps.updateFogSettings(gm, sessionId, mapId, new FogSettings(true, false));
         wallCommands.recalculateFog(gm, sessionId, mapId);
         UUID secondMap = maps.addMap(gm, sessionId, new AddMapCommand("Cellar")).map().id();
@@ -314,7 +315,7 @@ class ArchiveTests {
         UUID table = images.store(gm, sessionId, TestImages.png("Table.png"), ImageType.OBJECT);
         UUID objectId = objectCommands.addObject(gm, sessionId, mapId, new AddObjectCommand("Table", table, 140, 175, 2, 1, false, null, null))
                 .object().id();
-        objectCommands.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(objectId, "Table", table, 2, 1, false, true, true, false, null, null, null, null));
+        objectCommands.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(objectId, "Table", table, 2, 1, false, true, true, false, null, null, null, null, null));
         byte[] archive = rewrite(export(sessionId), campaign -> {
             campaign.get("maps").forEach(map -> map.get("objects")
                     .forEach(object -> ((ObjectNode) object).remove("blocksVision")));
@@ -334,7 +335,7 @@ class ArchiveTests {
     void objectsFromArchivesMadeBeforeObjectsHadAnOpacityAreSolid() throws IOException {
         UUID objectId = objectCommands.addObject(gm, sessionId, mapId, new AddObjectCommand("Smoke", null, 140, 175, 2, 2, true, null, null))
                 .object().id();
-        objectCommands.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(objectId, "Smoke", null, 2, 2, false, true, false, true, null, null, null, 0.3));
+        objectCommands.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(objectId, "Smoke", null, 2, 2, false, true, false, true, null, null, null, 0.3, null));
         byte[] archive = rewrite(export(sessionId), campaign -> {
             campaign.get("maps").forEach(map -> map.get("objects")
                     .forEach(object -> ((ObjectNode) object).remove("opacity")));
@@ -352,7 +353,7 @@ class ArchiveTests {
     void objectsFromArchivesMadeBeforeDarknessAreNotDarkness() throws IOException {
         UUID objectId = objectCommands.addObject(gm, sessionId, mapId, new AddObjectCommand("Darkness", null, 140, 175, 2, 2, true, null, null))
                 .object().id();
-        objectCommands.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(objectId, "Darkness", null, 2, 2, false, true, false, true, null, null, 0, null));
+        objectCommands.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(objectId, "Darkness", null, 2, 2, false, true, false, true, null, null, 0, null, null));
         byte[] archive = rewrite(export(sessionId), campaign -> {
             campaign.get("maps").forEach(map -> map.get("objects")
                     .forEach(object -> ((ObjectNode) object).remove("visionLimit")));
@@ -865,7 +866,8 @@ class ArchiveTests {
                 map.objects().stream().map(o -> new MapObjectDto(none, o.name(), o.description(),
                         o.imageId() == null ? null : nameId(imageNames.get(o.imageId())),
                         o.x(), o.y(), o.width(), o.height(), o.rotation(), o.playersCanMove(), o.revealed(),
-                        o.blocksVision(), o.round(), o.stackOrder(), o.color(), o.visionLimit(), o.opacity())).toList());
+                        o.blocksVision(), o.round(), o.stackOrder(), o.color(), o.visionLimit(), o.opacity(),
+                        o.overheadImageId() == null ? null : nameId(imageNames.get(o.overheadImageId())))).toList());
     }
 
     private static UUID nameId(String name) {

@@ -7,10 +7,11 @@ import java.util.UUID;
  * blocks the PCs' view, whether it is round and its color. A round object is {@code width} squares across;
  * {@code height} is then ignored. A null {@code color} or {@code description} (Markdown) keeps the current one. A
  * {@code visionLimit} makes the object darkness, see {@link MapObjectDto}; null makes it an ordinary object. A null
- * {@code opacity} keeps the current one.
+ * {@code opacity} keeps the current one. {@code overheadImageId} is the picture drawn over the tokens, see
+ * {@link MapObjectDto}; null for none.
  */
 public record UpdateObjectCommand(UUID objectId, String name, UUID imageId, double width, double height,
                                   boolean playersCanMove, boolean revealed, boolean blocksVision, boolean round,
                                   String color, String description, Integer visionLimit,
-                                  Double opacity) {
+                                  Double opacity, UUID overheadImageId) {
 }

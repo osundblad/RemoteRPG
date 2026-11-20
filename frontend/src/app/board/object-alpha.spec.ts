@@ -1,5 +1,10 @@
 import { MapObject } from '../core/models';
-import { GM_DARKNESS_ALPHA, objectAlpha } from './object-alpha';
+import {
+  GM_DARKNESS_ALPHA,
+  objectAlpha,
+  OVERHEAD_FADED_ALPHA,
+  overheadAlpha,
+} from './object-alpha';
 
 describe('objectAlpha', () => {
   const object: MapObject = {
@@ -20,6 +25,7 @@ describe('objectAlpha', () => {
     color: '#808080',
     visionLimit: null,
     opacity: 1,
+    overheadImageId: null,
   };
   const darkness: MapObject = { ...object, visionLimit: 1 };
 
@@ -39,5 +45,26 @@ describe('objectAlpha', () => {
     expect(objectAlpha(darkness, true, false)).toBe(GM_DARKNESS_ALPHA);
     expect(objectAlpha({ ...darkness, revealed: false }, true, true)).toBe(GM_DARKNESS_ALPHA / 2);
     expect(objectAlpha({ ...darkness, opacity: 0.2 }, true, false)).toBe(0.2);
+  });
+
+  describe('overheadAlpha', () => {
+    const tree: MapObject = { ...object, imageId: null, overheadImageId: 'crown' };
+
+    it("is the object's own alpha while no token is under it", () => {
+      expect(overheadAlpha(tree, false, true, false)).toBe(1);
+      expect(overheadAlpha({ ...tree, opacity: 0.8 }, false, true, false)).toBe(0.8);
+      expect(overheadAlpha({ ...tree, revealed: false }, true, true, false)).toBe(0.5);
+    });
+
+    it('turns see-through over a token, for players and the game master alike', () => {
+      expect(overheadAlpha(tree, false, true, true)).toBe(OVERHEAD_FADED_ALPHA);
+      expect(overheadAlpha(tree, true, true, true)).toBe(OVERHEAD_FADED_ALPHA);
+      expect(overheadAlpha({ ...tree, opacity: 0.8 }, false, true, true)).toBeCloseTo(
+        0.8 * OVERHEAD_FADED_ALPHA,
+      );
+      expect(overheadAlpha({ ...tree, revealed: false }, true, true, true)).toBeCloseTo(
+        0.5 * OVERHEAD_FADED_ALPHA,
+      );
+    });
   });
 });

@@ -1,6 +1,14 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { EFFECT_GENERATOR, effectPixels } from './effects';
-import { ObjectGenerator, PX_PER_SQUARE, Settings, shade, mixColors } from './object-generator';
+import {
+  drawPart,
+  ObjectGenerator,
+  PicturePart,
+  PX_PER_SQUARE,
+  Settings,
+  shade,
+  mixColors,
+} from './object-generator';
 import { random } from './noise';
 import { GENERATORS } from './objects-archive';
 import { pathPoints, recordingContext } from '../../testing/recording-context';
@@ -59,11 +67,25 @@ function combinations(generator: ObjectGenerator): Settings[] {
   ];
 }
 
-function draw(generator: ObjectGenerator, settings: Settings, seed: number) {
+function draw(
+  generator: ObjectGenerator,
+  settings: Settings,
+  seed: number,
+  part: PicturePart = 'ground',
+) {
   const spec = generator.spec(settings);
   const recording = recordingContext(spec.width * PX_PER_SQUARE, spec.height * PX_PER_SQUARE);
-  generator.draw(recording.ctx, settings, seed);
+  drawPart(generator, part, recording.ctx, settings, seed);
   return { spec, ...recording };
+}
+
+/** The pictures the object has: beneath the tokens, over them, or both. */
+function partsOf(generator: ObjectGenerator, settings: Settings): PicturePart[] {
+  const spec = generator.spec(settings);
+  return [
+    ...(spec.image ? ['ground' as const] : []),
+    ...(spec.overhead ? ['overhead' as const] : []),
+  ];
 }
 
 describe.each(GENERATORS.map((g) => [g.label, g] as const))('the %s generator', (_, generator) => {
@@ -82,28 +104,33 @@ describe.each(GENERATORS.map((g) => [g.label, g] as const))('the %s generator', 
       if (spec.round) {
         expect(spec.height).toBe(spec.width);
       }
+      // Only a generator that draws a picture over the tokens says it has one.
+      expect(!spec.overhead || !!generator.drawOverhead).toBe(true);
       expect(spec.visionLimit === null || (spec.visionLimit >= 0 && spec.visionLimit <= 10)).toBe(
         true,
       );
     }
   });
 
-  it('draws every choice of its options, on its canvas, the same for the same seed', () => {
+  it('draws every choice of its options, each picture on its canvas, the same for the same seed', () => {
     for (const settings of combinations(generator)) {
-      const first = draw(generator, settings, 11);
-      if (!first.spec.image) {
-        expect(first.calls).toEqual([]);
+      const parts = partsOf(generator, settings);
+      if (parts.length === 0) {
+        expect(draw(generator, settings, 11).calls).toEqual([]);
         continue;
       }
-      expect(first.calls.length).toBeGreaterThan(0);
-      expect(draw(generator, settings, 11).calls).toEqual(first.calls);
-      const w = first.spec.width * PX_PER_SQUARE;
-      const h = first.spec.height * PX_PER_SQUARE;
-      // Checked as one list, which is far quicker than an expectation per point.
-      const off = pathPoints(first.calls).filter(
-        (p) => p.x < -1 || p.x > w + 1 || p.y < -1 || p.y > h + 1,
-      );
-      expect(off).toEqual([]);
+      for (const part of parts) {
+        const first = draw(generator, settings, 11, part);
+        expect(first.calls.length).toBeGreaterThan(0);
+        expect(draw(generator, settings, 11, part).calls).toEqual(first.calls);
+        const w = first.spec.width * PX_PER_SQUARE;
+        const h = first.spec.height * PX_PER_SQUARE;
+        // Checked as one list, which is far quicker than an expectation per point.
+        const off = pathPoints(first.calls).filter(
+          (p) => p.x < -1 || p.x > w + 1 || p.y < -1 || p.y > h + 1,
+        );
+        expect(off).toEqual([]);
+      }
     }
     // Every combination of a generator's options is drawn twice: some seconds on CI, slower still with coverage.
   }, 60_000);

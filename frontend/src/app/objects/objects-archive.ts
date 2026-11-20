@@ -1,5 +1,11 @@
 import { EFFECT_GENERATOR } from './effects';
-import { GeneratorId, ObjectGenerator, ObjectSpec, Settings } from './object-generator';
+import {
+  GeneratorId,
+  ObjectGenerator,
+  ObjectSpec,
+  PicturePart,
+  Settings,
+} from './object-generator';
 import { BUILDINGS } from './buildings';
 import { PONDS } from './ponds';
 import { STATUES } from './statues';
@@ -58,52 +64,68 @@ export interface ObjectEntry {
   opacity: number;
   blocksVision: boolean;
   visionLimit: number | null;
-  /** The image's path inside the archive; null for a plain shape. */
+  /** The path inside the archive of the picture beneath the tokens; null for none (a plain shape). */
   image: string | null;
+  /** The path inside the archive of the picture over the tokens (a crown, a roof); null for none. */
+  overheadImage: string | null;
 }
 
-/** objects.json for the items, and the path of each item's image (null for none), in the same order. */
+/**
+ * objects.json for the items, and the paths of each item's pictures beneath and over the tokens (null for none), in
+ * the same order. An item with only a picture over the tokens has it under its own name; one with both has the one
+ * over the tokens named "... overhead".
+ */
 export function describe(items: readonly SetItem[]): {
   file: { format: 'rrpg-objects'; version: 1; objects: ObjectEntry[] };
   images: (string | null)[];
+  overheadImages: (string | null)[];
 } {
   const used = new Set<string>();
-  const images = items.map((item) => {
-    const spec = specOf(item);
-    if (!spec.image) {
-      return null;
-    }
-    const base = safeName(spec.name);
+  const pathFor = (name: string): string => {
+    const base = safeName(name);
     let path = `images/${base}.png`;
     for (let n = 2; used.has(path.toLowerCase()); n++) {
       path = `images/${base} ${n}.png`;
     }
     used.add(path.toLowerCase());
     return path;
-  });
+  };
+  const images: (string | null)[] = [];
+  const overheadImages: (string | null)[] = [];
+  for (const item of items) {
+    const spec = specOf(item);
+    images.push(spec.image ? pathFor(spec.name) : null);
+    overheadImages.push(
+      spec.overhead ? pathFor(spec.image ? `${safeName(spec.name)} overhead` : spec.name) : null,
+    );
+  }
   const objects = items.map((item, i): ObjectEntry => {
-    const { image: _, ...spec } = specOf(item);
-    return { ...spec, image: images[i] };
+    const { image: _, overhead: __, ...spec } = specOf(item);
+    return { ...spec, image: images[i], overheadImage: overheadImages[i] };
   });
-  return { file: { format: 'rrpg-objects', version: 1, objects }, images };
+  return { file: { format: 'rrpg-objects', version: 1, objects }, images, overheadImages };
 }
 
 /**
- * The archive for the items: objects.json and a PNG per object with a picture, drawn by {@code render}. The page
- * imports it onto a map (see ObjectImportService).
+ * The archive for the items: objects.json and a PNG per picture, beneath or over the tokens, drawn by {@code render}.
+ * The page imports it onto a map (see ObjectImportService).
  */
 export async function buildArchive(
   items: readonly SetItem[],
-  render: (item: SetItem) => Promise<Uint8Array>,
+  render: (item: SetItem, part: PicturePart) => Promise<Uint8Array>,
 ): Promise<Uint8Array> {
-  const { file, images } = describe(items);
+  const { file, images, overheadImages } = describe(items);
   const files: ZipFile[] = [
     { path: 'objects.json', data: new TextEncoder().encode(JSON.stringify(file, null, 2)) },
   ];
   for (let i = 0; i < items.length; i++) {
-    const path = images[i];
-    if (path) {
-      files.push({ path, data: await render(items[i]) });
+    const ground = images[i];
+    if (ground) {
+      files.push({ path: ground, data: await render(items[i], 'ground') });
+    }
+    const overhead = overheadImages[i];
+    if (overhead) {
+      files.push({ path: overhead, data: await render(items[i], 'overhead') });
     }
   }
   return zip(files);

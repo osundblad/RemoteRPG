@@ -21,6 +21,11 @@ export class FogLayer {
     this.layer.eventMode = 'none';
   }
 
+  /** The fog's picture over the board, which the pictures over the tokens get again; null when fog of war is off. */
+  get picture(): Sprite | null {
+    return this.fogSprite;
+  }
+
   /** What the fog shown says is explored and visible; null when fog of war is off. */
   get mask(): FogMask | null {
     return this.fogMask;

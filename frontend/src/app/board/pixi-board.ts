@@ -59,9 +59,11 @@ type Mode =
  * PixiJS renderer for the shared board. It is deliberately independent of Angular: it receives plain state via
  * {@link render} and reports user intent through {@link BoardCallbacks}.
  *
- * Layers, bottom to top: backdrop, map, grid, strokes, objects, fog, tokens, walls, notes, rotate handle, live
- * preview, and the placement areas while the GM edits them. Walls sit above the fog so they keep a sharp edge where the soft fog fades out. Objects sit below the fog,
- * so it darkens them just like the map they stand on.
+ * Layers, bottom to top: backdrop, map, grid, strokes, objects, fog, tokens, walls, the objects' pictures over the
+ * tokens, notes, rotate handle, live preview, and the placement areas while the GM edits them. Walls sit above the fog
+ * so they keep a sharp edge where the soft fog fades out. Objects sit below the fog, so it darkens them just like the
+ * map they stand on; a picture over the tokens (a tree's crown, a roof) has the fog drawn over it again, and turns
+ * see-through while a token is under it.
  *
  * The fog only darkens the map; what players must not know (NPC tokens in the dark, unexplored drawings, walls
  * and doors) is never sent to them by the server in the first place.
@@ -369,11 +371,12 @@ export class PixiBoard {
     this.strokes.sync(state);
     this.eraser.draw();
     this.fog.sync(state);
-    this.objects.sync(state, this.fog.mask, this.turning.id);
+    this.objects.sync(state, this.fog.mask, this.fog.picture, this.turning.id);
     if (this.walls.sync(state)) {
       this.eraser.draw();
     }
     this.tokens.sync(state, this.fog.mask, this.turning.id);
+    this.updateOverhead();
     // The rotate handle follows the selected token or object to where the state put it.
     this.turning.updateHandle();
     this.notes.sync(state);
@@ -455,6 +458,7 @@ export class PixiBoard {
       this.fog.layer,
       this.tokens.layer,
       this.walls.layer,
+      this.objects.overheadLayer,
       this.eraser.highlight,
       this.notes.layer,
       this.turning.handle,
@@ -804,6 +808,12 @@ export class PixiBoard {
     } else if (this.mode === 'turn') {
       this.turning.turnTo(pointer, snap);
     }
+    this.updateOverhead();
+  }
+
+  /** The pictures over the tokens follow their objects, and turn see-through over the tokens shown. */
+  private updateOverhead(): void {
+    this.objects.updateOverhead([...this.tokens.views.values()].map((v) => v.container.position));
   }
 
   /** The token or object being dragged or turned is gone: the turn, and whatever the pointer was doing, end. */
