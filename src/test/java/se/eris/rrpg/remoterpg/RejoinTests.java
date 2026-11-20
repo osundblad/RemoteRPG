@@ -54,6 +54,19 @@ class RejoinTests {
         return sessions.join(new JoinSessionRequest(gmInfo.joinCode(), name, key)).info();
     }
 
+    /** A full campaign takes no new player, but those in it still come back with their keys. */
+    @Test
+    void aFullCampaignTakesNoNewPlayers_butTheOnesInItComeBack() {
+        SessionInfo alice = join("Alice", null);
+        for (int i = 2; i < SessionService.MAX_PARTICIPANTS; i++) { // the GM and Alice are two
+            join("Player " + i, null);
+        }
+
+        assertThatThrownBy(() -> join("One too many", null))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("the most it can have");
+        assertThat(join("Alice", alice.rejoinKey()).participantId()).isEqualTo(alice.participantId());
+    }
+
     @Test
     void everyoneGetsTheirOwnSecretKey() {
         SessionInfo alice = join("Alice", null);

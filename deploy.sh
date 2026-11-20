@@ -20,6 +20,11 @@ fi
 GIT_COMMIT="$(git rev-parse HEAD)"
 export GIT_COMMIT
 docker compose --env-file "$ENV_FILE" up -d --build
+# The Caddyfile is mounted as a single file: once git has replaced it, the running Caddy keeps seeing the old one, and
+# a reload fails. Start Caddy again when its copy differs.
+if ! docker compose --env-file "$ENV_FILE" exec -T caddy cat /etc/caddy/Caddyfile | cmp -s - Caddyfile; then
+  docker compose --env-file "$ENV_FILE" up -d --force-recreate caddy
+fi
 
 TAG="deployed-$(date -u +%Y%m%d-%H%M%S)"
 git tag "$TAG" "$GIT_COMMIT"

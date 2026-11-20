@@ -29,6 +29,13 @@ class ThumbnailsTests {
 
     private final Thumbnails thumbnails = new Thumbnails();
 
+    /** Making copies writes no temporary files: ImageIO keeps its buffers in memory. */
+    @Test
+    void imageIoWritesNoTemporaryFiles() {
+        assertThat(thumbnails).isNotNull();
+        assertThat(ImageIO.getUseCache()).isFalse();
+    }
+
     @Test
     void aBigMapBecomesASmallJpegWithItsShorterSideAtTheSize() throws IOException {
         StoredImage map = image("image/png", encode(noise(2000, 1000, false), "png"));

@@ -50,6 +50,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.Executor;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -80,6 +81,8 @@ public class FogService {
 
     /** What players currently know, per map. Rebuilt from the database after every committed change. */
     private final ConcurrentMap<UUID, Known> cache = new ConcurrentHashMap<>();
+    /** What players know of a map that does not exist: nothing. */
+    private static final Known UNKNOWN = new Known(false, FogContext.disabled(), true);
     /**
      * How many committed changes each map has had: what was loaded while a change committed may be from before it, and
      * must not stay in the cache.
@@ -144,8 +147,12 @@ public class FogService {
             return cached;
         }
         long before = changes.getOrDefault(mapId, 0L);
-        Known loaded = maps.findById(mapId).map(map -> new Known(map.isRevealed(), load(map), map.isStateTurnsGmOnly()))
-                .orElse(new Known(false, FogContext.disabled(), true));
+        Optional<GameMap> map = maps.findById(mapId);
+        if (map.isEmpty()) {
+            // Not kept: map ids come from clients too, and any number of made-up ones would fill the cache.
+            return UNKNOWN;
+        }
+        Known loaded = new Known(map.get().isRevealed(), load(map.get()), map.get().isStateTurnsGmOnly());
         cache.put(mapId, loaded);
         // A change committed while loading may have been read or not: it is not kept then (the next caller loads
         // again). A change is counted before its entry is removed, so either it is seen here or it removes this one.

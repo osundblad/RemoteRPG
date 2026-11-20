@@ -49,11 +49,19 @@ export function localPicture(src: string): boolean {
   return /^data:image\//i.test(src) || (src.startsWith('/') && !src.startsWith('//'));
 }
 
-/** A sanitiser of its own, so the hook below applies to markdown only. */
+/**
+ * A sanitiser of its own, so the hook below applies to markdown only. Links open in a new tab, without telling the
+ * page they open where they came from: one in a player's note must not replace the game (with a fake sign-in page,
+ * say), nor reach back to it.
+ */
 const purify = DOMPurify(window);
 purify.addHook('afterSanitizeAttributes', (node) => {
   if (node.tagName === 'IMG' && !localPicture(node.getAttribute('src') ?? '')) {
     node.removeAttribute('src');
+  }
+  if (node.tagName === 'A' && node.hasAttribute('href')) {
+    node.setAttribute('target', '_blank');
+    node.setAttribute('rel', 'noopener noreferrer');
   }
 });
 

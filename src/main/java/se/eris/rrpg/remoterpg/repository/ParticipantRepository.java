@@ -9,6 +9,9 @@ import java.util.UUID;
 
 public interface ParticipantRepository extends JpaRepository<Participant, UUID> {
 
+    long countBySessionId(UUID sessionId);
+
+
     List<Participant> findBySessionIdOrderByCreatedAt(UUID sessionId);
 
     Optional<Participant> findByIdAndSessionId(UUID id, UUID sessionId);

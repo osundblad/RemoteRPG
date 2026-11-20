@@ -42,6 +42,12 @@ import java.util.function.Supplier;
 @Component
 public class Thumbnails {
 
+    static {
+        // ImageIO buffers the streams it writes (and reads) in a temporary file unless told not to: a file for every
+        // copy made. The pictures are a few megabytes at most, which memory holds well.
+        ImageIO.setUseCache(false);
+    }
+
     /** The sizes handed out; a request is rounded up to one of them, which keeps the cache small. */
     static final int[] SIZES = {64, 128, 256, 512};
     /** What the cached copies may take together unless told otherwise, each entry counting at least 200 bytes. */

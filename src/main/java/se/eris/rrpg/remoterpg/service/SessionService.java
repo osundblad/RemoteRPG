@@ -60,6 +60,11 @@ public class SessionService {
     private static final int CODE_LENGTH = 8;
     /** The longest campaign name (the column is VARCHAR(100)). */
     public static final int MAX_NAME_LENGTH = 100;
+    /**
+     * The most participants a campaign has. A join code lets anyone in, and each join without a rejoin key makes a new
+     * player, so without a limit someone with the code (a removed player, say) could fill the campaign's list.
+     */
+    public static final int MAX_PARTICIPANTS = 100;
 
     private final SecureRandom random = new SecureRandom();
     private final GameSessionRepository sessions;
@@ -328,6 +333,7 @@ public class SessionService {
                     return returning;
                 })
                 .orElseGet(() -> {
+                    requireRoomFor(session.getId());
                     Participant newPlayer = new Participant(session.getId(), name, Role.PLAYER);
                     newPlayer.setUserId(userId);
                     return participants.save(newPlayer);
@@ -509,6 +515,14 @@ public class SessionService {
                 .toList();
     }
 
+    /** Refuses one more participant in a campaign that has {@link #MAX_PARTICIPANTS} already. */
+    private void requireRoomFor(UUID sessionId) {
+        if (participants.countBySessionId(sessionId) >= MAX_PARTICIPANTS) {
+            throw Errors.badRequest("The campaign has " + MAX_PARTICIPANTS
+                    + " participants, the most it can have; the GM can remove some");
+        }
+    }
+
     /**
      * GM: adds a user who has signed in (and is not blocked) as a player, by their email (see AccessControl.md); the
      * campaign is then in their list. Returns the event to broadcast.
@@ -525,6 +539,7 @@ public class SessionService {
         if (participants.findBySessionIdAndUserId(sessionId, user.getId()).isPresent()) {
             throw Errors.badRequest(normalized + " is in the campaign already");
         }
+        requireRoomFor(sessionId);
         Participant member = new Participant(sessionId, user.getDisplayName(), Role.PLAYER);
         member.setUserId(user.getId());
         return BoardEvent.participantUpdated(participantDto(participants.save(member), Presence.DISCONNECTED, session));

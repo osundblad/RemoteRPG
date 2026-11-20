@@ -8,6 +8,9 @@ import org.springframework.messaging.handler.annotation.MessageExceptionHandler;
 import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.messaging.simp.annotation.SendToUser;
+import org.springframework.messaging.converter.MessageConversionException;
+import org.springframework.messaging.handler.annotation.support.MethodArgumentNotValidException;
+import org.springframework.messaging.handler.annotation.support.MethodArgumentTypeMismatchException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.server.ResponseStatusException;
@@ -638,14 +641,25 @@ public class BoardMessageController {
         waiting.forEach(requester -> publisher.gmViewTo(requester, event));
     }
 
+    // Errors go only to the tab (WebSocket session) that sent the command, not to every tab of the participant.
+
     @MessageExceptionHandler(ResponseStatusException.class)
-    @SendToUser("/queue/errors")
+    @SendToUser(destinations = "/queue/errors", broadcast = false)
     public ErrorMessage onRejected(ResponseStatusException e) {
         return new ErrorMessage(e.getStatusCode().value(), e.getReason());
     }
 
+    /** A command that cannot be read or is not valid: the client's mistake, logged only when debugging. */
+    @MessageExceptionHandler({MessageConversionException.class, MethodArgumentNotValidException.class,
+            MethodArgumentTypeMismatchException.class})
+    @SendToUser(destinations = "/queue/errors", broadcast = false)
+    public ErrorMessage onMalformed(Exception e) {
+        log.debug("Malformed board command: {}", e.getMessage());
+        return new ErrorMessage(400, "Invalid command");
+    }
+
     @MessageExceptionHandler(Exception.class)
-    @SendToUser("/queue/errors")
+    @SendToUser(destinations = "/queue/errors", broadcast = false)
     public ErrorMessage onError(Exception e) {
         log.warn("Failed to handle board command", e);
         return new ErrorMessage(400, "Invalid command");

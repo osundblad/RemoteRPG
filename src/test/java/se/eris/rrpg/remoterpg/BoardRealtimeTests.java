@@ -154,6 +154,32 @@ class BoardRealtimeTests {
         assertThat(status.get("canHost").asBoolean()).isTrue();
     }
 
+    /** An error goes to the tab that sent the command, not to the participant's other tabs. */
+    @Test
+    void anErrorGoesOnlyToTheTabThatCausedIt() throws Exception {
+        Client gm = new Client();
+        JsonNode created = gm.post("/api/sessions", "{\"sessionName\":\"Campaign\",\"displayName\":\"GM\"}");
+        UUID sessionId = UUID.fromString(created.get("sessionId").asString());
+        UUID mapId = gm.firstMapId(sessionId);
+        StompSession firstTab = gm.connect();
+        StompSession secondTab = gm.connect();
+        BlockingQueue<JsonNode> firstErrors = subscribe(firstTab, "/user/queue/errors");
+        BlockingQueue<JsonNode> secondErrors = subscribe(secondTab, "/user/queue/errors");
+        Thread.sleep(500); // let the subscriptions register
+
+        firstTab.send("/app/session/" + sessionId + "/map/" + mapId + "/token/move", json.readTree(
+                "{\"tokenId\":\"" + UUID.randomUUID() + "\",\"x\":42,\"y\":43,\"done\":true}"));
+        assertThat(next(firstErrors).get("status").asInt()).isEqualTo(404);
+        // A command that cannot be read is an error too
+        firstTab.send("/app/session/" + sessionId + "/map/" + mapId + "/token/move",
+                json.readTree("{\"tokenId\":\"not an id\"}"));
+        assertThat(next(firstErrors).get("status").asInt()).isEqualTo(400);
+
+        assertThat(secondErrors.poll(500, TimeUnit.MILLISECONDS)).isNull();
+        firstTab.disconnect();
+        secondTab.disconnect();
+    }
+
     @Test
     void gmAndPlayerShareTheBoard() throws Exception {
         Client gm = new Client();

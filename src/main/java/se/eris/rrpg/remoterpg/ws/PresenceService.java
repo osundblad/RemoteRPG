@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.ws;
 
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.ParticipantDto;
@@ -10,6 +11,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.function.LongSupplier;
 
 /**
  * Tracks who is present from the heartbeat the clients send every few seconds. A participant is CONNECTED while a
@@ -31,8 +33,22 @@ public class PresenceService {
     /** Per session: the presence state last announced per participant, so events are only sent on a change. */
     private final ConcurrentMap<UUID, ConcurrentMap<UUID, Presence>> announced = new ConcurrentHashMap<>();
 
+    private final LongSupplier clock;
+
+    @Autowired
     public PresenceService(BoardEventPublisher publisher) {
+        this(publisher, System::currentTimeMillis);
+    }
+
+    /** With another clock (epoch millis), for tests. */
+    PresenceService(BoardEventPublisher publisher, LongSupplier clock) {
         this.publisher = publisher;
+        this.clock = clock;
+    }
+
+    /** How many heartbeats are kept, for tests: those of the participants not yet found gone. */
+    int heartbeats() {
+        return lastSeen.values().stream().mapToInt(Map::size).sum();
     }
 
     /** Records a heartbeat. Announces the participant as connected whenever that is a change (first ping or a gap). */
@@ -84,6 +100,9 @@ public class PresenceService {
                 }
                 if (desired == Presence.DISCONNECTED) {
                     session.getValue().remove(participantId); // a fresh ping re-announces them as connected
+                    if (at != null) {
+                        seen.remove(participantId, at); // nor kept for ever; unless a ping came meanwhile
+                    }
                 } else {
                     session.getValue().put(participantId, desired);
                 }
@@ -114,6 +133,6 @@ public class PresenceService {
     }
 
     private long now() {
-        return System.currentTimeMillis();
+        return clock.getAsLong();
     }
 }

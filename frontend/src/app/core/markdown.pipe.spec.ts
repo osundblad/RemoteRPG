@@ -28,6 +28,20 @@ describe('MarkdownPipe', () => {
     expect(link.getAttribute('title')).toBe('Map');
   });
 
+  it('opens links in a new tab that cannot reach back to the game', () => {
+    const link = render('[sign in again](https://example.com/login)').querySelector('a')!;
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+  });
+
+  it('does not take a target or rel written in the note', () => {
+    const link = render(
+      '<a href="https://example.com" target="_self" rel="opener">x</a>',
+    ).querySelector('a')!;
+    expect(link.getAttribute('target')).toBe('_blank');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+  });
+
   it('keeps tables and headings', () => {
     const html = render('# Loot\n\n| Item | Gold |\n| :--- | ---: |\n| Ring | 50 |');
     expect(html.querySelector('h1')?.textContent).toBe('Loot');

@@ -17,6 +17,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 /** What the players know of a map is cached; a change that commits while it is being loaded must not be lost. */
 class FogCacheTests {
@@ -55,5 +57,17 @@ class FogCacheTests {
 
         committed();
         assertThat(fog.isRevealed(map.getId())).isFalse();
+    }
+
+    /** A map id that is no map is not kept: clients send map ids, and made-up ones would fill the cache. */
+    @Test
+    void aMapThatDoesNotExistIsNotKept() {
+        UUID madeUp = UUID.randomUUID();
+        when(maps.findById(madeUp)).thenReturn(Optional.empty());
+
+        assertThat(fog.isRevealed(madeUp)).isFalse();
+        assertThat(fog.isRevealed(madeUp)).isFalse();
+
+        verify(maps, times(2)).findById(madeUp);
     }
 }
