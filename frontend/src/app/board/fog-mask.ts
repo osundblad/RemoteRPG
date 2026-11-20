@@ -46,6 +46,31 @@ export class FogMask {
   }
 }
 
+/** The size of a cell of {@link unexploredFog}: a square of the board's grid. */
+const UNEXPLORED_CELL = 70;
+
+/**
+ * The fog of a map whose fog of war is on but not worked out yet (no Update FoW so far): nothing seen or explored, over
+ * the whole board. The GM's board shows it dimmed, as the players see none of it.
+ */
+export function unexploredFog(map: {
+  originX: number;
+  originY: number;
+  worldWidth: number;
+  worldHeight: number;
+}): Fog {
+  return {
+    originX: map.originX,
+    originY: map.originY,
+    cellSize: UNEXPLORED_CELL,
+    cols: Math.max(1, Math.ceil(map.worldWidth / UNEXPLORED_CELL)),
+    rows: Math.max(1, Math.ceil(map.worldHeight / UNEXPLORED_CELL)),
+    visible: '',
+    explored: '',
+    sight: '',
+  };
+}
+
 /** One PC's field of vision: the polygon it sees, cut off by the circle of its radius. */
 export interface Sight {
   x: number;

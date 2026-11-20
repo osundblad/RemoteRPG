@@ -312,6 +312,22 @@ describe('BoardToolbar', () => {
     expect((fixture.nativeElement as HTMLElement).querySelector('.content')).toBeNull();
   });
 
+  it('shows again what it put away when the screen gets wide', () => {
+    localStorage.setItem('rrpg.playPinned', 'true');
+    const { fixture } = create(true, false);
+    const root = fixture.nativeElement as HTMLElement;
+    open(fixture, 'Notes');
+    fixture.componentInstance.hide();
+    fixture.detectChanges();
+    expect(root.querySelector('.content')).toBeNull();
+
+    fixture.componentInstance.unhide();
+    fixture.detectChanges();
+    expect([...root.querySelectorAll('.content')].map((c) => c.getAttribute('aria-label'))).toEqual(
+      ['Play', 'Notes'],
+    );
+  });
+
   it('puts pinned Play away too when asked to hide, until an icon is clicked', () => {
     localStorage.setItem('rrpg.playPinned', 'true');
     const { fixture } = create(true, false);
@@ -331,6 +347,18 @@ describe('BoardToolbar', () => {
     expect([...root.querySelectorAll('.content')].map((c) => c.getAttribute('aria-label'))).toEqual(
       ['Play', 'Notes'],
     );
+  });
+
+  it("tells how to zoom, pan and undo in Move's tooltip, as pinned Play has no hint", () => {
+    localStorage.setItem('rrpg.playPinned', 'true');
+    const { fixture } = create(true, false);
+    const move = (fixture.nativeElement as HTMLElement).querySelector(
+      '.dock .view-tools button.grow',
+    ) as HTMLButtonElement;
+    expect(move.textContent?.trim()).toBe('Move');
+    expect(move.title).toContain('Scroll to zoom');
+    expect(move.title).toContain('Ctrl+Z');
+    expect(move.title).toContain('add Shift to pull everyone there');
   });
 
   it('speaks of the mouse in the Play hint, and of fingers on a touch screen', () => {

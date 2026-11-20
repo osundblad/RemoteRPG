@@ -344,6 +344,14 @@ describe('TokenList', () => {
     expect(
       setup(tokens, { isGm: true, fogEnabled: false }).root.querySelector('.no-vision'),
     ).toBeNull();
+    // Its eye is not the struck-through one of an NPC hidden from the players.
+    const both = setup([...tokens, token('2', 'Spy', 'NPC', { revealed: false })], {
+      isGm: true,
+      fogEnabled: true,
+    }).root;
+    expect(both.querySelector('.no-vision svg')?.innerHTML).not.toBe(
+      both.querySelector('[aria-label="Reveal Spy"] svg')?.innerHTML,
+    );
   });
 
   it('lets the GM activate vision with the default range from the list', () => {

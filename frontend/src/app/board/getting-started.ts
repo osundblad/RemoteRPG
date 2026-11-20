@@ -114,7 +114,10 @@ export function mapIsEmpty(map: MapState): boolean {
           </div>
         </li>
       </ol>
-      <p class="more"><strong>Help</strong> at the top right explains everything else.</p>
+      <p class="more">
+        Scroll to zoom, drag the background to pan, and Ctrl+Z (Cmd+Z on a Mac) undoes.
+        <strong>Help</strong> at the top right explains everything else.
+      </p>
       <button type="button" class="link" (click)="dismissed.emit()">
         Got it, don't show this again
       </button>

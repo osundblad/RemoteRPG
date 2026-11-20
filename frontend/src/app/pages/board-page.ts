@@ -423,7 +423,7 @@ function randomDrawColor(): string {
         [loadObjectImages]="loadObjectImages"
         (objectPicked)="selectObject($event)"
         (objectCentered)="canvas().centerOn($event.x, $event.y)"
-        (objectRemoved)="objectsToRemove.set($event)"
+        (objectRemoved)="removeObjects($event)"
         (objectAdded)="addObject($event)"
         (objectsImported)="importObjects($event)"
         (objectChanged)="store.updateObject($event)"
@@ -519,31 +519,6 @@ function randomDrawColor(): string {
       confirmLabel="Remove player"
       (confirmed)="removeParticipant()"
       (cancelled)="participantToRemove.set(null)"
-    />
-
-    <app-confirm-dialog
-      [open]="tokenToRemove() !== null"
-      heading="Remove token?"
-      [message]="
-        (tokenToRemove()?.label ?? '') +
-        ' will be removed from the board. Undo (Ctrl+Z) brings it back.'
-      "
-      confirmLabel="Remove from board"
-      (confirmed)="confirmRemoveToken()"
-      (cancelled)="tokenToRemove.set(null)"
-    />
-
-    <app-confirm-dialog
-      [open]="objectsToRemove() !== null"
-      [heading]="objectsToRemove()?.length === 1 ? 'Delete object?' : 'Delete objects?'"
-      [message]="removeObjectsMessage()"
-      [confirmLabel]="
-        objectsToRemove()?.length === 1
-          ? 'Delete object'
-          : 'Delete ' + (objectsToRemove()?.length ?? 0) + ' objects'
-      "
-      (confirmed)="confirmRemoveObjects()"
-      (cancelled)="objectsToRemove.set(null)"
     />
   `,
   styles: `
@@ -744,15 +719,6 @@ export class BoardPage {
   protected readonly participantToRemove = signal<Participant | null>(null);
 
   /** The token a player is about to remove, waiting for their confirmation. */
-  protected readonly tokenToRemove = signal<Token | null>(null);
-
-  /** The objects whose trash button was pressed (one, or all those selected in the list), until confirmed. */
-  protected readonly objectsToRemove = signal<MapObject[] | null>(null);
-  protected readonly removeObjectsMessage = computed(() => {
-    const objects = this.objectsToRemove() ?? [];
-    const what = objects.length === 1 ? (objects[0].name ?? '') : `${objects.length} objects`;
-    return `${what} will be removed from the map. Undo (Ctrl+Z) brings it back.`;
-  });
 
   /** Maps pinged lately while another one was shown, with the pinger's colour; their tabs blink for a while. */
   protected readonly pingedMaps = signal<ReadonlyMap<string, string>>(new Map());
@@ -1286,8 +1252,11 @@ export class BoardPage {
     }
   }
 
-  protected confirmRemoveObjects(): void {
-    const objects = this.objectsToRemove() ?? [];
+  /**
+   * Removes the objects whose trash button was pressed (one, or all those selected in the list) at once, unasked: the
+   * notice's Undo, or Ctrl+Z, brings them back.
+   */
+  protected removeObjects(objects: readonly MapObject[]): void {
     const undoId = crypto.randomUUID();
     if (objects.length) {
       this.deleted(
@@ -1301,7 +1270,6 @@ export class BoardPage {
         this.selectedObjectId.set(null);
       }
     }
-    this.objectsToRemove.set(null);
   }
 
   protected readonly loadObjectImages = (): Promise<readonly ImageInfo[]> =>
@@ -1386,7 +1354,16 @@ export class BoardPage {
    */
   private followNarrowScreen(): void {
     const media = typeof matchMedia === 'function' ? matchMedia(NARROW_SCREEN) : null;
-    const changed = (e: MediaQueryListEvent) => this.narrow.set(e.matches);
+    const changed = (e: MediaQueryListEvent) => {
+      this.narrow.set(e.matches);
+      if (!e.matches) {
+        // Wide again: what was put away only to keep the board in sight comes back.
+        this.toolbar()?.unhide();
+        this.sidePanel()?.unhide();
+      } else if (this.toolbarOpen() && this.sideOpen()) {
+        this.sidePanel()?.hide(); // narrow now: one panel over the board at a time
+      }
+    };
     media?.addEventListener('change', changed);
     inject(DestroyRef).onDestroy(() => media?.removeEventListener('change', changed));
     // Open is a section or a pinned one (Play, Dice) in view; the panel opened last puts the other away.
@@ -1849,22 +1826,18 @@ export class BoardPage {
     }
   }
 
-  /** Removing a token is always confirmed first; Undo (Ctrl+Z) brings it back for a while. */
+  /** Removes a token at once, unasked: the notice's Undo, or Ctrl+Z, brings it back (with its sheet). */
   protected removeToken(tokenId: string): void {
-    this.tokenToRemove.set(this.allTokens().find((t) => t.id === tokenId) ?? null);
-  }
-
-  protected confirmRemoveToken(): void {
-    const token = this.tokenToRemove();
-    if (token) {
-      const undoId = crypto.randomUUID();
-      this.store.removeToken(token.id, undoId);
-      this.deleted(undoId, `${token.label} deleted`);
-      if (this.selectedId() === token.id) {
-        this.selectedId.set(null);
-      }
+    const token = this.allTokens().find((t) => t.id === tokenId);
+    if (!token) {
+      return;
     }
-    this.tokenToRemove.set(null);
+    const undoId = crypto.randomUUID();
+    this.store.removeToken(token.id, undoId);
+    this.deleted(undoId, `${token.label} deleted`);
+    if (this.selectedId() === token.id) {
+      this.selectedId.set(null);
+    }
   }
 
   /** Every token on every map the caller has (the GM has them all). */

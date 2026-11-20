@@ -54,6 +54,22 @@ describe('BoardCanvas', () => {
     expect(pixi.clear).not.toHaveBeenCalled();
   });
 
+  it('shows the GM a fogged map as unexplored before the first Update FoW, and players nothing new', async () => {
+    const { fixture, pixi } = await render();
+    const fogged = { ...map, fogEnabled: true, fog: null, worldWidth: 700, worldHeight: 350 };
+    const lastFog = () => pixi.render.mock.calls.at(-1)?.[0].fog;
+
+    fixture.componentRef.setInput('map', fogged as unknown as MapState);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(lastFog()).toBeNull(); // a player: their darkness comes from what the server sends
+
+    fixture.componentRef.setInput('me', { ...me, role: 'GM' });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(lastFog()).toMatchObject({ cols: 10, rows: 5, explored: '', visible: '' });
+  });
+
   it('clears the board when the map goes away, so a hidden map does not stay on screen', async () => {
     const { fixture, pixi } = await render();
 

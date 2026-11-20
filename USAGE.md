@@ -73,7 +73,8 @@ remembered in your browser.
 **Play** on the left is pinned the same way, at the top: Move, Fit view and **Update FoW** stay in view above
 whichever left section you pick (a PC's sheet, say, which selecting a PC brings up below it); **Unpin** by its
 heading makes it a section like the others. On a narrow screen, where a panel lies over the board, opening one panel
-puts the other away, pinned sections too, until you click one of its icons.
+puts the other away, pinned sections too, until you click one of its icons (or the window gets wide again). Move's
+tooltip says how to zoom, pan and undo.
 
 **Help** at the right end of the top bar opens this guide in a new tab, so the game stays open in its own.
 
@@ -96,7 +97,7 @@ The buttons at the end of a row:
 - **Pencil:** open the token's editor below the list (and select the token). The GM gets it on every token, a player
   on the PCs they control. Press it again, press **Done** or select something else to close the editor.
 - **Cross-hairs:** center the map view on the token.
-- **Trash:** delete the token, after confirming (**Undo** or Ctrl+Z brings it back, with its sheet). The GM can delete any token; a player can delete the PCs they
+- **Trash:** delete the token at once; the **Undo** notice, or Ctrl+Z, brings it back, with its sheet. The GM can delete any token; a player can delete the PCs they
   control while **Can add tokens** is on.
 
 Below the list, the panel shows the selected token's name and formatted description, its editor once the pencil is
@@ -231,7 +232,7 @@ end of a row:
   whether it blocks the field of vision or is **Darkness**. Press it again, press **Done** or select something else to
   close it.
 - **Cross-hairs:** center the map view on the object.
-- **Trash (GM):** delete the object (or all those selected), after confirming (**Undo** or Ctrl+Z brings them back).
+- **Trash (GM):** delete the object (or all those selected) at once; the **Undo** notice, or Ctrl+Z, brings them back.
 
 Below the list the GM also finds:
 
@@ -267,7 +268,7 @@ and can move, turn and resize it like any other object; with automatic recalcula
 | Erase                                   | Select **Erase**, then click or drag over a line, wall or door. Players (when they may draw) can only erase drawings made by players, not the GM's drawings, walls or doors. While drawing or building, holding the end-line key (Space by default) erases until you let go. GM: hold **Shift** too (or Shift with **Erase walls**) to erase only the stretch of a wall between the walls, doors or windows crossing it; the stretch is highlighted before you click, and doors and windows are left alone.                                                                                                                                                                                                                                                                                                                                               |
 | Clear drawings                          | **Clear player drawings** (GM, and players when they may draw) removes everything the players drew. **Clear all drawings** (GM only) removes every drawing. Both ask for confirmation and are greyed out when there is nothing to clear.                                                                                                                                                                                                                                                                                   |
 | Edit a token                            | Press the pencil on its row in the **Tokens** list; the panel edits its name, description, color and picture (the GM also gets owner and vision). Players can edit the PCs they control. Selecting a token only shows its description.                                                                                                                                                                                                                                                                                      |
-| Remove a token                          | Click the trash button on its row in the **Tokens** list and confirm.                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Remove a token                          | Click the trash button on its row in the **Tokens** list; **Undo** brings it back.                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | Wall / Door / Secret door / Window (GM) | Open **Walls** in the left menu, pick a tool and a color, and drag. Ends snap to half squares (hold Alt to place freely). The five preset colors (black, stone grey, farmhouse ochre, earth brown and iron) can be changed under **Wall palette** on the **Draw** tab of the settings page; the drawing colors are under **Draw palette**.                                                                                                                                                                                                          |
 | Open/close door or window               | GM: click the door or window with the **Move** tool. **Erase** removes walls.                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | Reveal a secret door                    | GM: click the dashed secret door with the **Move** tool.                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
@@ -314,7 +315,8 @@ automatically. Auto recalculation is off by default. **Reset explored areas...**
 first, and cannot be undone) forgets everything the players have explored: with **Auto update** they keep what the
 PCs can see right now, without it, they see nothing until the GM presses **Update FoW**. New PCs on a fogged map start
 with their vision off, so they reveal nothing where they are put; the Fog of war box names the PCs that see nothing
-and offers **Activate all** (the map's default vision). Changing a map's picture starts a new exploration on that map; growing or shrinking the board keeps what has been explored on the squares that remain.
+and offers **Activate all** (the map's default vision). Until the first **Update FoW**, the GM's board shows the whole
+map dimmed as unexplored, as the players see none of it. Changing a map's picture starts a new exploration on that map; growing or shrinking the board keeps what has been explored on the squares that remain.
 
 The hiding happens on the server: NPC tokens in the dark, drawings, walls and doors in unexplored areas are never
 sent to players, and unfound secret doors only ever reach them as plain walls, so inspecting the browser cannot

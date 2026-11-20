@@ -114,13 +114,13 @@ export const ICONS = {
     circles: [{ cx: 12, cy: 12, r: 3 }],
   },
   /** Eye with a slash: forget exploration ("Reset FoW"). */
-  'reset-fog': {
-    paths: [
-      'M9.88 9.88a3 3 0 1 0 4.24 4.24',
-      'M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68',
-      'M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61',
+  /** An open eye with a cross for a pupil: a PC whose vision is off (it sees nothing), unlike a hidden or blind one. */
+  'vision-off': {
+    paths: ['M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z'],
+    lines: [
+      { x1: 10, y1: 10, x2: 14, y2: 14 },
+      { x1: 14, y1: 10, x2: 10, y2: 14 },
     ],
-    lines: [{ x1: 2, y1: 2, x2: 22, y2: 22 }],
   },
   admin: {
     paths: ['M4 5h16M4 12h16M4 19h16'],
@@ -449,13 +449,14 @@ export const ICONS = {
     paths: ['M8 16.5h8.5l3.5 1.5', 'M11 16.5l2.5-3', 'M2 21h20'],
     circles: [{ cx: 5, cy: 16, r: 2.5 }],
   },
-  /** An eye struck through. */
+  /** A closed eye with its lashes: blind (the struck-through eye is "hidden from the players"). */
   'state-blind': {
     paths: [
-      'M10.73 5.08A10.74 10.74 0 0 1 21.94 11.65a1 1 0 0 1 0 .7 10.75 10.75 0 0 1-1.44 2.49',
-      'M14.08 14.16a3 3 0 0 1-4.24-4.24',
-      'M17.48 17.5a10.75 10.75 0 0 1-15.42-5.15 1 1 0 0 1 0-.7 10.75 10.75 0 0 1 4.45-5.14',
-      'm2 2 20 20',
+      'M2 8a10.65 10.65 0 0 0 20 0',
+      'm4 15 1.73-2.05',
+      'm9 18 .72-3.25',
+      'm15 18-.72-3.25',
+      'm20 15-1.73-2.05',
     ],
   },
   /** A lightning bolt. */

@@ -19,6 +19,7 @@ import {
 } from '../core/models';
 import { Bounds } from './board-growth';
 import { PixiBoard, Tool } from './pixi-board';
+import { unexploredFog } from './fog-mask';
 
 export interface TokenMove {
   tokenId: string;
@@ -215,7 +216,8 @@ export class BoardCanvas implements OnDestroy {
         walls: map.walls,
         notes: map.notes,
         objects: map.objects,
-        fog: map.fog,
+        // Before the first Update FoW the map has no fog yet: the GM sees all of it dimmed, as unexplored.
+        fog: map.fog ?? (map.fogEnabled && me.role === 'GM' ? unexploredFog(map) : null),
         mapUrl: map.mapImageId ? imageUrl(map.mapImageId) : null,
         tokenImageUrl: imageUrl,
         myParticipantId: me.participantId,

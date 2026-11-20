@@ -343,10 +343,13 @@ import { TokenList } from './token-list';
       padding: var(--space-md);
       overflow-y: auto;
     }
-    /* Pinned Dice: a fixed share of the column under the section shown, or all of it when none is. */
+    /*
+     * Pinned Dice: a modest share of the column under the section shown (its log gives way first), so the forms above
+     * keep most of the room; all of it when no section is shown.
+     */
     .dock {
       flex: 0 0 auto;
-      height: clamp(20rem, 45%, 30rem);
+      height: clamp(14rem, 35%, 20rem);
       border-top: 1px solid var(--border);
     }
     .dock:only-child {
@@ -690,9 +693,26 @@ export class SidePanel {
 
   /** Hides the panel, pinned Dice too, until an icon is picked (on a narrow screen, so the board is in sight). */
   hide(): void {
+    const before = this.picked();
     this.show(null);
     this.stowed.set(true);
+    this.beforeHidden = before ?? this.beforeHidden;
   }
+
+  /** Shows again what {@link hide} put away, unless another section was picked since (the screen got wide). */
+  unhide(): void {
+    if (!this.stowed()) {
+      return;
+    }
+    const section = this.beforeHidden;
+    this.stowed.set(false);
+    if (section && this.picked() === null) {
+      this.show(section);
+    }
+  }
+
+  /** The section shown when the panel was last put away, to show again by {@link unhide}. */
+  private beforeHidden: SectionName | null = null;
 
   /** Shows a section, as when its icon is picked; for the getting-started card's buttons. */
   showSection(section: 'Map' | 'Tokens'): void {

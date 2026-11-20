@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { decodeSights, FogMask } from './fog-mask';
+import { decodeSights, FogMask, unexploredFog } from './fog-mask';
 
 /** 4 x 2 cells of 10 px; visible: (1,0) and (3,1); explored: the whole top row plus (3,1). */
 const fog = {
@@ -67,5 +67,15 @@ describe('decodeSights', () => {
 
   it('has nothing for fog saved without fields of vision', () => {
     expect(decodeSights('')).toEqual([]);
+  });
+});
+
+describe('unexploredFog', () => {
+  it('covers the whole board with cells nothing has seen or explored', () => {
+    const fog = unexploredFog({ originX: -70, originY: 0, worldWidth: 2100, worldHeight: 1400 });
+    expect(fog).toMatchObject({ originX: -70, originY: 0, cols: 30, rows: 20 });
+    const mask = new FogMask(fog);
+    expect(mask.isExploredAt(0, 0)).toBe(false);
+    expect(mask.isVisibleAt(1000, 700)).toBe(false);
   });
 });

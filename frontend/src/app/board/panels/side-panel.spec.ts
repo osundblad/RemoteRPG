@@ -650,6 +650,20 @@ describe('SidePanel hiding', () => {
     expect(shown.at(-1)).toBeNull();
   });
 
+  it('shows again what it put away when the screen gets wide, unless another section was picked', () => {
+    localStorage.setItem('rrpg.dicePinned', 'true');
+    const { fixture, root } = setup('GM');
+    clickStrip(fixture, root, section_Map);
+    fixture.componentInstance.hide();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.open()).toBe(false);
+
+    fixture.componentInstance.unhide();
+    fixture.detectChanges();
+    expect(shownTitle(root)).toBe(section_Map);
+    expect(root.querySelector('.content.dock[aria-label="Dice"]')).not.toBeNull();
+  });
+
   it('puts pinned Dice away too when asked to hide, until an icon is clicked', () => {
     localStorage.setItem('rrpg.dicePinned', 'true');
     const { fixture, root } = setup('GM');

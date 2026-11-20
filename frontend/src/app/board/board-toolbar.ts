@@ -413,11 +413,7 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
           class="grow"
           [class.active]="tool() === 'select'"
           (click)="tool.set('select')"
-          [title]="
-            isGm()
-              ? 'Move tokens, pan the board. Press Alt while dragging to snap to the grid. Hold or Alt+click to ping; add Shift to pull everyone there'
-              : 'Move tokens, pan the board. Press Alt while dragging to snap to the grid. Hold or Alt+click to ping'
-          "
+          [title]="moveTitle()"
         >
           Move
         </button>
@@ -782,15 +778,48 @@ export class BoardToolbar {
     this.show(this.shown() === id ? null : (id as ToolSection));
   }
 
+  /**
+   * What Move does and how the board is moved about: the Play hint's few words, said again here as pinned Play leaves
+   * the hint out.
+   */
+  protected readonly moveTitle = computed(() =>
+    [
+      'Move tokens. Press Alt while dragging to snap to the grid.',
+      this.isGm()
+        ? 'Hold or Alt+click to ping; add Shift to pull everyone there.'
+        : 'Hold or Alt+click to ping.',
+      this.touchScreen
+        ? 'Pinch with two fingers to zoom, and drag the background to pan.'
+        : 'Scroll to zoom; drag the background (or use the right mouse button) to pan. Ctrl+Z (Cmd+Z on a Mac) undoes what you did last.',
+    ].join(' '),
+  );
+
   /** A touch screen (a tablet or phone), where the hints speak of fingers rather than the mouse and keys. */
   protected readonly touchScreen =
     typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
   /** Hides the tools panel, pinned Play too, until an icon is picked (on a narrow screen, so the board is in sight). */
   hide(): void {
+    const before = this.picked();
     this.show(null);
     this.stowed.set(true);
+    this.beforeHidden = before ?? this.beforeHidden;
   }
+
+  /** Shows again what {@link hide} put away, unless another section was picked since (the screen got wide). */
+  unhide(): void {
+    if (!this.stowed()) {
+      return;
+    }
+    const section = this.beforeHidden;
+    this.stowed.set(false);
+    if (section && this.picked() === null) {
+      this.show(section);
+    }
+  }
+
+  /** The section shown when the panel was last put away, to show again by {@link unhide}. */
+  private beforeHidden: ToolSection | null = null;
 
   /** Shows the Sheet section, the one home of the character sheets (the side panel's Sheet button asks for it). */
   showSheet(): void {

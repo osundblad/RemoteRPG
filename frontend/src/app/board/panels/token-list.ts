@@ -295,7 +295,7 @@ function loadCollapsed(): ReadonlySet<TokenType> {
                       "
                       (click)="visionChange.emit({ tokenId: t.id, visionRadius: defaultVision() })"
                     >
-                      <app-icon name="reset-fog" [size]="14" />
+                      <app-icon name="vision-off" [size]="14" />
                     </button>
                   }
                   @if (isGm() && t.type === 'NPC') {
@@ -448,11 +448,12 @@ function loadCollapsed(): ReadonlySet<TokenType> {
       max-height: 14rem;
       overflow-y: auto;
     }
-    /* Only the list shrinks to fit the column, so the turn bar, filters and New buttons stay in view. */
-    :host(.fill) {
-      min-height: 0;
-    }
+    /*
+     * Only the list shrinks to fit the column, so the turn bar, filters and New buttons stay in view. The host keeps
+     * at least their height (its automatic minimum), so a form below it starts after them instead of over them.
+     */
     :host(.fill) .list {
+      flex: 1 1 auto;
       max-height: none;
       min-height: 0;
     }

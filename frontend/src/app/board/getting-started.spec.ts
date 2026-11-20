@@ -69,6 +69,11 @@ describe('GettingStarted', () => {
     return { fixture, root, button, steps };
   }
 
+  it('says how to zoom, pan and undo, under the steps', () => {
+    const text = setup().root.querySelector('.more')?.textContent?.replace(/\s+/g, ' ');
+    expect(text).toContain('Scroll to zoom, drag the background to pan, and Ctrl+Z');
+  });
+
   it('lists the three steps to a game, ticking those done', () => {
     expect(setup().steps()).toEqual([
       { title: 'Put a map on the board', done: false },
