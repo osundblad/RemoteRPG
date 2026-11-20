@@ -475,6 +475,35 @@ describe('HomePage invitation', () => {
     expect(document.activeElement).toBe(card.querySelector('input[name="playerName"]'));
   });
 
+  it('leaves running a game of their own to one line under the join card', async () => {
+    const el = await render(
+      { ...open, providers: ['GOOGLE', 'DISCORD'] },
+      [],
+      undefined,
+      undefined,
+      {},
+      false,
+      'abcd2345',
+    );
+
+    expect([...el.querySelectorAll('h2')].map((h) => h.textContent?.trim())).toEqual([
+      'Join the game',
+    ]);
+    const line = el.querySelector('.run-own') as HTMLElement;
+    expect(line.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      'Run a game of your own? An admin approves new accounts: sign in with Google or sign in with Discord.',
+    );
+    expect(line.querySelector('a')?.getAttribute('href')).toBe('/oauth2/authorization/google');
+  });
+
+  it('shows the full Run a game card to a visitor who came without an invite', async () => {
+    const el = await render(open);
+    expect(el.querySelector('.run-own')).toBeNull();
+    expect([...el.querySelectorAll('h2')].map((h) => h.textContent?.trim())).toContain(
+      'Run a game',
+    );
+  });
+
   it("names the campaign the invite link is for, asking the server with the link's code", async () => {
     const invite = vi.fn(() => of({ sessionName: 'Dragons of the North' }));
     const el = await render(open, [], undefined, undefined, { invite }, false, 'abcd2345');

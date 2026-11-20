@@ -22,7 +22,6 @@ import {
 } from '../../core/models';
 import { ExperienceStepper } from '../../ui/experience-stepper';
 import { Icon } from '../../ui/icon';
-import { DescriptionTip } from '../description-tip';
 import { StatesTip, TipAnchor } from '../states-tip';
 import { matchSheetSearch, sheetSearchEntries, sheetValue } from '../sheet-search';
 import { controllerName, ShownState, shownStates, turnsLeftText } from '../token-states';
@@ -63,7 +62,7 @@ function loadCollapsed(): ReadonlySet<TokenType> {
  */
 @Component({
   selector: 'app-token-list',
-  imports: [DescriptionTip, ExperienceStepper, Icon, StatesTip],
+  imports: [ExperienceStepper, Icon, StatesTip],
   template: `
     @if (turnsEnabled()) {
       <div class="turn-bar" role="group" aria-label="Turn">
@@ -150,8 +149,8 @@ function loadCollapsed(): ReadonlySet<TokenType> {
         [wounds]="tip.wounds"
         [label]="tip.label"
         [owner]="tip.owner"
+        [description]="tip.description"
         [anchor]="tip.anchor"
-        placement="below"
       />
     }
 
@@ -194,7 +193,6 @@ function loadCollapsed(): ReadonlySet<TokenType> {
               </div>
               @for (t of isCollapsed(group.type) ? [] : group.rows; track t.id) {
                 <div
-                  #row
                   role="listitem"
                   class="row"
                   [class.selected]="t.id === selectedId()"
@@ -203,8 +201,9 @@ function loadCollapsed(): ReadonlySet<TokenType> {
                   [attr.aria-current]="t.id === selectedId() ? 'true' : null"
                   (mouseenter)="showStates(t, $event)"
                   (mouseleave)="statesHover.set(null)"
+                  (focusin)="showStates(t, $event)"
+                  (focusout)="statesHover.set(null)"
                 >
-                  <app-description-tip [anchor]="row" [description]="t.description" />
                   <button
                     type="button"
                     class="pick"
@@ -881,7 +880,7 @@ export class TokenList {
 
   /** The token whose row the pointer is on, and where the row is. */
   protected readonly statesHover = signal<{ tokenId: string; anchor: TipAnchor } | null>(null);
-  /** Its name and who controls it, then the weapons it has on, its states and wounds, below the row. */
+  /** Its name, who controls it and its description, then the weapons it has on, its states and wounds, beside the row. */
   protected readonly statesTipShown = computed(() => {
     const hover = this.statesHover();
     const token = hover && this.tokens().find((t) => t.id === hover.tokenId);
@@ -894,6 +893,7 @@ export class TokenList {
       wounds: this.woundsShown() ? (token.wounds ?? []) : [],
       label: token.label,
       owner: controllerName(token, this.participants()),
+      description: token.description,
       anchor: hover.anchor,
     };
   });
@@ -930,9 +930,10 @@ export class TokenList {
    * Shows the token's card below the name part of its row, so the card hangs to the left of the action buttons and
    * the next rows' buttons stay in sight.
    */
-  protected showStates(token: Token, event: MouseEvent): void {
+  /** Beside the whole row, so the card covers none of the list. */
+  protected showStates(token: Token, event: Event): void {
     const row = event.currentTarget as HTMLElement;
-    const rect = (row.querySelector('.pick') ?? row).getBoundingClientRect();
+    const rect = row.getBoundingClientRect();
     this.statesHover.set({ tokenId: token.id, anchor: rect });
   }
 

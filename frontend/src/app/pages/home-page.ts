@@ -104,7 +104,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
             </p>
             <ng-container *ngTemplateOutlet="addSignIn" />
           </section>
-        } @else if (needsSignIn()) {
+        } @else if (needsSignIn() && !invited()) {
           <section class="card">
             <h2>Run a game</h2>
             <p class="hint">
@@ -117,7 +117,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
             </div>
             <ng-container *ngTemplateOutlet="devSignIn" />
           </section>
-        } @else {
+        } @else if (!needsSignIn()) {
           <form class="card" (submit)="$event.preventDefault(); create()">
             <h2>Run a game</h2>
             @if (auth()?.displayName) {
@@ -231,6 +231,16 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
           </button>
         </form>
       </div>
+      <!-- Someone invited came to join; running a game of their own is just a line under it. -->
+      @if (invited() && needsSignIn() && !awaitingApproval()) {
+        <p class="hint run-own">
+          Run a game of your own? An admin approves new accounts:
+          @for (option of signInOptions(); track option.provider) {
+            <a [href]="option.href">sign in with {{ option.label }}</a
+            >{{ $last ? '.' : ' or' }}
+          }
+        </p>
+      }
       <p class="hint tools">
         <a href="#/help">Help</a>: how everything works. <a href="#/objects">Object generator</a>:
         trees, ponds, pools, tables, statues, buildings and effects for your maps.
@@ -332,7 +342,8 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
       font-size: var(--text-sm);
       color: var(--muted);
     }
-    .tools {
+    .tools,
+    .run-own {
       margin-top: var(--space-xl);
       text-align: center;
     }

@@ -20,12 +20,11 @@ import { Icon } from './icon';
       <ng-content />
       <button
         type="button"
-        class="icon back"
+        class="back"
         aria-label="Back to board"
-        title="Back to board"
         (click)="router.navigate(['/board'])"
       >
-        <app-icon name="back" />
+        <app-icon name="back" [size]="16" /> Board
       </button>
     </div>
   `,
@@ -50,7 +49,10 @@ import { Icon } from './icon';
       gap: var(--space-sm);
     }
     .back {
-      padding: var(--space-xs) var(--space-sm);
+      display: flex;
+      align-items: center;
+      gap: var(--space-xs);
+      white-space: nowrap;
     }
   `,
 })

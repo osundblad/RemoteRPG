@@ -39,20 +39,6 @@ import { ImageColorSelector } from '../image-color-selector';
               (change)="onName($event)"
             />
           </label>
-          <app-image-color-selector
-            imageType="TOKEN"
-            colorTitle="Shown with the initials when the token has no image"
-            [loadImages]="loadTokenImages()"
-            [imageUrl]="imageUrl()"
-            [currentImageId]="t.imageId"
-            [resetKey]="t.id"
-            [clearable]="!!t.imageId"
-            [color]="t.color"
-            (fileChosen)="pictureChosen.emit({ tokenId: t.id, file: $event })"
-            (imageChosen)="pictureImageChosen.emit({ tokenId: t.id, imageId: $event.id })"
-            (cleared)="pictureCleared.emit(t.id)"
-            (colorChange)="colorChange.emit({ tokenId: t.id, color: $event })"
-          />
           @if (isGm() && t.type === 'PC') {
             <label class="field"
               >Controlled by
@@ -70,6 +56,22 @@ import { ImageColorSelector } from '../image-color-selector';
             @if (!t.ownerParticipantId) {
               <p class="hint">No player can move this token yet.</p>
             }
+          }
+          <app-image-color-selector
+            imageType="TOKEN"
+            colorTitle="Shown with the initials when the token has no image"
+            [loadImages]="loadTokenImages()"
+            [imageUrl]="imageUrl()"
+            [currentImageId]="t.imageId"
+            [resetKey]="t.id"
+            [clearable]="!!t.imageId"
+            [color]="t.color"
+            (fileChosen)="pictureChosen.emit({ tokenId: t.id, file: $event })"
+            (imageChosen)="pictureImageChosen.emit({ tokenId: t.id, imageId: $event.id })"
+            (cleared)="pictureCleared.emit(t.id)"
+            (colorChange)="colorChange.emit({ tokenId: t.id, color: $event })"
+          />
+          @if (isGm() && t.type === 'PC') {
             @if (fogEnabled()) {
               <label class="field"
                 >Vision (squares)

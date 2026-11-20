@@ -56,12 +56,16 @@ describe('HelpPage', () => {
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
 
-    expect(root.querySelector('h1')?.textContent).toContain('RemoteRPG');
-    // Every link of the contents finds its section on the page.
+    expect(root.querySelector('h1')?.textContent).toBe('RemoteRPG help');
+    // It speaks to the people playing, not to someone reading the source.
+    expect(root.textContent).not.toContain('This file');
+    expect(root.textContent).not.toContain('README.md');
+    // Every link of the contents finds its section on the page, named as the section is.
     const contents = [...root.querySelectorAll<HTMLAnchorElement>('a[href^="#"]')].slice(0, 6);
     expect(contents.length).toBe(6);
     for (const link of contents) {
-      expect(root.querySelector(link.getAttribute('href')!)).not.toBeNull();
+      const section = root.querySelector(link.getAttribute('href')!);
+      expect(section?.textContent?.trim()).toBe(link.textContent?.trim());
     }
   });
 

@@ -3,7 +3,7 @@ import { Component, DestroyRef, inject, OnInit, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { ConfirmDialog } from '../board/confirm-dialog';
-import { GeneratorProject } from '../core/generator';
+import { GeneratorProject, SampleSet } from '../core/generator';
 import { errorText, GeneratorApiService } from '../core/generator-api.service';
 import { Icon } from '../ui/icon';
 import { PageHeader } from '../ui/page-header';
@@ -40,7 +40,22 @@ const SEARCH_DELAY_MS = 300;
           </p>
         } @else {
           @if (mine().length === 0) {
-            <p class="empty">No projects yet. Create one below, or start from a public one.</p>
+            <p class="empty">
+              No projects yet: create one below{{ found().length ? ', or use a public one' : '' }}.
+            </p>
+            @if (sampleSets().length) {
+              <div class="samples">
+                <p class="empty">
+                  Or start a project from the sample tables that come with RemoteRPG:
+                </p>
+                @for (set of sampleSets(); track set.name) {
+                  <button type="button" [disabled]="busy()" (click)="startFromSamples(set)">
+                    {{ set.name }}: {{ set.tables }} {{ set.tables === 1 ? 'table' : 'tables' }},
+                    {{ set.forms }} {{ set.forms === 1 ? 'form' : 'forms' }}
+                  </button>
+                }
+              </div>
+            }
           } @else {
             <ul class="projects">
               @for (project of mine(); track project.id) {
@@ -170,6 +185,17 @@ const SEARCH_DELAY_MS = 300;
     />
   `,
   styles: `
+    .samples {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-sm);
+      margin-bottom: var(--space-md);
+    }
+    .samples .empty {
+      flex-basis: 100%;
+      margin: 0;
+    }
     .empty,
     .meta {
       color: var(--muted);
@@ -257,6 +283,8 @@ export class GeneratorPage implements OnInit {
   protected readonly newDescription = signal('');
   protected readonly newPublic = signal(false);
   protected readonly toDelete = signal<GeneratorProject | null>(null);
+  /** The sample sets that come with the app, offered while the GM has no projects of their own. */
+  protected readonly sampleSets = signal<SampleSet[]>([]);
 
   protected readonly query = signal('');
   protected readonly found = signal<GeneratorProject[]>([]);
@@ -318,6 +346,31 @@ export class GeneratorPage implements OnInit {
     }
   }
 
+  /** Makes a project named after the sample set, adds the set's tables and forms to it and opens it. */
+  protected async startFromSamples(set: SampleSet): Promise<void> {
+    this.busy.set(true);
+    this.error.set(null);
+    try {
+      const project = await firstValueFrom(
+        this.api.createProject({
+          name: set.name,
+          description: 'The sample tables that come with RemoteRPG',
+          isPublic: false,
+        }),
+      );
+      try {
+        await firstValueFrom(this.api.addSamples(project.id, set.name));
+      } catch (e) {
+        this.error.set(errorText(e, 'Could not add the sample tables.'));
+      }
+      this.open(project);
+    } catch (e) {
+      this.error.set(errorText(e, 'Could not create the project.'));
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
   protected async setPublic(project: GeneratorProject, event: Event): Promise<void> {
     const isPublic = this.checkedOf(event);
     this.error.set(null);
@@ -362,11 +415,19 @@ export class GeneratorPage implements OnInit {
       const result = await firstValueFrom(this.api.myProjects());
       this.canOwn.set(result.canOwn);
       this.mine.set(result.projects);
+      if (result.canOwn && result.projects.length === 0) {
+        void this.loadSampleSets();
+      }
     } catch (e) {
       this.error.set(errorText(e, 'Could not load your projects.'));
     } finally {
       this.loading.set(false);
     }
+  }
+
+  /** The sample sets to offer; without them (an older server, say) there is just nothing to offer. */
+  private async loadSampleSets(): Promise<void> {
+    this.sampleSets.set(await firstValueFrom(this.api.samples()).catch(() => []));
   }
 
   private async runSearch(query: string): Promise<void> {

@@ -229,3 +229,15 @@ describe('SelectedTokenPanel', () => {
     expect(el.textContent).toContain('Click a token to select it');
   });
 });
+
+describe('SelectedTokenPanel for a PC', () => {
+  it('asks who controls the PC right after its name, before the picture', () => {
+    const el = setup(dormantPc).fixture.nativeElement as HTMLElement;
+    const order = [
+      ...el.querySelectorAll('fieldset > label.field, fieldset > app-image-color-selector'),
+    ].map((e) =>
+      e.tagName === 'LABEL' ? e.textContent?.trim().split(/\s/)[0] : e.tagName.toLowerCase(),
+    );
+    expect(order.slice(0, 3)).toEqual(['Name', 'Controlled', 'app-image-color-selector']);
+  });
+});

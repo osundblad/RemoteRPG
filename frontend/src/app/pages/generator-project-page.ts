@@ -141,21 +141,19 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
       <span class="spacer"></span>
       <button
         type="button"
-        class="icon"
-        aria-label="Back to board"
-        title="Back to board"
-        (click)="router.navigate(['/board'])"
+        class="with-icon"
+        aria-label="Back to the projects"
+        (click)="router.navigate(['/generator'])"
       >
-        <app-icon name="map" />
+        <app-icon name="back" [size]="16" /> Projects
       </button>
       <button
         type="button"
-        class="icon"
-        aria-label="Back to the projects"
-        title="Back to the projects"
-        (click)="router.navigate(['/generator'])"
+        class="with-icon"
+        aria-label="Back to board"
+        (click)="router.navigate(['/board'])"
       >
-        <app-icon name="back" />
+        <app-icon name="map" [size]="16" /> Board
       </button>
     </header>
 

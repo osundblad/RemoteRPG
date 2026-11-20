@@ -57,7 +57,7 @@ import { InfoTip } from '../../ui/info-tip';
       </fieldset>
     } @else {
       <fieldset>
-        <legend class="title">{{ label().trim() || 'New Token' }} ({{ type() }})</legend>
+        <legend class="title">New {{ type() }}</legend>
         @if (importProblems().length) {
           <ul class="problems" role="alert">
             @for (p of importProblems(); track $index) {
@@ -69,29 +69,6 @@ import { InfoTip } from '../../ui/info-tip';
           @if (sheetName(); as file) {
             <p class="sheet">Sheet: {{ file }}</p>
           }
-        } @else {
-          <div class="sheet-row">
-            @if (sheetName(); as file) {
-              <span class="sheet">Sheet: {{ file }}</span>
-              <button type="button" class="small" (click)="clearSheet()">Remove sheet</button>
-            } @else {
-              <button
-                type="button"
-                class="small"
-                title="Give the new PC/NPC (each of them, for a range) the stats, skills and HP of a sheet file (YAML)"
-                (click)="sheetFile.click()"
-              >
-                Upload sheet
-              </button>
-            }
-            <input
-              #sheetFile
-              type="file"
-              accept=".yaml,.yml,application/yaml,text/yaml"
-              hidden
-              (change)="sheetChosen($event)"
-            />
-          </div>
         }
         @if (sheetIgnored().length) {
           <p class="hint" role="status">Left out: {{ sheetIgnored().join(', ') }}.</p>
@@ -128,15 +105,6 @@ import { InfoTip } from '../../ui/info-tip';
             (keydown.enter)="canSubmit() && submit()"
           />
         </label>
-        <label class="field"
-          >Description
-          <textarea
-            rows="4"
-            maxlength="2000"
-            [value]="description()"
-            (input)="description.set(inputValue($event))"
-          ></textarea>
-        </label>
         @if (isGm() && type() === 'PC') {
           <label class="field"
             >Controlled by
@@ -150,6 +118,15 @@ import { InfoTip } from '../../ui/info-tip';
             </select>
           </label>
         }
+        <label class="field"
+          >Description
+          <textarea
+            rows="4"
+            maxlength="2000"
+            [value]="description()"
+            (input)="description.set(inputValue($event))"
+          ></textarea>
+        </label>
         <app-image-color-selector
           imageType="TOKEN"
           imageTitle="Image (optional)"
@@ -166,7 +143,37 @@ import { InfoTip } from '../../ui/info-tip';
         @if (!isGm()) {
           <p class="hint">The token is yours: only you (and the game master) can move it.</p>
         }
-        <button type="button" [disabled]="!canSubmit()" (click)="submit()">Add to board</button>
+        @if (!importing()) {
+          <div class="sheet-row">
+            @if (sheetName(); as file) {
+              <span class="sheet">Sheet: {{ file }}</span>
+              <button type="button" class="small" (click)="clearSheet()">Remove sheet</button>
+            } @else {
+              <span class="hint">Or give it a sheet file:</span>
+              <button
+                type="button"
+                class="small"
+                title="Give the new PC/NPC (each of them, for a range) the stats, skills and HP of a sheet file (YAML)"
+                (click)="sheetFile.click()"
+              >
+                Upload sheet
+              </button>
+            }
+            <input
+              #sheetFile
+              type="file"
+              accept=".yaml,.yml,application/yaml,text/yaml"
+              hidden
+              (change)="sheetChosen($event)"
+            />
+          </div>
+        }
+        <div class="actions">
+          <button type="button" (click)="cancelled.emit()">Cancel</button>
+          <button type="button" class="primary" [disabled]="!canSubmit()" (click)="submit()">
+            Add to board
+          </button>
+        </div>
       </fieldset>
     }
   `,
@@ -206,7 +213,16 @@ import { InfoTip } from '../../ui/info-tip';
     }
     .sheet-row {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
+      gap: var(--space-sm);
+    }
+    .sheet-row .hint {
+      margin: 0;
+    }
+    .actions {
+      display: flex;
+      justify-content: flex-end;
       gap: var(--space-sm);
     }
     textarea {
@@ -227,6 +243,8 @@ export class AddTokenPanel {
   readonly tokenAdded = output<NewToken>();
   /** The ids of the tokens the GM chose to copy onto this map. */
   readonly tokensImported = output<string[]>();
+  /** Cancel was pressed: the form is to close without adding anything. */
+  readonly cancelled = output<void>();
 
   protected readonly chosen = signal(new Set<string>());
 

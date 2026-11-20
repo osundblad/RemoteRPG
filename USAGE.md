@@ -1,28 +1,29 @@
-# RemoteRPG — Usage
+# RemoteRPG help
 
-A shared tabletop for playing paper RPGs online. One person (the Game Master) hosts the server; everyone else just
-opens a link in a browser.
+A shared tabletop for playing paper RPGs online: the Game Master (GM) runs the game on the board, and the players
+join from their own browsers with a link, wherever they are.
 
-- The GM uploads maps, draws on the board, and moves PC and NPC tokens. A campaign can have several maps, and
-  the GM reveals them to the players one at a time.
-- Players move their own PC token. The GM can optionally let players move all PC token and also add own tokens.
-- Everything is synced live, so the players can be anywhere on the internet.
+- The GM puts up maps, draws on them and moves the PCs and NPCs. A campaign can have several maps, and the GM shows
+  them to the players one at a time.
+- Players move their own PCs. The GM can let them move every PC, add their own and draw.
+- Everything happens live: what one person does, everybody sees at once.
 
-This file contains usage instructions for RemoteRPG, if you want information on how to set it up go to [README.md](README.md).
+Running a server of your own is described in the README of the source code.
 
 ## Contents
 
-- [Playing a game](#playing)
+- [Playing](#playing)
 - [Maps](#maps)
-- [Rejoining a game](#rejoining)
+- [Rejoining](#rejoining)
 - [Random tables (GM)](#random-tables-gm)
 - [Object generator](#object-generator)
 - [Image library](#image-library)
 
 ## Playing
 
-1. The GM opens the site, enters a campaign name (and their name, unless they are signed in: then their display name
-   is used), and clicks **Create game as Game Master**.
+1. The GM opens the site, enters a campaign name and clicks **Create game as Game Master**. Where the server asks
+   GMs to sign in (as public servers do), the GM signs in first and plays under their display name; otherwise they
+   also type the name they play under.
    The GM can rename the campaign later: double-click its name at the top of the board, or change it under
    the **Campaign** page (**Campaign** in the top bar). Everybody in the campaign sees the new name at once.
 2. The GM sends the **invite link** (**Invite** in the top bar, then **Copy invite link**) or the 8-character **join
@@ -45,6 +46,9 @@ view, and **Got it, don't show this again** puts it away for good in this browse
 The left and right panels each show one section at a time, picked with the icons along the edge of the window: on the
 left Play, Draw, Walls (GM), Notes and Sheet, on the right People, Rules (GM), Map (GM), PCs/NPCs, Objects and Dice.
 Click an icon to show its section, and the shown section's icon again to hide the panel and give the board the room.
+In Draw and Walls, a line under the tool buttons says how to use the tool you picked (hover a button for more); Draw's
+**Clear** buttons remove **Mine** (your drawings), **Players'** or **All** (GM) drawings of the shown map, and Notes
+has **Add note**. On every other page, **Board** at the top right takes you back to the board.
 Drag an icon up or down to put the sections in the order you like, or focus it and press Alt+Up/Down. The order and the
 section shown are remembered in your browser. On a narrow screen (a tablet held upright, a phone) a section lies over
 the board instead of making it narrower, only one of the two panels is open at a time (a phone starts with both
@@ -61,8 +65,9 @@ remembered in your browser.
 ### The PC/NPC panel
 
 The right-hand **PC/NPC** panel lists every token on the shown map that you can see, PCs first and then NPCs, each
-sorted by name. Resting the pointer on a row (or tabbing to it) pops up the token's description, formatted, with who
-controls it at the bottom ("Controlled by you" for your own, "the GM" for NPCs), and the GM sees a slashed eye on PCs
+sorted by name. Resting the pointer on a row (or tabbing to it) shows a card beside the list with the token's name, who
+controls it ("Controlled by" the player, or the GM for NPCs and PCs given to nobody), its description, formatted, and
+its weapons, states and wounds, and the GM sees a slashed eye on PCs
 whose vision is inactive (only with fog of war on). Click a row to select the token (the view stays where it is) and
 see its formatted description below the list; double-click it to also center the map on the token. With more than 10
 tokens a search field appears. A player with no PC on the shown map is told there that the GM gives them one (or that
@@ -88,10 +93,11 @@ by itself when selecting is set to show the selected thing's section (the defaul
 settings page).
 
 - **+ PC / + NPC:** the buttons below the list clear the selection and open the add form with that type, with the
-  cursor in the name. The button stays pressed while its form is open; press it again to close the form and save
-  space. Selecting a token also closes it. Players who may add PC tokens get **+ PC** only.
-- **Add a token (GM):** pick the type (PC or NPC), a name, a color, the controlling player (for PCs) and an
-  optional picture, then **Add to board** (or press Enter in the name). New tokens go on a free place near the middle
+  cursor in the name. The button stays pressed while its form is open and stays open after adding, for the next one;
+  press it again or **Cancel** to close the form. Selecting a token also closes it. Players who may add PC tokens get **+ PC** only.
+- **Add a token (GM):** pick the type (PC or NPC), a name, the controlling player right below it (for PCs), a color
+  and an optional picture, then **Add to board** (or press Enter in the name). **Upload sheet**, after the fields,
+  gives the new PC/NPC the stats, skills and hit points of a sheet file. New tokens go on a free place near the middle
   of the view, beside the tokens already there, never on top of them. Players, when allowed, only get a name and color; their token is a PC
   assigned to them. New tokens start with the first color of the **Token palette**, and the color picker offers
   its five colors; change them on the **Tokens** tab of the settings page (the GM also finds the
@@ -223,7 +229,7 @@ Below the list the GM also finds:
 - **Import objects (zip):** puts the objects of a zip from the [object generator](#object-generator) on the shown
   map, laid out in rows around the middle of your view, hidden from the players like any new object. Their pictures
   go into the campaign's image library, under **Objects/** and the zip's name (`Forest.objects.zip` →
-  `Objects/Forest`), to reuse for other objects. **Make objects** opens the object generator; its back arrow returns to the board.
+  `Objects/Forest`), to reuse for other objects. **Make objects** opens the object generator; its **Board** button returns to the board.
 
 **Darkness** (with fog of war) turns an object into an area the PCs can barely see in, such as a darkness spell. A
 line of sight reaches only **Vision inside** squares (0 to 30) into it, whether the PC stands inside it or looks in
@@ -460,7 +466,7 @@ campaign. The players never see them.
 - In a project, the **tables** are listed on the left. **Add** creates an empty table, **Upload** adds table files
   (`.json` or `.json5`, the format of the magic-item project, or a ZIP of them; tables that exist are replaced after
   asking), and **Download** / **Download all** write them back. A new, empty project offers the sample tables that
-  come with RemoteRPG (those of `systems/Drakar & Demoner/tables/`): press the set to add its tables and forms, as if
+  come with RemoteRPG (with no projects yet, the list of projects offers them too, as a project of their own) (those of `systems/Drakar & Demoner/tables/`): press the set to add its tables and forms, as if
   their files were uploaded.
 - A `.json` or `.json5` file is always read as a table first. When it is not clearly one (it does not parse but has
   `$[...]` or `${...}` tags, or it parses but has no `entries`), the upload asks whether it is a **Table** or a
@@ -552,9 +558,8 @@ stores nothing on the server. Its settings and the set being made are remembered
     crowned), beasts (a lion lying down, a gargoyle, a dragon, a coiled serpent), or broken pieces lying about (a
     fallen head or helmet, a hand, a foot, a forearm and rubble); stone, marble, bronze or gold; on a square or round
     plinth, with or without a bronze plaque at the front, or none; size; optionally blocking vision. They are put
-    together from drawn parts (bodies, heads, arms, weapons, wings, tails) varied a little by each design;
-    `frontend/tools/statue-parts/README.md` explains how to draw or add parts. A fountain's statue is one of the
-    figures standing up.
+    together from drawn parts (bodies, heads, arms, weapons, wings, tails) varied a little by each design. A
+    fountain's statue is one of the figures standing up.
   - **Buildings:** a cottage, house or hall (by its size) with wooden, stone or timber-framed walls and a roof of
     thatch, wooden shingles, slate or clay tiles; 0 to 4 chimneys (at the gable ends first, then on the long walls);
     seen from outside (blocking vision; smoke from the chimneys, snow on the roof) or inside without the roof (floor,

@@ -240,6 +240,7 @@ import { TokenList } from './token-list';
                         [start]="newTokenStart()"
                         (tokenAdded)="tokenAdded.emit($event)"
                         (tokensImported)="tokensImported.emit($event)"
+                        (cancelled)="newTokenStart.set(null)"
                       />
                     }
                   </div>

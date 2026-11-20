@@ -15,7 +15,7 @@ import { PageHeader } from './page-header';
 class Host {}
 
 describe('PageHeader', () => {
-  it('shows the title, the line under it and the page buttons, and goes back to the board', () => {
+  it('shows the title, the line under it and the page buttons, and goes back to the board with a worded button', () => {
     const navigate = vi.fn();
     TestBed.configureTestingModule({ providers: [{ provide: Router, useValue: { navigate } }] });
     const fixture = TestBed.createComponent(Host);
@@ -26,7 +26,9 @@ describe('PageHeader', () => {
     expect(root.querySelector('p')?.textContent).toBe('All campaigns.');
     expect(root.querySelector('.actions .own')).not.toBeNull();
 
-    (root.querySelector('[aria-label="Back to board"]') as HTMLElement).click();
+    const back = root.querySelector('[aria-label="Back to board"]') as HTMLElement;
+    expect(back.textContent?.trim()).toBe('Board');
+    back.click();
     expect(navigate).toHaveBeenCalledWith(['/board']);
   });
 

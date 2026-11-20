@@ -293,11 +293,9 @@ describe('BoardToolbar', () => {
     it('lists every note of the map for the GM in alphabetical order, below Add note', () => {
       const { root, rows, titles } = withNotes(true);
       expect(
-        [...root.querySelectorAll('.content .tools button')].map(
-          (b) => b.getAttribute('aria-label') ?? b.textContent?.trim(),
-        ),
+        [...root.querySelectorAll('.content button.add-note')].map((b) => b.textContent?.trim()),
       ).toEqual(['Add note']);
-      expect(root.querySelector('.tools + app-note-list .note-list')).not.toBeNull();
+      expect(root.querySelector('.add-note + app-note-list .note-list')).not.toBeNull();
       expect(titles()).toEqual(['Untitled note', 'Altar', 'cellar', 'Room 2', 'room 10']);
       const altar = rows()[1];
       expect(altar.classList.contains('unpublished')).toBe(true);
@@ -429,14 +427,13 @@ describe('BoardToolbar', () => {
     const drawTools = [...content().querySelectorAll('.compact button')].map((b) =>
       b.getAttribute('aria-label'),
     );
-    expect(drawTools).toEqual([
-      'Draw',
-      'Line',
-      'Grid line',
-      'Erase drawings',
-      'Clear my drawings',
-      'Clear player drawings',
-      'Clear all drawings',
+    expect(drawTools).toEqual(['Draw', 'Line', 'Grid line', 'Erase drawings']);
+    // The clear buttons say in words what they clear.
+    const clear = [...content().querySelectorAll('.clear-row button')];
+    expect(clear.map((b) => [b.getAttribute('aria-label'), b.textContent?.trim()])).toEqual([
+      ['Clear my drawings', 'Mine'],
+      ['Clear player drawings', "Players'"],
+      ['Clear all drawings', 'All'],
     ]);
 
     const walls = open(fixture, 'Walls');
@@ -462,6 +459,31 @@ describe('BoardToolbar', () => {
 
     labelled(open(fixture, 'Notes'), 'Add note')!.click();
     expect(fixture.componentInstance.tool()).toBe('note');
+  });
+
+  it('says under a tool row how to use the picked tool, or to pick one', () => {
+    const { fixture } = create(true, true);
+    const root = fixture.nativeElement as HTMLElement;
+    const caption = () => root.querySelector('.content .tool-caption')?.textContent?.trim();
+
+    const draw = open(fixture, 'Draw');
+    expect(caption()).toBe('Pick a tool above; hover one to read what it does.');
+    labelled(draw, 'Line')!.click();
+    fixture.detectChanges();
+    expect(caption()).toBe('Line: click to drop connected segments; Escape ends the line.');
+
+    const walls = open(fixture, 'Walls');
+    labelled(walls, 'Door')!.click();
+    fixture.detectChanges();
+    expect(caption()).toBe('Door: click where it starts and where it ends.');
+
+    const notes = open(fixture, 'Notes');
+    expect(caption()).toBeUndefined();
+    labelled(notes, 'Add note')!.click();
+    fixture.detectChanges();
+    expect(caption()).toBe(
+      'Add note: click the board to drop a note; players see it once you reveal it.',
+    );
   });
 
   it('lets players draw, erase and clear player drawings, but nothing else', () => {

@@ -39,6 +39,8 @@ interface ToolButton {
   label: string;
   icon: IconName;
   title: string;
+  /** How to use the tool, in a few words, shown under the tool row while it is picked. */
+  hint: string;
 }
 
 /** The modifier keys of a line, wall or door tool, in parentheses, worded from the board's own snapping rules. */
@@ -52,18 +54,26 @@ export function modifierHint(tool: Tool, plural: string): string {
 
 /** The tools that draw; the eraser is added after them. */
 const DRAW_BUTTONS: readonly ToolButton[] = [
-  { tool: 'pen', label: 'Draw', icon: 'draw', title: 'Draw freehand on the board' },
+  {
+    tool: 'pen',
+    label: 'Draw',
+    icon: 'draw',
+    title: 'Draw freehand on the board',
+    hint: 'drag on the board to draw freehand.',
+  },
   {
     tool: 'line',
     label: 'Line',
     icon: 'line',
     title: `Straight lines: click to drop connected segments; press Escape or your end-line key (Space by default) to finish ${modifierHint('line', 'lines')}`,
+    hint: 'click to drop connected segments; Escape ends the line.',
   },
   {
     tool: 'grid-line',
     label: 'Grid line',
     icon: 'grid-line',
     title: `Grid lines: click to drop connected straight segments that snap to the grid like walls; press Escape or your end-line key (Space by default) to finish ${modifierHint('grid-line', 'lines')}`,
+    hint: 'like Line, with the ends snapped to the grid.',
   },
 ];
 
@@ -74,30 +84,35 @@ const WALL_BUTTONS: readonly ToolButton[] = [
     label: 'Wall',
     icon: 'wall',
     title: `Wall: click to drop connected wall segments that block vision; press Escape or your end-wall key (Space by default) to finish ${modifierHint('wall', 'walls')}. Each segment can be erased on its own`,
+    hint: 'click to drop connected wall segments; Escape ends the wall.',
   },
   {
     tool: 'circle-wall',
     label: 'Circle wall',
     icon: 'circle-wall',
     title: `Circle wall: click the centre, then a point on the edge; press Escape or your end-wall key (Space by default) to cancel (hold Alt for free placement, Ctrl to snap to the end of a wall). The ring is made of wall segments that can be erased on their own, e.g. for a doorway`,
+    hint: 'click the centre, then a point on the edge.',
   },
   {
     tool: 'door',
     label: 'Door',
     icon: 'door',
     title: `Door: click where it starts and where it ends; press Escape or your end-wall key (Space by default) to cancel ${modifierHint('door', 'doors')}. Players see it once it is explored; click it with Move to open or close it`,
+    hint: 'click where it starts and where it ends.',
   },
   {
     tool: 'secret',
     label: 'Secret door',
     icon: 'secret-door',
     title: `Secret door: click where it starts and where it ends, like a door ${modifierHint('secret', 'doors')}; it is drawn dashed. Hidden from players until you click it with Move to reveal it; it then works as a door but stays dashed`,
+    hint: 'like a door, hidden from players until you click it with Move.',
   },
   {
     tool: 'window',
     label: 'Window',
     icon: 'window',
     title: `Window: click where it starts and where it ends, like a door ${modifierHint('window', 'windows')}. Players see it once it is explored; click it with Move to open it (vision passes through) or close its shutters (vision is blocked)`,
+    hint: 'like a door; open, it lets vision through.',
   },
 ];
 
@@ -107,6 +122,7 @@ const WALL_ERASER: ToolButton = {
   icon: 'eraser',
   title:
     'Click a wall or door to erase it; hold Shift to erase only the stretch of a wall between the walls crossing it (doors and windows are left alone). While building walls or doors, hold your end-wall key (Space by default) to erase until you let go, with or without Shift',
+  hint: 'click a wall or door to erase it; with Shift, only the stretch between crossing walls.',
 };
 
 const NOTE_BUTTON: ToolButton = {
@@ -115,6 +131,7 @@ const NOTE_BUTTON: ToolButton = {
   icon: 'note',
   title:
     'Add note: click the board to drop a note. Notes stay hidden from players until you reveal them',
+  hint: 'click the board to drop a note; players see it once you reveal it.',
 };
 
 const DRAW_TOOLS: readonly Tool[] = DRAW_BUTTONS.map((b) => b.tool);
@@ -268,39 +285,8 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
               @for (b of drawButtons(); track b.tool) {
                 <ng-container *ngTemplateOutlet="toolButton; context: { $implicit: b }" />
               }
-              <button
-                type="button"
-                class="icon"
-                aria-label="Clear my drawings"
-                [disabled]="!hasMyDrawings()"
-                (click)="clearMyDrawings.emit()"
-                title="Clear my drawings: remove everything you have drawn on this map"
-              >
-                <app-icon name="clear-mine" />
-              </button>
-              <button
-                type="button"
-                class="icon"
-                aria-label="Clear player drawings"
-                [disabled]="!hasPlayerDrawings()"
-                (click)="clearPlayerDrawings.emit()"
-                title="Clear player drawings: remove everything the players have drawn on this map"
-              >
-                <app-icon name="clear-players" />
-              </button>
-              @if (isGm()) {
-                <button
-                  type="button"
-                  class="icon"
-                  aria-label="Clear all drawings"
-                  [disabled]="!hasDrawings()"
-                  (click)="clearAllDrawings.emit()"
-                  title="Clear all drawings: remove every drawing on this map, yours and the players'"
-                >
-                  <app-icon name="clear-all" />
-                </button>
-              }
             </div>
+            <ng-container *ngTemplateOutlet="toolCaption; context: { $implicit: drawButtons() }" />
             <app-color-palette
               [(color)]="penColor"
               [presetColors]="presetColors()"
@@ -318,6 +304,41 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
                 (input)="penWidth.set(+valueOf($event))"
               />
             </label>
+            <div class="clear-row" role="group" aria-label="Clear drawings">
+              <span class="clear-label">Clear drawings</span>
+              <button
+                type="button"
+                class="small"
+                aria-label="Clear my drawings"
+                [disabled]="!hasMyDrawings()"
+                (click)="clearMyDrawings.emit()"
+                title="Clear my drawings: remove everything you have drawn on this map"
+              >
+                Mine
+              </button>
+              <button
+                type="button"
+                class="small"
+                aria-label="Clear player drawings"
+                [disabled]="!hasPlayerDrawings()"
+                (click)="clearPlayerDrawings.emit()"
+                title="Clear player drawings: remove everything the players have drawn on this map"
+              >
+                Players'
+              </button>
+              @if (isGm()) {
+                <button
+                  type="button"
+                  class="small"
+                  aria-label="Clear all drawings"
+                  [disabled]="!hasDrawings()"
+                  (click)="clearAllDrawings.emit()"
+                  title="Clear all drawings: remove every drawing on this map, yours and the players'"
+                >
+                  All
+                </button>
+              }
+            </div>
           </div>
         }
 
@@ -328,6 +349,7 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
                 <ng-container *ngTemplateOutlet="toolButton; context: { $implicit: b }" />
               }
             </div>
+            <ng-container *ngTemplateOutlet="toolCaption; context: { $implicit: wallButtons }" />
             <app-color-palette
               label="Wall color"
               [(color)]="wallColor"
@@ -340,9 +362,22 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
 
         @if (section === 'Notes') {
           @if (isGm()) {
-            <div class="tools compact">
-              <ng-container *ngTemplateOutlet="toolButton; context: { $implicit: noteButton }" />
-            </div>
+            <button
+              type="button"
+              class="add-note"
+              [attr.data-tool]="noteButton.tool"
+              [class.active]="tool() === noteButton.tool"
+              [attr.aria-pressed]="tool() === noteButton.tool"
+              [title]="noteButton.title"
+              (click)="tool.set(noteButton.tool)"
+            >
+              <app-icon [name]="noteButton.icon" [size]="16" /> Add note
+            </button>
+            @if (tool() === noteButton.tool) {
+              <p class="tool-caption" role="status">
+                <strong>{{ noteButton.label }}:</strong> {{ noteButton.hint }}
+              </p>
+            }
           }
           <app-note-list
             [notes]="notes()"
@@ -378,6 +413,17 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
         }
       </div>
     }
+
+    <!-- How to use the picked tool of a section's tool row, or a nudge to pick one. -->
+    <ng-template #toolCaption let-buttons>
+      <p class="tool-caption" role="status">
+        @if (pickedOf(buttons); as b) {
+          <strong>{{ b.label }}:</strong> {{ b.hint }}
+        } @else {
+          Pick a tool above; hover one to read what it does.
+        }
+      </p>
+    </ng-template>
 
     <ng-template #toolButton let-b>
       <button
@@ -483,6 +529,29 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
       align-items: center;
       justify-content: center;
     }
+
+    .tool-caption,
+    .clear-label {
+      margin: 0;
+      font-size: var(--text-sm);
+      color: var(--muted);
+    }
+
+    .clear-row,
+    .add-note {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-xs);
+    }
+
+    .add-note {
+      justify-content: center;
+    }
+
+    .clear-label {
+      flex-basis: 100%;
+    }
   `,
   host: {
     '[class.collapsed]': 'shown() === null',
@@ -548,6 +617,7 @@ export class BoardToolbar {
           ? 'Click a drawing to erase it'
           : 'Click a drawing made by a player to erase it') +
         '. While drawing, hold your end-line key (Space by default) to erase until you let go',
+      hint: this.isGm() ? 'click a drawing to erase it.' : "click a player's drawing to erase it.",
     },
   ]);
   /**
@@ -619,6 +689,11 @@ export class BoardToolbar {
   protected readonly sheetEditingId = signal<string | null>(null);
 
   protected readonly wallButtons: readonly ToolButton[] = [...WALL_BUTTONS, WALL_ERASER];
+
+  /** The button of the picked tool among {@code buttons}, if one of them is picked. */
+  protected pickedOf(buttons: readonly ToolButton[]): ToolButton | undefined {
+    return buttons.find((b) => b.tool === this.tool());
+  }
   protected readonly noteButton = NOTE_BUTTON;
 
   /** The recently used drawing and wall colors, kept here so they outlive their section being hidden. */

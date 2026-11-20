@@ -29,11 +29,17 @@ const items: GeneratorProject = {
   formCount: 2,
 };
 
-async function render(canOwn = true) {
+async function render(
+  canOwn = true,
+  mine: GeneratorProject[] = canOwn ? [wood] : [],
+  publicOnes: GeneratorProject[] = [items],
+) {
   const navigate = vi.fn(async () => true);
   const api = {
-    myProjects: vi.fn(() => of({ canOwn, projects: canOwn ? [wood] : [] })),
-    searchPublic: vi.fn(() => of([items])),
+    myProjects: vi.fn(() => of({ canOwn, projects: mine })),
+    searchPublic: vi.fn(() => of(publicOnes)),
+    samples: vi.fn(() => of([{ name: 'Drakar & Demoner', tables: 4, forms: 2 }])),
+    addSamples: vi.fn(() => of({ added: [], replaced: [] })),
     createProject: vi.fn(() => of({ ...wood, id: 'p3', name: 'Loot' })),
     updateProject: vi.fn(() => of({ ...wood, isPublic: true })),
     deleteProject: vi.fn(() => of(undefined)),
@@ -79,6 +85,45 @@ describe('GeneratorPage', () => {
       isPublic: false,
     });
     expect(navigate).toHaveBeenCalledWith(['/generator', 'p3']);
+  });
+
+  describe('with no projects of my own', () => {
+    it('offers the sample tables, and starts a project from them', async () => {
+      const { root, api, navigate, fixture } = await render(true, []);
+      await new Promise((resolve) => setTimeout(resolve));
+      fixture.detectChanges();
+      expect(root.querySelector('section .empty')?.textContent?.trim()).toBe(
+        'No projects yet: create one below, or use a public one.',
+      );
+      const sample = [...root.querySelectorAll<HTMLButtonElement>('.samples button')];
+      expect(sample.map((b) => b.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+        'Drakar & Demoner: 4 tables, 2 forms',
+      ]);
+
+      sample[0].click();
+      await fixture.whenStable();
+
+      expect(api.createProject).toHaveBeenCalledWith({
+        name: 'Drakar & Demoner',
+        description: 'The sample tables that come with RemoteRPG',
+        isPublic: false,
+      });
+      expect(api.addSamples).toHaveBeenCalledWith('p3', 'Drakar & Demoner');
+      expect(navigate).toHaveBeenCalledWith(['/generator', 'p3']);
+    });
+
+    it('does not point to public projects when there are none', async () => {
+      const { root } = await render(true, [], []);
+      expect(root.querySelector('section .empty')?.textContent?.trim()).toBe(
+        'No projects yet: create one below.',
+      );
+    });
+  });
+
+  it('offers no sample tables once there are projects of my own', async () => {
+    const { root, api } = await render();
+    expect(api.samples).not.toHaveBeenCalled();
+    expect(root.querySelector('.samples')).toBeNull();
   });
 
   it('makes a project public', async () => {

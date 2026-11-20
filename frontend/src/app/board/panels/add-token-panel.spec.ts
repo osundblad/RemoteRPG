@@ -146,27 +146,60 @@ describe('AddTokenPanel', () => {
     fixture.componentRef.setInput('start', { mode: 'NPC' });
     fixture.detectChanges();
     expect(root.querySelector('fieldset.import')).toBeNull();
-    expect(root.querySelector('legend')?.textContent?.trim()).toBe('New Token (NPC)');
+    expect(root.querySelector('legend')?.textContent?.trim()).toBe('New NPC');
   });
 
-  it('heads the form with the type, and the name as soon as it is typed', () => {
+  it('heads the form with the type, whatever name is typed', () => {
     const fixture = TestBed.createComponent(AddTokenPanel);
     fixture.componentRef.setInput('isGm', true);
     fixture.componentRef.setInput('players', [alice]);
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     const heading = () => root.querySelector('legend')?.textContent?.trim();
-    expect(heading()).toBe('New Token (PC)');
+    expect(heading()).toBe('New PC');
 
     fixture.componentRef.setInput('start', { mode: 'NPC' });
     fixture.detectChanges();
-    expect(heading()).toBe('New Token (NPC)');
+    expect(heading()).toBe('New NPC');
 
     const name = root.querySelector('input[maxlength]') as HTMLInputElement;
     name.value = 'Orc';
     name.dispatchEvent(new Event('input'));
     fixture.detectChanges();
-    expect(heading()).toBe('Orc (NPC)');
+    expect(heading()).toBe('New NPC');
+  });
+
+  it('asks who controls a new PC right after its name, and offers the sheet file after the fields', () => {
+    const fixture = TestBed.createComponent(AddTokenPanel);
+    fixture.componentRef.setInput('isGm', true);
+    fixture.componentRef.setInput('players', [alice]);
+    fixture.componentRef.setInput('start', { mode: 'PC' });
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const labels = [...root.querySelectorAll('fieldset > label.field')].map(
+      (l) => l.textContent?.trim().split(/\s/)[0],
+    );
+    expect(labels.slice(0, 3)).toEqual(['Name', 'Controlled', 'Description']);
+    const order = [...root.querySelectorAll('app-image-color-selector, .sheet-row, .actions')].map(
+      (e) => e.className || e.tagName.toLowerCase(),
+    );
+    expect(order).toEqual(['app-image-color-selector', 'sheet-row', 'actions']);
+  });
+
+  it('closes without adding anything on Cancel', () => {
+    const fixture = TestBed.createComponent(AddTokenPanel);
+    fixture.componentRef.setInput('isGm', true);
+    fixture.componentRef.setInput('players', [alice]);
+    fixture.componentRef.setInput('start', { mode: 'NPC' });
+    fixture.detectChanges();
+    let cancelled = 0;
+    const added: NewToken[] = [];
+    fixture.componentInstance.cancelled.subscribe(() => cancelled++);
+    fixture.componentInstance.tokenAdded.subscribe((t) => added.push(t));
+    const root = fixture.nativeElement as HTMLElement;
+    [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Cancel')!.click();
+    expect(cancelled).toBe(1);
+    expect(added).toEqual([]);
   });
 
   it('starts with the type picked with the New PC or New NPC button, with the cursor in the name', () => {
@@ -179,7 +212,7 @@ describe('AddTokenPanel', () => {
 
     fixture.componentRef.setInput('start', { mode: 'NPC' });
     fixture.detectChanges();
-    expect(root.querySelector('legend')?.textContent?.trim()).toBe('New Token (NPC)');
+    expect(root.querySelector('legend')?.textContent?.trim()).toBe('New NPC');
     expect(root.textContent).not.toContain('Type');
     // An NPC has no owner to choose, so the form has no dropdown at all.
     expect(root.querySelector('select')).toBeNull();
@@ -216,7 +249,7 @@ describe('AddTokenPanel', () => {
       name.dispatchEvent(new Event('input'));
       fixture.detectChanges();
       expect(button('Upload sheet')).toBeDefined();
-      const input = root.querySelector('input[type=file]') as HTMLInputElement;
+      const input = root.querySelector('input[type=file][accept*=yaml]') as HTMLInputElement;
       Object.defineProperty(input, 'files', {
         value: [new File([text], 'orc.yaml')],
         configurable: true,

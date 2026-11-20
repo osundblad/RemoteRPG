@@ -160,7 +160,7 @@ describe('TokenList', () => {
     expect(centered).toEqual([]);
   });
 
-  it('shows the formatted description while a row is hovered or focused, and none without one', () => {
+  it("shows the formatted description in the token's card while a row is focused, and none without one", () => {
     const tokens = [
       token('1', 'Pip', 'PC', { ownerParticipantId: 'alice', description: 'A *brave* halfling' }),
       token('3', 'Orc', 'NPC'),
@@ -172,7 +172,7 @@ describe('TokenList', () => {
       )!;
       row.dispatchEvent(new FocusEvent('focusin'));
       fixture.detectChanges();
-      const tip = root.querySelector('app-description-tip [role=tooltip]');
+      const tip = root.querySelector('app-states-tip .description');
       const shown = tip ? tip.textContent?.trim() : null;
       row.dispatchEvent(new FocusEvent('focusout'));
       fixture.detectChanges();
@@ -195,55 +195,33 @@ describe('TokenList', () => {
       )!;
       row.dispatchEvent(new MouseEvent('mouseenter'));
       fixture.detectChanges();
-      const label = root.querySelector('app-states-tip .label');
-      const shown = [...(label?.querySelectorAll('span') ?? [])].map((s) => s.textContent?.trim());
+      const shown = [...root.querySelectorAll('app-states-tip .label, app-states-tip .owner')].map(
+        (s) => s.textContent?.trim(),
+      );
       row.dispatchEvent(new MouseEvent('mouseleave'));
       fixture.detectChanges();
       return shown;
     };
-    expect(heading('Pip')).toEqual(['Pip', '[Alice]']);
-    expect(heading('Bo')).toEqual(['Bo', '[Player who left]']);
-    expect(heading('Orc')).toEqual(['Orc', '[GM]']);
+    expect(heading('Pip')).toEqual(['Pip', 'Controlled by Alice']);
+    expect(heading('Bo')).toEqual(['Bo', 'Controlled by Player who left']);
+    expect(heading('Orc')).toEqual(['Orc', 'Controlled by GM']);
     expect(root.querySelector('app-states-tip')).toBeNull();
   });
 
-  it("hangs the token's card below the name, clear of the next rows' buttons", () => {
+  it("puts the token's card beside the whole row, clear of the other rows", () => {
     const { fixture, root } = setup([token('1', 'Orc', 'NPC'), token('2', 'Elf', 'NPC')], {
       isGm: true,
     });
     const row = root.querySelector('[role=listitem]') as HTMLElement;
-    const name = row.querySelector('.pick') as HTMLElement;
-    const box = (left: number, right: number) =>
-      ({ left, right, top: 10, bottom: 30, width: right - left, height: 20 }) as DOMRect;
-    row.getBoundingClientRect = () => box(0, 240);
-    name.getBoundingClientRect = () => box(0, 130);
+    row.getBoundingClientRect = () =>
+      ({ left: 900, right: 1140, top: 10, bottom: 30, width: 240, height: 20 }) as DOMRect;
 
     row.dispatchEvent(new MouseEvent('mouseenter'));
     fixture.detectChanges();
 
     const tip = fixture.debugElement.query(By.directive(StatesTip)).componentInstance as StatesTip;
-    expect(tip.anchor().right).toBe(130);
-  });
-
-  it('shows the popup only after the pointer rests on the row', () => {
-    vi.useFakeTimers();
-    try {
-      const { fixture, root } = setup([token('1', 'Orc', 'NPC', { description: 'Smelly' })]);
-      const row = root.querySelector('[role=listitem]') as HTMLElement;
-      row.dispatchEvent(new MouseEvent('mouseenter'));
-      fixture.detectChanges();
-      const tip = () => root.querySelector('app-description-tip [role=tooltip]');
-      expect(tip()).toBeNull();
-      vi.advanceTimersByTime(400);
-      fixture.detectChanges();
-      expect(tip()?.textContent).toContain('Smelly');
-      row.dispatchEvent(new MouseEvent('mouseleave'));
-      fixture.detectChanges();
-      expect(tip()).toBeNull();
-      expect(root.querySelector('[role=tooltip]')).toBeNull();
-    } finally {
-      vi.useRealTimers();
-    }
+    expect(tip.anchor()).toMatchObject({ left: 900, right: 1140 });
+    expect(tip.placement()).toBe('side');
   });
 
   it('offers the edit button to the GM on every token, and to a player on the PCs they control', () => {
@@ -494,7 +472,7 @@ describe('TokenList', () => {
       icons.dispatchEvent(new MouseEvent('mouseenter'));
       fixture.detectChanges();
       const tip = root.querySelector('app-states-tip [role=tooltip]')!;
-      expect(tip.querySelector('.label span')?.textContent?.trim()).toBe('Pip');
+      expect(tip.querySelector('.label')?.textContent?.trim()).toBe('Pip');
       const rows = [...tip.querySelectorAll('li')].map((li) => [
         li.querySelector('.name')?.textContent?.trim(),
         li.querySelector('.left')?.textContent?.trim() ?? null,
@@ -640,6 +618,7 @@ describe('TokenList', () => {
       const tip = root.querySelector('app-states-tip [role=tooltip]')!;
       expect([...tip.children].map((c) => c.className.split(' ')[0])).toEqual([
         'label',
+        'owner',
         'weapons',
         'wounds',
       ]);

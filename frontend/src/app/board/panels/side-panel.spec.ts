@@ -185,7 +185,7 @@ describe('SidePanel sections', () => {
 describe('SidePanel new token form', () => {
   afterEach(() => localStorage.clear());
 
-  it('is hidden until a New button is pressed, and pressing that button again hides it', () => {
+  it('is hidden until a New button is pressed, and pressing that button again or Cancel hides it', () => {
     const { fixture, root } = setup('GM');
     const button = (label: string) =>
       root.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
@@ -201,10 +201,17 @@ describe('SidePanel new token form', () => {
     expect(button('New PC').getAttribute('aria-pressed')).toBe('true');
 
     press('New NPC'); // another button switches the form instead of closing it
-    expect(form()?.textContent).toContain('(NPC)');
+    expect(form()?.textContent).toContain('New NPC');
     expect(button('New PC').getAttribute('aria-pressed')).toBe('false');
 
     press('New NPC');
+    expect(form()).toBeNull();
+    expect(button('New NPC').getAttribute('aria-pressed')).toBe('false');
+    press('New NPC');
+    [...form()!.querySelectorAll('button')]
+      .find((b) => b.textContent?.trim() === 'Cancel')!
+      .click();
+    fixture.detectChanges();
     expect(form()).toBeNull();
     expect(button('New NPC').getAttribute('aria-pressed')).toBe('false');
   });
@@ -592,9 +599,7 @@ describe('SidePanel getting-started actions', () => {
     fixture.detectChanges();
 
     expect(shownTitle(root)).toBe(section_PCNPC);
-    expect(root.querySelector('app-add-token-panel legend')?.textContent?.trim()).toBe(
-      'New Token (PC)',
-    );
+    expect(root.querySelector('app-add-token-panel legend')?.textContent?.trim()).toBe('New PC');
     expect(picked).toEqual([null]);
   });
 });

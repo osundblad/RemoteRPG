@@ -77,7 +77,7 @@ import { PageHeader } from '../ui/page-header';
               <tr>
                 <th>Campaign</th>
                 <th>Game Master</th>
-                @if (accounts()) {
+                @if (signedInAdmin()) {
                   <th>Owner</th>
                 }
                 <th>Join code</th>
@@ -98,7 +98,7 @@ import { PageHeader } from '../ui/page-header';
                     }
                   </td>
                   <td>{{ session.gameMaster }}</td>
-                  @if (accounts()) {
+                  @if (signedInAdmin()) {
                     <td>
                       @if (ownerEditing() === session.id) {
                         <form
@@ -162,7 +162,7 @@ import { PageHeader } from '../ui/page-header';
                           "
                           (click)="switchTo(session)"
                         >
-                          <app-icon name="swap" [size]="16" />
+                          <app-icon name="swap" [size]="16" /> Switch
                         </button>
                         <a
                           class="export"
@@ -171,7 +171,7 @@ import { PageHeader } from '../ui/page-header';
                           [attr.aria-label]="'Export ' + session.name"
                           title="Download the campaign and its images as a file"
                         >
-                          <app-icon name="export" [size]="16" />
+                          <app-icon name="export" [size]="16" /> Download
                         </a>
                       }
                       <button
@@ -182,14 +182,14 @@ import { PageHeader } from '../ui/page-header';
                         title="Delete the campaign"
                         (click)="sessionToDelete.set(session)"
                       >
-                        <app-icon name="trash" [size]="16" />
+                        <app-icon name="trash" [size]="16" /> Delete
                       </button>
                     </div>
                   </td>
                 </tr>
                 @if (expandedId() === session.id) {
                   <tr class="images-row">
-                    <td colspan="8">
+                    <td [attr.colspan]="signedInAdmin() ? 9 : 8">
                       @if (imagesLoading()) {
                         <p class="empty">Loading images...</p>
                       } @else if (imagesError(); as message) {
@@ -344,21 +344,27 @@ import { PageHeader } from '../ui/page-header';
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      padding: var(--space-xs);
+      gap: var(--space-xs);
+      padding: var(--space-xs) var(--space-sm);
+      font-size: var(--text-sm);
       border: 1px solid var(--border);
       border-radius: var(--radius);
       background: var(--field);
       color: var(--muted);
+      text-decoration: none;
     }
     a.export:hover {
       border-color: var(--accent);
       color: var(--text);
     }
-    button.swap {
+    button.swap,
+    .actions button.trash {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      padding: var(--space-xs);
+      gap: var(--space-xs);
+      padding: var(--space-xs) var(--space-sm);
+      font-size: var(--text-sm);
       color: var(--muted);
     }
     button.swap:hover:not(:disabled) {
@@ -551,7 +557,7 @@ export class AdminPage implements OnInit {
   protected readonly serverAdmin = signal(true);
   /** Whether the caller may import a campaign: like creating one, it needs an approved user when the gate is on. */
   protected readonly canImport = signal(true);
-  /** Whether people sign in with Google here, so campaigns have owners. */
+  /** Whether people sign in with Google here, so campaigns have owners (shown to admins only). */
   protected readonly accounts = signal(false);
   /** An admin signed in with Google: manages the users and gives campaigns to other owners. */
   protected readonly signedInAdmin = computed(() => this.accounts() && this.serverAdmin());

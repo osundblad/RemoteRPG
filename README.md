@@ -74,6 +74,9 @@ Docker restart, say). To start over: stop the backend, `docker rm -f` the `postg
 To try the GM and a player on one machine, open the GM in a normal window and the player in a private/incognito
 window. Each browser profile holds one login.
 
+The object generator's statues are put together from drawn parts; `frontend/tools/statue-parts/README.md` explains
+how to draw or add parts.
+
 ### Signing in during development
 
 Development needs no sign-in, so nobody is a user, an admin or a superadmin there. To try those parts (the Users

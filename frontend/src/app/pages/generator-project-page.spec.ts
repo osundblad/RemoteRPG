@@ -158,6 +158,18 @@ describe('GeneratorProjectPage', () => {
     });
   });
 
+  it('goes back to the projects or the board with worded buttons', async () => {
+    const { root, router } = await render();
+    const back = (label: string) =>
+      root.querySelector<HTMLButtonElement>(`header [aria-label="${label}"]`)!;
+    expect(back('Back to the projects').textContent?.trim()).toBe('Projects');
+    expect(back('Back to board').textContent?.trim()).toBe('Board');
+    back('Back to the projects').click();
+    expect(router.navigate).toHaveBeenCalledWith(['/generator']);
+    back('Back to board').click();
+    expect(router.navigate).toHaveBeenCalledWith(['/board']);
+  });
+
   it('opens the first table with its warnings', async () => {
     const { root, api } = await render();
 

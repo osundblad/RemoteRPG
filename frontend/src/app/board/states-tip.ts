@@ -1,6 +1,7 @@
 import { afterRenderEffect, Component, ElementRef, input, signal, viewChild } from '@angular/core';
 import { Weapon, Wound, WoundLevel } from '../core/models';
 import { Icon } from '../ui/icon';
+import { DescriptionView } from './description-view';
 import { IconName } from '../ui/icons';
 import { ShownState, turnsLeftText } from './token-states';
 
@@ -27,14 +28,14 @@ export interface TipAnchor {
 }
 
 /**
- * A popup with a PC's or NPC's name and who controls it, the weapons it has on, with their damage and
+ * A popup with a PC's or NPC's name, who controls it and its description, the weapons it has on, with their damage and
  * durability when the viewer is told them, then the states it
  * is in, with their icons and the turns they have left, then its wounds (with none of them, just the name), next to
  * {@link anchor} (viewport pixels): beside it, or below it with {@code placement} 'below'; always inside the window.
  */
 @Component({
   selector: 'app-states-tip',
-  imports: [Icon],
+  imports: [DescriptionView, Icon],
   template: `
     <div
       #panel
@@ -45,12 +46,13 @@ export interface TipAnchor {
       [style.left.px]="position().left"
     >
       @if (label()) {
-        <p class="label">
-          <span>{{ label() }}</span>
-          @if (owner()) {
-            <span class="owner">[{{ owner() }}]</span>
-          }
-        </p>
+        <p class="label">{{ label() }}</p>
+      }
+      @if (owner()) {
+        <p class="owner">Controlled by {{ owner() }}</p>
+      }
+      @if (description()?.trim()) {
+        <app-description-view class="description" [text]="description()!" />
       }
       @if (weapons().length) {
         <ul class="weapons">
@@ -111,18 +113,24 @@ export interface TipAnchor {
       font-size: var(--text-sm);
     }
     .label {
-      display: flex;
-      gap: var(--space-lg);
       margin: 0;
       font-weight: 600;
     }
-    .label .owner {
-      margin-left: auto;
-      font-weight: normal;
+    .owner {
+      margin: 0;
       color: var(--muted);
-      white-space: nowrap;
     }
-    .label + ul {
+    .description {
+      display: block;
+      max-height: 40vh;
+      overflow: auto;
+      margin-top: 0.3rem;
+      padding-top: var(--space-xs);
+      border-top: 1px solid var(--border-strong);
+    }
+    .label + ul,
+    .owner + ul,
+    .description + ul {
       margin-top: 0.3rem;
     }
     ul {
@@ -183,8 +191,10 @@ export class StatesTip {
   readonly wounds = input<readonly Wound[]>([]);
   /** A heading, such as the token's name; empty leaves it out. */
   readonly label = input('');
-  /** Who controls the token, in brackets at the right of the heading; empty leaves it out. */
+  /** Who controls the token, said under the heading ("Controlled by Alice"); empty leaves it out. */
   readonly owner = input('');
+  /** The token's description (Markdown), shown formatted under the heading; null or blank leaves it out. */
+  readonly description = input<string | null>(null);
   readonly anchor = input.required<TipAnchor>();
   readonly placement = input<'side' | 'below'>('side');
 
@@ -199,6 +209,7 @@ export class StatesTip {
       this.states();
       this.weapons();
       this.wounds();
+      this.description();
       if (!panel.matches?.(':popover-open')) {
         panel.showPopover?.();
       }

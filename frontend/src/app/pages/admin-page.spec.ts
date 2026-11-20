@@ -223,6 +223,29 @@ describe('AdminPage', () => {
     expect(root.querySelector('thead')?.textContent).not.toContain('Owner');
   });
 
+  it('shows a game master who is no admin no owner column: the campaign is theirs', async () => {
+    const { root } = await render([{ ...campaign, ownerEmail: 'ulla@example.com' }], {
+      loginRequired: true,
+      canHost: true,
+      email: 'ulla@example.com',
+      role: 'USER',
+    });
+
+    expect(root.querySelector('thead')?.textContent).not.toContain('Owner');
+    expect(root.querySelector('tbody')?.textContent).not.toContain('ulla@example.com');
+  });
+
+  it('says in words what each campaign button does', async () => {
+    const { root } = await render();
+    const text = (label: string) =>
+      root.querySelector(`[aria-label="${label} The Lost Mine"]`)?.textContent?.trim();
+    expect([text('Switch to'), text('Export'), text('Delete')]).toEqual([
+      'Switch',
+      'Download',
+      'Delete',
+    ]);
+  });
+
   it('offers switching and downloading only for campaigns the viewer may open', async () => {
     const { root } = await render([{ ...campaign, canOpen: false }]);
 
