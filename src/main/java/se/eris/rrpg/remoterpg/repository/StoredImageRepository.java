@@ -16,6 +16,10 @@ public interface StoredImageRepository extends JpaRepository<StoredImage, UUID> 
 
     Optional<StoredImage> findByIdAndSessionId(UUID id, UUID sessionId);
 
+    /** The content type of a campaign's image, without loading the picture. */
+    @Query("select i.contentType from StoredImage i where i.id = :id and i.sessionId = :sessionId")
+    Optional<String> contentTypeOf(@Param("id") UUID id, @Param("sessionId") UUID sessionId);
+
     @SuppressWarnings("BooleanMethodIsAlwaysInverted")
     boolean existsByIdAndSessionId(UUID id, UUID sessionId);
 

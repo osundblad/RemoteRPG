@@ -9,9 +9,14 @@ import se.eris.rrpg.remoterpg.domain.LibraryImage;
 
 import java.util.Collection;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 public interface LibraryImageRepository extends JpaRepository<LibraryImage, UUID> {
+
+    /** A library image's content type, without loading the picture. */
+    @Query("select i.contentType from LibraryImage i where i.id = :id")
+    Optional<String> contentTypeOf(@Param("id") UUID id);
 
     /** An image's description without its bytes. */
     record Row(UUID id, String name, String contentType, Integer width, Integer height, java.time.Instant createdAt) {

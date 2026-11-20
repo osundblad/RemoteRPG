@@ -520,6 +520,8 @@ public class SessionController {
     @GetMapping("/sessions/{sessionId}/images/{imageId}")
     public ResponseEntity<byte[]> image(@PathVariable UUID sessionId, @PathVariable UUID imageId,
                                         @RequestParam(required = false) Integer size, Principal principal) {
-        return ImageResponses.of(images.get(Principals.from(principal), sessionId, imageId), size, thumbnails);
+        ParticipantPrincipal actor = Principals.from(principal);
+        return ImageResponses.of(imageId, images.contentType(actor, sessionId, imageId),
+                () -> images.get(actor, sessionId, imageId).getData(), size, thumbnails);
     }
 }

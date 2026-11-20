@@ -67,10 +67,15 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Comparator;
+import java.util.Enumeration;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -84,7 +89,7 @@ import java.util.stream.Collectors;
 import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipException;
-import java.util.zip.ZipInputStream;
+import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
 /**
@@ -358,7 +363,29 @@ public class ArchiveService {
      * is that GM. For a caller who has checked who may import.
      */
     public SessionInfo importArchive(InputStream in, String gmName, UUID userId) {
-        Contents contents = read(in);
+        // The archive goes to a file first and its pictures are read one at a time, so an import holds at most one
+        // picture in memory, not the whole unpacked archive.
+        Path file = null;
+        try {
+            file = Files.createTempFile("rrpg-import-", ".zip");
+            Files.copy(in, file, StandardCopyOption.REPLACE_EXISTING);
+            try (Contents contents = read(file)) {
+                return importArchive(contents, gmName, userId);
+            }
+        } catch (IOException e) {
+            throw Errors.badRequest("Could not read the archive");
+        } finally {
+            if (file != null) {
+                try {
+                    Files.deleteIfExists(file);
+                } catch (IOException ignored) {
+                    // a temporary file; the system clears those
+                }
+            }
+        }
+    }
+
+    private SessionInfo importArchive(Contents contents, String gmName, UUID userId) {
         CampaignArchive archive = parse(contents.campaignFile(), contents.campaign());
         if (archive.formatVersion() < 1 || archive.formatVersion() > CampaignArchive.FORMAT_VERSION) {
             throw Errors.badRequest("This archive was made by a newer version of RemoteRPG");
@@ -390,7 +417,7 @@ public class ArchiveService {
         newGm.setUserId(userId);
         Participant gm = participants.save(newGm);
 
-        Map<UUID, UUID> imageIds = importImages(sessionId, listOf(archive.images()), contents.files());
+        Map<UUID, UUID> imageIds = importImages(sessionId, listOf(archive.images()), contents);
         campaignStats.addAll(sessionId, archive.stats() == null
                 ? CampaignStats.DEFAULTS
                 : archive.stats().stream()
@@ -468,41 +495,63 @@ public class ArchiveService {
                 .toList();
     }
 
-    private record Contents(String campaignFile, byte[] campaign, Map<String, byte[]> files) {
-    }
+    /**
+     * An archive being imported: its campaign file, read, and its other files, read one at a time when they are needed
+     * ({@link #file}). What is read counts towards {@link #MAX_TOTAL_BYTES} unpacked.
+     */
+    private static final class Contents implements AutoCloseable {
+        private final ZipFile zip;
+        private final String campaignFile;
+        private final byte[] campaign;
+        private final Map<String, ZipEntry> files;
+        private long total;
 
-    private static Contents read(InputStream in) {
-        String campaignFile = null;
-        byte[] campaign = null;
-        Map<String, byte[]> files = new HashMap<>();
-        long total = 0;
-        try {
-            ZipInputStream zip = new ZipInputStream(in);
-            ZipEntry entry;
-            while ((entry = zip.getNextEntry()) != null) {
-                if (entry.isDirectory()) {
-                    continue;
-                }
-                if (files.size() >= MAX_FILES) {
-                    throw Errors.badRequest("The archive has more than " + MAX_FILES + " files");
-                }
-                boolean isCampaign = CAMPAIGN_FILE.equals(entry.getName())
-                        || CAMPAIGN_FILE_JSON5.equals(entry.getName());
-                if (isCampaign && campaign != null) {
-                    throw Errors.badRequest("The archive has both " + CAMPAIGN_FILE + " and " + CAMPAIGN_FILE_JSON5);
-                }
-                byte[] data = readAtMost(zip, isCampaign ? MAX_CAMPAIGN_BYTES : MAX_IMAGE_BYTES, entry.getName());
+        private Contents(ZipFile zip, String campaignFile, byte[] campaign, Map<String, ZipEntry> files, long total) {
+            this.zip = zip;
+            this.campaignFile = campaignFile;
+            this.campaign = campaign;
+            this.files = files;
+            this.total = total;
+        }
+
+        String campaignFile() {
+            return campaignFile;
+        }
+
+        byte[] campaign() {
+            return campaign;
+        }
+
+        /** The file of that name in the archive, unpacked; null when there is none. */
+        byte[] file(String name) {
+            ZipEntry entry = name == null ? null : files.get(name);
+            if (entry == null) {
+                return null;
+            }
+            try (InputStream in = zip.getInputStream(entry)) {
+                byte[] data = readAtMost(in, MAX_IMAGE_BYTES, name);
                 total += data.length;
                 if (total > MAX_TOTAL_BYTES) {
                     throw Errors.badRequest("The archive is too large when unpacked");
                 }
-                if (isCampaign) {
-                    campaignFile = entry.getName();
-                    campaign = data;
-                } else {
-                    files.put(entry.getName(), data);
-                }
+                return data;
+            } catch (ZipException e) {
+                throw Errors.badRequest("The file is not a valid campaign archive");
+            } catch (IOException e) {
+                throw Errors.badRequest("Could not read " + name + " in the archive");
             }
+        }
+
+        @Override
+        public void close() throws IOException {
+            zip.close();
+        }
+    }
+
+    private static Contents read(Path file) {
+        ZipFile zip;
+        try {
+            zip = new ZipFile(file.toFile(), StandardCharsets.UTF_8);
         } catch (ZipException e) {
             throw Errors.badRequest("The file is not a valid campaign archive");
         } catch (IllegalArgumentException e) {
@@ -511,10 +560,53 @@ public class ArchiveService {
         } catch (IOException e) {
             throw Errors.badRequest("Could not read the archive");
         }
-        if (campaign == null) {
-            throw Errors.badRequest("The file is not a campaign archive: " + CAMPAIGN_FILE + " is missing");
+        try {
+            String campaignFile = null;
+            Map<String, ZipEntry> files = new HashMap<>();
+            Enumeration<? extends ZipEntry> entries = zip.entries();
+            while (entries.hasMoreElements()) {
+                ZipEntry entry = entries.nextElement();
+                if (entry.isDirectory()) {
+                    continue;
+                }
+                if (files.size() >= MAX_FILES) {
+                    throw Errors.badRequest("The archive has more than " + MAX_FILES + " files");
+                }
+                if (CAMPAIGN_FILE.equals(entry.getName()) || CAMPAIGN_FILE_JSON5.equals(entry.getName())) {
+                    if (campaignFile != null) {
+                        throw Errors.badRequest("The archive has both " + CAMPAIGN_FILE + " and "
+                                + CAMPAIGN_FILE_JSON5);
+                    }
+                    campaignFile = entry.getName();
+                } else {
+                    files.put(entry.getName(), entry);
+                }
+            }
+            if (campaignFile == null) {
+                throw Errors.badRequest("The file is not a campaign archive: " + CAMPAIGN_FILE + " is missing");
+            }
+            byte[] campaign;
+            try (InputStream in = zip.getInputStream(zip.getEntry(campaignFile))) {
+                campaign = readAtMost(in, MAX_CAMPAIGN_BYTES, campaignFile);
+            }
+            return new Contents(zip, campaignFile, campaign, files, campaign.length);
+        } catch (IOException | IllegalArgumentException e) {
+            closeQuietly(zip);
+            throw Errors.badRequest(e instanceof IllegalArgumentException
+                    ? "The archive has a file whose name cannot be read"
+                    : "The file is not a valid campaign archive");
+        } catch (RuntimeException e) {
+            closeQuietly(zip);
+            throw e;
         }
-        return new Contents(campaignFile, campaign, files);
+    }
+
+    private static void closeQuietly(ZipFile zip) {
+        try {
+            zip.close();
+        } catch (IOException ignored) {
+            // nothing more to do with it
+        }
     }
 
     static byte[] readAtMost(InputStream in, long max, String name) throws IOException {
@@ -545,7 +637,7 @@ public class ArchiveService {
     }
 
     /** Stores the images and returns their new ids by their ids in the archive. */
-    private Map<UUID, UUID> importImages(UUID sessionId, List<ImageEntry> entries, Map<String, byte[]> files) {
+    private Map<UUID, UUID> importImages(UUID sessionId, List<ImageEntry> entries, Contents files) {
         Map<UUID, UUID> ids = new HashMap<>();
         if (entries.size() > MAX_FILES) {
             throw Errors.badRequest("The archive has more than " + MAX_FILES + " images");
@@ -557,7 +649,7 @@ public class ArchiveService {
             if (entry.type() == null) {
                 throw Errors.badRequest("Image type is required");
             }
-            byte[] data = entry.file() == null ? null : files.get(entry.file());
+            byte[] data = files.file(entry.file());
             if (data == null || data.length == 0) {
                 throw Errors.badRequest("The archive lacks the image file " + entry.file());
             }
@@ -565,6 +657,7 @@ public class ArchiveService {
             if (contentType == null) {
                 throw Errors.badRequest("Only PNG, JPEG, GIF and WebP images are supported: " + entry.file());
             }
+            ImageService.requireSize(data, entry.file());
             String name = entry.name() == null ? "" : entry.name().strip();
             if (name.isEmpty()) {
                 name = "image";
@@ -574,7 +667,11 @@ public class ArchiveService {
             StoredImage image = new StoredImage(sessionId, name, entry.type(), contentType, data);
             image.setFolder(ImageService.folder(entry.folder()));
             image.setCreatedAt(createdAt(entry.createdAt()));
-            ids.put(entry.id(), images.save(image).getId());
+            StoredImage saved = images.save(image);
+            // Let go of the picture once it is written, so the import holds one at a time
+            entityManager.flush();
+            entityManager.detach(saved);
+            ids.put(entry.id(), saved.getId());
         }
         return ids;
     }

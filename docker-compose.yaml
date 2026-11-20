@@ -11,6 +11,8 @@
 services:
   db:
     image: postgres:18-alpine
+    # Back after a crash or when Docker starts again (after a reboot), unless stopped by hand
+    restart: unless-stopped
     ports:
       # Postgres on this computer only (e.g. for a database tool); never on the network. Docker's published ports
       # bypass the host firewall, so "5432:5432" would open the database to the internet on a server.
@@ -28,6 +30,8 @@ services:
 
   app:
     build: .
+    # Also after it exits for running out of memory (see Dockerfile)
+    restart: unless-stopped
     depends_on:
       db:
         condition: service_healthy
@@ -50,6 +54,7 @@ services:
 
   caddy:
     image: caddy:2-alpine
+    restart: unless-stopped
     depends_on:
       - app
     ports:

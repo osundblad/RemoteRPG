@@ -15,7 +15,6 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
-import se.eris.rrpg.remoterpg.domain.LibraryImage;
 import se.eris.rrpg.remoterpg.dto.LabelRequest;
 import se.eris.rrpg.remoterpg.dto.LibraryAccessDto;
 import se.eris.rrpg.remoterpg.dto.LibraryImageDto;
@@ -67,8 +66,8 @@ public class LibraryController {
     /** A library image's bytes; with {@code size}, a small copy for lists. */
     @GetMapping("/images/{imageId}")
     public ResponseEntity<byte[]> image(@PathVariable UUID imageId, @RequestParam(required = false) Integer size) {
-        LibraryImage image = library.image(imageId);
-        return ImageResponses.of(image.getId(), image.getContentType(), image.getData(), size, thumbnails);
+        return ImageResponses.of(imageId, library.contentType(imageId), () -> library.image(imageId).getData(), size,
+                thumbnails);
     }
 
     @GetMapping("/labels")

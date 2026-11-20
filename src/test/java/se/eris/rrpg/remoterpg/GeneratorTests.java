@@ -359,6 +359,22 @@ class GeneratorTests {
                 .allSatisfy(roll -> assertThat(roll.result()).matches("[1-6]0 gp"));
     }
 
+    /** An upload is refused before its files are read: not the owner's project, or a file larger than it may be. */
+    @Test
+    void anUploadIsCheckedBeforeItsFilesAreRead() {
+        GeneratorProjectDto p = project("Upload checks", false);
+        long sixMb = 6L * 1024 * 1024;
+
+        assertThatThrownBy(() -> generator.requireUpload(bobGm, bob, p.id(), Map.of("t.json", 10L)))
+                .satisfies(e -> assertThat(status(e)).isIn(HttpStatus.FORBIDDEN, HttpStatus.NOT_FOUND));
+        assertThatThrownBy(() -> generator.requireUpload(aliceGm, alice, p.id(), Map.of("t.json", sixMb)))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST))
+                .hasMessageContaining("at most 5 MB");
+        generator.requireUpload(aliceGm, alice, p.id(), Map.of("tables.zip", sixMb));
+        assertThatThrownBy(() -> generator.requireUpload(aliceGm, alice, p.id(), Map.of("tables.zip", 60L << 20)))
+                .hasMessageContaining("at most 50 MB");
+    }
+
     /** All the times a request rolls share what it may make, so asking for more times cannot multiply it. */
     @Test
     void theTimesOfARollShareWhatItMayMake() {

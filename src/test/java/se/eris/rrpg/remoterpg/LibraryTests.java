@@ -20,6 +20,7 @@ import se.eris.rrpg.remoterpg.dto.LibraryPage;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.LibraryService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
@@ -99,6 +100,15 @@ class LibraryTests {
                     .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST));
             assertThatThrownBy(() -> library.upload(big, null, List.of(), null))
                     .hasMessageContaining("up to");
+        }
+
+        @Test
+        void refusesAPictureLargerThanTheServerDecodes() {
+            MockMultipartFile vast = new MockMultipartFile("file", "vast.png", "image/png",
+                    TestImages.pngOfSize(ImageService.MAX_SIDE + 1, ImageService.MAX_SIDE + 1));
+
+            assertThatThrownBy(() -> library.upload(vast, null, List.of(), null))
+                    .hasMessageContaining("at most " + ImageService.MAX_SIDE);
         }
 
         @Test

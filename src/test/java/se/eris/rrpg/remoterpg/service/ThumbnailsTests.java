@@ -11,8 +11,16 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Random;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.zip.CRC32;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -66,6 +74,7 @@ class ThumbnailsTests {
         assertThat(thumbnail.data()).isEqualTo(webp);
     }
 
+    /** Only that the original is served is remembered, never the original itself. */
     @Test
     void originalsAreNeverCached_soLargeUndecodableUploadsCannotFillTheMemory() {
         byte[] webp = {'R', 'I', 'F', 'F', 0, 0, 0, 0, 'W', 'E', 'B', 'P', 1, 2, 3};
@@ -102,6 +111,95 @@ class ThumbnailsTests {
         assertThat(thumbnails.of(map, 120)).isSameAs(thumbnails.of(map, 128));
     }
 
+    /** A small file of a vast, empty picture: a PNG decoder would unpack every row of it, so it is never decoded. */
+    @Test
+    void aPictureWithMorePixelsThanCanBeDecodedSafelyIsServedAsTheOriginal() throws IOException {
+        byte[] vast = pngHeader(46_000, 46_000);
+
+        assertThat(Thumbnails.read(vast, 64)).isNull();
+        assertThat(thumbnails.of(image("image/png", vast), 64).data()).isEqualTo(vast);
+    }
+
+    @Test
+    void aCachedCopyIsServedWithoutLoadingTheOriginal() throws IOException {
+        byte[] map = encode(noise(600, 400, false), "png");
+        UUID id = UUID.randomUUID();
+        Thumbnails.Thumbnail made = thumbnails.of(id, "image/png", () -> map, 128);
+
+        Thumbnails.Thumbnail again = thumbnails.of(id, "image/png", () -> {
+            throw new AssertionError("the original was loaded");
+        }, 128);
+
+        assertThat(again).isSameAs(made);
+    }
+
+    /** Many asking for the same copy at once: it is made once, from the original loaded once. */
+    @Test
+    void aCopyIsMadeOnceForEverybodyAskingForItAtTheSameTime() throws Exception {
+        byte[] map = encode(noise(1500, 1000, false), "png");
+        UUID id = UUID.randomUUID();
+        AtomicInteger loads = new AtomicInteger();
+        CountDownLatch start = new CountDownLatch(1);
+        List<Future<Thumbnails.Thumbnail>> asked = new ArrayList<>();
+        try (ExecutorService pool = Executors.newFixedThreadPool(8)) {
+            for (int i = 0; i < 8; i++) {
+                asked.add(pool.submit(() -> {
+                    start.await();
+                    return thumbnails.of(id, "image/png", () -> {
+                        loads.incrementAndGet();
+                        return map;
+                    }, 256);
+                }));
+            }
+            start.countDown();
+            Thumbnails.Thumbnail first = asked.getFirst().get(10, TimeUnit.SECONDS);
+            for (Future<Thumbnails.Thumbnail> each : asked) {
+                assertThat(each.get(10, TimeUnit.SECONDS)).isSameAs(first);
+            }
+        }
+        assertThat(loads).hasValue(1);
+    }
+
+    /** A picture no larger than the size is served as it is; that is remembered, so it is not decoded again. */
+    @Test
+    void aSmallPictureIsServedAsItIs_andNotDecodedAgain() throws IOException {
+        byte[] icon = encode(noise(40, 40, false), "png");
+        UUID id = UUID.randomUUID();
+        AtomicInteger loads = new AtomicInteger();
+
+        thumbnails.of(id, "image/png", () -> {
+            loads.incrementAndGet();
+            return icon;
+        }, 128);
+        assertThat(loads).hasValue(2); // to decode it, then to serve it
+        Thumbnails.Thumbnail again = thumbnails.of(id, "image/png", () -> {
+            loads.incrementAndGet();
+            return icon;
+        }, 128);
+
+        assertThat(again.data()).isEqualTo(icon);
+        assertThat(loads).hasValue(3); // only to serve it
+    }
+
+    @Test
+    void theCacheHoldsAtMostItsSize_droppingTheLeastRecentlyUsed() throws IOException {
+        byte[] map = encode(noise(600, 400, false), "png");
+        Thumbnails small = new Thumbnails(20_000);
+        UUID first = UUID.randomUUID();
+        small.of(first, "image/png", () -> map, 256);
+        for (int i = 0; i < 10; i++) {
+            small.of(UUID.randomUUID(), "image/png", () -> map, 256);
+        }
+
+        assertThat(small.cachedBytes()).isLessThanOrEqualTo(20_000);
+        AtomicInteger loads = new AtomicInteger();
+        small.of(first, "image/png", () -> {
+            loads.incrementAndGet();
+            return map;
+        }, 256);
+        assertThat(loads).hasValue(1); // dropped, so made again
+    }
+
     @Test
     void sizesAreRoundedUpAndCapped() {
         assertThat(Thumbnails.snap(1)).isEqualTo(64);
@@ -111,7 +209,7 @@ class ThumbnailsTests {
     }
 
     /** The PNG signature and a header chunk declaring the size, without any pixel data. */
-    private static byte[] pngHeader(int width, int height) throws IOException {
+    static byte[] pngHeader(int width, int height) throws IOException {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         out.write(new byte[]{(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A});
         ByteBuffer header = ByteBuffer.allocate(17);

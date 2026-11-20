@@ -767,6 +767,30 @@ class ArchiveTests {
     }
 
     @Test
+    void anImageLargerThanTheServerDecodesIsRejected() throws IOException {
+        TestImages.storeBackground(images, gm, sessionId);
+        Map<String, byte[]> entries = unzip(export(sessionId));
+        entries.replaceAll((name, data) -> name.startsWith("images/")
+                ? TestImages.pngOfSize(100, ImageService.MAX_SIDE + 1) : data);
+
+        assertThatThrownBy(() -> importArchive(new ByteArrayInputStream(zip(entries))))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("at most " + ImageService.MAX_SIDE + " pixels");
+    }
+
+    /** The pictures are read one at a time from the archive; together they still count towards the unpacked limit. */
+    @Test
+    void manyImagesAreImportedOneAtATime() throws IOException {
+        for (int i = 0; i < 20; i++) {
+            images.store(gm, sessionId, TestImages.png("Picture " + i + ".png"), ImageType.TOKEN);
+        }
+
+        SessionInfo imported = importArchive(new ByteArrayInputStream(export(sessionId)));
+
+        assertThat(images.list(imported.sessionId())).hasSize(20);
+    }
+
+    @Test
     void aFileThatIsNotAnArchiveIsRejected() {
         assertThatThrownBy(() -> importArchive(new ByteArrayInputStream("hello".getBytes())))
                 .isInstanceOf(ResponseStatusException.class)

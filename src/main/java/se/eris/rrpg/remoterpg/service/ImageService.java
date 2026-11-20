@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import jakarta.persistence.EntityManager;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,10 +16,16 @@ import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
+import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.ImageInputStream;
+import javax.imageio.stream.MemoryCacheImageInputStream;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Iterator;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -40,13 +47,23 @@ public class ImageService {
      */
     private final long playerCampaignLimitBytes;
 
+    private final EntityManager entityManager;
+
     public ImageService(StoredImageRepository images, GameMapRepository maps, GameSessionRepository sessions,
-                        @Value("${rrpg.images.player-campaign-limit:1GB}") DataSize playerCampaignLimit) {
+                        @Value("${rrpg.images.player-campaign-limit:1GB}") DataSize playerCampaignLimit,
+                        EntityManager entityManager) {
         this.images = images;
         this.maps = maps;
         this.sessions = sessions;
         this.playerCampaignLimitBytes = playerCampaignLimit.toBytes();
+        this.entityManager = entityManager;
     }
+
+    /**
+     * The widest and highest an image may be, in pixels: larger than a browser draws on the board (a WebGL texture is
+     * at most 16384 pixels a side on most computers), and small enough that the server can make thumbnails of it.
+     */
+    public static final int MAX_SIDE = 16_384;
 
     /** The longest name we keep; also the database column width. */
     private static final int MAX_NAME_LENGTH = 100;
@@ -76,6 +93,7 @@ public class ImageService {
             if (contentType == null) {
                 throw Errors.badRequest("Only PNG, JPEG, GIF and WebP images are supported");
             }
+            requireSize(data, "The picture");
             String name = nameFromFilename(file.getOriginalFilename());
             return images.save(new StoredImage(sessionId, name, type, contentType, data)).getId();
         } catch (IOException e) {
@@ -109,13 +127,13 @@ public class ImageService {
                     throw Errors.badRequest("The archive is too large when unpacked");
                 }
                 String contentType = detectContentType(data);
-                if (contentType == null) {
+                if (contentType == null || tooLarge(data)) {
                     skipped++;
                     continue;
                 }
                 StoredImage image = new StoredImage(sessionId, nameFromFilename(path), type, contentType, data);
                 image.setFolder(folder(path.substring(0, Math.max(0, path.lastIndexOf('/')))));
-                stored.add(ImageDto.from(images.save(image)));
+                stored.add(ImageDto.from(saveAndLetGo(image)));
             }
         } catch (ZipException e) {
             throw Errors.badRequest("The file is not a valid ZIP archive");
@@ -128,6 +146,51 @@ public class ImageService {
             throw Errors.badRequest("The archive holds no PNG, JPEG, GIF or WebP images");
         }
         return new ImageImportResult(stored, skipped);
+    }
+
+    /**
+     * Saves the image and lets go of it, so that importing many pictures holds one at a time in memory rather than all
+     * of them until the import is done.
+     */
+    StoredImage saveAndLetGo(StoredImage image) {
+        StoredImage saved = images.save(image);
+        entityManager.flush();
+        entityManager.detach(saved);
+        return saved;
+    }
+
+    /**
+     * Refuses a picture wider or higher than {@link #MAX_SIDE}, read from its header. A picture whose size cannot be read
+     * (WebP, which the server never decodes, or a damaged file) is let through: the browser shows it or not.
+     */
+    static void requireSize(byte[] data, String what) {
+        if (tooLarge(data)) {
+            throw Errors.badRequest(what + " may be at most " + MAX_SIDE + " pixels wide and high");
+        }
+    }
+
+    static boolean tooLarge(byte[] data) {
+        int[] size = dimensions(data);
+        return size != null && (size[0] > MAX_SIDE || size[1] > MAX_SIDE);
+    }
+
+    /** The width and height a picture's header gives, without decoding it; null when it cannot be read. */
+    public static int[] dimensions(byte[] data) {
+        try (ImageInputStream in = new MemoryCacheImageInputStream(new ByteArrayInputStream(data))) {
+            Iterator<ImageReader> readers = ImageIO.getImageReaders(in);
+            if (!readers.hasNext()) {
+                return null;
+            }
+            ImageReader reader = readers.next();
+            try {
+                reader.setInput(in, true, true);
+                return new int[]{reader.getWidth(0), reader.getHeight(0)};
+            } finally {
+                reader.dispose();
+            }
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
     }
 
     /** macOS resource forks ({@code __MACOSX/}) and dot files such as {@code .DS_Store} are not part of a library. */
@@ -211,9 +274,29 @@ public class ImageService {
 
     @Transactional(readOnly = true)
     public StoredImage get(ParticipantPrincipal actor, UUID sessionId, UUID imageId) {
-        Access.requireMember(actor, sessionId);
-        StoredImage image = images.findByIdAndSessionId(imageId, sessionId)
+        requireVisible(actor, sessionId, imageId);
+        return images.findByIdAndSessionId(imageId, sessionId)
                 .orElseThrow(() -> Errors.notFound("Image not found"));
+    }
+
+    /**
+     * The content type of an image the actor may see, as {@link #get} checks it, without loading the picture: for
+     * serving a small copy that is cached already.
+     */
+    @Transactional(readOnly = true)
+    public String contentType(ParticipantPrincipal actor, UUID sessionId, UUID imageId) {
+        requireVisible(actor, sessionId, imageId);
+        return images.contentTypeOf(imageId, sessionId).orElseThrow(() -> Errors.notFound("Image not found"));
+    }
+
+    /** As {@link #contentType}, for the admin page: the caller has checked who may see it. */
+    @Transactional(readOnly = true)
+    public String contentTypeForAdmin(UUID sessionId, UUID imageId) {
+        return images.contentTypeOf(imageId, sessionId).orElseThrow(() -> Errors.notFound("Image not found"));
+    }
+
+    private void requireVisible(ParticipantPrincipal actor, UUID sessionId, UUID imageId) {
+        Access.requireMember(actor, sessionId);
         if (!actor.isGm()) {
             // The picture of a map the players have not been shown must not leak.
             List<GameMap> using = maps.findBySessionIdAndMapImageId(sessionId, imageId);
@@ -221,7 +304,6 @@ public class ImageService {
                 throw Errors.notFound("Image not found");
             }
         }
-        return image;
     }
 
     /** Trusts the file contents rather than the client supplied content type. */

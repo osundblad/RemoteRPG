@@ -125,6 +125,26 @@ class ImageLibraryTests {
         assertThat(result.skipped()).isEqualTo(1);
     }
 
+    /** Wider or higher than ImageService.MAX_SIDE: refused on upload, skipped in an archive. */
+    @Test
+    void picturesLargerThanTheServerDecodesAreRefused() throws IOException {
+        byte[] vast = TestImages.pngOfSize(ImageService.MAX_SIDE + 1, 100);
+        byte[] fits = TestImages.pngOfSize(ImageService.MAX_SIDE, ImageService.MAX_SIDE);
+
+        assertThatThrownBy(() -> images.store(gm, sessionId, new MockMultipartFile("file", "vast.png", "image/png",
+                vast), ImageType.BACKGROUND))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("at most " + ImageService.MAX_SIDE);
+        assertThat(images.store(gm, sessionId, new MockMultipartFile("file", "fits.png", "image/png", fits),
+                ImageType.BACKGROUND)).isNotNull();
+
+        Map<String, byte[]> files = new LinkedHashMap<>();
+        files.put("Vast.png", vast);
+        files.put("Goblin.png", PNG);
+        ImageImportResult result = importLibrary(files);
+        assertThat(result.images()).extracting(ImageDto::name).containsExactly("Goblin");
+        assertThat(result.skipped()).isEqualTo(1);
+    }
+
     @Test
     void anArchiveWithoutImagesIsRejected() {
         assertThatThrownBy(() -> importLibrary(Map.of("notes.txt", "hello".getBytes())))

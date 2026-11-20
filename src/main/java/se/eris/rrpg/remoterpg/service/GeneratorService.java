@@ -595,6 +595,23 @@ public class GeneratorService {
         return project;
     }
 
+    /**
+     * Refuses an upload before its files are read: the project must be the actor's, and each file within what an
+     * upload may hold (a ZIP up to {@value #MAX_ZIP_BYTES} bytes, anything else up to {@value #MAX_FILE_BYTES}), so
+     * nobody makes the server read large files it would refuse anyway.
+     */
+    @Transactional(readOnly = true)
+    public void requireUpload(ParticipantPrincipal actor, String owner, UUID projectId,
+                              Map<String, Long> fileSizes) {
+        owned(actor, owner, projectId);
+        fileSizes.forEach((fileName, size) -> {
+            long max = fileName.toLowerCase().endsWith(".zip") ? MAX_ZIP_BYTES : MAX_FILE_BYTES;
+            if (size > max) {
+                throw Errors.badRequest("%s: a file may be at most %d MB".formatted(fileName, max / (1024 * 1024)));
+            }
+        });
+    }
+
     private GeneratorProject owned(ParticipantPrincipal actor, String owner, UUID projectId) {
         GeneratorProject project = readable(actor, owner, projectId);
         if (!project.getOwnerEmail().equals(owner)) {

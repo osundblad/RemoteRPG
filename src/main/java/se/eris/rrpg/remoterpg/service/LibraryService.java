@@ -19,15 +19,10 @@ import se.eris.rrpg.remoterpg.repository.LibraryLabelRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
-import javax.imageio.ImageIO;
-import javax.imageio.ImageReader;
-import javax.imageio.stream.ImageInputStream;
-import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -100,6 +95,12 @@ public class LibraryService {
         return labels.describeAll();
     }
 
+    /** A library image's content type, without loading the picture: for serving a small copy that is cached. */
+    @Transactional(readOnly = true)
+    public String contentType(UUID id) {
+        return library.contentTypeOf(id).orElseThrow(() -> Errors.notFound("Image not found"));
+    }
+
     /** A library image with its bytes, to serve it. */
     @Transactional(readOnly = true)
     public LibraryImage image(UUID id) {
@@ -130,10 +131,11 @@ public class LibraryService {
         if (contentType == null) {
             throw Errors.badRequest("Only PNG, JPEG, GIF and WebP images are supported");
         }
+        ImageService.requireSize(data, "The picture");
         String named = name == null || name.isBlank()
                 ? ImageService.nameFromFilename(file.getOriginalFilename())
                 : cleanName(name);
-        int[] size = dimensions(data);
+        int[] size = ImageService.dimensions(data);
         LibraryImage image = new LibraryImage(named, contentType, data, size == null ? null : size[0],
                 size == null ? null : size[1], uploadedBy);
         if (labelIds != null) {
@@ -264,27 +266,5 @@ public class LibraryService {
     /** % and _ in a search mean themselves, not "anything". */
     private static String escapeLike(String text) {
         return text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
-    }
-
-    /** The picture's width and height in pixels from its header; null when the JDK cannot read it (WebP). */
-    static int[] dimensions(byte[] data) {
-        try (ImageInputStream in = ImageIO.createImageInputStream(new ByteArrayInputStream(data))) {
-            if (in == null) {
-                return null;
-            }
-            Iterator<ImageReader> readers = ImageIO.getImageReaders(in);
-            if (!readers.hasNext()) {
-                return null;
-            }
-            ImageReader reader = readers.next();
-            try {
-                reader.setInput(in, true, true);
-                return new int[]{reader.getWidth(0), reader.getHeight(0)};
-            } finally {
-                reader.dispose();
-            }
-        } catch (IOException | RuntimeException e) {
-            return null;
-        }
     }
 }

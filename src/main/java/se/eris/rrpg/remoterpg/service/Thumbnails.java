@@ -11,6 +11,7 @@ import javax.imageio.ImageWriteParam;
 import javax.imageio.ImageWriter;
 import javax.imageio.stream.ImageInputStream;
 import javax.imageio.stream.ImageOutputStream;
+import javax.imageio.stream.MemoryCacheImageInputStream;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.image.BufferedImage;
@@ -19,67 +20,162 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.Semaphore;
+import java.util.function.Supplier;
 
 /**
  * Small copies of stored images for lists (image search, token list, administration), so a search that matches twenty
  * map backgrounds does not download twenty full-size maps. Stored images never change, so the copies are cached.
- * WebP, which the JDK cannot decode, anything that fails to decode, and images that would take more than
- * {@link #MAX_DECODED_PIXELS} to decode are served as the original, which is never cached: the cache only ever holds
- * small copies, however large the uploads are.
+ * WebP, which the JDK cannot decode, anything that fails to decode, and images too large to decode safely (more than
+ * {@link #MAX_SOURCE_PIXELS} in all, or {@link #MAX_DECODED_PIXELS} even when subsampled) are served as the original;
+ * the cache remembers that too, so such an image is not tried again, and only ever holds small copies.
+ * <p>
+ * Decoding is costly in time and memory, so each copy is made once even when it is asked for by many at the same
+ * moment, at most {@link #MAX_DECODING} are made at a time, and the cache holds at most {@link #MAX_CACHED_BYTES}.
+ * The original is loaded only when a copy has to be made, or when it is what is served.
  */
 @Component
 public class Thumbnails {
 
     /** The sizes handed out; a request is rounded up to one of them, which keeps the cache small. */
     static final int[] SIZES = {64, 128, 256, 512};
-    private static final int MAX_CACHED = 1000;
+    /** What the cached copies may take together unless told otherwise, each entry counting at least 200 bytes. */
+    static final long MAX_CACHED_BYTES = 64L * 1024 * 1024;
+    private static final long ENTRY_BYTES = 200;
+    /** How many copies are made at the same time; more wait their turn. */
+    static final int MAX_DECODING = 2;
     private static final float JPEG_QUALITY = 0.85f;
     /**
      * The most pixels decoded for a thumbnail (about 64 MB as ARGB). Subsampling keeps a large map well below it; only
      * an image with an extreme shape, such as one pixel wide and a hundred million high, cannot be brought under it.
      */
     static final long MAX_DECODED_PIXELS = 16_000_000;
+    /**
+     * The most pixels an image may have in all to be decoded: a PNG decoder unpacks every row even when it keeps few
+     * of them, so a small file of a vast, empty picture would take minutes. Uploads are no larger than this (see
+     * ImageService#MAX_SIDE).
+     */
+    static final long MAX_SOURCE_PIXELS = (long) ImageService.MAX_SIDE * ImageService.MAX_SIDE;
 
     public record Thumbnail(String contentType, byte[] data) {
     }
 
+    /** Remembered for an image whose copy is the original itself. */
+    private static final Thumbnail ORIGINAL = new Thumbnail(null, new byte[0]);
+
     private record Key(UUID imageId, int size) {
     }
 
-    private final Map<Key, Thumbnail> cache = new LinkedHashMap<>(64, 0.75f, true) {
-        @Override
-        protected boolean removeEldestEntry(Map.Entry<Key, Thumbnail> eldest) {
-            return size() > MAX_CACHED;
-        }
-    };
+    private final LinkedHashMap<Key, Thumbnail> cache = new LinkedHashMap<>(64, 0.75f, true);
+    private final long maxCachedBytes;
+    private long cachedBytes;
+    private final ConcurrentMap<Key, CompletableFuture<Thumbnail>> making = new ConcurrentHashMap<>();
+    private final Semaphore decoding = new Semaphore(MAX_DECODING, true);
+
+    public Thumbnails() {
+        this(MAX_CACHED_BYTES);
+    }
+
+    /** With a cache of {@code maxCachedBytes}, for tests. */
+    Thumbnails(long maxCachedBytes) {
+        this.maxCachedBytes = maxCachedBytes;
+    }
 
     /** The image scaled down so its shorter side is about {@code size} pixels; never scaled up. */
     public Thumbnail of(StoredImage image, int size) {
-        return of(image.getId(), image.getContentType(), image.getData(), size);
+        return of(image.getId(), image.getContentType(), image::getData, size);
+    }
+
+    /** As {@link #of(UUID, String, Supplier, int)}, with the original at hand. */
+    public Thumbnail of(UUID id, String contentType, byte[] data, int size) {
+        return of(id, contentType, () -> data, size);
     }
 
     /**
      * A picture known by {@code id} (a campaign's image or a library image; their ids never collide) scaled down so
-     * its shorter side is about {@code size} pixels; never scaled up.
+     * its shorter side is about {@code size} pixels; never scaled up. {@code original} loads the picture, which is done
+     * only when the copy is not cached or the original is what is served.
      */
-    public Thumbnail of(UUID id, String contentType, byte[] data, int size) {
+    public Thumbnail of(UUID id, String contentType, Supplier<byte[]> original, int size) {
         Key key = new Key(id, snap(size));
+        Thumbnail made;
         synchronized (cache) {
-            Thumbnail cached = cache.get(key);
-            if (cached != null) {
-                return cached;
+            made = cache.get(key);
+        }
+        if (made == null) {
+            made = make(key, original);
+        }
+        return made == ORIGINAL ? new Thumbnail(contentType, original.get()) : made;
+    }
+
+    /** Makes the copy once for everybody who asks for it meanwhile, and caches it. */
+    private Thumbnail make(Key key, Supplier<byte[]> original) {
+        CompletableFuture<Thumbnail> mine = new CompletableFuture<>();
+        CompletableFuture<Thumbnail> running = making.putIfAbsent(key, mine);
+        if (running != null) {
+            try {
+                return running.join();
+            } catch (CompletionException e) {
+                throw e.getCause() instanceof RuntimeException cause ? cause : e;
             }
         }
-        Thumbnail made = make(data, key.size());
-        if (made == null) {
-            return new Thumbnail(contentType, data);
+        try {
+            Thumbnail made = decodeInTurn(original.get(), key.size());
+            Thumbnail kept = made == null ? ORIGINAL : made;
+            remember(key, kept);
+            mine.complete(kept);
+            return kept;
+        } catch (RuntimeException e) {
+            mine.completeExceptionally(e);
+            throw e;
+        } finally {
+            making.remove(key, mine);
         }
+    }
+
+    private Thumbnail decodeInTurn(byte[] original, int size) {
+        try {
+            decoding.acquire();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return null;
+        }
+        try {
+            return make(original, size);
+        } finally {
+            decoding.release();
+        }
+    }
+
+    private void remember(Key key, Thumbnail thumbnail) {
         synchronized (cache) {
-            cache.put(key, made);
+            Thumbnail replaced = cache.put(key, thumbnail);
+            if (replaced != null) {
+                cachedBytes -= bytes(replaced);
+            }
+            cachedBytes += bytes(thumbnail);
+            Iterator<Thumbnail> eldest = cache.values().iterator();
+            while (cachedBytes > maxCachedBytes && eldest.hasNext()) {
+                cachedBytes -= bytes(eldest.next());
+                eldest.remove();
+            }
         }
-        return made;
+    }
+
+    private static long bytes(Thumbnail thumbnail) {
+        return Math.max(ENTRY_BYTES, thumbnail.data().length);
+    }
+
+    /** What the cache holds now, in bytes as {@link #MAX_CACHED_BYTES} counts them. */
+    long cachedBytes() {
+        synchronized (cache) {
+            return cachedBytes;
+        }
     }
 
     static int snap(int size) {
@@ -99,7 +195,10 @@ public class Thumbnails {
                 return null;
             }
             int shorter = Math.min(source.getWidth(), source.getHeight());
-            double scale = Math.min(1.0, (double) size / shorter);
+            if (shorter <= size) {
+                return null; // no smaller than the original: serve that
+            }
+            double scale = (double) size / shorter;
             int width = Math.max(1, (int) Math.round(source.getWidth() * scale));
             int height = Math.max(1, (int) Math.round(source.getHeight() * scale));
             boolean alpha = source.getColorModel().hasAlpha();
@@ -127,13 +226,12 @@ public class Thumbnails {
     /**
      * Decodes the first frame, skipping pixels while reading so that a huge map is never fully held in memory: the
      * result is at most about twice the wanted size before the final smooth scaling. Null when it cannot be decoded,
-     * or when even subsampled it would be more than {@link #MAX_DECODED_PIXELS}.
+     * when it has more than {@link #MAX_SOURCE_PIXELS}, or when even subsampled it would be more than
+     * {@link #MAX_DECODED_PIXELS}.
      */
     static BufferedImage read(byte[] data, int size) throws IOException {
-        try (ImageInputStream in = ImageIO.createImageInputStream(new ByteArrayInputStream(data))) {
-            if (in == null) {
-                return null;
-            }
+        // In memory: the default stream copies the picture to a temporary file first
+        try (ImageInputStream in = new MemoryCacheImageInputStream(new ByteArrayInputStream(data))) {
             Iterator<ImageReader> readers = ImageIO.getImageReaders(in);
             if (!readers.hasNext()) {
                 return null;
@@ -143,6 +241,9 @@ public class Thumbnails {
                 reader.setInput(in, true, true);
                 int width = reader.getWidth(0);
                 int height = reader.getHeight(0);
+                if ((long) width * height > MAX_SOURCE_PIXELS) {
+                    return null;
+                }
                 int shorter = Math.min(width, height);
                 int step = Math.max(1, shorter / (size * 2));
                 if (decodedPixels(width, height, step) > MAX_DECODED_PIXELS) {

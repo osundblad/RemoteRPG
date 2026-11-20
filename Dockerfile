@@ -27,4 +27,7 @@ USER rrpg
 WORKDIR /app
 COPY --from=backend /build/app.jar app.jar
 EXPOSE 8080
-ENTRYPOINT ["java", "-jar", "app.jar"]
+# Use most of the container's memory for the heap (the default is a quarter), and exit at once when it runs out:
+# a JVM that has run out of memory keeps going with broken threads, while one that exits is restarted (see
+# docker-compose.yaml) and the players reconnect.
+ENTRYPOINT ["java", "-XX:MaxRAMPercentage=75", "-XX:+ExitOnOutOfMemoryError", "-jar", "app.jar"]

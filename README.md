@@ -127,6 +127,10 @@ docker compose logs -f app caddy
 Open `https://myrpg.duckdns.org`. **Open the public address yourself too** (not `localhost`), because the
 "Copy invite link" button builds the link from the address in your browser's address bar.
 
+The containers start again by themselves after a crash, and when Docker starts after a reboot (if Docker Desktop
+is set to start when you log in), until you stop them with `down`. The app exits when it runs out of memory, so it
+is restarted rather than left running half broken.
+
 Stop and start later:
 
 ```bash

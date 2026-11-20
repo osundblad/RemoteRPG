@@ -191,7 +191,8 @@ public class AdminSessionController {
     public ResponseEntity<byte[]> imageData(@PathVariable UUID sessionId, @PathVariable UUID imageId,
                                             @RequestParam(required = false) Integer size, Principal principal) {
         access.requireAdminOf(principal, login(principal).orElse(null), sessionId);
-        return ImageResponses.of(images.getForAdmin(sessionId, imageId), size, thumbnails);
+        return ImageResponses.of(imageId, images.contentTypeForAdmin(sessionId, imageId),
+                () -> images.getForAdmin(sessionId, imageId).getData(), size, thumbnails);
     }
 
     /**

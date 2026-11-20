@@ -212,10 +212,17 @@ public class GeneratorController {
                                         @RequestParam(required = false) List<String> formFiles,
                                         @RequestParam(required = false) List<String> skipFiles,
                                         Principal principal, HttpServletRequest request) throws IOException {
+        ParticipantPrincipal actor = Principals.from(principal);
+        String owner = owners.of(request);
+        // Who may, and how large the files are, before anything is read into memory
+        Map<String, Long> sizes = new LinkedHashMap<>();
+        for (MultipartFile file : files) {
+            sizes.merge(fileName(file), file.getSize(), Math::max);
+        }
+        generator.requireUpload(actor, owner, projectId, sizes);
         Map<String, byte[]> contents = new LinkedHashMap<>();
         for (MultipartFile file : files) {
-            String name = file.getOriginalFilename() == null ? "table.json" : file.getOriginalFilename();
-            contents.put(name, file.getBytes());
+            contents.put(fileName(file), file.getBytes());
         }
         Map<String, GeneratorService.FileKind> kinds = new HashMap<>();
         if (tableFiles != null) {
@@ -227,10 +234,13 @@ public class GeneratorController {
         if (skipFiles != null) {
             skipFiles.forEach(name -> kinds.put(name, GeneratorService.FileKind.SKIP));
         }
-        GeneratorUploadResult result = generator.upload(Principals.from(principal), owners.of(request), projectId,
-                contents, replace, kinds);
+        GeneratorUploadResult result = generator.upload(actor, owner, projectId, contents, replace, kinds);
         tablesChanged(projectId);
         return result;
+    }
+
+    private static String fileName(MultipartFile file) {
+        return file.getOriginalFilename() == null ? "table.json" : file.getOriginalFilename();
     }
 
     /** Every table of the project as magic-item table files in a ZIP. */
