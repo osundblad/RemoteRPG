@@ -2,6 +2,7 @@ import { computed, inject, linkedSignal, signal } from '@angular/core';
 import { toolDisplay } from '../../board/board-toolbar';
 import { Tool } from '../../board/pixi-board';
 import { BoardStore } from '../../core/board.store';
+import { DrawingCommands } from '../../core/commands/drawing-commands';
 import { SettingsService } from '../../core/settings.service';
 import { BoardUndo } from './board-undo';
 
@@ -57,6 +58,7 @@ function randomDrawColor(): string {
  */
 export class BoardTools {
   private readonly store = inject(BoardStore);
+  private readonly drawingCommands = inject(DrawingCommands);
   private readonly settings = inject(SettingsService);
   private readonly undo = inject(BoardUndo);
 
@@ -130,15 +132,15 @@ export class BoardTools {
     const undoId = crypto.randomUUID();
     switch (this.confirmClear()) {
       case 'all':
-        this.store.clearStrokes(undoId);
+        this.drawingCommands.clearStrokes(undoId);
         this.undo.deleted(undoId, 'All drawings cleared');
         break;
       case 'mine':
-        this.store.clearMyStrokes(undoId);
+        this.drawingCommands.clearMyStrokes(undoId);
         this.undo.deleted(undoId, 'Your drawings cleared');
         break;
       default:
-        this.store.clearPlayerStrokes(undoId);
+        this.drawingCommands.clearPlayerStrokes(undoId);
         this.undo.deleted(undoId, 'Player drawings cleared');
     }
     this.confirmClear.set(null);

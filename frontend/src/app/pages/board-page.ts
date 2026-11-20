@@ -34,6 +34,12 @@ import { StatesTip } from '../board/states-tip';
 import { HitPointFigure } from '../board/hit-point-figure';
 import { errorText } from '../core/api-error';
 import { BoardStore } from '../core/board.store';
+import { CampaignCommands } from '../core/commands/campaign-commands';
+import { MapCommands } from '../core/commands/map-commands';
+import { NoteCommands } from '../core/commands/note-commands';
+import { TableCommands } from '../core/commands/table-commands';
+import { TokenCommands } from '../core/commands/token-commands';
+import { WallCommands } from '../core/commands/wall-commands';
 import { ImportableToken, MapInfo, Participant, Token } from '../core/models';
 import { SettingsService } from '../core/settings.service';
 import { PanelResizer } from '../ui/panel-resizer';
@@ -152,10 +158,10 @@ interface SheetSource {
         [isGm]="store.seesAsGm()"
         [pinged]="following.pingedMaps()"
         (selected)="store.selectMap($event)"
-        (revealedChange)="store.setMapRevealed($event.id, $event.revealed)"
-        (added)="store.addMap()"
-        (renamed)="store.renameMap($event.id, $event.name)"
-        (reordered)="store.reorderMaps($event)"
+        (revealedChange)="mapCommands.setMapRevealed($event.id, $event.revealed)"
+        (added)="mapCommands.addMap()"
+        (renamed)="mapCommands.renameMap($event.id, $event.name)"
+        (reordered)="mapCommands.reorderMaps($event)"
         (removeRequested)="mapToDelete.set($event)"
       />
     }
@@ -172,7 +178,7 @@ interface SheetSource {
         [canDraw]="tools.canDraw()"
         [fogEnabled]="store.activeMap()?.fogEnabled ?? false"
         [autoRecalculateFog]="store.activeMap()?.autoRecalculateFog ?? false"
-        (recalculateFog)="store.recalculateFog()"
+        (recalculateFog)="wallCommands.recalculateFog()"
         [(tool)]="tools.tool"
         [(penColor)]="tools.penColor"
         [(penWidth)]="tools.penWidth"
@@ -236,15 +242,15 @@ interface SheetSource {
         (strokeErased)="commands.eraseStroke($event)"
         (wallDrawn)="commands.addWall($event, tools.wallColor())"
         (wallsDrawn)="commands.addWalls($event.kind, $event.segments, tools.wallColor())"
-        (doorToggled)="store.toggleDoor($event)"
-        (secretRevealed)="store.revealSecretDoor($event)"
+        (doorToggled)="wallCommands.toggleDoor($event)"
+        (secretRevealed)="wallCommands.revealSecretDoor($event)"
         (wallErased)="commands.eraseWall($event)"
         (wallPieceErased)="commands.eraseWallPiece($event.id, $event.x, $event.y)"
         (notePlaced)="placeNote($event)"
         (noteMoved)="commands.moveNote($event)"
         (noteOpened)="notes()?.open($event)"
         (noteHovered)="hoverNote($event)"
-        (pinged)="store.ping($event.x, $event.y, $event.pull)"
+        (pinged)="tableCommands.ping($event.x, $event.y, $event.pull)"
         [placementAreas]="editedAreas()"
         (placementAreaChanged)="commands.setPlacementArea($event.kind, $event.area)"
         [campaignStates]="store.board()?.states ?? []"
@@ -468,6 +474,12 @@ interface SheetSource {
 })
 export class BoardPage implements BoardView {
   protected readonly store = inject(BoardStore);
+  protected readonly campaignCommands = inject(CampaignCommands);
+  protected readonly mapCommands = inject(MapCommands);
+  protected readonly noteCommands = inject(NoteCommands);
+  protected readonly tableCommands = inject(TableCommands);
+  protected readonly tokenCommands = inject(TokenCommands);
+  protected readonly wallCommands = inject(WallCommands);
   protected readonly settings = inject(SettingsService);
   protected readonly router = inject(Router);
   protected readonly canvas = viewChild.required(BoardCanvas);
@@ -625,7 +637,7 @@ export class BoardPage implements BoardView {
 
   /** GM: gives the PC to the player who just joined, which puts their notice away. */
   protected givePc(given: PcGiven): void {
-    this.store.assignOwner(given.tokenId, given.participantId);
+    this.tokenCommands.assignOwner(given.tokenId, given.participantId);
     this.store.forgetNewPlayer(given.participantId);
   }
 
@@ -638,7 +650,7 @@ export class BoardPage implements BoardView {
   /** The GM dropped the note tool: create a note and open its editor straight away. */
   protected placeNote(pos: { x: number; y: number }): void {
     const id = crypto.randomUUID();
-    this.store.addNote({ id, title: '', x: pos.x, y: pos.y });
+    this.noteCommands.addNote({ id, title: '', x: pos.x, y: pos.y });
     this.notes()?.placed(id);
     // Go back to the move tool so the new note can be dragged or clicked right away.
     this.tools.tool.set('select');
@@ -656,7 +668,7 @@ export class BoardPage implements BoardView {
   protected deleteMap(): void {
     const map = this.mapToDelete();
     if (map) {
-      this.store.removeMap(map.id);
+      this.mapCommands.removeMap(map.id);
     }
     this.mapToDelete.set(null);
   }
@@ -664,7 +676,7 @@ export class BoardPage implements BoardView {
   protected removeParticipant(): void {
     const participant = this.participantToRemove();
     if (participant) {
-      this.store.removeParticipant(participant.id);
+      this.campaignCommands.removeParticipant(participant.id);
     }
     this.participantToRemove.set(null);
   }
@@ -680,7 +692,7 @@ export class BoardPage implements BoardView {
   /** GM: renames the campaign from the header; says why when the server refuses the name. */
   protected async renameCampaign(name: string): Promise<void> {
     try {
-      await this.store.renameCampaign(name);
+      await this.campaignCommands.renameCampaign(name);
     } catch (e) {
       this.store.lastError.set(errorText(e, 'Could not rename the campaign.'));
     }
@@ -689,7 +701,7 @@ export class BoardPage implements BoardView {
   /** GM: a new join code; the old one and invite links with it stop working. */
   protected async newJoinCode(): Promise<void> {
     try {
-      await this.store.newJoinCode();
+      await this.campaignCommands.newJoinCode();
     } catch {
       this.store.lastError.set('Could not make a new join code.');
     }

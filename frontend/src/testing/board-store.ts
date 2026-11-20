@@ -1,0 +1,36 @@
+import { Provider } from '@angular/core';
+import { BoardStore } from '../app/core/board.store';
+import { CampaignCommands } from '../app/core/commands/campaign-commands';
+import { CampaignImages } from '../app/core/commands/campaign-images';
+import { DrawingCommands } from '../app/core/commands/drawing-commands';
+import { MapCommands } from '../app/core/commands/map-commands';
+import { NoteCommands } from '../app/core/commands/note-commands';
+import { ObjectCommands } from '../app/core/commands/object-commands';
+import { SheetCommands } from '../app/core/commands/sheet-commands';
+import { TableCommands } from '../app/core/commands/table-commands';
+import { TokenCommands } from '../app/core/commands/token-commands';
+import { TurnCommands } from '../app/core/commands/turn-commands';
+import { WallCommands } from '../app/core/commands/wall-commands';
+
+/** The services that send the board's commands (see core/commands), each standing in with the same object. */
+const COMMANDS = [
+  CampaignCommands,
+  CampaignImages,
+  DrawingCommands,
+  MapCommands,
+  NoteCommands,
+  ObjectCommands,
+  SheetCommands,
+  TableCommands,
+  TokenCommands,
+  TurnCommands,
+  WallCommands,
+];
+
+/**
+ * Provides one stand-in for the board store and its command services: a spec gives the signals and the commands its
+ * component uses, whichever of them it gets them from.
+ */
+export function provideBoardStore(stub: object): Provider[] {
+  return [BoardStore, ...COMMANDS].map((token) => ({ provide: token, useValue: stub }));
+}

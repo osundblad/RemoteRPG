@@ -1,7 +1,7 @@
 import { computed, signal } from '@angular/core';
+import { provideBoardStore } from '../../../testing/board-store';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BoardStore } from '../../core/board.store';
 import { MapState } from '../../core/models';
 import { BoardUndo } from './board-undo';
 
@@ -24,7 +24,7 @@ describe('BoardUndo', () => {
       removeWall: vi.fn(),
     };
     TestBed.configureTestingModule({
-      providers: [BoardUndo, { provide: BoardStore, useValue: store }],
+      providers: [BoardUndo, ...provideBoardStore(store)],
     });
     return { undo: TestBed.inject(BoardUndo), store, map };
   }

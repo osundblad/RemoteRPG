@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
+import { provideBoardStore } from '../../../testing/board-store';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
-import { BoardStore } from '../../core/board.store';
 import { MapState, Token, TokenState } from '../../core/models';
 import { BoardCommands } from './board-commands';
 import { BoardMenus, withoutTurns } from './board-menus';
@@ -36,7 +36,7 @@ describe('BoardMenus', () => {
     const commands = { mayMark: vi.fn(() => true) };
     TestBed.configureTestingModule({
       providers: [
-        { provide: BoardStore, useValue: store },
+        ...provideBoardStore(store),
         { provide: BoardSelection, useValue: selection },
         { provide: BoardCommands, useValue: commands },
       ],

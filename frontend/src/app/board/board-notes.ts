@@ -8,7 +8,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { BoardStore } from '../core/board.store';
+import { NoteCommands } from '../core/commands/note-commands';
 import { Note } from '../core/models';
 import { NoteEdit, NoteWindow } from './note-window';
 
@@ -17,7 +17,7 @@ import { NoteEdit, NoteWindow } from './note-window';
  * Opening a note, placing one, revealing or hiding one and deleting one come from the board and the note list through
  * the public methods; a change of map closes every window. A note is deleted at once, as tokens and objects are: the
  * page is told, to offer Undo (and Ctrl+Z), which has the server put the whole note back.
- * The store sends a note being typed in every so often; what is still waiting goes at once when the GM leaves the
+ * NoteCommands sends a note being typed in every so often; what is still waiting goes at once when the GM leaves the
  * window, closes it or another map is shown.
  */
 @Component({
@@ -42,7 +42,7 @@ import { NoteEdit, NoteWindow } from './note-window';
   `,
 })
 export class BoardNotes {
-  private readonly store = inject(BoardStore);
+  private readonly noteCommands = inject(NoteCommands);
 
   /** The notes of the map shown. */
   readonly notes = input.required<readonly Note[]>();
@@ -94,7 +94,7 @@ export class BoardNotes {
   setRevealed(id: string, revealed: boolean): void {
     const note = this.notes().find((n) => n.id === id);
     if (note) {
-      this.store.updateNote({
+      this.noteCommands.updateNote({
         noteId: id,
         title: note.title,
         playerText: note.playerText,
@@ -128,12 +128,12 @@ export class BoardNotes {
   }
 
   protected save(id: string, edit: NoteEdit): void {
-    this.store.updateNote({ noteId: id, ...edit });
+    this.noteCommands.updateNote({ noteId: id, ...edit });
   }
 
   /** Sends the note's last change at once, rather than when the pause between sends is over. */
   protected flush(id: string): void {
-    this.store.flushNoteUpdate(id);
+    this.noteCommands.flushNoteUpdate(id);
   }
 
   /** A note was deleted, kept by the server under {@code undoId} for the page to offer to put back. */
@@ -150,7 +150,7 @@ export class BoardNotes {
     }
     const undoId = crypto.randomUUID();
     this.close(id); // sends what is still waiting first, so it comes back with the note
-    this.store.removeNote(id, undoId);
+    this.noteCommands.removeNote(id, undoId);
     this.deleted.emit({ undoId, label: note.title.trim() || 'Untitled note' });
   }
 }

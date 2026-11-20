@@ -1,5 +1,6 @@
 import { Component, computed, inject, linkedSignal } from '@angular/core';
 import { BoardStore } from '../core/board.store';
+import { CampaignCommands } from '../core/commands/campaign-commands';
 import { SaveBar } from '../ui/save-bar';
 import { SaveRun } from './save-run';
 import { valueOf } from '../ui/dom-events';
@@ -53,6 +54,7 @@ export const MAX_CAMPAIGN_NAME = 100;
 })
 export class CampaignNameEditor {
   private readonly board = inject(BoardStore);
+  private readonly campaignCommands = inject(CampaignCommands);
 
   protected readonly maxName = MAX_CAMPAIGN_NAME;
 
@@ -81,7 +83,7 @@ export class CampaignNameEditor {
 
   protected async save(): Promise<void> {
     await this.saveRun.run(
-      () => this.board.renameCampaign(this.draft().trim()),
+      () => this.campaignCommands.renameCampaign(this.draft().trim()),
       'Could not rename the campaign.',
     );
   }

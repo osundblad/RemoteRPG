@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { provideBoardStore } from '../testing/board-store';
 import {
   ActivatedRouteSnapshot,
   CanActivateFn,
@@ -10,14 +11,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { requireAdmin, requireGm, requireGmOrAdmin, requireSignedIn, routes } from './app.routes';
 import { unsavedChangesGuard } from './ui/unsaved-drafts';
 import { ApiService } from './core/api.service';
-import { BoardStore } from './core/board.store';
 import { ServerRole } from './core/models';
 
 async function activate(restored: boolean, isGm: boolean) {
   const parseUrl = vi.fn((url: string) => url);
   TestBed.configureTestingModule({
     providers: [
-      { provide: BoardStore, useValue: { restore: async () => restored, isGm: () => isGm } },
+      ...provideBoardStore({ restore: async () => restored, isGm: () => isGm }),
       { provide: Router, useValue: { parseUrl } },
     ],
   });
@@ -51,7 +51,7 @@ async function activateWithRole(
   TestBed.resetTestingModule();
   TestBed.configureTestingModule({
     providers: [
-      { provide: BoardStore, useValue: { restore: async () => restored, isGm: () => isGm } },
+      ...provideBoardStore({ restore: async () => restored, isGm: () => isGm }),
       { provide: Router, useValue: { parseUrl: (url: string) => url } },
       {
         provide: ApiService,
@@ -118,7 +118,7 @@ describe('image library route guard', () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
-        { provide: BoardStore, useValue: { restore: async () => inCampaign } },
+        ...provideBoardStore({ restore: async () => inCampaign }),
         { provide: Router, useValue: { parseUrl: (url: string) => url } },
         {
           provide: ApiService,
@@ -155,7 +155,7 @@ describe('route guards together', () => {
     TestBed.resetTestingModule();
     TestBed.configureTestingModule({
       providers: [
-        { provide: BoardStore, useValue: { restore: async () => false, isGm: () => false } },
+        ...provideBoardStore({ restore: async () => false, isGm: () => false }),
         { provide: Router, useValue: { parseUrl: (url: string) => url } },
         { provide: ApiService, useValue: { authStatus } },
       ],

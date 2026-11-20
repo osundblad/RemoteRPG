@@ -1,4 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { provideBoardStore } from '../../testing/board-store';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
@@ -6,7 +7,6 @@ import { of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { chooseFile } from '../../testing/dom-helpers';
 import { ApiService } from '../core/api.service';
-import { BoardStore } from '../core/board.store';
 import { AuthStatus, Participant, SessionInfo } from '../core/models';
 import { RejoinKeysService } from '../core/rejoin-keys.service';
 import { CampaignArchive } from './campaign-archive';
@@ -41,14 +41,11 @@ async function render(
           joinSession,
         },
       },
-      {
-        provide: BoardStore,
-        useValue: {
-          me: signal({ sessionId: 'session-1', participantId: 'me' }),
-          board: signal({ participants }),
-          enter,
-        },
-      },
+      ...provideBoardStore({
+        me: signal({ sessionId: 'session-1', participantId: 'me' }),
+        board: signal({ participants }),
+        enter,
+      }),
       { provide: RejoinKeysService, useValue: { remember } },
       { provide: Router, useValue: { navigate } },
     ],

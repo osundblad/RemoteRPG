@@ -1,8 +1,8 @@
 import { signal } from '@angular/core';
+import { provideBoardStore } from '../../testing/board-store';
 import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { BoardStore } from '../core/board.store';
 import { CampaignState } from '../core/models';
 import { CampaignStatesEditor } from './campaign-states-editor';
 
@@ -37,7 +37,7 @@ describe('CampaignStatesEditor', () => {
       ],
     });
     TestBed.configureTestingModule({
-      providers: [{ provide: BoardStore, useValue: { board, saveCampaignStates } }],
+      providers: [...provideBoardStore({ board, saveCampaignStates })],
     });
     const fixture = TestBed.createComponent(CampaignStatesEditor);
     fixture.detectChanges();

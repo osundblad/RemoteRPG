@@ -1,8 +1,8 @@
 import { Component, signal } from '@angular/core';
+import { provideBoardStore } from '../../testing/board-store';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, withHashLocation } from '@angular/router';
 import { afterEach, describe, expect, it } from 'vitest';
-import { BoardStore } from '../core/board.store';
 import { SessionInfo } from '../core/models';
 import { setTabParticipant } from '../core/tab-login';
 import { BACK_TO_BOARD, BackLink, PageHeader } from './page-header';
@@ -34,7 +34,7 @@ function render(inCampaign: boolean, back?: BackLink | readonly BackLink[]) {
   TestBed.configureTestingModule({
     providers: [
       provideRouter([{ path: 'board', children: [] }], withHashLocation()),
-      { provide: BoardStore, useValue: { me: signal(inCampaign ? me : null) } },
+      ...provideBoardStore({ me: signal(inCampaign ? me : null) }),
     ],
   });
   const fixture = TestBed.createComponent(Host);
@@ -98,7 +98,7 @@ describe('PageHeader', () => {
 
   it('leaves out the title while the page shows something else in its place, and the line under it when there is none', () => {
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), { provide: BoardStore, useValue: { me: signal(null) } }],
+      providers: [provideRouter([]), ...provideBoardStore({ me: signal(null) })],
     });
     const fixture = TestBed.createComponent(PageHeader);
     fixture.componentRef.setInput('heading', 'Settings');
@@ -114,7 +114,7 @@ describe('PageHeader', () => {
 
   it('is a bar with a smaller title on a page that fills the window', () => {
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), { provide: BoardStore, useValue: { me: signal(null) } }],
+      providers: [provideRouter([]), ...provideBoardStore({ me: signal(null) })],
     });
     const fixture = TestBed.createComponent(PageHeader);
     fixture.componentRef.setInput('heading', 'Enchanted wood');

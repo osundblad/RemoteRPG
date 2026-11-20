@@ -1,0 +1,50 @@
+import { inject, Injectable } from '@angular/core';
+import { GmView } from '../models';
+import { BoardStore } from '../board.store';
+
+/**
+ * What anyone does at the table: rolling dice, pinging a spot, following the GM's view, and putting back what
+ * they deleted.
+ */
+@Injectable({ providedIn: 'root' })
+export class TableCommands {
+  private readonly store = inject(BoardStore);
+
+  /**
+   * Rolls dice written like "2d6+1" on the server; the result arrives in {@link BoardStore.rolls}. A hidden roll is seen only
+   * by the GM and the roller. With {@code forPcs} (GM only) the dice are rolled once for each PC on the shown map.
+   */
+  roll(notation: string, hidden: boolean, forPcs = false): void {
+    this.store.send('roll', {
+      notation,
+      hidden,
+      forPcs,
+      mapId: forPcs ? this.store.activeMapId() : null,
+      // The GM trying the players' dice in the player view: only game masters see the roll.
+      preview: this.store.isGm() && this.store.viewAsPlayers(),
+    });
+  }
+
+  /** Points at a spot on the shown map for everybody. With {@code pull} the GM also moves everybody's view there. */
+  ping(x: number, y: number, pull: boolean): void {
+    this.store.sendToMap('ping', { x, y, pull: pull && this.store.seesAsGm() });
+  }
+
+  /** A player asks to jump to where the GM is looking. The GM answers with {@link publishGmView}. */
+  requestGmView(): void {
+    this.store.send('gm-view/request');
+  }
+
+  /** The GM shares the map and view a player asked for; the server forwards it only if that map is revealed. */
+  publishGmView(view: GmView): void {
+    this.store.send('gm-view/publish', view);
+  }
+
+  /**
+   * Puts back what this user deleted with {@code undoId} (see {@link UndoHistory}): the server adds it again, with its
+   * own ids, and says so to everybody as it does for anything added.
+   */
+  restoreDeleted(undoId: string): void {
+    this.store.send('undo/restore', { undoId });
+  }
+}

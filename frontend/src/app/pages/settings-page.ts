@@ -3,6 +3,7 @@ import { Component, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { PaletteEditor } from '../board/palette-editor';
 import { BoardStore } from '../core/board.store';
+import { CampaignCommands } from '../core/commands/campaign-commands';
 import {
   ActionId,
   ALPHA_PALETTES,
@@ -328,6 +329,7 @@ const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: s
 })
 export class SettingsPage {
   protected readonly store = inject(BoardStore);
+  protected readonly campaignCommands = inject(CampaignCommands);
   protected readonly settings = inject(SettingsService);
   /** The widest the pencil can be set to. */
   protected readonly maxPenWidthLimit = MAX_PEN_WIDTH;
@@ -407,6 +409,6 @@ export class SettingsPage {
 
   /** Sets the new door thickness for the campaign; the other rules stay as they are. */
   protected setDoorThickness(doorThickness: number): void {
-    this.store.updateSettings({ doorThickness });
+    this.campaignCommands.updateSettings({ doorThickness });
   }
 }

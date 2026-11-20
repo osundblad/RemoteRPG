@@ -1,4 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { provideBoardStore } from '../../testing/board-store';
 import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, UrlTree, withHashLocation } from '@angular/router';
@@ -6,7 +7,6 @@ import { of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiService } from '../core/api.service';
 import { AuthService } from '../core/auth.service';
-import { BoardStore } from '../core/board.store';
 import { AuthStatus, SessionInfo } from '../core/models';
 import { RejoinKeysService } from '../core/rejoin-keys.service';
 import { setTabParticipant, tabParticipant } from '../core/tab-login';
@@ -42,7 +42,7 @@ async function render(
           ...api,
         },
       },
-      { provide: BoardStore, useValue: store },
+      ...provideBoardStore(store),
       // Hash routing, as in the app: links read #/... there too.
       provideRouter([], withHashLocation()),
       { provide: RejoinKeysService, useValue: rejoinKeys },

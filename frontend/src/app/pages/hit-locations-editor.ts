@@ -1,5 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { BoardStore } from '../core/board.store';
+import { CampaignCommands } from '../core/commands/campaign-commands';
 import { freeSpot } from '../core/hit-figure';
 import { DEFAULT_TABLE_NAME } from '../core/hit-tables';
 import { HitLocationTable, HitPoints } from '../core/models';
@@ -248,6 +249,7 @@ interface Editing {
 })
 export class HitLocationsEditor {
   private readonly board = inject(BoardStore);
+  private readonly campaignCommands = inject(CampaignCommands);
   private readonly confirm = inject(ConfirmService);
 
   protected readonly maxTables = MAX_HIT_LOCATION_TABLES;
@@ -403,7 +405,7 @@ export class HitLocationsEditor {
     }
     await this.saveRun.run(
       () =>
-        this.board.saveHitPoints({
+        this.campaignCommands.saveHitPoints({
           ...draft,
           tables: draft.tables.map((t) => ({
             ...t,

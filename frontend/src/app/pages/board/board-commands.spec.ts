@@ -1,8 +1,8 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { provideBoardStore } from '../../../testing/board-store';
 import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
-import { BoardStore } from '../../core/board.store';
 import { MapState, NewToken, Token } from '../../core/models';
 import { NewObject } from '../../board/panels/object-panel';
 import {
@@ -198,7 +198,7 @@ describe('BoardCommands', () => {
       providers: [
         BoardCommands,
         BoardSelection,
-        { provide: BoardStore, useValue: store },
+        ...provideBoardStore(store),
         { provide: BoardUndo, useValue: undo },
         { provide: BoardView, useValue: view },
       ],

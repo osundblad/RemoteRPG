@@ -3,6 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { BoardCanvas } from '../../board/board-canvas';
 import { pingColor } from '../../board/ping-color';
 import { BoardStore } from '../../core/board.store';
+import { TableCommands } from '../../core/commands/table-commands';
 import { GmView, Ping } from '../../core/models';
 
 /** How long a map's tab blinks after a ping on it while another map was shown. */
@@ -19,6 +20,7 @@ export type FollowedCanvas = Pick<BoardCanvas, 'getView' | 'showView' | 'showPin
  */
 export class BoardFollowing {
   private readonly store = inject(BoardStore);
+  private readonly tableCommands = inject(TableCommands);
 
   /** Maps pinged lately while another one was shown, with the pinger's colour; their tabs blink for a while. */
   readonly pingedMaps = signal<ReadonlyMap<string, string>>(new Map());
@@ -52,7 +54,7 @@ export class BoardFollowing {
         const view = this.canvas().getView();
         const mapId = this.store.activeMapId();
         if (view && mapId) {
-          this.store.publishGmView({ mapId, ...view });
+          this.tableCommands.publishGmView({ mapId, ...view });
         }
       });
     });

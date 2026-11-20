@@ -1,8 +1,8 @@
 import { signal } from '@angular/core';
+import { provideBoardStore } from '../../testing/board-store';
 import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { BoardStore } from '../core/board.store';
 import { CampaignNameEditor } from './campaign-name-editor';
 
 describe('CampaignNameEditor', () => {
@@ -17,10 +17,7 @@ describe('CampaignNameEditor', () => {
   function create() {
     TestBed.configureTestingModule({
       providers: [
-        {
-          provide: BoardStore,
-          useValue: { board, me: signal({ sessionName: 'From me' }), renameCampaign },
-        },
+        ...provideBoardStore({ board, me: signal({ sessionName: 'From me' }), renameCampaign }),
       ],
     });
     const fixture = TestBed.createComponent(CampaignNameEditor);

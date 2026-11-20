@@ -1,8 +1,8 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { provideBoardStore } from '../../testing/board-store';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { BoardStore } from '../core/board.store';
 import { CampaignState, HitPoints } from '../core/models';
 import { UnsavedDrafts } from '../ui/unsaved-drafts';
 import { CampaignSettingsFile } from './campaign-settings-file';
@@ -50,23 +50,20 @@ describe('CampaignSettingsFile', () => {
     TestBed.configureTestingModule({
       providers: [
         ...(onPage ? [UnsavedDrafts] : []),
-        {
-          provide: BoardStore,
-          useValue: {
-            board: signal({
-              sessionName: 'Sasserine',
-              stats: [{ id: 't1', name: 'Strength', abbreviation: 'STR' }],
-              skills: [{ id: 'k1', name: 'Listen', group: false }],
-              states: [stunned],
-              hitPoints,
-            }),
-            saveCampaignStats,
-            saveCampaignSkills,
-            saveCampaignStates,
-            saveHitPoints,
-            saveCampaignGear,
-          },
-        },
+        ...provideBoardStore({
+          board: signal({
+            sessionName: 'Sasserine',
+            stats: [{ id: 't1', name: 'Strength', abbreviation: 'STR' }],
+            skills: [{ id: 'k1', name: 'Listen', group: false }],
+            states: [stunned],
+            hitPoints,
+          }),
+          saveCampaignStats,
+          saveCampaignSkills,
+          saveCampaignStates,
+          saveHitPoints,
+          saveCampaignGear,
+        }),
       ],
     });
     const fixture = TestBed.createComponent(CampaignSettingsFile);

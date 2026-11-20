@@ -6,6 +6,9 @@ import { arrowStep } from '../../board/grid-step';
 import { Tool } from '../../board/pixi-board';
 import { isTyping } from '../../board/typing';
 import { BoardStore } from '../../core/board.store';
+import { TableCommands } from '../../core/commands/table-commands';
+import { TurnCommands } from '../../core/commands/turn-commands';
+import { WallCommands } from '../../core/commands/wall-commands';
 import { ActionId, SettingsService } from '../../core/settings.service';
 import { anyModalOpen } from '../../ui/modal';
 import { BoardCommands } from './board-commands';
@@ -48,6 +51,9 @@ export interface ShortcutTarget {
  */
 export class BoardShortcuts {
   private readonly store = inject(BoardStore);
+  private readonly tableCommands = inject(TableCommands);
+  private readonly turnCommands = inject(TurnCommands);
+  private readonly wallCommands = inject(WallCommands);
   private readonly settings = inject(SettingsService);
   private readonly selection = inject(BoardSelection);
   private readonly commands = inject(BoardCommands);
@@ -203,7 +209,7 @@ export class BoardShortcuts {
       }
       case 'gmView':
         if (!this.store.isGm()) {
-          this.store.requestGmView();
+          this.tableCommands.requestGmView();
           return true;
         }
         return false;
@@ -213,7 +219,7 @@ export class BoardShortcuts {
           this.store.activeMap()?.fogEnabled &&
           !this.store.activeMap()?.autoRecalculateFog
         ) {
-          this.store.recalculateFog();
+          this.wallCommands.recalculateFog();
           return true;
         }
         return false;
@@ -257,7 +263,7 @@ export class BoardShortcuts {
         if (!token || !this.store.activeMap()?.turnsEnabled || !this.commands.mayMark(token)) {
           return false;
         }
-        this.store.setActed(token.id, !token.acted);
+        this.turnCommands.setActed(token.id, !token.acted);
         return true;
       }
     }

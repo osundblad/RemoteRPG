@@ -1,6 +1,7 @@
 import { Component, computed, ElementRef, inject, signal, viewChildren } from '@angular/core';
 import { ConfirmDialog } from '../board/confirm-dialog';
 import { BoardStore } from '../core/board.store';
+import { CampaignCommands } from '../core/commands/campaign-commands';
 import { CampaignStat, StatModifierStyle } from '../core/models';
 import { Icon } from '../ui/icon';
 import { SaveBar } from '../ui/save-bar';
@@ -170,6 +171,7 @@ export const MAX_STAT_ABBREVIATION = 8;
 })
 export class CampaignStatsEditor {
   private readonly board = inject(BoardStore);
+  private readonly campaignCommands = inject(CampaignCommands);
 
   protected readonly maxStats = MAX_STATS;
   protected readonly maxName = MAX_STAT_NAME;
@@ -257,7 +259,7 @@ export class CampaignStatsEditor {
     if (removed.length > 0) {
       let counts: Record<string, number>;
       try {
-        counts = (await this.board.loadCampaignStats()).sheetCounts;
+        counts = (await this.campaignCommands.loadCampaignStats()).sheetCounts;
       } catch {
         counts = {};
       }
@@ -280,7 +282,7 @@ export class CampaignStatsEditor {
   protected async store(): Promise<void> {
     await this.saveRun.run(
       () =>
-        this.board.saveCampaignStats(
+        this.campaignCommands.saveCampaignStats(
           this.draft().map((s) => ({
             ...s,
             name: s.name.trim(),

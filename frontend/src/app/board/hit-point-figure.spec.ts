@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
+import { provideBoardStore } from '../../testing/board-store';
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { BoardStore } from '../core/board.store';
 import { CharacterSheet, HitPoints } from '../core/models';
 import { HitPointFigure, parseHpChange } from './hit-point-figure';
 
@@ -73,15 +73,12 @@ describe('HitPointFigure', () => {
   async function create(campaignHp: HitPoints = hitPoints, loaded: CharacterSheet = sheet(4)) {
     TestBed.configureTestingModule({
       providers: [
-        {
-          provide: BoardStore,
-          useValue: {
-            board: signal({ hitPoints: campaignHp }),
-            changedSheet,
-            loadSheet: vi.fn(async () => loaded),
-            setCurrentHp,
-          },
-        },
+        ...provideBoardStore({
+          board: signal({ hitPoints: campaignHp }),
+          changedSheet,
+          loadSheet: vi.fn(async () => loaded),
+          setCurrentHp,
+        }),
       ],
     });
     const fixture = TestBed.createComponent(HitPointFigure);

@@ -6,6 +6,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiService } from './api.service';
 import { BoardSocketService, ConnectionState, SocketHandlers } from './board-socket.service';
 import { BoardStore } from './board.store';
+import { CampaignCommands } from './commands/campaign-commands';
+import { DrawingCommands } from './commands/drawing-commands';
+import { MapCommands } from './commands/map-commands';
+import { NoteCommands } from './commands/note-commands';
+import { ObjectCommands } from './commands/object-commands';
+import { TableCommands } from './commands/table-commands';
+import { TokenCommands } from './commands/token-commands';
+import { WallCommands } from './commands/wall-commands';
 import {
   BoardEvent,
   BoardSnapshot,
@@ -87,7 +95,22 @@ function setup(board: () => Observable<BoardSnapshot>, me: SessionInfo = gm) {
     handlers.onEvent(e as BoardEvent, me.role === 'GM' ? 'gm' : 'players');
   /** The server rejected a command, e.g. a move the viewer may not make. */
   const error = (message: string) => handlers.onError({ status: 400, message });
-  return { store, api, socket, connected, event, error };
+  return {
+    store,
+    api,
+    socket,
+    connected,
+    event,
+    error,
+    campaignCommands: TestBed.inject(CampaignCommands),
+    drawingCommands: TestBed.inject(DrawingCommands),
+    mapCommands: TestBed.inject(MapCommands),
+    noteCommands: TestBed.inject(NoteCommands),
+    objectCommands: TestBed.inject(ObjectCommands),
+    tableCommands: TestBed.inject(TableCommands),
+    tokenCommands: TestBed.inject(TokenCommands),
+    wallCommands: TestBed.inject(WallCommands),
+  };
 }
 
 describe('BoardStore', () => {
@@ -101,14 +124,16 @@ describe('BoardStore', () => {
 
   describe('commands for a given map', () => {
     it('adds tokens and objects to, and changes tokens on, the map given rather than the one shown', async () => {
-      const { store, socket, connected } = setup(() => of(snapshot('m1', 'm2')));
+      const { store, socket, connected, objectCommands, tokenCommands } = setup(() =>
+        of(snapshot('m1', 'm2')),
+      );
       await connected();
       expect(store.activeMap()?.id).toBe('m1');
 
-      store.addToken({ label: 'Orc' } as never, 'm2');
-      store.addObject({ name: 'Chair' } as never, 'm2');
-      store.updateToken({ tokenId: 't', label: 'Orc', color: '#000', imageId: null }, 'm2');
-      store.addToken({ label: 'Rat' } as never);
+      tokenCommands.addToken({ label: 'Orc' } as never, 'm2');
+      objectCommands.addObject({ name: 'Chair' } as never, 'm2');
+      tokenCommands.updateToken({ tokenId: 't', label: 'Orc', color: '#000', imageId: null }, 'm2');
+      tokenCommands.addToken({ label: 'Rat' } as never);
       expect(socket.sent).toEqual([
         'ping',
         'map/m2/token/add',
@@ -121,12 +146,12 @@ describe('BoardStore', () => {
 
   describe('rolling', () => {
     it('marks a roll the GM makes in the player view, so only game masters see it', async () => {
-      const { store, socket, connected } = setup(() => of(snapshot('m1')));
+      const { store, socket, connected, tableCommands } = setup(() => of(snapshot('m1')));
       await connected();
 
-      store.roll('d20', false);
+      tableCommands.roll('d20', false);
       store.setViewAsPlayers(true);
-      store.roll('d6', false);
+      tableCommands.roll('d6', false);
 
       const rolls = socket.bodies.filter((_, i) => socket.sent[i] === 'roll');
       expect(rolls).toEqual([
@@ -138,13 +163,13 @@ describe('BoardStore', () => {
 
   describe('sending while offline', () => {
     it('says a change was not saved when the connection is down', async () => {
-      const { store, socket, connected } = setup(() => of(snapshot('m1')));
+      const { store, socket, connected, mapCommands } = setup(() => of(snapshot('m1')));
       await connected();
-      store.addMap('Cellar');
+      mapCommands.addMap('Cellar');
       expect(store.lastError()).toBeNull();
 
       socket.offline = true;
-      store.addMap('Attic');
+      mapCommands.addMap('Attic');
       expect(store.lastError()).toContain('not saved');
     });
 
@@ -211,13 +236,16 @@ describe('BoardStore', () => {
     });
 
     it('keeps the new key of its own rejoin link, as the one before no longer works', async () => {
-      const { store, api, connected } = setup(withBo);
+      const { api, connected, campaignCommands } = setup(withBo);
       await connected();
       Object.assign(api, {
         rejoinKey: vi.fn(() => of({ rejoinKey: 'fresh', joinCode: 'CODE1234' })),
       });
 
-      const link = await store.rejoinLink({ id: 'gm-1', displayName: 'GM' } as Participant);
+      const link = await campaignCommands.rejoinLink({
+        id: 'gm-1',
+        displayName: 'GM',
+      } as Participant);
 
       expect(link).toContain('key=fresh');
       expect(TestBed.inject(RejoinKeysService).get('CODE1234')).toEqual({
@@ -301,37 +329,38 @@ describe('BoardStore', () => {
     ];
 
     it('sends the undo id with deletions, for the server to keep what it deletes', async () => {
-      const { store, socket } = await loaded();
-      store.removeToken('t1', 'u1');
+      const { socket, drawingCommands, objectCommands, tokenCommands, wallCommands } =
+        await loaded();
+      tokenCommands.removeToken('t1', 'u1');
       expect(last(socket)).toEqual(['map/m1/token/remove', { tokenId: 't1', undoId: 'u1' }]);
-      store.removeObject('o1', 'u2');
+      objectCommands.removeObject('o1', 'u2');
       expect(last(socket)).toEqual(['map/m1/object/remove', { objectId: 'o1', undoId: 'u2' }]);
-      store.eraseStroke('s1', 'u3');
+      drawingCommands.eraseStroke('s1', 'u3');
       expect(last(socket)).toEqual(['map/m1/stroke/erase', { strokeId: 's1', undoId: 'u3' }]);
-      store.eraseWallPiece('w1', 1, 2, 'u4');
+      wallCommands.eraseWallPiece('w1', 1, 2, 'u4');
       expect(last(socket)).toEqual([
         'map/m1/wall/erase-piece',
         { wallId: 'w1', x: 1, y: 2, undoId: 'u4' },
       ]);
-      store.clearPlayerStrokes('u5');
+      drawingCommands.clearPlayerStrokes('u5');
       expect(last(socket)).toEqual(['map/m1/stroke/clear-players', { undoId: 'u5' }]);
-      store.removeToken('t2');
+      tokenCommands.removeToken('t2');
       expect(last(socket)).toEqual(['map/m1/token/remove', { tokenId: 't2', undoId: null }]);
     });
 
     it('asks the server to put back what was deleted under an undo id', async () => {
-      const { store, socket } = await loaded();
-      store.restoreDeleted('u1');
+      const { socket, tableCommands } = await loaded();
+      tableCommands.restoreDeleted('u1');
       expect(last(socket)).toEqual(['undo/restore', { undoId: 'u1' }]);
     });
 
     it('sends the ids made for new drawings and walls, so they can be erased again', async () => {
-      const { store, socket } = await loaded();
-      store.addStroke('#000000', 2, [0, 0, 1, 1], 's1');
+      const { socket, drawingCommands, wallCommands } = await loaded();
+      drawingCommands.addStroke('#000000', 2, [0, 0, 1, 1], 's1');
       expect(socket.bodies.at(-1)).toMatchObject({ id: 's1', points: [0, 0, 1, 1] });
-      store.addWall('WALL', 0, 0, 70, 0, '#000000', 'w1');
+      wallCommands.addWall('WALL', 0, 0, 70, 0, '#000000', 'w1');
       expect(socket.bodies.at(-1)).toMatchObject({ id: 'w1', kind: 'WALL' });
-      store.addWalls('WALL', [{ x1: 0, y1: 0, x2: 1, y2: 1, id: 'w2' }], '#000000');
+      wallCommands.addWalls('WALL', [{ x1: 0, y1: 0, x2: 1, y2: 1, id: 'w2' }], '#000000');
       expect(socket.bodies.at(-1)).toMatchObject({ segments: [{ id: 'w2' }] });
     });
   });
@@ -405,12 +434,18 @@ describe('BoardStore', () => {
     async function withNotes() {
       const made = setup(() => of(snapshot('m1', 'm2')));
       await made.connected();
-      made.store.addNote({ id: 'n1', title: '', x: 0, y: 0 });
-      made.store.addNote({ id: 'n2', title: '', x: 0, y: 0 });
+      made.noteCommands.addNote({ id: 'n1', title: '', x: 0, y: 0 });
+      made.noteCommands.addNote({ id: 'n2', title: '', x: 0, y: 0 });
       made.socket.sent.length = 0;
       made.socket.bodies.length = 0;
       const edit = (noteId: string, title: string) =>
-        made.store.updateNote({ noteId, title, playerText: '', gmText: '', revealed: false });
+        made.noteCommands.updateNote({
+          noteId,
+          title,
+          playerText: '',
+          gmText: '',
+          revealed: false,
+        });
       const titleOf = (noteId: string) =>
         made.store.board()?.maps[0].notes.find((n) => n.id === noteId)?.title;
       /** The note commands sent, as where they went and the note and title an update carried; the heartbeat left out. */
@@ -466,17 +501,17 @@ describe('BoardStore', () => {
     });
 
     it('sends the change waiting at once when asked, before the note is deleted, and before leaving', async () => {
-      const { store, edit, sent } = await withNotes();
+      const { store, edit, sent, noteCommands } = await withNotes();
       edit('n1', 'A');
       edit('n1', 'Al');
       edit('n2', 'B');
       edit('n2', 'Br');
-      store.flushNoteUpdate('n1');
+      noteCommands.flushNoteUpdate('n1');
       expect(sent().slice(2)).toEqual(['map/m1/note/update n1 Al']); // n2 keeps waiting
 
       edit('n1', 'Alt'); // the pause ended with the flush: goes at once
       edit('n1', 'Alta');
-      store.removeNote('n1', 'u1');
+      noteCommands.removeNote('n1', 'u1');
       expect(sent().slice(3)).toEqual([
         'map/m1/note/update n1 Alt',
         'map/m1/note/update n1 Alta',
@@ -520,10 +555,10 @@ describe('BoardStore', () => {
 
   describe('a new map', () => {
     it('is shown to the GM who added it', async () => {
-      const { store, connected, event } = setup(() => of(snapshot('m1')));
+      const { store, connected, event, mapCommands } = setup(() => of(snapshot('m1')));
       await connected();
 
-      store.addMap('Cellar');
+      mapCommands.addMap('Cellar');
       event({ type: 'MAP_ADDED', mapId: 'm2', map: map('m2') });
 
       expect(store.activeMapId()).toBe('m2');
@@ -540,10 +575,10 @@ describe('BoardStore', () => {
     });
 
     it('is not followed for an ask that came to nothing long ago', async () => {
-      const { store, connected, event } = setup(() => of(snapshot('m1')));
+      const { store, connected, event, mapCommands } = setup(() => of(snapshot('m1')));
       await connected();
 
-      store.addMap('Refused');
+      mapCommands.addMap('Refused');
       await vi.advanceTimersByTimeAsync(11_000);
       event({ type: 'MAP_ADDED', mapId: 'm2', map: map('m2') });
 
@@ -568,16 +603,16 @@ describe('BoardStore', () => {
       socket.sent.filter((sent) => sent === destination).length;
 
     it("keeps a dragged token's steps out of the board, relaying them, and puts in where it was dropped", async () => {
-      const { store, socket, connected } = setup(withPieces);
+      const { store, socket, connected, tokenCommands } = setup(withPieces);
       await connected();
       const before = store.board();
 
-      store.moveToken('t1', 10, 20, 0, false);
-      store.moveToken('t1', 30, 40, 90, false);
+      tokenCommands.moveToken('t1', 10, 20, 0, false);
+      tokenCommands.moveToken('t1', 30, 40, 90, false);
       expect(store.board()).toBe(before);
       expect(moves(socket, 'map/m1/token/move')).toBe(2);
 
-      store.moveToken('t1', 50, 60, 90, true);
+      tokenCommands.moveToken('t1', 50, 60, 90, true);
       expect(store.activeMap()?.tokens[0]).toMatchObject({ x: 50, y: 60, rotation: 90 });
       expect(socket.bodies.at(-1)).toEqual({
         tokenId: 't1',
@@ -589,37 +624,37 @@ describe('BoardStore', () => {
     });
 
     it("keeps a dragged object's steps out of the board, and puts in where it was dropped", async () => {
-      const { store, socket, connected } = setup(withPieces);
+      const { store, socket, connected, objectCommands } = setup(withPieces);
       await connected();
       const before = store.board();
 
-      store.moveObject('o1', 10, 20, 45, false);
+      objectCommands.moveObject('o1', 10, 20, 45, false);
       expect(store.board()).toBe(before);
       expect(moves(socket, 'map/m1/object/move')).toBe(1);
 
-      store.moveObject('o1', 30, 40, 45, true);
+      objectCommands.moveObject('o1', 30, 40, 45, true);
       expect(store.activeMap()?.objects[0]).toMatchObject({ x: 30, y: 40, rotation: 45 });
     });
 
     it("keeps a dragged note's steps out of the board, and puts in where it was dropped", async () => {
-      const { store, socket, connected } = setup(withPieces);
+      const { store, socket, connected, noteCommands } = setup(withPieces);
       await connected();
       const before = store.board();
 
-      store.moveNote('n1', 10, 20, false);
+      noteCommands.moveNote('n1', 10, 20, false);
       expect(store.board()).toBe(before);
       expect(moves(socket, 'map/m1/note/move')).toBe(1);
 
-      store.moveNote('n1', 30, 40, true);
+      noteCommands.moveNote('n1', 30, 40, true);
       expect(store.activeMap()?.notes[0]).toMatchObject({ x: 30, y: 40 });
     });
 
     it('leaves the board alone when the steps of its own drag come back, until the drop is settled', async () => {
-      const { store, connected, event } = setup(withPieces);
+      const { store, connected, event, tokenCommands } = setup(withPieces);
       await connected();
       const before = store.board();
 
-      store.moveToken('t1', 10, 20, 0, false);
+      tokenCommands.moveToken('t1', 10, 20, 0, false);
       event({
         type: 'TOKEN_MOVED',
         mapId: 'm1',
@@ -628,7 +663,7 @@ describe('BoardStore', () => {
       });
       expect(store.board()).toBe(before);
 
-      store.moveToken('t1', 30, 40, 0, true);
+      tokenCommands.moveToken('t1', 30, 40, 0, true);
       event({
         type: 'TOKEN_MOVED',
         mapId: 'm1',

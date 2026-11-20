@@ -2,6 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { ConfirmDialog } from '../board/confirm-dialog';
 import { errorText } from '../core/api-error';
 import { BoardStore } from '../core/board.store';
+import { CampaignCommands } from '../core/commands/campaign-commands';
 import {
   campaignSettingsFromYaml,
   campaignSettingsToYaml,
@@ -98,6 +99,7 @@ function listed(items: readonly string[]): string {
 })
 export class CampaignSettingsFile {
   private readonly store = inject(BoardStore);
+  private readonly campaignCommands = inject(CampaignCommands);
   /** The drafts of the page's sections, which a replacement starts again from what is saved. */
   private readonly drafts = inject(UnsavedDrafts, { optional: true });
 
@@ -197,18 +199,18 @@ export class CampaignSettingsFile {
     const replaced: string[] = [];
     try {
       // the tables projects are not in the file: the campaign keeps its own
-      await this.store.saveCampaignStats(
+      await this.campaignCommands.saveCampaignStats(
         matched.stats,
         p.statModifierStyle,
         p.derivedValues,
         board.tablesProjectIds ?? [],
       );
       replaced.push('stats');
-      await this.store.saveCampaignSkills(matched.skills, p.trackExperience);
+      await this.campaignCommands.saveCampaignSkills(matched.skills, p.trackExperience);
       replaced.push('skills');
-      await this.store.saveCampaignStates(matched.states);
+      await this.campaignCommands.saveCampaignStates(matched.states);
       replaced.push('states');
-      await this.store.saveHitPoints(matched.hitPoints);
+      await this.campaignCommands.saveHitPoints(matched.hitPoints);
       replaced.push('hit points');
       const stats = this.store.board()?.stats ?? [];
       const library = this.store.board()?.gear ?? [];
@@ -216,7 +218,7 @@ export class CampaignSettingsFile {
         ...gearFromInput(g, stats, false, weapon),
         id: library.find((l) => l.name.toLowerCase() === g.name.toLowerCase())?.id ?? null,
       });
-      await this.store.saveCampaignGear([
+      await this.campaignCommands.saveCampaignGear([
         ...p.gear.map((g) => fromFile(g, false)),
         ...p.weapons.map((g) => fromFile(g, true)),
       ]);

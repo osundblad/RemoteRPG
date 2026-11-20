@@ -1,5 +1,6 @@
 import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
 import { BoardStore } from '../core/board.store';
+import { CampaignCommands } from '../core/commands/campaign-commands';
 import { gearOfKind } from '../core/gear';
 import { locationsByNumber } from '../core/hit-tables';
 import { fileData, mergeByName, readGearFiles } from '../core/gear-files';
@@ -136,6 +137,7 @@ import { valueOf } from '../ui/dom-events';
 })
 export class CampaignGearEditor {
   private readonly board = inject(BoardStore);
+  private readonly campaignCommands = inject(CampaignCommands);
 
   // The same content again (a resync after a reconnect) keeps the draft being edited.
   private readonly stored = computed<readonly Gear[]>(() => this.board.board()?.gear ?? [], {
@@ -261,7 +263,7 @@ export class CampaignGearEditor {
 
   protected async save(): Promise<void> {
     await this.saveRun.run(
-      () => this.board.saveCampaignGear(cleanGear(this.all(), this.stats())),
+      () => this.campaignCommands.saveCampaignGear(cleanGear(this.all(), this.stats())),
       'Could not save the gear.',
     );
   }

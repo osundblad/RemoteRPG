@@ -1,7 +1,7 @@
 import { computed, signal } from '@angular/core';
+import { provideBoardStore } from '../../../testing/board-store';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
-import { BoardStore } from '../../core/board.store';
 import { MapState } from '../../core/models';
 import { BoardSelection } from './board-selection';
 
@@ -19,7 +19,7 @@ describe('BoardSelection', () => {
       viewAsPlayers,
     };
     TestBed.configureTestingModule({
-      providers: [BoardSelection, { provide: BoardStore, useValue: store }],
+      providers: [BoardSelection, ...provideBoardStore(store)],
     });
     return { selection: TestBed.inject(BoardSelection), shownMap, viewAsPlayers };
   }

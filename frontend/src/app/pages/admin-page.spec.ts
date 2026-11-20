@@ -1,4 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { provideBoardStore } from '../../testing/board-store';
 import { signal, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
@@ -116,7 +117,7 @@ async function render(
           joinSession,
         },
       },
-      { provide: BoardStore, useValue: { me, enter, leave: vi.fn(async () => undefined) } },
+      ...provideBoardStore({ me, enter, leave: vi.fn(async () => undefined) }),
       { provide: RejoinKeysService, useValue: { remember } },
       provideRouter([]),
     ],

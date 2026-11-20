@@ -13,6 +13,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { BoardStore } from '../core/board.store';
+import { SheetCommands } from '../core/commands/sheet-commands';
 import { armorPoints, armorTitle } from '../core/gear';
 import { usedArea } from '../core/hit-figure';
 import { rollsOf, tableOf } from '../core/hit-tables';
@@ -379,6 +380,7 @@ export function parseHpChange(text: string): number | null {
 })
 export class HitPointFigure {
   private readonly store = inject(BoardStore);
+  private readonly sheetCommands = inject(SheetCommands);
 
   readonly tokenId = input.required<string>();
   readonly label = input.required<string>();
@@ -502,7 +504,7 @@ export class HitPointFigure {
     this.sheet.set(null);
     this.problem.set(null);
     try {
-      const sheet = await this.store.loadSheet(tokenId);
+      const sheet = await this.sheetCommands.loadSheet(tokenId);
       if (this.tokenId() === tokenId) {
         this.sheet.set(sheet);
       }
@@ -563,7 +565,7 @@ export class HitPointFigure {
     const tokenId = this.tokenId();
     this.saving = this.saving.then(async () => {
       try {
-        const sheet = await this.store.setCurrentHp(tokenId, entry.locationId, current);
+        const sheet = await this.sheetCommands.setCurrentHp(tokenId, entry.locationId, current);
         if (this.tokenId() === tokenId) {
           this.sheet.set(sheet);
         }

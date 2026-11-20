@@ -1,8 +1,8 @@
 import { signal } from '@angular/core';
+import { provideBoardStore } from '../../testing/board-store';
 import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { BoardStore } from '../core/board.store';
 import { CampaignSkill } from '../core/models';
 import { CampaignSkillsEditor } from './campaign-skills-editor';
 
@@ -22,12 +22,7 @@ describe('CampaignSkillsEditor', () => {
   function create(trackExperience = false) {
     const board = signal({ skills: [perception, listen, sneak], trackExperience });
     TestBed.configureTestingModule({
-      providers: [
-        {
-          provide: BoardStore,
-          useValue: { board, saveCampaignSkills, grantAllHeldExperience },
-        },
-      ],
+      providers: [...provideBoardStore({ board, saveCampaignSkills, grantAllHeldExperience })],
     });
     const fixture = TestBed.createComponent(CampaignSkillsEditor);
     fixture.detectChanges();

@@ -1,6 +1,11 @@
 import { DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { Placement, UndoHistory, UndoStep } from '../../board/undo-history';
 import { BoardStore } from '../../core/board.store';
+import { DrawingCommands } from '../../core/commands/drawing-commands';
+import { ObjectCommands } from '../../core/commands/object-commands';
+import { TableCommands } from '../../core/commands/table-commands';
+import { TokenCommands } from '../../core/commands/token-commands';
+import { WallCommands } from '../../core/commands/wall-commands';
 
 /** How long the notice offering to undo a deletion stays, in milliseconds. */
 const UNDO_NOTICE_MS = 10_000;
@@ -14,6 +19,11 @@ const ERASE_GROUP_MS = 1_000;
 @Injectable()
 export class BoardUndo {
   private readonly store = inject(BoardStore);
+  private readonly drawingCommands = inject(DrawingCommands);
+  private readonly objectCommands = inject(ObjectCommands);
+  private readonly tableCommands = inject(TableCommands);
+  private readonly tokenCommands = inject(TokenCommands);
+  private readonly wallCommands = inject(WallCommands);
 
   private readonly history = new UndoHistory();
 
@@ -63,7 +73,7 @@ export class BoardUndo {
     const map = this.store.board()?.maps.find((m) => m.id === step.mapId);
     switch (step.kind) {
       case 'restore':
-        this.store.restoreDeleted(step.undoId);
+        this.tableCommands.restoreDeleted(step.undoId);
         return true;
       case 'move': {
         const p = step.placement;
@@ -71,23 +81,23 @@ export class BoardUndo {
           return false;
         }
         if (p.kind === 'token' && map?.tokens.some((t) => t.id === p.id)) {
-          this.store.moveToken(p.id, p.x, p.y, p.rotation, true);
+          this.tokenCommands.moveToken(p.id, p.x, p.y, p.rotation, true);
           return true;
         }
         if (p.kind === 'object' && map?.objects.some((o) => o.id === p.id)) {
-          this.store.moveObject(p.id, p.x, p.y, p.rotation, true);
+          this.objectCommands.moveObject(p.id, p.x, p.y, p.rotation, true);
           return true;
         }
         return false;
       }
       case 'erase-strokes': {
         const left = step.ids.filter((id) => map?.strokes.some((s) => s.id === id));
-        left.forEach((id) => this.store.eraseStroke(id));
+        left.forEach((id) => this.drawingCommands.eraseStroke(id));
         return left.length > 0;
       }
       case 'remove-walls': {
         const left = step.ids.filter((id) => map?.walls.some((w) => w.id === id));
-        left.forEach((id) => this.store.removeWall(id));
+        left.forEach((id) => this.wallCommands.removeWall(id));
         return left.length > 0;
       }
     }

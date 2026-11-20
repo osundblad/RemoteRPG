@@ -4,6 +4,8 @@ import { ObjectMenuChoice, restacked } from '../../board/object-menu';
 import { StateChange } from '../../board/state-menu';
 import { controllerName, shownStates } from '../../board/token-states';
 import { BoardStore } from '../../core/board.store';
+import { ObjectCommands } from '../../core/commands/object-commands';
+import { TurnCommands } from '../../core/commands/turn-commands';
 import { TokenState } from '../../core/models';
 import { BoardCommands } from './board-commands';
 import { BoardSelection } from './board-selection';
@@ -20,6 +22,8 @@ export function withoutTurns(states: readonly TokenState[]): TokenState[] {
  */
 export class BoardMenus {
   private readonly store = inject(BoardStore);
+  private readonly objectCommands = inject(ObjectCommands);
+  private readonly turnCommands = inject(TurnCommands);
   private readonly selection = inject(BoardSelection);
   private readonly commands = inject(BoardCommands);
 
@@ -110,11 +114,11 @@ export class BoardMenus {
 
   objectMenuChosen(objectId: string, choice: ObjectMenuChoice): void {
     if (choice === 'duplicate') {
-      this.store.duplicateObject(objectId);
+      this.objectCommands.duplicateObject(objectId);
       return;
     }
     const objects = this.store.activeMap()?.objects ?? [];
-    this.store.reorderObjects(
+    this.objectCommands.reorderObjects(
       restacked(
         objects.map((o) => o.id),
         objectId,
@@ -132,6 +136,6 @@ export class BoardMenus {
   }
 
   setTokenState(tokenId: string, change: StateChange): void {
-    this.store.setTokenState(tokenId, change.stateId, change.on, change.turns);
+    this.turnCommands.setTokenState(tokenId, change.stateId, change.on, change.turns);
   }
 }

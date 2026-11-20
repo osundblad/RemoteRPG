@@ -1,4 +1,5 @@
 import { signal, WritableSignal } from '@angular/core';
+import { provideBoardStore } from '../../testing/board-store';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -25,14 +26,11 @@ describe('CampaignPage', () => {
     const navigate = vi.fn(async () => true);
     TestBed.configureTestingModule({
       providers: [
-        {
-          provide: BoardStore,
-          useValue: {
-            isGm: signal(true),
-            board: signal({ settings: rules, sessionName: 'Dragons' }),
-            me: signal(null),
-          },
-        },
+        ...provideBoardStore({
+          isGm: signal(true),
+          board: signal({ settings: rules, sessionName: 'Dragons' }),
+          me: signal(null),
+        }),
         provideRouter([]),
       ],
     });

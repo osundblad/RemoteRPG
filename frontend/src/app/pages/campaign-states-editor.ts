@@ -1,6 +1,7 @@
 import { Component, computed, ElementRef, inject, signal, viewChildren } from '@angular/core';
 import { ConfirmDialog } from '../board/confirm-dialog';
 import { BoardStore } from '../core/board.store';
+import { CampaignCommands } from '../core/commands/campaign-commands';
 import { CampaignState } from '../core/models';
 import { Icon } from '../ui/icon';
 import { SaveBar } from '../ui/save-bar';
@@ -204,6 +205,7 @@ export const MAX_STATE_NAME = 40;
 })
 export class CampaignStatesEditor {
   private readonly board = inject(BoardStore);
+  private readonly campaignCommands = inject(CampaignCommands);
 
   protected readonly icons = STATE_ICONS;
   protected readonly maxStates = MAX_STATES;
@@ -297,7 +299,10 @@ export class CampaignStatesEditor {
 
   protected async store(): Promise<void> {
     await this.saveRun.run(
-      () => this.board.saveCampaignStates(this.draft().map((s) => ({ ...s, name: s.name.trim() }))),
+      () =>
+        this.campaignCommands.saveCampaignStates(
+          this.draft().map((s) => ({ ...s, name: s.name.trim() })),
+        ),
       'Could not save the states.',
     );
   }

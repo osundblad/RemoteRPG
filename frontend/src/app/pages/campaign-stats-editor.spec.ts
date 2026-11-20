@@ -1,9 +1,9 @@
 import { signal } from '@angular/core';
+import { provideBoardStore } from '../../testing/board-store';
 import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { of } from 'rxjs';
-import { BoardStore } from '../core/board.store';
 import { GeneratorApiService } from '../core/generator-api.service';
 import { CampaignStat, DerivedValue } from '../core/models';
 import { CampaignStatsEditor } from './campaign-stats-editor';
@@ -28,7 +28,7 @@ describe('CampaignStatsEditor', () => {
     const board = signal({ stats: [str, pow], derivedValues, tablesProjectIds });
     TestBed.configureTestingModule({
       providers: [
-        { provide: BoardStore, useValue: { board, saveCampaignStats, loadCampaignStats } },
+        ...provideBoardStore({ board, saveCampaignStats, loadCampaignStats }),
         {
           provide: GeneratorApiService,
           useValue: {

@@ -1,5 +1,6 @@
 import { Component, computed, ElementRef, inject, signal, viewChildren } from '@angular/core';
 import { BoardStore } from '../core/board.store';
+import { CampaignCommands } from '../core/commands/campaign-commands';
 import { GeneratorApiService } from '../core/generator-api.service';
 import { DERIVED_SECTIONS, DerivedSection, DerivedValue } from '../core/models';
 import { Icon } from '../ui/icon';
@@ -209,6 +210,7 @@ const SECTION_LABELS: Record<DerivedSection, string> = {
 })
 export class CampaignDerivedValuesEditor {
   private readonly board = inject(BoardStore);
+  private readonly campaignCommands = inject(CampaignCommands);
   private readonly generator = inject(GeneratorApiService);
 
   constructor() {
@@ -355,7 +357,7 @@ export class CampaignDerivedValuesEditor {
   protected async save(): Promise<void> {
     await this.saveRun.run(
       () =>
-        this.board.saveCampaignStats(
+        this.campaignCommands.saveCampaignStats(
           [...(this.board.board()?.stats ?? [])],
           undefined,
           this.derivedDraft().map((d) => ({

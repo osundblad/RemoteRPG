@@ -9,7 +9,7 @@ import {
   signal,
 } from '@angular/core';
 import { THUMBNAIL_SIZE } from '../core/api.service';
-import { BoardStore } from '../core/board.store';
+import { CampaignImages } from '../core/commands/campaign-images';
 import { ImageInfo, ImageType, ImageUrlBuilder, LibraryImage } from '../core/models';
 import { LibraryPicker } from '../library/library-picker';
 import { Icon } from '../ui/icon';
@@ -214,7 +214,7 @@ export class ImageSelector {
   /** The user confirmed removing the image currently in use. */
   readonly cleared = output<void>();
 
-  private readonly store = inject(BoardStore);
+  private readonly campaignImages = inject(CampaignImages);
   protected readonly confirmingClear = signal(false);
   protected readonly pickingFromLibrary = signal(false);
   /** Set while a library picture is being copied into the campaign. */
@@ -361,7 +361,7 @@ export class ImageSelector {
     // What it was picked for (a map, a form): when that changes while the copy is made, it is not chosen for the new one.
     const context = this.resetKey() ?? this.lastKey;
     try {
-      const image = await this.store.useLibraryImage(picture, this.imageType());
+      const image = await this.campaignImages.useLibraryImage(picture, this.imageType());
       if (this.loaded && !this.images().some((i) => i.id === image.id)) {
         this.images.update((all) => [image, ...all]);
       }

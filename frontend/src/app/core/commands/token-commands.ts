@@ -1,0 +1,74 @@
+import { inject, Injectable } from '@angular/core';
+import { withTokenPosition } from '../board-state';
+import { AddTokenCommand, UpdateTokenCommand } from '../models';
+import { BoardStore } from '../board.store';
+
+/**
+ * Tokens on the shown map: adding and copying them, moving, editing, owning, revealing and removing them, and
+ * what they see.
+ */
+@Injectable({ providedIn: 'root' })
+export class TokenCommands {
+  private readonly store = inject(BoardStore);
+
+  /** Adds a token to the shown map, or to the map given (e.g. the one shown when its picture began to upload). */
+  addToken(command: AddTokenCommand, mapId = this.store.activeMap()?.id): void {
+    this.store.sendToMap('token/add', command, mapId);
+  }
+
+  /**
+   * GM only: copies tokens from other maps onto the shown one, as the same characters: each to its place in
+   * {@code positions} (in the order of the ids), or side by side from (x, y) without them.
+   */
+  copyTokens(
+    tokenIds: string[],
+    x: number,
+    y: number,
+    positions: { x: number; y: number }[] | null = null,
+  ): void {
+    this.store.sendToMap('token/copy', { tokenIds, x, y, positions });
+  }
+
+  assignOwner(tokenId: string, ownerParticipantId: string | null): void {
+    this.store.sendToMap('token/assign', { tokenId, ownerParticipantId });
+  }
+
+  /** Renames the token and sets its description, color and picture; the GM, or a player for a token they own. */
+  updateToken(command: UpdateTokenCommand, mapId = this.store.activeMap()?.id): void {
+    this.store.sendToMap('token/update', command, mapId);
+  }
+
+  /** With an {@code undoId} the server keeps the token (and the sheet that goes with it) for {@link TableCommands.restoreDeleted}. */
+  removeToken(tokenId: string, undoId: string | null = null): void {
+    this.store.sendToMap('token/remove', { tokenId, undoId });
+  }
+
+  setVision(tokenId: string, visionRadius: number): void {
+    this.store.sendToMap('token/vision', { tokenId, visionRadius });
+  }
+
+  /** GM only: shows an NPC to the players or hides it from them again. */
+  setTokenRevealed(tokenId: string, revealed: boolean): void {
+    this.store.sendToMap('token/reveal', { tokenId, revealed });
+  }
+
+  /**
+   * Moves and turns a token and relays it; rotation is in degrees, clockwise. {@code done} persists it on the server.
+   * Only where it ends up goes into the {@link BoardStore.board}: the board canvas shows a token being dragged or turned under
+   * the pointer by itself, and putting each step into the board (as often as every 40 ms) had the page and the whole
+   * board drawn again for every one of them.
+   */
+  moveToken(tokenId: string, x: number, y: number, rotation: number, done: boolean): void {
+    const mapId = this.store.activeMap()?.id;
+    if (!mapId) {
+      return;
+    }
+    if (done) {
+      this.store.board.update((board) =>
+        board ? withTokenPosition(board, mapId, tokenId, x, y, rotation) : board,
+      );
+    }
+    this.store.markLocalDrag(tokenId, done);
+    this.store.sendToMap('token/move', { tokenId, x, y, rotation, done });
+  }
+}

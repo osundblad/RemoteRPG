@@ -1,5 +1,7 @@
 import { Component, computed, ElementRef, inject, signal, viewChildren } from '@angular/core';
 import { BoardStore } from '../core/board.store';
+import { CampaignCommands } from '../core/commands/campaign-commands';
+import { SheetCommands } from '../core/commands/sheet-commands';
 import { CampaignSkill } from '../core/models';
 import { ConfirmDialog } from '../board/confirm-dialog';
 import { Icon } from '../ui/icon';
@@ -162,6 +164,8 @@ export const MAX_SKILL_NAME = 40;
 })
 export class CampaignSkillsEditor {
   private readonly board = inject(BoardStore);
+  private readonly campaignCommands = inject(CampaignCommands);
+  private readonly sheetCommands = inject(SheetCommands);
 
   protected readonly maxSkills = MAX_SKILLS;
   protected readonly maxName = MAX_SKILL_NAME;
@@ -214,7 +218,7 @@ export class CampaignSkillsEditor {
     this.granted.set(null);
     this.saveRun.error.set(null);
     try {
-      const count = await this.board.grantAllHeldExperience();
+      const count = await this.sheetCommands.grantAllHeldExperience();
       this.granted.set(
         count === 0
           ? 'No character had held experience.'
@@ -253,7 +257,7 @@ export class CampaignSkillsEditor {
   protected async save(): Promise<void> {
     await this.saveRun.run(
       () =>
-        this.board.saveCampaignSkills(
+        this.campaignCommands.saveCampaignSkills(
           this.draft().map((s) => ({ ...s, name: s.name.trim() })),
           this.trackDraft(),
         ),

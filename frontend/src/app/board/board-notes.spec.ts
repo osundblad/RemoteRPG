@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
+import { provideBoardStore } from '../../testing/board-store';
 import { By } from '@angular/platform-browser';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { BoardStore } from '../core/board.store';
 import { Note } from '../core/models';
 import { BoardNotes } from './board-notes';
 import { NoteWindow } from './note-window';
@@ -29,7 +29,7 @@ describe('BoardNotes', () => {
 
   function create(notes: Note[] = [note('a', 'Altar'), note('b', 'Bridge', true)]) {
     TestBed.configureTestingModule({
-      providers: [{ provide: BoardStore, useValue: { updateNote, removeNote, flushNoteUpdate } }],
+      providers: [...provideBoardStore({ updateNote, removeNote, flushNoteUpdate })],
     });
     const fixture = TestBed.createComponent(BoardNotes);
     fixture.componentRef.setInput('notes', notes);

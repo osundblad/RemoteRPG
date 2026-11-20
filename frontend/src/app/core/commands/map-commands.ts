@@ -1,0 +1,138 @@
+import { inject, Injectable } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+import { ApiService } from '../api.service';
+import { withMapOrder } from '../board-state';
+import { BoardGrowth, PlacementArea } from '../models';
+import { BoardStore } from '../board.store';
+import { CampaignImages } from './campaign-images';
+
+/**
+ * GM: the campaign's maps and the settings of the shown one: its picture, grid, size, fog of war and where new
+ * things are put.
+ */
+@Injectable({ providedIn: 'root' })
+export class MapCommands {
+  private readonly store = inject(BoardStore);
+  private readonly api = inject(ApiService);
+  private readonly campaignImages = inject(CampaignImages);
+
+  addMap(name = ''): void {
+    this.store.expectNewMap();
+    this.store.send('maps/add', { name });
+  }
+
+  renameMap(mapId: string, name: string): void {
+    this.store.send(`map/${mapId}/rename`, { name });
+  }
+
+  /** Puts the map tabs in a new order; {@code leftFirst} lists every map. */
+  reorderMaps(leftFirst: string[]): void {
+    this.store.board.update((board) => (board ? withMapOrder(board, leftFirst) : board));
+    this.store.send('maps/reorder', { mapIds: leftFirst });
+  }
+
+  /** Shows a map to the players, or hides it again. */
+  setMapRevealed(mapId: string, revealed: boolean): void {
+    this.store.send(`map/${mapId}/reveal`, { revealed });
+  }
+
+  removeMap(mapId: string): void {
+    this.store.send(`map/${mapId}/remove`);
+  }
+
+  /** Fog of war options of the shown map. */
+  updateFogSettings(fogEnabled: boolean, autoRecalculateFog: boolean): void {
+    this.store.sendToMap('fog-settings', { fogEnabled, autoRecalculateFog });
+  }
+
+  /** Sets the vision, in squares, PCs on the shown map get when their vision is activated. */
+  setDefaultVision(visionRadius: number): void {
+    this.store.sendToMap('default-vision', { visionRadius });
+  }
+
+  /** Shows or hides the grid over the shown map, for everybody. */
+  setGridVisible(visible: boolean): void {
+    this.store.sendToMap('grid', { visible });
+  }
+
+  /** Scales the picture of the shown map (1 = natural size); see {@link BoardStore.sendThrottled}. */
+  setImageScale(scale: number): void {
+    this.store.sendThrottled('image-scale', { scale });
+  }
+
+  /** Sets how strongly the grid shows over the shown map (0.05 to 1); see {@link BoardStore.sendThrottled}. */
+  setGridOpacity(opacity: number): void {
+    this.store.sendThrottled('grid-opacity', { opacity });
+  }
+
+  /** Moves the picture of the shown map on its board, in pixels; see {@link BoardStore.sendThrottled}. */
+  setImageOffset(x: number, y: number): void {
+    this.store.sendThrottled('image-offset', { x, y });
+  }
+
+  /** Sets the color of the grid lines over the shown map, for everybody. */
+  setGridColor(color: string): void {
+    this.store.sendToMap('grid-color', { color });
+  }
+
+  /** Sets the color of the shown map's board where the picture does not cover it, for everybody. */
+  setBackgroundColor(color: string): void {
+    this.store.sendToMap('background-color', { color });
+  }
+
+  /** Grows or shrinks the shown map's board by whole squares on each side. */
+  growMap(sides: BoardGrowth): void {
+    this.store.sendToMap('size', sides);
+  }
+
+  /** Uploads a picture and makes it the background of the shown map. */
+  async setMapImage(file: File): Promise<void> {
+    const sessionId = this.store.requireSessionId();
+    const mapId = this.store.requireMapId();
+    const { width, height } = await imageSize(file);
+    const imageId = await this.campaignImages.uploadImage(file, 'BACKGROUND');
+    await firstValueFrom(this.api.setMapImage(sessionId, mapId, imageId, width, height));
+  }
+
+  /** Reuses an already stored background image as the shown map's background (no re-upload). */
+  async setMapImageFromExisting(imageId: string): Promise<void> {
+    const sessionId = this.store.requireSessionId();
+    const mapId = this.store.requireMapId();
+    const { width, height } = await imageSizeFromUrl(this.store.imageUrl(imageId));
+    await firstValueFrom(this.api.setMapImage(sessionId, mapId, imageId, width, height));
+  }
+
+  /** Removes the shown map's background picture; the board keeps its size. */
+  async clearMapImage(): Promise<void> {
+    await firstValueFrom(
+      this.api.clearMapImage(this.store.requireSessionId(), this.store.requireMapId()),
+    );
+  }
+
+  /** GM: where the shown map puts new PCs, NPCs and objects; null for the default area. */
+  setPlacementAreas(areas: {
+    pcArea: PlacementArea | null;
+    npcArea: PlacementArea | null;
+    objectArea: PlacementArea | null;
+  }): void {
+    this.store.sendToMap('placement-areas', areas);
+  }
+}
+
+/** The board is as large as the map image, which the server needs to know for the fog bitmaps. */
+async function imageSize(file: File): Promise<{ width: number; height: number }> {
+  const bitmap = await createImageBitmap(file);
+  const size = { width: bitmap.width, height: bitmap.height };
+  bitmap.close();
+  return size;
+}
+
+/** The natural size of an already stored image, read from its URL, for reusing it as a background. */
+function imageSizeFromUrl(url: string): Promise<{ width: number; height: number }> {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve({ width: image.naturalWidth, height: image.naturalHeight });
+    image.onerror = () => reject(new Error('Could not load image'));
+    image.src = url;
+  });
+}

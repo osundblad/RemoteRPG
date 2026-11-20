@@ -13,6 +13,13 @@ import { NewObject, ObjectPictureFile } from '../../board/panels/object-panel';
 import { normalizeDegrees } from '../../board/pixi-board';
 import { apiError } from '../../core/api-error';
 import { BoardStore } from '../../core/board.store';
+import { CampaignImages } from '../../core/commands/campaign-images';
+import { DrawingCommands } from '../../core/commands/drawing-commands';
+import { MapCommands } from '../../core/commands/map-commands';
+import { NoteCommands } from '../../core/commands/note-commands';
+import { ObjectCommands } from '../../core/commands/object-commands';
+import { TokenCommands } from '../../core/commands/token-commands';
+import { WallCommands } from '../../core/commands/wall-commands';
 import {
   ImportableToken,
   MapObject,
@@ -85,6 +92,13 @@ export interface PlacedNotice {
 @Injectable()
 export class BoardCommands {
   private readonly store = inject(BoardStore);
+  private readonly campaignImages = inject(CampaignImages);
+  private readonly drawingCommands = inject(DrawingCommands);
+  private readonly mapCommands = inject(MapCommands);
+  private readonly noteCommands = inject(NoteCommands);
+  private readonly objectCommands = inject(ObjectCommands);
+  private readonly tokenCommands = inject(TokenCommands);
+  private readonly wallCommands = inject(WallCommands);
   private readonly selection = inject(BoardSelection);
   private readonly undo = inject(BoardUndo);
   private readonly view = lazyBoardView();
@@ -121,7 +135,7 @@ export class BoardCommands {
       objectArea: map.objectArea ?? null,
     };
     areas[AREA_FIELDS[kind]] = area;
-    this.store.setPlacementAreas(areas);
+    this.mapCommands.setPlacementAreas(areas);
   }
 
   /** The notice's Show button: centres the view on where the new things went. */
@@ -202,7 +216,13 @@ export class BoardCommands {
   rotateObjectTo(objectId: string, rotation: number): void {
     const object = this.store.activeMap()?.objects.find((o) => o.id === objectId);
     if (object) {
-      this.store.moveObject(objectId, object.x, object.y, normalizeDegrees(rotation), true);
+      this.objectCommands.moveObject(
+        objectId,
+        object.x,
+        object.y,
+        normalizeDegrees(rotation),
+        true,
+      );
     }
   }
 
@@ -210,7 +230,7 @@ export class BoardCommands {
   rotateTokenTo(tokenId: string, rotation: number): void {
     const token = this.store.activeMap()?.tokens.find((t) => t.id === tokenId);
     if (token) {
-      this.store.moveToken(tokenId, token.x, token.y, normalizeDegrees(rotation), true);
+      this.tokenCommands.moveToken(tokenId, token.x, token.y, normalizeDegrees(rotation), true);
     }
   }
 
@@ -233,14 +253,14 @@ export class BoardCommands {
     let imageId = object.imageId;
     if (object.image) {
       try {
-        imageId = await this.store.uploadImage(object.image, 'OBJECT');
+        imageId = await this.campaignImages.uploadImage(object.image, 'OBJECT');
       } catch (e) {
         this.store.lastError.set(uploadFailure('object image', e));
         return;
       }
     }
     names.forEach((name, i) => {
-      this.store.addObject(
+      this.objectCommands.addObject(
         {
           name,
           imageId,
@@ -266,7 +286,7 @@ export class BoardCommands {
     const area = map ? placementAreas(map).object : null;
     try {
       if (area) {
-        const added = await this.store.importObjects(file, area.x, area.y, true);
+        const added = await this.objectCommands.importObjects(file, area.x, area.y, true);
         this.announce(
           'object',
           Array.from({ length: added }, () => null),
@@ -274,7 +294,7 @@ export class BoardCommands {
         );
       } else {
         const center = this.view().viewCenter();
-        await this.store.importObjects(file, center.x, center.y);
+        await this.objectCommands.importObjects(file, center.x, center.y);
       }
     } catch (e) {
       this.store.lastError.set(uploadFailure('objects', e));
@@ -283,10 +303,10 @@ export class BoardCommands {
 
   async setObjectPicture({ objectId, file }: ObjectPictureFile): Promise<void> {
     try {
-      const imageId = await this.store.uploadImage(file, 'OBJECT');
+      const imageId = await this.campaignImages.uploadImage(file, 'OBJECT');
       const object = this.store.activeMap()?.objects.find((o) => o.id === objectId);
       if (object) {
-        this.store.updateObject({
+        this.objectCommands.updateObject({
           objectId,
           name: object.name ?? '',
           imageId,
@@ -320,7 +340,7 @@ export class BoardCommands {
       );
     }
     for (const object of objects) {
-      this.store.removeObject(object.id, undoId);
+      this.objectCommands.removeObject(object.id, undoId);
       if (this.selection.selectedObjectId() === object.id) {
         this.selection.selectedObjectId.set(null);
       }
@@ -340,7 +360,7 @@ export class BoardCommands {
         rotation: token.rotation ?? 0,
       });
     }
-    this.store.moveToken(move.tokenId, move.x, move.y, move.rotation, move.done);
+    this.tokenCommands.moveToken(move.tokenId, move.x, move.y, move.rotation, move.done);
     if (mapId && move.done) {
       this.undo.moved({
         kind: 'token',
@@ -366,7 +386,7 @@ export class BoardCommands {
         rotation: object.rotation,
       });
     }
-    this.store.moveObject(move.objectId, move.x, move.y, move.rotation, move.done);
+    this.objectCommands.moveObject(move.objectId, move.x, move.y, move.rotation, move.done);
     if (mapId && move.done) {
       this.undo.moved({
         kind: 'object',
@@ -383,20 +403,20 @@ export class BoardCommands {
   activateVision(tokenIds: readonly string[]): void {
     const radius = this.store.activeMap()?.defaultVisionRadius;
     if (radius) {
-      tokenIds.forEach((id) => this.store.setVision(id, radius));
+      tokenIds.forEach((id) => this.tokenCommands.setVision(id, radius));
     }
   }
 
   eraseStroke(strokeId: string): void {
-    this.store.eraseStroke(strokeId, this.undo.eraseUndoId());
+    this.drawingCommands.eraseStroke(strokeId, this.undo.eraseUndoId());
   }
 
   eraseWall(wallId: string): void {
-    this.store.removeWall(wallId, this.undo.eraseUndoId());
+    this.wallCommands.removeWall(wallId, this.undo.eraseUndoId());
   }
 
   eraseWallPiece(wallId: string, x: number, y: number): void {
-    this.store.eraseWallPiece(wallId, x, y, this.undo.eraseUndoId());
+    this.wallCommands.eraseWallPiece(wallId, x, y, this.undo.eraseUndoId());
   }
 
   /** A wall drawn in {@code color}, the color new walls, doors and secret doors are drawn in. */
@@ -411,13 +431,13 @@ export class BoardCommands {
     color: string,
   ): void {
     const id = crypto.randomUUID();
-    this.store.addWall(wall.kind, wall.x1, wall.y1, wall.x2, wall.y2, color, id);
+    this.wallCommands.addWall(wall.kind, wall.x1, wall.y1, wall.x2, wall.y2, color, id);
     this.undo.rememberAdded('remove-walls', [id]);
   }
 
   addWalls(kind: WallKind, segments: readonly WallSegment[], color: string): void {
     const withIds = segments.map((s) => ({ ...s, id: crypto.randomUUID() }));
-    this.store.addWalls(kind, withIds, color);
+    this.wallCommands.addWalls(kind, withIds, color);
     this.undo.rememberAdded(
       'remove-walls',
       withIds.map((s) => s.id),
@@ -426,17 +446,17 @@ export class BoardCommands {
 
   addStroke(draft: StrokeDraft): void {
     const id = crypto.randomUUID();
-    this.store.addStroke(draft.color, draft.width, draft.points, id);
+    this.drawingCommands.addStroke(draft.color, draft.width, draft.points, id);
     this.undo.rememberAdded('erase-strokes', [id]);
   }
 
   moveNote(move: NoteMove): void {
-    this.store.moveNote(move.noteId, move.x, move.y, move.done);
+    this.noteCommands.moveNote(move.noteId, move.x, move.y, move.done);
   }
 
   async uploadMap(file: File): Promise<void> {
     try {
-      await this.store.setMapImage(file);
+      await this.mapCommands.setMapImage(file);
     } catch {
       this.store.lastError.set(
         'Could not upload the map. Use a PNG, JPEG, GIF or WebP image under 100 MB.',
@@ -446,7 +466,7 @@ export class BoardCommands {
 
   async chooseBackground(imageId: string): Promise<void> {
     try {
-      await this.store.setMapImageFromExisting(imageId);
+      await this.mapCommands.setMapImageFromExisting(imageId);
     } catch {
       this.store.lastError.set('Could not set the background from the chosen image.');
     }
@@ -454,7 +474,7 @@ export class BoardCommands {
 
   async clearBackground(): Promise<void> {
     try {
-      await this.store.clearMapImage();
+      await this.mapCommands.clearMapImage();
     } catch {
       this.store.lastError.set('Could not remove the background.');
     }
@@ -478,14 +498,14 @@ export class BoardCommands {
     let imageId: string | null = token.imageId;
     if (token.image) {
       try {
-        imageId = await this.store.uploadImage(token.image);
+        imageId = await this.campaignImages.uploadImage(token.image);
       } catch (e) {
         this.store.lastError.set(uploadFailure('token image', e));
         return;
       }
     }
     labels.forEach((label, i) => {
-      this.store.addToken(
+      this.tokenCommands.addToken(
         {
           type: token.type,
           label,
@@ -539,7 +559,7 @@ export class BoardCommands {
       );
     }
     const center = this.view().viewCenter();
-    this.store.copyTokens(ids, center.x, center.y, positions);
+    this.tokenCommands.copyTokens(ids, center.x, center.y, positions);
   }
 
   editToken(tokenId: string, label: string): void {
@@ -555,7 +575,7 @@ export class BoardCommands {
       return;
     }
     try {
-      const imageId = await this.store.uploadImage(file);
+      const imageId = await this.campaignImages.uploadImage(file);
       // Read the token again after the upload: its label or colour may have changed meanwhile.
       this.changeToken(tokenId, { imageId });
     } catch (e) {
@@ -581,7 +601,7 @@ export class BoardCommands {
     const map = this.store.board()?.maps.find((m) => m.tokens.some((t) => t.id === tokenId));
     const command = tokenUpdate(map?.tokens ?? [], tokenId, change);
     if (command) {
-      this.store.updateToken(command, map?.id);
+      this.tokenCommands.updateToken(command, map?.id);
     }
   }
 
@@ -592,7 +612,7 @@ export class BoardCommands {
       return;
     }
     const undoId = crypto.randomUUID();
-    this.store.removeToken(token.id, undoId);
+    this.tokenCommands.removeToken(token.id, undoId);
     this.undo.deleted(undoId, `${token.label} deleted`);
     if (this.selection.selectedId() === token.id) {
       this.selection.selectedId.set(null);

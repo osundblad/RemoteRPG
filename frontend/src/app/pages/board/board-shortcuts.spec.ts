@@ -1,8 +1,8 @@
 import { signal } from '@angular/core';
+import { provideBoardStore } from '../../../testing/board-store';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Tool } from '../../board/pixi-board';
-import { BoardStore } from '../../core/board.store';
 import { MapObject, Token } from '../../core/models';
 import { SettingsService } from '../../core/settings.service';
 import { BoardCommands } from './board-commands';
@@ -33,7 +33,7 @@ describe('BoardShortcuts', () => {
     const undo = { undoLast: vi.fn(() => true) };
     TestBed.configureTestingModule({
       providers: [
-        { provide: BoardStore, useValue: store },
+        ...provideBoardStore(store),
         { provide: BoardSelection, useValue: selection },
         { provide: BoardCommands, useValue: commands },
         { provide: BoardUndo, useValue: undo },

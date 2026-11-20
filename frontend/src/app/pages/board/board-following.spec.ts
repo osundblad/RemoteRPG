@@ -5,10 +5,10 @@ import {
   runInInjectionContext,
   signal,
 } from '@angular/core';
+import { provideBoardStore } from '../../../testing/board-store';
 import { TestBed } from '@angular/core/testing';
 import { Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BoardStore } from '../../core/board.store';
 import { GmView, Participant, Ping, SessionInfo } from '../../core/models';
 import { BoardFollowing, FollowedCanvas } from './board-following';
 
@@ -42,7 +42,7 @@ describe('BoardFollowing', () => {
 
   function setup(role: 'GM' | 'PLAYER' = 'PLAYER') {
     const store = storeDouble(role);
-    TestBed.configureTestingModule({ providers: [{ provide: BoardStore, useValue: store }] });
+    TestBed.configureTestingModule({ providers: [...provideBoardStore(store)] });
     injector = createEnvironmentInjector([], TestBed.inject(EnvironmentInjector));
     const following = runInInjectionContext(injector, () => new BoardFollowing(() => canvas));
     TestBed.tick();

@@ -1,9 +1,9 @@
 import { signal } from '@angular/core';
+import { provideBoardStore } from '../../../testing/board-store';
 import { TestBed } from '@angular/core/testing';
 import { Observable, of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiService } from '../../core/api.service';
-import { BoardStore } from '../../core/board.store';
 import { Fog, MapState, Token } from '../../core/models';
 import { BoardPreview, PREVIEW_PC_ID } from './board-preview';
 
@@ -48,7 +48,7 @@ describe('BoardPreview', () => {
     TestBed.configureTestingModule({
       providers: [
         BoardPreview,
-        { provide: BoardStore, useValue: store },
+        ...provideBoardStore(store),
         { provide: ApiService, useValue: { previewMap } },
       ],
     });

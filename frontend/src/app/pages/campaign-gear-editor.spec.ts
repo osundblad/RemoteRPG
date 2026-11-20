@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
+import { provideBoardStore } from '../../testing/board-store';
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { BoardStore } from '../core/board.store';
 import { Gear, HitPoints } from '../core/models';
 import { CampaignGearEditor } from './campaign-gear-editor';
 
@@ -44,18 +44,15 @@ describe('CampaignGearEditor', () => {
   async function create(campaignHp: HitPoints = hitPoints, gear: Gear[] = [leather]) {
     TestBed.configureTestingModule({
       providers: [
-        {
-          provide: BoardStore,
-          useValue: {
-            board: signal({
-              hitPoints: campaignHp,
-              stats: [{ id: 's1', name: 'Charisma', abbreviation: 'CHA' }],
-              skills: [{ id: 'k1', name: 'Dodge', group: false }],
-              gear,
-            }),
-            saveCampaignGear,
-          },
-        },
+        ...provideBoardStore({
+          board: signal({
+            hitPoints: campaignHp,
+            stats: [{ id: 's1', name: 'Charisma', abbreviation: 'CHA' }],
+            skills: [{ id: 'k1', name: 'Dodge', group: false }],
+            gear,
+          }),
+          saveCampaignGear,
+        }),
       ],
     });
     const fixture = TestBed.createComponent(CampaignGearEditor);

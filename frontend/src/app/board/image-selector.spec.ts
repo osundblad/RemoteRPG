@@ -1,8 +1,8 @@
 import { TestBed } from '@angular/core/testing';
+import { provideBoardStore } from '../../testing/board-store';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiService } from '../core/api.service';
-import { BoardStore } from '../core/board.store';
 import { ImageInfo } from '../core/models';
 import { chooseFile, clearImage } from '../../testing/dom-helpers';
 import { ImageSelector } from './image-selector';
@@ -277,7 +277,7 @@ describe('ImageSelector, from the image library', () => {
   ) {
     TestBed.configureTestingModule({
       providers: [
-        { provide: BoardStore, useValue: { useLibraryImage } },
+        ...provideBoardStore({ useLibraryImage }),
         {
           provide: ApiService,
           useValue: {

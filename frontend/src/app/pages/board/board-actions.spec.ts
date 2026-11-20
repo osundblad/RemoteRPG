@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
+import { provideBoardStore } from '../../../testing/board-store';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
-import { BoardStore } from '../../core/board.store';
 import { MapObject, Participant, Token } from '../../core/models';
 import { BoardActions } from './board-actions';
 import { BoardCommands } from './board-commands';
@@ -29,7 +29,7 @@ describe('BoardActions', () => {
     TestBed.configureTestingModule({
       providers: [
         BoardActions,
-        { provide: BoardStore, useValue: store },
+        ...provideBoardStore(store),
         { provide: BoardCommands, useValue: commands },
         { provide: BoardSelection, useValue: selection },
         { provide: BoardView, useValue: view },

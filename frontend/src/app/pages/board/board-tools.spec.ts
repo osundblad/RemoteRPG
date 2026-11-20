@@ -1,7 +1,7 @@
 import { computed, signal } from '@angular/core';
+import { provideBoardStore } from '../../../testing/board-store';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
-import { BoardStore } from '../../core/board.store';
 import { BoardTools, mayHold } from './board-tools';
 import { BoardUndo } from './board-undo';
 
@@ -31,10 +31,7 @@ describe('BoardTools', () => {
     };
     const undo = { deleted: vi.fn() };
     TestBed.configureTestingModule({
-      providers: [
-        { provide: BoardStore, useValue: store },
-        { provide: BoardUndo, useValue: undo },
-      ],
+      providers: [...provideBoardStore(store), { provide: BoardUndo, useValue: undo }],
     });
     const tools = TestBed.runInInjectionContext(() => new BoardTools());
     return { tools, store, undo, playersDraw, viewAsPlayers };

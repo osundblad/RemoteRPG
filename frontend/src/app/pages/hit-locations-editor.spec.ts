@@ -1,8 +1,8 @@
 import { signal } from '@angular/core';
+import { provideBoardStore } from '../../testing/board-store';
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { BoardStore } from '../core/board.store';
 import { HitLocationTable, HitPoints } from '../core/models';
 import { ConfirmService } from '../ui/confirm';
 import { uncoveredRolls } from './hit-location-table-dialog';
@@ -71,9 +71,7 @@ describe('HitLocationsEditor', () => {
 
   function create(hitPoints: HitPoints = humanoid) {
     TestBed.configureTestingModule({
-      providers: [
-        { provide: BoardStore, useValue: { board: signal({ hitPoints }), saveHitPoints } },
-      ],
+      providers: [...provideBoardStore({ board: signal({ hitPoints }), saveHitPoints })],
     });
     const fixture = TestBed.createComponent(HitLocationsEditor);
     fixture.detectChanges();
