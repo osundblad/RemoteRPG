@@ -45,7 +45,13 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
               <app-icon name="clock" [size]="12" />
               <app-description-tip compact [anchor]="clock" [description]="timeOf(roll)" />
             </span>
-            @if (roll.hidden) {
+            @if (roll.preview) {
+              <span
+                class="hidden-mark preview-mark"
+                title="Rolled in the player view: only game masters see it"
+                >Player view</span
+              >
+            } @else if (roll.hidden) {
               <app-icon
                 name="eye-off"
                 class="hidden-mark"
@@ -205,6 +211,10 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
       display: inline-flex;
       opacity: 0.7;
       cursor: default;
+    }
+    .preview-mark {
+      font-size: var(--text-xs);
+      color: var(--warning);
     }
     .hidden-mark {
       margin-left: auto;

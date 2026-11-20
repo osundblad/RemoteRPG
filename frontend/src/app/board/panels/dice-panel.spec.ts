@@ -95,6 +95,14 @@ describe('DicePanel', () => {
     );
   });
 
+  it('marks a roll made in the player view as one', () => {
+    const { el } = setup([roll({ hidden: true, preview: true })]);
+    const mark = el.querySelector('li.roll .preview-mark');
+    expect(mark?.textContent?.trim()).toBe('Player view');
+    expect(mark?.getAttribute('title')).toBe('Rolled in the player view: only game masters see it');
+    expect(el.querySelector('li.roll app-icon.hidden-mark')).toBeNull();
+  });
+
   it('shows when each roll was made in a popup over the clock after what was rolled', async () => {
     vi.useFakeTimers();
     try {

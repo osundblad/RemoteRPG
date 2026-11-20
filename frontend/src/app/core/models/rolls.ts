@@ -46,4 +46,6 @@ export interface Roll {
   at: string;
   /** One result per PC for a roll for all PCs (missing or empty: an ordinary roll). */
   pcs?: PcRoll[];
+  /** Made by a game master in the player view: hidden, and seen only by game masters, also in the player view. */
+  preview?: boolean;
 }

@@ -72,8 +72,10 @@ public class DiceRolls {
         } else {
             results = dice.roll(random).rolls();
         }
+        // A roll in the player view tries out the players' dice: only game masters see it.
+        boolean preview = cmd.inPreview() && actor.isGm();
         RollDto roll = new RollDto(UUID.randomUUID(), actor.participantId(), name, cmd.notation().strip(), results,
-                cmd.hidden(), Instant.now(), pcs);
+                cmd.hidden() || preview, Instant.now(), pcs, preview);
         Deque<RollDto> log = logs.computeIfAbsent(sessionId, _ -> new ArrayDeque<>());
         synchronized (log) {
             log.addLast(roll);
@@ -116,11 +118,15 @@ public class DiceRolls {
 
     /**
      * Whether a viewer may see a roll: everybody a public one, a hidden one only the GM and the roller. A GM seeing
-     * the board as the players do sees only the public ones, their own hidden rolls included.
+     * the board as the players do sees only the public ones, their own hidden rolls included, and the rolls made in
+     * the player view, which only GMs see.
      */
     static boolean visible(RollDto roll, ParticipantPrincipal viewer, boolean asPlayers) {
         if (!roll.hidden()) {
             return true;
+        }
+        if (roll.preview()) {
+            return viewer.isGm();
         }
         if (viewer.isGm()) {
             return !asPlayers;

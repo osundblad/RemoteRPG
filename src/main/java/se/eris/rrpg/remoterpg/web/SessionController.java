@@ -22,6 +22,7 @@ import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.dto.AddMemberRequest;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.DisplayNameRequest;
 import se.eris.rrpg.remoterpg.dto.BoardSnapshot;
 import se.eris.rrpg.remoterpg.dto.CampaignStateDto;
@@ -460,6 +461,16 @@ public class SessionController {
                                 @RequestParam(value = "type", defaultValue = "TOKEN") ImageType type,
                                 Principal principal) {
         return new ImageUploaded(images.store(Principals.from(principal), sessionId, file, type));
+    }
+
+    /**
+     * GM only: a revealed map as the players would get it with one more PC at ({@code x}, {@code y}) in board pixels,
+     * for the GM's player view. Nothing is saved; the players get nothing new.
+     */
+    @GetMapping("/sessions/{sessionId}/maps/{mapId}/preview")
+    public MapBoardDto previewMap(@PathVariable UUID sessionId, @PathVariable UUID mapId, @RequestParam double x,
+                                  @RequestParam double y, Principal principal) {
+        return sessions.previewMap(Principals.from(principal), sessionId, mapId, x, y);
     }
 
     /**

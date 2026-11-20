@@ -117,6 +117,23 @@ describe('BoardStore', () => {
     });
   });
 
+  describe('rolling', () => {
+    it('marks a roll the GM makes in the player view, so only game masters see it', async () => {
+      const { store, socket, connected } = setup(() => of(snapshot('m1')));
+      await connected();
+
+      store.roll('d20', false);
+      store.setViewAsPlayers(true);
+      store.roll('d6', false);
+
+      const rolls = socket.bodies.filter((_, i) => socket.sent[i] === 'roll');
+      expect(rolls).toEqual([
+        expect.objectContaining({ notation: 'd20', preview: false }),
+        expect.objectContaining({ notation: 'd6', preview: true }),
+      ]);
+    });
+  });
+
   describe('sending while offline', () => {
     it('says a change was not saved when the connection is down', async () => {
       const { store, socket, connected } = setup(() => of(snapshot('m1')));

@@ -3,6 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { tabParticipant } from './tab-login';
 import {
+  MapState,
   AdminSession,
   AdminUser,
   AuthStatus,
@@ -328,6 +329,16 @@ export class ApiService {
   /** The campaign's images of one type, for choosing an existing background for a map or a picture for a token. */
   sessionImages(sessionId: string, type: ImageType): Observable<ImageInfo[]> {
     return this.http.get<ImageInfo[]>(`/api/sessions/${sessionId}/images?type=${type}`);
+  }
+
+  /**
+   * GM only: a revealed map as the players would get it with one more PC at (x, y), for the player view's preview PC.
+   * Nothing is saved.
+   */
+  previewMap(sessionId: string, mapId: string, x: number, y: number): Observable<MapState> {
+    return this.http.get<MapState>(`/api/sessions/${sessionId}/maps/${mapId}/preview`, {
+      params: { x: String(Math.round(x)), y: String(Math.round(y)) },
+    });
   }
 
   /** The board; with {@code asPlayers} the GM gets exactly what the players get. */

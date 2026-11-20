@@ -367,6 +367,15 @@ In the player view the GM tools are gone (walls, notes, Update FoW, Rules, Map, 
 controls: you can move every PC token and draw. What you draw there counts as a player drawing, so it is never hidden
 by the fog and **Clear player drawings** removes it. The view is remembered in the browser tab until you switch back.
 
+The player view also gives you a **Preview PC**, an amber PC only you see, on a free square of the map's PCs
+placement area. It sees as far as the map's **Default vision**: drag it, and the board shows what the players would
+see if a PC stood there, on top of what they already see and have explored (the NPCs, objects and walls it brings into
+view included). Nothing of it is saved or sent to the players: their fog and what they have explored stay as they
+were. Each map shown starts it in its own PCs area again, and it goes when you go back to the GM view.
+
+Dice rolled in the player view are seen only by game masters, marked **Player view** in the dice log, so you can try
+the players' dice without the players seeing the rolls.
+
 ### Pinging a spot
 
 To show the others what you are talking about, **press and hold** on the map for half a second without moving

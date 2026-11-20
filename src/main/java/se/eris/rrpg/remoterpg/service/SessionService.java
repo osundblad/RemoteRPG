@@ -551,11 +551,31 @@ public class SessionService {
                 diceRolls.visibleTo(actor, sessionId, asPlayers));
     }
 
+    /**
+     * GM only: a revealed map as the players would get it with one more PC at ({@code x}, {@code y}), seeing as far as
+     * the map's default vision: for the GM's player view, to look from there. Nothing is saved, and the players get
+     * nothing new.
+     */
+    @Transactional(readOnly = true)
+    public MapBoardDto previewMap(ParticipantPrincipal actor, UUID sessionId, UUID mapId, double x, double y) {
+        Access.requireGm(actor, sessionId);
+        BoardService.requireCoordinate(x);
+        BoardService.requireCoordinate(y);
+        GameMap map = maps.findById(mapId)
+                .filter(m -> m.getSessionId().equals(sessionId) && m.isRevealed())
+                .orElseThrow(() -> Errors.notFound("Map not found"));
+        return mapBoard(false, map, fog.previewContext(mapId, x, y, map.getDefaultVisionRadius()));
+    }
+
     private MapBoardDto mapBoard(boolean seesAll, GameMap map) {
-        UUID mapId = map.getId();
         // Players get what the fog lets through (walls and doors in explored areas). Secret doors they have not found
         // yet are sent as plain walls.
-        FogContext known = seesAll ? FogContext.disabled() : fog.context(mapId);
+        return mapBoard(seesAll, map, seesAll ? FogContext.disabled() : fog.context(map.getId()));
+    }
+
+    /** The map with what {@code known} lets through, unless the caller {@code seesAll}. */
+    private MapBoardDto mapBoard(boolean seesAll, GameMap map, FogContext known) {
+        UUID mapId = map.getId();
         return new MapBoardDto(
                 mapId,
                 map.getName(),
@@ -603,7 +623,7 @@ public class SessionService {
                         .map(MapObjectDto::from)
                         .filter(o -> seesAll || known.objectVisible(o))
                         .toList(),
-                fog.context(mapId).toDto());
+                (seesAll ? fog.context(mapId) : known).toDto());
     }
 
     static SessionInfo info(GameSession session, Participant participant) {

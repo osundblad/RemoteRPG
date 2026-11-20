@@ -35,6 +35,11 @@ describe('mergeRolls', () => {
     expect(mergeRolls([], [open, secret], false)).toEqual([open, secret]);
   });
 
+  it('keeps the rolls made in the player view, which only GMs see, also when leaving out hidden ones', () => {
+    const tried = { ...roll('a', '2026-01-01T10:00:00Z', true), preview: true };
+    expect(mergeRolls([], [tried], true)).toEqual([tried]);
+  });
+
   it('keeps only the latest rolls', () => {
     const many = Array.from({ length: MAX_ROLLS + 5 }, (_, i) =>
       roll(`r${i}`, new Date(Date.UTC(2026, 0, 1, 0, 0, i)).toISOString()),

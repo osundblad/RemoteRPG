@@ -41,6 +41,7 @@ import { BoardActions } from './board/board-actions';
 import { BoardCommands, importableTokens } from './board/board-commands';
 import { BoardFollowing } from './board/board-following';
 import { BoardMenus } from './board/board-menus';
+import { BoardPreview } from './board/board-preview';
 import { BoardSelection } from './board/board-selection';
 import { BoardShortcuts } from './board/board-shortcuts';
 import { BoardTools } from './board/board-tools';
@@ -104,6 +105,7 @@ interface SheetSource {
     BoardUndo,
     BoardCommands,
     BoardActions,
+    BoardPreview,
     { provide: BoardView, useExisting: forwardRef(() => BoardPage) },
   ],
   host: {
@@ -213,7 +215,7 @@ interface SheetSource {
 
       <app-board-canvas
         [attr.title]="noteTooltip()"
-        [map]="store.activeMap()"
+        [map]="preview.canvasMap()"
         [loading]="!store.board()"
         [settings]="canvasSettings()"
         [me]="store.viewer()"
@@ -226,7 +228,7 @@ interface SheetSource {
         [selectedObjectId]="selection.selectedObjectId()"
         (tokenSelected)="selection.selectToken($event)"
         (objectSelected)="selection.selectObject($event)"
-        (tokenMoved)="commands.moveToken($event)"
+        (tokenMoved)="preview.isPreview($event) ? preview.move($event) : commands.moveToken($event)"
         (objectMoved)="commands.moveObject($event)"
         (strokeDrawn)="commands.addStroke($event)"
         (strokeErased)="commands.eraseStroke($event)"
@@ -301,7 +303,7 @@ interface SheetSource {
 
       <app-side-panel
         [board]="store.campaign()"
-        [map]="store.activeMap()"
+        [map]="preview.shownMap()"
         [me]="store.viewer()"
         [previewing]="store.isGm() && !store.seesAsGm()"
         [selectedToken]="selection.selectedToken()"
@@ -475,6 +477,8 @@ export class BoardPage implements BoardView {
   protected readonly selection = inject(BoardSelection);
   protected readonly undo = inject(BoardUndo);
   protected readonly commands = inject(BoardCommands);
+  /** The player view's preview PC, and the board as it sees it. */
+  protected readonly preview = inject(BoardPreview);
   protected readonly actions = inject(BoardActions);
   /** The panels' widths, and keeping one panel open at a time on a narrow screen. */
   protected readonly layout = new PanelLayout(this.toolbar, this.sidePanel);

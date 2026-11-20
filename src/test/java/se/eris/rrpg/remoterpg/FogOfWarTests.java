@@ -18,6 +18,7 @@ import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
 import se.eris.rrpg.remoterpg.dto.FogUpdate;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
+import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
@@ -134,6 +135,39 @@ class FogOfWarTests {
         assertThat(tokenIdsSeenBy(player)).contains(pc, nearNpc).doesNotContain(farNpc);
         assertThat(tokenIdsSeenBy(gm)).contains(pc, nearNpc, farNpc);
         assertThat(mapOf(player).fog()).isNotNull();
+    }
+
+    @Test
+    void theGmsPlayerViewLooksFromAPreviewPc_withoutThePlayersGainingAnything() {
+        settings(true, false);
+        board.recalculateFog(gm, sessionId, mapId);
+        MapBoardDto before = mapOf(player);
+        long fogChanges = events.stream(FogChanged.class).count();
+
+        // A preview PC beside the far dragon sees it, with the map's default vision (6 squares).
+        MapBoardDto preview = sessions.previewMap(gm, sessionId, mapId, 1750, 1200);
+
+        assertThat(preview.tokens()).extracting(TokenDto::id).contains(pc, nearNpc, farNpc);
+        assertThat(preview.fog().explored()).isNotEqualTo(before.fog().explored());
+        // What the players know stays as it was: nothing was saved or sent.
+        assertThat(tokenIdsSeenBy(player)).doesNotContain(farNpc);
+        assertThat(mapOf(player).fog()).isEqualTo(before.fog());
+        assertThat(events.stream(FogChanged.class).count()).isEqualTo(fogChanges);
+    }
+
+    @Test
+    void onlyTheGmPreviews_andOnlyMapsThePlayersKnow() {
+        settings(true, false);
+        assertThatThrownBy(() -> sessions.previewMap(player, sessionId, mapId, 100, 100))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+        maps.setRevealed(gm, sessionId, mapId, new RevealMapCommand(false));
+        assertThatThrownBy(() -> sessions.previewMap(gm, sessionId, mapId, 100, 100))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
+    }
+
+    @Test
+    void withoutFogThePreviewIsWhatThePlayersSee() {
+        assertThat(sessions.previewMap(gm, sessionId, mapId, 1750, 1200)).isEqualTo(mapOf(player));
     }
 
     @Test

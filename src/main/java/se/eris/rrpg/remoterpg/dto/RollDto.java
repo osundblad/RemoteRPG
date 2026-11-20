@@ -10,10 +10,12 @@ import java.util.UUID;
  * A roll in the campaign's dice log: who rolled ({@code name} as shown when they rolled), what they wrote, and in
  * {@code results} every die of each separate roll with its total: one result for {@code 2d6+1}, three for
  * {@code d20 d20 d6+1}. A {@code hidden} roll is seen only by the game master and the roller. A roll for all PCs has
- * the results for each PC in {@code pcs}, sorted by name, and no results of its own.
+ * the results for each PC in {@code pcs}, sorted by name, and no results of its own. A {@code preview} roll was made by
+ * a game master in the player view: it is hidden too, and game masters see it even while they look as the players.
  */
 public record RollDto(UUID id, UUID participantId, String name, String notation,
-                      List<DiceNotation.RolledRoll> results, boolean hidden, Instant at, List<PcRoll> pcs) {
+                      List<DiceNotation.RolledRoll> results, boolean hidden, Instant at, List<PcRoll> pcs,
+                      boolean preview) {
 
     /** The dice rolled for one PC: its token, its name on the map and its results. */
     public record PcRoll(UUID tokenId, String name, List<DiceNotation.RolledRoll> results) {

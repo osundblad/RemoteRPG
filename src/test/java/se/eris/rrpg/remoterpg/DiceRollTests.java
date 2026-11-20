@@ -114,6 +114,22 @@ class DiceRollTests {
     }
 
     @Test
+    void aRollInThePlayerViewIsSeenOnlyByGms_alsoWhileTheyLookAsThePlayers() {
+        RollDto tried = dice.roll(gm, sessionId, new RollCommand("d20", false, null, false, true));
+
+        assertThat(tried.preview()).isTrue();
+        assertThat(tried.hidden()).isTrue();
+        assertThat(filter.forPlayers(BoardEvent.rolled(tried))).isNull();
+        assertThat(rollsSeenBy(gm)).containsExactly(tried.id());
+        assertThat(rollsSeenBy(alice)).isEmpty();
+        assertThat(sessions.snapshot(gm, sessionId, true).rolls()).extracting(RollDto::id).containsExactly(tried.id());
+        // Only a GM's roll can be one: a player's is an ordinary roll.
+        RollDto aliceRoll = dice.roll(alice, sessionId, new RollCommand("d20", false, null, false, true));
+        assertThat(aliceRoll.preview()).isFalse();
+        assertThat(aliceRoll.hidden()).isFalse();
+    }
+
+    @Test
     void theGmRollsOnceForEachPcOnTheMapSortedByName() {
         UUID mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
         UUID otherMap = maps.addMap(gm, sessionId, new AddMapCommand("Cellar")).map().id();

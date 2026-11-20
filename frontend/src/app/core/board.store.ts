@@ -902,6 +902,8 @@ export class BoardStore {
       hidden,
       forPcs,
       mapId: forPcs ? this.activeMapId() : null,
+      // The GM trying the players' dice in the player view: only game masters see the roll.
+      preview: this.isGm() && this.viewAsPlayers(),
     });
   }
 
