@@ -84,9 +84,6 @@ public class ImageService {
         if (!actor.isGm() && file.getSize() > MAX_PLAYER_UPLOAD_BYTES) {
             throw Errors.badRequest("Players may upload images of up to 10 MB");
         }
-        if (!actor.isGm() && images.totalBytesBySessionId(sessionId) + file.getSize() > playerCampaignLimitBytes) {
-            throw Errors.badRequest("The campaign's images are full; ask the game master to upload the picture");
-        }
         try {
             byte[] data = file.getBytes();
             String contentType = detectContentType(data);
@@ -95,6 +92,10 @@ public class ImageService {
             }
             requireSize(data, "The picture");
             String name = nameFromFilename(file.getOriginalFilename());
+            if (!actor.isGm()) {
+                requirePlayerRoom(sessionId, data.length,
+                        "The campaign's images are full; ask the game master to upload the picture");
+            }
             return images.save(new StoredImage(sessionId, name, type, contentType, data)).getId();
         } catch (IOException e) {
             throw Errors.badRequest("Could not read upload");
@@ -146,6 +147,18 @@ public class ImageService {
             throw Errors.badRequest("The archive holds no PNG, JPEG, GIF or WebP images");
         }
         return new ImageImportResult(stored, skipped);
+    }
+
+    /**
+     * Refuses a player's picture of {@code bytes} that would take the campaign's images past what players may fill.
+     * The campaign is locked until the transaction ends, so uploads at the same time are counted one after the other
+     * rather than each against the same total.
+     */
+    void requirePlayerRoom(UUID sessionId, long bytes, String message) {
+        sessions.findForUpdate(sessionId).orElseThrow(() -> Errors.notFound("Session not found"));
+        if (images.totalBytesBySessionId(sessionId) + bytes > playerCampaignLimitBytes) {
+            throw Errors.badRequest(message);
+        }
     }
 
     /**

@@ -47,17 +47,17 @@ public class LibraryService {
     private final LibraryImageRepository library;
     private final LibraryLabelRepository labels;
     private final StoredImageRepository images;
+    private final ImageService imageService;
     private final long maxUploadBytes;
-    private final long playerCampaignLimitBytes;
 
     public LibraryService(LibraryImageRepository library, LibraryLabelRepository labels, StoredImageRepository images,
-                          @Value("${rrpg.library.max-upload:20MB}") DataSize maxUpload,
-                          @Value("${rrpg.images.player-campaign-limit:1GB}") DataSize playerCampaignLimit) {
+                          ImageService imageService,
+                          @Value("${rrpg.library.max-upload:20MB}") DataSize maxUpload) {
         this.library = library;
         this.labels = labels;
         this.images = images;
+        this.imageService = imageService;
         this.maxUploadBytes = maxUpload.toBytes();
-        this.playerCampaignLimitBytes = playerCampaignLimit.toBytes();
     }
 
     // ---- Browsing -------------------------------------------------------------------------------------------------
@@ -222,9 +222,8 @@ public class LibraryService {
             if (source.getData().length > ImageService.MAX_PLAYER_UPLOAD_BYTES) {
                 throw Errors.badRequest("Players may use pictures of up to 10 MB");
             }
-            if (images.totalBytesBySessionId(sessionId) + source.getData().length > playerCampaignLimitBytes) {
-                throw Errors.badRequest("The campaign's images are full; ask the game master to add the picture");
-            }
+            imageService.requirePlayerRoom(sessionId, source.getData().length,
+                    "The campaign's images are full; ask the game master to add the picture");
         }
         StoredImage copy = new StoredImage(sessionId, source.getName(), type, source.getContentType(),
                 source.getData());
