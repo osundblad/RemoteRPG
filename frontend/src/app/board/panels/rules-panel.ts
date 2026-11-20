@@ -5,8 +5,8 @@ import { InfoTip } from '../../ui/info-tip';
 import { checkedOf } from '../../ui/dom-events';
 
 /**
- * GM: the rules of the whole campaign, what the players may do. Emits the complete new settings whenever one checkbox
- * changes. The options of each map (fog of war, turns, states) are in the Map panel (see MapRulesPanel).
+ * GM: the rules of the whole campaign, what the players may do. Sends only the rule whose checkbox changes, so the
+ * others stay as they are on the server. The options of each map (fog of war, turns, states) are in the Map panel (see MapRulesPanel).
  */
 @Component({
   selector: 'app-rules-panel',
@@ -71,6 +71,6 @@ export class RulesPanel {
   protected readonly checkedOf = checkedOf;
 
   protected change(update: Partial<SessionSettings>): void {
-    this.actions.updateSettings({ ...this.settings(), ...update });
+    this.actions.updateSettings(update);
   }
 }

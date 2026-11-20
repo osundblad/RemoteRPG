@@ -504,8 +504,12 @@ export class BoardStore {
     this.sendToMap('token/copy', { tokenIds, x, y, positions });
   }
 
-  updateSettings(settings: SessionSettings): void {
-    this.send('settings', settings);
+  /**
+   * GM: changes the campaign rules given, keeping the rest. Only what changes is sent, so a second change made before
+   * the first has come back cannot put the first one back.
+   */
+  updateSettings(change: Partial<SessionSettings>): void {
+    this.send('settings', change);
   }
 
   assignOwner(tokenId: string, ownerParticipantId: string | null): void {

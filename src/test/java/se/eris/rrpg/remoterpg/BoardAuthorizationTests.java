@@ -24,6 +24,7 @@ import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SessionSettings;
+import se.eris.rrpg.remoterpg.dto.SettingsChange;
 
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardSettings;
@@ -206,6 +207,23 @@ class BoardAuthorizationTests {
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
         assertThatThrownBy(() -> boardSettings.updateSettings(player, sessionId, new SessionSettings(true, true, true, 20)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
+    }
+
+    /**
+     * A change of one rule keeps the others as they are now, so two changes made one after the other by a client that
+     * has not yet heard back about the first both stay.
+     */
+    @Test
+    void aChangeOfOneRuleKeepsTheOthers() {
+        boardSettings.updateSettings(gm, sessionId, new SessionSettings(true, true, true, 20));
+
+        boardSettings.updateSettings(gm, sessionId, new SettingsChange(false, null, null, null));
+        boardSettings.updateSettings(gm, sessionId, new SettingsChange(null, false, null, null));
+        BoardEvent last = boardSettings.updateSettings(gm, sessionId, new SettingsChange(null, null, null, 30));
+
+        assertThat(last.settings()).isEqualTo(new SessionSettings(false, false, true, 30));
+        assertThatThrownBy(() -> boardSettings.updateSettings(gm, sessionId, new SettingsChange(null, null, null, 2)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
     }
 
     @Test

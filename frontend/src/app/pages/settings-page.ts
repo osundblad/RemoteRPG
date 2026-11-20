@@ -405,11 +405,8 @@ export class SettingsPage {
     }
   }
 
-  /** Keeps the rest of the campaign rules and broadcasts the new door thickness. */
+  /** Sets the new door thickness for the campaign; the other rules stay as they are. */
   protected setDoorThickness(doorThickness: number): void {
-    const settings = this.store.board()?.settings;
-    if (settings) {
-      this.store.updateSettings({ ...settings, doorThickness });
-    }
+    this.store.updateSettings({ doorThickness });
   }
 }

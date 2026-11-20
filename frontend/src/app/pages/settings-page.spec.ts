@@ -303,14 +303,14 @@ describe('SettingsPage', () => {
     expect(settings.wallPaletteColors()[0]).toBe('#654321');
   });
 
-  it('lets the GM set the door thickness for the campaign, keeping the other rules', () => {
+  it('lets the GM set the door thickness for the campaign, sending only it', () => {
     const { root, open, updateSettings } = create(true);
     open('Draw');
     const thickness = doorInput(root)!;
     expect(thickness.value).toBe('16');
     thickness.value = '28';
     thickness.dispatchEvent(new Event('input'));
-    expect(updateSettings).toHaveBeenCalledWith({ ...rules, doorThickness: 28 });
+    expect(updateSettings).toHaveBeenCalledWith({ doorThickness: 28 });
   });
 
   it('links back to the board of the campaign the tab is in', () => {

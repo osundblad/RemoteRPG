@@ -232,10 +232,13 @@ class BoardRealtimeTests {
         playerWs.send("/app/session/" + sessionId + "/map/" + mapId + "/stroke/add", json.readTree(
                 "{\"color\":\"#000000\",\"width\":3,\"points\":[0,0,5,5]}"));
         assertThat(next(playerErrors).get("status").asInt()).isEqualTo(403);
-        gmWs.send("/app/session/" + sessionId + "/settings", json.readTree(
-                "{\"playersMoveAnyPc\":true,\"playersAddTokens\":true,\"playersDraw\":true}"));
+        // A client sends only the rule it changes; the others stay as they are
+        gmWs.send("/app/session/" + sessionId + "/settings", json.readTree("{\"playersDraw\":true}"));
         assertThat(next(gmEvents).get("type").asString()).isEqualTo("SETTINGS_CHANGED");
-        assertThat(next(playerEvents).get("settings").get("playersDraw").asBoolean()).isTrue();
+        JsonNode settings = next(playerEvents).get("settings");
+        assertThat(settings.get("playersDraw").asBoolean()).isTrue();
+        assertThat(settings.get("playersMoveAnyPc").asBoolean()).isTrue();
+        assertThat(settings.get("playersAddTokens").asBoolean()).isTrue();
 
         // The player may draw, and everybody sees it, marked as a player drawing.
         playerWs.send("/app/session/" + sessionId + "/map/" + mapId + "/stroke/add", json.readTree(

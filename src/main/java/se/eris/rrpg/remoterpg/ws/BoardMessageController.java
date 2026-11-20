@@ -56,7 +56,7 @@ import se.eris.rrpg.remoterpg.dto.RenameMapCommand;
 import se.eris.rrpg.remoterpg.dto.ReorderMapsCommand;
 import se.eris.rrpg.remoterpg.dto.ResizeMapCommand;
 import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
-import se.eris.rrpg.remoterpg.dto.SessionSettings;
+import se.eris.rrpg.remoterpg.dto.SettingsChange;
 import se.eris.rrpg.remoterpg.dto.RevealTokenCommand;
 import se.eris.rrpg.remoterpg.dto.SetActedCommand;
 import se.eris.rrpg.remoterpg.dto.SetRoleCommand;
@@ -190,7 +190,7 @@ public class BoardMessageController {
     }
 
     @MessageMapping("/session/{sessionId}/settings")
-    public void updateSettings(@DestinationVariable UUID sessionId, @Payload SessionSettings cmd,
+    public void updateSettings(@DestinationVariable UUID sessionId, @Payload SettingsChange cmd,
                                Principal principal) {
         ParticipantPrincipal actor = Principals.from(principal);
         publisher.publish(sessionId, boardSettings.updateSettings(actor, sessionId, cmd));

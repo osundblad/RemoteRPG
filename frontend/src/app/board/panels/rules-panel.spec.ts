@@ -5,7 +5,7 @@ import { provideBoardActions } from '../../../testing/board-actions';
 import { RulesPanel } from './rules-panel';
 
 describe('RulesPanel', () => {
-  it('sends the complete settings when one option changes', () => {
+  it('sends only the option that changes, so a change made meanwhile is not put back', () => {
     const actions = provideBoardActions();
     const fixture = TestBed.createComponent(RulesPanel);
     fixture.componentRef.setInput('settings', {
@@ -15,7 +15,7 @@ describe('RulesPanel', () => {
       doorThickness: 16,
     } satisfies SessionSettings);
     fixture.detectChanges();
-    const emitted: SessionSettings[] = [];
+    const emitted: Partial<SessionSettings>[] = [];
     actions.updateSettings.mockImplementation((s) => emitted.push(s));
 
     const boxes = fixture.nativeElement.querySelectorAll(
@@ -27,14 +27,7 @@ describe('RulesPanel', () => {
     boxes[1].checked = true;
     boxes[1].dispatchEvent(new Event('change'));
 
-    expect(emitted).toEqual([
-      {
-        playersMoveAnyPc: true,
-        playersAddTokens: true,
-        playersDraw: false,
-        doorThickness: 16,
-      },
-    ]);
+    expect(emitted).toEqual([{ playersAddTokens: true }]);
   });
 
   it('holds only the rules of the whole campaign; the map options are in the Map panel', () => {
@@ -64,7 +57,7 @@ describe('RulesPanel', () => {
       doorThickness: 16,
     } satisfies SessionSettings);
     fixture.detectChanges();
-    const emitted: SessionSettings[] = [];
+    const emitted: Partial<SessionSettings>[] = [];
     actions.updateSettings.mockImplementation((s) => emitted.push(s));
 
     const root = fixture.nativeElement as HTMLElement;

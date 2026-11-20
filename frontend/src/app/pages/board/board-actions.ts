@@ -78,8 +78,8 @@ export class BoardActions {
     this.store.transferOwnership(participantId);
   }
 
-  updateSettings(settings: SessionSettings): void {
-    this.store.updateSettings(settings);
+  updateSettings(change: Partial<SessionSettings>): void {
+    this.store.updateSettings(change);
   }
 
   // The shown map: its picture, size and grid, and its own options.
