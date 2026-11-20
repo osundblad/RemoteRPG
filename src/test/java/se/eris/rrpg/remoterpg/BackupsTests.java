@@ -50,9 +50,11 @@ class BackupsTests {
     void aBackupAskedForIsWaitingUntilTheBackupContainerStartsIt() {
         assertThat(backups.requestNow().requested()).isTrue();
 
-        // The backup container starts it, and later tells how it went
+        // The backup container starts it, and later tells how it went. Its clock is the database's, which in the tests
+        // (a container next to this JVM) can be a moment behind this one, so it starts just after the request here.
         jdbc.update("update backup_state set seen_at = now(), google_drive_available = true,"
-                + " last_started_at = now(), last_destination = 'GOOGLE_DRIVE' where id = 1");
+                + " last_started_at = requested_at + interval '1 second', last_destination = 'GOOGLE_DRIVE'"
+                + " where id = 1");
         BackupStatus started = backups.status();
         assertThat(started.requested()).isFalse();
         assertThat(started.running()).isTrue();
