@@ -132,6 +132,20 @@ The containers start again by themselves after a crash, and when Docker starts a
 is set to start when you log in), until you stop them with `down`. The app exits when it runs out of memory, so it
 is restarted rather than left running half broken.
 
+Caddy starts once the app answers (its healthcheck), so `docker compose ps` shows the app as `healthy` when it is up.
+
+#### Updating
+
+To deploy a new version, run `./deploy.sh` (it takes the env file as an argument, `.env.prod` by default) rather
+than `up -d --build` by hand. It builds only a clean `main` that matches `origin/main`, records the commit in the image
+(see it with `docker inspect --format '{{index .Config.Labels "revision"}}' remoterpg-app`), and tags the
+commit `deployed-<UTC time>` on GitHub, so what runs is always a commit anyone can look up.
+
+The images (Postgres, Caddy, and the ones the app is built on) are pinned to a digest in `docker-compose.yaml` and
+the `Dockerfile`, so a deploy never brings a new Postgres or Caddy unasked. To update one, look up the new digest
+(`docker buildx imagetools inspect postgres:18-alpine`) and change it there; take a [backup](#backups) before a new
+Postgres version.
+
 Stop and start later:
 
 ```bash
@@ -324,8 +338,8 @@ Environment variables used by the app:
 
 | Variable                                   | Default                                      | Purpose                                                |
 |--------------------------------------------|----------------------------------------------|--------------------------------------------------------|
-| `DB_URL`                                   | `jdbc:postgresql://localhost:5432/remoterpg` | Postgres JDBC URL                                      |
-| `DB_USER`, `DB_PASSWORD`                   | `remoterpg`, `remoterpg`                     | Database credentials                                   |
+| `DB_URL`                                   | (none: required)                             | Postgres JDBC URL; the app stops at once without it    |
+| `DB_USER`, `DB_PASSWORD`                   | (none: required)                             | Database credentials                                   |
 | `RRPG_ALLOWED_ORIGINS`                     | (empty: same origin only)                    | Extra allowed WebSocket origins, comma separated       |
 | `SERVER_SERVLET_SESSION_COOKIE_SECURE`     | `false`                                      | Set `true` when served over HTTPS (Compose does this)  |
 | `RRPG_SUPERADMINS`                         | (empty)                                      | Superadmins' emails, comma separated (prod profile)    |

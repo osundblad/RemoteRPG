@@ -3,10 +3,13 @@ spring:
     exclude: org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
   application:
     name: RemoteRPG
+  # No default database: a run without DB_URL stops at once ("'url' attribute is not specified") rather than using
+  # localhost:5432, where the production database of a hosting computer may be listening. The tests and
+  # `spring-boot:test-run` get theirs from Testcontainers.
   datasource:
-    url: ${DB_URL:jdbc:postgresql://localhost:5432/remoterpg}
-    username: ${DB_USER:remoterpg}
-    password: ${DB_PASSWORD:remoterpg}
+    url: ${DB_URL:}
+    username: ${DB_USER:}
+    password: ${DB_PASSWORD:}
   jpa:
     open-in-view: false
     hibernate:

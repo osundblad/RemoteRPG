@@ -10,7 +10,9 @@
 # RRPG_SUPERADMINS; hosting then requires a Google sign-in from an approved account (see AccessControl.md).
 services:
   db:
-    image: postgres:18-alpine
+    # Images are pinned to a digest so that a deploy never brings a new version unasked (a new Postgres or Caddy
+    # comes when the digest is changed here); the tag says which version it is.
+    image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
     # Back after a crash or when Docker starts again (after a reboot), unless stopped by hand
     restart: unless-stopped
     ports:
@@ -29,9 +31,21 @@ services:
       retries: 10
 
   app:
-    build: .
+    build:
+      context: .
+      args:
+        # The commit the image is built from, recorded in the image (see deploy.sh)
+        GIT_COMMIT: ${GIT_COMMIT:-unknown}
     # Also after it exits for running out of memory (see Dockerfile)
     restart: unless-stopped
+    # Healthy once it answers HTTP; the image has no curl, so bash asks. Caddy waits for it.
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /api/auth/status HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && head -1 <&3 | grep -q ' 200'"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      start_interval: 2s
+      retries: 3
     depends_on:
       db:
         condition: service_healthy
@@ -60,7 +74,7 @@ services:
   # Backs up the database every night, to Google Drive or a local folder as superadmins choose in the app (see README,
   # "Backups"). Set BACKUP_GOOGLE_DRIVE_DIR to a folder that Google Drive syncs, so the backups leave this computer.
   backup:
-    image: postgres:18-alpine
+    image: postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
     restart: unless-stopped
     depends_on:
       db:
@@ -83,10 +97,11 @@ services:
       - ${BACKUP_GOOGLE_DRIVE_DIR:-./backups/no-google-drive}:/backups/google-drive
 
   caddy:
-    image: caddy:2-alpine
+    image: caddy:2-alpine@sha256:881bbc60f9986d5ab8e7cfd6cf7e4ef3c9c0439fef2429d035d065577882f028
     restart: unless-stopped
     depends_on:
-      - app
+      app:
+        condition: service_healthy
     ports:
       - "80:80"
       - "443:443"
