@@ -20,7 +20,10 @@ import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SessionSettings;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
-import se.eris.rrpg.remoterpg.service.BoardService;
+import se.eris.rrpg.remoterpg.service.BoardSettings;
+import se.eris.rrpg.remoterpg.service.DrawingCommands;
+import se.eris.rrpg.remoterpg.service.NoteCommands;
+import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
@@ -37,7 +40,13 @@ class PlayerViewTests {
     @Autowired
     SessionService sessions;
     @Autowired
-    BoardService board;
+    TokenCommands tokenCommands;
+    @Autowired
+    BoardSettings boardSettings;
+    @Autowired
+    NoteCommands noteCommands;
+    @Autowired
+    DrawingCommands drawingCommands;
     @Autowired
     MapService maps;
 
@@ -58,10 +67,10 @@ class PlayerViewTests {
 
     @Test
     void theGmCanGetExactlyWhatThePlayersGet() {
-        board.addToken(gm, sessionId, mapId,
+        tokenCommands.addToken(gm, sessionId, mapId,
                 new AddTokenCommand(TokenType.PC, "Alice", "Secretly cursed", 10, 10, "#ff0000", player.participantId(), null));
-        board.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Lurker", null, 20, 20, "#00ff00", null, null));
-        board.addNote(gm, sessionId, mapId, new AddNoteCommand(UUID.randomUUID(), "Trap", 40, 40));
+        tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Lurker", null, 20, 20, "#00ff00", null, null));
+        noteCommands.addNote(gm, sessionId, mapId, new AddNoteCommand(UUID.randomUUID(), "Trap", 40, 40));
         maps.addMap(gm, sessionId, new AddMapCommand("Hidden cellar"));
 
         BoardSnapshot asGm = sessions.snapshot(gm, sessionId);
@@ -83,22 +92,22 @@ class PlayerViewTests {
 
     @Test
     void theFlagChangesNothingForPlayers() {
-        board.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Lurker", null, 20, 20, "#00ff00", null, null));
+        tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Lurker", null, 20, 20, "#00ff00", null, null));
 
         assertThat(sessions.snapshot(player, sessionId, false)).isEqualTo(sessions.snapshot(player, sessionId, true));
     }
 
     @Test
     void theGmCanDrawLikeAPlayer() {
-        board.updateSettings(gm, sessionId, new SessionSettings(false, false, true));
+        boardSettings.updateSettings(gm, sessionId, new SessionSettings(false, false, true));
         List<Double> points = List.of(0.0, 0.0, 10.0, 10.0);
 
-        var asPlayer = board.addStroke(gm, sessionId, mapId, new AddStrokeCommand("#000000", 3, points, true)).stroke();
-        var asGm = board.addStroke(gm, sessionId, mapId, new AddStrokeCommand("#000000", 3, points)).stroke();
+        var asPlayer = drawingCommands.addStroke(gm, sessionId, mapId, new AddStrokeCommand("#000000", 3, points, true)).stroke();
+        var asGm = drawingCommands.addStroke(gm, sessionId, mapId, new AddStrokeCommand("#000000", 3, points)).stroke();
 
         assertThat(asPlayer.playerDrawn()).isTrue();
         assertThat(asGm.playerDrawn()).isFalse();
-        assertThat(board.eraseStroke(player, sessionId, mapId, new EraseStrokeCommand(asPlayer.id())).type())
+        assertThat(drawingCommands.eraseStroke(player, sessionId, mapId, new EraseStrokeCommand(asPlayer.id())).type())
                 .isEqualTo(EventType.STROKE_ERASED);
     }
 }

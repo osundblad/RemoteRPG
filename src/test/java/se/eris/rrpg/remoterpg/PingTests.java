@@ -15,7 +15,7 @@ import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.PingCommand;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
-import se.eris.rrpg.remoterpg.service.BoardService;
+import se.eris.rrpg.remoterpg.service.DrawingCommands;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.ws.PlayerFilter;
@@ -33,7 +33,7 @@ class PingTests {
     @Autowired
     SessionService sessions;
     @Autowired
-    BoardService board;
+    DrawingCommands drawingCommands;
     @Autowired
     MapService maps;
     @Autowired
@@ -56,7 +56,7 @@ class PingTests {
 
     @Test
     void anyoneCanPingAndEverybodyGetsIt() {
-        BoardEvent ping = board.ping(player, sessionId, mapId, new PingCommand(120.4, 80));
+        BoardEvent ping = drawingCommands.ping(player, sessionId, mapId, new PingCommand(120.4, 80));
 
         assertThat(ping.type()).isEqualTo(EventType.PING);
         assertThat(ping.mapId()).isEqualTo(mapId);
@@ -67,24 +67,24 @@ class PingTests {
 
     @Test
     void onlyTheGmPullsEverybodysView() {
-        assertThat(board.ping(gm, sessionId, mapId, new PingCommand(1, 1, true)).ping().pull()).isTrue();
-        assertThat(board.ping(gm, sessionId, mapId, new PingCommand(1, 1)).ping().pull()).isFalse();
-        assertThat(board.ping(player, sessionId, mapId, new PingCommand(1, 1, true)).ping().pull()).isFalse();
+        assertThat(drawingCommands.ping(gm, sessionId, mapId, new PingCommand(1, 1, true)).ping().pull()).isTrue();
+        assertThat(drawingCommands.ping(gm, sessionId, mapId, new PingCommand(1, 1)).ping().pull()).isFalse();
+        assertThat(drawingCommands.ping(player, sessionId, mapId, new PingCommand(1, 1, true)).ping().pull()).isFalse();
     }
 
     @Test
     void pingsOnAHiddenMapStayWithTheGm() {
         UUID cellar = maps.addMap(gm, sessionId, new AddMapCommand("Cellar")).map().id();
 
-        BoardEvent gmPing = board.ping(gm, sessionId, cellar, new PingCommand(5, 5));
+        BoardEvent gmPing = drawingCommands.ping(gm, sessionId, cellar, new PingCommand(5, 5));
         assertThat(filter.forPlayers(gmPing)).isNull();
-        assertThatThrownBy(() -> board.ping(player, sessionId, cellar, new PingCommand(5, 5)))
+        assertThatThrownBy(() -> drawingCommands.ping(player, sessionId, cellar, new PingCommand(5, 5)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
     }
 
     @Test
     void rejectsPingsOffTheBoard() {
-        assertThatThrownBy(() -> board.ping(gm, sessionId, mapId, new PingCommand(Double.NaN, 0)))
+        assertThatThrownBy(() -> drawingCommands.ping(gm, sessionId, mapId, new PingCommand(Double.NaN, 0)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
     }
 }

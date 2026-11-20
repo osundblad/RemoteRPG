@@ -74,7 +74,7 @@ export const DEFAULT_TOKEN_PALETTE = ['#3b82f6', '#ef4444', '#22c55e', '#eab308'
 /** Grey, wood, light stone, iron and ochre; new objects start with the first. */
 export const DEFAULT_OBJECT_PALETTE = ['#808080', '#8b5a2b', '#a8a29e', '#4a4f55', '#c19a49'];
 const DEFAULT_MAX_PEN_WIDTH = 100;
-/** The widest the pen can be set to; the server takes no wider stroke (BoardService.MAX_STROKE_WIDTH). */
+/** The widest the pen can be set to; the server takes no wider stroke (BoardValidation.MAX_STROKE_WIDTH). */
 export const MAX_PEN_WIDTH = 1000;
 /** The most dice buttons the GM can add to the Dice section. */
 export const MAX_CUSTOM_DICE = 20;

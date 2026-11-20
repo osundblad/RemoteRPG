@@ -10,6 +10,7 @@ import se.eris.rrpg.remoterpg.domain.Note;
 import se.eris.rrpg.remoterpg.domain.Stroke;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.Wall;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -21,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 
 /**
  * What was deleted from the maps lately, kept in memory so the one who deleted it can put it back (undo): the deleted
@@ -118,6 +120,17 @@ public class UndoStash {
         this.maxSessionSize = maxSessionSize;
         this.maxTotalSize = maxTotalSize;
         this.clock = clock;
+    }
+
+    /**
+     * Keeps what a deletion with {@code undoId} by the actor deleted, for them to put back: {@code add} puts it in the
+     * entry (see {@link #entry}). Nothing is kept without an undo id.
+     */
+    void keep(UUID undoId, ParticipantPrincipal actor, UUID sessionId, UUID mapId, Consumer<Deleted> add) {
+        Deleted kept = entry(undoId, sessionId, mapId, actor.participantId());
+        if (kept != null) {
+            add.accept(kept);
+        }
     }
 
     /**

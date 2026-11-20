@@ -393,10 +393,10 @@ public class ArchiveService {
 
         GameSession session = new GameSession(text(archive.name(), MAX_SESSION_NAME, "Campaign name"),
                 sessionService.newJoinCode());
-        if (archive.doorThickness() < BoardService.MIN_DOOR_THICKNESS
-                || archive.doorThickness() > BoardService.MAX_DOOR_THICKNESS) {
-            throw Errors.badRequest("The door thickness must be between " + BoardService.MIN_DOOR_THICKNESS + " and "
-                    + BoardService.MAX_DOOR_THICKNESS + " pixels");
+        if (archive.doorThickness() < BoardValidation.MIN_DOOR_THICKNESS
+                || archive.doorThickness() > BoardValidation.MAX_DOOR_THICKNESS) {
+            throw Errors.badRequest("The door thickness must be between " + BoardValidation.MIN_DOOR_THICKNESS + " and "
+                    + BoardValidation.MAX_DOOR_THICKNESS + " pixels");
         }
         HitPointsEntry hitPoints = archive.hitPoints();
         boolean hitPointsEnabled = hitPoints != null && hitPoints.enabled();
@@ -685,8 +685,8 @@ public class ArchiveService {
                 || entry.worldHeight() > MapService.MAX_WORLD_SIZE) {
             throw Errors.badRequest("Map size must be between 100 and " + MapService.MAX_WORLD_SIZE + " pixels");
         }
-        BoardService.requireCoordinate(entry.originX());
-        BoardService.requireCoordinate(entry.originY());
+        BoardValidation.requireCoordinate(entry.originX());
+        BoardValidation.requireCoordinate(entry.originY());
         if (!Double.isFinite(entry.imageScale()) || entry.imageScale() < MapService.MIN_IMAGE_SCALE
                 || entry.imageScale() > MapService.MAX_IMAGE_SCALE) {
             throw Errors.badRequest("The picture scale must be between " + Math.round(MapService.MIN_IMAGE_SCALE * 100)
@@ -714,7 +714,7 @@ public class ArchiveService {
                 : entry.defaultVisionRadius();
         MapService.requireDefaultVision(defaultVision);
         int turn = entry.turn() == null ? 1 : entry.turn();
-        BoardService.requireTurn(turn);
+        BoardValidation.requireTurn(turn);
         map.setMapImageId(imageId(entry.mapImageId(), imageIds));
         map.setWorldWidth(entry.worldWidth());
         map.setWorldHeight(entry.worldHeight());
@@ -757,17 +757,17 @@ public class ArchiveService {
     private void importTokens(UUID sessionId, UUID mapId, List<TokenEntry> entries, Map<UUID, UUID> imageIds,
                               Map<UUID, UUID> characterIds, Map<UUID, String> descriptions,
                               Map<String, CampaignState> states) {
-        limit(entries, BoardService.MAX_TOKENS_PER_MAP, "tokens");
+        limit(entries, BoardValidation.MAX_TOKENS_PER_MAP, "tokens");
         for (TokenEntry entry : entries) {
             if (entry.type() == null) {
                 throw Errors.badRequest("Token type is required");
             }
             String label = text(entry.label(), MAX_TOKEN_LABEL, "Token label");
-            BoardService.requireCoordinate(entry.x());
-            BoardService.requireCoordinate(entry.y());
-            BoardService.requireColor(entry.color());
-            if (entry.visionRadius() < 0 || entry.visionRadius() > BoardService.MAX_VISION_RADIUS) {
-                throw Errors.badRequest("Vision must be between 0 and " + BoardService.MAX_VISION_RADIUS + " squares");
+            BoardValidation.requireCoordinate(entry.x());
+            BoardValidation.requireCoordinate(entry.y());
+            BoardValidation.requireColor(entry.color());
+            if (entry.visionRadius() < 0 || entry.visionRadius() > BoardValidation.MAX_VISION_RADIUS) {
+                throw Errors.badRequest("Vision must be between 0 and " + BoardValidation.MAX_VISION_RADIUS + " squares");
             }
             if (entry.rotation() != null && !Double.isFinite(entry.rotation())) {
                 throw Errors.badRequest("Rotation out of range");
@@ -775,7 +775,7 @@ public class ArchiveService {
             Token token = new Token(sessionId, mapId, entry.type(), label, entry.x(), entry.y(), entry.color(), null,
                     imageId(entry.imageId(), imageIds));
             token.setVisionRadius(entry.visionRadius());
-            token.setRotation(entry.rotation() == null ? 0 : BoardService.rotation(entry.rotation()));
+            token.setRotation(entry.rotation() == null ? 0 : BoardValidation.rotation(entry.rotation()));
             token.setRevealed(entry.type() == TokenType.PC || !Boolean.FALSE.equals(entry.revealed()));
             token.setActed(Boolean.TRUE.equals(entry.acted()));
             for (TokenStateEntry s : listOf(entry.states())) {
@@ -784,8 +784,8 @@ public class ArchiveService {
                     throw Errors.badRequest("Token " + label + " is in a state the campaign does not have");
                 }
                 Integer turns = state.isHasDuration() ? s.turnsLeft() : null;
-                if (turns != null && (turns < 1 || turns > BoardService.MAX_STATE_TURNS)) {
-                    throw Errors.badRequest("Turns must be between 1 and " + BoardService.MAX_STATE_TURNS);
+                if (turns != null && (turns < 1 || turns > BoardValidation.MAX_STATE_TURNS)) {
+                    throw Errors.badRequest("Turns must be between 1 and " + BoardValidation.MAX_STATE_TURNS);
                 }
                 if (token.getStates().stream().noneMatch(t -> t.getStateId().equals(state.getId()))) {
                     token.getStates().add(new TokenState(state.getId(), turns));
@@ -794,7 +794,7 @@ public class ArchiveService {
             if (entry.characterId() != null) {
                 token.setCharacterId(characterIds.computeIfAbsent(entry.characterId(), _ -> token.getId()));
             }
-            String description = BoardService.description(entry.description());
+            String description = BoardValidation.description(entry.description());
             if (!description.isEmpty()) {
                 descriptions.putIfAbsent(token.getCharacterId(), description);
             }
@@ -805,21 +805,21 @@ public class ArchiveService {
 
     /** Stores the walls and returns their new ids by their ids in the archive, for the fog's seen walls. */
     private Map<UUID, UUID> importWalls(UUID sessionId, UUID mapId, List<WallEntry> entries) {
-        limit(entries, BoardService.MAX_WALLS_PER_MAP, "walls");
+        limit(entries, BoardValidation.MAX_WALLS_PER_MAP, "walls");
         Map<UUID, UUID> ids = new HashMap<>();
         for (WallEntry entry : entries) {
             if (entry.kind() == null) {
                 throw Errors.badRequest("Wall kind is required");
             }
-            BoardService.requireCoordinate(entry.x1());
-            BoardService.requireCoordinate(entry.y1());
-            BoardService.requireCoordinate(entry.x2());
-            BoardService.requireCoordinate(entry.y2());
+            BoardValidation.requireCoordinate(entry.x1());
+            BoardValidation.requireCoordinate(entry.y1());
+            BoardValidation.requireCoordinate(entry.x2());
+            BoardValidation.requireCoordinate(entry.y2());
             if (Math.hypot(entry.x2() - entry.x1(), entry.y2() - entry.y1()) < 1) {
                 throw Errors.badRequest("Wall is too short");
             }
             if (entry.color() != null) {
-                BoardService.requireWallColor(entry.color());
+                BoardValidation.requireWallColor(entry.color());
             }
             Wall wall = new Wall(sessionId, mapId, entry.x1(), entry.y1(), entry.x2(), entry.y2(), entry.kind());
             wall.setDoorOpen(entry.doorOpen());
@@ -835,20 +835,20 @@ public class ArchiveService {
     }
 
     private void importStrokes(UUID sessionId, UUID mapId, List<StrokeEntry> entries) {
-        limit(entries, BoardService.MAX_STROKES_PER_MAP, "drawings");
+        limit(entries, BoardValidation.MAX_STROKES_PER_MAP, "drawings");
         for (StrokeEntry entry : entries) {
-            BoardService.requireColor(entry.color());
+            BoardValidation.requireColor(entry.color());
             if (!Double.isFinite(entry.width()) || entry.width() < 0.5) {
                 throw Errors.badRequest("Stroke width must be at least 0.5");
             }
             List<Double> points = entry.points();
             if (points == null || points.size() < 2 || points.size() % 2 != 0
-                    || points.size() > BoardService.MAX_STROKE_VALUES || points.stream().anyMatch(Objects::isNull)) {
+                    || points.size() > BoardValidation.MAX_STROKE_VALUES || points.stream().anyMatch(Objects::isNull)) {
                 throw Errors.badRequest("Invalid stroke points");
             }
-            points.forEach(BoardService::requireCoordinate);
+            points.forEach(BoardValidation::requireCoordinate);
             String serialized = points.stream()
-                    .map(d -> Double.toString(BoardService.round(d)))
+                    .map(d -> Double.toString(BoardValidation.round(d)))
                     .collect(Collectors.joining(","));
             Stroke stroke = new Stroke(sessionId, mapId, entry.color(), entry.width(), serialized, entry.playerDrawn());
             stroke.setCreatedAt(createdAt(entry.createdAt()));
@@ -857,14 +857,14 @@ public class ArchiveService {
     }
 
     private void importNotes(UUID sessionId, UUID mapId, List<NoteEntry> entries) {
-        limit(entries, BoardService.MAX_NOTES_PER_MAP, "notes");
+        limit(entries, BoardValidation.MAX_NOTES_PER_MAP, "notes");
         for (NoteEntry entry : entries) {
-            BoardService.requireCoordinate(entry.x());
-            BoardService.requireCoordinate(entry.y());
-            Note note = new Note(UUID.randomUUID(), sessionId, mapId, BoardService.noteTitle(entry.title()), entry.x(),
+            BoardValidation.requireCoordinate(entry.x());
+            BoardValidation.requireCoordinate(entry.y());
+            Note note = new Note(UUID.randomUUID(), sessionId, mapId, BoardValidation.noteTitle(entry.title()), entry.x(),
                     entry.y());
-            note.setPlayerText(BoardService.noteText(entry.playerText()));
-            note.setGmText(BoardService.noteText(entry.gmText()));
+            note.setPlayerText(BoardValidation.noteText(entry.playerText()));
+            note.setGmText(BoardValidation.noteText(entry.gmText()));
             note.setRevealed(entry.revealed());
             note.setCreatedAt(createdAt(entry.createdAt()));
             notes.save(note);
@@ -872,31 +872,31 @@ public class ArchiveService {
     }
 
     private void importObjects(UUID sessionId, UUID mapId, List<ObjectEntry> entries, Map<UUID, UUID> imageIds) {
-        limit(entries, BoardService.MAX_OBJECTS_PER_MAP, "objects");
+        limit(entries, BoardValidation.MAX_OBJECTS_PER_MAP, "objects");
         int stackOrder = 0;
         for (ObjectEntry entry : entries) {
             stackOrder++; // exported in drawing order, the bottom one first
-            BoardService.requireCoordinate(entry.x());
-            BoardService.requireCoordinate(entry.y());
+            BoardValidation.requireCoordinate(entry.x());
+            BoardValidation.requireCoordinate(entry.y());
             if (!Double.isFinite(entry.rotation())) {
                 throw Errors.badRequest("Rotation out of range");
             }
             boolean round = Boolean.TRUE.equals(entry.round());
             String color = entry.color() == null ? MapObject.DEFAULT_COLOR : entry.color();
-            BoardService.requireColor(color);
-            double width = BoardService.objectSize(entry.width());
-            MapObject object = new MapObject(sessionId, mapId, BoardService.objectName(entry.name()),
+            BoardValidation.requireColor(color);
+            double width = BoardValidation.objectSize(entry.width());
+            MapObject object = new MapObject(sessionId, mapId, BoardValidation.objectName(entry.name()),
                     imageId(entry.imageId(), imageIds), entry.x(), entry.y(), width,
-                    round ? width : BoardService.objectSize(entry.height()), stackOrder);
+                    round ? width : BoardValidation.objectSize(entry.height()), stackOrder);
             object.setRound(round);
             object.setColor(color.toLowerCase(Locale.ROOT));
-            object.setDescription(BoardService.description(entry.description()));
-            object.setRotation(BoardService.rotation(entry.rotation()));
+            object.setDescription(BoardValidation.description(entry.description()));
+            object.setRotation(BoardValidation.rotation(entry.rotation()));
             object.setPlayersCanMove(entry.playersCanMove());
             object.setRevealed(entry.revealed());
             object.setBlocksVision(Boolean.TRUE.equals(entry.blocksVision()));
-            object.setVisionLimit(BoardService.visionLimit(entry.visionLimit()));
-            object.setOpacity(entry.opacity() == null ? 1 : BoardService.opacity(entry.opacity()));
+            object.setVisionLimit(BoardValidation.visionLimit(entry.visionLimit()));
+            object.setOpacity(entry.opacity() == null ? 1 : BoardValidation.opacity(entry.opacity()));
             object.setCreatedAt(createdAt(entry.createdAt()));
             objects.save(object);
         }

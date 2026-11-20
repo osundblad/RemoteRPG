@@ -15,7 +15,7 @@ import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
-import se.eris.rrpg.remoterpg.service.BoardService;
+import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
 import java.util.List;
@@ -31,7 +31,7 @@ class ParticipantRemovalTests {
     @Autowired
     SessionService sessions;
     @Autowired
-    BoardService board;
+    TokenCommands tokenCommands;
 
     ParticipantPrincipal gm;
     ParticipantPrincipal player;
@@ -47,7 +47,7 @@ class ParticipantRemovalTests {
         mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
         SessionInfo joined = sessions.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(joined.participantId(), sessionId, joined.role());
-        pcToken = board.addToken(gm, sessionId, mapId,
+        pcToken = tokenCommands.addToken(gm, sessionId, mapId,
                 new AddTokenCommand(TokenType.PC, "Alice", null, 10, 10, "#ff0000", player.participantId(), null))
                 .token().id();
     }

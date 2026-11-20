@@ -17,7 +17,7 @@ import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
-import se.eris.rrpg.remoterpg.service.BoardService;
+import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
 import java.util.List;
@@ -33,7 +33,7 @@ class QueryCountTests {
     @Autowired
     SessionService sessions;
     @Autowired
-    BoardService board;
+    TokenCommands tokenCommands;
     @Autowired
     TokenRepository tokens;
     @Autowired
@@ -56,7 +56,7 @@ class QueryCountTests {
         gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
         mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
         for (int i = 0; i < 20; i++) {
-            board.addToken(gm, sessionId, mapId,
+            tokenCommands.addToken(gm, sessionId, mapId,
                     new AddTokenCommand(TokenType.NPC, "Goblin " + i, null, 10 * i, 10, "#00ff00", null, null));
         }
     }

@@ -636,7 +636,7 @@ public class SessionService {
                 session.getId(),
                 session.getName(),
                 actor.isGm() ? session.getJoinCode() : null,
-                BoardService.settingsOf(session),
+                BoardSettings.settingsOf(session),
                 boards,
                 participants.findBySessionIdOrderByCreatedAt(sessionId).stream()
                         .map(p -> participantDto(p, presence.presenceOf(sessionId, p.getId()), session))
@@ -661,8 +661,8 @@ public class SessionService {
     @Transactional(readOnly = true)
     public MapBoardDto previewMap(ParticipantPrincipal actor, UUID sessionId, UUID mapId, double x, double y) {
         Access.requireGm(actor, sessionId);
-        BoardService.requireCoordinate(x);
-        BoardService.requireCoordinate(y);
+        BoardValidation.requireCoordinate(x);
+        BoardValidation.requireCoordinate(y);
         GameMap map = maps.findById(mapId)
                 .filter(m -> m.getSessionId().equals(sessionId) && m.isRevealed())
                 .orElseThrow(() -> Errors.notFound("Map not found"));

@@ -17,7 +17,7 @@ import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.ParticipantDto;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
-import se.eris.rrpg.remoterpg.service.BoardService;
+import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
 import java.util.UUID;
@@ -35,7 +35,7 @@ class RejoinTests {
     @Autowired
     JdbcTemplate jdbc;
     @Autowired
-    BoardService board;
+    TokenCommands tokenCommands;
 
     SessionInfo gmInfo;
     ParticipantPrincipal gm;
@@ -82,7 +82,7 @@ class RejoinTests {
     @Test
     void aReturningPlayerIsTheSameParticipantAndKeepsTheirPcs() {
         SessionInfo alice = join("Alice", null);
-        UUID pc = board.addToken(gm, sessionId, mapId,
+        UUID pc = tokenCommands.addToken(gm, sessionId, mapId,
                 new AddTokenCommand(TokenType.PC, "Aria", null, 10, 10, "#ff0000", alice.participantId(), null)).token().id();
 
         SessionInfo again = join("Alice", alice.rejoinKey());
@@ -92,7 +92,7 @@ class RejoinTests {
         assertThat(again.rejoinKey()).isEqualTo(alice.rejoinKey());
         assertThat(sessions.snapshot(gm, sessionId).participants()).hasSize(2); // GM and Alice, no duplicate
         var principal = new ParticipantPrincipal(again.participantId(), sessionId, Role.PLAYER);
-        board.moveToken(principal, sessionId, mapId, new MoveTokenCommand(pc, 20, 20, true)); // still hers
+        tokenCommands.moveToken(principal, sessionId, mapId, new MoveTokenCommand(pc, 20, 20, true)); // still hers
     }
 
     @Test

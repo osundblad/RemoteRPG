@@ -18,7 +18,7 @@ import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SheetInput;
 import se.eris.rrpg.remoterpg.dto.UpdateCampaignSkillsRequest;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
-import se.eris.rrpg.remoterpg.service.BoardService;
+import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.CampaignSkills;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.SessionService;
@@ -42,7 +42,7 @@ class CampaignSkillTests {
     @Autowired
     SessionService sessions;
     @Autowired
-    BoardService board;
+    TokenCommands tokenCommands;
     @Autowired
     CampaignSkills campaignSkills;
     @Autowired
@@ -63,7 +63,7 @@ class CampaignSkillTests {
         UUID mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
         SessionInfo p = sessions.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(p.participantId(), sessionId, Role.PLAYER);
-        hero = board.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.PC, "Hero", null, 35, 35,
+        hero = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.PC, "Hero", null, 35, 35,
                 "#ff0000", player.participantId(), null)).token().id();
     }
 

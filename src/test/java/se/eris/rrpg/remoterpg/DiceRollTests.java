@@ -18,7 +18,7 @@ import se.eris.rrpg.remoterpg.dto.RollCommand;
 import se.eris.rrpg.remoterpg.dto.RollDto;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
-import se.eris.rrpg.remoterpg.service.BoardService;
+import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.DiceRolls;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.SessionService;
@@ -43,7 +43,7 @@ class DiceRollTests {
     @Autowired
     PlayerFilter filter;
     @Autowired
-    BoardService board;
+    TokenCommands tokenCommands;
     @Autowired
     MapService maps;
 
@@ -171,7 +171,7 @@ class DiceRollTests {
     }
 
     private UUID token(UUID mapId, TokenType type, String label) {
-        return board.addToken(gm, sessionId, mapId,
+        return tokenCommands.addToken(gm, sessionId, mapId,
                 new AddTokenCommand(type, label, null, 35, 35, "#ff0000", null, null)).token().id();
     }
 

@@ -30,7 +30,7 @@ import se.eris.rrpg.remoterpg.dto.UpdateCampaignGearRequest;
 import se.eris.rrpg.remoterpg.dto.UpdateCampaignStatsRequest;
 import se.eris.rrpg.remoterpg.dto.WeaponDto;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
-import se.eris.rrpg.remoterpg.service.BoardService;
+import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.CampaignGears;
 import se.eris.rrpg.remoterpg.service.CampaignStats;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
@@ -54,7 +54,7 @@ class GearTests {
     @Autowired
     SessionService sessions;
     @Autowired
-    BoardService board;
+    TokenCommands tokenCommands;
     @Autowired
     CampaignGears gear;
     @Autowired
@@ -84,7 +84,7 @@ class GearTests {
         player = new ParticipantPrincipal(p.participantId(), sessionId, Role.PLAYER);
         SessionInfo q = sessions.join(new JoinSessionRequest(gmInfo.joinCode(), "Bob", null)).info();
         otherPlayer = new ParticipantPrincipal(q.participantId(), sessionId, Role.PLAYER);
-        hero = board.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.PC, "Hero", null, 35, 35,
+        hero = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.PC, "Hero", null, 35, 35,
                 "#ff0000", player.participantId(), null)).token().id();
         cha = sessions.snapshot(gm, sessionId).stats().stream().filter(s -> s.abbreviation().equals("CHA"))
                 .findFirst().orElseThrow().id();

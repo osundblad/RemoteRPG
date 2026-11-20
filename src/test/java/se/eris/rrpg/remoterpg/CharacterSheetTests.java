@@ -43,7 +43,7 @@ import se.eris.rrpg.remoterpg.dto.WoundDto;
 import se.eris.rrpg.remoterpg.dto.WoundDto.Level;
 import se.eris.rrpg.remoterpg.repository.CharacterSheetRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
-import se.eris.rrpg.remoterpg.service.BoardService;
+import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.CampaignStats;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.HitLocations;
@@ -70,7 +70,7 @@ class CharacterSheetTests {
     @Autowired
     SessionService sessions;
     @Autowired
-    BoardService board;
+    TokenCommands tokenCommands;
     @Autowired
     CampaignStats campaignStats;
     @Autowired
@@ -104,9 +104,9 @@ class CharacterSheetTests {
         player = new ParticipantPrincipal(p.participantId(), sessionId, Role.PLAYER);
         SessionInfo q = sessions.join(new JoinSessionRequest(gmInfo.joinCode(), "Bob", null)).info();
         otherPlayer = new ParticipantPrincipal(q.participantId(), sessionId, Role.PLAYER);
-        hero = board.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.PC, "Hero", null, 35, 35,
+        hero = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.PC, "Hero", null, 35, 35,
                 "#ff0000", player.participantId(), null)).token().id();
-        orc = board.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Orc", null, 105, 35,
+        orc = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Orc", null, 105, 35,
                 "#00ff00", null, null)).token().id();
     }
 
@@ -642,7 +642,7 @@ class CharacterSheetTests {
     void npcsAddedWithASheetEachGetTheirOwn() {
         List<UUID> orcs = new ArrayList<>();
         for (int i = 1; i <= 3; i++) {
-            orcs.add(board.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Orc " + i, null,
+            orcs.add(tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Orc " + i, null,
                     200 + i * 70, 35, "#00ff00", null, null, orcSheet(5))).token().id());
         }
         trackHitPoints(true, true);
@@ -651,7 +651,7 @@ class CharacterSheetTests {
         assertThat(sheets.get(gm, sessionId, orcs.get(0)).total().current()).isEqualTo(15);
         assertThat(sheets.get(gm, sessionId, orcs.get(1)).total().current()).isEqualTo(1);
         assertThat(sheets.get(gm, sessionId, orcs.get(2)).skills()).hasSize(2);
-        UUID odd = board.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Odd", null, 35, 105,
+        UUID odd = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Odd", null, 35, 105,
                 "#00ff00", null, null, new SheetInput(map("LUCK", 1), null, null))).token().id();
         assertThat(sheets.get(gm, sessionId, odd).stats()).isEmpty();
     }
@@ -659,7 +659,7 @@ class CharacterSheetTests {
     @Test
     void theSheetsDescriptionGoesOnEveryTokenOfTheCharacterOnEveryMap() {
         UUID cave = maps.addMap(gm, sessionId, new AddMapCommand("Cave")).map().id();
-        UUID orcInCave = board.copyTokens(gm, sessionId, cave, new CopyTokensCommand(List.of(orc), 10, 10))
+        UUID orcInCave = tokenCommands.copyTokens(gm, sessionId, cave, new CopyTokensCommand(List.of(orc), 10, 10))
                 .getFirst().token().id();
         SheetInput described = new SheetInput(map("STR", 13), null, null, null, null, null, "  A **smelly** orc ");
 
@@ -683,7 +683,7 @@ class CharacterSheetTests {
         UUID orcCharacter = token(orc).characterId();
         assertThat(sheetRows.existsById(orcCharacter)).isTrue();
 
-        board.removeToken(gm, sessionId, mapId, new RemoveTokenCommand(orc));
+        tokenCommands.removeToken(gm, sessionId, mapId, new RemoveTokenCommand(orc));
 
         assertThat(sheetRows.existsById(orcCharacter)).isFalse();
     }

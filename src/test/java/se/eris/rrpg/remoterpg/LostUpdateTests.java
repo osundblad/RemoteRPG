@@ -25,7 +25,9 @@ import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
-import se.eris.rrpg.remoterpg.service.BoardService;
+import se.eris.rrpg.remoterpg.service.BoardSettings;
+import se.eris.rrpg.remoterpg.service.TokenCommands;
+import se.eris.rrpg.remoterpg.service.TurnTracker;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
 import java.util.List;
@@ -49,7 +51,11 @@ class LostUpdateTests {
     @Autowired
     SessionService sessions;
     @Autowired
-    BoardService board;
+    TokenCommands tokenCommands;
+    @Autowired
+    BoardSettings boardSettings;
+    @Autowired
+    TurnTracker turnTracker;
     @Autowired
     GameSessionRepository campaigns;
     @Autowired
@@ -133,7 +139,7 @@ class LostUpdateTests {
         assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
 
         CompletableFuture<Void> second = CompletableFuture.runAsync(() ->
-                board.updateSettings(gm, sessionId, new SessionSettings(false, false, true)), threads);
+                boardSettings.updateSettings(gm, sessionId, new SessionSettings(false, false, true)), threads);
         Thread.sleep(300);
         assertThat(second).as("waits for the first change").isNotDone();
         finish.countDown();
@@ -152,7 +158,7 @@ class LostUpdateTests {
         GameMap map = maps.findById(mapId).orElseThrow();
         map.setStatesEnabled(true);
         maps.save(map);
-        UUID orc = board.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Orc", null, 35, 35,
+        UUID orc = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Orc", null, 35, 35,
                 "#00ff00", null, null)).token().id();
         List<CampaignStateDto> states = sessions.snapshot(gm, sessionId).states();
         UUID stunned = states.getFirst().id();
@@ -167,7 +173,7 @@ class LostUpdateTests {
         assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
 
         CompletableFuture<Void> second = CompletableFuture.runAsync(() ->
-                board.setTokenState(gm, sessionId, mapId, new SetTokenStateCommand(orc, prone, true, null)), threads);
+                turnTracker.setTokenState(gm, sessionId, mapId, new SetTokenStateCommand(orc, prone, true, null)), threads);
         Thread.sleep(300);
         assertThat(second).as("waits for the first change").isNotDone();
         finish.countDown();

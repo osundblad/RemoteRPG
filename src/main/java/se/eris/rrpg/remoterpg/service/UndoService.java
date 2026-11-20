@@ -1,0 +1,182 @@
+package se.eris.rrpg.remoterpg.service;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import se.eris.rrpg.remoterpg.domain.MapObject;
+import se.eris.rrpg.remoterpg.domain.Note;
+import se.eris.rrpg.remoterpg.domain.Stroke;
+import se.eris.rrpg.remoterpg.domain.Token;
+import se.eris.rrpg.remoterpg.domain.Wall;
+import se.eris.rrpg.remoterpg.domain.TokenType;
+import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.MapObjectDto;
+import se.eris.rrpg.remoterpg.dto.NoteDto;
+import se.eris.rrpg.remoterpg.dto.WallDto;
+import se.eris.rrpg.remoterpg.dto.RestoreCommand;
+import se.eris.rrpg.remoterpg.dto.StrokeDto;
+import se.eris.rrpg.remoterpg.dto.TokenDto;
+import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
+import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
+import se.eris.rrpg.remoterpg.repository.NoteRepository;
+import se.eris.rrpg.remoterpg.repository.StrokeRepository;
+import se.eris.rrpg.remoterpg.repository.TokenRepository;
+import se.eris.rrpg.remoterpg.repository.WallRepository;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+import static se.eris.rrpg.remoterpg.service.BoardValidation.*;
+
+/**
+ * Putting back what someone deleted (see {@link UndoStash}): tokens, objects, notes, walls and drawings.
+ */
+@Service
+@Transactional
+public class UndoService {
+
+    private final BoardAccess access;
+    private final TokenRepository tokens;
+    private final StrokeRepository strokes;
+    private final GameSessionRepository sessions;
+    private final WallRepository walls;
+    private final NoteRepository notes;
+    private final MapObjectRepository objects;
+    private final FogService fog;
+    private final CharacterSheets sheets;
+    /** What was deleted lately, for its deleter to put back. */
+    private final UndoStash undo;
+    /** Puts deleted entities back with their own ids (see {@link #restore}). */
+    @PersistenceContext
+    private EntityManager entityManager;
+
+    public UndoService(BoardAccess access, TokenRepository tokens, StrokeRepository strokes,
+                       GameSessionRepository sessions, WallRepository walls, NoteRepository notes,
+                       MapObjectRepository objects, FogService fog, CharacterSheets sheets, UndoStash undo) {
+        this.access = access;
+        this.tokens = tokens;
+        this.strokes = strokes;
+        this.sessions = sessions;
+        this.walls = walls;
+        this.notes = notes;
+        this.objects = objects;
+        this.fog = fog;
+        this.sheets = sheets;
+        this.undo = undo;
+    }
+
+    /**
+     * Puts back what the actor deleted with an undo id (see {@link UndoStash}), as it was and with its own ids: PCs
+     * and NPCs with the sheets that went with them, objects, notes, drawings and walls (removing again what was left
+     * of a wall erased in part). Refused once it is no longer kept, when its map is gone, when the actor may no
+     * longer make such changes, or when putting it back would pass a limit that adding it would (tokens, per player
+     * too, objects, notes, walls, drawings); the events are those of adding each thing again. What is refused stays
+     * kept, to be put back once there is room.
+     */
+    public List<BoardEvent> restore(ParticipantPrincipal actor, UUID sessionId, RestoreCommand cmd) {
+        UndoStash.Deleted kept = undo.peek(cmd.undoId(), sessionId, actor.participantId());
+        UUID mapId = kept.mapId();
+        access.mapFor(actor, sessionId, mapId);
+        if (!kept.objects.isEmpty() || !kept.notes.isEmpty() || !kept.walls.isEmpty()) {
+            access.gmMap(actor, sessionId, mapId);
+        }
+        if (!kept.strokes.isEmpty()) {
+            access.requireMayDraw(actor, sessionId, mapId);
+        }
+        // What is still gone: the rest was put back some other way, or is there again
+        List<Token> backTokens = kept.tokens.stream().filter(t -> !tokens.existsById(t.getId())).toList();
+        List<MapObject> backObjects = kept.objects.stream().filter(o -> !objects.existsById(o.getId())).toList();
+        List<Note> backNotes = kept.notes.stream().filter(n -> !notes.existsById(n.getId())).toList();
+        List<Wall> backWalls = kept.walls.stream().filter(w -> !walls.existsById(w.getId())).toList();
+        List<Stroke> backStrokes = kept.strokes.stream().filter(st -> !strokes.existsById(st.getId())).toList();
+        long removedWalls = kept.addedWalls.stream().filter(id -> walls.findByIdAndMapId(id, mapId).isPresent()).count();
+        requireRoomFor(actor, sessionId, mapId, backTokens, backObjects.size(), backNotes.size(),
+                backWalls.size() - removedWalls, backStrokes);
+        undo.remove(cmd.undoId(), kept);
+
+        List<BoardEvent> events = new ArrayList<>();
+        kept.sheets.forEach(sheets::restore);
+        for (Token token : backTokens) {
+            entityManager.persist(token);
+            events.add(BoardEvent.tokenAdded(mapId, TokenDto.from(token)));
+        }
+        for (MapObject object : backObjects) {
+            entityManager.persist(object);
+            events.add(BoardEvent.objectAdded(mapId, MapObjectDto.from(object)));
+        }
+        for (Note note : backNotes) {
+            entityManager.persist(note);
+            events.add(BoardEvent.noteAdded(mapId, NoteDto.from(note)));
+        }
+        for (UUID added : kept.addedWalls) {
+            walls.findByIdAndMapId(added, mapId).ifPresent(wall -> {
+                walls.delete(wall);
+                events.add(BoardEvent.wallRemoved(mapId, wall.getId()));
+            });
+        }
+        for (Wall wall : backWalls) {
+            entityManager.persist(wall);
+            events.add(BoardEvent.wallAdded(mapId, WallDto.from(wall)));
+        }
+        for (Stroke stroke : backStrokes) {
+            entityManager.persist(stroke);
+            events.add(BoardEvent.strokeAdded(mapId, StrokeDto.from(stroke)));
+        }
+        boolean vision = kept.tokens.stream().anyMatch(t -> t.getType() == TokenType.PC)
+                || !kept.walls.isEmpty() || !kept.addedWalls.isEmpty()
+                || kept.objects.stream().anyMatch(MapObject::affectsVision);
+        if (vision) {
+            entityManager.flush();
+            fog.autoRecalculate(mapId);
+        }
+        return events;
+    }
+
+    /**
+     * Refuses putting things back that adding them would be refused for: a player putting back tokens while players may
+     * not add tokens, or past their own limit; and any limit of the map.
+     */
+    private void requireRoomFor(ParticipantPrincipal actor, UUID sessionId, UUID mapId, List<Token> backTokens,
+                                long backObjects, long backNotes, long moreWalls, List<Stroke> backStrokes) {
+        if (!backTokens.isEmpty()) {
+            if (!actor.isGm()) {
+                boolean allowed = sessions.findById(sessionId).map(s -> s.getRules().playersAddTokens())
+                        .orElse(false);
+                if (!allowed) {
+                    throw Errors.forbidden("The game master has not allowed players to add tokens");
+                }
+                long mine = backTokens.stream()
+                        .filter(t -> actor.participantId().equals(t.getOwnerParticipantId())).count();
+                if (tokens.countByMapIdAndOwnerParticipantId(mapId, actor.participantId()) + mine
+                        > MAX_TOKENS_PER_PLAYER) {
+                    throw Errors.badRequest("You can have at most " + MAX_TOKENS_PER_PLAYER + " tokens");
+                }
+            }
+            if (tokens.countByMapId(mapId) + backTokens.size() > MAX_TOKENS_PER_MAP) {
+                throw Errors.badRequest("Too many tokens");
+            }
+        }
+        if (backObjects > 0 && objects.countByMapId(mapId) + backObjects > MAX_OBJECTS_PER_MAP) {
+            throw Errors.badRequest("Too many objects");
+        }
+        if (backNotes > 0 && notes.countByMapId(mapId) + backNotes > MAX_NOTES_PER_MAP) {
+            throw Errors.badRequest("Too many notes");
+        }
+        if (moreWalls > 0 && walls.countByMapId(mapId) + moreWalls > MAX_WALLS_PER_MAP) {
+            throw Errors.badRequest("Too many walls");
+        }
+        if (!backStrokes.isEmpty()) {
+            if (strokes.countByMapId(mapId) + backStrokes.size() > MAX_STROKES_PER_MAP) {
+                throw Errors.badRequest("Too many strokes; clear the drawing first");
+            }
+            long playerDrawn = backStrokes.stream().filter(Stroke::isPlayerDrawn).count();
+            if (playerDrawn > 0
+                    && strokes.countByMapIdAndPlayerDrawnTrue(mapId) + playerDrawn > MAX_PLAYER_STROKES_PER_MAP) {
+                throw Errors.badRequest("Too many player drawings; clear them first");
+            }
+        }
+    }
+}

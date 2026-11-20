@@ -23,7 +23,8 @@ import se.eris.rrpg.remoterpg.dto.TokenStateDto;
 import se.eris.rrpg.remoterpg.dto.TurnsCommand;
 import se.eris.rrpg.remoterpg.dto.UpdateCampaignStatesRequest;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
-import se.eris.rrpg.remoterpg.service.BoardService;
+import se.eris.rrpg.remoterpg.service.TokenCommands;
+import se.eris.rrpg.remoterpg.service.TurnTracker;
 import se.eris.rrpg.remoterpg.service.CampaignStates;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.ws.PlayerFilter;
@@ -43,7 +44,9 @@ class TokenStateTests {
     @Autowired
     SessionService sessions;
     @Autowired
-    BoardService board;
+    TokenCommands tokenCommands;
+    @Autowired
+    TurnTracker turnTracker;
     @Autowired
     CampaignStates campaignStates;
     @Autowired
@@ -69,9 +72,9 @@ class TokenStateTests {
         player = new ParticipantPrincipal(p.participantId(), sessionId, Role.PLAYER);
         SessionInfo q = sessions.join(new JoinSessionRequest(gmInfo.joinCode(), "Bob", null)).info();
         otherPlayer = new ParticipantPrincipal(q.participantId(), sessionId, Role.PLAYER);
-        hero = board.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.PC, "Hero", null, 35, 35,
+        hero = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.PC, "Hero", null, 35, 35,
                 "#ff0000", player.participantId(), null)).token().id();
-        orc = board.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Orc", null, 105, 35,
+        orc = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Orc", null, 105, 35,
                 "#00ff00", null, null)).token().id();
         List<CampaignStateDto> states = sessions.snapshot(gm, sessionId).states();
         stunned = states.getFirst();
@@ -84,11 +87,11 @@ class TokenStateTests {
     }
 
     private BoardEvent set(ParticipantPrincipal actor, UUID token, CampaignStateDto state, boolean on, Integer turns) {
-        return board.setTokenState(actor, sessionId, mapId, new SetTokenStateCommand(token, state.id(), on, turns));
+        return turnTracker.setTokenState(actor, sessionId, mapId, new SetTokenStateCommand(token, state.id(), on, turns));
     }
 
     private void enable() {
-        board.setStatesEnabled(gm, sessionId, mapId, new StatesCommand(true, null));
+        turnTracker.setStatesEnabled(gm, sessionId, mapId, new StatesCommand(true, null));
     }
 
     @Test
@@ -111,7 +114,7 @@ class TokenStateTests {
         assertThat(sessions.snapshot(gm, sessionId).maps().getFirst().statesEnabled()).isFalse();
         assertThatThrownBy(() -> set(gm, orc, stunned, true, null))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("not used");
-        assertThatThrownBy(() -> board.setStatesEnabled(player, sessionId, mapId, new StatesCommand(true, null)))
+        assertThatThrownBy(() -> turnTracker.setStatesEnabled(player, sessionId, mapId, new StatesCommand(true, null)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
 
         enable();
@@ -140,7 +143,7 @@ class TokenStateTests {
         enable();
         assertThatThrownBy(() -> set(gm, orc, stunned, true, 2))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("not tracked");
-        board.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true));
+        turnTracker.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true));
         assertThatThrownBy(() -> set(gm, orc, dead, true, 2))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("cannot last");
         assertThatThrownBy(() -> set(gm, orc, stunned, true, 0))
@@ -156,17 +159,17 @@ class TokenStateTests {
     @Test
     void newTurnCountsTimedStatesDownAndClearsThoseThatRunOut() {
         enable();
-        board.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true));
+        turnTracker.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true));
         set(gm, orc, stunned, true, 2);
         set(gm, orc, dead, true, null);
         set(gm, hero, stunned, true, null);
 
-        List<BoardEvent> events = board.nextTurn(gm, sessionId, mapId);
+        List<BoardEvent> events = turnTracker.nextTurn(gm, sessionId, mapId);
         assertThat(events).filteredOn(e -> e.type() == EventType.TOKEN_UPDATED)
                 .extracting(e -> e.token().id()).containsExactly(orc); // the hero's state lasts, and it stays acted
         assertThat(statesOf(orc)).containsExactly(new TokenStateDto(stunned.id(), 1), new TokenStateDto(dead.id(), null));
 
-        board.nextTurn(gm, sessionId, mapId);
+        turnTracker.nextTurn(gm, sessionId, mapId);
         assertThat(statesOf(orc)).containsExactly(new TokenStateDto(dead.id(), null));
         assertThat(statesOf(hero)).containsExactly(new TokenStateDto(stunned.id(), null));
     }
@@ -179,7 +182,7 @@ class TokenStateTests {
     @Test
     void theTurnsLeftAreForTheGmOnlyUntilTheGmSharesThem() {
         enable();
-        board.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true));
+        turnTracker.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true));
         assertThat(sessions.snapshot(gm, sessionId).maps().getFirst().stateTurnsGmOnly()).isTrue();
         BoardEvent stunnedHero = set(gm, hero, stunned, true, 3);
         set(gm, hero, dead, true, null);
@@ -189,10 +192,10 @@ class TokenStateTests {
                 new TokenStateDto(dead.id(), null));
         assertThat(filter.forPlayers(stunnedHero).token().states())
                 .containsExactly(new TokenStateDto(stunned.id(), null));
-        assertThatThrownBy(() -> board.setStatesEnabled(player, sessionId, mapId, new StatesCommand(null, false)))
+        assertThatThrownBy(() -> turnTracker.setStatesEnabled(player, sessionId, mapId, new StatesCommand(null, false)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
 
-        List<BoardEvent> shared = board.setStatesEnabled(gm, sessionId, mapId, new StatesCommand(null, false));
+        List<BoardEvent> shared = turnTracker.setStatesEnabled(gm, sessionId, mapId, new StatesCommand(null, false));
         assertThat(shared.getFirst().map().stateTurnsGmOnly()).isFalse();
         assertThat(shared.getFirst().map().statesEnabled()).isTrue();
         // The tokens with turns left are sent again, so the players get them.
@@ -200,13 +203,13 @@ class TokenStateTests {
         assertThat(filter.forPlayers(shared.get(1)).token().states()).contains(new TokenStateDto(stunned.id(), 3));
         assertThat(playerSees(hero)).contains(new TokenStateDto(stunned.id(), 3));
 
-        assertThat(board.setStatesEnabled(gm, sessionId, mapId, new StatesCommand(null, false))).hasSize(1);
+        assertThat(turnTracker.setStatesEnabled(gm, sessionId, mapId, new StatesCommand(null, false))).hasSize(1);
     }
 
     @Test
     void theGmEditsTheListAndRemovedStatesLeaveTheTokens() {
         enable();
-        board.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true));
+        turnTracker.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true));
         set(gm, orc, stunned, true, 3);
         set(gm, hero, dead, true, null);
 
@@ -239,16 +242,16 @@ class TokenStateTests {
     @Test
     void aTokenInAStateThatKeepsItFromActingHasActedEveryTurn() {
         enable();
-        board.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true));
+        turnTracker.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true));
         set(gm, orc, state("Prone"), true, null);
         assertThat(acted(orc)).isFalse();
         BoardEvent event = set(gm, orc, stunned, true, null);
         assertThat(event.token().acted()).isTrue();
 
         // The mark can still be taken off by hand, e.g. when it shakes the stun off.
-        board.setActed(gm, sessionId, mapId, new SetActedCommand(orc, false));
+        turnTracker.setActed(gm, sessionId, mapId, new SetActedCommand(orc, false));
         assertThat(acted(orc)).isFalse();
-        List<BoardEvent> events = board.nextTurn(gm, sessionId, mapId);
+        List<BoardEvent> events = turnTracker.nextTurn(gm, sessionId, mapId);
         assertThat(events).filteredOn(e -> e.type() == EventType.TOKEN_UPDATED)
                 .extracting(e -> e.token().id()).containsExactly(orc);
         assertThat(acted(orc)).isTrue();
@@ -256,19 +259,19 @@ class TokenStateTests {
         // Taken out of the state it keeps the mark until the next turn.
         set(gm, orc, stunned, false, null);
         assertThat(acted(orc)).isTrue();
-        board.nextTurn(gm, sessionId, mapId);
+        turnTracker.nextTurn(gm, sessionId, mapId);
         assertThat(acted(orc)).isFalse();
     }
 
     @Test
     void aStateThatRunsOutLetsTheTokenActInTheNextTurn() {
         enable();
-        board.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true));
+        turnTracker.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true));
         set(gm, orc, stunned, true, 2);
         assertThat(acted(orc)).isTrue();
-        board.nextTurn(gm, sessionId, mapId);
+        turnTracker.nextTurn(gm, sessionId, mapId);
         assertThat(acted(orc)).isTrue();
-        board.nextTurn(gm, sessionId, mapId);
+        turnTracker.nextTurn(gm, sessionId, mapId);
         assertThat(statesOf(orc)).isEmpty();
         assertThat(acted(orc)).isFalse();
     }
@@ -280,15 +283,15 @@ class TokenStateTests {
         assertThat(acted(orc)).isFalse();
 
         // Tracking turns from now on marks it.
-        List<BoardEvent> events = board.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true));
+        List<BoardEvent> events = turnTracker.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true));
         assertThat(events.subList(1, events.size())).extracting(e -> e.token().id()).containsExactly(orc);
         assertThat(acted(orc)).isTrue();
 
         // States switched off: the next turn lets it act; switched on again, it is marked again.
-        board.setStatesEnabled(gm, sessionId, mapId, new StatesCommand(false, null));
-        board.nextTurn(gm, sessionId, mapId);
+        turnTracker.setStatesEnabled(gm, sessionId, mapId, new StatesCommand(false, null));
+        turnTracker.nextTurn(gm, sessionId, mapId);
         assertThat(acted(orc)).isFalse();
-        events = board.setStatesEnabled(gm, sessionId, mapId, new StatesCommand(true, null));
+        events = turnTracker.setStatesEnabled(gm, sessionId, mapId, new StatesCommand(true, null));
         assertThat(events.subList(1, events.size())).extracting(e -> e.token().id()).containsExactly(orc);
         assertThat(acted(orc)).isTrue();
     }
@@ -296,7 +299,7 @@ class TokenStateTests {
     @Test
     void aStateEditedToKeepTokensFromActingMarksThoseInIt() {
         enable();
-        board.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true));
+        turnTracker.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true));
         CampaignStateDto prone = state("Prone");
         set(gm, orc, prone, true, null);
         set(gm, hero, state("Blind"), true, null);
@@ -336,7 +339,7 @@ class TokenStateTests {
                 List.of(new CampaignStateDto(foreign, "Stolen", "dead", false)))))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Unknown state");
         enable();
-        assertThatThrownBy(() -> board.setTokenState(gm, sessionId, mapId,
+        assertThatThrownBy(() -> turnTracker.setTokenState(gm, sessionId, mapId,
                 new SetTokenStateCommand(orc, foreign, true, null)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
         assertThat(sessions.snapshot(gm, sessionId).states()).hasSize(7);

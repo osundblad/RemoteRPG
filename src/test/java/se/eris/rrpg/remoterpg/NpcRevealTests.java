@@ -17,7 +17,8 @@ import se.eris.rrpg.remoterpg.dto.RevealTokenCommand;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
-import se.eris.rrpg.remoterpg.service.BoardService;
+import se.eris.rrpg.remoterpg.service.BoardSettings;
+import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.ws.PlayerFilter;
 
@@ -35,7 +36,9 @@ class NpcRevealTests {
     @Autowired
     SessionService sessions;
     @Autowired
-    BoardService board;
+    TokenCommands tokenCommands;
+    @Autowired
+    BoardSettings boardSettings;
     @Autowired
     PlayerFilter filter;
 
@@ -55,10 +58,10 @@ class NpcRevealTests {
         mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
         SessionInfo p = sessions.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(p.participantId(), sessionId, Role.PLAYER);
-        pc = board.addToken(gm, sessionId, mapId,
+        pc = tokenCommands.addToken(gm, sessionId, mapId,
                 new AddTokenCommand(TokenType.PC, "Alice", null, 10, 10, "#ff0000", player.participantId(), null))
                 .token().id();
-        npcAdded = board.addToken(gm, sessionId, mapId,
+        npcAdded = tokenCommands.addToken(gm, sessionId, mapId,
                 new AddTokenCommand(TokenType.NPC, "Goblin", null, 20, 20, "#00ff00", null, null));
         npc = npcAdded.token().id();
     }
@@ -74,21 +77,21 @@ class NpcRevealTests {
         assertThat(tokenIdsSeenBy(player)).containsExactly(pc);
         assertThat(tokenIdsSeenBy(gm)).containsExactly(pc, npc);
 
-        BoardEvent revealed = board.setTokenRevealed(gm, sessionId, mapId, new RevealTokenCommand(npc, true));
+        BoardEvent revealed = tokenCommands.setTokenRevealed(gm, sessionId, mapId, new RevealTokenCommand(npc, true));
         assertThat(filter.forPlayers(revealed)).isEqualTo(BoardEvent.tokenUpdated(mapId, revealed.token().redacted(true)));
         assertThat(tokenIdsSeenBy(player)).containsExactly(pc, npc);
 
-        BoardEvent hidden = board.setTokenRevealed(gm, sessionId, mapId, new RevealTokenCommand(npc, false));
+        BoardEvent hidden = tokenCommands.setTokenRevealed(gm, sessionId, mapId, new RevealTokenCommand(npc, false));
         assertThat(filter.forPlayers(hidden).type()).isEqualTo(EventType.TOKEN_REMOVED);
         assertThat(tokenIdsSeenBy(player)).containsExactly(pc);
     }
 
     @Test
     void onlyTheGmRevealsAndOnlyNpcs() {
-        board.updateSettings(gm, sessionId, new se.eris.rrpg.remoterpg.dto.SessionSettings(true, true, true));
-        assertThatThrownBy(() -> board.setTokenRevealed(player, sessionId, mapId, new RevealTokenCommand(npc, true)))
+        boardSettings.updateSettings(gm, sessionId, new se.eris.rrpg.remoterpg.dto.SessionSettings(true, true, true));
+        assertThatThrownBy(() -> tokenCommands.setTokenRevealed(player, sessionId, mapId, new RevealTokenCommand(npc, true)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> board.setTokenRevealed(gm, sessionId, mapId, new RevealTokenCommand(pc, false)))
+        assertThatThrownBy(() -> tokenCommands.setTokenRevealed(gm, sessionId, mapId, new RevealTokenCommand(pc, false)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
         assertThat(tokenIdsSeenBy(player)).containsExactly(pc);
     }

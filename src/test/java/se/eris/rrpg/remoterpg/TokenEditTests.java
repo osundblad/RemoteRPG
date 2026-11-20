@@ -16,7 +16,7 @@ import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.UpdateTokenCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
-import se.eris.rrpg.remoterpg.service.BoardService;
+import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
 import java.util.UUID;
@@ -31,7 +31,7 @@ class TokenEditTests {
     @Autowired
     SessionService sessions;
     @Autowired
-    BoardService board;
+    TokenCommands tokenCommands;
 
     ParticipantPrincipal gm;
     ParticipantPrincipal player;
@@ -47,10 +47,10 @@ class TokenEditTests {
         mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
         player = joinAs(gmInfo.joinCode(), "Alice");
         // A revealed NPC on a revealed first map with fog off: the player can see it.
-        npcToken = board.addToken(gm, sessionId, mapId,
+        npcToken = tokenCommands.addToken(gm, sessionId, mapId,
                 new AddTokenCommand(TokenType.NPC, "Goblin", "Guards the gate", 50, 50, "#00ff00", null, null))
                 .token().id();
-        board.setTokenRevealed(gm, sessionId, mapId, new RevealTokenCommand(npcToken, true));
+        tokenCommands.setTokenRevealed(gm, sessionId, mapId, new RevealTokenCommand(npcToken, true));
     }
 
     private TokenDto tokenOf(ParticipantPrincipal who) {
@@ -73,7 +73,7 @@ class TokenEditTests {
 
     @Test
     void theGmRenamesAndRecolorsATokenKeepingItsCharactersDescription() {
-        var updated = board.updateToken(gm, sessionId, mapId,
+        var updated = tokenCommands.updateToken(gm, sessionId, mapId,
                 new UpdateTokenCommand(npcToken, "Orc", "#112233", null)).token();
         assertThat(updated.label()).isEqualTo("Orc");
         assertThat(updated.description()).isEqualTo("Guards the gate");
@@ -85,28 +85,28 @@ class TokenEditTests {
 
     @Test
     void aBlankNameIsRejected() {
-        assertThatThrownBy(() -> board.updateToken(gm, sessionId, mapId,
+        assertThatThrownBy(() -> tokenCommands.updateToken(gm, sessionId, mapId,
                 new UpdateTokenCommand(npcToken, "   ", "#00ff00", null)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
     }
 
     @Test
     void aBadColorIsRejected() {
-        assertThatThrownBy(() -> board.updateToken(gm, sessionId, mapId,
+        assertThatThrownBy(() -> tokenCommands.updateToken(gm, sessionId, mapId,
                 new UpdateTokenCommand(npcToken, "Orc", "not-a-color", null)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
     }
 
     @Test
     void anUnknownPictureIsRejected() {
-        assertThatThrownBy(() -> board.updateToken(gm, sessionId, mapId,
+        assertThatThrownBy(() -> tokenCommands.updateToken(gm, sessionId, mapId,
                 new UpdateTokenCommand(npcToken, "Orc", "#00ff00", UUID.randomUUID())))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
     }
 
     @Test
     void playersCannotEditTokensTheyDoNotOwn() {
-        assertThatThrownBy(() -> board.updateToken(player, sessionId, mapId,
+        assertThatThrownBy(() -> tokenCommands.updateToken(player, sessionId, mapId,
                 new UpdateTokenCommand(npcToken, "Hacked", "#00ff00", null)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
     }
@@ -114,21 +114,21 @@ class TokenEditTests {
     @Test
     void playersCannotEditAnotherPlayersPc() {
         ParticipantPrincipal bob = joinAs(sessions.snapshot(gm, sessionId).joinCode(), "Bob");
-        UUID bobsPc = board.addToken(gm, sessionId, mapId,
+        UUID bobsPc = tokenCommands.addToken(gm, sessionId, mapId,
                 new AddTokenCommand(TokenType.PC, "Bob", "", 20, 20, "#0000ff", bob.participantId(), null))
                 .token().id();
-        assertThatThrownBy(() -> board.updateToken(player, sessionId, mapId,
+        assertThatThrownBy(() -> tokenCommands.updateToken(player, sessionId, mapId,
                 new UpdateTokenCommand(bobsPc, "Hacked", "#00ff00", null)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
     }
 
     @Test
     void aPlayerEditsTheirOwnTokensNameAndColor() {
-        UUID pcToken = board.addToken(gm, sessionId, mapId,
+        UUID pcToken = tokenCommands.addToken(gm, sessionId, mapId,
                 new AddTokenCommand(TokenType.PC, "Alice", "secret", 10, 10, "#0000ff",
                         player.participantId(), null)).token().id();
 
-        board.updateToken(player, sessionId, mapId, new UpdateTokenCommand(pcToken, "Sir Alice", "#ff00ff", null));
+        tokenCommands.updateToken(player, sessionId, mapId, new UpdateTokenCommand(pcToken, "Sir Alice", "#ff00ff", null));
 
         TokenDto forGm = sessions.snapshot(gm, sessionId).maps().stream()
                 .filter(m -> m.id().equals(mapId)).findFirst().orElseThrow()
@@ -140,7 +140,7 @@ class TokenEditTests {
 
     @Test
     void aNewTokensDescriptionIsTrimmedAndCappedAtTwoThousandCharacters() {
-        var added = board.addToken(gm, sessionId, mapId,
+        var added = tokenCommands.addToken(gm, sessionId, mapId,
                 new AddTokenCommand(TokenType.NPC, "Ogre", "  " + "x".repeat(5000), 5, 5, "#00ff00", null, null))
                 .token();
         assertThat(added.description()).hasSize(2000).doesNotStartWith(" ");
@@ -150,7 +150,7 @@ class TokenEditTests {
 
     @Test
     void aTokenWithoutADescriptionHasAnEmptyOne() {
-        var added = board.addToken(gm, sessionId, mapId,
+        var added = tokenCommands.addToken(gm, sessionId, mapId,
                 new AddTokenCommand(TokenType.NPC, "Rat", null, 5, 5, "#00ff00", null, null)).token();
         assertThat(added.description()).isEmpty();
         assertThat(sessions.snapshot(gm, sessionId).maps().getFirst().tokens().stream()

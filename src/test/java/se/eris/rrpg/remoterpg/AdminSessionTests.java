@@ -20,7 +20,7 @@ import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
-import se.eris.rrpg.remoterpg.service.BoardService;
+import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
@@ -36,7 +36,7 @@ class AdminSessionTests {
     @Autowired
     SessionService sessions;
     @Autowired
-    BoardService board;
+    TokenCommands tokenCommands;
     @Autowired
     ImageService images;
     @Autowired
@@ -173,7 +173,7 @@ class AdminSessionTests {
 
     @Test
     void deletingASessionRemovesItsRelationalDataAndImages() {
-        UUID tokenId = board.addToken(
+        UUID tokenId = tokenCommands.addToken(
                 new ParticipantPrincipal(target.participantId(), target.sessionId(), Role.GM),
                 target.sessionId(), targetMap,
                 new AddTokenCommand(TokenType.NPC, "Goblin", null, 10, 10, "#00ff00", null, null))

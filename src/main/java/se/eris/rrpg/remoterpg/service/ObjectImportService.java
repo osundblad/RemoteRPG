@@ -91,8 +91,8 @@ public class ObjectImportService {
         if (mapId == null || maps.findByIdAndSessionId(mapId, sessionId).isEmpty()) {
             throw Errors.notFound("Map not found");
         }
-        BoardService.requireCoordinate(x);
-        BoardService.requireCoordinate(y);
+        BoardValidation.requireCoordinate(x);
+        BoardValidation.requireCoordinate(y);
         Map<String, byte[]> files = read(in);
         byte[] description = files.get(OBJECTS_FILE);
         if (description == null) {
@@ -113,7 +113,7 @@ public class ObjectImportService {
         if (file.objects().stream().anyMatch(Objects::isNull)) {
             throw Errors.badRequest(OBJECTS_FILE + " has an empty object");
         }
-        if (objects.countByMapId(mapId) + file.objects().size() > BoardService.MAX_OBJECTS_PER_MAP) {
+        if (objects.countByMapId(mapId) + file.objects().size() > BoardValidation.MAX_OBJECTS_PER_MAP) {
             throw Errors.badRequest("Too many objects");
         }
 
@@ -144,27 +144,27 @@ public class ObjectImportService {
 
     /** The object as described, checked by the same rules as one the GM adds or edits on the board. */
     private static MapObject object(UUID sessionId, UUID mapId, ObjectEntry entry, int stackOrder) {
-        String name = BoardService.objectName(entry.name());
+        String name = BoardValidation.objectName(entry.name());
         if (entry.width() == null) {
             throw Errors.badRequest("Object \"" + name + "\" has no width");
         }
         boolean round = Boolean.TRUE.equals(entry.round());
-        double width = BoardService.objectSize(entry.width());
-        double height = round ? width : BoardService.objectSize(entry.height() == null ? width : entry.height());
+        double width = BoardValidation.objectSize(entry.width());
+        double height = round ? width : BoardValidation.objectSize(entry.height() == null ? width : entry.height());
         MapObject object = new MapObject(sessionId, mapId, name, null, 0, 0, width, height, stackOrder);
         object.setRound(round);
         if (entry.color() != null) {
-            BoardService.requireColor(entry.color());
+            BoardValidation.requireColor(entry.color());
             object.setColor(entry.color().toLowerCase(Locale.ROOT));
         }
         if (entry.description() != null) {
-            object.setDescription(BoardService.description(entry.description()));
+            object.setDescription(BoardValidation.description(entry.description()));
         }
         if (entry.opacity() != null) {
-            object.setOpacity(BoardService.opacity(entry.opacity()));
+            object.setOpacity(BoardValidation.opacity(entry.opacity()));
         }
         object.setBlocksVision(Boolean.TRUE.equals(entry.blocksVision()));
-        object.setVisionLimit(BoardService.visionLimit(entry.visionLimit()));
+        object.setVisionLimit(BoardValidation.visionLimit(entry.visionLimit()));
         return object;
     }
 
@@ -227,7 +227,7 @@ public class ObjectImportService {
 
     /** The coordinate, moved within the range every board position must be in. */
     private static double onBoard(double coordinate) {
-        return Math.clamp(coordinate, -BoardService.MAX_COORDINATE, BoardService.MAX_COORDINATE);
+        return Math.clamp(coordinate, -BoardValidation.MAX_COORDINATE, BoardValidation.MAX_COORDINATE);
     }
 
     /** The height of a row of {@link #layOut}: that of its tallest object. */

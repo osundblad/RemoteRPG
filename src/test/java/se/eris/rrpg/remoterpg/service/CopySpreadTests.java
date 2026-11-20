@@ -14,7 +14,7 @@ class CopySpreadTests {
 
     @Test
     void copiesGoSideBySide() {
-        assertThat(IntStream.range(0, 3).mapToObj(i -> BoardService.spread(100, 200, i, 3)))
+        assertThat(IntStream.range(0, 3).mapToObj(i -> TokenCommands.spread(100, 200, i, 3)))
                 .containsExactly(new SpotDto(100, 200), new SpotDto(180, 200), new SpotDto(260, 200));
     }
 
@@ -22,11 +22,11 @@ class CopySpreadTests {
     @CsvSource({"99900, 0", "100000, 0", "99900, 100000", "-100000, 99990", "0, 0"})
     void manyCopiesNearAnEdgeStayOnTheBoard(double x, double y) {
         int count = 300;
-        IntStream.range(0, count).mapToObj(i -> BoardService.spread(x, y, i, count)).forEach(spot -> {
-            assertThat(Math.abs(spot.x())).isLessThanOrEqualTo(BoardService.MAX_COORDINATE);
-            assertThat(Math.abs(spot.y())).isLessThanOrEqualTo(BoardService.MAX_COORDINATE);
+        IntStream.range(0, count).mapToObj(i -> TokenCommands.spread(x, y, i, count)).forEach(spot -> {
+            assertThat(Math.abs(spot.x())).isLessThanOrEqualTo(BoardValidation.MAX_COORDINATE);
+            assertThat(Math.abs(spot.y())).isLessThanOrEqualTo(BoardValidation.MAX_COORDINATE);
         });
-        assertThat(IntStream.range(0, count).mapToObj(i -> BoardService.spread(x, y, i, count)).distinct())
+        assertThat(IntStream.range(0, count).mapToObj(i -> TokenCommands.spread(x, y, i, count)).distinct())
                 .hasSize(count);
     }
 }

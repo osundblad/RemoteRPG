@@ -15,7 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 /**
- * How long the fog of war takes on a map at the limits the server allows (BoardService and MapService): the largest
+ * How long the fog of war takes on a map at the limits the server allows (BoardValidation and MapService): the largest
  * board, the most walls and objects, and the most PCs, each seeing as far as a PC can. A recalculation runs after every
  * PC move on such a map, so this guards against making it slower by far; the budget is several times what it takes.
  */

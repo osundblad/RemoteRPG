@@ -20,7 +20,8 @@ import se.eris.rrpg.remoterpg.dto.SetTurnCommand;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.TurnsCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
-import se.eris.rrpg.remoterpg.service.BoardService;
+import se.eris.rrpg.remoterpg.service.TokenCommands;
+import se.eris.rrpg.remoterpg.service.TurnTracker;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
 import java.util.List;
@@ -37,7 +38,9 @@ class TurnTests {
     @Autowired
     SessionService sessions;
     @Autowired
-    BoardService board;
+    TokenCommands tokenCommands;
+    @Autowired
+    TurnTracker turnTracker;
 
     ParticipantPrincipal gm;
     ParticipantPrincipal player;
@@ -54,9 +57,9 @@ class TurnTests {
         mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
         SessionInfo p = sessions.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
         player = new ParticipantPrincipal(p.participantId(), sessionId, Role.PLAYER);
-        hero = board.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.PC, "Hero", null, 35, 35,
+        hero = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.PC, "Hero", null, 35, 35,
                 "#ff0000", player.participantId(), null)).token().id();
-        orc = board.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Orc", null, 105, 35,
+        orc = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Orc", null, 105, 35,
                 "#00ff00", null, null)).token().id();
     }
 
@@ -70,17 +73,17 @@ class TurnTests {
     }
 
     private void enable() {
-        board.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true));
+        turnTracker.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(true));
     }
 
     @Test
     void turnsAreOffUntilTheGmTurnsThemOn() {
         assertThat(map().turnsEnabled()).isFalse();
-        assertThatThrownBy(() -> board.setActed(gm, sessionId, mapId, new SetActedCommand(orc, true)))
+        assertThatThrownBy(() -> turnTracker.setActed(gm, sessionId, mapId, new SetActedCommand(orc, true)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("not tracked");
-        assertThatThrownBy(() -> board.nextTurn(gm, sessionId, mapId))
+        assertThatThrownBy(() -> turnTracker.nextTurn(gm, sessionId, mapId))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("not tracked");
-        assertThatThrownBy(() -> board.setTurnsEnabled(player, sessionId, mapId, new TurnsCommand(true)))
+        assertThatThrownBy(() -> turnTracker.setTurnsEnabled(player, sessionId, mapId, new TurnsCommand(true)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
 
         enable();
@@ -91,34 +94,34 @@ class TurnTests {
     @Test
     void aNewTurnClearsWhoActedAndCountsOn() {
         enable();
-        board.setActed(gm, sessionId, mapId, new SetActedCommand(orc, true));
-        board.setActed(player, sessionId, mapId, new SetActedCommand(hero, true));
+        turnTracker.setActed(gm, sessionId, mapId, new SetActedCommand(orc, true));
+        turnTracker.setActed(player, sessionId, mapId, new SetActedCommand(hero, true));
         assertThat(acted(orc)).isTrue();
         assertThat(acted(hero)).isTrue();
 
-        List<BoardEvent> events = board.nextTurn(gm, sessionId, mapId);
+        List<BoardEvent> events = turnTracker.nextTurn(gm, sessionId, mapId);
 
         assertThat(events).extracting(BoardEvent::type)
                 .containsExactly(EventType.MAP_UPDATED, EventType.TOKEN_UPDATED, EventType.TOKEN_UPDATED);
         assertThat(map().turn()).isEqualTo(2);
         assertThat(acted(orc)).isFalse();
         assertThat(acted(hero)).isFalse();
-        assertThatThrownBy(() -> board.nextTurn(player, sessionId, mapId))
+        assertThatThrownBy(() -> turnTracker.nextTurn(player, sessionId, mapId))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
     }
 
     @Test
     void correctingTheCounterKeepsWhoActed() {
         enable();
-        board.setActed(gm, sessionId, mapId, new SetActedCommand(orc, true));
+        turnTracker.setActed(gm, sessionId, mapId, new SetActedCommand(orc, true));
 
-        board.setTurn(gm, sessionId, mapId, new SetTurnCommand(5));
+        turnTracker.setTurn(gm, sessionId, mapId, new SetTurnCommand(5));
 
         assertThat(map().turn()).isEqualTo(5);
         assertThat(acted(orc)).isTrue();
-        assertThatThrownBy(() -> board.setTurn(gm, sessionId, mapId, new SetTurnCommand(0)))
+        assertThatThrownBy(() -> turnTracker.setTurn(gm, sessionId, mapId, new SetTurnCommand(0)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("between 1");
-        assertThatThrownBy(() -> board.setTurn(player, sessionId, mapId, new SetTurnCommand(3)))
+        assertThatThrownBy(() -> turnTracker.setTurn(player, sessionId, mapId, new SetTurnCommand(3)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
         assertThat(map().turn()).isEqualTo(5);
     }
@@ -126,12 +129,12 @@ class TurnTests {
     @Test
     void aPlayerMarksOnlyTheTokensTheyControl() {
         enable();
-        board.setActed(player, sessionId, mapId, new SetActedCommand(hero, true));
+        turnTracker.setActed(player, sessionId, mapId, new SetActedCommand(hero, true));
         assertThat(acted(hero)).isTrue();
-        board.setActed(player, sessionId, mapId, new SetActedCommand(hero, false));
+        turnTracker.setActed(player, sessionId, mapId, new SetActedCommand(hero, false));
         assertThat(acted(hero)).isFalse();
 
-        assertThatThrownBy(() -> board.setActed(player, sessionId, mapId, new SetActedCommand(orc, true)))
+        assertThatThrownBy(() -> turnTracker.setActed(player, sessionId, mapId, new SetActedCommand(orc, true)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("your own");
         assertThat(acted(orc)).isFalse();
     }
@@ -139,9 +142,9 @@ class TurnTests {
     @Test
     void turningTurnsBackOnStartsOver() {
         enable();
-        board.setActed(gm, sessionId, mapId, new SetActedCommand(orc, true));
-        board.setTurn(gm, sessionId, mapId, new SetTurnCommand(7));
-        board.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(false));
+        turnTracker.setActed(gm, sessionId, mapId, new SetActedCommand(orc, true));
+        turnTracker.setTurn(gm, sessionId, mapId, new SetTurnCommand(7));
+        turnTracker.setTurnsEnabled(gm, sessionId, mapId, new TurnsCommand(false));
         assertThat(map().turnsEnabled()).isFalse();
 
         enable();

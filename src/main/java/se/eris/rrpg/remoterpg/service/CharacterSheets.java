@@ -166,7 +166,7 @@ public class CharacterSheets {
         remember(sheet, input);
         String before = sheet.getDescription();
         if (input.description() != null) {
-            sheet.setDescription(BoardService.description(input.description()));
+            sheet.setDescription(BoardValidation.description(input.description()));
         }
         sheets.save(sheet);
         return change(sessionId, token.getCharacterId(), sheet, !before.equals(sheet.getDescription()));
@@ -402,7 +402,7 @@ public class CharacterSheets {
      */
     public String create(ParticipantPrincipal actor, UUID sessionId, UUID characterId, SheetInput input,
                          String description) {
-        String kept = BoardService.description(description);
+        String kept = BoardValidation.description(description);
         if (input == null && kept.isEmpty()) {
             return kept;
         }
@@ -420,7 +420,7 @@ public class CharacterSheets {
     public void describe(UUID sessionId, UUID characterId, String description) {
         CharacterSheet sheet = sheets.findById(characterId)
                 .orElseGet(() -> new CharacterSheet(characterId, sessionId));
-        sheet.setDescription(BoardService.description(description));
+        sheet.setDescription(BoardValidation.description(description));
         sheets.save(sheet);
     }
 
@@ -476,7 +476,7 @@ public class CharacterSheets {
         }
     }
 
-    /** As a token's description is kept (BoardService#description), with room for spaces trimmed off. */
+    /** As a token's description is kept (BoardValidation#description), with room for spaces trimmed off. */
     private static final int MAX_SHEET_DESCRIPTION = 4000;
 
     private static void entries(String what, Map<String, Integer> values) {

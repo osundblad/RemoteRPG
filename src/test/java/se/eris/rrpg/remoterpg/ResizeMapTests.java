@@ -23,7 +23,7 @@ import se.eris.rrpg.remoterpg.dto.SetVisionCommand;
 import se.eris.rrpg.remoterpg.fog.FogContext;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
-import se.eris.rrpg.remoterpg.service.BoardService;
+import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.FogService;
 import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.MapService;
@@ -43,7 +43,7 @@ class ResizeMapTests {
     @Autowired
     SessionService sessions;
     @Autowired
-    BoardService board;
+    TokenCommands tokenCommands;
     @Autowired
     MapService maps;
     @Autowired
@@ -99,7 +99,7 @@ class ResizeMapTests {
 
     @Test
     void growingUpAndLeftMovesTheCornerAndLeavesTheContentWhereItIs() {
-        board.addToken(gm, sessionId, town,
+        tokenCommands.addToken(gm, sessionId, town,
                 new AddTokenCommand(TokenType.NPC, "Orc", null, 105, 105, "#00ff00", null, null));
 
         maps.resizeMap(gm, sessionId, town, new ResizeMapCommand(2, 3, 1, 0));
@@ -184,10 +184,10 @@ class ResizeMapTests {
 
     @Test
     void growingKeepsWhatThePcsHaveExploredAndRevealsNothingNew() {
-        UUID pc = board.addToken(gm, sessionId, town,
+        UUID pc = tokenCommands.addToken(gm, sessionId, town,
                 new AddTokenCommand(TokenType.PC, "Aria", null, 700, 700, "#ff0000", player.participantId(), null))
                 .token().id();
-        board.setVision(gm, sessionId, town, new SetVisionCommand(pc, 6));
+        tokenCommands.setVision(gm, sessionId, town, new SetVisionCommand(pc, 6));
         maps.updateFogSettings(gm, sessionId, town, new FogSettings(true, false));
         FogContext before = fog.context(town);
         assertThat(before.explored().at(700, 700)).isTrue();
@@ -208,7 +208,7 @@ class ResizeMapTests {
 
     @Test
     void shrinkingFromTheTopAndLeftMovesTheCornerInwardAndLeavesTheContentWhereItIs() {
-        board.addToken(gm, sessionId, town,
+        tokenCommands.addToken(gm, sessionId, town,
                 new AddTokenCommand(TokenType.NPC, "Orc", null, 805, 805, "#00ff00", null, null));
 
         BoardEvent event = maps.resizeMap(gm, sessionId, town, new ResizeMapCommand(-10, -5, -2, 1));
@@ -226,10 +226,10 @@ class ResizeMapTests {
 
     @Test
     void shrinkingKeepsWhatThePcsHaveExploredOnTheRemainingSquares() {
-        UUID pc = board.addToken(gm, sessionId, town,
+        UUID pc = tokenCommands.addToken(gm, sessionId, town,
                 new AddTokenCommand(TokenType.PC, "Aria", null, 700, 700, "#ff0000", player.participantId(), null))
                 .token().id();
-        board.setVision(gm, sessionId, town, new SetVisionCommand(pc, 6));
+        tokenCommands.setVision(gm, sessionId, town, new SetVisionCommand(pc, 6));
         maps.updateFogSettings(gm, sessionId, town, new FogSettings(true, false));
         assertThat(fog.context(town).explored().at(700, 700)).isTrue();
 

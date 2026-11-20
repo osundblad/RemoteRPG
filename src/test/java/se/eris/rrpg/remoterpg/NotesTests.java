@@ -16,7 +16,7 @@ import se.eris.rrpg.remoterpg.dto.RemoveNoteCommand;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.UpdateNoteCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
-import se.eris.rrpg.remoterpg.service.BoardService;
+import se.eris.rrpg.remoterpg.service.NoteCommands;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
 import java.util.List;
@@ -33,7 +33,7 @@ class NotesTests {
     @Autowired
     SessionService sessions;
     @Autowired
-    BoardService board;
+    NoteCommands noteCommands;
 
     ParticipantPrincipal gm;
     ParticipantPrincipal player;
@@ -51,7 +51,7 @@ class NotesTests {
     }
 
     private UUID addNote() {
-        return board.addNote(gm, sessionId, mapId, new AddNoteCommand(UUID.randomUUID(), "Secret door", 40, 60))
+        return noteCommands.addNote(gm, sessionId, mapId, new AddNoteCommand(UUID.randomUUID(), "Secret door", 40, 60))
                 .note().id();
     }
 
@@ -68,7 +68,7 @@ class NotesTests {
         assertThat(notesOf(gm)).extracting(NoteDto::id).containsExactly(note);
         assertThat(notesOf(player)).isEmpty();
 
-        board.updateNote(gm, sessionId, mapId,
+        noteCommands.updateNote(gm, sessionId, mapId,
                 new UpdateNoteCommand(note, "Secret door", "There is a hidden door here.", "DC 15 to find", true));
 
         assertThat(notesOf(player)).extracting(NoteDto::id).containsExactly(note);
@@ -77,7 +77,7 @@ class NotesTests {
     @Test
     void playersNeverSeeTheGmSection() {
         UUID note = addNote();
-        board.updateNote(gm, sessionId, mapId,
+        noteCommands.updateNote(gm, sessionId, mapId,
                 new UpdateNoteCommand(note, "Secret door", "A hidden door.", "Trapped!", true));
 
         NoteDto forGm = notesOf(gm).getFirst();
@@ -91,10 +91,10 @@ class NotesTests {
     @Test
     void movePersistsOnlyWhenDone() {
         UUID note = addNote();
-        board.moveNote(gm, sessionId, mapId, new MoveNoteCommand(note, 10, 10, false));
+        noteCommands.moveNote(gm, sessionId, mapId, new MoveNoteCommand(note, 10, 10, false));
         assertThat(notesOf(gm).getFirst().x()).isEqualTo(40); // in-flight update is not persisted
 
-        board.moveNote(gm, sessionId, mapId, new MoveNoteCommand(note, 123, 456, true));
+        noteCommands.moveNote(gm, sessionId, mapId, new MoveNoteCommand(note, 123, 456, true));
         assertThat(notesOf(gm).getFirst().x()).isEqualTo(123);
         assertThat(notesOf(gm).getFirst().y()).isEqualTo(456);
     }
@@ -102,12 +102,12 @@ class NotesTests {
     @Test
     void aNoteCannotBeAddedWithTheIdOfANoteInAnotherCampaign_whichItWouldOtherwiseTakeOver() {
         UUID theirs = addNote();
-        board.updateNote(gm, sessionId, mapId, new UpdateNoteCommand(theirs, "Secret door", "", "Behind the shelf", true));
+        noteCommands.updateNote(gm, sessionId, mapId, new UpdateNoteCommand(theirs, "Secret door", "", "Behind the shelf", true));
         SessionInfo mine = sessions.create(new CreateSessionRequest("Another campaign", "Mallory"));
         var otherGm = new ParticipantPrincipal(mine.participantId(), mine.sessionId(), Role.GM);
         UUID myMap = sessions.snapshot(otherGm, mine.sessionId()).maps().getFirst().id();
 
-        assertThatThrownBy(() -> board.addNote(otherGm, mine.sessionId(), myMap,
+        assertThatThrownBy(() -> noteCommands.addNote(otherGm, mine.sessionId(), myMap,
                 new AddNoteCommand(theirs, "Mine now", 1, 1)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
         // The note stays where it was, as it was.
@@ -120,13 +120,13 @@ class NotesTests {
     @Test
     void theGmRemovesANote() {
         UUID note = addNote();
-        board.removeNote(gm, sessionId, mapId, new RemoveNoteCommand(note));
+        noteCommands.removeNote(gm, sessionId, mapId, new RemoveNoteCommand(note));
         assertThat(notesOf(gm)).isEmpty();
     }
 
     @Test
     void aBlankTitleBecomesADefault() {
-        UUID note = board.addNote(gm, sessionId, mapId, new AddNoteCommand(UUID.randomUUID(), "   ", 0, 0)).note().id();
+        UUID note = noteCommands.addNote(gm, sessionId, mapId, new AddNoteCommand(UUID.randomUUID(), "   ", 0, 0)).note().id();
         assertThat(notesOf(gm)).filteredOn(n -> n.id().equals(note)).first()
                 .extracting(NoteDto::title).isEqualTo("Note");
     }
@@ -134,25 +134,25 @@ class NotesTests {
     @Test
     void playersCannotAddMoveEditOrRemoveNotes() {
         UUID note = addNote();
-        assertThatThrownBy(() -> board.addNote(player, sessionId, mapId,
+        assertThatThrownBy(() -> noteCommands.addNote(player, sessionId, mapId,
                 new AddNoteCommand(UUID.randomUUID(), "Mine", 0, 0)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> board.moveNote(player, sessionId, mapId, new MoveNoteCommand(note, 1, 1, true)))
+        assertThatThrownBy(() -> noteCommands.moveNote(player, sessionId, mapId, new MoveNoteCommand(note, 1, 1, true)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> board.updateNote(player, sessionId, mapId,
+        assertThatThrownBy(() -> noteCommands.updateNote(player, sessionId, mapId,
                 new UpdateNoteCommand(note, "Hacked", "", "", true)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> board.removeNote(player, sessionId, mapId, new RemoveNoteCommand(note)))
+        assertThatThrownBy(() -> noteCommands.removeNote(player, sessionId, mapId, new RemoveNoteCommand(note)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
     }
 
     @Test
     void anAlreadyRevealedNoteThatIsHiddenAgainDisappearsFromPlayers() {
         UUID note = addNote();
-        board.updateNote(gm, sessionId, mapId, new UpdateNoteCommand(note, "T", "p", "g", true));
+        noteCommands.updateNote(gm, sessionId, mapId, new UpdateNoteCommand(note, "T", "p", "g", true));
         assertThat(notesOf(player)).hasSize(1);
 
-        board.updateNote(gm, sessionId, mapId, new UpdateNoteCommand(note, "T", "p", "g", false));
+        noteCommands.updateNote(gm, sessionId, mapId, new UpdateNoteCommand(note, "T", "p", "g", false));
         assertThat(notesOf(player)).isEmpty();
     }
 }

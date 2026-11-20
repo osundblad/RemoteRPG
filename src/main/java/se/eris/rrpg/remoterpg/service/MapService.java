@@ -238,14 +238,14 @@ public class MapService {
             throw Errors.badRequest("A placement area must be between one square and " + MAX_WORLD_SIZE
                     + " pixels each way");
         }
-        BoardService.requireCoordinate(area.x());
-        BoardService.requireCoordinate(area.y());
+        BoardValidation.requireCoordinate(area.x());
+        BoardValidation.requireCoordinate(area.y());
         return area.toArea();
     }
 
     static void requireDefaultVision(int visionRadius) {
-        if (visionRadius < 1 || visionRadius > BoardService.MAX_VISION_RADIUS) {
-            throw Errors.badRequest("Default vision must be between 1 and " + BoardService.MAX_VISION_RADIUS
+        if (visionRadius < 1 || visionRadius > BoardValidation.MAX_VISION_RADIUS) {
+            throw Errors.badRequest("Default vision must be between 1 and " + BoardValidation.MAX_VISION_RADIUS
                     + " squares");
         }
     }
@@ -338,13 +338,13 @@ public class MapService {
 
     /**
      * Whether a side from {@code start}, {@code size} long, reaches past where anything can be placed (±
-     * {@link BoardService#MAX_COORDINATE}) further than it did: nothing could be placed there, and the campaign could
+     * {@link BoardValidation#MAX_COORDINATE}) further than it did: nothing could be placed there, and the campaign could
      * not be imported again.
      */
     private static boolean movesOffTheBoard(long start, long size, int startBefore, int sizeBefore) {
         long end = start + size;
-        return (start < -BoardService.MAX_COORDINATE && start < startBefore)
-                || (end > BoardService.MAX_COORDINATE && end > (long) startBefore + sizeBefore);
+        return (start < -BoardValidation.MAX_COORDINATE && start < startBefore)
+                || (end > BoardValidation.MAX_COORDINATE && end > (long) startBefore + sizeBefore);
     }
 
     /** Deletes a map with everything on it. A campaign always keeps at least one map. */

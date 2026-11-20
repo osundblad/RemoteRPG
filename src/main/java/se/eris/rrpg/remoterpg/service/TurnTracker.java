@@ -1,0 +1,262 @@
+package se.eris.rrpg.remoterpg.service;
+
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import se.eris.rrpg.remoterpg.domain.CampaignState;
+import se.eris.rrpg.remoterpg.domain.GameMap;
+import se.eris.rrpg.remoterpg.domain.Token;
+import se.eris.rrpg.remoterpg.domain.TokenState;
+import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.MapDto;
+import se.eris.rrpg.remoterpg.dto.SetActedCommand;
+import se.eris.rrpg.remoterpg.dto.SetTokenStateCommand;
+import se.eris.rrpg.remoterpg.dto.StatesCommand;
+import se.eris.rrpg.remoterpg.dto.SetTurnCommand;
+import se.eris.rrpg.remoterpg.dto.TurnsCommand;
+import se.eris.rrpg.remoterpg.dto.TokenDto;
+import se.eris.rrpg.remoterpg.repository.CampaignStateRepository;
+import se.eris.rrpg.remoterpg.repository.GameMapRepository;
+import se.eris.rrpg.remoterpg.repository.TokenRepository;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+import static se.eris.rrpg.remoterpg.service.BoardValidation.*;
+
+/**
+ * Turns and states on a map: the turn order, who has acted, and the states on tokens counting down.
+ */
+@Service
+@Transactional
+public class TurnTracker {
+
+    private final BoardAccess access;
+    private final TokenRepository tokens;
+    private final GameMapRepository maps;
+    private final FogService fog;
+    private final CampaignStateRepository campaignStates;
+
+    public TurnTracker(BoardAccess access, TokenRepository tokens, GameMapRepository maps, FogService fog,
+                       CampaignStateRepository campaignStates) {
+        this.access = access;
+        this.tokens = tokens;
+        this.maps = maps;
+        this.fog = fog;
+        this.campaignStates = campaignStates;
+    }
+
+    /**
+     * Turns turn tracking on or off (GM). Turning it on starts at Turn 1 with nobody having acted, except those in a
+     * state that keeps them from acting.
+     */
+    public List<BoardEvent> setTurnsEnabled(ParticipantPrincipal actor, UUID sessionId, UUID mapId, TurnsCommand cmd) {
+        GameMap map = access.gmMap(actor, sessionId, mapId);
+        if (cmd == null) {
+            throw Errors.badRequest("Turns setting is required");
+        }
+        if (cmd.enabled() == map.isTurnsEnabled()) {
+            return List.of(BoardEvent.mapUpdated(MapDto.from(map)));
+        }
+        map.setTurnsEnabled(cmd.enabled());
+        List<BoardEvent> events = new ArrayList<>();
+        if (cmd.enabled()) {
+            map.setTurn(1);
+            events.addAll(resetActed(map));
+        }
+        events.addFirst(BoardEvent.mapUpdated(MapDto.from(maps.save(map))));
+        return events;
+    }
+
+    /**
+     * The New turn button (GM): the counter moves on by one, the states that last turns count down, and nobody has
+     * acted any more, except those still in a state that keeps them from acting.
+     */
+    public List<BoardEvent> nextTurn(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
+        GameMap map = turnsMap(access.gmMap(actor, sessionId, mapId));
+        if (map.getTurn() >= MAX_TURN) {
+            throw Errors.badRequest("Turn must be between 1 and " + MAX_TURN);
+        }
+        map.setTurn(map.getTurn() + 1);
+        List<BoardEvent> events = new ArrayList<>();
+        events.add(BoardEvent.mapUpdated(MapDto.from(maps.save(map))));
+        Set<UUID> noAction = noActionStates(map);
+        for (Token token : tokens.findByMapIdForUpdate(mapId)) {
+            boolean wasActed = token.isActed();
+            boolean changed = countDownStates(token);
+            token.setActed(heldBack(token, noAction));
+            if (changed || token.isActed() != wasActed) {
+                events.add(BoardEvent.tokenUpdated(mapId, TokenDto.from(tokens.save(token))));
+            }
+        }
+        return events;
+    }
+
+    /** One turn less for each of the token's states that lasts turns; those that run out are cleared. */
+    private static boolean countDownStates(Token token) {
+        boolean changed = false;
+        for (Iterator<TokenState> it = token.getStates().iterator(); it.hasNext(); ) {
+            TokenState state = it.next();
+            if (state.getTurnsLeft() != null) {
+                changed = true;
+                if (state.getTurnsLeft() <= 1) {
+                    it.remove();
+                } else {
+                    state.setTurnsLeft(state.getTurnsLeft() - 1);
+                }
+            }
+        }
+        return changed;
+    }
+
+    /** Corrects the turn counter (GM); who has acted is left alone. */
+    public BoardEvent setTurn(ParticipantPrincipal actor, UUID sessionId, UUID mapId, SetTurnCommand cmd) {
+        GameMap map = turnsMap(access.gmMap(actor, sessionId, mapId));
+        if (cmd == null) {
+            throw Errors.badRequest("Turn is required");
+        }
+        requireTurn(cmd.turn());
+        map.setTurn(cmd.turn());
+        return BoardEvent.mapUpdated(MapDto.from(maps.save(map)));
+    }
+
+    /** Marks a PC or NPC as having acted this turn, or not. The GM marks any token, a player only those they control. */
+    public BoardEvent setActed(ParticipantPrincipal actor, UUID sessionId, UUID mapId, SetActedCommand cmd) {
+        turnsMap(access.mapFor(actor, sessionId, mapId));
+        if (cmd == null || cmd.tokenId() == null) {
+            throw Errors.badRequest("Token id is required");
+        }
+        Token token = tokens.findByIdAndMapId(cmd.tokenId(), mapId)
+                .orElseThrow(() -> Errors.notFound("Token not found"));
+        if (!actor.isGm() && !actor.participantId().equals(token.getOwnerParticipantId())) {
+            throw Errors.forbidden("You can only mark your own token");
+        }
+        token.setActed(cmd.acted());
+        return BoardEvent.tokenUpdated(mapId, TokenDto.from(tokens.save(token)));
+    }
+
+    /**
+     * Turns the PC/NPC states on a map on or off, and whether their turns left are for the GM only (GM). The tokens keep
+     * their states while they are off. Showing or hiding the turns left resends the tokens that have any, so the
+     * players get or lose them. Turning them on while turns are tracked marks those in a state that keeps them from
+     * acting as having acted.
+     */
+    public List<BoardEvent> setStatesEnabled(ParticipantPrincipal actor, UUID sessionId, UUID mapId, StatesCommand cmd) {
+        GameMap map = access.gmMap(actor, sessionId, mapId);
+        if (cmd == null || (cmd.enabled() == null && cmd.turnsGmOnly() == null)) {
+            throw Errors.badRequest("States setting is required");
+        }
+        boolean switchedOn = Boolean.TRUE.equals(cmd.enabled()) && !map.isStatesEnabled();
+        if (cmd.enabled() != null) {
+            map.setStatesEnabled(cmd.enabled());
+        }
+        boolean turnsShownChanged = cmd.turnsGmOnly() != null && cmd.turnsGmOnly() != map.isStateTurnsGmOnly();
+        if (cmd.turnsGmOnly() != null) {
+            map.setStateTurnsGmOnly(cmd.turnsGmOnly());
+        }
+        List<BoardEvent> events = new ArrayList<>();
+        events.add(BoardEvent.mapUpdated(MapDto.from(maps.save(map))));
+        if (turnsShownChanged) {
+            fog.mapChanged(map);
+            tokens.findByMapIdOrderByCreatedAt(mapId).stream()
+                    .filter(t -> t.getStates().stream().anyMatch(s -> s.getTurnsLeft() != null))
+                    .forEach(t -> events.add(BoardEvent.tokenUpdated(mapId, TokenDto.from(t))));
+        }
+        if (switchedOn && map.isTurnsEnabled()) {
+            Set<UUID> noAction = noActionStates(map);
+            for (Token token : tokens.findByMapIdOrderByCreatedAt(mapId)) {
+                if (!token.isActed() && heldBack(token, noAction)) {
+                    token.setActed(true);
+                    events.removeIf(e -> e.token() != null && e.token().id().equals(token.getId()));
+                    events.add(BoardEvent.tokenUpdated(mapId, TokenDto.from(tokens.save(token))));
+                }
+            }
+        }
+        return events;
+    }
+
+    /**
+     * Puts a PC or NPC in a campaign state or takes it out of it: the GM any, a player those they control. Setting a
+     * state it is already in replaces its number of turns. Put in a state that keeps it from acting, on a map that
+     * tracks turns, it is marked as having acted; taken out of it, it keeps the mark until the next turn.
+     */
+    public BoardEvent setTokenState(ParticipantPrincipal actor, UUID sessionId, UUID mapId, SetTokenStateCommand cmd) {
+        GameMap map = access.mapFor(actor, sessionId, mapId);
+        if (!map.isStatesEnabled()) {
+            throw Errors.badRequest("States are not used on this map");
+        }
+        if (cmd == null || cmd.tokenId() == null || cmd.stateId() == null) {
+            throw Errors.badRequest("Token and state are required");
+        }
+        Token token = tokens.findForUpdate(cmd.tokenId(), mapId)
+                .orElseThrow(() -> Errors.notFound("Token not found"));
+        if (!actor.isGm() && !actor.participantId().equals(token.getOwnerParticipantId())) {
+            throw Errors.forbidden("You can only change the states of your own token");
+        }
+        CampaignState state = campaignStates.findById(cmd.stateId())
+                .filter(s -> s.getSessionId().equals(sessionId))
+                .orElseThrow(() -> Errors.notFound("State not found"));
+        token.getStates().removeIf(s -> s.getStateId().equals(state.getId()));
+        if (cmd.on()) {
+            if (cmd.turns() != null) {
+                if (!state.isHasDuration()) {
+                    throw Errors.badRequest(state.getName() + " cannot last a number of turns");
+                }
+                if (!map.isTurnsEnabled()) {
+                    throw Errors.badRequest("Turns are not tracked on this map");
+                }
+                if (cmd.turns() < 1 || cmd.turns() > MAX_STATE_TURNS) {
+                    throw Errors.badRequest("Turns must be between 1 and " + MAX_STATE_TURNS);
+                }
+            }
+            token.getStates().add(new TokenState(state.getId(), cmd.turns()));
+            if (!state.isMayAct() && map.isTurnsEnabled()) {
+                token.setActed(true);
+            }
+        }
+        return BoardEvent.tokenUpdated(mapId, TokenDto.from(tokens.save(token)));
+    }
+
+    private static GameMap turnsMap(GameMap map) {
+        if (!map.isTurnsEnabled()) {
+            throw Errors.badRequest("Turns are not tracked on this map");
+        }
+        return map;
+    }
+
+    /**
+     * Clears every acted mark on the map, except on those in a state that keeps them from acting, who get one; an update
+     * for each token that changed.
+     */
+    private List<BoardEvent> resetActed(GameMap map) {
+        Set<UUID> noAction = noActionStates(map);
+        List<BoardEvent> events = new ArrayList<>();
+        for (Token token : tokens.findByMapIdOrderByCreatedAt(map.getId())) {
+            boolean acted = heldBack(token, noAction);
+            if (token.isActed() != acted) {
+                token.setActed(acted);
+                events.add(BoardEvent.tokenUpdated(map.getId(), TokenDto.from(tokens.save(token))));
+            }
+        }
+        return events;
+    }
+
+    /** The campaign's states that keep a PC/NPC from acting, if the map uses states (none otherwise). */
+    private Set<UUID> noActionStates(GameMap map) {
+        if (!map.isStatesEnabled()) {
+            return Set.of();
+        }
+        return campaignStates.findBySessionIdOrderBySortOrder(map.getSessionId()).stream()
+                .filter(s -> !s.isMayAct())
+                .map(CampaignState::getId)
+                .collect(Collectors.toSet());
+    }
+
+    private static boolean heldBack(Token token, Set<UUID> noAction) {
+        return token.getStates().stream().anyMatch(s -> noAction.contains(s.getStateId()));
+    }
+}

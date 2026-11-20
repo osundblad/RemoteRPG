@@ -18,7 +18,7 @@ import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
-import se.eris.rrpg.remoterpg.service.BoardService;
+import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
@@ -36,7 +36,7 @@ class TokenRotationTests {
     @Autowired
     SessionService sessions;
     @Autowired
-    BoardService board;
+    TokenCommands tokenCommands;
     @Autowired
     MapService maps;
 
@@ -68,7 +68,7 @@ class TokenRotationTests {
         UUID id = addToken(TokenType.PC, player.participantId());
 
         // When
-        BoardEvent event = board.moveToken(gm, sessionId, mapId, new MoveTokenCommand(id, 100, 100, 90.0, true));
+        BoardEvent event = tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(id, 100, 100, 90.0, true));
 
         // Then
         assertThat(event.token().rotation()).isEqualTo(90);
@@ -80,19 +80,19 @@ class TokenRotationTests {
     void moveToken_anglesAreKeptBetween0And360() {
         UUID id = addToken(TokenType.NPC, null);
 
-        board.moveToken(gm, sessionId, mapId, new MoveTokenCommand(id, 100, 100, -90.0, true));
+        tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(id, 100, 100, -90.0, true));
         assertThat(tokenOf(gm, id).rotation()).isEqualTo(270);
 
-        board.moveToken(gm, sessionId, mapId, new MoveTokenCommand(id, 100, 100, 375.0, true));
+        tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(id, 100, 100, 375.0, true));
         assertThat(tokenOf(gm, id).rotation()).isEqualTo(15);
     }
 
     @Test
     void moveToken_movingWithoutAnAngleKeepsTheWayTheTokenFaces() {
         UUID id = addToken(TokenType.NPC, null);
-        board.moveToken(gm, sessionId, mapId, new MoveTokenCommand(id, 100, 100, 45.0, true));
+        tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(id, 100, 100, 45.0, true));
 
-        BoardEvent moved = board.moveToken(gm, sessionId, mapId, new MoveTokenCommand(id, 200, 210, true));
+        BoardEvent moved = tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(id, 200, 210, true));
 
         assertThat(moved.token().rotation()).isEqualTo(45);
         TokenDto token = tokenOf(gm, id);
@@ -104,7 +104,7 @@ class TokenRotationTests {
     void moveToken_aTurnInFlightIsRelayedButNotStored() {
         UUID id = addToken(TokenType.NPC, null);
 
-        BoardEvent event = board.moveToken(gm, sessionId, mapId, new MoveTokenCommand(id, 100, 100, 30.0, false));
+        BoardEvent event = tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(id, 100, 100, 30.0, false));
 
         assertThat(event.token().rotation()).isEqualTo(30);
         assertThat(tokenOf(gm, id).rotation()).isZero();
@@ -116,11 +116,11 @@ class TokenRotationTests {
         UUID npc = addToken(TokenType.NPC, null);
 
         // When / Then
-        board.moveToken(player, sessionId, mapId, new MoveTokenCommand(own, 100, 100, 180.0, true));
+        tokenCommands.moveToken(player, sessionId, mapId, new MoveTokenCommand(own, 100, 100, 180.0, true));
         assertThat(tokenOf(gm, own).rotation()).isEqualTo(180);
 
         // When / Then
-        assertThatThrownBy(() -> board.moveToken(player, sessionId, mapId,
+        assertThatThrownBy(() -> tokenCommands.moveToken(player, sessionId, mapId,
                 new MoveTokenCommand(npc, 100, 100, 180.0, true)))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("403");
@@ -131,7 +131,7 @@ class TokenRotationTests {
     void moveToken_anAngleThatIsNotANumber_isRejected() {
         UUID id = addToken(TokenType.NPC, null);
 
-        assertThatThrownBy(() -> board.moveToken(gm, sessionId, mapId,
+        assertThatThrownBy(() -> tokenCommands.moveToken(gm, sessionId, mapId,
                 new MoveTokenCommand(id, 100, 100, Double.NaN, true)))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("400");
@@ -140,16 +140,16 @@ class TokenRotationTests {
     @Test
     void copyTokens_aCopyOnAnotherMap_facesTheSameWay() {
         UUID id = addToken(TokenType.NPC, null);
-        board.moveToken(gm, sessionId, mapId, new MoveTokenCommand(id, 100, 100, 60.0, true));
+        tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(id, 100, 100, 60.0, true));
         UUID cellar = maps.addMap(gm, sessionId, new AddMapCommand("Cellar")).map().id();
 
-        List<BoardEvent> copies = board.copyTokens(gm, sessionId, cellar, new CopyTokensCommand(List.of(id), 35, 35));
+        List<BoardEvent> copies = tokenCommands.copyTokens(gm, sessionId, cellar, new CopyTokensCommand(List.of(id), 35, 35));
 
         assertThat(copies).singleElement().extracting(e -> e.token().rotation()).isEqualTo(60.0);
     }
 
     private UUID addToken(TokenType type, UUID owner) {
-        return board.addToken(gm, sessionId, mapId, new AddTokenCommand(type, "Hero", null, 100, 100, "#ff0000",
+        return tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(type, "Hero", null, 100, 100, "#ff0000",
                 owner, null)).token().id();
     }
 

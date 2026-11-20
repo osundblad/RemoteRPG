@@ -33,7 +33,10 @@ import se.eris.rrpg.remoterpg.dto.WallIdCommand;
 import se.eris.rrpg.remoterpg.fog.FogContext;
 import se.eris.rrpg.remoterpg.repository.WallRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
-import se.eris.rrpg.remoterpg.service.BoardService;
+import se.eris.rrpg.remoterpg.service.BoardSettings;
+import se.eris.rrpg.remoterpg.service.DrawingCommands;
+import se.eris.rrpg.remoterpg.service.TokenCommands;
+import se.eris.rrpg.remoterpg.service.WallCommands;
 import se.eris.rrpg.remoterpg.service.FogChanged;
 import se.eris.rrpg.remoterpg.service.FogService;
 import se.eris.rrpg.remoterpg.service.MapService;
@@ -60,7 +63,13 @@ class FogOfWarTests {
     @Autowired
     SessionService sessions;
     @Autowired
-    BoardService board;
+    TokenCommands tokenCommands;
+    @Autowired
+    BoardSettings boardSettings;
+    @Autowired
+    WallCommands wallCommands;
+    @Autowired
+    DrawingCommands drawingCommands;
     @Autowired
     FogService fog;
     @Autowired
@@ -88,16 +97,16 @@ class FogOfWarTests {
         player = new ParticipantPrincipal(p.participantId(), sessionId, Role.PLAYER);
 
         // PC at (210,210) is explicitly activated to see 6 squares = 420 px.
-        pc = board.addToken(gm, sessionId, mapId,
+        pc = tokenCommands.addToken(gm, sessionId, mapId,
                 new AddTokenCommand(TokenType.PC, "Alice", null, 210, 210, "#ff0000", player.participantId(), null))
                 .token().id();
-        board.setVision(gm, sessionId, mapId, new SetVisionCommand(pc, 6));
-        nearNpc = board.addToken(gm, sessionId, mapId,
+        tokenCommands.setVision(gm, sessionId, mapId, new SetVisionCommand(pc, 6));
+        nearNpc = tokenCommands.addToken(gm, sessionId, mapId,
                 new AddTokenCommand(TokenType.NPC, "Near goblin", null, 350, 210, "#00ff00", null, null)).token().id();
-        farNpc = board.addToken(gm, sessionId, mapId,
+        farNpc = tokenCommands.addToken(gm, sessionId, mapId,
                 new AddTokenCommand(TokenType.NPC, "Far dragon", null, 1800, 1200, "#00ff00", null, null)).token().id();
-        board.setTokenRevealed(gm, sessionId, mapId, new RevealTokenCommand(nearNpc, true));
-        board.setTokenRevealed(gm, sessionId, mapId, new RevealTokenCommand(farNpc, true));
+        tokenCommands.setTokenRevealed(gm, sessionId, mapId, new RevealTokenCommand(nearNpc, true));
+        tokenCommands.setTokenRevealed(gm, sessionId, mapId, new RevealTokenCommand(farNpc, true));
     }
 
     private void settings(boolean fogEnabled, boolean auto) {
@@ -148,7 +157,7 @@ class FogOfWarTests {
     @Test
     void theGmsPlayerViewLooksFromAPreviewPc_withoutThePlayersGainingAnything() {
         settings(true, false);
-        board.recalculateFog(gm, sessionId, mapId);
+        wallCommands.recalculateFog(gm, sessionId, mapId);
         MapBoardDto before = mapOf(player);
         long fogChanges = events.stream(FogChanged.class).count();
 
@@ -182,14 +191,14 @@ class FogOfWarTests {
     void hiddenNpcMovesAreNotRelayedToPlayers() {
         settings(true, false);
 
-        BoardEvent hiddenMove = board.moveToken(gm, sessionId, mapId, new MoveTokenCommand(farNpc, 1700, 1200, false));
+        BoardEvent hiddenMove = tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(farNpc, 1700, 1200, false));
         assertThat(filter.forPlayers(hiddenMove)).isNull();
 
-        BoardEvent hiddenDrop = board.moveToken(gm, sessionId, mapId, new MoveTokenCommand(farNpc, 1700, 1200, true));
+        BoardEvent hiddenDrop = tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(farNpc, 1700, 1200, true));
         // Stays out of sight, but players that knew about the token are told to forget it.
         assertThat(filter.forPlayers(hiddenDrop).type()).isEqualTo(EventType.TOKEN_REMOVED);
 
-        BoardEvent intoView = board.moveToken(gm, sessionId, mapId, new MoveTokenCommand(farNpc, 300, 300, true));
+        BoardEvent intoView = tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(farNpc, 300, 300, true));
         // Passed through, but without the character id.
         assertThat(filter.forPlayers(intoView)).isEqualTo(BoardEvent.tokenMoved(mapId, intoView.token().redacted(true), true));
     }
@@ -200,7 +209,7 @@ class FogOfWarTests {
         MapBoardDto before = mapOf(player);
 
         // The player walks their PC right next to the dragon...
-        BoardEvent move = board.moveToken(player, sessionId, mapId, new MoveTokenCommand(pc, 1750, 1150, true));
+        BoardEvent move = tokenCommands.moveToken(player, sessionId, mapId, new MoveTokenCommand(pc, 1750, 1150, true));
 
         // ...and learns nothing: the bitmap and the visible tokens are unchanged.
         MapBoardDto after = mapOf(player);
@@ -209,7 +218,7 @@ class FogOfWarTests {
         assertThat(filter.forPlayers(move)).isNotNull(); // the PC itself is always known
 
         // The GM presses the button.
-        board.recalculateFog(gm, sessionId, mapId);
+        wallCommands.recalculateFog(gm, sessionId, mapId);
 
         MapBoardDto revealed = mapOf(player);
         assertThat(revealed.tokens().stream().map(TokenDto::id)).contains(farNpc);
@@ -221,7 +230,7 @@ class FogOfWarTests {
         settings(true, true);
         assertThat(tokenIdsSeenBy(player)).doesNotContain(farNpc);
 
-        board.moveToken(player, sessionId, mapId, new MoveTokenCommand(pc, 1750, 1150, true));
+        tokenCommands.moveToken(player, sessionId, mapId, new MoveTokenCommand(pc, 1750, 1150, true));
 
         assertThat(tokenIdsSeenBy(player)).contains(farNpc);
     }
@@ -235,9 +244,9 @@ class FogOfWarTests {
         settings(true, true);
 
         for (int i = 0; i < 30; i++) {
-            board.moveToken(player, sessionId, mapId, new MoveTokenCommand(pc, i % 2 == 0 ? 1750 : 210, 1150, true));
+            tokenCommands.moveToken(player, sessionId, mapId, new MoveTokenCommand(pc, i % 2 == 0 ? 1750 : 210, 1150, true));
         }
-        board.moveToken(player, sessionId, mapId, new MoveTokenCommand(pc, 1750, 1150, true));
+        tokenCommands.moveToken(player, sessionId, mapId, new MoveTokenCommand(pc, 1750, 1150, true));
 
         assertThat(tokenIdsSeenBy(player)).contains(farNpc);
         assertThat(known().visible().at(1750, 1150)).isTrue();
@@ -247,10 +256,10 @@ class FogOfWarTests {
     @Test
     void exploredAreasStayExploredButNpcsLeaveTheFieldOfVision() {
         settings(true, true);
-        board.addStroke(gm, sessionId, mapId, new AddStrokeCommand("#000000", 3, List.of(200.0, 250.0, 260.0, 250.0)));
+        drawingCommands.addStroke(gm, sessionId, mapId, new AddStrokeCommand("#000000", 3, List.of(200.0, 250.0, 260.0, 250.0)));
         assertThat(mapOf(player).strokes()).hasSize(1);
 
-        board.moveToken(player, sessionId, mapId, new MoveTokenCommand(pc, 1750, 1150, true));
+        tokenCommands.moveToken(player, sessionId, mapId, new MoveTokenCommand(pc, 1750, 1150, true));
 
         // The goblin is out of sight again, but the drawing stays: that area has been explored.
         assertThat(tokenIdsSeenBy(player)).doesNotContain(nearNpc);
@@ -264,7 +273,7 @@ class FogOfWarTests {
     void drawingsInUnexploredAreasAreHidden() {
         settings(true, false);
 
-        BoardEvent far = board.addStroke(gm, sessionId, mapId, new AddStrokeCommand("#000000", 3,
+        BoardEvent far = drawingCommands.addStroke(gm, sessionId, mapId, new AddStrokeCommand("#000000", 3,
                 List.of(1500.0, 1000.0, 1600.0, 1000.0)));
 
         assertThat(filter.forPlayers(far)).isNull();
@@ -274,9 +283,9 @@ class FogOfWarTests {
 
     @Test
     void playerDrawingsAreNeverHiddenByFog() {
-        board.updateSettings(gm, sessionId, new SessionSettings(false, false, true));
+        boardSettings.updateSettings(gm, sessionId, new SessionSettings(false, false, true));
 
-        BoardEvent far = board.addStroke(player, sessionId, mapId, new AddStrokeCommand("#000000", 3,
+        BoardEvent far = drawingCommands.addStroke(player, sessionId, mapId, new AddStrokeCommand("#000000", 3,
                 List.of(1500.0, 1000.0, 1600.0, 1000.0)));
 
         assertThat(filter.forPlayers(far)).isEqualTo(far);
@@ -288,8 +297,8 @@ class FogOfWarTests {
         settings(true, true);
         assertThat(tokenIdsSeenBy(player)).contains(nearNpc);
 
-        BoardEvent wall = board.addWall(gm, sessionId, mapId, new AddWallCommand(280, 100, 280, 400, WallKind.WALL));
-        BoardEvent far = board.addWall(gm, sessionId, mapId, new AddWallCommand(1000, 100, 1000, 170, WallKind.WALL));
+        BoardEvent wall = wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(280, 100, 280, 400, WallKind.WALL));
+        BoardEvent far = wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(1000, 100, 1000, 170, WallKind.WALL));
 
         assertThat(tokenIdsSeenBy(player)).doesNotContain(nearNpc);
         assertThat(filter.forPlayers(wall)).isEqualTo(wall);
@@ -301,7 +310,7 @@ class FogOfWarTests {
     @Test
     void aWallIsKnownOnceAPartOfItHasBeenSeen() {
         // The PC at (210,210) sees 420 px: this wall starts in sight and runs far out of it.
-        UUID wall = board.addWall(gm, sessionId, mapId, new AddWallCommand(400, 100, 1600, 100, WallKind.WALL))
+        UUID wall = wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(400, 100, 1600, 100, WallKind.WALL))
                 .wall().id();
 
         settings(true, false);
@@ -313,8 +322,8 @@ class FogOfWarTests {
         assertThat(mapOf(gm).walls()).extracting(WallDto::x2).containsExactly(1600.0);
 
         // Seeing the other end too makes the whole wall known; the fog update sends it again, now in full.
-        board.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, 1400, 210, true));
-        board.recalculateFog(gm, sessionId, mapId);
+        tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, 1400, 210, true));
+        wallCommands.recalculateFog(gm, sessionId, mapId);
         WallDto full = new WallDto(wall, 400, 100, 1600, 100, WallKind.WALL, false, false, null);
         assertThat(lastPlayerFogUpdate().revealedWalls()).containsExactly(full);
         assertThat(mapOf(player).walls()).containsExactly(full);
@@ -324,14 +333,14 @@ class FogOfWarTests {
     void aPassageBehindAClosedSecretDoorStaysUnknown() {
         settings(true, false);
         // The PC's room has its right wall at x=280, with a secret door from y=150 to 270 and a passage behind it.
-        UUID above = board.addWall(gm, sessionId, mapId, new AddWallCommand(280, 0, 280, 150, WallKind.WALL)).wall().id();
-        UUID secret = board.addWall(gm, sessionId, mapId, new AddWallCommand(280, 150, 280, 270, WallKind.SECRET_DOOR))
+        UUID above = wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(280, 0, 280, 150, WallKind.WALL)).wall().id();
+        UUID secret = wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(280, 150, 280, 270, WallKind.SECRET_DOOR))
                 .wall().id();
-        UUID below = board.addWall(gm, sessionId, mapId, new AddWallCommand(280, 270, 280, 560, WallKind.WALL)).wall().id();
-        board.addWall(gm, sessionId, mapId, new AddWallCommand(280, 150, 560, 150, WallKind.WALL));
-        board.addWall(gm, sessionId, mapId, new AddWallCommand(280, 270, 560, 270, WallKind.WALL));
+        UUID below = wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(280, 270, 280, 560, WallKind.WALL)).wall().id();
+        wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(280, 150, 560, 150, WallKind.WALL));
+        wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(280, 270, 560, 270, WallKind.WALL));
 
-        board.recalculateFog(gm, sessionId, mapId);
+        wallCommands.recalculateFog(gm, sessionId, mapId);
 
         assertThat(wallIdsSeenBy(player)).containsExactlyInAnyOrder(above, secret, below);
     }
@@ -339,9 +348,9 @@ class FogOfWarTests {
     @Test
     void wallsKeepTheirColourAndASecretDoorShownAsAWallKeepsItsOwn() {
         settings(true, true);
-        BoardEvent wall = board.addWall(gm, sessionId, mapId,
+        BoardEvent wall = wallCommands.addWall(gm, sessionId, mapId,
                 new AddWallCommand(280, 0, 280, 150, WallKind.WALL, "#8B8680"));
-        UUID secret = board.addWall(gm, sessionId, mapId,
+        UUID secret = wallCommands.addWall(gm, sessionId, mapId,
                 new AddWallCommand(280, 150, 280, 270, WallKind.SECRET_DOOR, "#8b8680")).wall().id();
 
         assertThat(wall.wall().color()).isEqualTo("#8b8680");
@@ -349,7 +358,7 @@ class FogOfWarTests {
         assertThat(mapOf(player).walls()).filteredOn(w -> w.id().equals(secret))
                 .extracting(WallDto::kind).containsExactly(WallKind.WALL);
 
-        assertThatThrownBy(() -> board.addWall(gm, sessionId, mapId,
+        assertThatThrownBy(() -> wallCommands.addWall(gm, sessionId, mapId,
                 new AddWallCommand(0, 0, 70, 0, WallKind.WALL, "brown")))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
     }
@@ -357,12 +366,12 @@ class FogOfWarTests {
     @Test
     void exploringAWallSendsItWithTheFogUpdate() {
         settings(true, false);
-        UUID far = board.addWall(gm, sessionId, mapId, new AddWallCommand(1500, 1000, 1500, 1100, WallKind.WALL))
+        UUID far = wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(1500, 1000, 1500, 1100, WallKind.WALL))
                 .wall().id();
         assertThat(wallIdsSeenBy(player)).isEmpty();
 
-        board.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, 1450, 1050, true));
-        board.recalculateFog(gm, sessionId, mapId);
+        tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, 1450, 1050, true));
+        wallCommands.recalculateFog(gm, sessionId, mapId);
 
         assertThat(wallIdsSeenBy(player)).containsExactly(far);
         assertThat(lastPlayerFogUpdate().revealedWalls()).extracting(WallDto::id).containsExactly(far);
@@ -371,11 +380,11 @@ class FogOfWarTests {
     @Test
     void withoutFogPlayersAlsoSeePlainWalls() {
         // The map starts without fog, so a plain wall is shared with the players (they draw it as a black line).
-        BoardEvent wall = board.addWall(gm, sessionId, mapId, new AddWallCommand(280, 100, 280, 400, WallKind.WALL));
+        BoardEvent wall = wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(280, 100, 280, 400, WallKind.WALL));
         assertThat(filter.forPlayers(wall)).isEqualTo(wall);
         assertThat(wallIdsSeenBy(player)).containsExactly(wall.wall().id());
 
-        BoardEvent far = board.addWall(gm, sessionId, mapId, new AddWallCommand(1500, 1000, 1500, 1100, WallKind.WALL));
+        BoardEvent far = wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(1500, 1000, 1500, 1100, WallKind.WALL));
         assertThat(filter.forPlayers(far)).isEqualTo(far);
 
         // Turning fog on takes the unexplored walls back from the players; the GM keeps them.
@@ -384,47 +393,47 @@ class FogOfWarTests {
         assertThat(wallIdsSeenBy(gm)).containsExactlyInAnyOrder(wall.wall().id(), far.wall().id());
 
         // A wall added in unexplored territory while fog is on is not relayed to the players either.
-        BoardEvent another = board.addWall(gm, sessionId, mapId, new AddWallCommand(1000, 100, 1000, 170, WallKind.WALL));
+        BoardEvent another = wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(1000, 100, 1000, 170, WallKind.WALL));
         assertThat(filter.forPlayers(another)).isNull();
     }
 
     @Test
     void doorsBlockOnlyWhileClosed() {
         settings(true, true);
-        UUID door = board.addWall(gm, sessionId, mapId, new AddWallCommand(280, 100, 280, 400, WallKind.DOOR))
+        UUID door = wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(280, 100, 280, 400, WallKind.DOOR))
                 .wall().id();
         assertThat(tokenIdsSeenBy(player)).doesNotContain(nearNpc);
 
-        board.toggleDoor(gm, sessionId, mapId, new WallIdCommand(door));
+        wallCommands.toggleDoor(gm, sessionId, mapId, new WallIdCommand(door));
         assertThat(tokenIdsSeenBy(player)).contains(nearNpc);
 
-        board.toggleDoor(gm, sessionId, mapId, new WallIdCommand(door));
+        wallCommands.toggleDoor(gm, sessionId, mapId, new WallIdCommand(door));
         assertThat(tokenIdsSeenBy(player)).doesNotContain(nearNpc);
 
-        board.removeWall(gm, sessionId, mapId, new WallIdCommand(door));
+        wallCommands.removeWall(gm, sessionId, mapId, new WallIdCommand(door));
         assertThat(tokenIdsSeenBy(player)).contains(nearNpc);
     }
 
     @Test
     void windowsBlockOnlyWhileClosed() {
         settings(true, true);
-        UUID window = board.addWall(gm, sessionId, mapId, new AddWallCommand(280, 100, 280, 400, WallKind.WINDOW))
+        UUID window = wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(280, 100, 280, 400, WallKind.WINDOW))
                 .wall().id();
         assertThat(tokenIdsSeenBy(player)).doesNotContain(nearNpc);
 
-        BoardEvent opened = board.toggleDoor(gm, sessionId, mapId, new WallIdCommand(window));
+        BoardEvent opened = wallCommands.toggleDoor(gm, sessionId, mapId, new WallIdCommand(window));
         assertThat(opened.wall().doorOpen()).isTrue();
         assertThat(tokenIdsSeenBy(player)).contains(nearNpc);
 
-        board.toggleDoor(gm, sessionId, mapId, new WallIdCommand(window));
+        wallCommands.toggleDoor(gm, sessionId, mapId, new WallIdCommand(window));
         assertThat(tokenIdsSeenBy(player)).doesNotContain(nearNpc);
     }
 
     @Test
     void playersOnlyKnowWindowsOnceTheirCentreHasBeenSeen() {
-        UUID near = board.addWall(gm, sessionId, mapId, new AddWallCommand(210, 400, 210, 560, WallKind.WINDOW))
+        UUID near = wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(210, 400, 210, 560, WallKind.WINDOW))
                 .wall().id();
-        UUID far = board.addWall(gm, sessionId, mapId, new AddWallCommand(1500, 1000, 1500, 1100, WallKind.WINDOW))
+        UUID far = wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(1500, 1000, 1500, 1100, WallKind.WINDOW))
                 .wall().id();
 
         settings(true, false);
@@ -439,10 +448,10 @@ class FogOfWarTests {
 
     @Test
     void playersOnlyKnowDoorsInExploredAreas() {
-        UUID near = board.addWall(gm, sessionId, mapId, new AddWallCommand(100, 100, 100, 300, WallKind.DOOR)).wall().id();
-        UUID far = board.addWall(gm, sessionId, mapId, new AddWallCommand(1500, 1000, 1500, 1100, WallKind.DOOR))
+        UUID near = wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(100, 100, 100, 300, WallKind.DOOR)).wall().id();
+        UUID far = wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(1500, 1000, 1500, 1100, WallKind.DOOR))
                 .wall().id();
-        UUID wall = board.addWall(gm, sessionId, mapId, new AddWallCommand(700, 700, 700, 800, WallKind.WALL)).wall().id();
+        UUID wall = wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(700, 700, 700, 800, WallKind.WALL)).wall().id();
         assertThat(wallIdsSeenBy(player)).containsExactlyInAnyOrder(near, far, wall); // no fog: doors and plain walls
 
         settings(true, false);
@@ -451,24 +460,24 @@ class FogOfWarTests {
         assertThat(wallIdsSeenBy(gm)).containsExactlyInAnyOrder(near, far, wall);
 
         // Exploring the far door makes it known, and the update says so.
-        board.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, 1500, 1050, true));
-        board.recalculateFog(gm, sessionId, mapId);
+        tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, 1500, 1050, true));
+        wallCommands.recalculateFog(gm, sessionId, mapId);
         assertThat(wallIdsSeenBy(player)).containsExactlyInAnyOrder(near, far);
 
         // Opening a known door is shown to the players; walls in unexplored territory are not.
-        BoardEvent opened = board.toggleDoor(gm, sessionId, mapId, new WallIdCommand(near));
+        BoardEvent opened = wallCommands.toggleDoor(gm, sessionId, mapId, new WallIdCommand(near));
         assertThat(filter.forPlayers(opened)).isEqualTo(opened);
-        BoardEvent newWall = board.addWall(gm, sessionId, mapId, new AddWallCommand(1000, 100, 1000, 170, WallKind.WALL));
+        BoardEvent newWall = wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(1000, 100, 1000, 170, WallKind.WALL));
         assertThat(filter.forPlayers(newWall)).isNull();
     }
 
     @Test
     void aDoorIsOnlyKnownOnceItsCentreHasBeenSeen() {
         // The PC at (210,210) sees 420 px. This door's upper end is in sight, its centre (210,780) is not.
-        UUID longDoor = board.addWall(gm, sessionId, mapId, new AddWallCommand(210, 560, 210, 1000, WallKind.DOOR))
+        UUID longDoor = wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(210, 560, 210, 1000, WallKind.DOOR))
                 .wall().id();
         // This one's centre (210,480) is within sight.
-        UUID shortDoor = board.addWall(gm, sessionId, mapId, new AddWallCommand(210, 400, 210, 560, WallKind.DOOR))
+        UUID shortDoor = wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(210, 400, 210, 560, WallKind.DOOR))
                 .wall().id();
 
         settings(true, false);
@@ -479,7 +488,7 @@ class FogOfWarTests {
     @Test
     void secretDoorsAreHiddenUntilTheGmRevealsThemAndThenBehaveLikeDoors() {
         settings(true, true);
-        UUID secret = board.addWall(gm, sessionId, mapId, new AddWallCommand(280, 100, 280, 400, WallKind.SECRET_DOOR))
+        UUID secret = wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(280, 100, 280, 400, WallKind.SECRET_DOOR))
                 .wall().id();
 
         // It blocks the view like a wall, and to the players it is just that: a plain wall.
@@ -487,13 +496,13 @@ class FogOfWarTests {
         assertThat(mapOf(player).walls()).containsExactly(
                 new WallDto(secret, 280, 100, 280, 400, WallKind.WALL, false, false, null));
         assertThat(wallIdsSeenBy(gm)).containsExactly(secret);
-        assertThatThrownBy(() -> board.toggleDoor(gm, sessionId, mapId, new WallIdCommand(secret)))
+        assertThatThrownBy(() -> wallCommands.toggleDoor(gm, sessionId, mapId, new WallIdCommand(secret)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
-        assertThatThrownBy(() -> board.revealSecretDoor(player, sessionId, mapId, new WallIdCommand(secret)))
+        assertThatThrownBy(() -> wallCommands.revealSecretDoor(player, sessionId, mapId, new WallIdCommand(secret)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
 
         // Revealed, it works as a closed door in an explored area: seen, but still blocking.
-        BoardEvent revealed = board.revealSecretDoor(gm, sessionId, mapId, new WallIdCommand(secret));
+        BoardEvent revealed = wallCommands.revealSecretDoor(gm, sessionId, mapId, new WallIdCommand(secret));
         assertThat(revealed.wall().kind()).isEqualTo(WallKind.SECRET_DOOR); // stays secret, so it stays dashed
         assertThat(revealed.wall().revealed()).isTrue();
         assertThat(revealed.wall().doorOpen()).isFalse();
@@ -501,24 +510,24 @@ class FogOfWarTests {
         assertThat(wallIdsSeenBy(player)).containsExactly(secret);
         assertThat(tokenIdsSeenBy(player)).doesNotContain(nearNpc);
 
-        board.toggleDoor(gm, sessionId, mapId, new WallIdCommand(secret));
+        wallCommands.toggleDoor(gm, sessionId, mapId, new WallIdCommand(secret));
         assertThat(tokenIdsSeenBy(player)).contains(nearNpc);
-        assertThatThrownBy(() -> board.revealSecretDoor(gm, sessionId, mapId, new WallIdCommand(secret)))
+        assertThatThrownBy(() -> wallCommands.revealSecretDoor(gm, sessionId, mapId, new WallIdCommand(secret)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
     }
 
     @Test
     void aSecretDoorRevealedInUnexploredTerritoryAppearsWhenItGetsExplored() {
         settings(true, false);
-        UUID secret = board.addWall(gm, sessionId, mapId, new AddWallCommand(1500, 1000, 1500, 1100, WallKind.SECRET_DOOR))
+        UUID secret = wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(1500, 1000, 1500, 1100, WallKind.SECRET_DOOR))
                 .wall().id();
-        BoardEvent revealed = board.revealSecretDoor(gm, sessionId, mapId, new WallIdCommand(secret));
+        BoardEvent revealed = wallCommands.revealSecretDoor(gm, sessionId, mapId, new WallIdCommand(secret));
 
         assertThat(filter.forPlayers(revealed)).isNull();
         assertThat(wallIdsSeenBy(player)).isEmpty();
 
-        board.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, 1450, 1050, true));
-        board.recalculateFog(gm, sessionId, mapId);
+        tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, 1450, 1050, true));
+        wallCommands.recalculateFog(gm, sessionId, mapId);
 
         assertThat(wallIdsSeenBy(player)).containsExactly(secret);
     }
@@ -527,19 +536,19 @@ class FogOfWarTests {
     void aSecretDoorSeenAsAWallTurnsIntoADoorWhenFoundAndExplored() {
         settings(true, false);
         // The PC at (210,210) sees 420 px: the upper end is in sight, the centre (250,780) is not.
-        BoardEvent added = board.addWall(gm, sessionId, mapId,
+        BoardEvent added = wallCommands.addWall(gm, sessionId, mapId,
                 new AddWallCommand(250, 560, 250, 1000, WallKind.SECRET_DOOR));
-        board.recalculateFog(gm, sessionId, mapId);
+        wallCommands.recalculateFog(gm, sessionId, mapId);
         added = BoardEvent.wallAdded(mapId, added.wall());
         UUID secret = added.wall().id();
         assertThat(filter.forPlayers(added).wall().kind()).isEqualTo(WallKind.WALL);
 
         // Found while its centre is still unexplored, it keeps looking like a wall to the players.
-        BoardEvent revealed = board.revealSecretDoor(gm, sessionId, mapId, new WallIdCommand(secret));
+        BoardEvent revealed = wallCommands.revealSecretDoor(gm, sessionId, mapId, new WallIdCommand(secret));
         assertThat(filter.forPlayers(revealed).wall().kind()).isEqualTo(WallKind.WALL);
 
-        board.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, 300, 780, true));
-        board.recalculateFog(gm, sessionId, mapId);
+        tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, 300, 780, true));
+        wallCommands.recalculateFog(gm, sessionId, mapId);
 
         assertThat(lastPlayerFogUpdate().revealedWalls()).containsExactly(WallDto.from(walls.findById(secret).orElseThrow()));
         assertThat(mapOf(player).walls()).extracting(WallDto::kind).containsExactly(WallKind.SECRET_DOOR);
@@ -550,10 +559,10 @@ class FogOfWarTests {
         settings(true, true);
         assertThat(tokenIdsSeenBy(player)).doesNotContain(farNpc);
 
-        board.setVision(gm, sessionId, mapId, new SetVisionCommand(pc, 0));
+        tokenCommands.setVision(gm, sessionId, mapId, new SetVisionCommand(pc, 0));
         assertThat(tokenIdsSeenBy(player)).doesNotContain(nearNpc);
 
-        board.setVision(gm, sessionId, mapId, new SetVisionCommand(pc, 30));
+        tokenCommands.setVision(gm, sessionId, mapId, new SetVisionCommand(pc, 30));
         assertThat(tokenIdsSeenBy(player)).contains(nearNpc, farNpc);
     }
 
@@ -561,14 +570,14 @@ class FogOfWarTests {
     void addingADormantPcDoesNotRevealItsPlacementAreaWithAutomaticFog() {
         settings(true, true);
 
-        BoardEvent added = board.addToken(gm, sessionId, mapId,
+        BoardEvent added = tokenCommands.addToken(gm, sessionId, mapId,
                 new AddTokenCommand(TokenType.PC, "Dormant", null, 1750, 1150, "#0000ff", null, null));
 
         assertThat(added.token().visionRadius()).isZero();
         assertThat(tokenIdsSeenBy(player)).doesNotContain(farNpc);
         assertThat(known().explored().at(1750, 1150)).isFalse();
 
-        board.setVision(gm, sessionId, mapId, new SetVisionCommand(added.token().id(), 6));
+        tokenCommands.setVision(gm, sessionId, mapId, new SetVisionCommand(added.token().id(), 6));
 
         assertThat(tokenIdsSeenBy(player)).contains(farNpc);
         assertThat(known().explored().at(1750, 1150)).isTrue();
@@ -577,16 +586,16 @@ class FogOfWarTests {
     @Test
     void activatingADormantPcWaitsForManualFogRecalculation() {
         settings(true, false);
-        UUID dormant = board.addToken(gm, sessionId, mapId,
+        UUID dormant = tokenCommands.addToken(gm, sessionId, mapId,
                 new AddTokenCommand(TokenType.PC, "Dormant", null, 1750, 1150, "#0000ff", null, null))
                 .token().id();
 
-        board.setVision(gm, sessionId, mapId, new SetVisionCommand(dormant, 6));
+        tokenCommands.setVision(gm, sessionId, mapId, new SetVisionCommand(dormant, 6));
 
         assertThat(tokenIdsSeenBy(player)).doesNotContain(farNpc);
         assertThat(known().explored().at(1750, 1150)).isFalse();
 
-        board.recalculateFog(gm, sessionId, mapId);
+        wallCommands.recalculateFog(gm, sessionId, mapId);
 
         assertThat(tokenIdsSeenBy(player)).contains(farNpc);
         assertThat(known().explored().at(1750, 1150)).isTrue();
@@ -599,19 +608,19 @@ class FogOfWarTests {
         assertThat(known().explored().at(210, 210)).isTrue();
 
         // Walk the PC to the far corner and reveal it: now both areas are explored.
-        board.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, 1750, 1150, true));
-        board.recalculateFog(gm, sessionId, mapId);
+        tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, 1750, 1150, true));
+        wallCommands.recalculateFog(gm, sessionId, mapId);
         assertThat(known().explored().at(210, 210)).isTrue();
         assertThat(known().explored().at(1750, 1150)).isTrue();
 
         // Reset: the players see nothing at all until the GM recalculates.
-        board.resetExploration(gm, sessionId, mapId);
+        wallCommands.resetExploration(gm, sessionId, mapId);
         assertThat(known().explored().at(1750, 1150)).isFalse();
         assertThat(known().visible().at(1750, 1150)).isFalse();
         assertThat(tokenIdsSeenBy(player)).doesNotContain(farNpc);
 
         // Then only what the PC can see from where it stands now comes back.
-        board.recalculateFog(gm, sessionId, mapId);
+        wallCommands.recalculateFog(gm, sessionId, mapId);
         assertThat(known().explored().at(1750, 1150)).isTrue();
         assertThat(known().explored().at(210, 210)).isFalse();
         assertThat(tokenIdsSeenBy(player)).contains(farNpc);
@@ -620,10 +629,10 @@ class FogOfWarTests {
     @Test
     void withAutoRecalculationResettingExplorationKeepsTheCurrentView() {
         settings(true, true);
-        board.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, 1750, 1150, true));
+        tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, 1750, 1150, true));
         assertThat(known().explored().at(210, 210)).isTrue();
 
-        board.resetExploration(gm, sessionId, mapId);
+        wallCommands.resetExploration(gm, sessionId, mapId);
         assertThat(known().explored().at(1750, 1150)).isTrue();
         assertThat(known().explored().at(210, 210)).isFalse();
     }
@@ -632,23 +641,23 @@ class FogOfWarTests {
     void onlyTheGmControlsFogWallsAndVision() {
         settings(true, false);
 
-        assertThatThrownBy(() -> board.recalculateFog(player, sessionId, mapId)).isInstanceOf(ResponseStatusException.class)
+        assertThatThrownBy(() -> wallCommands.recalculateFog(player, sessionId, mapId)).isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("403");
-        assertThatThrownBy(() -> board.resetExploration(player, sessionId, mapId)).isInstanceOf(ResponseStatusException.class)
+        assertThatThrownBy(() -> wallCommands.resetExploration(player, sessionId, mapId)).isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("403");
-        assertThatThrownBy(() -> board.addWall(player, sessionId, mapId, new AddWallCommand(0, 0, 100, 0, WallKind.WALL)))
+        assertThatThrownBy(() -> wallCommands.addWall(player, sessionId, mapId, new AddWallCommand(0, 0, 100, 0, WallKind.WALL)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> board.setVision(player, sessionId, mapId, new SetVisionCommand(pc, 30)))
+        assertThatThrownBy(() -> tokenCommands.setVision(player, sessionId, mapId, new SetVisionCommand(pc, 30)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> board.updateSettings(player, sessionId, new SessionSettings(false, false, false)))
+        assertThatThrownBy(() -> boardSettings.updateSettings(player, sessionId, new SessionSettings(false, false, false)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
     }
 
     @Test
     void recalculatingWithoutFogIsRejected() {
-        assertThatThrownBy(() -> board.recalculateFog(gm, sessionId, mapId)).isInstanceOf(ResponseStatusException.class)
+        assertThatThrownBy(() -> wallCommands.recalculateFog(gm, sessionId, mapId)).isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("400");
-        assertThatThrownBy(() -> board.resetExploration(gm, sessionId, mapId)).isInstanceOf(ResponseStatusException.class)
+        assertThatThrownBy(() -> wallCommands.resetExploration(gm, sessionId, mapId)).isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("400");
     }
 

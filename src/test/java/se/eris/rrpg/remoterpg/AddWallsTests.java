@@ -17,7 +17,7 @@ import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.WallDto;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
-import se.eris.rrpg.remoterpg.service.BoardService;
+import se.eris.rrpg.remoterpg.service.WallCommands;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
 import java.util.ArrayList;
@@ -36,7 +36,7 @@ class AddWallsTests {
     @Autowired
     SessionService sessions;
     @Autowired
-    BoardService board;
+    WallCommands wallCommands;
 
     ParticipantPrincipal gm;
     ParticipantPrincipal player;
@@ -64,7 +64,7 @@ class AddWallsTests {
 
     @Test
     void addsEverySegmentWithOneEventEach() {
-        List<BoardEvent> events = board.addWalls(gm, sessionId, mapId,
+        List<BoardEvent> events = wallCommands.addWalls(gm, sessionId, mapId,
                 new AddWallsCommand(square(), WallKind.WALL, "#ABCDEF"));
 
         assertThat(events).extracting(BoardEvent::type).containsOnly(EventType.WALL_ADDED).hasSize(4);
@@ -78,7 +78,7 @@ class AddWallsTests {
 
     @Test
     void wallsAreAlwaysSolid() {
-        assertThatThrownBy(() -> board.addWalls(gm, sessionId, mapId,
+        assertThatThrownBy(() -> wallCommands.addWalls(gm, sessionId, mapId,
                 new AddWallsCommand(square(), WallKind.WALL, "#abcdef80")))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Wall color");
         assertThat(walls()).isEmpty();
@@ -86,7 +86,7 @@ class AddWallsTests {
 
     @Test
     void onlyTheGmAddsWalls() {
-        assertThatThrownBy(() -> board.addWalls(player, sessionId, mapId,
+        assertThatThrownBy(() -> wallCommands.addWalls(player, sessionId, mapId,
                 new AddWallsCommand(square(), WallKind.WALL, null)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
         assertThat(walls()).isEmpty();
@@ -97,7 +97,7 @@ class AddWallsTests {
         List<WallSegment> segments = new ArrayList<>(square());
         segments.add(new WallSegment(10, 10, 10.5, 10));
 
-        assertThatThrownBy(() -> board.addWalls(gm, sessionId, mapId,
+        assertThatThrownBy(() -> wallCommands.addWalls(gm, sessionId, mapId,
                 new AddWallsCommand(segments, WallKind.WALL, null)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("too short");
         assertThat(walls()).isEmpty();
@@ -105,7 +105,7 @@ class AddWallsTests {
 
     @Test
     void rejectsEmptyAndOversizedCommands() {
-        assertThatThrownBy(() -> board.addWalls(gm, sessionId, mapId,
+        assertThatThrownBy(() -> wallCommands.addWalls(gm, sessionId, mapId,
                 new AddWallsCommand(List.of(), WallKind.WALL, null)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("required");
 
@@ -113,7 +113,7 @@ class AddWallsTests {
         for (int i = 0; i < 129; i++) {
             many.add(new WallSegment(i * 10, 0, i * 10 + 5, 0));
         }
-        assertThatThrownBy(() -> board.addWalls(gm, sessionId, mapId,
+        assertThatThrownBy(() -> wallCommands.addWalls(gm, sessionId, mapId,
                 new AddWallsCommand(many, WallKind.WALL, null)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("at once");
         assertThat(walls()).isEmpty();
