@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,6 +32,8 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -58,9 +61,20 @@ class LostUpdateTests {
 
     ParticipantPrincipal gm;
     UUID sessionId;
+    /**
+     * The threads the changes run on. Not the common pool: on a computer with two cores it has one thread, and a
+     * change held open there would keep the other from ever starting.
+     */
+    ExecutorService threads;
+
+    @AfterEach
+    void stopThreads() {
+        threads.shutdownNow();
+    }
 
     @BeforeEach
     void setUp() {
+        threads = Executors.newVirtualThreadPerTaskExecutor();
         SessionInfo info = sessions.create(new CreateSessionRequest("Busy table", "GM"));
         sessionId = info.sessionId();
         gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
@@ -104,7 +118,7 @@ class LostUpdateTests {
             } catch (InterruptedException e) {
                 throw new IllegalStateException(e);
             }
-        }));
+        }), threads);
     }
 
     /** The GM's settings and another change to the campaign's rules (a co-GM's, say) both stay. */
@@ -119,7 +133,7 @@ class LostUpdateTests {
         assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
 
         CompletableFuture<Void> second = CompletableFuture.runAsync(() ->
-                board.updateSettings(gm, sessionId, new SessionSettings(false, false, true)));
+                board.updateSettings(gm, sessionId, new SessionSettings(false, false, true)), threads);
         Thread.sleep(300);
         assertThat(second).as("waits for the first change").isNotDone();
         finish.countDown();
@@ -153,7 +167,7 @@ class LostUpdateTests {
         assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
 
         CompletableFuture<Void> second = CompletableFuture.runAsync(() ->
-                board.setTokenState(gm, sessionId, mapId, new SetTokenStateCommand(orc, prone, true, null)));
+                board.setTokenState(gm, sessionId, mapId, new SetTokenStateCommand(orc, prone, true, null)), threads);
         Thread.sleep(300);
         assertThat(second).as("waits for the first change").isNotDone();
         finish.countDown();

@@ -25,11 +25,17 @@ class CampaignOrderTests {
     private final UUID campaign = UUID.randomUUID();
     private final UUID other = UUID.randomUUID();
 
-    /** Whether the campaign's turn can be taken from another thread within a moment (taking it and giving it back). */
+    /**
+     * Whether the campaign's turn can be taken from another thread within a moment (taking it and giving it back). The
+     * attempt has a thread of its own: one still waiting for a turn would otherwise hold a thread of the common pool,
+     * which on a computer with two cores is its only one, and every later task of every test would wait behind it.
+     */
     private boolean free(UUID sessionId) throws Exception {
-        CompletableFuture<Void> attempt = CompletableFuture.runAsync(() -> {
+        CompletableFuture<Void> attempt = new CompletableFuture<>();
+        Thread.ofVirtual().start(() -> {
             order.lock(sessionId);
             order.unlock(sessionId);
+            attempt.complete(null);
         });
         try {
             attempt.get(300, TimeUnit.MILLISECONDS);
@@ -37,6 +43,20 @@ class CampaignOrderTests {
         } catch (TimeoutException busy) {
             return false;
         }
+    }
+
+    /** Runs on a thread of its own, for the same reason as {@link #free}. */
+    private static CompletableFuture<Void> onItsOwnThread(Runnable task) {
+        CompletableFuture<Void> done = new CompletableFuture<>();
+        Thread.ofVirtual().start(() -> {
+            try {
+                task.run();
+                done.complete(null);
+            } catch (Throwable e) {
+                done.completeExceptionally(e);
+            }
+        });
+        return done;
     }
 
     @Test
@@ -100,7 +120,7 @@ class CampaignOrderTests {
             }
         };
 
-        CompletableFuture<Void> change = CompletableFuture.runAsync(() -> {
+        CompletableFuture<Void> change = onItsOwnThread(() -> {
             try {
                 filter.doFilter(new MockHttpServletRequest("PUT", "/api/sessions/" + campaign + "/stats"),
                         new MockHttpServletResponse(), held);
@@ -119,7 +139,7 @@ class CampaignOrderTests {
         try {
             for (MockHttpServletRequest request : new MockHttpServletRequest[]{
                     new MockHttpServletRequest("GET", "/api/sessions/" + campaign + "/board"), upload()}) {
-                CompletableFuture<Void> passing = CompletableFuture.runAsync(() -> {
+                CompletableFuture<Void> passing = onItsOwnThread(() -> {
                     try {
                         filter.doFilter(request, new MockHttpServletResponse(), (rq, rs) -> { });
                     } catch (Exception e) {
