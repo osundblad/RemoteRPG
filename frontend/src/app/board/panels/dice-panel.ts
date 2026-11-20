@@ -164,11 +164,15 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
       min-height: 0;
       flex: 1;
     }
+    /*
+     * Room on the right for the scrollbar: an overlay scrollbar (macOS) floats over the content and would cover the
+     * totals, which sit at the right. Always there, so the rolls do not shift when the log starts to scroll.
+     */
     .log {
       flex: 1;
       min-height: 8rem;
       margin: 0;
-      padding: 0;
+      padding: 0 var(--space-md) 0 0;
       list-style: none;
       overflow-y: auto;
       display: flex;

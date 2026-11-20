@@ -4,9 +4,16 @@ export const LIST_FILTER_FROM = 10;
 /**
  * Styles the list of tokens and the list of objects share: the filter field over the list, and a row per entry with
  * its swatch and name (the pick button that selects it) followed by small icon buttons (the actions). A hovered row is
- * tinted, the selected one framed in the accent.
+ * tinted, the selected one framed in the accent. The scrolling list of rows keeps room on the right for the scrollbar.
  */
 export const ENTITY_ROW_STYLES = `
+  /*
+   * Room on the right for the scrollbar: an overlay scrollbar (macOS) floats over the rows and would cover their
+   * actions, which sit at the right. Always there, so the rows do not shift when the list starts to scroll.
+   */
+  .list {
+    padding-right: var(--space-md);
+  }
   .filter {
     padding: var(--space-xs) var(--space-sm);
     font-size: var(--text-sm);
