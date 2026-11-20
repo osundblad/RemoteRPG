@@ -73,10 +73,13 @@ class SecurityConfig {
                 .authorizeHttpRequests(requests -> {
                     if (gateHosting) {
                         // Only an approved user signed in with Google may create a game; joining stays open to everyone.
-                        requests.requestMatchers(HttpMethod.POST, "/api/sessions")
+                        // Importing a campaign from an archive creates one too; an approved user needs no campaign
+                        // of their own first (the /api/admin rule below would ask for one).
+                        requests.requestMatchers(HttpMethod.POST, "/api/sessions", "/api/admin/sessions/import")
                                 .hasRole(RrpgAuthProperties.HOST_ROLE);
                     } else {
-                        requests.requestMatchers(HttpMethod.POST, "/api/sessions").permitAll();
+                        requests.requestMatchers(HttpMethod.POST, "/api/sessions", "/api/admin/sessions/import")
+                                .permitAll();
                     }
                     requests
                             .requestMatchers(HttpMethod.POST, "/api/sessions/join").permitAll()

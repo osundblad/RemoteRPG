@@ -36,7 +36,8 @@ class DevSignInTests {
     int port;
 
     private final ObjectMapper json = new ObjectMapper();
-    private final HttpClient http = HttpClient.newBuilder().cookieHandler(new CookieManager()).build();
+    private final CookieManager cookies = new CookieManager();
+    private final HttpClient http = HttpClient.newBuilder().cookieHandler(cookies).build();
 
     @Test
     void eachMadeUpUserSignsInWithTheirRole_andSigningOutMakesAGuest() throws Exception {
@@ -59,6 +60,33 @@ class DevSignInTests {
         assertThat(post("/api/auth/dev/sign-out", "").statusCode()).isEqualTo(303);
         assertThat(status().get("role").isNull()).isTrue();
         assertThat(signIn("nobody").statusCode()).isEqualTo(400);
+    }
+
+    /**
+     * An approved user in no campaign may import one, as they may create one: the archive is read (and here found
+     * broken) rather than the request refused. A user still waiting for approval may not.
+     */
+    @Test
+    void anApprovedUserInNoCampaignMayImportOne() throws Exception {
+        signIn("user");
+        assertThat(importArchive().statusCode()).isEqualTo(400);
+
+        signIn("pending");
+        assertThat(importArchive().statusCode()).isEqualTo(403);
+    }
+
+    private HttpResponse<String> importArchive() throws Exception {
+        String boundary = "rrpg-boundary";
+        String body = "--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"c.rrpg.zip\"\r\n"
+                + "Content-Type: application/zip\r\n\r\nnot a zip\r\n--" + boundary + "--\r\n";
+        page(); // for the XSRF-TOKEN cookie
+        String xsrf = cookies.getCookieStore().getCookies().stream()
+                .filter(c -> c.getName().equals("XSRF-TOKEN")).findFirst().orElseThrow().getValue();
+        return http.send(HttpRequest.newBuilder(uri("/api/admin/sessions/import"))
+                        .header("Content-Type", "multipart/form-data; boundary=" + boundary)
+                        .header("X-XSRF-TOKEN", xsrf)
+                        .POST(HttpRequest.BodyPublishers.ofString(body)).build(),
+                HttpResponse.BodyHandlers.ofString());
     }
 
     @Test
