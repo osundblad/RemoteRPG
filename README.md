@@ -181,6 +181,9 @@ A minimal `.env.prod`:
 ```
 DOMAIN=myrpg.duckdns.org
 POSTGRES_PASSWORD=i-have-a-long-password-becuase-it-is-safer
+# prod: hosting a game needs a sign-in from an approved account (see AccessControl.md). Leave it empty to let anyone
+# host, and edit every table project; Compose refuses to start while it is not set at all.
+SPRING_PROFILES_ACTIVE=prod
 ```
 
 The `--env-file` flag must come **before** the subcommand (`docker compose --env-file .env.prod up`). Without the
@@ -209,8 +212,9 @@ Now the home page shows **Sign in with Google** instead of the create form. Anyo
 for an admin's approval before it can create games, and the superadmins in `RRPG_SUPERADMINS` are approved at once
 (their Google email must be verified). Roles are checked on every request, so taking an email off
 `RRPG_SUPERADMINS` (and restarting) ends that superadmin's rights at once. Before user accounts the setting was called
-`RRPG_GM_ALLOWLIST`: rename it to `RRPG_SUPERADMINS` in your env file. Leaving `SPRING_PROFILES_ACTIVE` unset keeps
-hosting open to everyone (as in `.env.dev`).
+`RRPG_GM_ALLOWLIST`: rename it to `RRPG_SUPERADMINS` in your env file. Setting `SPRING_PROFILES_ACTIVE` empty keeps
+hosting open to everyone (as in `.env.dev`); Compose refuses to start when it is not set at all, so open hosting is
+never what a forgotten setting gives.
 The gate is also off in development (`-Pdev` / `ng serve`) and in the tests.
 
 #### More ways to sign in: Discord and Telegram
@@ -363,8 +367,8 @@ Environment variables used by the app:
 The Google sign-in gate for hosting is on only with the `prod` profile (`SPRING_PROFILES_ACTIVE=prod`); see
 [Restricting who can run a game](#restricting-who-can-run-a-game).
 
-Used by `docker-compose.yaml`: `DOMAIN` (default `localhost`) and `POSTGRES_PASSWORD` (required);
-optionally `SPRING_PROFILES_ACTIVE`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `RRPG_SUPERADMINS`. Supply
+Used by `docker-compose.yaml`: `DOMAIN` (default `localhost`), `POSTGRES_PASSWORD` (required) and
+`SPRING_PROFILES_ACTIVE` (required, `prod` or empty); optionally `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `RRPG_SUPERADMINS`. Supply
 them with an env file: `docker compose --env-file .env.prod up -d --build` (or `--env-file .env.dev` for a local
 trial). Compose reads the env file only for its own `${...}` substitution; nothing here is a Docker build
 argument, so the same image works for every environment.

@@ -1,7 +1,7 @@
 # Production-like setup: Postgres, the app, and Caddy providing HTTPS (required for secure WebSockets
 # when players connect from outside your network).
 #
-#   DOMAIN=rpg.example.com POSTGRES_PASSWORD=change-me docker compose up -d --build
+#   DOMAIN=rpg.example.com POSTGRES_PASSWORD=change-me SPRING_PROFILES_ACTIVE=prod docker compose up -d --build
 #
 # For a local trial without a domain, use DOMAIN=localhost (Caddy issues a local certificate).
 #
@@ -60,8 +60,9 @@ services:
       # Desktop on a Mac hands every player to Caddy from its gateway, 192.168.65.1.
       RRPG_JOIN_SHARED_ADDRESSES: ${RRPG_JOIN_SHARED_ADDRESSES:-192.168.65.1}
       SERVER_SERVLET_SESSION_COOKIE_SECURE: "true"
-      # Set SPRING_PROFILES_ACTIVE=prod (in .env) to require a Google sign-in for hosting a game.
-      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}
+      # Must be set in the env file, so open hosting is never what a forgotten setting gives: "prod" requires a sign-in
+      # from an approved account for hosting a game; empty lets anyone host, and edit every table project.
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE?Set SPRING_PROFILES_ACTIVE in the env file - prod, or empty to let anyone host (see README)}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       # Comma-separated superadmins' emails (only used with the prod profile; see AccessControl.md).
