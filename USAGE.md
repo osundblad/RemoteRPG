@@ -32,7 +32,7 @@ Running a server of your own is described in the README of the source code.
    backup, or to move it to another server; for the campaign's owner when it has one). **Import as new campaign**
    makes a new campaign from such a file, with you as its game master, and offers to open it; the campaign you are
    in stays as it is. Admins also find every campaign's download, and the import, on the **Game sessions** page.
-2. The GM sends the **invite link** (**Invite** in the top bar, then **Copy invite link**) or the 8-character **join
+2. The GM sends the **invite link** (**People** in the top bar, then **Copy invite link**) or the 8-character **join
    code** shown there to the players.
 3. Players open the link, or enter the code on the front page, type a name (signed-in players join under their
    display name, which they can change on the front page), and join. The page the link opens names the campaign
@@ -54,7 +54,10 @@ joined, the campaign has PCs). The card goes away as soon as the map has somethi
 view, and **Got it, don't show this again** puts it away for good in this browser.
 
 The left and right panels each show one section at a time, picked with the icons along the edge of the window: on the
-left Play, Draw, Walls (GM), Notes and Sheet, on the right People, Rules (GM), Map (GM), PCs/NPCs, Objects and Dice.
+left Play, Draw, Walls (GM), Notes and Sheet, on the right Rules (GM), Map (GM), PCs/NPCs, Objects and Dice.
+Who is in the game is behind **People** in the top bar: the button says how many are connected (2/3: two of three),
+and opens a box with everybody in the game, each with a dot for their connection, and for the GM the invite link and
+join code above them. Escape or a click elsewhere closes it.
 Click an icon to show its section, and the shown section's icon again to hide the panel and give the board the room.
 In Draw and Walls, a line under the tool buttons says how to use the tool you picked (hover a button for more); Draw's
 **Clear** buttons remove **Mine** (your drawings), **Players'** or **All** (GM) drawings of the shown map, and Notes
@@ -336,13 +339,13 @@ sent in full and only covered by the fog on screen, so a technically skilled pla
 matters, split the map into parts or only upload what is already known to the party.
 
 Anyone who has the join code can join the game. Treat the code like a password and share it only with your group;
-**New code** in the **Invite** box of the top bar makes a new one, after asking, and the old code (and invite links with it) stop
+**New code** in the **People** box of the top bar makes a new one, after asking, and the old code (and invite links with it) stop
 working; players already in the game stay in it.
 
 ### Owner, GMs and players
 
 On a server where people sign in with Google ([AccessControl.md](AccessControl.md)), the campaign belongs to whoever
-created it: its **owner**. In **People**, icons after each name show who is who: a crown for each GM (gold for the
+created it: its **owner**. In the **People** box of the top bar, icons after each name show who is who: a crown for each GM (gold for the
 owner), a shield for an admin of the server, and a dashed person for a guest who joined without signing in. A person
 can have several, e.g. a GM who is also an admin.
 
@@ -497,7 +500,7 @@ Players have no accounts, but each player gets a secret **rejoin key** that prov
   tab does not lose it. Entering the same join code again shows "Welcome back", fills in the name and gives the
   player back the same identity, including all their PC tokens. This also works for the Game Master (the button says
   "Rejoin as Game Master" when you enter the code of a game you ran).
-- **New device or cleared browser data:** the GM opens **People** and clicks **Rejoin link** next to the player and
+- **New device or cleared browser data:** the GM opens **People** in the top bar and clicks **Rejoin link** next to the player and
   sends it to them privately. Opening the link (`.../#/join/CODE?key=...`) and pressing **Join** restores the
   player's identity on that device.
 - The key is only shown to the GM, never broadcast to other players. Treat a rejoin link like a password: whoever

@@ -10,21 +10,24 @@ import {
   viewChild,
 } from '@angular/core';
 import { ConnectionState } from '../core/board-socket.service';
+import { Participant } from '../core/models';
 import { CopyButton } from '../ui/copy-button';
 import { Icon } from '../ui/icon';
 import { ToolDisplay } from './board-toolbar';
 import { solidColor } from './color-box';
 import { ConfirmDialog } from './confirm-dialog';
 import { inviteLink } from './invite-link';
+import { PeoplePanel } from './panels/people-panel';
+import { anyModalOpen } from '../ui/modal';
 
 /**
- * Top bar: campaign (the GM renames it with a double-click), who you are, Invite (GM: a box with the invite link and
- * join code), the tool in hand with its color, the player view switch (GM), connection status (a dot while connected,
+ * Top bar: campaign (the GM renames it with a double-click), who you are, People (how many are connected; a box with
+ * who is in the game, and for the GM the invite link and join code above them), the tool in hand with its color, the player view switch (GM), connection status (a dot while connected,
  * spelled out while not), leave, and the GM's pages, settings and help, each with an icon and a word.
  */
 @Component({
   selector: 'app-board-header',
-  imports: [Icon, ConfirmDialog, CopyButton],
+  imports: [Icon, ConfirmDialog, CopyButton, PeoplePanel],
   template: `
     @if (renaming()) {
       <input
@@ -59,45 +62,57 @@ import { inviteLink } from './invite-link';
         <app-icon [name]="isGm() ? 'game-master' : 'player'" [size]="16" />
       </span>
     </span>
-    @if (isGm() && joinCode(); as code) {
-      <span class="invite">
-        <button
-          type="button"
-          class="small labelled"
-          aria-label="Invite"
-          aria-haspopup="dialog"
-          [attr.aria-expanded]="inviteOpen()"
-          title="The invite link and join code for the players"
-          (click)="inviteOpen.set(!inviteOpen())"
-        >
-          <app-icon name="people" [size]="14" />
-          <span class="word">Invite</span>
-        </button>
-        @if (inviteOpen()) {
-          <div class="invite-box floating" role="dialog" aria-label="Invite players">
-            <p>Send the players the link. They can also type the join code on the front page.</p>
-            <p class="code-row">
-              Join code <code>{{ code }}</code>
-            </p>
-            <div class="buttons">
-              <app-copy-button
-                [text]="inviteLink(code)"
-                label="Copy invite link"
-                primary
-                fieldLabel="Invite link"
-              />
-              <button
-                type="button"
-                class="small"
-                title="A new join code: the old one, and invite links with it, stop working"
-                (click)="confirmingNewCode.set(true)"
-              >
-                New code
-              </button>
-            </div>
-          </div>
-        }
-      </span>
+    <span class="people">
+      <button
+        type="button"
+        class="small labelled"
+        aria-label="People"
+        aria-haspopup="dialog"
+        [attr.aria-expanded]="peopleOpen()"
+        [title]="peopleTitle()"
+        (click)="peopleOpen.set(!peopleOpen())"
+      >
+        <app-icon name="people" [size]="14" />
+        <span class="word">People</span>
+        <span class="count">{{ connectedCount() }}/{{ participants().length }}</span>
+      </button>
+      @if (peopleOpen()) {
+        <div class="people-box floating" role="dialog" aria-label="People">
+          @if (isGm() && joinCode(); as code) {
+            <section class="invite" aria-label="Invite players">
+              <h3>Invite</h3>
+              <p>Send the players the link. They can also type the join code on the front page.</p>
+              <p class="code-row">
+                Join code <code>{{ code }}</code>
+              </p>
+              <div class="buttons">
+                <app-copy-button
+                  [text]="inviteLink(code)"
+                  label="Copy invite link"
+                  primary
+                  fieldLabel="Invite link"
+                />
+                <button
+                  type="button"
+                  class="small"
+                  title="A new join code: the old one, and invite links with it, stop working"
+                  (click)="confirmingNewCode.set(true)"
+                >
+                  New code
+                </button>
+              </div>
+            </section>
+            <h3>In the game</h3>
+          }
+          <app-people-panel
+            [participants]="participants()"
+            [selfId]="selfId()"
+            [isGm]="isGm() && !viewAsPlayers()"
+          />
+        </div>
+      }
+    </span>
+    @if (isGm() && joinCode()) {
       <app-confirm-dialog
         [open]="confirmingNewCode()"
         heading="Make a new join code?"
@@ -106,8 +121,8 @@ import { inviteLink } from './invite-link';
         (confirmed)="confirmingNewCode.set(false); newJoinCode.emit()"
         (cancelled)="confirmingNewCode.set(false)"
       />
-      <span class="separator" aria-hidden="true"></span>
     }
+    <span class="separator" aria-hidden="true"></span>
     @if (asPlayer()) {
       <button
         type="button"
@@ -319,26 +334,41 @@ import { inviteLink } from './invite-link';
         display: none;
       }
     }
-    .invite {
+    .people {
       position: relative;
     }
-    .invite-box {
+    .people .count {
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .people-box {
       position: absolute;
       top: calc(100% + var(--space-xs));
       left: 0;
       z-index: var(--z-header);
-      width: 18rem;
+      width: 22rem;
+      max-height: calc(100vh - 5rem);
+      overflow-y: auto;
       padding: var(--space-md);
     }
-    .invite-box p {
+    .people-box h3 {
+      margin: 0 0 var(--space-sm);
+      font-size: var(--text-sm);
+    }
+    .invite {
+      margin-bottom: var(--space-md);
+      padding-bottom: var(--space-md);
+      border-bottom: 1px solid var(--border);
+    }
+    .invite p {
       margin: 0 0 var(--space-sm);
       color: var(--muted);
       font-size: var(--text-sm);
     }
-    .invite-box .code-row {
+    .invite .code-row {
       color: var(--text);
     }
-    .invite-box .buttons {
+    .invite .buttons {
       display: flex;
       gap: var(--space-xs);
     }
@@ -352,6 +382,19 @@ export class BoardHeader {
   readonly displayName = input.required<string>();
   readonly isGm = input.required<boolean>();
   readonly joinCode = input<string | null>(null);
+  /** Everybody in the game, for the People button and its box. */
+  readonly participants = input<readonly Participant[]>([]);
+  /** The viewer's own participant, whose rejoin link the box offers. */
+  readonly selfId = input<string | null>(null);
+  /** How many are connected now, the viewer included. */
+  protected readonly connectedCount = computed(
+    () => this.participants().filter((p) => p.presence === 'CONNECTED').length,
+  );
+  protected readonly peopleTitle = computed(() => {
+    const total = this.participants().length;
+    const here = `${this.connectedCount()} of ${total} connected`;
+    return this.isGm() ? `People: ${here}, and the invite link` : `People: ${here}`;
+  });
   readonly connection = input.required<ConnectionState>();
   /** The board tool in hand, shown after the invite; null hides it. */
   readonly tool = input<ToolDisplay | null>(null);
@@ -382,22 +425,22 @@ export class BoardHeader {
   readonly openCampaign = output<void>();
 
   protected readonly inviteLink = inviteLink;
-  /** Whether the invite box is open; Escape or a click elsewhere closes it. */
-  protected readonly inviteOpen = signal(false);
+  /** Whether the People box is open; Escape or a click elsewhere closes it, unless a dialog is open over it. */
+  protected readonly peopleOpen = signal(false);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   constructor() {
     // Only the open box listens to the page.
     effect((onCleanup) => {
-      if (!this.inviteOpen()) {
+      if (!this.peopleOpen()) {
         return;
       }
       const onKeydown = (event: KeyboardEvent) => {
         if (event.key === 'Escape') {
-          this.closeInviteOnEscape();
+          this.closePeopleOnEscape();
         }
       };
-      const onClick = (event: MouseEvent) => this.closeInviteOutside(event);
+      const onClick = (event: MouseEvent) => this.closePeopleOutside(event);
       document.addEventListener('keydown', onKeydown);
       document.addEventListener('click', onClick);
       onCleanup(() => {
@@ -407,16 +450,21 @@ export class BoardHeader {
     });
   }
 
-  private closeInviteOnEscape(): void {
-    if (!this.confirmingNewCode()) {
-      this.inviteOpen.set(false);
+  /** A dialog over the box (New code, or one the people list opened) takes Escape and clicks first. */
+  private dialogOpen(): boolean {
+    return this.confirmingNewCode() || anyModalOpen();
+  }
+
+  private closePeopleOnEscape(): void {
+    if (!this.dialogOpen()) {
+      this.peopleOpen.set(false);
     }
   }
 
-  private closeInviteOutside(event: MouseEvent): void {
-    const invite = this.host.nativeElement.querySelector('.invite');
-    if (this.inviteOpen() && !this.confirmingNewCode() && !invite?.contains(event.target as Node)) {
-      this.inviteOpen.set(false);
+  private closePeopleOutside(event: MouseEvent): void {
+    const people = this.host.nativeElement.querySelector('.people');
+    if (this.peopleOpen() && !this.dialogOpen() && !people?.contains(event.target as Node)) {
+      this.peopleOpen.set(false);
     }
   }
   /** Whether the GM is editing the campaign's name. */

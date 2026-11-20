@@ -204,17 +204,17 @@ describe('BoardPage wiring', () => {
     expect(socket.sent.at(-1)).toBe('undo/restore');
   });
 
-  it('asks the GM before removing a player from the People section', async () => {
+  it('asks the GM before removing a player from the People box in the top bar', async () => {
     const { fixture, root, button } = await setup();
-    button('People section').click();
+    button('People').click();
     fixture.detectChanges();
 
     button('remove Cara').click();
     fixture.detectChanges();
 
-    expect(root.querySelector('[role=dialog]')?.textContent).toContain(
-      'Cara will be removed from the game.',
-    );
+    expect(
+      [...root.querySelectorAll('[role=dialog]')].map((dialog) => dialog.textContent).join(' '),
+    ).toContain('Cara will be removed from the game.');
   });
 
   it("shows the map's placement areas on the board while the GM edits them, and stores a moved one", async () => {

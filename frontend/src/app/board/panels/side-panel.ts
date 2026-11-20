@@ -31,7 +31,6 @@ import { DicePanel } from './dice-panel';
 import { canSeeSheet } from './character-sheet-panel';
 import { MapPanel } from './map-panel';
 import { ObjectPanel } from './object-panel';
-import { PeoplePanel } from './people-panel';
 import { MapRulesPanel } from './map-rules-panel';
 import { PlacementAreasPanel } from './placement-areas-panel';
 import { RulesPanel } from './rules-panel';
@@ -47,7 +46,6 @@ import { TokenList } from './token-list';
 @Component({
   selector: 'app-side-panel',
   imports: [
-    PeoplePanel,
     RulesPanel,
     MapRulesPanel,
     PlacementAreasPanel,
@@ -76,13 +74,6 @@ import { TokenList } from './token-list';
               @switch (section) {
                 @case ('Dice') {
                   <ng-container *ngTemplateOutlet="dice" />
-                }
-                @case ('People') {
-                  <app-people-panel
-                    [participants]="b.participants"
-                    [selfId]="me()?.participantId ?? null"
-                    [isGm]="isGm()"
-                  />
                 }
                 @case ('Rules') {
                   <app-rules-panel [settings]="b.settings" />
@@ -358,9 +349,7 @@ export class SidePanel {
   readonly dock = new SectionDock<SideSection>({
     names: SECTION_NAMES,
     available: () =>
-      this.isGm()
-        ? ['People', 'Rules', 'Map', 'Tokens', 'Objects', 'Dice']
-        : ['People', 'Tokens', 'Objects', 'Dice'],
+      this.isGm() ? ['Rules', 'Map', 'Tokens', 'Objects', 'Dice'] : ['Tokens', 'Objects', 'Dice'],
     fallback: 'Tokens',
     pinnable: 'Dice',
     keys: {
@@ -547,19 +536,12 @@ export class SidePanel {
   });
 }
 
-export type SideSection = 'People' | 'Rules' | 'Map' | 'Tokens' | 'Objects' | 'Dice';
-const SECTION_NAMES: readonly SideSection[] = [
-  'People',
-  'Rules',
-  'Map',
-  'Tokens',
-  'Objects',
-  'Dice',
-];
+/** The People section moved to the top bar (the People button), so a remembered 'People' is no longer read back. */
+export type SideSection = 'Rules' | 'Map' | 'Tokens' | 'Objects' | 'Dice';
+const SECTION_NAMES: readonly SideSection[] = ['Rules', 'Map', 'Tokens', 'Objects', 'Dice'];
 
 /** The right strip's sections, with the icons that stand for them. */
 export const SIDE_SECTIONS: Record<SideSection, StripSection<SideSection>> = {
-  People: { id: 'People', label: 'People', icon: 'people' },
   Rules: { id: 'Rules', label: 'Rules', icon: 'rules' },
   Map: { id: 'Map', label: 'Map', icon: 'map' },
   Tokens: { id: 'Tokens', label: 'PCs/NPCs', icon: 'pc' },

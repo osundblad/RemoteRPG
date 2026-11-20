@@ -118,6 +118,8 @@ interface SheetSource {
       [sessionName]="store.board()?.sessionName ?? store.me()?.sessionName ?? ''"
       [displayName]="store.me()?.displayName ?? ''"
       [isGm]="store.isGm()"
+      [participants]="store.board()?.participants ?? []"
+      [selfId]="store.me()?.participantId ?? null"
       [joinCode]="store.board()?.joinCode ?? null"
       [connection]="store.connection()"
       [tool]="tools.toolShown()"

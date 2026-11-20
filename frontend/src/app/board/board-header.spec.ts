@@ -1,7 +1,15 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
+import { Participant } from '../core/models';
+import { provideBoardActions } from '../../testing/board-actions';
 import { BoardHeader } from './board-header';
 import { toolDisplay } from './board-toolbar';
+
+const people: Participant[] = [
+  { id: 'gm', displayName: 'Gina', role: 'GM', presence: 'CONNECTED' },
+  { id: 'alice', displayName: 'Alice', role: 'PLAYER', presence: 'CONNECTED' },
+  { id: 'bob', displayName: 'Bob', role: 'PLAYER', presence: 'DISCONNECTED' },
+];
 
 function render(isGm: boolean) {
   const fixture = TestBed.createComponent(BoardHeader);
@@ -32,12 +40,11 @@ describe('BoardHeader tool', () => {
     expect(root.querySelector('.tool-color')).toBeNull();
   });
 
-  it('shows players the tool without a separator, as they have no invite before it', () => {
+  it('shows players the tool after their People button too', () => {
     const { fixture, root } = render(false);
     fixture.componentRef.setInput('tool', toolDisplay('pen'));
     fixture.detectChanges();
-    expect(root.querySelector('.separator')).toBeNull();
-    expect(root.querySelector('.tool')).not.toBeNull();
+    expect(root.querySelector('.tool')?.previousElementSibling?.classList).toContain('separator');
   });
 });
 
@@ -188,6 +195,7 @@ describe('BoardHeader long campaign name', () => {
 
 describe('BoardHeader campaign roles', () => {
   it('lets a GM ask for a new join code, only once they confirm', () => {
+    provideBoardActions();
     const { fixture, root } = render(true);
     fixture.componentRef.setInput('joinCode', 'ABCD');
     fixture.detectChanges();
@@ -197,7 +205,7 @@ describe('BoardHeader campaign roles', () => {
       [...root.querySelectorAll('button')].find(
         (b) => b.textContent?.trim() === label,
       ) as HTMLButtonElement;
-    button('Invite').click();
+    root.querySelector<HTMLButtonElement>('button[aria-label="People"]')!.click();
     fixture.detectChanges();
 
     button('New code').click();
@@ -258,39 +266,60 @@ describe('BoardHeader help', () => {
   });
 });
 
-describe('BoardHeader invite', () => {
-  function withCode() {
-    const made = render(true);
-    made.fixture.componentRef.setInput('joinCode', 'ABCD2345');
+describe('BoardHeader people', () => {
+  function withCode(isGm = true) {
+    // The box's people list asks the page's actions for rejoin links and changes.
+    provideBoardActions();
+    const made = render(isGm);
+    made.fixture.componentRef.setInput('joinCode', isGm ? 'ABCD2345' : null);
+    made.fixture.componentRef.setInput('participants', people);
+    made.fixture.componentRef.setInput('selfId', isGm ? 'gm' : 'alice');
     made.fixture.detectChanges();
-    const invite = () =>
-      [...made.root.querySelectorAll('button')].find(
-        (b) => b.textContent?.trim() === 'Invite',
-      ) as HTMLButtonElement;
-    const box = () => made.root.querySelector('[role=dialog][aria-label="Invite players"]');
-    return { ...made, invite, box };
+    const button = () => made.root.querySelector<HTMLButtonElement>('button[aria-label="People"]')!;
+    const box = () => made.root.querySelector('[role=dialog][aria-label="People"]');
+    const open = () => {
+      button().click();
+      made.fixture.detectChanges();
+    };
+    return { ...made, button, box, open };
   }
 
-  it('keeps the join code and invite link in a box behind one Invite button', () => {
-    const { fixture, invite, box } = withCode();
+  it('says how many are connected on the People button', () => {
+    const { button } = withCode();
+    expect(button().querySelector('.count')?.textContent).toBe('2/3');
+    expect(button().title).toBe('People: 2 of 3 connected, and the invite link');
+    expect(button().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it("keeps the GM's join code and invite link above who is in the game, in a box behind the button", () => {
+    const { button, box, open } = withCode();
     expect(box()).toBeNull();
-    expect(invite().getAttribute('aria-expanded')).toBe('false');
 
-    invite().click();
-    fixture.detectChanges();
+    open();
 
-    expect(invite().getAttribute('aria-expanded')).toBe('true');
-    expect(box()?.querySelector('code')?.textContent).toBe('ABCD2345');
-    expect(box()?.textContent).toContain('Copy invite link');
-    expect(box()?.textContent).toContain('New code');
+    expect(button().getAttribute('aria-expanded')).toBe('true');
+    const invite = box()!.querySelector('[aria-label="Invite players"]');
+    expect(invite?.querySelector('code')?.textContent).toBe('ABCD2345');
+    expect(invite?.textContent).toContain('Copy invite link');
+    expect(invite?.textContent).toContain('New code');
+    expect(box()!.querySelector('app-people-panel')?.textContent).toContain('Bob');
+  });
+
+  it('gives players who is in the game, and no invite', () => {
+    const { button, box, open } = withCode(false);
+    expect(button().title).toBe('People: 2 of 3 connected');
+
+    open();
+
+    expect(box()!.querySelector('[aria-label="Invite players"]')).toBeNull();
+    expect(box()!.querySelector('app-people-panel')?.textContent).toContain('Gina');
   });
 
   it("copies the invite link from the box, as the box's main action", async () => {
     const writeText = vi.fn(async () => undefined);
     vi.stubGlobal('navigator', { clipboard: { writeText } });
-    const { fixture, invite, box } = withCode();
-    invite().click();
-    fixture.detectChanges();
+    const { fixture, box, open } = withCode();
+    open();
     const copy = [...box()!.querySelectorAll('button')].find(
       (b) => b.textContent?.trim() === 'Copy invite link',
     )!;
@@ -305,10 +334,9 @@ describe('BoardHeader invite', () => {
   });
 
   it('closes the box with Escape or a click elsewhere, but not with a click in it', () => {
-    const { fixture, root, invite, box } = withCode();
+    const { fixture, root, box, open } = withCode();
     document.body.appendChild(root);
-    invite().click();
-    fixture.detectChanges();
+    open();
 
     (box() as HTMLElement).click();
     fixture.detectChanges();
@@ -318,8 +346,7 @@ describe('BoardHeader invite', () => {
     fixture.detectChanges();
     expect(box()).toBeNull();
 
-    invite().click();
-    fixture.detectChanges();
+    open();
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     fixture.detectChanges();
     expect(box()).toBeNull();
@@ -327,9 +354,8 @@ describe('BoardHeader invite', () => {
   });
 
   it('keeps the box open when Escape only cancels the new code', () => {
-    const { fixture, root, invite, box } = withCode();
-    invite().click();
-    fixture.detectChanges();
+    const { fixture, root, box, open } = withCode();
+    open();
     [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'New code')!.click();
     fixture.detectChanges();
 
@@ -346,38 +372,29 @@ describe('BoardHeader invite', () => {
     const listeners = (spy: typeof add, type: string) =>
       spy.mock.calls.filter(([t]) => t === type).map(([, listener]) => listener);
     try {
-      const { fixture, invite } = withCode();
+      const { open } = withCode();
       expect(listeners(add, 'click')).toEqual([]);
       expect(listeners(add, 'keydown')).toEqual([]);
 
-      invite().click();
-      fixture.detectChanges();
+      open();
       expect(listeners(add, 'click')).toHaveLength(1);
       expect(listeners(add, 'keydown')).toHaveLength(1);
 
-      invite().click();
-      fixture.detectChanges();
+      open();
       expect(listeners(remove, 'click')).toEqual(listeners(add, 'click'));
       expect(listeners(remove, 'keydown')).toEqual(listeners(add, 'keydown'));
     } finally {
       vi.restoreAllMocks();
     }
   });
-
-  it('gives no Invite to players', () => {
-    const { root } = render(false);
-    expect(
-      [...root.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Invite'),
-    ).toBe(false);
-  });
 });
 
 describe('BoardHeader page buttons', () => {
   it('says in words what each page button opens', () => {
-    const words = [...render(true).root.querySelectorAll('.labelled')].map((b) =>
+    const words = [...render(true).root.querySelectorAll('.labelled .word')].map((b) =>
       b.textContent?.trim(),
     );
-    expect(words).toEqual(['Tables', 'Campaign', 'Game sessions', 'Settings', 'Help']);
+    expect(words).toEqual(['People', 'Tables', 'Campaign', 'Game sessions', 'Settings', 'Help']);
   });
 
   it('keeps the names of the buttons whose words a phone hides, for screen readers and tooltips', () => {

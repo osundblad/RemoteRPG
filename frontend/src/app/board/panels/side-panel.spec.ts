@@ -82,7 +82,6 @@ describe('SidePanel section order', () => {
   it('starts in the default order and remembers the order chosen', () => {
     const gm = setup('GM');
     expect(gm.shownOrder()).toEqual([
-      section_People,
       section_Rules,
       section_Map,
       section_PCNPC,
@@ -91,9 +90,8 @@ describe('SidePanel section order', () => {
     ]);
     gm.nudge(section_PCNPC, 'ArrowUp');
     gm.nudge(section_PCNPC, 'ArrowUp');
-    gm.nudge(section_People, 'ArrowUp'); // already first
+    gm.nudge(section_PCNPC, 'ArrowUp'); // already first
     expect(gm.shownOrder()).toEqual([
-      section_People,
       section_PCNPC,
       section_Rules,
       section_Map,
@@ -102,7 +100,6 @@ describe('SidePanel section order', () => {
     ]);
 
     expect(setup('GM').shownOrder()).toEqual([
-      section_People,
       section_PCNPC,
       section_Rules,
       section_Map,
@@ -111,26 +108,22 @@ describe('SidePanel section order', () => {
     ]);
   });
 
+  it('has no People section: who is in the game is behind the People button in the top bar', () => {
+    localStorage.setItem('rrpg.sidePanelSection', 'People');
+    const gm = setup('GM');
+    expect(gm.shownOrder()).not.toContain(section_People);
+    expect(shownTitle(gm.root)).toBe(section_PCNPC);
+  });
+
   it('keeps the GM-only sections, after the shared ones, when a player reorders on the same browser', () => {
     setup('GM').nudge(section_Map, 'ArrowUp');
     const player = setup('PLAYER');
-    expect(player.shownOrder()).toEqual([
-      section_People,
-      section_PCNPC,
-      section_Objects,
-      section_Dice,
-    ]);
-    player.nudge(section_PCNPC, 'ArrowUp');
-    expect(player.shownOrder()).toEqual([
-      section_PCNPC,
-      section_People,
-      section_Objects,
-      section_Dice,
-    ]);
+    expect(player.shownOrder()).toEqual([section_PCNPC, section_Objects, section_Dice]);
+    player.nudge(section_Objects, 'ArrowUp');
+    expect(player.shownOrder()).toEqual([section_Objects, section_PCNPC, section_Dice]);
     expect(setup('GM').shownOrder()).toEqual([
-      section_PCNPC,
-      section_People,
       section_Objects,
+      section_PCNPC,
       section_Dice,
       section_Map,
       section_Rules,
@@ -143,7 +136,7 @@ describe('SidePanel section order', () => {
       .querySelector(`[aria-label="${section_Map} section"]`)!
       .dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp' }));
     gm.fixture.detectChanges();
-    expect(gm.shownOrder()[2]).toBe(section_Map);
+    expect(gm.shownOrder()[1]).toBe(section_Map);
   });
 });
 
