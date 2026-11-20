@@ -94,6 +94,19 @@ async function centreOn(page: Page, label: string, section = 'PCs/NPCs') {
 }
 
 /**
+ * Selects a token by clicking it on the board, centring the view on it first, until its legend shows that it is
+ * selected. On a slow computer (CI's) the view may still be moving, or a token just added not be drawn yet, when the
+ * first click lands; a click selects and never deselects a token, so trying again is safe.
+ */
+async function selectOnBoard(page: Page, label: string, legend: string) {
+  await expect(async () => {
+    const at = await centreOn(page, label);
+    await page.mouse.click(at.x, at.y);
+    await expect(page.getByTitle(legend, { exact: true })).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 20_000 });
+}
+
+/**
  * Fits the board of the first map in the page's view ("Fit view"), which sets a known scale (95% of what fits the
  * board on the canvas, see view-maths.ts), then centres the view on a token: gives the function from a point on the
  * board to where it is on the screen. The panels on both sides lie over the canvas, so only its middle is sure to be
@@ -280,9 +293,7 @@ test('GM and player share a board and the player moves their own token', async (
   expect(spare.ownerParticipantId).toBeNull();
 
   // GM selects the spare token on the board and hands it to Alice, who can then drag it.
-  const spareOnGm = await centreOn(gm, 'Spare');
-  await gm.mouse.click(spareOnGm.x, spareOnGm.y);
-  await expect(gm.getByTitle('Spare (PC): double-click to edit', { exact: true })).toBeVisible();
+  await selectOnBoard(gm, 'Spare', 'Spare (PC): double-click to edit');
   await gm.locator('app-selected-token-panel').getByRole('button', { name: 'Edit Spare' }).click();
   await gm.getByLabel('Controlled by').selectOption({ label: 'Alice' });
   await expect
@@ -1041,11 +1052,7 @@ test('a player edits the name, description and color of the token they control',
   await expect.poll(async () => (await boardOf(player)).tokens.length).toBe(1);
 
   // Alice selects her token, and its edit button opens the editor for her.
-  const atAlice = await centreOn(player, 'Alice');
-  await player.mouse.click(atAlice.x, atAlice.y);
-  await expect(
-    player.getByTitle('Alice (PC): double-click to edit', { exact: true }),
-  ).toBeVisible();
+  await selectOnBoard(player, 'Alice', 'Alice (PC): double-click to edit');
   await player
     .locator('app-selected-token-panel')
     .getByRole('button', { name: 'Edit Alice' })
@@ -1125,11 +1132,7 @@ test('a player edits the name, description and color of the token they control',
   await show(gm, 'Rules');
   await gm.getByLabel('Players can add tokens').uncheck();
   await expect.poll(async () => (await boardOf(player)).settings.playersAddTokens).toBe(false);
-  const atNewAlice = await centreOn(player, 'Alice');
-  await player.mouse.click(atNewAlice.x, atNewAlice.y);
-  await expect(
-    player.getByTitle('Alice (PC): double-click to edit', { exact: true }),
-  ).toBeVisible();
+  await selectOnBoard(player, 'Alice', 'Alice (PC): double-click to edit');
   await expect(player.getByRole('button', { name: 'Delete Alice' })).toHaveCount(0);
 
   // The GM deletes from the token list too.
