@@ -160,6 +160,21 @@ class CampaignRolesTests {
         assertThat(sessions.ownsOrRuns(asGm(alice), campaign.sessionId())).isTrue();
     }
 
+    /** Trying many addresses to find out who has an account here is stopped: after ten unknown ones, for an hour. */
+    @Test
+    void aGmCannotKeepTryingEmails() {
+        UUID daveUser = user("dave");
+        for (int i = 0; i < SessionService.MAX_UNKNOWN_EMAILS; i++) {
+            String email = "nobody" + i + "-" + tag + "@example.com";
+            assertThatThrownBy(() -> sessions.addMember(owner, campaign.sessionId(), email))
+                    .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.NOT_FOUND));
+        }
+
+        assertThatThrownBy(() -> sessions.addMember(owner, campaign.sessionId(), "dave-" + tag + "@example.com"))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.TOO_MANY_REQUESTS));
+        assertThat(sessions.campaignsOf(daveUser)).isEmpty();
+    }
+
     @Test
     void aGmAddsASignedInUserByEmail() {
         UUID carolUser = user("carol");

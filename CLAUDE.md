@@ -30,6 +30,21 @@ features as users see them.
 - Development-only code (e.g. the reused Postgres container and the "stable" data keeper in
   `DevContainersConfiguration`) lives in the test sources, so it never reaches the production jar.
 
+## Database migrations
+
+- Flyway migrations (`src/main/resources/db/migration`) are never changed once deployed; fix with a new one, and test
+  a migration that rewrites data with a test that migrates to the version before, inserts rows, and migrates on (as
+  `ProjectOwnerMigrationTests`).
+- A migration that rewrites stored JSON (tables, forms, sheets) walks its structure, knowing which fields are which,
+  rather than matching field names in the text: V71 rewrote attributes named `value`, `name` or `result` wrongly.
+
+## One instance
+
+The server keeps state in its own memory: the STOMP simple broker and its subscriptions, the fog cache, undo, dice
+logs, presence, the throttles, the open sockets and the per-campaign ordering (`CampaignOrder`). So only one instance
+may run against a database, and all of that starts empty after a restart (clients reconnect and reload). Running more
+would need a STOMP broker relay, a shared cache and lock, and a cluster-wide signal for closing sockets.
+
 ## Development data
 
 `./mvnw spring-boot:test-run` keeps campaigns and table projects whose names start with "stable" between restarts and

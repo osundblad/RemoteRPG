@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.AppUser;
@@ -44,6 +46,7 @@ import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.time.Duration;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
@@ -67,6 +70,13 @@ public class SessionService {
     public static final int MAX_PARTICIPANTS = 100;
 
     private final SecureRandom random = new SecureRandom();
+    /**
+     * Adding a member says whether anyone here has the email, which would let a GM find out who has an account by
+     * trying addresses: a campaign may try at most {@value #MAX_UNKNOWN_EMAILS} unknown ones an hour.
+     */
+    private final MissLimit unknownEmails = new MissLimit(MAX_UNKNOWN_EMAILS, Duration.ofHours(1),
+            System::currentTimeMillis);
+    public static final int MAX_UNKNOWN_EMAILS = 10;
     private final GameSessionRepository sessions;
     private final ParticipantRepository participants;
     private final TokenRepository tokens;
@@ -532,10 +542,17 @@ public class SessionService {
         GameSession session = sessions.findById(sessionId)
                 .orElseThrow(() -> Errors.notFound("Session not found"));
         String normalized = email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
+        if (unknownEmails.exhausted(sessionId)) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                    "Too many emails nobody here has; try again in an hour");
+        }
         AppUser user = users.findByEmailOrderByLastSignedInAtDesc(normalized).stream()
                 .filter(u -> u.getStatus() != UserStatus.BLOCKED)
                 .findFirst()
-                .orElseThrow(() -> Errors.notFound("Nobody with that email has signed in here"));
+                .orElseThrow(() -> {
+                    unknownEmails.miss(sessionId);
+                    return Errors.notFound("Nobody with that email has signed in here");
+                });
         if (participants.findBySessionIdAndUserId(sessionId, user.getId()).isPresent()) {
             throw Errors.badRequest(normalized + " is in the campaign already");
         }
