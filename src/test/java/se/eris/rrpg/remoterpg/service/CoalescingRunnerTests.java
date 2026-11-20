@@ -1,0 +1,143 @@
+package se.eris.rrpg.remoterpg.service;
+
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Queue;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class CoalescingRunnerTests {
+
+    /** An executor that only queues: the test runs what is queued, one at a time, when it says. */
+    private final Queue<Runnable> queued = new ArrayDeque<>();
+    private final List<String> ran = new ArrayList<>();
+
+    private CoalescingRunner<String> runner(Consumer<String> task) {
+        return new CoalescingRunner<>(queued::add, task);
+    }
+
+    private void runNext() {
+        queued.remove().run();
+    }
+
+    @Test
+    void requestsWhileARunWaitsAreThatRun() {
+        CoalescingRunner<String> runner = runner(ran::add);
+
+        runner.request("map");
+        runner.request("map");
+        runner.request("map");
+
+        assertThat(queued).hasSize(1);
+        runNext();
+        assertThat(ran).containsExactly("map");
+        assertThat(queued).isEmpty();
+        assertThat(runner.idle()).isTrue();
+    }
+
+    @Test
+    void requestsWhileARunIsUnderWayMakeExactlyOneMoreRun() {
+        CoalescingRunner<String>[] self = new CoalescingRunner[1];
+        AtomicInteger runs = new AtomicInteger();
+        self[0] = runner(key -> {
+            if (runs.incrementAndGet() == 1) {
+                // asked for again three times while the first run is under way
+                self[0].request(key);
+                self[0].request(key);
+                self[0].request(key);
+            }
+        });
+
+        self[0].request("map");
+        runNext();
+
+        assertThat(queued).hasSize(1);
+        assertThat(self[0].idle()).isFalse();
+        runNext();
+        assertThat(runs).hasValue(2);
+        assertThat(queued).isEmpty();
+        assertThat(self[0].idle()).isTrue();
+    }
+
+    @Test
+    void keysRunOnTheirOwn_andAFurtherRunGoesToTheBackOfTheQueue() {
+        CoalescingRunner<String>[] self = new CoalescingRunner[1];
+        self[0] = runner(key -> {
+            ran.add(key);
+            if (key.equals("busy") && ran.size() == 1) {
+                self[0].request("busy");
+            }
+        });
+
+        self[0].request("busy");
+        self[0].request("other");
+        runNext(); // busy, asked for again while running
+        runNext(); // other, queued before busy's second run
+        runNext();
+
+        assertThat(ran).containsExactly("busy", "other", "busy");
+    }
+
+    @Test
+    void aFailingRunEndsOnlyThatRun() {
+        CoalescingRunner<String> runner = runner(key -> {
+            ran.add(key);
+            if (ran.size() == 1) {
+                throw new IllegalStateException("broken");
+            }
+        });
+
+        runner.request("map");
+        assertThatThrownBy(this::runNext).hasMessage("broken");
+        assertThat(runner.idle()).isTrue();
+
+        runner.request("map");
+        runNext();
+        assertThat(ran).containsExactly("map", "map");
+    }
+
+    /** On real threads: many requests from many threads, and every one is followed by a run that starts after it. */
+    @Test
+    void everyRequestIsFollowedByARunThatStartsAfterIt() throws Exception {
+        ExecutorService pool = Executors.newFixedThreadPool(4);
+        AtomicInteger requested = new AtomicInteger();
+        AtomicInteger seenByLastRun = new AtomicInteger();
+        AtomicInteger runs = new AtomicInteger();
+        CoalescingRunner<String> runner = new CoalescingRunner<>(pool, key -> {
+            runs.incrementAndGet();
+            seenByLastRun.set(requested.get());
+        });
+        CountDownLatch done = new CountDownLatch(8);
+        try (ExecutorService callers = Executors.newFixedThreadPool(8)) {
+            for (int t = 0; t < 8; t++) {
+                callers.execute(() -> {
+                    for (int i = 0; i < 1000; i++) {
+                        requested.incrementAndGet();
+                        runner.request("map");
+                    }
+                    done.countDown();
+                });
+            }
+            assertThat(done.await(10, TimeUnit.SECONDS)).isTrue();
+        }
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (!runner.idle() && System.nanoTime() < deadline) {
+            Thread.onSpinWait();
+        }
+        pool.shutdown();
+
+        assertThat(runner.idle()).isTrue();
+        assertThat(seenByLastRun).hasValue(8000); // the last run started after the last request
+        assertThat(runs.get()).isLessThan(8000);
+    }
+}

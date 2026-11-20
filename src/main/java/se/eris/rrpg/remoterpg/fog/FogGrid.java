@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.fog;
 
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.BitSet;
 
@@ -102,19 +103,41 @@ public final class FogGrid {
         }
     }
 
-    /** Sets every cell whose centre lies inside both the polygon and the circle around the origin. */
+    /**
+     * Sets every cell whose centre lies inside both the polygon and the circle around the origin. Inside the polygon
+     * means what {@link Visibility#contains} says, worked out a row at a time: where the row's centre line crosses the
+     * polygon's edges, sorted, and a cell is inside when an odd number of crossings lie beyond its centre. That is the
+     * same test, but for a whole row at once instead of every edge for every cell.
+     */
     public void addPolygon(double[] polygon, double ox, double oy, double radius) {
         int minCol = Math.max(0, (int) Math.floor((ox - radius - originX) / cell));
         int maxCol = Math.min(cols - 1, (int) Math.floor((ox + radius - originX) / cell));
         int minRow = Math.max(0, (int) Math.floor((oy - radius - originY) / cell));
         int maxRow = Math.min(rows - 1, (int) Math.floor((oy + radius - originY) / cell));
+        int corners = polygon.length / 2;
+        double[] crossings = new double[corners];
         for (int row = minRow; row <= maxRow; row++) {
             double cy = originY + (row + 0.5) * cell;
+            int count = 0;
+            for (int i = 0, j = corners - 1; i < corners; j = i++) {
+                double xi = polygon[2 * i];
+                double yi = polygon[2 * i + 1];
+                double xj = polygon[2 * j];
+                double yj = polygon[2 * j + 1];
+                if ((yi > cy) != (yj > cy)) {
+                    crossings[count++] = (xj - xi) * (cy - yi) / (yj - yi) + xi; // as Visibility.contains has it
+                }
+            }
+            Arrays.sort(crossings, 0, count);
+            int passed = 0; // the crossings at or before the cell's centre
             for (int col = minCol; col <= maxCol; col++) {
                 double cx = originX + (col + 0.5) * cell;
+                while (passed < count && crossings[passed] <= cx) {
+                    passed++;
+                }
                 double dx = cx - ox;
                 double dy = cy - oy;
-                if (dx * dx + dy * dy <= radius * radius && Visibility.contains(polygon, cx, cy)) {
+                if (((count - passed) & 1) == 1 && dx * dx + dy * dy <= radius * radius) {
                     set(col, row);
                 }
             }

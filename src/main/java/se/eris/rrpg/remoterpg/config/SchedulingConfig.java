@@ -2,11 +2,13 @@ package se.eris.rrpg.remoterpg.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 
 /**
  * A dedicated scheduler for the application's {@code @Scheduled} tasks (such as the presence sweep). Named
  * {@code taskScheduler} so it is chosen unambiguously, since the WebSocket broker contributes schedulers of its own.
+ * Also the threads that recalculate fog of war automatically, away from the requests that change the board.
  */
 @Configuration
 class SchedulingConfig {
@@ -17,5 +19,21 @@ class SchedulingConfig {
         scheduler.setPoolSize(1);
         scheduler.setThreadNamePrefix("app-scheduler-");
         return scheduler;
+    }
+
+    /**
+     * Recalculates fog of war after changes to the board (see FogService#autoRecalculate). Two threads: a
+     * recalculation takes a lot of work on a large map, and it must neither hold up the requests that cause it nor
+     * take every processor. What waits is one entry per map at most, as the requests for a map are merged.
+     */
+    @Bean
+    ThreadPoolTaskExecutor fogExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(2);
+        executor.setMaxPoolSize(2);
+        executor.setThreadNamePrefix("fog-");
+        executor.setWaitForTasksToCompleteOnShutdown(true);
+        executor.setAwaitTerminationSeconds(10);
+        return executor;
     }
 }

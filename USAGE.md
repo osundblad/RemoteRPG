@@ -269,7 +269,7 @@ darkness still sees out on that side, and a PC can see through a strip of darkne
 blocking object, seeing its edge does not reveal what is inside. Players see the darkness itself, once revealed, as
 soon as they have looked at its edge. Darkness starts at 60% opacity (unless the object was already faded), so the
 players see the floor darkened where their PCs see into it; the fog covers the rest. The GM sees it at most 40% opaque
-and can move, turn and resize it like any other object; with automatic recalculation the fog follows at once.
+and can move, turn and resize it like any other object; with automatic recalculation the fog follows right after.
 
 ### Controls:
 
@@ -327,7 +327,8 @@ cannot build walls or doors, and their drawings are never hidden by the fog.
 Players cannot cheat by walking their PCs around: unless **Auto update** (in the Fog of war box) is ticked, moving
 a PC reveals nothing. The field of vision and explored areas are only updated when the GM presses
 **Update FoW** in the left menu, just below Move. With the option on, they follow the PCs, and changes to walls, doors or vision,
-automatically. Auto recalculation is off by default. **Reset explored areas...** in the Fog of war box (it asks
+automatically, a moment after each change; when PCs move quickly one after another, only where they end up is sure to be
+explored. Auto recalculation is off by default. **Reset explored areas...** in the Fog of war box (it asks
 first, and cannot be undone) forgets everything the players have explored: with **Auto update** they keep what the
 PCs can see right now, without it, they see nothing until the GM presses **Update FoW**. New PCs on a fogged map start
 with their vision off, so they reveal nothing where they are put; the Fog of war box names the PCs that see nothing

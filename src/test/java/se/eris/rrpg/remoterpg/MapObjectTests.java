@@ -34,6 +34,7 @@ import se.eris.rrpg.remoterpg.dto.UpdateObjectCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardService;
 import se.eris.rrpg.remoterpg.service.FogChanged;
+import se.eris.rrpg.remoterpg.service.FogService;
 import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.SessionService;
@@ -63,6 +64,8 @@ class MapObjectTests {
     ImageService images;
     @Autowired
     PlayerFilter filter;
+    @Autowired
+    FogService fog;
 
     ParticipantPrincipal gm;
     ParticipantPrincipal player;
@@ -90,7 +93,9 @@ class MapObjectTests {
                 new UpdateObjectCommand(id, "Table", picture, 0.5, 1.33, playersCanMove, revealed, false, false, null, null, null, null));
     }
 
+    /** The objects the participant gets, once the automatic fog recalculations are done (see {@link AwaitFog}). */
     private List<MapObjectDto> objectsOf(ParticipantPrincipal who) {
+        AwaitFog.done(fog);
         return sessions.snapshot(who, sessionId).maps().stream()
                 .filter(m -> m.id().equals(mapId)).findFirst().orElseThrow()
                 .objects();
@@ -470,6 +475,7 @@ class MapObjectTests {
         }
 
         private List<UUID> npcsSeen() {
+            AwaitFog.done(fog);
             return sessions.snapshot(player, sessionId).maps().stream()
                     .filter(m -> m.id().equals(mapId)).findFirst().orElseThrow()
                     .tokens().stream().filter(t -> t.type() == TokenType.NPC).map(TokenDto::id).toList();

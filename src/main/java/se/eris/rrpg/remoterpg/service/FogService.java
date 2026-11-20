@@ -1,12 +1,20 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import se.eris.rrpg.remoterpg.domain.FogState;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.MapObject;
@@ -41,6 +49,7 @@ import java.util.Base64;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.Executor;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -84,9 +93,15 @@ public class FogService {
     private record Known(boolean revealed, FogContext fog, boolean stateTurnsHidden) {
     }
 
+    private static final Logger LOG = LoggerFactory.getLogger(FogService.class);
+
+    /** The automatic recalculations, one map at a time and merged (see {@link #autoRecalculate}). */
+    private final CoalescingRunner<UUID> recalculations;
+
     public FogService(GameMapRepository maps, FogStateRepository states, WallRepository walls,
                       TokenRepository tokens, StrokeRepository strokes, MapObjectRepository objects,
-                      ApplicationEventPublisher events) {
+                      ApplicationEventPublisher events, PlatformTransactionManager transactions,
+                      @Qualifier("fogExecutor") Executor fogExecutor) {
         this.maps = maps;
         this.states = states;
         this.walls = walls;
@@ -94,6 +109,15 @@ public class FogService {
         this.strokes = strokes;
         this.objects = objects;
         this.events = events;
+        TransactionTemplate ownTransaction = new TransactionTemplate(transactions);
+        ownTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        this.recalculations = new CoalescingRunner<>(fogExecutor, mapId -> {
+            try {
+                ownTransaction.executeWithoutResult(_ -> recalculateIfAutomatic(mapId));
+            } catch (RuntimeException e) {
+                LOG.warn("Recalculating the fog of war of map {} failed", mapId, e);
+            }
+        });
     }
 
     /** The committed fog state of a map as the players see it. */
@@ -157,8 +181,35 @@ public class FogService {
     /**
      * Recalculates when the game master enabled automatic mode and fog is on. Called after PCs, vision, walls or
      * objects that block the view or are darkness change.
+     * <p>
+     * The recalculation runs once the change is committed, on a thread of its own, so the request that made the change
+     * neither waits for it nor holds a database connection meanwhile; the players get the new fog a moment after the
+     * change. The requests for a map are merged (see {@link CoalescingRunner}): however fast PCs move, a map is
+     * recalculated one time after another, the last time with every change in it.
      */
     public void autoRecalculate(UUID mapId) {
+        if (maps.findById(mapId).filter(map -> map.isFogEnabled() && map.isAutoRecalculateFog()).isEmpty()) {
+            return;
+        }
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    recalculations.request(mapId);
+                }
+            });
+        } else {
+            recalculations.request(mapId);
+        }
+    }
+
+    /** Whether no automatic recalculation is waiting or under way: everything asked for so far is done. */
+    public boolean recalculationsDone() {
+        return recalculations.idle();
+    }
+
+    /** The automatic recalculation itself, in a transaction of its own; the settings may have changed meanwhile. */
+    private void recalculateIfAutomatic(UUID mapId) {
         maps.findById(mapId)
                 .filter(map -> map.isFogEnabled() && map.isAutoRecalculateFog())
                 .ifPresent(map -> recalculate(map, context(mapId)));

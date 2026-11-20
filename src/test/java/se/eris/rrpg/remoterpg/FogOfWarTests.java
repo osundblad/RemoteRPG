@@ -103,7 +103,9 @@ class FogOfWarTests {
     private void settings(boolean fogEnabled, boolean auto) {
         maps.updateFogSettings(gm, sessionId, mapId, new FogSettings(fogEnabled, auto));
     }
+    /** The map as the participant gets it, once the automatic fog recalculations are done (see {@link AwaitFog}). */
     private MapBoardDto mapOf(ParticipantPrincipal who) {
+        AwaitFog.done(fog);
         return sessions.snapshot(who, sessionId).maps().stream().filter(m -> m.id().equals(mapId)).findFirst()
                 .orElseThrow();
     }
@@ -116,6 +118,12 @@ class FogOfWarTests {
                 .orElseThrow()
                 .players()
                 .fogUpdate();
+    }
+
+    /** What the players know of the map, once the automatic fog recalculations are done. */
+    private FogContext known() {
+        AwaitFog.done(fog);
+        return fog.context(mapId);
     }
 
     private List<UUID> tokenIdsSeenBy(ParticipantPrincipal who) {
@@ -218,6 +226,24 @@ class FogOfWarTests {
         assertThat(tokenIdsSeenBy(player)).contains(farNpc);
     }
 
+    /**
+     * A PC moved many times in a row: the recalculations run in the background, merged, and the fog ends up as the last
+     * position has it. Positions in between may be merged away, so what they would have explored is not asked for.
+     */
+    @Test
+    void manyMovesInARowEndWithTheFogOfTheLastPosition() {
+        settings(true, true);
+
+        for (int i = 0; i < 30; i++) {
+            board.moveToken(player, sessionId, mapId, new MoveTokenCommand(pc, i % 2 == 0 ? 1750 : 210, 1150, true));
+        }
+        board.moveToken(player, sessionId, mapId, new MoveTokenCommand(pc, 1750, 1150, true));
+
+        assertThat(tokenIdsSeenBy(player)).contains(farNpc);
+        assertThat(known().visible().at(1750, 1150)).isTrue();
+        assertThat(known().visible().at(210, 1150)).isFalse();
+    }
+
     @Test
     void exploredAreasStayExploredButNpcsLeaveTheFieldOfVision() {
         settings(true, true);
@@ -229,7 +255,7 @@ class FogOfWarTests {
         // The goblin is out of sight again, but the drawing stays: that area has been explored.
         assertThat(tokenIdsSeenBy(player)).doesNotContain(nearNpc);
         assertThat(mapOf(player).strokes()).hasSize(1);
-        FogContext known = fog.context(mapId);
+        FogContext known = known();
         assertThat(known.explored().at(210, 210)).isTrue();
         assertThat(known.visible().at(210, 210)).isFalse();
     }
@@ -540,12 +566,12 @@ class FogOfWarTests {
 
         assertThat(added.token().visionRadius()).isZero();
         assertThat(tokenIdsSeenBy(player)).doesNotContain(farNpc);
-        assertThat(fog.context(mapId).explored().at(1750, 1150)).isFalse();
+        assertThat(known().explored().at(1750, 1150)).isFalse();
 
         board.setVision(gm, sessionId, mapId, new SetVisionCommand(added.token().id(), 6));
 
         assertThat(tokenIdsSeenBy(player)).contains(farNpc);
-        assertThat(fog.context(mapId).explored().at(1750, 1150)).isTrue();
+        assertThat(known().explored().at(1750, 1150)).isTrue();
     }
 
     @Test
@@ -558,36 +584,36 @@ class FogOfWarTests {
         board.setVision(gm, sessionId, mapId, new SetVisionCommand(dormant, 6));
 
         assertThat(tokenIdsSeenBy(player)).doesNotContain(farNpc);
-        assertThat(fog.context(mapId).explored().at(1750, 1150)).isFalse();
+        assertThat(known().explored().at(1750, 1150)).isFalse();
 
         board.recalculateFog(gm, sessionId, mapId);
 
         assertThat(tokenIdsSeenBy(player)).contains(farNpc);
-        assertThat(fog.context(mapId).explored().at(1750, 1150)).isTrue();
+        assertThat(known().explored().at(1750, 1150)).isTrue();
     }
 
     @Test
     void resettingExplorationHidesEverythingUntilTheGmRecalculates() {
         settings(true, false);
         // The starting spot is explored as soon as fog is turned on.
-        assertThat(fog.context(mapId).explored().at(210, 210)).isTrue();
+        assertThat(known().explored().at(210, 210)).isTrue();
 
         // Walk the PC to the far corner and reveal it: now both areas are explored.
         board.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, 1750, 1150, true));
         board.recalculateFog(gm, sessionId, mapId);
-        assertThat(fog.context(mapId).explored().at(210, 210)).isTrue();
-        assertThat(fog.context(mapId).explored().at(1750, 1150)).isTrue();
+        assertThat(known().explored().at(210, 210)).isTrue();
+        assertThat(known().explored().at(1750, 1150)).isTrue();
 
         // Reset: the players see nothing at all until the GM recalculates.
         board.resetExploration(gm, sessionId, mapId);
-        assertThat(fog.context(mapId).explored().at(1750, 1150)).isFalse();
-        assertThat(fog.context(mapId).visible().at(1750, 1150)).isFalse();
+        assertThat(known().explored().at(1750, 1150)).isFalse();
+        assertThat(known().visible().at(1750, 1150)).isFalse();
         assertThat(tokenIdsSeenBy(player)).doesNotContain(farNpc);
 
         // Then only what the PC can see from where it stands now comes back.
         board.recalculateFog(gm, sessionId, mapId);
-        assertThat(fog.context(mapId).explored().at(1750, 1150)).isTrue();
-        assertThat(fog.context(mapId).explored().at(210, 210)).isFalse();
+        assertThat(known().explored().at(1750, 1150)).isTrue();
+        assertThat(known().explored().at(210, 210)).isFalse();
         assertThat(tokenIdsSeenBy(player)).contains(farNpc);
     }
 
@@ -595,11 +621,11 @@ class FogOfWarTests {
     void withAutoRecalculationResettingExplorationKeepsTheCurrentView() {
         settings(true, true);
         board.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, 1750, 1150, true));
-        assertThat(fog.context(mapId).explored().at(210, 210)).isTrue();
+        assertThat(known().explored().at(210, 210)).isTrue();
 
         board.resetExploration(gm, sessionId, mapId);
-        assertThat(fog.context(mapId).explored().at(1750, 1150)).isTrue();
-        assertThat(fog.context(mapId).explored().at(210, 210)).isFalse();
+        assertThat(known().explored().at(1750, 1150)).isTrue();
+        assertThat(known().explored().at(210, 210)).isFalse();
     }
 
     @Test

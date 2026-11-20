@@ -1,8 +1,12 @@
 package se.eris.rrpg.remoterpg.fog;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -76,5 +80,47 @@ class FogGridTests {
 
         assertThat((long) grid.cols() * grid.rows()).isLessThanOrEqualTo(FogGrid.MAX_CELLS);
         assertThat(grid.cell()).isGreaterThan(FogGrid.BASE_CELL);
+    }
+
+    /**
+     * The cells a polygon sets are exactly those whose centre {@link Visibility#contains} puts inside it and that lie
+     * in the circle: checked one cell at a time, as the fill did before it worked a row at a time, on the fields of
+     * vision of random rooms, with walls touching cell centres and running along rows.
+     */
+    @ParameterizedTest
+    @ValueSource(longs = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10})
+    void setsTheCellsWhoseCentreIsInsideThePolygonAndTheCircle(long seed) {
+        Random random = new Random(seed);
+        double ox = 300 + random.nextInt(400);
+        double oy = 300 + random.nextInt(400);
+        double radius = 100 + random.nextInt(300);
+        List<Segment> walls = new ArrayList<>();
+        for (int i = 0; i < 40; i++) {
+            double x = random.nextInt(1000);
+            double y = random.nextInt(1000);
+            if (i % 4 == 0) {
+                walls.add(new Segment(x, 7 + 14 * random.nextInt(70), x + random.nextInt(200), 7 + 14 * random.nextInt(70)));
+            } else if (i % 4 == 1) {
+                double row = 7 + 14 * random.nextInt(70); // along a row of cell centres
+                walls.add(new Segment(x, row, x + 50 + random.nextInt(200), row));
+            } else {
+                walls.add(new Segment(x, y, x + random.nextInt(300) - 150, y + random.nextInt(300) - 150));
+            }
+        }
+        double[] polygon = Visibility.polygon(ox, oy, radius, walls);
+        FogGrid grid = FogGrid.empty(1000, 1000);
+
+        grid.addPolygon(polygon, ox, oy, radius);
+
+        for (int row = 0; row < grid.rows(); row++) {
+            for (int col = 0; col < grid.cols(); col++) {
+                double cx = (col + 0.5) * grid.cell();
+                double cy = (row + 0.5) * grid.cell();
+                boolean expected = Visibility.contains(polygon, cx, cy)
+                        && (cx - ox) * (cx - ox) + (cy - oy) * (cy - oy) <= radius * radius
+                        || col == (int) Math.floor(ox / grid.cell()) && row == (int) Math.floor(oy / grid.cell());
+                assertThat(grid.get(col, row)).as("cell %d, %d", col, row).isEqualTo(expected);
+            }
+        }
     }
 }

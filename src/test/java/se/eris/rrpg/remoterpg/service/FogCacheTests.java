@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.transaction.PlatformTransactionManager;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.repository.FogStateRepository;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
@@ -23,7 +24,7 @@ class FogCacheTests {
     private final GameMapRepository maps = mock(GameMapRepository.class);
     private final FogService fog = new FogService(maps, mock(FogStateRepository.class), mock(WallRepository.class),
             mock(TokenRepository.class), mock(StrokeRepository.class), mock(MapObjectRepository.class),
-            mock(ApplicationEventPublisher.class));
+            mock(ApplicationEventPublisher.class), mock(PlatformTransactionManager.class), Runnable::run);
     private final GameMap map = new GameMap(UUID.randomUUID(), "Town", 0, true);
 
     private void committed() {
