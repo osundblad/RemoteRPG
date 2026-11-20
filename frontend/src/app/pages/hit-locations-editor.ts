@@ -1,5 +1,4 @@
-import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { BoardStore } from '../core/board.store';
 import { freeSpot } from '../core/hit-figure';
 import { DEFAULT_TABLE_NAME } from '../core/hit-tables';
@@ -8,8 +7,10 @@ import { ConfirmService } from '../ui/confirm';
 import { Icon } from '../ui/icon';
 import { SaveBar } from '../ui/save-bar';
 import { moveItem, RowReorder, ReorderHandle, ReorderRow } from '../ui/row-reorder';
+import { CampaignDraft } from './campaign-draft';
 import { HitLocationTableDialog, tableProblem } from './hit-location-table-dialog';
-import { sameJson } from '../core/same-json';
+import { SaveRun } from './save-run';
+import { checkedOf } from '../ui/dom-events';
 
 /** The server takes at most this many hit location tables. */
 export const MAX_HIT_LOCATION_TABLES = 12;
@@ -151,10 +152,10 @@ interface Editing {
 
     <app-save-bar
       [dirty]="dirty()"
-      [saving]="saving()"
-      [saved]="saved()"
+      [saving]="saveRun.saving()"
+      [saved]="saveRun.saved()"
       [problem]="problem()"
-      [error]="error()"
+      [error]="saveRun.error()"
       (revert)="revert()"
       (save)="save()"
     ></app-save-bar>
@@ -251,13 +252,13 @@ export class HitLocationsEditor {
 
   protected readonly maxTables = MAX_HIT_LOCATION_TABLES;
 
-  // The same content again (a resync after a reconnect) keeps the draft being edited.
-  private readonly stored = computed<HitPoints>(
+  /** The hit point settings as saved and as edited. */
+  private readonly hitPoints = new CampaignDraft<HitPoints>(
     () => this.board.board()?.hitPoints ?? NO_HIT_POINTS,
-    { equal: sameJson },
+    (stored) => this.copy(stored),
   );
   /** The settings being edited; starts again from the saved ones whenever those change. */
-  protected readonly draft = linkedSignal<HitPoints>(() => this.copy(this.stored()));
+  protected readonly draft = this.hitPoints.draft;
   protected readonly anyLocation = computed(() =>
     this.draft().tables.some((t) => t.locations.length),
   );
@@ -269,18 +270,14 @@ export class HitLocationsEditor {
       .tables.filter((_, i) => i !== index)
       .map((t) => t.name);
   });
-  protected readonly saving = signal(false);
-  protected readonly saved = signal(false);
-  protected readonly error = signal<string | null>(null);
+  protected readonly saveRun = new SaveRun();
 
   protected readonly tableReorder = new RowReorder(
     'application/x-rrpg-hit-location-table',
     (from, to) => this.draft.update((d) => ({ ...d, tables: moveItem(d.tables, from, to) })),
   );
 
-  protected readonly dirty = computed(
-    () => JSON.stringify(this.draft()) !== JSON.stringify(this.copy(this.stored())),
-  );
+  protected readonly dirty = this.hitPoints.dirty;
 
   /** Why the draft cannot be saved, or null; a problem in a table names it when there are several. */
   protected readonly problem = computed(() => {
@@ -340,7 +337,7 @@ export class HitLocationsEditor {
         index === null ? [...d.tables, table] : d.tables.map((t, i) => (i === index ? table : t)),
     }));
     this.editing.set(null);
-    this.error.set(null);
+    this.saveRun.error.set(null);
   }
 
   /** A saved table is only deleted once the GM agrees, as PCs and NPCs may use it. */
@@ -366,7 +363,7 @@ export class HitLocationsEditor {
     // By the table rather than its place: should the draft have started again from a save in another tab while the
     // GM was asked, the table is no longer in it and nothing is deleted.
     this.draft.update((d) => ({ ...d, tables: d.tables.filter((t) => t !== table) }));
-    this.error.set(null);
+    this.saveRun.error.set(null);
   }
 
   /** Total HP gets a box in the first free spot of each figure when it is turned on, and loses them when turned off. */
@@ -384,8 +381,8 @@ export class HitLocationsEditor {
   }
 
   protected revert(): void {
-    this.draft.set(this.copy(this.stored()));
-    this.error.set(null);
+    this.hitPoints.revert();
+    this.saveRun.error.set(null);
   }
 
   /** Renaming a saved table needs the GM's word: files that name it by its old name use the first table instead. */
@@ -404,36 +401,25 @@ export class HitLocationsEditor {
     ) {
       return;
     }
-    this.saving.set(true);
-    this.error.set(null);
-    try {
-      await this.board.saveHitPoints({
-        ...draft,
-        tables: draft.tables.map((t) => ({
-          ...t,
-          name: t.name.trim(),
-          locations: t.locations.map((l) => ({ ...l, name: l.name.trim() })),
-          totalBox: draft.totalHpUsed ? t.totalBox : null,
-        })),
-      });
-      this.saved.set(true);
-    } catch (e) {
-      this.error.set(
-        e instanceof HttpErrorResponse && typeof e.error?.message === 'string'
-          ? e.error.message
-          : 'Could not save the hit points.',
-      );
-    } finally {
-      this.saving.set(false);
-    }
+    await this.saveRun.run(
+      () =>
+        this.board.saveHitPoints({
+          ...draft,
+          tables: draft.tables.map((t) => ({
+            ...t,
+            name: t.name.trim(),
+            locations: t.locations.map((l) => ({ ...l, name: l.name.trim() })),
+            totalBox: draft.totalHpUsed ? t.totalBox : null,
+          })),
+        }),
+      'Could not save the hit points.',
+    );
   }
 
-  protected checkedOf(event: Event): boolean {
-    return (event.target as HTMLInputElement).checked;
-  }
+  protected readonly checkedOf = checkedOf;
 
   private storedName(id: string): string | null {
-    const table = this.stored().tables.find((t) => t.id === id);
+    const table = this.hitPoints.stored().tables.find((t) => t.id === id);
     return table ? table.name.trim() : null;
   }
 

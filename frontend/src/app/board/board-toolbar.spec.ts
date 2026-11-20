@@ -13,6 +13,7 @@ import { SIDE_SECTIONS } from './panels/side-panel';
 import { ColorPalette } from './color-palette';
 import { BoardState } from '../core/board-state';
 import { Note, Token } from '../core/models';
+import { provideBoardActions } from '../../testing/board-actions';
 
 describe('modifierHint', () => {
   it('words Alt as free placement for the tools that snap to the grid, and Ctrl by what they snap to', () => {
@@ -252,6 +253,7 @@ describe('BoardToolbar', () => {
   });
 
   it("is the one home of the sheets: the selected PC/NPC's sheet, which Edit sheet turns into a form", () => {
+    provideBoardActions(); // the sheet panel loads and saves through the board page's actions
     const { fixture } = create(true, false);
     const root = fixture.nativeElement as HTMLElement;
     fixture.componentRef.setInput('board', {

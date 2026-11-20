@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
-import { recordingContext } from './recording-context';
-import { useStatuePartImages } from './statue-part-library';
+import { recordingContext } from '../../testing/recording-context';
+import { useStatuePartImages } from '../../testing/statue-part-images';
 import { STATUE_PARTS } from './statue-parts';
 import { composeStatue } from './statue-templates';
 import { STONE_POOLS } from './stone-pools';

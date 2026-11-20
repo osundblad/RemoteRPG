@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { recordingContext } from './recording-context';
+import { recordingContext } from '../../testing/recording-context';
 import { drawLayered, mottle, softInk, withCastShadow } from './realism';
 
 describe('realism', () => {

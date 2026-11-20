@@ -1,20 +1,13 @@
-import { HttpErrorResponse } from '@angular/common/http';
-import {
-  Component,
-  computed,
-  ElementRef,
-  inject,
-  linkedSignal,
-  signal,
-  viewChildren,
-} from '@angular/core';
+import { Component, computed, ElementRef, inject, signal, viewChildren } from '@angular/core';
 import { BoardStore } from '../core/board.store';
 import { CampaignSkill } from '../core/models';
 import { ConfirmDialog } from '../board/confirm-dialog';
 import { Icon } from '../ui/icon';
 import { SaveBar } from '../ui/save-bar';
-import { moveItem, RowReorder, ReorderHandle, ReorderRow } from '../ui/row-reorder';
-import { sameJson } from '../core/same-json';
+import { RowReorder, ReorderHandle, ReorderRow } from '../ui/row-reorder';
+import { CampaignDraft, CampaignListDraft } from './campaign-draft';
+import { SaveRun } from './save-run';
+import { checkedOf, valueOf } from '../ui/dom-events';
 
 /**
  * The server takes at most this many skills, and this many entries with the groups, with names of at most this many
@@ -104,10 +97,10 @@ export const MAX_SKILL_NAME = 40;
 
     <app-save-bar
       [dirty]="dirty()"
-      [saving]="saving()"
-      [saved]="saved()"
+      [saving]="saveRun.saving()"
+      [saved]="saveRun.saved()"
       [problem]="problem()"
-      [error]="error()"
+      [error]="saveRun.error()"
       (revert)="revert()"
       (save)="save()"
     >
@@ -173,35 +166,28 @@ export class CampaignSkillsEditor {
   protected readonly maxSkills = MAX_SKILLS;
   protected readonly maxName = MAX_SKILL_NAME;
 
-  // The same content again (a resync after a reconnect) keeps the draft being edited.
-  private readonly stored = computed<readonly CampaignSkill[]>(
+  /** The skills and groups as saved and as edited. */
+  private readonly skills = new CampaignListDraft<CampaignSkill>(
     () => this.board.board()?.skills ?? [],
-    { equal: sameJson },
   );
   /** The list being edited; starts again from the saved list whenever that changes. */
-  protected readonly draft = linkedSignal<CampaignSkill[]>(() =>
-    this.stored().map((s) => ({ ...s })),
-  );
-  protected readonly storedTrack = computed(() => this.board.board()?.trackExperience ?? false);
+  protected readonly draft = this.skills.draft;
+  /** Whether experience is tracked, as saved and as chosen. */
+  private readonly track = new CampaignDraft(() => this.board.board()?.trackExperience ?? false);
+  protected readonly storedTrack = this.track.stored;
   protected readonly confirmGrant = signal(false);
   protected readonly granting = signal(false);
   /** What Grant all held experience did. */
   protected readonly granted = signal<string | null>(null);
-  protected readonly trackDraft = linkedSignal(() => this.storedTrack());
-  protected readonly saving = signal(false);
-  protected readonly saved = signal(false);
-  protected readonly error = signal<string | null>(null);
+  protected readonly trackDraft = this.track.draft;
+  protected readonly saveRun = new SaveRun();
 
   private readonly nameInputs = viewChildren<ElementRef<HTMLInputElement>>('name');
 
   protected readonly skillCount = computed(() => this.draft().filter((s) => !s.group).length);
   protected readonly full = computed(() => this.draft().length >= MAX_SKILL_ENTRIES);
 
-  protected readonly dirty = computed(
-    () =>
-      JSON.stringify(this.draft()) !== JSON.stringify(this.stored()) ||
-      this.trackDraft() !== this.storedTrack(),
-  );
+  protected readonly dirty = computed(() => this.skills.dirty() || this.track.dirty());
 
   /** Why the draft cannot be saved, or null. */
   protected readonly problem = computed(() => {
@@ -226,7 +212,7 @@ export class CampaignSkillsEditor {
     this.confirmGrant.set(false);
     this.granting.set(true);
     this.granted.set(null);
-    this.error.set(null);
+    this.saveRun.error.set(null);
     try {
       const count = await this.board.grantAllHeldExperience();
       this.granted.set(
@@ -235,61 +221,46 @@ export class CampaignSkillsEditor {
           : `Granted to ${count} ${count === 1 ? 'character' : 'characters'}.`,
       );
     } catch {
-      this.error.set('Could not grant the held experience.');
+      this.saveRun.error.set('Could not grant the held experience.');
     } finally {
       this.granting.set(false);
     }
   }
 
   protected update(index: number, name: string): void {
-    this.draft.update((list) => list.map((s, i) => (i === index ? { ...s, name } : s)));
-    this.error.set(null);
+    this.skills.update(index, { name });
+    this.saveRun.error.set(null);
   }
 
-  protected readonly reorder = new RowReorder('application/x-rrpg-campaign-skill', (from, to) => {
-    this.draft.update((list) => moveItem(list, from, to));
-  });
+  protected readonly reorder = new RowReorder('application/x-rrpg-campaign-skill', (from, to) =>
+    this.skills.move(from, to),
+  );
 
   protected remove(index: number): void {
-    this.draft.update((list) => list.filter((_, i) => i !== index));
+    this.skills.remove(index);
   }
 
   protected add(group: boolean): void {
-    this.draft.update((list) => [...list, { id: null, name: '', group }]);
-    setTimeout(() => this.nameInputs().at(-1)?.nativeElement.focus());
+    this.skills.addAndFocus({ id: null, name: '', group }, this.nameInputs);
   }
 
   protected revert(): void {
-    this.draft.set(this.stored().map((s) => ({ ...s })));
-    this.trackDraft.set(this.storedTrack());
-    this.error.set(null);
+    this.skills.revert();
+    this.track.revert();
+    this.saveRun.error.set(null);
   }
 
   protected async save(): Promise<void> {
-    this.saving.set(true);
-    this.error.set(null);
-    try {
-      await this.board.saveCampaignSkills(
-        this.draft().map((s) => ({ ...s, name: s.name.trim() })),
-        this.trackDraft(),
-      );
-      this.saved.set(true);
-    } catch (e) {
-      this.error.set(
-        e instanceof HttpErrorResponse && typeof e.error?.message === 'string'
-          ? e.error.message
-          : 'Could not save the skills.',
-      );
-    } finally {
-      this.saving.set(false);
-    }
+    await this.saveRun.run(
+      () =>
+        this.board.saveCampaignSkills(
+          this.draft().map((s) => ({ ...s, name: s.name.trim() })),
+          this.trackDraft(),
+        ),
+      'Could not save the skills.',
+    );
   }
 
-  protected valueOf(event: Event): string {
-    return (event.target as HTMLInputElement).value;
-  }
-
-  protected checkedOf(event: Event): boolean {
-    return (event.target as HTMLInputElement).checked;
-  }
+  protected readonly checkedOf = checkedOf;
+  protected readonly valueOf = valueOf;
 }

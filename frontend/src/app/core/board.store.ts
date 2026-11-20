@@ -1,8 +1,9 @@
-import { HttpErrorResponse } from '@angular/common/http';
 import { computed, inject, Injectable, signal } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, Observable, Subject } from 'rxjs';
+import { apiError } from './api-error';
 import { ApiService } from './api.service';
 import { loadShownMap, saveShownMap } from './shown-map';
+import { readString, remove, write } from './storage';
 import {
   applyEvent,
   BoardState,
@@ -89,11 +90,12 @@ export class BoardStore {
    * or puts the notice away. Someone coming back (a reload, a rejoin link) is already known and is not listed.
    */
   readonly newPlayers = signal<readonly Participant[]>([]);
+  private readonly gmViews = new Subject<GmView>();
   /**
-   * The latest GM view a player received after asking to follow; the page jumps to it, and clears it so a board page
-   * made later does not jump to an old view.
+   * Each GM view a player receives after asking to follow, as it comes; the page jumps to it. An event, not a value:
+   * a board page made later (after Settings, say) does not jump to an old view.
    */
-  readonly incomingGmView = signal<GmView | null>(null);
+  readonly incomingGmView: Observable<GmView> = this.gmViews.asObservable();
   /** The campaign's recent rolls the viewer may see, oldest first. */
   readonly rolls = signal<readonly Roll[]>([]);
   /** The latest sheet change the viewer may see (the GM any, a player those of the PCs they control). */
@@ -108,11 +110,12 @@ export class BoardStore {
    * reset is for another viewer, and is dropped.
    */
   private sheetsGeneration = 0;
+  private readonly pings = new Subject<{ mapId: string; ping: Ping }>();
   /**
-   * The latest ping on any map; a fresh object every time, so pinging the same spot twice still shows twice. The page
-   * shows it and clears it, so a board page made later does not show (or follow) an old ping.
+   * Each ping on any map, as it comes; the page shows it. An event, not a value: two pings in a row both show (even on
+   * the same spot), and a board page made later does not show (or follow) an old ping.
    */
-  readonly incomingPing = signal<{ mapId: string; ping: Ping } | null>(null);
+  readonly incomingPing: Observable<{ mapId: string; ping: Ping }> = this.pings.asObservable();
 
   /**
    * Per destination (and item, such as a note): a send happened recently, and what is waiting to be sent when the
@@ -186,7 +189,8 @@ export class BoardStore {
       this.enter(await firstValueFrom(this.api.me()));
       return true;
     } catch (e) {
-      if (e instanceof HttpErrorResponse && e.status !== 0) {
+      const refused = apiError(e);
+      if (refused && !refused.unreachable) {
         setTabParticipant(null); // the tab's campaign login is gone, e.g. logged out or expired
       }
       return false;
@@ -1167,7 +1171,8 @@ export class BoardStore {
       // The connection may well stay up (the server answered with an error, or not at all), so nothing else would load
       // the board again: try again after a pause that grows, unless something newer loads it first. A refusal (no
       // longer in the campaign, say) is not tried again.
-      const passing = !(e instanceof HttpErrorResponse) || e.status === 0 || e.status >= 500;
+      const failed = apiError(e);
+      const passing = !failed || failed.unreachable || failed.status >= 500;
       if (!passing) {
         this.lastError.set('Could not load the board.');
         return;
@@ -1228,8 +1233,8 @@ export class BoardStore {
       return;
     }
     if (event.type === 'GM_VIEW') {
-      if (!this.isGm()) {
-        this.incomingGmView.set(event.gmView); // a player may now jump to the GM's view
+      if (!this.isGm() && event.gmView) {
+        this.gmViews.next(event.gmView); // a player may now jump to the GM's view
       }
       return;
     }
@@ -1239,7 +1244,7 @@ export class BoardStore {
     }
     if (event.type === 'PING') {
       if (event.mapId && event.ping) {
-        this.incomingPing.set({ mapId: event.mapId, ping: event.ping });
+        this.pings.next({ mapId: event.mapId, ping: event.ping });
       }
       return;
     }
@@ -1450,22 +1455,14 @@ interface Throttle {
 const VIEW_AS_PLAYERS_KEY = 'rrpg.viewAsPlayers';
 
 function loadViewAsPlayers(sessionId: string): boolean {
-  try {
-    return sessionStorage.getItem(VIEW_AS_PLAYERS_KEY) === sessionId;
-  } catch {
-    return false;
-  }
+  return readString(VIEW_AS_PLAYERS_KEY, 'session') === sessionId;
 }
 
 function saveViewAsPlayers(sessionId: string, on: boolean): void {
-  try {
-    if (on) {
-      sessionStorage.setItem(VIEW_AS_PLAYERS_KEY, sessionId);
-    } else {
-      sessionStorage.removeItem(VIEW_AS_PLAYERS_KEY);
-    }
-  } catch {
-    // Remembering the view is a convenience only.
+  if (on) {
+    write(VIEW_AS_PLAYERS_KEY, sessionId, 'session');
+  } else {
+    remove(VIEW_AS_PLAYERS_KEY, 'session');
   }
 }
 

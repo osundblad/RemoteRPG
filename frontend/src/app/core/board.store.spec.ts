@@ -194,6 +194,46 @@ describe('BoardStore', () => {
     });
   });
 
+  describe('pings and the GM view', () => {
+    const ping = (x: number) => ({ participantId: 'p-bo', x, y: 0, pull: false });
+
+    it('hands on every ping as it comes, also two in a row before anything is drawn', async () => {
+      const { store, connected, event } = setup(() => of(snapshot('m1', 'm2')));
+      await connected();
+      const seen: string[] = [];
+      store.incomingPing.subscribe(({ mapId, ping }) => seen.push(`${mapId}@${ping.x}`));
+
+      event({ type: 'PING', mapId: 'm1', ping: ping(1) });
+      event({ type: 'PING', mapId: 'm2', ping: ping(2) });
+
+      expect(seen).toEqual(['m1@1', 'm2@2']);
+    });
+
+    it('does not hand an old ping to a page that starts listening later', async () => {
+      const { store, connected, event } = setup(() => of(snapshot('m1')));
+      await connected();
+      event({ type: 'PING', mapId: 'm1', ping: ping(1) });
+      const seen: unknown[] = [];
+      store.incomingPing.subscribe((p) => seen.push(p));
+
+      expect(seen).toEqual([]);
+    });
+
+    it('hands a player every GM view as it comes, also two in a row, and ignores one that is empty', async () => {
+      const player: SessionInfo = { ...gm, participantId: 'p-bo', role: 'PLAYER' };
+      const { store, connected, event } = setup(() => of(snapshot('m1', 'm2')), player);
+      await connected();
+      const seen: string[] = [];
+      store.incomingGmView.subscribe((view) => seen.push(view.mapId));
+
+      event({ type: 'GM_VIEW', gmView: { mapId: 'm1', centerX: 0, centerY: 0, scale: 1 } });
+      event({ type: 'GM_VIEW', gmView: { mapId: 'm2', centerX: 5, centerY: 5, scale: 2 } });
+      event({ type: 'GM_VIEW', gmView: null });
+
+      expect(seen).toEqual(['m1', 'm2']);
+    });
+  });
+
   describe('undo', () => {
     async function loaded() {
       const made = setup(() => of(snapshot('m1')));

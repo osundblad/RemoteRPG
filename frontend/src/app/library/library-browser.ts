@@ -16,6 +16,7 @@ import { ConfirmDialog } from '../board/confirm-dialog';
 import { Icon } from '../ui/icon';
 import { LabelManager } from './label-manager';
 import { LabelPicker } from './label-picker';
+import { valueOf } from '../ui/dom-events';
 
 /** How long typing in the name search waits before searching, in milliseconds. */
 const SEARCH_DELAY = 250;
@@ -386,7 +387,7 @@ export class LibraryBrowser {
   }
 
   protected typed(event: Event): void {
-    this.name.set((event.target as HTMLInputElement).value);
+    this.name.set(valueOf(event));
     clearTimeout(this.timer);
     this.timer = setTimeout(() => void this.search(), SEARCH_DELAY);
   }
@@ -481,7 +482,7 @@ export class LibraryBrowser {
   }
 
   protected async rename(image: LibraryImage, event: Event): Promise<void> {
-    const name = (event.target as HTMLInputElement).value.trim();
+    const name = valueOf(event).trim();
     if (!name || name === image.name) {
       return;
     }

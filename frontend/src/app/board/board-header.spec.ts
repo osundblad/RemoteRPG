@@ -326,6 +326,44 @@ describe('BoardHeader invite', () => {
     root.remove();
   });
 
+  it('keeps the box open when Escape only cancels the new code', () => {
+    const { fixture, root, invite, box } = withCode();
+    invite().click();
+    fixture.detectChanges();
+    [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'New code')!.click();
+    fixture.detectChanges();
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    fixture.detectChanges();
+
+    expect(root.querySelector('app-modal')).toBeNull();
+    expect(box()).not.toBeNull();
+  });
+
+  it('listens to the page only while the box is open', () => {
+    const add = vi.spyOn(document, 'addEventListener');
+    const remove = vi.spyOn(document, 'removeEventListener');
+    const listeners = (spy: typeof add, type: string) =>
+      spy.mock.calls.filter(([t]) => t === type).map(([, listener]) => listener);
+    try {
+      const { fixture, invite } = withCode();
+      expect(listeners(add, 'click')).toEqual([]);
+      expect(listeners(add, 'keydown')).toEqual([]);
+
+      invite().click();
+      fixture.detectChanges();
+      expect(listeners(add, 'click')).toHaveLength(1);
+      expect(listeners(add, 'keydown')).toHaveLength(1);
+
+      invite().click();
+      fixture.detectChanges();
+      expect(listeners(remove, 'click')).toEqual(listeners(add, 'click'));
+      expect(listeners(remove, 'keydown')).toEqual(listeners(add, 'keydown'));
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
   it('gives no Invite to players', () => {
     const { root } = render(false);
     expect(

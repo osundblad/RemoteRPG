@@ -1,0 +1,587 @@
+import { Component, computed, DestroyRef, inject, input, model, output } from '@angular/core';
+import { fillDerived } from '../../../core/derived-references';
+import { describeGear, gearOfKind, MAX_GEAR_NAME } from '../../../core/gear';
+import { fileData, readGearFiles } from '../../../core/gear-files';
+import { tableOf } from '../../../core/hit-tables';
+import { CampaignSkill, CampaignStat, CharacterSheet, Gear, HitPoints } from '../../../core/models';
+import { MAX_SHEET_VALUE } from '../../../core/sheet-yaml';
+import { GearEditor, MAX_GEAR } from '../../../ui/gear-editor';
+import { GearPicker } from '../../../ui/gear-picker';
+import { Icon } from '../../../ui/icon';
+import { SheetSection } from '../sheet-section';
+import { editedLocations, editsTotal, SheetDraft } from './sheet-draft';
+import { armorUsed, gearLocationsOf } from './sheet-rules';
+import { HP_LIST_STYLES, STATS_GRID_STYLES } from './sheet-styles';
+import { valueOf } from '../../../ui/dom-events';
+
+/** The gear and the weapons are edited alike, each in a section of its own: what tells them apart. */
+const GEAR_SECTIONS = [
+  {
+    weapons: false,
+    heading: 'Gear/Effects',
+    rememberAs: 'gear',
+    label: 'Edit gear',
+    emptyText: 'No gear.',
+    addTitle: 'New gear',
+    pickLabel: "Add gear from the campaign's library",
+    pickPlaceholder: 'Add gear...',
+    uploadLabel: 'Upload gear',
+    uploadTitle:
+      'Add the gear and weapons in files (YAML, or ZIP archives of them): gear, sheet or campaign settings files',
+  },
+  {
+    weapons: true,
+    heading: 'Weapons',
+    rememberAs: 'weapons',
+    label: 'Edit weapons',
+    emptyText: 'No weapons.',
+    addTitle: 'New weapon',
+    pickLabel: "Add a weapon from the campaign's library",
+    pickPlaceholder: 'Add weapon...',
+    uploadLabel: 'Upload weapons',
+    uploadTitle:
+      'Add the weapons in files (YAML, or ZIP archives of them): weapons, sheet or campaign settings files',
+  },
+] as const;
+
+/**
+ * Edit sheet: the character's description, stats, skills (with their experience when the campaign tracks it, and for
+ * the GM what is held back from the player), max HP and base armor points, the hit location table, and the sheet's
+ * gear and weapons, with copies added from the campaign's library and from files. Every change goes into
+ * {@link draft}; saving it is up to the sheet panel.
+ */
+@Component({
+  selector: 'app-character-sheet-form',
+  imports: [GearEditor, GearPicker, Icon, SheetSection],
+  template: `
+    @let d = draft();
+    <div class="edit" role="group" aria-label="Edit sheet">
+      <label class="description"
+        >Description
+        <textarea
+          rows="4"
+          maxlength="2000"
+          placeholder="Markdown"
+          [value]="d.description"
+          (input)="editDraft({ description: valueOf($event) })"
+        ></textarea>
+      </label>
+      @if (stats().length) {
+        <app-sheet-section heading="Stats" rememberAs="stats">
+          <div class="stats">
+            @for (stat of stats(); track stat.id) {
+              <label [title]="stat.name">
+                <span>{{ stat.abbreviation }}</span>
+                <input
+                  type="number"
+                  min="0"
+                  [max]="maxValue"
+                  [attr.aria-label]="stat.name"
+                  [value]="d.stats[stat.id!] ?? ''"
+                  (input)="editStat(stat.id!, $event)"
+                />
+              </label>
+            }
+          </div>
+        </app-sheet-section>
+      }
+      <app-sheet-section heading="Skills" rememberAs="skills">
+        <ul class="skills" aria-label="Skills">
+          @for (skill of d.skills; track $index; let i = $index) {
+            <li>
+              <input
+                type="text"
+                maxlength="60"
+                placeholder="Skill"
+                aria-label="Skill name"
+                [value]="skill.name"
+                (input)="editSkill(i, { name: valueOf($event) })"
+              />
+              <input
+                type="number"
+                min="0"
+                [max]="maxValue"
+                [attr.aria-label]="'Value of ' + (skill.name || 'the skill')"
+                [value]="skill.value"
+                (input)="editSkill(i, { value: valueOf($event) })"
+              />
+              @if (trackExperience()) {
+                <input
+                  type="number"
+                  class="xp-field"
+                  min="0"
+                  placeholder="XP"
+                  title="Experience"
+                  [attr.aria-label]="'Experience in ' + (skill.name || 'the skill')"
+                  [value]="skill.experience"
+                  (input)="editSkill(i, { experience: valueOf($event) })"
+                />
+                @if (isGm()) {
+                  <input
+                    type="number"
+                    class="xp-field held-field"
+                    min="0"
+                    placeholder="Held"
+                    title="Experience held back from the player"
+                    [attr.aria-label]="'Held experience in ' + (skill.name || 'the skill')"
+                    [value]="skill.held"
+                    (input)="editSkill(i, { held: valueOf($event) })"
+                  />
+                }
+              }
+              <button
+                type="button"
+                class="trash"
+                [attr.aria-label]="'Remove ' + (skill.name || 'skill')"
+                title="Remove the skill"
+                (click)="removeSkill(i)"
+              >
+                <app-icon name="trash" [size]="16" />
+              </button>
+            </li>
+          }
+        </ul>
+        <button type="button" class="small add-skill" (click)="addSkill()">Add skill</button>
+      </app-sheet-section>
+      @if (tableChoices().length || editTotal() || editLocations().length) {
+        <app-sheet-section heading="Hit points" rememberAs="hp">
+          @if (tableChoices().length) {
+            <label class="table">
+              Hit locations
+              <select aria-label="Hit location table" (change)="setTable($event)">
+                @for (table of tableChoices(); track table.id) {
+                  <option [value]="table.id" [selected]="table === editTable()">
+                    {{ table.name }}
+                  </option>
+                }
+              </select>
+            </label>
+          }
+          @if (editTotal() || editLocations().length) {
+            <ul class="hp" aria-label="Max hit points">
+              @if (editTotal()) {
+                <li>
+                  <span class="name">Total HP</span>
+                  <input
+                    type="number"
+                    min="0"
+                    [max]="maxValue"
+                    aria-label="Max HP of Total HP"
+                    [value]="d.total"
+                    (input)="editDraft({ total: valueOf($event) })"
+                  />
+                  @if (totalArmor()) {
+                    <input
+                      type="number"
+                      class="ap-field"
+                      min="0"
+                      [max]="maxValue"
+                      placeholder="AP"
+                      title="Base armor points"
+                      aria-label="AP of Total HP"
+                      [value]="d.totalAp"
+                      (input)="editDraft({ totalAp: valueOf($event) })"
+                    />
+                  }
+                </li>
+              }
+              @if (editLocations().length) {
+                <li class="hp-columns" aria-hidden="true">
+                  <span class="spacer-col"></span>
+                  <span class="hp-col">HP</span>
+                  @if (locationArmor()) {
+                    <span class="ap-col">AP</span>
+                  }
+                </li>
+              }
+              @for (location of editLocations(); track location.id) {
+                <li>
+                  <span class="name">{{ location.name }}</span>
+                  <input
+                    type="number"
+                    min="0"
+                    [max]="maxValue"
+                    [attr.aria-label]="'Max HP of ' + location.name"
+                    [value]="d.locations[location.id!] ?? ''"
+                    (input)="editLocation(location.id!, $event)"
+                  />
+                  @if (locationArmor()) {
+                    <input
+                      type="number"
+                      class="ap-field"
+                      min="0"
+                      [max]="maxValue"
+                      placeholder="AP"
+                      title="Base armor points"
+                      [attr.aria-label]="'AP of ' + location.name"
+                      [value]="d.locationAp[location.id!] ?? ''"
+                      (input)="editLocationAp(location.id!, $event)"
+                    />
+                  }
+                </li>
+              }
+            </ul>
+          }
+        </app-sheet-section>
+      }
+      @for (section of gearSections; track section.rememberAs) {
+        @let library = section.weapons ? libraryWeapons() : libraryGear();
+        <app-sheet-section
+          [heading]="section.heading"
+          [rememberAs]="section.rememberAs"
+          class="gear-edit"
+          role="group"
+          [attr.aria-label]="section.label"
+        >
+          <app-gear-editor
+            [gear]="section.weapons ? d.weapons : d.gear"
+            (gearChange)="editGear(section.weapons, $event)"
+            [stats]="stats()"
+            [locations]="gearLocations()"
+            [skillNames]="skillNames()"
+            [armor]="armor()"
+            [showActive]="true"
+            [compact]="true"
+            [weapons]="section.weapons"
+            [room]="gearRoom()"
+            [emptyText]="section.emptyText"
+            addLabel="New..."
+            [addTitle]="section.addTitle"
+          >
+            @if (library.length) {
+              <app-gear-picker
+                class="add-gear"
+                [label]="section.pickLabel"
+                [placeholder]="section.pickPlaceholder"
+                [options]="library"
+                [describe]="describeGear"
+                [disabled]="gearRoom() <= 0"
+                (picked)="addGear($event)"
+              />
+            }
+            <button
+              type="button"
+              class="small icon upload"
+              [attr.aria-label]="section.uploadLabel"
+              [title]="section.uploadTitle"
+              [disabled]="gearRoom() <= 0"
+              (click)="gearFile.click()"
+            >
+              <app-icon name="import" [size]="14" />
+            </button>
+            <input
+              #gearFile
+              type="file"
+              accept=".yaml,.yml,.zip,application/yaml,text/yaml,application/zip"
+              multiple
+              hidden
+              (change)="uploadGear($event, section.weapons)"
+            />
+          </app-gear-editor>
+        </app-sheet-section>
+      }
+      <p class="hint">Empty or invalid values (not 0 to {{ maxValue }}) are left out.</p>
+    </div>
+  `,
+  styles: [
+    STATS_GRID_STYLES,
+    HP_LIST_STYLES,
+    `
+      /* The form is part of the sheet panel, in the place of the sheet. */
+      :host {
+        display: contents;
+      }
+      .gear-edit,
+      .description {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-xs);
+      }
+      /* The library search takes the room the New... and upload buttons leave in their row. */
+      .add-gear {
+        flex: 1;
+        min-width: 0;
+        font-size: var(--text-sm);
+      }
+      /* Square like other icon buttons, not as wide as a small button with words. */
+      .upload {
+        flex: none;
+        align-self: stretch;
+        padding: var(--space-xs);
+      }
+      .skills {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-2xs);
+        font-size: var(--text-sm);
+      }
+      .skills li {
+        display: flex;
+        align-items: center;
+        gap: var(--space-sm);
+      }
+      .edit {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-sm);
+      }
+      .edit .stats label {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: var(--space-2xs);
+        color: var(--muted);
+        font-size: var(--text-xs);
+      }
+      .edit .stats input {
+        width: 100%;
+      }
+      .edit .hp .ap-field {
+        width: 3rem;
+      }
+      .edit .skills li {
+        gap: var(--space-xs);
+      }
+      .edit .skills input[type='text'] {
+        flex: 1;
+        min-width: 0;
+      }
+      .edit .skills input[type='number'] {
+        width: 3.6rem;
+      }
+      .edit .skills .xp-field {
+        width: 3rem;
+      }
+      .held-field {
+        border-style: dashed;
+      }
+      .edit > .small,
+      .add-skill {
+        align-self: flex-start;
+      }
+      .edit .table {
+        display: flex;
+        align-items: center;
+        gap: var(--space-sm);
+        font-size: var(--text-sm);
+      }
+    `,
+  ],
+})
+export class CharacterSheetForm {
+  /** The values being edited. */
+  readonly draft = model.required<SheetDraft>();
+  readonly stats = input.required<readonly CampaignStat[]>();
+  /** The campaign's skills, offered as the skills gear changes. */
+  readonly skills = input<readonly CampaignSkill[]>([]);
+  readonly hitPoints = input.required<HitPoints>();
+  /** The campaign tracks experience in skills: each has a field for it. */
+  readonly trackExperience = input(false);
+  /** The campaign's library of gear, which copies are added to the sheet from. */
+  readonly library = input<readonly Gear[]>([]);
+  /** The sheet as saved: the hit points it has are edited, and its derived values fill in the text shown. */
+  readonly sheet = input<CharacterSheet | null>(null);
+  /** The GM also edits the experience held back from the player. */
+  readonly isGm = input(false);
+  /** What reading gear files found wrong; empty when nothing was. */
+  readonly problems = output<string[]>();
+  /** What adding gear from files did and left out. */
+  readonly notice = output<string>();
+
+  protected readonly maxValue = MAX_SHEET_VALUE;
+  protected readonly maxGear = MAX_GEAR;
+  protected readonly gearSections = GEAR_SECTIONS;
+  protected readonly libraryGear = computed(() => gearOfKind(this.library(), false));
+  protected readonly libraryWeapons = computed(() => gearOfKind(this.library(), true));
+
+  /** Total HP is edited when the campaign uses it, or the sheet has it. */
+  protected readonly editTotal = computed(() => editsTotal(this.hitPoints(), this.sheet()));
+  /** The hit location table of the form: the one chosen in it, at first the sheet's. */
+  protected readonly editTable = computed(() => tableOf(this.hitPoints(), this.draft()));
+  /** The tables the form offers, when the campaign uses hit locations and has more than one table. */
+  protected readonly tableChoices = computed(() => {
+    const hp = this.hitPoints();
+    return hp.enabled && hp.hitLocationsUsed && hp.tables.length > 1 ? hp.tables : [];
+  });
+  /** The table's hit locations edited: all of them when the campaign uses them, else those the sheet has. */
+  protected readonly editLocations = computed(() =>
+    editedLocations(this.hitPoints(), this.editTable(), this.sheet()),
+  );
+  /** The campaign has armor points: per hit location when it uses them, else for Total HP. */
+  protected readonly armor = computed(() => armorUsed(this.hitPoints()));
+  protected readonly locationArmor = computed(
+    () => this.armor() && this.hitPoints().hitLocationsUsed,
+  );
+  protected readonly totalArmor = computed(
+    () => this.armor() && !this.hitPoints().hitLocationsUsed,
+  );
+  /** The hit locations of the form's table gear can cover; none when the campaign does not use them. */
+  protected readonly gearLocations = computed(() =>
+    gearLocationsOf(this.hitPoints(), this.editTable()),
+  );
+  protected readonly skillNames = computed(() =>
+    this.skills()
+      .filter((s) => !s.group)
+      .map((s) => s.name),
+  );
+  /** How many more pieces the form may get: gear and weapons count together. */
+  protected readonly gearRoom = computed(() => {
+    const d = this.draft();
+    return MAX_GEAR - d.gear.length - d.weapons.length;
+  });
+
+  /** Gear files read after the form closed (or another token was selected) are not added to it. */
+  private destroyed = false;
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => (this.destroyed = true));
+  }
+
+  /** The table chosen in the form; the values typed for the other's locations stay for when it is chosen again. */
+  protected setTable(event: Event): void {
+    const tableId = valueOf(event);
+    this.draft.update((d) => ({ ...d, tableId }));
+  }
+
+  protected describe(gear: Gear): string {
+    return this.shown(describeGear(gear, this.stats(), this.gearLocations(), this.armor()));
+  }
+
+  /** Text of the sheet as shown, with its derived values filled in for their {@code {name}} references. */
+  protected readonly shown = (text: string | null | undefined): string =>
+    fillDerived(text, this.sheet()?.values);
+
+  /** {@link describe} for the library pickers. */
+  protected readonly describeGear = (gear: Gear): string => this.describe(gear);
+
+  /** Puts a copy of the piece of the library picked in the form, on; a weapon at full durability. */
+  protected addGear(template: Gear): void {
+    this.addToDraft([
+      {
+        ...template,
+        active: true,
+        ...(template.weapon ? { durability: template.durabilityMax ?? null } : {}),
+      },
+    ]);
+  }
+
+  /**
+   * Puts the gear and weapons in files (gear, sheet or campaign settings files, or ZIP archives of them) in the form,
+   * or only the weapons ({@code weapons}: weapons, sheet or settings files); Save keeps them.
+   */
+  protected async uploadGear(event: Event, weapons = false): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const files = [...(input.files ?? [])];
+    input.value = '';
+    if (!files.length) {
+      return;
+    }
+    const read = await readGearFiles(await fileData(files), {
+      weapons,
+      stats: this.stats(),
+      locations: this.editTable()?.locations ?? [],
+      onSheet: true,
+    });
+    if (this.destroyed) {
+      return;
+    }
+    const gear = [...(weapons ? [] : read.gear), ...read.weapons];
+    if (!gear.length) {
+      this.problems.emit(
+        read.problems.length
+          ? read.problems
+          : [weapons ? 'The file has no weapons.' : 'The file has no gear.'],
+      );
+      return;
+    }
+    const ignored = [...read.ignored];
+    const room = this.gearRoom();
+    if (gear.length > room) {
+      ignored.push(...gear.slice(room).map((g) => `${g.name} (at most ${this.maxGear} gear)`));
+    }
+    this.problems.emit(read.problems);
+    this.addToDraft(gear.slice(0, Math.max(room, 0)));
+    const left = ignored.length ? ` Left out: ${ignored.join(', ')}.` : '';
+    const names = files.map((f) => f.name).join(', ');
+    this.notice.emit(`${weapons ? 'Weapons' : 'Gear'} added from ${names}; Save keeps it.${left}`);
+  }
+
+  /** Adds copies of the gear and weapons to the form; a name already taken gets a number. */
+  private addToDraft(gear: readonly Gear[]): void {
+    const d = this.draft();
+    if (!gear.length) {
+      return;
+    }
+    const taken = new Set([...d.gear, ...d.weapons].map((g) => g.name.trim().toLowerCase()));
+    const added = gear.map((template) => {
+      let name = template.name;
+      for (let n = 2; taken.has(name.toLowerCase()); n++) {
+        const suffix = ` ${n}`;
+        name = template.name.slice(0, MAX_GEAR_NAME - suffix.length) + suffix;
+      }
+      taken.add(name.toLowerCase());
+      return {
+        ...template,
+        id: null,
+        name,
+        armor: template.armor.map((a) => ({ ...a })),
+        stats: template.stats.map((s) => ({ ...s })),
+        skills: template.skills.map((s) => ({ ...s })),
+      };
+    });
+    this.editDraft({
+      gear: [...d.gear, ...gearOfKind(added, false)],
+      weapons: [...d.weapons, ...gearOfKind(added, true)],
+    });
+  }
+
+  protected editLocationAp(locationId: string, event: Event): void {
+    this.draft.update((d) => ({
+      ...d,
+      locationAp: { ...d.locationAp, [locationId]: valueOf(event) },
+    }));
+  }
+
+  protected readonly valueOf = valueOf;
+
+  protected editDraft(change: Partial<SheetDraft>): void {
+    this.draft.update((d) => ({ ...d, ...change }));
+  }
+
+  /** The gear or the weapons changed in their editor. */
+  protected editGear(weapons: boolean, gear: Gear[]): void {
+    this.editDraft(weapons ? { weapons: gear } : { gear });
+  }
+
+  protected editStat(statId: string, event: Event): void {
+    this.draft.update((d) => ({ ...d, stats: { ...d.stats, [statId]: valueOf(event) } }));
+  }
+
+  protected editLocation(locationId: string, event: Event): void {
+    this.draft.update((d) => ({
+      ...d,
+      locations: { ...d.locations, [locationId]: valueOf(event) },
+    }));
+  }
+
+  protected editSkill(index: number, change: Partial<SheetDraft['skills'][number]>): void {
+    this.draft.update((d) => ({
+      ...d,
+      skills: d.skills.map((s, i) => (i === index ? { ...s, ...change } : s)),
+    }));
+  }
+
+  protected addSkill(): void {
+    this.draft.update((d) => ({
+      ...d,
+      skills: [...d.skills, { name: '', value: '', experience: '', held: '' }],
+    }));
+  }
+
+  protected removeSkill(index: number): void {
+    this.draft.update((d) => ({ ...d, skills: d.skills.filter((_, i) => i !== index) }));
+  }
+}

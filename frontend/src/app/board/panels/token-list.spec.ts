@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import {
   CampaignStat,
   CharacterSheet,
@@ -10,6 +10,7 @@ import {
   TokenType,
   Wound,
 } from '../../core/models';
+import { provideBoardActions, providedBoardActions } from '../../../testing/board-actions';
 import { StatesTip } from '../states-tip';
 import { TokenList } from './token-list';
 
@@ -51,17 +52,19 @@ function setup(tokens: Token[], inputs: Record<string, unknown> = {}) {
   }
   fixture.detectChanges();
   const root = fixture.nativeElement as HTMLElement;
-  const picked: Token[] = [];
+  const picked: (Token | null)[] = [];
   const started: NewTokenMode[] = [];
   const centered: Token[] = [];
-  const removed: Token[] = [];
+  const removed: string[] = [];
   const reveals: { tokenId: string; revealed: boolean }[] = [];
-  const list = fixture.componentInstance;
-  list.picked.subscribe((t) => picked.push(t));
-  list.newToken.subscribe((t) => started.push(t));
-  list.centered.subscribe((t) => centered.push(t));
-  list.removed.subscribe((t) => removed.push(t));
-  list.revealChange.subscribe((r) => reveals.push(r));
+  const actions = providedBoardActions();
+  actions.pickToken.mockImplementation((t) => picked.push(t));
+  fixture.componentInstance.newToken.subscribe((t) => started.push(t));
+  actions.centerToken.mockImplementation((t) => centered.push(t));
+  actions.removeToken.mockImplementation((id) => removed.push(id));
+  actions.setTokenRevealed.mockImplementation((tokenId, revealed) =>
+    reveals.push({ tokenId, revealed }),
+  );
   const button = (label: string) =>
     root.querySelector(`[aria-label="${label}"]`) as HTMLButtonElement | null;
   const groups = () =>
@@ -73,6 +76,8 @@ function setup(tokens: Token[], inputs: Record<string, unknown> = {}) {
 }
 
 describe('TokenList', () => {
+  beforeEach(() => provideBoardActions());
+
   it('lists PCs first, then NPCs, each sorted by name with numbers in order', () => {
     const { groups } = setup([
       token('1', 'Orc 10', 'NPC'),
@@ -306,7 +311,7 @@ describe('TokenList', () => {
     });
     expect(button('Delete Orc')).toBeNull();
     button('Delete Pip')!.click();
-    expect(removed).toEqual([pip]);
+    expect(removed).toEqual([pip.id]);
   });
 
   it('offers the new token buttons it is given', () => {
@@ -366,9 +371,11 @@ describe('TokenList', () => {
 
   it('lets the GM activate vision with the default range from the list', () => {
     const tokens = [token('1', 'Blind', 'PC', { visionRadius: 0 }), token('2', 'Pip', 'PC')];
-    const { fixture, button, picked } = setup(tokens, { isGm: true, fogEnabled: true });
+    const { button, picked } = setup(tokens, { isGm: true, fogEnabled: true });
     const changes: { tokenId: string; visionRadius: number }[] = [];
-    fixture.componentInstance.visionChange.subscribe((c) => changes.push(c));
+    providedBoardActions().setVision.mockImplementation((tokenId, visionRadius) =>
+      changes.push({ tokenId, visionRadius }),
+    );
     expect(button('Activate vision for Pip')).toBeNull();
     button('Activate vision for Blind')!.click();
     expect(changes).toEqual([{ tokenId: '1', visionRadius: 6 }]);
@@ -377,9 +384,11 @@ describe('TokenList', () => {
 
   it("activates vision with the map's own default range", () => {
     const tokens = [token('1', 'Blind', 'PC', { visionRadius: 0 })];
-    const { fixture, button } = setup(tokens, { isGm: true, fogEnabled: true, defaultVision: 12 });
+    const { button } = setup(tokens, { isGm: true, fogEnabled: true, defaultVision: 12 });
     const changes: { tokenId: string; visionRadius: number }[] = [];
-    fixture.componentInstance.visionChange.subscribe((c) => changes.push(c));
+    providedBoardActions().setVision.mockImplementation((tokenId, visionRadius) =>
+      changes.push({ tokenId, visionRadius }),
+    );
     expect(button('Activate vision for Blind')!.title).toContain('12 squares');
     button('Activate vision for Blind')!.click();
     expect(changes).toEqual([{ tokenId: '1', visionRadius: 12 }]);
@@ -412,18 +421,18 @@ describe('TokenList', () => {
     });
 
     it('gives the GM the counter, its arrows and New turn, and a toggle on every row', () => {
-      const { fixture, root, button } = setup(tokens(), {
+      const { root, button } = setup(tokens(), {
         isGm: true,
         turnsEnabled: true,
         turn: 3,
       });
-      const list = fixture.componentInstance;
+      const actions = providedBoardActions();
       const turns: number[] = [];
       const acted: { tokenId: string; acted: boolean }[] = [];
       let newTurns = 0;
-      list.turnChange.subscribe((t) => turns.push(t));
-      list.actedChange.subscribe((a) => acted.push(a));
-      list.nextTurn.subscribe(() => newTurns++);
+      actions.setTurn.mockImplementation((t) => turns.push(t));
+      actions.setActed.mockImplementation((tokenId, done) => acted.push({ tokenId, acted: done }));
+      actions.nextTurn.mockImplementation(() => newTurns++);
 
       expect(root.querySelector('.turn')?.textContent?.trim()).toBe('Turn 3');
       button('Next turn number')!.click();
@@ -746,8 +755,8 @@ describe('TokenList', () => {
 
     it('asks for the sheets when focused and while searching', () => {
       const { fixture, root } = setup(tokens(), { isGm: true, campaignStats: stats });
-      const wanted: string[][] = [];
-      fixture.componentInstance.sheetsWanted.subscribe((ids) => wanted.push(ids));
+      const wanted: (readonly string[])[] = [];
+      providedBoardActions().ensureSheets.mockImplementation(async (ids) => void wanted.push(ids));
       search(root)!.dispatchEvent(new Event('focus'));
       expect(wanted).toEqual([['pip', 'orc', 'rat']]);
       type(fixture, 'sty');
@@ -796,7 +805,9 @@ describe('TokenList', () => {
           trackExperience: true,
         });
         const added: { tokenId: string; skill: string; add: number }[] = [];
-        fixture.componentInstance.experienceAdded.subscribe((e) => added.push(e));
+        providedBoardActions().addExperience.mockImplementation(
+          async (tokenId, skill, add) => void added.push({ tokenId, skill, add }),
+        );
         type(fixture, 'svärd');
         expect(steppers(root)).toEqual(['0', '0', null]);
         expect(root.querySelector('.row app-stepper')?.textContent).not.toContain('Svärd');
@@ -835,6 +846,7 @@ describe('TokenList', () => {
         ).not.toBeNull();
         expect(player.root.querySelector('.xp.accent')).toBeNull();
         TestBed.resetTestingModule();
+        provideBoardActions();
         const gm = setup(tokens(), {
           isGm: true,
           campaignStats: stats,

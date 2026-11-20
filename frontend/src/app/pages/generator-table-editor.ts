@@ -22,6 +22,7 @@ import {
 } from '../core/generator';
 import { Icon } from '../ui/icon';
 import { moveItem, RowReorder, ReorderHandle, ReorderRow } from '../ui/row-reorder';
+import { valueOf } from '../ui/dom-events';
 
 /** Text with brackets only around table names, as the server takes it. */
 const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
@@ -623,14 +624,10 @@ export class GeneratorTableEditor {
   /** Converts the rows: weights to consecutive ranges, or ranges to weights of their size. */
   protected setType(event: Event): void {
     this.expanded.set(new Set());
-    this.changed.emit(
-      withType(this.table(), (event.target as HTMLSelectElement).value as TableType),
-    );
+    this.changed.emit(withType(this.table(), valueOf(event) as TableType));
   }
 
-  protected valueOf(event: Event): string {
-    return (event.target as HTMLInputElement | HTMLTextAreaElement).value;
-  }
+  protected readonly valueOf = valueOf;
 
   protected emit(changes: Partial<RandomTable>): void {
     const next: RandomTable = { ...this.table(), ...changes };
@@ -658,14 +655,14 @@ export class GeneratorTableEditor {
   }
 
   protected setWeight(index: number, event: Event): void {
-    const value = Number((event.target as HTMLInputElement).value);
+    const value = Number(valueOf(event));
     if (Number.isFinite(value)) {
       this.setEntry(index, { weight: Math.max(0, Math.round(value)) });
     }
   }
 
   protected setLimit(index: number, event: Event): void {
-    const text = (event.target as HTMLInputElement).value.trim();
+    const text = valueOf(event).trim();
     const value = Number(text);
     this.setEntry(index, {
       limit: text === '' || !Number.isFinite(value) ? undefined : Math.max(0, Math.round(value)),

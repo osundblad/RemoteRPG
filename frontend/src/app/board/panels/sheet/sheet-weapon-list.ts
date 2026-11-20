@@ -4,6 +4,7 @@ import { Gear } from '../../../core/models';
 import { Icon } from '../../../ui/icon';
 import { Stepper } from '../../../ui/stepper';
 import { GEAR_LIST_STYLES } from './sheet-styles';
+import { checkedOf } from '../../../ui/dom-events';
 
 /** A weapon with the row of the sheet's skill it is used with (null: none, or the sheet has no such skill). */
 export interface WeaponRow<Skill = unknown> {
@@ -30,7 +31,7 @@ export interface WeaponRow<Skill = unknown> {
               type="checkbox"
               [checked]="g.active"
               [disabled]="readOnly()"
-              (change)="activeChange.emit({ id: g.id!, active: checked($event) })"
+              (change)="activeChange.emit({ id: g.id!, active: checkedOf($event) })"
             />
             {{ shown()(g.name) }}
           </label>
@@ -174,7 +175,5 @@ export class SheetWeaponList {
     });
   }
 
-  protected checked(event: Event): boolean {
-    return (event.target as HTMLInputElement).checked;
-  }
+  protected readonly checkedOf = checkedOf;
 }

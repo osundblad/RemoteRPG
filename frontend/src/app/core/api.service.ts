@@ -156,7 +156,6 @@ export class ApiService {
     return this.http.get<AdminSession[]>('/api/admin/sessions');
   }
 
-  /** Permanently removes a campaign and everything belonging to it. */
   /** Admin: gives the campaign to the approved user with the email. */
   setCampaignOwner(sessionId: string, email: string): Observable<void> {
     return this.http.put<void>(`/api/admin/sessions/${sessionId}/owner`, { email });
@@ -180,11 +179,11 @@ export class ApiService {
     return this.http.patch<AdminUser>(`/api/admin/users/${userId}`, change);
   }
 
+  /** Permanently removes a campaign and everything belonging to it. */
   deleteAdminSession(sessionId: string): Observable<void> {
     return this.http.delete<void>(`/api/admin/sessions/${sessionId}`);
   }
 
-  /** A campaign's game master with their rejoin key; joining with it switches to that campaign. */
   /**
    * Switches this browser to the campaign as its game master, for its owner or a superadmin; nothing about that game
    * master changes.
@@ -408,10 +407,10 @@ export class ApiService {
     );
   }
 
-  /** GM: saves the campaign's whole list of stats, in order, and returns it as stored. */
   /**
-   * {@code statModifierStyle} undefined leaves it as it is, {@code derivedValues} undefined them and the tables
-   * projects they roll on ({@code tablesProjectIds}, in order, saved with them).
+   * GM: saves the campaign's whole list of stats, in order, and returns it as stored. {@code statModifierStyle}
+   * undefined leaves it as it is, {@code derivedValues} undefined them and the tables projects they roll on
+   * ({@code tablesProjectIds}, in order, saved with them).
    */
   saveCampaignStats(
     sessionId: string,
@@ -440,12 +439,12 @@ export class ApiService {
     });
   }
 
-  /** The sheet of a token's character (the GM any, a player those of the PCs they control). */
   /** Every sheet the viewer may see: the GM all, a player those of the PCs they control. */
   sheets(sessionId: string): Observable<CharacterSheet[]> {
     return this.http.get<CharacterSheet[]>(`/api/sessions/${sessionId}/sheets`);
   }
 
+  /** The sheet of a token's character (the GM any, a player those of the PCs they control). */
   sheet(sessionId: string, tokenId: string): Observable<CharacterSheet> {
     return this.http.get<CharacterSheet>(`/api/sessions/${sessionId}/tokens/${tokenId}/sheet`);
   }

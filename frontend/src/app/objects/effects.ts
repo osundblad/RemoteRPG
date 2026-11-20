@@ -1,9 +1,10 @@
 import { fbm, warp } from './noise';
 import {
+  baseSpec,
   channels,
   flag,
   mixColors,
-  number,
+  numberSetting,
   ObjectGenerator,
   ObjectSpec,
   PX_PER_SQUARE,
@@ -74,11 +75,10 @@ export const EFFECT_GENERATOR: ObjectGenerator = {
   spec(settings: Settings): ObjectSpec {
     const key = effectOf(settings);
     const effect = EFFECTS[key] ?? EFFECTS['darkness'];
-    const size = number(settings, 'size', 4, 1, 30);
+    const size = numberSetting(EFFECT_GENERATOR, 'size', settings);
     const darkness = key === 'darkness';
-    return {
+    return baseSpec({
       name: effect.name,
-      description: '',
       width: size,
       height: size,
       round: true,
@@ -86,9 +86,11 @@ export const EFFECT_GENERATOR: ObjectGenerator = {
       // Darkness as the board makes it: faint enough for the GM to see the map under it.
       opacity: darkness ? 0.6 : 1,
       blocksVision: hasTexture(settings) && flag(settings, 'blocksVision'),
-      visionLimit: darkness ? Math.round(number(settings, 'visionLimit', 0, 0, 10)) : null,
+      visionLimit: darkness
+        ? Math.round(numberSetting(EFFECT_GENERATOR, 'visionLimit', settings))
+        : null,
       image: !darkness,
-    };
+    });
   },
 
   draw(ctx: CanvasRenderingContext2D, settings: Settings, seed: number): void {
@@ -96,7 +98,7 @@ export const EFFECT_GENERATOR: ObjectGenerator = {
     if (key === 'darkness') {
       return;
     }
-    const full = number(settings, 'size', 4, 1, 30) * PX_PER_SQUARE;
+    const full = numberSetting(EFFECT_GENERATOR, 'size', settings) * PX_PER_SQUARE;
     const pixels = Math.min(Math.round(full), TEXTURE_PIXELS);
     const image = ctx.createImageData(pixels, pixels);
     image.data.set(effectPixels(key, pixels, seed));

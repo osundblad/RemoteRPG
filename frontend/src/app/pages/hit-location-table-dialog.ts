@@ -20,6 +20,7 @@ import { Icon } from '../ui/icon';
 import { Modal } from '../ui/modal';
 import { moveItem, RowReorder, ReorderHandle, ReorderRow } from '../ui/row-reorder';
 import { HitFigureLayout } from './hit-figure-layout';
+import { valueOf } from '../ui/dom-events';
 
 /** The server takes at most this many locations, names of at most this many characters, and dice with this many sides. */
 export const MAX_HIT_LOCATIONS = 24;
@@ -528,13 +529,11 @@ export class HitLocationTableDialog {
     }
   }
 
-  protected valueOf(event: Event): string {
-    return (event.target as HTMLInputElement).value;
-  }
+  protected readonly valueOf = valueOf;
 
   /** An empty or partly typed field gives NaN, which the checks above refuse. */
   protected numberOf(event: Event): number {
-    const value = (event.target as HTMLInputElement).value;
+    const value = valueOf(event);
     return value === '' ? NaN : Number(value);
   }
 }

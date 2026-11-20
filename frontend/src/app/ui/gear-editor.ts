@@ -22,6 +22,7 @@ import { gearLibraryToYaml } from '../core/campaign-settings-yaml';
 import { CampaignStat, Gear, GearArmor, HitLocation } from '../core/models';
 import { downloadText, sheetFileName } from '../core/sheet-yaml';
 import { Icon } from './icon';
+import { checkedOf, valueOf } from './dom-events';
 
 /** The server takes at most this many pieces of gear, in the library and on a sheet. */
 export const MAX_GEAR = 100;
@@ -85,7 +86,7 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
           <input
             type="checkbox"
             [checked]="allShownSelected()"
-            (change)="selectAllShown(checked($event))"
+            (change)="selectAllShown(checkedOf($event))"
           />
           Select all
         </label>
@@ -111,7 +112,7 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
                   class="pick"
                   [attr.aria-label]="'Select ' + (g.name.trim() || noun())"
                   [checked]="selected().has(i)"
-                  (change)="select(i, checked($event))"
+                  (change)="select(i, checkedOf($event))"
                 />
                 @if (isOpen(i)) {
                   <button
@@ -155,7 +156,7 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
                     [attr.aria-label]="'Damage of ' + (g.name || 'the weapon')"
                     [maxLength]="maxDamage"
                     [value]="g.damage ?? ''"
-                    (input)="edit(i, { damage: text($event) })"
+                    (input)="edit(i, { damage: valueOf($event) })"
                   />
                   <input
                     type="text"
@@ -165,7 +166,7 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
                     [attr.aria-label]="'Skill of ' + (g.name || 'the weapon')"
                     [maxLength]="maxSkill"
                     [value]="g.skill ?? ''"
-                    (input)="edit(i, { skill: text($event) })"
+                    (input)="edit(i, { skill: valueOf($event) })"
                   />
                   <label class="unit">
                     Durability
@@ -229,7 +230,7 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
                   <li>
                     <select
                       [attr.aria-label]="'Stat changed by ' + (g.name || 'the gear')"
-                      (change)="editStat(i, j, { statId: text($event) })"
+                      (change)="editStat(i, j, { statId: valueOf($event) })"
                     >
                       @for (stat of stats(); track stat.id) {
                         <option [value]="stat.id" [selected]="stat.id === s.statId">
@@ -266,7 +267,7 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
                       [attr.aria-label]="'Skill changed by ' + (g.name || 'the gear')"
                       [maxLength]="maxName"
                       [value]="s.name"
-                      (input)="editSkill(i, j, { name: text($event) })"
+                      (input)="editSkill(i, j, { name: valueOf($event) })"
                     />
                     <input
                       type="number"
@@ -325,7 +326,7 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
           <input
             type="checkbox"
             [checked]="g.active !== false"
-            (change)="edit(i, { active: checked($event) })"
+            (change)="edit(i, { active: checkedOf($event) })"
           />
           On
         </label>
@@ -338,7 +339,7 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
         [attr.aria-label]="weapons() ? 'Weapon name' : 'Gear name'"
         [maxLength]="maxName"
         [value]="g.name"
-        (input)="edit(i, { name: text($event) })"
+        (input)="edit(i, { name: valueOf($event) })"
       />
       <button
         type="button"
@@ -676,17 +677,12 @@ export class GearEditor {
 
   private readonly nameInputs = viewChildren<ElementRef<HTMLInputElement>>('name');
 
-  protected text(event: Event): string {
-    return (event.target as HTMLInputElement).value;
-  }
-
-  protected checked(event: Event): boolean {
-    return (event.target as HTMLInputElement).checked;
-  }
+  protected readonly checkedOf = checkedOf;
+  protected readonly valueOf = valueOf;
 
   /** Takes a typed whole number within the limits; anything else (e.g. a lone minus sign) is still being typed. */
   protected setNumber(event: Event, set: (value: number) => void): void {
-    const text = this.text(event).trim();
+    const text = valueOf(event).trim();
     const value = Number(text);
     if (text && Number.isInteger(value) && Math.abs(value) <= MAX_GEAR_CHANGE) {
       set(value);
@@ -701,7 +697,7 @@ export class GearEditor {
 
   /** Takes a typed durability from 0 to the limit; empty is none. */
   protected setDurability(index: number, event: Event): void {
-    const text = this.text(event).trim();
+    const text = valueOf(event).trim();
     const value = Number(text);
     if (!text) {
       this.edit(index, { durabilityMax: null, durability: null });
@@ -748,7 +744,7 @@ export class GearEditor {
   }
 
   protected locationOf(event: Event): number | null {
-    const value = this.text(event);
+    const value = valueOf(event);
     return value ? Number(value) : null;
   }
 

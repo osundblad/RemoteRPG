@@ -1,7 +1,7 @@
-import { Component, computed, inject, input, output, signal } from '@angular/core';
-import { HttpErrorResponse } from '@angular/common/http';
-import { BoardStore } from '../../core/board.store';
+import { Component, computed, inject, input, signal } from '@angular/core';
+import { errorText } from '../../core/api-error';
 import { Participant, Presence } from '../../core/models';
+import { BoardActions } from '../../pages/board/board-actions';
 import { CopyButton } from '../../ui/copy-button';
 import { Icon } from '../../ui/icon';
 import { ConfirmDialog } from '../confirm-dialog';
@@ -92,7 +92,7 @@ import { ConfirmDialog } from '../confirm-dialog';
                 class="trash"
                 [attr.aria-label]="'remove ' + p.displayName"
                 title="Remove this player; their tokens become GM tokens"
-                (click)="remove.emit(p)"
+                (click)="actions.removeParticipant(p)"
               >
                 <app-icon name="trash" [size]="16" />
               </button>
@@ -106,7 +106,7 @@ import { ConfirmDialog } from '../confirm-dialog';
                       class="small"
                       [attr.aria-label]="'Make ' + p.displayName + ' a GM'"
                       title="Make a game master: they can do everything in the campaign"
-                      (click)="store.setParticipantRole(p.id, 'GM')"
+                      (click)="actions.setParticipantRole(p.id, 'GM')"
                     >
                       Make GM
                     </button>
@@ -116,7 +116,7 @@ import { ConfirmDialog } from '../confirm-dialog';
                     type="button"
                     class="small"
                     [attr.aria-label]="'Make ' + p.displayName + ' a player'"
-                    (click)="store.setParticipantRole(p.id, 'PLAYER')"
+                    (click)="actions.setParticipantRole(p.id, 'PLAYER')"
                   >
                     Make player
                   </button>
@@ -250,28 +250,25 @@ export class PeoplePanel {
   readonly selfId = input<string | null>(null);
   /** Whether the viewer is the game master, who also gets per-player link and remove controls. */
   readonly isGm = input<boolean>(false);
-  /** Creates a personal rejoin link for a participant (the viewer's own, or a guest player's for the GM). */
-  readonly rejoinLink = input<((participant: Participant) => Promise<string>) | null>(null);
-  /** GM only: asks to remove a player (the page confirms first). */
-  readonly remove = output<Participant>();
 
-  protected readonly store = inject(BoardStore);
+  /** Makes the rejoin links, removes players (the page confirms first) and changes who is GM and who owns. */
+  protected readonly actions = inject(BoardActions);
   /** The GM the owner is about to give the campaign to, while the dialog asks. */
   protected readonly handOver = signal<Participant | null>(null);
   protected readonly adding = signal(false);
   protected readonly addError = signal<string | null>(null);
 
-  /** Whether the campaign has an owner: one made by someone signed in with Google. */
   /**
-   * For each participant, what makes their rejoin link when its button is pressed; none without {@link rejoinLink}.
-   * Kept per participant, so the buttons are not handed a new function at every check.
+   * For each participant, what makes their rejoin link when its button is pressed. Kept per participant, so the
+   * buttons are not handed a new function at every check.
    */
   protected readonly linkMakers = computed(() => {
-    const create = this.rejoinLink();
+    const create = this.actions.rejoinLink;
     return new Map<string, () => Promise<string>>(
-      create ? this.participants().map((p) => [p.id, () => create(p)]) : [],
+      this.participants().map((p) => [p.id, () => create(p)]),
     );
   });
+  /** Whether the campaign has an owner: one made by someone signed in with Google. */
   protected readonly ownedCampaign = computed(() => this.participants().some((p) => p.owner));
   /** Whether people here sign in with Google, so someone can be added by email. */
   protected readonly accounts = computed(() => this.participants().some((p) => p.account));
@@ -292,13 +289,9 @@ export class PeoplePanel {
     this.adding.set(true);
     this.addError.set(null);
     try {
-      await this.store.addMember(email.trim());
+      await this.actions.addMember(email.trim());
     } catch (e) {
-      this.addError.set(
-        e instanceof HttpErrorResponse && typeof e.error?.message === 'string'
-          ? e.error.message
-          : `Could not add ${email.trim()}.`,
-      );
+      this.addError.set(errorText(e, `Could not add ${email.trim()}.`));
     } finally {
       this.adding.set(false);
     }
@@ -308,7 +301,7 @@ export class PeoplePanel {
     const next = this.handOver();
     this.handOver.set(null);
     if (next) {
-      this.store.transferOwnership(next.id);
+      this.actions.transferOwnership(next.id);
     }
   }
 

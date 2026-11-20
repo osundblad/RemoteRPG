@@ -68,7 +68,6 @@ export interface ObjectMove {
   done: boolean;
 }
 
-/** A booklet hovered (id with page coordinates for the tooltip) or left (null). */
 /** A PC or NPC under the pointer, and the square around it on the screen (viewport pixels). */
 export interface TokenHover {
   tokenId: string;
@@ -78,6 +77,7 @@ export interface TokenHover {
   bottom: number;
 }
 
+/** A booklet hovered (id with page coordinates for the tooltip) or left (null). */
 export interface NoteHover {
   noteId: string | null;
   x: number;

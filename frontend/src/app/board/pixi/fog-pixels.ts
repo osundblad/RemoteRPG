@@ -1,0 +1,38 @@
+import { Fog } from '../../core/models';
+import { FogMask } from '../fog-mask';
+
+/** The darkness of the fog of war. */
+export const FOG_COLOR = 0x08080c;
+
+/**
+ * The fog as a small picture with a pixel per fog cell, as RGBA bytes row by row: unexplored cells darkest, explored
+ * ones less dark. Players get opaque darkness over unexplored areas; the game master sees through it. With
+ * {@code clearVisible} the cells seen now are clear (for fog saved before the exact fields of vision existed, which
+ * are otherwise cut out of the picture afterwards).
+ */
+export function fogPixels(
+  fog: Fog,
+  mask: FogMask,
+  isGm: boolean,
+  clearVisible: boolean,
+): Uint8ClampedArray {
+  const unexplored = isGm ? 0.55 : 1;
+  const explored = isGm ? 0.25 : 0.6;
+  const data = new Uint8ClampedArray(fog.cols * fog.rows * 4);
+  for (let row = 0; row < fog.rows; row++) {
+    for (let col = 0; col < fog.cols; col++) {
+      const alpha =
+        mask.isVisibleCell(col, row) && clearVisible
+          ? 0
+          : mask.isExploredCell(col, row)
+            ? explored
+            : unexplored;
+      const offset = (row * fog.cols + col) * 4;
+      data[offset] = (FOG_COLOR >> 16) & 0xff;
+      data[offset + 1] = (FOG_COLOR >> 8) & 0xff;
+      data[offset + 2] = FOG_COLOR & 0xff;
+      data[offset + 3] = Math.round(alpha * 255);
+    }
+  }
+  return data;
+}

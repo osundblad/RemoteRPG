@@ -1,6 +1,6 @@
-import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, signal } from '@angular/core';
 import { ConfirmDialog } from '../board/confirm-dialog';
+import { errorText } from '../core/api-error';
 import { BoardStore } from '../core/board.store';
 import {
   campaignSettingsFromYaml,
@@ -222,10 +222,7 @@ export class CampaignSettingsFile {
       ]);
       this.done.set(p.ignored.length ? `Replaced; left out: ${p.ignored.join(', ')}.` : 'Replaced');
     } catch (e) {
-      const why =
-        e instanceof HttpErrorResponse && typeof e.error?.message === 'string'
-          ? e.error.message
-          : 'Could not replace the settings.';
+      const why = errorText(e, 'Could not replace the settings.');
       this.problem.set(
         replaced.length
           ? `${why} The ${listed(replaced)} were replaced already; the rest is as it was.`

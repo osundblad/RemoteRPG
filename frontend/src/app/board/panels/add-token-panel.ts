@@ -12,10 +12,7 @@ import {
   viewChild,
 } from '@angular/core';
 import {
-  ImageInfo,
-  ImageUrlBuilder,
   ImportableToken,
-  NewToken,
   NewTokenMode,
   Participant,
   SheetInput,
@@ -23,15 +20,11 @@ import {
 } from '../../core/models';
 import { sheetFromYaml } from '../../core/sheet-yaml';
 import { SettingsService } from '../../core/settings.service';
+import { BoardActions } from '../../pages/board/board-actions';
 import { ImageColorSelector } from '../image-color-selector';
 import { InfoTip } from '../../ui/info-tip';
+import { checkedOf, valueOf } from '../../ui/dom-events';
 
-/**
- * Form for adding a token of the type picked with the New PC or New NPC button. The game master also picks the owner
- * and picture; a player (when the GM allows it) can only name and color a PC token, which the server assigns to them.
- * Upload sheet gives the new PC/NPC, and each of a range of NPCs, the sheet from a file. Started with Copy from map,
- * the GM gets a list of tokens on other maps to copy onto this one instead.
- */
 /**
  * How the token form was opened: the button pressed, the sheet file of an import, and the player a new PC is for (who
  * is then picked under Controlled by).
@@ -42,6 +35,12 @@ export interface NewTokenStart {
   owner?: string;
 }
 
+/**
+ * Form for adding a token of the type picked with the New PC or New NPC button. The game master also picks the owner
+ * and picture; a player (when the GM allows it) can only name and color a PC token, which the server assigns to them.
+ * Upload sheet gives the new PC/NPC, and each of a range of NPCs, the sheet from a file. Started with Copy from map,
+ * the GM gets a list of tokens on other maps to copy onto this one instead.
+ */
 @Component({
   selector: 'app-add-token-panel',
   imports: [ImageColorSelector, InfoTip],
@@ -54,7 +53,7 @@ export interface NewTokenStart {
             <input
               type="checkbox"
               [checked]="chosen().has(t.id)"
-              (change)="toggle(t.id, checked($event))"
+              (change)="toggle(t.id, checkedOf($event))"
             />
             {{ t.label }} ({{ t.type }}) &mdash; {{ t.mapName }}
           </label>
@@ -87,7 +86,7 @@ export interface NewTokenStart {
           @if (isGm()) {
             <label class="field"
               >Type
-              <select (change)="type.set(selectValue($event) === 'NPC' ? 'NPC' : 'PC')">
+              <select (change)="type.set(valueOf($event) === 'NPC' ? 'NPC' : 'PC')">
                 <option value="PC" [selected]="type() === 'PC'">PC</option>
                 <option value="NPC" [selected]="type() === 'NPC'">NPC</option>
               </select>
@@ -111,14 +110,14 @@ export interface NewTokenStart {
             aria-label="Name"
             [value]="label()"
             [attr.aria-describedby]="isGm() && type() === 'NPC' ? 'npc-range-info' : null"
-            (input)="label.set(inputValue($event))"
+            (input)="label.set(valueOf($event))"
             (keydown.enter)="canSubmit() && submit()"
           />
         </label>
         @if (isGm() && type() === 'PC') {
           <label class="field"
             >Controlled by
-            <select (change)="owner.set(selectValue($event))">
+            <select (change)="owner.set(valueOf($event))">
               <option value="" [selected]="ownerChoice() === ''">Nobody (GM only)</option>
               @for (p of players(); track p.id) {
                 <option [value]="p.id" [selected]="ownerChoice() === p.id">
@@ -134,7 +133,7 @@ export interface NewTokenStart {
             rows="4"
             maxlength="2000"
             [value]="description()"
-            (input)="description.set(inputValue($event))"
+            (input)="description.set(valueOf($event))"
           ></textarea>
         </label>
         <app-image-color-selector
@@ -142,8 +141,8 @@ export interface NewTokenStart {
           imageTitle="Image (optional)"
           colorTitle="Shown with the initials when the token has no image"
           [showImage]="isGm()"
-          [loadImages]="loadTokenImages()"
-          [imageUrl]="imageUrl()"
+          [loadImages]="actions.loadTokenImages"
+          [imageUrl]="actions.imageUrl"
           [resetKey]="resetKey()"
           [color]="color()"
           (fileChosen)="image = $event; imageId = null"
@@ -227,13 +226,11 @@ export class AddTokenPanel {
   readonly players = input.required<readonly Participant[]>();
   /** Tokens on other maps that are not already on this one (GM only). */
   readonly importable = input<readonly ImportableToken[]>([]);
-  /** Loads the campaign's token images on demand, for reusing an existing picture. */
-  readonly loadTokenImages = input<() => Promise<readonly ImageInfo[]>>(() => Promise.resolve([]));
-  /** Builds the URL for an image's bytes, for the picture search thumbnails. */
-  readonly imageUrl = input<ImageUrlBuilder>(() => '');
-  readonly tokenAdded = output<NewToken>();
-  /** The ids of the tokens the GM chose to copy onto this map. */
-  readonly tokensImported = output<string[]>();
+  /**
+   * Adds the new PCs/NPCs, copies the tokens the GM chose onto this map, and searches the token images for reusing an
+   * existing picture.
+   */
+  protected readonly actions = inject(BoardActions);
   /** Cancel was pressed: the form is to close without adding anything. */
   readonly cancelled = output<void>();
 
@@ -251,14 +248,13 @@ export class AddTokenPanel {
     });
   }
 
-  protected checked(event: Event): boolean {
-    return (event.target as HTMLInputElement).checked;
-  }
+  protected readonly checkedOf = checkedOf;
+  protected readonly valueOf = valueOf;
 
   protected importChosen(): void {
     const ids = [...this.chosen()];
     if (ids.length) {
-      this.tokensImported.emit(ids);
+      this.actions.importTokens(ids);
       this.chosen.set(new Set());
     }
   }
@@ -387,7 +383,7 @@ export class AddTokenPanel {
 
   protected submit(): void {
     const gm = this.isGm();
-    this.tokenAdded.emit({
+    void this.actions.addToken({
       type: gm ? this.type() : 'PC',
       label: this.label().trim(),
       description: this.description().trim() || null,
@@ -403,13 +399,5 @@ export class AddTokenPanel {
     this.image = null;
     this.imageId = null;
     this.resetKey.update((n) => n + 1);
-  }
-
-  protected inputValue(event: Event): string {
-    return (event.target as HTMLInputElement | HTMLTextAreaElement).value;
-  }
-
-  protected selectValue(event: Event): string {
-    return (event.target as HTMLSelectElement).value;
   }
 }

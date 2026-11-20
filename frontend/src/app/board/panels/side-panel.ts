@@ -5,7 +5,6 @@ import {
   effect,
   inject,
   input,
-  output,
   signal,
   untracked,
   viewChild,
@@ -14,31 +13,24 @@ import { Campaign } from '../../core/board-state';
 import { PendingSheetImport } from '../../core/pending-sheet-import';
 import { SettingsService } from '../../core/settings.service';
 import {
-  BoardGrowth,
   CharacterSheet,
   DEFAULT_VISION_RADIUS,
-  ImageInfo,
-  ImageUrlBuilder,
   ImportableToken,
   MapObject,
   Roll,
   MapState,
-  NewToken,
-  Participant,
   SessionInfo,
-  SessionSettings,
   Token,
   NewTokenMode,
   TokenType,
-  UpdateObjectCommand,
 } from '../../core/models';
-import { Bounds } from '../board-growth';
+import { BoardActions } from '../../pages/board/board-actions';
 import { AddTokenPanel, NewTokenStart } from './add-token-panel';
 import { Icon } from '../../ui/icon';
-import { DicePanel, RollRequest } from './dice-panel';
+import { DicePanel } from './dice-panel';
 import { canSeeSheet } from './character-sheet-panel';
 import { MapPanel } from './map-panel';
-import { NewObject, ObjectPanel, ObjectPictureFile } from './object-panel';
+import { ObjectPanel } from './object-panel';
 import { PeoplePanel } from './people-panel';
 import { MapRulesPanel } from './map-rules-panel';
 import { RulesPanel } from './rules-panel';
@@ -88,47 +80,16 @@ import { TokenList } from './token-list';
                     [participants]="b.participants"
                     [selfId]="me()?.participantId ?? null"
                     [isGm]="isGm()"
-                    [rejoinLink]="rejoinLink()"
-                    (remove)="removeParticipant.emit($event)"
                   />
                 }
                 @case ('Rules') {
-                  <app-rules-panel
-                    [settings]="b.settings"
-                    (settingsChange)="settingsChange.emit($event)"
-                  />
+                  <app-rules-panel [settings]="b.settings" />
                 }
                 @case ('Map') {
-                  <app-map-panel
-                    [map]="map()"
-                    [loadBackgrounds]="loadBackgrounds()"
-                    [imageUrl]="imageUrl()"
-                    [contentBounds]="contentBounds()"
-                    [pictureSize]="pictureSize()"
-                    (mapChosen)="mapChosen.emit($event)"
-                    (backgroundChosen)="backgroundChosen.emit($event)"
-                    (backgroundCleared)="backgroundCleared.emit()"
-                    (backgroundColorChange)="backgroundColorChange.emit($event)"
-                    (grow)="mapGrow.emit($event)"
-                    (gridChange)="gridChange.emit($event)"
-                    (gridColorChange)="gridColorChange.emit($event)"
-                    (gridOpacityChange)="gridOpacityChange.emit($event)"
-                    (imageScaleChange)="imageScaleChange.emit($event)"
-                    (imageOffsetChange)="imageOffsetChange.emit($event)"
-                  />
+                  <app-map-panel [map]="map()" />
                   <!-- The shown map's own options, after its picture, size and grid. -->
                   @if (map(); as m) {
-                    <app-map-rules-panel
-                      [map]="m"
-                      (fogSettingsChange)="fogSettingsChange.emit($event)"
-                      (defaultVisionChange)="defaultVisionChange.emit($event)"
-                      (turnsEnabledChange)="turnsEnabledChange.emit($event)"
-                      (statesEnabledChange)="statesEnabledChange.emit($event)"
-                      (stateTurnsGmOnlyChange)="stateTurnsGmOnlyChange.emit($event)"
-                      [pcsWithoutVision]="pcsWithoutVision()"
-                      (activateVision)="activateVision.emit($event)"
-                      (resetExploration)="resetExploration.emit()"
-                    />
+                    <app-map-rules-panel [map]="m" [pcsWithoutVision]="pcsWithoutVision()" />
                   }
                 }
                 @case ('Objects') {
@@ -137,20 +98,8 @@ import { TokenList } from './token-list';
                     [selected]="selectedObject()"
                     [readOnly]="!isGm()"
                     [editingId]="editingId()"
-                    [loadObjectImages]="loadObjectImages()"
-                    [imageUrl]="imageUrl()"
-                    (picked)="objectPicked.emit($event)"
-                    (editRequested)="edit($event.id, () => objectPicked.emit($event.id))"
+                    (editRequested)="edit($event.id, () => actions.selectObject($event.id))"
                     (done)="editingId.set(null)"
-                    (centered)="objectCentered.emit($event)"
-                    (removed)="objectRemoved.emit($event)"
-                    (added)="objectAdded.emit($event)"
-                    (imported)="objectsImported.emit($event)"
-                    (changed)="objectChanged.emit($event)"
-                    (rotated)="objectRotated.emit($event)"
-                    (pictureChosen)="objectPictureChosen.emit($event)"
-                    (reordered)="objectsReordered.emit($event)"
-                    (duplicated)="objectDuplicated.emit($event)"
                   />
                 }
                 @case ('Tokens') {
@@ -172,26 +121,15 @@ import { TokenList } from './token-list';
                       [campaignStats]="b.stats"
                       [sheets]="sheets()"
                       [trackExperience]="b.trackExperience ?? false"
-                      (sheetsWanted)="sheetsWanted.emit($event)"
-                      (experienceAdded)="experienceAdded.emit($event)"
                       [showStateTurns]="showStateTurns()"
                       [woundsShown]="b.hitPoints.enabled"
                       [newTypes]="newTypes()"
                       [offerCopy]="isGm()"
                       [canCopy]="importable().length > 0"
                       [activeMode]="newTokenStart()?.mode ?? null"
-                      [imageUrl]="imageUrl()"
                       [canRemove]="canRemove()"
                       [editingId]="editingId()"
-                      (picked)="tokenPicked.emit($event)"
-                      (editRequested)="edit($event.id, () => tokenPicked.emit($event))"
-                      (centered)="tokenCentered.emit($event)"
-                      (revealChange)="tokenRevealChange.emit($event)"
-                      (visionChange)="visionChange.emit($event)"
-                      (actedChange)="actedChange.emit($event)"
-                      (nextTurn)="nextTurn.emit()"
-                      (turnChange)="turnChange.emit($event)"
-                      (removed)="tokenRemoved.emit($event.id)"
+                      (editRequested)="edit($event.id, () => actions.pickToken($event))"
                       (newToken)="startNewToken($event)"
                       (importFile)="startImport($event)"
                     />
@@ -205,22 +143,13 @@ import { TokenList } from './token-list';
                         (done)="editingId.set(null)"
                         [fogEnabled]="map()?.fogEnabled ?? false"
                         [defaultVision]="map()?.defaultVisionRadius ?? defaultVision"
-                        (ownerChange)="ownerChange.emit($event)"
-                        (visionChange)="visionChange.emit($event)"
-                        [loadTokenImages]="loadTokenImages()"
-                        [imageUrl]="imageUrl()"
-                        (colorChange)="tokenColorChange.emit($event)"
-                        (edited)="tokenEdited.emit($event)"
-                        (pictureChosen)="tokenPictureChosen.emit($event)"
-                        (pictureImageChosen)="tokenPictureImageChosen.emit($event)"
-                        (pictureCleared)="tokenPictureCleared.emit($event)"
                       />
                       @if (canSeeSheet()) {
                         <button
                           type="button"
                           class="small sheet-button"
                           title="Show its sheet in the Sheet panel on the left: stats, skills, hit points, gear and weapons"
-                          (click)="sheetRequested.emit()"
+                          (click)="actions.showSheet()"
                         >
                           <app-icon name="sheet" [size]="14" /> Sheet
                         </button>
@@ -230,11 +159,7 @@ import { TokenList } from './token-list';
                         [isGm]="isGm()"
                         [players]="players()"
                         [importable]="importable()"
-                        [loadTokenImages]="loadTokenImages()"
-                        [imageUrl]="imageUrl()"
                         [start]="newTokenStart()"
-                        (tokenAdded)="tokenAdded.emit($event)"
-                        (tokensImported)="tokensImported.emit($event)"
                         (cancelled)="newTokenStart.set(null)"
                       />
                     }
@@ -272,7 +197,6 @@ import { TokenList } from './token-list';
         [rolls]="rolls()"
         [selfId]="me()?.participantId ?? null"
         [isGm]="isGm()"
-        (rolled)="rolled.emit($event)"
       />
     </ng-template>
 
@@ -392,98 +316,27 @@ export class SidePanel {
   readonly map = input.required<MapState | null>();
   /** Not required: the page reads the dock (which depends on it) before the inputs are set. */
   readonly me = input<SessionInfo | null>(null);
-  /** Creates a personal rejoin link for a participant (the viewer's own, or a guest player's for the GM). */
-  readonly rejoinLink = input<((participant: Participant) => Promise<string>) | null>(null);
   readonly selectedToken = input.required<Token | null>();
   /** Tokens on other maps that can be copied onto the shown one (GM only). */
   readonly importable = input<readonly ImportableToken[]>([]);
-  /** Loads the campaign's background images on demand, for the map background search. */
-  readonly loadBackgrounds = input<() => Promise<readonly ImageInfo[]>>(() => Promise.resolve([]));
-  /** Loads the campaign's token images on demand, for the token picture search. */
-  readonly loadTokenImages = input<() => Promise<readonly ImageInfo[]>>(() => Promise.resolve([]));
-  /** Builds the URL for an image's bytes, for the image search thumbnails. */
-  readonly imageUrl = input<ImageUrlBuilder>(() => '');
-  /** The area covered by everything on the shown map, for Fit to content. */
-  readonly contentBounds = input<() => Bounds | null>(() => null);
-  /** The shown map's background picture size in pixels, for fitting the picture to the grid. */
-  readonly pictureSize = input<() => { width: number; height: number } | null>(() => null);
   /** The sheets the viewer may see, for the stat/skill search in the PC/NPC list. */
   readonly sheets = input<readonly CharacterSheet[]>([]);
   /** The campaign's recent rolls the viewer may see, oldest first. */
   readonly rolls = input<readonly Roll[]>([]);
-  /** Dice to roll, from the Dice section. */
-  readonly rolled = output<RollRequest>();
-  /** The Sheet button: show the selected PC/NPC's sheet in the tools panel, its one home. */
-  readonly sheetRequested = output<void>();
-  /** The stat/skill search needs the sheets of these tokens. */
-  readonly sheetsWanted = output<string[]>();
-  /** A + or - by the skill selected in the PC/NPC list. */
-  readonly experienceAdded = output<{ tokenId: string; skill: string; add: number }>();
-
-  readonly settingsChange = output<SessionSettings>();
-  readonly fogSettingsChange = output<{ fogEnabled: boolean; autoRecalculateFog: boolean }>();
-  readonly defaultVisionChange = output<number>();
-  readonly turnsEnabledChange = output<boolean>();
-  readonly statesEnabledChange = output<boolean>();
-  readonly stateTurnsGmOnlyChange = output<boolean>();
   /** The GM looking at the board as the players see it (Player view). */
   readonly previewing = input(false);
-  /** Activate the vision of these PCs (the map's default), from the Map section's fog box. */
-  readonly activateVision = output<string[]>();
-  /** Forget what the players have explored on the shown map, asked first in the Map section's fog box. */
-  readonly resetExploration = output<void>();
   /** The shown map's PCs whose vision is off. */
   protected readonly pcsWithoutVision = computed(() =>
     (this.map()?.tokens ?? []).filter((t) => t.type === 'PC' && t.visionRadius === 0),
   );
-  readonly actedChange = output<{ tokenId: string; acted: boolean }>();
-  readonly nextTurn = output<void>();
-  readonly turnChange = output<number>();
-  readonly visionChange = output<{ tokenId: string; visionRadius: number }>();
-  readonly mapChosen = output<File>();
-  /** An existing background image chosen from the search, to reuse as the shown map's background. */
-  readonly backgroundChosen = output<string>();
-  /** Removes the shown map's background picture. */
-  readonly backgroundCleared = output<void>();
-  readonly gridChange = output<boolean>();
-  readonly gridColorChange = output<string>();
-  readonly backgroundColorChange = output<string>();
-  readonly gridOpacityChange = output<number>();
-  readonly imageScaleChange = output<number>();
-  readonly imageOffsetChange = output<{ x: number; y: number }>();
-  readonly mapGrow = output<BoardGrowth>();
-  readonly tokenAdded = output<NewToken>();
-  readonly tokensImported = output<string[]>();
-  readonly ownerChange = output<{ tokenId: string; ownerParticipantId: string | null }>();
-  readonly tokenColorChange = output<{ tokenId: string; color: string }>();
-  readonly tokenEdited = output<{ tokenId: string; label: string }>();
-  readonly tokenPictureChosen = output<{ tokenId: string; file: File }>();
-  readonly tokenPictureImageChosen = output<{ tokenId: string; imageId: string }>();
-  readonly tokenPictureCleared = output<string>();
-  readonly tokenRemoved = output<string>();
-  /** A token picked in the list, to select; null to clear the selection for a new token. */
-  readonly tokenPicked = output<Token | null>();
-  /** A token to center the map view on. */
-  readonly tokenCentered = output<Token>();
-  readonly tokenRevealChange = output<{ tokenId: string; revealed: boolean }>();
   /** The selected object, described (and for the GM edited) in the Objects section. */
   readonly selectedObject = input<MapObject | null>(null);
-  /** Loads the campaign's object images on demand, for the object picture search. */
-  readonly loadObjectImages = input<() => Promise<readonly ImageInfo[]>>(() => Promise.resolve([]));
-  readonly objectPicked = output<string | null>();
-  readonly objectCentered = output<MapObject>();
-  readonly objectRemoved = output<MapObject[]>();
-  readonly objectAdded = output<NewObject>();
-  /** A zip from the object generator page, to import onto the map. */
-  readonly objectsImported = output<File>();
-  readonly objectChanged = output<UpdateObjectCommand>();
-  readonly objectRotated = output<{ objectId: string; rotation: number }>();
-  readonly objectPictureChosen = output<ObjectPictureFile>();
-  readonly objectsReordered = output<string[]>();
-  readonly objectDuplicated = output<string>();
-  /** GM only: asks to remove a player from the game. */
-  readonly removeParticipant = output<Participant>();
 
+  /**
+   * What the panels in the sections do; they call it themselves. This panel selects what its edit buttons open and
+   * clears the selection for a new token, and shows a PC/NPC's sheet in the tools panel.
+   */
+  protected readonly actions = inject(BoardActions);
   private readonly settings = inject(SettingsService);
   protected readonly defaultVision = DEFAULT_VISION_RADIUS;
 
@@ -575,7 +428,6 @@ export class SidePanel {
 
   /** The token or object whose editor is open, from its edit button; selecting something else closes it. */
   protected readonly editingId = signal<string | null>(null);
-  /** The token whose sheet is being edited, from Edit sheet in its Sheet section. */
 
   private readonly selectedTokenId = computed(() => this.selectedToken()?.id ?? null);
   private readonly selectedObjectId = computed(() => this.selectedObject()?.id ?? null);
@@ -643,7 +495,7 @@ export class SidePanel {
   /** Shows the PCs/NPCs section with the new PC form open, as + PC does; for {@code owner}, when given. */
   newPc(owner?: string): void {
     this.dock.show('Tokens');
-    this.tokenPicked.emit(null);
+    this.actions.pickToken(null);
     this.newTokenStart.set(owner ? { mode: 'PC', owner } : { mode: 'PC' });
   }
 
@@ -653,13 +505,13 @@ export class SidePanel {
       this.newTokenStart.set(null);
       return;
     }
-    this.tokenPicked.emit(null);
+    this.actions.pickToken(null);
     this.newTokenStart.set({ mode });
   }
 
   /** The Import button: opens the token form with the type, name and sheet from a sheet file. */
   protected startImport(file: File): void {
-    this.tokenPicked.emit(null);
+    this.actions.pickToken(null);
     this.newTokenStart.set({ mode: 'IMPORT', file });
   }
   protected readonly players = computed(() =>

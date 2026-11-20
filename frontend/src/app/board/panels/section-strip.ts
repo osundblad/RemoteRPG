@@ -1,4 +1,5 @@
 import { Component, ElementRef, inject, input, output } from '@angular/core';
+import { isArray, readJson, readString, write, writeJson } from '../../core/storage';
 import { Icon } from '../../ui/icon';
 import { IconName } from '../../ui/icons';
 import { ReorderRow, RowReorder } from '../../ui/row-reorder';
@@ -159,30 +160,17 @@ export class SectionStrip {
 
 /** The section remembered under {@code key}: null when the panel was hidden, {@code fallback} when nothing is kept. */
 export function loadSection<T extends string>(key: string, fallback: T): T | null {
-  try {
-    const saved = localStorage.getItem(key);
-    return saved === null ? fallback : saved === '' ? null : (saved as T);
-  } catch {
-    return fallback;
-  }
+  const saved = readString(key);
+  return saved === null ? fallback : saved === '' ? null : (saved as T);
 }
 
 export function saveSection(key: string, section: string | null): void {
-  try {
-    localStorage.setItem(key, section ?? '');
-  } catch {
-    // Remembering the layout is a convenience only.
-  }
+  write(key, section ?? '');
 }
 
 /** The section order remembered under {@code key}, keeping only the {@code names} known. */
 export function loadSectionOrder<T extends string>(key: string, names: readonly T[]): readonly T[] {
-  try {
-    const saved: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
-    return Array.isArray(saved) ? saved.filter((name): name is T => names.includes(name)) : [];
-  } catch {
-    return [];
-  }
+  return readJson(key, isArray, []).filter((name): name is T => names.includes(name as T));
 }
 
 /**
@@ -195,11 +183,7 @@ export function saveSectionOrder<T extends string>(
   saved: readonly T[],
 ): readonly T[] {
   const order = [...shown, ...saved.filter((name) => !shown.includes(name))];
-  try {
-    localStorage.setItem(key, JSON.stringify(order));
-  } catch {
-    // Remembering the layout is a convenience only.
-  }
+  writeJson(key, order);
   return order;
 }
 

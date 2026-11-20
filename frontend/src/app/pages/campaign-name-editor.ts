@@ -1,7 +1,8 @@
-import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
+import { Component, computed, inject, linkedSignal } from '@angular/core';
 import { BoardStore } from '../core/board.store';
 import { SaveBar } from '../ui/save-bar';
+import { SaveRun } from './save-run';
+import { valueOf } from '../ui/dom-events';
 
 /** The longest campaign name the server accepts. */
 export const MAX_CAMPAIGN_NAME = 100;
@@ -24,10 +25,10 @@ export const MAX_CAMPAIGN_NAME = 100;
     </label>
     <app-save-bar
       [dirty]="dirty()"
-      [saving]="saving()"
-      [saved]="saved()"
+      [saving]="saveRun.saving()"
+      [saved]="saveRun.saved()"
       [problem]="problem()"
-      [error]="error()"
+      [error]="saveRun.error()"
       (revert)="revert()"
       (save)="save()"
     />
@@ -60,9 +61,7 @@ export class CampaignNameEditor {
   );
   /** The name being edited; starts again from the saved name whenever that changes. */
   protected readonly draft = linkedSignal(() => this.stored());
-  protected readonly saving = signal(false);
-  protected readonly saved = signal(false);
-  protected readonly error = signal<string | null>(null);
+  protected readonly saveRun = new SaveRun();
 
   protected readonly dirty = computed(() => this.draft().trim() !== this.stored());
   /** Why the name cannot be saved, or null. */
@@ -71,29 +70,19 @@ export class CampaignNameEditor {
   );
 
   protected edit(event: Event): void {
-    this.draft.set((event.target as HTMLInputElement).value);
-    this.error.set(null);
+    this.draft.set(valueOf(event));
+    this.saveRun.error.set(null);
   }
 
   protected revert(): void {
     this.draft.set(this.stored());
-    this.error.set(null);
+    this.saveRun.error.set(null);
   }
 
   protected async save(): Promise<void> {
-    this.saving.set(true);
-    this.error.set(null);
-    try {
-      await this.board.renameCampaign(this.draft().trim());
-      this.saved.set(true);
-    } catch (e) {
-      this.error.set(
-        e instanceof HttpErrorResponse && typeof e.error?.message === 'string'
-          ? e.error.message
-          : 'Could not rename the campaign.',
-      );
-    } finally {
-      this.saving.set(false);
-    }
+    await this.saveRun.run(
+      () => this.board.renameCampaign(this.draft().trim()),
+      'Could not rename the campaign.',
+    );
   }
 }

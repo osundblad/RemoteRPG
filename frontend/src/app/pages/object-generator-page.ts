@@ -1,6 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { downloadBlob, safeFileName } from '../core/generator';
+import { isRecord, readJson, writeJson } from '../core/storage';
 import { random } from '../objects/noise';
 import {
   Field,
@@ -17,6 +18,7 @@ import { Icon } from '../ui/icon';
 import { PageHeader } from '../ui/page-header';
 import { SECTION_HEADING_STYLES } from './page-styles';
 import { tabKeyTarget } from './tab-keys';
+import { checkedOf, valueOf } from '../ui/dom-events';
 
 /** Where the page keeps its settings and the set being made, in this browser only. */
 const STORAGE_KEY = 'rrpg.objectGenerator';
@@ -41,12 +43,7 @@ function newSeed(): number {
 }
 
 function load(): Partial<Saved> {
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    return stored ? usable(migrated(JSON.parse(stored) as Partial<Saved>)) : {};
-  } catch {
-    return {};
-  }
+  return usable(migrated(readJson(STORAGE_KEY, isRecord, {}) as Partial<Saved>));
 }
 
 /**
@@ -80,24 +77,22 @@ export function migrated(saved: Partial<Saved>): Partial<Saved> {
  */
 export function usable(saved: Partial<Saved>): Partial<Saved> {
   const known = (id: unknown): id is GeneratorId => GENERATORS.some((g) => g.id === id);
-  const isObject = (value: unknown): value is Record<string, unknown> =>
-    typeof value === 'object' && value !== null && !Array.isArray(value);
   const items = Array.isArray(saved.items)
     ? saved.items
         .filter(
           (item: unknown): item is SetItem =>
-            isObject(item) &&
+            isRecord(item) &&
             typeof item['id'] === 'string' &&
             typeof item['name'] === 'string' &&
             known(item['generator']) &&
-            isObject(item['settings']) &&
+            isRecord(item['settings']) &&
             Number.isFinite(item['seed']),
         )
         .slice(0, MAX_SET)
     : undefined;
   return {
     ...(known(saved.generator) ? { generator: saved.generator } : {}),
-    ...(isObject(saved.settings) ? { settings: saved.settings } : {}),
+    ...(isRecord(saved.settings) ? { settings: saved.settings } : {}),
     ...(items ? { items } : {}),
     ...(typeof saved.fileName === 'string' ? { fileName: saved.fileName } : {}),
     ...(Number.isInteger(saved.detail) ? { detail: saved.detail } : {}),
@@ -158,7 +153,7 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
                   @case ('select') {
                     <label [title]="field.title ?? ''">
                       {{ field.label }}
-                      <select [name]="field.key" (change)="set(field, selected($event))">
+                      <select [name]="field.key" (change)="set(field, valueOf($event))">
                         @for (option of options(field); track option.value) {
                           <option
                             [value]="option.value"
@@ -190,7 +185,7 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
                         type="checkbox"
                         [name]="field.key"
                         [checked]="settings()[field.key] === true"
-                        (change)="set(field, checked($event))"
+                        (change)="set(field, checkedOf($event))"
                       />
                       {{ field.label }}
                     </label>
@@ -278,7 +273,7 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
               name="fileName"
               maxlength="60"
               [value]="fileName()"
-              (change)="fileName.set(value($event)); save()"
+              (change)="fileName.set(valueOf($event)); save()"
             />
           </label>
           <div class="buttons">
@@ -419,11 +414,11 @@ export class ObjectGeneratorPage {
   private counter = 0;
 
   protected readonly generator = computed<ObjectGenerator>(() => generatorOf(this.generatorId()));
-  /** The chosen generator's settings: its defaults, with what was changed. */
   /** The chosen level of detail as the current generator draws it: no more than the levels it has. */
   protected readonly shownDetail = computed(() =>
     Math.min(this.detail(), this.generator().detailLevels ?? 1),
   );
+  /** The chosen generator's settings: its defaults, with what was changed. */
   protected readonly settings = computed<Settings>(() => ({
     ...this.generator().defaults,
     ...this.settingsBy()[this.generatorId()],
@@ -465,7 +460,7 @@ export class ObjectGeneratorPage {
   }
 
   protected setNumber(field: Field, event: Event): void {
-    const value = Number((event.target as HTMLInputElement).value);
+    const value = Number(valueOf(event));
     if (field.type === 'number' && Number.isFinite(value)) {
       this.set(field, Math.max(field.min, Math.min(field.max, value)));
     }
@@ -509,7 +504,7 @@ export class ObjectGeneratorPage {
   }
 
   protected rename(item: SetItem, event: Event): void {
-    const name = (event.target as HTMLInputElement).value.trim();
+    const name = valueOf(event).trim();
     this.items.update((items) => items.map((i) => (i.id === item.id ? { ...i, name } : i)));
     this.save();
   }
@@ -558,31 +553,21 @@ export class ObjectGeneratorPage {
     return field.type === 'number' ? field : { min: 0, max: 0, step: 1 };
   }
 
-  protected selected(event: Event): string {
-    return (event.target as HTMLSelectElement).value;
-  }
+  protected readonly checkedOf = checkedOf;
+  protected readonly valueOf = valueOf;
 
-  protected checked(event: Event): boolean {
-    return (event.target as HTMLInputElement).checked;
-  }
-
-  protected value(event: Event): string {
-    return (event.target as HTMLInputElement).value;
-  }
-
-  /** Remembers the settings and the set in this browser, so they are there next time. */
+  /**
+   * Remembers the settings and the set in this browser, so they are there next time. In a private window or with the
+   * storage full the page works without remembering.
+   */
   protected save(): void {
-    try {
-      const saved: Saved = {
-        generator: this.generatorId(),
-        settings: this.settingsBy(),
-        items: this.items(),
-        fileName: this.fileName(),
-        detail: this.detail(),
-      };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
-    } catch {
-      // Private windows and full storage: the page works without remembering.
-    }
+    const saved: Saved = {
+      generator: this.generatorId(),
+      settings: this.settingsBy(),
+      items: this.items(),
+      fileName: this.fileName(),
+      detail: this.detail(),
+    };
+    writeJson(STORAGE_KEY, saved);
   }
 }

@@ -1,15 +1,10 @@
-import { Component, effect, input, output, signal } from '@angular/core';
-import {
-  DEFAULT_VISION_RADIUS,
-  ImageInfo,
-  ImageUrlBuilder,
-  MAX_VISION_RADIUS,
-  Participant,
-  Token,
-} from '../../core/models';
+import { Component, effect, inject, input, output, signal } from '@angular/core';
+import { DEFAULT_VISION_RADIUS, MAX_VISION_RADIUS, Participant, Token } from '../../core/models';
 import { readNumberField } from '../../core/number-field';
+import { BoardActions } from '../../pages/board/board-actions';
 import { DescriptionView } from '../description-view';
 import { ImageColorSelector } from '../image-color-selector';
+import { valueOf } from '../../ui/dom-events';
 
 /**
  * The selected token's name and type, with its character's formatted description, unless the sheet shows them; or, while
@@ -48,9 +43,7 @@ import { ImageColorSelector } from '../image-color-selector';
           @if (isGm() && t.type === 'PC') {
             <label class="field"
               >Controlled by
-              <select
-                (change)="ownerChange.emit({ tokenId: t.id, ownerParticipantId: ownerOf($event) })"
-              >
+              <select (change)="actions.assignOwner(t.id, ownerOf($event))">
                 <option value="" [selected]="!t.ownerParticipantId">Nobody (GM only)</option>
                 @for (p of players(); track p.id) {
                   <option [value]="p.id" [selected]="t.ownerParticipantId === p.id">
@@ -66,16 +59,16 @@ import { ImageColorSelector } from '../image-color-selector';
           <app-image-color-selector
             imageType="TOKEN"
             colorTitle="Shown with the initials when the token has no image"
-            [loadImages]="loadTokenImages()"
-            [imageUrl]="imageUrl()"
+            [loadImages]="actions.loadTokenImages"
+            [imageUrl]="actions.imageUrl"
             [currentImageId]="t.imageId"
             [resetKey]="t.id"
             [clearable]="!!t.imageId"
             [color]="t.color"
-            (fileChosen)="pictureChosen.emit({ tokenId: t.id, file: $event })"
-            (imageChosen)="pictureImageChosen.emit({ tokenId: t.id, imageId: $event.id })"
-            (cleared)="pictureCleared.emit(t.id)"
-            (colorChange)="colorChange.emit({ tokenId: t.id, color: $event })"
+            (fileChosen)="actions.setTokenPicture(t.id, $event)"
+            (imageChosen)="actions.setTokenImage(t.id, $event.id)"
+            (cleared)="actions.clearTokenPicture(t.id)"
+            (colorChange)="actions.setTokenColor(t.id, $event)"
           />
           @if (isGm() && t.type === 'PC') {
             @if (fogEnabled()) {
@@ -91,10 +84,7 @@ import { ImageColorSelector } from '../image-color-selector';
               </label>
               @if (t.visionRadius === 0) {
                 <p class="hint">Vision is inactive while the radius is 0.</p>
-                <button
-                  type="button"
-                  (click)="visionChange.emit({ tokenId: t.id, visionRadius: defaultVision() })"
-                >
+                <button type="button" (click)="actions.setVision(t.id, defaultVision())">
                   Activate vision ({{ defaultVision() }} squares)
                 </button>
               }
@@ -140,20 +130,11 @@ export class SelectedTokenPanel {
   readonly fogEnabled = input(false);
   /** The vision, in squares, the map gives a PC when its vision is activated. */
   readonly defaultVision = input(DEFAULT_VISION_RADIUS);
-  /** Loads the campaign's token images on demand, for reusing an existing picture. */
-  readonly loadTokenImages = input<() => Promise<readonly ImageInfo[]>>(() => Promise.resolve([]));
-  /** Builds the URL for an image's bytes, for the picture search thumbnails. */
-  readonly imageUrl = input<ImageUrlBuilder>(() => '');
-  readonly ownerChange = output<{ tokenId: string; ownerParticipantId: string | null }>();
-  readonly visionChange = output<{ tokenId: string; visionRadius: number }>();
-  readonly colorChange = output<{ tokenId: string; color: string }>();
-  readonly edited = output<{ tokenId: string; label: string }>();
-  /** A new picture to upload and set on the token. */
-  readonly pictureChosen = output<{ tokenId: string; file: File }>();
-  /** An existing token image to reuse as the token's picture. */
-  readonly pictureImageChosen = output<{ tokenId: string; imageId: string }>();
-  /** Clears the token's picture. */
-  readonly pictureCleared = output<string>();
+  /**
+   * Renames the token and changes its color, owner and vision, and its picture: a new one to upload, an existing token
+   * image to reuse (searched here), or none.
+   */
+  protected readonly actions = inject(BoardActions);
 
   /** Set while a text field has focus, so values echoed back by the server do not overwrite what is typed. */
   protected typing = false;
@@ -186,7 +167,7 @@ export class SelectedTokenPanel {
     }
     this.name.set(label);
     if (label !== token.label) {
-      this.edited.emit({ tokenId: token.id, label });
+      this.actions.editToken(token.id, label);
     }
   }
 
@@ -206,11 +187,11 @@ export class SelectedTokenPanel {
       decimals: 0,
     });
     if (visionRadius !== null) {
-      this.visionChange.emit({ tokenId: token.id, visionRadius });
+      this.actions.setVision(token.id, visionRadius);
     }
   }
 
   protected ownerOf(event: Event): string | null {
-    return (event.target as HTMLSelectElement).value || null;
+    return valueOf(event) || null;
   }
 }

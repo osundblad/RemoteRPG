@@ -1,8 +1,8 @@
 import {
   Component,
   computed,
+  effect,
   ElementRef,
-  HostListener,
   inject,
   input,
   output,
@@ -386,15 +386,34 @@ export class BoardHeader {
   protected readonly inviteOpen = signal(false);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
-  @HostListener('document:keydown.escape')
-  protected closeInviteOnEscape(): void {
+  constructor() {
+    // Only the open box listens to the page.
+    effect((onCleanup) => {
+      if (!this.inviteOpen()) {
+        return;
+      }
+      const onKeydown = (event: KeyboardEvent) => {
+        if (event.key === 'Escape') {
+          this.closeInviteOnEscape();
+        }
+      };
+      const onClick = (event: MouseEvent) => this.closeInviteOutside(event);
+      document.addEventListener('keydown', onKeydown);
+      document.addEventListener('click', onClick);
+      onCleanup(() => {
+        document.removeEventListener('keydown', onKeydown);
+        document.removeEventListener('click', onClick);
+      });
+    });
+  }
+
+  private closeInviteOnEscape(): void {
     if (!this.confirmingNewCode()) {
       this.inviteOpen.set(false);
     }
   }
 
-  @HostListener('document:click', ['$event'])
-  protected closeInviteOutside(event: MouseEvent): void {
+  private closeInviteOutside(event: MouseEvent): void {
     const invite = this.host.nativeElement.querySelector('.invite');
     if (this.inviteOpen() && !this.confirmingNewCode() && !invite?.contains(event.target as Node)) {
       this.inviteOpen.set(false);

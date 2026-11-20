@@ -24,6 +24,7 @@ import { SectionDock } from './panels/section-dock';
 import { SectionStrip, StripSection } from './panels/section-strip';
 import { ctrlSnapTarget, snapsToGridByDefault, Tool } from './pixi-board';
 import { usesArrowKeys } from './typing';
+import { valueOf } from '../ui/dom-events';
 
 /** A button that picks a board tool. */
 interface ToolButton {
@@ -835,7 +836,5 @@ export class BoardToolbar {
     }
   }
 
-  protected valueOf(event: Event): string {
-    return (event.target as HTMLInputElement).value;
-  }
+  protected readonly valueOf = valueOf;
 }

@@ -1,4 +1,5 @@
 import { HttpInterceptorFn } from '@angular/common/http';
+import { readString, remove, write } from './storage';
 
 /**
  * Which of the browser's campaign logins this tab uses, by participant id. The server keeps every campaign the
@@ -9,22 +10,15 @@ const STORAGE_KEY = 'rrpg.participant';
 export const PARTICIPANT_HEADER = 'X-Participant-Id';
 
 export function tabParticipant(): string | null {
-  try {
-    return sessionStorage.getItem(STORAGE_KEY);
-  } catch {
-    return null;
-  }
+  return readString(STORAGE_KEY, 'session');
 }
 
+/** Without storage the tab uses the browser's latest login, as before. */
 export function setTabParticipant(participantId: string | null): void {
-  try {
-    if (participantId) {
-      sessionStorage.setItem(STORAGE_KEY, participantId);
-    } else {
-      sessionStorage.removeItem(STORAGE_KEY);
-    }
-  } catch {
-    // Without storage the tab uses the browser's latest login, as before.
+  if (participantId) {
+    write(STORAGE_KEY, participantId, 'session');
+  } else {
+    remove(STORAGE_KEY, 'session');
   }
 }
 

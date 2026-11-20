@@ -1,10 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import {
-  forgetStatueParts,
-  loadStatueParts,
-  statuePartImage,
-  useStatuePartImages,
-} from './statue-part-library';
+import { forgetStatueParts, useStatuePartImages } from '../../testing/statue-part-images';
+import { loadStatueParts, statuePartImage } from './statue-part-library';
 import { STATUE_PARTS } from './statue-parts';
 
 /** An Image whose pictures decode, except those of the files in {@code failing}. */

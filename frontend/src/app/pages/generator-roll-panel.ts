@@ -1,0 +1,377 @@
+import { Component, computed, inject, input, model, signal } from '@angular/core';
+import { Router } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
+import {
+  attributeLines,
+  displayTableName,
+  downloadBlob,
+  GeneratorFormSummary,
+  GeneratorRollResult,
+  GeneratorTableSummary,
+  isFormName,
+  isSheetForm,
+  MAX_ROLLS,
+  splitList,
+} from '../core/generator';
+import { errorText } from '../core/api-error';
+import { GeneratorApiService } from '../core/generator-api.service';
+import { PendingSheetImport } from '../core/pending-sheet-import';
+import { readString, write } from '../core/storage';
+import { checkedOf, valueOf } from '../ui/dom-events';
+import { SECTION_HEADING_STYLES } from './page-styles';
+
+/** Keeps in this browser whether table results show as JSON. */
+const AS_JSON_KEY = 'rrpg.tableResultsAsJson';
+
+function loadAsJson(): boolean {
+  return readString(AS_JSON_KEY) === 'true';
+}
+
+/**
+ * Rolling on a random table project's tables and forms, beside its editor: what to roll, how many times and (for a
+ * table) with which parameters and variables; then a table's results as text or as the JSON the server sends, or a
+ * form's filled-in texts, each to copy, download or (a sheet) add to the board as a PC/NPC. It rolls what is saved.
+ */
+@Component({
+  selector: 'app-generator-roll-panel',
+  template: `
+    <h2>Roll</h2>
+    <form (submit)="roll($event)">
+      <label class="field">
+        Table or form
+        <select
+          aria-label="Table to roll"
+          [value]="rollTable()"
+          (change)="rollTable.set(valueOf($event))"
+        >
+          @if (forms().length > 0) {
+            <optgroup label="Tables">
+              @for (t of tables(); track t.name) {
+                <option [value]="t.name" [selected]="t.name === rollTable()">
+                  {{ shown(t.name) }}
+                </option>
+              }
+            </optgroup>
+            <optgroup label="Forms">
+              @for (f of forms(); track f.name) {
+                <option [value]="f.name" [selected]="f.name === rollTable()">
+                  {{ f.name }}
+                </option>
+              }
+            </optgroup>
+          } @else {
+            @for (t of tables(); track t.name) {
+              <option [value]="t.name" [selected]="t.name === rollTable()">
+                {{ shown(t.name) }}
+              </option>
+            }
+          }
+        </select>
+      </label>
+      <label class="field">
+        Times
+        <input
+          type="number"
+          min="1"
+          [max]="maxRolls"
+          aria-label="Times"
+          [value]="times()"
+          (input)="setTimes($event)"
+        />
+      </label>
+      @if (!rollingForm()) {
+        <label class="field">
+          Parameters
+          <input
+            type="text"
+            aria-label="Parameters"
+            placeholder="race:elf, weapon"
+            [value]="parameters()"
+            (input)="parameters.set(valueOf($event))"
+          />
+        </label>
+        <label class="field">
+          Variables
+          <input
+            type="text"
+            aria-label="Variables"
+            placeholder="value=31, STO=nd(3,6)"
+            [value]="variables()"
+            (input)="variables.set(valueOf($event))"
+          />
+        </label>
+      }
+      <button type="submit" [disabled]="!rollTable() || rolling()">
+        {{ rolling() ? 'Rolling...' : 'Roll' }}
+      </button>
+      @if (dirty()) {
+        <p class="hint">Rolls what is saved: save to roll your changes.</p>
+      }
+    </form>
+    @if (rollError(); as message) {
+      <pre class="problem" role="alert">{{ message }}</pre>
+    }
+    @if (results(); as r) {
+      <div class="results-head">
+        <span>{{ r.length }} {{ r.length === 1 ? 'result' : 'results' }}</span>
+        <label class="field check json-toggle" title="Show the results as the server sends them">
+          <input type="checkbox" [checked]="asJson()" (change)="setAsJson($event)" />
+          JSON
+        </label>
+        <button type="button" class="small" (click)="copyResults()">
+          {{ copied() ? 'Copied' : 'Copy' }}
+        </button>
+      </div>
+      @if (asJson()) {
+        <pre class="results" aria-label="Results">{{ resultsJson() }}</pre>
+      } @else {
+        <ol class="form-results table-results" aria-label="Results">
+          @for (result of r; track $index) {
+            <li>
+              <div>{{ result.result || '(the row has no text)' }}</div>
+              @for (line of attributesOf(result); track $index) {
+                <div class="hint">{{ line }}</div>
+              }
+            </li>
+          }
+        </ol>
+      }
+    }
+    @if (formResults(); as r) {
+      <div class="results-head">
+        <span>{{ r.texts.length }} {{ r.texts.length === 1 ? 'result' : 'results' }}</span>
+      </div>
+      <ol class="form-results" aria-label="Results">
+        @for (text of r.texts; track $index) {
+          <li>
+            <div class="form-result-actions">
+              <button type="button" class="small" (click)="copyText(text, $index)">
+                {{ copiedIndex() === $index ? 'Copied' : 'Copy' }}
+              </button>
+              <button
+                type="button"
+                class="small"
+                title="Download this result as a file"
+                (click)="downloadResult(r.form, text, $index)"
+              >
+                Download
+              </button>
+              @if (isSheet(r.form, text)) {
+                <button
+                  type="button"
+                  class="small"
+                  title="Open the board with this sheet in the token form"
+                  (click)="addAsToken(r.form, text, $index)"
+                >
+                  Add as PC/NPC
+                </button>
+              }
+            </div>
+            <pre class="results">{{ text }}</pre>
+          </li>
+        }
+      </ol>
+    }
+  `,
+  styles: [
+    SECTION_HEADING_STYLES,
+    `
+      :host {
+        display: block;
+      }
+      .check {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-xs);
+      }
+      .problem {
+        margin: 0.6rem 0 0;
+        white-space: pre-wrap;
+        font-family: inherit;
+      }
+      form {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-sm);
+      }
+      .results-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin: var(--space-lg) 0 0.4rem;
+        color: var(--muted);
+        font-size: var(--text-sm);
+      }
+      .table-results li,
+      pre.results {
+        margin: 0;
+        padding: var(--space-md);
+        background: var(--inset);
+        border-radius: var(--radius);
+        font-size: var(--text-sm);
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+      ol.form-results {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-md);
+      }
+      .form-result-actions {
+        display: flex;
+        gap: var(--space-xs);
+        justify-content: flex-end;
+        margin-bottom: 0.3rem;
+      }
+    `,
+  ],
+})
+export class GeneratorRollPanel {
+  private readonly router = inject(Router);
+  private readonly api = inject(GeneratorApiService);
+  private readonly pendingSheet = inject(PendingSheetImport);
+
+  /** The project whose tables and forms are rolled. */
+  readonly projectId = input.required<string>();
+  /** The project's tables, to choose from. */
+  readonly tables = input.required<readonly GeneratorTableSummary[]>();
+  /** The project's forms, to choose from. */
+  readonly forms = input.required<readonly GeneratorFormSummary[]>();
+  /** Whether the open table or form has unsaved changes, which a roll does not use. */
+  readonly dirty = input(false);
+  /** The table or form to roll; the page makes the one it opens the one to roll. */
+  readonly rollTable = model('');
+
+  protected readonly maxRolls = MAX_ROLLS;
+  protected readonly rollingForm = computed(() => isFormName(this.rollTable()));
+  protected readonly times = signal(1);
+  protected readonly parameters = signal('');
+  /** {@code name=expression, ...}: the variables ({@code $name}) the table reads, the same values for every roll. */
+  protected readonly variables = signal('');
+  protected readonly rolling = signal(false);
+  protected readonly rollError = signal<string | null>(null);
+  protected readonly results = signal<GeneratorRollResult[] | null>(null);
+  protected readonly resultsJson = computed(() => JSON.stringify(this.results(), null, 2));
+  /** The results as text, a result a paragraph with its attributes under it, as Copy gives them when not as JSON. */
+  protected readonly resultsText = computed(() =>
+    (this.results() ?? [])
+      .map((r) => [r.result, ...attributeLines(r.attributes)].join('\n'))
+      .join('\n\n'),
+  );
+  /** Whether the table results show as the server's JSON (for checking attributes) rather than as text. */
+  protected readonly asJson = signal(loadAsJson());
+
+  protected setAsJson(event: Event): void {
+    const on = checkedOf(event);
+    this.asJson.set(on);
+    write(AS_JSON_KEY, String(on));
+  }
+
+  protected attributesOf(result: GeneratorRollResult): string[] {
+    return attributeLines(result.attributes);
+  }
+  protected readonly copied = signal(false);
+  /** The filled-in texts of a form. */
+  protected readonly formResults = signal<{ form: string; texts: string[] } | null>(null);
+  protected readonly copiedIndex = signal<number | null>(null);
+
+  protected readonly valueOf = valueOf;
+
+  /** Table names with spaces for underscores; form names are file names and stay as they are. */
+  protected shown(name: string): string {
+    return isFormName(name) ? name : displayTableName(name);
+  }
+
+  protected isSheet(form: string, text: string): boolean {
+    return isSheetForm(form, text);
+  }
+
+  protected async copyText(text: string, index: number): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(text);
+      this.copiedIndex.set(index);
+      setTimeout(() => this.copiedIndex.update((i) => (i === index ? null : i)), 2000);
+    } catch {
+      // The text stays selectable in the page.
+    }
+  }
+
+  protected downloadResult(form: string, text: string, index: number): void {
+    downloadBlob(this.resultFileName(form, index), new Blob([text], { type: 'text/plain' }));
+  }
+
+  /** Opens the board with the filled-in sheet in the token form, as its Import button would. */
+  protected addAsToken(form: string, text: string, index: number): void {
+    this.pendingSheet.set(
+      new File([text], this.resultFileName(form, index), { type: 'text/yaml' }),
+    );
+    void this.router.navigate(['/board']);
+  }
+
+  /** orc.yaml's third result is orc-3.yaml; with one result it keeps the form's name. */
+  private resultFileName(form: string, index: number): string {
+    const count = this.formResults()?.texts.length ?? 1;
+    if (count <= 1) {
+      return form;
+    }
+    const dot = form.lastIndexOf('.');
+    return `${form.slice(0, dot)}-${index + 1}${form.slice(dot)}`;
+  }
+
+  protected setTimes(event: Event): void {
+    const value = Math.round(Number(valueOf(event)));
+    this.times.set(Number.isFinite(value) ? Math.min(MAX_ROLLS, Math.max(1, value)) : 1);
+  }
+
+  protected async roll(event: Event): Promise<void> {
+    event.preventDefault();
+    const table = this.rollTable();
+    if (!table) {
+      return;
+    }
+    const projectId = this.projectId();
+    this.rolling.set(true);
+    this.rollError.set(null);
+    try {
+      if (isFormName(table)) {
+        const texts = await firstValueFrom(this.api.rollForm(projectId, table, this.times()));
+        this.results.set(null);
+        this.formResults.set({ form: table, texts });
+      } else {
+        this.results.set(
+          await firstValueFrom(
+            this.api.roll(
+              projectId,
+              table,
+              this.times(),
+              splitList(this.parameters()),
+              this.variables().trim(),
+            ),
+          ),
+        );
+        this.formResults.set(null);
+      }
+    } catch (e) {
+      this.results.set(null);
+      this.formResults.set(null);
+      this.rollError.set(
+        errorText(e, isFormName(table) ? 'Could not roll the form.' : 'Could not roll the table.'),
+      );
+    } finally {
+      this.rolling.set(false);
+    }
+  }
+
+  protected async copyResults(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(this.asJson() ? this.resultsJson() : this.resultsText());
+      this.copied.set(true);
+      setTimeout(() => this.copied.set(false), 2000);
+    } catch {
+      // The results stay selectable in the page.
+    }
+  }
+}

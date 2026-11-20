@@ -1,8 +1,10 @@
 import { between, perlin, random, Random, wholeBetween } from './noise';
 import {
+  baseSpec,
+  detailLevel,
   flag,
   mixColors,
-  number,
+  numberSetting,
   ObjectGenerator,
   ObjectSpec,
   PX_PER_SQUARE,
@@ -58,26 +60,22 @@ export const TREES: ObjectGenerator = {
   defaults: { type: 'leafy', scheme: 'summer', size: 3, blocksVision: false },
 
   spec(settings: Settings): ObjectSpec {
-    const size = number(settings, 'size', 3, 0.5, 12);
+    const size = numberSetting(TREES, 'size', settings);
     const colors = scheme(settings);
-    return {
+    return baseSpec({
       name: TYPES.find((t) => t.value === text(settings, 'type'))?.name ?? 'Tree',
-      description: '',
       width: size,
       height: size,
       round: true,
       color: colors.base,
-      opacity: 1,
       blocksVision: flag(settings, 'blocksVision'),
-      visionLimit: null,
-      image: true,
-    };
+    });
   },
 
   detailLevels: 2,
 
   draw(ctx: CanvasRenderingContext2D, settings: Settings, seed: number): void {
-    const size = number(settings, 'size', 3, 0.5, 12) * PX_PER_SQUARE;
+    const size = numberSetting(TREES, 'size', settings) * PX_PER_SQUARE;
     const tree: Tree = {
       ctx,
       c: size / 2,
@@ -87,7 +85,8 @@ export const TREES: ObjectGenerator = {
       rand: random(seed),
     };
     const type = text(settings, 'type', 'leafy');
-    if (detailOf(settings) === 1) {
+    // The level of detail: 1 for the trees drawn as shapes, 2 (the default) for the detailed ones.
+    if (detailLevel(TREES, settings) === 1) {
       // The first level: the trees drawn as shapes, as they were.
       switch (type) {
         case 'pine':
@@ -120,9 +119,6 @@ export const TREES: ObjectGenerator = {
 function scheme(settings: Settings): Scheme {
   return TREE_SCHEMES[text(settings, 'scheme', 'summer')] ?? TREE_SCHEMES['summer'];
 }
-
-/** The level of detail: 1 for the trees drawn as shapes, 2 (the default) for the detailed ones. */
-const detailOf = (settings: Settings) => Math.round(number(settings, 'detail', 2, 1, 2));
 
 /** The colours the pixel-drawn foliage takes from a scheme; snow lies on the lit tops in winter. */
 const foliageColours = (scheme: Scheme) => ({

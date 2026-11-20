@@ -22,7 +22,7 @@ const imported: SessionInfo = {
 };
 
 async function render(
-  status: AuthStatus = { loginRequired: true, canHost: true, email: 'u@x.se' },
+  status: AuthStatus | Error = { loginRequired: true, canHost: true, email: 'u@x.se' },
   importSession = vi.fn(() => of(imported)),
   participants: Partial<Participant>[] = [{ id: 'me', role: 'GM', owner: true }],
 ) {
@@ -35,7 +35,7 @@ async function render(
       {
         provide: ApiService,
         useValue: {
-          authStatus: () => of(status),
+          authStatus: () => (status instanceof Error ? throwError(() => status) : of(status)),
           exportSessionUrl: (id: string) => `/export/${id}`,
           importSession,
           joinSession,
@@ -136,5 +136,14 @@ describe('CampaignArchive', () => {
   it('offers no import to a GM who may not make campaigns', async () => {
     const { button } = await render({ loginRequired: true, canHost: false, email: null });
     expect(button('Import as new campaign')).toBeUndefined();
+  });
+
+  it('offers both while the server cannot say who the caller is: it refuses what they may not', async () => {
+    const { root, button } = await render(new Error('offline'), undefined, [
+      { id: 'owner', role: 'GM', owner: true },
+      { id: 'me', role: 'GM' },
+    ]);
+    expect(root.querySelector('a[download]')).not.toBeNull();
+    expect(button('Import as new campaign')).toBeDefined();
   });
 });

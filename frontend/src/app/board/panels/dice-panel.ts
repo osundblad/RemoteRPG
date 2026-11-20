@@ -3,29 +3,22 @@ import {
   Component,
   computed,
   ElementRef,
-  HostListener,
   inject,
   input,
-  output,
   signal,
   viewChild,
 } from '@angular/core';
 import { Roll, RolledPart, RolledTerm } from '../../core/models';
 import { keyLabel, MAX_CUSTOM_DICE, SettingsService } from '../../core/settings.service';
+import { BoardActions } from '../../pages/board/board-actions';
 import { Icon } from '../../ui/icon';
 import { DescriptionTip } from '../description-tip';
 import { TableRoller } from './table-roller';
 import { isTyping } from '../typing';
+import { checkedOf, valueOf } from '../../ui/dom-events';
 
 /** The dice offered with one click. */
 export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
-
-/** What the panel asks to roll; with {@code forPcs} (GM only) once for each PC on the shown map. */
-export interface RollRequest {
-  notation: string;
-  hidden: boolean;
-  forPcs: boolean;
-}
 
 /**
  * The dice log and roller: everybody's rolls, oldest first, and a field for dice like "2d6+1" with buttons for the
@@ -35,7 +28,12 @@ export interface RollRequest {
 @Component({
   selector: 'app-dice-panel',
   imports: [Icon, DescriptionTip, TableRoller],
-  host: { '[class.compact]': 'compact()' },
+  host: {
+    '[class.compact]': 'compact()',
+    '(document:keydown)': 'onKeydown($event)',
+    '(document:keyup)': 'onKeyup($event)',
+    '(window:blur)': 'onBlur()',
+  },
   template: `
     <ol #log class="log" aria-label="Rolls" aria-live="polite" (scroll)="onLogScroll()">
       @for (roll of rolls(); track roll.id) {
@@ -296,8 +294,8 @@ export class DicePanel {
   readonly selfId = input<string | null>(null);
   readonly isGm = input(false);
 
-  readonly rolled = output<RollRequest>();
-
+  /** Rolls the dice asked for; with forPcs (GM only) once for each PC on the shown map. */
+  private readonly actions = inject(BoardActions);
   private readonly settings = inject(SettingsService);
 
   protected readonly quickDice = QUICK_DICE;
@@ -398,14 +396,13 @@ export class DicePanel {
       : `Roll ${dice}; hold ${keyLabel(this.eraseKey())} and click to remove`;
   }
 
-  @HostListener('document:keydown', ['$event'])
+  /** Holding the erase key (outside a field) turns the custom dice buttons into remove buttons. */
   protected onKeydown(event: KeyboardEvent): void {
     if (this.isEraseKey(event) && !isTyping(event.target)) {
       this.removing.set(true);
     }
   }
 
-  @HostListener('document:keyup', ['$event'])
   protected onKeyup(event: KeyboardEvent): void {
     if (this.isEraseKey(event)) {
       this.removing.set(false);
@@ -413,7 +410,6 @@ export class DicePanel {
   }
 
   /** A key released while the window had no focus never arrives; forget it was held. */
-  @HostListener('window:blur')
   protected onBlur(): void {
     this.removing.set(false);
   }
@@ -425,7 +421,7 @@ export class DicePanel {
 
   protected roll(notation: string): void {
     // Only the GM may roll for all PCs.
-    this.rolled.emit({ notation, hidden: this.hidden(), forPcs: this.isGm() && this.forPcs() });
+    this.actions.roll(notation, this.hidden(), this.isGm() && this.forPcs());
   }
 
   protected describe(parts: readonly RolledPart[]): string {
@@ -436,13 +432,8 @@ export class DicePanel {
     return rollTime(roll.at);
   }
 
-  protected valueOf(event: Event): string {
-    return (event.target as HTMLInputElement).value;
-  }
-
-  protected checkedOf(event: Event): boolean {
-    return (event.target as HTMLInputElement).checked;
-  }
+  protected readonly checkedOf = checkedOf;
+  protected readonly valueOf = valueOf;
 }
 
 /** When a roll was made, as hh:mm on a 24-hour clock in the viewer's time zone. */

@@ -1,0 +1,145 @@
+import { DestroyRef, inject, Injectable, signal } from '@angular/core';
+import { Placement, UndoHistory, UndoStep } from '../../board/undo-history';
+import { BoardStore } from '../../core/board.store';
+
+/** How long the notice offering to undo a deletion stays, in milliseconds. */
+const UNDO_NOTICE_MS = 10_000;
+/** Erasing that goes on within this many milliseconds is one undo step, as one sweep of the eraser. */
+const ERASE_GROUP_MS = 1_000;
+
+/**
+ * What was done here that can be undone (moves and turns, deletions, drawings and walls), for Ctrl+Z (Cmd+Z on a
+ * Mac) to undo, and the notice at the bottom of the board that offers to undo a deletion. Provided by the board page.
+ */
+@Injectable()
+export class BoardUndo {
+  private readonly store = inject(BoardStore);
+
+  private readonly history = new UndoHistory();
+
+  /** The step the notice at the bottom of the board offers to undo, after a deletion; gone after a while. */
+  readonly undoNotice = signal<{ step: UndoStep; text: string } | null>(null);
+  private undoNoticeTimer: ReturnType<typeof setTimeout> | undefined;
+
+  private lastErase: { undoId: string; mapId: string; at: number } | null = null;
+
+  constructor() {
+    // The notice's timer would otherwise run on after the board is left.
+    inject(DestroyRef).onDestroy(() => clearTimeout(this.undoNoticeTimer));
+  }
+
+  /** A move is about to be applied: remembers where the thing stood, the first time in its drag. */
+  moving(before: Placement): void {
+    this.history.moving(before);
+  }
+
+  /** The drag ended at {@code to}: the place it began at can be gone back to. */
+  moved(to: Placement): void {
+    this.history.moved(to);
+  }
+
+  /** Undoes the newest step done on the shown map that can still be undone; true when there was one. */
+  undoLast(): boolean {
+    const mapId = this.store.activeMap()?.id;
+    if (!mapId) {
+      return false;
+    }
+    for (let step = this.history.undo(mapId); step; step = this.history.undo(mapId)) {
+      if (this.undo(step)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Undoes one step: puts a moved thing back, asks the server to put back what was deleted, or erases drawings and
+   * walls made here. False when there is nothing left of it to undo (a moved token deleted since, say).
+   */
+  private undo(step: UndoStep): boolean {
+    if (this.undoNotice()?.step === step) {
+      this.undoNotice.set(null);
+    }
+    const map = this.store.board()?.maps.find((m) => m.id === step.mapId);
+    switch (step.kind) {
+      case 'restore':
+        this.store.restoreDeleted(step.undoId);
+        return true;
+      case 'move': {
+        const p = step.placement;
+        if (map?.id !== this.store.activeMap()?.id) {
+          return false;
+        }
+        if (p.kind === 'token' && map?.tokens.some((t) => t.id === p.id)) {
+          this.store.moveToken(p.id, p.x, p.y, p.rotation, true);
+          return true;
+        }
+        if (p.kind === 'object' && map?.objects.some((o) => o.id === p.id)) {
+          this.store.moveObject(p.id, p.x, p.y, p.rotation, true);
+          return true;
+        }
+        return false;
+      }
+      case 'erase-strokes': {
+        const left = step.ids.filter((id) => map?.strokes.some((s) => s.id === id));
+        left.forEach((id) => this.store.eraseStroke(id));
+        return left.length > 0;
+      }
+      case 'remove-walls': {
+        const left = step.ids.filter((id) => map?.walls.some((w) => w.id === id));
+        left.forEach((id) => this.store.removeWall(id));
+        return left.length > 0;
+      }
+    }
+  }
+
+  /**
+   * Something was deleted with {@code undoId} on the shown map: Ctrl+Z, or the notice's Undo, asks the server to put
+   * it back.
+   */
+  deleted(undoId: string, text: string): void {
+    const mapId = this.store.activeMap()?.id;
+    if (!mapId) {
+      return;
+    }
+    const step: UndoStep = { kind: 'restore', mapId, undoId, label: text };
+    this.history.push(step);
+    clearTimeout(this.undoNoticeTimer);
+    this.undoNotice.set({ step, text });
+    this.undoNoticeTimer = setTimeout(() => this.undoNotice.set(null), UNDO_NOTICE_MS);
+  }
+
+  undoFromNotice(): void {
+    const notice = this.undoNotice();
+    this.undoNotice.set(null);
+    if (notice && this.history.take(notice.step)) {
+      this.undo(notice.step);
+    }
+  }
+
+  /**
+   * The undo id for an erase: the one of the erase just before it while the eraser keeps going (within a second, on
+   * the same map), so a whole sweep of the eraser is undone at once.
+   */
+  eraseUndoId(): string {
+    const mapId = this.store.activeMap()?.id ?? '';
+    const now = Date.now();
+    const last = this.lastErase;
+    if (!last || last.mapId !== mapId || now - last.at > ERASE_GROUP_MS) {
+      this.lastErase = { undoId: crypto.randomUUID(), mapId, at: now };
+    } else {
+      last.at = now;
+    }
+    const undoId = this.lastErase!.undoId;
+    this.history.push({ kind: 'restore', mapId, undoId, label: 'Erased' });
+    return undoId;
+  }
+
+  /** Drawings or walls made here, with the ids made for them, so Ctrl+Z can erase them again. */
+  rememberAdded(kind: 'erase-strokes' | 'remove-walls', ids: string[]): void {
+    const mapId = this.store.activeMap()?.id;
+    if (mapId) {
+      this.history.push({ kind, mapId, ids });
+    }
+  }
+}

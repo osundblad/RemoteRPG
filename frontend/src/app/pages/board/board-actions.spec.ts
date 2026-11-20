@@ -1,0 +1,83 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { describe, expect, it, vi } from 'vitest';
+import { BoardStore } from '../../core/board.store';
+import { MapObject, Participant, Token } from '../../core/models';
+import { BoardActions } from './board-actions';
+import { BoardCommands } from './board-commands';
+import { BoardSelection } from './board-selection';
+import { BoardView } from './board-view';
+
+describe('BoardActions', () => {
+  function setup() {
+    const store = {
+      isGm: signal(true),
+      changedSheet: signal(null),
+      imageUrl: vi.fn((id: string, size?: number) => `/images/${id}?size=${size}`),
+      listTokenImages: vi.fn(async () => []),
+      setVision: vi.fn(),
+    };
+    const commands = { removeToken: vi.fn(), uploadMap: vi.fn(async () => undefined) };
+    const selection = { selectToken: vi.fn(), selectObject: vi.fn() };
+    const view = {
+      centerOn: vi.fn(),
+      contentBounds: vi.fn(() => ({ minX: 1, minY: 2, maxX: 3, maxY: 4 })),
+      pictureSize: vi.fn(() => null),
+      showSheet: vi.fn(),
+      confirmRemoval: vi.fn(),
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        BoardActions,
+        { provide: BoardStore, useValue: store },
+        { provide: BoardCommands, useValue: commands },
+        { provide: BoardSelection, useValue: selection },
+        { provide: BoardView, useValue: view },
+      ],
+    });
+    return { actions: TestBed.inject(BoardActions), store, commands, selection, view };
+  }
+
+  it("passes the panels' changes on to the store or the page's commands", () => {
+    const { actions, store, commands } = setup();
+
+    actions.setVision('pip', 6);
+    actions.removeToken('pip');
+    void actions.uploadMap(new File(['x'], 'cave.png'));
+
+    expect(store.setVision).toHaveBeenCalledWith('pip', 6);
+    expect(commands.removeToken).toHaveBeenCalledWith('pip');
+    expect(commands.uploadMap).toHaveBeenCalledTimes(1);
+  });
+
+  it("selects through the page's selection and centres, shows sheets and confirms through its view", () => {
+    const { actions, selection, view } = setup();
+    const gus = { id: 'g', displayName: 'Gus' } as Participant;
+
+    actions.pickToken(null);
+    actions.selectObject('chest');
+    actions.centerToken({ x: 5, y: 6 } as Token);
+    actions.centerObject({ x: 7, y: 8 } as MapObject);
+    actions.showSheet();
+    actions.removeParticipant(gus);
+
+    expect(selection.selectToken).toHaveBeenCalledWith(null);
+    expect(selection.selectObject).toHaveBeenCalledWith('chest');
+    expect(view.centerOn.mock.calls).toEqual([
+      [5, 6],
+      [7, 8],
+    ]);
+    expect(view.showSheet).toHaveBeenCalled();
+    expect(view.confirmRemoval).toHaveBeenCalledWith(gus);
+    expect(actions.contentBounds()).toEqual({ minX: 1, minY: 2, maxX: 3, maxY: 4 });
+  });
+
+  it('hands out image loaders and URLs that keep working when passed on', async () => {
+    const { actions, store } = setup();
+    const { imageUrl, loadTokenImages } = actions;
+
+    expect(imageUrl('img1', 64)).toBe('/images/img1?size=64');
+    await loadTokenImages();
+    expect(store.listTokenImages).toHaveBeenCalled();
+  });
+});

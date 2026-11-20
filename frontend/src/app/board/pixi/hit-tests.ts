@@ -1,0 +1,61 @@
+import { Stroke, Wall } from '../../core/models';
+import { distanceToPolyline, distanceToSegment, Segment, wallPieceAt } from '../geometry';
+import { Point2 } from '../pinch';
+
+/** The first door, secret door or window within {@code slack} (board pixels) of {@code p}, if any. */
+export function doorAt(walls: readonly Wall[], p: Point2, slack: number): Wall | undefined {
+  return walls.find(
+    (w) => w.kind !== 'WALL' && distanceToSegment(p.x, p.y, w.x1, w.y1, w.x2, w.y2) <= slack,
+  );
+}
+
+/**
+ * What the wall eraser takes at {@code p}: every wall, door and window within {@code slack} of it, whole. With
+ * {@code piece} (Shift held) only the nearest plain wall, and of that only the stretch between the walls crossing it
+ * (doors and windows are left alone). Walls in {@code skip} (asked to be removed already) are passed over.
+ */
+export function wallsToErase(
+  walls: readonly Wall[],
+  p: Point2,
+  slack: number,
+  piece: boolean,
+  skip: ReadonlySet<string>,
+): { wall: Wall; segment: Segment }[] {
+  const near = walls
+    .filter((w) => !skip.has(w.id))
+    .map((wall) => ({
+      wall,
+      distance: distanceToSegment(p.x, p.y, wall.x1, wall.y1, wall.x2, wall.y2),
+    }))
+    .filter(({ distance }) => distance <= slack);
+  if (!piece) {
+    return near.map(({ wall }) => ({ wall, segment: wall }));
+  }
+  const nearest = near
+    .filter(({ wall }) => wall.kind === 'WALL')
+    .sort((a, b) => a.distance - b.distance)[0]?.wall;
+  if (!nearest) {
+    return [];
+  }
+  const others = walls.filter((w) => w.id !== nearest.id);
+  return [{ wall: nearest, segment: wallPieceAt(nearest, others, p.x, p.y) }];
+}
+
+/**
+ * The drawings the eraser takes at {@code p}: those a ring of {@code radius} around it touches, of those
+ * {@code erasable} allows. Players only erase drawings made by players.
+ */
+export function strokesToErase(
+  strokes: readonly Stroke[],
+  p: Point2,
+  radius: number,
+  isGm: boolean,
+  erasable: (id: string) => boolean,
+): Stroke[] {
+  return strokes.filter(
+    (stroke) =>
+      erasable(stroke.id) &&
+      (isGm || stroke.playerDrawn) &&
+      distanceToPolyline(p.x, p.y, stroke.points) <= stroke.width / 2 + radius,
+  );
+}

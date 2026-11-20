@@ -9,49 +9,21 @@ import {
   untracked,
 } from '@angular/core';
 import { THUMBNAIL_SIZE } from '../../core/api.service';
-import {
-  ImageInfo,
-  ImageUrlBuilder,
-  MapObject,
-  MAX_VISION_RADIUS,
-  UpdateObjectCommand,
-} from '../../core/models';
-import { readNumberField } from '../../core/number-field';
-import { SettingsService } from '../../core/settings.service';
+import { MapObject } from '../../core/models';
+import { BoardActions } from '../../pages/board/board-actions';
 import { Icon } from '../../ui/icon';
 import { ReorderHandle, ReorderRow, RowReorder } from '../../ui/row-reorder';
 import { DescriptionTip } from '../description-tip';
 import { DescriptionView } from '../description-view';
-import { ImageColorSelector } from '../image-color-selector';
 import { solidColor } from '../color-box';
 import { ObjectMenu, ObjectMenuChoice, restacked } from '../object-menu';
 import { ENTITY_ROW_STYLES, LIST_FILTER_FROM } from './entity-row-styles';
+import { NewObjectForm } from './object/new-object-form';
+import { objectCommand, ObjectEditor } from './object/object-editor';
+import { valueOf } from '../../ui/dom-events';
 
-/** How opaque darkness starts, so that the players see the floor where their PCs see into it. */
-export const DARKNESS_OPACITY = 0.6;
-
-/** What the add-object form produces; the page uploads the picture if needed and places the object. */
-export interface NewObject {
-  name: string;
-  width: number;
-  height: number;
-  /** A disc {@link width} squares across; {@link height} is then the same. */
-  round: boolean;
-  /** An image to upload first, or an existing object image to reuse; at most one is set, none for a plain shape. */
-  image: File | null;
-  imageId: string | null;
-  /** As #rrggbb; the object is drawn in it when it has no image. */
-  color: string;
-}
-
-/** A picture uploaded for the selected object, to set once stored. */
-export interface ObjectPictureFile {
-  objectId: string;
-  file: File;
-}
-
-const MIN_SIZE = 0.1;
-const MAX_SIZE = 50;
+export type { ObjectPictureFile } from './object/object-editor';
+export type { NewObject } from './object/new-object-form';
 
 /**
  * The objects on the shown map; hovering a row shows the object's description, and the selected object's description
@@ -67,7 +39,8 @@ const MAX_SIZE = 50;
     DescriptionTip,
     DescriptionView,
     Icon,
-    ImageColorSelector,
+    NewObjectForm,
+    ObjectEditor,
     ObjectMenu,
     ReorderHandle,
     ReorderRow,
@@ -91,7 +64,7 @@ const MAX_SIZE = 50;
         placeholder="Filter objects"
         aria-label="Filter objects"
         [value]="filter()"
-        (input)="filter.set(inputValue($event))"
+        (input)="filter.set(valueOf($event))"
       />
     }
     @if (objects().length === 0) {
@@ -125,12 +98,12 @@ const MAX_SIZE = 50;
               class="pick"
               [attr.aria-label]="'Select ' + o.name"
               (click)="pick($event, o)"
-              (dblclick)="centered.emit(o)"
+              (dblclick)="actions.centerObject(o)"
             >
               @if (o.imageId) {
                 <img
                   class="swatch"
-                  [src]="imageUrl()(o.imageId, thumbnailSize)"
+                  [src]="actions.imageUrl(o.imageId, thumbnailSize)"
                   alt=""
                   loading="lazy"
                 />
@@ -175,7 +148,7 @@ const MAX_SIZE = 50;
               class="action"
               [attr.aria-label]="'Center map on ' + o.name"
               title="Center the map on it"
-              (click)="centered.emit(o)"
+              (click)="actions.centerObject(o)"
             >
               <app-icon name="locate" [size]="14" />
             </button>
@@ -185,7 +158,7 @@ const MAX_SIZE = 50;
                 class="action trash"
                 [attr.aria-label]="'Delete ' + targetsName(o)"
                 title="Delete the object"
-                (click)="removed.emit(targets(o))"
+                (click)="actions.removeObjects(targets(o))"
               >
                 <app-icon name="trash" [size]="14" />
               </button>
@@ -241,255 +214,11 @@ const MAX_SIZE = 50;
           <app-description-view [text]="o.description" />
         </fieldset>
       } @else {
-        <fieldset>
-          <legend class="ellipsis" [title]="'Edit ' + (o.name ?? '')">Edit {{ o.name }}</legend>
-          <label class="field"
-            >Name
-            <input maxlength="50" [value]="o.name" (change)="onName(o, $event)" />
-          </label>
-          <label class="field"
-            >Description
-            <textarea
-              rows="5"
-              maxlength="2000"
-              [value]="o.description ?? ''"
-              (change)="onDescription(o, $event)"
-            ></textarea>
-          </label>
-          <p class="hint">
-            Shown to the players once the object is revealed. Markdown: **bold**, *italic*, - lists,
-            [links](url).
-          </p>
-          <app-image-color-selector
-            imageType="OBJECT"
-            [colorTitle]="colorTitle"
-            [loadImages]="loadObjectImages()"
-            [imageUrl]="imageUrl()"
-            [currentImageId]="o.imageId"
-            [resetKey]="o.id"
-            [clearable]="!!o.imageId"
-            [color]="o.color"
-            (fileChosen)="pictureChosen.emit({ objectId: o.id, file: $event })"
-            (imageChosen)="changed.emit(command(o, { imageId: $event.id }))"
-            (cleared)="changed.emit(command(o, { imageId: null }))"
-            (colorChange)="changed.emit(command(o, { color: $event }))"
-          />
-          <div class="shape" role="radiogroup" aria-label="Shape">
-            <label class="field check">
-              <input
-                type="radio"
-                [name]="'shape-' + o.id"
-                [checked]="!o.round"
-                (change)="changed.emit(command(o, { round: false }))"
-              />
-              Rectangle
-            </label>
-            <label class="field check" [title]="circleTitle">
-              <input
-                type="radio"
-                [name]="'shape-' + o.id"
-                [checked]="o.round"
-                (change)="changed.emit(command(o, { round: true }))"
-              />
-              Circle
-            </label>
-          </div>
-          <div class="size">
-            @if (o.round) {
-              <label class="field"
-                >Diameter (squares)
-                <input
-                  type="number"
-                  [min]="minSize"
-                  [max]="maxSize"
-                  step="0.05"
-                  [value]="o.width"
-                  (change)="onSize(o, 'width', $event)"
-                />
-              </label>
-            } @else {
-              <label class="field"
-                >Width (squares)
-                <input
-                  type="number"
-                  [min]="minSize"
-                  [max]="maxSize"
-                  step="0.05"
-                  [value]="o.width"
-                  (change)="onSize(o, 'width', $event)"
-                />
-              </label>
-              <label class="field"
-                >Height (squares)
-                <input
-                  type="number"
-                  [min]="minSize"
-                  [max]="maxSize"
-                  step="0.05"
-                  [value]="o.height"
-                  (change)="onSize(o, 'height', $event)"
-                />
-              </label>
-            }
-          </div>
-          <label class="field"
-            >Rotation (degrees)
-            <input type="number" step="15" [value]="o.rotation" (change)="onRotation(o, $event)" />
-          </label>
-          <label class="field" title="How see-through the object is drawn, its image included"
-            >Opacity (%)
-            <input
-              type="number"
-              min="10"
-              max="100"
-              step="10"
-              [value]="percent(o.opacity)"
-              (change)="onOpacity(o, $event)"
-            />
-          </label>
-          <label class="field check">
-            <input
-              type="checkbox"
-              [checked]="o.playersCanMove"
-              (change)="changed.emit(command(o, { playersCanMove: checked($event) }))"
-            />
-            Players can move and turn it
-          </label>
-          <label class="field check">
-            <input
-              type="checkbox"
-              [checked]="o.revealed"
-              (change)="changed.emit(command(o, { revealed: checked($event) }))"
-            />
-            Shown to the players
-          </label>
-          <label
-            class="field check"
-            title="With fog of war, the PCs cannot see past it, like a boulder or a tall bookcase"
-          >
-            <input
-              type="checkbox"
-              [checked]="o.blocksVision"
-              (change)="changed.emit(command(o, { blocksVision: checked($event) }))"
-            />
-            Blocks field of vision
-          </label>
-          <label
-            class="field check"
-            title="With fog of war, the PCs see only a few squares into it, from inside or outside, like magical darkness"
-          >
-            <input
-              type="checkbox"
-              [checked]="o.visionLimit !== null"
-              (change)="onDarkness(o, $event)"
-            />
-            Darkness
-          </label>
-          @if (o.visionLimit !== null) {
-            <label class="field"
-              >Vision inside (squares)
-              <input
-                type="number"
-                min="0"
-                [max]="maxVision"
-                step="1"
-                [value]="o.visionLimit"
-                (change)="onVisionLimit(o, $event)"
-              />
-            </label>
-          }
-          <button type="button" class="done" (click)="done.emit()">Done</button>
-        </fieldset>
+        <app-object-editor [object]="o" (done)="done.emit()" />
       }
     }
 
-    @if (adding()) {
-      <fieldset>
-        <legend class="ellipsis" [title]="name().trim() || 'New object'">
-          {{ name().trim() || 'New object' }}
-        </legend>
-        <label class="field"
-          >Name
-          <input
-            maxlength="50"
-            aria-label="Name"
-            [value]="name()"
-            (input)="name.set(inputValue($event))"
-          />
-        </label>
-        <app-image-color-selector
-          imageType="OBJECT"
-          [colorTitle]="colorTitle"
-          [loadImages]="loadObjectImages()"
-          [imageUrl]="imageUrl()"
-          [resetKey]="resetKey()"
-          [color]="color()"
-          (fileChosen)="chooseFile($event)"
-          (imageChosen)="chooseImage($event)"
-          (colorChange)="color.set($event)"
-        />
-        <div class="shape" role="radiogroup" aria-label="Shape">
-          <label class="field check">
-            <input
-              type="radio"
-              name="new-object-shape"
-              [checked]="!round()"
-              (change)="round.set(false)"
-            />
-            Rectangle
-          </label>
-          <label class="field check" [title]="circleTitle">
-            <input
-              type="radio"
-              name="new-object-shape"
-              [checked]="round()"
-              (change)="round.set(true)"
-            />
-            Circle
-          </label>
-        </div>
-        <div class="size">
-          @if (round()) {
-            <label class="field"
-              >Diameter (squares)
-              <input
-                type="number"
-                [min]="minSize"
-                [max]="maxSize"
-                step="0.05"
-                [value]="width()"
-                (input)="width.set(numberValue($event))"
-              />
-            </label>
-          } @else {
-            <label class="field"
-              >Width (squares)
-              <input
-                type="number"
-                [min]="minSize"
-                [max]="maxSize"
-                step="0.05"
-                [value]="width()"
-                (input)="width.set(numberValue($event))"
-              />
-            </label>
-            <label class="field"
-              >Height (squares)
-              <input
-                type="number"
-                [min]="minSize"
-                [max]="maxSize"
-                step="0.05"
-                [value]="height()"
-                (input)="height.set(numberValue($event))"
-              />
-            </label>
-          }
-        </div>
-        <p class="hint">New objects are hidden from the players until you reveal them.</p>
-        <button type="button" [disabled]="!canAdd()" (click)="submit()">Add to board</button>
-      </fieldset>
-    }
+    <app-new-object-form [open]="adding()" />
   `,
   styles: [
     ENTITY_ROW_STYLES,
@@ -512,30 +241,12 @@ const MAX_SIZE = 50;
       .row {
         user-select: none;
       }
-      .done {
-        align-self: flex-end;
-      }
       .swatch.round {
         border-radius: 50%;
       }
       legend {
         max-width: 100%;
         font-weight: 600;
-      }
-      .size {
-        display: flex;
-        gap: var(--space-sm);
-      }
-      .shape {
-        display: flex;
-        gap: var(--space-lg);
-      }
-      .size .field {
-        flex: 1;
-        min-width: 0;
-      }
-      .size input {
-        width: 100%;
       }
       .new {
         display: flex;
@@ -566,30 +277,15 @@ export class ObjectPanel {
   readonly editRequested = output<MapObject>();
   /** The Done button of the editor: back to the formatted description. */
   readonly done = output<void>();
-  /** Loads the campaign's object images on demand, for reusing an existing picture. */
-  readonly loadObjectImages = input<() => Promise<readonly ImageInfo[]>>(() => Promise.resolve([]));
-  readonly imageUrl = input<ImageUrlBuilder>(() => '');
 
-  /** An object picked in the list, to select; null to clear the selection for a new object. */
-  readonly picked = output<string | null>();
-  readonly centered = output<MapObject>();
-  /** The trash button: its object, or every selected object when it is one of several selected. */
-  readonly removed = output<MapObject[]>();
-  readonly added = output<NewObject>();
-  /** A zip from the object generator page, to import onto the map. */
-  readonly imported = output<File>();
-  readonly changed = output<UpdateObjectCommand>();
-  readonly rotated = output<{ objectId: string; rotation: number }>();
-  readonly pictureChosen = output<ObjectPictureFile>();
-  /** The objects restacked: every id, the top one first. */
-  readonly reordered = output<string[]>();
-  /** An object to copy, from its right-click menu. */
-  readonly duplicated = output<string>();
+  /**
+   * Selects (null clears the selection, for a new object), centres on, imports (a zip from the object generator page),
+   * reveals, restacks (every id, the top one first), copies and removes objects (the trash button: its object, or
+   * every selected object when it is one of several selected). The editor and the new object form below use it too.
+   */
+  protected readonly actions = inject(BoardActions);
 
   protected readonly thumbnailSize = THUMBNAIL_SIZE;
-  protected readonly minSize = MIN_SIZE;
-  protected readonly maxSize = MAX_SIZE;
-  protected readonly maxVision = MAX_VISION_RADIUS;
 
   /** The objects as listed: the one drawn on top first. */
   protected readonly stack = computed(() => [...this.objects()].reverse());
@@ -641,24 +337,8 @@ export class ObjectPanel {
     return { object: objects[index], atBack: index === 0, atFront: index === objects.length - 1 };
   });
 
+  /** The form for placing a new object is open. */
   protected readonly adding = signal(false);
-  protected readonly name = signal('');
-  protected readonly width = signal(1);
-  protected readonly height = signal(1);
-  protected readonly round = signal(false);
-  /** New objects start with the first color of the object palette. */
-  protected readonly color = signal(inject(SettingsService).objectPaletteColors()[0]);
-  protected readonly colorTitle = 'The color of the object when it has no image';
-  protected readonly circleTitle = 'A disc as wide as the diameter; the image is cut to a circle';
-  private readonly image = signal<File | null>(null);
-  private readonly imageId = signal<string | null>(null);
-  /** Bumped after each add, so the image selector forgets the name it was showing. */
-  protected readonly resetKey = signal(0);
-
-  protected readonly canAdd = computed(
-    () =>
-      !!this.name().trim() && validSize(this.width()) && (this.round() || validSize(this.height())),
-  );
 
   protected onImport(event: Event): void {
     const input = event.target as HTMLInputElement;
@@ -666,7 +346,7 @@ export class ObjectPanel {
     // Cleared, so choosing the same file again imports it again.
     input.value = '';
     if (file) {
-      this.imported.emit(file);
+      this.actions.importObjects(file);
     }
   }
 
@@ -719,7 +399,7 @@ export class ObjectPanel {
 
   private pickFromList(id: string | null): void {
     this.pickedHere = id;
-    this.picked.emit(id);
+    this.actions.selectObject(id);
   }
 
   /** The objects a row's eye and trash buttons act on: every selected one listed, if it is one of several. */
@@ -741,7 +421,7 @@ export class ObjectPanel {
     const revealed = !o.revealed;
     for (const target of this.targets(o)) {
       if (target.revealed !== revealed) {
-        this.changed.emit(this.command(target, { revealed }));
+        this.actions.updateObject(objectCommand(target, { revealed }));
       }
     }
   }
@@ -749,154 +429,9 @@ export class ObjectPanel {
   protected toggleAdding(): void {
     const next = !this.adding();
     if (next) {
-      this.picked.emit(null);
+      this.actions.selectObject(null);
     }
     this.adding.set(next);
-  }
-
-  protected chooseFile(file: File): void {
-    this.image.set(file);
-    this.imageId.set(null);
-    if (!this.name().trim()) {
-      this.name.set(file.name.replace(/\.[^.]+$/, '').slice(0, 50));
-    }
-  }
-
-  protected chooseImage(image: ImageInfo): void {
-    this.imageId.set(image.id);
-    this.image.set(null);
-    if (!this.name().trim()) {
-      this.name.set(image.name.slice(0, 50));
-    }
-  }
-
-  protected submit(): void {
-    if (!this.canAdd()) {
-      return;
-    }
-    const width = roundSize(this.width());
-    this.added.emit({
-      name: this.name().trim(),
-      width,
-      height: this.round() ? width : roundSize(this.height()),
-      round: this.round(),
-      image: this.image(),
-      imageId: this.imageId(),
-      color: this.color(),
-    });
-    this.name.set('');
-    this.image.set(null);
-    this.imageId.set(null);
-    this.resetKey.update((n) => n + 1);
-  }
-
-  /** The update command for an object with some fields changed. */
-  protected command(o: MapObject, change: Partial<UpdateObjectCommand>): UpdateObjectCommand {
-    return {
-      objectId: o.id,
-      name: o.name ?? '',
-      imageId: o.imageId,
-      width: o.width,
-      height: o.height,
-      playersCanMove: o.playersCanMove,
-      revealed: o.revealed,
-      blocksVision: o.blocksVision,
-      round: o.round,
-      color: o.color,
-      description: o.description ?? '',
-      visionLimit: o.visionLimit,
-      opacity: o.opacity,
-      ...change,
-    };
-  }
-
-  protected onDescription(o: MapObject, event: Event): void {
-    const description = (event.target as HTMLTextAreaElement).value.trim();
-    if (description !== (o.description ?? '')) {
-      this.changed.emit(this.command(o, { description }));
-    }
-  }
-
-  protected onName(o: MapObject, event: Event): void {
-    const input = event.target as HTMLInputElement;
-    const name = input.value.trim();
-    if (!name) {
-      input.value = o.name ?? '';
-      return;
-    }
-    if (name !== o.name) {
-      this.changed.emit(this.command(o, { name }));
-    }
-  }
-
-  /** A size in squares, to two decimals, from the smallest to the largest allowed. */
-  protected onSize(o: MapObject, side: 'width' | 'height', event: Event): void {
-    const size = readNumberField(event.target as HTMLInputElement, {
-      current: o[side],
-      min: MIN_SIZE,
-      max: MAX_SIZE,
-      decimals: 2,
-    });
-    if (size !== null) {
-      this.changed.emit(this.command(o, { [side]: size }));
-    }
-  }
-
-  /**
-   * Turns darkness on, at first with no vision inside it, or off again. Darkness starts see-through, so the players
-   * see the floor where their PCs see into it; an object the GM has already faded keeps its opacity.
-   */
-  protected onDarkness(o: MapObject, event: Event): void {
-    if (!this.checked(event)) {
-      this.changed.emit(this.command(o, { visionLimit: null }));
-      return;
-    }
-    const opacity = o.opacity === 1 ? DARKNESS_OPACITY : o.opacity;
-    this.changed.emit(this.command(o, { visionLimit: 0, opacity }));
-  }
-
-  protected percent(opacity: number): number {
-    return Math.round(opacity * 100);
-  }
-
-  /** A whole percentage from 10 to 100. */
-  protected onOpacity(o: MapObject, event: Event): void {
-    const percent = readNumberField(event.target as HTMLInputElement, {
-      current: this.percent(o.opacity),
-      min: 10,
-      max: 100,
-      decimals: 0,
-    });
-    if (percent !== null) {
-      this.changed.emit(this.command(o, { opacity: percent / 100 }));
-    }
-  }
-
-  /** A whole number of squares from 0 to the longest vision. */
-  protected onVisionLimit(o: MapObject, event: Event): void {
-    const visionLimit = readNumberField(event.target as HTMLInputElement, {
-      current: o.visionLimit ?? 0,
-      min: 0,
-      max: MAX_VISION_RADIUS,
-      decimals: 0,
-    });
-    if (visionLimit !== null) {
-      this.changed.emit(this.command(o, { visionLimit }));
-    }
-  }
-
-  /** Degrees to two decimals, any number of turns: 370 and -350 are both 10. */
-  protected onRotation(o: MapObject, event: Event): void {
-    const input = event.target as HTMLInputElement;
-    const value = readNumberField(input, { current: o.rotation, decimals: 2 });
-    if (value === null) {
-      return;
-    }
-    const rotation = Math.round((((value % 360) + 360) % 360) * 100) / 100;
-    input.value = String(rotation);
-    if (rotation !== o.rotation) {
-      this.rotated.emit({ objectId: o.id, rotation });
-    }
   }
 
   /** A right click on a row, for the GM: selects it and opens its menu. */
@@ -905,13 +440,13 @@ export class ObjectPanel {
       return;
     }
     event.preventDefault();
-    this.picked.emit(o.id);
+    this.actions.selectObject(o.id);
     this.menu.set({ id: o.id, x: event.clientX, y: event.clientY });
   }
 
   protected menuChosen(id: string, choice: ObjectMenuChoice): void {
     if (choice === 'duplicate') {
-      this.duplicated.emit(id);
+      this.actions.duplicateObject(id);
       return;
     }
     this.emitOrder(
@@ -926,21 +461,11 @@ export class ObjectPanel {
   private emitOrder(topFirst: string[]): void {
     const current = this.stack().map((o) => o.id);
     if (topFirst.some((id, i) => id !== current[i])) {
-      this.reordered.emit(topFirst);
+      this.actions.reorderObjects(topFirst);
     }
   }
 
-  protected inputValue(event: Event): string {
-    return (event.target as HTMLInputElement).value;
-  }
-
-  protected numberValue(event: Event): number {
-    return Number((event.target as HTMLInputElement).value);
-  }
-
-  protected checked(event: Event): boolean {
-    return (event.target as HTMLInputElement).checked;
-  }
+  protected readonly valueOf = valueOf;
 }
 
 /** {@code ids} with {@code id} moved just before (or after) {@code target}. */
@@ -956,12 +481,4 @@ export function movedTo(
   const rest = ids.filter((other) => other !== id);
   const index = rest.indexOf(target) + (after ? 1 : 0);
   return [...rest.slice(0, index), id, ...rest.slice(index)];
-}
-
-function validSize(value: number): boolean {
-  return Number.isFinite(value) && value >= MIN_SIZE && value <= MAX_SIZE;
-}
-
-function roundSize(value: number): number {
-  return Math.round(value * 100) / 100;
 }

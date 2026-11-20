@@ -1,0 +1,78 @@
+export type Role = 'GM' | 'PLAYER';
+
+/**
+ * How present a participant is, from their heartbeat: CONNECTED while pinging, AWAY once the heartbeat has been quiet
+ * for a while (e.g. a backgrounded tab), DISCONNECTED once it lapses.
+ */
+export type Presence = 'CONNECTED' | 'AWAY' | 'DISCONNECTED';
+
+export interface SessionInfo {
+  sessionId: string;
+  sessionName: string;
+  /** Only present for the game master. */
+  joinCode: string | null;
+  participantId: string;
+  displayName: string;
+  role: Role;
+  /** The caller's own secret for coming back as the same participant. Never share it, except via a rejoin link. */
+  rejoinKey: string;
+  /** Whether the caller owns the campaign (see AccessControl.md). */
+  owner?: boolean;
+  /** A GM who entered as a player, and so acts as one. */
+  asPlayer?: boolean;
+}
+
+export interface Participant {
+  id: string;
+  displayName: string;
+  role: Role;
+  /** How present the participant is, from their heartbeat (within ~15s, ~30s, or longer ago). */
+  presence: Presence;
+  /** Signed in with Google rather than a guest: only they can be made GMs. */
+  account?: boolean;
+  /** The user who owns the campaign. */
+  owner?: boolean;
+  /** An admin or superadmin of the server. */
+  admin?: boolean;
+}
+
+/** Whether running a game needs a Google sign-in, and whether this visitor may. */
+export interface AuthStatus {
+  /** True when hosting requires a Google sign-in (the prod gate is on). */
+  loginRequired: boolean;
+  /** True when this visitor is allowed to create a game. */
+  canHost: boolean;
+  /** The signed-in user's email, or their name when they have none (signed in only with Telegram). */
+  email: string | null;
+  /** What the signed-in user may do on the server (see AccessControl.md); null when not signed in. */
+  role?: ServerRole | null;
+  /** The ways to sign in this server offers. */
+  providers?: SignInProvider[];
+  /** Telegram's id for the server's bot, which opens Telegram's login page; null when Telegram is not offered. */
+  telegramBotId?: string | null;
+  /** The name the signed-in user is shown by: used, instead of asking, when they create or join a campaign. */
+  displayName?: string | null;
+}
+
+/** A way to sign in (see AccessControl.md). */
+export type SignInProvider = 'GOOGLE' | 'DISCORD' | 'TELEGRAM';
+
+/** A signed-in user waiting for approval, an approved one, an admin, or a superadmin named in configuration. */
+export type ServerRole = 'PENDING' | 'USER' | 'ADMIN' | 'SUPERADMIN';
+
+/** GM controlled rules of the whole campaign. Fog of war is configured per map. */
+export interface SessionSettings {
+  /** Every player may move every PC token, not just their own. */
+  playersMoveAnyPc: boolean;
+  /** Players may add PC tokens, which are automatically assigned to them. */
+  playersAddTokens: boolean;
+  /** Players may draw on the board and clear the players' drawings. */
+  playersDraw: boolean;
+  /** How thick (in world pixels) doors are drawn as rectangles. */
+  doorThickness: number;
+}
+
+export interface ServerError {
+  status: number;
+  message: string;
+}

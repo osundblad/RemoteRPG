@@ -1,7 +1,8 @@
 import { between, perlin, random, Random, wholeBetween } from './noise';
 import {
+  baseSpec,
   flag,
-  number,
+  numberSetting,
   ObjectGenerator,
   ObjectSpec,
   PX_PER_SQUARE,
@@ -83,7 +84,7 @@ const roofKey = (s: Settings) => (ROOFS[text(s, 'roof')] ? text(s, 'roof') : 'th
 const conditionOf = (s: Settings) =>
   CONDITIONS[text(s, 'condition')] ? text(s, 'condition') : 'kept';
 const showsRoof = (s: Settings) => text(s, 'view') !== 'inside';
-const chimneysOf = (s: Settings) => Math.round(number(s, 'chimneys', 1, 0, 4));
+const chimneysOf = (s: Settings) => Math.round(numberSetting(BUILDINGS, 'chimneys', s));
 
 export const BUILDINGS: ObjectGenerator = {
   id: 'building',
@@ -135,31 +136,25 @@ export const BUILDINGS: ObjectGenerator = {
   },
 
   spec(settings: Settings): ObjectSpec {
-    const width = number(settings, 'width', 4, 2, 16);
-    const height = number(settings, 'height', 3, 2, 16);
+    const width = numberSetting(BUILDINGS, 'width', settings);
+    const height = numberSetting(BUILDINGS, 'height', settings);
     const area = width * height;
     const kind = area <= 16 ? 'cottage' : area <= 48 ? 'house' : 'hall';
     const ruined = conditionOf(settings) === 'ruined';
-    const name = `${ruined ? 'ruined ' : ''}${wallsOf(settings).name} ${kind}`;
     const roof = showsRoof(settings);
-    return {
-      name: name.charAt(0).toUpperCase() + name.slice(1),
-      description: '',
+    return baseSpec({
+      name: `${ruined ? 'ruined ' : ''}${wallsOf(settings).name} ${kind}`,
       width,
       height,
-      round: false,
       color: roof ? roofOf(settings).color : wallsOf(settings).color,
-      opacity: 1,
       // Seen from outside it is solid; inside, the walls are better drawn as walls on the map.
       blocksVision: roof,
-      visionLimit: null,
-      image: true,
-    };
+    });
   },
 
   draw(ctx: CanvasRenderingContext2D, settings: Settings, seed: number): void {
-    const w = number(settings, 'width', 4, 2, 16) * PX_PER_SQUARE;
-    const h = number(settings, 'height', 3, 2, 16) * PX_PER_SQUARE;
+    const w = numberSetting(BUILDINGS, 'width', settings) * PX_PER_SQUARE;
+    const h = numberSetting(BUILDINGS, 'height', settings) * PX_PER_SQUARE;
     const across = w >= h;
     const house: House = {
       ctx,

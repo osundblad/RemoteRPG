@@ -2,6 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 import { MapInfo, Token } from '../../core/models';
 import { MapRulesPanel } from './map-rules-panel';
+import { provideBoardActions } from '../../../testing/board-actions';
 
 describe('MapRulesPanel', () => {
   const map = (fogEnabled: boolean, autoRecalculateFog = false, turnsEnabled = false): MapInfo => ({
@@ -31,6 +32,7 @@ describe('MapRulesPanel', () => {
   });
 
   it('only offers automatic recalculation once fog of war is on, and defaults it to off', () => {
+    provideBoardActions();
     const fixture = TestBed.createComponent(MapRulesPanel);
     fixture.componentRef.setInput('map', map(false));
     fixture.detectChanges();
@@ -49,11 +51,14 @@ describe('MapRulesPanel', () => {
   });
 
   it('configures fog per map, after which come turns and states', () => {
+    const actions = provideBoardActions();
     const fixture = TestBed.createComponent(MapRulesPanel);
     fixture.componentRef.setInput('map', map(false));
     fixture.detectChanges();
     const fogEmitted: { fogEnabled: boolean; autoRecalculateFog: boolean }[] = [];
-    fixture.componentInstance.fogSettingsChange.subscribe((s) => fogEmitted.push(s));
+    actions.updateFogSettings.mockImplementation((fogEnabled, autoRecalculateFog) =>
+      fogEmitted.push({ fogEnabled, autoRecalculateFog }),
+    );
 
     const root = fixture.nativeElement as HTMLElement;
     const legends = [...root.querySelectorAll('legend')].map((l) => l.textContent?.trim());
@@ -67,11 +72,12 @@ describe('MapRulesPanel', () => {
   });
 
   it("sets the map's default vision, kept to whole squares from 1 to 30", () => {
+    const actions = provideBoardActions();
     const fixture = TestBed.createComponent(MapRulesPanel);
     fixture.componentRef.setInput('map', map(true));
     fixture.detectChanges();
     const emitted: number[] = [];
-    fixture.componentInstance.defaultVisionChange.subscribe((r) => emitted.push(r));
+    actions.setDefaultVision.mockImplementation((r) => emitted.push(r));
     const field = (fixture.nativeElement as HTMLElement).querySelector(
       '[aria-label="Default vision"]',
     ) as HTMLInputElement;
@@ -92,11 +98,12 @@ describe('MapRulesPanel', () => {
   });
 
   it('turns turn tracking on and off per map, off by default', () => {
+    const actions = provideBoardActions();
     const fixture = TestBed.createComponent(MapRulesPanel);
     fixture.componentRef.setInput('map', map(false));
     fixture.detectChanges();
     const emitted: boolean[] = [];
-    fixture.componentInstance.turnsEnabledChange.subscribe((e) => emitted.push(e));
+    actions.setTurnsEnabled.mockImplementation((e) => emitted.push(e));
     const box = () =>
       (fixture.nativeElement as HTMLElement).querySelector(
         '[aria-label="Track turns"]',
@@ -113,11 +120,12 @@ describe('MapRulesPanel', () => {
   });
 
   it('turns state tracking on and off per map, off by default', () => {
+    const actions = provideBoardActions();
     const fixture = TestBed.createComponent(MapRulesPanel);
     fixture.componentRef.setInput('map', map(false));
     fixture.detectChanges();
     const emitted: boolean[] = [];
-    fixture.componentInstance.statesEnabledChange.subscribe((e) => emitted.push(e));
+    actions.setStatesEnabled.mockImplementation((e) => emitted.push(e));
     const box = () =>
       (fixture.nativeElement as HTMLElement).querySelector(
         '[aria-label="Track states"]',
@@ -134,11 +142,12 @@ describe('MapRulesPanel', () => {
   });
 
   it('keeps the turns left on states for the GM by default, once states are tracked', () => {
+    const actions = provideBoardActions();
     const fixture = TestBed.createComponent(MapRulesPanel);
     fixture.componentRef.setInput('map', map(false));
     fixture.detectChanges();
     const emitted: boolean[] = [];
-    fixture.componentInstance.stateTurnsGmOnlyChange.subscribe((e) => emitted.push(e));
+    actions.setStateTurnsGmOnly.mockImplementation((e) => emitted.push(e));
     const box = () =>
       (fixture.nativeElement as HTMLElement).querySelector(
         '[aria-label="Turns left for the GM only"]',
@@ -159,12 +168,13 @@ describe('MapRulesPanel', () => {
       ({ id, label, type: 'PC', visionRadius }) as Token;
 
     it('names the PCs that see nothing, and activates their vision at once', () => {
+      const actions = provideBoardActions();
       const fixture = TestBed.createComponent(MapRulesPanel);
       fixture.componentRef.setInput('map', map(true));
       fixture.componentRef.setInput('pcsWithoutVision', [pc('a', 'Ada', 0), pc('b', 'Bo', 0)]);
       fixture.detectChanges();
-      const activated: string[][] = [];
-      fixture.componentInstance.activateVision.subscribe((ids) => activated.push(ids));
+      const activated: (readonly string[])[] = [];
+      actions.activateVision.mockImplementation((ids) => activated.push(ids));
       const root = fixture.nativeElement as HTMLElement;
 
       expect(root.querySelector('[role=status]')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
@@ -179,11 +189,12 @@ describe('MapRulesPanel', () => {
     });
 
     it('asks before forgetting what the players explored', () => {
+      const actions = provideBoardActions();
       const fixture = TestBed.createComponent(MapRulesPanel);
       fixture.componentRef.setInput('map', map(true));
       fixture.detectChanges();
       let resets = 0;
-      fixture.componentInstance.resetExploration.subscribe(() => resets++);
+      actions.resetExploration.mockImplementation(() => resets++);
       const root = fixture.nativeElement as HTMLElement;
       const button = (text: string) =>
         [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === text)!;
@@ -200,6 +211,7 @@ describe('MapRulesPanel', () => {
     });
 
     it('offers neither without fog', () => {
+      provideBoardActions();
       const fixture = TestBed.createComponent(MapRulesPanel);
       fixture.componentRef.setInput('map', map(false));
       fixture.componentRef.setInput('pcsWithoutVision', [pc('a', 'Ada', 0)]);

@@ -2,7 +2,8 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Roll, RollResult } from '../../core/models';
 import { SettingsService } from '../../core/settings.service';
-import { describeParts, DicePanel, RollRequest, rollTime } from './dice-panel';
+import { provideBoardActions, providedBoardActions } from '../../../testing/board-actions';
+import { describeParts, DicePanel, rollTime } from './dice-panel';
 
 const alice = 'p-alice';
 
@@ -49,13 +50,16 @@ function roll(overrides: Partial<Roll> = {}): Roll {
 
 function setup(rolls: Roll[], isGm = false) {
   const fixture = TestBed.createComponent(DicePanel);
+  const actions = providedBoardActions();
   fixture.componentRef.setInput('rolls', rolls);
   fixture.componentRef.setInput('selfId', alice);
   fixture.componentRef.setInput('isGm', isGm);
   fixture.detectChanges();
   const el = fixture.nativeElement as HTMLElement;
-  const requests: RollRequest[] = [];
-  fixture.componentInstance.rolled.subscribe((r) => requests.push(r));
+  const requests: { notation: string; hidden: boolean; forPcs: boolean }[] = [];
+  actions.roll.mockImplementation((notation, hidden, forPcs) =>
+    requests.push({ notation, hidden, forPcs }),
+  );
   const field = el.querySelector('input[aria-label="Dice"]') as HTMLInputElement;
   const hidden = el.querySelector('input[type=checkbox]') as HTMLInputElement;
   const button = (text: string) =>
@@ -64,6 +68,8 @@ function setup(rolls: Roll[], isGm = false) {
 }
 
 describe('DicePanel', () => {
+  beforeEach(() => provideBoardActions());
+
   it('lists the rolls with who rolled, what, every die and the total', () => {
     const { el } = setup([
       roll(),

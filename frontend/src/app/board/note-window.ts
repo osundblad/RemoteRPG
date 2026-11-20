@@ -15,6 +15,7 @@ import { MarkdownPipe } from '../core/markdown.pipe';
 import { Note } from '../core/models';
 import { Icon } from '../ui/icon';
 import { fitInViewport } from '../ui/viewport';
+import { checkedOf, valueOf } from '../ui/dom-events';
 
 /** What the GM editor sends when any field changes. Matches the server's update command minus the id. */
 export interface NoteEdit {
@@ -320,22 +321,22 @@ export class NoteWindow {
   }
 
   protected onTitle(event: Event): void {
-    this.title.set((event.target as HTMLInputElement).value);
+    this.title.set(valueOf(event));
     this.emit();
   }
 
   protected onPlayer(event: Event): void {
-    this.playerText.set((event.target as HTMLTextAreaElement).value);
+    this.playerText.set(valueOf(event));
     this.emit();
   }
 
   protected onGm(event: Event): void {
-    this.gmText.set((event.target as HTMLTextAreaElement).value);
+    this.gmText.set(valueOf(event));
     this.emit();
   }
 
   protected onRevealed(event: Event): void {
-    this.revealed.set((event.target as HTMLInputElement).checked);
+    this.revealed.set(checkedOf(event));
     this.emit();
   }
 

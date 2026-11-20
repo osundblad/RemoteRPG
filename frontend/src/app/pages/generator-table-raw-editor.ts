@@ -1,4 +1,5 @@
 import { Component, input, output } from '@angular/core';
+import { valueOf } from '../ui/dom-events';
 
 /** A table as its JSON, edited as text; {@code error} is what is wrong with the text, if anything. */
 @Component({
@@ -50,7 +51,5 @@ export class GeneratorTableRawEditor {
   readonly readOnly = input(false);
   readonly changed = output<string>();
 
-  protected valueOf(event: Event): string {
-    return (event.target as HTMLTextAreaElement).value;
-  }
+  protected readonly valueOf = valueOf;
 }

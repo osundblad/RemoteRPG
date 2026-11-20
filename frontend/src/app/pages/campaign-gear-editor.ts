@@ -1,5 +1,4 @@
 import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
-import { errorText } from '../board/panels/character-sheet-panel';
 import { BoardStore } from '../core/board.store';
 import { gearOfKind } from '../core/gear';
 import { locationsByNumber } from '../core/hit-tables';
@@ -10,6 +9,8 @@ import { downloadText, sheetFileName } from '../core/sheet-yaml';
 import { cleanGear, GearEditor, gearProblem, MAX_GEAR } from '../ui/gear-editor';
 import { SaveBar } from '../ui/save-bar';
 import { sameJson } from '../core/same-json';
+import { SaveRun } from './save-run';
+import { valueOf } from '../ui/dom-events';
 
 /**
  * GM: the campaign's library of gear (armor, items, effects) and weapons: what each piece changes while it is on, and
@@ -96,10 +97,10 @@ import { sameJson } from '../core/same-json';
     }
     <app-save-bar
       [dirty]="dirty()"
-      [saving]="saving()"
-      [saved]="saved()"
+      [saving]="saveRun.saving()"
+      [saved]="saveRun.saved()"
       [problem]="problem()"
-      [error]="error()"
+      [error]="saveRun.error()"
       (revert)="revert()"
       (save)="save()"
     >
@@ -140,10 +141,10 @@ export class CampaignGearEditor {
   private readonly stored = computed<readonly Gear[]>(() => this.board.board()?.gear ?? [], {
     equal: sameJson,
   });
-  /** The library's gear and weapons being edited; start again from the saved ones whenever they change. */
   /** The saved gear and weapons, each sorted by name. */
   private readonly storedGear = computed(() => sortedByName(gearOfKind(this.stored(), false)));
   private readonly storedWeapons = computed(() => sortedByName(gearOfKind(this.stored(), true)));
+  /** The library's gear and weapons being edited; start again from the saved ones whenever they change. */
   protected readonly draft = linkedSignal<Gear[]>(() => this.storedGear().map(copy));
   protected readonly weaponsDraft = linkedSignal<Gear[]>(() => this.storedWeapons().map(copy));
   protected readonly all = computed(() => [...this.draft(), ...this.weaponsDraft()]);
@@ -158,9 +159,7 @@ export class CampaignGearEditor {
   protected readonly skillNames = computed(() =>
     (this.board.board()?.skills ?? []).filter((s) => !s.group).map((s) => s.name),
   );
-  protected readonly saving = signal(false);
-  protected readonly saved = signal(false);
-  protected readonly error = signal<string | null>(null);
+  protected readonly saveRun = new SaveRun();
 
   protected readonly dirty = computed(
     () =>
@@ -177,7 +176,7 @@ export class CampaignGearEditor {
   protected revert(): void {
     this.draft.set(this.storedGear().map(copy));
     this.weaponsDraft.set(this.storedWeapons().map(copy));
-    this.error.set(null);
+    this.saveRun.error.set(null);
     this.notice.set(null);
   }
 
@@ -247,7 +246,7 @@ export class CampaignGearEditor {
         ? `${added} added and ${replaced} replaced from ${names}; Save keeps them.${left}`
         : `Nothing to add from ${names}.${left}`,
     );
-    this.error.set(null);
+    this.saveRun.error.set(null);
   }
 
   /** Offers the gear and weapons being edited, all of them, as a file to edit and upload again. */
@@ -258,21 +257,13 @@ export class CampaignGearEditor {
     );
   }
 
-  protected valueOf(event: Event): string {
-    return (event.target as HTMLInputElement).value;
-  }
+  protected readonly valueOf = valueOf;
 
   protected async save(): Promise<void> {
-    this.saving.set(true);
-    this.error.set(null);
-    try {
-      await this.board.saveCampaignGear(cleanGear(this.all(), this.stats()));
-      this.saved.set(true);
-    } catch (e) {
-      this.error.set(errorText(e, 'Could not save the gear.'));
-    } finally {
-      this.saving.set(false);
-    }
+    await this.saveRun.run(
+      () => this.board.saveCampaignGear(cleanGear(this.all(), this.stats())),
+      'Could not save the gear.',
+    );
   }
 }
 

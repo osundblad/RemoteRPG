@@ -1,4 +1,5 @@
 import { computed, Injectable, Signal, signal, WritableSignal } from '@angular/core';
+import { isRecord, readJson, writeJson } from './storage';
 
 const STORAGE_KEY = 'rrpg.settings';
 
@@ -141,16 +142,7 @@ interface StoredSettings {
 
 /** The stored settings; none when there are none or they are not an object (e.g. a stored `null`). */
 function load(): StoredSettings {
-  try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
-    return isRecord(parsed) ? (parsed as StoredSettings) : {};
-  } catch {
-    return {};
-  }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
+  return readJson(STORAGE_KEY, isRecord, {}) as StoredSettings;
 }
 
 /** The stored keys of the known actions, leaving out what is not a key (e.g. edited by hand). */
@@ -296,26 +288,20 @@ export class SettingsService {
     this.persist();
   }
 
+  /** Remembering preferences is a convenience only: without storage they last until the page is left. */
   private persist(): void {
-    try {
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify({
-          shortcuts: this.shortcutState(),
-          ...Object.fromEntries(
-            (Object.keys(this.paletteStates) as PaletteId[]).map((id) => [
-              STORED_PALETTE[id],
-              this.paletteStates[id](),
-            ]),
-          ),
-          maxPenWidth: this.maxPenWidthState(),
-          customDice: [...this.customDiceState()],
-          selectionFollow: this.selectionFollowState(),
-        } satisfies StoredSettings),
-      );
-    } catch {
-      // Remembering preferences is a convenience only.
-    }
+    writeJson(STORAGE_KEY, {
+      shortcuts: this.shortcutState(),
+      ...Object.fromEntries(
+        (Object.keys(this.paletteStates) as PaletteId[]).map((id) => [
+          STORED_PALETTE[id],
+          this.paletteStates[id](),
+        ]),
+      ),
+      maxPenWidth: this.maxPenWidthState(),
+      customDice: [...this.customDiceState()],
+      selectionFollow: this.selectionFollowState(),
+    } satisfies StoredSettings);
   }
 }
 

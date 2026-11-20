@@ -2,6 +2,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, input, output } from '@angular/core';
 import { Icon } from '../../../ui/icon';
 import { HP_LIST_STYLES } from './sheet-styles';
+import { valueOf } from '../../../ui/dom-events';
 
 /** A line of hit points: Total HP ({@code locationId} null) or a hit location, with its armor points (null: none). */
 export interface HpRow {
@@ -224,7 +225,5 @@ export class SheetHitPoints {
   /** Whether every row is at its max HP, counting changes not saved yet: nothing to heal. */
   protected readonly allHealed = computed(() => this.rows().every((r) => r.current >= r.max));
 
-  protected valueOf(event: Event): string {
-    return (event.target as HTMLInputElement).value;
-  }
+  protected readonly valueOf = valueOf;
 }

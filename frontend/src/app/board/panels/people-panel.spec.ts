@@ -1,9 +1,9 @@
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { HttpErrorResponse } from '@angular/common/http';
-import { BoardStore } from '../../core/board.store';
 import { Participant } from '../../core/models';
 import { PeoplePanel } from './people-panel';
+import { provideBoardActions, providedBoardActions } from '../../../testing/board-actions';
 
 const people: Participant[] = [
   { id: 'g', displayName: 'Gwen', role: 'GM', presence: 'CONNECTED' },
@@ -13,16 +13,20 @@ const people: Participant[] = [
 ];
 
 describe('PeoplePanel', () => {
+  beforeEach(() => provideBoardActions());
+
   function create(opts: {
     selfId: string | null;
     isGm: boolean;
-    rejoinLink?: ((p: Participant) => Promise<string>) | null;
+    rejoinLink?: (p: Participant) => Promise<string>;
   }) {
     const fixture = TestBed.createComponent(PeoplePanel);
+    if (opts.rejoinLink) {
+      providedBoardActions().rejoinLink.mockImplementation(opts.rejoinLink);
+    }
     fixture.componentRef.setInput('participants', people);
     fixture.componentRef.setInput('selfId', opts.selfId);
     fixture.componentRef.setInput('isGm', opts.isGm);
-    fixture.componentRef.setInput('rejoinLink', opts.rejoinLink ?? null);
     fixture.detectChanges();
     return fixture;
   }
@@ -132,7 +136,7 @@ describe('PeoplePanel', () => {
   it('lets the GM copy a link for themselves and every player, and remove disconnected players', () => {
     const removed: string[] = [];
     const fixture = create({ selfId: 'g', isGm: true, rejoinLink: async (p) => link(p) });
-    fixture.componentInstance.remove.subscribe((p) => removed.push(p.id));
+    providedBoardActions().removeParticipant.mockImplementation((p) => removed.push(p.id));
     const root = fixture.nativeElement as HTMLElement;
 
     // A link button for the GM (self) and for each player.
@@ -189,9 +193,9 @@ describe('PeoplePanel', () => {
     ];
 
     function createOwned(selfId: string, addMember = vi.fn(async () => undefined)) {
-      const store = { setParticipantRole: vi.fn(), transferOwnership: vi.fn(), addMember };
-      TestBed.configureTestingModule({ providers: [{ provide: BoardStore, useValue: store }] });
       const fixture = TestBed.createComponent(PeoplePanel);
+      const actions = providedBoardActions();
+      actions.addMember.mockImplementation(addMember);
       fixture.componentRef.setInput('participants', owned);
       fixture.componentRef.setInput('selfId', selfId);
       fixture.componentRef.setInput('isGm', true);
@@ -199,11 +203,11 @@ describe('PeoplePanel', () => {
       const root = fixture.nativeElement as HTMLElement;
       const button = (label: string) =>
         root.querySelector(`[aria-label="${label}"]`) as HTMLButtonElement | null;
-      return { fixture, root, store, button };
+      return { fixture, root, actions, button };
     }
 
     it('lets the owner make signed-in players GMs, GMs players, and give the campaign to a GM', () => {
-      const { root, store, button, fixture } = createOwned('o');
+      const { root, actions, button, fixture } = createOwned('o');
 
       expect(root.querySelector('.badge.owner')?.getAttribute('title')).toBe(
         'Game Master, owner of the campaign',
@@ -214,9 +218,9 @@ describe('PeoplePanel', () => {
       expect(button('remove Hedda')).not.toBeNull(); // the owner removes GMs
 
       button('Make Alice a GM')!.click();
-      expect(store.setParticipantRole).toHaveBeenCalledWith('a', 'GM');
+      expect(actions.setParticipantRole).toHaveBeenCalledWith('a', 'GM');
       button('Make Hedda a player')!.click();
-      expect(store.setParticipantRole).toHaveBeenCalledWith('h', 'PLAYER');
+      expect(actions.setParticipantRole).toHaveBeenCalledWith('h', 'PLAYER');
 
       button('Give the campaign to Hedda')!.click();
       fixture.detectChanges();
@@ -225,12 +229,10 @@ describe('PeoplePanel', () => {
           (b) => b.textContent?.trim() === 'Give it away',
         ) as HTMLButtonElement
       ).click();
-      expect(store.transferOwnership).toHaveBeenCalledWith('h');
+      expect(actions.transferOwnership).toHaveBeenCalledWith('h');
     });
 
     it('shows a crown for every GM, gold for the owner, a shield for admins and a mark for guests', () => {
-      const store = { setParticipantRole: vi.fn(), transferOwnership: vi.fn(), addMember: vi.fn() };
-      TestBed.configureTestingModule({ providers: [{ provide: BoardStore, useValue: store }] });
       const fixture = TestBed.createComponent(PeoplePanel);
       fixture.componentRef.setInput('participants', [
         { ...owned[0], admin: true },

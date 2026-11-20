@@ -14,6 +14,7 @@ import { ImageInfo, ImageType, ImageUrlBuilder, LibraryImage } from '../core/mod
 import { LibraryPicker } from '../library/library-picker';
 import { Icon } from '../ui/icon';
 import { ConfirmDialog } from './confirm-dialog';
+import { valueOf } from '../ui/dom-events';
 
 /**
  * Picks an image by uploading a file, by reusing one already stored for the campaign, or from the server's image
@@ -70,7 +71,7 @@ import { ConfirmDialog } from './confirm-dialog';
       [title]="searchLabel() + ': type part of a name or folder'"
       [value]="search()"
       (focus)="ensureLoaded()"
-      (input)="search.set(value($event))"
+      (input)="search.set(valueOf($event))"
     />
     @if (pickingFromLibrary()) {
       <app-library-picker
@@ -330,9 +331,7 @@ export class ImageSelector {
     });
   }
 
-  protected value(event: Event): string {
-    return (event.target as HTMLInputElement).value;
-  }
+  protected readonly valueOf = valueOf;
 
   /** Loads the image list once, the first time the search field is used (or a current image needs naming). */
   protected async ensureLoaded(): Promise<void> {

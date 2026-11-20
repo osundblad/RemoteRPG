@@ -6,7 +6,6 @@ import {
   DestroyRef,
   effect,
   ElementRef,
-  HostListener,
   inject,
   Injector,
   input,
@@ -17,6 +16,7 @@ import {
 import { SettingsService } from '../core/settings.service';
 import { placeInViewport } from '../ui/viewport';
 import { solidColor } from './color-box';
+import { numberOf } from '../ui/dom-events';
 
 /** A color as hue (0 to 360), saturation and value (both 0 to 1). */
 export interface Hsv {
@@ -388,7 +388,7 @@ export class ColorPicker {
         this.close(false);
       }
     });
-    inject(DestroyRef).onDestroy(() => this.stopFollowing());
+    inject(DestroyRef).onDestroy(() => this.stopListening());
   }
 
   protected toggle(): void {
@@ -416,8 +416,7 @@ export class ColorPicker {
       },
       { injector: this.injector },
     );
-    window.addEventListener('resize', this.reposition);
-    window.addEventListener('scroll', this.reposition, true);
+    this.listen();
   }
 
   /** Closes the picker, reporting a pick still pending; focus goes back to the swatch when asked. */
@@ -428,15 +427,28 @@ export class ColorPicker {
     this.commit();
     this.dragging = false;
     this.open.set(false);
-    this.stopFollowing();
+    this.stopListening();
     if (focusTrigger) {
       this.trigger().nativeElement.focus();
     }
   }
 
-  private stopFollowing(): void {
+  /**
+   * While the picker is open it follows its swatch as the window resizes or scrolls, and closes on a press elsewhere or
+   * Escape; a closed picker listens to nothing, as many may be on the page.
+   */
+  private listen(): void {
+    window.addEventListener('resize', this.reposition);
+    window.addEventListener('scroll', this.reposition, true);
+    document.addEventListener('pointerdown', this.onDocumentPointerDown);
+    document.addEventListener('keydown', this.onDocumentKeydown);
+  }
+
+  private stopListening(): void {
     window.removeEventListener('resize', this.reposition);
     window.removeEventListener('scroll', this.reposition, true);
+    document.removeEventListener('pointerdown', this.onDocumentPointerDown);
+    document.removeEventListener('keydown', this.onDocumentKeydown);
   }
 
   /** Below the swatch, or above it when there is no room below, and always inside the window. */
@@ -456,12 +468,11 @@ export class ColorPicker {
   }
 
   /** Pressing anywhere outside the swatch and its picker closes the picker. */
-  @HostListener('document:pointerdown', ['$event'])
-  protected onDocumentPointerDown(event: PointerEvent): void {
+  private readonly onDocumentPointerDown = (event: PointerEvent): void => {
     if (this.open() && !this.host.nativeElement.contains(event.target as Node)) {
       this.close(false);
     }
-  }
+  };
 
   /** Escape closes the picker and is not passed on, so it does not also reach the board's shortcuts. */
   protected onKeydown(event: KeyboardEvent): void {
@@ -473,10 +484,11 @@ export class ColorPicker {
   }
 
   /** Escape with the focus elsewhere, e.g. in Safari, which does not focus a clicked button. */
-  @HostListener('document:keydown.escape')
-  protected onDocumentEscape(): void {
-    this.close(false);
-  }
+  private readonly onDocumentKeydown = (event: KeyboardEvent): void => {
+    if (event.key === 'Escape') {
+      this.close(false);
+    }
+  };
 
   /** Tabbing out of the picker closes it. */
   protected onFocusOut(event: FocusEvent): void {
@@ -633,9 +645,7 @@ export class ColorPicker {
     return Math.round(value);
   }
 
-  protected numberOf(event: Event): number {
-    return (event.target as HTMLInputElement).valueAsNumber;
-  }
+  protected readonly numberOf = numberOf;
 }
 
 function clamp01(value: number): number {

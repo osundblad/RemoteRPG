@@ -1,6 +1,7 @@
 import { Component, computed, input, output, signal } from '@angular/core';
 import { gearMatches } from '../core/gear-files';
 import { Gear } from '../core/models';
+import { valueOf } from './dom-events';
 
 /** At most this many matches are listed. */
 const MAX_SHOWN = 20;
@@ -127,7 +128,7 @@ export class GearPicker {
   );
 
   protected search(event: Event): void {
-    this.query.set((event.target as HTMLInputElement).value);
+    this.query.set(valueOf(event));
     this.active.set(0);
     this.open.set(true);
   }

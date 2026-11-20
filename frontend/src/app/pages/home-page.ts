@@ -1,4 +1,3 @@
-import { HttpErrorResponse } from '@angular/common/http';
 import { NgTemplateOutlet } from '@angular/common';
 import {
   Component,
@@ -20,11 +19,14 @@ import {
   GOOGLE_LOGIN_URL,
   telegramLoginUrl,
 } from '../core/api.service';
+import { apiError, errorText } from '../core/api-error';
+import { AuthService } from '../core/auth.service';
 import { BoardStore } from '../core/board.store';
-import { AuthStatus, SessionInfo, SignInProvider } from '../core/models';
+import { SessionInfo, SignInProvider } from '../core/models';
 import { RejoinKeysService, RememberedParticipant } from '../core/rejoin-keys.service';
 import { tabParticipant } from '../core/tab-login';
 import { InlineEdit } from '../ui/inline-edit';
+import { valueOf } from '../ui/dom-events';
 
 /** A way to sign in, as a link that starts it. */
 interface SignInOption {
@@ -54,7 +56,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
             <h2>Continue</h2>
             <p class="hint">
               {{
-                auth()?.email
+                auth.signedIn()
                   ? 'Your games, and the ones this browser is in.'
                   : 'This browser is in these games.'
               }}
@@ -123,7 +125,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
                name would submit both. -->
           <section class="card">
             <h2>Run a game</h2>
-            @if (auth()?.displayName) {
+            @if (auth.displayName()) {
               <ng-container *ngTemplateOutlet="signedIn" />
               @if (isAdmin()) {
                 <p class="hint">
@@ -141,7 +143,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
                   maxlength="100"
                   required
                   [value]="sessionName()"
-                  (input)="sessionName.set(value($event))"
+                  (input)="sessionName.set(valueOf($event))"
                 />
               </label>
               @if (!signedInName()) {
@@ -152,7 +154,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
                     maxlength="50"
                     required
                     [value]="gmName()"
-                    (input)="gmName.set(value($event))"
+                    (input)="gmName.set(valueOf($event))"
                   />
                 </label>
               }
@@ -203,7 +205,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
               required
               autocapitalize="characters"
               [value]="joinCode()"
-              (input)="onJoinCode(value($event))"
+              (input)="onJoinCode(valueOf($event))"
             />
           </label>
           @if (returning(); as who) {
@@ -226,7 +228,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
                 maxlength="50"
                 required
                 [value]="playerName()"
-                (input)="playerName.set(value($event))"
+                (input)="playerName.set(valueOf($event))"
               />
             </label>
           }
@@ -433,8 +435,8 @@ export class HomePage implements OnInit {
   protected readonly error = signal<string | null>(null);
   /** Who this browser was in the game with the entered join code, if it has been there before. */
   protected readonly returning = signal<RememberedParticipant | null>(null);
-  /** Whether hosting needs a Google sign-in and whether this visitor may; null until loaded. */
-  protected readonly auth = signal<AuthStatus | null>(null);
+  /** Whether hosting needs a Google sign-in, whether this visitor may, and who is signed in. */
+  protected readonly auth = inject(AuthService);
   /** The games this browser is logged in to, offered to a tab that is in none yet. */
   protected readonly logins = signal<SessionInfo[]>([]);
   /** The ways to sign in besides Google, offered to someone signed in to add to their account. */
@@ -444,7 +446,7 @@ export class HomePage implements OnInit {
 
   /** The ways to sign in this server offers, as links to start each. */
   protected readonly signInOptions = computed((): SignInOption[] => {
-    const auth = this.auth();
+    const auth = this.auth.status();
     const providers = auth?.providers?.length ? auth.providers : (['GOOGLE'] as SignInProvider[]);
     return providers.flatMap((provider): SignInOption[] => {
       if (provider === 'GOOGLE') {
@@ -462,12 +464,12 @@ export class HomePage implements OnInit {
 
   /** Whether the visitor came with an invite (or rejoin) link, which brings the join code. */
   protected readonly invited = computed(() => !!this.code());
-  /** What an invited visitor does next. */
   /** The name of the campaign the invite link is for, once the server has told it. */
   protected readonly inviteName = signal<string | null>(null);
   /** Whether the invite link's join code belongs to no campaign (any more). */
   protected readonly inviteGone = signal(false);
 
+  /** What an invited visitor does next. */
   protected readonly invitationNext = computed(() =>
     this.signedInName() ? 'Press Join to take your seat.' : 'Enter your name and press Join.',
   );
@@ -479,7 +481,9 @@ export class HomePage implements OnInit {
     if (typeof window !== 'undefined' && window.location.search.includes('denied')) {
       this.error.set('That Google account is blocked.');
     }
-    await this.loadAuthStatus();
+    // Asked afresh, not from the cache: an account an admin approved meanwhile can host without a reload. If the
+    // server cannot be asked, hosting is assumed open; the server still enforces the real rule.
+    await this.auth.refresh();
 
     const code = this.code();
     if (code) {
@@ -529,16 +533,16 @@ export class HomePage implements OnInit {
     await this.router.navigate(['/board']);
   }
 
-  /** Puts the cursor where an invited visitor goes next: their name, or Join when it is filled in or not asked. */
   /** Asks the server which campaign the invite link is for; says so when its code belongs to none. */
   private async lookUpInvite(): Promise<void> {
     try {
       this.inviteName.set((await firstValueFrom(this.api.invite(this.joinCode()))).sessionName);
     } catch (e) {
-      this.inviteGone.set(e instanceof HttpErrorResponse && e.status === 404);
+      this.inviteGone.set(apiError(e)?.status === 404);
     }
   }
 
+  /** Puts the cursor where an invited visitor goes next: their name, or Join when it is filled in or not asked. */
   private focusJoin(): void {
     // The fields show once the sign-in status has rendered.
     setTimeout(() => {
@@ -552,7 +556,7 @@ export class HomePage implements OnInit {
   }
 
   /** The name the signed-in user is shown by; they are not asked for a name. Null for a guest. */
-  protected readonly signedInName = computed(() => this.auth()?.displayName ?? null);
+  protected readonly signedInName = this.auth.displayName;
   /** Whether the signed-in user is changing their name. */
   protected readonly editingName = signal(false);
   /** Why the last new name was refused, shown under the name being typed. */
@@ -569,29 +573,22 @@ export class HomePage implements OnInit {
     this.busy.set(true);
     this.nameError.set(null);
     try {
-      const { displayName } = await firstValueFrom(this.api.setDisplayName(name));
-      this.auth.update((auth) => (auth ? { ...auth, displayName } : auth));
+      await firstValueFrom(this.api.setDisplayName(name));
+      await this.auth.refresh();
       this.editingName.set(false);
     } catch (e) {
-      this.nameError.set(
-        e instanceof HttpErrorResponse && typeof e.error?.message === 'string'
-          ? e.error.message
-          : 'Could not change your name.',
-      );
+      this.nameError.set(errorText(e, 'Could not change your name.'));
     } finally {
       this.busy.set(false);
     }
   }
 
   /** An admin or superadmin: they manage the users. */
-  protected isAdmin(): boolean {
-    const role = this.auth()?.role;
-    return role === 'ADMIN' || role === 'SUPERADMIN';
-  }
+  protected readonly isAdmin = this.auth.isAdmin;
 
   /** Signed in, but not approved yet: hosting waits for an admin. */
   protected awaitingApproval(): boolean {
-    const auth = this.auth();
+    const auth = this.auth.status();
     return auth !== null && auth.loginRequired && auth.role === 'PENDING';
   }
 
@@ -599,26 +596,16 @@ export class HomePage implements OnInit {
   protected readonly devSignInUrl = '/api/auth/dev';
   private readonly devBuild = inject(DEV_BUILD);
   /** Offered in a development build when the server asks for sign-in: there it can only be the made-up users. */
-  protected readonly offerDevSignIn = computed(() => this.devBuild && !!this.auth()?.loginRequired);
+  protected readonly offerDevSignIn = computed(
+    () => this.devBuild && !!this.auth.status()?.loginRequired,
+  );
 
   /** Hosting is blocked until the visitor signs in with an approved Google account. */
   protected needsSignIn(): boolean {
-    const auth = this.auth();
-    return auth !== null && auth.loginRequired && !auth.canHost;
+    return !this.auth.canHost();
   }
 
-  private async loadAuthStatus(): Promise<void> {
-    try {
-      this.auth.set(await firstValueFrom(this.api.authStatus()));
-    } catch {
-      // If we cannot ask, assume hosting is open; the server still enforces the real rule.
-      this.auth.set({ loginRequired: false, canHost: true, email: null });
-    }
-  }
-
-  protected value(event: Event): string {
-    return (event.target as HTMLInputElement).value;
-  }
+  protected readonly valueOf = valueOf;
 
   /** Typing a join code from a game this browser has been in before offers to come back as the same person. */
   protected onJoinCode(code: string): void {
@@ -680,16 +667,15 @@ export class HomePage implements OnInit {
   }
 
   private describe(e: unknown): string {
-    if (e instanceof HttpErrorResponse) {
-      if (e.status === 404) {
-        return 'No game found with that join code.';
-      }
-      if (e.status === 429) {
-        return 'Too many wrong join codes. Wait a few minutes, then try again.';
-      }
-      if (e.status === 0) {
-        return 'Cannot reach the server.';
-      }
+    const failed = apiError(e);
+    if (failed?.status === 404) {
+      return 'No game found with that join code.';
+    }
+    if (failed?.status === 429) {
+      return 'Too many wrong join codes. Wait a few minutes, then try again.';
+    }
+    if (failed?.unreachable) {
+      return 'Cannot reach the server.';
     }
     return 'Something went wrong. Please try again.';
   }

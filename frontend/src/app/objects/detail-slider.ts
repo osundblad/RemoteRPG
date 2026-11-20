@@ -1,4 +1,5 @@
 import { Component, computed, input, output } from '@angular/core';
+import { valueOf } from '../ui/dom-events';
 
 /** The names of the levels of detail, from the simplest; levels past these are numbered. */
 export const DETAIL_NAMES = ['Simple', 'Detailed'];
@@ -93,7 +94,7 @@ export class DetailSlider {
   );
 
   protected chosen(event: Event): void {
-    const level = Number((event.target as HTMLInputElement).value);
+    const level = Number(valueOf(event));
     if (Number.isInteger(level) && level >= 1 && level <= this.levels() && level !== this.value()) {
       this.valueChange.emit(level);
     }

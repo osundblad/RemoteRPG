@@ -1,0 +1,496 @@
+import {
+  Circle,
+  Container,
+  FederatedPointerEvent,
+  Graphics,
+  Point,
+  Sprite,
+  Text,
+  Texture,
+} from 'pixi.js';
+import { Token } from '../../core/models';
+import { iconSvg, stateIcon } from '../../ui/icons';
+import { FogMask } from '../fog-mask';
+import { initials, parseColor, snapToHalfSquares } from '../geometry';
+import { StateBadge, stateBadges, stateBadgesSignature, statesById } from '../state-badges';
+import { TOKEN_NAME_FONT_SIZE, tokenNameScale } from '../token-name';
+import type { RenderState } from './board-api';
+import {
+  BoardContext,
+  DRAG_SEND_INTERVAL_MS,
+  GRID_SIZE,
+  SELECTION_COLOR,
+  TOKEN_RADIUS,
+} from './board-context';
+import type { Turnable } from './turning';
+
+/** How a token that has acted this turn is shown: its face dimmed, a tick in the corner. */
+const ACTED_ALPHA = 0.45;
+const ACTED_BADGE_RADIUS = 10;
+/** State badges: at most this many on a token (the last one then counts the rest), placed along the rim. */
+const MAX_STATE_BADGES = 4;
+const STATE_BADGE_RADIUS = 9;
+const STATE_ICON_SIZE = 12;
+const STATE_BADGE_COLOR = 0x5b2a86;
+/** Degrees clockwise from the right: the first badge sits at the lower left, the next ones further up. */
+const STATE_BADGE_FIRST_ANGLE = 145;
+const STATE_BADGE_STEP = 40;
+
+export interface TokenView {
+  container: Container;
+  /** The disc, picture and initials, turned the way the token faces; the name below stays upright. */
+  face: Container;
+  /** Marks the way a turned token faces, also when its picture does not show it. */
+  pointer: Graphics;
+  token: Token;
+  signature: string;
+  selection: Graphics;
+  /** The name under it, kept upright and enlarged when zoomed out (see {@link tokenNameScale}). */
+  name: Text;
+  /** The tick shown while the token has acted this turn. */
+  actedBadge: Graphics;
+  /** The badges of the states it is in, rebuilt when {@code statesSignature} changes. */
+  stateBadges: Container;
+  statesSignature: string;
+}
+
+/** What the token layer passes on to the board, which decides what a press does. */
+export interface TokenEvents {
+  /** A press on a token the viewer may hover. */
+  pointerDown(id: string, container: Container, e: FederatedPointerEvent): void;
+
+  /** The pointer entered a token. */
+  pointerOver(id: string): void;
+
+  /** The token being dragged or turned is gone from the board: whatever the pointer was doing is over. */
+  lost(): void;
+}
+
+/** The PC and NPC tokens: their discs, pictures, names, state badges and acted ticks, and dragging one. */
+export class TokenLayer {
+  readonly layer = new Container();
+  readonly views = new Map<string, TokenView>();
+  private drag: {
+    id: string;
+    offset: Point;
+    lastSent: number;
+    x: number;
+    y: number;
+    /** Pressed with Shift: released without moving, it opens the token's states instead. */
+    states: boolean;
+  } | null = null;
+
+  constructor(
+    private readonly board: BoardContext,
+    private readonly events: TokenEvents,
+  ) {
+    this.layer.sortableChildren = false;
+  }
+
+  /**
+   * Shows the tokens of the state. The one being dragged or turned ({@code turningId}) keeps where the pointer put
+   * it; one that is gone ends its drag or turn, and its selection.
+   */
+  sync(state: RenderState, fog: FogMask | null, turningId: string | null): void {
+    const seen = new Set<string>();
+    const campaignStates = statesById(state.campaignStates);
+    for (const token of state.tokens) {
+      seen.add(token.id);
+      let view = this.views.get(token.id);
+      const signature = `${token.type}|${token.label}|${token.color}|${token.imageId ?? ''}`;
+      if (!view || view.signature !== signature) {
+        view?.container.destroy({ children: true });
+        view = this.createView(token, signature, state);
+        this.views.set(token.id, view);
+        this.layer.addChild(view.container);
+      }
+      view.token = token;
+      // The game master sees every token, but dims the ones the players cannot see.
+      view.container.alpha =
+        state.isGm &&
+        token.type === 'NPC' &&
+        (!token.revealed || (fog && !fog.isVisibleAt(token.x, token.y)))
+          ? 0.45
+          : 1;
+      const acted = state.turnsEnabled && token.acted;
+      view.face.alpha = acted ? ACTED_ALPHA : 1;
+      view.actedBadge.visible = acted;
+      this.syncStateBadges(
+        view,
+        stateBadges(token, campaignStates, state.statesEnabled, state.showStateTurns),
+      );
+      if (this.drag?.id !== token.id) {
+        view.container.position.set(token.x, token.y);
+      }
+      if (turningId !== token.id) {
+        this.face(view, token.rotation ?? 0);
+      }
+      this.applyInteractivity(view);
+    }
+    for (const [id, view] of this.views) {
+      if (!seen.has(id)) {
+        view.container.destroy({ children: true });
+        this.views.delete(id);
+        if (this.drag?.id === id || turningId === id) {
+          this.drag = null;
+          this.events.lost();
+        }
+        if (this.board.viewer.selectedId === id) {
+          this.board.callbacks.selectToken(null);
+        }
+      }
+    }
+  }
+
+  /** Sizes the token names for the zoom, so they stay readable when zoomed out. */
+  fitNames(): void {
+    const scale = tokenNameScale(this.board.view.scale);
+    this.views.forEach((view) => view.name.scale.set(scale));
+  }
+
+  /** Outlines the selected token, if it is one of these. */
+  setSelected(id: string | null): void {
+    this.views.forEach((view) => (view.selection.visible = view.token.id === id));
+  }
+
+  /** Makes every token take the pointer or not, for the tool now in hand. */
+  applyAllInteractivity(): void {
+    this.views.forEach((view) => this.applyInteractivity(view));
+  }
+
+  /** Whether the viewer may move (and turn) the token. */
+  canDrag(token: Token): boolean {
+    const { canMoveAnyToken, playersMoveAnyPc, myParticipantId } = this.board.viewer;
+    return (
+      canMoveAnyToken ||
+      (token.type === 'PC' && (playersMoveAnyPc || token.ownerParticipantId === myParticipantId))
+    );
+  }
+
+  /** The pointer is over a token: tells its centre and size on the screen, to list its states. */
+  hover(id: string): void {
+    const view = this.views.get(id);
+    if (!view) {
+      return;
+    }
+    const centre = this.board.view.toScreen(view.container.position);
+    this.board.callbacks.hoverToken(id, centre.x, centre.y, TOKEN_RADIUS * this.board.view.scale);
+  }
+
+  /** A token is pressed to be dragged: it comes to the front, and follows the pointer from where it was grabbed. */
+  startDrag(id: string, container: Container, e: FederatedPointerEvent): void {
+    const pointer = this.board.view.toBoard(e.global);
+    this.drag = {
+      id,
+      offset: new Point(container.x - pointer.x, container.y - pointer.y),
+      lastSent: 0,
+      x: container.x,
+      y: container.y,
+      states: e.shiftKey,
+    };
+    this.layer.addChild(container); // bring to front
+    this.board.requestRender();
+  }
+
+  /** Moves the dragged token under the pointer; with {@code snap}, to the nearest half square like walls and lines. */
+  dragTo(screen: Point, snap: boolean): void {
+    if (!this.drag) {
+      return;
+    }
+    const view = this.views.get(this.drag.id);
+    if (!view) {
+      return;
+    }
+    const { view: boardView, callbacks } = this.board;
+    const pointer = boardView.toBoard(screen);
+    let target = { x: pointer.x + this.drag.offset.x, y: pointer.y + this.drag.offset.y };
+    if (snap) {
+      target = snapToHalfSquares(target.x, target.y, GRID_SIZE);
+    }
+    const x = Math.round(boardView.clampX(target.x));
+    const y = Math.round(boardView.clampY(target.y));
+    if (x === this.drag.x && y === this.drag.y) {
+      return;
+    }
+    this.drag.x = x;
+    this.drag.y = y;
+    view.container.position.set(x, y);
+    this.board.requestRender();
+    const now = performance.now();
+    if (now - this.drag.lastSent >= DRAG_SEND_INTERVAL_MS) {
+      this.drag.lastSent = now;
+      callbacks.moveToken(this.drag.id, x, y, view.token.rotation ?? 0, false);
+    }
+  }
+
+  /**
+   * The dragged token is let go: where it ended is sent. Pressed with Shift and not moved, its states open
+   * instead.
+   */
+  endDrag(): void {
+    if (!this.drag) {
+      return;
+    }
+    const { id, x, y, states } = this.drag;
+    const view = this.views.get(id);
+    if (states && view && x === view.token.x && y === view.token.y) {
+      const centre = this.board.view.toScreen(view.container.position);
+      this.board.callbacks.openStates(id, centre.x, centre.y);
+    } else {
+      this.board.callbacks.moveToken(id, x, y, view?.token.rotation ?? 0, true);
+    }
+    this.drag = null;
+  }
+
+  /** Forgets the drag under way, sending nothing. */
+  cancelDrag(): void {
+    this.drag = null;
+  }
+
+  /** The token with this id as something to turn, or null when there is none. */
+  turnable(id: string | null): Turnable | null {
+    const token = id ? this.views.get(id) : undefined;
+    if (!token) {
+      return null;
+    }
+    return {
+      kind: 'token',
+      id: token.token.id,
+      container: token.container,
+      turned: token.face,
+      rotation: token.token.rotation ?? 0,
+      top: -(TOKEN_RADIUS + 9),
+      movable: this.canDrag(token.token),
+    };
+  }
+
+  /** Turns the token's face; the pointer shows once it faces any other way than up. */
+  private face(view: TokenView, rotation: number): void {
+    view.face.angle = rotation;
+    view.pointer.visible = rotation !== 0;
+  }
+
+  private createView(token: Token, signature: string, state: RenderState): TokenView {
+    const { color, alpha } = parseColor(token.color);
+    const container = new Container();
+    container.hitArea = new Circle(0, 0, TOKEN_RADIUS);
+    container.interactiveChildren = false;
+    const face = new Container();
+    container.addChild(face);
+
+    const rim = token.type === 'PC' ? 0xffffff : 0x1a1a1a;
+    const body = new Graphics()
+      .circle(0, 0, TOKEN_RADIUS)
+      .fill({ color, alpha })
+      .stroke({ width: 4, color: rim, alpha: 0.95 });
+    face.addChild(body);
+
+    const initialsText = new Text({
+      text: initials(token.label),
+      style: {
+        fontFamily: 'system-ui, sans-serif',
+        fontSize: 20,
+        fontWeight: '700',
+        fill: 0xffffff,
+        stroke: { color: 0x000000, width: 3 },
+      },
+    });
+    initialsText.anchor.set(0.5);
+    face.addChild(initialsText);
+
+    if (token.imageId) {
+      this.addImage(face, state.tokenImageUrl(token.imageId), initialsText);
+    }
+
+    // A notch on the rim at the top of the face, so it points the way the token is turned.
+    const pointer = new Graphics()
+      .poly([0, -TOKEN_RADIUS - 9, -7, -TOKEN_RADIUS + 1, 7, -TOKEN_RADIUS + 1])
+      .fill({ color: rim, alpha: 0.95 })
+      .stroke({ width: 1.5, color: token.type === 'PC' ? 0x1a1a1a : 0xffffff, alpha: 0.8 });
+    face.addChild(pointer);
+
+    const name = new Text({
+      text: token.label,
+      style: {
+        fontFamily: 'system-ui, sans-serif',
+        fontSize: TOKEN_NAME_FONT_SIZE,
+        fontWeight: '600',
+        fill: 0xffffff,
+        stroke: { color: 0x000000, width: 4 },
+      },
+    });
+    name.anchor.set(0.5, 0);
+    name.position.set(0, TOKEN_RADIUS + 4);
+    name.scale.set(tokenNameScale(this.board.view.scale));
+    container.addChild(name);
+
+    const selection = new Graphics()
+      .circle(0, 0, TOKEN_RADIUS + 6)
+      .stroke({ width: 3, color: SELECTION_COLOR });
+    selection.visible = token.id === this.board.viewer.selectedId;
+    // Under the face, so the pointer on the rim is drawn over the ring.
+    container.addChildAt(selection, 0);
+
+    // A green tick in the top right corner once the token has acted this turn; it stays put when the token turns.
+    const corner = TOKEN_RADIUS * Math.SQRT1_2;
+    const actedBadge = new Graphics()
+      .circle(0, 0, ACTED_BADGE_RADIUS)
+      .fill({ color: 0x2e9e4f })
+      .stroke({ width: 2, color: 0xffffff })
+      .moveTo(-4.5, 0.5)
+      .lineTo(-1.5, 3.5)
+      .lineTo(4.5, -3)
+      .stroke({ width: 2.5, color: 0xffffff, cap: 'round', join: 'round' });
+    actedBadge.position.set(corner, -corner);
+    actedBadge.visible = false;
+    container.addChild(actedBadge);
+
+    const stateBadges = new Container();
+    container.addChild(stateBadges);
+
+    container.on('pointerdown', (e: FederatedPointerEvent) =>
+      this.events.pointerDown(token.id, container, e),
+    );
+    container.on('pointerover', () => this.events.pointerOver(token.id));
+    container.on('pointerout', () => this.board.callbacks.hoverToken(null, 0, 0, 0));
+    const view = {
+      container,
+      face,
+      pointer,
+      name,
+      token,
+      signature,
+      selection,
+      actedBadge,
+      stateBadges,
+      statesSignature: '',
+    };
+    this.face(view, token.rotation ?? 0);
+    return view;
+  }
+
+  /**
+   * The badges of the token's states along the left of its rim, from the lower left up to the top; past
+   * {@link MAX_STATE_BADGES} the last one counts the rest. A state set for some turns shows how many are left.
+   */
+  private syncStateBadges(view: TokenView, shown: readonly StateBadge[]): void {
+    const signature = stateBadgesSignature(shown);
+    if (signature === view.statesSignature) {
+      return;
+    }
+    view.statesSignature = signature;
+    view.stateBadges.removeChildren().forEach((child) => child.destroy({ children: true }));
+    const overflow = shown.length > MAX_STATE_BADGES;
+    const badges = overflow ? shown.slice(0, MAX_STATE_BADGES - 1) : shown;
+    const place = (index: number): { x: number; y: number } => {
+      const angle = ((STATE_BADGE_FIRST_ANGLE + index * STATE_BADGE_STEP) * Math.PI) / 180;
+      const distance = TOKEN_RADIUS + 2;
+      return { x: Math.cos(angle) * distance, y: Math.sin(angle) * distance };
+    };
+    badges.forEach(({ state: s, turnsLeft }, index) => {
+      const badge = new Container();
+      badge.position.copyFrom(place(index));
+      badge.addChild(
+        new Graphics()
+          .circle(0, 0, STATE_BADGE_RADIUS)
+          .fill({ color: STATE_BADGE_COLOR })
+          .stroke({ width: 1.5, color: 0xffffff }),
+      );
+      this.loadStateIcon(s.icon)
+        .then((texture) => {
+          if (badge.destroyed) {
+            return;
+          }
+          const icon = new Sprite(texture);
+          icon.anchor.set(0.5);
+          icon.scale.set(STATE_ICON_SIZE / texture.width);
+          badge.addChildAt(icon, 1);
+          this.board.requestRender();
+        })
+        .catch((error) => console.error('Could not draw a state icon', error));
+      if (turnsLeft !== null) {
+        const turns = new Text({
+          text: String(turnsLeft),
+          style: {
+            fontFamily: 'system-ui, sans-serif',
+            fontSize: 10,
+            fontWeight: '700',
+            fill: 0xffd60a,
+            stroke: { color: 0x000000, width: 3 },
+          },
+        });
+        turns.anchor.set(0.5);
+        turns.position.set(-STATE_BADGE_RADIUS + 1, STATE_BADGE_RADIUS - 2);
+        badge.addChild(turns);
+      }
+      view.stateBadges.addChild(badge);
+    });
+    if (overflow) {
+      const more = new Container();
+      more.position.copyFrom(place(MAX_STATE_BADGES - 1));
+      more.addChild(
+        new Graphics()
+          .circle(0, 0, STATE_BADGE_RADIUS)
+          .fill({ color: STATE_BADGE_COLOR })
+          .stroke({ width: 1.5, color: 0xffffff }),
+      );
+      const count = new Text({
+        text: `+${shown.length - badges.length}`,
+        style: {
+          fontFamily: 'system-ui, sans-serif',
+          fontSize: 10,
+          fontWeight: '700',
+          fill: 0xffffff,
+        },
+      });
+      count.anchor.set(0.5);
+      more.addChild(count);
+      view.stateBadges.addChild(more);
+    }
+  }
+
+  /** A state icon drawn white, as a texture; made once per icon. */
+  private loadStateIcon(icon: string): Promise<Texture> {
+    return this.board.textures.get(`state:${icon}`, async () => {
+      const image = new Image();
+      image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(iconSvg(stateIcon(icon), '#ffffff', 48))}`;
+      await image.decode();
+      return { texture: Texture.from(image, true) };
+    });
+  }
+
+  private addImage(container: Container, url: string, initialsText: Text): void {
+    this.board
+      .loadTexture(url)
+      .then((texture) => {
+        if (container.destroyed) {
+          return;
+        }
+        const sprite = new Sprite(texture);
+        sprite.anchor.set(0.5);
+        sprite.scale.set((TOKEN_RADIUS * 2) / Math.min(texture.width, texture.height));
+        const mask = new Graphics().circle(0, 0, TOKEN_RADIUS - 2).fill(0xffffff);
+        sprite.mask = mask;
+        container.addChildAt(mask, 1);
+        container.addChildAt(sprite, 2);
+        initialsText.visible = false;
+        this.board.requestRender();
+      })
+      .catch((error) => console.error('Could not load token image', error));
+  }
+
+  /**
+   * With the select tool every token can be hovered, to show its states and wounds; only those the viewer may move
+   * take a press, the others leave it to the board (which pans).
+   */
+  private applyInteractivity(view: TokenView): void {
+    const hoverable = this.board.viewer.tool === 'select';
+    const draggable = hoverable && this.canDrag(view.token);
+    view.container.eventMode = hoverable ? 'static' : 'none';
+    view.container.cursor = !draggable
+      ? 'default'
+      : this.board.viewer.rotateHeld
+        ? 'crosshair'
+        : 'grab';
+  }
+}

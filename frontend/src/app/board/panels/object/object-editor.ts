@@ -1,0 +1,269 @@
+import { Component, inject, input, output } from '@angular/core';
+import { MapObject, MAX_VISION_RADIUS, UpdateObjectCommand } from '../../../core/models';
+import { readNumberField } from '../../../core/number-field';
+import { BoardActions } from '../../../pages/board/board-actions';
+import { ImageColorSelector } from '../../image-color-selector';
+import { ObjectShapeFields } from './object-shape-fields';
+import { checkedOf, valueOf } from '../../../ui/dom-events';
+
+/** How opaque darkness starts, so that the players see the floor where their PCs see into it. */
+export const DARKNESS_OPACITY = 0.6;
+
+/** The title of an object's color field: what the color is for. */
+export const OBJECT_COLOR_TITLE = 'The color of the object when it has no image';
+
+/** A picture uploaded for the selected object, to set once stored. */
+export interface ObjectPictureFile {
+  objectId: string;
+  file: File;
+}
+
+/** The update command for an object with some fields changed. */
+export function objectCommand(
+  o: MapObject,
+  change: Partial<UpdateObjectCommand>,
+): UpdateObjectCommand {
+  return {
+    objectId: o.id,
+    name: o.name ?? '',
+    imageId: o.imageId,
+    width: o.width,
+    height: o.height,
+    playersCanMove: o.playersCanMove,
+    revealed: o.revealed,
+    blocksVision: o.blocksVision,
+    round: o.round,
+    color: o.color,
+    description: o.description ?? '',
+    visionLimit: o.visionLimit,
+    opacity: o.opacity,
+    ...change,
+  };
+}
+
+/**
+ * The GM's editor of an object on the map: name, description, picture or color, shape and size, rotation, opacity,
+ * whether players may move and turn it, whether they can see it, and whether it blocks the PCs' view or is darkness
+ * they see only a few squares into. Each field changes the object when it is left (a picture once chosen); Done
+ * closes the editor.
+ */
+@Component({
+  selector: 'app-object-editor',
+  imports: [ImageColorSelector, ObjectShapeFields],
+  template: `
+    @let o = object();
+    <fieldset>
+      <legend class="ellipsis" [title]="'Edit ' + (o.name ?? '')">Edit {{ o.name }}</legend>
+      <label class="field"
+        >Name
+        <input maxlength="50" [value]="o.name" (change)="onName(o, $event)" />
+      </label>
+      <label class="field"
+        >Description
+        <textarea
+          rows="5"
+          maxlength="2000"
+          [value]="o.description ?? ''"
+          (change)="onDescription(o, $event)"
+        ></textarea>
+      </label>
+      <p class="hint">
+        Shown to the players once the object is revealed. Markdown: **bold**, *italic*, - lists,
+        [links](url).
+      </p>
+      <app-image-color-selector
+        imageType="OBJECT"
+        [colorTitle]="colorTitle"
+        [loadImages]="actions.loadObjectImages"
+        [imageUrl]="actions.imageUrl"
+        [currentImageId]="o.imageId"
+        [resetKey]="o.id"
+        [clearable]="!!o.imageId"
+        [color]="o.color"
+        (fileChosen)="actions.setObjectPicture({ objectId: o.id, file: $event })"
+        (imageChosen)="actions.updateObject(command(o, { imageId: $event.id }))"
+        (cleared)="actions.updateObject(command(o, { imageId: null }))"
+        (colorChange)="actions.updateObject(command(o, { color: $event }))"
+      />
+      <app-object-shape-fields
+        [group]="'shape-' + o.id"
+        [round]="o.round"
+        [width]="o.width"
+        [height]="o.height"
+        (roundChange)="actions.updateObject(command(o, { round: $event }))"
+        (widthChange)="actions.updateObject(command(o, { width: $event }))"
+        (heightChange)="actions.updateObject(command(o, { height: $event }))"
+      />
+      <label class="field"
+        >Rotation (degrees)
+        <input type="number" step="15" [value]="o.rotation" (change)="onRotation(o, $event)" />
+      </label>
+      <label class="field" title="How see-through the object is drawn, its image included"
+        >Opacity (%)
+        <input
+          type="number"
+          min="10"
+          max="100"
+          step="10"
+          [value]="percent(o.opacity)"
+          (change)="onOpacity(o, $event)"
+        />
+      </label>
+      <label class="field check">
+        <input
+          type="checkbox"
+          [checked]="o.playersCanMove"
+          (change)="actions.updateObject(command(o, { playersCanMove: checkedOf($event) }))"
+        />
+        Players can move and turn it
+      </label>
+      <label class="field check">
+        <input
+          type="checkbox"
+          [checked]="o.revealed"
+          (change)="actions.updateObject(command(o, { revealed: checkedOf($event) }))"
+        />
+        Shown to the players
+      </label>
+      <label
+        class="field check"
+        title="With fog of war, the PCs cannot see past it, like a boulder or a tall bookcase"
+      >
+        <input
+          type="checkbox"
+          [checked]="o.blocksVision"
+          (change)="actions.updateObject(command(o, { blocksVision: checkedOf($event) }))"
+        />
+        Blocks field of vision
+      </label>
+      <label
+        class="field check"
+        title="With fog of war, the PCs see only a few squares into it, from inside or outside, like magical darkness"
+      >
+        <input
+          type="checkbox"
+          [checked]="o.visionLimit !== null"
+          (change)="onDarkness(o, $event)"
+        />
+        Darkness
+      </label>
+      @if (o.visionLimit !== null) {
+        <label class="field"
+          >Vision inside (squares)
+          <input
+            type="number"
+            min="0"
+            [max]="maxVision"
+            step="1"
+            [value]="o.visionLimit"
+            (change)="onVisionLimit(o, $event)"
+          />
+        </label>
+      }
+      <button type="button" class="done" (click)="done.emit()">Done</button>
+    </fieldset>
+  `,
+  styles: `
+    /* The fieldset is an entry of the object panel, like the one this editor takes the place of. */
+    :host {
+      display: contents;
+    }
+    legend {
+      max-width: 100%;
+      font-weight: 600;
+    }
+    .done {
+      align-self: flex-end;
+    }
+  `,
+})
+export class ObjectEditor {
+  readonly object = input.required<MapObject>();
+  /** The Done button: back to the formatted description. */
+  readonly done = output<void>();
+
+  /** Changes, turns and pictures the object, and searches the object images for reusing an existing picture. */
+  protected readonly actions = inject(BoardActions);
+
+  protected readonly maxVision = MAX_VISION_RADIUS;
+  protected readonly colorTitle = OBJECT_COLOR_TITLE;
+  protected readonly command = objectCommand;
+
+  protected onDescription(o: MapObject, event: Event): void {
+    const description = valueOf(event).trim();
+    if (description !== (o.description ?? '')) {
+      this.actions.updateObject(this.command(o, { description }));
+    }
+  }
+
+  protected onName(o: MapObject, event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const name = input.value.trim();
+    if (!name) {
+      input.value = o.name ?? '';
+      return;
+    }
+    if (name !== o.name) {
+      this.actions.updateObject(this.command(o, { name }));
+    }
+  }
+
+  /**
+   * Turns darkness on, at first with no vision inside it, or off again. Darkness starts see-through, so the players
+   * see the floor where their PCs see into it; an object the GM has already faded keeps its opacity.
+   */
+  protected onDarkness(o: MapObject, event: Event): void {
+    if (!checkedOf(event)) {
+      this.actions.updateObject(this.command(o, { visionLimit: null }));
+      return;
+    }
+    const opacity = o.opacity === 1 ? DARKNESS_OPACITY : o.opacity;
+    this.actions.updateObject(this.command(o, { visionLimit: 0, opacity }));
+  }
+
+  protected percent(opacity: number): number {
+    return Math.round(opacity * 100);
+  }
+
+  /** A whole percentage from 10 to 100. */
+  protected onOpacity(o: MapObject, event: Event): void {
+    const percent = readNumberField(event.target as HTMLInputElement, {
+      current: this.percent(o.opacity),
+      min: 10,
+      max: 100,
+      decimals: 0,
+    });
+    if (percent !== null) {
+      this.actions.updateObject(this.command(o, { opacity: percent / 100 }));
+    }
+  }
+
+  /** A whole number of squares from 0 to the longest vision. */
+  protected onVisionLimit(o: MapObject, event: Event): void {
+    const visionLimit = readNumberField(event.target as HTMLInputElement, {
+      current: o.visionLimit ?? 0,
+      min: 0,
+      max: MAX_VISION_RADIUS,
+      decimals: 0,
+    });
+    if (visionLimit !== null) {
+      this.actions.updateObject(this.command(o, { visionLimit }));
+    }
+  }
+
+  /** Degrees to two decimals, any number of turns: 370 and -350 are both 10. */
+  protected onRotation(o: MapObject, event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const value = readNumberField(input, { current: o.rotation, decimals: 2 });
+    if (value === null) {
+      return;
+    }
+    const rotation = Math.round((((value % 360) + 360) % 360) * 100) / 100;
+    input.value = String(rotation);
+    if (rotation !== o.rotation) {
+      this.actions.rotateObjectTo(o.id, rotation);
+    }
+  }
+
+  protected readonly checkedOf = checkedOf;
+}

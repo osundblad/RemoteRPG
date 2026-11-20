@@ -1,21 +1,14 @@
-import { HttpErrorResponse } from '@angular/common/http';
-import {
-  Component,
-  computed,
-  ElementRef,
-  inject,
-  linkedSignal,
-  signal,
-  viewChildren,
-} from '@angular/core';
+import { Component, computed, ElementRef, inject, signal, viewChildren } from '@angular/core';
 import { BoardStore } from '../core/board.store';
 import { GeneratorApiService } from '../core/generator-api.service';
 import { DERIVED_SECTIONS, DerivedSection, DerivedValue } from '../core/models';
 import { Icon } from '../ui/icon';
 import { SaveBar } from '../ui/save-bar';
 import { moveItem, RowReorder, ReorderHandle, ReorderRow } from '../ui/row-reorder';
+import { CampaignDraft, CampaignListDraft } from './campaign-draft';
 import { MAX_STAT_NAME } from './campaign-stats-editor';
-import { sameJson } from '../core/same-json';
+import { SaveRun } from './save-run';
+import { valueOf } from '../ui/dom-events';
 
 /** The server takes at most this many derived values. */
 export const MAX_DERIVED_VALUES = 20;
@@ -152,10 +145,10 @@ const SECTION_LABELS: Record<DerivedSection, string> = {
 
     <app-save-bar
       [dirty]="dirty()"
-      [saving]="saving()"
-      [saved]="saved()"
+      [saving]="saveRun.saving()"
+      [saved]="saveRun.saved()"
       [problem]="problem()"
-      [error]="error()"
+      [error]="saveRun.error()"
       (revert)="revert()"
       (save)="save()"
     >
@@ -235,23 +228,20 @@ export class CampaignDerivedValuesEditor {
   protected readonly sectionLabels = SECTION_LABELS;
   protected readonly example = "Skadebonus: $STY + $STO > 25 ? '+T6' : ''";
 
-  // The same content again (a resync after a reconnect) keeps the draft being edited.
-  private readonly storedDerived = computed<readonly DerivedValue[]>(
+  /** The derived values as saved and as edited. */
+  private readonly derived = new CampaignListDraft<DerivedValue>(
     () => this.board.board()?.derivedValues ?? [],
-    { equal: sameJson },
   );
   /** The derived values being edited; starts again from the saved ones whenever they change. */
-  protected readonly derivedDraft = linkedSignal<DerivedValue[]>(() =>
-    this.storedDerived().map((d) => ({ ...d })),
-  );
+  protected readonly derivedDraft = this.derived.draft;
   protected readonly maxTablesProjects = MAX_TABLES_PROJECTS;
-  // The same content again (a resync after a reconnect) keeps the draft being edited.
-  private readonly storedTables = computed<readonly string[]>(
+  /** The tables projects as saved and as chosen. */
+  private readonly tables = new CampaignDraft<string[]>(
     () => this.board.board()?.tablesProjectIds ?? [],
-    { equal: sameJson },
+    (ids) => [...ids],
   );
   /** The tables projects being chosen, in order; starts again from the saved ones whenever they change. */
-  protected readonly tablesDraft = linkedSignal<string[]>(() => [...this.storedTables()]);
+  protected readonly tablesDraft = this.tables.draft;
   /** The GM's own table projects (none without a sign-in). */
   private readonly ownProjects = signal<readonly ProjectChoice[]>([]);
   /** Other game masters' public table projects. */
@@ -295,12 +285,12 @@ export class CampaignDerivedValuesEditor {
   /** Adds a row to choose a project in. */
   protected addTables(): void {
     this.tablesDraft.update((list) => [...list, '']);
-    this.error.set(null);
+    this.saveRun.error.set(null);
   }
 
   protected setTables(index: number, id: string): void {
     this.tablesDraft.update((list) => list.map((p, i) => (i === index ? id : p)));
-    this.error.set(null);
+    this.saveRun.error.set(null);
   }
 
   protected removeTables(index: number): void {
@@ -312,15 +302,9 @@ export class CampaignDerivedValuesEditor {
     (from, to) => this.tablesDraft.update((list) => moveItem(list, from, to)),
   );
   private readonly derivedNameInputs = viewChildren<ElementRef<HTMLInputElement>>('derivedName');
-  protected readonly saving = signal(false);
-  protected readonly saved = signal(false);
-  protected readonly error = signal<string | null>(null);
+  protected readonly saveRun = new SaveRun();
 
-  protected readonly dirty = computed(
-    () =>
-      JSON.stringify(this.tablesDraft()) !== JSON.stringify(this.storedTables()) ||
-      JSON.stringify(this.derivedDraft()) !== JSON.stringify(this.storedDerived()),
-  );
+  protected readonly dirty = computed(() => this.tables.dirty() || this.derived.dirty());
 
   /** Why the draft cannot be saved, or null. */
   protected readonly problem = computed(() => {
@@ -345,57 +329,45 @@ export class CampaignDerivedValuesEditor {
   });
 
   protected updateDerived(index: number, change: Partial<DerivedValue>): void {
-    this.derivedDraft.update((list) => list.map((d, i) => (i === index ? { ...d, ...change } : d)));
-    this.error.set(null);
+    this.derived.update(index, change);
+    this.saveRun.error.set(null);
   }
 
   protected removeDerived(index: number): void {
-    this.derivedDraft.update((list) => list.filter((_, i) => i !== index));
+    this.derived.remove(index);
   }
 
   protected addDerived(): void {
-    this.derivedDraft.update((list) => [...list, { name: '', section: 'weapons', formula: '' }]);
-    setTimeout(() => this.derivedNameInputs().at(-1)?.nativeElement.focus());
+    this.derived.addAndFocus({ name: '', section: 'weapons', formula: '' }, this.derivedNameInputs);
   }
 
   protected sectionOf(event: Event): DerivedSection {
-    return (event.target as HTMLSelectElement).value as DerivedSection;
+    return valueOf(event) as DerivedSection;
   }
 
   protected revert(): void {
-    this.derivedDraft.set(this.storedDerived().map((d) => ({ ...d })));
-    this.tablesDraft.set([...this.storedTables()]);
-    this.error.set(null);
+    this.derived.revert();
+    this.tables.revert();
+    this.saveRun.error.set(null);
   }
 
   /** Saves the derived values and their tables projects; the campaign's stats stay as they are saved. */
   protected async save(): Promise<void> {
-    this.saving.set(true);
-    this.error.set(null);
-    try {
-      await this.board.saveCampaignStats(
-        [...(this.board.board()?.stats ?? [])],
-        undefined,
-        this.derivedDraft().map((d) => ({
-          name: d.name.trim(),
-          section: d.section,
-          formula: d.formula.trim(),
-        })),
-        this.tablesDraft(),
-      );
-      this.saved.set(true);
-    } catch (e) {
-      this.error.set(
-        e instanceof HttpErrorResponse && typeof e.error?.message === 'string'
-          ? e.error.message
-          : 'Could not save the derived values.',
-      );
-    } finally {
-      this.saving.set(false);
-    }
+    await this.saveRun.run(
+      () =>
+        this.board.saveCampaignStats(
+          [...(this.board.board()?.stats ?? [])],
+          undefined,
+          this.derivedDraft().map((d) => ({
+            name: d.name.trim(),
+            section: d.section,
+            formula: d.formula.trim(),
+          })),
+          this.tablesDraft(),
+        ),
+      'Could not save the derived values.',
+    );
   }
 
-  protected valueOf(event: Event): string {
-    return (event.target as HTMLInputElement).value;
-  }
+  protected readonly valueOf = valueOf;
 }

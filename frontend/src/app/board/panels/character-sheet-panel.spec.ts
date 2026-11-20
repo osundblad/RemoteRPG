@@ -5,7 +5,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { BoardStore } from '../../core/board.store';
+import { BoardActions } from '../../pages/board/board-actions';
 import { CampaignStat, CharacterSheet, Gear, HitPoints, Token } from '../../core/models';
 import { CharacterSheetPanel } from './character-sheet-panel';
 
@@ -154,7 +154,7 @@ describe('CharacterSheetPanel', () => {
     TestBed.configureTestingModule({
       providers: [
         {
-          provide: BoardStore,
+          provide: BoardActions,
           useValue: {
             changedSheet,
             loadSheet,

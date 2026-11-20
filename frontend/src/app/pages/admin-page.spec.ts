@@ -63,7 +63,7 @@ const importedInfo: SessionInfo = {
 
 async function render(
   campaigns: AdminSession[] = [campaign],
-  authStatus: AuthStatus = { loginRequired: false, canHost: true, email: null },
+  authStatus: AuthStatus | Error = { loginRequired: false, canHost: true, email: null },
 ) {
   const importSession = vi.fn(() => of(importedInfo));
   const joinSession = vi.fn(() => of(importedInfo));
@@ -76,6 +76,15 @@ async function render(
   const adminEnter = vi.fn((sessionId: string) => of({ ...importedInfo, sessionId }));
   const renameImage = vi.fn((_sessionId: string, imageId: string, name: string) =>
     of({ ...images.find((i) => i.id === imageId)!, name }),
+  );
+  const importImages = vi.fn(() =>
+    of({
+      images: [
+        { ...images[0], id: 'img-3', name: 'Orc' },
+        { ...images[0], id: 'img-4', name: 'Troll' },
+      ],
+      skipped: 0,
+    }),
   );
   const navigate = vi.fn(async () => true);
   const me = signal<SessionInfo | null>({
@@ -94,11 +103,13 @@ async function render(
         useValue: {
           adminSessions,
           adminEnter,
-          authStatus: () => of(authStatus),
+          authStatus: () =>
+            authStatus instanceof Error ? throwError(() => authStatus) : of(authStatus),
           deleteAdminSession,
           setCampaignOwner,
           adminSessionImages,
           renameImage,
+          importImages,
           adminImageUrl: (sessionId: string, imageId: string) => `/img/${sessionId}/${imageId}`,
           exportSessionUrl: (sessionId: string) => `/export/${sessionId}`,
           importSession,
@@ -196,6 +207,14 @@ describe('AdminPage', () => {
 
     expect(importButton(root)).toBeDefined();
     expect(root.querySelector('a.export')).not.toBeNull();
+  });
+
+  it('offers everything while the server cannot say who the caller is: it refuses what they may not', async () => {
+    const { root } = await render([campaign], new Error('offline'));
+
+    expect(importButton(root)).toBeDefined();
+    expect(root.querySelector('a.export')).not.toBeNull();
+    expect(root.textContent).toContain('All campaigns stored on this RemoteRPG server.');
   });
 
   it('offers no import to a GM who is not an approved user', async () => {
@@ -451,25 +470,51 @@ describe('AdminPage', () => {
   });
 
   it('shows the images of the campaign opened last, when an earlier one answers later', async () => {
-    const { fixture, adminSessionImages } = await render();
+    const other: AdminSession = { ...campaign, id: 'session-3', name: 'The Sunken Keep' };
+    const { fixture, root, adminSessionImages } = await render([campaign, other]);
     const slow = new Subject<ImageInfo[]>();
     adminSessionImages.mockImplementation((sessionId: string) =>
-      sessionId === 'first' ? slow : of(images),
+      sessionId === 'session-2' ? slow : of(images),
     );
-    const page = fixture.componentInstance as unknown as {
-      toggleImages(id: string): Promise<void>;
-      images(): ImageInfo[];
-      imagesLoading(): boolean;
-    };
+    const manage = () =>
+      [...root.querySelectorAll('button')].filter((b) => b.textContent?.includes('(manage)'));
 
-    const first = page.toggleImages('first');
-    await page.toggleImages('second');
+    manage()[0].click();
+    fixture.detectChanges();
+    manage()[0].click(); // now the only one: The Sunken Keep's
+    fixture.detectChanges();
+    await fixture.whenStable();
     slow.next([{ ...images[0], id: 'from-first' }]);
     slow.complete();
-    await first;
+    await fixture.whenStable();
+    fixture.detectChanges();
 
-    expect(page.images().map((i) => i.id)).toEqual(images.map((i) => i.id));
-    expect(page.imagesLoading()).toBe(false);
+    expect(root.querySelectorAll('tr.images-row')).toHaveLength(1);
+    expect(root.querySelectorAll('tr.images-row img.thumb')).toHaveLength(images.length);
+    expect(root.querySelector('tr.images-row')?.textContent).not.toContain('Loading images...');
+    expect(
+      [...root.querySelectorAll('tr.images-row img.thumb')].map((i) => i.getAttribute('src')),
+    ).toEqual(['/img/session-3/img-2', '/img/session-3/img-1']);
+  });
+
+  it('counts the token images imported into a campaign in its row', async () => {
+    const { fixture, root } = await render();
+    (
+      [...root.querySelectorAll('button')].find((b) =>
+        b.textContent?.includes('(manage)'),
+      ) as HTMLButtonElement
+    ).click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    chooseFile(root.querySelector('tr.images-row')!, 'monsters.zip');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(
+      root.querySelector('tbody tr button.link')?.textContent?.replace(/\s+/g, ' ').trim(),
+    ).toBe('9 (hide)');
   });
 
   it('marks the current campaign and warns that deleting it removes the GM from the game', async () => {

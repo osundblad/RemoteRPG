@@ -1,10 +1,12 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 import { SessionSettings } from '../../core/models';
+import { provideBoardActions } from '../../../testing/board-actions';
 import { RulesPanel } from './rules-panel';
 
 describe('RulesPanel', () => {
-  it('emits the complete settings when one option changes', () => {
+  it('sends the complete settings when one option changes', () => {
+    const actions = provideBoardActions();
     const fixture = TestBed.createComponent(RulesPanel);
     fixture.componentRef.setInput('settings', {
       playersMoveAnyPc: true,
@@ -14,7 +16,7 @@ describe('RulesPanel', () => {
     } satisfies SessionSettings);
     fixture.detectChanges();
     const emitted: SessionSettings[] = [];
-    fixture.componentInstance.settingsChange.subscribe((s) => emitted.push(s));
+    actions.updateSettings.mockImplementation((s) => emitted.push(s));
 
     const boxes = fixture.nativeElement.querySelectorAll(
       'input[type=checkbox]',
@@ -36,6 +38,7 @@ describe('RulesPanel', () => {
   });
 
   it('holds only the rules of the whole campaign; the map options are in the Map panel', () => {
+    provideBoardActions();
     const fixture = TestBed.createComponent(RulesPanel);
     fixture.componentRef.setInput('settings', {
       playersMoveAnyPc: false,
@@ -52,6 +55,7 @@ describe('RulesPanel', () => {
   });
 
   it('has a rule for letting players draw', () => {
+    const actions = provideBoardActions();
     const fixture = TestBed.createComponent(RulesPanel);
     fixture.componentRef.setInput('settings', {
       playersMoveAnyPc: false,
@@ -61,7 +65,7 @@ describe('RulesPanel', () => {
     } satisfies SessionSettings);
     fixture.detectChanges();
     const emitted: SessionSettings[] = [];
-    fixture.componentInstance.settingsChange.subscribe((s) => emitted.push(s));
+    actions.updateSettings.mockImplementation((s) => emitted.push(s));
 
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelector('fieldset legend')?.textContent?.trim()).toBe('Players');

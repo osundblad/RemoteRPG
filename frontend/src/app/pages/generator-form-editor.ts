@@ -1,4 +1,5 @@
 import { Component, input, output } from '@angular/core';
+import { valueOf } from '../ui/dom-events';
 
 /** A form's text, edited as plain text, with how its roll tags are written. */
 @Component({
@@ -48,7 +49,5 @@ export class GeneratorFormEditor {
   protected readonly conditional = "${$sty > 15 ? 'stark' : 'svag'}";
   protected readonly escapedExpression = '$${';
 
-  protected valueOf(event: Event): string {
-    return (event.target as HTMLTextAreaElement).value;
-  }
+  protected readonly valueOf = valueOf;
 }

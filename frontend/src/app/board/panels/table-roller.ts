@@ -1,7 +1,10 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { attributeLines } from '../../core/generator';
-import { errorText, GeneratorApiService } from '../../core/generator-api.service';
+import { errorText } from '../../core/api-error';
+import { GeneratorApiService } from '../../core/generator-api.service';
+import { readString, write } from '../../core/storage';
+import { valueOf } from '../../ui/dom-events';
 
 /** A table or form of one of the GM's projects that can be rolled from the board. */
 export interface RollableChoice {
@@ -164,9 +167,7 @@ export class TableRoller {
     return choiceKey(choice);
   }
 
-  protected valueOf(event: Event): string {
-    return (event.target as HTMLSelectElement).value;
-  }
+  protected readonly valueOf = valueOf;
 
   protected onToggle(event: Event): void {
     if ((event.target as HTMLDetailsElement).open && !this.loaded() && !this.loading()) {
@@ -255,17 +256,9 @@ export class TableRoller {
 }
 
 function loadChoice(): string | null {
-  try {
-    return localStorage.getItem(CHOICE_KEY);
-  } catch {
-    return null;
-  }
+  return readString(CHOICE_KEY);
 }
 
 function saveChoice(key: string): void {
-  try {
-    localStorage.setItem(CHOICE_KEY, key);
-  } catch {
-    // Remembering the choice is a convenience only.
-  }
+  write(CHOICE_KEY, key);
 }

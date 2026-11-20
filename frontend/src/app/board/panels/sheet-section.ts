@@ -1,4 +1,5 @@
 import { Component, input, linkedSignal } from '@angular/core';
+import { isArray, readJson, writeJson } from '../../core/storage';
 import { Icon } from '../../ui/icon';
 
 /** Where the character sheet remembers its folded sections in this browser: a JSON list of their names. */
@@ -6,22 +7,13 @@ export const SHEET_FOLDS_KEY = 'rrpg.sheet.foldedSections';
 
 /** The names in the list of folded sections kept under {@code key}; none when nothing readable is kept. */
 export function foldedSections(key: string): string[] {
-  try {
-    const stored: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
-    return Array.isArray(stored) ? stored.filter((s): s is string => typeof s === 'string') : [];
-  } catch {
-    return [];
-  }
+  return readJson(key, isArray, []).filter((s): s is string => typeof s === 'string');
 }
 
 /** Puts {@code name} in the list of folded sections kept under {@code key}, or takes it out. */
 export function rememberFolded(key: string, name: string, folded: boolean): void {
   const others = foldedSections(key).filter((s) => s !== name);
-  try {
-    localStorage.setItem(key, JSON.stringify(folded ? [...others, name] : others));
-  } catch {
-    // Remembering the layout is a convenience only.
-  }
+  writeJson(key, folded ? [...others, name] : others);
 }
 
 /**

@@ -1,7 +1,9 @@
 import { between, perlin, random, Random, wholeBetween } from './noise';
 import {
+  baseSpec,
+  detailLevel,
   flag,
-  number,
+  numberSetting,
   ObjectGenerator,
   ObjectSpec,
   PX_PER_SQUARE,
@@ -152,29 +154,23 @@ export const PONDS: ObjectGenerator = {
 
   spec(settings: Settings): ObjectSpec {
     const liquid = liquidOf(settings);
-    return {
+    return baseSpec({
       name: liquid.name,
-      description: '',
-      width: number(settings, 'width', 4, 1, 20),
-      height: number(settings, 'height', 3, 1, 20),
-      round: false,
+      width: numberSetting(PONDS, 'width', settings),
+      height: numberSetting(PONDS, 'height', settings),
       color: liquid.shallow,
-      opacity: 1,
-      blocksVision: false,
-      visionLimit: null,
-      image: true,
-    };
+    });
   },
 
   detailLevels: 2,
 
   draw(ctx: CanvasRenderingContext2D, settings: Settings, seed: number): void {
     const liquid = liquidOf(settings);
-    const w = number(settings, 'width', 4, 1, 20) * PX_PER_SQUARE;
-    const h = number(settings, 'height', 3, 1, 20) * PX_PER_SQUARE;
+    const w = numberSetting(PONDS, 'width', settings) * PX_PER_SQUARE;
+    const h = numberSetting(PONDS, 'height', settings) * PX_PER_SQUARE;
     const size = Math.min(w, h);
     const rand = random(seed);
-    const detail = Math.round(number(settings, 'detail', 2, 1, 2));
+    const detail = detailLevel(PONDS, settings);
     // Room round the pond for the bank, and for the stones on it when there are any.
     const margin = size * (flag(settings, 'stones') ? 0.15 : 0.1);
     const outline = shore(

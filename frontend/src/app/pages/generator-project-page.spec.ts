@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { Observable, of, throwError } from 'rxjs';
@@ -13,6 +14,7 @@ import {
 } from '../core/generator';
 import { GeneratorApiService } from '../core/generator-api.service';
 import { PendingSheetImport } from '../core/pending-sheet-import';
+import { GeneratorProjectHeader } from './generator-project-header';
 import { GeneratorProjectPage } from './generator-project-page';
 
 const project: GeneratorProject = {
@@ -204,8 +206,9 @@ describe('GeneratorProjectPage', () => {
 
     it('puts the cursor in the name, and Escape leaves it as it was with the focus back on the edit button', async () => {
       const { fixture, root, edit, field, updateProject, settle } = await open();
-      const page = fixture.componentInstance;
-      expect(page.editingProject()).toBe(true);
+      const header = fixture.debugElement.query(By.directive(GeneratorProjectHeader))
+        .componentInstance as GeneratorProjectHeader;
+      expect(header.editingProject()).toBe(true);
       expect(document.activeElement).toBe(field('Project name'));
       expect(root.querySelector('app-page-header h1')).toBeNull();
 
@@ -215,7 +218,7 @@ describe('GeneratorProjectPage', () => {
       );
       await settle();
 
-      expect(page.editingProject()).toBe(false);
+      expect(header.editingProject()).toBe(false);
       expect(field('Project name')).toBeNull();
       expect(updateProject).not.toHaveBeenCalled();
       expect(root.querySelector('app-page-header h1')?.textContent).toBe('Enchanted wood');

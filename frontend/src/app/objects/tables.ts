@@ -1,7 +1,8 @@
 import { between, perlin, random, Random, wholeBetween } from './noise';
 import {
+  baseSpec,
   flag,
-  number,
+  numberSetting,
   ObjectGenerator,
   ObjectSpec,
   PX_PER_SQUARE,
@@ -33,8 +34,8 @@ const isRound = (settings: Settings) => text(settings, 'shape') === 'round';
 
 /** The table's shorter side in squares: chairs need at least a square, or the top would be gone. */
 const shorterSide = (settings: Settings) => {
-  const width = number(settings, 'width', 2, 0.5, 8);
-  return isRound(settings) ? width : Math.min(width, number(settings, 'height', 1, 0.5, 8));
+  const width = numberSetting(TABLES, 'width', settings);
+  return isRound(settings) ? width : Math.min(width, numberSetting(TABLES, 'height', settings));
 };
 const hasChairs = (settings: Settings) => flag(settings, 'chairs') && shorterSide(settings) >= 1;
 
@@ -98,19 +99,14 @@ export const TABLES: ObjectGenerator = {
 
   spec(settings: Settings): ObjectSpec {
     const round = isRound(settings);
-    const width = number(settings, 'width', 2, 0.5, 8);
-    return {
+    const width = numberSetting(TABLES, 'width', settings);
+    return baseSpec({
       name: round ? 'Round table' : 'Table',
-      description: '',
       width,
-      height: round ? width : number(settings, 'height', 1, 0.5, 8),
+      height: round ? width : numberSetting(TABLES, 'height', settings),
       round,
       color: (WOODS[text(settings, 'wood')] ?? WOODS['oak']).color,
-      opacity: 1,
-      blocksVision: false,
-      visionLimit: null,
-      image: true,
-    };
+    });
   },
 
   draw(ctx: CanvasRenderingContext2D, settings: Settings, seed: number): void {

@@ -1,7 +1,8 @@
 import { between, perlin, random, Random, wholeBetween } from './noise';
 import {
+  baseSpec,
   flag,
-  number,
+  numberSetting,
   ObjectGenerator,
   ObjectSpec,
   PX_PER_SQUARE,
@@ -169,25 +170,19 @@ export const STONE_POOLS: ObjectGenerator = {
 
   spec(settings: Settings): ObjectSpec {
     const shape = shapeOf(settings);
-    const width = number(settings, 'width', 3, 1, 12);
+    const width = numberSetting(STONE_POOLS, 'width', settings);
     const water = waterOf(settings);
     const fountain = fountainOf(settings) !== 'none';
     const what = fountain ? 'fountain' : 'pool';
     const base = water ? what : `dry ${what}`;
     const condition = conditionOf(settings);
-    const name = condition === 'ruined' ? `ruined ${base}` : base;
-    return {
-      name: name.charAt(0).toUpperCase() + name.slice(1),
-      description: '',
+    return baseSpec({
+      name: condition === 'ruined' ? `ruined ${base}` : base,
       width,
-      height: shape === 'rectangle' ? number(settings, 'height', 2, 1, 12) : width,
+      height: shape === 'rectangle' ? numberSetting(STONE_POOLS, 'height', settings) : width,
       round: shape === 'round',
       color: water ? water.shallow : stoneOf(settings),
-      opacity: 1,
-      blocksVision: false,
-      visionLimit: null,
-      image: true,
-    };
+    });
   },
 
   draw(ctx: CanvasRenderingContext2D, settings: Settings, seed: number): void {

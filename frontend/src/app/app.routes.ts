@@ -1,7 +1,6 @@
 import { inject } from '@angular/core';
 import { CanActivateFn, Router, Routes } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
-import { ApiService } from './core/api.service';
+import { AuthService } from './core/auth.service';
 import { BoardStore } from './core/board.store';
 import { HomePage } from './pages/home-page';
 import { unsavedChangesGuard } from './ui/unsaved-drafts';
@@ -22,14 +21,9 @@ export const requireGm: CanActivateFn = async () => {
 };
 
 /** Whether the account signed in with Google is an admin or superadmin; false when that is not known. */
-async function isAdmin(api: ApiService): Promise<boolean> {
-  try {
-    const role = (await firstValueFrom(api.authStatus())).role;
-    return role === 'ADMIN' || role === 'SUPERADMIN';
-  } catch {
-    // Not known to be an admin.
-    return false;
-  }
+async function isAdmin(auth: AuthService): Promise<boolean> {
+  await auth.load(); // when the server cannot be asked, the status stays unknown: not known to be an admin
+  return auth.isAdmin();
 }
 
 /**
@@ -39,9 +33,9 @@ async function isAdmin(api: ApiService): Promise<boolean> {
 export const requireGmOrAdmin: CanActivateFn = async () => {
   const store = inject(BoardStore);
   const router = inject(Router);
-  const api = inject(ApiService);
+  const auth = inject(AuthService);
   const inCampaign = await store.restore();
-  if ((inCampaign && store.isGm()) || (await isAdmin(api))) {
+  if ((inCampaign && store.isGm()) || (await isAdmin(auth))) {
     return true;
   }
   return router.parseUrl(inCampaign ? '/board' : '/');
@@ -54,9 +48,9 @@ export const requireGmOrAdmin: CanActivateFn = async () => {
 export const requireAdmin: CanActivateFn = async () => {
   const store = inject(BoardStore);
   const router = inject(Router);
-  const api = inject(ApiService);
+  const auth = inject(AuthService);
   const inCampaign = await store.restore();
-  return (await isAdmin(api)) || router.parseUrl(inCampaign ? '/board' : '/');
+  return (await isAdmin(auth)) || router.parseUrl(inCampaign ? '/board' : '/');
 };
 
 /**
@@ -66,18 +60,12 @@ export const requireAdmin: CanActivateFn = async () => {
 export const requireSignedIn: CanActivateFn = async () => {
   const store = inject(BoardStore);
   const router = inject(Router);
-  const api = inject(ApiService);
+  const auth = inject(AuthService);
   if (await store.restore()) {
     return true;
   }
-  try {
-    if ((await firstValueFrom(api.authStatus())).email) {
-      return true;
-    }
-  } catch {
-    // Not known to be signed in.
-  }
-  return router.parseUrl('/');
+  await auth.load(); // when the server cannot be asked, the status stays unknown: not known to be signed in
+  return auth.signedIn() || router.parseUrl('/');
 };
 
 /**

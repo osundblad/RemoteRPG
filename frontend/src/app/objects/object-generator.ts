@@ -86,13 +86,13 @@ export function text(settings: Settings, key: string, otherwise = ''): string {
   return typeof value === 'string' ? value : otherwise;
 }
 
-/** The setting as a number within [min, max], or its default when missing. */
-export function number(
+/** The setting as a number within [min, max], or its default when missing (see {@link numberSetting}). */
+function number(
   settings: Settings,
   key: string,
   otherwise: number,
-  min = -Infinity,
-  max = Infinity,
+  min: number,
+  max: number,
 ): number {
   const value = settings[key];
   const n = typeof value === 'number' && Number.isFinite(value) ? value : otherwise;
@@ -104,9 +104,50 @@ export function flag(settings: Settings, key: string): boolean {
   return settings[key] === true;
 }
 
-/** The label of a select field's chosen option. */
-export function optionLabel(field: Field, value: SettingValue): string {
-  return field.type === 'select' ? (field.options.find((o) => o.value === value)?.label ?? '') : '';
+/**
+ * The generator's number setting {@code key} within the bounds of its field, or the generator's default when missing:
+ * the field states the limits once, for the form, the object and its picture alike.
+ */
+export function numberSetting(generator: ObjectGenerator, key: string, settings: Settings): number {
+  const field = generator.fields.find((f) => f.key === key);
+  const otherwise = generator.defaults[key];
+  if (field?.type !== 'number' || typeof otherwise !== 'number') {
+    throw new Error(`The ${generator.id} generator has no number setting ${key}`);
+  }
+  return number(settings, key, otherwise, field.min, field.max);
+}
+
+/**
+ * The level of detail to draw with: the "detail" setting the generator page gives, from 1 to the generator's
+ * {@link ObjectGenerator.detailLevels}, the most detailed when missing.
+ */
+export function detailLevel(generator: ObjectGenerator, settings: Settings): number {
+  const levels = generator.detailLevels ?? 1;
+  return Math.round(number(settings, 'detail', levels, 1, levels));
+}
+
+/** What sets one generator's objects apart; {@link baseSpec} fills in the rest. */
+export type SpecParts = Pick<ObjectSpec, 'name' | 'width' | 'height' | 'color'> &
+  Partial<Pick<ObjectSpec, 'round' | 'opacity' | 'blocksVision' | 'visionLimit' | 'image'>>;
+
+/**
+ * The map object a generator describes, named with a capital first letter and without a description; unless the
+ * parts say otherwise, a solid rectangle with a picture that neither blocks vision nor is darkness. The fields keep
+ * the order objects.json has always had them in.
+ */
+export function baseSpec(parts: SpecParts): ObjectSpec {
+  return {
+    name: parts.name.charAt(0).toUpperCase() + parts.name.slice(1),
+    description: '',
+    width: parts.width,
+    height: parts.height,
+    round: parts.round ?? false,
+    color: parts.color,
+    opacity: parts.opacity ?? 1,
+    blocksVision: parts.blocksVision ?? false,
+    visionLimit: parts.visionLimit ?? null,
+    image: parts.image ?? true,
+  };
 }
 
 /** A color as {@code #rrggbb} made lighter (amount > 0) or darker (amount < 0), by up to 1. */

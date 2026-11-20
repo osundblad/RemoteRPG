@@ -4,10 +4,12 @@ import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { ConfirmDialog } from '../board/confirm-dialog';
 import { GeneratorProject, SampleSet } from '../core/generator';
-import { errorText, GeneratorApiService } from '../core/generator-api.service';
+import { errorText } from '../core/api-error';
+import { GeneratorApiService } from '../core/generator-api.service';
 import { Icon } from '../ui/icon';
 import { PageHeader } from '../ui/page-header';
 import { SECTION_HEADING_STYLES } from './page-styles';
+import { checkedOf, valueOf } from '../ui/dom-events';
 
 /** Wait this long after the last key before searching the public projects. */
 const SEARCH_DELAY_MS = 300;
@@ -290,18 +292,13 @@ export class GeneratorPage implements OnInit {
     void this.runSearch('');
   }
 
-  protected valueOf(event: Event): string {
-    return (event.target as HTMLInputElement).value;
-  }
+  protected readonly checkedOf = checkedOf;
+  protected readonly valueOf = valueOf;
 
   /** ", 2 forms" after the table count, nothing without forms. */
   protected formsText(project: GeneratorProject): string {
     const n = project.formCount ?? 0;
     return n === 0 ? '' : `, ${n} ${n === 1 ? 'form' : 'forms'}`;
-  }
-
-  protected checkedOf(event: Event): boolean {
-    return (event.target as HTMLInputElement).checked;
   }
 
   protected open(project: GeneratorProject): void {
@@ -361,7 +358,7 @@ export class GeneratorPage implements OnInit {
   }
 
   protected async setPublic(project: GeneratorProject, event: Event): Promise<void> {
-    const isPublic = this.checkedOf(event);
+    const isPublic = checkedOf(event);
     this.error.set(null);
     try {
       const updated = await firstValueFrom(

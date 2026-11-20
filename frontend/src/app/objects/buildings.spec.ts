@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BUILDINGS, ROOFS, roofHoles } from './buildings';
-import { pathPoints, recordingContext } from './recording-context';
+import { pathPoints, recordingContext } from '../../testing/recording-context';
 import { PX_PER_SQUARE } from './object-generator';
 
 const SEEDS = Array.from({ length: 40 }, (_, i) => i * 7919 + 1);

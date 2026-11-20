@@ -33,4 +33,22 @@ describe('RejoinKeysService', () => {
     localStorage.setItem('rrpg.rejoin', 'not json');
     expect(TestBed.inject(RejoinKeysService).get('AAAA')).toBeNull();
   });
+
+  it('leaves out an entry that is not whole, and keeps the others when remembering', () => {
+    localStorage.setItem(
+      'rrpg.rejoin',
+      JSON.stringify({
+        AAAA: 'k1',
+        BBBB: { rejoinKey: 'b', displayName: 'Gwen', role: 'KING' },
+        CCCC: { rejoinKey: 'c', displayName: 'Carl', role: 'PLAYER' },
+      }),
+    );
+    const service = TestBed.inject(RejoinKeysService);
+    expect(service.get('AAAA')).toBeNull();
+    expect(service.get('BBBB')).toBeNull();
+
+    service.remember('DDDD', { rejoinKey: 'd', displayName: 'Dora', role: 'GM' });
+    expect(service.get('CCCC')?.rejoinKey).toBe('c');
+    expect(service.get('DDDD')?.rejoinKey).toBe('d');
+  });
 });

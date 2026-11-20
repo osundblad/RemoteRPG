@@ -20,7 +20,8 @@ import { CharacterSheet, HitLocationBox } from '../core/models';
 import { Icon } from '../ui/icon';
 import { placeInViewport } from '../ui/viewport';
 import { closeFromBackdrop, suppressContextMenu } from './backdrop';
-import { errorText, MIN_CURRENT_HP } from './panels/character-sheet-panel';
+import { errorText } from '../core/api-error';
+import { MIN_CURRENT_HP } from './panels/sheet/sheet-rules';
 
 /** Above this max HP a location shows just its numbers: the damage boxes would not fit. */
 export const MAX_DAMAGE_BOXES = 50;

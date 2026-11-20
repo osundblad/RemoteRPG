@@ -1,4 +1,5 @@
 import { computed, Signal, signal, WritableSignal } from '@angular/core';
+import { readString, write } from '../../core/storage';
 import {
   inSavedOrder,
   loadSection,
@@ -145,17 +146,9 @@ export class SectionDock<T extends string> {
 
 /** Pinned unless this browser chose otherwise, so the pinnable section is in view from the start. */
 function loadPinned(key: string): boolean {
-  try {
-    return localStorage.getItem(key) !== 'false';
-  } catch {
-    return true;
-  }
+  return readString(key) !== 'false';
 }
 
 function savePinned(key: string, pinned: boolean): void {
-  try {
-    localStorage.setItem(key, String(pinned));
-  } catch {
-    // Remembering the layout is a convenience only.
-  }
+  write(key, String(pinned));
 }

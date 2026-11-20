@@ -75,10 +75,10 @@ export interface RandomTable {
   subTables?: RandomTable[];
 }
 
-/** A table with what may not work when it is rolled (for example a {@code $[name]} no table answers to). */
 /**
- * A table of a project. One uploaded broken, to be fixed in the Raw tab, has no {@code table} but the uploaded text in
- * {@code raw} and why it cannot be used in {@code problem}.
+ * A table of a project, with what may not work when it is rolled (for example a {@code $[name]} no table answers to).
+ * One uploaded broken, to be fixed in the Raw tab, has no {@code table} but the uploaded text in {@code raw} and why it
+ * cannot be used in {@code problem}.
  */
 export interface GeneratorTable {
   name: string;

@@ -2,6 +2,7 @@ import { Component, ElementRef, input, output, signal, viewChild } from '@angula
 import { MapInfo } from '../core/models';
 import { Icon } from '../ui/icon';
 import { moveItem, ReorderRow, RowReorder } from '../ui/row-reorder';
+import { checkedOf } from '../ui/dom-events';
 
 /**
  * Tabs for switching between the maps of the campaign. The game master also gets a checkbox per tab that shows
@@ -38,7 +39,7 @@ import { moveItem, ReorderRow, RowReorder } from '../ui/row-reorder';
               [checked]="map.revealed"
               [attr.aria-label]="'Show ' + map.name + ' to players'"
               title="Visible to players"
-              (change)="revealedChange.emit({ id: map.id, revealed: checked($event) })"
+              (change)="revealedChange.emit({ id: map.id, revealed: checkedOf($event) })"
             />
           }
           @if (editing() === map.id) {
@@ -233,9 +234,7 @@ export class MapTabs {
     }
   }
 
-  protected checked(event: Event): boolean {
-    return (event.target as HTMLInputElement).checked;
-  }
+  protected readonly checkedOf = checkedOf;
 
   protected startRename(map: MapInfo): void {
     if (!this.isGm()) {

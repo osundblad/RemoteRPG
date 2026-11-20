@@ -1,0 +1,67 @@
+import type { Application, Texture } from 'pixi.js';
+import type { TextureCache } from '../texture-cache';
+import type { BoardCallbacks, RenderState } from './board-api';
+import type { Tool } from './tools';
+import type { Viewport } from './viewport';
+
+/** Pixels per board square. */
+export const GRID_SIZE = 70;
+/** A token's radius, in board pixels. */
+export const TOKEN_RADIUS = 28;
+/** A note's booklet, in board pixels. */
+export const NOTE_WIDTH = 30;
+export const NOTE_HEIGHT = 38;
+/** How often a drag or turn under way is sent to the others; the release always sends where it ended. */
+export const DRAG_SEND_INTERVAL_MS = 40;
+/** The outline of the selected token or object, and its rotate handle. */
+export const SELECTION_COLOR = 0xffd60a;
+
+/**
+ * Who looks at the board and what they hold: the tool, their role and rights, the pen, what is selected and which
+ * keys are held. The board (PixiBoard) keeps it up to date; its pieces read it to decide what to draw and what a press
+ * may do.
+ */
+export interface Viewer {
+  tool: Tool;
+  penColor: string;
+  penWidth: number;
+  wallColor: string;
+  isGm: boolean;
+  canDraw: boolean;
+  canMoveAnyToken: boolean;
+  playersMoveAnyPc: boolean;
+  myParticipantId: string;
+  /** GM option: how thick (board pixels) doors are drawn as rectangles. */
+  doorThickness: number;
+  /** The selected token or object (ids never clash). */
+  selectedId: string | null;
+  /** The turn key is held: the selected token or object shows its rotate handle, and pressing one turns it. */
+  rotateHeld: boolean;
+  /** Shift is held: the wall eraser takes only the stretch between crossings, and a held press pulls views along. */
+  shiftHeld: boolean;
+}
+
+/**
+ * What the pieces of the board share: the application and the view, the viewer, the callbacks, the pictures, the
+ * state last drawn, and the way to have the board drawn again.
+ */
+export interface BoardContext {
+  readonly app: Application;
+  readonly view: Viewport;
+  readonly viewer: Viewer;
+  readonly callbacks: BoardCallbacks;
+  /** The board's textures; let go when the board is destroyed. */
+  readonly textures: TextureCache;
+
+  /** The picture at the URL as a texture, kept in {@link textures}. */
+  loadTexture(url: string): Promise<Texture>;
+
+  /** The state last drawn; null before the first one, and after the board was cleared. */
+  state(): RenderState | null;
+
+  /**
+   * Draws the board on the next animation frame. Everything that changes what is drawn asks for it: the board is
+   * only drawn when asked (or while pings animate), and asking several times before the frame draws it once.
+   */
+  requestRender(): void;
+}

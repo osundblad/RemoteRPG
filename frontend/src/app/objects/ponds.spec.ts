@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { random } from './noise';
 import { PX_PER_SQUARE } from './object-generator';
 import { LIQUIDS, placeStones, Pool, PONDS } from './ponds';
-import { pathPoints, recordingContext } from './recording-context';
+import { pathPoints, recordingContext } from '../../testing/recording-context';
 import { shore } from './shapes';
 
 /** A pond's layout, as the generator makes it, to place its stones on. */

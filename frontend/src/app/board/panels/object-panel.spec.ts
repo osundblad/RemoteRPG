@@ -1,11 +1,15 @@
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it } from 'vitest';
+import { By } from '@angular/platform-browser';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { MapObject, UpdateObjectCommand } from '../../core/models';
 import { SettingsService } from '../../core/settings.service';
+import { provideBoardActions, providedBoardActions } from '../../../testing/board-actions';
 import { colorSwatch, pickColor } from '../../../testing/dom-helpers';
 import { dataTransfer, dragEvent } from '../../../testing/drag-events';
 import { LIST_FILTER_FROM } from './entity-row-styles';
-import { DARKNESS_OPACITY, movedTo, NewObject, ObjectPanel } from './object-panel';
+import { movedTo, NewObject, ObjectPanel } from './object-panel';
+import { DARKNESS_OPACITY } from './object/object-editor';
+import { NewObjectForm } from './object/new-object-form';
 
 describe('movedTo', () => {
   const ids = ['a', 'b', 'c', 'd'];
@@ -24,13 +28,17 @@ describe('movedTo', () => {
 });
 
 describe('ObjectPanel import', () => {
+  beforeEach(() => provideBoardActions());
+
   it('lets the GM import an objects zip, and links to the object generator', () => {
     const fixture = TestBed.createComponent(ObjectPanel);
     fixture.componentRef.setInput('objects', []);
     fixture.detectChanges();
     const el: HTMLElement = fixture.nativeElement;
     const imported: File[] = [];
-    fixture.componentInstance.imported.subscribe((file) => imported.push(file));
+    providedBoardActions().importObjects.mockImplementation(
+      async (file) => void imported.push(file),
+    );
     const input = el.querySelector('input[aria-label="Objects zip file"]') as HTMLInputElement;
     const file = new File([new Uint8Array([1])], 'Forest.objects.zip', { type: 'application/zip' });
 
@@ -60,6 +68,8 @@ describe('ObjectPanel import', () => {
 });
 
 describe('ObjectPanel', () => {
+  beforeEach(() => provideBoardActions());
+
   const table: MapObject = {
     id: 'o1',
     name: 'Table',
@@ -112,9 +122,9 @@ describe('ObjectPanel', () => {
   });
 
   it('makes the selected object darkness, see-through and at first with no vision inside it', () => {
-    const { fixture, field } = setup(table);
+    const { field } = setup(table);
     const changes: UpdateObjectCommand[] = [];
-    fixture.componentInstance.changed.subscribe((c) => changes.push(c));
+    providedBoardActions().updateObject.mockImplementation((c) => changes.push(c));
     expect(field('Vision inside')).toBeFalsy();
 
     const darkness = field('Darkness');
@@ -127,9 +137,9 @@ describe('ObjectPanel', () => {
   });
 
   it('keeps the opacity of an object already faded when it becomes darkness', () => {
-    const { fixture, field } = setup({ ...table, opacity: 0.3 });
+    const { field } = setup({ ...table, opacity: 0.3 });
     const changes: UpdateObjectCommand[] = [];
-    fixture.componentInstance.changed.subscribe((c) => changes.push(c));
+    providedBoardActions().updateObject.mockImplementation((c) => changes.push(c));
     const darkness = field('Darkness');
     darkness.checked = true;
     darkness.dispatchEvent(new Event('change'));
@@ -144,9 +154,9 @@ describe('ObjectPanel', () => {
   }
 
   it('sets the opacity as a whole percentage from 10 to 100, keeping it when the field is cleared', () => {
-    const { fixture, field } = setup(table);
+    const { field } = setup(table);
     const changes: UpdateObjectCommand[] = [];
-    fixture.componentInstance.changed.subscribe((c) => changes.push(c));
+    providedBoardActions().updateObject.mockImplementation((c) => changes.push(c));
     const opacity = field('Opacity');
     expect(opacity.value).toBe('100');
 
@@ -164,9 +174,9 @@ describe('ObjectPanel', () => {
   });
 
   it('sets how far PCs see inside darkness, and turns darkness off again', () => {
-    const { fixture, field } = setup({ ...table, visionLimit: 1 });
+    const { field } = setup({ ...table, visionLimit: 1 });
     const changes: UpdateObjectCommand[] = [];
-    fixture.componentInstance.changed.subscribe((c) => changes.push(c));
+    providedBoardActions().updateObject.mockImplementation((c) => changes.push(c));
     const limit = field('Vision inside');
     expect(limit.value).toBe('1');
 
@@ -183,9 +193,9 @@ describe('ObjectPanel', () => {
   });
 
   it('sets the size in squares to two decimals within the sizes allowed, keeping it when cleared', () => {
-    const { fixture, field } = setup(table);
+    const { field } = setup(table);
     const changes: UpdateObjectCommand[] = [];
-    fixture.componentInstance.changed.subscribe((c) => changes.push(c));
+    providedBoardActions().updateObject.mockImplementation((c) => changes.push(c));
     const width = field('Width');
     expect(width.value).toBe('2');
 
@@ -203,9 +213,11 @@ describe('ObjectPanel', () => {
   });
 
   it('turns the object to any number of degrees, keeping its rotation when the field is cleared', () => {
-    const { fixture, field } = setup({ ...table, rotation: 45 });
+    const { field } = setup({ ...table, rotation: 45 });
     const rotations: number[] = [];
-    fixture.componentInstance.rotated.subscribe((r) => rotations.push(r.rotation));
+    providedBoardActions().rotateObjectTo.mockImplementation((_id, rotation) =>
+      rotations.push(rotation),
+    );
     const rotation = field('Rotation');
     expect(rotation.value).toBe('45');
 
@@ -220,7 +232,7 @@ describe('ObjectPanel', () => {
     const { fixture, el } = setup(table);
     const changes: UpdateObjectCommand[] = [];
     let done = 0;
-    fixture.componentInstance.changed.subscribe((c) => changes.push(c));
+    providedBoardActions().updateObject.mockImplementation((c) => changes.push(c));
     fixture.componentInstance.done.subscribe(() => done++);
     const description = el.querySelector('textarea') as HTMLTextAreaElement;
     expect(description.value).toBe('A **heavy** oak table');
@@ -269,7 +281,7 @@ describe('ObjectPanel', () => {
     expect(field('Rectangle').checked).toBe(true);
     expect(field('Circle').checked).toBe(false);
     const changes: UpdateObjectCommand[] = [];
-    fixture.componentInstance.changed.subscribe((c) => changes.push(c));
+    providedBoardActions().updateObject.mockImplementation((c) => changes.push(c));
 
     field('Circle').click();
     expect(changes.at(-1)).toMatchObject({ objectId: 'o1', round: true, width: 2 });
@@ -285,7 +297,7 @@ describe('ObjectPanel', () => {
   it('edits the color of the selected object below its image', () => {
     const { fixture, el } = setup(table);
     const changes: UpdateObjectCommand[] = [];
-    fixture.componentInstance.changed.subscribe((c) => changes.push(c));
+    providedBoardActions().updateObject.mockImplementation((c) => changes.push(c));
     const color = colorSwatch(el, 'Color');
     expect(color.dataset['color']).toBe('#808080');
     const picker = el.querySelector('app-image-selector')!;
@@ -305,7 +317,7 @@ describe('ObjectPanel', () => {
     ) as HTMLButtonElement;
     expect(add.disabled).toBe(true);
     const added: NewObject[] = [];
-    fixture.componentInstance.added.subscribe((o) => added.push(o));
+    providedBoardActions().addObject.mockImplementation(async (o) => void added.push(o));
 
     const name = el.querySelector('input[aria-label="Name"]') as HTMLInputElement;
     name.value = 'Pillar';
@@ -353,7 +365,7 @@ describe('ObjectPanel', () => {
     (el.querySelector('button[aria-label="New object"]') as HTMLButtonElement).click();
     fixture.detectChanges();
     const added: NewObject[] = [];
-    fixture.componentInstance.added.subscribe((o) => added.push(o));
+    providedBoardActions().addObject.mockImplementation(async (o) => void added.push(o));
 
     const name = el.querySelector('input[aria-label="Name"]') as HTMLInputElement;
     name.value = 'Well';
@@ -363,7 +375,9 @@ describe('ObjectPanel', () => {
     const diameter = field('Diameter');
     diameter.value = '1.5';
     diameter.dispatchEvent(new Event('input'));
-    fixture.componentInstance['chooseImage']({ id: 'i1', name: 'well' } as never);
+    const form = fixture.debugElement.query(By.directive(NewObjectForm))
+      .componentInstance as NewObjectForm;
+    form['chooseImage']({ id: 'i1', name: 'well' } as never);
     fixture.detectChanges();
     (
       Array.from(el.querySelectorAll('button')).find((b) =>
@@ -397,9 +411,10 @@ describe('ObjectPanel', () => {
       const picked: (string | null)[] = [];
       const orders: string[][] = [];
       const duplicated: string[] = [];
-      fixture.componentInstance.picked.subscribe((id) => picked.push(id));
-      fixture.componentInstance.reordered.subscribe((order) => orders.push(order));
-      fixture.componentInstance.duplicated.subscribe((id) => duplicated.push(id));
+      const actions = providedBoardActions();
+      actions.selectObject.mockImplementation((id) => picked.push(id));
+      actions.reorderObjects.mockImplementation((order) => orders.push(order));
+      actions.duplicateObject.mockImplementation((id) => duplicated.push(id));
       const rightClick = (name: string) => {
         const row = [...el.querySelectorAll<HTMLElement>('.row')].find(
           (r) => r.querySelector('.name')?.textContent === name,
@@ -473,7 +488,7 @@ describe('ObjectPanel', () => {
       fixture.detectChanges();
       const el: HTMLElement = fixture.nativeElement;
       const orders: string[][] = [];
-      fixture.componentInstance.reordered.subscribe((order) => orders.push(order));
+      providedBoardActions().reorderObjects.mockImplementation((order) => orders.push(order));
       const rows = () => [...el.querySelectorAll<HTMLElement>('.row')];
       // Each row is 20px high from y = 0, as far as the drop is concerned.
       rows().forEach((r) => (r.getBoundingClientRect = () => ({ top: 0, height: 20 }) as DOMRect));
@@ -558,14 +573,14 @@ describe('ObjectPanel', () => {
       fixture.componentRef.setInput('objects', objects);
       fixture.componentRef.setInput('readOnly', readOnly);
       fixture.componentRef.setInput('editingId', null);
-      const panel = fixture.componentInstance;
+      const actions = providedBoardActions();
       const changes: UpdateObjectCommand[] = [];
       const removed: string[][] = [];
-      panel.picked.subscribe((id) => {
+      actions.selectObject.mockImplementation((id) => {
         fixture.componentRef.setInput('selected', objects.find((o) => o.id === id) ?? null);
       });
-      panel.changed.subscribe((c) => changes.push(c));
-      panel.removed.subscribe((list) => removed.push(list.map((o) => o.id)));
+      actions.updateObject.mockImplementation((c) => changes.push(c));
+      actions.removeObjects.mockImplementation((list) => removed.push(list.map((o) => o.id)));
       fixture.detectChanges();
       const el: HTMLElement = fixture.nativeElement;
       const rows = () => [...el.querySelectorAll<HTMLElement>('.row')];

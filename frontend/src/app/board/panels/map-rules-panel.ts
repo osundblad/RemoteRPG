@@ -1,8 +1,10 @@
-import { Component, computed, input, output, signal } from '@angular/core';
+import { Component, computed, inject, input, signal } from '@angular/core';
 import { MapInfo, MAX_VISION_RADIUS, Token } from '../../core/models';
 import { readNumberField } from '../../core/number-field';
+import { BoardActions } from '../../pages/board/board-actions';
 import { ConfirmDialog } from '../confirm-dialog';
 import { InfoTip } from '../../ui/info-tip';
+import { checkedOf } from '../../ui/dom-events';
 
 /**
  * GM: the options of the shown map in the Map panel: fog of war (with its default vision, the PCs that see nothing
@@ -22,7 +24,7 @@ import { InfoTip } from '../../ui/info-tip';
           aria-label="Fog of war"
           aria-describedby="fog-info"
           [checked]="m.fogEnabled"
-          (change)="changeFog({ fogEnabled: checked($event) })"
+          (change)="changeFog({ fogEnabled: checkedOf($event) })"
         />
         <span
           >Enable
@@ -40,7 +42,7 @@ import { InfoTip } from '../../ui/info-tip';
           aria-describedby="auto-fog-info"
           [checked]="m.autoRecalculateFog"
           [disabled]="!m.fogEnabled"
-          (change)="changeFog({ autoRecalculateFog: checked($event) })"
+          (change)="changeFog({ autoRecalculateFog: checkedOf($event) })"
         />
         <span
           >Auto update
@@ -76,7 +78,7 @@ import { InfoTip } from '../../ui/info-tip';
             {{ blindNames() }} {{ pcsWithoutVision().length === 1 ? 'sees' : 'see' }} nothing:
             vision is off.
           </p>
-          <button type="button" class="small" (click)="activateVision.emit(blindIds())">
+          <button type="button" class="small" (click)="actions.activateVision(blindIds())">
             Activate all ({{ m.defaultVisionRadius }} squares)
           </button>
         }
@@ -95,7 +97,7 @@ import { InfoTip } from '../../ui/info-tip';
       heading="Reset explored areas?"
       message="The players forget everything they have explored on this map. This cannot be undone."
       confirmLabel="Reset"
-      (confirmed)="confirmingReset.set(false); resetExploration.emit()"
+      (confirmed)="confirmingReset.set(false); actions.resetExploration()"
       (cancelled)="confirmingReset.set(false)"
     />
     <fieldset>
@@ -106,7 +108,7 @@ import { InfoTip } from '../../ui/info-tip';
           aria-label="Track turns"
           aria-describedby="turns-info"
           [checked]="m.turnsEnabled"
-          (change)="turnsEnabledChange.emit(checked($event))"
+          (change)="actions.setTurnsEnabled(checkedOf($event))"
         />
         <span
           >Track turns
@@ -126,7 +128,7 @@ import { InfoTip } from '../../ui/info-tip';
           aria-label="Track states"
           aria-describedby="states-rule-info"
           [checked]="m.statesEnabled"
-          (change)="statesEnabledChange.emit(checked($event))"
+          (change)="actions.setStatesEnabled(checkedOf($event))"
         />
         <span
           >Track states
@@ -144,7 +146,7 @@ import { InfoTip } from '../../ui/info-tip';
           aria-describedby="state-turns-info"
           [checked]="m.stateTurnsGmOnly"
           [disabled]="!m.statesEnabled"
-          (change)="stateTurnsGmOnlyChange.emit(checked($event))"
+          (change)="actions.setStateTurnsGmOnly(checkedOf($event))"
         />
         <span
           >Turns left for the GM only
@@ -176,10 +178,8 @@ import { InfoTip } from '../../ui/info-tip';
 export class MapRulesPanel {
   /** The shown map's PCs whose vision is off, who see nothing while fog of war is on. */
   readonly pcsWithoutVision = input<readonly Token[]>([]);
-  /** Activate the vision (the map's default) of these PCs. */
-  readonly activateVision = output<string[]>();
-  /** Forget what the players have explored on the map (asked first). */
-  readonly resetExploration = output<void>();
+  /** Changes the map's options, activates the vision of PCs and forgets what was explored (asked first). */
+  protected readonly actions = inject(BoardActions);
   protected readonly confirmingReset = signal(false);
   /** "Ada", "Ada and Bo", "Ada, Bo and Cy". */
   protected readonly blindNames = computed(() => {
@@ -192,30 +192,20 @@ export class MapRulesPanel {
 
   /** The map being shown, whose options these are. */
   readonly map = input.required<MapInfo>();
-  readonly fogSettingsChange = output<{ fogEnabled: boolean; autoRecalculateFog: boolean }>();
-  /** The vision, in squares, PCs on the shown map get when their vision is activated. */
-  readonly defaultVisionChange = output<number>();
-  /** Turns turn tracking on the shown map on or off. */
-  readonly turnsEnabledChange = output<boolean>();
-  /** Turns the PC/NPC states on the shown map on or off. */
-  readonly statesEnabledChange = output<boolean>();
-  /** Whether the turns left on states are shown to the GM only, on the shown map. */
-  readonly stateTurnsGmOnlyChange = output<boolean>();
 
   protected readonly maxVision = MAX_VISION_RADIUS;
 
-  protected checked(event: Event): boolean {
-    return (event.target as HTMLInputElement).checked;
-  }
+  protected readonly checkedOf = checkedOf;
 
   protected changeFog(update: Partial<{ fogEnabled: boolean; autoRecalculateFog: boolean }>): void {
     const map = this.map();
     if (map) {
-      this.fogSettingsChange.emit({
+      const fog = {
         fogEnabled: map.fogEnabled,
         autoRecalculateFog: map.autoRecalculateFog,
         ...update,
-      });
+      };
+      this.actions.updateFogSettings(fog.fogEnabled, fog.autoRecalculateFog);
     }
   }
 
@@ -235,7 +225,7 @@ export class MapRulesPanel {
       decimals: 0,
     });
     if (radius !== null) {
-      this.defaultVisionChange.emit(radius);
+      this.actions.setDefaultVision(radius);
     }
   }
 }

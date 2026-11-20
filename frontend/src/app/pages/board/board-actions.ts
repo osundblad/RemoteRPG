@@ -1,0 +1,372 @@
+import { inject, Injectable, Signal } from '@angular/core';
+import { Bounds } from '../../board/board-growth';
+import { NewObject, ObjectPictureFile } from '../../board/panels/object-panel';
+import { BoardStore } from '../../core/board.store';
+import {
+  BoardGrowth,
+  CharacterSheet,
+  ImageInfo,
+  ImageUrlBuilder,
+  MapObject,
+  NewToken,
+  Participant,
+  Role,
+  SessionSettings,
+  SheetInput,
+  Token,
+  UpdateObjectCommand,
+} from '../../core/models';
+import { BoardCommands } from './board-commands';
+import { BoardSelection } from './board-selection';
+import { lazyBoardView } from './board-view';
+
+/**
+ * What the board's panels do: everything they change on the board and ask of the page, and the images they show and
+ * search. Provided by the board page, so the panels inject it rather than handing outputs up and loaders down through
+ * the panels around them; what they show still comes to them as inputs. It passes each action on to the page's
+ * commands, the store, the selection or the page's own view; a panel's spec provides a stand-in.
+ */
+@Injectable()
+export class BoardActions {
+  private readonly store = inject(BoardStore);
+  private readonly commands = inject(BoardCommands);
+  private readonly selection = inject(BoardSelection);
+  private readonly view = lazyBoardView();
+
+  // The images and the board's view.
+
+  /** Builds the URL for an image's bytes, for pictures and the image search thumbnails. */
+  readonly imageUrl: ImageUrlBuilder = (imageId, size) => this.store.imageUrl(imageId, size);
+  /** Loads the campaign's background images on demand, for the map background search. */
+  readonly loadBackgrounds = (): Promise<readonly ImageInfo[]> => this.store.listBackgroundImages();
+  /** Loads the campaign's token images on demand, for the token picture search. */
+  readonly loadTokenImages = (): Promise<readonly ImageInfo[]> => this.store.listTokenImages();
+  /** Loads the campaign's object images on demand, for the object picture search. */
+  readonly loadObjectImages = (): Promise<readonly ImageInfo[]> => this.store.listObjectImages();
+  /** Creates a personal rejoin link for a participant (the viewer's own, or a guest player's for the GM). */
+  readonly rejoinLink = (participant: Participant): Promise<string> =>
+    this.store.rejoinLink(participant);
+
+  /** The area covered by everything on the shown map, for Fit to content. */
+  contentBounds(): Bounds | null {
+    return this.view().contentBounds();
+  }
+
+  /** The shown map's background picture size in pixels, for fitting the picture to the grid. */
+  pictureSize(): { width: number; height: number } | null {
+    return this.view().pictureSize();
+  }
+
+  // People and the campaign's rules.
+
+  /** GM only: asks to remove a player from the game; the page asks the GM to confirm first. */
+  removeParticipant(participant: Participant): void {
+    this.view().confirmRemoval(participant);
+  }
+
+  setParticipantRole(participantId: string, role: Role): void {
+    this.store.setParticipantRole(participantId, role);
+  }
+
+  /** Adds someone who has signed in by email; rejects with the server's error. */
+  addMember(email: string): Promise<void> {
+    return this.store.addMember(email);
+  }
+
+  transferOwnership(participantId: string): void {
+    this.store.transferOwnership(participantId);
+  }
+
+  updateSettings(settings: SessionSettings): void {
+    this.store.updateSettings(settings);
+  }
+
+  // The shown map: its picture, size and grid, and its own options.
+
+  /** A picture file for the shown map's background. */
+  uploadMap(file: File): Promise<void> {
+    return this.commands.uploadMap(file);
+  }
+
+  /** An existing background image chosen from the search, to reuse as the shown map's background. */
+  chooseBackground(imageId: string): Promise<void> {
+    return this.commands.chooseBackground(imageId);
+  }
+
+  /** Removes the shown map's background picture. */
+  clearBackground(): Promise<void> {
+    return this.commands.clearBackground();
+  }
+
+  /** The color of the board where the picture does not cover it, as #rrggbb. */
+  setBackgroundColor(color: string): void {
+    this.store.setBackgroundColor(color);
+  }
+
+  /** Whole squares to add on each side of the board; negative numbers (from Fit to content) remove squares. */
+  growMap(growth: BoardGrowth): void {
+    this.store.growMap(growth);
+  }
+
+  /** Shows (true) or hides the grid over the map. */
+  setGridVisible(visible: boolean): void {
+    this.store.setGridVisible(visible);
+  }
+
+  /** The color of the grid lines, as #rrggbb. */
+  setGridColor(color: string): void {
+    this.store.setGridColor(color);
+  }
+
+  /** The grid's opacity as a fraction (1 = fully opaque). */
+  setGridOpacity(opacity: number): void {
+    this.store.setGridOpacity(opacity);
+  }
+
+  /** The picture's scale as a fraction of its natural size (1 = natural). */
+  setImageScale(scale: number): void {
+    this.store.setImageScale(scale);
+  }
+
+  /** Where the picture's top left corner goes on the board, in pixels. */
+  setImageOffset(x: number, y: number): void {
+    this.store.setImageOffset(x, y);
+  }
+
+  updateFogSettings(fogEnabled: boolean, autoRecalculateFog: boolean): void {
+    this.store.updateFogSettings(fogEnabled, autoRecalculateFog);
+  }
+
+  /** The vision, in squares, PCs on the shown map get when their vision is activated. */
+  setDefaultVision(visionRadius: number): void {
+    this.store.setDefaultVision(visionRadius);
+  }
+
+  /** Turns turn tracking on the shown map on or off. */
+  setTurnsEnabled(enabled: boolean): void {
+    this.store.setTurnsEnabled(enabled);
+  }
+
+  /** Turns the PC/NPC states on the shown map on or off. */
+  setStatesEnabled(enabled: boolean): void {
+    this.store.setStatesEnabled(enabled);
+  }
+
+  /** Whether the turns left on states are shown to the GM only, on the shown map. */
+  setStateTurnsGmOnly(turnsGmOnly: boolean): void {
+    this.store.setStateTurnsGmOnly(turnsGmOnly);
+  }
+
+  /** GM: gives these PCs the shown map's default vision (the Map section's Activate all). */
+  activateVision(tokenIds: readonly string[]): void {
+    this.commands.activateVision(tokenIds);
+  }
+
+  /** Forgets what the players have explored on the shown map (the panel asks first). */
+  resetExploration(): void {
+    this.store.resetExploration();
+  }
+
+  // PCs and NPCs.
+
+  /** A token picked in a list is selected (the view stays put); null clears the selection, for a new token. */
+  pickToken(token: Token | null): void {
+    this.selection.selectToken(token?.id ?? null);
+  }
+
+  /** Centres the board's view on a token. */
+  centerToken(token: Token): void {
+    this.view().centerOn(token.x, token.y);
+  }
+
+  /** Shows the selected PC/NPC's sheet in the tools panel, its one home. */
+  showSheet(): void {
+    this.view().showSheet();
+  }
+
+  /** Puts a new PC or NPC (or one per number of a range in its name) in the middle of the view. */
+  addToken(token: NewToken): Promise<void> {
+    return this.commands.addToken(token);
+  }
+
+  /** Copies the chosen tokens from other maps onto the shown one. */
+  importTokens(ids: string[]): void {
+    this.commands.importTokens(ids);
+  }
+
+  editToken(tokenId: string, label: string): void {
+    this.commands.editToken(tokenId, label);
+  }
+
+  setTokenColor(tokenId: string, color: string): void {
+    this.commands.setTokenColor(tokenId, color);
+  }
+
+  /** Uploads a picture file and makes it the token's picture. */
+  setTokenPicture(tokenId: string, file: File): Promise<void> {
+    return this.commands.setTokenPicture(tokenId, file);
+  }
+
+  /** Reuses an already stored token image as the token's picture (no re-upload). */
+  setTokenImage(tokenId: string, imageId: string): void {
+    this.commands.setTokenImage(tokenId, imageId);
+  }
+
+  clearTokenPicture(tokenId: string): void {
+    this.commands.clearTokenPicture(tokenId);
+  }
+
+  /** Removes a token at once, unasked: the notice's Undo, or Ctrl+Z, brings it back. */
+  removeToken(tokenId: string): void {
+    this.commands.removeToken(tokenId);
+  }
+
+  /** GM only: the player who controls a PC; null for nobody (GM only). */
+  assignOwner(tokenId: string, ownerParticipantId: string | null): void {
+    this.store.assignOwner(tokenId, ownerParticipantId);
+  }
+
+  /** GM only: shows an NPC to the players or hides it again. */
+  setTokenRevealed(tokenId: string, revealed: boolean): void {
+    this.store.setTokenRevealed(tokenId, revealed);
+  }
+
+  /** GM only: a PC's vision in squares; 0 turns it off. */
+  setVision(tokenId: string, visionRadius: number): void {
+    this.store.setVision(tokenId, visionRadius);
+  }
+
+  /** Marks a PC/NPC as having acted this turn, or not: the GM any, a player those they control. */
+  setActed(tokenId: string, acted: boolean): void {
+    this.store.setActed(tokenId, acted);
+  }
+
+  /** GM only: the New turn button. */
+  nextTurn(): void {
+    this.store.nextTurn();
+  }
+
+  /** GM only: corrects the turn counter, leaving who has acted alone. */
+  setTurn(turn: number): void {
+    this.store.setTurn(turn);
+  }
+
+  // Objects.
+
+  /** Selects an object (the view stays put); null clears the selection. */
+  selectObject(objectId: string | null): void {
+    this.selection.selectObject(objectId);
+  }
+
+  /** Centres the board's view on an object. */
+  centerObject(object: MapObject): void {
+    this.view().centerOn(object.x, object.y);
+  }
+
+  /** Uploads the image if a new one was chosen, then places the object in the middle of the view. */
+  addObject(object: NewObject): Promise<void> {
+    return this.commands.addObject(object);
+  }
+
+  /** A zip from the object generator page, to put on the map. */
+  importObjects(file: File): Promise<void> {
+    return this.commands.importObjects(file);
+  }
+
+  updateObject(command: UpdateObjectCommand): void {
+    this.store.updateObject(command);
+  }
+
+  /** Turns an object to an absolute angle in degrees, keeping it where it is. */
+  rotateObjectTo(objectId: string, rotation: number): void {
+    this.commands.rotateObjectTo(objectId, rotation);
+  }
+
+  /** Uploads a picture file and makes it the object's picture. */
+  setObjectPicture(picture: ObjectPictureFile): Promise<void> {
+    return this.commands.setObjectPicture(picture);
+  }
+
+  /** Removes objects at once, unasked: the notice's Undo, or Ctrl+Z, brings them back. */
+  removeObjects(objects: readonly MapObject[]): void {
+    this.commands.removeObjects(objects);
+  }
+
+  /** The new stacking order of the shown map's objects, the top one first. */
+  reorderObjects(topFirst: string[]): void {
+    this.store.reorderObjects(topFirst);
+  }
+
+  /** An object to copy, from its right-click menu. */
+  duplicateObject(objectId: string): void {
+    this.store.duplicateObject(objectId);
+  }
+
+  // Dice and sheets.
+
+  /** Dice to roll; {@code forPcs} rolls for each PC on the shown map (GM only). */
+  roll(notation: string, hidden: boolean, forPcs: boolean): void {
+    this.store.roll(notation, hidden, forPcs);
+  }
+
+  /** The stat/skill search in the PC/NPC list needs the sheets of these tokens. */
+  ensureSheets(tokenIds: readonly string[]): Promise<void> {
+    return this.store.ensureSheets(tokenIds);
+  }
+
+  /** A + or - by a skill: adds experience (negative: takes some away), held when the GM gives it. */
+  addExperience(tokenId: string, skill: string, add: number): Promise<void> {
+    return this.store.addExperience(tokenId, skill, add);
+  }
+
+  /** The real role: the GM's experience changes on a sheet are held back from the player until granted. */
+  readonly isGm: Signal<boolean> = this.store.isGm;
+  /** The latest sheet change the viewer may see. */
+  readonly changedSheet: Signal<CharacterSheet | null> = this.store.changedSheet.asReadonly();
+
+  loadSheet(tokenId: string): Promise<CharacterSheet> {
+    return this.store.loadSheet(tokenId);
+  }
+
+  /** Replaces the sheet of a token's character; rejects with the server's error. */
+  uploadSheet(tokenId: string, sheet: SheetInput): Promise<CharacterSheet> {
+    return this.store.uploadSheet(tokenId, sheet);
+  }
+
+  /** Sets the current HP, in total ({@code locationId} null) or of a hit location. */
+  setCurrentHp(
+    tokenId: string,
+    locationId: string | null,
+    current: number,
+  ): Promise<CharacterSheet> {
+    return this.store.setCurrentHp(tokenId, locationId, current);
+  }
+
+  setExperience(tokenId: string, skill: string, experience: number): Promise<CharacterSheet> {
+    return this.store.setExperience(tokenId, skill, experience);
+  }
+
+  /** Sets the temporary modifier of one of the stats; rejects with the server's error. */
+  setStatModifier(tokenId: string, statId: string, modifier: number): Promise<CharacterSheet> {
+    return this.store.setStatModifier(tokenId, statId, modifier);
+  }
+
+  /** GM: grants the experience held in the skills of a token's character. */
+  grantHeldExperience(tokenId: string): Promise<CharacterSheet> {
+    return this.store.grantHeldExperience(tokenId);
+  }
+
+  /** Turns a piece of the gear on a sheet on or off. */
+  setSheetGearActive(tokenId: string, gearId: string, active: boolean): Promise<CharacterSheet> {
+    return this.store.setSheetGearActive(tokenId, gearId, active);
+  }
+
+  /** Sets what is left of the durability of a weapon on a sheet. */
+  setSheetWeaponDurability(
+    tokenId: string,
+    gearId: string,
+    durability: number,
+  ): Promise<CharacterSheet> {
+    return this.store.setSheetWeaponDurability(tokenId, gearId, durability);
+  }
+}

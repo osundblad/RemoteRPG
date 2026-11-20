@@ -1,0 +1,101 @@
+import { Graphics } from 'pixi.js';
+import type { RenderState } from './board-api';
+import type { Viewer } from './board-context';
+import {
+  colorNumber,
+  dashedLine,
+  doorRectangle,
+  SECRET_COLOR,
+  secretDoorMark,
+  windowMark,
+  windowThickness,
+} from './wall-shapes';
+
+const WALL_COLOR = 0xff4d4d;
+/** Players see the plain walls as brown lines (the GM keeps the red ones). */
+const PLAYER_WALL_COLOR = 0x8b5a2b;
+const DOOR_COLOR = 0xffa500;
+const OPEN_DOOR_COLOR = 0x7ee081;
+/** Windows drawn before colors existed: steel blue. */
+const WINDOW_COLOR = 0x5b8db8;
+
+/** The walls, doors and windows of the map, drawn above the fog so they keep a sharp edge where it fades out. */
+export class WallLayer {
+  readonly layer = new Graphics();
+  /**
+   * What the walls were last drawn from. The board's state is never changed in place, so the same walls array means
+   * the same walls: comparing it is enough, where serialising every wall on each render (as often as every 40 ms
+   * while someone drags) was not cheap on a map of many walls.
+   */
+  private wallsDrawn: { walls: RenderState['walls']; doorThickness: number; isGm: boolean } | null =
+    null;
+
+  constructor(private readonly viewer: Viewer) {
+    // Under the interactive stage every visible shape catches the pointer; this only draws.
+    this.layer.eventMode = 'none';
+  }
+
+  /**
+   * Walls, doors and secret doors in the color the GM drew them in: a wall as a solid line, a door as a rectangle
+   * (filled when closed, a faint fill with a solid outline when open) and a secret door as a dashed line while
+   * hidden; once revealed, as a door marked with a purple dashed outline and a centre diamond. A window is a thin
+   * rectangle: pale glass with a pane line when open, filled with shutter slats when closed. Walls drawn before
+   * colors existed keep the old look: red for the GM and brown for players, doors orange when closed and green when
+   * open, hidden secret doors purple. The game master gets all of them and can click a door to open or close it, or
+   * a hidden secret door to reveal it. With fog of war on, players receive the walls they have explored and the
+   * doors (also revealed secret doors) whose centre they have seen; a secret door they have not found arrives as a
+   * plain wall.
+   *
+   * Returns whether the walls were drawn anew, so what the wall eraser would take can be shown anew too.
+   */
+  sync(state: RenderState): boolean {
+    const isGm = this.viewer.isGm;
+    // The door thickness and the viewer's role change how the walls look, so they redraw them too.
+    const drawn = this.wallsDrawn;
+    if (
+      drawn &&
+      drawn.walls === state.walls &&
+      drawn.doorThickness === state.doorThickness &&
+      drawn.isGm === isGm
+    ) {
+      return false;
+    }
+    this.wallsDrawn = { walls: state.walls, doorThickness: state.doorThickness, isGm };
+    const g = this.layer.clear();
+    for (const wall of state.walls) {
+      const secret = wall.kind === 'SECRET_DOOR';
+      if (wall.kind === 'WALL') {
+        g.moveTo(wall.x1, wall.y1)
+          .lineTo(wall.x2, wall.y2)
+          .stroke({
+            width: 5,
+            color: wall.color ?? (isGm ? WALL_COLOR : PLAYER_WALL_COLOR),
+            alpha: wall.color || !isGm ? 1 : 0.9,
+            cap: 'round',
+          });
+      } else if (secret && !wall.revealed) {
+        // A hidden secret door blocks like a wall and is shown to the GM as a dashed line.
+        dashedLine(g, wall.x1, wall.y1, wall.x2, wall.y2);
+        g.stroke({ width: 5, color: wall.color ?? SECRET_COLOR, alpha: 0.95 });
+      } else if (wall.kind === 'WINDOW') {
+        const color = wall.color ? colorNumber(wall.color) : WINDOW_COLOR;
+        const thickness = windowThickness(state.doorThickness);
+        windowMark(g, wall.x1, wall.y1, wall.x2, wall.y2, thickness, color, wall.doorOpen);
+      } else {
+        // A door (or a revealed secret door) is a rectangle: as long as the opening, as thick as the GM chose.
+        // In its own color an open door is only outlined, so open and closed still tell apart.
+        const color = wall.color ?? (wall.doorOpen ? OPEN_DOOR_COLOR : DOOR_COLOR);
+        const corners = doorRectangle(wall.x1, wall.y1, wall.x2, wall.y2, state.doorThickness);
+        g.poly(corners).fill({ color, alpha: wall.color && wall.doorOpen ? 0.25 : 0.9 });
+        if (secret) {
+          // A revealed secret door keeps the open/closed fill, but a purple dashed outline and a purple diamond
+          // at its centre set it apart from an ordinary door, for everybody.
+          secretDoorMark(g, corners, state.doorThickness);
+        } else {
+          g.poly(corners).stroke({ width: 2, color, alpha: 0.95 });
+        }
+      }
+    }
+    return true;
+  }
+}

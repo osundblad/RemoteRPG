@@ -1,21 +1,14 @@
-import { HttpErrorResponse } from '@angular/common/http';
-import {
-  Component,
-  computed,
-  ElementRef,
-  inject,
-  linkedSignal,
-  signal,
-  viewChildren,
-} from '@angular/core';
+import { Component, computed, ElementRef, inject, signal, viewChildren } from '@angular/core';
 import { ConfirmDialog } from '../board/confirm-dialog';
 import { BoardStore } from '../core/board.store';
 import { CampaignState } from '../core/models';
 import { Icon } from '../ui/icon';
 import { SaveBar } from '../ui/save-bar';
 import { STATE_ICONS, stateIcon } from '../ui/icons';
-import { moveItem, RowReorder, ReorderHandle, ReorderRow } from '../ui/row-reorder';
-import { sameJson } from '../core/same-json';
+import { RowReorder, ReorderHandle, ReorderRow } from '../ui/row-reorder';
+import { CampaignListDraft } from './campaign-draft';
+import { SaveRun } from './save-run';
+import { checkedOf, valueOf } from '../ui/dom-events';
 
 /** The server takes at most this many states, with names of at most this many characters. */
 export const MAX_STATES = 24;
@@ -125,10 +118,10 @@ export const MAX_STATE_NAME = 40;
 
     <app-save-bar
       [dirty]="dirty()"
-      [saving]="saving()"
-      [saved]="saved()"
+      [saving]="saveRun.saving()"
+      [saved]="saveRun.saved()"
       [problem]="problem()"
-      [error]="error()"
+      [error]="saveRun.error()"
       (revert)="revert()"
       (save)="save()"
     >
@@ -216,27 +209,20 @@ export class CampaignStatesEditor {
   protected readonly maxStates = MAX_STATES;
   protected readonly maxName = MAX_STATE_NAME;
 
-  // The same content again (a resync after a reconnect) keeps the draft being edited.
-  private readonly stored = computed<readonly CampaignState[]>(
+  /** The states as saved and as edited. */
+  private readonly states = new CampaignListDraft<CampaignState>(
     () => this.board.board()?.states ?? [],
-    { equal: sameJson },
   );
   /** The list being edited; starts again from the saved list whenever that changes. */
-  protected readonly draft = linkedSignal<CampaignState[]>(() =>
-    this.stored().map((s) => ({ ...s })),
-  );
+  protected readonly draft = this.states.draft;
   protected readonly pickingFor = signal<number | null>(null);
-  protected readonly saving = signal(false);
-  protected readonly saved = signal(false);
-  protected readonly error = signal<string | null>(null);
+  protected readonly saveRun = new SaveRun();
   /** The question asked before saving takes states off tokens, or null. */
   protected readonly confirmRemoval = signal<string | null>(null);
 
   private readonly nameInputs = viewChildren<ElementRef<HTMLInputElement>>('name');
 
-  protected readonly dirty = computed(
-    () => JSON.stringify(this.draft()) !== JSON.stringify(this.stored()),
-  );
+  protected readonly dirty = this.states.dirty;
 
   /** Why the draft cannot be saved, or null. */
   protected readonly problem = computed(() => {
@@ -259,8 +245,8 @@ export class CampaignStatesEditor {
   }
 
   protected update(index: number, change: Partial<CampaignState>): void {
-    this.draft.update((list) => list.map((s, i) => (i === index ? { ...s, ...change } : s)));
-    this.error.set(null);
+    this.states.update(index, change);
+    this.saveRun.error.set(null);
   }
 
   protected setIcon(index: number, icon: string): void {
@@ -269,33 +255,32 @@ export class CampaignStatesEditor {
   }
 
   protected readonly reorder = new RowReorder('application/x-rrpg-campaign-state', (from, to) => {
-    this.draft.update((list) => moveItem(list, from, to));
+    this.states.move(from, to);
     this.pickingFor.set(null);
   });
 
   protected remove(index: number): void {
-    this.draft.update((list) => list.filter((_, i) => i !== index));
+    this.states.remove(index);
     this.pickingFor.set(null);
   }
 
   protected add(): void {
-    this.draft.update((list) => [
-      ...list,
+    this.states.addAndFocus(
       { id: null, name: '', icon: 'stunned', hasDuration: true, mayAct: true },
-    ]);
+      this.nameInputs,
+    );
     this.pickingFor.set(null);
-    setTimeout(() => this.nameInputs().at(-1)?.nativeElement.focus());
   }
 
   protected revert(): void {
-    this.draft.set(this.stored().map((s) => ({ ...s })));
-    this.error.set(null);
+    this.states.revert();
+    this.saveRun.error.set(null);
   }
 
   /** Asks first when saving would take states off PCs or NPCs. */
   protected save(): void {
     const kept = new Set(this.draft().map((s) => s.id));
-    const removed = this.stored().filter((s) => s.id && !kept.has(s.id));
+    const removed = this.states.stored().filter((s) => s.id && !kept.has(s.id));
     const tokens = (this.board.board()?.maps ?? []).flatMap((m) => m.tokens);
     const inUse = removed.filter((s) =>
       tokens.some((t) => t.states.some((ts) => ts.stateId === s.id)),
@@ -311,27 +296,12 @@ export class CampaignStatesEditor {
   }
 
   protected async store(): Promise<void> {
-    this.saving.set(true);
-    this.error.set(null);
-    try {
-      await this.board.saveCampaignStates(this.draft().map((s) => ({ ...s, name: s.name.trim() })));
-      this.saved.set(true);
-    } catch (e) {
-      this.error.set(
-        e instanceof HttpErrorResponse && typeof e.error?.message === 'string'
-          ? e.error.message
-          : 'Could not save the states.',
-      );
-    } finally {
-      this.saving.set(false);
-    }
+    await this.saveRun.run(
+      () => this.board.saveCampaignStates(this.draft().map((s) => ({ ...s, name: s.name.trim() }))),
+      'Could not save the states.',
+    );
   }
 
-  protected valueOf(event: Event): string {
-    return (event.target as HTMLInputElement).value;
-  }
-
-  protected checkedOf(event: Event): boolean {
-    return (event.target as HTMLInputElement).checked;
-  }
+  protected readonly checkedOf = checkedOf;
+  protected readonly valueOf = valueOf;
 }

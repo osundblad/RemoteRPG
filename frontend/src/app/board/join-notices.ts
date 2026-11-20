@@ -1,6 +1,7 @@
 import { Component, input, output } from '@angular/core';
 import { Participant, Token } from '../core/models';
 import { Icon } from '../ui/icon';
+import { valueOf } from '../ui/dom-events';
 
 /** A PC given to a player who just joined. */
 export interface PcGiven {
@@ -75,7 +76,7 @@ export class JoinNotices {
   readonly dismissed = output<string>();
 
   protected pick(player: Participant, event: Event): void {
-    const value = (event.target as HTMLSelectElement).value;
+    const value = valueOf(event);
     if (value === 'new') {
       this.newPcFor.emit(player.id);
     } else if (value) {

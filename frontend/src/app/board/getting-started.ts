@@ -1,5 +1,6 @@
 import { Component, input, output } from '@angular/core';
 import { MapState } from '../core/models';
+import { readString, write } from '../core/storage';
 import { CopyButton } from '../ui/copy-button';
 import { Icon } from '../ui/icon';
 import { inviteLink } from './invite-link';
@@ -8,19 +9,12 @@ import { inviteLink } from './invite-link';
 const DISMISSED_KEY = 'rrpg.gettingStartedDismissed';
 
 export function gettingStartedDismissed(): boolean {
-  try {
-    return localStorage.getItem(DISMISSED_KEY) === 'true';
-  } catch {
-    return false;
-  }
+  return readString(DISMISSED_KEY) === 'true';
 }
 
+/** Without storage the card just comes back on the next empty map. */
 export function dismissGettingStarted(): void {
-  try {
-    localStorage.setItem(DISMISSED_KEY, 'true');
-  } catch {
-    // Without storage the card just comes back on the next empty map.
-  }
+  write(DISMISSED_KEY, 'true');
 }
 
 /**

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BoardGrowth, ImageInfo, MapInfo } from '../../core/models';
 import { DEFAULT_GRID_PALETTE, SettingsService } from '../../core/settings.service';
 import { Bounds } from '../board-growth';
+import { provideBoardActions, providedBoardActions } from '../../../testing/board-actions';
 import { chooseFile, clearImage, pickColor } from '../../../testing/dom-helpers';
 import { By } from '@angular/platform-browser';
 import { BackgroundDialog } from '../background-dialog';
@@ -17,6 +18,8 @@ function rangeOf(el: HTMLElement, label: string): HTMLInputElement {
 }
 
 describe('MapPanel', () => {
+  beforeEach(() => provideBoardActions());
+
   const map = (worldWidth = 2100, worldHeight = 1400): MapInfo => ({
     id: 'm1',
     name: 'Town',
@@ -45,11 +48,12 @@ describe('MapPanel', () => {
 
   function setup(info: MapInfo, content: Bounds | null = null) {
     const fixture = TestBed.createComponent(MapPanel);
+    const actions = providedBoardActions();
     fixture.componentRef.setInput('map', info);
-    fixture.componentRef.setInput('contentBounds', () => content);
+    actions.contentBounds.mockReturnValue(content);
     fixture.detectChanges();
     const emitted: BoardGrowth[] = [];
-    fixture.componentInstance.grow.subscribe((growth) => emitted.push(growth));
+    actions.growMap.mockImplementation((growth) => emitted.push(growth));
     const el: HTMLElement = fixture.nativeElement;
     const sizeField = (label: string) =>
       el.querySelector(`input[aria-label="${label}"]`) as HTMLInputElement;
@@ -121,7 +125,7 @@ describe('MapPanel', () => {
 
     const { fixture } = setup({ ...map(), mapImageId: 'img1' });
     let cleared = 0;
-    fixture.componentInstance.backgroundCleared.subscribe(() => cleared++);
+    providedBoardActions().clearBackground.mockImplementation(async () => void cleared++);
     clearImage(fixture);
     expect(cleared).toBe(1);
   });
@@ -288,7 +292,7 @@ describe('MapPanel', () => {
     expect(el.textContent).toContain('Overlay grid');
     expect(box.checked).toBe(true);
     const emitted: boolean[] = [];
-    fixture.componentInstance.gridChange.subscribe((v) => emitted.push(v));
+    providedBoardActions().setGridVisible.mockImplementation((v) => emitted.push(v));
 
     box.checked = false;
     box.dispatchEvent(new Event('change'));
@@ -305,7 +309,7 @@ describe('MapPanel', () => {
     expect(el.textContent).toContain('Background color');
     expect(picker.dataset['color']).toBe('#3a5f0b');
     const emitted: string[] = [];
-    fixture.componentInstance.backgroundColorChange.subscribe((c) => emitted.push(c));
+    providedBoardActions().setBackgroundColor.mockImplementation((c) => emitted.push(c));
 
     pickColor(fixture, picker, '#000000');
     expect(emitted).toEqual(['#000000']);
@@ -318,7 +322,7 @@ describe('MapPanel', () => {
     expect(picker.dataset['color']).toBe('#ff8800');
     expect(picker.disabled).toBe(false);
     const emitted: string[] = [];
-    fixture.componentInstance.gridColorChange.subscribe((c) => emitted.push(c));
+    providedBoardActions().setGridColor.mockImplementation((c) => emitted.push(c));
 
     pickColor(fixture, picker, '#0000ff');
     expect(emitted).toEqual(['#0000ff']);
@@ -354,7 +358,7 @@ describe('MapPanel', () => {
       expect(opacity(el).value).toBe('30');
       expect(el.textContent).toContain('Grid opacity: 30%');
       const emitted: number[] = [];
-      fixture.componentInstance.gridOpacityChange.subscribe((o) => emitted.push(o));
+      providedBoardActions().setGridOpacity.mockImplementation((o) => emitted.push(o));
 
       opacity(el).value = '80';
       opacity(el).dispatchEvent(new Event('input'));
@@ -406,7 +410,7 @@ describe('MapPanel', () => {
       expect(slider(el).value).toBe('150');
       expect(el.textContent).toContain('Image scale: 150%');
       const emitted: number[] = [];
-      fixture.componentInstance.imageScaleChange.subscribe((s) => emitted.push(s));
+      providedBoardActions().setImageScale.mockImplementation((s) => emitted.push(s));
 
       slider(el).value = '75';
       slider(el).dispatchEvent(new Event('input'));
@@ -417,9 +421,9 @@ describe('MapPanel', () => {
     });
 
     it('goes back to the natural size with Reset', () => {
-      const { fixture, el } = setup(withPicture(2));
+      const { el } = setup(withPicture(2));
       const emitted: number[] = [];
-      fixture.componentInstance.imageScaleChange.subscribe((s) => emitted.push(s));
+      providedBoardActions().setImageScale.mockImplementation((s) => emitted.push(s));
 
       reset(el).click();
 
@@ -442,6 +446,7 @@ describe('MapPanel', () => {
     it('is not there until the map has a picture, and Reset has nothing to do at 100%', () => {
       expect(setup(map()).el.querySelector('#map-image-scale')).toBeNull();
       TestBed.resetTestingModule();
+      provideBoardActions();
       const { el } = setup(withPicture(1));
       expect(slider(el).disabled).toBe(false);
       expect(reset(el).disabled).toBe(true);
@@ -469,9 +474,9 @@ describe('MapPanel', () => {
     const squares = (el: HTMLElement) =>
       el.querySelector('input[aria-label="Image width in squares"]') as HTMLInputElement;
     it('takes an exact scale in hundredths of a percent', () => {
-      const { fixture, el, type } = setup(withPicture(1));
+      const { el, type } = setup(withPicture(1));
       const emitted: number[] = [];
-      fixture.componentInstance.imageScaleChange.subscribe((s) => emitted.push(s));
+      providedBoardActions().setImageScale.mockImplementation((s) => emitted.push(s));
 
       type(exact(el), '123.456');
 
@@ -480,9 +485,9 @@ describe('MapPanel', () => {
     });
 
     it('waits while the exact scale is out of range, and shows the scale again on blur', () => {
-      const { fixture, el, type } = setup(withPicture(1));
+      const { el, type } = setup(withPicture(1));
       const emitted: number[] = [];
-      fixture.componentInstance.imageScaleChange.subscribe((s) => emitted.push(s));
+      providedBoardActions().setImageScale.mockImplementation((s) => emitted.push(s));
 
       exact(el).dispatchEvent(new Event('focus'));
       type(exact(el), '1'); // on the way to 150
@@ -494,19 +499,19 @@ describe('MapPanel', () => {
     });
 
     it('shows the picture width in squares at the current scale', () => {
-      const { fixture, el } = setup(withPicture(1.5));
-      fixture.componentRef.setInput('pictureSize', () => ({ width: 2800, height: 2000 }));
-      fixture.detectChanges();
+      // The picture has loaded by the time the panel shows.
+      providedBoardActions().pictureSize.mockReturnValue({ width: 2800, height: 2000 });
+      const { el } = setup(withPicture(1.5));
 
       expect(squares(el).value).toBe('60'); // 2800 px × 1.5 / 70 px per square
     });
 
     it('scales the picture to the width typed in squares', () => {
-      const { fixture, el, type } = setup(withPicture(1));
-      fixture.componentRef.setInput('pictureSize', () => ({ width: 2800, height: 2000 }));
-      fixture.detectChanges();
+      // The picture has loaded by the time the panel shows.
+      providedBoardActions().pictureSize.mockReturnValue({ width: 2800, height: 2000 });
+      const { el, type } = setup(withPicture(1));
       const emitted: number[] = [];
-      fixture.componentInstance.imageScaleChange.subscribe((s) => emitted.push(s));
+      providedBoardActions().setImageScale.mockImplementation((s) => emitted.push(s));
 
       squares(el).dispatchEvent(new Event('focus'));
       type(squares(el), '32');
@@ -518,11 +523,11 @@ describe('MapPanel', () => {
     });
 
     it('explains on blur when the typed squares need a scale outside the range', () => {
+      // The picture has loaded by the time the panel shows.
+      providedBoardActions().pictureSize.mockReturnValue({ width: 100, height: 100 });
       const { fixture, el, type } = setup(withPicture(1));
-      fixture.componentRef.setInput('pictureSize', () => ({ width: 100, height: 100 }));
-      fixture.detectChanges();
       const emitted: number[] = [];
-      fixture.componentInstance.imageScaleChange.subscribe((s) => emitted.push(s));
+      providedBoardActions().setImageScale.mockImplementation((s) => emitted.push(s));
 
       squares(el).dispatchEvent(new Event('focus'));
       type(squares(el), '10');
@@ -554,11 +559,11 @@ describe('MapPanel', () => {
     };
 
     it('shows the position and sends both coordinates when one changes', () => {
-      const { fixture, el } = setup(withPicture(35, -20));
+      const { el } = setup(withPicture(35, -20));
       expect(field(el, 'X').value).toBe('35');
       expect(field(el, 'Y').value).toBe('-20');
       const emitted: { x: number; y: number }[] = [];
-      fixture.componentInstance.imageOffsetChange.subscribe((o) => emitted.push(o));
+      providedBoardActions().setImageOffset.mockImplementation((x, y) => emitted.push({ x, y }));
 
       type(field(el, 'X'), '70');
       type(field(el, 'Y'), '-5');
@@ -570,9 +575,9 @@ describe('MapPanel', () => {
     });
 
     it('rounds and limits what is typed, and waits while the field is empty', () => {
-      const { fixture, el } = setup(withPicture());
+      const { el } = setup(withPicture());
       const emitted: { x: number; y: number }[] = [];
-      fixture.componentInstance.imageOffsetChange.subscribe((o) => emitted.push(o));
+      providedBoardActions().setImageOffset.mockImplementation((x, y) => emitted.push({ x, y }));
 
       type(field(el, 'X'), '');
       type(field(el, 'X'), '12.6');
@@ -585,9 +590,9 @@ describe('MapPanel', () => {
     });
 
     it('moves the picture back to the corner with Reset', () => {
-      const { fixture, el } = setup(withPicture(70, 140));
+      const { el } = setup(withPicture(70, 140));
       const emitted: { x: number; y: number }[] = [];
-      fixture.componentInstance.imageOffsetChange.subscribe((o) => emitted.push(o));
+      providedBoardActions().setImageOffset.mockImplementation((x, y) => emitted.push({ x, y }));
 
       reset(el).click();
 
@@ -656,11 +661,12 @@ describe('MapPanel', () => {
     async function searchSetup() {
       const fixture = TestBed.createComponent(MapPanel);
       fixture.componentRef.setInput('map', map());
-      fixture.componentRef.setInput('loadBackgrounds', () => Promise.resolve(backgrounds));
-      fixture.componentRef.setInput('imageUrl', (id: string) => `/img/${id}`);
+      const actions = providedBoardActions();
+      actions.loadBackgrounds.mockResolvedValue(backgrounds);
+      actions.imageUrl.mockImplementation((id: string) => `/img/${id}`);
       fixture.detectChanges();
       const chosen: string[] = [];
-      fixture.componentInstance.backgroundChosen.subscribe((id) => chosen.push(id));
+      actions.chooseBackground.mockImplementation(async (id) => void chosen.push(id));
       const el: HTMLElement = fixture.nativeElement;
       const field = el.querySelector('input[type=search]') as HTMLInputElement;
       field.dispatchEvent(new Event('focus'));
@@ -681,7 +687,7 @@ describe('MapPanel', () => {
       expect(items.map((li) => li.textContent?.trim())).toEqual(['Dark Cave']);
     });
 
-    it('emits the chosen background image id', async () => {
+    it('sends the chosen background image id', async () => {
       const { el, chosen, type } = await searchSetup();
       type('forest');
       (el.querySelector('ul.images button') as HTMLButtonElement).click();
@@ -705,7 +711,7 @@ describe('MapPanel', () => {
     it('names the current background in the heading once the list is loaded', async () => {
       const fixture = TestBed.createComponent(MapPanel);
       fixture.componentRef.setInput('map', { ...map(), mapImageId: 'b3' });
-      fixture.componentRef.setInput('loadBackgrounds', () => Promise.resolve(backgrounds));
+      providedBoardActions().loadBackgrounds.mockResolvedValue(backgrounds);
       fixture.detectChanges();
       await fixture.whenStable();
       fixture.detectChanges();
@@ -724,7 +730,7 @@ describe('MapPanel', () => {
     it('opens the generator at the board size and sends what it makes on as the map picture', () => {
       const { fixture, el } = setup(map(2100, 1400));
       const chosen: File[] = [];
-      fixture.componentInstance.mapChosen.subscribe((file) => chosen.push(file));
+      providedBoardActions().uploadMap.mockImplementation(async (file) => void chosen.push(file));
       expect(el.querySelector('app-background-dialog')).toBeNull();
 
       buttonIn(el, 'Generate background').click();

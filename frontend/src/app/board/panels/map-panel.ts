@@ -1,27 +1,13 @@
-import {
-  Component,
-  computed,
-  effect,
-  inject,
-  input,
-  linkedSignal,
-  output,
-  signal,
-} from '@angular/core';
-import { BoardGrowth, ImageInfo, ImageUrlBuilder, MapInfo } from '../../core/models';
+import { Component, computed, effect, inject, input, linkedSignal, signal } from '@angular/core';
+import { MapInfo } from '../../core/models';
 import { SettingsService } from '../../core/settings.service';
-import {
-  Anchor,
-  Bounds,
-  growthForAnchor,
-  changesSize,
-  growthToFit,
-  SQUARE_PX,
-} from '../board-growth';
+import { BoardActions } from '../../pages/board/board-actions';
+import { Anchor, growthForAnchor, changesSize, growthToFit, SQUARE_PX } from '../board-growth';
 import { BackgroundDialog } from '../background-dialog';
 import { ColorPicker } from '../color-picker';
 import { ImageColorSelector } from '../image-color-selector';
 import { Icon } from '../../ui/icon';
+import { checkedOf, numberOf } from '../../ui/dom-events';
 
 export { SQUARE_PX } from '../board-growth';
 export const MAX_SQUARES = 200;
@@ -47,16 +33,16 @@ export const MIN_OPACITY_PERCENT = 5;
         showColorValue
         colorName="backgroundColor"
         colorTitle="The color of the board wherever the image does not cover it"
-        [loadImages]="loadBackgrounds()"
-        [imageUrl]="imageUrl()"
+        [loadImages]="actions.loadBackgrounds"
+        [imageUrl]="actions.imageUrl"
         [currentImageId]="map()?.mapImageId ?? null"
         [resetKey]="map()?.id ?? null"
         [clearable]="!!map()?.mapImageId"
         [color]="map()?.backgroundColor ?? '#2b2d36'"
-        (fileChosen)="mapChosen.emit($event)"
-        (imageChosen)="backgroundChosen.emit($event.id)"
-        (cleared)="backgroundCleared.emit()"
-        (colorChange)="backgroundColorChange.emit($event)"
+        (fileChosen)="actions.uploadMap($event)"
+        (imageChosen)="actions.chooseBackground($event.id)"
+        (cleared)="actions.clearBackground()"
+        (colorChange)="actions.setBackgroundColor($event)"
       />
       <button
         type="button"
@@ -71,7 +57,7 @@ export const MIN_OPACITY_PERCENT = 5;
           [initialWidth]="currentColumns()"
           [initialHeight]="currentRows()"
           [replaces]="!!map()?.mapImageId"
-          (generated)="generating.set(false); mapChosen.emit($event)"
+          (generated)="generating.set(false); actions.uploadMap($event)"
           (cancelled)="generating.set(false)"
         />
       }
@@ -254,7 +240,7 @@ export const MIN_OPACITY_PERCENT = 5;
         <input
           type="checkbox"
           [checked]="map()?.showGrid ?? true"
-          (change)="gridChange.emit(checked($event))"
+          (change)="actions.setGridVisible(checkedOf($event))"
         />
         Overlay grid
       </label>
@@ -280,7 +266,7 @@ export const MIN_OPACITY_PERCENT = 5;
           [color]="map()?.gridColor ?? '#ffffff'"
           [swatches]="settings.gridPaletteColors()"
           [disabled]="!gridOn()"
-          (colorChange)="gridColorChange.emit($event)"
+          (colorChange)="actions.setGridColor($event)"
         />
       </label>
     </fieldset>
@@ -389,33 +375,12 @@ export class MapPanel {
   protected readonly settings = inject(SettingsService);
   /** The map being shown. */
   readonly map = input<MapInfo | null>(null);
-  /** Loads the campaign's background images on demand, for the search. */
-  readonly loadBackgrounds = input<() => Promise<readonly ImageInfo[]>>(() => Promise.resolve([]));
-  /** Builds the URL for an image's bytes, for the search thumbnails. */
-  readonly imageUrl = input<ImageUrlBuilder>(() => '');
-  readonly mapChosen = output<File>();
-  /** An existing background image chosen from the search, to reuse as this map's background. */
-  readonly backgroundChosen = output<string>();
-  /** Removes the map's background picture. */
-  readonly backgroundCleared = output<void>();
-  /** The chosen color of the board where the picture does not cover it, as #rrggbb. */
-  readonly backgroundColorChange = output<string>();
-  /** Show (true) or hide the grid over the map. */
-  readonly gridChange = output<boolean>();
-  /** The chosen color of the grid lines, as #rrggbb. */
-  readonly gridColorChange = output<string>();
-  /** The wanted picture scale as a fraction of its natural size (1 = natural). */
-  /** The wanted grid opacity as a fraction (1 = fully opaque). */
-  readonly gridOpacityChange = output<number>();
-  readonly imageScaleChange = output<number>();
-  /** The wanted position of the picture's top left corner on the board, in pixels. */
-  readonly imageOffsetChange = output<{ x: number; y: number }>();
-  /** The area covered by everything on the board, picture included, for Fit to content. */
-  readonly contentBounds = input<() => Bounds | null>(() => null);
-  /** The picture's natural size in pixels, or null when the map has no picture (or it has not loaded yet). */
-  readonly pictureSize = input<() => { width: number; height: number } | null>(() => null);
-  /** Whole squares to add on each side of the board; negative numbers (from Fit to content) remove squares. */
-  readonly grow = output<BoardGrowth>();
+  /**
+   * Changes the map's picture, grid and size (whole squares added on each side; negative numbers, from Fit to content,
+   * remove squares), searches the background images, and reads the picture's natural size and the area covered by
+   * everything on the board.
+   */
+  protected readonly actions = inject(BoardActions);
 
   /** Whether the dialog that generates a background is open. */
   protected readonly generating = signal(false);
@@ -516,14 +481,14 @@ export class MapPanel {
   }
 
   protected onScale(event: Event): void {
-    const percent = (event.target as HTMLInputElement).valueAsNumber;
+    const percent = numberOf(event);
     if (Number.isFinite(percent)) {
       this.setScale(percent);
     }
   }
 
   protected onExactScale(event: Event): void {
-    const percent = roundScale((event.target as HTMLInputElement).valueAsNumber);
+    const percent = roundScale(numberOf(event));
     if (Number.isFinite(percent) && percent >= MIN_SCALE_PERCENT && percent <= MAX_SCALE_PERCENT) {
       this.setScale(percent);
     } // otherwise an empty, half-typed or out of range value: wait for more, or for blur to show the scale again
@@ -551,7 +516,7 @@ export class MapPanel {
 
   /** Scales the picture so it is as many squares wide as typed. */
   protected onSquares(event: Event): void {
-    const squares = (event.target as HTMLInputElement).valueAsNumber;
+    const squares = numberOf(event);
     const width = this.pictureWidth();
     if (!(squares > 0) || width === null) {
       return; // an empty or half-typed field, or no picture yet
@@ -579,58 +544,53 @@ export class MapPanel {
   }
 
   private pictureWidth(): number | null {
-    const size = this.pictureSize()();
+    const size = this.actions.pictureSize();
     return size && size.width > 0 ? size.width : null;
   }
 
   private setScale(percent: number): void {
     if (percent !== this.scalePercent()) {
       this.scalePercent.set(percent);
-      this.imageScaleChange.emit(percent / 100);
+      this.actions.setImageScale(percent / 100);
     }
   }
 
   protected onOpacity(event: Event): void {
-    const percent = (event.target as HTMLInputElement).valueAsNumber;
+    const percent = numberOf(event);
     if (Number.isFinite(percent) && percent !== this.opacityPercent()) {
       this.opacityPercent.set(percent);
-      this.gridOpacityChange.emit(percent / 100);
+      this.actions.setGridOpacity(percent / 100);
     }
   }
 
   protected onOffset(axis: 'x' | 'y', event: Event): void {
-    const raw = (event.target as HTMLInputElement).valueAsNumber;
+    const raw = numberOf(event);
     if (!Number.isFinite(raw)) {
       return; // an empty or half-typed field: wait for a number
     }
     const value = Math.max(-MAX_IMAGE_OFFSET, Math.min(MAX_IMAGE_OFFSET, Math.round(raw)));
     (axis === 'x' ? this.offsetX : this.offsetY).set(value);
-    this.imageOffsetChange.emit({ x: this.offsetX(), y: this.offsetY() });
+    this.actions.setImageOffset(this.offsetX(), this.offsetY());
   }
 
   protected resetOffset(): void {
     this.offsetX.set(0);
     this.offsetY.set(0);
-    this.imageOffsetChange.emit({ x: 0, y: 0 });
+    this.actions.setImageOffset(0, 0);
   }
 
   protected resetScale(): void {
     this.scalePercent.set(100);
-    this.imageScaleChange.emit(1);
+    this.actions.setImageScale(1);
   }
 
-  protected checked(event: Event): boolean {
-    return (event.target as HTMLInputElement).checked;
-  }
-
-  protected numberOf(event: Event): number {
-    return (event.target as HTMLInputElement).valueAsNumber;
-  }
+  protected readonly checkedOf = checkedOf;
+  protected readonly numberOf = numberOf;
 
   protected apply(): void {
     if (this.canApply()) {
       this.fitMessage.set(null);
-      this.grow.emit(
+      this.actions.growMap(
         growthForAnchor(
           this.columns() - this.currentColumns(),
           this.rows() - this.currentRows(),
@@ -649,7 +609,7 @@ export class MapPanel {
     if (!m) {
       return;
     }
-    const growth = growthToFit(m, this.contentBounds()());
+    const growth = growthToFit(m, this.actions.contentBounds());
     if (!changesSize(growth)) {
       this.fitMessage.set('The board already fits the content.');
       return;
@@ -661,7 +621,7 @@ export class MapPanel {
       return;
     }
     this.fitMessage.set(null);
-    this.grow.emit(growth);
+    this.actions.growMap(growth);
   }
 }
 

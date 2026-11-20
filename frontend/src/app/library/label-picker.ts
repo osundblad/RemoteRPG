@@ -14,6 +14,7 @@ import { LibraryLabel } from '../core/models';
 import { Icon } from '../ui/icon';
 import { LABEL_LIMIT, matchLabels } from './label-match';
 import { LABEL_LIST_STYLES } from './label-styles';
+import { valueOf } from '../ui/dom-events';
 
 /**
  * Chooses library labels: the chosen ones as tags with a × each, a search for the others, and the labels that match it
@@ -208,7 +209,7 @@ export class LabelPicker {
   }
 
   protected typed(event: Event): void {
-    this.query.set((event.target as HTMLInputElement).value);
+    this.query.set(valueOf(event));
   }
 
   protected add(labelId: string): void {

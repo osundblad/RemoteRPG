@@ -1,0 +1,261 @@
+import { inject, Signal, WritableSignal } from '@angular/core';
+import { BoardCanvas } from '../../board/board-canvas';
+import { BoardToolbar, heldEraserFor } from '../../board/board-toolbar';
+import { nextRotationStep } from '../../board/geometry';
+import { arrowStep } from '../../board/grid-step';
+import { Tool } from '../../board/pixi-board';
+import { isTyping } from '../../board/typing';
+import { BoardStore } from '../../core/board.store';
+import { ActionId, SettingsService } from '../../core/settings.service';
+import { anyModalOpen } from '../../ui/modal';
+import { BoardCommands } from './board-commands';
+import { BoardSelection } from './board-selection';
+import { mayHold } from './board-tools';
+import { BoardUndo } from './board-undo';
+
+/** The character of a punctuation key without Shift, by its position (US layout), for shortcuts pressed with Shift. */
+const UNSHIFTED_PUNCTUATION: Readonly<Record<string, string>> = {
+  Minus: '-',
+  Equal: '=',
+  BracketLeft: '[',
+  BracketRight: ']',
+  Backslash: '\\',
+  Semicolon: ';',
+  Quote: "'",
+  Comma: ',',
+  Period: '.',
+  Slash: '/',
+  Backquote: '`',
+};
+
+/** What the shortcuts work on: the board page's canvas, its tools panel and the tool in hand. */
+export interface ShortcutTarget {
+  readonly canvas: () => Pick<
+    BoardCanvas,
+    'resetView' | 'endWallChain' | 'isBusy' | 'setRotateHeld'
+  >;
+  readonly toolbar: () => Pick<BoardToolbar, 'arrowKey'> | undefined;
+  /** The tool in hand; the shortcuts pick tools, and the end-line key holds an eraser. */
+  readonly tool: WritableSignal<Tool>;
+  /** Whether the viewer may draw. */
+  readonly canDraw: Signal<boolean>;
+}
+
+/**
+ * The board's keyboard shortcuts, as set up on the settings page, and Ctrl+Z (Cmd+Z on a Mac) to undo. Ignored while
+ * typing or while a dialog is open; modifiers are left to the browser. The board page hands it the document's key
+ * events and the window losing the focus. Made by the board page, in its injection context.
+ */
+export class BoardShortcuts {
+  private readonly store = inject(BoardStore);
+  private readonly settings = inject(SettingsService);
+  private readonly selection = inject(BoardSelection);
+  private readonly commands = inject(BoardCommands);
+  private readonly undo = inject(BoardUndo);
+
+  /**
+   * While the end-line key is held in a draw or wall tool: the eraser taken and the tool to return to. {@code code} is
+   * that physical key, so releasing it ends the eraser even when Shift, pressed or released in between, made it report
+   * another character.
+   */
+  private heldEraser: { eraser: Tool; previous: Tool; code?: string } | null = null;
+
+  constructor(private readonly board: ShortcutTarget) {}
+
+  onKeydown(event: KeyboardEvent): void {
+    // Ctrl+Z (Cmd+Z on a Mac) undoes what was done last on the shown map, outside text fields and dialogs.
+    if (
+      (event.ctrlKey || event.metaKey) &&
+      !event.shiftKey &&
+      !event.altKey &&
+      event.key.toLowerCase() === 'z' &&
+      !anyModalOpen() &&
+      !isTyping(event.target)
+    ) {
+      if (this.undo.undoLast()) {
+        event.preventDefault();
+      }
+      return;
+    }
+    const arrow = arrowStep(event.key);
+    // Held arrow keys repeat, stepping on through the tools or colors.
+    if (event.ctrlKey || event.metaKey || event.altKey || (event.repeat && !arrow)) {
+      return;
+    }
+    // Any dialog, the board's own or one a panel opened (a confirmation, Generate background, …).
+    if (anyModalOpen()) {
+      return;
+    }
+    if (isTyping(event.target)) {
+      return;
+    }
+    // Escape always ends wall and line drawing, regardless of the configured shortcut.
+    if (event.key === 'Escape') {
+      if (this.board.canvas().endWallChain()) {
+        event.preventDefault();
+      }
+      return;
+    }
+    // While a draw or wall tool is in hand the arrows take the next tool, with Shift the next color, unless a control
+    // used the key already (the section icons move the focus with them).
+    if (arrow) {
+      if (
+        !event.defaultPrevented &&
+        this.board.toolbar()?.arrowKey(arrow.dx, arrow.dy, event.shiftKey)
+      ) {
+        event.preventDefault();
+      }
+      return;
+    }
+    const action = this.actionFor(event);
+    if (action && this.dispatch(action)) {
+      if (action === 'endWall' && this.heldEraser) {
+        this.heldEraser.code = event.code;
+      }
+      event.preventDefault();
+    }
+  }
+
+  /**
+   * The shortcut a key press asks for. Shift may be held with any shortcut (Shift with the end-line key erases walls
+   * in pieces), but it turns digits and punctuation into other characters, so those fall back to the unshifted key.
+   */
+  private actionFor(event: KeyboardEvent): ActionId | null {
+    const actionForKey = this.settings.actionForKey();
+    const action = actionForKey(event.key);
+    if (action || !event.shiftKey) {
+      return action;
+    }
+    const unshifted = /^Digit(\d)$/.exec(event.code)?.[1] ?? UNSHIFTED_PUNCTUATION[event.code];
+    return unshifted ? actionForKey(unshifted) : null;
+  }
+
+  /**
+   * Releasing the end-line key goes back from the held eraser (and stops a focused button being clicked by Space);
+   * releasing the turn key hides the rotate handle.
+   */
+  onKeyup(event: KeyboardEvent): void {
+    const action = this.actionFor(event);
+    if (this.heldEraser && (action === 'endWall' || event.code === this.heldEraser.code)) {
+      event.preventDefault();
+      this.releaseHeldEraser();
+    }
+    if (action === 'rotateHold') {
+      this.board.canvas().setRotateHeld(false);
+    }
+  }
+
+  /** A key released outside the window never reaches us, so leaving the window releases the held keys too. */
+  releaseHeldKeys(): void {
+    this.releaseHeldEraser();
+    this.board.canvas().setRotateHeld(false);
+  }
+
+  private releaseHeldEraser(): void {
+    // A tool picked by hand while the key was held is kept. One the viewer may no longer hold (the GM switched drawing
+    // off meanwhile) gives way to Move, as it would had it been in hand.
+    if (this.heldEraser && this.board.tool() === this.heldEraser.eraser) {
+      const previous = this.heldEraser.previous;
+      this.board.tool.set(
+        mayHold(previous, this.board.canDraw(), this.store.seesAsGm()) ? previous : 'select',
+      );
+    }
+    this.heldEraser = null;
+  }
+
+  /** Runs a shortcut action, honouring the same permissions as the toolbar. Returns whether it did anything. */
+  private dispatch(action: ActionId): boolean {
+    const tool = this.board.tool;
+    switch (action) {
+      case 'move':
+        tool.set('select');
+        return true;
+      case 'fit':
+        this.board.canvas().resetView();
+        return true;
+      case 'draw':
+        if (this.board.canDraw()) {
+          tool.set('pen');
+          return true;
+        }
+        return false;
+      case 'walls':
+        if (this.store.seesAsGm()) {
+          tool.set('wall');
+          return true;
+        }
+        return false;
+      case 'endWall': {
+        // Ends any wall or line chain; in a draw or wall tool it also erases until the key is released.
+        const ended = this.board.canvas().endWallChain();
+        const previous = tool();
+        const eraser = heldEraserFor(previous, this.board.canDraw(), this.store.seesAsGm());
+        if (eraser && !this.board.canvas().isBusy()) {
+          this.heldEraser = { eraser, previous };
+          tool.set(eraser);
+          return true;
+        }
+        return ended;
+      }
+      case 'gmView':
+        if (!this.store.isGm()) {
+          this.store.requestGmView();
+          return true;
+        }
+        return false;
+      case 'recalculateFog':
+        if (
+          this.store.seesAsGm() &&
+          this.store.activeMap()?.fogEnabled &&
+          !this.store.activeMap()?.autoRecalculateFog
+        ) {
+          this.store.recalculateFog();
+          return true;
+        }
+        return false;
+      case 'playerView':
+        if (this.store.isGm()) {
+          this.store.setViewAsPlayers(!this.store.viewAsPlayers());
+          return true;
+        }
+        return false;
+      case 'rotateLeft':
+      case 'rotateRight': {
+        const direction = action === 'rotateLeft' ? -1 : 1;
+        const token = this.selection.selectedToken();
+        if (token) {
+          if (!this.commands.mayMoveToken(token) || this.board.canvas().isBusy()) {
+            return false;
+          }
+          this.commands.rotateTokenTo(
+            token.id,
+            nextRotationStep(token.rotation ?? 0, direction, 15),
+          );
+          return true;
+        }
+        const object = this.selection.selectedObject();
+        if (
+          !object ||
+          !(this.store.seesAsGm() || object.playersCanMove) ||
+          this.board.canvas().isBusy()
+        ) {
+          return false;
+        }
+        this.commands.rotateObjectTo(object.id, nextRotationStep(object.rotation, direction, 15));
+        return true;
+      }
+      case 'rotateHold':
+        // Which tokens and objects may be turned is the canvas's call; holding the key only switches what a press does.
+        this.board.canvas().setRotateHeld(true);
+        return true;
+      case 'acted': {
+        const token = this.selection.selectedToken();
+        if (!token || !this.store.activeMap()?.turnsEnabled || !this.commands.mayMark(token)) {
+          return false;
+        }
+        this.store.setActed(token.id, !token.acted);
+        return true;
+      }
+    }
+  }
+}

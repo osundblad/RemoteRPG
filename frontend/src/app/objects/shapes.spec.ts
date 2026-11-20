@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { random } from './noise';
-import { recordingContext } from './recording-context';
+import { recordingContext } from '../../testing/recording-context';
 import { along, chaikin, cloud, inside, offset, perimeter, shore, traceLobed } from './shapes';
 
 const square = [

@@ -1,20 +1,13 @@
-import { HttpErrorResponse } from '@angular/common/http';
-import {
-  Component,
-  computed,
-  ElementRef,
-  inject,
-  linkedSignal,
-  signal,
-  viewChildren,
-} from '@angular/core';
+import { Component, computed, ElementRef, inject, signal, viewChildren } from '@angular/core';
 import { ConfirmDialog } from '../board/confirm-dialog';
 import { BoardStore } from '../core/board.store';
 import { CampaignStat, StatModifierStyle } from '../core/models';
 import { Icon } from '../ui/icon';
 import { SaveBar } from '../ui/save-bar';
-import { moveItem, RowReorder, ReorderHandle, ReorderRow } from '../ui/row-reorder';
-import { sameJson } from '../core/same-json';
+import { RowReorder, ReorderHandle, ReorderRow } from '../ui/row-reorder';
+import { CampaignDraft, CampaignListDraft } from './campaign-draft';
+import { SaveRun } from './save-run';
+import { valueOf } from '../ui/dom-events';
 
 /** The server takes at most this many stats, with names and abbreviations of at most this many characters. */
 export const MAX_STATS = 24;
@@ -96,10 +89,10 @@ export const MAX_STAT_ABBREVIATION = 8;
 
     <app-save-bar
       [dirty]="dirty()"
-      [saving]="saving()"
-      [saved]="saved()"
+      [saving]="saveRun.saving()"
+      [saved]="saveRun.saved()"
       [problem]="problem()"
-      [error]="error()"
+      [error]="saveRun.error()"
       (revert)="revert()"
       (save)="save()"
     >
@@ -182,37 +175,29 @@ export class CampaignStatsEditor {
   protected readonly maxName = MAX_STAT_NAME;
   protected readonly maxAbbreviation = MAX_STAT_ABBREVIATION;
 
-  // The same content again (a resync after a reconnect) keeps the draft being edited.
-  private readonly stored = computed<readonly CampaignStat[]>(
+  /** The stats as saved and as edited. */
+  private readonly stats = new CampaignListDraft<CampaignStat>(
     () => this.board.board()?.stats ?? [],
-    { equal: sameJson },
   );
   /** The list being edited; starts again from the saved list whenever that changes. */
-  protected readonly draft = linkedSignal<CampaignStat[]>(() =>
-    this.stored().map((s) => ({ ...s })),
-  );
+  protected readonly draft = this.stats.draft;
   protected readonly styleOptions: readonly { style: StatModifierStyle; title: string }[] = [
     { style: 'DELTA', title: 'The modified value, then the change' },
     { style: 'STRUCK', title: 'The value struck through, then the modified one' },
     { style: 'CHEVRON', title: 'The value, a chevron down or up, then the modified one' },
   ];
-  protected readonly storedStyle = computed<StatModifierStyle>(
+  /** How sheets show a stat temporarily lowered or raised, as saved and as chosen. */
+  private readonly style = new CampaignDraft<StatModifierStyle>(
     () => this.board.board()?.statModifierStyle ?? 'CHEVRON',
   );
-  protected readonly styleDraft = linkedSignal(() => this.storedStyle());
-  protected readonly saving = signal(false);
-  protected readonly saved = signal(false);
-  protected readonly error = signal<string | null>(null);
+  protected readonly styleDraft = this.style.draft;
+  protected readonly saveRun = new SaveRun();
   /** The question asked before saving takes stats off sheets, or null. */
   protected readonly confirmRemoval = signal<string | null>(null);
 
   private readonly nameInputs = viewChildren<ElementRef<HTMLInputElement>>('name');
 
-  protected readonly dirty = computed(
-    () =>
-      JSON.stringify(this.draft()) !== JSON.stringify(this.stored()) ||
-      this.styleDraft() !== this.storedStyle(),
-  );
+  protected readonly dirty = computed(() => this.stats.dirty() || this.style.dirty());
 
   /** Why the draft cannot be saved, or null. */
   protected readonly problem = computed(() => {
@@ -243,33 +228,32 @@ export class CampaignStatsEditor {
   });
 
   protected update(index: number, change: Partial<CampaignStat>): void {
-    this.draft.update((list) => list.map((s, i) => (i === index ? { ...s, ...change } : s)));
-    this.error.set(null);
+    this.stats.update(index, change);
+    this.saveRun.error.set(null);
   }
 
-  protected readonly reorder = new RowReorder('application/x-rrpg-campaign-stat', (from, to) => {
-    this.draft.update((list) => moveItem(list, from, to));
-  });
+  protected readonly reorder = new RowReorder('application/x-rrpg-campaign-stat', (from, to) =>
+    this.stats.move(from, to),
+  );
 
   protected remove(index: number): void {
-    this.draft.update((list) => list.filter((_, i) => i !== index));
+    this.stats.remove(index);
   }
 
   protected add(): void {
-    this.draft.update((list) => [...list, { id: null, name: '', abbreviation: '' }]);
-    setTimeout(() => this.nameInputs().at(-1)?.nativeElement.focus());
+    this.stats.addAndFocus({ id: null, name: '', abbreviation: '' }, this.nameInputs);
   }
 
   protected revert(): void {
-    this.draft.set(this.stored().map((s) => ({ ...s })));
-    this.styleDraft.set(this.storedStyle());
-    this.error.set(null);
+    this.stats.revert();
+    this.style.revert();
+    this.saveRun.error.set(null);
   }
 
   /** Asks first when saving would take stats off character sheets. */
   protected async save(): Promise<void> {
     const kept = new Set(this.draft().map((s) => s.id));
-    const removed = this.stored().filter((s) => s.id && !kept.has(s.id));
+    const removed = this.stats.stored().filter((s) => s.id && !kept.has(s.id));
     if (removed.length > 0) {
       let counts: Record<string, number>;
       try {
@@ -294,32 +278,21 @@ export class CampaignStatsEditor {
   }
 
   protected async store(): Promise<void> {
-    this.saving.set(true);
-    this.error.set(null);
-    try {
-      await this.board.saveCampaignStats(
-        this.draft().map((s) => ({
-          ...s,
-          name: s.name.trim(),
-          abbreviation: s.abbreviation.trim().toUpperCase(),
-        })),
-        this.styleDraft(),
-        [...(this.board.board()?.derivedValues ?? [])],
-        [...(this.board.board()?.tablesProjectIds ?? [])],
-      );
-      this.saved.set(true);
-    } catch (e) {
-      this.error.set(
-        e instanceof HttpErrorResponse && typeof e.error?.message === 'string'
-          ? e.error.message
-          : 'Could not save the stats.',
-      );
-    } finally {
-      this.saving.set(false);
-    }
+    await this.saveRun.run(
+      () =>
+        this.board.saveCampaignStats(
+          this.draft().map((s) => ({
+            ...s,
+            name: s.name.trim(),
+            abbreviation: s.abbreviation.trim().toUpperCase(),
+          })),
+          this.styleDraft(),
+          [...(this.board.board()?.derivedValues ?? [])],
+          [...(this.board.board()?.tablesProjectIds ?? [])],
+        ),
+      'Could not save the stats.',
+    );
   }
 
-  protected valueOf(event: Event): string {
-    return (event.target as HTMLInputElement).value;
-  }
+  protected readonly valueOf = valueOf;
 }

@@ -1,14 +1,5 @@
-import {
-  Component,
-  computed,
-  ElementRef,
-  HostListener,
-  inject,
-  OnInit,
-  signal,
-  viewChild,
-} from '@angular/core';
-import { ActivatedRoute, Router } from '@angular/router';
+import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { ConfirmDialog } from '../board/confirm-dialog';
 import {
@@ -17,40 +8,35 @@ import {
   GeneratorForm,
   GeneratorFormSummary,
   GeneratorProject,
-  GeneratorRollResult,
   SampleSet,
-  attributeLines,
   GeneratorTable,
   GeneratorTableSummary,
+  GeneratorUploadResult,
   isFormName,
-  isSheetForm,
   isTableName,
-  MAX_ROLLS,
   parseTableJson,
   RandomTable,
   safeFileName,
   sameTable,
-  splitList,
   tableFileText,
   tableJson,
   toFormName,
   toTableName,
-  UndecidedFile,
-  UploadFileKind,
   withStoredNames,
 } from '../core/generator';
-import { errorText, GeneratorApiService } from '../core/generator-api.service';
-import { PendingSheetImport } from '../core/pending-sheet-import';
+import { errorText } from '../core/api-error';
+import { GeneratorApiService } from '../core/generator-api.service';
 import { Icon } from '../ui/icon';
-import { moveFocusWithEdit } from '../ui/inline-edit';
-import { BACK_TO_BOARD, BackLink, PageHeader } from '../ui/page-header';
 import { HasUnsavedChanges, UnsavedDrafts } from '../ui/unsaved-drafts';
 import { GeneratorFormEditor } from './generator-form-editor';
+import { GeneratorProjectHeader } from './generator-project-header';
+import { GeneratorRollPanel } from './generator-roll-panel';
 import { GeneratorTableEditor } from './generator-table-editor';
 import { GeneratorTableRawEditor } from './generator-table-raw-editor';
+import { GeneratorUpload } from './generator-upload';
 import { SECTION_HEADING_STYLES } from './page-styles';
 import { tabKeyTarget } from './tab-keys';
-import { UploadKindDialog } from './upload-kind-dialog';
+import { valueOf } from '../ui/dom-events';
 
 type TableTab = 'design' | 'raw';
 
@@ -62,102 +48,30 @@ const TABLE_TABS: readonly { id: TableTab; label: string }[] = [
 /** How long what an upload added or replaced stays shown, fading in and out included. */
 const NOTICE_MS = 2500;
 
-/** Keeps in this browser whether table results show as JSON. */
-const AS_JSON_KEY = 'rrpg.tableResultsAsJson';
-
-function loadAsJson(): boolean {
-  try {
-    return localStorage.getItem(AS_JSON_KEY) === 'true';
-  } catch {
-    return false;
-  }
-}
-
 /**
- * GM: one random table project. The tables and forms on the left; the selected one in the editor (read only in
- * another game master's public project); rolling on the right, a table's results as the JSON the server sends, a
- * form's as the filled-in texts. Leaving the page or closing the tab with unsaved changes to the open table or form,
- * or to the project's name and description, asks first ({@link UnsavedDrafts}, and {@link unsavedChangesGuard} on
- * its route).
+ * GM: one random table project. Its name and description in the header ({@link GeneratorProjectHeader}); the tables
+ * and forms on the left, with the Upload button ({@link GeneratorUpload}); the selected one in the editor (read only
+ * in another game master's public project); rolling on the right ({@link GeneratorRollPanel}), a table's results as
+ * text or as the JSON the server sends, a form's as the filled-in texts. Leaving the page or closing the tab with
+ * unsaved changes to the open table or form, or to the project's name and description, asks first
+ * ({@link UnsavedDrafts}, and {@link unsavedChangesGuard} on its route).
  */
 @Component({
   selector: 'app-generator-project-page',
   providers: [UnsavedDrafts],
   imports: [
     ConfirmDialog,
-    UploadKindDialog,
     GeneratorFormEditor,
+    GeneratorProjectHeader,
+    GeneratorRollPanel,
     GeneratorTableEditor,
     GeneratorTableRawEditor,
+    GeneratorUpload,
     Icon,
-    PageHeader,
   ],
+  host: { '(window:focus)': 'onFocus()' },
   template: `
-    <app-page-header
-      bar
-      [heading]="editingProject() ? '' : (project()?.name ?? '')"
-      [subtitle]="editingProject() ? '' : project()?.description"
-      [back]="backLinks"
-    >
-      @if (editingProject()) {
-        <form
-          pageHeaderTitle
-          class="project-form"
-          (submit)="saveProject($event)"
-          (keydown.escape)="cancelProjectEdit()"
-        >
-          <input
-            #projectNameField
-            type="text"
-            aria-label="Project name"
-            maxlength="100"
-            required
-            [value]="editName()"
-            (input)="editName.set(valueOf($event))"
-          />
-          <input
-            type="text"
-            class="wide"
-            aria-label="Project description"
-            placeholder="Description"
-            maxlength="2000"
-            [value]="editDescription()"
-            (input)="editDescription.set(valueOf($event))"
-          />
-          <label class="check">
-            <input
-              type="checkbox"
-              [checked]="editPublic()"
-              (change)="editPublic.set(checkedOf($event))"
-            />
-            Public
-          </label>
-          <button type="submit" [disabled]="savingProject() || !editName().trim()">
-            {{ savingProject() ? 'Saving...' : 'Save' }}
-          </button>
-          <button type="button" (click)="cancelProjectEdit()">Cancel</button>
-          @if (projectError(); as message) {
-            <span class="problem" role="alert">{{ message }}</span>
-          }
-        </form>
-      }
-      @if (projectMeta(); as meta) {
-        <span pageHeaderTitle class="meta">{{ meta }}</span>
-      }
-      @if (mine() && !editingProject()) {
-        <button
-          #editProjectButton
-          pageHeaderTitle
-          type="button"
-          class="icon"
-          aria-label="Edit project"
-          title="Name, description and whether other game masters can use it"
-          (click)="editProject()"
-        >
-          <app-icon name="edit" />
-        </button>
-      }
-    </app-page-header>
+    <app-generator-project-header [(project)]="project" />
 
     @if (error(); as message) {
       <p class="problem" role="alert">{{ message }}</p>
@@ -170,26 +84,13 @@ function loadAsJson(): boolean {
       <aside class="tables" aria-label="Tables and forms">
         <div class="file-actions">
           @if (mine()) {
-            <input
-              #uploadInput
-              type="file"
-              class="sr-only"
-              accept=".json,.json5,.zip,.yaml,.yml,.txt,.md,application/json,application/zip,text/plain"
-              multiple
-              tabindex="-1"
-              aria-hidden="true"
-              (change)="uploadFiles($event)"
+            <app-generator-upload
+              [projectId]="projectId"
+              [afterUpload]="afterUpload"
+              [(uploading)]="uploading"
+              (notice)="showNotice($event)"
+              (problem)="error.set($event)"
             />
-            <button
-              type="button"
-              class="small with-icon"
-              [disabled]="uploading()"
-              title="Add tables from table files (.json or .json5, as the magic-item project writes them), forms (.yaml, .yml, .txt, .md) or a ZIP of them"
-              (click)="uploadInput.click()"
-            >
-              <app-icon name="import" [size]="14" />
-              {{ uploading() ? 'Uploading...' : 'Upload' }}
-            </button>
           }
           <button
             type="button"
@@ -434,146 +335,13 @@ function loadAsJson(): boolean {
       </section>
 
       <aside class="roll" aria-label="Roll">
-        <h2>Roll</h2>
-        <form (submit)="roll($event)">
-          <label class="field">
-            Table or form
-            <select
-              aria-label="Table to roll"
-              [value]="rollTable()"
-              (change)="rollTable.set(valueOf($event))"
-            >
-              @if (forms().length > 0) {
-                <optgroup label="Tables">
-                  @for (t of tables(); track t.name) {
-                    <option [value]="t.name" [selected]="t.name === rollTable()">
-                      {{ shown(t.name) }}
-                    </option>
-                  }
-                </optgroup>
-                <optgroup label="Forms">
-                  @for (f of forms(); track f.name) {
-                    <option [value]="f.name" [selected]="f.name === rollTable()">
-                      {{ f.name }}
-                    </option>
-                  }
-                </optgroup>
-              } @else {
-                @for (t of tables(); track t.name) {
-                  <option [value]="t.name" [selected]="t.name === rollTable()">
-                    {{ shown(t.name) }}
-                  </option>
-                }
-              }
-            </select>
-          </label>
-          <label class="field">
-            Times
-            <input
-              type="number"
-              min="1"
-              [max]="maxRolls"
-              aria-label="Times"
-              [value]="times()"
-              (input)="setTimes($event)"
-            />
-          </label>
-          @if (!rollingForm()) {
-            <label class="field">
-              Parameters
-              <input
-                type="text"
-                aria-label="Parameters"
-                placeholder="race:elf, weapon"
-                [value]="parameters()"
-                (input)="parameters.set(valueOf($event))"
-              />
-            </label>
-            <label class="field">
-              Variables
-              <input
-                type="text"
-                aria-label="Variables"
-                placeholder="value=31, STO=nd(3,6)"
-                [value]="variables()"
-                (input)="variables.set(valueOf($event))"
-              />
-            </label>
-          }
-          <button type="submit" [disabled]="!rollTable() || rolling()">
-            {{ rolling() ? 'Rolling...' : 'Roll' }}
-          </button>
-          @if (dirty()) {
-            <p class="hint">Rolls what is saved: save to roll your changes.</p>
-          }
-        </form>
-        @if (rollError(); as message) {
-          <pre class="problem" role="alert">{{ message }}</pre>
-        }
-        @if (results(); as r) {
-          <div class="results-head">
-            <span>{{ r.length }} {{ r.length === 1 ? 'result' : 'results' }}</span>
-            <label
-              class="field check json-toggle"
-              title="Show the results as the server sends them"
-            >
-              <input type="checkbox" [checked]="asJson()" (change)="setAsJson($event)" />
-              JSON
-            </label>
-            <button type="button" class="small" (click)="copyResults()">
-              {{ copied() ? 'Copied' : 'Copy' }}
-            </button>
-          </div>
-          @if (asJson()) {
-            <pre class="results" aria-label="Results">{{ resultsJson() }}</pre>
-          } @else {
-            <ol class="form-results table-results" aria-label="Results">
-              @for (result of r; track $index) {
-                <li>
-                  <div>{{ result.result || '(the row has no text)' }}</div>
-                  @for (line of attributesOf(result); track $index) {
-                    <div class="hint">{{ line }}</div>
-                  }
-                </li>
-              }
-            </ol>
-          }
-        }
-        @if (formResults(); as r) {
-          <div class="results-head">
-            <span>{{ r.texts.length }} {{ r.texts.length === 1 ? 'result' : 'results' }}</span>
-          </div>
-          <ol class="form-results" aria-label="Results">
-            @for (text of r.texts; track $index) {
-              <li>
-                <div class="form-result-actions">
-                  <button type="button" class="small" (click)="copyText(text, $index)">
-                    {{ copiedIndex() === $index ? 'Copied' : 'Copy' }}
-                  </button>
-                  <button
-                    type="button"
-                    class="small"
-                    title="Download this result as a file"
-                    (click)="downloadResult(r.form, text, $index)"
-                  >
-                    Download
-                  </button>
-                  @if (isSheet(r.form, text)) {
-                    <button
-                      type="button"
-                      class="small"
-                      title="Open the board with this sheet in the token form"
-                      (click)="addAsToken(r.form, text, $index)"
-                    >
-                      Add as PC/NPC
-                    </button>
-                  }
-                </div>
-                <pre class="results">{{ text }}</pre>
-              </li>
-            }
-          </ol>
-        }
+        <app-generator-roll-panel
+          [projectId]="projectId"
+          [tables]="tables()"
+          [forms]="forms()"
+          [dirty]="dirty()"
+          [(rollTable)]="rollTable"
+        />
       </aside>
     </div>
 
@@ -601,30 +369,6 @@ function loadAsJson(): boolean {
       (confirmed)="deleteTable()"
       (cancelled)="confirmDeleteTable.set(false)"
     />
-    <app-confirm-dialog
-      [open]="conflicts().length > 0"
-      [heading]="conflictHeading()"
-      [message]="
-        'The project already has ' +
-        conflicts().join(', ') +
-        '. Replace ' +
-        (conflicts().length === 1 ? 'it' : 'them') +
-        ' with the uploaded ' +
-        (conflicts().length === 1 ? 'one' : 'ones') +
-        '?'
-      "
-      confirmLabel="Replace"
-      (confirmed)="replaceConflicts()"
-      (cancelled)="conflicts.set([])"
-    />
-    @if (undecided().length > 0) {
-      <app-upload-kind-dialog
-        [files]="undecided()"
-        [skip]="undecidedCanSkip()"
-        (chosen)="uploadAs($event)"
-        (cancelled)="cancelUndecided()"
-      />
-    }
   `,
   styles: [
     SECTION_HEADING_STYLES,
@@ -634,33 +378,13 @@ function loadAsJson(): boolean {
         flex-direction: column;
         height: 100%;
       }
-      .meta,
       .empty {
         color: var(--muted);
       }
-      .meta {
-        font-size: var(--text-sm);
-      }
-      .with-icon,
-      .check {
+      .with-icon {
         display: inline-flex;
         align-items: center;
         gap: var(--space-xs);
-      }
-      .project-form {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: var(--space-sm);
-        flex: 1;
-      }
-      .project-form .wide {
-        flex: 1;
-        min-width: 12rem;
-      }
-      .project-form .problem {
-        flex-basis: 100%;
-        margin: 0;
       }
       .problem {
         margin: var(--space-sm) var(--space-lg) 0;
@@ -775,32 +499,6 @@ function loadAsJson(): boolean {
       ul.warnings {
         padding: var(--space-sm) var(--space-md) var(--space-sm) var(--space-2xl);
       }
-      .roll form {
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-sm);
-      }
-      .results-head {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        margin: var(--space-lg) 0 0.4rem;
-        color: var(--muted);
-        font-size: var(--text-sm);
-      }
-      .table-results li,
-      pre.results {
-        margin: 0;
-        padding: var(--space-md);
-        background: var(--inset);
-        border-radius: var(--radius);
-        font-size: var(--text-sm);
-        white-space: pre-wrap;
-        word-break: break-word;
-      }
-      .roll .problem {
-        margin: 0.6rem 0 0;
-      }
       .forms-heading {
         margin-top: 0.8rem;
       }
@@ -814,31 +512,14 @@ function loadAsJson(): boolean {
         min-width: 10rem;
         padding: var(--space-xs) var(--space-sm);
       }
-      ol.form-results {
-        list-style: none;
-        margin: 0;
-        padding: 0;
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-md);
-      }
-      .form-result-actions {
-        display: flex;
-        gap: var(--space-xs);
-        justify-content: flex-end;
-        margin-bottom: 0.3rem;
-      }
     `,
   ],
 })
 export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
-  protected readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly api = inject(GeneratorApiService);
-  private readonly pendingSheet = inject(PendingSheetImport);
 
-  protected readonly maxRolls = MAX_ROLLS;
-  private projectId = '';
+  protected projectId = '';
 
   protected readonly project = signal<GeneratorProject | null>(null);
   protected readonly mine = computed(() => this.project()?.mine ?? false);
@@ -908,111 +589,18 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
   protected readonly newForm = signal('');
   protected readonly newFormName = computed(() => toFormName(this.newForm()));
   protected readonly uploading = signal(false);
-  protected readonly conflicts = signal<string[]>([]);
-  protected readonly conflictHeading = computed(() => {
-    const forms = this.conflicts().filter(isFormName).length;
-    const tables = this.conflicts().length - forms;
-    return forms === 0
-      ? 'Replace tables?'
-      : tables === 0
-        ? 'Replace forms?'
-        : 'Replace tables and forms?';
-  });
-  private uploadedFiles: File[] = [];
-  /** What the user said the uploaded files that are not clearly tables are, kept for a Replace that follows. */
-  private uploadKinds: Record<string, UploadFileKind> = {};
-  /** Uploaded .json/.json5 files that may be tables or forms: the user is asked, and nothing is saved meanwhile. */
-  protected readonly undecided = signal<UndecidedFile[]>([]);
-  private undecidedReplace = false;
-
-  /** Up to the projects, or straight back to the board (with the map icon, to tell the two apart). */
-  protected readonly backLinks: readonly BackLink[] = [
-    { label: 'Projects', route: '/generator', ariaLabel: 'Back to the projects' },
-    { ...BACK_TO_BOARD, icon: 'map' },
-  ];
-  /** Beside the project's name: whether others can use it, or whose it is. */
-  protected readonly projectMeta = computed(() => {
-    const p = this.project();
-    if (!p || this.editingProject()) {
-      return null;
-    }
-    return p.mine ? (p.isPublic ? 'Public' : 'Private') : `By ${p.ownerName}, read only`;
-  });
-
-  private readonly projectEditOpen = signal(false);
-  /** Whether the project's name, description and Public are being edited (in the header, until saved or cancelled). */
-  readonly editingProject = this.projectEditOpen.asReadonly();
-  protected readonly editName = signal('');
-  protected readonly editDescription = signal('');
-  protected readonly editPublic = signal(false);
-  protected readonly savingProject = signal(false);
-  /** Why the project could not be changed, shown in its form. */
-  protected readonly projectError = signal<string | null>(null);
-  private readonly projectNameField = viewChild<ElementRef<HTMLInputElement>>('projectNameField');
-  private readonly editProjectButton =
-    viewChild<ElementRef<HTMLButtonElement>>('editProjectButton');
 
   /** The table or form to roll. */
   protected readonly rollTable = signal('');
-  protected readonly rollingForm = computed(() => isFormName(this.rollTable()));
-  protected readonly times = signal(1);
-  protected readonly parameters = signal('');
-  /** {@code name=expression, ...}: the variables ({@code $name}) the table reads, the same values for every roll. */
-  protected readonly variables = signal('');
-  protected readonly rolling = signal(false);
-  protected readonly rollError = signal<string | null>(null);
-  protected readonly results = signal<GeneratorRollResult[] | null>(null);
-  protected readonly resultsJson = computed(() => JSON.stringify(this.results(), null, 2));
-  /** The results as text, a result a paragraph with its attributes under it, as Copy gives them when not as JSON. */
-  protected readonly resultsText = computed(() =>
-    (this.results() ?? [])
-      .map((r) => [r.result, ...attributeLines(r.attributes)].join('\n'))
-      .join('\n\n'),
-  );
-  /** Whether the table results show as the server's JSON (for checking attributes) rather than as text. */
-  protected readonly asJson = signal(loadAsJson());
 
-  protected setAsJson(event: Event): void {
-    const on = (event.target as HTMLInputElement).checked;
-    this.asJson.set(on);
-    try {
-      localStorage.setItem(AS_JSON_KEY, String(on));
-    } catch {
-      // Remembering the choice is a convenience only.
-    }
-  }
-
-  protected attributesOf(result: GeneratorRollResult): string[] {
-    return attributeLines(result.attributes);
-  }
-  protected readonly copied = signal(false);
-  /** The filled-in texts of a form. */
-  protected readonly formResults = signal<{ form: string; texts: string[] } | null>(null);
-  protected readonly copiedIndex = signal<number | null>(null);
-
-  /** The page's drafts: the open table or form, and the project's name and description while they are edited. */
+  /**
+   * The page's drafts: the open table or form, and the project's name and description while they are edited (which
+   * the header tracks itself).
+   */
   private readonly drafts = inject(UnsavedDrafts, { self: true });
-  /** Whether the open project form differs from the project as saved. */
-  private readonly projectFormDirty = computed(() => {
-    const p = this.project();
-    return (
-      this.editingProject() &&
-      !!p &&
-      (this.editName() !== p.name ||
-        this.editDescription() !== p.description ||
-        this.editPublic() !== p.isPublic)
-    );
-  });
 
   constructor() {
     this.drafts.track(this.dirty);
-    this.drafts.track(this.projectFormDirty);
-    // As every edit in place: the cursor into the name when it opens, back to the edit button when it closes.
-    moveFocusWithEdit(
-      () => this.editingProject(),
-      () => this.projectNameField()?.nativeElement,
-      () => this.editProjectButton()?.nativeElement,
-    );
   }
 
   ngOnInit(): void {
@@ -1025,22 +613,15 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
   }
 
   /** Tables may have been added in another tab meanwhile. */
-  @HostListener('window:focus')
   protected onFocus(): void {
     void this.refreshWarnings();
   }
 
-  protected valueOf(event: Event): string {
-    return (event.target as HTMLInputElement).value;
-  }
+  protected readonly valueOf = valueOf;
 
   /** Table names with spaces for underscores; form names are file names and stay as they are. */
   protected shown(name: string): string {
     return isFormName(name) ? name : displayTableName(name);
-  }
-
-  protected checkedOf(event: Event): boolean {
-    return (event.target as HTMLInputElement).checked;
   }
 
   protected select(name: string): void {
@@ -1198,42 +779,6 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
     }
   }
 
-  protected isSheet(form: string, text: string): boolean {
-    return isSheetForm(form, text);
-  }
-
-  protected async copyText(text: string, index: number): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(text);
-      this.copiedIndex.set(index);
-      setTimeout(() => this.copiedIndex.update((i) => (i === index ? null : i)), 2000);
-    } catch {
-      // The text stays selectable in the page.
-    }
-  }
-
-  protected downloadResult(form: string, text: string, index: number): void {
-    downloadBlob(this.resultFileName(form, index), new Blob([text], { type: 'text/plain' }));
-  }
-
-  /** Opens the board with the filled-in sheet in the token form, as its Import button would. */
-  protected addAsToken(form: string, text: string, index: number): void {
-    this.pendingSheet.set(
-      new File([text], this.resultFileName(form, index), { type: 'text/yaml' }),
-    );
-    void this.router.navigate(['/board']);
-  }
-
-  /** orc.yaml's third result is orc-3.yaml; with one result it keeps the form's name. */
-  private resultFileName(form: string, index: number): string {
-    const count = this.formResults()?.texts.length ?? 1;
-    if (count <= 1) {
-      return form;
-    }
-    const dot = form.lastIndexOf('.');
-    return `${form.slice(0, dot)}-${index + 1}${form.slice(dot)}`;
-  }
-
   protected async createTable(event: Event): Promise<void> {
     event.preventDefault();
     const name = this.newTableName();
@@ -1279,51 +824,6 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
     }
   }
 
-  protected async uploadFiles(event: Event): Promise<void> {
-    const input = event.target as HTMLInputElement;
-    const files = [...(input.files ?? [])];
-    input.value = '';
-    if (files.length > 0) {
-      this.uploadedFiles = files;
-      this.uploadKinds = {};
-      await this.upload(false);
-    }
-  }
-
-  /** Uploads the files again, now that the user has said what the undecided ones are. */
-  protected async uploadAs(kinds: Record<string, UploadFileKind>): Promise<void> {
-    this.undecided.set([]);
-    this.uploadKinds = { ...this.uploadKinds, ...kinds };
-    await this.upload(this.undecidedReplace);
-  }
-
-  /**
-   * Whether the dialog's other button skips the undecided files and uploads the rest: when more was uploaded than
-   * them (several files, or a ZIP). With a single file it cancels the upload.
-   */
-  protected readonly undecidedCanSkip = computed(
-    () =>
-      this.undecided().length > 0 &&
-      (this.uploadedFiles.length > 1 ||
-        this.uploadedFiles.some((f) => f.name.toLowerCase().endsWith('.zip'))),
-  );
-
-  protected async cancelUndecided(): Promise<void> {
-    const undecided = this.undecided();
-    const skip = this.undecidedCanSkip();
-    this.undecided.set([]);
-    if (skip) {
-      await this.uploadAs(Object.fromEntries(undecided.map((f) => [f.file, 'SKIP' as const])));
-    } else {
-      this.showNotice('Nothing was uploaded.');
-    }
-  }
-
-  protected async replaceConflicts(): Promise<void> {
-    this.conflicts.set([]);
-    await this.upload(true);
-  }
-
   protected async downloadAll(): Promise<void> {
     this.error.set(null);
     try {
@@ -1354,101 +854,6 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
         `${safeFileName(table.name, 'table')}.json`,
         new Blob([tableFileText(table)], { type: 'application/json' }),
       );
-    }
-  }
-
-  /** Opens the project's name, description and Public for editing, with the cursor in the name. */
-  protected editProject(): void {
-    const p = this.project();
-    if (p) {
-      this.editName.set(p.name);
-      this.editDescription.set(p.description);
-      this.editPublic.set(p.isPublic);
-      this.projectError.set(null);
-      this.projectEditOpen.set(true);
-    }
-  }
-
-  /** Cancel or Escape: the project stays as it was, and the focus goes back to its edit button. */
-  protected cancelProjectEdit(): void {
-    this.projectEditOpen.set(false);
-  }
-
-  protected async saveProject(event: Event): Promise<void> {
-    event.preventDefault();
-    if (this.savingProject() || !this.editName().trim()) {
-      return;
-    }
-    this.savingProject.set(true);
-    this.projectError.set(null);
-    try {
-      this.project.set(
-        await firstValueFrom(
-          this.api.updateProject(this.projectId, {
-            name: this.editName().trim(),
-            description: this.editDescription().trim(),
-            isPublic: this.editPublic(),
-          }),
-        ),
-      );
-      this.projectEditOpen.set(false);
-    } catch (e) {
-      this.projectError.set(errorText(e, 'Could not change the project.'));
-    } finally {
-      this.savingProject.set(false);
-    }
-  }
-
-  protected setTimes(event: Event): void {
-    const value = Math.round(Number(this.valueOf(event)));
-    this.times.set(Number.isFinite(value) ? Math.min(MAX_ROLLS, Math.max(1, value)) : 1);
-  }
-
-  protected async roll(event: Event): Promise<void> {
-    event.preventDefault();
-    const table = this.rollTable();
-    if (!table) {
-      return;
-    }
-    this.rolling.set(true);
-    this.rollError.set(null);
-    try {
-      if (isFormName(table)) {
-        const texts = await firstValueFrom(this.api.rollForm(this.projectId, table, this.times()));
-        this.results.set(null);
-        this.formResults.set({ form: table, texts });
-      } else {
-        this.results.set(
-          await firstValueFrom(
-            this.api.roll(
-              this.projectId,
-              table,
-              this.times(),
-              splitList(this.parameters()),
-              this.variables().trim(),
-            ),
-          ),
-        );
-        this.formResults.set(null);
-      }
-    } catch (e) {
-      this.results.set(null);
-      this.formResults.set(null);
-      this.rollError.set(
-        errorText(e, isFormName(table) ? 'Could not roll the form.' : 'Could not roll the table.'),
-      );
-    } finally {
-      this.rolling.set(false);
-    }
-  }
-
-  protected async copyResults(): Promise<void> {
-    try {
-      await navigator.clipboard.writeText(this.asJson() ? this.resultsJson() : this.resultsText());
-      this.copied.set(true);
-      setTimeout(() => this.copied.set(false), 2000);
-    } catch {
-      // The results stay selectable in the page.
     }
   }
 
@@ -1576,7 +981,7 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
   }
 
   /** Shows what an upload did for a few seconds; the tables are in the list after that. */
-  private showNotice(text: string | null): void {
+  protected showNotice(text: string | null): void {
     clearTimeout(this.noticeTimer);
     this.notice.set(text ? { id: ++this.noticeId, text } : null);
     if (text) {
@@ -1619,51 +1024,19 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
     }
   }
 
-  private async upload(replace: boolean): Promise<void> {
-    this.uploading.set(true);
-    this.error.set(null);
-    this.showNotice(null);
-    try {
-      const result = await firstValueFrom(
-        this.api.upload(this.projectId, this.uploadedFiles, replace, this.uploadKinds),
-      );
-      if (result.undecided.length > 0) {
-        this.undecidedReplace = replace;
-        this.undecided.set(result.undecided);
-        return;
-      }
-      const parts = [];
-      if (result.added.length > 0) {
-        parts.push(`Added ${result.added.join(', ')}.`);
-      }
-      if (result.replaced.length > 0) {
-        parts.push(`Replaced ${result.replaced.join(', ')}.`);
-      }
-      this.showNotice(parts.length > 0 ? parts.join(' ') : null);
-      const problems = [];
-      if (result.errors.length > 0) {
-        problems.push(`Left out:\n${result.errors.join('\n')}`);
-      }
-      if (result.toFix.length > 0) {
-        problems.push(`Added, but to be fixed in the Raw tab:\n${result.toFix.join('\n')}`);
-      }
-      if (problems.length > 0) {
-        this.error.set(problems.join('\n\n'));
-      }
-      await this.loadTables();
-      const open = this.selected();
-      if (open && result.replaced.includes(open) && !this.dirty()) {
-        await this.open(open);
-      } else if (!open && this.tables().length + this.forms().length > 0) {
-        await this.open(result.added[0] ?? (this.tables()[0] ?? this.forms()[0]).name);
-      } else {
-        await this.refreshWarnings();
-      }
-      this.conflicts.set(result.conflicts);
-    } catch (e) {
-      this.error.set(errorText(e, 'Could not upload the files.'));
-    } finally {
-      this.uploading.set(false);
+  /**
+   * After an upload, before it counts as done: the lists again; the open table or form again when the upload
+   * replaced it and it has no unsaved changes, the first one added when none was open, and else its warnings again.
+   */
+  protected readonly afterUpload = async (result: GeneratorUploadResult): Promise<void> => {
+    await this.loadTables();
+    const open = this.selected();
+    if (open && result.replaced.includes(open) && !this.dirty()) {
+      await this.open(open);
+    } else if (!open && this.tables().length + this.forms().length > 0) {
+      await this.open(result.added[0] ?? (this.tables()[0] ?? this.forms()[0]).name);
+    } else {
+      await this.refreshWarnings();
     }
-  }
+  };
 }

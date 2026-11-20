@@ -1,0 +1,113 @@
+import { signal, WritableSignal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { Mock, vi } from 'vitest';
+import { CharacterSheet } from '../app/core/models';
+import { BoardActions } from '../app/pages/board/board-actions';
+
+// A helper for the specs, outside any spec file (see zip.ts): the panels' stand-in for the board page's BoardActions.
+
+type Actions = Omit<BoardActions, 'isGm' | 'changedSheet'>;
+
+/** BoardActions with every action a mock, and the GM role and the latest sheet change as signals a spec sets. */
+export type BoardActionsDouble = { [K in keyof Actions]: Mock<Actions[K]> } & {
+  isGm: WritableSignal<boolean>;
+  changedSheet: WritableSignal<CharacterSheet | null>;
+};
+
+/** Says that a spec reached a sheet it did not set up, as the real store does without a campaign. */
+const noSheet = () => Promise.reject(new Error('No sheet in this spec'));
+
+/**
+ * A stand-in for BoardActions: actions do nothing (those that answer resolve at once), the image searches find
+ * nothing, image URLs are empty, and the sheet calls fail until a spec gives them an answer. Provide it with
+ * {@code { provide: BoardActions, useValue: actions }} and check what the panel asked for on its mocks.
+ */
+export function boardActionsDouble(): BoardActionsDouble {
+  const done = async () => undefined;
+  return {
+    imageUrl: vi.fn(() => ''),
+    loadBackgrounds: vi.fn(async () => []),
+    loadTokenImages: vi.fn(async () => []),
+    loadObjectImages: vi.fn(async () => []),
+    rejoinLink: vi.fn(async () => ''),
+    contentBounds: vi.fn(() => null),
+    pictureSize: vi.fn(() => null),
+    removeParticipant: vi.fn(),
+    setParticipantRole: vi.fn(),
+    addMember: vi.fn(done),
+    transferOwnership: vi.fn(),
+    updateSettings: vi.fn(),
+    uploadMap: vi.fn(done),
+    chooseBackground: vi.fn(done),
+    clearBackground: vi.fn(done),
+    setBackgroundColor: vi.fn(),
+    growMap: vi.fn(),
+    setGridVisible: vi.fn(),
+    setGridColor: vi.fn(),
+    setGridOpacity: vi.fn(),
+    setImageScale: vi.fn(),
+    setImageOffset: vi.fn(),
+    updateFogSettings: vi.fn(),
+    setDefaultVision: vi.fn(),
+    setTurnsEnabled: vi.fn(),
+    setStatesEnabled: vi.fn(),
+    setStateTurnsGmOnly: vi.fn(),
+    activateVision: vi.fn(),
+    resetExploration: vi.fn(),
+    pickToken: vi.fn(),
+    centerToken: vi.fn(),
+    showSheet: vi.fn(),
+    addToken: vi.fn(done),
+    importTokens: vi.fn(),
+    editToken: vi.fn(),
+    setTokenColor: vi.fn(),
+    setTokenPicture: vi.fn(done),
+    setTokenImage: vi.fn(),
+    clearTokenPicture: vi.fn(),
+    removeToken: vi.fn(),
+    assignOwner: vi.fn(),
+    setTokenRevealed: vi.fn(),
+    setVision: vi.fn(),
+    setActed: vi.fn(),
+    nextTurn: vi.fn(),
+    setTurn: vi.fn(),
+    selectObject: vi.fn(),
+    centerObject: vi.fn(),
+    addObject: vi.fn(done),
+    importObjects: vi.fn(done),
+    updateObject: vi.fn(),
+    rotateObjectTo: vi.fn(),
+    setObjectPicture: vi.fn(done),
+    removeObjects: vi.fn(),
+    reorderObjects: vi.fn(),
+    duplicateObject: vi.fn(),
+    roll: vi.fn(),
+    ensureSheets: vi.fn(done),
+    addExperience: vi.fn(done),
+    isGm: signal(false),
+    changedSheet: signal<CharacterSheet | null>(null),
+    loadSheet: vi.fn(noSheet),
+    uploadSheet: vi.fn(noSheet),
+    setCurrentHp: vi.fn(noSheet),
+    setExperience: vi.fn(noSheet),
+    setStatModifier: vi.fn(noSheet),
+    grantHeldExperience: vi.fn(noSheet),
+    setSheetGearActive: vi.fn(noSheet),
+    setSheetWeaponDurability: vi.fn(noSheet),
+  };
+}
+
+/**
+ * Provides a fresh {@link boardActionsDouble} to the components the spec makes next, and hands it back. Call it before
+ * the spec makes a component or injects anything (in a beforeEach when it does that first).
+ */
+export function provideBoardActions(): BoardActionsDouble {
+  const actions = boardActionsDouble();
+  TestBed.configureTestingModule({ providers: [{ provide: BoardActions, useValue: actions }] });
+  return actions;
+}
+
+/** The stand-in {@link provideBoardActions} provided, once the spec has made a component or injected something. */
+export function providedBoardActions(): BoardActionsDouble {
+  return TestBed.inject(BoardActions) as unknown as BoardActionsDouble;
+}

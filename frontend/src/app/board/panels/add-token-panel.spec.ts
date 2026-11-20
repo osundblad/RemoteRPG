@@ -1,8 +1,9 @@
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { ImportableToken, NewToken, Participant } from '../../core/models';
 import { SettingsService } from '../../core/settings.service';
 import { AddTokenPanel } from './add-token-panel';
+import { provideBoardActions, providedBoardActions } from '../../../testing/board-actions';
 
 const alice: Participant = {
   id: 'alice',
@@ -17,7 +18,7 @@ function setup(isGm: boolean) {
   fixture.componentRef.setInput('players', [alice]);
   fixture.detectChanges();
   const emitted: NewToken[] = [];
-  fixture.componentInstance.tokenAdded.subscribe((t) => emitted.push(t));
+  providedBoardActions().addToken.mockImplementation(async (t) => void emitted.push(t));
   const root = fixture.nativeElement as HTMLElement;
   const name = root.querySelector('input[maxlength]') as HTMLInputElement;
   name.value = 'Pip';
@@ -32,13 +33,15 @@ function setup(isGm: boolean) {
 }
 
 describe('AddTokenPanel', () => {
+  beforeEach(() => provideBoardActions());
+
   it('adds the token when Enter is pressed in the name, once there is a name', () => {
     const fixture = TestBed.createComponent(AddTokenPanel);
     fixture.componentRef.setInput('isGm', true);
     fixture.componentRef.setInput('players', [alice]);
     fixture.detectChanges();
     const emitted: NewToken[] = [];
-    fixture.componentInstance.tokenAdded.subscribe((t) => emitted.push(t));
+    providedBoardActions().addToken.mockImplementation(async (t) => void emitted.push(t));
     const name = (fixture.nativeElement as HTMLElement).querySelector(
       'input[aria-label=Name]',
     ) as HTMLInputElement;
@@ -68,7 +71,7 @@ describe('AddTokenPanel', () => {
     fixture.componentRef.setInput('players', [alice]);
     fixture.detectChanges();
     const emitted: NewToken[] = [];
-    fixture.componentInstance.tokenAdded.subscribe((t) => emitted.push(t));
+    providedBoardActions().addToken.mockImplementation(async (t) => void emitted.push(t));
     const root = fixture.nativeElement as HTMLElement;
     const type = (el: HTMLInputElement | HTMLTextAreaElement, value: string) => {
       el.value = value;
@@ -120,7 +123,7 @@ describe('AddTokenPanel', () => {
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     const imported: string[][] = [];
-    fixture.componentInstance.tokensImported.subscribe((ids) => imported.push(ids));
+    providedBoardActions().importTokens.mockImplementation((ids) => imported.push(ids));
     expect(root.querySelector('fieldset.import')).toBeNull();
 
     fixture.componentRef.setInput('start', { mode: 'COPY' });
@@ -195,7 +198,7 @@ describe('AddTokenPanel', () => {
     let cancelled = 0;
     const added: NewToken[] = [];
     fixture.componentInstance.cancelled.subscribe(() => cancelled++);
-    fixture.componentInstance.tokenAdded.subscribe((t) => added.push(t));
+    providedBoardActions().addToken.mockImplementation(async (t) => void added.push(t));
     const root = fixture.nativeElement as HTMLElement;
     [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Cancel')!.click();
     expect(cancelled).toBe(1);
@@ -210,7 +213,7 @@ describe('AddTokenPanel', () => {
     fixture.componentRef.setInput('start', { mode: 'PC', owner: 'bob' });
     fixture.detectChanges();
     const added: NewToken[] = [];
-    fixture.componentInstance.tokenAdded.subscribe((t) => added.push(t));
+    providedBoardActions().addToken.mockImplementation(async (t) => void added.push(t));
     const root = fixture.nativeElement as HTMLElement;
     const select = [...root.querySelectorAll('label.field')]
       .find((l) => l.textContent?.trim().startsWith('Controlled by'))!
@@ -265,7 +268,7 @@ describe('AddTokenPanel', () => {
       fixture.componentRef.setInput('start', { mode: 'NPC' });
       fixture.detectChanges();
       const emitted: NewToken[] = [];
-      fixture.componentInstance.tokenAdded.subscribe((t) => emitted.push(t));
+      providedBoardActions().addToken.mockImplementation(async (t) => void emitted.push(t));
       const root = fixture.nativeElement as HTMLElement;
       const button = (label: string) =>
         [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === label);
@@ -331,7 +334,7 @@ describe('AddTokenPanel', () => {
       await new Promise((resolve) => setTimeout(resolve));
       fixture.detectChanges();
       const emitted: NewToken[] = [];
-      fixture.componentInstance.tokenAdded.subscribe((t) => emitted.push(t));
+      providedBoardActions().addToken.mockImplementation(async (t) => void emitted.push(t));
       const root = fixture.nativeElement as HTMLElement;
       const add = [...root.querySelectorAll('button')].find(
         (b) => b.textContent?.trim() === 'Add to board',

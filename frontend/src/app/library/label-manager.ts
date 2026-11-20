@@ -4,6 +4,7 @@ import { ConfirmDialog } from '../board/confirm-dialog';
 import { Icon } from '../ui/icon';
 import { matchLabels } from './label-match';
 import { LABEL_LIST_STYLES } from './label-styles';
+import { checkedOf, valueOf } from '../ui/dom-events';
 
 /**
  * Manages the library's labels, however many there are: a search (optionally for unused labels only) lists the labels
@@ -191,11 +192,11 @@ export class LabelManager {
   });
 
   protected typed(event: Event): void {
-    this.query.set((event.target as HTMLInputElement).value);
+    this.query.set(valueOf(event));
   }
 
   protected showUnused(event: Event): void {
-    this.unusedOnly.set((event.target as HTMLInputElement).checked);
+    this.unusedOnly.set(checkedOf(event));
   }
 
   /** Selects a label for the tools, or lets go of it when it is the one selected. */
@@ -204,7 +205,7 @@ export class LabelManager {
   }
 
   protected async renamed(label: LibraryLabel, event: Event): Promise<void> {
-    const name = (event.target as HTMLInputElement).value.trim();
+    const name = valueOf(event).trim();
     if (name && name !== label.name) {
       await this.rename()(label, name);
     }

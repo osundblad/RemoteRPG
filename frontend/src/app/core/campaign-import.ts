@@ -1,7 +1,7 @@
-import { HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { apiError } from './api-error';
 import { ApiService } from './api.service';
 import { BoardStore } from './board.store';
 import { SessionInfo } from './models';
@@ -46,7 +46,7 @@ export class CampaignImport {
       return true;
     } catch (e) {
       this.error.set(
-        e instanceof HttpErrorResponse && e.status === 413
+        apiError(e)?.tooLarge
           ? 'The file is too large to import; the limit is 100 MB.'
           : 'Could not import the campaign. Choose a file made with Download campaign.',
       );

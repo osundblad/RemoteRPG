@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PX_PER_SQUARE } from './object-generator';
-import { pathPoints, recordingContext } from './recording-context';
+import { pathPoints, recordingContext } from '../../testing/recording-context';
 import { random } from './noise';
 import * as classic from './trees-classic';
 import { TREE_SCHEMES, TREES } from './trees';

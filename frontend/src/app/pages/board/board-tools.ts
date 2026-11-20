@@ -1,0 +1,146 @@
+import { computed, inject, linkedSignal, signal } from '@angular/core';
+import { toolDisplay } from '../../board/board-toolbar';
+import { Tool } from '../../board/pixi-board';
+import { BoardStore } from '../../core/board.store';
+import { SettingsService } from '../../core/settings.service';
+import { BoardUndo } from './board-undo';
+
+/** Tools only the GM's own view offers. */
+const GM_TOOLS: readonly Tool[] = [
+  'wall',
+  'circle-wall',
+  'door',
+  'secret',
+  'window',
+  'wall-eraser',
+  'note',
+];
+
+/** The tools that draw, which a player has only while the GM lets players draw. */
+const DRAW_TOOLS: readonly Tool[] = ['pen', 'line', 'grid-line'];
+
+/** Whether a tool may stay in hand, with what the viewer may do now. */
+export function mayHold(tool: Tool, canDraw: boolean, seesAsGm: boolean): boolean {
+  return (canDraw || !DRAW_TOOLS.includes(tool)) && (seesAsGm || !GM_TOOLS.includes(tool));
+}
+
+/** A saturated, mid-lightness random color so each player starts drawing in their own hue (never a dull near-black). */
+function randomDrawColor(): string {
+  const hue = Math.floor(Math.random() * 360);
+  const saturation = 0.7;
+  const lightness = 0.5;
+  const chroma = (1 - Math.abs(2 * lightness - 1)) * saturation;
+  const x = chroma * (1 - Math.abs(((hue / 60) % 2) - 1));
+  const m = lightness - chroma / 2;
+  const [r, g, b] =
+    hue < 60
+      ? [chroma, x, 0]
+      : hue < 120
+        ? [x, chroma, 0]
+        : hue < 180
+          ? [0, chroma, x]
+          : hue < 240
+            ? [0, x, chroma]
+            : hue < 300
+              ? [x, 0, chroma]
+              : [chroma, 0, x];
+  const toHex = (v: number) =>
+    Math.round((v + m) * 255)
+      .toString(16)
+      .padStart(2, '0');
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+/**
+ * The tool in hand and what it draws with (the pen's color and width, the GM's wall color), and clearing the drawings
+ * on the shown map, once confirmed. Made by the board page, in its injection context.
+ */
+export class BoardTools {
+  private readonly store = inject(BoardStore);
+  private readonly settings = inject(SettingsService);
+  private readonly undo = inject(BoardUndo);
+
+  /** The GM can always draw, also in the player view. */
+  readonly canDraw = computed(
+    () => this.store.isGm() || (this.store.board()?.settings.playersDraw ?? false),
+  );
+
+  /**
+   * The tool in hand. A player who is sitting on the pen when the GM switches drawing off goes back to moving tokens,
+   * and so does the GM holding a wall or note tool when switching to the player view.
+   */
+  readonly tool = linkedSignal<{ canDraw: boolean; seesAsGm: boolean }, Tool>({
+    source: () => ({ canDraw: this.canDraw(), seesAsGm: this.store.seesAsGm() }),
+    computation: ({ canDraw, seesAsGm }, previous) => {
+      const tool = previous?.value ?? 'select';
+      return mayHold(tool, canDraw, seesAsGm) ? tool : 'select';
+    },
+  });
+  readonly penColor = signal(randomDrawColor());
+  readonly penWidth = signal(4);
+  /** GM only: the color new walls, doors and secret doors are drawn in. */
+  readonly wallColor = signal(this.settings.wallPaletteColors()[0]);
+  /** The tool in hand and its color, for the top bar. */
+  readonly toolShown = computed(() => toolDisplay(this.tool()));
+  readonly toolColor = computed(() => {
+    const color = this.toolShown().color;
+    return color === 'pen' ? this.penColor() : color === 'wall' ? this.wallColor() : null;
+  });
+
+  readonly hasDrawings = computed(() => (this.store.activeMap()?.strokes.length ?? 0) > 0);
+  readonly hasPlayerDrawings = computed(
+    () => this.store.activeMap()?.strokes.some((s) => s.playerDrawn) ?? false,
+  );
+
+  readonly hasMyDrawings = computed(() => {
+    const me = this.store.me()?.participantId;
+    return this.store.activeMap()?.strokes.some((s) => s.authorParticipantId === me) ?? false;
+  });
+
+  /** Which clear action is waiting for the user's confirmation. */
+  readonly confirmClear = signal<'mine' | 'players' | 'all' | null>(null);
+
+  readonly clearTexts = computed(() => {
+    switch (this.confirmClear()) {
+      case 'all':
+        return {
+          heading: 'Clear all drawings?',
+          message:
+            'Every drawing on the board, including the ones made by players, will be removed. Undo (Ctrl+Z) brings them back.',
+          confirm: 'Clear all',
+        };
+      case 'mine':
+        return {
+          heading: 'Clear my drawings?',
+          message:
+            'Everything you have drawn on this map will be removed. Undo (Ctrl+Z) brings it back.',
+          confirm: 'Clear my drawings',
+        };
+      default:
+        return {
+          heading: 'Clear player drawings?',
+          message:
+            'Everything the players have drawn will be removed. Undo (Ctrl+Z) brings it back.',
+          confirm: 'Clear player drawings',
+        };
+    }
+  });
+
+  clearDrawings(): void {
+    const undoId = crypto.randomUUID();
+    switch (this.confirmClear()) {
+      case 'all':
+        this.store.clearStrokes(undoId);
+        this.undo.deleted(undoId, 'All drawings cleared');
+        break;
+      case 'mine':
+        this.store.clearMyStrokes(undoId);
+        this.undo.deleted(undoId, 'Your drawings cleared');
+        break;
+      default:
+        this.store.clearPlayerStrokes(undoId);
+        this.undo.deleted(undoId, 'Player drawings cleared');
+    }
+    this.confirmClear.set(null);
+  }
+}

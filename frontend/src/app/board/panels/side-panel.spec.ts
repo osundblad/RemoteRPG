@@ -4,6 +4,7 @@ import { BoardState } from '../../core/board-state';
 import { MapInfo, MapObject, MapState, Roll, SessionInfo, Token } from '../../core/models';
 import { PendingSheetImport } from '../../core/pending-sheet-import';
 import { SelectionFollow, SettingsService } from '../../core/settings.service';
+import { provideBoardActions, providedBoardActions } from '../../../testing/board-actions';
 import { SidePanel } from './side-panel';
 
 const board = {
@@ -66,6 +67,8 @@ const section_Dice = 'Dice';
 
 /** These tests start unpinned; the default (pinned) has its own test. */
 beforeEach(() => localStorage.setItem('rrpg.dicePinned', 'false'));
+/** The panels in the sections act through the board page's BoardActions; this one records what they asked. */
+beforeEach(() => provideBoardActions());
 
 describe('SidePanel section order', () => {
   afterEach(() => localStorage.clear());
@@ -174,7 +177,9 @@ describe('SidePanel sections', () => {
   it('gives everybody a Dice section that passes rolls on', () => {
     const { fixture, root } = setup('PLAYER');
     const rolls: { notation: string; hidden: boolean; forPcs: boolean }[] = [];
-    fixture.componentInstance.rolled.subscribe((r) => rolls.push(r));
+    providedBoardActions().roll.mockImplementation((notation, hidden, forPcs) =>
+      rolls.push({ notation, hidden, forPcs }),
+    );
     clickStrip(fixture, root, section_Dice);
     expect(shownTitle(root)).toBe(section_Dice);
 
@@ -304,12 +309,12 @@ describe('SidePanel descriptions', () => {
     } as unknown as MapState);
     ref.setInput('me', me(role));
     ref.setInput('selectedToken', null);
-    const panel = fixture.componentInstance;
-    panel.tokenPicked.subscribe((t) => {
+    const actions = providedBoardActions();
+    actions.pickToken.mockImplementation((t) => {
       ref.setInput('selectedToken', t);
       ref.setInput('selectedObject', null);
     });
-    panel.objectPicked.subscribe((id) => {
+    actions.selectObject.mockImplementation((id) => {
       ref.setInput('selectedObject', id === chest.id ? chest : null);
       ref.setInput('selectedToken', null);
     });
@@ -402,9 +407,9 @@ describe('SidePanel descriptions', () => {
   });
 
   it('asks for the Sheet panel for a PC/NPC whose sheet the viewer may see', () => {
-    const { fixture, root, click } = withMap('GM');
+    const { root, click } = withMap('GM');
     let asked = 0;
-    fixture.componentInstance.sheetRequested.subscribe(() => asked++);
+    providedBoardActions().showSheet.mockImplementation(() => asked++);
     click('Select Orc');
     const button = root.querySelector<HTMLButtonElement>('.sheet-button')!;
     expect(button.textContent?.trim()).toBe('Sheet');
@@ -517,6 +522,7 @@ describe('SidePanel pinned Dice', () => {
     const fresh = setup('GM').root;
     expect(fresh.querySelector('.content.dock[aria-label="Dice"]')).not.toBeNull();
     TestBed.resetTestingModule();
+    provideBoardActions();
 
     localStorage.setItem('rrpg.dicePinned', 'false');
     expect(setup('GM').root.querySelector('.content.dock')).toBeNull();
@@ -614,7 +620,7 @@ describe('SidePanel getting-started actions', () => {
   it('opens the new PC form with nothing selected', () => {
     const { fixture, root } = setup('GM');
     const picked: (Token | null)[] = [];
-    fixture.componentInstance.tokenPicked.subscribe((token) => picked.push(token));
+    providedBoardActions().pickToken.mockImplementation((token) => picked.push(token));
     clickStrip(fixture, root, section_Rules);
 
     fixture.componentInstance.newPc();
@@ -721,7 +727,7 @@ describe('SidePanel rules and map options', () => {
     const { fixture, root } = setup('GM');
     fixture.componentRef.setInput('map', town);
     const turns: boolean[] = [];
-    fixture.componentInstance.turnsEnabledChange.subscribe((on) => turns.push(on));
+    providedBoardActions().setTurnsEnabled.mockImplementation((on) => turns.push(on));
 
     clickStrip(fixture, root, section_Rules);
     expect(legends(root)).toEqual(['Players']);
@@ -742,8 +748,8 @@ describe('SidePanel rules and map options', () => {
       { id: 't3', label: 'Orc', type: 'NPC', visionRadius: 0 },
     ];
     fixture.componentRef.setInput('map', { ...town, fogEnabled: true, tokens });
-    const activated: string[][] = [];
-    fixture.componentInstance.activateVision.subscribe((ids) => activated.push(ids));
+    const activated: (readonly string[])[] = [];
+    providedBoardActions().activateVision.mockImplementation((ids) => activated.push(ids));
     clickStrip(fixture, root, section_Map);
 
     expect(root.querySelector('app-map-rules-panel [role=status]')?.textContent).toContain(

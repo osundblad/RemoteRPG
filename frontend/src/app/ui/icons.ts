@@ -113,7 +113,6 @@ export const ICONS = {
     ],
     circles: [{ cx: 12, cy: 12, r: 3 }],
   },
-  /** Eye with a slash: forget exploration ("Reset FoW"). */
   /** An open eye with a cross for a pupil: a PC whose vision is off (it sees nothing), unlike a hidden or blind one. */
   'vision-off': {
     paths: ['M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z'],

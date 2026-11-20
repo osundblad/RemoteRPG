@@ -2,7 +2,8 @@ import { DatePipe } from '@angular/common';
 import { Component, computed, inject, OnInit, signal, WritableSignal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../core/api.service';
-import { errorText } from '../core/generator-api.service';
+import { errorText } from '../core/api-error';
+import { AuthService } from '../core/auth.service';
 import { AdminUser, AuthStatus, SignInProvider, UserStatus } from '../core/models';
 import { InlineEdit } from '../ui/inline-edit';
 import { PageHeader } from '../ui/page-header';
@@ -155,6 +156,7 @@ const STATUS_LABELS: Record<UserStatus, string> = {
 })
 export class AdminUsersPage implements OnInit {
   private readonly api = inject(ApiService);
+  private readonly auth = inject(AuthService);
 
   protected readonly statusLabels = STATUS_LABELS;
   protected readonly users = signal<AdminUser[]>([]);
@@ -162,16 +164,15 @@ export class AdminUsersPage implements OnInit {
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
   /** Who is looking: their role decides what is offered, their email that they cannot change themselves. */
-  private readonly viewer = signal<AuthStatus | null>(null);
+  private readonly viewer = this.auth.status;
   protected readonly superadmin = computed(() => this.viewer()?.role === 'SUPERADMIN');
 
   async ngOnInit(): Promise<void> {
     try {
-      const [viewer, users] = await Promise.all([
-        firstValueFrom(this.api.authStatus()),
+      const [, users] = await Promise.all([
+        this.auth.load(),
         firstValueFrom(this.api.adminUsers()),
       ]);
-      this.viewer.set(viewer);
       this.users.set(users);
     } catch (e) {
       this.error.set(errorText(e, 'Could not load the users. Only admins can see them.'));

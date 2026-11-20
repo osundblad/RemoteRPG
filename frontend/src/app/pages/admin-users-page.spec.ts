@@ -29,14 +29,17 @@ const users: AdminUser[] = [
   user('me@example.com', { admin: true }),
 ];
 
-async function render(role: ServerRole, list: AdminUser[] | Error = users) {
-  const status: AuthStatus = {
-    loginRequired: true,
-    canHost: true,
-    email: 'me@example.com',
-    role,
-    displayName: 'me@example.com',
-  };
+async function render(role: ServerRole | Error, list: AdminUser[] | Error = users) {
+  const status: AuthStatus | Error =
+    role instanceof Error
+      ? role
+      : {
+          loginRequired: true,
+          canHost: true,
+          email: 'me@example.com',
+          role,
+          displayName: 'me@example.com',
+        };
   const updateUser = vi.fn((id: string, change: Partial<AdminUser>): Observable<AdminUser> =>
     of({ ...users.find((u) => u.id === id)!, ...change }),
   );
@@ -45,7 +48,7 @@ async function render(role: ServerRole, list: AdminUser[] | Error = users) {
       {
         provide: ApiService,
         useValue: {
-          authStatus: () => of(status),
+          authStatus: () => (status instanceof Error ? throwError(() => status) : of(status)),
           adminUsers: () => (list instanceof Error ? throwError(() => list) : of(list)),
           updateUser,
         },
@@ -106,6 +109,14 @@ describe('AdminUsersPage', () => {
     expect(buttons('helper@example.com')).toEqual([]);
     expect(buttons('root@example.com')).toEqual([]);
     expect(buttons('me@example.com')).toEqual([]);
+  });
+
+  it('lists the users but offers no changes while the server cannot say who is looking', async () => {
+    const { root, buttons } = await render(new Error('offline'));
+
+    expect(root.querySelectorAll('tbody tr')).toHaveLength(users.length);
+    expect(buttons('new@example.com')).toEqual([]);
+    expect(buttons('player@example.com')).toEqual([]);
   });
 
   it('lets a superadmin make and unmake admins too', async () => {

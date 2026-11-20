@@ -1,3 +1,5 @@
+import { isRecord, readJson, writeJson } from './storage';
+
 /**
  * The map each campaign last showed in this browser (localStorage, shared by its tabs), so coming back to the board
  * shows the map that was left: from the tables or the settings, after a reload, or from the object generator, which
@@ -5,15 +7,8 @@
  */
 const SHOWN_MAP_KEY = 'rrpg.shownMaps';
 
-function shownMaps(): Record<string, string> {
-  try {
-    const maps: unknown = JSON.parse(localStorage.getItem(SHOWN_MAP_KEY) ?? '{}');
-    return maps && typeof maps === 'object' && !Array.isArray(maps)
-      ? (maps as Record<string, string>)
-      : {};
-  } catch {
-    return {};
-  }
+function shownMaps(): Record<string, unknown> {
+  return readJson(SHOWN_MAP_KEY, isRecord, {});
 }
 
 /** The map last shown in the campaign, or null; it may since have been deleted or hidden. */
@@ -22,10 +17,7 @@ export function loadShownMap(sessionId: string): string | null {
   return typeof mapId === 'string' ? mapId : null;
 }
 
+/** Remembers the map shown in the campaign; without storage the board just opens on the first map. */
 export function saveShownMap(sessionId: string, mapId: string): void {
-  try {
-    localStorage.setItem(SHOWN_MAP_KEY, JSON.stringify({ ...shownMaps(), [sessionId]: mapId }));
-  } catch {
-    // Without storage the board just opens on the first map.
-  }
+  writeJson(SHOWN_MAP_KEY, { ...shownMaps(), [sessionId]: mapId });
 }

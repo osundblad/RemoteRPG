@@ -1,0 +1,143 @@
+import {
+  CampaignState,
+  Fog,
+  MapObject,
+  Note,
+  Stroke,
+  Token,
+  Wall,
+  WallKind,
+} from '../../core/models';
+import { Segment } from '../geometry';
+
+/**
+ * How large a copy of a token's picture is asked for (its shorter side, in pixels). A token is drawn 56 pixels across,
+ * so this is about four times that: sharp when zoomed in and on high density screens, and one of the sizes the server
+ * hands out. The whole picture may be thousands of pixels across, all of it decoded and kept in graphics memory.
+ */
+export const TOKEN_IMAGE_SIZE = 256;
+
+export interface BoardCallbacks {
+  /** A token dragged or turned; rotation in degrees, clockwise. */
+  moveToken(id: string, x: number, y: number, rotation: number, done: boolean): void;
+
+  addStroke(points: number[]): void;
+
+  eraseStroke(id: string): void;
+
+  selectToken(id: string | null): void;
+
+  /** An object was pressed (selected), or the selected one disappeared (null). */
+  selectObject(id: string | null): void;
+
+  /** An object dragged or turned; rotation in degrees, clockwise. */
+  moveObject(id: string, x: number, y: number, rotation: number, done: boolean): void;
+
+  addWall(kind: WallKind, x1: number, y1: number, x2: number, y2: number): void;
+
+  /** Several segments at once, such as a circle wall. */
+  addWalls(kind: WallKind, segments: Segment[]): void;
+
+  toggleDoor(id: string): void;
+
+  revealSecretDoor(id: string): void;
+
+  removeWall(id: string): void;
+
+  /** Shift with the wall eraser: erase the stretch of a plain wall around (x, y), between the walls crossing it. */
+  eraseWallPiece(id: string, x: number, y: number): void;
+
+  /** GM dropped the note tool on an empty spot: create a note there. */
+  placeNote(x: number, y: number): void;
+
+  /** GM drags a note's booklet. */
+  moveNote(id: string, x: number, y: number, done: boolean): void;
+
+  /** A booklet was clicked: open its window (reader for players, editor for the GM). */
+  openNote(id: string): void;
+
+  /** A Shift+click on a PC or NPC: open its states menu at {@code x}, {@code y} (the token's centre, canvas pixels). */
+  openStates(tokenId: string, x: number, y: number): void;
+
+  /** A Ctrl+click (Cmd+click on a Mac) on a PC or NPC: show its hit points at its centre (canvas pixels). */
+  openHitPoints(tokenId: string, x: number, y: number): void;
+
+  /** The GM right-clicked an object without dragging: open its menu at {@code x}, {@code y} (canvas pixels). */
+  openObjectMenu(objectId: string, x: number, y: number): void;
+
+  /**
+   * The pointer entered a PC or NPC (its id, centre and on-screen radius, canvas pixels) or left it (null), to list
+   * its states.
+   */
+  hoverToken(id: string | null, x: number, y: number, radius: number): void;
+
+  /** The pointer entered a booklet (id + page coordinates) or left it (null), for a title tooltip. */
+  hoverNote(id: string | null, clientX: number, clientY: number): void;
+
+  /** The background picture finished loading (its natural size in pixels) or was removed (null). */
+  pictureChanged(size: { width: number; height: number } | null): void;
+
+  /** Press and hold, or Alt+click, with the select tool: point at a spot for everybody. Shift asks to pull views along. */
+  ping(x: number, y: number, pull: boolean): void;
+}
+
+export interface RenderState {
+  /** Which map is shown. Switching maps resets the view and drops anything half done. */
+  mapId: string;
+  /** The board's top left corner in pixels; negative once it has grown up or left. */
+  originX: number;
+  originY: number;
+  /** Size of the board in pixels (70 per square); independent of the picture. */
+  worldWidth: number;
+  worldHeight: number;
+  /** Whether the square grid is drawn over the picture. */
+  showGrid: boolean;
+  /** Color of the grid lines, #rrggbb. */
+  gridColor: string;
+  /** How strongly the grid shows, 0.05 to 1. It also fades out by itself when zoomed far out. */
+  gridOpacity: number;
+  /** Color of the board (#rrggbb), shown wherever the picture does not cover it. */
+  backgroundColor: string;
+  /** The picture is drawn at this multiple of its natural size, from the top left corner of the board. */
+  imageScale: number;
+  /** Where the top left corner of the picture is, in board pixels. */
+  imageOffsetX: number;
+  imageOffsetY: number;
+  tokens: readonly Token[];
+  strokes: readonly Stroke[];
+  /** Vision blockers. The GM has all of them; with fog on, players only get the ones they have explored. */
+  walls: readonly Wall[];
+  /** GM gets every note; players only the revealed ones. */
+  notes: readonly Note[];
+  /** GM gets every object; players only the revealed ones in explored areas. */
+  objects: readonly MapObject[];
+  /** Null when fog of war is off. */
+  fog: Fog | null;
+  /** Image URL of the map, or null for an empty board. */
+  mapUrl: string | null;
+
+  /**
+   * Resolves a token's image id to the URL of a copy of the picture about as large as a token needs (see
+   * {@link TOKEN_IMAGE_SIZE}).
+   */
+  tokenImageUrl(imageId: string): string;
+  /** Resolves an object's image id to the URL of the whole picture: an object may cover many squares. */
+  objectImageUrl(imageId: string): string;
+
+  myParticipantId: string;
+  isGm: boolean;
+  /** GM option: players may draw. */
+  playersDraw: boolean;
+  /** GM option: players may move all PC tokens, not just their own. */
+  playersMoveAnyPc: boolean;
+  /** GM option: how thick (board pixels) doors are drawn as rectangles. */
+  doorThickness: number;
+  /** Whether the map tracks turns, so tokens that have acted are dimmed and ticked. */
+  turnsEnabled: boolean;
+  /** Whether the map shows the PCs' and NPCs' states, as badges on the tokens. */
+  statesEnabled: boolean;
+  /** The campaign's states, for the icons of the badges. */
+  campaignStates: readonly CampaignState[];
+  /** Whether the badges show how many turns the states have left. */
+  showStateTurns: boolean;
+}

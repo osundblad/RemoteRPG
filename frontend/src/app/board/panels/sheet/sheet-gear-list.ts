@@ -1,6 +1,7 @@
 import { Component, input, output } from '@angular/core';
 import { Gear } from '../../../core/models';
 import { GEAR_LIST_STYLES } from './sheet-styles';
+import { checkedOf } from '../../../ui/dom-events';
 
 /** The sheet's gear (armor, items, effects), each turned on and off with its checkbox unless read only. */
 @Component({
@@ -14,7 +15,7 @@ import { GEAR_LIST_STYLES } from './sheet-styles';
               type="checkbox"
               [checked]="g.active"
               [disabled]="readOnly()"
-              (change)="activeChange.emit({ id: g.id!, active: checked($event) })"
+              (change)="activeChange.emit({ id: g.id!, active: checkedOf($event) })"
             />
             {{ shown()(g.name) }}
           </label>
@@ -34,7 +35,5 @@ export class SheetGearList {
   readonly shown = input<(text: string | null | undefined) => string>((text) => text ?? '');
   readonly activeChange = output<{ id: string; active: boolean }>();
 
-  protected checked(event: Event): boolean {
-    return (event.target as HTMLInputElement).checked;
-  }
+  protected readonly checkedOf = checkedOf;
 }

@@ -147,6 +147,32 @@ describe('image library route guard', () => {
   });
 });
 
+describe('route guards together', () => {
+  it('ask the server who is signed in once, however many of them run', async () => {
+    const authStatus = vi.fn(() =>
+      of({ loginRequired: true, canHost: true, email: 'a@b.c', role: 'ADMIN' as const }),
+    );
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: BoardStore, useValue: { restore: async () => false, isGm: () => false } },
+        { provide: Router, useValue: { parseUrl: (url: string) => url } },
+        { provide: ApiService, useValue: { authStatus } },
+      ],
+    });
+    const run = (guard: CanActivateFn) =>
+      TestBed.runInInjectionContext(() =>
+        guard({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot),
+      );
+
+    expect(await run(requireAdmin)).toBe(true);
+    expect(await run(requireGmOrAdmin)).toBe(true);
+    expect(await run(requireSignedIn)).toBe(true);
+
+    expect(authStatus).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('campaign route', () => {
   it('is for the GM, and asks before unsaved changes are left', () => {
     const route = routes.find((r) => r.path === 'campaign');

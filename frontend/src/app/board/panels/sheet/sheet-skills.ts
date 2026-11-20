@@ -1,0 +1,60 @@
+import { NgTemplateOutlet } from '@angular/common';
+import { Component, input, TemplateRef } from '@angular/core';
+import { ChangedValue } from './modified-value';
+
+/**
+ * A skill as the sheet shows it: {@code base} from the sheet and {@code value} with the gear that is on; {@code shown}
+ * is its name with the sheet's derived values filled in, and {@code title} says what changes it (empty: nothing).
+ */
+export interface SkillRow extends ChangedValue {
+  name: string;
+  shown: string;
+  title: string;
+  experience?: number;
+  heldExperience?: number | null;
+}
+
+/** The sheet's skills: each name, and its value (and experience) shown by {@code skillValue}, given the skill's row. */
+@Component({
+  selector: 'app-sheet-skills',
+  imports: [NgTemplateOutlet],
+  template: `
+    <ul class="skills" aria-label="Skills">
+      @for (skill of rows(); track skill.name) {
+        <li>
+          <span class="skill-name">{{ skill.shown }}</span>
+          <ng-container *ngTemplateOutlet="skillValue(); context: { $implicit: skill }" />
+        </li>
+      }
+    </ul>
+  `,
+  styles: `
+    /* The list is part of the section around it. */
+    :host {
+      display: contents;
+    }
+    .skills {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2xs);
+      font-size: var(--text-sm);
+    }
+    .skills li {
+      display: flex;
+      align-items: center;
+      gap: var(--space-sm);
+    }
+    .skill-name {
+      flex: 1;
+      min-width: 0;
+    }
+  `,
+})
+export class SheetSkills {
+  readonly rows = input.required<readonly SkillRow[]>();
+  /** Shows the value (and experience) of a skill, given its row. */
+  readonly skillValue = input.required<TemplateRef<unknown>>();
+}

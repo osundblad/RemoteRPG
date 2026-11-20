@@ -1,6 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { alphaOf, ColorPicker, hexToHsv, hsvToHex, normalizeHex, withAlpha } from './color-picker';
 
 @Component({
@@ -31,6 +31,7 @@ class Host {
 
 describe('ColorPicker', () => {
   beforeEach(() => localStorage.clear());
+  afterEach(() => vi.restoreAllMocks());
 
   function setup() {
     const fixture = TestBed.createComponent(Host);
@@ -96,6 +97,38 @@ describe('ColorPicker', () => {
       .dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     fixture.detectChanges();
     expect(panel()).toBeNull();
+  });
+
+  it('closes on Escape with the focus elsewhere on the page', () => {
+    const { trigger, panel, click, press } = setup();
+    click(trigger);
+    press(document.body, 'Escape');
+    expect(panel()).toBeNull();
+  });
+
+  it('listens to the document only while open, as a page may have many pickers', () => {
+    const add = vi.spyOn(document, 'addEventListener');
+    const remove = vi.spyOn(document, 'removeEventListener');
+    const listeners = (spy: typeof add, type: string) =>
+      spy.mock.calls.filter(([t]) => t === type).map(([, listener]) => listener);
+    const { fixture, trigger, click } = setup();
+    expect(listeners(add, 'pointerdown')).toEqual([]);
+    expect(listeners(add, 'keydown')).toEqual([]);
+
+    click(trigger);
+    expect(listeners(add, 'pointerdown')).toHaveLength(1);
+    expect(listeners(add, 'keydown')).toHaveLength(1);
+    expect(listeners(remove, 'pointerdown')).toEqual([]);
+
+    click(trigger);
+    expect(listeners(remove, 'pointerdown')).toEqual(listeners(add, 'pointerdown'));
+    expect(listeners(remove, 'keydown')).toEqual(listeners(add, 'keydown'));
+
+    // Open when the page goes away: let go of as well.
+    click(trigger);
+    fixture.destroy();
+    expect(listeners(remove, 'pointerdown')).toEqual(listeners(add, 'pointerdown'));
+    expect(listeners(remove, 'keydown')).toEqual(listeners(add, 'keydown'));
   });
 
   it('stays open when its plain parts are clicked inside the surrounding label', () => {

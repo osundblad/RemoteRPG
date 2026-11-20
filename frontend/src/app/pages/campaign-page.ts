@@ -1,4 +1,5 @@
 import { Component, effect, inject, signal } from '@angular/core';
+import { isArray, readJson, writeJson } from '../core/storage';
 import { InfoTip } from '../ui/info-tip';
 import { PageHeader } from '../ui/page-header';
 import { HasUnsavedChanges, UnsavedDrafts } from '../ui/unsaved-drafts';
@@ -21,20 +22,14 @@ const FOLDS: readonly Fold[] = ['states', 'hitPoints', 'stats', 'derived', 'skil
 const OPEN_KEY = 'rrpg.campaignView';
 
 function storedOpen(): Fold[] {
-  try {
-    const open: unknown = JSON.parse(sessionStorage.getItem(OPEN_KEY) ?? '[]');
-    return Array.isArray(open) ? open.filter((f): f is Fold => FOLDS.includes(f)) : [];
-  } catch {
-    return [];
-  }
+  return readJson(OPEN_KEY, isArray, [], 'session').filter((f): f is Fold =>
+    FOLDS.includes(f as Fold),
+  );
 }
 
+/** Without storage the page just opens with every section folded. */
 function storeOpen(open: readonly Fold[]): void {
-  try {
-    sessionStorage.setItem(OPEN_KEY, JSON.stringify(open));
-  } catch {
-    // Without storage the page just opens with every section folded.
-  }
+  writeJson(OPEN_KEY, open, 'session');
 }
 
 /**

@@ -1,4 +1,4 @@
-import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
@@ -15,18 +15,6 @@ import {
   RandomTable,
   SampleSet,
 } from './generator';
-
-/** The server's reason for refusing a call (for example which row of a table is wrong), or {@code fallback}. */
-export function errorText(error: unknown, fallback: string): string {
-  if (
-    error instanceof HttpErrorResponse &&
-    typeof error.error?.message === 'string' &&
-    error.error.message
-  ) {
-    return error.error.message;
-  }
-  return fallback;
-}
 
 /** REST API of the random table projects. Every call needs a game master login; changes need the project's owner. */
 @Injectable({ providedIn: 'root' })

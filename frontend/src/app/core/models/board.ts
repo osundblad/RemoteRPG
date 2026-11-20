@@ -1,0 +1,383 @@
+import { SheetInput } from './sheet';
+
+export type TokenType = 'PC' | 'NPC';
+/**
+ * What the token form starts with: adding a token of a type, copying tokens from other maps (GM), or adding one from
+ * a sheet file.
+ */
+export type NewTokenMode = TokenType | 'COPY' | 'IMPORT';
+
+/** The vision radius, in board squares, a PC gets when the GM activates its vision, unless the map sets another. */
+export const DEFAULT_VISION_RADIUS = 6;
+/** The farthest a PC can see, in board squares. */
+export const MAX_VISION_RADIUS = 30;
+
+export interface Token {
+  id: string;
+  type: TokenType;
+  label: string;
+  /**
+   * Markdown about the character, the same on all its tokens and shown to everybody who sees one; edited in the sheet
+   * by the GM and the player controlling the PC.
+   */
+  description: string | null;
+  x: number;
+  y: number;
+  color: string;
+  ownerParticipantId: string | null;
+  imageId: string | null;
+  /** How far the token sees, in board squares. Only PC tokens provide vision. */
+  visionRadius: number;
+  /** Whether the players know about the token. PCs always are; new NPCs stay hidden until the GM reveals them. */
+  revealed: boolean;
+  /** Shared by a token and its copies on other maps, whatever they are called. Null for players. */
+  characterId: string | null;
+  /** The way the token faces: clockwise, in degrees from 0 to 360. */
+  rotation: number;
+  /** Whether it has acted in the map's current turn; only shown while the map tracks turns. */
+  acted: boolean;
+  /** The campaign states it is in, in the order they were set; only shown while the map uses states. */
+  states: TokenState[];
+  /** The hit locations (or Total HP) of its character that are hurt, while the campaign tracks hit points. */
+  wounds: Wound[];
+  /** The weapons its character has on (missing: none). */
+  weapons?: Weapon[];
+}
+
+/**
+ * A weapon a token's character has on, with its damage (null: none) and durability; the durability numbers are for
+ * the GM only (null: none, or not told).
+ */
+export interface Weapon {
+  name: string;
+  damage: string | null;
+  durability: number | null;
+  durabilityMax: number | null;
+}
+
+/** How much of its max HP a location has lost: under 20%, under 60%, under all of it, or all of it. */
+export type WoundLevel = 'LIGHT' | 'WOUNDED' | 'HEAVY' | 'DOWN';
+
+/** A hurt hit location (or Total HP); {@code down} at 0 HP or below. The HP numbers are for the GM only. */
+export interface Wound {
+  name: string;
+  down: boolean;
+  currentHp: number | null;
+  maxHp: number | null;
+  level?: WoundLevel;
+}
+
+/** A campaign state a token is in; {@code turnsLeft} is null when it lasts until cleared. */
+export interface TokenState {
+  stateId: string;
+  turnsLeft: number | null;
+}
+
+/**
+ * A GM-authored note placed on a map, shown as a booklet. Hidden from players until the GM reveals it; players then
+ * see the title and player section (both markdown). The GM section is never sent to players (null for them).
+ */
+export interface Note {
+  id: string;
+  title: string;
+  /** Markdown shown to players with the title once revealed. */
+  playerText: string;
+  /** Markdown for the GM only. Null for players (the server never sends it to them). */
+  gmText: string | null;
+  x: number;
+  y: number;
+  /** Whether the players can see this note yet. */
+  revealed: boolean;
+}
+
+/**
+ * A picture placed on a map (a table, a chest), or a plain colored shape without an image (a pillar). Hidden from players until the GM reveals it, and with fog of war only
+ * shown to them in explored areas. The GM always moves and turns it; players only when {@link playersCanMove}.
+ */
+export interface MapObject {
+  id: string;
+  /** Its name in the object list. */
+  name: string | null;
+  /** Markdown about the object, shown to everybody who sees it; edited by the GM. */
+  description: string | null;
+  /** Null for a plain shape without an image. */
+  imageId: string | null;
+  /** The centre, in map pixels. */
+  x: number;
+  y: number;
+  /** Size in board squares before rotation; fractions allowed. */
+  width: number;
+  height: number;
+  /** Clockwise, in degrees from 0 to 360. */
+  rotation: number;
+  playersCanMove: boolean;
+  revealed: boolean;
+  /** The PCs cannot see past it; once they see any of its sides they see all of it. */
+  blocksVision: boolean;
+  /** A disc {@link width} squares across instead of a rectangle; {@link height} is then equal to the width. */
+  round: boolean;
+  /** Objects with a higher stack order are drawn on top; a map's objects are kept sorted by it, bottom first. */
+  stackOrder: number;
+  /** As #rrggbb; the object is drawn in it when it has no image. */
+  color: string;
+  /**
+   * Darkness: a line of sight reaches at most this many squares into it, from inside or outside; at 0 nothing in it
+   * is seen. Null for an ordinary object.
+   */
+  visionLimit: number | null;
+  /** How opaque it is drawn, image included, from 0.1 (faint) to 1 (solid). */
+  opacity: number;
+}
+
+export interface Stroke {
+  id: string;
+  color: string;
+  width: number;
+  /** Flat list: x0, y0, x1, y1, ... in map pixel coordinates. */
+  points: number[];
+  /** Drawn by a player rather than the GM. */
+  playerDrawn: boolean;
+  /** Who drew it; null for drawings older than this was recorded, and for imported ones. */
+  authorParticipantId: string | null;
+}
+
+/** A map of the campaign, without its content. */
+export interface MapInfo {
+  id: string;
+  name: string;
+  mapImageId: string | null;
+  /**
+   * The board's top left corner in pixels, always whole squares. It is negative once the board has grown up or left,
+   * positive once it has shrunk from there; everything on the board keeps its coordinates.
+   */
+  originX: number;
+  originY: number;
+  /** Size of the board in pixels (70 per square). */
+  worldWidth: number;
+  worldHeight: number;
+  /** Whether the square grid is drawn over the map. */
+  showGrid: boolean;
+  /** Color of the grid lines, as #rrggbb. */
+  gridColor: string;
+  /** How strongly the grid shows, from 0.05 to 1. */
+  gridOpacity: number;
+  /** Color of the board as #rrggbb, shown wherever the background picture does not cover it. */
+  backgroundColor: string;
+  /** The picture is drawn at this multiple of its natural size (1 = original), from the top left corner. */
+  imageScale: number;
+  /** Where the top left corner of the picture is on the board, in pixels. */
+  imageOffsetX: number;
+  imageOffsetY: number;
+  /** Hide unexplored areas, and NPC tokens and drawings the PCs cannot see, from the players. */
+  fogEnabled: boolean;
+  /** Recalculate field of vision and explored areas whenever PCs or walls change; otherwise only on request. */
+  autoRecalculateFog: boolean;
+  /** The vision radius, in board squares, a PC on this map gets when the GM activates its vision. */
+  defaultVisionRadius: number;
+  /** GM option: count turns and mark the PCs and NPCs that have acted in the current one. */
+  turnsEnabled: boolean;
+  /** The current turn, from 1. */
+  turn: number;
+  /** GM option: show the PCs' and NPCs' states and let them be set. */
+  statesEnabled: boolean;
+  /**
+   * GM option, on by default: how many turns a state has left is shown to the GM only. The server leaves it out of
+   * what it sends the players.
+   */
+  stateTurnsGmOnly: boolean;
+  /** Whether the players know about this map. The GM can hide and show maps. */
+  revealed: boolean;
+  /** The place of the map's tab, lowest leftmost. */
+  sortOrder: number;
+}
+
+/** How many whole squares to add on each side of a board; a negative number removes squares from that side. */
+export interface BoardGrowth {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+/**
+ * WALL: solid, only the GM sees it. DOOR: players see it once explored; blocks vision until opened.
+ * SECRET_DOOR: blocks like a wall and is hidden from players until the GM reveals it; it then works like a DOOR.
+ * WINDOW: works like a DOOR; open (no shutters or curtains) it lets vision through, closed it blocks it.
+ */
+export type WallKind = 'WALL' | 'DOOR' | 'SECRET_DOOR' | 'WINDOW';
+
+/** One straight piece of a wall, as sent when adding several at once. */
+export interface WallSegment {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  /** The id the client made for the new wall, so it can remove it again to undo building it. */
+  id?: string;
+}
+
+/** A vision blocker. The game master gets all of them, players only the doors and windows in explored areas. */
+export interface Wall {
+  id: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  kind: WallKind;
+  /** Whether a door or window is open. */
+  doorOpen: boolean;
+  /** Secret doors only: revealed by the GM, so it now works (and is shown to players) as a door, but stays dashed. */
+  revealed: boolean;
+  /** The color the GM drew it in (`#rrggbb`); null for walls drawn before colors existed, which keep the old look. */
+  color: string | null;
+}
+
+/**
+ * Fog bitmaps: bit `row * cols + col` (little-endian, Base64) says whether a cell is visible/explored. Cell (0, 0)
+ * starts at the board's top left corner `(originX, originY)`.
+ */
+export interface Fog {
+  originX: number;
+  originY: number;
+  cellSize: number;
+  cols: number;
+  rows: number;
+  visible: string;
+  explored: string;
+  /** The PCs' exact fields of vision (Base64, see `decodeSights`), so the edge of the view can be drawn sharply. */
+  sight: string;
+}
+
+export interface FogUpdate {
+  /** Null when fog of war was switched off. */
+  fog: Fog | null;
+  revealedTokens: Token[];
+  hiddenTokenIds: string[];
+  revealedStrokes: Stroke[];
+  hiddenStrokeIds: string[];
+  /** Walls and doors that just became known, or that replace a known one with a new look (a found secret door). */
+  revealedWalls: Wall[];
+  hiddenWallIds: string[];
+  revealedObjects: MapObject[];
+  hiddenObjectIds: string[];
+}
+
+/** A map with everything on it. */
+export interface MapState extends MapInfo {
+  tokens: Token[];
+  strokes: Stroke[];
+  /** For players only the doors in explored areas. */
+  walls: Wall[];
+  /** GM gets every note; players only the revealed ones (without the GM section). */
+  notes: Note[];
+  /** GM gets every object; players only the revealed ones they may see (without names). */
+  objects: MapObject[];
+  /** Null when fog of war is off. */
+  fog: Fog | null;
+}
+
+export interface AddTokenCommand {
+  type: TokenType;
+  label: string;
+  description: string | null;
+  x: number;
+  y: number;
+  color: string;
+  ownerParticipantId: string | null;
+  imageId: string | null;
+  /** Gives the new character this sheet, at full HP. */
+  sheet?: SheetInput | null;
+}
+
+/**
+ * Changes a token's name, color and picture. A null imageId removes the picture. The GM may edit any token; a player
+ * may edit a token they own. The description is its character's, set with the sheet.
+ */
+export interface UpdateTokenCommand {
+  tokenId: string;
+  label: string;
+  color: string;
+  imageId: string | null;
+}
+
+/** Places a new note (booklet) on a map. The id is generated by the client so the editor can open at once. */
+export interface AddNoteCommand {
+  id: string;
+  title: string;
+  x: number;
+  y: number;
+}
+
+/** GM only: sets a note's title, its player and GM markdown sections, and whether players can see it. */
+export interface UpdateNoteCommand {
+  noteId: string;
+  title: string;
+  playerText: string;
+  gmText: string;
+  revealed: boolean;
+}
+
+/**
+ * GM only: places an object on the map, centred at (x, y), width by height squares. A round object is a disc width
+ * squares across; the height is then ignored. Without an image it is a plain shape in its color.
+ */
+export interface AddObjectCommand {
+  name: string;
+  imageId: string | null;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  round: boolean;
+  color: string;
+}
+
+/**
+ * GM only: an object's name, picture, size, whether players may move it, whether they can see it, whether it blocks
+ * the PCs' view, whether it is round (a disc width squares across; the height is then ignored), its color and
+ * whether it is darkness.
+ */
+export interface UpdateObjectCommand {
+  objectId: string;
+  name: string;
+  /** Null removes the image, leaving a plain shape in the object's color. */
+  imageId: string | null;
+  width: number;
+  height: number;
+  playersCanMove: boolean;
+  revealed: boolean;
+  blocksVision: boolean;
+  round: boolean;
+  color: string;
+  /** Markdown. */
+  description: string;
+  /** Makes the object darkness, see {@link MapObject.visionLimit}; null makes it an ordinary object. */
+  visionLimit: number | null;
+  /** From 0.1 to 1; left out, the object keeps its opacity. */
+  opacity?: number;
+}
+
+/** A token on another map that can be copied onto the current one (GM only). */
+export interface ImportableToken {
+  id: string;
+  label: string;
+  type: TokenType;
+  /** The map the token comes from, shown to the GM. */
+  mapName: string;
+}
+
+/** What the add-token form produces; the page turns it into an {@link AddTokenCommand}. */
+export interface NewToken {
+  type: TokenType;
+  label: string;
+  /** Markdown, or null for none. */
+  description: string | null;
+  color: string;
+  ownerParticipantId: string | null;
+  /** Optional picture to upload first (game master only). */
+  image: File | null;
+  /** Optional existing token image to reuse instead of uploading (game master only). */
+  imageId: string | null;
+  /** The sheet from an imported sheet file; every token added gets its own copy. */
+  sheet?: SheetInput | null;
+}

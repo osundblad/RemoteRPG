@@ -1,0 +1,154 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Tool } from '../../board/pixi-board';
+import { BoardStore } from '../../core/board.store';
+import { MapObject, Token } from '../../core/models';
+import { SettingsService } from '../../core/settings.service';
+import { BoardCommands } from './board-commands';
+import { BoardSelection } from './board-selection';
+import { BoardShortcuts } from './board-shortcuts';
+import { BoardUndo } from './board-undo';
+
+describe('BoardShortcuts', () => {
+  function setup({ seesAsGm = true, canDraw = true } = {}) {
+    const store = {
+      seesAsGm: signal(seesAsGm),
+      isGm: signal(seesAsGm),
+      activeMap: signal({ turnsEnabled: true }),
+      setActed: vi.fn(),
+    };
+    const selection = {
+      selectedToken: signal<Token | null>(null),
+      selectedObject: signal<MapObject | null>(null),
+    };
+    const commands = {
+      mayMark: vi.fn(() => true),
+      mayMoveToken: vi.fn(() => true),
+      rotateTokenTo: vi.fn(),
+      rotateObjectTo: vi.fn(),
+    };
+    const undo = { undoLast: vi.fn(() => true) };
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: BoardStore, useValue: store },
+        { provide: BoardSelection, useValue: selection },
+        { provide: BoardCommands, useValue: commands },
+        { provide: BoardUndo, useValue: undo },
+      ],
+    });
+    const canvas = {
+      resetView: vi.fn(),
+      endWallChain: vi.fn(() => false),
+      isBusy: vi.fn(() => false),
+      setRotateHeld: vi.fn(),
+    };
+    const tool = signal<Tool>('select');
+    const drawing = signal(canDraw);
+    const shortcuts = TestBed.runInInjectionContext(
+      () =>
+        new BoardShortcuts({
+          canvas: () => canvas,
+          toolbar: () => undefined,
+          tool,
+          canDraw: drawing,
+        }),
+    );
+    return { shortcuts, store, selection, commands, undo, canvas, tool, drawing };
+  }
+
+  const key = (type: 'keydown' | 'keyup', init: KeyboardEventInit) =>
+    new KeyboardEvent(type, { cancelable: true, ...init });
+
+  afterEach(() => localStorage.clear());
+
+  it('undoes with Ctrl+Z or Cmd+Z, and lets the browser have it when there is nothing to undo', () => {
+    const { shortcuts, undo } = setup();
+    const ctrlZ = key('keydown', { key: 'z', ctrlKey: true });
+    shortcuts.onKeydown(ctrlZ);
+    expect(undo.undoLast).toHaveBeenCalledTimes(1);
+    expect(ctrlZ.defaultPrevented).toBe(true);
+
+    undo.undoLast.mockReturnValue(false);
+    const cmdZ = key('keydown', { key: 'Z', metaKey: true });
+    shortcuts.onKeydown(cmdZ);
+    expect(cmdZ.defaultPrevented).toBe(false);
+  });
+
+  it('picks tools with their keys, as far as the viewer may use them', () => {
+    const player = setup({ seesAsGm: false, canDraw: false });
+    player.shortcuts.onKeydown(key('keydown', { key: 'd' }));
+    player.shortcuts.onKeydown(key('keydown', { key: 'w' }));
+    expect(player.tool()).toBe('select');
+
+    TestBed.resetTestingModule();
+    const gm = setup();
+    gm.shortcuts.onKeydown(key('keydown', { key: 'w' }));
+    expect(gm.tool()).toBe('wall');
+    gm.shortcuts.onKeydown(key('keydown', { key: 'm' }));
+    expect(gm.tool()).toBe('select');
+  });
+
+  it('takes a shortcut on a digit pressed with Shift by the key it is on', () => {
+    const { shortcuts, store, selection } = setup();
+    TestBed.inject(SettingsService).setShortcut('acted', '1');
+    selection.selectedToken.set({ id: 'pip', acted: false } as Token);
+
+    shortcuts.onKeydown(key('keydown', { key: '!', code: 'Digit1', shiftKey: true }));
+
+    expect(store.setActed).toHaveBeenCalledWith('pip', true);
+  });
+
+  it('erases while the end-line key is held in a drawing tool, and gives the tool back on release', () => {
+    const { shortcuts, tool } = setup();
+    tool.set('pen');
+
+    shortcuts.onKeydown(key('keydown', { key: ' ', code: 'Space' }));
+    expect(tool()).toBe('eraser');
+    // Shift pressed meanwhile makes the key report another character; its position still ends the eraser.
+    const release = key('keyup', { key: 'Unidentified', code: 'Space' });
+    shortcuts.onKeyup(release);
+    expect(tool()).toBe('pen');
+    expect(release.defaultPrevented).toBe(true);
+  });
+
+  it('gives Move rather than the pen back when drawing was switched off while the key was held', () => {
+    const { shortcuts, tool, drawing } = setup({ seesAsGm: false });
+    tool.set('pen');
+    shortcuts.onKeydown(key('keydown', { key: ' ', code: 'Space' }));
+    drawing.set(false);
+
+    shortcuts.onKeyup(key('keyup', { key: ' ', code: 'Space' }));
+
+    expect(tool()).toBe('select');
+  });
+
+  it('keeps a tool picked by hand while the end-line key was held, and lets go of held keys when the window does', () => {
+    const { shortcuts, tool, canvas } = setup();
+    tool.set('wall');
+
+    shortcuts.onKeydown(key('keydown', { key: ' ', code: 'Space' }));
+    expect(tool()).toBe('wall-eraser');
+    tool.set('door');
+    shortcuts.releaseHeldKeys();
+
+    expect(tool()).toBe('door');
+    expect(canvas.setRotateHeld).toHaveBeenLastCalledWith(false);
+  });
+
+  it('turns the selected PC/NPC or object in steps of 15 degrees, when the viewer may move it', () => {
+    const { shortcuts, selection, commands } = setup();
+    selection.selectedToken.set({ id: 'pip', rotation: 10 } as Token);
+    shortcuts.onKeydown(key('keydown', { key: 'e' }));
+    expect(commands.rotateTokenTo).toHaveBeenCalledWith('pip', 15);
+
+    commands.mayMoveToken.mockReturnValue(false);
+    shortcuts.onKeydown(key('keydown', { key: 'q' }));
+    expect(commands.rotateTokenTo).toHaveBeenCalledTimes(1);
+
+    selection.selectedToken.set(null);
+    selection.selectedObject.set({ id: 'chest', rotation: 0 } as MapObject);
+    shortcuts.onKeydown(key('keydown', { key: 'q' }));
+    expect(commands.rotateObjectTo).toHaveBeenCalledWith('chest', -15);
+  });
+});

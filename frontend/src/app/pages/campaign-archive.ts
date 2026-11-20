@@ -1,8 +1,7 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { Component, computed, inject, OnInit } from '@angular/core';
 import { ApiService } from '../core/api.service';
+import { AuthService } from '../core/auth.service';
 import { BoardStore } from '../core/board.store';
-import { AuthStatus } from '../core/models';
 import { CampaignImport } from '../core/campaign-import';
 import { Icon } from '../ui/icon';
 
@@ -105,6 +104,7 @@ import { Icon } from '../ui/icon';
 })
 export class CampaignArchive implements OnInit {
   private readonly api = inject(ApiService);
+  private readonly auth = inject(AuthService);
   private readonly store = inject(BoardStore);
   protected readonly importer = inject(CampaignImport);
 
@@ -114,9 +114,9 @@ export class CampaignArchive implements OnInit {
     return sessionId ? this.api.exportSessionUrl(sessionId) : null;
   });
   /** Importing makes a campaign, so it needs what creating one does (an approved user, with the sign-in gate on). */
-  protected readonly canImport = signal(true);
+  protected readonly canImport = this.auth.canHost;
   /** What the server said about the caller; null until it has, when everything is offered. */
-  private readonly status = signal<AuthStatus | null>(null);
+  private readonly status = this.auth.status;
   /**
    * Whether the server lets the caller download the campaign: without the sign-in gate every GM; with it a
    * superadmin, the campaign's owner, or any of its GMs while nobody owns it (see AccessControl.md).
@@ -132,7 +132,9 @@ export class CampaignArchive implements OnInit {
   });
 
   ngOnInit(): void {
-    void this.loadCanImport();
+    // Until the server has said who the caller is (or when it cannot be asked), everything is offered: the server
+    // refuses what the caller may not do.
+    void this.auth.load();
   }
 
   protected async importFile(event: Event): Promise<void> {
@@ -141,16 +143,6 @@ export class CampaignArchive implements OnInit {
     input.value = ''; // so choosing the same file again imports it again
     if (file) {
       await this.importer.importFile(file);
-    }
-  }
-
-  private async loadCanImport(): Promise<void> {
-    try {
-      const status = await firstValueFrom(this.api.authStatus());
-      this.status.set(status);
-      this.canImport.set(!status.loginRequired || status.canHost);
-    } catch {
-      // Keep offering it: the server refuses it when the caller may not.
     }
   }
 }

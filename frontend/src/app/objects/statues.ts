@@ -1,8 +1,9 @@
 import { between, fbm, perlin, random, Random, wholeBetween } from './noise';
 import {
+  baseSpec,
   channels,
   flag,
-  number,
+  numberSetting,
   ObjectGenerator,
   ObjectSpec,
   PX_PER_SQUARE,
@@ -148,26 +149,21 @@ export const STATUES: ObjectGenerator = {
   },
 
   spec(settings: Settings): ObjectSpec {
-    const size = number(settings, 'size', 1.5, 1, 4);
-    const name = `${CONDITIONS[conditionOf(settings)].prefix}${FIGURES[figureOf(settings)].name}`;
-    return {
-      name: name.charAt(0).toUpperCase() + name.slice(1),
-      description: '',
+    const size = numberSetting(STATUES, 'size', settings);
+    return baseSpec({
+      name: `${CONDITIONS[conditionOf(settings)].prefix}${FIGURES[figureOf(settings)].name}`,
       width: size,
       height: size,
       round: text(settings, 'plinth') === 'round',
       color: materialOf(settings).color,
-      opacity: 1,
       blocksVision: flag(settings, 'blocksVision'),
-      visionLimit: null,
-      image: true,
-    };
+    });
   },
 
   prepare: loadStatueParts,
 
   draw(ctx: CanvasRenderingContext2D, settings: Settings, seed: number): void {
-    const size = number(settings, 'size', 1.5, 1, 4) * PX_PER_SQUARE;
+    const size = numberSetting(STATUES, 'size', settings) * PX_PER_SQUARE;
     const rand = random(seed);
     const ink = Math.max(1.5, size * 0.012);
     const material = materialOf(settings);
@@ -364,7 +360,6 @@ export function cracks(
   }
 }
 
-/** What {@link drawFigure} draws, and where: a figure {@code u} across, centred on (x, y), facing down. */
 /** What {@link drawStatue} draws, and where: a figure {@code u} across, centred on (x, y), facing down. */
 export interface StatueDrawing {
   x: number;

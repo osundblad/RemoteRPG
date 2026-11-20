@@ -4,6 +4,7 @@ import { provideRouter, Router, UrlTree, withHashLocation } from '@angular/route
 import { of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiService } from '../core/api.service';
+import { AuthService } from '../core/auth.service';
 import { BoardStore } from '../core/board.store';
 import { AuthStatus, SessionInfo } from '../core/models';
 import { RejoinKeysService } from '../core/rejoin-keys.service';
@@ -185,6 +186,31 @@ describe('HomePage hosting gate', () => {
     expect(el.querySelector('a.button')).toBeNull();
   });
 
+  it('asks for the sign-in status again on each visit, so an approval shows without a reload', async () => {
+    const pending = {
+      loginRequired: true,
+      canHost: false,
+      email: 'new@example.com',
+      role: 'PENDING',
+      displayName: 'Newbie',
+    } as const;
+    const authStatus = vi
+      .fn()
+      .mockReturnValueOnce(of(pending))
+      .mockReturnValue(of({ ...pending, canHost: true, role: 'USER' }));
+    const first = await render(pending, [], undefined, undefined, { authStatus });
+    expect(first.textContent).toContain('waiting for an admin to approve it');
+
+    const again = TestBed.createComponent(HomePage); // back on the home page later, same app
+    again.detectChanges();
+    await again.whenStable();
+    await new Promise((resolve) => setTimeout(resolve));
+    again.detectChanges();
+    const el = again.nativeElement as HTMLElement;
+    expect(el.textContent).not.toContain('waiting for an admin to approve it');
+    expect(el.querySelector('input[name="sessionName"]')).not.toBeNull();
+  });
+
   it('shows the create form with no sign-in when hosting is open', async () => {
     const el = await render({ loginRequired: false, canHost: true, email: null });
 
@@ -257,6 +283,9 @@ describe('HomePage display name', () => {
   } as const;
 
   it('lets a signed-in user change their name, and says why the server refused one', async () => {
+    // The server's sign-in status has the name once it is saved; the page asks for it again after saving.
+    let status: AuthStatus = signedIn;
+    const authStatus = vi.fn(() => of(status));
     const setDisplayName = vi
       .fn()
       .mockReturnValueOnce(
@@ -268,8 +297,11 @@ describe('HomePage display name', () => {
             }),
         ),
       )
-      .mockReturnValueOnce(of({ displayName: 'Olle the Bold' }));
-    const el = await render(signedIn, [], undefined, undefined, { setDisplayName });
+      .mockImplementationOnce(() => {
+        status = { ...signedIn, displayName: 'Olle the Bold' };
+        return of({ displayName: 'Olle the Bold' });
+      });
+    const el = await render(signedIn, [], undefined, undefined, { setDisplayName, authStatus });
     const change = () =>
       [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Change')!;
     const save = async (name: string) => {
@@ -289,8 +321,12 @@ describe('HomePage display name', () => {
     );
     expect(el.querySelector('.banner.error')).toBeNull();
 
+    expect(authStatus).toHaveBeenCalledTimes(1); // a refused name changes nothing
+
     await save('  Olle the Bold ');
     expect(setDisplayName).toHaveBeenLastCalledWith('  Olle the Bold ');
+    expect(authStatus).toHaveBeenCalledTimes(2);
+    expect(TestBed.inject(AuthService).displayName()).toBe('Olle the Bold');
     expect(el.textContent?.replace(/\s+/g, ' ')).toContain('Signed in as Olle the Bold');
     expect(el.querySelector('input[name="displayName"]')).toBeNull();
   });

@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, effect, HostListener, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { PaletteEditor } from '../board/palette-editor';
 import { BoardStore } from '../core/board.store';
@@ -13,6 +13,8 @@ import {
   SettingsService,
   SHORTCUT_ACTIONS,
 } from '../core/settings.service';
+import { isRecord, readJson, writeJson } from '../core/storage';
+import { numberOf } from '../ui/dom-events';
 import { PageHeader } from '../ui/page-header';
 import { InfoTip } from '../ui/info-tip';
 import { SECTION_HEADING_STYLES } from './page-styles';
@@ -37,20 +39,13 @@ interface StoredView {
 }
 
 function storedView(): StoredView {
-  try {
-    const view = JSON.parse(sessionStorage.getItem(VIEW_KEY) ?? '{}') as StoredView;
-    return { tab: view.tab };
-  } catch {
-    return {};
-  }
+  const { tab } = readJson(VIEW_KEY, isRecord, {}, 'session');
+  return { tab: TABS.find((t) => t.id === tab)?.id };
 }
 
+/** Without storage the page just opens on the first tab. */
 function storeView(view: StoredView): void {
-  try {
-    sessionStorage.setItem(VIEW_KEY, JSON.stringify(view));
-  } catch {
-    // Without storage the page just opens on the first tab.
-  }
+  writeJson(VIEW_KEY, view, 'session');
 }
 
 const SELECTION_FOLLOW_OPTIONS: readonly { value: SelectionFollow; label: string }[] = [
@@ -96,6 +91,7 @@ const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: s
 @Component({
   selector: 'app-settings-page',
   imports: [PageHeader, InfoTip, NgTemplateOutlet, PaletteEditor, RouterLink],
+  host: { '(document:keydown.escape)': 'cancelRebind()' },
   template: `
     <main class="page">
       <app-page-header heading="Settings" subtitle="Your own preferences, kept in this browser." />
@@ -192,7 +188,7 @@ const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: s
                   min="1"
                   step="1"
                   [value]="settings.maxPenWidth()"
-                  (change)="settings.setMaxPenWidth(numberValueOf($event))"
+                  (change)="settings.setMaxPenWidth(numberOf($event))"
                 />
                 px</span
               >
@@ -220,7 +216,7 @@ const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: s
                     aria-describedby="door-thickness-info"
                     [disabled]="!store.board()"
                     [value]="doorThickness()"
-                    (input)="setDoorThickness(numberValueOf($event))"
+                    (input)="setDoorThickness(numberOf($event))"
                   />
                   {{ doorThickness() }} px</span
                 >
@@ -341,6 +337,7 @@ export class SettingsPage {
     effect(() => storeView({ tab: this.tab() }));
   }
 
+  protected readonly numberOf = numberOf;
   protected readonly palettes = PALETTES;
   protected readonly selectionFollowOptions = SELECTION_FOLLOW_OPTIONS;
   protected readonly defaults = DEFAULT_PALETTES;
@@ -387,7 +384,7 @@ export class SettingsPage {
     }
   }
 
-  @HostListener('document:keydown.escape')
+  /** Escape anywhere stops waiting for a new shortcut key. */
   protected cancelRebind(): void {
     this.rebinding.set(null);
   }
@@ -410,9 +407,5 @@ export class SettingsPage {
     if (settings) {
       this.store.updateSettings({ ...settings, doorThickness });
     }
-  }
-
-  protected numberValueOf(event: Event): number {
-    return (event.target as HTMLInputElement).valueAsNumber;
   }
 }

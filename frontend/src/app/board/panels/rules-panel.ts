@@ -1,6 +1,8 @@
-import { Component, input, output } from '@angular/core';
+import { Component, inject, input } from '@angular/core';
 import { SessionSettings } from '../../core/models';
+import { BoardActions } from '../../pages/board/board-actions';
 import { InfoTip } from '../../ui/info-tip';
+import { checkedOf } from '../../ui/dom-events';
 
 /**
  * GM: the rules of the whole campaign, what the players may do. Emits the complete new settings whenever one checkbox
@@ -17,7 +19,7 @@ import { InfoTip } from '../../ui/info-tip';
           type="checkbox"
           aria-label="Players can move all PC tokens"
           [checked]="settings().playersMoveAnyPc"
-          (change)="change({ playersMoveAnyPc: checked($event) })"
+          (change)="change({ playersMoveAnyPc: checkedOf($event) })"
         />
         Can move all PC tokens
       </label>
@@ -27,7 +29,7 @@ import { InfoTip } from '../../ui/info-tip';
           aria-label="Players can add tokens"
           aria-describedby="player-tokens-info"
           [checked]="settings().playersAddTokens"
-          (change)="change({ playersAddTokens: checked($event) })"
+          (change)="change({ playersAddTokens: checkedOf($event) })"
         />
         <span
           >Can add tokens
@@ -43,7 +45,7 @@ import { InfoTip } from '../../ui/info-tip';
           type="checkbox"
           aria-label="Players can draw"
           [checked]="settings().playersDraw"
-          (change)="change({ playersDraw: checked($event) })"
+          (change)="change({ playersDraw: checkedOf($event) })"
         />
         Can draw
       </label>
@@ -63,13 +65,12 @@ import { InfoTip } from '../../ui/info-tip';
 })
 export class RulesPanel {
   readonly settings = input.required<SessionSettings>();
-  readonly settingsChange = output<SessionSettings>();
 
-  protected checked(event: Event): boolean {
-    return (event.target as HTMLInputElement).checked;
-  }
+  private readonly actions = inject(BoardActions);
+
+  protected readonly checkedOf = checkedOf;
 
   protected change(update: Partial<SessionSettings>): void {
-    this.settingsChange.emit({ ...this.settings(), ...update });
+    this.actions.updateSettings({ ...this.settings(), ...update });
   }
 }

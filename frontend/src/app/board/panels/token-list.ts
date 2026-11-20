@@ -2,6 +2,7 @@ import {
   Component,
   computed,
   effect,
+  inject,
   input,
   linkedSignal,
   output,
@@ -14,13 +15,13 @@ import {
   CampaignState,
   CharacterSheet,
   DEFAULT_VISION_RADIUS,
-  ImageUrlBuilder,
   NewTokenMode,
   Participant,
   Token,
   TokenType,
 } from '../../core/models';
 import { experienceStepNames } from '../../core/experience';
+import { BoardActions } from '../../pages/board/board-actions';
 import { Icon } from '../../ui/icon';
 import { Stepper } from '../../ui/stepper';
 import { StatesTip, TipAnchor } from '../states-tip';
@@ -29,6 +30,7 @@ import { controllerName, ShownState, shownStates, turnsLeftText } from '../token
 import { solidColor } from '../color-box';
 import { ENTITY_ROW_STYLES, LIST_FILTER_FROM } from './entity-row-styles';
 import { SheetSection } from './sheet-section';
+import { checkedOf, valueOf } from '../../ui/dom-events';
 
 let nextListId = 0;
 
@@ -62,7 +64,7 @@ let nextListId = 0;
               class="step"
               aria-label="Next turn number"
               title="Count one turn more, without clearing who has acted"
-              (click)="turnChange.emit(turn() + 1)"
+              (click)="actions.setTurn(turn() + 1)"
             >
               <app-icon name="chevron-up" [size]="12" />
             </button>
@@ -72,7 +74,7 @@ let nextListId = 0;
               aria-label="Previous turn number"
               title="Count one turn less, without clearing who has acted"
               [disabled]="turn() <= 1"
-              (click)="turnChange.emit(turn() - 1)"
+              (click)="actions.setTurn(turn() - 1)"
             >
               <app-icon name="chevron-down" [size]="12" />
             </button>
@@ -81,7 +83,7 @@ let nextListId = 0;
             type="button"
             class="small new-turn"
             title="Start the next turn: nobody has acted yet"
-            (click)="nextTurn.emit()"
+            (click)="actions.nextTurn()"
           >
             New turn
           </button>
@@ -98,7 +100,7 @@ let nextListId = 0;
         title="Shows the value of a stat or skill in front of each PC/NPC whose sheet has it"
         [attr.list]="datalistId"
         [value]="sheetQuery()"
-        (focus)="sheetsWanted.emit(tokenIds())"
+        (focus)="actions.ensureSheets(tokenIds())"
         (input)="sheetQuery.set(valueOf($event))"
       />
       <datalist [id]="datalistId">
@@ -171,7 +173,7 @@ let nextListId = 0;
                       type="checkbox"
                       aria-label="Only NPCs visible to players"
                       [checked]="onlyRevealed()"
-                      (change)="onlyRevealed.set(checked($event))"
+                      (change)="onlyRevealed.set(checkedOf($event))"
                     />
                   </span>
                 </label>
@@ -194,8 +196,8 @@ let nextListId = 0;
                       type="button"
                       class="pick"
                       [attr.aria-label]="'Select ' + t.label"
-                      (click)="picked.emit(t)"
-                      (dblclick)="centered.emit(t)"
+                      (click)="actions.pickToken(t)"
+                      (dblclick)="actions.centerToken(t)"
                     >
                       <span class="swatch-wrap">
                         @if (shownValue(t); as v) {
@@ -203,7 +205,7 @@ let nextListId = 0;
                         } @else if (t.imageId) {
                           <img
                             class="swatch"
-                            [src]="imageUrl()(t.imageId, thumbnailSize)"
+                            [src]="actions.imageUrl(t.imageId, thumbnailSize)"
                             alt=""
                             loading="lazy"
                             decoding="async"
@@ -267,7 +269,7 @@ let nextListId = 0;
                             ? 'Has acted this turn. Click to undo.'
                             : 'Click when it has acted this turn.'
                         "
-                        (click)="actedChange.emit({ tokenId: t.id, acted: !t.acted })"
+                        (click)="actions.setActed(t.id, !t.acted)"
                       >
                         <app-icon name="check" [size]="14" />
                       </button>
@@ -282,9 +284,7 @@ let nextListId = 0;
                           defaultVision() +
                           ' squares).'
                         "
-                        (click)="
-                          visionChange.emit({ tokenId: t.id, visionRadius: defaultVision() })
-                        "
+                        (click)="actions.setVision(t.id, defaultVision())"
                       >
                         <app-icon name="vision-off" [size]="14" />
                       </button>
@@ -299,7 +299,7 @@ let nextListId = 0;
                             ? 'Shown to the players. Click to hide it from them.'
                             : 'Hidden from the players. Click to reveal it to them.'
                         "
-                        (click)="revealChange.emit({ tokenId: t.id, revealed: !t.revealed })"
+                        (click)="actions.setTokenRevealed(t.id, !t.revealed)"
                       >
                         <app-icon [name]="t.revealed ? 'eye' : 'eye-off'" [size]="14" />
                       </button>
@@ -322,7 +322,7 @@ let nextListId = 0;
                       class="action"
                       [attr.aria-label]="'Center map on ' + t.label"
                       title="Center the map on it"
-                      (click)="centered.emit(t)"
+                      (click)="actions.centerToken(t)"
                     >
                       <app-icon name="locate" [size]="14" />
                     </button>
@@ -332,7 +332,7 @@ let nextListId = 0;
                         class="action trash"
                         [attr.aria-label]="'Delete ' + t.label"
                         title="Delete the token"
-                        (click)="removed.emit(t)"
+                        (click)="actions.removeToken(t.id)"
                       >
                         <app-icon name="trash" [size]="14" />
                       </button>
@@ -606,27 +606,13 @@ export class TokenList {
   readonly canCopy = input(false);
   /** The New PC, New NPC or Copy from map button whose form is open; pressing it again closes the form. */
   readonly activeMode = input<NewTokenMode | null>(null);
-  readonly imageUrl = input<ImageUrlBuilder>(() => '');
   protected readonly thumbnailSize = THUMBNAIL_SIZE;
   /** Whether the viewer may delete the token: offers the delete button. */
   readonly canRemove = input<(token: Token) => boolean>(() => false);
   /** The token whose editor is open, for the pressed edit button. */
   readonly editingId = input<string | null>(null);
-  readonly picked = output<Token>();
   /** The edit button: the GM on any token, a player on a PC they control. */
   readonly editRequested = output<Token>();
-  readonly centered = output<Token>();
-  readonly removed = output<Token>();
-  /** GM only: shows an NPC to the players or hides it again. */
-  readonly revealChange = output<{ tokenId: string; revealed: boolean }>();
-  /** GM only: activates the vision of a PC that has none. */
-  readonly visionChange = output<{ tokenId: string; visionRadius: number }>();
-  /** Marks a token as having acted this turn, or not: the GM any token, a player those they control. */
-  readonly actedChange = output<{ tokenId: string; acted: boolean }>();
-  /** GM only: the New turn button. */
-  readonly nextTurn = output<void>();
-  /** GM only: corrects the turn counter, leaving who has acted alone. */
-  readonly turnChange = output<number>();
   readonly newToken = output<NewTokenMode>();
   /** The Import button: a sheet file to add PCs/NPCs from. */
   readonly importFile = output<File>();
@@ -634,12 +620,16 @@ export class TokenList {
   readonly campaignStats = input<readonly CampaignStat[]>([]);
   /** The sheets the viewer may see (the GM all, a player those of the PCs they control), for the stat/skill search. */
   readonly sheets = input<readonly CharacterSheet[]>([]);
-  /** The stat/skill search is in use and needs the sheets of these tokens. */
-  readonly sheetsWanted = output<string[]>();
   /** Whether the campaign tracks experience in skills: the shown skill gets + and - for each PC/NPC with it. */
   readonly trackExperience = input(false);
-  /** A + (add 1) or - (add -1) on the experience in the shown skill. */
-  readonly experienceAdded = output<{ tokenId: string; skill: string; add: number }>();
+
+  /**
+   * Picks (selects), centres on and removes tokens; for the GM also shows an NPC to the players or hides it again,
+   * activates the vision of a PC that has none, and runs the turns (New turn, and correcting the counter, which leaves
+   * who has acted alone). Marks a token as having acted (the GM any token, a player those they control), loads the
+   * sheets the stat/skill search needs and adds the experience of a + (add 1) or - (add -1) by the shown skill.
+   */
+  protected readonly actions = inject(BoardActions);
 
   protected readonly datalistId = `sheet-search-${nextListId++}`;
   protected readonly sheetQuery = signal('');
@@ -723,14 +713,14 @@ export class TokenList {
       return;
     }
     this.gained.update((map) => new Map(map).set(token.id, gained));
-    this.experienceAdded.emit({ tokenId: token.id, skill, add });
+    void this.actions.addExperience(token.id, skill, add);
   }
 
   constructor() {
     effect(() => {
       const ids = this.tokenIds();
       if (this.searchOffered() && this.sheetQuery().trim()) {
-        untracked(() => this.sheetsWanted.emit(ids));
+        untracked(() => this.actions.ensureSheets(ids));
       }
     });
   }
@@ -831,11 +821,7 @@ export class TokenList {
       !this.tokens().some((t) => t.type === 'PC' && t.ownerParticipantId === this.selfId()),
   );
 
-  /**
-   * Shows the token's card below the name part of its row, so the card hangs to the left of the action buttons and
-   * the next rows' buttons stay in sight.
-   */
-  /** Beside the whole row, so the card covers none of the list. */
+  /** Shows the token's card beside the whole row, so the card covers none of the list. */
   protected showStates(token: Token, event: Event): void {
     const row = event.currentTarget as HTMLElement;
     const rect = row.getBoundingClientRect();
@@ -846,11 +832,6 @@ export class TokenList {
     return this.canEdit(token);
   }
 
-  protected valueOf(event: Event): string {
-    return (event.target as HTMLInputElement).value;
-  }
-
-  protected checked(event: Event): boolean {
-    return (event.target as HTMLInputElement).checked;
-  }
+  protected readonly checkedOf = checkedOf;
+  protected readonly valueOf = valueOf;
 }

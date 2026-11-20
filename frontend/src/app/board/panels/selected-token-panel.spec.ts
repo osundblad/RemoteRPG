@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { Participant, Token } from '../../core/models';
+import { provideBoardActions, providedBoardActions } from '../../../testing/board-actions';
 import { clearImage, colorSwatch, pickColor } from '../../../testing/dom-helpers';
 import { SelectedTokenPanel } from './selected-token-panel';
 
@@ -46,7 +47,7 @@ function setup(token: Token | null, isGm = true, fogEnabled = true, editing = tr
   fixture.componentRef.setInput('fogEnabled', fogEnabled);
   fixture.componentRef.setInput('editing', editing);
   fixture.detectChanges();
-  return { fixture, el: fixture.nativeElement as HTMLElement };
+  return { fixture, el: fixture.nativeElement as HTMLElement, actions: providedBoardActions() };
 }
 
 const field = (el: HTMLElement, label: string) => {
@@ -57,6 +58,8 @@ const field = (el: HTMLElement, label: string) => {
 };
 
 describe('SelectedTokenPanel', () => {
+  beforeEach(() => provideBoardActions());
+
   it('shows only the formatted description until the editor is opened', () => {
     const { el } = setup({ ...npc, description: 'Guards the **gate**' }, true, true, false);
     expect(el.querySelector('legend')?.textContent?.trim()).toBe('Goblin (NPC)');
@@ -70,6 +73,7 @@ describe('SelectedTokenPanel', () => {
     expect(viewed.classList).toContain('ellipsis');
     expect(viewed.title).toBe('Goblin chieftain of the Rotting Marshes (NPC)');
     TestBed.resetTestingModule();
+    provideBoardActions();
     const edited = setup(long).el.querySelector('legend')!;
     expect(edited.classList).toContain('ellipsis');
     expect(edited.title).toBe('Edit Goblin chieftain of the Rotting Marshes (NPC)');
@@ -103,10 +107,10 @@ describe('SelectedTokenPanel', () => {
     expect(done).toBe(1);
   });
 
-  it('prefills the name and emits it on change, with no per-map description', () => {
-    const { fixture, el } = setup(npc);
+  it('prefills the name and sends it on change, with no per-map description', () => {
+    const { el, actions } = setup(npc);
     const edits: { tokenId: string; label: string }[] = [];
-    fixture.componentInstance.edited.subscribe((e) => edits.push(e));
+    actions.editToken.mockImplementation((tokenId, label) => edits.push({ tokenId, label }));
 
     const name = field(el, 'Name') as HTMLInputElement;
     expect(name.value).toBe('Goblin');
@@ -116,10 +120,10 @@ describe('SelectedTokenPanel', () => {
     expect(field(el, 'Description')).toBeUndefined();
   });
 
-  it('does not emit when nothing changed, and ignores a blank name', () => {
-    const { fixture, el } = setup(npc);
+  it('does not send when nothing changed, and ignores a blank name', () => {
+    const { el, actions } = setup(npc);
     const edits: unknown[] = [];
-    fixture.componentInstance.edited.subscribe((e) => edits.push(e));
+    actions.editToken.mockImplementation((tokenId, label) => edits.push({ tokenId, label }));
     const name = field(el, 'Name') as HTMLInputElement;
     name.value = 'Goblin';
     name.dispatchEvent(new Event('change'));
@@ -142,7 +146,7 @@ describe('SelectedTokenPanel', () => {
   it('offers to clear the picture only when there is one, after confirming', () => {
     const withPic = setup({ ...npc, imageId: 'img1' });
     const cleared: string[] = [];
-    withPic.fixture.componentInstance.pictureCleared.subscribe((id) => cleared.push(id));
+    withPic.actions.clearTokenPicture.mockImplementation((id) => cleared.push(id));
     expect(withPic.el.querySelector('button.trash')?.getAttribute('aria-label')).toBe(
       'Remove image',
     );
@@ -153,10 +157,10 @@ describe('SelectedTokenPanel', () => {
     expect(noPic.el.querySelector('button.trash')).toBeNull();
   });
 
-  it('emits the chosen color when the color picker changes', () => {
-    const { fixture, el } = setup(npc);
+  it('sends the chosen color when the color picker changes', () => {
+    const { fixture, el, actions } = setup(npc);
     const colors: { tokenId: string; color: string }[] = [];
-    fixture.componentInstance.colorChange.subscribe((c) => colors.push(c));
+    actions.setTokenColor.mockImplementation((tokenId, color) => colors.push({ tokenId, color }));
     const color = colorSwatch(el, 'Color');
     expect(color.dataset['color']).toBe('#00ff00');
     pickColor(fixture, color, '#ff00ff');
@@ -164,9 +168,11 @@ describe('SelectedTokenPanel', () => {
   });
 
   it('lets the GM activate standard vision for a dormant PC', () => {
-    const { fixture, el } = setup(dormantPc);
+    const { el, actions } = setup(dormantPc);
     const changes: { tokenId: string; visionRadius: number }[] = [];
-    fixture.componentInstance.visionChange.subscribe((change) => changes.push(change));
+    actions.setVision.mockImplementation((tokenId, visionRadius) =>
+      changes.push({ tokenId, visionRadius }),
+    );
 
     expect(el.textContent).toContain('Vision is inactive while the radius is 0.');
     const activate = [...el.querySelectorAll('button')].find(
@@ -179,11 +185,13 @@ describe('SelectedTokenPanel', () => {
   });
 
   it("activates vision with the map's own default range", () => {
-    const { fixture, el } = setup(dormantPc);
+    const { fixture, el, actions } = setup(dormantPc);
     fixture.componentRef.setInput('defaultVision', 3);
     fixture.detectChanges();
     const changes: { tokenId: string; visionRadius: number }[] = [];
-    fixture.componentInstance.visionChange.subscribe((change) => changes.push(change));
+    actions.setVision.mockImplementation((tokenId, visionRadius) =>
+      changes.push({ tokenId, visionRadius }),
+    );
 
     const activate = [...el.querySelectorAll('button')].find(
       (button) => button.textContent?.trim() === 'Activate vision (3 squares)',
@@ -210,9 +218,11 @@ describe('SelectedTokenPanel', () => {
   });
 
   it('keeps the numeric vision field available for custom radii and deactivation', () => {
-    const { fixture, el } = setup({ ...dormantPc, visionRadius: 6 });
+    const { el, actions } = setup({ ...dormantPc, visionRadius: 6 });
     const changes: { tokenId: string; visionRadius: number }[] = [];
-    fixture.componentInstance.visionChange.subscribe((change) => changes.push(change));
+    actions.setVision.mockImplementation((tokenId, visionRadius) =>
+      changes.push({ tokenId, visionRadius }),
+    );
     const vision = field(el, 'Vision') as HTMLInputElement;
 
     vision.value = '12';
@@ -227,9 +237,9 @@ describe('SelectedTokenPanel', () => {
   });
 
   it('keeps the vision when its field is cleared, and caps it at the most there is', () => {
-    const { fixture, el } = setup({ ...dormantPc, visionRadius: 6 });
+    const { el, actions } = setup({ ...dormantPc, visionRadius: 6 });
     const changes: number[] = [];
-    fixture.componentInstance.visionChange.subscribe((change) => changes.push(change.visionRadius));
+    actions.setVision.mockImplementation((_tokenId, visionRadius) => changes.push(visionRadius));
     const vision = field(el, 'Vision') as HTMLInputElement;
 
     vision.value = '';
@@ -244,12 +254,12 @@ describe('SelectedTokenPanel', () => {
   });
 
   it('lets a player edit the name, color and picture but hides GM-only controls', () => {
-    const { fixture, el } = setup(
+    const { el, actions } = setup(
       { ...npc, type: 'PC', ownerParticipantId: 'alice', imageId: 'img1' },
       false,
     );
     const edits: { label: string }[] = [];
-    fixture.componentInstance.edited.subscribe((e) => edits.push(e));
+    actions.editToken.mockImplementation((_tokenId, label) => edits.push({ label }));
     const name = field(el, 'Name') as HTMLInputElement;
     name.value = '  Sneaky  ';
     name.dispatchEvent(new Event('change'));
@@ -270,6 +280,8 @@ describe('SelectedTokenPanel', () => {
 });
 
 describe('SelectedTokenPanel for a PC', () => {
+  beforeEach(() => provideBoardActions());
+
   it('asks who controls the PC right after its name, before the picture', () => {
     const el = setup(dormantPc).fixture.nativeElement as HTMLElement;
     const order = [

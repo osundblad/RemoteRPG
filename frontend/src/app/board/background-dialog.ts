@@ -18,6 +18,7 @@ import {
 import { MATERIAL_GROUPS, MATERIALS } from '../backgrounds/materials';
 import { Icon } from '../ui/icon';
 import { Modal } from '../ui/modal';
+import { valueOf } from '../ui/dom-events';
 
 /** Renders a background into an image file, reporting the part done from 0 to 1. */
 export type GenerateBackground = (
@@ -51,7 +52,7 @@ function squares(value: number): number {
       <div class="settings">
         <label class="field"
           >Material
-          <select aria-label="Material" (change)="material.set(value($event))">
+          <select aria-label="Material" (change)="material.set(valueOf($event))">
             @for (group of groups; track group.group) {
               <optgroup [label]="group.label">
                 @for (m of materialsIn(group.group); track m.id) {
@@ -63,7 +64,7 @@ function squares(value: number): number {
         </label>
         <label class="field"
           >Patches of
-          <select aria-label="Patch material" (change)="patchChosen(value($event))">
+          <select aria-label="Patch material" (change)="patchChosen(valueOf($event))">
             <option value="" [selected]="!patch()">None</option>
             @for (group of groups; track group.group) {
               <optgroup [label]="group.label">
@@ -84,7 +85,7 @@ function squares(value: number): number {
             step="5"
             [value]="amountPercent()"
             [disabled]="!patch()"
-            (input)="amountPercent.set(+value($event))"
+            (input)="amountPercent.set(+valueOf($event))"
           />
         </label>
         <div class="size">
@@ -97,7 +98,7 @@ function squares(value: number): number {
               [max]="max"
               step="1"
               [value]="width()"
-              (change)="width.set(squares(+value($event)))"
+              (change)="width.set(squares(+valueOf($event)))"
             />
           </label>
           <label class="field"
@@ -109,7 +110,7 @@ function squares(value: number): number {
               [max]="max"
               step="1"
               [value]="height()"
-              (change)="height.set(squares(+value($event)))"
+              (change)="height.set(squares(+valueOf($event)))"
             />
           </label>
         </div>
@@ -255,9 +256,7 @@ export class BackgroundDialog {
     return MATERIALS.filter((m) => m.group === group);
   }
 
-  protected value(event: Event): string {
-    return (event.target as HTMLInputElement | HTMLSelectElement).value;
-  }
+  protected readonly valueOf = valueOf;
 
   protected patchChosen(id: string): void {
     this.patch.set(id || null);
