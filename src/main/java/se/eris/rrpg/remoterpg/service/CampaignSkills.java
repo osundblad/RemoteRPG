@@ -33,9 +33,9 @@ import java.util.stream.Collectors;
 public class CampaignSkills {
 
     /** At most this many skills, and this many entries with the groups. */
-    public static final int MAX_SKILLS = CharacterSheets.MAX_SKILLS;
+    public static final int MAX_SKILLS = SheetImporter.MAX_SKILLS;
     public static final int MAX_ENTRIES = 150;
-    public static final int MAX_NAME = CharacterSheets.MAX_SKILL_NAME;
+    public static final int MAX_NAME = SheetImporter.MAX_SKILL_NAME;
 
     /** The saved list for everybody, and the sheets a rename changed, for the GM and the players controlling them. */
     public record Update(BoardEvent event, List<CharacterSheets.Change> sheets) {

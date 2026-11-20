@@ -1,0 +1,72 @@
+package se.eris.rrpg.remoterpg.service;
+
+import se.eris.rrpg.remoterpg.domain.CampaignRules;
+import se.eris.rrpg.remoterpg.domain.CampaignStat;
+import se.eris.rrpg.remoterpg.domain.CharacterSheet;
+import se.eris.rrpg.remoterpg.domain.GameSession;
+import se.eris.rrpg.remoterpg.domain.HitLocation;
+import se.eris.rrpg.remoterpg.domain.HitLocationTable;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+import static se.eris.rrpg.remoterpg.service.SheetImporter.key;
+
+/**
+ * What a campaign's character sheets are read against: its rules, its stats in order and its hit location tables. A
+ * command loads it once (see {@link SheetCampaigns}), however many sheets it reads or writes.
+ */
+record SheetCampaign(GameSession session, List<CampaignStat> stats, Tables tables) {
+
+    CampaignRules rules() {
+        return session.getRules();
+    }
+
+    /** The campaign's hit location tables in order, and the locations of each in order. */
+    record Tables(List<HitLocationTable> list, Map<UUID, List<HitLocation>> locations) {
+
+        /** The table a sheet uses: the one it names, else the first; null when the campaign has none. */
+        HitLocationTable of(CharacterSheet sheet) {
+            UUID id = sheet == null ? null : sheet.getHitLocationTableId();
+            return list.stream().filter(t -> t.getId().equals(id)).findFirst()
+                    .orElse(list.isEmpty() ? null : list.getFirst());
+        }
+
+        /** The table with this name, ignoring case; null when there is none. */
+        HitLocationTable named(String name) {
+            return name == null ? null
+                    : list.stream().filter(t -> key(t.getName()).equals(key(name))).findFirst().orElse(null);
+        }
+
+        List<HitLocation> locationsOf(HitLocationTable table) {
+            return table == null ? List.of() : locations.getOrDefault(table.getId(), List.of());
+        }
+
+        LocationKeys keys(HitLocationTable table) {
+            List<HitLocation> all = locationsOf(table);
+            return new LocationKeys(
+                    all.stream().collect(Collectors.toMap(HitLocation::getNumber, Function.identity())),
+                    all.stream().collect(Collectors.toMap(l -> key(l.getName()), Function.identity(), (a, _) -> a)));
+        }
+    }
+
+    /** A table's hit locations by number, and by name (ignoring case) for files from before they had numbers. */
+    record LocationKeys(Map<Integer, HitLocation> byNumber, Map<String, HitLocation> byName) {
+
+        /**
+         * The location a sheet's key refers to: a number, e.g. "3"; or, in a file from before locations had numbers, a
+         * name. Null when the campaign has no such location.
+         */
+        HitLocation find(String fileKey) {
+            String trimmed = fileKey == null ? "" : fileKey.trim();
+            if (trimmed.matches("\\d{1,9}")) {
+                return byNumber.get(Integer.parseInt(trimmed));
+            }
+            // TODO: remove matching hit locations by name once the files from before location numbers are converted.
+            return byName.get(key(trimmed));
+        }
+    }
+}

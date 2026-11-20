@@ -45,7 +45,7 @@ public class CampaignGears {
     public static final int MAX_LOCATION_NUMBER = HitLocations.MAX_NUMBER;
     public static final int MAX_DAMAGE = 40;
     public static final int MAX_DURABILITY = 999;
-    public static final int MAX_SKILL = CharacterSheets.MAX_SKILL_NAME;
+    public static final int MAX_SKILL = SheetImporter.MAX_SKILL_NAME;
 
     private final CampaignGearRepository gear;
     private final CampaignStatRepository stats;

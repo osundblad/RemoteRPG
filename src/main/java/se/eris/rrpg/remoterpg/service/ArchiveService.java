@@ -136,6 +136,7 @@ public class ArchiveService {
     private final CampaignSkills campaignSkills;
     private final CampaignGears campaignGears;
     private final CharacterSheets characterSheets;
+    private final SheetArchive sheetArchive;
     private final EntityManager entityManager;
     private final JsonMapper json;
     private final JsonMapper json5;
@@ -145,13 +146,15 @@ public class ArchiveService {
                           WallRepository walls, StrokeRepository strokes, NoteRepository notes,
                           MapObjectRepository objects, StoredImageRepository images, FogStateRepository fogStates,
                           CampaignStates campaignStates, HitLocations hitLocations, CampaignStats campaignStats,
-                          CharacterSheets characterSheets, CampaignSkills campaignSkills, CampaignGears campaignGears,
+                          CharacterSheets characterSheets, SheetArchive sheetArchive,
+                          CampaignSkills campaignSkills, CampaignGears campaignGears,
                           EntityManager entityManager, JsonMapper json) {
         this.campaignGears = campaignGears;
         this.campaignSkills = campaignSkills;
         this.campaignStates = campaignStates;
         this.campaignStats = campaignStats;
         this.characterSheets = characterSheets;
+        this.sheetArchive = sheetArchive;
         this.hitLocations = hitLocations;
         this.objects = objects;
         this.sessionService = sessionService;
@@ -188,7 +191,7 @@ public class ArchiveService {
                 .collect(Collectors.toMap(CampaignStatDto::id, CampaignStatDto::abbreviation));
         return campaignGears.list(sessionId).stream()
                 .filter(g -> g.weapon() == weapons)
-                .map(g -> CharacterSheets.gearEntry(CampaignGears.toFile(g.name(), null, g.effects(), abbreviations,
+                .map(g -> SheetArchive.gearEntry(CampaignGears.toFile(g.name(), null, g.effects(), abbreviations,
                         g.weaponStats())))
                 .toList();
     }
@@ -245,7 +248,7 @@ public class ArchiveService {
                 stateList.stream().map(s -> new StateEntry(s.name(), s.icon(), s.hasDuration(), s.mayAct())).toList(),
                 hitPointsEntry(hitLocations.get(sessionId)),
                 campaignStats.list(sessionId).stream().map(s -> new StatEntry(s.name(), s.abbreviation())).toList(),
-                characterSheets.archived(sessionId),
+                sheetArchive.archived(sessionId),
                 campaignSkills.list(sessionId).stream().map(s -> new SkillEntry(s.name(), s.group())).toList(),
                 rules.trackExperience(),
                 rules.statModifierStyle(),
@@ -430,9 +433,9 @@ public class ArchiveService {
                 .collect(Collectors.toMap(campaignStatDto -> campaignStatDto.abbreviation().toLowerCase(Locale.ROOT), CampaignStatDto::id,
                         (a, _) -> a));
         List<GearDto> library = new ArrayList<>(CampaignGears.fromFile(listOf(archive.gear()).stream()
-                .map(CharacterSheets::gearInput).toList(), statIds, false));
+                .map(SheetArchive::gearInput).toList(), statIds, false));
         library.addAll(CampaignGears.fromFile(listOf(archive.weapons()).stream()
-                .map(CharacterSheets::gearInput).toList(), statIds, false, true));
+                .map(SheetArchive::gearInput).toList(), statIds, false, true));
         campaignGears.addAll(sessionId, library);
         Map<String, CampaignState> states = campaignStates.addAll(sessionId, archive.states() == null
                 ? CampaignStates.DEFAULTS
@@ -460,7 +463,7 @@ public class ArchiveService {
         for (SheetEntry sheet : listOf(archive.sheets())) {
             UUID characterId = sheet == null ? null : characterIds.get(sheet.characterId());
             if (characterId != null && sheeted.add(characterId)) {
-                characterSheets.restore(sessionId, characterId, sheet);
+                sheetArchive.restore(sessionId, characterId, sheet);
             }
         }
         descriptions.forEach((characterId, description) ->

@@ -46,6 +46,7 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.CampaignStats;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
+import se.eris.rrpg.remoterpg.service.SheetArchive;
 import se.eris.rrpg.remoterpg.service.HitLocations;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.SessionService;
@@ -75,6 +76,8 @@ class CharacterSheetTests {
     CampaignStats campaignStats;
     @Autowired
     CharacterSheets sheets;
+    @Autowired
+    SheetArchive sheetArchive;
     @Autowired
     MapService maps;
     @Autowired
@@ -234,7 +237,7 @@ class CharacterSheetTests {
                 .map(l -> l.id().equals(head) ? new HitLocationDto(l.id(), "Skull", l.rollFrom(), l.rollTo(), l.box())
                         : l).toList();
         hitLocations.update(gm, sessionId, new HitPointsDto(false, true, true, 20, renamed));
-        assertThat(sheets.archived(sessionId).getFirst().locations())
+        assertThat(sheetArchive.archived(sessionId).getFirst().locations())
                 .contains(new CampaignArchive.LocationHpEntry("Skull", 5, 5, headNumber));
     }
 

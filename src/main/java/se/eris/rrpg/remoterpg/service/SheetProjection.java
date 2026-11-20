@@ -1,0 +1,206 @@
+package se.eris.rrpg.remoterpg.service;
+
+import se.eris.rrpg.remoterpg.domain.CampaignRules;
+import se.eris.rrpg.remoterpg.domain.CampaignStat;
+import se.eris.rrpg.remoterpg.domain.CharacterSheet;
+import se.eris.rrpg.remoterpg.domain.CharacterSheet.Gear;
+import se.eris.rrpg.remoterpg.domain.CharacterSheet.LocationHp;
+import se.eris.rrpg.remoterpg.domain.CharacterSheet.StatValue;
+import se.eris.rrpg.remoterpg.domain.HitLocation;
+import se.eris.rrpg.remoterpg.domain.HitLocationTable;
+import se.eris.rrpg.remoterpg.domain.Token;
+import se.eris.rrpg.remoterpg.domain.TokenType;
+import se.eris.rrpg.remoterpg.domain.TokenWeapon;
+import se.eris.rrpg.remoterpg.domain.TokenWound;
+import se.eris.rrpg.remoterpg.domain.WeaponStats;
+import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
+import se.eris.rrpg.remoterpg.dto.GearDto;
+import se.eris.rrpg.remoterpg.dto.TokenDto;
+import se.eris.rrpg.remoterpg.repository.TokenRepository;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.springframework.stereotype.Component;
+
+import static se.eris.rrpg.remoterpg.service.SheetImporter.*;
+
+/**
+ * What a character sheet looks like to the GM and to players, and what it puts on the character's tokens: the wounds
+ * everybody may know of, and the weapons it has on. Turns a changed sheet into the events that tell the clients.
+ */
+@Component
+public class SheetProjection {
+
+    /** The longest name a token's copy of a weapon keeps (its column). */
+    private static final int MAX_TOKEN_WEAPON_NAME = 40;
+    /** The name Total HP goes by among a token's wounds. */
+    public static final String TOTAL_HP = "Total HP";
+
+    private final TokenRepository tokens;
+    private final GeneratorService generator;
+
+    public SheetProjection(TokenRepository tokens, GeneratorService generator) {
+        this.tokens = tokens;
+        this.generator = generator;
+    }
+
+    /**
+     * The events of a changed sheet: as the GM and the controlling players see it, and its tokens with the wounds,
+     * weapons and (when {@code described}, as it changed) description it gives them, saved.
+     */
+    CharacterSheets.Change change(SheetCampaign campaign, UUID characterId, CharacterSheet sheet, boolean described) {
+        UUID sessionId = campaign.session().getId();
+        List<TokenWound> wounds = wounds(campaign, sheet);
+        List<TokenWeapon> weapons = weapons(campaign, sheet);
+        List<BoardEvent> tokenEvents = new ArrayList<>();
+        Set<UUID> owners = new HashSet<>();
+        List<Token> characterTokens = tokens.findByCharacterId(characterId);
+        for (Token token : characterTokens) {
+            if (token.getType() == TokenType.PC && token.getOwnerParticipantId() != null) {
+                owners.add(token.getOwnerParticipantId());
+            }
+            // A token loaded before the change still has the description it had then.
+            token.setDescription(sheet.getDescription());
+            BoardEvent event = setWounds(token, wounds, weapons);
+            if (event == null && described) {
+                event = BoardEvent.tokenUpdated(token.getMapId(), TokenDto.from(tokens.save(token)));
+            }
+            if (event != null) {
+                tokenEvents.add(event);
+            }
+        }
+        return new CharacterSheets.Change(sessionId,
+                BoardEvent.sheetChanged(dto(campaign, characterId, characterTokens, sheet, true)),
+                BoardEvent.sheetChanged(dto(campaign, characterId, characterTokens, sheet, false)), owners, tokenEvents);
+    }
+
+    /** Puts the wounds and weapons on the token, saved; the event when they changed, else null. */
+    BoardEvent setWounds(Token token, List<TokenWound> wounds, List<TokenWeapon> weapons) {
+        if (token.getWounds().equals(wounds) && token.getWeapons().equals(weapons)) {
+            return null;
+        }
+        token.getWounds().clear();
+        token.getWounds().addAll(wounds);
+        token.getWeapons().clear();
+        token.getWeapons().addAll(weapons);
+        return BoardEvent.tokenUpdated(token.getMapId(), TokenDto.from(tokens.save(token)));
+    }
+
+    /**
+     * The weapons on a sheet that are on, in its order. Their names and damage have the sheet's derived values filled
+     * in for {@code {name}} references (see {@link DerivedValues#fillIn}), as the sheet shows them; a name is cut to
+     * what a token's weapon can keep.
+     */
+    List<TokenWeapon> weapons(SheetCampaign campaign, CharacterSheet sheet) {
+        if (sheet == null) {
+            return List.of();
+        }
+        List<CharacterSheet.Gear> on = sheet.getGear().stream().filter(g -> g.isWeapon() && g.isActive()).toList();
+        boolean referenced = on.stream().anyMatch(g -> DerivedValues.hasReference(g.getName())
+                || g.getWeapon() != null && DerivedValues.hasReference(g.getWeapon().damage()));
+        if (!referenced) {
+            return on.stream().map(g -> new TokenWeapon(g.getName(), g.getWeapon())).toList();
+        }
+        List<CharacterSheetDto.Value> values = derivedValues(campaign.rules(), campaign.stats(), sheet);
+        return on.stream().map(g -> {
+            String name = DerivedValues.fillIn(g.getName(), values);
+            WeaponStats weapon = g.getWeapon();
+            if (weapon != null) {
+                weapon = new WeaponStats(DerivedValues.fillIn(weapon.damage(), values), weapon.skill(),
+                        weapon.durabilityMax(), weapon.durability());
+            }
+            return new TokenWeapon(name.length() > MAX_TOKEN_WEAPON_NAME
+                    ? name.substring(0, MAX_TOKEN_WEAPON_NAME) : name, weapon);
+        }).toList();
+    }
+
+    /** The hurt locations (and Total HP) of a sheet, in its table's order; none while HP are not tracked. */
+    static List<TokenWound> wounds(SheetCampaign campaign, CharacterSheet sheet) {
+        List<TokenWound> wounds = new ArrayList<>();
+        CampaignRules rules = campaign.rules();
+        if (sheet == null || !rules.hitPointsEnabled()) {
+            return wounds;
+        }
+        if (rules.totalHpUsed() && sheet.getTotalHpMax() != null
+                && sheet.getTotalHpCurrent() < sheet.getTotalHpMax()) {
+            wounds.add(new TokenWound(TOTAL_HP, sheet.getTotalHpCurrent(), sheet.getTotalHpMax()));
+        }
+        if (rules.hitLocationsUsed()) {
+            Map<UUID, LocationHp> hp = sheet.getLocations().stream()
+                    .collect(Collectors.toMap(LocationHp::getLocationId, Function.identity()));
+            for (HitLocation location : campaign.tables().locationsOf(campaign.tables().of(sheet))) {
+                LocationHp l = hp.get(location.getId());
+                if (l != null && l.getCurrentHp() < l.getMaxHp()) {
+                    wounds.add(new TokenWound(location.getName(), l.getCurrentHp(), l.getMaxHp()));
+                }
+            }
+        }
+        return wounds;
+    }
+
+    /** The sheet of a character as the GM ({@code gm}) or a player sees it; see the other {@code dto}. */
+    CharacterSheetDto dto(SheetCampaign campaign, UUID characterId, CharacterSheet sheet, boolean gm) {
+        return dto(campaign, characterId, tokens.findByCharacterId(characterId), sheet, gm);
+    }
+
+    /**
+     * The sheet of a character with these tokens as the GM ({@code gm}) or a player sees it: only the GM gets the held
+     * experience.
+     */
+    CharacterSheetDto dto(SheetCampaign campaign, UUID characterId, List<Token> characterTokens, CharacterSheet sheet,
+                          boolean gm) {
+        List<UUID> tokenIds = characterTokens.stream().map(Token::getId).toList();
+        if (sheet == null) {
+            return CharacterSheetDto.empty(characterId, tokenIds);
+        }
+        Map<UUID, Integer> statOrder = new HashMap<>();
+        List<CampaignStat> campaignStats = campaign.stats();
+        campaignStats.forEach(s -> statOrder.put(s.getId(), s.getSortOrder()));
+        SheetCampaign.Tables campaignTables = campaign.tables();
+        HitLocationTable table = campaignTables.of(sheet);
+        Map<UUID, Integer> locationOrder = new HashMap<>();
+        campaignTables.locationsOf(table).forEach(l -> locationOrder.put(l.getId(), l.getSortOrder()));
+        return new CharacterSheetDto(characterId, tokenIds,
+                sheet.getStats().stream()
+                        .sorted(Comparator.comparing(v -> statOrder.getOrDefault(v.getStatId(), 0)))
+                        .map(v -> new CharacterSheetDto.StatValue(v.getStatId(), v.getValue(), v.getModifier()))
+                        .toList(),
+                sheet.getSkills().stream()
+                        .map(s -> new CharacterSheetDto.Skill(s.name(), s.value(), s.experience(),
+                                gm && s.heldExperience() > 0 ? s.heldExperience() : null)).toList(),
+                sheet.getTotalHpMax() == null ? null
+                        : new CharacterSheetDto.Hp(sheet.getTotalHpMax(), Objects.requireNonNull(sheet.getTotalHpCurrent())),
+                sheet.getLocations().stream()
+                        .filter(l -> locationOrder.containsKey(l.getLocationId()))
+                        .sorted(Comparator.comparing(l -> locationOrder.get(l.getLocationId())))
+                        .map(l -> new CharacterSheetDto.LocationHp(l.getLocationId(), l.getMaxHp(), l.getCurrentHp(),
+                                l.getAp()))
+                        .toList(),
+                sheet.getTotalAp(),
+                sheet.getGear().stream().map(GearDto::from).toList(),
+                table == null ? null : table.getId(), sheet.getDescription(),
+                derivedValues(campaign.rules(), campaignStats, sheet));
+    }
+
+    /** The campaign's derived values for the sheet, rolling on its tables project when a formula asks. */
+    private List<CharacterSheetDto.Value> derivedValues(CampaignRules rules, List<CampaignStat> campaignStats,
+                                                         CharacterSheet sheet) {
+        List<UUID> projects = rules.tablesProjectIds();
+        return DerivedValues.of(rules.derivedValues(), campaignStats, sheet, () -> {
+            if (projects.isEmpty()) {
+                throw new IllegalArgumentException("The campaign has no tables project");
+            }
+            return generator.tablesOf(projects);
+        });
+    }
+}

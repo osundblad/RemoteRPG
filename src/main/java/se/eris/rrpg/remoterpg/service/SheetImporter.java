@@ -1,0 +1,325 @@
+package se.eris.rrpg.remoterpg.service;
+
+import se.eris.rrpg.remoterpg.domain.CampaignStat;
+import se.eris.rrpg.remoterpg.domain.CharacterSheet;
+import se.eris.rrpg.remoterpg.domain.CharacterSheet.Gear;
+import se.eris.rrpg.remoterpg.domain.CharacterSheet.LocationHp;
+import se.eris.rrpg.remoterpg.domain.CharacterSheet.SkillValue;
+import se.eris.rrpg.remoterpg.domain.CharacterSheet.StatValue;
+import se.eris.rrpg.remoterpg.domain.HitLocation;
+import se.eris.rrpg.remoterpg.domain.HitLocationTable;
+import se.eris.rrpg.remoterpg.domain.WeaponStats;
+import se.eris.rrpg.remoterpg.dto.GearDto;
+import se.eris.rrpg.remoterpg.dto.SheetInput;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+/**
+ * Puts a sheet file's values on a character sheet, matched to the campaign's stats and hit locations, and checks what
+ * a sheet file may hold. Nothing here reads or saves anything: the campaign comes in as a {@link SheetCampaign}.
+ */
+public final class SheetImporter {
+
+    public static final int MAX_VALUE = 999;
+    private static final JsonMapper JSON = JsonMapper.builder().build();
+    public static final int MIN_CURRENT_HP = -999;
+    public static final int MAX_SKILLS = 100;
+    public static final int MAX_SKILL_NAME = 40;
+    /**
+     * The most entries a sheet file may give of any one kind (stats, skills, experience, gear, weapons, hit locations,
+     * a piece of gear's changes), and the longest any of its names may be. Far beyond a real sheet; the file is kept
+     * as it was given, to be matched again when the campaign's stats change, so it must not be of any size.
+     */
+    static final int MAX_SHEET_ENTRIES = 300;
+    static final int MAX_SHEET_NAME = 100;
+    /** As a token's description is kept (BoardValidation#description), with room for spaces trimmed off. */
+    private static final int MAX_SHEET_DESCRIPTION = 4000;
+
+    private SheetImporter() {
+    }
+
+    /**
+     * Puts the sheet file's values on a sheet, keeping current HP (capped at the new max). What cannot be used is left
+     * out: names the campaign does not have, values that are missing or not from 0 to 999, and repeated names.
+     * Experience is set for the skills the file gives it for (0 up), and is 0 for the others. Held experience is too,
+     * when the GM gives it; otherwise the skills keep what they held. Stats keep their modifiers, unless
+     * {@code modifiers} (by abbreviation) gives others, limited so the modified stat stays from 0 to the max value.
+     * The campaign's stats and hit locations are those of {@code campaign}; nothing is read or saved here.
+     */
+    static void apply(SheetCampaign campaign, CharacterSheet sheet, SheetInput input, boolean gm) {
+        apply(campaign, sheet, input, gm, null);
+    }
+
+    static void apply(SheetCampaign campaign, CharacterSheet sheet, SheetInput input, boolean gm,
+                      Map<String, Integer> modifiers) {
+        if (input == null) {
+            throw Errors.badRequest("The sheet is required");
+        }
+        requireSize(input);
+        Map<String, CampaignStat> statsByKey = campaign.stats().stream()
+                .collect(Collectors.toMap(s -> key(s.getAbbreviation()), Function.identity()));
+        Map<UUID, Integer> oldModifiers = new HashMap<>();
+        sheet.getStats().forEach(s -> oldModifiers.put(s.getStatId(), s.getModifier()));
+        if (modifiers != null) {
+            modifiers.forEach((abbreviation, modifier) -> {
+                CampaignStat stat = statsByKey.get(key(abbreviation));
+                if (stat != null && modifier != null) {
+                    oldModifiers.put(stat.getId(), modifier);
+                }
+            });
+        }
+        Set<UUID> seenStats = new HashSet<>();
+        List<StatValue> statValues = new ArrayList<>();
+        if (input.stats() != null) {
+            for (var e : input.stats().entrySet()) {
+                CampaignStat stat = statsByKey.get(key(e.getKey()));
+                if (stat != null && valid(e.getValue()) && seenStats.add(stat.getId())) {
+                    int value = e.getValue();
+                    int modifier = oldModifiers.getOrDefault(stat.getId(), 0);
+                    modifier = Math.clamp(modifier, -value, MAX_VALUE - value);
+                    statValues.add(new StatValue(stat.getId(), value, modifier));
+                }
+            }
+        }
+
+        Map<String, Integer> experience = new HashMap<>();
+        if (input.experience() != null) {
+            input.experience().forEach((name, value) -> {
+                if (value != null && value >= 0) {
+                    experience.putIfAbsent(key(name), value);
+                }
+            });
+        }
+        Map<String, Integer> held = new HashMap<>();
+        if (gm && input.heldExperience() != null) {
+            input.heldExperience().forEach((name, value) -> {
+                if (value != null && value >= 0) {
+                    held.putIfAbsent(key(name), value);
+                }
+            });
+        } else {
+            sheet.getSkills().forEach(s -> held.putIfAbsent(key(s.name()), s.heldExperience()));
+        }
+        List<SkillValue> skillValues = new ArrayList<>();
+        if (input.skills() != null) {
+            Set<String> names = new HashSet<>();
+            for (var e : input.skills().entrySet()) {
+                String name = e.getKey() == null ? "" : e.getKey().trim();
+                if (skillValues.size() < MAX_SKILLS && !name.isEmpty() && name.length() <= MAX_SKILL_NAME
+                        && valid(e.getValue()) && names.add(key(name))) {
+                    skillValues.add(new SkillValue(name, e.getValue(), experience.getOrDefault(key(name), 0),
+                            held.getOrDefault(key(name), 0)));
+                }
+            }
+        }
+
+        SheetInput.Hp hp = input.hp();
+        Integer totalMax = hp != null && valid(hp.total()) ? hp.total() : null;
+        SheetCampaign.Tables campaignTables = campaign.tables();
+        HitLocationTable named = hp == null ? null : campaignTables.named(hp.table());
+        sheet.setHitLocationTableId(named == null ? null : named.getId());
+        HitLocationTable table = campaignTables.of(sheet);
+        SheetCampaign.LocationKeys locationKeys = campaignTables.keys(table);
+        Set<UUID> tableLocations = campaignTables.locationsOf(table).stream().map(HitLocation::getId)
+                .collect(Collectors.toSet());
+        Map<UUID, Integer> oldCurrent = sheet.getLocations().stream()
+                .collect(Collectors.toMap(LocationHp::getLocationId, LocationHp::getCurrentHp));
+        Map<UUID, Integer> locationAp = new HashMap<>();
+        if (hp != null && hp.locationAp() != null) {
+            hp.locationAp().forEach((fileKey, ap) -> {
+                HitLocation location = locationKeys.find(fileKey);
+                if (location != null && valid(ap)) {
+                    locationAp.putIfAbsent(location.getId(), ap);
+                }
+            });
+        }
+        List<LocationHp> locationValues = sheet.getLocations().stream()
+                .filter(l -> !tableLocations.contains(l.getLocationId()))
+                .collect(Collectors.toCollection(ArrayList::new));
+        Set<UUID> seenLocations = new HashSet<>();
+        if (hp != null && hp.locations() != null) {
+            for (var e : hp.locations().entrySet()) {
+                HitLocation location = locationKeys.find(e.getKey());
+                if (location != null && valid(e.getValue()) && seenLocations.add(location.getId())) {
+                    int max = e.getValue();
+                    Integer current = oldCurrent.get(location.getId());
+                    LocationHp value = new LocationHp(location.getId(), max,
+                            current == null ? max : Math.min(current, max));
+                    value.setAp(locationAp.getOrDefault(location.getId(), 0));
+                    locationValues.add(value);
+                }
+            }
+        }
+        int totalAp = hp != null && valid(hp.ap()) ? hp.ap() : 0;
+
+        List<Gear> gear = null;
+        if (input.gear() != null || input.weapons() != null) {
+            Map<String, UUID> statIds = new HashMap<>();
+            statsByKey.forEach((k, stat) -> statIds.put(k, stat.getId()));
+            List<Gear> pieces = new ArrayList<>(input.gear() == null
+                    ? sheet.getGear().stream().filter(g -> !g.isWeapon()).toList()
+                    : CampaignGears.fromFile(input.gear(), statIds, true).stream()
+                            .map(g -> sheetGear(g, g.name(), null)).toList());
+            if (input.weapons() == null) {
+                pieces.addAll(sheet.getGear().stream().filter(Gear::isWeapon).toList());
+            } else {
+                Map<String, Gear> before = new HashMap<>();
+                sheet.getGear().stream().filter(Gear::isWeapon).forEach(g -> before.putIfAbsent(key(g.getName()), g));
+                CampaignGears.fromFile(input.weapons(), statIds, true, true)
+                        .forEach(g -> pieces.add(sheetGear(g, g.name(), before.get(key(g.name())))));
+            }
+            Set<String> names = new HashSet<>();
+            gear = pieces.stream().filter(g -> names.add(key(g.getName()))).limit(CampaignGears.MAX_GEAR).toList();
+        }
+
+        sheet.getStats().clear();
+        sheet.getStats().addAll(statValues);
+        sheet.setSkills(List.copyOf(skillValues));
+        sheet.getLocations().clear();
+        sheet.getLocations().addAll(locationValues);
+        sheet.setTotalAp(totalAp);
+        if (gear != null) {
+            sheet.getGear().clear();
+            sheet.getGear().addAll(gear);
+        }
+        Integer oldTotal = sheet.getTotalHpCurrent();
+        sheet.setTotalHpMax(totalMax);
+        sheet.setTotalHpCurrent(totalMax == null ? null : oldTotal == null ? totalMax : Math.min(oldTotal, totalMax));
+    }
+
+    /**
+     * Puts the stat values, max HP and armor points of the sheet's file on it again, so those the campaign had no stat
+     * or hit location for then are used now, keeping current HP and stat modifiers. The skills, experience and gear
+     * stay; gear and weapons from the file get their stat changes again.
+     */
+    static void rematch(SheetCampaign campaign, CharacterSheet sheet) {
+        if (sheet.getSource() == null) {
+            return;
+        }
+        SheetInput source = JSON.readValue(sheet.getSource(), SheetInput.class);
+        Map<String, Integer> skills = new LinkedHashMap<>();
+        Map<String, Integer> experience = new HashMap<>();
+        sheet.getSkills().forEach(s -> {
+            skills.put(s.name(), s.value());
+            experience.put(s.name(), s.experience());
+        });
+        apply(campaign, sheet, new SheetInput(source.stats(), skills, source.hp(), experience, null, null, null, null), false);
+
+        Map<String, UUID> statIds = new HashMap<>();
+        campaign.stats().forEach(s -> statIds.put(key(s.getAbbreviation()), s.getId()));
+        Map<String, SheetInput.Gear> gear = byName(source.gear());
+        Map<String, SheetInput.Gear> weapons = byName(source.weapons());
+        for (Gear piece : sheet.getGear()) {
+            SheetInput.Gear entry = (piece.isWeapon() ? weapons : gear).get(key(piece.getName()));
+            if (entry != null) {
+                CampaignGears.fromFile(List.of(entry), statIds, true, piece.isWeapon()).stream().findFirst()
+                        .ifPresent(g -> piece.setEffects(g.effects()));
+            }
+        }
+    }
+
+    /** Refuses a sheet file with more entries of a kind, or longer names, than {@link #MAX_SHEET_ENTRIES} allows. */
+    static void requireSize(SheetInput input) {
+        entries("stats", input.stats());
+        entries("skills", input.skills());
+        entries("experience", input.experience());
+        entries("held experience", input.heldExperience());
+        if (input.hp() != null) {
+            entries("hit locations", input.hp().locations());
+            entries("armor points by location", input.hp().locationAp());
+            name("hit location table", input.hp().table());
+        }
+        for (List<SheetInput.Gear> list : Arrays.asList(input.gear(), input.weapons())) {
+            if (list == null) {
+                continue;
+            }
+            if (list.size() > MAX_SHEET_ENTRIES) {
+                throw Errors.badRequest("A sheet has at most %d pieces of gear and weapons".formatted(MAX_SHEET_ENTRIES));
+            }
+            for (SheetInput.Gear gear : list) {
+                if (gear == null) {
+                    continue;
+                }
+                name("gear", gear.name());
+                name("damage", gear.damage());
+                name("skill", gear.skill());
+                entries("gear stats", gear.stats());
+                entries("gear skills", gear.skills());
+                if (gear.locationAp() != null && gear.locationAp().size() > MAX_SHEET_ENTRIES) {
+                    throw Errors.badRequest("A piece of gear has at most %d locations".formatted(MAX_SHEET_ENTRIES));
+                }
+            }
+        }
+        if (input.description() != null && input.description().length() > MAX_SHEET_DESCRIPTION) {
+            throw Errors.badRequest("A description has at most %d characters".formatted(MAX_SHEET_DESCRIPTION));
+        }
+    }
+    private static void entries(String what, Map<String, Integer> values) {
+        if (values == null) {
+            return;
+        }
+        if (values.size() > MAX_SHEET_ENTRIES) {
+            throw Errors.badRequest("A sheet has at most %d %s".formatted(MAX_SHEET_ENTRIES, what));
+        }
+        values.keySet().forEach(key -> name(what, key));
+    }
+    private static void name(String what, String name) {
+        if (name != null && name.length() > MAX_SHEET_NAME) {
+            throw Errors.badRequest("A name in a sheet's %s has at most %d characters".formatted(what, MAX_SHEET_NAME));
+        }
+    }
+    static void remember(CharacterSheet sheet, SheetInput input) {
+        sheet.setSource(JSON.writeValueAsString(new SheetInput(input.stats(), input.skills(), input.hp(),
+                input.experience(), input.heldExperience(), input.gear(), input.weapons(), null)));
+    }
+    private static Map<String, SheetInput.Gear> byName(List<SheetInput.Gear> list) {
+        Map<String, SheetInput.Gear> byName = new HashMap<>();
+        listOf(list).stream().filter(g -> g != null && g.name() != null)
+                .forEach(g -> byName.putIfAbsent(key(g.name()), g));
+        return byName;
+    }
+    /**
+     * A sheet's copy of the gear, on unless it says otherwise. A weapon has the durability it gives, else what
+     * {@code before} (the weapon it replaces, or null) had left, capped at the max, else all of it.
+     */
+    static Gear sheetGear(GearDto g, String name, Gear before) {
+        WeaponStats weapon = g.weaponStats();
+        if (weapon != null) {
+            Integer max = weapon.durabilityMax();
+            Integer left = weapon.durability();
+            Integer had = before == null || before.getWeapon() == null ? null : before.getWeapon().durability();
+            if (left == null && max != null) {
+                left = had == null ? max : Math.min(had, max);
+            }
+            weapon = weapon.withDurability(max == null ? null : left);
+        }
+        return new Gear(UUID.randomUUID(), name, !Boolean.FALSE.equals(g.active()), g.effects(), weapon);
+    }
+    static int currentHp(int current, int max) {
+        if (current < MIN_CURRENT_HP || current > max) {
+            throw Errors.badRequest("The current HP must be from " + MIN_CURRENT_HP + " to " + max);
+        }
+        return current;
+    }
+    static String key(String name) {
+        return name == null ? "" : name.trim().toLowerCase(Locale.ROOT);
+    }
+    static <T> List<T> listOf(List<T> list) {
+        return list == null ? List.of() : list;
+    }
+    static boolean valid(Integer value) {
+        return value != null && value >= 0 && value <= MAX_VALUE;
+    }
+}
