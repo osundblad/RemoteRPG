@@ -25,7 +25,7 @@ import { BoardStore } from '../core/board.store';
 import { SessionInfo, SignInProvider } from '../core/models';
 import { RejoinKeysService, RememberedParticipant } from '../core/rejoin-keys.service';
 import { readString, write } from '../core/storage';
-import { tabParticipant } from '../core/tab-login';
+import { setTabParticipant, tabParticipant } from '../core/tab-login';
 import { LEAVE_FOR, TELEGRAM_NONCE_KEY } from '../core/telegram-sign-in';
 import { InlineEdit } from '../ui/inline-edit';
 import { valueOf } from '../ui/dom-events';
@@ -280,15 +280,19 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
         (save)="saveName($event)"
         >Signed in as <strong>{{ signedInName() }}</strong></app-inline-edit
       >
+      <p class="hint sign-out">
+        <button type="button" class="link" [disabled]="busy()" (click)="signOut()">Sign out</button>
+        on this browser, and of its campaigns.
+      </p>
     </ng-template>
 
-    <!-- Signed in already: signing in another way too makes it another way in to the same account. -->
+    <!-- Signed in already: signing in another way from here makes it another way in to the same account. -->
     <ng-template #addSignIn>
       @if (otherSignInOptions().length) {
         <p class="hint">
           Also sign in with
           @for (option of otherSignInOptions(); track option.provider; let last = $last) {
-            <a [href]="option.href" (click)="signIn($event, option)">{{ option.label }}</a
+            <a [href]="option.href" (click)="signIn($event, option, true)">{{ option.label }}</a
             >{{ last ? '' : ' or ' }}
           }
           to use it next time.
@@ -409,6 +413,9 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
     .signed-in {
       display: block;
     }
+    .sign-out {
+      margin: 0;
+    }
     .signed-in:not(.editing) {
       color: var(--muted);
       font-size: var(--text-sm);
@@ -483,25 +490,49 @@ export class HomePage implements OnInit {
   private readonly joinButton = viewChild<ElementRef<HTMLButtonElement>>('joinButton');
 
   /**
-   * Follows a sign-in link. Telegram's is started on the server first, and its nonce kept in this tab for the page
-   * Telegram sends the user back to; the others are plain links (the server starts those sign-ins itself).
+   * Follows a sign-in link. With {@code add}, the server is told first that this sign-in is to be another way in to the
+   * account signed in now; without, a sign-in the server has not seen is an account of its own. Telegram's is started
+   * on the server first, and its nonce kept in this tab for the page Telegram sends the user back to; Google's and
+   * Discord's are plain links otherwise (the server starts those sign-ins itself).
    */
-  protected async signIn(event: MouseEvent, option: SignInOption): Promise<void> {
-    if (option.provider !== 'TELEGRAM') {
+  protected async signIn(event: MouseEvent, option: SignInOption, add = false): Promise<void> {
+    if (option.provider !== 'TELEGRAM' && !add) {
       return;
     }
     event.preventDefault();
     this.error.set(null);
     try {
-      const { nonce } = await firstValueFrom(this.api.startTelegramSignIn());
-      write(TELEGRAM_NONCE_KEY, nonce, 'session');
-      if (readString(TELEGRAM_NONCE_KEY, 'session') !== nonce) {
-        this.error.set('Signing in with Telegram needs site data allowed in this browser.');
-        return;
+      if (add) {
+        await firstValueFrom(this.api.addNextSignIn());
+      }
+      if (option.provider === 'TELEGRAM') {
+        const { nonce } = await firstValueFrom(this.api.startTelegramSignIn());
+        write(TELEGRAM_NONCE_KEY, nonce, 'session');
+        if (readString(TELEGRAM_NONCE_KEY, 'session') !== nonce) {
+          this.error.set('Signing in with Telegram needs site data allowed in this browser.');
+          return;
+        }
       }
       this.leaveFor(option.href);
     } catch {
-      this.error.set('Could not start signing in with Telegram. Try again.');
+      this.error.set(`Could not start signing in with ${option.label}. Try again.`);
+    }
+  }
+
+  /**
+   * Signs this browser out of the account and every campaign it is in, then starts the app afresh: on a shared
+   * computer, the next person finds nobody signed in.
+   */
+  protected async signOut(): Promise<void> {
+    this.busy.set(true);
+    this.error.set(null);
+    try {
+      await firstValueFrom(this.api.signOut());
+      setTabParticipant(null);
+      this.leaveFor('/');
+    } catch (e) {
+      this.error.set(errorText(e, 'Could not sign out. Try again.'));
+      this.busy.set(false);
     }
   }
 

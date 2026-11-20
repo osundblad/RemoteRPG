@@ -28,12 +28,19 @@ public class TelegramLoginTests {
 
     /** The fields as Telegram signs them, written here independently of TelegramLogin. */
     public static Map<String, Object> signedByTelegram(String token, Instant at) throws Exception {
+        return signedByTelegram(token, at, 4711L, "Åsa");
+    }
+
+    /** As {@link #signedByTelegram(String, Instant)}, for another Telegram account. */
+    public static Map<String, Object> signedByTelegram(String token, Instant at, long id, String firstName)
+            throws Exception {
         Map<String, Object> fields = new LinkedHashMap<>();
-        fields.put("id", 4711L);
-        fields.put("first_name", "Åsa");
+        fields.put("id", id);
+        fields.put("first_name", firstName);
         fields.put("username", "asa_gm");
         fields.put("auth_date", at.getEpochSecond());
-        String data = "auth_date=" + at.getEpochSecond() + "\nfirst_name=Åsa\nid=4711\nusername=asa_gm";
+        String data = "auth_date=" + at.getEpochSecond() + "\nfirst_name=" + firstName + "\nid=" + id
+                + "\nusername=asa_gm";
         Mac mac = Mac.getInstance("HmacSHA256");
         mac.init(new SecretKeySpec(MessageDigest.getInstance("SHA-256")
                 .digest(token.getBytes(StandardCharsets.UTF_8)), "HmacSHA256"));

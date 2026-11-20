@@ -91,6 +91,16 @@ export class ApiService {
     return this.http.post<{ nonce: string }>('/api/auth/telegram/start', null);
   }
 
+  /** Makes the next sign-in on this browser another way to sign in to the account signed in now. */
+  addNextSignIn(): Observable<void> {
+    return this.http.post<void>('/api/auth/link', null);
+  }
+
+  /** Signs this browser out of the account and every campaign it is logged in to. */
+  signOut(): Observable<void> {
+    return this.http.post<void>('/api/auth/sign-out', null);
+  }
+
   /** A guest gives their name; a signed-in user's display name is used ({@code displayName} null). */
   createSession(sessionName: string, displayName: string | null): Observable<SessionInfo> {
     return this.http.post<SessionInfo>('/api/sessions', { sessionName, displayName });

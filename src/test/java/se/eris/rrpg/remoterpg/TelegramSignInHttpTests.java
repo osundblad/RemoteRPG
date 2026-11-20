@@ -125,4 +125,53 @@ class TelegramSignInHttpTests {
 
         assertThat(post(nonce, fields)).isEqualTo(401);
     }
+
+    /** Signs this browser in with a Telegram account of its own id and name. */
+    private void signIn(long id, String name) throws Exception {
+        assertThat(post(start(), signedByTelegram("123456:test-secret", Instant.now(), id, name))).isEqualTo(200);
+    }
+
+    private static long uniqueId() {
+        return System.nanoTime();
+    }
+
+    /**
+     * On a shared computer the next person signs in with an account the site has not seen: it is an account of its
+     * own, not another way into the account of whoever signed in there before.
+     */
+    @Test
+    void aNewSignInOnABrowserSomebodyIsSignedInOnIsAnAccountOfItsOwn() throws Exception {
+        signIn(uniqueId(), "First");
+        assertThat(status().get("displayName").asString()).startsWith("First");
+
+        signIn(uniqueId(), "Second");
+
+        assertThat(status().get("displayName").asString()).startsWith("Second");
+    }
+
+    @Test
+    void aSignInIsAddedToTheAccountOnlyWhenItsUserAsks() throws Exception {
+        signIn(uniqueId(), "Owner");
+        String owner = status().get("displayName").asString();
+
+        assertThat(postJson("/api/auth/link", Map.of()).statusCode()).isEqualTo(200);
+        signIn(uniqueId(), "Phone");
+
+        assertThat(status().get("displayName").asString()).isEqualTo(owner);
+    }
+
+    @Test
+    void askingToAddASignInNeedsSomebodySignedIn() throws Exception {
+        assertThat(postJson("/api/auth/link", Map.of()).statusCode()).isEqualTo(401);
+    }
+
+    @Test
+    void signingOutEndsTheSignInOnThisBrowser() throws Exception {
+        signIn(uniqueId(), "Leaving");
+        assertThat(status().get("role").isNull()).isFalse();
+
+        assertThat(postJson("/api/auth/sign-out", Map.of()).statusCode()).isEqualTo(200);
+
+        assertThat(status().get("role").isNull()).isTrue();
+    }
 }

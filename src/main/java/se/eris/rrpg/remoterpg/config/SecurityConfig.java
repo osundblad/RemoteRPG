@@ -31,6 +31,7 @@ import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.security.CampaignLoginFilter;
 import se.eris.rrpg.remoterpg.security.CsrfCookieFilter;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
+import se.eris.rrpg.remoterpg.security.SignInLinking;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.Users;
 
@@ -63,7 +64,7 @@ class SecurityConfig {
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http, RrpgAuthProperties auth, SessionLogin logins,
                                             ParticipantRepository participants, UserAccess userAccess,
-                                            Users users,
+                                            SignInLinking linking, Users users,
                                             ObjectProvider<ClientRegistrationRepository> clientRegistrations) {
         boolean gateHosting = auth.requireGoogleLogin();
         boolean googleAvailable = clientRegistrations.getIfAvailable() != null;
@@ -104,8 +105,8 @@ class SecurityConfig {
         if (gateHosting && googleAvailable) {
             http.oauth2Login(oauth -> oauth
                     .userInfoEndpoint(info -> info
-                            .oidcUserService(oidcUserService(users, userAccess))
-                            .userService(discordUserService(users, userAccess)))
+                            .oidcUserService(oidcUserService(users, linking))
+                            .userService(discordUserService(users, linking)))
                     .defaultSuccessUrl("/", true)
                     .failureUrl("/?denied"));
         } else if (gateHosting) {
@@ -121,12 +122,12 @@ class SecurityConfig {
      * blocked user is turned away. The roles are not kept with the sign-in: {@link CampaignLoginFilter} works them
      * out on every request, so approving or blocking takes effect at once.
      */
-    private OAuth2UserService<OidcUserRequest, OidcUser> oidcUserService(Users users, UserAccess userAccess) {
+    private OAuth2UserService<OidcUserRequest, OidcUser> oidcUserService(Users users, SignInLinking linking) {
         OidcUserService delegate = new OidcUserService();
         return request -> {
             OidcUser user = delegate.loadUser(request);
             refuseBlocked(users.signedIn(Users.Account.google(user.getSubject(), user.getEmail(),
-                    Boolean.TRUE.equals(user.getEmailVerified()), user.getFullName()), signedInUser(userAccess)));
+                    Boolean.TRUE.equals(user.getEmailVerified()), user.getFullName()), signedInUser(linking)));
             return user;
         };
     }
@@ -135,7 +136,7 @@ class SecurityConfig {
      * Loads the Discord user (Discord is plain OAuth2, not OpenID Connect) and records the sign-in, as for Google:
      * Discord gives the account's id, email, whether Discord verified it, and its names.
      */
-    private OAuth2UserService<OAuth2UserRequest, OAuth2User> discordUserService(Users users, UserAccess userAccess) {
+    private OAuth2UserService<OAuth2UserRequest, OAuth2User> discordUserService(Users users, SignInLinking linking) {
         DefaultOAuth2UserService delegate = new DefaultOAuth2UserService();
         return request -> {
             OAuth2User user = delegate.loadUser(request);
@@ -145,18 +146,18 @@ class SecurityConfig {
             refuseBlocked(users.signedIn(new Users.Account(SignInProvider.DISCORD, user.getName(),
                     email == null ? null : email.toString(), Boolean.TRUE.equals(user.getAttribute("verified")),
                     globalName != null ? globalName.toString() : username == null ? null : username.toString()),
-                    signedInUser(userAccess)));
+                    signedInUser(linking)));
             return user;
         };
     }
 
     /**
-     * The user already signed in on the browser that is signing in now, if any: a new way to sign in becomes theirs
-     * (see AccessControl.md).
+     * The user signed in on the browser that is signing in now, when they asked for this sign-in to become another way
+     * to sign in to their account (see {@link SignInLinking}); null otherwise, when it is an account of its own.
      */
-    private static UUID signedInUser(UserAccess userAccess) {
+    private static UUID signedInUser(SignInLinking linking) {
         return RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes
-                ? userAccess.currentUserId(attributes.getRequest()).orElse(null)
+                ? linking.target(attributes.getRequest()).orElse(null)
                 : null;
     }
 

@@ -216,6 +216,79 @@ describe('HomePage hosting gate', () => {
     expect(el.querySelector('a[href="/oauth2/authorization/discord"]')).not.toBeNull();
   });
 
+  it('adds another way to sign in only after telling the server so', async () => {
+    const leaveFor = vi.fn();
+    const addNextSignIn = vi.fn(() => of(undefined));
+    const el = await render(
+      {
+        loginRequired: true,
+        canHost: true,
+        email: 'olle@example.com',
+        role: 'USER',
+        providers: ['GOOGLE', 'DISCORD'],
+        displayName: 'Olle',
+      },
+      [],
+      undefined,
+      undefined,
+      { addNextSignIn },
+      false,
+      undefined,
+      leaveFor,
+    );
+    const discord = el.querySelector(
+      'a[href="/oauth2/authorization/discord"]',
+    ) as HTMLAnchorElement;
+
+    const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+    discord.dispatchEvent(click);
+    await TestBed.inject(ApplicationRef).whenStable();
+
+    expect(click.defaultPrevented).toBe(true);
+    expect(addNextSignIn).toHaveBeenCalledOnce();
+    expect(leaveFor).toHaveBeenCalledWith('/oauth2/authorization/discord');
+  });
+
+  it('signs out of the account and the campaigns, and starts afresh', async () => {
+    const leaveFor = vi.fn();
+    const signOut = vi.fn(() => of(undefined));
+    setTabParticipant('participant-1');
+    const el = await render(
+      {
+        loginRequired: true,
+        canHost: true,
+        email: 'olle@example.com',
+        role: 'USER',
+        displayName: 'Olle',
+      },
+      [],
+      undefined,
+      undefined,
+      { signOut },
+      false,
+      undefined,
+      leaveFor,
+    );
+    const button = [...el.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('Sign out'),
+    )!;
+
+    button.click();
+    await TestBed.inject(ApplicationRef).whenStable();
+
+    expect(signOut).toHaveBeenCalledOnce();
+    expect(tabParticipant()).toBeNull();
+    expect(leaveFor).toHaveBeenCalledWith('/');
+  });
+
+  it('offers no sign-out to somebody not signed in', async () => {
+    const el = await render({ loginRequired: true, canHost: false, email: null });
+
+    expect(
+      [...el.querySelectorAll('button')].some((b) => b.textContent?.includes('Sign out')),
+    ).toBe(false);
+  });
+
   it('shows the create form for an allowed, signed-in host', async () => {
     const el = await render({
       loginRequired: true,

@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.servlet.http.HttpSession;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
@@ -22,9 +23,12 @@ import se.eris.rrpg.remoterpg.domain.SignInProvider;
 import se.eris.rrpg.remoterpg.dto.AuthStatus;
 import se.eris.rrpg.remoterpg.dto.TelegramSignIn;
 import se.eris.rrpg.remoterpg.dto.TelegramStart;
+import se.eris.rrpg.remoterpg.security.SessionLogin;
+import se.eris.rrpg.remoterpg.security.SignInLinking;
 import se.eris.rrpg.remoterpg.security.TelegramLogin;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.Users;
+import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -45,16 +49,23 @@ public class AuthController {
     private final UserAccess access;
     private final Users users;
     private final TelegramLogin telegram;
+    private final SignInLinking linking;
+    private final SessionLogin logins;
+    private final ParticipantSockets sockets;
     private final boolean discord;
     private final SecurityContextRepository contexts = new HttpSessionSecurityContextRepository();
 
     public AuthController(RrpgAuthProperties auth, UserAccess access, Users users, TelegramLogin telegram,
+                          SignInLinking linking, SessionLogin logins, ParticipantSockets sockets,
                           @Value("${spring.security.oauth2.client.registration.discord.client-id:}")
                           String discordClientId) {
         this.auth = auth;
         this.access = access;
         this.users = users;
         this.telegram = telegram;
+        this.linking = linking;
+        this.logins = logins;
+        this.sockets = sockets;
         this.discord = !discordClientId.isBlank() && !discordClientId.equals(UNSET);
     }
 
@@ -97,8 +108,9 @@ public class AuthController {
 
     /**
      * Signs the browser in with what Telegram's login page gave (see {@link TelegramLogin}), posted by the page that
-     * Telegram sends the user back to, with the nonce from {@link #startTelegram} on this browser. A user already signed
-     * in on the browser gets Telegram as another way to sign in. 401 when the sign-in was not started on this browser,
+     * Telegram sends the user back to, with the nonce from {@link #startTelegram} on this browser. A user signed in on
+     * the browser who asked for it ({@link #addNextSignIn}) gets Telegram as another way to sign in; otherwise it is an
+     * account of its own. 401 when the sign-in was not started on this browser,
      * Telegram did not sign it or it is too old, 403 for a blocked user.
      */
     @PostMapping("/telegram")
@@ -113,7 +125,7 @@ public class AuthController {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, e.getMessage());
         }
         Users.Account account = UserAccess.accountOf(token).orElseThrow();
-        Users.ServerRole role = users.signedIn(account, access.currentUserId(request).orElse(null));
+        Users.ServerRole role = users.signedIn(account, linking.target(request).orElse(null));
         if (role == Users.ServerRole.BLOCKED) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "This account is blocked");
         }
@@ -123,6 +135,32 @@ public class AuthController {
         SecurityContext context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(token);
         contexts.saveContext(context, request, response);
+    }
+
+    /**
+     * Makes the next sign-in on this browser another way to sign in to the account signed in now (see
+     * {@link SignInLinking}): "Also sign in with ..." on the home page calls it just before the sign-in starts. 401
+     * when nobody is signed in.
+     */
+    @PostMapping("/link")
+    public void addNextSignIn(HttpServletRequest request) {
+        if (!linking.request(request)) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Nobody is signed in on this browser");
+        }
+    }
+
+    /**
+     * Signs this browser out: the account signed in and every campaign it is logged in to (the HTTP session ends), and
+     * the connections of those campaign logins close. The participants' other devices reconnect by themselves.
+     */
+    @PostMapping("/sign-out")
+    public void signOut(HttpServletRequest request) {
+        logins.all(request).forEach(login -> sockets.close(login.participantId(), ParticipantSockets.ROLE_CHANGED));
+        HttpSession session = request.getSession(false);
+        if (session != null) {
+            session.invalidate();
+        }
+        SecurityContextHolder.clearContext();
     }
 
     private void requireTelegram() {
