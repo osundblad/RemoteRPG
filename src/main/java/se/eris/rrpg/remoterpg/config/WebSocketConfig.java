@@ -11,6 +11,7 @@ import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBr
 import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
 import org.springframework.web.socket.config.annotation.WebSocketTransportRegistration;
+import se.eris.rrpg.remoterpg.ws.CampaignOrderInterceptor;
 import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 import se.eris.rrpg.remoterpg.ws.SubscriptionGuard;
 
@@ -22,12 +23,14 @@ import java.util.Arrays;
 class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     private final SubscriptionGuard subscriptionGuard;
+    private final CampaignOrderInterceptor campaignOrder;
     private final ParticipantSockets participantSockets;
     private final String[] extraAllowedOrigins;
 
-    WebSocketConfig(SubscriptionGuard subscriptionGuard, ParticipantSockets participantSockets,
-                    @Value("${rrpg.allowed-origins:}") String allowedOrigins) {
+    WebSocketConfig(SubscriptionGuard subscriptionGuard, CampaignOrderInterceptor campaignOrder,
+                    ParticipantSockets participantSockets, @Value("${rrpg.allowed-origins:}") String allowedOrigins) {
         this.subscriptionGuard = subscriptionGuard;
+        this.campaignOrder = campaignOrder;
         this.participantSockets = participantSockets;
         this.extraAllowedOrigins = Arrays.stream(allowedOrigins.split(","))
                 .map(String::trim)
@@ -66,7 +69,8 @@ class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
 
     @Override
     public void configureClientInboundChannel(ChannelRegistration registration) {
-        registration.interceptors(subscriptionGuard);
+        // The guard first: a message it drops never waits for its campaign's turn
+        registration.interceptors(subscriptionGuard, campaignOrder);
     }
 
     @Override
