@@ -45,8 +45,22 @@ async function snapshotOf(page: Page) {
   return (await page.request.get(`/api/sessions/${me.sessionId}/board`)).json();
 }
 
-/** Shows a section of the tools on the left or the side panel on the right, unless it is shown already. */
+/**
+ * Shows a section of the tools on the left or the side panel on the right, unless it is shown already. "People" is
+ * the box the People button in the header opens; it is closed again before any other section is shown.
+ */
 async function show(page: Page, section: string) {
+  const people = page.getByRole('button', { name: 'People', exact: true });
+  const peopleOpen = (await people.getAttribute('aria-expanded')) === 'true';
+  if (section === 'People') {
+    if (!peopleOpen) {
+      await people.click();
+    }
+    return;
+  }
+  if (peopleOpen) {
+    await people.click();
+  }
   const icon = page.getByRole('button', { name: `${section} section`, exact: true });
   if ((await icon.getAttribute('aria-pressed')) !== 'true') {
     await icon.click();
@@ -60,6 +74,70 @@ async function boardOf(page: Page) {
   return { ...snapshot, tokens, strokes, walls, fog };
 }
 
+/**
+ * Centres the page's view on a token (or, in the Objects section, an object) with its button in the list, and gives
+ * where it is on the screen: the middle of the board's canvas. New tokens and objects go to the map's areas for them,
+ * not where anyone looks.
+ */
+async function centreOn(page: Page, label: string, section = 'PCs/NPCs') {
+  // The GM's "Getting started" card lies over the middle of an empty board.
+  const gettingStarted = page.getByRole('button', { name: "Got it, don't show this again" });
+  if (await gettingStarted.isVisible()) {
+    await gettingStarted.click();
+  }
+  await show(page, section);
+  await page.getByRole('button', { name: `Center map on ${label}`, exact: true }).click();
+  // The canvas has no DOM to wait on; give the view a moment to move and draw.
+  await page.waitForTimeout(500);
+  const box = (await page.locator('.canvas canvas').boundingBox())!;
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+}
+
+/**
+ * Fits the board of the first map in the page's view ("Fit view"), which sets a known scale (95% of what fits the
+ * board on the canvas, see view-maths.ts), then centres the view on a token: gives the function from a point on the
+ * board to where it is on the screen. The panels on both sides lie over the canvas, so only its middle is sure to be
+ * clickable; points near the token are.
+ */
+async function viewAround(page: Page, label: string) {
+  await show(page, 'Play');
+  await page.getByRole('button', { name: 'Fit view' }).click();
+  await page.waitForTimeout(300);
+  const box = (await page.locator('.canvas canvas').boundingBox())!;
+  const snapshot = await snapshotOf(page);
+  const map = snapshot.maps[0];
+  const token = map.tokens.find((t: { label: string }) => t.label === label);
+  const scale = Math.min(box.width / map.worldWidth, box.height / map.worldHeight) * 0.95;
+  const centre = await centreOn(page, label);
+  return (x: number, y: number) => ({
+    x: centre.x + (x - token.x) * scale,
+    y: centre.y + (y - token.y) * scale,
+  });
+}
+
+/** Drags with the mouse from one point on the screen to another. */
+async function drag(page: Page, from: { x: number; y: number }, to: { x: number; y: number }) {
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 12 });
+  await page.mouse.up();
+}
+
+/** Puts away the GM's "Getting started" card, which covers part of an empty board. */
+async function dismissGettingStarted(gm: Page) {
+  await gm.getByRole('button', { name: "Got it, don't show this again" }).click();
+}
+
+/** The campaign's join code, from the invite in the GM's People box (opened and closed again). */
+async function joinCodeOf(gm: Page): Promise<string> {
+  await gm.getByRole('button', { name: 'People' }).click();
+  const code = (
+    await gm.getByRole('region', { name: 'Invite players' }).locator('code').innerText()
+  ).trim();
+  await gm.getByRole('button', { name: 'People' }).click();
+  return code;
+}
+
 test('GM and player share a board and the player moves their own token', async ({ browser }) => {
   const gmContext = await browser.newContext();
   const playerContext = await browser.newContext();
@@ -71,14 +149,14 @@ test('GM and player share a board and the player moves their own token', async (
   await gm.getByLabel('Campaign name').fill('E2E campaign');
   await gm.getByLabel('Your name').first().fill('Gwen');
   await gm.getByRole('button', { name: /Create game/ }).click();
-  await expect(gm.getByText('Connected')).toBeVisible();
-  const joinCode = (await gm.locator('.invite code').innerText()).trim();
+  await expect(gm.getByRole('status', { name: 'Connected' })).toBeVisible();
+  const joinCode = await joinCodeOf(gm);
 
   // Player joins through the invite link.
   await player.goto(`/#/join/${joinCode}`);
   await player.getByLabel('Your name').last().fill('Alice');
   await player.getByRole('button', { name: /Join as player/ }).click();
-  await expect(player.getByText('Connected')).toBeVisible();
+  await expect(player.getByRole('status', { name: 'Connected' })).toBeVisible();
   await show(gm, 'People');
   await expect(gm.getByRole('listitem').filter({ hasText: 'Alice' })).toBeVisible();
 
@@ -117,25 +195,26 @@ test('GM and player share a board and the player moves their own token', async (
   await expect(gm.getByRole('button', { name: 'Add to board' })).toBeVisible();
 
   // The icons can be put in another order by dragging them, and the order is remembered.
-  const peopleIcon = gm.getByRole('button', { name: 'People section' });
-  const top = async (icon: typeof peopleIcon) => (await icon.boundingBox())!.y;
-  expect(await top(tokensIcon)).toBeGreaterThan(await top(peopleIcon));
-  await tokensIcon.dragTo(peopleIcon, { targetPosition: { x: 10, y: 2 } });
-  await expect.poll(async () => (await top(tokensIcon)) < (await top(peopleIcon))).toBe(true);
+  const rulesIcon = gm.getByRole('button', { name: 'Rules section' });
+  const top = async (icon: typeof rulesIcon) => (await icon.boundingBox())!.y;
+  expect(await top(tokensIcon)).toBeGreaterThan(await top(rulesIcon));
+  await tokensIcon.dragTo(rulesIcon, { targetPosition: { x: 10, y: 2 } });
+  await expect.poll(async () => (await top(tokensIcon)) < (await top(rulesIcon))).toBe(true);
   await gm.reload();
-  await expect(gm.getByText('Connected')).toBeVisible();
-  await expect.poll(async () => (await top(tokensIcon)) < (await top(peopleIcon))).toBe(true);
+  await expect(gm.getByRole('status', { name: 'Connected' })).toBeVisible();
+  await expect.poll(async () => (await top(tokensIcon)) < (await top(rulesIcon))).toBe(true);
   await expect(tokensIcon).toHaveAttribute('aria-pressed', 'true'); // the section shown is remembered too
   await tokensIcon.press('Alt+ArrowDown');
-  await expect.poll(async () => (await top(tokensIcon)) > (await top(peopleIcon))).toBe(true);
+  await expect.poll(async () => (await top(tokensIcon)) > (await top(rulesIcon))).toBe(true);
 
-  // The tools on the left work the same way: Play comes first, the drawing tools are under Draw.
+  // The tools on the left work the same way: Play comes first, the drawing tools are under Draw. Play is pinned
+  // (kept in view above the other sections) to begin with, so Move stays while Draw is shown.
   const drawIcon = gm.getByRole('button', { name: 'Draw section' });
   await expect(gm.getByRole('button', { name: 'Move', exact: true })).toBeVisible();
   await expect(gm.getByRole('button', { name: 'Draw', exact: true })).toHaveCount(0);
   await drawIcon.click();
   await expect(gm.getByRole('button', { name: 'Draw', exact: true })).toBeVisible();
-  await expect(gm.getByRole('button', { name: 'Move', exact: true })).toHaveCount(0);
+  await expect(gm.getByRole('button', { name: 'Move', exact: true })).toBeVisible();
   await drawIcon.click();
   await expect(gm.getByRole('button', { name: 'Draw', exact: true })).toHaveCount(0);
   await show(gm, 'Play');
@@ -145,7 +224,7 @@ test('GM and player share a board and the player moves their own token', async (
   await gm.getByLabel('Name', { exact: true }).fill('Alice');
   // "Controlled by" defaults to the first player, so Alice owns the token without further clicks.
   await gm.getByRole('button', { name: 'Add to board' }).click();
-  await gm.getByLabel('Type').selectOption('NPC');
+  await gm.getByRole('button', { name: 'New NPC' }).click();
   await gm.getByLabel('Name', { exact: true }).fill('Goblin');
   await gm.getByRole('button', { name: 'Add to board' }).click();
   // New NPCs are the GM's secret until revealed.
@@ -158,8 +237,8 @@ test('GM and player share a board and the player moves their own token', async (
     /Goblin/,
   );
 
-  // New tokens appear at the centre of the GM's view, which is the same spot on the player's identical viewport.
-  // Both tokens start at the same place, the NPC on top; the player can only grab their own PC token.
+  // The player can only grab their own PC token: dragging the goblin leaves it where it is.
+  await dismissGettingStarted(gm);
   const box = (await player.locator('.canvas canvas').boundingBox())!;
   const cx = box.x + box.width / 2;
   const cy = box.y + box.height / 2;
@@ -168,10 +247,19 @@ test('GM and player share a board and the player moves their own token', async (
   const gx = gmBox.x + gmBox.width / 2;
   const gy = gmBox.y + gmBox.height / 2;
   const before = (await boardOf(player)).tokens.find((t: { label: string }) => t.label === 'Alice');
+  const goblinBefore = (await boardOf(player)).tokens.find(
+    (t: { label: string }) => t.label === 'Goblin',
+  );
 
-  await player.mouse.move(cx, cy);
+  const atGoblin = await centreOn(player, 'Goblin');
+  await player.mouse.move(atGoblin.x, atGoblin.y);
   await player.mouse.down();
-  await player.mouse.move(cx + 120, cy + 80, { steps: 12 });
+  await player.mouse.move(atGoblin.x + 120, atGoblin.y + 80, { steps: 12 });
+  await player.mouse.up();
+  const atAlice = await centreOn(player, 'Alice');
+  await player.mouse.move(atAlice.x, atAlice.y);
+  await player.mouse.down();
+  await player.mouse.move(atAlice.x + 120, atAlice.y + 80, { steps: 12 });
   await player.mouse.up();
 
   await expect
@@ -180,10 +268,10 @@ test('GM and player share a board and the player moves their own token', async (
     )
     .toBeGreaterThan(before.x + 50);
   const goblin = (await boardOf(gm)).tokens.find((t: { label: string }) => t.label === 'Goblin');
-  expect(goblin.x).toBe(before.x); // the NPC did not move
+  expect(goblin.x).toBe(goblinBefore.x); // the NPC did not move
 
   // A PC token nobody controls cannot be moved by a player; the GM can hand it over afterwards.
-  await gm.getByLabel('Type').selectOption('PC');
+  await gm.getByRole('button', { name: 'New PC' }).click();
   await gm.getByLabel('Name', { exact: true }).fill('Spare');
   await gm.getByLabel('Controlled by').selectOption({ label: 'Nobody (GM only)' });
   await gm.getByRole('button', { name: 'Add to board' }).click();
@@ -191,13 +279,11 @@ test('GM and player share a board and the player moves their own token', async (
   const spare = (await boardOf(player)).tokens.find((t: { label: string }) => t.label === 'Spare');
   expect(spare.ownerParticipantId).toBeNull();
 
-  // GM selects the spare token (topmost at the centre) and hands it to Alice, who can then drag it.
-  // The canvas has no DOM to wait on, so give the GM's client a moment to render the new token. Clicking too
-  // early would select (and bring to front) the NPC underneath instead.
-  await gm.waitForTimeout(500);
-  await gm.mouse.click(gx, gy);
-  await expect(gm.getByText('Spare (PC)')).toBeVisible();
-  await gm.getByRole('button', { name: 'Edit Spare' }).click();
+  // GM selects the spare token on the board and hands it to Alice, who can then drag it.
+  const spareOnGm = await centreOn(gm, 'Spare');
+  await gm.mouse.click(spareOnGm.x, spareOnGm.y);
+  await expect(gm.getByTitle('Spare (PC): double-click to edit', { exact: true })).toBeVisible();
+  await gm.locator('app-selected-token-panel').getByRole('button', { name: 'Edit Spare' }).click();
   await gm.getByLabel('Controlled by').selectOption({ label: 'Alice' });
   await expect
     .poll(
@@ -206,20 +292,22 @@ test('GM and player share a board and the player moves their own token', async (
           .ownerParticipantId,
     )
     .not.toBeNull();
-  await player.mouse.move(cx, cy);
+  const atSpare = await centreOn(player, 'Spare');
+  await player.mouse.move(atSpare.x, atSpare.y);
   await player.mouse.down();
-  await player.mouse.move(cx - 150, cy + 120, { steps: 12 });
+  // To the right: new PCs start in the PC area at the board's left edge.
+  await player.mouse.move(atSpare.x + 150, atSpare.y + 120, { steps: 12 });
   await player.mouse.up();
   await expect
     .poll(
       async () => (await boardOf(gm)).tokens.find((t: { label: string }) => t.label === 'Spare').x,
     )
-    .toBeLessThan(spare.x - 50);
+    .toBeGreaterThan(spare.x + 50);
 
   // With "Players can move all PC tokens" on, a player can also move a PC token nobody gave them.
   // Selecting the spare token closed the add form; New PC opens it again.
   await gm.getByRole('button', { name: 'New PC' }).click();
-  await expect(gm.getByLabel('Type')).toBeVisible();
+  await expect(gm.getByRole('group', { name: 'New PC' })).toBeVisible();
   await gm.getByLabel('Name', { exact: true }).fill('Free');
   await gm.getByLabel('Controlled by').selectOption({ label: 'Nobody (GM only)' });
   await gm.getByRole('button', { name: 'Add to board' }).click();
@@ -228,9 +316,10 @@ test('GM and player share a board and the player moves their own token', async (
   await show(gm, 'Rules');
   await gm.getByLabel('Players can move all PC tokens').check();
   await expect.poll(async () => (await boardOf(player)).settings.playersMoveAnyPc).toBe(true);
-  await player.mouse.move(cx, cy);
+  const atFree = await centreOn(player, 'Free');
+  await player.mouse.move(atFree.x, atFree.y);
   await player.mouse.down();
-  await player.mouse.move(cx + 100, cy - 100, { steps: 10 });
+  await player.mouse.move(atFree.x + 100, atFree.y - 100, { steps: 10 });
   await player.mouse.up();
   await expect
     .poll(
@@ -303,7 +392,7 @@ test('GM and player share a board and the player moves their own token', async (
   // Clearing asks for confirmation first; cancelling keeps the drawing.
   await clearPlayers.click();
   await expect(player.getByRole('dialog')).toContainText('Clear player drawings?');
-  await player.getByRole('button', { name: 'Cancel' }).click();
+  await player.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
   await expect(player.getByRole('dialog')).toHaveCount(0);
   expect((await boardOf(gm)).strokes).toHaveLength(2);
 
@@ -341,72 +430,64 @@ test('players cannot uncover the map by walking around; the GM decides when fog 
   await gm.getByLabel('Campaign name').fill('Fog campaign');
   await gm.getByLabel('Your name').first().fill('Gwen');
   await gm.getByRole('button', { name: /Create game/ }).click();
-  await expect(gm.getByText('Connected')).toBeVisible();
-  const joinCode = (await gm.locator('.invite code').innerText()).trim();
+  await expect(gm.getByRole('status', { name: 'Connected' })).toBeVisible();
+  const joinCode = await joinCodeOf(gm);
   await player.goto(`/#/join/${joinCode}`);
   await player.getByLabel('Your name').last().fill('Alice');
   await player.getByRole('button', { name: /Join as player/ }).click();
-  await expect(player.getByText('Connected')).toBeVisible();
+  await expect(player.getByRole('status', { name: 'Connected' })).toBeVisible();
   await show(gm, 'People');
   await expect(gm.getByRole('listitem').filter({ hasText: 'Alice' })).toBeVisible();
 
-  // Alice's PC and a goblin start in the middle of the board.
+  // Alice's PC starts in the PC area at the top left of the board, the goblin in the NPC area below it.
   await show(gm, 'PCs/NPCs');
   await gm.getByRole('button', { name: 'New PC' }).click();
   await gm.getByLabel('Name', { exact: true }).fill('Alice');
   await gm.getByRole('button', { name: 'Add to board' }).click();
-  await gm.getByLabel('Type').selectOption('NPC');
+  await gm.getByRole('button', { name: 'New NPC' }).click();
   await gm.getByLabel('Name', { exact: true }).fill('Goblin');
   await gm.getByRole('button', { name: 'Add to board' }).click();
   await gm.getByRole('button', { name: 'Reveal Goblin' }).click();
   await expect.poll(async () => (await boardOf(player)).tokens.length).toBe(2);
+  await dismissGettingStarted(gm);
+  const tokenOf = async (label: string) =>
+    (await boardOf(gm)).tokens.find((t: { label: string }) => t.label === label);
+  const alice = await tokenOf('Alice');
+  const goblinStart = await tokenOf('Goblin');
 
-  // The GM drags the goblin (topmost) well out of Alice's sight.
-  const box = (await player.locator('.canvas canvas').boundingBox())!;
-  const cx = box.x + box.width / 2;
-  const cy = box.y + box.height / 2;
-  // The GM has a tab bar above the board that the player may not have, so the centres differ.
-  const gmBox = (await gm.locator('.canvas canvas').boundingBox())!;
-  const gx = gmBox.x + gmBox.width / 2;
-  const gy = gmBox.y + gmBox.height / 2;
-  await gm.waitForTimeout(500);
-  await gm.mouse.move(gx, gy);
-  await gm.mouse.down();
-  await gm.mouse.move(gx + 300, gy, { steps: 12 });
-  await gm.mouse.up();
-  await expect
-    .poll(
-      async () => (await boardOf(gm)).tokens.find((t: { label: string }) => t.label === 'Goblin').x,
-    )
-    .toBeGreaterThan(1500);
+  // The GM drags the goblin along the bottom of the board, well out of Alice's sight.
+  const nearGoblin = await viewAround(gm, 'Goblin');
+  await drag(
+    gm,
+    nearGoblin(goblinStart.x, goblinStart.y),
+    nearGoblin(goblinStart.x + 420, goblinStart.y),
+  );
+  await expect.poll(async () => (await tokenOf('Goblin')).x).toBeGreaterThan(goblinStart.x + 300);
+  const goblin = await tokenOf('Goblin');
 
-  // Vision only matters under fog, so it is offered only once fog is on.
-  await gm.mouse.click(gx, gy);
-  await expect(gm.getByText('Alice (PC)')).toBeVisible();
+  // Vision only matters under fog, so it is offered only once fog is on. Nothing is three squares from Alice.
+  const nearAlice = await viewAround(gm, 'Alice');
+  const click = async (at: { x: number; y: number }) => gm.mouse.click(at.x, at.y);
+  await click(nearAlice(alice.x, alice.y));
+  await expect(gm.getByTitle('Alice (PC): double-click to edit', { exact: true })).toBeVisible();
   await expect(gm.getByLabel('Vision (squares)')).toHaveCount(0);
-  await gm.mouse.click(gmBox.x + 20, gmBox.y + 20);
+  await click(nearAlice(alice.x + 210, alice.y + 210));
 
-  // Fog on: the goblin disappears for the player, but not for the GM.
+  // Fog on (each map has its own, in the Map section): the goblin disappears for the player, but not for the GM.
   await expect(gm.getByRole('button', { name: 'Update FoW' })).toHaveCount(0);
-  await show(gm, 'Rules');
+  await show(gm, 'Map');
   await gm.getByLabel('Fog of war', { exact: true }).check();
   await expect(gm.getByRole('button', { name: 'Update FoW' })).toBeVisible();
   await expect.poll(async () => (await boardOf(player)).fog).not.toBeNull();
   const blindFog = (await boardOf(player)).fog;
 
-  // New PCs see nothing until the GM turns their vision on; Alice is the token left in the middle. Selecting her
-  // brings up the PCs/NPCs section again.
-  await gm.mouse.click(gx, gy);
-  await expect(gm.getByText('Alice (PC)')).toBeVisible();
-  await gm.getByRole('button', { name: 'Edit Alice' }).click();
+  // New PCs see nothing until the GM turns their vision on.
+  await click(nearAlice(alice.x, alice.y));
+  await expect(gm.getByTitle('Alice (PC): double-click to edit', { exact: true })).toBeVisible();
+  await gm.locator('app-selected-token-panel').getByRole('button', { name: 'Edit Alice' }).click();
   await gm.getByRole('button', { name: 'Activate vision (6 squares)' }).click();
-  await expect
-    .poll(
-      async () =>
-        (await boardOf(gm)).tokens.find((t: { label: string }) => t.label === 'Alice').visionRadius,
-    )
-    .toBe(6);
-  await gm.mouse.click(gmBox.x + 20, gmBox.y + 20);
+  await expect.poll(async () => (await tokenOf('Alice')).visionRadius).toBe(6);
+  await click(nearAlice(alice.x + 210, alice.y + 210));
   await gm.getByRole('button', { name: 'Update FoW' }).click();
   await expect.poll(async () => (await boardOf(player)).fog.visible).not.toEqual(blindFog.visible);
   await expect
@@ -417,16 +498,19 @@ test('players cannot uncover the map by walking around; the GM decides when fog 
   expect(hiddenFog).not.toBeNull();
   expect((await boardOf(player)).walls).toEqual([]);
 
-  // Alice walks right up to the goblin. Auto recalculation is off, so she learns nothing.
-  await player.mouse.move(cx, cy);
-  await player.mouse.down();
-  await player.mouse.move(cx + 300, cy, { steps: 12 });
-  await player.mouse.up();
-  await expect
-    .poll(
-      async () => (await boardOf(gm)).tokens.find((t: { label: string }) => t.label === 'Alice').x,
-    )
-    .toBeGreaterThan(1500);
+  // Alice walks right up to the goblin (a square above it). Auto recalculation is off, so she learns nothing.
+  // She goes in steps, each from the middle of her view, as the panels cover the rest.
+  for (let step = 1; step <= 4; step++) {
+    const from = await tokenOf('Alice');
+    const to = {
+      x: alice.x + ((goblin.x - alice.x) * step) / 4,
+      y: alice.y + ((goblin.y - 70 - alice.y) * step) / 4,
+    };
+    const nearHer = await viewAround(player, 'Alice');
+    await drag(player, nearHer(from.x, from.y), nearHer(to.x, to.y));
+    await expect.poll(async () => (await tokenOf('Alice')).y).toBeGreaterThan(from.y + 100);
+  }
+  await expect.poll(async () => (await tokenOf('Alice')).y).toBeGreaterThan(goblin.y - 200);
   await player.waitForTimeout(500);
   const afterWalk = await boardOf(player);
   expect(afterWalk.tokens.map((t: { label: string }) => t.label)).toEqual(['Alice']);
@@ -457,12 +541,12 @@ test('the GM reveals maps to the players one by one with the checkbox on the tab
   await gm.getByLabel('Campaign name').fill('Map campaign');
   await gm.getByLabel('Your name').first().fill('Gwen');
   await gm.getByRole('button', { name: /Create game/ }).click();
-  await expect(gm.getByText('Connected')).toBeVisible();
-  const joinCode = (await gm.locator('.invite code').innerText()).trim();
+  await expect(gm.getByRole('status', { name: 'Connected' })).toBeVisible();
+  const joinCode = await joinCodeOf(gm);
   await player.goto(`/#/join/${joinCode}`);
   await player.getByLabel('Your name').last().fill('Alice');
   await player.getByRole('button', { name: /Join as player/ }).click();
-  await expect(player.getByText('Connected')).toBeVisible();
+  await expect(player.getByRole('status', { name: 'Connected' })).toBeVisible();
 
   // A new campaign has one map, which the player sees without any tabs to choose from.
   await expect(gm.getByRole('tab')).toHaveText(['Map 1']);
@@ -525,10 +609,10 @@ test('the GM reveals maps to the players one by one with the checkbox on the tab
 
   // Deleting a map asks first.
   await gm.getByRole('button', { name: 'Delete map Dragon lair' }).click();
-  await gm.getByRole('button', { name: 'Cancel' }).click();
+  await gm.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
   await expect(gm.getByRole('tab')).toHaveCount(2);
   await gm.getByRole('button', { name: 'Delete map Dragon lair' }).click();
-  await gm.getByRole('button', { name: 'Delete map', exact: true }).click();
+  await gm.getByRole('dialog').getByRole('button', { name: 'Delete map', exact: true }).click();
   await expect(gm.getByRole('tab')).toHaveText(['Map 1']);
   await expect(gm.getByRole('button', { name: /^Delete / })).toHaveCount(0); // the last map stays
 
@@ -552,12 +636,12 @@ test('a player gets their own characters back after leaving, and on a new device
   await gm.getByLabel('Campaign name').fill('Rejoin campaign');
   await gm.getByLabel('Your name').first().fill('Gwen');
   await gm.getByRole('button', { name: /Create game/ }).click();
-  await expect(gm.getByText('Connected')).toBeVisible();
-  const joinCode = (await gm.locator('.invite code').innerText()).trim();
+  await expect(gm.getByRole('status', { name: 'Connected' })).toBeVisible();
+  const joinCode = await joinCodeOf(gm);
   await player.goto(`/#/join/${joinCode}`);
   await player.getByLabel('Your name').last().fill('Alice');
   await player.getByRole('button', { name: /Join as player/ }).click();
-  await expect(player.getByText('Connected')).toBeVisible();
+  await expect(player.getByRole('status', { name: 'Connected' })).toBeVisible();
   await show(gm, 'People');
   await expect(gm.getByRole('listitem').filter({ hasText: 'Alice' })).toBeVisible();
   const alice = await meOf(player);
@@ -570,21 +654,27 @@ test('a player gets their own characters back after leaving, and on a new device
   await expect.poll(async () => (await boardOf(player)).tokens.length).toBe(1);
   expect((await boardOf(player)).tokens[0].ownerParticipantId).toBe(alice.participantId);
 
-  // Alice leaves and joins again from the same browser with just the code: the form remembers her.
-  await player.getByRole('button', { name: 'Leave' }).click();
-  await expect(player.getByRole('heading', { name: 'Join a game' })).toBeVisible();
-  await player.getByLabel('Join code').fill(joinCode);
-  await expect(player.getByText('Welcome back!')).toBeVisible();
-  await expect(player.getByLabel('Your name').last()).toHaveValue('Alice');
-  await player.getByRole('button', { name: /Join as player/ }).click();
-  await expect(player.getByText('Connected')).toBeVisible();
-  expect((await meOf(player)).participantId).toBe(alice.participantId);
-  expect((await boardOf(player)).tokens[0].ownerParticipantId).toBe(alice.participantId);
+  // Alice closes the tab and comes back in a new one with just the code: the form remembers her.
+  await player.close();
+  const again = await playerContext.newPage();
+  await again.goto('/');
+  await expect(again.getByRole('heading', { name: 'Join a game' })).toBeVisible();
+  await again.getByLabel('Join code').fill(joinCode);
+  await expect(again.getByText('Welcome back!')).toBeVisible();
+  await expect(again.getByLabel('Your name').last()).toHaveValue('Alice');
+  await again.getByRole('button', { name: /Join as player/ }).click();
+  await expect(again.getByRole('status', { name: 'Connected' })).toBeVisible();
+  expect((await meOf(again)).participantId).toBe(alice.participantId);
+  expect((await boardOf(again)).tokens[0].ownerParticipantId).toBe(alice.participantId);
 
-  // A different code is a different game: nothing is offered.
-  await player.getByRole('button', { name: 'Leave' }).click();
-  await player.getByLabel('Join code').fill('NOSUCHGM');
-  await expect(player.getByText('Welcome back!')).toHaveCount(0);
+  // Leaving forgets her in this browser, so the next person at a shared computer cannot come back as her; and a
+  // different code is a different game anyway: nothing is offered.
+  await again.getByRole('button', { name: 'Leave' }).click();
+  await expect(again.getByRole('heading', { name: 'Join a game' })).toBeVisible();
+  await again.getByLabel('Join code').fill('NOSUCHGM');
+  await expect(again.getByText('Welcome back!')).toHaveCount(0);
+  await again.getByLabel('Join code').fill(joinCode);
+  await expect(again.getByText('Welcome back!')).toHaveCount(0);
 
   // New device: the GM copies Alice's personal link and she opens it with empty browser storage.
   await show(gm, 'People');
@@ -599,14 +689,14 @@ test('a player gets their own characters back after leaving, and on a new device
   await phone.goto(link);
   await expect(phone.getByLabel('Your name').last()).toHaveValue('Alice');
   await phone.getByRole('button', { name: /Join as player/ }).click();
-  await expect(phone.getByText('Connected')).toBeVisible();
+  await expect(phone.getByRole('status', { name: 'Connected' })).toBeVisible();
   expect((await meOf(phone)).participantId).toBe(alice.participantId);
   expect((await boardOf(phone)).tokens[0].ownerParticipantId).toBe(alice.participantId);
   expect((await boardOf(gm)).participants).toHaveLength(2); // Gwen and Alice, nobody twice
 
   // Players only get a link for themselves.
   await show(phone, 'People');
-  await expect(phone.getByRole('button', { name: /^link for/ })).toHaveText(['link']);
+  await expect(phone.getByRole('button', { name: /^Rejoin link for/ })).toHaveText(['Rejoin link']);
   await expect(phone.getByRole('button', { name: 'link for Alice' })).toBeVisible();
 
   await gmContext.close();
@@ -624,12 +714,12 @@ test('the GM chooses the size of the board of each map', async ({ browser }) => 
   await gm.getByLabel('Campaign name').fill('Size campaign');
   await gm.getByLabel('Your name').first().fill('Gwen');
   await gm.getByRole('button', { name: /Create game/ }).click();
-  await expect(gm.getByText('Connected')).toBeVisible();
-  const joinCode = (await gm.locator('.invite code').innerText()).trim();
+  await expect(gm.getByRole('status', { name: 'Connected' })).toBeVisible();
+  const joinCode = await joinCodeOf(gm);
   await player.goto(`/#/join/${joinCode}`);
   await player.getByLabel('Your name').last().fill('Alice');
   await player.getByRole('button', { name: /Join as player/ }).click();
-  await expect(player.getByText('Connected')).toBeVisible();
+  await expect(player.getByRole('status', { name: 'Connected' })).toBeVisible();
 
   await show(gm, 'Map');
   const width = gm.getByLabel('Board width in squares');
@@ -685,9 +775,9 @@ test('the GM chooses the size of the board of each map', async ({ browser }) => 
   // Players cannot change it.
   await expect(player.getByRole('button', { name: 'Set board size' })).toHaveCount(0);
 
-  // The picture can be scaled against the grid. Without a picture there is nothing to scale.
+  // The picture can be scaled against the grid. Without a picture there is nothing to scale, nor a slider.
   const scale = gm.getByRole('slider', { name: /^Image scale/ });
-  await expect(scale).toBeDisabled();
+  await expect(scale).toHaveCount(0);
   await gm
     .locator('input[type=file]')
     .first()
@@ -829,12 +919,12 @@ test('the GM batch-adds NPCs by range, edits a token, and copies tokens between 
   await gm.getByLabel('Campaign name').fill('Token campaign');
   await gm.getByLabel('Your name').first().fill('Gwen');
   await gm.getByRole('button', { name: /Create game/ }).click();
-  await expect(gm.getByText('Connected')).toBeVisible();
-  const joinCode = (await gm.locator('.invite code').innerText()).trim();
+  await expect(gm.getByRole('status', { name: 'Connected' })).toBeVisible();
+  const joinCode = await joinCodeOf(gm);
   await player.goto(`/#/join/${joinCode}`);
   await player.getByLabel('Your name').last().fill('Alice');
   await player.getByRole('button', { name: /Join as player/ }).click();
-  await expect(player.getByText('Connected')).toBeVisible();
+  await expect(player.getByRole('status', { name: 'Connected' })).toBeVisible();
 
   // A name like "Orc [2-4]" adds one NPC per number in the range.
   await gm.getByRole('button', { name: 'New NPC' }).click();
@@ -844,18 +934,23 @@ test('the GM batch-adds NPCs by range, edits a token, and copies tokens between 
   const orcNames = (await boardOf(gm)).tokens.map((t: { label: string }) => t.label).sort();
   expect(orcNames).toEqual(['Orc 2', 'Orc 3', 'Orc 4']);
 
-  // Selecting an orc in the Tokens list only shows it; its edit button opens the editor, where the GM gives it a name
-  // and a Markdown description.
+  // Selecting an orc in the Tokens list only shows it; its edit button opens the editor, where the GM gives it a name.
+  // Its Markdown description is the character's, written in its sheet.
   await expect(gm.getByRole('list', { name: 'NPCs' }).getByRole('listitem')).toHaveCount(3);
   await gm.getByRole('button', { name: 'Select Orc 2' }).click();
   await expect(gm.locator('app-selected-token-panel')).toContainText('No description.');
   await expect(gm.getByLabel('Name', { exact: true })).toHaveCount(0);
-  await gm.getByRole('button', { name: 'Edit Orc 2' }).click();
+  await gm.locator('app-selected-token-panel').getByRole('button', { name: 'Edit Orc 2' }).click();
   await expect(gm.getByText('Edit Orc 2 (NPC)')).toBeVisible();
   await gm.getByLabel('Name', { exact: true }).fill('Orc boss');
   await gm.getByLabel('Name', { exact: true }).blur();
-  await gm.getByLabel('Description').fill('Hates the **party**');
-  await gm.getByLabel('Description').blur();
+  await gm.getByRole('button', { name: 'Done' }).click();
+  await gm.getByRole('button', { name: 'Edit sheet', exact: true }).click();
+  await gm
+    .getByRole('group', { name: 'Edit sheet' })
+    .getByLabel('Description')
+    .fill('Hates the **party**');
+  await gm.getByRole('button', { name: 'Save', exact: true }).click();
   await expect
     .poll(
       async () =>
@@ -864,11 +959,10 @@ test('the GM batch-adds NPCs by range, edits a token, and copies tokens between 
       { timeout: 5000 },
     )
     .toBe('Hates the **party**');
-  await gm.getByRole('button', { name: 'Done' }).click();
-  await expect(gm.locator('app-selected-token-panel strong')).toHaveText('party');
+  await expect(gm.locator('strong').filter({ hasText: 'party' }).first()).toBeVisible();
 
   // Once revealed (fog is off on the first map) the player sees the token and its description, formatted, both when
-  // selecting it and when hovering it in the list, with who controls it after its name. It is not theirs to edit.
+  // selecting it and when hovering it in the list, with who controls it under its name. It is not theirs to edit.
   await gm.getByRole('button', { name: 'Reveal Orc boss' }).click();
   await expect
     .poll(async () => (await boardOf(player)).tokens.map((t: { label: string }) => t.label))
@@ -878,7 +972,12 @@ test('the GM batch-adds NPCs by range, edits a token, and copies tokens between 
   await expect(player.getByRole('button', { name: 'Edit Orc boss' })).toHaveCount(0);
   await player.getByRole('button', { name: 'Select Orc boss' }).hover();
   await expect(player.getByRole('tooltip').filter({ hasText: 'Hates the party' })).toBeVisible();
-  await expect(player.getByRole('tooltip').filter({ hasText: 'Orc boss[GM]' })).toBeVisible();
+  await expect(
+    player
+      .getByRole('tooltip')
+      .filter({ hasText: 'Orc boss' })
+      .filter({ hasText: 'Controlled by GM' }),
+  ).toBeVisible();
 
   // On a second map, the GM copies the orcs over from the first one. With a single map there was nothing to copy.
   await expect(gm.getByRole('button', { name: 'Copy from map' })).toBeDisabled();
@@ -925,12 +1024,12 @@ test('a player edits the name, description and color of the token they control',
   await gm.getByLabel('Campaign name').fill('Player edit campaign');
   await gm.getByLabel('Your name').first().fill('Gwen');
   await gm.getByRole('button', { name: /Create game/ }).click();
-  await expect(gm.getByText('Connected')).toBeVisible();
-  const joinCode = (await gm.locator('.invite code').innerText()).trim();
+  await expect(gm.getByRole('status', { name: 'Connected' })).toBeVisible();
+  const joinCode = await joinCodeOf(gm);
   await player.goto(`/#/join/${joinCode}`);
   await player.getByLabel('Your name').last().fill('Alice');
   await player.getByRole('button', { name: /Join as player/ }).click();
-  await expect(player.getByText('Connected')).toBeVisible();
+  await expect(player.getByRole('status', { name: 'Connected' })).toBeVisible();
   await show(gm, 'People');
   await expect(gm.getByRole('listitem').filter({ hasText: 'Alice' })).toBeVisible();
 
@@ -942,29 +1041,42 @@ test('a player edits the name, description and color of the token they control',
   await expect.poll(async () => (await boardOf(player)).tokens.length).toBe(1);
 
   // Alice selects her token, and its edit button opens the editor for her.
-  const box = (await player.locator('.canvas canvas').boundingBox())!;
-  await player.waitForTimeout(300);
-  await player.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await expect(player.getByText('Alice (PC)')).toBeVisible();
-  await player.getByRole('button', { name: 'Edit Alice' }).click();
+  const atAlice = await centreOn(player, 'Alice');
+  await player.mouse.click(atAlice.x, atAlice.y);
+  await expect(
+    player.getByTitle('Alice (PC): double-click to edit', { exact: true }),
+  ).toBeVisible();
+  await player
+    .locator('app-selected-token-panel')
+    .getByRole('button', { name: 'Edit Alice' })
+    .click();
 
-  // She gets name, description, color and image, but none of the GM-only controls.
+  // She gets name, color and image, but none of the GM-only controls.
   await expect(player.locator('app-selected-token-panel').getByLabel('Color')).toBeVisible();
   await expect(player.getByText('Image', { exact: true })).toBeVisible();
-  await expect(player.getByLabel('Description')).toBeVisible();
   await expect(player.getByLabel('Controlled by')).toHaveCount(0);
 
-  // Renaming and describing her own token sticks, and the GM sees it.
+  // Renaming her own token and describing her character (in its sheet) sticks, and the GM sees it.
   await player.getByLabel('Name', { exact: true }).fill('Sir Alice');
   await player.getByLabel('Name', { exact: true }).blur();
-  await player.getByLabel('Description').fill('A *sneaky* knight');
-  await player.getByLabel('Description').blur();
+  await player.getByRole('button', { name: 'Done' }).click();
+  await player.getByRole('button', { name: 'Edit sheet', exact: true }).click();
+  await player
+    .getByRole('group', { name: 'Edit sheet' })
+    .getByLabel('Description')
+    .fill('A *sneaky* knight');
+  await player.getByRole('button', { name: 'Save', exact: true }).click();
   await expect
     .poll(async () => (await boardOf(gm)).tokens[0], { timeout: 5000 })
     .toMatchObject({ label: 'Sir Alice', description: 'A *sneaky* knight' });
   await gm.getByRole('button', { name: 'Select Sir Alice' }).hover();
   await expect(gm.getByRole('tooltip').filter({ hasText: 'A sneaky knight' })).toBeVisible();
-  await expect(gm.getByRole('tooltip').filter({ hasText: 'Sir Alice[Alice]' })).toBeVisible();
+  await expect(
+    gm
+      .getByRole('tooltip')
+      .filter({ hasText: 'Sir Alice' })
+      .filter({ hasText: 'Controlled by Alice' }),
+  ).toBeVisible();
   await gm.mouse.move(0, 0);
 
   // A revealed object shows up in her Objects list, with its description when she hovers it.
@@ -985,38 +1097,44 @@ test('a player edits the name, description and color of the token they control',
   await expect(player.getByRole('button', { name: 'Edit Chest' })).toHaveCount(0);
   await player.mouse.move(0, 0);
 
-  // While players may add tokens, she may also delete her own from the list, after confirming.
+  // While players may add tokens, she may also delete her own from the list.
   await show(gm, 'Rules');
   await gm.getByLabel('Players can add tokens').check();
   await expect.poll(async () => (await boardOf(player)).settings.playersAddTokens).toBe(true);
   await show(player, 'PCs/NPCs');
+  // It goes at once, with Undo offered to bring it back.
   await player.getByRole('button', { name: 'Delete Sir Alice' }).click();
-  await expect(player.getByRole('dialog')).toContainText('Sir Alice will be removed');
-  await player.getByRole('button', { name: 'Cancel' }).click();
-  await expect(player.getByRole('dialog')).toHaveCount(0);
-  expect((await boardOf(gm)).tokens).toHaveLength(1);
+  await expect.poll(async () => (await boardOf(gm)).tokens.length).toBe(0);
+  await expect(player.getByText('Sir Alice deleted')).toBeVisible();
+  await player.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(async () => (await boardOf(gm)).tokens.length).toBe(1);
 
   await player.getByRole('button', { name: 'Delete Sir Alice' }).click();
-  await player.getByRole('dialog').getByRole('button', { name: 'Remove from board' }).click();
   await expect.poll(async () => (await boardOf(gm)).tokens.length).toBe(0);
 
   // Without that permission the button is gone.
   await show(gm, 'PCs/NPCs');
+  const newPc = gm.getByRole('button', { name: 'New PC' });
+  if ((await newPc.getAttribute('aria-pressed')) !== 'true') {
+    await newPc.click();
+  }
+  await expect(gm.getByRole('group', { name: 'New PC' })).toBeVisible();
   await gm.getByLabel('Name', { exact: true }).fill('Alice');
   await gm.getByRole('button', { name: 'Add to board' }).click();
   await expect.poll(async () => (await boardOf(player)).tokens.length).toBe(1);
   await show(gm, 'Rules');
   await gm.getByLabel('Players can add tokens').uncheck();
   await expect.poll(async () => (await boardOf(player)).settings.playersAddTokens).toBe(false);
-  await player.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
-  await expect(player.getByText('Alice (PC)')).toBeVisible();
+  const atNewAlice = await centreOn(player, 'Alice');
+  await player.mouse.click(atNewAlice.x, atNewAlice.y);
+  await expect(
+    player.getByTitle('Alice (PC): double-click to edit', { exact: true }),
+  ).toBeVisible();
   await expect(player.getByRole('button', { name: 'Delete Alice' })).toHaveCount(0);
 
-  // The GM deletes from the token list, also after confirming.
+  // The GM deletes from the token list too.
   await show(gm, 'PCs/NPCs');
   await gm.getByRole('button', { name: 'Delete Alice' }).click();
-  await expect(gm.getByRole('dialog')).toContainText('Alice will be removed');
-  await gm.getByRole('dialog').getByRole('button', { name: 'Remove from board' }).click();
   await expect.poll(async () => (await boardOf(player)).tokens.length).toBe(0);
 
   await gmContext.close();
@@ -1028,8 +1146,8 @@ test('the GM drags an object, also under the fog of war', async ({ page }) => {
   await page.getByLabel('Campaign name').fill('Object campaign');
   await page.getByLabel('Your name').first().fill('Gwen');
   await page.getByRole('button', { name: /Create game/ }).click();
-  await expect(page.getByText('Connected')).toBeVisible();
-  await show(page, 'Rules');
+  await expect(page.getByRole('status', { name: 'Connected' })).toBeVisible();
+  await show(page, 'Map');
   await page.getByLabel('Fog of war', { exact: true }).check();
 
   await show(page, 'Objects');
@@ -1042,14 +1160,8 @@ test('the GM drags an object, also under the fog of war', async ({ page }) => {
   await expect.poll(async () => (await object())?.x).toBeDefined();
   const before = await object();
 
-  // New objects appear at the centre of the view.
-  const box = (await page.locator('.canvas canvas').boundingBox())!;
-  const cx = box.x + box.width / 2;
-  const cy = box.y + box.height / 2;
-  await page.mouse.move(cx, cy);
-  await page.mouse.down();
-  await page.mouse.move(cx + 120, cy + 80, { steps: 12 });
-  await page.mouse.up();
+  const atTable = await centreOn(page, 'table', 'Objects');
+  await drag(page, atTable, { x: atTable.x + 120, y: atTable.y + 80 });
 
   await expect.poll(async () => (await object()).x).toBeGreaterThan(before.x);
   expect((await object()).y).toBeGreaterThan(before.y);
@@ -1081,6 +1193,8 @@ test('the GM drags an object, also under the fog of war', async ({ page }) => {
   // (15° steps), it turns a quarter clockwise.
   const chest = async () =>
     (await snapshotOf(page)).maps[0].objects.find((o: { name: string }) => o.name === 'chest');
+  const chestBefore = await chest();
+  const { x: cx, y: cy } = await centreOn(page, 'chest', 'Objects');
   await page.mouse.move(cx + 12, cy);
   await page.keyboard.down('r');
   await page.mouse.down();
@@ -1091,7 +1205,7 @@ test('the GM drags an object, also under the fog of war', async ({ page }) => {
   await page.keyboard.up('Alt');
   await page.keyboard.up('r');
   await expect.poll(async () => (await chest()).rotation).toBe(90);
-  expect((await chest()).x).toBe(before.x);
+  expect((await chest()).x).toBe(chestBefore.x);
 
   // Without Alt the turn is free.
   await page.mouse.move(cx, cy + 12);
@@ -1119,7 +1233,7 @@ test('tokens are turned like objects', async ({ page }) => {
   await page.getByLabel('Campaign name').fill('Turning campaign');
   await page.getByLabel('Your name').first().fill('Gwen');
   await page.getByRole('button', { name: /Create game/ }).click();
-  await expect(page.getByText('Connected')).toBeVisible();
+  await expect(page.getByRole('status', { name: 'Connected' })).toBeVisible();
 
   await page.getByRole('button', { name: 'New NPC' }).click();
   await page.getByLabel('Name', { exact: true }).fill('Goblin');
@@ -1129,11 +1243,9 @@ test('tokens are turned like objects', async ({ page }) => {
   const before = await goblin();
   expect(before.rotation).toBe(0);
 
-  // New tokens appear at the centre of the view. Holding R makes the whole token a rotate handle: grabbed right of
-  // its centre and swept to below it with Alt held (15° steps), it turns a quarter clockwise and stays put.
-  const box = (await page.locator('.canvas canvas').boundingBox())!;
-  const cx = box.x + box.width / 2;
-  const cy = box.y + box.height / 2;
+  // Holding R makes the whole token a rotate handle: grabbed right of its centre and swept to below it with Alt held
+  // (15° steps), it turns a quarter clockwise and stays put.
+  const { x: cx, y: cy } = await centreOn(page, 'Goblin');
   await page.mouse.move(cx + 4, cy);
   await page.keyboard.down('r');
   await page.mouse.down();
@@ -1182,9 +1294,10 @@ test('Shift with the eraser key takes out only the stretch of a wall between cro
   await page.getByLabel('Campaign name').fill('Wall campaign');
   await page.getByLabel('Your name').first().fill('Gwen');
   await page.getByRole('button', { name: /Create game/ }).click();
-  await expect(page.getByText('Connected')).toBeVisible();
+  await expect(page.getByRole('status', { name: 'Connected' })).toBeVisible();
 
   // A plus sign: one wall across the middle of the board, one down through it.
+  await dismissGettingStarted(page);
   const box = (await page.locator('.canvas canvas').boundingBox())!;
   const cx = box.x + box.width / 2;
   const cy = box.y + box.height / 2;
@@ -1241,7 +1354,7 @@ test('an object needs no image: it is a plain shape', async ({ page }) => {
   await page.getByLabel('Campaign name').fill('Object campaign');
   await page.getByLabel('Your name').first().fill('Gwen');
   await page.getByRole('button', { name: /Create game/ }).click();
-  await expect(page.getByText('Connected')).toBeVisible();
+  await expect(page.getByRole('status', { name: 'Connected' })).toBeVisible();
 
   await show(page, 'Objects');
   await page.getByRole('button', { name: 'New object' }).click();
@@ -1261,7 +1374,7 @@ test('Alt pressed while dragging snaps tokens and objects to the grid; held from
   await page.getByLabel('Campaign name').fill('Snap campaign');
   await page.getByLabel('Your name').first().fill('Gwen');
   await page.getByRole('button', { name: /Create game/ }).click();
-  await expect(page.getByText('Connected')).toBeVisible();
+  await expect(page.getByRole('status', { name: 'Connected' })).toBeVisible();
   const offGrid = (v: number, at: number, step = 70) => (((v - at) % step) + step) % step;
 
   await page.getByRole('button', { name: 'New NPC' }).click();
@@ -1270,10 +1383,7 @@ test('Alt pressed while dragging snaps tokens and objects to the grid; held from
   const goblin = async () => (await boardOf(page)).tokens[0];
   await expect.poll(async () => (await goblin())?.x).toBeDefined();
 
-  // New tokens and objects appear at the centre of the view.
-  const box = (await page.locator('.canvas canvas').boundingBox())!;
-  const cx = box.x + box.width / 2;
-  const cy = box.y + box.height / 2;
+  const { x: cx, y: cy } = await centreOn(page, 'Goblin');
   const start = await goblin();
 
   // Alt held from the press is an Alt+click: it pings and leaves the token where it is.
@@ -1308,11 +1418,12 @@ test('Alt pressed while dragging snaps tokens and objects to the grid; held from
   await page.getByRole('button', { name: 'Add to board' }).click();
   const table = async () => (await snapshotOf(page)).maps[0].objects[0];
   await expect.poll(async () => (await table())?.width).toBe(2);
-  await page.mouse.move(cx, cy);
+  const atTable = await centreOn(page, 'table', 'Objects');
+  await page.mouse.move(atTable.x, atTable.y);
   await page.mouse.down();
-  await page.mouse.move(cx - 90, cy - 50, { steps: 6 });
+  await page.mouse.move(atTable.x + 90, atTable.y + 50, { steps: 6 });
   await page.keyboard.down('Alt');
-  await page.mouse.move(cx - 101, cy - 63, { steps: 3 });
+  await page.mouse.move(atTable.x + 101, atTable.y + 63, { steps: 3 });
   await page.mouse.up();
   await page.keyboard.up('Alt');
   await expect.poll(async () => offGrid((await table()).x, 0, 35)).toBe(0);
@@ -1331,12 +1442,12 @@ test('pings on another map make its tab blink, and the GM can pull everybody the
   await gm.getByLabel('Campaign name').fill('Ping campaign');
   await gm.getByLabel('Your name').first().fill('Gwen');
   await gm.getByRole('button', { name: /Create game/ }).click();
-  await expect(gm.getByText('Connected')).toBeVisible();
-  const joinCode = (await gm.locator('.invite code').innerText()).trim();
+  await expect(gm.getByRole('status', { name: 'Connected' })).toBeVisible();
+  const joinCode = await joinCodeOf(gm);
   await player.goto(`/#/join/${joinCode}`);
   await player.getByLabel('Your name').last().fill('Alice');
   await player.getByRole('button', { name: /Join as player/ }).click();
-  await expect(player.getByText('Connected')).toBeVisible();
+  await expect(player.getByRole('status', { name: 'Connected' })).toBeVisible();
 
   // The GM works on a second map that the players can see; the player stays on the first.
   await gm.getByRole('button', { name: 'Add map' }).click();
@@ -1345,6 +1456,7 @@ test('pings on another map make its tab blink, and the GM can pull everybody the
   await expect(player.getByRole('tab', { name: 'Map 1' })).toHaveAttribute('aria-selected', 'true');
 
   // Alt+click pings: the player's tab for that map blinks.
+  await dismissGettingStarted(gm);
   const gmBox = (await gm.locator('.canvas canvas').boundingBox())!;
   await gm.mouse.move(gmBox.x + gmBox.width / 2, gmBox.y + gmBox.height / 2);
   await gm.keyboard.down('Alt');
