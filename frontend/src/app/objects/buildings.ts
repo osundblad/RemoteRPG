@@ -1036,6 +1036,55 @@ function smoke(house: House): void {
 }
 
 /** The inside: floor, walls with a door and windows, and a hearth under each chimney. */
+/**
+ * A closed plank door filling the opening from {@code u0} to {@code u1} of a wall running along u, whose thickness
+ * spans {@code v0} to {@code v1}: a frame post at each end, the leaf in the middle of the wall's thickness with its
+ * planks across it, and a latch on the inside.
+ */
+function closedDoor(house: House, u0: number, u1: number, v0: number, v1: number): void {
+  const { ctx, ink } = house;
+  const t = v1 - v0;
+  const post = Math.min(PX_PER_SQUARE * 0.06, (u1 - u0) * 0.1);
+  for (const [a, b] of [
+    [u0, u0 + post],
+    [u1 - post, u1],
+  ]) {
+    box(house, a, v0, b, v1);
+    ctx.fillStyle = '#4a3220';
+    ctx.fill();
+    ctx.strokeStyle = '#2a1a0c';
+    ctx.lineWidth = ink * 0.5;
+    ctx.stroke();
+  }
+  const leaf0 = v0 + t * 0.2;
+  const leaf1 = v1 - t * 0.2;
+  box(house, u0 + post, leaf0, u1 - post, leaf1);
+  ctx.fillStyle = '#6b4a2b';
+  ctx.fill();
+  ctx.strokeStyle = '#2a1a0c';
+  ctx.lineWidth = ink * 0.6;
+  ctx.stroke();
+  // The planks' joints, across the leaf.
+  ctx.strokeStyle = rgba('#2a1a0c', 0.6);
+  ctx.lineWidth = ink * 0.4;
+  const planks = 4;
+  for (let i = 1; i < planks; i++) {
+    const u = u0 + post + ((u1 - u0 - 2 * post) * i) / planks;
+    const a = house.at(u, leaf0);
+    const b = house.at(u, leaf1);
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.stroke();
+  }
+  // The latch, near the far end, on the side of the leaf facing the room.
+  const latch = house.at(u1 - post - (u1 - u0) * 0.12, leaf0);
+  ctx.beginPath();
+  ctx.arc(latch.x, latch.y, Math.max(1.5, t * 0.12), 0, Math.PI * 2);
+  ctx.fillStyle = '#2b2b2b';
+  ctx.fill();
+}
+
 function interior(house: House): void {
   const { ctx, length, breadth, margin, walls, rand, ink, condition } = house;
   const t = walls.thickness * PX_PER_SQUARE;
@@ -1208,15 +1257,9 @@ function interior(house: House): void {
     ctx.lineWidth = ink * 0.5;
     ctx.stroke();
   }
-  // The door, standing open into the room (gone in a ruin).
+  // The door, closed in its opening in the front wall, as the map's door starts (gone in a ruin).
   if (condition !== 'ruined') {
-    const hinge = breadth - margin - t;
-    box(house, door.u, hinge - door.width, door.u + PX_PER_SQUARE * 0.08, hinge);
-    ctx.fillStyle = '#6b4a2b';
-    ctx.fill();
-    ctx.strokeStyle = '#2a1a0c';
-    ctx.lineWidth = ink * 0.6;
-    ctx.stroke();
+    closedDoor(house, door.u, door.u + door.width, breadth - margin - t, breadth - margin);
   }
   if (condition !== 'kept') {
     // Cracks across the floor, and, in a ruin, rubble and weeds.

@@ -201,3 +201,53 @@ describe('the map walls a house brings', () => {
     }
   });
 });
+
+describe('the door of a house seen from inside', () => {
+  /** The corners of every shape filled in the door's wood, as drawn. */
+  function doorLeaves(settings: Settings, seed: number) {
+    const { ctx, calls } = recordingContext(4 * PX_PER_SQUARE, 3 * PX_PER_SQUARE);
+    BUILDINGS.draw(ctx, settings, seed);
+    const leaves: { x: number; y: number }[][] = [];
+    calls.forEach((call, i) => {
+      if (call.name !== 'set fillStyle' || call.args[0] !== '#6b4a2b') {
+        return;
+      }
+      const start = calls
+        .slice(0, i)
+        .map((c) => c.name)
+        .lastIndexOf('beginPath');
+      leaves.push(pathPoints(calls.slice(start, i)));
+    });
+    return leaves;
+  }
+
+  it('is drawn closed, within the thickness of the front wall, not standing open into the room', () => {
+    const inside: Settings = {
+      ...BUILDINGS.defaults,
+      view: 'inside',
+      walls: 'wood',
+      width: 4,
+      height: 3,
+    };
+    // The wooden front wall runs along the bottom, its thickness 0.15 squares inside a margin of 0.12.
+    const outer = 3 * PX_PER_SQUARE - 0.12 * PX_PER_SQUARE;
+    const inner = outer - 0.15 * PX_PER_SQUARE;
+    for (const seed of SEEDS.slice(0, 5)) {
+      const leaves = doorLeaves(inside, seed);
+      expect(leaves).toHaveLength(1);
+      for (const p of leaves[0]) {
+        expect(p.y).toBeGreaterThanOrEqual(inner - 1e-6);
+        expect(p.y).toBeLessThanOrEqual(outer + 1e-6);
+      }
+      // As wide as the opening the map's door closes: 0.8 squares, less its frame.
+      const xs = leaves[0].map((p) => p.x);
+      expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(0.6 * PX_PER_SQUARE);
+    }
+  });
+
+  it('is gone from a ruin', () => {
+    expect(doorLeaves({ ...BUILDINGS.defaults, view: 'inside', condition: 'ruined' }, 3)).toEqual(
+      [],
+    );
+  });
+});
