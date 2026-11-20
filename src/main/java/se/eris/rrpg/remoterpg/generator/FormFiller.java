@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.generator;
 
 import se.eris.rrpg.remoterpg.generator.engine.DiceExpression;
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatableString;
+import se.eris.rrpg.remoterpg.generator.engine.RollBudget;
 import se.eris.rrpg.remoterpg.generator.engine.RollResult;
 import se.eris.rrpg.remoterpg.generator.engine.VariableNotInContextException;
 
@@ -36,6 +37,11 @@ import java.util.regex.Pattern;
 public final class FormFiller {
 
     public static final String RESULT = "result";
+    /**
+     * The longest a filled-in form may be. A form of a few tags may still roll long results many times, for example the
+     * same tag again and again, which rolls once and is written each time.
+     */
+    public static final int MAX_OUTPUT_LENGTH = 1_000_000;
 
     /** {@code name=expression} among a tag's parameters. */
     private static final Pattern ASSIGNMENT =
@@ -111,9 +117,7 @@ public final class FormFiller {
                         try {
                             RollResult roll = rolls.computeIfAbsent(tag.key(), key -> roll(tag.table(),
                                     parameters.getOrDefault(key, List.of()), context, roller, expressions));
-                            next.add(new Text(tag.part() == null || tag.part().equals(RESULT)
-                                    ? roll.string()
-                                    : String.join(", ", roll.attributes().get(tag.part()))));
+                            next.add(new Text(partOf(roll, tag.table(), tag.part())));
                             progressed = true;
                         } catch (VariableNotInContextException notInContext) {
                             waiting++;
@@ -128,11 +132,16 @@ public final class FormFiller {
         // What still waits (a variable nobody sets, or tags that wait for each other) is left as it was written.
         StringBuilder out = new StringBuilder(form.length());
         for (Part part : parts) {
-            switch (part) {
-                case Text text -> out.append(text.text());
-                case Expr expr -> out.append(expr.original());
-                case Tag tag -> out.append(tag.raw());
+            String piece = switch (part) {
+                case Text text -> text.text();
+                case Expr expr -> expr.original();
+                case Tag tag -> tag.raw();
+            };
+            if ((long) out.length() + piece.length() > MAX_OUTPUT_LENGTH) {
+                throw new IllegalStateException("The filled-in form is longer than %d characters"
+                        .formatted(MAX_OUTPUT_LENGTH));
             }
+            out.append(piece);
         }
         return out.toString();
     }
@@ -142,8 +151,27 @@ public final class FormFiller {
 
         /** The part of the roll the tag gives: its result, or the values of an attribute joined with {@code , }. */
         public String of(RollResult roll) {
-            return part == null || part.equals(RESULT) ? roll.string() : String.join(", ", roll.attributes().get(part));
+            return partOf(roll, table, part);
         }
+    }
+
+    /**
+     * The part of a roll on the table that a tag gives: its result, or the values of an attribute joined with
+     * {@code , }; at most {@link RollBudget#MAX_RESULT_LENGTH} characters, as a result is.
+     *
+     * @throws IllegalStateException when the joined values would be longer
+     */
+    private static String partOf(RollResult roll, String table, String part) {
+        if (part == null || part.equals(RESULT)) {
+            return roll.string();
+        }
+        List<String> values = roll.attributes().get(part);
+        long length = values.stream().mapToLong(value -> value.length() + 2L).sum();
+        if (length > RollBudget.MAX_RESULT_LENGTH) {
+            throw new IllegalStateException("The %s values of [%s] are longer than %d characters"
+                    .formatted(part, table, RollBudget.MAX_RESULT_LENGTH));
+        }
+        return String.join(", ", values);
     }
 
     /**

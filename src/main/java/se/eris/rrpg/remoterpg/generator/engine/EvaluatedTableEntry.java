@@ -39,8 +39,23 @@ public class EvaluatedTableEntry {
         return result.getEvaluations();
     }
 
-    public RollResult applyEvaluations(List<RollResult> evaluations) {
-        return result.apply(evaluations).merge(attributes);
+    /**
+     * The entry's result with the rolls' results in it, and their attributes and its own; fails before the result would
+     * grow too long (see {@link RollBudget}).
+     */
+    public RollResult applyEvaluations(List<RollResult> evaluations, RollBudget budget, String tableName) {
+        return result.apply(evaluations, budget, tableName).merge(attributes);
+    }
+
+    /**
+     * What the entry's own attribute values make: their characters, and one for each value (see
+     * {@link RollBudget.Output}).
+     */
+    public long attributeSize() {
+        return attributes.attributes().values().stream()
+                .flatMap(List::stream)
+                .mapToLong(value -> value.length() + 1L)
+                .sum();
     }
 
 }

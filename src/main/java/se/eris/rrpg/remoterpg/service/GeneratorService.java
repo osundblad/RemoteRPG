@@ -29,6 +29,7 @@ import se.eris.rrpg.remoterpg.generator.engine.Evaluator;
 import se.eris.rrpg.remoterpg.generator.engine.Parameters;
 import se.eris.rrpg.remoterpg.generator.engine.RollResult;
 import se.eris.rrpg.remoterpg.generator.engine.table.Table;
+import se.eris.rrpg.remoterpg.generator.engine.RollBudget;
 import se.eris.rrpg.remoterpg.generator.engine.RollContext;
 import se.eris.rrpg.remoterpg.generator.engine.table.TableEvaluation;
 import se.eris.rrpg.remoterpg.repository.GeneratorFormRepository;
@@ -309,14 +310,19 @@ public class GeneratorService {
         GeneratorForm form = findForm(projectId, name);
         int times = rollTimes(request == null ? null : request.times());
         List<Table> models = models(projectId);
+        // every tag of every time the form is filled in draws on one budget, so a request has a bound however it is made
+        RollBudget.Output output = new RollBudget.Output();
         List<String> results = new ArrayList<>(times);
         for (int i = 0; i < times; i++) {
             try {
-                results.add(FormFiller.fill(form.getContent(),
+                String filled = FormFiller.fill(form.getContent(),
                         (roll, variables) -> TableEvaluation.fromTables(
-                                        RollContext.of(evaluator, Parameters.from(roll.parameters()), variables), models)
+                                        RollContext.of(evaluator, Parameters.from(roll.parameters()), variables, output),
+                                        models)
                                 .roll(roll.table()),
-                        (expression, context) -> evaluator.evalExpression(expression, context)));
+                        (expression, context) -> evaluator.evalExpression(expression, context));
+                output.spend(name, filled.length());
+                results.add(filled);
             } catch (IllegalArgumentException | IllegalStateException e) {
                 throw Errors.badRequest(e.getMessage());
             }
@@ -486,11 +492,13 @@ public class GeneratorService {
         } catch (IllegalArgumentException | IllegalStateException e) {
             throw Errors.badRequest(e.getMessage());
         }
+        RollBudget.Output output = new RollBudget.Output(); // shared by all the times, see RollBudget
         List<GeneratorRollResultDto> results = new ArrayList<>(times);
         for (int i = 0; i < times; i++) {
             try {
                 RollResult result = TableEvaluation
-                        .fromTables(RollContext.of(evaluator, Parameters.from(parameters), variables.child()), models)
+                        .fromTables(RollContext.of(evaluator, Parameters.from(parameters), variables.child(), output),
+                                models)
                         .roll(request.table());
                 results.add(new GeneratorRollResultDto(result.string(), result.attributes().attributes()));
             } catch (IllegalArgumentException | IllegalStateException e) {

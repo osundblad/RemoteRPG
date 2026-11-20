@@ -5,6 +5,7 @@ import se.eris.rrpg.remoterpg.generator.engine.Attributes;
 import se.eris.rrpg.remoterpg.generator.engine.BasicEvaluator;
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatableString;
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatedTableEntry;
+import se.eris.rrpg.remoterpg.generator.engine.Evaluator;
 import se.eris.rrpg.remoterpg.generator.engine.Expressions;
 import se.eris.rrpg.remoterpg.generator.engine.Limits;
 import se.eris.rrpg.remoterpg.generator.engine.MissingTableException;
@@ -332,6 +333,75 @@ class WeightTableTests {
     }
 
     @Test
+    void aResultIsNeverBuiltLongerThanTheLimit_theLengthIsCheckedWhileItIsPutTogether() {
+        String almost = "x".repeat(RollBudget.MAX_RESULT_LENGTH - 10);
+        WeightTable outer = WeightTable.from("outer",
+                Set.of(WeightTableEntry.from(1, new EvaluatableString("$[inner]$[inner]"))));
+        WeightTable inner = WeightTable.from("inner", Set.of(WeightTableEntry.from(1, new EvaluatableString(almost))));
+
+        assertThatThrownBy(() -> TableEvaluation.fromTables(RollContext.of(random, Parameters.empty()),
+                List.of(outer, inner)).roll("outer"))
+                .isInstanceOf(RollBudget.RollTooLargeException.class)
+                .hasMessageContaining("The result of [outer] is longer than");
+    }
+
+    /** Rolling a long result many times stops at what the request may make, long before the results are all made. */
+    @Test
+    void manyLongResultsStopAtWhatTheRequestMayMake() {
+        String almost = "x".repeat(RollBudget.MAX_RESULT_LENGTH - 1);
+        WeightTable outer = WeightTable.from("outer",
+                Set.of(WeightTableEntry.from(1, new EvaluatableString("$[big]".repeat(1000)))));
+        // two rows, so that each roll on it draws a random number, which counts the rolls
+        WeightTable big = WeightTable.from("big", Set.of(WeightTableEntry.from(1, new EvaluatableString(almost)),
+                WeightTableEntry.from(1, new EvaluatableString(almost.replace('x', 'y')))));
+        int[] rolls = {0};
+        Evaluator counting = new BasicEvaluator() {
+            @Override
+            public int random(int max) {
+                rolls[0]++;
+                return super.random(max);
+            }
+        };
+
+        assertTimeoutPreemptively(Duration.ofSeconds(10), () ->
+                assertThatThrownBy(() -> TableEvaluation.fromTables(RollContext.of(counting, Parameters.empty()),
+                        List.of(outer, big)).roll("outer"))
+                        .isInstanceOf(RollBudget.RollTooLargeException.class)
+                        .hasMessageContaining("made more than " + RollBudget.MAX_OUTPUT + " characters"));
+        assertThat(rolls[0]).isLessThan((int) (RollBudget.MAX_OUTPUT / almost.length()) + 5);
+    }
+
+    @Test
+    void attributeValuesCountAgainstWhatTheRequestMayMake() {
+        String large = "a".repeat(RollBudget.MAX_RESULT_LENGTH);
+        WeightTable outer = WeightTable.from("outer",
+                Set.of(WeightTableEntry.from(1, new EvaluatableString("$[tagged]".repeat(1000)))));
+        WeightTable tagged = WeightTable.from("tagged", Set.of(WeightTableEntry.from(1,
+                new EvaluatableString(""), Attributes.from("note", large))));
+
+        assertThatThrownBy(() -> TableEvaluation.fromTables(RollContext.of(random, Parameters.empty()),
+                List.of(outer, tagged)).roll("outer"))
+                .isInstanceOf(RollBudget.RollTooLargeException.class)
+                .hasMessageContaining("made more than");
+    }
+
+    @Test
+    void theRollsOfOneRequestShareWhatItMayMake() {
+        String longText = "x".repeat(RollBudget.MAX_RESULT_LENGTH / 2);
+        WeightTable table = WeightTable.from("t", Set.of(WeightTableEntry.from(1, new EvaluatableString(longText))));
+        RollBudget.Output output = new RollBudget.Output();
+        int fits = (int) (RollBudget.MAX_OUTPUT / (longText.length() + 1));
+
+        for (int i = 0; i < fits; i++) {
+            assertThat(TableEvaluation.fromTables(RollContext.of(random, Parameters.empty(),
+                    VariableContext.newInstance(), output), List.of(table)).roll("t").string()).hasSize(longText.length());
+        }
+        assertThatThrownBy(() -> TableEvaluation.fromTables(RollContext.of(random, Parameters.empty(),
+                VariableContext.newInstance(), output), List.of(table)).roll("t"))
+                .hasMessageContaining("made more than");
+    }
+
+    @Test
     void eachRollHasABudgetOfItsOwn() {
         WeightTable small = WeightTable.from("small", Set.of(WeightTableEntry.from(1, new EvaluatableString("ok"))));
         for (int i = 0; i < RollBudget.MAX_TABLE_ROLLS + 5; i++) {
@@ -379,9 +449,9 @@ class WeightTableTests {
         assertThat(new EvaluatableString("prefix$[table1]$[table2][suffix]").getEvaluations())
                 .containsExactly("table1", "table2");
         assertThat(new EvaluatableString("prefix$[table1]$[table2][suffix]")
-                .apply(List.of(RollResult.of("11"), RollResult.of("22"))).string())
+                .apply(List.of(RollResult.of("11"), RollResult.of("22")), new RollBudget(), "t").string())
                 .isEqualTo("prefix1122[suffix]");
         assertThat(new EvaluatableString("$$[metal] costs $$5").fill(List.of(), random, VariableContext.newInstance())
-                .apply(List.of()).string()).isEqualTo("$[metal] costs $5");
+                .apply(List.of(), new RollBudget(), "t").string()).isEqualTo("$[metal] costs $5");
     }
 }

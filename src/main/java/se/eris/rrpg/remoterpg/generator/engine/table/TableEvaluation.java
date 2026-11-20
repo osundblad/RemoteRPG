@@ -65,14 +65,15 @@ public class TableEvaluation {
         }
         context.budget().spend(table.getName());
         EvaluatedTableEntry entry = table.roll(context);
+        context.budget().made(table.getName(), entry.attributeSize());
         try {
             List<RollResult> evaluated = entry.getEvaluations().stream()
                     .map(evaluation -> table.hasSubTable(evaluation)
                             ? TableEvaluation.fromSubTables(this, table).roll(evaluation, depth + 1)
                             : roll(evaluation, depth + 1))
                     .toList();
-            RollResult result = entry.applyEvaluations(evaluated);
-            context.budget().checkLength(table.getName(), result.string());
+            RollResult result = entry.applyEvaluations(evaluated, context.budget(), table.getName());
+            context.budget().made(table.getName(), result.string().length());
             return result;
         } catch (MissingTableException e) {
             throw new IllegalStateException("Missing referred table [%s] in table [%s]"

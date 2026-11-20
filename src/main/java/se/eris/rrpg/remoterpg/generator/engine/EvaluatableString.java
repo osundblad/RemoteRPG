@@ -68,16 +68,24 @@ public class EvaluatableString {
         return new EvaluatableString(written(filled), filled);
     }
 
-    /** The text with each table roll replaced by its result, in order, and the rolls' attributes. */
-    public RollResult apply(List<RollResult> evaluationResults) {
+    /**
+     * The text with each table roll replaced by its result, in order, and the rolls' attributes. Fails, as
+     * {@link RollBudget#checkLength} does, before the text would grow too long, so a too long text is never built.
+     */
+    public RollResult apply(List<RollResult> evaluationResults, RollBudget budget, String tableName) {
         StringBuilder out = new StringBuilder();
         int roll = 0;
         for (Part part : parts) {
+            String piece = null;
             if (part instanceof Roll written) {
-                out.append(roll < evaluationResults.size() ? evaluationResults.get(roll).string() : written.written());
+                piece = roll < evaluationResults.size() ? evaluationResults.get(roll).string() : written.written();
                 roll++;
             } else if (part instanceof Text(String text)) {
-                out.append(text);
+                piece = text;
+            }
+            if (piece != null) {
+                budget.checkLength(tableName, (long) out.length() + piece.length());
+                out.append(piece);
             }
         }
         return new RollResult(out.toString(), evaluationResults.stream()

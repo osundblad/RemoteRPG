@@ -11,6 +11,7 @@ import se.eris.rrpg.remoterpg.generator.FormFiller;
 import se.eris.rrpg.remoterpg.generator.engine.DiceExpression;
 import se.eris.rrpg.remoterpg.generator.engine.Evaluator;
 import se.eris.rrpg.remoterpg.generator.engine.Parameters;
+import se.eris.rrpg.remoterpg.generator.engine.RollBudget;
 import se.eris.rrpg.remoterpg.generator.engine.RollContext;
 import se.eris.rrpg.remoterpg.generator.engine.RollResult;
 import se.eris.rrpg.remoterpg.generator.engine.table.Table;
@@ -145,6 +146,7 @@ public final class DerivedValues {
 
     /** Rolls {@code $[...]} as forms do: the tag's parameters and {@code name=expression} variables, then the part. */
     private static DiceExpression.TableRoller roller(Supplier<List<Table>> tables) {
+        RollBudget.Output output = new RollBudget.Output(); // shared by every roll the sheet's values make
         return new DiceExpression.TableRoller() {
             @Override
             public String roll(String tag, VariableContext variables) {
@@ -152,7 +154,8 @@ public final class DerivedValues {
                 List<Table> models = tables.get();
                 RollResult result = FormFiller.roll(parts.table(), parts.parameters(), variables,
                         (roll, scope) -> TableEvaluation.fromTables(
-                                RollContext.of(NO_DICE_EVALUATOR, Parameters.from(roll.parameters()), scope), models)
+                                RollContext.of(NO_DICE_EVALUATOR, Parameters.from(roll.parameters()), scope, output),
+                                models)
                                 .roll(roll.table()),
                         (expression, scope) -> DiceExpression.evaluate(expression, NO_DICE, scope, this));
                 return parts.of(result);

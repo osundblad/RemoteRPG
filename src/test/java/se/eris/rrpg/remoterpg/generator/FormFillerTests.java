@@ -6,6 +6,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import se.eris.rrpg.remoterpg.generator.engine.Attributes;
 import se.eris.rrpg.remoterpg.generator.engine.DiceExpression;
+import se.eris.rrpg.remoterpg.generator.engine.RollBudget;
 import se.eris.rrpg.remoterpg.generator.engine.RollResult;
 import se.eris.rrpg.remoterpg.generator.engine.VariableNotInContextException;
 
@@ -273,5 +274,32 @@ class FormFillerTests {
                 .anySatisfy(w -> assertThat(w).isEqualTo("There is no table called namn"))
                 .hasSize(5);
         assertThat(FormFiller.validate("type: PC\nname: $[namn] ${d(6)}", Set.of("namn"))).isEmpty();
+    }
+
+    @Test
+    void aFormThatWritesALongResultOverAndOverStopsAtItsLongest() {
+        String longResult = "x".repeat(RollBudget.MAX_RESULT_LENGTH - 1);
+        int times = FormFiller.MAX_OUTPUT_LENGTH / longResult.length() + 1;
+        String form = "$[long]".repeat(times);
+
+        assertThatThrownBy(() -> FormFiller.fill(form, (roll, variables) -> RollResult.of(longResult),
+                (expression, context) -> DiceExpression.evaluate(expression, range -> range, context)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("longer than " + FormFiller.MAX_OUTPUT_LENGTH);
+        assertThat(FormFiller.fill("$[long]".repeat(times - 1), (roll, variables) -> RollResult.of(longResult),
+                (expression, context) -> DiceExpression.evaluate(expression, range -> range, context)))
+                .hasSize((times - 1) * longResult.length());
+    }
+
+    @Test
+    void anAttributeIsJoinedOnlyUpToTheLongestResult() {
+        String half = "e".repeat(RollBudget.MAX_RESULT_LENGTH / 2);
+        BiFunction<FormFiller.Roll, VariableContext, RollResult> longValues = (roll, variables) ->
+                new RollResult("r", Attributes.from(Map.of("effekt", List.of(half, half))));
+
+        assertThatThrownBy(() -> FormFiller.fill("$[t.effekt]", longValues,
+                (expression, context) -> DiceExpression.evaluate(expression, range -> range, context)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("effekt values of [t] are longer than");
     }
 }

@@ -16,4 +16,10 @@ public record RollContext(Evaluator random, Parameters parameters, UsedLimits us
     public static RollContext of(Evaluator random, Parameters parameters, VariableContext variables) {
         return new RollContext(random, parameters, new UsedLimits(), variables, new RollBudget());
     }
+
+    /** One roll of a request whose rolls share {@code output} (see {@link RollBudget.Output}). */
+    public static RollContext of(Evaluator random, Parameters parameters, VariableContext variables,
+                                 RollBudget.Output output) {
+        return new RollContext(random, parameters, new UsedLimits(), variables, new RollBudget(output));
+    }
 }
