@@ -522,6 +522,22 @@ describe('CharacterSheetPanel', () => {
     expect(uploadSheet).not.toHaveBeenCalledWith('t2', expect.anything());
   });
 
+  it('does not save typed HP over a change someone else made meanwhile, and says so', async () => {
+    const { fixture, hp, root, settle } = await create();
+    hp('Total HP').value = '5';
+    hp('Total HP').dispatchEvent(new Event('input'));
+    hp('Head').value = '2';
+    hp('Head').dispatchEvent(new Event('input'));
+    changedSheet.set(sheet({ total: { max: 12, current: 4 } })); // the GM's damage
+    await settle();
+    expect(hp('Total HP').value).toBe('4');
+    expect(root.querySelector('.hint[role=status]')?.textContent).toContain('someone else');
+
+    fixture.componentRef.setInput('token', { ...token, id: 't2' }); // saves what is left to save
+    await settle();
+    expect(setCurrentHp.mock.calls).toEqual([['t1', 'l1', 2]]);
+  });
+
   it('follows sheet changes for its token from other people', async () => {
     const { fixture, hp } = await create();
     changedSheet.set(sheet({ tokenIds: ['t9'], total: { max: 12, current: 1 } }));
@@ -1301,6 +1317,36 @@ describe('CharacterSheetPanel', () => {
       arrow.click();
       fixture.detectChanges();
       expect(weapons.querySelector('.durability')).toBeNull();
+    });
+
+    it('counts every quick click on the durability, each from the value shown', async () => {
+      loadSheet.mockResolvedValue(sheet({ gear: [sword] }));
+      const answers: (() => void)[] = [];
+      setSheetWeaponDurability.mockImplementation(
+        (_token: string, _gearId: string, durability: number) =>
+          new Promise((resolve) =>
+            answers.push(() => resolve(sheet({ gear: [{ ...sword, durability }] }))),
+          ),
+      );
+      const { root, fixture, settle } = await create();
+      (root.querySelector('button[aria-label="Show more of Sword"]') as HTMLElement).click();
+      fixture.detectChanges();
+      const lower = () =>
+        (root.querySelector('[aria-label="Lower the durability of Sword"]') as HTMLElement).click();
+      const shown = () => root.querySelector('.durability .value')?.textContent?.trim();
+
+      lower();
+      fixture.detectChanges();
+      lower();
+      fixture.detectChanges();
+      expect(shown()).toBe('1/12');
+      await settle();
+      while (answers.length) {
+        answers.shift()!();
+        await settle();
+      }
+      expect(setSheetWeaponDurability.mock.calls.map((call) => call[2])).toEqual([2, 1]);
+      expect(shown()).toBe('1/12');
     });
 
     it('shows the skill a weapon is used with, its value with the gear and its experience to step', async () => {

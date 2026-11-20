@@ -245,25 +245,29 @@ describe('ImageSelector', () => {
 });
 
 describe('ImageSelector, from the image library', () => {
-  it('opens the library, copies the chosen picture into the campaign and chooses that copy', async () => {
-    const lion = {
-      id: 'lib1',
-      name: 'Stone lion',
-      contentType: 'image/png',
-      width: 1,
-      height: 1,
-      labels: [],
-      createdAt: '',
-    };
-    const copy: ImageInfo = {
-      id: 'copy1',
-      name: 'Stone lion',
-      folder: 'Library',
-      type: 'OBJECT',
-      contentType: 'image/png',
-      createdAt: '',
-    };
-    const useLibraryImage = vi.fn(async () => copy);
+  const lion = {
+    id: 'lib1',
+    name: 'Stone lion',
+    contentType: 'image/png',
+    width: 1,
+    height: 1,
+    labels: [],
+    createdAt: '',
+  };
+  const copy: ImageInfo = {
+    id: 'copy1',
+    name: 'Stone lion',
+    folder: 'Library',
+    type: 'OBJECT',
+    contentType: 'image/png',
+    createdAt: '',
+  };
+
+  /** The selector with the library open; `pick` chooses the lion in it. */
+  async function library(
+    useLibraryImage: () => Promise<ImageInfo>,
+    resetKey: string | null = null,
+  ) {
     TestBed.configureTestingModule({
       providers: [
         { provide: BoardStore, useValue: { useLibraryImage } },
@@ -280,6 +284,7 @@ describe('ImageSelector, from the image library', () => {
     const fixture = TestBed.createComponent(ImageSelector);
     fixture.componentRef.setInput('imageType', 'OBJECT');
     fixture.componentRef.setInput('title', 'Image');
+    fixture.componentRef.setInput('resetKey', resetKey);
     const chosen: ImageInfo[] = [];
     fixture.componentInstance.imageChosen.subscribe((i) => chosen.push(i));
     fixture.detectChanges();
@@ -289,7 +294,17 @@ describe('ImageSelector, from the image library', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
-    (document.querySelector('button[aria-label="Choose Stone lion"]') as HTMLButtonElement).click();
+    const pick = () =>
+      (
+        document.querySelector('button[aria-label="Choose Stone lion"]') as HTMLButtonElement
+      ).click();
+    return { fixture, el, chosen, pick };
+  }
+
+  it('opens the library, copies the chosen picture into the campaign and chooses that copy', async () => {
+    const useLibraryImage = vi.fn(async () => copy);
+    const { fixture, el, chosen, pick } = await library(useLibraryImage);
+    pick();
     await fixture.whenStable();
     fixture.detectChanges();
 
@@ -297,5 +312,20 @@ describe('ImageSelector, from the image library', () => {
     expect(chosen).toEqual([copy]);
     expect(el.querySelector('app-library-picker')).toBeNull();
     expect(el.querySelector('.hint')?.textContent?.trim()).toBe('Image: Stone lion');
+  });
+
+  it('does not choose the copy for another map shown while it was being made', async () => {
+    let finish!: (image: ImageInfo) => void;
+    const { fixture, chosen, pick } = await library(
+      () => new Promise((resolve) => (finish = resolve)),
+      'map1',
+    );
+    pick();
+    fixture.componentRef.setInput('resetKey', 'map2');
+    fixture.detectChanges();
+    finish(copy);
+    await fixture.whenStable();
+
+    expect(chosen).toEqual([]);
   });
 });

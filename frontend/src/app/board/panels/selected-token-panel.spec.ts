@@ -117,6 +117,17 @@ describe('SelectedTokenPanel', () => {
     expect(edits).toEqual([]);
   });
 
+  it("puts the token's name back when the name is cleared", () => {
+    const { fixture, el } = setup(npc);
+    const name = field(el, 'Name') as HTMLInputElement;
+    name.dispatchEvent(new Event('focus'));
+    name.value = '';
+    name.dispatchEvent(new Event('change'));
+    name.dispatchEvent(new Event('blur'));
+    fixture.detectChanges();
+    expect(name.value).toBe('Goblin');
+  });
+
   it('offers to clear the picture only when there is one, after confirming', () => {
     const withPic = setup({ ...npc, imageId: 'img1' });
     const cleared: string[] = [];
@@ -202,6 +213,23 @@ describe('SelectedTokenPanel', () => {
       { tokenId: 'pc1', visionRadius: 12 },
       { tokenId: 'pc1', visionRadius: 0 },
     ]);
+  });
+
+  it('keeps the vision when its field is cleared, and caps it at the most there is', () => {
+    const { fixture, el } = setup({ ...dormantPc, visionRadius: 6 });
+    const changes: number[] = [];
+    fixture.componentInstance.visionChange.subscribe((change) => changes.push(change.visionRadius));
+    const vision = field(el, 'Vision') as HTMLInputElement;
+
+    vision.value = '';
+    vision.dispatchEvent(new Event('change'));
+    expect(changes).toEqual([]);
+    expect(vision.value).toBe('6');
+
+    vision.value = '99';
+    vision.dispatchEvent(new Event('change'));
+    expect(changes).toEqual([30]);
+    expect(vision.max).toBe('30');
   });
 
   it('lets a player edit the name, color and picture but hides GM-only controls', () => {

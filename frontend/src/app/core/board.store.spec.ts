@@ -47,9 +47,15 @@ function setup(board: () => Observable<BoardSnapshot>, me: SessionInfo = gm) {
     bodies: [] as unknown[],
     connect: (_s: string, _p: string, _gm: boolean, h: SocketHandlers) => (handlers = h),
     disconnect: () => undefined,
+    /** Set to drop what is sent, as the real socket does while offline. */
+    offline: false,
     send(destination: string, body?: unknown) {
+      if (this.offline) {
+        return false;
+      }
       this.sent.push(destination);
       this.bodies.push(body);
+      return true;
     },
   };
   const api = { board: vi.fn(board) };
@@ -80,6 +86,47 @@ describe('BoardStore', () => {
     sessionStorage.clear();
   });
 
+  describe('commands for a given map', () => {
+    it('adds tokens and objects to, and changes tokens on, the map given rather than the one shown', async () => {
+      const { store, socket, connected } = setup(() => of(snapshot('m1', 'm2')));
+      await connected();
+      expect(store.activeMap()?.id).toBe('m1');
+
+      store.addToken({ label: 'Orc' } as never, 'm2');
+      store.addObject({ name: 'Chair' } as never, 'm2');
+      store.updateToken({ tokenId: 't', label: 'Orc', color: '#000', imageId: null }, 'm2');
+      store.addToken({ label: 'Rat' } as never);
+      expect(socket.sent).toEqual([
+        'ping',
+        'map/m2/token/add',
+        'map/m2/object/add',
+        'map/m2/token/update',
+        'map/m1/token/add',
+      ]);
+    });
+  });
+
+  describe('sending while offline', () => {
+    it('says a change was not saved when the connection is down', async () => {
+      const { store, socket, connected } = setup(() => of(snapshot('m1')));
+      await connected();
+      store.addMap('Cellar');
+      expect(store.lastError()).toBeNull();
+
+      socket.offline = true;
+      store.addMap('Attic');
+      expect(store.lastError()).toContain('not saved');
+    });
+
+    it('keeps quiet about the heartbeat', async () => {
+      const { store, socket, connected } = setup(() => of(snapshot('m1')));
+      await connected();
+      socket.offline = true;
+      vi.advanceTimersByTime(60_000);
+      expect(store.lastError()).toBeNull();
+    });
+  });
+
   describe('players joining', () => {
     const pia = { id: 'p-pia', displayName: 'Pia', role: 'PLAYER', presence: 'CONNECTED' } as const;
     const bo = { id: 'p-bo', displayName: 'Bo', role: 'PLAYER', presence: 'DISCONNECTED' } as const;
@@ -103,6 +150,26 @@ describe('BoardStore', () => {
       event({ type: 'PARTICIPANT_JOINED', participant: bo });
       event({ type: 'PARTICIPANT_CONNECTED', participant: bo });
 
+      expect(store.newPlayers()).toEqual([]);
+    });
+
+    it('forgets the players who joined when the tab enters another campaign', async () => {
+      const { store, connected, event } = setup(withBo);
+      await connected();
+      event({ type: 'PARTICIPANT_JOINED', participant: pia });
+
+      store.enter({ ...gm, role: 'PLAYER' }); // the same campaign, as a player
+      expect(store.newPlayers().map((p) => p.displayName)).toEqual(['Pia']);
+      store.enter({ ...gm, sessionId: 's2', participantId: 'gm-2' });
+      expect(store.newPlayers()).toEqual([]);
+    });
+
+    it('forgets the players who joined when the tab leaves the campaign', async () => {
+      const { store, connected, event } = setup(withBo);
+      await connected();
+      event({ type: 'PARTICIPANT_JOINED', participant: pia });
+
+      await store.leave();
       expect(store.newPlayers()).toEqual([]);
     });
 

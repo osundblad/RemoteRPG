@@ -3,6 +3,7 @@ import {
   DEFAULT_VISION_RADIUS,
   ImageInfo,
   ImageUrlBuilder,
+  MAX_VISION_RADIUS,
   Participant,
   Token,
 } from '../../core/models';
@@ -78,9 +79,9 @@ import { ImageColorSelector } from '../image-color-selector';
                 <input
                   type="number"
                   min="0"
-                  max="30"
+                  [max]="maxVision"
                   [value]="t.visionRadius"
-                  (change)="visionChange.emit({ tokenId: t.id, visionRadius: radiusOf($event) })"
+                  (change)="onVision($event)"
                 />
               </label>
               @if (t.visionRadius === 0) {
@@ -176,19 +177,47 @@ export class SelectedTokenPanel {
     });
   }
 
-  /** Sends the new name, unless nothing changed (or it is blank). */
+  protected readonly maxVision = MAX_VISION_RADIUS;
+
+  /** Sends the new name, unless nothing changed; a blank name puts the token's name back. */
   protected onName(event: Event): void {
-    this.name.set((event.target as HTMLInputElement).value.trim());
+    const field = event.target as HTMLInputElement;
     const token = this.token();
-    const label = this.name();
-    if (token && label && label !== token.label) {
+    const label = field.value.trim();
+    if (!token) {
+      return;
+    }
+    if (!label) {
+      field.value = token.label;
+      this.name.set(token.label);
+      return;
+    }
+    this.name.set(label);
+    if (label !== token.label) {
       this.edited.emit({ tokenId: token.id, label });
     }
   }
 
-  protected radiusOf(event: Event): number {
-    const value = Math.round(Number((event.target as HTMLInputElement).value));
-    return Number.isFinite(value) ? Math.max(0, Math.min(30, value)) : this.defaultVision();
+  /**
+   * Sends the vision typed, within 0 (off) to the most there is. A cleared field (or one that is not a number) puts the
+   * token's vision back rather than turning it off: 0 is typed when that is meant.
+   */
+  protected onVision(event: Event): void {
+    const field = event.target as HTMLInputElement;
+    const token = this.token();
+    const value = Math.round(Number(field.value));
+    if (!token) {
+      return;
+    }
+    if (!field.value.trim() || !Number.isFinite(value)) {
+      field.value = String(token.visionRadius);
+      return;
+    }
+    const visionRadius = Math.max(0, Math.min(MAX_VISION_RADIUS, value));
+    field.value = String(visionRadius);
+    if (visionRadius !== token.visionRadius) {
+      this.visionChange.emit({ tokenId: token.id, visionRadius });
+    }
   }
 
   protected ownerOf(event: Event): string | null {

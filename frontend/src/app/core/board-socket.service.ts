@@ -106,15 +106,16 @@ export class BoardSocketService {
     }
   }
 
-  /** Sends a command to {@code /app/session/{id}/{path}}. Silently dropped while offline. */
-  send(path: string, body: unknown = {}): void {
+  /** Sends a command to {@code /app/session/{id}/{path}}; false when it was dropped, as nothing is sent offline. */
+  send(path: string, body: unknown = {}): boolean {
     if (!this.client?.connected || !this.sessionId) {
-      return;
+      return false;
     }
     this.client.publish({
       destination: `/app/session/${this.sessionId}/${path}`,
       body: JSON.stringify(body),
       headers: { 'content-type': 'application/json' },
     });
+    return true;
   }
 }

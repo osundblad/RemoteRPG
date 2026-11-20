@@ -61,6 +61,8 @@ const SYNC_RETRY_MS = 1000;
 const SYNC_RETRY_MAX_MS = 30_000;
 /** How long an ask for a new map waits for it to arrive. */
 const MAP_ASK_MS = 10_000;
+/** Said when a change could not be sent: the connection is down. */
+const NOT_SENT = 'Not connected: that change was not saved. Make it again once the board is back.';
 
 @Injectable({ providedIn: 'root' })
 export class BoardStore {
@@ -173,6 +175,9 @@ export class BoardStore {
   /** Puts this tab in the campaign; the browser's other campaigns stay logged in for other tabs. */
   enter(info: SessionInfo): void {
     setTabParticipant(info.participantId);
+    if (this.me()?.sessionId !== info.sessionId) {
+      this.newPlayers.set([]); // they joined the campaign this tab was in before
+    }
     this.me.set(info);
     this.board.set(null);
     this.rolls.set([]);
@@ -231,12 +236,12 @@ export class BoardStore {
 
   /** Owner: makes a participant a GM or a player. */
   setParticipantRole(participantId: string, role: Role): void {
-    this.socket.send(`participant/${participantId}/role`, { role });
+    this.send(`participant/${participantId}/role`, { role });
   }
 
   /** Owner: gives the campaign to another GM who is signed in. */
   transferOwnership(participantId: string): void {
-    this.socket.send(`participant/${participantId}/owner`);
+    this.send(`participant/${participantId}/owner`);
   }
 
   /** GM: adds a user who has signed in, by email, as a player. */
@@ -270,6 +275,7 @@ export class BoardStore {
     this.stopHeartbeat();
     this.socket.disconnect();
     this.me.set(null);
+    this.newPlayers.set([]);
     this.board.set(null);
     this.rolls.set([]);
     this.resetSheets();
@@ -310,26 +316,26 @@ export class BoardStore {
 
   addMap(name = ''): void {
     this.mapsAsked.push(Date.now());
-    this.socket.send('maps/add', { name });
+    this.send('maps/add', { name });
   }
 
   renameMap(mapId: string, name: string): void {
-    this.socket.send(`map/${mapId}/rename`, { name });
+    this.send(`map/${mapId}/rename`, { name });
   }
 
   /** Puts the map tabs in a new order; {@code leftFirst} lists every map. */
   reorderMaps(leftFirst: string[]): void {
     this.board.update((board) => (board ? withMapOrder(board, leftFirst) : board));
-    this.socket.send('maps/reorder', { mapIds: leftFirst });
+    this.send('maps/reorder', { mapIds: leftFirst });
   }
 
   /** Shows a map to the players, or hides it again. */
   setMapRevealed(mapId: string, revealed: boolean): void {
-    this.socket.send(`map/${mapId}/reveal`, { revealed });
+    this.send(`map/${mapId}/reveal`, { revealed });
   }
 
   removeMap(mapId: string): void {
-    this.socket.send(`map/${mapId}/remove`);
+    this.send(`map/${mapId}/remove`);
   }
 
   /** Fog of war options of the shown map. */
@@ -445,8 +451,9 @@ export class BoardStore {
 
   // ---- commands on the shown map (GM; players can draw and clear player drawings) ----
 
-  addToken(command: AddTokenCommand): void {
-    this.sendToMap('token/add', command);
+  /** Adds a token to the shown map, or to the map given (e.g. the one shown when its picture began to upload). */
+  addToken(command: AddTokenCommand, mapId = this.activeMap()?.id): void {
+    this.sendToMap('token/add', command, mapId);
   }
 
   /** GM only: copies tokens from other maps onto the shown one, side by side from (x, y), as the same characters. */
@@ -455,7 +462,7 @@ export class BoardStore {
   }
 
   updateSettings(settings: SessionSettings): void {
-    this.socket.send('settings', settings);
+    this.send('settings', settings);
   }
 
   assignOwner(tokenId: string, ownerParticipantId: string | null): void {
@@ -463,8 +470,8 @@ export class BoardStore {
   }
 
   /** Renames the token and sets its description, color and picture; the GM, or a player for a token they own. */
-  updateToken(command: UpdateTokenCommand): void {
-    this.sendToMap('token/update', command);
+  updateToken(command: UpdateTokenCommand, mapId = this.activeMap()?.id): void {
+    this.sendToMap('token/update', command, mapId);
   }
 
   /** With an {@code undoId} the server keeps the token (and the sheet that goes with it) for {@link restoreDeleted}. */
@@ -506,7 +513,7 @@ export class BoardStore {
    * own ids, and says so to everybody as it does for anything added.
    */
   restoreDeleted(undoId: string): void {
-    this.socket.send('undo/restore', { undoId });
+    this.send('undo/restore', { undoId });
   }
 
   setVision(tokenId: string, visionRadius: number): void {
@@ -593,9 +600,9 @@ export class BoardStore {
 
   // ---- objects ----
 
-  /** GM only: places a picture on the shown map. */
-  addObject(command: AddObjectCommand): void {
-    this.sendToMap('object/add', command);
+  /** GM only: places a picture on the shown map, or on the map given (e.g. the one shown when it began to upload). */
+  addObject(command: AddObjectCommand, mapId = this.activeMap()?.id): void {
+    this.sendToMap('object/add', command, mapId);
   }
 
   /** GM only: a hidden copy of the object, one square right of and below it, on top; it shows the same picture. */
@@ -780,7 +787,7 @@ export class BoardStore {
 
   /** GM only: removes a player and turns their tokens into GM tokens. */
   removeParticipant(participantId: string): void {
-    this.socket.send(`participant/${participantId}/remove`);
+    this.send(`participant/${participantId}/remove`);
   }
 
   private startHeartbeat(): void {
@@ -799,12 +806,12 @@ export class BoardStore {
 
   /** A player asks to jump to where the GM is looking. The GM answers with {@link publishGmView}. */
   requestGmView(): void {
-    this.socket.send('gm-view/request');
+    this.send('gm-view/request');
   }
 
   /** The GM shares the map and view a player asked for; the server forwards it only if that map is revealed. */
   publishGmView(view: GmView): void {
-    this.socket.send('gm-view/publish', view);
+    this.send('gm-view/publish', view);
   }
 
   // ---- dice ----
@@ -814,7 +821,7 @@ export class BoardStore {
    * by the GM and the roller. With {@code forPcs} (GM only) the dice are rolled once for each PC on the shown map.
    */
   roll(notation: string, hidden: boolean, forPcs = false): void {
-    this.socket.send('roll', {
+    this.send('roll', {
       notation,
       hidden,
       forPcs,
@@ -1281,7 +1288,7 @@ export class BoardStore {
       state.hasPending = true;
       return;
     }
-    this.socket.send(`map/${mapId}/${destination}`, payload);
+    this.send(`map/${mapId}/${destination}`, payload);
     const entry = { pending: undefined as unknown, hasPending: false };
     this.throttles.set(key, entry);
     setTimeout(() => {
@@ -1292,10 +1299,19 @@ export class BoardStore {
     }, THROTTLE_MS);
   }
 
-  private sendToMap(path: string, body: unknown = {}): void {
-    const mapId = this.activeMap()?.id;
+  /**
+   * Sends a command, or says it was not saved when the connection is down: the board may already show the change, and
+   * the snapshot loaded on reconnecting puts it back as the server has it.
+   */
+  private send(path: string, body?: unknown): void {
+    if (!this.socket.send(path, body)) {
+      this.lastError.set(NOT_SENT);
+    }
+  }
+
+  private sendToMap(path: string, body: unknown = {}, mapId = this.activeMap()?.id): void {
     if (mapId) {
-      this.socket.send(`map/${mapId}/${path}`, body);
+      this.send(`map/${mapId}/${path}`, body);
     }
   }
 

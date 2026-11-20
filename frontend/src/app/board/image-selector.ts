@@ -365,10 +365,15 @@ export class ImageSelector {
     this.pickingFromLibrary.set(false);
     this.usingLibrary.set(true);
     this.libraryError.set(false);
+    // What it was picked for (a map, a form): when that changes while the copy is made, it is not chosen for the new one.
+    const context = this.resetKey() ?? this.lastKey;
     try {
       const image = await this.store.useLibraryImage(picture, this.imageType());
       if (this.loaded && !this.images().some((i) => i.id === image.id)) {
         this.images.update((all) => [image, ...all]);
+      }
+      if ((this.resetKey() ?? this.lastKey) !== context) {
+        return;
       }
       this.chooseExisting(image);
     } catch {

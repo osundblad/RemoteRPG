@@ -11,6 +11,7 @@ import {
   untracked,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
+import { SerialEdits } from '../../core/serial-edits';
 import { BoardStore } from '../../core/board.store';
 import { fillDerived } from '../../core/derived-references';
 import { fileData, readGearFiles } from '../../core/gear-files';
@@ -70,6 +71,8 @@ export const HP_SAVE_DELAY_MS = 10_000;
 interface PendingHp {
   locationId: string | null;
   value: number;
+  /** The current HP saved when this was typed; when the saved value changes before it is saved, it is dropped. */
+  base: number | undefined;
 }
 
 /** The values being edited, as typed: stats, max HP and base armor points by id; empty means not set. */
@@ -909,7 +912,13 @@ export class CharacterSheetPanel {
   protected readonly minHp = MIN_CURRENT_HP;
   protected readonly sheet = signal<CharacterSheet | null>(null);
   protected readonly sheetGear = computed(() => gearOfKind(this.sheet()?.gear, false));
-  protected readonly sheetWeapons = computed(() => gearOfKind(this.sheet()?.gear, true));
+  /** The sheet's weapons, with the durability changed here and not saved yet. */
+  protected readonly sheetWeapons = computed(() => {
+    const edits = this.durabilities.edits();
+    return gearOfKind(this.sheet()?.gear, true).map((g) =>
+      g.id && edits.has(g.id) ? { ...g, durability: edits.get(g.id)! } : g,
+    );
+  });
   /** The sheet's derived values by the section they are shown in. */
   private readonly derivedBySection = computed(() => {
     const bySection = new Map<string, SheetValue[]>();
@@ -932,14 +941,12 @@ export class CharacterSheetPanel {
   /** Current HP changed here and not saved yet, by row key; they belong to {@link pendingTokenId}. */
   protected readonly pending = signal<ReadonlyMap<string, PendingHp>>(new Map());
   private pendingTokenId: string | null = null;
-  /** Experience changed with + and - and not saved yet, by skill name. */
-  private readonly experienceEdits = signal<ReadonlyMap<string, number>>(new Map());
-  /** Saves one experience change at a time, in order. */
-  private experienceSaving: Promise<unknown> = Promise.resolve();
-  /** Stat modifiers changed with - and + and not saved yet, by stat id. */
-  private readonly modifierEdits = signal<ReadonlyMap<string, number>>(new Map());
-  /** Saves one stat modifier change at a time, in order. */
-  private modifierSaving: Promise<unknown> = Promise.resolve();
+  /** Experience changed with + and -, by skill name. */
+  private readonly experience = new SerialEdits<string, number>();
+  /** Stat modifiers changed with - and +, by stat id. */
+  private readonly modifiers = new SerialEdits<string, number>();
+  /** What is left of weapons' durability, changed with - and +, by gear id. */
+  private readonly durabilities = new SerialEdits<string, number>();
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
   /** Only the id: the token object is replaced whenever it moves, which must not reload the sheet. */
   private readonly tokenId = computed(() => this.token().id);
@@ -967,7 +974,7 @@ export class CharacterSheetPanel {
   protected readonly statRows = computed(() => {
     const sheet = this.sheet();
     const values = new Map((sheet?.stats ?? []).map((v) => [v.statId, v]));
-    const edits = this.modifierEdits();
+    const edits = this.modifiers.edits();
     return this.stats()
       .filter((s) => s.id && values.has(s.id))
       .map((s) => {
@@ -1133,7 +1140,10 @@ export class CharacterSheetPanel {
     effect(() => {
       const changed = this.store.changedSheet();
       if (changed && changed.tokenIds.includes(untracked(this.tokenId))) {
-        untracked(() => this.sheet.set(changed));
+        untracked(() => {
+          this.sheet.set(changed);
+          this.dropOverriddenHp(changed);
+        });
       }
     });
     effect(() => {
@@ -1207,18 +1217,23 @@ export class CharacterSheetPanel {
     }
   }
 
-  /** Sets what is left of a weapon's durability at once. */
-  protected async setDurability(weapon: Gear, durability: number): Promise<void> {
+  /**
+   * Sets what is left of a weapon's durability at once; changes made quickly one after another are saved in order, each
+   * from the value shown.
+   */
+  protected setDurability(weapon: Gear, durability: number): void {
     const tokenId = this.tokenId();
     this.problems.set([]);
-    try {
-      const sheet = await this.store.setSheetWeaponDurability(tokenId, weapon.id!, durability);
-      if (this.tokenId() === tokenId) {
-        this.sheet.set(sheet);
+    this.durabilities.set(weapon.id!, durability, async () => {
+      try {
+        const sheet = await this.store.setSheetWeaponDurability(tokenId, weapon.id!, durability);
+        if (this.tokenId() === tokenId) {
+          this.sheet.set(sheet);
+        }
+      } catch (e) {
+        this.problems.set([errorText(e, 'Could not change the durability.')]);
       }
-    } catch (e) {
-      this.problems.set([errorText(e, 'Could not change the durability.')]);
-    }
+    });
   }
 
   /** Puts a copy of the piece of the library picked in the form, on; a weapon at full durability. */
@@ -1373,8 +1388,9 @@ export class CharacterSheetPanel {
   private async load(tokenId: string): Promise<void> {
     this.sheet.set(null);
     this.draft.set(null);
-    this.experienceEdits.set(new Map());
-    this.modifierEdits.set(new Map());
+    this.experience.clear();
+    this.modifiers.clear();
+    this.durabilities.clear();
     this.problems.set([]);
     this.notice.set(null);
     try {
@@ -1412,7 +1428,7 @@ export class CharacterSheetPanel {
       if (value === stored) {
         next.delete(key);
       } else {
-        next.set(key, { locationId, value });
+        next.set(key, { locationId, value, base: stored });
       }
       return next;
     });
@@ -1442,13 +1458,41 @@ export class CharacterSheetPanel {
       ...rows.filter((r) => r.locationId === null),
     ]) {
       if (stored.get(row.key) !== row.max) {
-        healed.set(row.key, { locationId: row.locationId, value: row.max });
+        healed.set(row.key, {
+          locationId: row.locationId,
+          value: row.max,
+          base: stored.get(row.key),
+        });
       }
     }
     this.problems.set([]);
     this.pendingTokenId = this.tokenId();
     this.pending.set(healed);
     void this.save();
+  }
+
+  /**
+   * Someone else changed a current HP typed here and not saved yet (the GM's damage in the hit point figure, say): the
+   * newer value stands, and what was typed before it is not saved over it.
+   */
+  private dropOverriddenHp(sheet: CharacterSheet): void {
+    const saved = (p: PendingHp) =>
+      p.locationId === null
+        ? sheet.total?.current
+        : sheet.locations.find((l) => l.locationId === p.locationId)?.current;
+    const pending = this.pending();
+    const kept = new Map([...pending].filter(([, p]) => saved(p) === p.base));
+    if (kept.size === pending.size) {
+      return;
+    }
+    this.pending.set(kept);
+    if (!kept.size) {
+      clearTimeout(this.saveTimer);
+      this.pendingTokenId = null;
+    }
+    this.notice.set(
+      'The HP was changed by someone else meanwhile, so the HP typed here was not saved.',
+    );
   }
 
   /** Saves the current HP changed here, if any. */
@@ -1629,7 +1673,7 @@ export class CharacterSheetPanel {
   /** The experience the buttons change: for the GM, what is held back from the player. */
   protected experienceOf(skill: CharacterSheet['skills'][number]): number {
     return (
-      this.experienceEdits().get(skill.name) ??
+      this.experience.edits().get(skill.name) ??
       (this.isGm() ? skill.heldExperience : skill.experience) ??
       0
     );
@@ -1644,17 +1688,7 @@ export class CharacterSheetPanel {
       return;
     }
     const tokenId = this.tokenId();
-    this.experienceEdits.update((map) => new Map(map).set(skill, value));
-    const settled = () =>
-      this.experienceEdits.update((map) => {
-        if (map.get(skill) !== value) {
-          return map;
-        }
-        const next = new Map(map);
-        next.delete(skill);
-        return next;
-      });
-    this.experienceSaving = this.experienceSaving.then(async () => {
+    this.experience.set(skill, value, async () => {
       try {
         const sheet = await this.store.setExperience(tokenId, skill, value);
         if (this.tokenId() === tokenId) {
@@ -1662,8 +1696,6 @@ export class CharacterSheetPanel {
         }
       } catch (e) {
         this.problems.set([errorText(e, 'Could not change the experience.')]);
-      } finally {
-        settled();
       }
     });
   }
@@ -1682,17 +1714,7 @@ export class CharacterSheetPanel {
    */
   protected setModifier(statId: string, modifier: number): void {
     const tokenId = this.tokenId();
-    this.modifierEdits.update((map) => new Map(map).set(statId, modifier));
-    const settled = () =>
-      this.modifierEdits.update((map) => {
-        if (map.get(statId) !== modifier) {
-          return map;
-        }
-        const next = new Map(map);
-        next.delete(statId);
-        return next;
-      });
-    this.modifierSaving = this.modifierSaving.then(async () => {
+    this.modifiers.set(statId, modifier, async () => {
       try {
         const sheet = await this.store.setStatModifier(tokenId, statId, modifier);
         if (this.tokenId() === tokenId) {
@@ -1700,8 +1722,6 @@ export class CharacterSheetPanel {
         }
       } catch (e) {
         this.problems.set([errorText(e, 'Could not change the stat.')]);
-      } finally {
-        settled();
       }
     });
   }
@@ -1711,7 +1731,7 @@ export class CharacterSheetPanel {
     this.granting.set(true);
     this.problems.set([]);
     try {
-      await this.experienceSaving;
+      await this.experience.settled();
       const sheet = await this.store.grantHeldExperience(tokenId);
       if (this.tokenId() === tokenId) {
         this.sheet.set(sheet);

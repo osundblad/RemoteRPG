@@ -1191,6 +1191,9 @@ export class BoardPage {
 
   /** Uploads the image if a new one was chosen, then places the object in the middle of the view. */
   protected async addObject(object: NewObject): Promise<void> {
+    // Where it goes is decided now: another map may be shown by the time the picture is uploaded.
+    const mapId = this.store.activeMap()?.id;
+    const center = this.canvas().viewCenter();
     let imageId = object.imageId;
     if (object.image) {
       try {
@@ -1200,20 +1203,22 @@ export class BoardPage {
         return;
       }
     }
-    const center = this.canvas().viewCenter();
     // A GM naming an Object "Chair [1-4]" adds one object per number in the range.
     const names = expandRange(object.name);
     names.forEach((name) => {
-      this.store.addObject({
-        name,
-        imageId,
-        x: center.x,
-        y: center.y,
-        width: object.width,
-        height: object.height,
-        round: object.round,
-        color: object.color,
-      });
+      this.store.addObject(
+        {
+          name,
+          imageId,
+          x: center.x,
+          y: center.y,
+          width: object.width,
+          height: object.height,
+          round: object.round,
+          color: object.color,
+        },
+        mapId,
+      );
     });
   }
 
@@ -1713,6 +1718,12 @@ export class BoardPage {
   }
 
   protected async addToken(token: NewToken): Promise<void> {
+    // A GM naming an NPC "Orc [2-5]" adds one token per number in the range. Each goes on a free place near the
+    // middle of the view, so new tokens do not land on top of those there. Where they go is decided now: another
+    // map may be shown by the time the picture is uploaded.
+    const map = this.store.activeMap();
+    const labels = token.type === 'NPC' ? expandRange(token.label) : [token.label];
+    const spots = freeSpots(this.canvas().viewCenter(), labels.length, map?.tokens ?? [], SPREAD);
     let imageId: string | null = token.imageId;
     if (token.image) {
       try {
@@ -1722,28 +1733,22 @@ export class BoardPage {
         return;
       }
     }
-    // A GM naming an NPC "Orc [2-5]" adds one token per number in the range. Each goes on a free place near the
-    // middle of the view, so new tokens do not land on top of those there.
-    const labels = token.type === 'NPC' ? expandRange(token.label) : [token.label];
-    const spots = freeSpots(
-      this.canvas().viewCenter(),
-      labels.length,
-      this.store.activeMap()?.tokens ?? [],
-      SPREAD,
-    );
     labels.forEach((label, i) => {
-      this.store.addToken({
-        type: token.type,
-        label,
-        description: token.description,
-        x: spots[i].x,
-        y: spots[i].y,
-        color: token.color,
-        // The server assigns players' own tokens to them whatever is sent here.
-        ownerParticipantId: token.ownerParticipantId,
-        imageId,
-        sheet: token.sheet ?? null,
-      });
+      this.store.addToken(
+        {
+          type: token.type,
+          label,
+          description: token.description,
+          x: spots[i].x,
+          y: spots[i].y,
+          color: token.color,
+          // The server assigns players' own tokens to them whatever is sent here.
+          ownerParticipantId: token.ownerParticipantId,
+          imageId,
+          sheet: token.sheet ?? null,
+        },
+        map?.id,
+      );
     });
   }
 
@@ -1788,9 +1793,11 @@ export class BoardPage {
    * field sends its value on blur, which comes after the click that selected another token.
    */
   private changeToken(tokenId: string, change: TokenChange): void {
-    const command = tokenUpdate(this.allTokens(), tokenId, change);
+    // To the token's own map, which need not be the one shown now (after a picture's upload, say).
+    const map = this.store.board()?.maps.find((m) => m.tokens.some((t) => t.id === tokenId));
+    const command = tokenUpdate(map?.tokens ?? [], tokenId, change);
     if (command) {
-      this.store.updateToken(command);
+      this.store.updateToken(command, map?.id);
     }
   }
 
