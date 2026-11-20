@@ -65,13 +65,15 @@ the board instead of making it narrower, only one of the two panels is open at a
 closed), the top bar's buttons show only their icons, and turning the device fits the board to the screen again. When others roll dice while the Dice section is hidden, its icon counts
 the new rolls until you show it.
 
-To keep the dice in view all the time, press **Pin** by the **Dice** heading: Dice then stays at the bottom of the
-right panel, under whichever section you pick (alone, it fills the panel), and its icon stays lit. Clicking the Dice
+Dice is pinned at first, to keep the rolls in view all the time: it stays at the bottom of the right panel, under
+whichever section you pick (alone, it fills the panel), and its icon stays lit. Clicking the Dice
 icon then puts the cursor in the dice field. Press **Unpin** to make Dice a section like the others. The pin is
 remembered in your browser.
 
-**Play** on the left can be pinned the same way, at the top: **Pin** by its heading keeps Move, Fit view and **Update
-FoW** in view above whichever left section you pick (a PC's sheet, say, which selecting a PC brings up below it).
+**Play** on the left is pinned the same way, at the top: Move, Fit view and **Update FoW** stay in view above
+whichever left section you pick (a PC's sheet, say, which selecting a PC brings up below it); **Unpin** by its
+heading makes it a section like the others. On a narrow screen, where a panel lies over the board, opening one panel
+puts the other away, pinned sections too, until you click one of its icons.
 
 **Help** at the right end of the top bar opens this guide in a new tab, so the game stays open in its own.
 

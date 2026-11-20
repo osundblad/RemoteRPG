@@ -78,7 +78,7 @@ import { TokenList } from './token-list';
   ],
   template: `
     @if (board(); as b) {
-      @if (shown() || dicePinned()) {
+      @if (open()) {
         <div class="column">
           @if (shown(); as section) {
             <div class="content" role="region" [attr.aria-label]="labelOf(section)">
@@ -388,7 +388,7 @@ import { TokenList } from './token-list';
     }
   `,
   host: {
-    '[class.collapsed]': 'shown() === null && !dicePinned()',
+    '[class.collapsed]': '!open()',
   },
 })
 export class SidePanel {
@@ -538,6 +538,10 @@ export class SidePanel {
 
   /** Whether Dice stays in view below the section shown, remembered in this browser. */
   protected readonly dicePinned = signal(loadPinned());
+  /** Put away by {@link hide} (pinned Dice too), until an icon is picked or a section is asked for. */
+  private readonly stowed = signal(false);
+  /** Whether the panel shows anything: a section, or pinned Dice. */
+  readonly open = computed(() => !this.stowed() && (this.shown() !== null || this.dicePinned()));
   private readonly dicePanel = viewChild(DicePanel);
 
   /**
@@ -561,13 +565,18 @@ export class SidePanel {
   /** Shows the section of the clicked icon; clicking the shown one hides the panel. */
   protected pick(id: string): void {
     if (id === 'Dice' && this.dicePinned()) {
-      this.dicePanel()?.focusField(); // already in view: ready to roll
+      if (this.stowed()) {
+        this.stowed.set(false); // back in view
+      } else {
+        this.dicePanel()?.focusField(); // already in view: ready to roll
+      }
       return;
     }
     this.show(this.shown() === id ? null : (id as SectionName));
   }
 
   private show(section: SectionName | null): void {
+    this.stowed.set(false);
     this.picked.set(section);
     saveSection(SECTION_KEY, section);
   }
@@ -576,7 +585,7 @@ export class SidePanel {
   private follow(section: SectionName): void {
     const mode = this.settings.selectionFollow();
     // Pinned Dice keeps the panel open, so "if open" brings up the section above it.
-    if (mode === 'never' || (mode === 'ifOpen' && this.shown() === null && !this.dicePinned())) {
+    if (mode === 'never' || (mode === 'ifOpen' && !this.open())) {
       return;
     }
     if (this.shown() !== section) {
@@ -619,6 +628,7 @@ export class SidePanel {
 
   constructor() {
     effect(() => this.sectionShown.emit(this.shown()));
+    effect(() => this.openChanged.emit(this.open()));
     effect(() => {
       const rolls = this.rolls();
       const loaded = !!this.board();
@@ -675,10 +685,13 @@ export class SidePanel {
 
   /** The section shown, or null while the panel is hidden, as it changes (the page closes the other panel on a phone). */
   readonly sectionShown = output<string | null>();
+  /** Whether the panel shows anything ({@link open}), for the page to keep one panel open on a narrow screen. */
+  readonly openChanged = output<boolean>();
 
-  /** Hides the panel, as clicking the shown section's icon does. */
+  /** Hides the panel, pinned Dice too, until an icon is picked (on a narrow screen, so the board is in sight). */
   hide(): void {
     this.show(null);
+    this.stowed.set(true);
   }
 
   /** Shows a section, as when its icon is picked; for the getting-started card's buttons. */
@@ -739,11 +752,12 @@ export class SidePanel {
 const SECTION_KEY = 'rrpg.sidePanelSection';
 const DICE_PINNED_KEY = 'rrpg.dicePinned';
 
+/** Pinned unless this browser chose otherwise, so no roll goes unseen from the start. */
 function loadPinned(): boolean {
   try {
-    return localStorage.getItem(DICE_PINNED_KEY) === 'true';
+    return localStorage.getItem(DICE_PINNED_KEY) !== 'false';
   } catch {
-    return false;
+    return true;
   }
 }
 

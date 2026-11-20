@@ -177,11 +177,12 @@ const TOOL_COLUMNS = 4;
 const SECTION_KEY = 'rrpg.toolbarSection';
 const PLAY_PINNED_KEY = 'rrpg.playPinned';
 
+/** Pinned unless this browser chose otherwise, so Move and Update FoW stay in view from the start. */
 function loadPlayPinned(): boolean {
   try {
-    return localStorage.getItem(PLAY_PINNED_KEY) === 'true';
+    return localStorage.getItem(PLAY_PINNED_KEY) !== 'false';
   } catch {
-    return false;
+    return true;
   }
 }
 
@@ -230,7 +231,7 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
       (nudged)="nudgeSection($event.id, $event.delta)"
     />
 
-    @if (shown() || playPinned()) {
+    @if (open()) {
       <div class="column" [class.sheet]="shown() === 'Sheet'">
         @if (playPinned()) {
           <div class="content dock" role="region" aria-label="Play">
@@ -639,7 +640,7 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
     }
   `,
   host: {
-    '[class.collapsed]': 'shown() === null && !playPinned()',
+    '[class.collapsed]': '!open()',
   },
 })
 export class BoardToolbar {
@@ -668,6 +669,8 @@ export class BoardToolbar {
   readonly board = input<BoardState | null>(null);
   /** The section shown, or null while the toolbar is hidden; the page sizes the column by it. */
   readonly sectionShown = output<ToolSection | null>();
+  /** Whether the panel shows anything ({@link open}), for the page to keep one panel open on a narrow screen. */
+  readonly openChanged = output<boolean>();
   /** The notes of the map shown; for players the server only sends the published ones. */
   readonly notes = input<readonly Note[]>([]);
   /** A note of the list was double-clicked (or Enter pressed on it): open its window. */
@@ -751,6 +754,10 @@ export class BoardToolbar {
 
   /** Whether Play stays in view at the top, above the section shown; remembered in this browser. */
   readonly playPinned = signal(loadPlayPinned());
+  /** Put away by {@link hide} (pinned Play too), until an icon is picked or a section is asked for. */
+  private readonly stowed = signal(false);
+  /** Whether the panel shows anything: a section, or pinned Play. */
+  readonly open = computed(() => !this.stowed() && (this.shown() !== null || this.playPinned()));
 
   /**
    * Pins Play at the top, or takes it back among the sections. Pinning from the Play section leaves Play alone in the
@@ -769,6 +776,7 @@ export class BoardToolbar {
   /** Shows the section of the clicked icon; clicking the shown one hides it. Pinned Play is in view already. */
   protected pick(id: string): void {
     if (id === 'Play' && this.playPinned()) {
+      this.stowed.set(false); // in view already, or back in view
       return;
     }
     this.show(this.shown() === id ? null : (id as ToolSection));
@@ -778,9 +786,10 @@ export class BoardToolbar {
   protected readonly touchScreen =
     typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
-  /** Hides the tools panel, as clicking the shown section's icon does. */
+  /** Hides the tools panel, pinned Play too, until an icon is picked (on a narrow screen, so the board is in sight). */
   hide(): void {
     this.show(null);
+    this.stowed.set(true);
   }
 
   /** Shows the Sheet section, the one home of the character sheets (the side panel's Sheet button asks for it). */
@@ -789,6 +798,7 @@ export class BoardToolbar {
   }
 
   private show(section: ToolSection | null): void {
+    this.stowed.set(false);
     this.picked.set(section);
     saveSection(SECTION_KEY, section);
   }
@@ -815,6 +825,7 @@ export class BoardToolbar {
 
   constructor() {
     effect(() => this.sectionShown.emit(this.shown()));
+    effect(() => this.openChanged.emit(this.open()));
     // The first colors (the drawing color is random per player) are kept as recently used, for the arrow keys too.
     let seeded = false;
     effect(() => {

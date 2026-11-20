@@ -263,6 +263,7 @@ function randomDrawColor(): string {
         [sheetToken]="pinnedToken()"
         [board]="store.board()"
         (sectionShown)="toolbarSection.set($event)"
+        (openChanged)="toolbarOpen.set($event)"
         [notes]="store.activeMap()?.notes ?? []"
         (noteOpened)="notes()?.open($event)"
         (noteRevealChange)="notes()?.setRevealed($event.id, $event.revealed)"
@@ -364,6 +365,7 @@ function randomDrawColor(): string {
       />
 
       <app-side-panel
+        (openChanged)="sideOpen.set($event)"
         [board]="store.board()"
         [map]="store.activeMap()"
         [me]="store.viewer()"
@@ -417,7 +419,6 @@ function randomDrawColor(): string {
         (tokenRevealChange)="store.setTokenRevealed($event.tokenId, $event.revealed)"
         (removeParticipant)="participantToRemove.set($event)"
         (sheetRequested)="toolbar()?.showSheet()"
-        (sectionShown)="sideSection.set($event)"
         [selectedObject]="selectedObject()"
         [loadObjectImages]="loadObjectImages"
         (objectPicked)="selectObject($event)"
@@ -611,8 +612,9 @@ export class BoardPage {
   /** The note windows and the question before deleting a note. */
   protected readonly notes = viewChild(BoardNotes);
   protected readonly sidePanel = viewChild(SidePanel);
-  /** The section the side panel shows, or null while it is hidden. */
-  protected readonly sideSection = signal<string | null>(null);
+  /** Whether each panel shows anything (a section, or its pinned one), as the panels report it. */
+  protected readonly toolbarOpen = signal(false);
+  protected readonly sideOpen = signal(false);
   /** A narrow screen (a tablet held upright, a phone), where the panels lie over the board: one at a time. */
   private readonly narrow = signal(matchesMedia(NARROW_SCREEN));
 
@@ -1387,13 +1389,14 @@ export class BoardPage {
     const changed = (e: MediaQueryListEvent) => this.narrow.set(e.matches);
     media?.addEventListener('change', changed);
     inject(DestroyRef).onDestroy(() => media?.removeEventListener('change', changed));
+    // Open is a section or a pinned one (Play, Dice) in view; the panel opened last puts the other away.
     effect(() => {
-      if (this.toolbarSection() && untracked(this.narrow)) {
+      if (this.toolbarOpen() && untracked(this.narrow)) {
         untracked(() => this.sidePanel()?.hide());
       }
     });
     effect(() => {
-      if (this.sideSection() && untracked(this.narrow)) {
+      if (this.sideOpen() && untracked(this.narrow)) {
         untracked(() => this.toolbar()?.hide());
       }
     });

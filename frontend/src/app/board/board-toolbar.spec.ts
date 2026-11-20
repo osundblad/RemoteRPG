@@ -81,6 +81,9 @@ describe('heldEraserFor', () => {
   });
 });
 
+/** These tests start unpinned; the default (pinned) has its own test. */
+beforeEach(() => localStorage.setItem('rrpg.playPinned', 'false'));
+
 describe('BoardToolbar', () => {
   function create(
     isGm: boolean,
@@ -120,6 +123,17 @@ describe('BoardToolbar', () => {
   }
 
   describe('pinning Play', () => {
+    it('has Play pinned in a browser that never chose, and keeps it unpinned where it was unpinned', () => {
+      localStorage.removeItem('rrpg.playPinned');
+      const fresh = create(true, true).fixture.nativeElement as HTMLElement;
+      expect(fresh.querySelector('.content.dock[aria-label="Play"]')).not.toBeNull();
+      TestBed.resetTestingModule();
+
+      localStorage.setItem('rrpg.playPinned', 'false');
+      const unpinned = create(true, true).fixture.nativeElement as HTMLElement;
+      expect(unpinned.querySelector('.content.dock')).toBeNull();
+    });
+
     const regions = (root: HTMLElement) =>
       [...root.querySelectorAll('.content')].map((c) => c.getAttribute('aria-label'));
     const pin = (fixture: ReturnType<typeof create>['fixture']) => {
@@ -296,6 +310,27 @@ describe('BoardToolbar', () => {
     TestBed.tick();
     expect(shown.at(-1)).toBeNull();
     expect((fixture.nativeElement as HTMLElement).querySelector('.content')).toBeNull();
+  });
+
+  it('puts pinned Play away too when asked to hide, until an icon is clicked', () => {
+    localStorage.setItem('rrpg.playPinned', 'true');
+    const { fixture } = create(true, false);
+    const root = fixture.nativeElement as HTMLElement;
+    expect(fixture.componentInstance.open()).toBe(true);
+
+    fixture.componentInstance.hide();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.open()).toBe(false);
+    expect(root.querySelector('.content')).toBeNull();
+
+    open(fixture, 'Play');
+    expect(root.querySelector('.content.dock[aria-label="Play"]')).not.toBeNull();
+    fixture.componentInstance.hide();
+    fixture.detectChanges();
+    open(fixture, 'Notes');
+    expect([...root.querySelectorAll('.content')].map((c) => c.getAttribute('aria-label'))).toEqual(
+      ['Play', 'Notes'],
+    );
   });
 
   it('speaks of the mouse in the Play hint, and of fingers on a touch screen', () => {

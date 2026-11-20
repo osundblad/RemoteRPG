@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BoardState } from '../../core/board-state';
 import { MapInfo, MapObject, MapState, Roll, SessionInfo, Token } from '../../core/models';
 import { PendingSheetImport } from '../../core/pending-sheet-import';
@@ -63,6 +63,9 @@ const section_Rules = 'Rules';
 const section_Map = 'Map';
 const section_People = 'People';
 const section_Dice = 'Dice';
+
+/** These tests start unpinned; the default (pinned) has its own test. */
+beforeEach(() => localStorage.setItem('rrpg.dicePinned', 'false'));
 
 describe('SidePanel section order', () => {
   afterEach(() => localStorage.clear());
@@ -503,6 +506,16 @@ describe('SidePanel pinned Dice', () => {
     fixture.detectChanges();
   };
 
+  it('has Dice pinned in a browser that never chose, and keeps it unpinned where it was unpinned', () => {
+    localStorage.removeItem('rrpg.dicePinned');
+    const fresh = setup('GM').root;
+    expect(fresh.querySelector('.content.dock[aria-label="Dice"]')).not.toBeNull();
+    TestBed.resetTestingModule();
+
+    localStorage.setItem('rrpg.dicePinned', 'false');
+    expect(setup('GM').root.querySelector('.content.dock')).toBeNull();
+  });
+
   it('pins Dice from its section, alone in the column until another section is picked, and remembers it', () => {
     const { fixture, root } = setup('PLAYER');
     clickStrip(fixture, root, section_Dice);
@@ -635,6 +648,22 @@ describe('SidePanel hiding', () => {
     TestBed.tick();
     expect(shownTitle(root)).toBeNull();
     expect(shown.at(-1)).toBeNull();
+  });
+
+  it('puts pinned Dice away too when asked to hide, until an icon is clicked', () => {
+    localStorage.setItem('rrpg.dicePinned', 'true');
+    const { fixture, root } = setup('GM');
+    expect(fixture.componentInstance.open()).toBe(true);
+
+    fixture.componentInstance.hide();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.open()).toBe(false);
+    expect(root.querySelector('.content')).toBeNull();
+    expect(root.classList).toContain('collapsed');
+
+    clickStrip(fixture, root, section_Dice);
+    expect(fixture.componentInstance.open()).toBe(true);
+    expect(root.querySelector('.content.dock[aria-label="Dice"]')).not.toBeNull();
   });
 });
 
