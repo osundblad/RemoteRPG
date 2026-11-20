@@ -1,0 +1,78 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { inject, Injectable, signal } from '@angular/core';
+import { Router } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
+import { ApiService } from './api.service';
+import { BoardStore } from './board.store';
+import { SessionInfo } from './models';
+import { RejoinKeysService } from './rejoin-keys.service';
+
+/**
+ * Makes a new campaign from a campaign file (the archive Download campaign makes), with the caller as its game master,
+ * and opens it on request. The campaign the caller is in stays as it is. Provided by the page that offers it.
+ */
+@Injectable()
+export class CampaignImport {
+  private readonly api = inject(ApiService);
+  private readonly store = inject(BoardStore);
+  private readonly rejoinKeys = inject(RejoinKeysService);
+  private readonly router = inject(Router);
+
+  readonly importing = signal(false);
+  /** The caller in the campaign just imported, until another import starts. */
+  readonly imported = signal<SessionInfo | null>(null);
+  readonly opening = signal(false);
+  readonly error = signal<string | null>(null);
+
+  /** Imports the file; whether it worked. */
+  async importFile(file: File): Promise<boolean> {
+    if (this.importing()) {
+      return false;
+    }
+    this.importing.set(true);
+    this.error.set(null);
+    this.imported.set(null);
+    try {
+      const info = await firstValueFrom(this.api.importSession(file));
+      if (info.joinCode) {
+        // Joining with the new code from this browser then gives back the game master, not a new player.
+        this.rejoinKeys.remember(info.joinCode, {
+          rejoinKey: info.rejoinKey,
+          displayName: info.displayName,
+          role: info.role,
+        });
+      }
+      this.imported.set(info);
+      return true;
+    } catch (e) {
+      this.error.set(
+        e instanceof HttpErrorResponse && e.status === 413
+          ? 'The file is too large to import; the limit is 100 MB.'
+          : 'Could not import the campaign. Choose a file made with Download campaign.',
+      );
+      return false;
+    } finally {
+      this.importing.set(false);
+    }
+  }
+
+  /** Switches to the imported campaign as its game master. */
+  async open(info: SessionInfo): Promise<void> {
+    if (!info.joinCode || this.opening()) {
+      return;
+    }
+    this.opening.set(true);
+    this.error.set(null);
+    try {
+      const entered = await firstValueFrom(
+        this.api.joinSession(info.joinCode, info.displayName, info.rejoinKey),
+      );
+      this.store.enter(entered);
+      await this.router.navigate(['/board']);
+    } catch {
+      this.error.set('Could not open the imported campaign.');
+    } finally {
+      this.opening.set(false);
+    }
+  }
+}

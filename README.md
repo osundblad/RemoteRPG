@@ -304,19 +304,21 @@ Uploaded images are stored in the database, with a limit of 100 MB per file for 
 players (PNG, JPEG, GIF or WebP). Players can upload only while the campaign's images take up less than 1 GB in all;
 the game master is never stopped by that. Back up the `db-data` Docker volume if you want to keep your campaigns safe.
 
-A single campaign can also be saved from the **Game sessions** page: **Export** downloads a `.rrpg.zip` holding a
-`campaign.json` (settings, maps, tokens, walls, drawings, notes and fog of war) and every image as a file. **Import
-campaign** turns such a file (up to 100 MB) into a new campaign on this or another server, with you as its game
-master; players join it with its new join code. Participants are not exported, so PC tokens come back unassigned.
+A single campaign can also be saved, from the **Campaign** page (**Files**): **Download campaign** downloads a
+`.rrpg.zip` holding a `campaign.json` (settings, maps, tokens, walls, drawings, notes and fog of war) and every image
+as a file. **Import as new campaign** turns such a file (up to 100 MB) into a new campaign on this or another server,
+with you as its game master; players join it with its new join code. Participants are not exported, so PC tokens come
+back unassigned. Admins find the same on the **Game sessions** page, for every campaign: **Download** on its row, and
+**Import campaign**.
 
-The swap icon to the left of a campaign's **Export** button switches you to that campaign as its game master (it is
+**Switch**, to the left of a campaign's **Download** button, switches you to that campaign as its game master (it is
 greyed out for the campaign you are in).
 
 Who sees which campaigns here depends on the Google sign-in gate. With it on, an admin or superadmin sees every
 campaign on the server and can delete it, manage its images and give it to another owner with **Change** (an approved
-user, by email). Switching to a campaign and **Export** are for its owner and superadmins only: the buttons show where
-you may use them. Any other game master sees and manages only their own campaign; an approved user can also import
-one, as they can create one.
+user, by email). Switching to a campaign and downloading it are for its owner and superadmins only: the buttons show where
+you may use them. Any other game master sees only their own campaign here, to switch to it, manage its images or delete it; its
+download and the import are on their Campaign page (an approved user can import, as they can create a campaign).
 
 Admins and superadmins need not be in any campaign to use this page: the home page links to it (**Game sessions**)
 once they are signed in. With the gate on, they also have a **Users** page (linked from the home page and the Game

@@ -45,6 +45,19 @@ describe('CampaignPage', () => {
   const headings = (root: HTMLElement) =>
     [...root.querySelectorAll('summary h2')].map((h) => h.textContent?.trim());
 
+  it("keeps the campaign's files together: the rules file and the whole campaign", () => {
+    const { root } = create();
+    const rows = [...root.querySelectorAll('.files .file-row')];
+    expect(rows.map((r) => r.querySelector('h3')?.textContent?.trim())).toEqual([
+      'Rules',
+      'Whole campaign',
+    ]);
+    const labels = (row: Element) =>
+      [...row.querySelectorAll('button, a')].map((b) => b.textContent?.trim());
+    expect(labels(rows[0])).toEqual(['Download rules', 'Upload rules']);
+    expect(rows[1].querySelector('app-campaign-archive')).not.toBeNull();
+  });
+
   it('has the name and the rules every sheet follows, apart from the personal settings', () => {
     const { root, folds } = create();
     expect(root.querySelector('h1')?.textContent?.trim()).toBe('Campaign');

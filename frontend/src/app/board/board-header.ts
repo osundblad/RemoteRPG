@@ -173,7 +173,7 @@ import { copyInviteLink } from './invite-link';
         type="button"
         class="small labelled"
         aria-label="Game sessions"
-        title="Game sessions: your campaigns, their downloads and images"
+        title="Game sessions: your campaigns and their pictures"
         (click)="openAdmin.emit()"
       >
         <app-icon name="admin" [size]="16" />

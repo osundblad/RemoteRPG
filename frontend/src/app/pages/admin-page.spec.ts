@@ -165,7 +165,7 @@ describe('AdminPage', () => {
     expect(admin.root.textContent).toContain('All campaigns stored on this RemoteRPG server.');
   });
 
-  it('lets an approved user import, but says they manage only their own campaign', async () => {
+  it("sends a GM who is no admin to the Campaign page for their campaign's files", async () => {
     const { root } = await render([currentCampaign], {
       loginRequired: true,
       canHost: true,
@@ -173,10 +173,23 @@ describe('AdminPage', () => {
       role: 'USER',
     });
 
-    expect(importButton(root)).toBeDefined();
+    expect(importButton(root)).toBeUndefined();
+    expect(root.querySelector('a.export')).toBeNull();
     expect(root.textContent).toContain(
-      'Your campaign: switch to it, download it, or manage its pictures.',
+      'Your campaign: switch to it, manage its pictures or delete it. Its files, to download or import, are on the Campaign page.',
     );
+  });
+
+  it('lets an admin import and download every campaign', async () => {
+    const { root } = await render([campaign], {
+      loginRequired: true,
+      canHost: true,
+      email: 'a@b.c',
+      role: 'ADMIN',
+    });
+
+    expect(importButton(root)).toBeDefined();
+    expect(root.querySelector('a.export')).not.toBeNull();
   });
 
   it('offers no import to a GM who is not an approved user', async () => {

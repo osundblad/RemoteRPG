@@ -4,6 +4,7 @@ import { PageHeader } from '../ui/page-header';
 import { HasUnsavedChanges, UnsavedDrafts } from '../ui/unsaved-drafts';
 import { CampaignDerivedValuesEditor } from './campaign-derived-values-editor';
 import { CampaignGearEditor } from './campaign-gear-editor';
+import { CampaignArchive } from './campaign-archive';
 import { CampaignNameEditor } from './campaign-name-editor';
 import { CampaignSettingsFile } from './campaign-settings-file';
 import { CampaignSkillsEditor } from './campaign-skills-editor';
@@ -49,6 +50,7 @@ function storeOpen(open: readonly Fold[]): void {
     CampaignGearEditor,
     CampaignNameEditor,
     CampaignSettingsFile,
+    CampaignArchive,
     CampaignStatesEditor,
     CampaignSkillsEditor,
     CampaignStatsEditor,
@@ -64,11 +66,27 @@ function storeOpen(open: readonly Fold[]): void {
       />
       <div class="panel">
         <app-campaign-name-editor class="campaign-name" />
-        <p class="shared">
-          The stats, skills, PC/NPC states and hit points can be downloaded as a file, and replaced
-          by uploading one (what it leaves out is emptied).
-        </p>
-        <app-campaign-settings-file />
+        <section class="files" aria-labelledby="files-heading">
+          <h2 id="files-heading">Files</h2>
+          <div class="file-row">
+            <h3>Rules</h3>
+            <p class="shared">
+              The PC/NPC states, hit points, stats, derived values, skills and gear below, as one
+              file to reuse in another campaign. Uploading one replaces them; what it leaves out is
+              emptied.
+            </p>
+            <app-campaign-settings-file />
+          </div>
+          <div class="file-row">
+            <h3>Whole campaign</h3>
+            <p class="shared">
+              Everything in it, its maps, PCs, NPCs, sheets, notes and pictures, as a backup or to
+              move it to another server. Importing a campaign file makes a new campaign; this one
+              stays as it is.
+            </p>
+            <app-campaign-archive />
+          </div>
+        </section>
         <details class="fold" [open]="open().has('states')" (toggle)="setOpen('states', $event)">
           <summary class="heading">
             <h2>PC/NPC states</h2>
@@ -202,8 +220,20 @@ function storeOpen(open: readonly Fold[]): void {
     .campaign-name {
       margin-bottom: 1.25rem;
     }
+    .files {
+      margin-bottom: 1.5rem;
+      padding-bottom: 1.25rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .file-row + .file-row {
+      margin-top: var(--space-lg);
+    }
+    h3 {
+      margin: 0 0 0.25rem;
+      font-size: var(--text-sm);
+    }
     .shared {
-      margin: 0 0 1.25rem;
+      margin: 0 0 var(--space-sm);
       color: var(--muted);
       font-size: var(--text-sm);
     }

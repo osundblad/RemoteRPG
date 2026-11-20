@@ -6,14 +6,15 @@ import { firstValueFrom } from 'rxjs';
 import { ConfirmDialog } from '../board/confirm-dialog';
 import { ApiService, THUMBNAIL_SIZE } from '../core/api.service';
 import { BoardStore } from '../core/board.store';
-import { AdminSession, ImageInfo, ImageType, SessionInfo } from '../core/models';
-import { RejoinKeysService } from '../core/rejoin-keys.service';
+import { AdminSession, ImageInfo, ImageType } from '../core/models';
+import { CampaignImport } from '../core/campaign-import';
 import { Icon } from '../ui/icon';
 import { PageHeader } from '../ui/page-header';
 
 /** GM-only overview, export, import and deletion of every campaign stored by this installation. */
 @Component({
   selector: 'app-admin-page',
+  providers: [CampaignImport],
   imports: [PageHeader, DatePipe, NgTemplateOutlet, ConfirmDialog, Icon],
   template: `
     <main class="page">
@@ -22,13 +23,13 @@ import { PageHeader } from '../ui/page-header';
         [subtitle]="
           serverAdmin()
             ? 'All campaigns stored on this RemoteRPG server.'
-            : 'Your campaign: switch to it, download it, or manage its pictures.'
+            : 'Your campaign: switch to it, manage its pictures or delete it. Its files, to download or import, are on the Campaign page.'
         "
       >
         @if (signedInAdmin()) {
           <button type="button" (click)="router.navigate(['/admin/users'])">Users</button>
         }
-        @if (canImport()) {
+        @if (canImport() && serverAdmin()) {
           <input
             #importInput
             type="file"
@@ -41,26 +42,31 @@ import { PageHeader } from '../ui/page-header';
           <button
             type="button"
             class="with-icon"
-            [disabled]="importing()"
-            title="Create a new campaign from a file made with Export"
+            [disabled]="importer.importing()"
+            title="Make a new campaign from a campaign file (made with Download)"
             (click)="importInput.click()"
           >
             <app-icon name="import" [size]="16" />
-            {{ importing() ? 'Importing...' : 'Import campaign' }}
+            {{ importer.importing() ? 'Importing...' : 'Import campaign' }}
           </button>
         }
       </app-page-header>
 
-      @if (error(); as message) {
+      @if (error() ?? importer.error(); as message) {
         <p class="error" role="alert">{{ message }}</p>
       }
 
-      @if (imported(); as info) {
+      @if (importer.imported(); as info) {
         <p class="notice" role="status">
           Imported {{ info.sessionName }} with you as its game master. Players join with code
           <code>{{ info.joinCode }}</code
           >.
-          <button type="button" class="small" [disabled]="opening()" (click)="openImported(info)">
+          <button
+            type="button"
+            class="small"
+            [disabled]="importer.opening()"
+            (click)="importer.open(info)"
+          >
             Open it now
           </button>
         </p>
@@ -164,15 +170,17 @@ import { PageHeader } from '../ui/page-header';
                         >
                           <app-icon name="swap" [size]="16" /> Switch
                         </button>
-                        <a
-                          class="export"
-                          [href]="exportUrl(session.id)"
-                          download
-                          [attr.aria-label]="'Export ' + session.name"
-                          title="Download the campaign and its images as a file"
-                        >
-                          <app-icon name="export" [size]="16" /> Download
-                        </a>
+                        @if (serverAdmin()) {
+                          <a
+                            class="export"
+                            [href]="exportUrl(session.id)"
+                            download
+                            [attr.aria-label]="'Export ' + session.name"
+                            title="Download the campaign and its images as a file"
+                          >
+                            <app-icon name="export" [size]="16" /> Download
+                          </a>
+                        }
                       }
                       <button
                         type="button"
@@ -541,7 +549,7 @@ import { PageHeader } from '../ui/page-header';
 export class AdminPage implements OnInit {
   private readonly api = inject(ApiService);
   private readonly store = inject(BoardStore);
-  private readonly rejoinKeys = inject(RejoinKeysService);
+  protected readonly importer = inject(CampaignImport);
   protected readonly router = inject(Router);
 
   protected readonly sessions = signal<readonly AdminSession[]>([]);
@@ -549,7 +557,6 @@ export class AdminPage implements OnInit {
   protected readonly loading = signal(true);
   protected readonly deleting = signal(false);
   protected readonly error = signal<string | null>(null);
-  protected readonly importing = signal(false);
   /**
    * Whether the caller administers the whole server: always without the Google sign-in gate, else an admin or
    * superadmin. Anyone else sees and manages just their own campaign (see AccessControl.md).
@@ -565,8 +572,6 @@ export class AdminPage implements OnInit {
   protected readonly ownerEditing = signal<string | null>(null);
   protected readonly savingOwner = signal(false);
   protected readonly opening = signal(false);
-  /** The caller's identity in the campaign imported last, so they can enter it. */
-  protected readonly imported = signal<SessionInfo | null>(null);
   protected readonly currentSessionId = computed(() => this.store.me()?.sessionId ?? null);
 
   /** The campaign whose images are shown, or null when none is expanded. */
@@ -649,32 +654,12 @@ export class AdminPage implements OnInit {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     input.value = ''; // so choosing the same file again imports it again
-    if (!file || this.importing()) {
+    if (!file) {
       return;
     }
-    this.importing.set(true);
     this.error.set(null);
-    this.imported.set(null);
-    try {
-      const info = await firstValueFrom(this.api.importSession(file));
-      if (info.joinCode) {
-        // Joining with the new code from this browser then gives back the game master, not a new player.
-        this.rejoinKeys.remember(info.joinCode, {
-          rejoinKey: info.rejoinKey,
-          displayName: info.displayName,
-          role: info.role,
-        });
-      }
-      this.imported.set(info);
-    } catch (e) {
-      this.error.set(
-        e instanceof HttpErrorResponse && e.status === 413
-          ? 'The file is too large to import; the limit is 100 MB.'
-          : 'Could not import the campaign. Choose a file made with Export.',
-      );
+    if (!(await this.importer.importFile(file))) {
       return;
-    } finally {
-      this.importing.set(false);
     }
     // The import is done; a list that fails to load must not say it failed (importing again would make two).
     try {
@@ -683,22 +668,6 @@ export class AdminPage implements OnInit {
       this.error.set(
         'The campaign was imported, but the list could not be reloaded; reload the page.',
       );
-    }
-  }
-
-  /** Switches to the imported campaign as its game master. */
-  protected async openImported(info: SessionInfo): Promise<void> {
-    if (!info.joinCode || this.opening()) {
-      return;
-    }
-    this.opening.set(true);
-    this.error.set(null);
-    try {
-      await this.enterAs(info.joinCode, info);
-    } catch {
-      this.error.set('Could not open the imported campaign.');
-    } finally {
-      this.opening.set(false);
     }
   }
 
@@ -718,14 +687,6 @@ export class AdminPage implements OnInit {
     } finally {
       this.opening.set(false);
     }
-  }
-
-  private async enterAs(joinCode: string, info: SessionInfo): Promise<void> {
-    const entered = await firstValueFrom(
-      this.api.joinSession(joinCode, info.displayName, info.rejoinKey),
-    );
-    this.store.enter(entered);
-    await this.router.navigate(['/board']);
   }
 
   protected async deleteSession(): Promise<void> {

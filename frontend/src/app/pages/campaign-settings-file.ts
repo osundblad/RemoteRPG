@@ -45,7 +45,7 @@ function listed(items: readonly string[]): string {
         [disabled]="!board()"
         (click)="download()"
       >
-        <app-icon name="export" [size]="14" /> Download
+        <app-icon name="export" [size]="14" /> Download rules
       </button>
       <button
         type="button"
@@ -54,7 +54,7 @@ function listed(items: readonly string[]): string {
         [disabled]="!board() || saving()"
         (click)="fileInput.click()"
       >
-        <app-icon name="import" [size]="14" /> Upload
+        <app-icon name="import" [size]="14" /> Upload rules
       </button>
       <input
         #fileInput
@@ -87,7 +87,6 @@ function listed(items: readonly string[]): string {
       flex-wrap: wrap;
       align-items: center;
       gap: var(--space-sm);
-      margin-bottom: 1.25rem;
     }
     .small {
       display: inline-flex;

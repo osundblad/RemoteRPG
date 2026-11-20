@@ -26,6 +26,12 @@ Running a server of your own is described in the README of the source code.
    also type the name they play under.
    The GM can rename the campaign later: double-click its name at the top of the board, or change it under
    the **Campaign** page (**Campaign** in the top bar). Everybody in the campaign sees the new name at once.
+   The campaign's files are under **Files** on that page: **Download rules** / **Upload rules** for the PC/NPC
+   states, hit points, stats, derived values, skills and gear (to reuse in another campaign; uploading replaces
+   them, and what the file leaves out is emptied), and **Download campaign** for everything in it, pictures too (a
+   backup, or to move it to another server; for the campaign's owner when it has one). **Import as new campaign**
+   makes a new campaign from such a file, with you as its game master, and offers to open it; the campaign you are
+   in stays as it is. Admins also find every campaign's download, and the import, on the **Game sessions** page.
 2. The GM sends the **invite link** (**Invite** in the top bar, then **Copy invite link**) or the 8-character **join
    code** shown there to the players.
 3. Players open the link, or enter the code on the front page, type a name (signed-in players join under their

@@ -37,7 +37,7 @@ All five phases below are built.
 
 | Role   | Who                                                     | Can                                                                                                          |
 |--------|---------------------------------------------------------|--------------------------------------------------------------------------------------------------------------|
-| owner  | One user: the creator, until ownership is transferred   | Everything a GM can, and: delete the campaign, switch to it and download it (Game sessions page), transfer ownership to another GM, make GMs, remove GMs |
+| owner  | One user: the creator, until ownership is transferred   | Everything a GM can, and: delete the campaign, switch to it (Game sessions page), download it (Campaign page), transfer ownership to another GM, make GMs, remove GMs |
 | GM     | Users the owner made GMs (the owner is always a GM)     | Run the game: everything in the campaign except the owner's rights; add and remove players; regenerate the join code |
 | player | Users or guests who joined or were added                | Play: what the campaign's rules allow (move and edit their own tokens, roll, ping, draw if allowed...)        |
 
@@ -56,7 +56,7 @@ All five phases below are built.
   master on the server; it does not join with their key, so it renames and links nothing.
 - **Without the sign-in gate** (open hosting) nobody signs in, so there are no admins or superadmins, and anyone may
   create a campaign. A campaign's game masters manage that campaign alone on the Game sessions page (its images, switching
-  to it, downloading and deleting it); its players, and the game masters of other campaigns, manage nothing of it.
+  to it, downloading and deleting it; the download and the import are also on the Campaign page); its players, and the game masters of other campaigns, manage nothing of it.
 - **Leaving and removal:** a GM removes a player, or the owner removes a GM; it takes effect at once (sessions,
   connections, and their tokens go back to the GMs). A campaign always has its owner as a GM; the owner can leave only
   by transferring ownership first.
