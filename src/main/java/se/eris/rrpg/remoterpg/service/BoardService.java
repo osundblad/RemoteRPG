@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.CampaignState;
@@ -54,6 +56,7 @@ import se.eris.rrpg.remoterpg.dto.WallDto;
 import se.eris.rrpg.remoterpg.dto.WallIdCommand;
 import se.eris.rrpg.remoterpg.dto.EraseWallPieceCommand;
 import se.eris.rrpg.remoterpg.fog.Segment;
+import se.eris.rrpg.remoterpg.dto.RestoreCommand;
 import se.eris.rrpg.remoterpg.dto.StrokeDto;
 import se.eris.rrpg.remoterpg.dto.SessionSettings;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
@@ -79,6 +82,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -123,11 +127,17 @@ public class BoardService {
     private final FogService fog;
     private final CampaignStateRepository campaignStates;
     private final CharacterSheets sheets;
+    /** What was deleted lately, for its deleter to put back. */
+    private final UndoStash undo;
+    /** Puts deleted entities back with their own ids (see {@link #restore}). */
+    @PersistenceContext
+    private EntityManager entityManager;
 
     public BoardService(TokenRepository tokens, StrokeRepository strokes, ParticipantRepository participants,
                         StoredImageRepository images, GameSessionRepository sessions, GameMapRepository maps,
                         WallRepository walls, NoteRepository notes, MapObjectRepository objects, FogService fog,
-                        CampaignStateRepository campaignStates, CharacterSheets sheets) {
+                        CampaignStateRepository campaignStates, CharacterSheets sheets, UndoStash undo) {
+        this.undo = undo;
         this.campaignStates = campaignStates;
         this.sheets = sheets;
         this.sessions = sessions;
@@ -359,9 +369,20 @@ public class BoardService {
                 throw Errors.forbidden("You can only remove a token you own");
             }
         }
+        UndoStash.Deleted kept = undo.entry(cmd.undoId(), sessionId, mapId, actor.participantId());
+        if (kept != null) {
+            sheets.orphanedWithout(token).ifPresent(kept.sheets::add);
+        }
         tokens.delete(token);
         tokens.flush();
         sheets.deleteOrphans(sessionId);
+        if (kept != null) {
+            // Detached by now: plain lists keep what it was in, had and was hurt in, for putting it back.
+            token.setStates(new ArrayList<>(token.getStates()));
+            token.setWounds(new ArrayList<>(token.getWounds()));
+            token.setWeapons(new ArrayList<>(token.getWeapons()));
+            kept.tokens.add(token);
+        }
         if (token.getType() == TokenType.PC) {
             fog.autoRecalculate(mapId);
         }
@@ -681,6 +702,7 @@ public class BoardService {
         Note note = notes.findByIdAndMapId(cmd.noteId(), mapId)
                 .orElseThrow(() -> Errors.notFound("Note not found"));
         notes.delete(note);
+        keep(cmd.undoId(), actor, sessionId, mapId, kept -> kept.notes.add(note));
         return BoardEvent.noteRemoved(mapId, note.getId());
     }
 
@@ -889,6 +911,7 @@ public class BoardService {
         MapObject object = objects.findByIdAndMapId(cmd.objectId(), mapId)
                 .orElseThrow(() -> Errors.notFound("Object not found"));
         objects.delete(object);
+        keep(cmd.undoId(), actor, sessionId, mapId, kept -> kept.objects.add(object));
         if (object.affectsVision()) {
             fog.autoRecalculate(mapId);
         }
@@ -962,7 +985,8 @@ public class BoardService {
         if (walls.countByMapId(mapId) >= MAX_WALLS_PER_MAP) {
             throw Errors.badRequest("Too many walls");
         }
-        Wall wall = walls.save(newWall(sessionId, mapId, cmd.x1(), cmd.y1(), cmd.x2(), cmd.y2(), cmd.kind(), cmd.color()));
+        Wall wall = walls.save(withId(newWall(sessionId, mapId, cmd.x1(), cmd.y1(), cmd.x2(), cmd.y2(), cmd.kind(),
+                cmd.color()), cmd.id()));
         fog.autoRecalculate(mapId);
         return BoardEvent.wallAdded(mapId, WallDto.from(wall));
     }
@@ -989,7 +1013,8 @@ public class BoardService {
         }
         List<BoardEvent> events = new ArrayList<>();
         for (AddWallsCommand.WallSegment s : segments) {
-            Wall wall = walls.save(newWall(sessionId, mapId, s.x1(), s.y1(), s.x2(), s.y2(), cmd.kind(), cmd.color()));
+            Wall wall = walls.save(withId(newWall(sessionId, mapId, s.x1(), s.y1(), s.x2(), s.y2(), cmd.kind(),
+                    cmd.color()), s.id()));
             events.add(BoardEvent.wallAdded(mapId, WallDto.from(wall)));
         }
         fog.autoRecalculate(mapId);
@@ -1050,6 +1075,7 @@ public class BoardService {
         gmMap(actor, sessionId, mapId);
         Wall wall = findWall(mapId, cmd);
         walls.delete(wall);
+        keep(cmd.undoId(), actor, sessionId, mapId, kept -> kept.walls.add(wall));
         fog.autoRecalculate(mapId);
         return BoardEvent.wallRemoved(mapId, wall.getId());
     }
@@ -1075,7 +1101,11 @@ public class BoardService {
                 .toList();
         double[] piece = WallPieces.pieceAt(segment, others, cmd.x(), cmd.y());
         List<BoardEvent> events = new ArrayList<>();
+        UndoStash.Deleted undoable = undo.entry(cmd.undoId(), sessionId, mapId, actor.participantId());
         walls.delete(wall);
+        if (undoable != null) {
+            undoable.walls.add(wall);
+        }
         events.add(BoardEvent.wallRemoved(mapId, wall.getId()));
         for (double[] kept : List.of(new double[]{0, piece[0]}, new double[]{piece[1], 1})) {
             double[] start = WallPieces.pointAt(segment, kept[0]);
@@ -1086,7 +1116,11 @@ public class BoardService {
             Wall rest = new Wall(sessionId, mapId, round(start[0]), round(start[1]), round(end[0]), round(end[1]),
                     WallKind.WALL);
             rest.setColor(wall.getColor());
-            events.add(BoardEvent.wallAdded(mapId, WallDto.from(walls.save(rest))));
+            Wall saved = walls.save(rest);
+            if (undoable != null) {
+                undoable.addedWalls.add(saved.getId());
+            }
+            events.add(BoardEvent.wallAdded(mapId, WallDto.from(saved)));
         }
         fog.autoRecalculate(mapId);
         return events;
@@ -1127,6 +1161,12 @@ public class BoardService {
         }
         String serialized = points.stream().map(d -> Double.toString(round(d))).collect(Collectors.joining(","));
         Stroke draft = new Stroke(sessionId, mapId, cmd.color(), cmd.width(), serialized, playerDrawn);
+        if (cmd.id() != null) {
+            if (strokes.existsById(cmd.id())) {
+                throw Errors.badRequest("A drawing with that id exists");
+            }
+            draft.setId(cmd.id());
+        }
         draft.setAuthorParticipantId(actor.participantId());
         Stroke stroke = strokes.save(draft);
         return BoardEvent.strokeAdded(mapId, StrokeDto.from(stroke));
@@ -1141,39 +1181,144 @@ public class BoardService {
         if (cmd.strokeId() == null) {
             throw Errors.badRequest("Stroke id is required");
         }
-        if (actor.isGm()) {
-            if (strokes.deleteByIdAndMapId(cmd.strokeId(), mapId) == 0) {
-                throw Errors.notFound("Stroke not found");
-            }
-        } else if (strokes.deleteByIdAndMapIdAndPlayerDrawnTrue(cmd.strokeId(), mapId) == 0) {
-            if (strokes.findById(cmd.strokeId()).filter(s -> s.getMapId().equals(mapId)).isPresent()) {
-                throw Errors.forbidden("Players can only erase drawings made by players");
-            }
-            throw Errors.notFound("Stroke not found");
+        Stroke stroke = strokes.findById(cmd.strokeId()).filter(s -> s.getMapId().equals(mapId))
+                .orElseThrow(() -> Errors.notFound("Stroke not found"));
+        if (!actor.isGm() && !stroke.isPlayerDrawn()) {
+            throw Errors.forbidden("Players can only erase drawings made by players");
         }
+        strokes.delete(stroke);
+        keep(cmd.undoId(), actor, sessionId, mapId, kept -> kept.strokes.add(stroke));
         return BoardEvent.strokeErased(mapId, cmd.strokeId());
     }
 
     /** GM only: removes every drawing, the GM's and the players'. */
     public BoardEvent clearStrokes(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
+        return clearStrokes(actor, sessionId, mapId, null);
+    }
+
+    /** As {@link #clearStrokes(ParticipantPrincipal, UUID, UUID)}, keeping the drawings under {@code undoId}. */
+    public BoardEvent clearStrokes(ParticipantPrincipal actor, UUID sessionId, UUID mapId, UUID undoId) {
         gmMap(actor, sessionId, mapId);
-        strokes.deleteByMapId(mapId);
+        List<Stroke> all = strokes.findByMapIdOrderByCreatedAt(mapId);
+        strokes.deleteAll(all);
+        keep(undoId, actor, sessionId, mapId, kept -> kept.strokes.addAll(all));
         return BoardEvent.strokesCleared(mapId);
     }
 
     /** The GM, and players when they may draw: removes all drawings made by players, and nothing else. */
     public BoardEvent clearPlayerStrokes(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
+        return clearPlayerStrokes(actor, sessionId, mapId, null);
+    }
+
+    /** As {@link #clearPlayerStrokes(ParticipantPrincipal, UUID, UUID)}, keeping the drawings under {@code undoId}. */
+    public BoardEvent clearPlayerStrokes(ParticipantPrincipal actor, UUID sessionId, UUID mapId, UUID undoId) {
         requireMayDraw(actor, sessionId, mapId);
-        strokes.deleteByMapIdAndPlayerDrawnTrue(mapId);
+        List<Stroke> players = strokes.findByMapIdOrderByCreatedAt(mapId).stream()
+                .filter(Stroke::isPlayerDrawn)
+                .toList();
+        strokes.deleteAll(players);
+        keep(undoId, actor, sessionId, mapId, kept -> kept.strokes.addAll(players));
         return BoardEvent.playerStrokesCleared(mapId);
     }
 
     /** Anybody who may draw: removes the drawings they made themselves on the map, one erase event each. */
     public List<BoardEvent> clearMyStrokes(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
+        return clearMyStrokes(actor, sessionId, mapId, null);
+    }
+
+    /** As {@link #clearMyStrokes(ParticipantPrincipal, UUID, UUID)}, keeping the drawings under {@code undoId}. */
+    public List<BoardEvent> clearMyStrokes(ParticipantPrincipal actor, UUID sessionId, UUID mapId, UUID undoId) {
         requireMayDraw(actor, sessionId, mapId);
         List<Stroke> mine = strokes.findByMapIdAndAuthorParticipantId(mapId, actor.participantId());
         strokes.deleteAll(mine);
+        keep(undoId, actor, sessionId, mapId, kept -> kept.strokes.addAll(mine));
         return mine.stream().map(s -> BoardEvent.strokeErased(mapId, s.getId())).toList();
+    }
+
+    // ---- undo ----
+
+    /** Keeps what a deletion with {@code undoId} deleted, for its deleter to put back; nothing without an undo id. */
+    private void keep(UUID undoId, ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                      Consumer<UndoStash.Deleted> add) {
+        UndoStash.Deleted kept = undo.entry(undoId, sessionId, mapId, actor.participantId());
+        if (kept != null) {
+            add.accept(kept);
+        }
+    }
+
+    /** A new wall with the id the client made for it, so it can remove it again to undo building it. */
+    private Wall withId(Wall wall, UUID id) {
+        if (id != null) {
+            if (walls.existsById(id)) {
+                throw Errors.badRequest("A wall with that id exists");
+            }
+            wall.setId(id);
+        }
+        return wall;
+    }
+
+    /**
+     * Puts back what the actor deleted with an undo id (see {@link UndoStash}), as it was and with its own ids: PCs
+     * and NPCs with the sheets that went with them, objects, notes, drawings and walls (removing again what was left
+     * of a wall erased in part). Refused once it is no longer kept, when its map is gone, or when the actor may no
+     * longer make such changes; the events are those of adding each thing again.
+     */
+    public List<BoardEvent> restore(ParticipantPrincipal actor, UUID sessionId, RestoreCommand cmd) {
+        UndoStash.Deleted kept = undo.take(cmd.undoId(), sessionId, actor.participantId());
+        UUID mapId = kept.mapId();
+        mapFor(actor, sessionId, mapId);
+        if (!kept.objects.isEmpty() || !kept.notes.isEmpty() || !kept.walls.isEmpty()) {
+            gmMap(actor, sessionId, mapId);
+        }
+        if (!kept.strokes.isEmpty()) {
+            requireMayDraw(actor, sessionId, mapId);
+        }
+        List<BoardEvent> events = new ArrayList<>();
+        kept.sheets.forEach(sheets::restore);
+        for (Token token : kept.tokens) {
+            if (!tokens.existsById(token.getId())) {
+                entityManager.persist(token);
+                events.add(BoardEvent.tokenAdded(mapId, TokenDto.from(token)));
+            }
+        }
+        for (MapObject object : kept.objects) {
+            if (!objects.existsById(object.getId())) {
+                entityManager.persist(object);
+                events.add(BoardEvent.objectAdded(mapId, MapObjectDto.from(object)));
+            }
+        }
+        for (Note note : kept.notes) {
+            if (!notes.existsById(note.getId())) {
+                entityManager.persist(note);
+                events.add(BoardEvent.noteAdded(mapId, NoteDto.from(note)));
+            }
+        }
+        for (UUID added : kept.addedWalls) {
+            walls.findByIdAndMapId(added, mapId).ifPresent(wall -> {
+                walls.delete(wall);
+                events.add(BoardEvent.wallRemoved(mapId, wall.getId()));
+            });
+        }
+        for (Wall wall : kept.walls) {
+            if (!walls.existsById(wall.getId())) {
+                entityManager.persist(wall);
+                events.add(BoardEvent.wallAdded(mapId, WallDto.from(wall)));
+            }
+        }
+        for (Stroke stroke : kept.strokes) {
+            if (!strokes.existsById(stroke.getId())) {
+                entityManager.persist(stroke);
+                events.add(BoardEvent.strokeAdded(mapId, StrokeDto.from(stroke)));
+            }
+        }
+        boolean vision = kept.tokens.stream().anyMatch(t -> t.getType() == TokenType.PC)
+                || !kept.walls.isEmpty() || !kept.addedWalls.isEmpty()
+                || kept.objects.stream().anyMatch(MapObject::affectsVision);
+        if (vision) {
+            entityManager.flush();
+            fog.autoRecalculate(mapId);
+        }
+        return events;
     }
 
     // ---- pings ----

@@ -544,6 +544,40 @@ public class CharacterSheets {
         sheets.deleteOrphans(sessionId);
     }
 
+    /**
+     * The sheet the token's character would be left without once the token is deleted (it is its character's last
+     * token), loaded whole so it can be kept after the deletion, for an undo to put back; empty otherwise.
+     */
+    public Optional<CharacterSheet> orphanedWithout(Token token) {
+        boolean others = tokens.findByCharacterId(token.getCharacterId()).stream()
+                .anyMatch(t -> !t.getId().equals(token.getId()));
+        if (others) {
+            return Optional.empty();
+        }
+        return sheets.findById(token.getCharacterId()).map(sheet -> {
+            // Its collections are loaded lazily: read now and put back as plain lists once it is detached, they stay
+            // with it after the deletion.
+            List<StatValue> stats = new ArrayList<>(sheet.getStats());
+            List<LocationHp> hp = new ArrayList<>(sheet.getLocations());
+            List<Gear> gear = new ArrayList<>(sheet.getGear());
+            entityManager.detach(sheet);
+            sheet.setStats(stats);
+            sheet.setLocations(hp);
+            sheet.setGear(gear);
+            return sheet;
+        });
+    }
+
+    /**
+     * Puts back a sheet deleted with its character's last token (see {@link #orphanedWithout}), as it was, unless the
+     * character has one again.
+     */
+    public void restore(CharacterSheet sheet) {
+        if (!sheets.existsById(sheet.getCharacterId())) {
+            entityManager.persist(sheet); // its own id again: saving would take it for a sheet that is still there
+        }
+    }
+
     // ---- archive ----
 
     @Transactional(readOnly = true)

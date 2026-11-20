@@ -462,13 +462,15 @@ export class BoardStore {
     this.sendToMap('token/update', command);
   }
 
-  removeToken(tokenId: string): void {
-    this.sendToMap('token/remove', { tokenId });
+  /** With an {@code undoId} the server keeps the token (and the sheet that goes with it) for {@link restoreDeleted}. */
+  removeToken(tokenId: string, undoId: string | null = null): void {
+    this.sendToMap('token/remove', { tokenId, undoId });
   }
 
   /** The GM viewing as the players, draws like a player: the line counts as a player drawing. */
-  addStroke(color: string, width: number, points: number[]): void {
+  addStroke(color: string, width: number, points: number[], id: string | null = null): void {
     this.sendToMap('stroke/add', {
+      id,
       color,
       width,
       points,
@@ -476,22 +478,30 @@ export class BoardStore {
     });
   }
 
-  eraseStroke(strokeId: string): void {
-    this.sendToMap('stroke/erase', { strokeId });
+  eraseStroke(strokeId: string, undoId: string | null = null): void {
+    this.sendToMap('stroke/erase', { strokeId, undoId });
   }
 
-  clearStrokes(): void {
-    this.sendToMap('stroke/clear');
+  clearStrokes(undoId: string | null = null): void {
+    this.sendToMap('stroke/clear', { undoId });
   }
 
   /** Removes every drawing made by players. The GM and the players can do this. */
-  clearPlayerStrokes(): void {
-    this.sendToMap('stroke/clear-players');
+  clearPlayerStrokes(undoId: string | null = null): void {
+    this.sendToMap('stroke/clear-players', { undoId });
   }
 
   /** Removes every drawing the user made themselves on the active map. */
-  clearMyStrokes(): void {
-    this.sendToMap('stroke/clear-mine');
+  clearMyStrokes(undoId: string | null = null): void {
+    this.sendToMap('stroke/clear-mine', { undoId });
+  }
+
+  /**
+   * Puts back what this user deleted with {@code undoId} (see {@link UndoHistory}): the server adds it again, with its
+   * own ids, and says so to everybody as it does for anything added.
+   */
+  restoreDeleted(undoId: string): void {
+    this.socket.send('undo/restore', { undoId });
   }
 
   setVision(tokenId: string, visionRadius: number): void {
@@ -556,13 +566,13 @@ export class BoardStore {
     this.sendToMap('note/update', command);
   }
 
-  removeNote(noteId: string): void {
+  removeNote(noteId: string, undoId: string | null = null): void {
     const mapId = this.activeMap()?.id;
     if (!mapId) {
       return;
     }
     this.updateNotes(mapId, (notes) => notes.filter((n) => n.id !== noteId));
-    this.sendToMap('note/remove', { noteId });
+    this.sendToMap('note/remove', { noteId, undoId });
   }
 
   private updateNotes(mapId: string, change: (notes: Note[]) => Note[]): void {
@@ -627,13 +637,13 @@ export class BoardStore {
     this.sendToMap('object/reorder', { objectIds: topFirst });
   }
 
-  removeObject(objectId: string): void {
+  removeObject(objectId: string, undoId: string | null = null): void {
     const mapId = this.activeMap()?.id;
     if (!mapId) {
       return;
     }
     this.updateObjects(mapId, (objects) => objects.filter((o) => o.id !== objectId));
-    this.sendToMap('object/remove', { objectId });
+    this.sendToMap('object/remove', { objectId, undoId });
   }
 
   /** The campaign's object pictures, for picking an existing picture for an object. */
@@ -664,8 +674,16 @@ export class BoardStore {
     this.sendToMap('fog/reset');
   }
 
-  addWall(kind: WallKind, x1: number, y1: number, x2: number, y2: number, color: string): void {
-    this.sendToMap('wall/add', { kind, x1, y1, x2, y2, color });
+  addWall(
+    kind: WallKind,
+    x1: number,
+    y1: number,
+    x2: number,
+    y2: number,
+    color: string,
+    id: string | null = null,
+  ): void {
+    this.sendToMap('wall/add', { id, kind, x1, y1, x2, y2, color });
   }
 
   /** Several segments of one kind in one message, so the server recalculates the fog once. */
@@ -682,13 +700,13 @@ export class BoardStore {
     this.sendToMap('wall/reveal', { wallId });
   }
 
-  removeWall(wallId: string): void {
-    this.sendToMap('wall/remove', { wallId });
+  removeWall(wallId: string, undoId: string | null = null): void {
+    this.sendToMap('wall/remove', { wallId, undoId });
   }
 
   /** Erases the stretch of a plain wall around (x, y), between the walls crossing it. */
-  eraseWallPiece(wallId: string, x: number, y: number): void {
-    this.sendToMap('wall/erase-piece', { wallId, x, y });
+  eraseWallPiece(wallId: string, x: number, y: number, undoId: string | null = null): void {
+    this.sendToMap('wall/erase-piece', { wallId, x, y, undoId });
   }
 
   /**

@@ -1,4 +1,13 @@
-import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  output,
+  signal,
+  untracked,
+} from '@angular/core';
 import { BoardStore } from '../core/board.store';
 import { Note } from '../core/models';
 import { ConfirmDialog } from './confirm-dialog';
@@ -33,7 +42,7 @@ import { NoteEdit, NoteWindow } from './note-window';
       heading="Delete note?"
       [message]="
         (noteToDelete()?.title?.trim() || 'The untitled note') +
-        ' will be deleted, with its player and GM text. This cannot be undone.'
+        ' will be deleted, with its player and GM text. Undo (Ctrl+Z) brings it back.'
       "
       confirmLabel="Delete note"
       (confirmed)="confirmDelete()"
@@ -142,8 +151,16 @@ export class BoardNotes {
     this.store.updateNote({ noteId: id, ...edit });
   }
 
+  /** A note was deleted, kept by the server under {@code undoId} for the page to offer to put back. */
+  readonly deleted = output<{ undoId: string; label: string }>();
+
   protected delete(id: string): void {
-    this.store.removeNote(id);
+    const title = this.notes()
+      .find((n) => n.id === id)
+      ?.title?.trim();
+    const undoId = crypto.randomUUID();
+    this.store.removeNote(id, undoId);
+    this.deleted.emit({ undoId, label: title || 'The untitled note' });
     this.close(id);
   }
 

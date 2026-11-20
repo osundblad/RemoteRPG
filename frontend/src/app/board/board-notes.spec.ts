@@ -102,7 +102,7 @@ describe('BoardNotes', () => {
     });
 
     a.deleteRequested.emit();
-    expect(removeNote).toHaveBeenCalledWith('a');
+    expect(removeNote).toHaveBeenCalledWith('a', expect.any(String));
     expect(windows()).toEqual([]);
   });
 
@@ -118,10 +118,17 @@ describe('BoardNotes', () => {
     expect(removeNote).not.toHaveBeenCalled();
     expect(root.querySelector('[role=dialog]')).toBeNull();
 
+    const deleted: { undoId: string; label: string }[] = [];
+    fixture.componentInstance.deleted.subscribe((d) => deleted.push(d));
     notesOf.requestDelete('a');
     fixture.detectChanges();
+    expect(root.querySelector('[role=dialog]')?.textContent).toContain(
+      'Undo (Ctrl+Z) brings it back.',
+    );
     dialogButton('Delete note')!.click();
-    expect(removeNote).toHaveBeenCalledWith('a');
+    // Deleted with an undo id, which the page is told of to offer to put the note back.
+    expect(removeNote).toHaveBeenCalledWith('a', expect.any(String));
+    expect(deleted).toEqual([{ undoId: removeNote.mock.calls[0][1], label: 'Altar' }]);
     expect(windows()).toEqual([]);
   });
 

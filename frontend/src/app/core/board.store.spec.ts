@@ -44,10 +44,12 @@ function setup(board: () => Observable<BoardSnapshot>) {
   const socket = {
     state,
     sent: [] as string[],
+    bodies: [] as unknown[],
     connect: (_s: string, _p: string, _gm: boolean, h: SocketHandlers) => (handlers = h),
     disconnect: () => undefined,
-    send(destination: string) {
+    send(destination: string, body?: unknown) {
       this.sent.push(destination);
+      this.bodies.push(body);
     },
   };
   const api = { board: vi.fn(board) };
@@ -75,6 +77,55 @@ describe('BoardStore', () => {
     setTabParticipant(null);
     localStorage.clear();
     sessionStorage.clear();
+  });
+
+  describe('undo', () => {
+    async function loaded() {
+      const made = setup(() => of(snapshot('m1')));
+      await made.connected();
+      made.socket.sent.length = 0;
+      made.socket.bodies.length = 0;
+      return made;
+    }
+    const last = (socket: { sent: string[]; bodies: unknown[] }) => [
+      socket.sent.at(-1),
+      socket.bodies.at(-1),
+    ];
+
+    it('sends the undo id with deletions, for the server to keep what it deletes', async () => {
+      const { store, socket } = await loaded();
+      store.removeToken('t1', 'u1');
+      expect(last(socket)).toEqual(['map/m1/token/remove', { tokenId: 't1', undoId: 'u1' }]);
+      store.removeObject('o1', 'u2');
+      expect(last(socket)).toEqual(['map/m1/object/remove', { objectId: 'o1', undoId: 'u2' }]);
+      store.eraseStroke('s1', 'u3');
+      expect(last(socket)).toEqual(['map/m1/stroke/erase', { strokeId: 's1', undoId: 'u3' }]);
+      store.eraseWallPiece('w1', 1, 2, 'u4');
+      expect(last(socket)).toEqual([
+        'map/m1/wall/erase-piece',
+        { wallId: 'w1', x: 1, y: 2, undoId: 'u4' },
+      ]);
+      store.clearPlayerStrokes('u5');
+      expect(last(socket)).toEqual(['map/m1/stroke/clear-players', { undoId: 'u5' }]);
+      store.removeToken('t2');
+      expect(last(socket)).toEqual(['map/m1/token/remove', { tokenId: 't2', undoId: null }]);
+    });
+
+    it('asks the server to put back what was deleted under an undo id', async () => {
+      const { store, socket } = await loaded();
+      store.restoreDeleted('u1');
+      expect(last(socket)).toEqual(['undo/restore', { undoId: 'u1' }]);
+    });
+
+    it('sends the ids made for new drawings and walls, so they can be erased again', async () => {
+      const { store, socket } = await loaded();
+      store.addStroke('#000000', 2, [0, 0, 1, 1], 's1');
+      expect(socket.bodies.at(-1)).toMatchObject({ id: 's1', points: [0, 0, 1, 1] });
+      store.addWall('WALL', 0, 0, 70, 0, '#000000', 'w1');
+      expect(socket.bodies.at(-1)).toMatchObject({ id: 'w1', kind: 'WALL' });
+      store.addWalls('WALL', [{ x1: 0, y1: 0, x2: 1, y2: 1, id: 'w2' }], '#000000');
+      expect(socket.bodies.at(-1)).toMatchObject({ segments: [{ id: 'w2' }] });
+    });
   });
 
   describe('loading the board', () => {

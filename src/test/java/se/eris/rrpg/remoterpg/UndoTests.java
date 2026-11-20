@@ -1,0 +1,284 @@
+package se.eris.rrpg.remoterpg;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.domain.TokenType;
+import se.eris.rrpg.remoterpg.domain.WallKind;
+import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
+import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
+import se.eris.rrpg.remoterpg.dto.AddStrokeCommand;
+import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
+import se.eris.rrpg.remoterpg.dto.AddWallCommand;
+import se.eris.rrpg.remoterpg.dto.AddWallsCommand;
+import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.EraseStrokeCommand;
+import se.eris.rrpg.remoterpg.dto.EraseWallPieceCommand;
+import se.eris.rrpg.remoterpg.dto.EventType;
+import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
+import se.eris.rrpg.remoterpg.dto.MapBoardDto;
+import se.eris.rrpg.remoterpg.dto.MapObjectDto;
+import se.eris.rrpg.remoterpg.dto.NoteDto;
+import se.eris.rrpg.remoterpg.dto.RemoveNoteCommand;
+import se.eris.rrpg.remoterpg.dto.RemoveObjectCommand;
+import se.eris.rrpg.remoterpg.dto.RemoveTokenCommand;
+import se.eris.rrpg.remoterpg.dto.RestoreCommand;
+import se.eris.rrpg.remoterpg.dto.SessionInfo;
+import se.eris.rrpg.remoterpg.dto.SessionSettings;
+import se.eris.rrpg.remoterpg.dto.SheetInput;
+import se.eris.rrpg.remoterpg.dto.StrokeDto;
+import se.eris.rrpg.remoterpg.dto.TokenDto;
+import se.eris.rrpg.remoterpg.dto.WallDto;
+import se.eris.rrpg.remoterpg.dto.WallIdCommand;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.BoardService;
+import se.eris.rrpg.remoterpg.service.CharacterSheets;
+import se.eris.rrpg.remoterpg.service.SessionService;
+
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
+
+/**
+ * Undo: what is deleted with an undo id is kept, and its deleter puts it back as it was, with its own ids; drawings
+ * and walls made with the client's ids can be erased again by them.
+ */
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest
+class UndoTests {
+
+    @Autowired
+    SessionService sessions;
+    @Autowired
+    BoardService board;
+    @Autowired
+    CharacterSheets characterSheets;
+
+    ParticipantPrincipal gm;
+    ParticipantPrincipal player;
+    UUID sessionId;
+    UUID mapId;
+
+    @BeforeEach
+    void setUp() {
+        SessionInfo gmInfo = sessions.create(new CreateSessionRequest("Undo campaign", "GM"));
+        sessionId = gmInfo.sessionId();
+        gm = new ParticipantPrincipal(gmInfo.participantId(), sessionId, Role.GM);
+        mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
+        SessionInfo info = sessions.join(new JoinSessionRequest(gmInfo.joinCode(), "Alice", null)).info();
+        player = new ParticipantPrincipal(info.participantId(), info.sessionId(), info.role());
+    }
+
+    private MapBoardDto map() {
+        return sessions.snapshot(gm, sessionId).maps().stream().filter(m -> m.id().equals(mapId)).findFirst()
+                .orElseThrow();
+    }
+
+    private List<BoardEvent> restore(ParticipantPrincipal who, UUID undoId) {
+        return board.restore(who, sessionId, new RestoreCommand(undoId));
+    }
+
+    @Nested
+    class Tokens {
+
+        @Test
+        void putsBackADeletedNpcWithItsIdAndTheSheetThatWentWithIt() {
+            UUID orc = board.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Orc", "A smelly orc",
+                    70, 140, "#00ff00", null, null, new SheetInput(Map.of(), Map.of(),
+                    new SheetInput.Hp(12, Map.of())))).token().id();
+            UUID undoId = UUID.randomUUID();
+
+            board.removeToken(gm, sessionId, mapId, new RemoveTokenCommand(orc, undoId));
+            assertThat(map().tokens()).isEmpty();
+
+            List<BoardEvent> events = restore(gm, undoId);
+
+            assertThat(events).extracting(BoardEvent::type).containsExactly(EventType.TOKEN_ADDED);
+            TokenDto back = map().tokens().getFirst();
+            assertThat(back.id()).isEqualTo(orc);
+            assertThat(back.label()).isEqualTo("Orc");
+            assertThat(back.x()).isEqualTo(70);
+            assertThat(back.y()).isEqualTo(140);
+            assertThat(characterSheets.get(gm, sessionId, orc).description()).isEqualTo("A smelly orc");
+            assertThat(characterSheets.get(gm, sessionId, orc).total().max()).isEqualTo(12);
+        }
+
+        @Test
+        void putsBackAPlayersOwnPcForThemButNotForAnybodyElse() {
+            board.updateSettings(gm, sessionId, new SessionSettings(false, true, false));
+            UUID pc = board.addToken(player, sessionId, mapId, new AddTokenCommand(TokenType.PC, "Pip", null, 10, 10,
+                    "#ff0000", null, null)).token().id();
+            UUID undoId = UUID.randomUUID();
+            board.removeToken(player, sessionId, mapId, new RemoveTokenCommand(pc, undoId));
+
+            assertThatThrownBy(() -> restore(gm, undoId))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Only the one who deleted it");
+
+            restore(player, undoId);
+            assertThat(map().tokens()).extracting(TokenDto::id).containsExactly(pc);
+            assertThat(map().tokens().getFirst().ownerParticipantId()).isEqualTo(player.participantId());
+        }
+
+        @Test
+        void isPutBackOnceAndKeepsNothingWithoutAnUndoId() {
+            UUID orc = board.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Orc", null, 0, 0,
+                    "#00ff00", null, null)).token().id();
+            UUID undoId = UUID.randomUUID();
+            board.removeToken(gm, sessionId, mapId, new RemoveTokenCommand(orc, undoId));
+            restore(gm, undoId);
+
+            assertThatThrownBy(() -> restore(gm, undoId))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Too late to undo");
+
+            board.removeToken(gm, sessionId, mapId, new RemoveTokenCommand(orc));
+            assertThatThrownBy(() -> restore(gm, UUID.randomUUID())).isInstanceOf(ResponseStatusException.class);
+        }
+    }
+
+    @Test
+    void putsBackObjectsDeletedTogetherTogether() {
+        UUID table = board.addObject(gm, sessionId, mapId, new AddObjectCommand("Table", null, 140, 175, 2, 1, false,
+                null, "A sturdy table")).object().id();
+        UUID well = board.addObject(gm, sessionId, mapId, new AddObjectCommand("Well", null, 350, 175, 1.5, 1.5, true,
+                null, null)).object().id();
+        UUID undoId = UUID.randomUUID();
+        board.removeObject(gm, sessionId, mapId, new RemoveObjectCommand(table, undoId));
+        board.removeObject(gm, sessionId, mapId, new RemoveObjectCommand(well, undoId));
+        assertThat(map().objects()).isEmpty();
+
+        restore(gm, undoId);
+
+        assertThat(map().objects()).extracting(MapObjectDto::id).containsExactlyInAnyOrder(table, well);
+        assertThat(map().objects()).extracting(MapObjectDto::description).contains("A sturdy table");
+    }
+
+    @Test
+    void putsBackANote() {
+        UUID note = UUID.randomUUID();
+        board.addNote(gm, sessionId, mapId, new AddNoteCommand(note, "Secret door", 40, 60));
+        UUID undoId = UUID.randomUUID();
+        board.removeNote(gm, sessionId, mapId, new RemoveNoteCommand(note, undoId));
+
+        restore(gm, undoId);
+
+        assertThat(map().notes()).extracting(NoteDto::id, NoteDto::title).containsExactly(tuple(note, "Secret door"));
+    }
+
+    @Nested
+    class Drawings {
+
+        @Test
+        void takesTheClientsIdForANewDrawingAndRefusesOneInUse() {
+            UUID id = UUID.randomUUID();
+            List<Double> points = List.of(0.0, 0.0, 10.0, 10.0);
+            BoardEvent added = board.addStroke(gm, sessionId, mapId,
+                    new AddStrokeCommand("#000000", 2, points, null, id));
+            assertThat(added.stroke().id()).isEqualTo(id);
+
+            assertThatThrownBy(() -> board.addStroke(gm, sessionId, mapId,
+                    new AddStrokeCommand("#000000", 2, points, null, id)))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("exists");
+        }
+
+        @Test
+        void putsBackErasedAndClearedDrawings() {
+            UUID first = board.addStroke(gm, sessionId, mapId,
+                    new AddStrokeCommand("#000000", 2, List.of(0.0, 0.0, 10.0, 10.0))).stroke().id();
+            UUID second = board.addStroke(gm, sessionId, mapId,
+                    new AddStrokeCommand("#ff0000", 3, List.of(5.0, 5.0, 20.0, 20.0))).stroke().id();
+            UUID erase = UUID.randomUUID();
+            board.eraseStroke(gm, sessionId, mapId, new EraseStrokeCommand(first, erase));
+            restore(gm, erase);
+            assertThat(map().strokes()).extracting(StrokeDto::id).containsExactlyInAnyOrder(first, second);
+
+            UUID clear = UUID.randomUUID();
+            board.clearStrokes(gm, sessionId, mapId, clear);
+            assertThat(map().strokes()).isEmpty();
+            List<BoardEvent> events = restore(gm, clear);
+            assertThat(events).extracting(BoardEvent::type).containsOnly(EventType.STROKE_ADDED);
+            assertThat(map().strokes()).extracting(StrokeDto::id).containsExactlyInAnyOrder(first, second);
+            assertThat(map().strokes()).filteredOn(s -> s.id().equals(second)).first()
+                    .satisfies(s -> assertThat(s.color()).isEqualTo("#ff0000"));
+        }
+
+        @Test
+        void keepsPlayersFromErasingTheGmsDrawingsAsBefore() {
+            board.updateSettings(gm, sessionId, new SessionSettings(false, false, true));
+            UUID gms = board.addStroke(gm, sessionId, mapId,
+                    new AddStrokeCommand("#000000", 2, List.of(0.0, 0.0, 10.0, 10.0))).stroke().id();
+            assertThatThrownBy(() -> board.eraseStroke(player, sessionId, mapId,
+                    new EraseStrokeCommand(gms, UUID.randomUUID())))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Players can only erase");
+            assertThat(map().strokes()).hasSize(1);
+        }
+    }
+
+    @Nested
+    class Walls {
+
+        @Test
+        void takesTheClientsIdsForNewWalls() {
+            UUID one = UUID.randomUUID();
+            UUID two = UUID.randomUUID();
+            board.addWall(gm, sessionId, mapId, new AddWallCommand(0, 0, 70, 0, WallKind.WALL, null, one));
+            board.addWalls(gm, sessionId, mapId, new AddWallsCommand(
+                    List.of(new AddWallsCommand.WallSegment(0, 70, 70, 70, two)), WallKind.WALL, null));
+
+            assertThat(map().walls()).extracting(WallDto::id).containsExactlyInAnyOrder(one, two);
+        }
+
+        @Test
+        void putsBackARemovedWallAsItWas() {
+            UUID door = board.addWall(gm, sessionId, mapId,
+                    new AddWallCommand(0, 0, 70, 0, WallKind.DOOR, "#8b4513")).wall().id();
+            UUID undoId = UUID.randomUUID();
+            board.removeWall(gm, sessionId, mapId, new WallIdCommand(door, undoId));
+
+            restore(gm, undoId);
+
+            WallDto back = map().walls().getFirst();
+            assertThat(back.id()).isEqualTo(door);
+            assertThat(back.kind()).isEqualTo(WallKind.DOOR);
+            assertThat(back.color()).isEqualTo("#8b4513");
+        }
+
+        @Test
+        void putsBackAWallErasedInPartRemovingWhatWasLeftOfIt() {
+            UUID wall = board.addWall(gm, sessionId, mapId,
+                    new AddWallCommand(0, 0, 700, 0, WallKind.WALL)).wall().id();
+            board.addWall(gm, sessionId, mapId, new AddWallCommand(350, -70, 350, 70, WallKind.WALL));
+            UUID undoId = UUID.randomUUID();
+            board.eraseWallPiece(gm, sessionId, mapId, new EraseWallPieceCommand(wall, 500, 0, undoId));
+            // The crossing wall, and what is left of the long one up to it.
+            assertThat(map().walls()).hasSize(2).extracting(WallDto::id).doesNotContain(wall);
+
+            List<BoardEvent> events = restore(gm, undoId);
+
+            assertThat(events).extracting(BoardEvent::type).containsExactly(EventType.WALL_REMOVED,
+                    EventType.WALL_ADDED);
+            assertThat(map().walls()).hasSize(2);
+            assertThat(map().walls()).extracting(WallDto::id).contains(wall);
+        }
+
+        @Test
+        void areOnlyPutBackForTheGm() {
+            UUID wall = board.addWall(gm, sessionId, mapId, new AddWallCommand(0, 0, 70, 0, WallKind.WALL))
+                    .wall().id();
+            UUID undoId = UUID.randomUUID();
+            board.removeWall(gm, sessionId, mapId, new WallIdCommand(wall, undoId));
+
+            assertThatThrownBy(() -> restore(player, undoId)).isInstanceOf(ResponseStatusException.class);
+            assertThat(map().walls()).isEmpty();
+        }
+    }
+}

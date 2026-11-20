@@ -594,6 +594,8 @@ export interface WallSegment {
   y1: number;
   x2: number;
   y2: number;
+  /** The id the client made for the new wall, so it can remove it again to undo building it. */
+  id?: string;
 }
 
 /** A vision blocker. The game master gets all of them, players only the doors and windows in explored areas. */

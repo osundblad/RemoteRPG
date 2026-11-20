@@ -29,7 +29,7 @@ import { ConfirmDialog } from '../board/confirm-dialog';
 import { ErrorBanner } from '../board/error-banner';
 import { MapTabs } from '../board/map-tabs';
 import { BoardNotes } from '../board/board-notes';
-import { MoveHistory } from '../board/move-history';
+import { UndoHistory, UndoStep } from '../board/undo-history';
 import {
   dismissGettingStarted,
   GettingStarted,
@@ -57,6 +57,8 @@ import {
   Ping,
   Token,
   TokenState,
+  WallKind,
+  WallSegment,
 } from '../core/models';
 import { ActionId, SettingsService } from '../core/settings.service';
 import { pingColor } from '../board/ping-color';
@@ -302,15 +304,13 @@ function randomDrawColor(): string {
         (tokenMoved)="moveToken($event)"
         (objectMoved)="moveObject($event)"
         (strokeDrawn)="addStroke($event)"
-        (strokeErased)="store.eraseStroke($event)"
-        (wallDrawn)="
-          store.addWall($event.kind, $event.x1, $event.y1, $event.x2, $event.y2, wallColor())
-        "
-        (wallsDrawn)="store.addWalls($event.kind, $event.segments, wallColor())"
+        (strokeErased)="eraseStroke($event)"
+        (wallDrawn)="addWall($event)"
+        (wallsDrawn)="addWalls($event.kind, $event.segments)"
         (doorToggled)="store.toggleDoor($event)"
         (secretRevealed)="store.revealSecretDoor($event)"
-        (wallErased)="store.removeWall($event)"
-        (wallPieceErased)="store.eraseWallPiece($event.id, $event.x, $event.y)"
+        (wallErased)="eraseWall($event)"
+        (wallPieceErased)="eraseWallPiece($event.id, $event.x, $event.y)"
         (notePlaced)="placeNote($event)"
         (noteMoved)="moveNote($event)"
         (noteOpened)="notes()?.open($event)"
@@ -323,6 +323,12 @@ function randomDrawColor(): string {
         (hitPointsRequested)="openHitPoints($event.tokenId, $event.clientX, $event.clientY)"
         (objectMenuRequested)="openObjectMenu($event.objectId, $event.clientX, $event.clientY)"
       >
+        @if (undoNotice(); as notice) {
+          <div class="undo-notice" role="status">
+            {{ notice.text }}
+            <button type="button" class="small" (click)="undoFromNotice()">Undo</button>
+          </div>
+        }
         @if (showGettingStarted()) {
           <app-getting-started
             [joinCode]="store.board()?.joinCode ?? null"
@@ -461,6 +467,7 @@ function randomDrawColor(): string {
       [notes]="store.activeMap()?.notes ?? []"
       [mapId]="store.activeMapId()"
       [isGm]="store.seesAsGm()"
+      (deleted)="deleted($event.undoId, $event.label + ' deleted')"
     />
 
     <app-confirm-dialog
@@ -501,7 +508,8 @@ function randomDrawColor(): string {
       [open]="tokenToRemove() !== null"
       heading="Remove token?"
       [message]="
-        (tokenToRemove()?.label ?? '') + ' will be removed from the board. This cannot be undone.'
+        (tokenToRemove()?.label ?? '') +
+        ' will be removed from the board. Undo (Ctrl+Z) brings it back.'
       "
       confirmLabel="Remove from board"
       (confirmed)="confirmRemoveToken()"
@@ -552,6 +560,24 @@ function randomDrawColor(): string {
       background: #c08a1e;
       color: #000;
       font-size: var(--text-sm);
+    }
+
+    /* Offers to undo a deletion for a while, at the bottom of the board. */
+    .undo-notice {
+      position: absolute;
+      bottom: var(--space-lg);
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 6;
+      display: flex;
+      align-items: center;
+      gap: var(--space-md);
+      padding: var(--space-sm) var(--space-md);
+      background: var(--panel);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      box-shadow: 0 4px 16px #0008;
+      white-space: nowrap;
     }
 
     .body.previewing {
@@ -703,7 +729,7 @@ export class BoardPage {
   protected readonly removeObjectsMessage = computed(() => {
     const objects = this.objectsToRemove() ?? [];
     const what = objects.length === 1 ? (objects[0].name ?? '') : `${objects.length} objects`;
-    return `${what} will be removed from the map. This cannot be undone.`;
+    return `${what} will be removed from the map. Undo (Ctrl+Z) brings it back.`;
   });
 
   /** Maps pinged lately while another one was shown, with the pinger's colour; their tabs blink for a while. */
@@ -888,7 +914,7 @@ export class BoardPage {
   /** Keyboard shortcuts. Ignored while typing or while a dialog is open; modifiers are left to the browser. */
   @HostListener('document:keydown', ['$event'])
   protected onKeydown(event: KeyboardEvent): void {
-    // Ctrl+Z (Cmd+Z on a Mac) undoes the last move or turn of a token or object, outside text fields and dialogs.
+    // Ctrl+Z (Cmd+Z on a Mac) undoes what was done last on the shown map, outside text fields and dialogs.
     if (
       (event.ctrlKey || event.metaKey) &&
       !event.shiftKey &&
@@ -897,7 +923,7 @@ export class BoardPage {
       !anyModalOpen() &&
       !isTyping(event.target)
     ) {
-      if (this.undoMove()) {
+      if (this.undoLast()) {
         event.preventDefault();
       }
       return;
@@ -1235,8 +1261,16 @@ export class BoardPage {
   }
 
   protected confirmRemoveObjects(): void {
-    for (const object of this.objectsToRemove() ?? []) {
-      this.store.removeObject(object.id);
+    const objects = this.objectsToRemove() ?? [];
+    const undoId = crypto.randomUUID();
+    if (objects.length) {
+      this.deleted(
+        undoId,
+        objects.length === 1 ? `${objects[0].name} deleted` : `${objects.length} objects deleted`,
+      );
+    }
+    for (const object of objects) {
+      this.store.removeObject(object.id, undoId);
       if (this.selectedObjectId() === object.id) {
         this.selectedObjectId.set(null);
       }
@@ -1262,14 +1296,17 @@ export class BoardPage {
   protected readonly loadTokenImages = (): Promise<readonly ImageInfo[]> =>
     this.store.listTokenImages();
 
-  /** The moves and turns of tokens and objects made here, for Ctrl+Z (Cmd+Z on a Mac) to undo. */
-  private readonly moves = new MoveHistory();
+  /**
+   * What was done here that can be undone (moves and turns, deletions, drawings and walls), for Ctrl+Z (Cmd+Z on a
+   * Mac) to undo.
+   */
+  private readonly history = new UndoHistory();
 
   protected moveToken(move: TokenMove): void {
     const mapId = this.store.activeMap()?.id;
     const token = this.store.activeMap()?.tokens.find((t) => t.id === move.tokenId);
     if (mapId && token) {
-      this.moves.moving({
+      this.history.moving({
         kind: 'token',
         id: token.id,
         mapId,
@@ -1280,7 +1317,7 @@ export class BoardPage {
     }
     this.store.moveToken(move.tokenId, move.x, move.y, move.rotation, move.done);
     if (mapId && move.done) {
-      this.moves.moved({
+      this.history.moved({
         kind: 'token',
         id: move.tokenId,
         mapId,
@@ -1295,7 +1332,7 @@ export class BoardPage {
     const mapId = this.store.activeMap()?.id;
     const object = this.store.activeMap()?.objects.find((o) => o.id === move.objectId);
     if (mapId && object) {
-      this.moves.moving({
+      this.history.moving({
         kind: 'object',
         id: object.id,
         mapId,
@@ -1306,7 +1343,7 @@ export class BoardPage {
     }
     this.store.moveObject(move.objectId, move.x, move.y, move.rotation, move.done);
     if (mapId && move.done) {
-      this.moves.moved({
+      this.history.moved({
         kind: 'object',
         id: move.objectId,
         mapId,
@@ -1317,24 +1354,147 @@ export class BoardPage {
     }
   }
 
-  /** Puts the token or object moved last on the shown map back where it stood; true when there was one. */
-  private undoMove(): boolean {
-    const map = this.store.activeMap();
-    if (!map) {
+  /** Undoes the newest step done on the shown map that can still be undone; true when there was one. */
+  private undoLast(): boolean {
+    const mapId = this.store.activeMap()?.id;
+    if (!mapId) {
       return false;
     }
-    for (let p = this.moves.undo(map.id); p; p = this.moves.undo(map.id)) {
-      // Something deleted since cannot be put back; the move before it can.
-      if (p.kind === 'token' && map.tokens.some((t) => t.id === p.id)) {
-        this.store.moveToken(p.id, p.x, p.y, p.rotation, true);
-        return true;
-      }
-      if (p.kind === 'object' && map.objects.some((o) => o.id === p.id)) {
-        this.store.moveObject(p.id, p.x, p.y, p.rotation, true);
+    for (let step = this.history.undo(mapId); step; step = this.history.undo(mapId)) {
+      if (this.undo(step)) {
         return true;
       }
     }
     return false;
+  }
+
+  /**
+   * Undoes one step: puts a moved thing back, asks the server to put back what was deleted, or erases drawings and
+   * walls made here. False when there is nothing left of it to undo (a moved token deleted since, say).
+   */
+  private undo(step: UndoStep): boolean {
+    if (this.undoNotice()?.step === step) {
+      this.undoNotice.set(null);
+    }
+    const map = this.store.board()?.maps.find((m) => m.id === step.mapId);
+    switch (step.kind) {
+      case 'restore':
+        this.store.restoreDeleted(step.undoId);
+        return true;
+      case 'move': {
+        const p = step.placement;
+        if (map?.id !== this.store.activeMap()?.id) {
+          return false;
+        }
+        if (p.kind === 'token' && map?.tokens.some((t) => t.id === p.id)) {
+          this.store.moveToken(p.id, p.x, p.y, p.rotation, true);
+          return true;
+        }
+        if (p.kind === 'object' && map?.objects.some((o) => o.id === p.id)) {
+          this.store.moveObject(p.id, p.x, p.y, p.rotation, true);
+          return true;
+        }
+        return false;
+      }
+      case 'erase-strokes': {
+        const left = step.ids.filter((id) => map?.strokes.some((s) => s.id === id));
+        left.forEach((id) => this.store.eraseStroke(id));
+        return left.length > 0;
+      }
+      case 'remove-walls': {
+        const left = step.ids.filter((id) => map?.walls.some((w) => w.id === id));
+        left.forEach((id) => this.store.removeWall(id));
+        return left.length > 0;
+      }
+    }
+  }
+
+  /** The step the notice at the bottom of the board offers to undo, after a deletion; gone after a while. */
+  protected readonly undoNotice = signal<{ step: UndoStep; text: string } | null>(null);
+  private undoNoticeTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /**
+   * Something was deleted with {@code undoId} on the shown map: Ctrl+Z, or the notice's Undo, asks the server to put
+   * it back.
+   */
+  protected deleted(undoId: string, text: string): void {
+    const mapId = this.store.activeMap()?.id;
+    if (!mapId) {
+      return;
+    }
+    const step: UndoStep = { kind: 'restore', mapId, undoId, label: text };
+    this.history.push(step);
+    clearTimeout(this.undoNoticeTimer);
+    this.undoNotice.set({ step, text });
+    this.undoNoticeTimer = setTimeout(() => this.undoNotice.set(null), UNDO_NOTICE_MS);
+  }
+
+  protected undoFromNotice(): void {
+    const notice = this.undoNotice();
+    this.undoNotice.set(null);
+    if (notice && this.history.take(notice.step)) {
+      this.undo(notice.step);
+    }
+  }
+
+  /**
+   * The undo id for an erase: the one of the erase just before it while the eraser keeps going (within a second, on
+   * the same map), so a whole sweep of the eraser is undone at once.
+   */
+  private eraseUndoId(): string {
+    const mapId = this.store.activeMap()?.id ?? '';
+    const now = Date.now();
+    const last = this.lastErase;
+    if (!last || last.mapId !== mapId || now - last.at > ERASE_GROUP_MS) {
+      this.lastErase = { undoId: crypto.randomUUID(), mapId, at: now };
+    } else {
+      last.at = now;
+    }
+    const undoId = this.lastErase!.undoId;
+    this.history.push({ kind: 'restore', mapId, undoId, label: 'Erased' });
+    return undoId;
+  }
+  private lastErase: { undoId: string; mapId: string; at: number } | null = null;
+
+  protected eraseStroke(strokeId: string): void {
+    this.store.eraseStroke(strokeId, this.eraseUndoId());
+  }
+
+  protected eraseWall(wallId: string): void {
+    this.store.removeWall(wallId, this.eraseUndoId());
+  }
+
+  protected eraseWallPiece(wallId: string, x: number, y: number): void {
+    this.store.eraseWallPiece(wallId, x, y, this.eraseUndoId());
+  }
+
+  protected addWall(wall: {
+    kind: WallKind;
+    x1: number;
+    y1: number;
+    x2: number;
+    y2: number;
+  }): void {
+    const id = crypto.randomUUID();
+    this.store.addWall(wall.kind, wall.x1, wall.y1, wall.x2, wall.y2, this.wallColor(), id);
+    this.rememberAdded('remove-walls', [id]);
+  }
+
+  protected addWalls(kind: WallKind, segments: readonly WallSegment[]): void {
+    const withIds = segments.map((s) => ({ ...s, id: crypto.randomUUID() }));
+    this.store.addWalls(kind, withIds, this.wallColor());
+    this.rememberAdded(
+      'remove-walls',
+      withIds.map((s) => s.id),
+    );
+  }
+
+  /** Drawings or walls made here, with the ids made for them, so Ctrl+Z can erase them again. */
+  private rememberAdded(kind: 'erase-strokes' | 'remove-walls', ids: string[]): void {
+    const mapId = this.store.activeMap()?.id;
+    if (mapId) {
+      this.history.push({ kind, mapId, ids });
+    }
   }
 
   /** The GM dropped the note tool: create a note and open its editor straight away. */
@@ -1369,7 +1529,9 @@ export class BoardPage {
   }
 
   protected addStroke(draft: StrokeDraft): void {
-    this.store.addStroke(draft.color, draft.width, draft.points);
+    const id = crypto.randomUUID();
+    this.store.addStroke(draft.color, draft.width, draft.points, id);
+    this.rememberAdded('erase-strokes', [id]);
   }
 
   /** The GM can always draw, also in the player view. */
@@ -1409,34 +1571,40 @@ export class BoardPage {
         return {
           heading: 'Clear all drawings?',
           message:
-            'Every drawing on the board, including the ones made by players, will be removed. This cannot be undone.',
+            'Every drawing on the board, including the ones made by players, will be removed. Undo (Ctrl+Z) brings them back.',
           confirm: 'Clear all',
         };
       case 'mine':
         return {
           heading: 'Clear my drawings?',
-          message: 'Everything you have drawn on this map will be removed. This cannot be undone.',
+          message:
+            'Everything you have drawn on this map will be removed. Undo (Ctrl+Z) brings it back.',
           confirm: 'Clear my drawings',
         };
       default:
         return {
           heading: 'Clear player drawings?',
-          message: 'Everything the players have drawn will be removed. This cannot be undone.',
+          message:
+            'Everything the players have drawn will be removed. Undo (Ctrl+Z) brings it back.',
           confirm: 'Clear player drawings',
         };
     }
   });
 
   protected clearDrawings(): void {
+    const undoId = crypto.randomUUID();
     switch (this.confirmClear()) {
       case 'all':
-        this.store.clearStrokes();
+        this.store.clearStrokes(undoId);
+        this.deleted(undoId, 'All drawings cleared');
         break;
       case 'mine':
-        this.store.clearMyStrokes();
+        this.store.clearMyStrokes(undoId);
+        this.deleted(undoId, 'Your drawings cleared');
         break;
       default:
-        this.store.clearPlayerStrokes();
+        this.store.clearPlayerStrokes(undoId);
+        this.deleted(undoId, 'Player drawings cleared');
     }
     this.confirmClear.set(null);
   }
@@ -1596,7 +1764,7 @@ export class BoardPage {
     }
   }
 
-  /** Removing a token cannot be undone, so it is always confirmed first. */
+  /** Removing a token is always confirmed first; Undo (Ctrl+Z) brings it back for a while. */
   protected removeToken(tokenId: string): void {
     this.tokenToRemove.set(this.allTokens().find((t) => t.id === tokenId) ?? null);
   }
@@ -1604,7 +1772,9 @@ export class BoardPage {
   protected confirmRemoveToken(): void {
     const token = this.tokenToRemove();
     if (token) {
-      this.store.removeToken(token.id);
+      const undoId = crypto.randomUUID();
+      this.store.removeToken(token.id, undoId);
+      this.deleted(undoId, `${token.label} deleted`);
       if (this.selectedId() === token.id) {
         this.selectedId.set(null);
       }
@@ -1691,6 +1861,11 @@ export function importableTokens(maps: MapState[], activeMapId: string): Importa
  * Expands a name like "Orc [2-5]" into ["Orc 2", "Orc 3", "Orc 4", "Orc 5"]. Returns the original label (trimmed)
  * when there is no valid ascending range. The count is capped so a huge range cannot flood the board.
  */
+/** How long the notice offering to undo a deletion stays, in milliseconds. */
+const UNDO_NOTICE_MS = 10_000;
+/** Erasing that goes on within this many milliseconds is one undo step, as one sweep of the eraser. */
+const ERASE_GROUP_MS = 1_000;
+
 export function expandRange(label: string): string[] {
   const match = label.match(/^(.*?)\[(!)?(\d+)-(\d+)](.*)$/);
   if (!match) {

@@ -12,6 +12,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
+import se.eris.rrpg.remoterpg.dto.RestoreCommand;
+import se.eris.rrpg.remoterpg.dto.UndoIdCommand;
 import se.eris.rrpg.remoterpg.dto.AddNoteCommand;
 import se.eris.rrpg.remoterpg.dto.AddStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
@@ -326,22 +328,36 @@ public class BoardMessageController {
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/stroke/clear")
-    public void clearStrokes(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, Principal principal) {
+    public void clearStrokes(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                             @Payload(required = false) UndoIdCommand cmd, Principal principal) {
         ParticipantPrincipal actor = Principals.from(principal);
-        BoardEvent event = board.clearStrokes(actor, sessionId, mapId);
+        BoardEvent event = board.clearStrokes(actor, sessionId, mapId, undoIdOf(cmd));
         publisher.publish(sessionId, event);
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/stroke/clear-players")
-    public void clearPlayerStrokes(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, Principal principal) {
+    public void clearPlayerStrokes(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                                   @Payload(required = false) UndoIdCommand cmd, Principal principal) {
         ParticipantPrincipal actor = Principals.from(principal);
-        publisher.publish(sessionId, board.clearPlayerStrokes(actor, sessionId, mapId));
+        publisher.publish(sessionId, board.clearPlayerStrokes(actor, sessionId, mapId, undoIdOf(cmd)));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/stroke/clear-mine")
-    public void clearMyStrokes(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, Principal principal) {
+    public void clearMyStrokes(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                               @Payload(required = false) UndoIdCommand cmd, Principal principal) {
         ParticipantPrincipal actor = Principals.from(principal);
-        board.clearMyStrokes(actor, sessionId, mapId).forEach(event -> publisher.publish(sessionId, event));
+        board.clearMyStrokes(actor, sessionId, mapId, undoIdOf(cmd))
+                .forEach(event -> publisher.publish(sessionId, event));
+    }
+
+    /** Puts back what the sender deleted with an undo id; see {@link BoardService#restore}. */
+    @MessageMapping("/session/{sessionId}/undo/restore")
+    public void restore(@DestinationVariable UUID sessionId, @Payload RestoreCommand cmd, Principal principal) {
+        board.restore(Principals.from(principal), sessionId, cmd).forEach(event -> publisher.publish(sessionId, event));
+    }
+
+    private static UUID undoIdOf(UndoIdCommand cmd) {
+        return cmd == null ? null : cmd.undoId();
     }
 
     // ---- maps ----
