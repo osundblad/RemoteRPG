@@ -1,4 +1,4 @@
-import { Document, isMap, isPair, parseDocument } from 'yaml';
+import { Document, isMap, isPair } from 'yaml';
 import {
   gearOfKind,
   gearToInput,
@@ -19,6 +19,7 @@ import {
   TokenType,
 } from './models';
 import { groupComments } from './skill-groups';
+import { readYamlMap } from './yaml-map';
 
 /** The highest stat, skill or max HP value a sheet may have. */
 export const MAX_SHEET_VALUE = 999;
@@ -228,14 +229,11 @@ function orEmpty(entries: [string, unknown][]): Record<string, unknown> | null {
  * matched to the campaign's by {@link withoutUnknownNames} and by the server.
  */
 export function sheetFromYaml(text: string): SheetFile {
-  const doc = parseDocument(text, { uniqueKeys: false });
-  if (doc.errors.length) {
-    return { ok: false, problems: doc.errors.map((e) => e.message.split('\n')[0]) };
+  const read = readYamlMap(text, 'The file must list type, name, stats, skills and hp.');
+  if (!read.ok) {
+    return read;
   }
-  if (!isMap(doc.contents)) {
-    return { ok: false, problems: ['The file must list type, name, stats, skills and hp.'] };
-  }
-  const file = doc.toJS() as Record<string, unknown>;
+  const file = read.file;
   const ignored: string[] = Object.keys(file).filter((k) => !KEYS.includes(k));
   let type: TokenType | null = null;
   if (file['type'] !== undefined && file['type'] !== null) {
@@ -358,14 +356,11 @@ export function gearFromYaml(
   ignored: string[],
   bare: 'gear' | 'weapons' = 'gear',
 ): GearFile {
-  const doc = parseDocument(text, { uniqueKeys: false });
-  if (doc.errors.length) {
-    return { ok: false, problems: doc.errors.map((e) => e.message.split('\n')[0]) };
+  const read = readYamlMap(text, 'The file must list gear by name.');
+  if (!read.ok) {
+    return read;
   }
-  if (!isMap(doc.contents)) {
-    return { ok: false, problems: ['The file must list gear by name.'] };
-  }
-  const file = doc.toJS() as Record<string, unknown>;
+  const file = read.file;
   const listed = 'gear' in file || 'weapons' in file;
   const gear = gearValues(listed ? file['gear'] : bare === 'gear' ? file : undefined, ignored);
   const weapons = gearValues(

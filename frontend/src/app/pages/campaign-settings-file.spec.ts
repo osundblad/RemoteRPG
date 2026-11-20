@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BoardStore } from '../core/board.store';
 import { CampaignState, HitPoints } from '../core/models';
+import { UnsavedDrafts } from '../ui/unsaved-drafts';
 import { CampaignSettingsFile } from './campaign-settings-file';
 
 const stunned: CampaignState = {
@@ -44,9 +45,11 @@ describe('CampaignSettingsFile', () => {
     saveCampaignGear = vi.fn(async () => undefined);
   });
 
-  function create() {
+  /** The component, on a page with {@code drafts} when given. */
+  function create(drafts?: UnsavedDrafts) {
     TestBed.configureTestingModule({
       providers: [
+        ...(drafts ? [{ provide: UnsavedDrafts, useValue: drafts }] : []),
         {
           provide: BoardStore,
           useValue: {
@@ -161,5 +164,22 @@ describe('CampaignSettingsFile', () => {
       'The stats and skills were replaced already; the rest is as it was.',
     );
     expect(saveHitPoints).not.toHaveBeenCalled();
+  });
+
+  it('says in the question that unsaved changes on the page are discarded, when there are any', async () => {
+    const drafts = new UnsavedDrafts();
+    const dirty = signal(false);
+    drafts.track(dirty);
+    const { root, upload, button, settle } = create(drafts);
+    const question = () => root.querySelector('[role=dialog]')?.textContent ?? '';
+    const warning = 'Unsaved changes in the sections below are discarded.';
+
+    await upload('states:\n');
+    expect(question()).not.toContain(warning);
+    dirty.set(true);
+    await settle();
+    expect(question()).toContain(warning);
+    button('Cancel').click();
+    await settle();
   });
 });

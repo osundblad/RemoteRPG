@@ -327,10 +327,18 @@ import { PageHeader } from '../ui/page-header';
               (focus)="showPreview(sessionId, image)"
               (blur)="hidePreview()"
             />
-            <input [value]="draftFor(image)" maxlength="100" (input)="setDraft(image.id, $event)" />
+            <input
+              [attr.aria-label]="'Name of ' + image.name"
+              [value]="draftFor(image)"
+              maxlength="100"
+              (input)="setDraft(image.id, $event)"
+            />
             <button type="button" [disabled]="!canSave(image)" (click)="saveName(sessionId, image)">
               Save
             </button>
+            @if (renameErrorFor(image); as message) {
+              <span class="rename-error" role="alert">{{ message }}</span>
+            }
           </li>
         }
       </ul>
@@ -501,7 +509,8 @@ import { PageHeader } from '../ui/page-header';
     .library-notice {
       color: var(--success);
     }
-    .library-error {
+    .library-error,
+    .rename-error {
       color: var(--error);
     }
     details.folder {
@@ -615,7 +624,10 @@ export class AdminPage implements OnInit {
   protected readonly expandedId = signal<string | null>(null);
   protected readonly images = signal<readonly ImageInfo[]>([]);
   protected readonly imagesLoading = signal(false);
+  /** Why the images could not be loaded, shown instead of them. */
   protected readonly imagesError = signal<string | null>(null);
+  /** Why the last rename failed, shown beside its image while the list stays. */
+  protected readonly renameError = signal<{ imageId: string; message: string } | null>(null);
   /** Edited-but-unsaved names, keyed by image id. */
   private readonly drafts = signal<Record<string, string>>({});
   /** The image shown enlarged while a thumbnail is hovered or focused. */
@@ -820,6 +832,7 @@ export class AdminPage implements OnInit {
     this.images.set([]);
     this.drafts.set({});
     this.imagesError.set(null);
+    this.renameError.set(null);
     this.libraryNotice.set(null);
     this.libraryError.set(null);
     this.imagesLoading.set(true);
@@ -909,6 +922,12 @@ export class AdminPage implements OnInit {
     this.drafts.update((all) => ({ ...all, [imageId]: value }));
   }
 
+  /** Why the last rename of this image failed, or null. */
+  protected renameErrorFor(image: ImageInfo): string | null {
+    const failed = this.renameError();
+    return failed?.imageId === image.id ? failed.message : null;
+  }
+
   /** A name may be saved when it is non-blank and differs from the stored one. */
   protected canSave(image: ImageInfo): boolean {
     const draft = this.draftFor(image).trim();
@@ -920,13 +939,13 @@ export class AdminPage implements OnInit {
       return;
     }
     const name = this.draftFor(image).trim();
-    this.imagesError.set(null);
+    this.renameError.set(null);
     try {
       const updated = await firstValueFrom(this.api.renameImage(sessionId, image.id, name));
       this.images.update((all) => all.map((item) => (item.id === image.id ? updated : item)));
       this.drafts.update((all) => ({ ...all, [image.id]: updated.name }));
     } catch {
-      this.imagesError.set('Could not rename the image.');
+      this.renameError.set({ imageId: image.id, message: 'Could not rename the image.' });
     }
   }
 }

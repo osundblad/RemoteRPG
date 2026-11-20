@@ -537,4 +537,38 @@ describe('AdminPage', () => {
     expect(imageRow(root, 'Hobgoblin').input.value).toBe('Hobgoblin');
     expect(imageRow(root, 'Hobgoblin').save.disabled).toBe(true); // matches the saved name
   });
+
+  it('names each image field after its image', async () => {
+    const { fixture, root } = await render();
+    await openImages(root, fixture);
+    expect(imageRow(root, 'Goblin').input.getAttribute('aria-label')).toBe('Name of Goblin');
+  });
+
+  it('says beside the image that a rename failed, keeping the list and the typed name', async () => {
+    const { fixture, root, renameImage } = await render();
+    renameImage.mockReturnValueOnce(throwError(() => new Error('offline')));
+    await openImages(root, fixture);
+
+    const { input, save } = imageRow(root, 'Goblin');
+    input.value = 'Hobgoblin';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    save.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    const row = imageRow(root, 'Hobgoblin').input.closest('li')!;
+    expect(row.querySelector('[role=alert]')?.textContent?.trim()).toBe(
+      'Could not rename the image.',
+    );
+    expect(root.querySelectorAll('tr.images-row img.thumb')).toHaveLength(2);
+    expect(imageRow(root, 'Cave').input.closest('li')!.querySelector('[role=alert]')).toBeNull();
+
+    // Trying again clears it once the rename goes through.
+    imageRow(root, 'Hobgoblin').save.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelector('tr.images-row [role=alert]')).toBeNull();
+    expect(renameImage).toHaveBeenCalledTimes(2);
+  });
 });

@@ -1,8 +1,13 @@
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRouteSnapshot, Router, RouterStateSnapshot } from '@angular/router';
+import {
+  ActivatedRouteSnapshot,
+  CanActivateFn,
+  Router,
+  RouterStateSnapshot,
+} from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
-import { requireGm, requireGmOrAdmin, requireSignedIn, routes } from './app.routes';
+import { requireAdmin, requireGm, requireGmOrAdmin, requireSignedIn, routes } from './app.routes';
 import { unsavedChangesGuard } from './ui/unsaved-drafts';
 import { ApiService } from './core/api.service';
 import { BoardStore } from './core/board.store';
@@ -36,28 +41,37 @@ describe('admin route guard', () => {
   });
 });
 
-describe('Game sessions route guard', () => {
-  async function activate(restored: boolean, isGm: boolean, role: ServerRole | null | Error) {
-    const parseUrl = vi.fn((url: string) => url);
-    TestBed.configureTestingModule({
-      providers: [
-        { provide: BoardStore, useValue: { restore: async () => restored, isGm: () => isGm } },
-        { provide: Router, useValue: { parseUrl } },
-        {
-          provide: ApiService,
-          useValue: {
-            authStatus: () =>
-              role instanceof Error
-                ? throwError(() => role)
-                : of({ loginRequired: true, canHost: true, email: 'a@b.c', role }),
-          },
+/** Runs {@code guard} for someone in a campaign or not, as a GM or not, whose account has {@code role}. */
+async function activateWithRole(
+  guard: CanActivateFn,
+  restored: boolean,
+  isGm: boolean,
+  role: ServerRole | null | Error,
+) {
+  TestBed.resetTestingModule();
+  TestBed.configureTestingModule({
+    providers: [
+      { provide: BoardStore, useValue: { restore: async () => restored, isGm: () => isGm } },
+      { provide: Router, useValue: { parseUrl: (url: string) => url } },
+      {
+        provide: ApiService,
+        useValue: {
+          authStatus: () =>
+            role instanceof Error
+              ? throwError(() => role)
+              : of({ loginRequired: true, canHost: true, email: 'a@b.c', role }),
         },
-      ],
-    });
-    return TestBed.runInInjectionContext(() =>
-      requireGmOrAdmin({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot),
-    );
-  }
+      },
+    ],
+  });
+  return TestBed.runInInjectionContext(() =>
+    guard({} as ActivatedRouteSnapshot, {} as RouterStateSnapshot),
+  );
+}
+
+describe('Game sessions route guard', () => {
+  const activate = (restored: boolean, isGm: boolean, role: ServerRole | null | Error) =>
+    activateWithRole(requireGmOrAdmin, restored, isGm, role);
 
   it('allows a game master', async () => {
     expect(await activate(true, true, null)).toBe(true);
@@ -74,6 +88,27 @@ describe('Game sessions route guard', () => {
     TestBed.resetTestingModule();
     expect(await activate(false, false, 'PENDING')).toBe('/');
     TestBed.resetTestingModule();
+    expect(await activate(false, false, new Error('offline'))).toBe('/');
+  });
+});
+
+describe('users route guard', () => {
+  const activate = (restored: boolean, isGm: boolean, role: ServerRole | null | Error) =>
+    activateWithRole(requireAdmin, restored, isGm, role);
+
+  it('guards the users page', () => {
+    expect(routes.find((r) => r.path === 'admin/users')?.canActivate).toEqual([requireAdmin]);
+  });
+
+  it('allows an admin or superadmin, in a campaign or not', async () => {
+    expect(await activate(false, false, 'ADMIN')).toBe(true);
+    expect(await activate(true, false, 'SUPERADMIN')).toBe(true);
+  });
+
+  it('sends a GM or anyone else who is no admin back to the board, or home when in no campaign', async () => {
+    expect(await activate(true, true, 'USER')).toBe('/board');
+    expect(await activate(true, false, null)).toBe('/board');
+    expect(await activate(false, false, 'PENDING')).toBe('/');
     expect(await activate(false, false, new Error('offline'))).toBe('/');
   });
 });

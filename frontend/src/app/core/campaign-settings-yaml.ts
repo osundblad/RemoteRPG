@@ -1,4 +1,4 @@
-import { Document, isMap, isNode, isPair, isScalar, isSeq, parseDocument } from 'yaml';
+import { Document, isMap, isNode, isPair, isScalar, isSeq } from 'yaml';
 import { gearOfKind, gearToInput } from './gear';
 import { inGrid, overlap } from './hit-figure';
 import { DEFAULT_TABLE_NAME } from './hit-tables';
@@ -19,6 +19,7 @@ import {
   StatModifierStyle,
 } from './models';
 import { groupComments, skillsWithGroups } from './skill-groups';
+import { readYamlMap } from './yaml-map';
 
 /** The server's limits on the campaign's states and hit points. */
 const MAX_STATS = 24;
@@ -269,15 +270,12 @@ export type HitLocationTableFile =
  * {@code preferred} (ignoring case) is read, else the first; the others are left out.
  */
 export function hitLocationTableFromYaml(text: string, preferred = ''): HitLocationTableFile {
-  const doc = parseDocument(text, { uniqueKeys: false });
-  if (doc.errors.length) {
-    return { ok: false, problems: doc.errors.map((e) => e.message.split('\n')[0]) };
-  }
   const notATable = { ok: false as const, problems: ['The file must give a hit location table.'] };
-  if (!isMap(doc.contents)) {
-    return notATable;
+  const read = readYamlMap(text, notATable.problems[0]);
+  if (!read.ok) {
+    return read;
   }
-  const file = doc.toJS() as Record<string, unknown>;
+  const { doc, file } = read;
   const ignored: string[] = [];
   const tables =
     'hit points' in file
@@ -329,14 +327,11 @@ export function campaignSettingsFromYaml(
   text: string,
   icons: readonly string[],
 ): CampaignSettingsFile {
-  const doc = parseDocument(text, { uniqueKeys: false });
-  if (doc.errors.length) {
-    return { ok: false, problems: doc.errors.map((e) => e.message.split('\n')[0]) };
+  const read = readYamlMap(text, 'The file must list stats, states and hit points.');
+  if (!read.ok) {
+    return read;
   }
-  if (!isMap(doc.contents)) {
-    return { ok: false, problems: ['The file must list stats, states and hit points.'] };
-  }
-  const file = doc.toJS() as Record<string, unknown>;
+  const { doc, file } = read;
   const ignored: string[] = Object.keys(file).filter((k) => !KEYS.includes(k));
   const gearNames = new Set<string>();
   return {

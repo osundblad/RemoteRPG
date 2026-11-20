@@ -32,6 +32,7 @@ import {
   withSectionNudged,
 } from './panels/section-strip';
 import { ctrlSnapTarget, snapsToGridByDefault, Tool } from './pixi-board';
+import { usesArrowKeys } from './typing';
 
 /** A button that picks a board tool. */
 interface ToolButton {
@@ -895,9 +896,14 @@ export class BoardToolbar {
   /**
    * An arrow key while a draw or wall tool is in hand: takes the neighbouring tool of its grid, as laid out in the
    * toolbar (the clear buttons are skipped), or with Shift the neighbouring swatch of its palette. False when no
-   * such tool is in hand, so the key is left alone.
+   * such tool is in hand, or when the focus is on a slider or radio button (which the arrows move), so the key is
+   * left alone.
    */
   arrowKey(dx: -1 | 0 | 1, dy: -1 | 0 | 1, shift: boolean): boolean {
+    // The key press went to the focused element, which may use the arrows itself.
+    if (usesArrowKeys(document.activeElement)) {
+      return false;
+    }
     const tool = this.tool();
     const drawing = this.canDraw() && this.drawButtons().some((b) => b.tool === tool);
     const building = this.isGm() && this.wallButtons.some((b) => b.tool === tool);

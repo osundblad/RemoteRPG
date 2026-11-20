@@ -10,9 +10,11 @@ import {
   viewChild,
   viewChildren,
 } from '@angular/core';
+import { ConfirmDialog } from '../board/confirm-dialog';
 import { hitLocationTableFromYaml, hitLocationTableToYaml } from '../core/campaign-settings-yaml';
 import { freeSpot, inGrid, overlap } from '../core/hit-figure';
 import { HitLocation, HitLocationBox, HitLocationTable } from '../core/models';
+import { sameJson } from '../core/same-json';
 import { downloadText, sheetFileName } from '../core/sheet-yaml';
 import { Icon } from '../ui/icon';
 import { Modal } from '../ui/modal';
@@ -110,17 +112,18 @@ export function tableProblem(table: HitLocationTable, totalHp: boolean): string 
 /**
  * GM: edits one hit location table in a modal dialog: its name, the die its locations are rolled with, its locations,
  * each hit by a range of its rolls, and the figure they form; or downloads it as a file and fills it from one. Works on
- * a copy; Done hands it back, once it can be saved, and Cancel or Escape drops it.
+ * a copy; Done hands it back, once it can be saved, and Cancel drops it. Escape drops it too, but asks first once it
+ * has been changed.
  */
 @Component({
   selector: 'app-hit-location-table-dialog',
-  imports: [Modal, ReorderRow, ReorderHandle, Icon, HitFigureLayout],
+  imports: [Modal, ReorderRow, ReorderHandle, Icon, HitFigureLayout, ConfirmDialog],
   template: `
     <app-modal
       [heading]="adding() ? 'Add hit location table' : 'Edit hit location table'"
       width="36rem"
       [closeOnBackdrop]="false"
-      (cancelled)="cancelled.emit()"
+      (cancelled)="escape()"
     >
       <div class="row head">
         <input
@@ -259,6 +262,18 @@ export function tableProblem(table: HitLocationTable, totalHp: boolean): string 
         </button>
       </div>
     </app-modal>
+    <app-confirm-dialog
+      [open]="confirmDiscard()"
+      heading="Discard changes?"
+      [message]="
+        'The changes to this table are kept only by ' +
+        (adding() ? 'Add' : 'Done') +
+        '. Close it without them?'
+      "
+      confirmLabel="Discard changes"
+      (confirmed)="cancelled.emit()"
+      (cancelled)="confirmDiscard.set(false)"
+    />
   `,
   styles: `
     .row {
@@ -373,6 +388,11 @@ export class HitLocationTableDialog {
     ...this.table(),
     locations: this.table().locations.map((l) => ({ ...l })),
   }));
+
+  /** Whether the draft differs from the table the dialog was opened with. */
+  protected readonly changed = computed(() => !sameJson(this.draft(), this.table()));
+  /** Whether Escape asks before the changed draft is dropped. */
+  protected readonly confirmDiscard = signal(false);
 
   /** What the last upload filled in and left out. */
   protected readonly notice = signal<string | null>(null);
@@ -502,6 +522,18 @@ export class HitLocationTableDialog {
   protected finish(): void {
     if (!this.problem()) {
       this.done.emit(this.draft());
+    }
+  }
+
+  /**
+   * Escape drops the draft as Cancel does, but asks first when it has changes: the key is easily pressed by mistake,
+   * say to close a field's suggestions, and the dialog is not closed by a click outside for the same reason.
+   */
+  protected escape(): void {
+    if (this.changed()) {
+      this.confirmDiscard.set(true);
+    } else {
+      this.cancelled.emit();
     }
   }
 

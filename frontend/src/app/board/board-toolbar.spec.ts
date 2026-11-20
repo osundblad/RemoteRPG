@@ -851,6 +851,21 @@ describe('BoardToolbar', () => {
       fixture.componentInstance.arrowKey(1, 0, false);
       expect(document.activeElement?.getAttribute('aria-label')).toBe('Line');
     });
+
+    it('leave the arrows to a focused slider, which they move', () => {
+      localStorage.setItem('rrpg.toolbarSection', 'Draw');
+      const { fixture } = create(true, true);
+      const toolbar = fixture.componentInstance;
+      toolbar.tool.set('pen');
+      const width = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
+        'input[type="range"]',
+      )!;
+      width.focus();
+      expect(toolbar.arrowKey(1, 0, false)).toBe(false);
+      expect(toolbar.tool()).toBe('pen');
+      width.blur();
+      expect(toolbar.arrowKey(1, 0, false)).toBe(true);
+    });
   });
 
   describe('Walls section', () => {

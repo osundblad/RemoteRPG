@@ -460,6 +460,17 @@ describe('campaign settings files', () => {
     expect(campaignSettingsFromYaml('a: [', ICONS).ok).toBe(false);
   });
 
+  it('refuse a file that uses its aliases too often, instead of throwing', () => {
+    // More than the yaml library's 100 alias uses: it parses without errors, then throws when made into values.
+    const bomb = `stats: &s { STR: Strength }\nstates: [${Array(101).fill('*s').join(', ')}]\n`;
+    const refused = {
+      ok: false,
+      problems: ['The file uses its aliases (*name) too often to be read.'],
+    };
+    expect(campaignSettingsFromYaml(bomb, ICONS)).toEqual(refused);
+    expect(hitLocationTableFromYaml(bomb)).toEqual(refused);
+  });
+
   it('leave out numbered locations without a name, numbered twice or off 1 to 999', () => {
     const read = campaignSettingsFromYaml(
       [

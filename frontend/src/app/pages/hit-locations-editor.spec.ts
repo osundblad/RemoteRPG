@@ -270,6 +270,50 @@ describe('HitLocationsEditor', () => {
     expect(names()).toEqual(['Head', 'Chest', 'Legs']);
   });
 
+  it('asks before Escape drops a changed table', async () => {
+    const { fixture, root, click, names, button } = create();
+    const escape = async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    const confirm = () => root.querySelector('app-confirm-dialog [role=dialog]');
+    const confirmButton = (label: string) =>
+      [...root.querySelectorAll<HTMLButtonElement>('app-confirm-dialog button')].find(
+        (b) => b.textContent?.trim() === label,
+      )!;
+
+    // Unchanged, it closes at once.
+    await click('Edit table Humanoid');
+    await escape();
+    expect(root.querySelector('[role=dialog]')).toBeNull();
+
+    await click('Edit table Humanoid');
+    await click('Remove Head');
+    await escape();
+    expect(confirm()?.querySelector('h2')?.textContent).toBe('Discard changes?');
+    expect(confirm()?.textContent).toContain('The changes to this table are kept only by Done.');
+    // Escape (or Cancel) in the question goes back to the table, changes and all.
+    await escape();
+    expect(confirm()).toBeNull();
+    expect(names()).toEqual(['Chest', 'Legs']);
+    await escape();
+    confirmButton('Cancel').click();
+    fixture.detectChanges();
+    expect(confirm()).toBeNull();
+    expect(names()).toEqual(['Chest', 'Legs']);
+
+    await escape();
+    confirmButton('Discard changes').click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(root.querySelector('[role=dialog]')).toBeNull();
+    expect(button('Save')!.disabled).toBe(true);
+    await click('Edit table Humanoid');
+    expect(names()).toEqual(['Head', 'Chest', 'Legs']);
+  });
+
   it('keeps only Total HP when every location is removed', async () => {
     const { click, text } = create();
     await click('Edit table Humanoid');

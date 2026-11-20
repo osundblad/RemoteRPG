@@ -21,6 +21,7 @@ import {
 import { downloadText, sheetFileName } from '../core/sheet-yaml';
 import { Icon } from '../ui/icon';
 import { STATE_ICONS } from '../ui/icons';
+import { UnsavedDrafts } from '../ui/unsaved-drafts';
 
 /** "a", "a and b", "a, b and c". */
 function listed(items: readonly string[]): string {
@@ -101,6 +102,8 @@ function listed(items: readonly string[]): string {
 })
 export class CampaignSettingsFile {
   private readonly store = inject(BoardStore);
+  /** The drafts of the page's sections, which a replacement starts again from what is saved. */
+  private readonly drafts = inject(UnsavedDrafts, { optional: true });
 
   protected readonly board = computed(() => this.store.board());
   /** The read file waiting for the GM to confirm the replacement. */
@@ -127,10 +130,14 @@ export class CampaignSettingsFile {
       return '';
     }
     const left = p.ignored.length ? ` Left out of the file: ${p.ignored.join(', ')}.` : '';
+    // The sections below start again from what is saved once it is replaced.
+    const unsaved = this.drafts?.any()
+      ? ' Unsaved changes in the sections below are discarded.'
+      : '';
     return (
       `The stats, skills, PC/NPC states, hit points, gear and weapons are replaced by those in ${p.fileName}. ` +
       `Stats and hit locations not in it are taken off every sheet, and states not in it off every PC and NPC; ` +
-      `sheets keep their values in skills not in it, and their gear and weapons.${left}`
+      `sheets keep their values in skills not in it, and their gear and weapons.${left}${unsaved}`
     );
   });
 

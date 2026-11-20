@@ -282,6 +282,17 @@ describe('sheet files', () => {
     expect(sheetFromYaml('stats: [unclosed').ok).toBe(false);
   });
 
+  it('refuse a file that uses its aliases too often, instead of throwing', () => {
+    // More than the yaml library's 100 alias uses: it parses without errors, then throws when made into values.
+    const bomb = `stats: &s { STR: 1 }\nskills: [${Array(101).fill('*s').join(', ')}]\n`;
+    const refused = {
+      ok: false,
+      problems: ['The file uses its aliases (*name) too often to be read.'],
+    };
+    expect(sheetFromYaml(bomb)).toEqual(refused);
+    expect(gearFromYaml(bomb, [])).toEqual(refused);
+  });
+
   it('leave out the stats and hit locations the campaign does not have', () => {
     expect(
       withoutUnknownNames(

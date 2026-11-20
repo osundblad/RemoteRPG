@@ -29,6 +29,17 @@ export const requireGm: CanActivateFn = async () => {
   return store.isGm() || router.parseUrl('/board');
 };
 
+/** Whether the account signed in with Google is an admin or superadmin; false when that is not known. */
+async function isAdmin(api: ApiService): Promise<boolean> {
+  try {
+    const role = (await firstValueFrom(api.authStatus())).role;
+    return role === 'ADMIN' || role === 'SUPERADMIN';
+  } catch {
+    // Not known to be an admin.
+    return false;
+  }
+}
+
 /**
  * The Game sessions page: for a GM (who manages their own campaign there), or for an admin signed in with Google,
  * who manages every campaign without being in one (see AccessControl.md).
@@ -38,18 +49,22 @@ export const requireGmOrAdmin: CanActivateFn = async () => {
   const router = inject(Router);
   const api = inject(ApiService);
   const inCampaign = await store.restore();
-  if (inCampaign && store.isGm()) {
+  if ((inCampaign && store.isGm()) || (await isAdmin(api))) {
     return true;
   }
-  try {
-    const role = (await firstValueFrom(api.authStatus())).role;
-    if (role === 'ADMIN' || role === 'SUPERADMIN') {
-      return true;
-    }
-  } catch {
-    // Not known to be an admin.
-  }
   return router.parseUrl(inCampaign ? '/board' : '/');
+};
+
+/**
+ * The users page: for an admin signed in with Google, whether in a campaign or not (the server lets only admins see
+ * the users). Anyone else goes back to the board, or home when in no campaign.
+ */
+export const requireAdmin: CanActivateFn = async () => {
+  const store = inject(BoardStore);
+  const router = inject(Router);
+  const api = inject(ApiService);
+  const inCampaign = await store.restore();
+  return (await isAdmin(api)) || router.parseUrl(inCampaign ? '/board' : '/');
 };
 
 /**
@@ -79,7 +94,7 @@ export const routes: Routes = [
   { path: 'board', component: BoardPage, canActivate: [requireLogin] },
   { path: 'admin', component: AdminPage, canActivate: [requireGmOrAdmin] },
   // Admins need not be in a campaign; the server lets only admins see the users.
-  { path: 'admin/users', component: AdminUsersPage },
+  { path: 'admin/users', component: AdminUsersPage, canActivate: [requireAdmin] },
   { path: 'settings', component: SettingsPage, canActivate: [requireLogin] },
   // Loaded when opened: its editors are big and only the GM needs them, now and then.
   {
