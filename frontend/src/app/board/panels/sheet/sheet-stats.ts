@@ -56,7 +56,7 @@ export interface StatRow extends ChangedValue {
                 [title]="row.title + ', click to reset'"
                 [appModifiedValue]="row"
                 [modifierStyle]="modifierStyle()"
-                (click)="reset.emit(row.statId)"
+                (click)="modifierReset.emit(row.statId)"
               ></button>
             } @else if (row.change) {
               <span
@@ -133,5 +133,5 @@ export class SheetStats {
   /** - or + was pressed by a stat. */
   readonly stepped = output<{ statId: string; step: number }>();
   /** A temporarily changed value was clicked: take the change away. */
-  readonly reset = output<string>();
+  readonly modifierReset = output<string>();
 }

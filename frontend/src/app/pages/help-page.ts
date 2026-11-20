@@ -55,6 +55,7 @@ export function usageHtml(markdown: string): string {
   selector: 'app-help-page',
   template: `
     <main class="page">
+      <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- it handles clicks on the links in the guide, which are focusable -->
       <article class="guide" [innerHTML]="html" (click)="onClick($event)"></article>
     </main>
   `,

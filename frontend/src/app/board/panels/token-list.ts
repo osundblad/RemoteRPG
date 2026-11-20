@@ -243,7 +243,7 @@ function loadCollapsed(): ReadonlySet<TokenType> {
                         }
                       </span>
                     }
-                    @if (woundsShown() && t.wounds?.length) {
+                    @if (woundsShown() && t.wounds.length) {
                       <span
                         class="states wounds"
                         role="img"

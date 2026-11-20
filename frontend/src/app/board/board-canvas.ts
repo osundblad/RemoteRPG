@@ -1,6 +1,7 @@
 import {
   afterNextRender,
   Component,
+  computed,
   effect,
   ElementRef,
   input,
@@ -11,6 +12,7 @@ import {
 } from '@angular/core';
 import {
   CampaignState,
+  ImageUrlBuilder,
   MapState,
   SessionInfo,
   SessionSettings,
@@ -18,7 +20,7 @@ import {
   WallSegment,
 } from '../core/models';
 import { Bounds } from './board-growth';
-import { PixiBoard, Tool } from './pixi-board';
+import { PixiBoard, Tool, TOKEN_IMAGE_SIZE } from './pixi-board';
 import { unexploredFog } from './fog-mask';
 
 export interface TokenMove {
@@ -131,8 +133,8 @@ export class BoardCanvas implements OnDestroy {
   readonly loading = input(false);
   readonly settings = input.required<SessionSettings | null>();
   readonly me = input.required<SessionInfo | null>();
-  /** Resolves an image id to a URL. */
-  readonly imageUrl = input.required<(imageId: string) => string>();
+  /** Resolves an image id to a URL; with a size, to a smaller copy of the image. */
+  readonly imageUrl = input.required<ImageUrlBuilder>();
   readonly tool = input<Tool>('select');
   readonly penColor = input('#ff3b30');
   readonly penWidth = input(4);
@@ -182,12 +184,54 @@ export class BoardCanvas implements OnDestroy {
   private readonly ready = signal(false);
   private destroyed = false;
 
+  /** Where the shown map's board is and how large; the same object for as long as those stay the same. */
+  private readonly boardArea = computed(
+    () => {
+      const map = this.map();
+      return map
+        ? {
+            originX: map.originX,
+            originY: map.originY,
+            worldWidth: map.worldWidth,
+            worldHeight: map.worldHeight,
+          }
+        : null;
+    },
+    {
+      equal: (a, b) =>
+        a === b ||
+        (!!a &&
+          !!b &&
+          a.originX === b.originX &&
+          a.originY === b.originY &&
+          a.worldWidth === b.worldWidth &&
+          a.worldHeight === b.worldHeight),
+    },
+  );
+
+  /**
+   * The fog the GM sees on a fogged map before its first Update FoW (see {@link unexploredFog}), made again only when
+   * the board moves or changes size. The board draws its fog anew whenever it is handed another fog object: a new one
+   * on every change (as often as every 40 ms while a token is dragged) had it draw the fog all the time.
+   */
+  private readonly unexplored = computed(() => {
+    const area = this.boardArea();
+    return area ? unexploredFog(area) : null;
+  });
+
+  /** A token's picture is asked for about as large as it is drawn; other pictures whole. */
+  private readonly tokenImageUrl = computed(() => {
+    const imageUrl = this.imageUrl();
+    return (imageId: string) => imageUrl(imageId, TOKEN_IMAGE_SIZE);
+  });
+
   constructor() {
     effect(() => {
       const map = this.map();
       const settings = this.settings();
       const me = this.me();
       const imageUrl = this.imageUrl();
+      const tokenImageUrl = this.tokenImageUrl();
       const campaignStates = this.campaignStates();
       const showStateTurns = this.showStateTurns();
       if (!this.ready() || !this.pixi) {
@@ -217,9 +261,10 @@ export class BoardCanvas implements OnDestroy {
         notes: map.notes,
         objects: map.objects,
         // Before the first Update FoW the map has no fog yet: the GM sees all of it dimmed, as unexplored.
-        fog: map.fog ?? (map.fogEnabled && me.role === 'GM' ? unexploredFog(map) : null),
+        fog: map.fog ?? (map.fogEnabled && me.role === 'GM' ? this.unexplored() : null),
         mapUrl: map.mapImageId ? imageUrl(map.mapImageId) : null,
-        tokenImageUrl: imageUrl,
+        tokenImageUrl,
+        objectImageUrl: imageUrl,
         myParticipantId: me.participantId,
         isGm: me.role === 'GM',
         playersDraw: settings.playersDraw,

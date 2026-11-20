@@ -3,15 +3,7 @@ import { CanActivateFn, Router, Routes } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { ApiService } from './core/api.service';
 import { BoardStore } from './core/board.store';
-import { AdminPage } from './pages/admin-page';
-import { AdminUsersPage } from './pages/admin-users-page';
-import { BoardPage } from './pages/board-page';
-import { GeneratorPage } from './pages/generator-page';
-import { ObjectGeneratorPage } from './pages/object-generator-page';
-import { GeneratorProjectPage, unsavedTableGuard } from './pages/generator-project-page';
 import { HomePage } from './pages/home-page';
-import { LibraryPage } from './pages/library-page';
-import { SettingsPage } from './pages/settings-page';
 import { unsavedChangesGuard } from './ui/unsaved-drafts';
 
 const requireLogin: CanActivateFn = async () => {
@@ -88,32 +80,63 @@ export const requireSignedIn: CanActivateFn = async () => {
   return router.parseUrl('/');
 };
 
+/**
+ * Every page but the home page is loaded when it is first opened, so the home page (the first visit, and every
+ * player joining) does not download the board, its drawing library and the editors.
+ */
 export const routes: Routes = [
   { path: '', component: HomePage },
   { path: 'join/:code', component: HomePage },
-  { path: 'board', component: BoardPage, canActivate: [requireLogin] },
-  { path: 'admin', component: AdminPage, canActivate: [requireGmOrAdmin] },
+  {
+    path: 'board',
+    loadComponent: () => import('./pages/board-page').then((m) => m.BoardPage),
+    canActivate: [requireLogin],
+  },
+  {
+    path: 'admin',
+    loadComponent: () => import('./pages/admin-page').then((m) => m.AdminPage),
+    canActivate: [requireGmOrAdmin],
+  },
   // Admins need not be in a campaign; the server lets only admins see the users.
-  { path: 'admin/users', component: AdminUsersPage, canActivate: [requireAdmin] },
-  { path: 'settings', component: SettingsPage, canActivate: [requireLogin] },
-  // Loaded when opened: its editors are big and only the GM needs them, now and then.
+  {
+    path: 'admin/users',
+    loadComponent: () => import('./pages/admin-users-page').then((m) => m.AdminUsersPage),
+    canActivate: [requireAdmin],
+  },
+  {
+    path: 'settings',
+    loadComponent: () => import('./pages/settings-page').then((m) => m.SettingsPage),
+    canActivate: [requireLogin],
+  },
   {
     path: 'campaign',
     loadComponent: () => import('./pages/campaign-page').then((m) => m.CampaignPage),
     canActivate: [requireGm],
     canDeactivate: [unsavedChangesGuard],
   },
-  { path: 'generator', component: GeneratorPage, canActivate: [requireGm] },
+  {
+    path: 'generator',
+    loadComponent: () => import('./pages/generator-page').then((m) => m.GeneratorPage),
+    canActivate: [requireGm],
+  },
   // Open to everybody: it only draws in the browser and downloads a zip.
-  { path: 'objects', component: ObjectGeneratorPage },
-  { path: 'library', component: LibraryPage, canActivate: [requireSignedIn] },
-  // Open to everybody: the user guide, which says nothing that is not in the source. Loaded when opened, as it is long.
+  {
+    path: 'objects',
+    loadComponent: () => import('./pages/object-generator-page').then((m) => m.ObjectGeneratorPage),
+  },
+  {
+    path: 'library',
+    loadComponent: () => import('./pages/library-page').then((m) => m.LibraryPage),
+    canActivate: [requireSignedIn],
+  },
+  // Open to everybody: the user guide, which says nothing that is not in the source.
   { path: 'help', loadComponent: () => import('./pages/help-page').then((m) => m.HelpPage) },
   {
     path: 'generator/:projectId',
-    component: GeneratorProjectPage,
+    loadComponent: () =>
+      import('./pages/generator-project-page').then((m) => m.GeneratorProjectPage),
     canActivate: [requireGm],
-    canDeactivate: [unsavedTableGuard],
+    canDeactivate: [unsavedChangesGuard],
   },
   { path: '**', redirectTo: '' },
 ];

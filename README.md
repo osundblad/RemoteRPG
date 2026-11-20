@@ -332,11 +332,16 @@ for people you trust.
 ```bash
 ./mvnw test                                   # backend (needs Docker for Testcontainers)
 cd frontend && npx ng test --watch=false      # frontend unit tests
+cd frontend && npm run test:coverage          # the same, with a coverage report in frontend/coverage/
+cd frontend && npx ng lint                    # ESLint, with the Angular template and accessibility rules
 
 # End-to-end browser test (GM + player). Start the backend and `npm start` first:
 cd frontend && npx playwright install chromium   # once
 npm run e2e
 ```
+
+GitHub Actions runs the backend tests and the frontend checks (formatting, lint, types, unit tests, build) on every push
+and pull request: see `.github/workflows/ci.yml`.
 ## Troubleshooting
 
 - **Browser says the connection is not private / no certificate:** Caddy could not get a certificate. Check

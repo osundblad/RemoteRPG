@@ -1,9 +1,10 @@
 import {
   afterNextRender,
   Component,
+  DestroyRef,
   effect,
   ElementRef,
-  HostListener,
+  inject,
   input,
   output,
   signal,
@@ -31,6 +32,7 @@ export interface NoteEdit {
 @Component({
   selector: 'app-note-window',
   imports: [MarkdownPipe, Icon, ConfirmDialog],
+  host: { '(window:resize)': 'onResize()' },
   template: `
     <div
       #window
@@ -240,7 +242,8 @@ export class NoteWindow {
   protected readonly revealed = signal(false);
   protected readonly confirmingDelete = signal(false);
 
-  private dragOffset: { x: number; y: number } | null = null;
+  /** The pointer dragging the title bar, and where it holds the window; null when the window is not dragged. */
+  private drag: { pointerId: number; x: number; y: number } | null = null;
   private readonly titleInput = viewChild<ElementRef<HTMLInputElement>>('titleInput');
   private readonly window = viewChild.required<ElementRef<HTMLElement>>('window');
 
@@ -258,6 +261,7 @@ export class NoteWindow {
       this.y.set(untracked(this.startY));
     });
     afterNextRender(() => this.moveTo(this.x(), this.y()));
+    inject(DestroyRef).onDestroy(() => this.endDrag());
 
     // Reseed the editor only when the note identity changes.
     let seededId: string | null = null;
@@ -281,23 +285,49 @@ export class NoteWindow {
     });
   }
 
+  /**
+   * Starts dragging the window by its title bar. The page's pointer moves are listened to only until the drag ends, so
+   * moving the mouse elsewhere does not wake the app up while a note is merely open.
+   */
   protected startDrag(event: PointerEvent): void {
     if (event.button !== 0) {
       return;
     }
-    this.dragOffset = { x: event.clientX - this.x(), y: event.clientY - this.y() };
     event.preventDefault();
+    this.endDrag();
+    this.drag = {
+      pointerId: event.pointerId,
+      x: event.clientX - this.x(),
+      y: event.clientY - this.y(),
+    };
+    document.addEventListener('pointermove', this.onDragMove);
+    document.addEventListener('pointerup', this.onDragEnd);
+    document.addEventListener('pointercancel', this.onDragEnd);
   }
 
-  @HostListener('document:pointermove', ['$event'])
-  protected onPointerMove(event: PointerEvent): void {
-    if (!this.dragOffset) {
-      return;
+  /** The pointer dragging the title bar moved: the window follows it. */
+  private readonly onDragMove = (event: PointerEvent): void => {
+    if (this.drag?.pointerId === event.pointerId) {
+      this.moveTo(event.clientX - this.drag.x, event.clientY - this.drag.y);
     }
-    this.moveTo(event.clientX - this.dragOffset.x, event.clientY - this.dragOffset.y);
+  };
+
+  /** The pointer dragging the title bar was let go of (or the browser took it over). */
+  private readonly onDragEnd = (event: PointerEvent): void => {
+    if (this.drag?.pointerId === event.pointerId) {
+      this.endDrag();
+    }
+  };
+
+  /** Stops following the pointer, and listening to the page for it. */
+  private endDrag(): void {
+    this.drag = null;
+    document.removeEventListener('pointermove', this.onDragMove);
+    document.removeEventListener('pointerup', this.onDragEnd);
+    document.removeEventListener('pointercancel', this.onDragEnd);
   }
 
-  @HostListener('window:resize')
+  /** The browser window changed size: keeps the note window inside it. */
   protected onResize(): void {
     this.moveTo(this.x(), this.y());
   }
@@ -308,11 +338,6 @@ export class NoteWindow {
     const fitted = fitInViewport(x, y, width, height);
     this.x.set(fitted.x);
     this.y.set(fitted.y);
-  }
-
-  @HostListener('document:pointerup')
-  protected onPointerUp(): void {
-    this.dragOffset = null;
   }
 
   protected onTitle(event: Event): void {

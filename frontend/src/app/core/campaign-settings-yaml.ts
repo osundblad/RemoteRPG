@@ -1,4 +1,4 @@
-import { Document, isMap, isNode, isPair, isScalar, isSeq } from 'yaml';
+import { Document, isMap, isNode, isScalar, isSeq } from 'yaml';
 import { gearOfKind, gearToInput } from './gear';
 import { inGrid, overlap } from './hit-figure';
 import { DEFAULT_TABLE_NAME } from './hit-tables';

@@ -108,20 +108,22 @@ function isLowerHalf(event: DragEvent): boolean {
 @Directive({
   selector: '[appReorderRow]',
   host: {
-    '[class.drop-before]': 'reorder().dropAt()?.index === index() && !reorder().dropAt()?.after',
-    '[class.drop-after]': 'reorder().dropAt()?.index === index() && reorder().dropAt()?.after',
-    '(dragover)': 'reorder().over($event, index())',
+    '[class.drop-before]':
+      'reorder().dropAt()?.index === reorderIndex() && !reorder().dropAt()?.after',
+    '[class.drop-after]':
+      'reorder().dropAt()?.index === reorderIndex() && reorder().dropAt()?.after',
+    '(dragover)': 'reorder().over($event, reorderIndex())',
     '(dragleave)': 'reorder().leave($event)',
-    '(drop)': 'reorder().drop($event, index())',
+    '(drop)': 'reorder().drop($event, reorderIndex())',
   },
 })
 export class ReorderRow {
   /** The list's reordering, shared by all its rows. */
   readonly reorder = input.required<RowReorder>({ alias: 'appReorderRow' });
   /** The row's place in the list. */
-  readonly index = input.required<number>({ alias: 'reorderIndex' });
+  readonly reorderIndex = input.required<number>();
   /** How many rows the list has, so Alt+Down stops at the end. */
-  readonly count = input.required<number>({ alias: 'reorderCount' });
+  readonly reorderCount = input.required<number>();
   /** The row's element, which the grip drags and the drop line marks. */
   readonly element: HTMLElement = inject(ElementRef).nativeElement;
 }
@@ -138,9 +140,9 @@ export class ReorderRow {
       data-reorder-handle
       [attr.aria-label]="label()"
       title="Drag, or Alt+Up/Down, to move"
-      (dragstart)="row.reorder().start($event, row.index(), row.element)"
+      (dragstart)="row.reorder().start($event, row.reorderIndex(), row.element)"
       (dragend)="row.reorder().end()"
-      (keydown)="row.reorder().key($event, row.index(), row.count())"
+      (keydown)="row.reorder().key($event, row.reorderIndex(), row.reorderCount())"
     >
       <app-icon name="grip" [size]="16" />
     </button>

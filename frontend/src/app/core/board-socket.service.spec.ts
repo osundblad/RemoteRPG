@@ -18,6 +18,7 @@ describe('BoardSocketService', () => {
   beforeEach(() => {
     // Never opens a real connection: the test closes it by hand.
     vi.spyOn(Client.prototype, 'activate').mockImplementation(function (this: Client) {
+      // eslint-disable-next-line @typescript-eslint/no-this-alias -- the stand-in keeps the client it was called on
       lastClient = this;
     });
     vi.spyOn(Client.prototype, 'deactivate').mockResolvedValue();

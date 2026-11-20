@@ -15,6 +15,34 @@ import {
 
 export type BoardState = BoardSnapshot;
 
+/** The board without its maps: the campaign's settings, people, states and rules. */
+export type Campaign = Omit<BoardState, 'maps'>;
+
+/** The board's campaign (see {@link Campaign}); null without a board. */
+export function campaignOf(state: BoardState | null): Campaign | null {
+  if (!state) {
+    return null;
+  }
+  const { maps: _maps, ...campaign } = state;
+  return campaign;
+}
+
+/**
+ * Whether two campaigns are the same: each of their parts the same object. A board changed only on a map (a token
+ * moved, as often as every 40 ms while someone drags one) keeps its other parts, so its campaign is the same, and
+ * what shows only the campaign need not be drawn again.
+ */
+export function sameCampaign(a: Campaign | null, b: Campaign | null): boolean {
+  if (a === b) {
+    return true;
+  }
+  if (!a || !b) {
+    return false;
+  }
+  const keys = Object.keys(a) as (keyof Campaign)[];
+  return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
+}
+
 function upsert<T extends { id: string }>(list: readonly T[], item: T): T[] {
   const index = list.findIndex((existing) => existing.id === item.id);
   if (index === -1) {
@@ -286,7 +314,8 @@ function applyMapContentEvent(map: MapState, event: BoardEvent): MapState {
 }
 
 /**
- * Optimistic local update of a token position and, when given, the way it faces (used while dragging or turning it).
+ * Optimistic local update of a token position and, when given, the way it faces: where a drag or turn ended, or a
+ * move or turn undone.
  */
 export function withTokenPosition(
   state: BoardState,
@@ -311,7 +340,7 @@ export function withTokenPosition(
   };
 }
 
-/** Optimistic local update of an object's position and rotation (used while dragging or turning it). */
+/** Optimistic local update of an object's position and rotation: where a drag or turn ended, or one undone. */
 export function withObjectPlacement(
   state: BoardState,
   mapId: string,
@@ -355,7 +384,7 @@ export function withObjectOrder(
   };
 }
 
-/** Optimistic local update of a note position (used while the GM drags a booklet). */
+/** Optimistic local update of a note position: where the GM dropped a booklet. */
 export function withNotePosition(
   state: BoardState,
   mapId: string,

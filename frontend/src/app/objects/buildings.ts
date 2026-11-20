@@ -302,7 +302,7 @@ export function roofHoles(length: number, breadth: number, eave: number, seed: n
 
 /** The gabled roof: two slopes meeting at the ridge, lit from the top left, in courses of thatch, shingles or tiles. */
 function roof(house: House, snow: boolean): void {
-  const { ctx, length, breadth, margin, roof: r, rand, ink, seed } = house;
+  const { ctx, length, breadth, margin, roof: r, ink, seed } = house;
   const eave = margin * 0.6;
   const u0 = eave;
   const u1 = length - eave;

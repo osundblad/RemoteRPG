@@ -11,7 +11,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { BoardState } from '../core/board-state';
+import { Campaign } from '../core/board-state';
 import { Note, Token } from '../core/models';
 import { DEFAULT_WALL_PALETTE } from '../core/settings.service';
 import { Icon } from '../ui/icon';
@@ -662,8 +662,11 @@ export class BoardToolbar {
   readonly recalculateFog = output<void>();
   /** The PC/NPC whose sheet the Sheet section shows; null until one is selected. */
   readonly sheetToken = input<Token | null>(null);
-  /** The campaign's stats, skills, HP rules and gear, for the sheet. */
-  readonly board = input<BoardState | null>(null);
+  /**
+   * The campaign's stats, skills, HP rules and gear, for the sheet: the board without its maps, so moves on them do
+   * not draw the toolbar again.
+   */
+  readonly board = input<Campaign | null>(null);
   /** The section shown, or null while the toolbar is hidden; the page sizes the column by it. */
   readonly sectionShown = output<ToolSection | null>();
   /** Whether the panel shows anything ({@link open}), for the page to keep one panel open on a narrow screen. */

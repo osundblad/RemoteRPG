@@ -64,6 +64,7 @@ const MARGIN = 8;
       }
     </button>
     @if (open()) {
+      <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events -- the click only keeps a label around the picker from toggling it -->
       <div
         #panel
         class="panel"

@@ -29,7 +29,9 @@ export function anyModalOpen(): boolean {
   selector: 'app-modal',
   host: { '(document:keydown.escape)': 'escape()' },
   template: `
+    <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- a click outside the dialog closes it; Escape does from the keyboard -->
     <div class="backdrop" (click)="closeOnBackdrop() && cancelled.emit()">
+      <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events -- the click only keeps the backdrop from closing the dialog -->
       <div
         #dialog
         class="dialog"

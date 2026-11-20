@@ -37,6 +37,7 @@ const HEIGHT = 112;
   host: { '(contextmenu)': 'suppressContextMenu($event)' },
   template: `
     <div class="backdrop" (pointerdown)="backdropPressed($event)" (wheel)="closed.emit()"></div>
+    <!-- eslint-disable-next-line @angular-eslint/template/interactive-supports-focus -- the keys come from its items, which take the focus -->
     <div
       class="menu"
       role="menu"

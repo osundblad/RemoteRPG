@@ -1,5 +1,5 @@
 import { Component, computed, HostListener, inject, OnInit, signal } from '@angular/core';
-import { ActivatedRoute, CanDeactivateFn, Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { ConfirmDialog } from '../board/confirm-dialog';
 import {
@@ -33,6 +33,7 @@ import {
 import { errorText, GeneratorApiService } from '../core/generator-api.service';
 import { PendingSheetImport } from '../core/pending-sheet-import';
 import { Icon } from '../ui/icon';
+import { HasUnsavedChanges } from '../ui/unsaved-drafts';
 import { GeneratorFormEditor } from './generator-form-editor';
 import { GeneratorTableEditor } from './generator-table-editor';
 import { GeneratorTableRawEditor } from './generator-table-raw-editor';
@@ -59,9 +60,6 @@ function loadAsJson(): boolean {
     return false;
   }
 }
-
-export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =>
-  !page.hasUnsavedChanges() || confirm('Leave without saving the changes?');
 
 /**
  * GM: one random table project. The tables and forms on the left; the selected one in the editor (read only in
@@ -894,7 +892,7 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
     }
   `,
 })
-export class GeneratorProjectPage implements OnInit {
+export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
   protected readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly api = inject(GeneratorApiService);

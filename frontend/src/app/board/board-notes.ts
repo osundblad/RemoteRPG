@@ -17,6 +17,8 @@ import { NoteEdit, NoteWindow } from './note-window';
  * The open note windows of the map shown (the GM gets the editor, players the reader), the last one used on top,
  * and the GM's question before a note is deleted from the note list. Opening a note, placing one and revealing or
  * hiding one come from the board and the note list through the public methods; a change of map closes every window.
+ * The store sends a note being typed in every so often; what is still waiting goes at once when the GM leaves the
+ * window, closes it or another map is shown.
  */
 @Component({
   selector: 'app-board-notes',
@@ -32,6 +34,7 @@ import { NoteEdit, NoteWindow } from './note-window';
         [zIndex]="zIndex(note.id)"
         (focused)="bringToFront(note.id)"
         (changed)="save(note.id, $event)"
+        (focusout)="flush(note.id)"
         (deleteRequested)="delete(note.id)"
         (closed)="close(note.id)"
       />
@@ -88,6 +91,7 @@ export class BoardNotes {
     effect(() => {
       this.mapId();
       untracked(() => {
+        this.openIds().forEach((id) => this.flush(id));
         this.openIds.set([]);
         this.stack.set([]);
       });
@@ -126,6 +130,7 @@ export class BoardNotes {
   }
 
   protected close(id: string): void {
+    this.flush(id);
     this.openIds.update((ids) => ids.filter((x) => x !== id));
     this.stack.update((ids) => ids.filter((x) => x !== id));
   }
@@ -149,6 +154,11 @@ export class BoardNotes {
 
   protected save(id: string, edit: NoteEdit): void {
     this.store.updateNote({ noteId: id, ...edit });
+  }
+
+  /** Sends the note's last change at once, rather than when the pause between sends is over. */
+  protected flush(id: string): void {
+    this.store.flushNoteUpdate(id);
   }
 
   /** A note was deleted, kept by the server under {@code undoId} for the page to offer to put back. */

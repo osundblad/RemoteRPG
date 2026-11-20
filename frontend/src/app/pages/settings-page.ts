@@ -148,7 +148,7 @@ const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: s
               [defaults]="defaults[asPalette(id)]"
               [alpha]="alphaPalettes.has(asPalette(id))"
               (colorChange)="settings.setPaletteColor(id, $event.index, $event.color)"
-              (reset)="settings.resetPalette(id)"
+              (paletteReset)="settings.resetPalette(id)"
             />
           </section>
         </ng-template>

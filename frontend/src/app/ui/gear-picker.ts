@@ -36,6 +36,7 @@ let nextId = 0;
       @if (open() && query().trim()) {
         <ul class="matches" role="listbox" [id]="listId" [attr.aria-label]="label()">
           @for (g of matches(); track $index; let i = $index) {
+            <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- the options are picked from the keyboard in the search field (arrows and Enter) -->
             <li
               role="option"
               [id]="listId + '-' + i"

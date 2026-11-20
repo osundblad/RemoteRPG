@@ -144,6 +144,7 @@ export function parseHpChange(text: string): number | null {
     </div>
 
     <ng-template #part let-entry>
+      <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- a bigger target for the mouse; the name button in it does the same from the keyboard -->
       <div
         class="part"
         [class.chosen]="chosenKey() === entry.key"

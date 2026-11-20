@@ -540,7 +540,9 @@ describe('HitLocationsEditor', () => {
       it('downloads the table in the dialog as a file', async () => {
         const createObjectURL = vi.fn((_: Blob) => 'blob:table');
         vi.stubGlobal('URL', { createObjectURL, revokeObjectURL: vi.fn() });
-        const clicked = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+        const clicked = vi
+          .spyOn(HTMLAnchorElement.prototype, 'click')
+          .mockImplementation(() => undefined);
         const { click, field, type } = create(both);
         await click('Edit table Beast');
         type(field('Hit location die'), '8');

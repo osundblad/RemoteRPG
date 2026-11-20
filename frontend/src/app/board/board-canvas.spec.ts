@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MapState, SessionInfo, SessionSettings } from '../core/models';
 import { BoardCanvas } from './board-canvas';
-import { PixiBoard } from './pixi-board';
+import { PixiBoard, RenderState, TOKEN_IMAGE_SIZE } from './pixi-board';
 
 /** The board drawn by a stand-in for Pixi (which needs WebGL): what the canvas asks it to draw, or to clear. */
 function fakePixi() {
@@ -40,7 +40,9 @@ describe('BoardCanvas', () => {
     fixture.componentRef.setInput('map', map as unknown as MapState);
     fixture.componentRef.setInput('settings', settings);
     fixture.componentRef.setInput('me', me);
-    fixture.componentRef.setInput('imageUrl', (id: string) => `/img/${id}`);
+    fixture.componentRef.setInput('imageUrl', (id: string, size?: number) =>
+      size ? `/img/${id}?size=${size}` : `/img/${id}`,
+    );
     fixture.detectChanges();
     await fixture.whenStable();
     fixture.detectChanges();
@@ -68,6 +70,52 @@ describe('BoardCanvas', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     expect(lastFog()).toMatchObject({ cols: 10, rows: 5, explored: '', visible: '' });
+  });
+
+  it('hands the board the same unexplored fog while the board keeps its size, so it is not drawn anew on every change', async () => {
+    const { fixture, pixi } = await render();
+    const fogged = {
+      ...map,
+      fogEnabled: true,
+      fog: null,
+      originX: 0,
+      originY: 0,
+      worldWidth: 700,
+      worldHeight: 350,
+    };
+    const lastFog = () => pixi.render.mock.calls.at(-1)?.[0].fog;
+    const show = async (shown: object) => {
+      fixture.componentRef.setInput('map', shown as unknown as MapState);
+      fixture.detectChanges();
+      await fixture.whenStable();
+    };
+    fixture.componentRef.setInput('me', { ...me, role: 'GM' });
+    await show(fogged);
+    const first = lastFog();
+    const renders = pixi.render.mock.calls.length;
+
+    await show({ ...fogged, tokens: [{ id: 't1', x: 35, y: 35 }] }); // a token moved: a new map, the same board
+    expect(pixi.render.mock.calls.length).toBeGreaterThan(renders);
+    expect(lastFog()).toBe(first);
+
+    await show({ ...fogged, tokens: [], worldWidth: 770 }); // the board grew a column
+    expect(lastFog()).not.toBe(first);
+    expect(lastFog()).toMatchObject({ cols: 11, rows: 5 });
+  });
+
+  it('asks for token pictures about as large as tokens are drawn, and for object and map pictures whole', async () => {
+    const { fixture, pixi } = await render();
+    fixture.componentRef.setInput('map', { ...map, mapImageId: 'm' } as unknown as MapState);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const state = pixi.render.mock.calls.at(-1)![0] as RenderState;
+
+    expect(state.tokenImageUrl('t')).toBe(`/img/t?size=${TOKEN_IMAGE_SIZE}`);
+    // At least four times the 56 pixels a token is drawn across, and one of the sizes the server hands out.
+    expect(TOKEN_IMAGE_SIZE).toBeGreaterThanOrEqual(4 * 56);
+    expect([64, 128, 256, 512]).toContain(TOKEN_IMAGE_SIZE);
+    expect(state.objectImageUrl('o')).toBe('/img/o');
+    expect(state.mapUrl).toBe('/img/m');
   });
 
   it('clears the board when the map goes away, so a hidden map does not stay on screen', async () => {

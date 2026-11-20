@@ -1,12 +1,21 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Observable, of, throwError } from 'rxjs';
+import { delay, Observable, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiService } from './api.service';
 import { BoardSocketService, ConnectionState, SocketHandlers } from './board-socket.service';
 import { BoardStore } from './board.store';
-import { BoardEvent, BoardSnapshot, MapInfo, SessionInfo } from './models';
+import {
+  BoardEvent,
+  BoardSnapshot,
+  MapInfo,
+  MapObject,
+  Note,
+  SessionInfo,
+  SessionSettings,
+  Token,
+} from './models';
 import { setTabParticipant } from './tab-login';
 
 const gm: SessionInfo = {
@@ -74,7 +83,9 @@ function setup(board: () => Observable<BoardSnapshot>, me: SessionInfo = gm) {
   };
   const event = (e: Partial<BoardEvent>) =>
     handlers.onEvent(e as BoardEvent, me.role === 'GM' ? 'gm' : 'players');
-  return { store, api, socket, connected, event };
+  /** The server rejected a command, e.g. a move the viewer may not make. */
+  const error = (message: string) => handlers.onError({ status: 400, message });
+  return { store, api, socket, connected, event, error };
 }
 
 describe('BoardStore', () => {
@@ -254,6 +265,37 @@ describe('BoardStore', () => {
       expect(store.board()?.maps.map((m) => m.id)).toEqual(['m1']);
     });
 
+    it('loads once more after the load under way, not once per error, when errors come in a burst', async () => {
+      const { store, api, connected, error } = setup(() => of(snapshot('m1')).pipe(delay(100)));
+      await connected();
+      await vi.advanceTimersByTimeAsync(100);
+      expect(api.board).toHaveBeenCalledTimes(1);
+
+      for (let i = 0; i < 10; i++) {
+        error('That token is not yours to move.');
+      }
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(api.board).toHaveBeenCalledTimes(3); // one at the first error, one more for the other nine
+      expect(store.lastError()).toBe('That token is not yours to move.');
+      expect(store.board()?.maps.map((m) => m.id)).toEqual(['m1']);
+
+      // Once the board is loaded, the next error loads it again.
+      error('Rejected again.');
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(api.board).toHaveBeenCalledTimes(4);
+    });
+
+    it('lets errors during a load make just one more load after it', async () => {
+      const { api, connected, error } = setup(() => of(snapshot('m1')).pipe(delay(100)));
+      await connected();
+      error('Rejected.');
+      error('Rejected.');
+      expect(api.board).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(api.board).toHaveBeenCalledTimes(2);
+    });
+
     it('does not try again when refused', async () => {
       const { api, connected } = setup(() =>
         throwError(() => new HttpErrorResponse({ status: 403 })),
@@ -263,6 +305,123 @@ describe('BoardStore', () => {
       await vi.advanceTimersByTimeAsync(60_000);
 
       expect(api.board).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('typing in a note', () => {
+    async function withNotes() {
+      const made = setup(() => of(snapshot('m1', 'm2')));
+      await made.connected();
+      made.store.addNote({ id: 'n1', title: '', x: 0, y: 0 });
+      made.store.addNote({ id: 'n2', title: '', x: 0, y: 0 });
+      made.socket.sent.length = 0;
+      made.socket.bodies.length = 0;
+      const edit = (noteId: string, title: string) =>
+        made.store.updateNote({ noteId, title, playerText: '', gmText: '', revealed: false });
+      const titleOf = (noteId: string) =>
+        made.store.board()?.maps[0].notes.find((n) => n.id === noteId)?.title;
+      /** The note commands sent, as where they went and the note and title an update carried; the heartbeat left out. */
+      const sent = () =>
+        made.socket.sent
+          .map((path, i) => {
+            const body = made.socket.bodies[i] as { noteId?: string; title?: string };
+            return body?.title === undefined ? path : `${path} ${body.noteId} ${body.title}`;
+          })
+          .filter((path) => path !== 'ping');
+      return { ...made, edit, titleOf, sent };
+    }
+
+    it('shows every change at once, and sends the first at once and the rest at most every 400 ms, ending with the last', async () => {
+      const { edit, titleOf, sent } = await withNotes();
+      edit('n1', 'A');
+      expect(sent()).toEqual(['map/m1/note/update n1 A']);
+      for (const title of ['Al', 'Alt', 'Alta']) {
+        await vi.advanceTimersByTimeAsync(100);
+        edit('n1', title);
+        expect(titleOf('n1')).toBe(title);
+      }
+      await vi.advanceTimersByTimeAsync(99);
+      expect(sent()).toEqual(['map/m1/note/update n1 A']);
+
+      await vi.advanceTimersByTimeAsync(1);
+      expect(sent()).toEqual(['map/m1/note/update n1 A', 'map/m1/note/update n1 Alta']);
+
+      await vi.advanceTimersByTimeAsync(100);
+      edit('n1', 'Altar');
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(sent()).toEqual([
+        'map/m1/note/update n1 A',
+        'map/m1/note/update n1 Alta',
+        'map/m1/note/update n1 Altar',
+      ]);
+    });
+
+    it('keeps a pause per note, and sends a change to the map it was made on after another is shown', async () => {
+      const { store, edit, sent } = await withNotes();
+      edit('n1', 'A');
+      edit('n2', 'B');
+      edit('n1', 'Al');
+      expect(sent()).toEqual(['map/m1/note/update n1 A', 'map/m1/note/update n2 B']);
+
+      store.selectMap('m2');
+      await vi.advanceTimersByTimeAsync(400);
+      expect(sent()).toEqual([
+        'map/m1/note/update n1 A',
+        'map/m1/note/update n2 B',
+        'map/m1/note/update n1 Al',
+      ]);
+    });
+
+    it('sends the change waiting at once when asked, before the note is deleted, and before leaving', async () => {
+      const { store, edit, sent } = await withNotes();
+      edit('n1', 'A');
+      edit('n1', 'Al');
+      edit('n2', 'B');
+      edit('n2', 'Br');
+      store.flushNoteUpdate('n1');
+      expect(sent().slice(2)).toEqual(['map/m1/note/update n1 Al']); // n2 keeps waiting
+
+      edit('n1', 'Alt'); // the pause ended with the flush: goes at once
+      edit('n1', 'Alta');
+      store.removeNote('n1', 'u1');
+      expect(sent().slice(3)).toEqual([
+        'map/m1/note/update n1 Alt',
+        'map/m1/note/update n1 Alta',
+        'map/m1/note/remove',
+      ]);
+
+      await store.leave();
+      expect(sent().slice(6)).toEqual(['map/m1/note/update n2 Br']);
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(sent()).toHaveLength(7);
+    });
+
+    it('keeps the text typed here when an older one comes back from the server', async () => {
+      const { edit, titleOf, event } = await withNotes();
+      const updated = (title: string) =>
+        event({
+          type: 'NOTE_UPDATED',
+          mapId: 'm1',
+          note: {
+            id: 'n1',
+            title,
+            playerText: '',
+            gmText: '',
+            x: 0,
+            y: 0,
+            revealed: false,
+          } as Note,
+        });
+      edit('n1', 'A');
+      edit('n1', 'Al');
+      updated('A'); // the echo of the first send
+      expect(titleOf('n1')).toBe('Al');
+
+      await vi.advanceTimersByTimeAsync(400);
+      updated('Al');
+      expect(titleOf('n1')).toBe('Al');
+      updated('Altar'); // another GM's change, with nothing of ours waiting
+      expect(titleOf('n1')).toBe('Altar');
     });
   });
 
@@ -296,6 +455,115 @@ describe('BoardStore', () => {
       event({ type: 'MAP_ADDED', mapId: 'm2', map: map('m2') });
 
       expect(store.activeMapId()).toBe('m1');
+    });
+  });
+
+  describe('dragging', () => {
+    /** A map with a token, an object and a note on it, all at the top left corner. */
+    const withPieces = () => {
+      const board = snapshot('m1');
+      const at = { x: 0, y: 0, rotation: 0 };
+      board.maps[0] = {
+        ...board.maps[0],
+        tokens: [{ id: 't1', ...at } as Token],
+        objects: [{ id: 'o1', ...at } as MapObject],
+        notes: [{ id: 'n1', x: 0, y: 0 } as Note],
+      };
+      return of(board);
+    };
+    const moves = (socket: { sent: string[] }, destination: string) =>
+      socket.sent.filter((sent) => sent === destination).length;
+
+    it("keeps a dragged token's steps out of the board, relaying them, and puts in where it was dropped", async () => {
+      const { store, socket, connected } = setup(withPieces);
+      await connected();
+      const before = store.board();
+
+      store.moveToken('t1', 10, 20, 0, false);
+      store.moveToken('t1', 30, 40, 90, false);
+      expect(store.board()).toBe(before);
+      expect(moves(socket, 'map/m1/token/move')).toBe(2);
+
+      store.moveToken('t1', 50, 60, 90, true);
+      expect(store.activeMap()?.tokens[0]).toMatchObject({ x: 50, y: 60, rotation: 90 });
+      expect(socket.bodies.at(-1)).toEqual({
+        tokenId: 't1',
+        x: 50,
+        y: 60,
+        rotation: 90,
+        done: true,
+      });
+    });
+
+    it("keeps a dragged object's steps out of the board, and puts in where it was dropped", async () => {
+      const { store, socket, connected } = setup(withPieces);
+      await connected();
+      const before = store.board();
+
+      store.moveObject('o1', 10, 20, 45, false);
+      expect(store.board()).toBe(before);
+      expect(moves(socket, 'map/m1/object/move')).toBe(1);
+
+      store.moveObject('o1', 30, 40, 45, true);
+      expect(store.activeMap()?.objects[0]).toMatchObject({ x: 30, y: 40, rotation: 45 });
+    });
+
+    it("keeps a dragged note's steps out of the board, and puts in where it was dropped", async () => {
+      const { store, socket, connected } = setup(withPieces);
+      await connected();
+      const before = store.board();
+
+      store.moveNote('n1', 10, 20, false);
+      expect(store.board()).toBe(before);
+      expect(moves(socket, 'map/m1/note/move')).toBe(1);
+
+      store.moveNote('n1', 30, 40, true);
+      expect(store.activeMap()?.notes[0]).toMatchObject({ x: 30, y: 40 });
+    });
+
+    it('leaves the board alone when the steps of its own drag come back, until the drop is settled', async () => {
+      const { store, connected, event } = setup(withPieces);
+      await connected();
+      const before = store.board();
+
+      store.moveToken('t1', 10, 20, 0, false);
+      event({
+        type: 'TOKEN_MOVED',
+        mapId: 'm1',
+        token: { id: 't1', x: 10, y: 20 } as Token,
+        settled: false,
+      });
+      expect(store.board()).toBe(before);
+
+      store.moveToken('t1', 30, 40, 0, true);
+      event({
+        type: 'TOKEN_MOVED',
+        mapId: 'm1',
+        token: { id: 't1', x: 30, y: 40 } as Token,
+        settled: true,
+      });
+      expect(store.activeMap()?.tokens[0]).toMatchObject({ x: 30, y: 40 });
+    });
+
+    it('keeps the campaign while tokens move, and has a new one when the campaign changes', async () => {
+      const { store, connected, event } = setup(withPieces);
+      await connected();
+      const campaign = store.campaign();
+      expect(campaign?.sessionId).toBe('s1');
+
+      // Someone else drags a token: the map changes with every step, the campaign does not.
+      event({
+        type: 'TOKEN_MOVED',
+        mapId: 'm1',
+        token: { id: 't1', x: 5, y: 5 } as Token,
+        settled: false,
+      });
+      expect(store.activeMap()?.tokens[0].x).toBe(5);
+      expect(store.campaign()).toBe(campaign);
+
+      event({ type: 'SETTINGS_CHANGED', settings: { playersDraw: true } as SessionSettings });
+      expect(store.campaign()).not.toBe(campaign);
+      expect(store.campaign()?.settings.playersDraw).toBe(true);
     });
   });
 });

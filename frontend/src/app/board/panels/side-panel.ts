@@ -10,7 +10,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
-import { BoardState } from '../../core/board-state';
+import { Campaign } from '../../core/board-state';
 import { PendingSheetImport } from '../../core/pending-sheet-import';
 import { SettingsService } from '../../core/settings.service';
 import {
@@ -395,7 +395,11 @@ import { TokenList } from './token-list';
   },
 })
 export class SidePanel {
-  readonly board = input.required<BoardState | null>();
+  /**
+   * The campaign's people, settings, states and rules: the board without its maps, so moves on maps not shown do not
+   * draw the panel again. The shown map comes as {@link map}.
+   */
+  readonly board = input.required<Campaign | null>();
   /** The map being shown; per map options (fog, background) apply to it. */
   readonly map = input.required<MapState | null>();
   readonly me = input.required<SessionInfo | null>();

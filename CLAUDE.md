@@ -16,8 +16,9 @@ features as users see them.
   `GeneratorTests` (tables and forms upload, validate and roll) and `frontend/src/app/core/bundled-gear.spec.ts`
   (the gear files match their tables). When the data in `systems/` changes, update the copies too; fix the data
   rather than the test when a form or table is wrong.
-- Before calling a change done: the affected suites pass; for frontend changes also
+- Before calling a change done: the affected suites pass; for frontend changes also `npx ng lint`,
   `npx tsc --noEmit -p tsconfig.app.json`, `npx tsc --noEmit -p tsconfig.spec.json` and `npx ng build` succeed.
+  CI (`.github/workflows/ci.yml`) runs all of these on every push.
 
 ## Code style
 

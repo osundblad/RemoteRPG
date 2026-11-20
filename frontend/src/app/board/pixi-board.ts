@@ -19,6 +19,8 @@ import { decodeSights, FogMask } from './fog-mask';
 import { objectAlpha } from './object-alpha';
 import { orientationFlipped } from './orientation';
 import { fingers, PinchStart, pinchView, Point2 } from './pinch';
+import { RenderScheduler } from './render-scheduler';
+import { StateBadge, stateBadges, stateBadgesSignature, statesById } from './state-badges';
 import { TextureCache } from './texture-cache';
 import { TOKEN_NAME_FONT_SIZE, tokenNameScale } from './token-name';
 import {
@@ -162,8 +164,13 @@ export interface RenderState {
   /** Image URL of the map, or null for an empty board. */
   mapUrl: string | null;
 
-  /** Resolves a token or object image id to a URL. */
+  /**
+   * Resolves a token's image id to the URL of a copy of the picture about as large as a token needs (see
+   * {@link TOKEN_IMAGE_SIZE}).
+   */
   tokenImageUrl(imageId: string): string;
+  /** Resolves an object's image id to the URL of the whole picture: an object may cover many squares. */
+  objectImageUrl(imageId: string): string;
 
   myParticipantId: string;
   isGm: boolean;
@@ -227,6 +234,12 @@ interface ObjectView {
 }
 
 const TOKEN_RADIUS = 28;
+/**
+ * How large a copy of a token's picture is asked for (its shorter side, in pixels). A token is drawn 56 pixels across,
+ * so this is about four times that: sharp when zoomed in and on high density screens, and one of the sizes the server
+ * hands out. The whole picture may be thousands of pixels across, all of it decoded and kept in graphics memory.
+ */
+export const TOKEN_IMAGE_SIZE = 256;
 /** Screen pixels from an object's top edge to the centre of its rotate handle, and the handle's radius. */
 const ROTATE_HANDLE_DISTANCE_PX = 26;
 const ROTATE_HANDLE_RADIUS_PX = 8;
@@ -613,6 +626,11 @@ export class PixiBoard {
   private lastState: RenderState | null = null;
   private destroyed = false;
   private resizeObserver: ResizeObserver | null = null;
+  /**
+   * Draws the board when it changed (see {@link requestRender}), and frame after frame only while pings animate.
+   * Pixi's own ticker is never started: it would draw the whole board 60 times a second for as long as it is open.
+   */
+  private readonly renderScheduler = new RenderScheduler(() => this.app.render());
 
   private constructor(
     private readonly app: Application,
@@ -623,6 +641,8 @@ export class PixiBoard {
   static async create(host: HTMLElement, callbacks: BoardCallbacks): Promise<PixiBoard> {
     const app = new Application();
     await app.init({
+      // Drawn on demand (requestRender); pointer events do not need the ticker.
+      autoStart: false,
       resizeTo: host,
       background: 0x2b2d36,
       antialias: true,
@@ -649,6 +669,7 @@ export class PixiBoard {
     this.wallDraft = null;
     this.lineSnap = null;
     this.preview.clear();
+    this.requestRender();
     return true;
   }
 
@@ -677,6 +698,7 @@ export class PixiBoard {
     this.objectViews.forEach((view) => this.applyObjectInteractivity(view));
     this.updateRotateHandle();
     this.drawEraseHighlight();
+    this.requestRender();
   }
 
   setPen(color: string, width: number): void {
@@ -694,6 +716,7 @@ export class PixiBoard {
     this.tokenViews.forEach((view) => (view.selection.visible = view.token.id === id));
     this.objectViews.forEach((view) => (view.selection.visible = view.object.id === id));
     this.updateRotateHandle();
+    this.requestRender();
   }
 
   /** Centre of the visible area in map coordinates; where newly added tokens appear. */
@@ -819,6 +842,7 @@ export class PixiBoard {
     while (this.pings.length > MAX_PINGS) {
       this.dropPing(this.pings[0]);
     }
+    this.renderScheduler.animate(this.animatePings);
   }
 
   /** Moves and zooms the view so that {@code (centerX, centerY)} sits at the centre of the window. */
@@ -833,6 +857,7 @@ export class PixiBoard {
     this.fitTokenNames();
     this.drawGrid();
     this.updateRotateHandle();
+    this.requestRender();
   }
 
   resetView(): void {
@@ -853,6 +878,7 @@ export class PixiBoard {
     this.fitTokenNames();
     this.drawGrid();
     this.updateRotateHandle();
+    this.requestRender();
   }
 
   /**
@@ -870,6 +896,7 @@ export class PixiBoard {
     this.lastState = null;
     this.world.visible = false;
     this.pingLayer.visible = false;
+    this.requestRender();
   }
 
   render(state: RenderState): void {
@@ -915,6 +942,8 @@ export class PixiBoard {
       this.pendingView = null;
       this.applyView(centerX, centerY, scale);
     }
+    // Whatever changed (tokens, walls, fog, the picture's place, a switched map) shows on the next frame.
+    this.requestRender();
   }
 
   /** Another map is shown: forget what the user was in the middle of and fit the new board in the window. */
@@ -948,13 +977,14 @@ export class PixiBoard {
 
   destroy(): void {
     this.destroyed = true;
+    this.renderScheduler.destroy();
     this.cancelHold();
     window.removeEventListener('keydown', this.onModifierKey);
     window.removeEventListener('keyup', this.onModifierKey);
     window.removeEventListener('blur', this.forgetAlt);
     this.host.removeEventListener('pointerdown', this.noteAlt, { capture: true });
     this.host.removeEventListener('pointermove', this.noteAlt, { capture: true });
-    this.app.ticker.remove(this.animatePings);
+    this.app.canvas.removeEventListener('webglcontextrestored', this.onContextRestored);
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
     // Destroying the app below leaves textures alone: the pictures, state icons and fog are freed here.
@@ -1004,7 +1034,8 @@ export class PixiBoard {
     this.rotateHandle.on('pointerdown', this.onRotateHandlePointerDown);
     this.pingLayer.eventMode = 'none';
     app.stage.addChild(world, this.pingLayer);
-    app.ticker.add(this.animatePings);
+    // Pixi gets the graphics back after the browser took them away, but only draws again when asked.
+    app.canvas.addEventListener('webglcontextrestored', this.onContextRestored);
     window.addEventListener('keydown', this.onModifierKey);
     window.addEventListener('keyup', this.onModifierKey);
     window.addEventListener('blur', this.forgetAlt);
@@ -1040,7 +1071,9 @@ export class PixiBoard {
       };
     };
     let previous = placement();
+    // Pixi draws right after a resize too; asking keeps the board drawn should that ever change.
     app.renderer.on('resize', () => {
+      this.requestRender();
       const now = placement();
       if (now.windowWidth === previous.windowWidth && now.windowHeight === previous.windowHeight) {
         world.position.x -= now.left - previous.left;
@@ -1059,9 +1092,12 @@ export class PixiBoard {
     // tab bar) lets the board reclaim the freed space instead of leaving it blank.
     this.resizeObserver = new ResizeObserver(() => app.resize());
     this.resizeObserver.observe(this.host);
+    this.requestRender();
   }
 
   private readonly preventContextMenu = (e: Event): void => e.preventDefault();
+
+  private readonly onContextRestored = (): void => this.requestRender();
 
   /** Where a pointer event is on the canvas, in its pixels (as Pixi's screen coordinates). */
   private canvasPoint(e: PointerEvent): Point2 {
@@ -1091,6 +1127,7 @@ export class PixiBoard {
       }
       this.onPointerUp();
       this.mode = 'pinch';
+      this.requestRender();
     }
     this.startPinch();
   };
@@ -1119,6 +1156,7 @@ export class PixiBoard {
     this.fitTokenNames();
     this.drawGrid();
     this.updateRotateHandle();
+    this.requestRender();
   };
 
   /** A finger left the board: the pinch waits for two again, and is over once none are left. */
@@ -1158,6 +1196,7 @@ export class PixiBoard {
     this.drawGrid();
     this.updateRotateHandle();
     this.drawEraseHighlight();
+    this.requestRender();
   };
 
   private readonly onPointerDown = (e: FederatedPointerEvent): void => {
@@ -1214,6 +1253,7 @@ export class PixiBoard {
       this.shiftHeld = e.shiftKey;
       this.eraseAt(this.world.toLocal(e.global));
     }
+    this.requestRender();
   };
 
   private readonly onPointerMove = (e: FederatedPointerEvent): void => {
@@ -1261,6 +1301,7 @@ export class PixiBoard {
       this.linePoint(e);
       this.preview.clear();
       this.drawSnapRing();
+      this.requestRender();
       return;
     }
     switch (this.mode) {
@@ -1270,6 +1311,7 @@ export class PixiBoard {
             this.panStart.position.x + e.global.x - this.panStart.pointer.x,
             this.panStart.position.y + e.global.y - this.panStart.pointer.y,
           );
+          this.requestRender();
         }
         break;
       case 'draw': {
@@ -1361,6 +1403,7 @@ export class PixiBoard {
     this.dragPointer = null;
     this.panStart = null;
     this.updateCursor();
+    this.requestRender();
   };
 
   /** The GM clicked a door with the move tool: opens or closes it, or reveals a secret one. Returns whether it did. */
@@ -1481,10 +1524,13 @@ export class PixiBoard {
     ping.label.destroy();
   }
 
-  /** Each frame: grow and fade the rings, keep them on their map point, or point at it from the window edge. */
-  private readonly animatePings = (): void => {
+  /**
+   * Each frame: grow and fade the rings, keep them on their map point, or point at it from the window edge. Returns
+   * whether pings are left to animate, so the board is drawn frame after frame only while there are.
+   */
+  private readonly animatePings = (): boolean => {
     if (this.pings.length === 0) {
-      return;
+      return false;
     }
     const now = performance.now();
     const { width, height } = this.app.screen;
@@ -1552,6 +1598,7 @@ export class PixiBoard {
       }
       label.alpha = fade;
     }
+    return this.pings.length > 0;
   };
 
   private updateCursor(): void {
@@ -1578,6 +1625,7 @@ export class PixiBoard {
   private drawPreview(): void {
     this.preview.clear();
     this.paintStroke(this.preview, this.penColor, this.penWidth, this.drawing);
+    this.requestRender();
   }
 
   private finishStroke(): void {
@@ -1591,11 +1639,13 @@ export class PixiBoard {
     }
     this.preview.clear();
     this.drawing = [];
+    this.requestRender();
   }
 
   private dropPending(graphics: Graphics): void {
     if (this.pendingStrokes.delete(graphics) && !graphics.destroyed) {
       graphics.destroy();
+      this.requestRender();
     }
   }
 
@@ -1675,6 +1725,7 @@ export class PixiBoard {
   /** Marks what the eraser would take at the pointer, and rings the pointer with the eraser's reach. */
   private drawEraseHighlight(): void {
     const g = this.eraseHighlight.clear();
+    this.requestRender();
     const p = this.pointerOnBoard;
     const eraser = this.activeEraser();
     if (!p || !eraser) {
@@ -1733,6 +1784,7 @@ export class PixiBoard {
         const existing = this.strokeViews.get(id);
         if (existing && !existing.destroyed) {
           existing.visible = true;
+          this.requestRender();
         }
       }, 2500);
     }
@@ -1900,6 +1952,7 @@ export class PixiBoard {
   private drawWallDraft(): void {
     const d = this.wallDraft;
     this.preview.clear();
+    this.requestRender();
     if (!d) {
       return;
     }
@@ -2162,6 +2215,7 @@ export class PixiBoard {
         this.mapLayer.removeChildren().forEach((child) => child.destroy());
         this.mapLayer.addChild(new Sprite(texture));
         this.showingMapPicture(url);
+        this.requestRender();
         this.callbacks.pictureChanged({ width: texture.width, height: texture.height });
       })
       .catch((error) => console.error('Could not load map image', error));
@@ -2196,6 +2250,7 @@ export class PixiBoard {
 
   private syncTokens(state: RenderState): void {
     const seen = new Set<string>();
+    const campaignStates = statesById(state.campaignStates);
     for (const token of state.tokens) {
       seen.add(token.id);
       let view = this.tokenViews.get(token.id);
@@ -2217,7 +2272,10 @@ export class PixiBoard {
       const acted = state.turnsEnabled && token.acted;
       view.face.alpha = acted ? ACTED_ALPHA : 1;
       view.actedBadge.visible = acted;
-      this.syncStateBadges(view, state);
+      this.syncStateBadges(
+        view,
+        stateBadges(token, campaignStates, state.statesEnabled, state.showStateTurns),
+      );
       if (this.drag?.id !== token.id) {
         view.container.position.set(token.x, token.y);
       }
@@ -2358,17 +2416,8 @@ export class PixiBoard {
    * The badges of the token's states along the left of its rim, from the lower left up to the top; past
    * {@link MAX_STATE_BADGES} the last one counts the rest. A state set for some turns shows how many are left.
    */
-  private syncStateBadges(view: TokenView, state: RenderState): void {
-    const byId = new Map(state.campaignStates.map((s) => [s.id, s]));
-    const shown = state.statesEnabled
-      ? view.token.states
-          .map((s) => ({
-            state: byId.get(s.stateId),
-            turnsLeft: state.showStateTurns ? s.turnsLeft : null,
-          }))
-          .filter((s): s is { state: CampaignState; turnsLeft: number | null } => !!s.state)
-      : [];
-    const signature = shown.map((s) => `${s.state.icon}:${s.turnsLeft ?? ''}`).join(',');
+  private syncStateBadges(view: TokenView, shown: readonly StateBadge[]): void {
+    const signature = stateBadgesSignature(shown);
     if (signature === view.statesSignature) {
       return;
     }
@@ -2399,6 +2448,7 @@ export class PixiBoard {
           icon.anchor.set(0.5);
           icon.scale.set(STATE_ICON_SIZE / texture.width);
           badge.addChildAt(icon, 1);
+          this.requestRender();
         })
         .catch((error) => console.error('Could not draw a state icon', error));
       if (turnsLeft !== null) {
@@ -2466,6 +2516,7 @@ export class PixiBoard {
         container.addChildAt(mask, 1);
         container.addChildAt(sprite, 2);
         initialsText.visible = false;
+        this.requestRender();
       })
       .catch((error) => console.error('Could not load token image', error));
   }
@@ -2537,6 +2588,7 @@ export class PixiBoard {
       states: e.shiftKey,
     };
     this.tokenLayer.addChild(container); // bring to front
+    this.requestRender();
     this.callbacks.selectToken(id);
     this.app.canvas.style.cursor = 'grabbing';
   }
@@ -2563,6 +2615,7 @@ export class PixiBoard {
     this.drag.x = x;
     this.drag.y = y;
     view.container.position.set(x, y);
+    this.requestRender();
     const now = performance.now();
     if (now - this.drag.lastSent >= DRAG_SEND_INTERVAL_MS) {
       this.drag.lastSent = now;
@@ -2645,7 +2698,7 @@ export class PixiBoard {
       .stroke({ width: 2, color: 0x404040 });
     container.addChild(placeholder);
     if (object.imageId) {
-      this.addObjectImage(container, placeholder, object, state.tokenImageUrl(object.imageId));
+      this.addObjectImage(container, placeholder, object, state.objectImageUrl(object.imageId));
     }
 
     const selection = (
@@ -2691,6 +2744,7 @@ export class PixiBoard {
           container.addChildAt(sprite, 1);
         }
         placeholder.visible = false;
+        this.requestRender();
       })
       .catch((error) => console.error('Could not load object image', error));
   }
@@ -2765,6 +2819,7 @@ export class PixiBoard {
     drag.y = y;
     view.container.position.set(x, y);
     this.updateRotateHandle();
+    this.requestRender();
     const now = performance.now();
     if (now - drag.lastSent >= DRAG_SEND_INTERVAL_MS) {
       drag.lastSent = now;
@@ -2828,6 +2883,7 @@ export class PixiBoard {
     this.tokenViews.forEach((view) => this.applyInteractivity(view));
     this.objectViews.forEach((view) => this.applyObjectInteractivity(view));
     this.updateRotateHandle();
+    this.requestRender();
   }
 
   private startTurn(target: Turnable, e: FederatedPointerEvent): void {
@@ -2873,6 +2929,7 @@ export class PixiBoard {
       token.pointer.visible = true;
     }
     this.updateRotateHandle();
+    this.requestRender();
     const now = performance.now();
     if (now - rotate.lastSent >= DRAG_SEND_INTERVAL_MS) {
       rotate.lastSent = now;
@@ -2893,6 +2950,7 @@ export class PixiBoard {
       !!target && this.tool === 'select' && target.movable && (this.rotateHeld || turning);
     handle.visible = shown;
     handle.eventMode = shown ? 'static' : 'none';
+    this.requestRender();
     if (!target || !shown) {
       return;
     }
@@ -3009,6 +3067,7 @@ export class PixiBoard {
         moved: false,
       };
       this.noteLayer.addChild(container); // bring to front
+      this.requestRender();
       this.app.canvas.style.cursor = 'grabbing';
     } else {
       this.mode = 'notePress';
@@ -3036,6 +3095,7 @@ export class PixiBoard {
     this.noteDrag.x = x;
     this.noteDrag.y = y;
     view.container.position.set(x, y);
+    this.requestRender();
     const now = performance.now();
     if (this.noteDrag.moved && now - this.noteDrag.lastSent >= DRAG_SEND_INTERVAL_MS) {
       this.noteDrag.lastSent = now;
@@ -3049,6 +3109,14 @@ export class PixiBoard {
   }
 
   // ---- helpers ----
+
+  /**
+   * Draws the board on the next animation frame. Everything that changes what is drawn asks for it: the board is
+   * only drawn when asked (or while pings animate), and asking several times before the frame draws it once.
+   */
+  private requestRender(): void {
+    this.renderScheduler.request();
+  }
 
   /** Keeps a board x coordinate on the board. */
   private clampX(x: number): number {

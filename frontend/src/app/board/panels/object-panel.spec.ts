@@ -247,7 +247,7 @@ describe('ObjectPanel', () => {
   });
 
   it('edits the color of the selected object below its image', () => {
-    const { fixture, el, field } = setup(table);
+    const { fixture, el } = setup(table);
     const changes: UpdateObjectCommand[] = [];
     fixture.componentInstance.changed.subscribe((c) => changes.push(c));
     const color = colorSwatch(el, 'Color');

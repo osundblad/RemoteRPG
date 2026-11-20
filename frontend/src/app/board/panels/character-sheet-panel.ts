@@ -497,7 +497,7 @@ function readFoldedSections(): ReadonlySet<string> {
                 [maxValue]="maxValue"
                 [modifierStyle]="modifierStyle()"
                 (stepped)="stepStat($event.statId, $event.step)"
-                (reset)="setModifier($event, 0)"
+                (modifierReset)="setModifier($event, 0)"
               />
             }
             <app-sheet-derived-values section="stats" [values]="valuesIn('stats')" />

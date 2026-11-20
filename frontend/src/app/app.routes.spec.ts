@@ -155,3 +155,24 @@ describe('campaign route', () => {
     expect(route?.loadComponent).toBeDefined();
   });
 });
+
+describe('page loading', () => {
+  it('loads every page but the home page when it is first opened', () => {
+    const pages = routes.filter((r) => r.path !== '**');
+    const eager = pages.filter((r) => r.component).map((r) => r.path);
+    expect(eager).toEqual(['', 'join/:code']);
+    expect(pages.filter((r) => !r.component).every((r) => r.loadComponent)).toBe(true);
+  });
+
+  it('asks before unsaved changes to a table project are left, as on the campaign page', () => {
+    const route = routes.find((r) => r.path === 'generator/:projectId');
+    expect(route?.canActivate).toEqual([requireGm]);
+    expect(route?.canDeactivate).toEqual([unsavedChangesGuard]);
+  });
+
+  it('loads the board page with the route', async () => {
+    const route = routes.find((r) => r.path === 'board');
+    const { BoardPage } = await import('./pages/board-page');
+    expect(await route?.loadComponent?.()).toBe(BoardPage);
+  });
+});

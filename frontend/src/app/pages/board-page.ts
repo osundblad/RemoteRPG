@@ -262,7 +262,7 @@ function randomDrawColor(): string {
         (clearAllDrawings)="confirmClear.set('all')"
         (fitView)="canvas().resetView()"
         [sheetToken]="pinnedToken()"
-        [board]="store.board()"
+        [board]="store.campaign()"
         (sectionShown)="toolbarSection.set($event)"
         (openChanged)="toolbarOpen.set($event)"
         [notes]="store.activeMap()?.notes ?? []"
@@ -367,7 +367,7 @@ function randomDrawColor(): string {
 
       <app-side-panel
         (openChanged)="sideOpen.set($event)"
-        [board]="store.board()"
+        [board]="store.campaign()"
         [map]="store.activeMap()"
         [me]="store.viewer()"
         [previewing]="store.isGm() && !store.seesAsGm()"

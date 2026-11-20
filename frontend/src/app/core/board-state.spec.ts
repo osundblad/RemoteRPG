@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   applyEvent,
   BoardState,
+  campaignOf,
   needsSync,
+  sameCampaign,
   withNotePosition,
   withMapOrder,
   withObjectOrder,
@@ -708,5 +710,44 @@ describe('applyEvent', () => {
       expect(needsSync(withDungeon(), revealed)).toBe(false);
       expect(needsSync(empty, event({ type: 'TOKEN_ADDED', token }))).toBe(false);
     });
+  });
+});
+
+describe('campaignOf', () => {
+  it('is the board without its maps', () => {
+    const campaign = campaignOf(empty)!;
+    expect('maps' in campaign).toBe(false);
+    expect(campaign.sessionName).toBe('Test');
+    expect(campaign.settings).toBe(empty.settings);
+    expect(campaignOf(null)).toBeNull();
+  });
+});
+
+describe('sameCampaign', () => {
+  const withAlice = applyEvent(empty, event({ type: 'TOKEN_ADDED', token }));
+
+  it('holds while only the maps change, such as a token moving', () => {
+    const moved = applyEvent(withAlice, event({ type: 'TOKEN_MOVED', token: { ...token, x: 50 } }));
+    expect(sameCampaign(campaignOf(withAlice), campaignOf(moved))).toBe(true);
+    const dropped = withTokenPosition(moved, 'm1', 't1', 70, 70);
+    expect(sameCampaign(campaignOf(moved), campaignOf(dropped))).toBe(true);
+  });
+
+  it('fails once something of the campaign changes', () => {
+    const states = [{ id: 's1', name: 'Prone', icon: 'prone', hasDuration: true, mayAct: true }];
+    const changed = applyEvent(withAlice, event({ type: 'STATES_CHANGED', states }));
+    expect(sameCampaign(campaignOf(withAlice), campaignOf(changed))).toBe(false);
+    const renamed = applyEvent(withAlice, event({ type: 'SESSION_RENAMED', sessionName: 'New' }));
+    expect(sameCampaign(campaignOf(withAlice), campaignOf(renamed))).toBe(false);
+  });
+
+  it('fails when a part shows up that the other has not', () => {
+    expect(sameCampaign(campaignOf(empty), campaignOf({ ...empty, gear: [] }))).toBe(false);
+  });
+
+  it('tells a campaign from none', () => {
+    expect(sameCampaign(null, null)).toBe(true);
+    expect(sameCampaign(campaignOf(empty), null)).toBe(false);
+    expect(sameCampaign(null, campaignOf(empty))).toBe(false);
   });
 });

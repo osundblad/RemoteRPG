@@ -19,15 +19,17 @@ const note = (id: string, title: string, revealed = false): Note => ({
 describe('BoardNotes', () => {
   let updateNote: ReturnType<typeof vi.fn>;
   let removeNote: ReturnType<typeof vi.fn>;
+  let flushNoteUpdate: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     updateNote = vi.fn();
     removeNote = vi.fn();
+    flushNoteUpdate = vi.fn();
   });
 
   function create(notes: Note[] = [note('a', 'Altar'), note('b', 'Bridge', true)]) {
     TestBed.configureTestingModule({
-      providers: [{ provide: BoardStore, useValue: { updateNote, removeNote } }],
+      providers: [{ provide: BoardStore, useValue: { updateNote, removeNote, flushNoteUpdate } }],
     });
     const fixture = TestBed.createComponent(BoardNotes);
     fixture.componentRef.setInput('notes', notes);
@@ -104,6 +106,24 @@ describe('BoardNotes', () => {
     a.deleteRequested.emit();
     expect(removeNote).toHaveBeenCalledWith('a', expect.any(String));
     expect(windows()).toEqual([]);
+  });
+
+  it('has a change still waiting to be sent go at once when the GM leaves a window, closes it or changes map', () => {
+    const { fixture, notesOf, windows, root } = create();
+    notesOf.open('a');
+    notesOf.open('b');
+    windows();
+    root
+      .querySelector('app-note-window textarea')!
+      .dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+    expect(flushNoteUpdate.mock.calls).toEqual([['a']]);
+
+    windows()[0].closed.emit();
+    expect(flushNoteUpdate.mock.calls).toEqual([['a'], ['a']]);
+
+    fixture.componentRef.setInput('mapId', 'm2');
+    expect(windows()).toEqual([]);
+    expect(flushNoteUpdate.mock.calls).toEqual([['a'], ['a'], ['b']]);
   });
 
   it('asks before deleting a note from the list, naming it, and deletes only when confirmed', () => {

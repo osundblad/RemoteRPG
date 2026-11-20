@@ -13,6 +13,7 @@ export interface ChangedValue {
  * that holds it ({@code <span class="modified" [appModifiedValue]="row">}), whose children its parts become.
  */
 @Component({
+  // eslint-disable-next-line @angular-eslint/component-selector -- it fills the element it is put on (see above)
   selector: '[appModifiedValue]',
   template: `
     @let row = appModifiedValue();

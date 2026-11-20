@@ -6,7 +6,10 @@ import { loadShownMap, saveShownMap } from './shown-map';
 import {
   applyEvent,
   BoardState,
+  Campaign,
+  campaignOf,
   needsSync,
+  sameCampaign,
   withMapOrder,
   withNotePosition,
   withObjectOrder,
@@ -56,6 +59,8 @@ import {
 const DRAG_GRACE_MS = 3000;
 /** Slider-like controls send at most this often, but always the last value. */
 const THROTTLE_MS = 100;
+/** A note being typed in is sent at most this often, but always with the last text. */
+const NOTE_THROTTLE_MS = 400;
 /** The pause before trying a failed board load again, doubling with each failure up to the longest. */
 const SYNC_RETRY_MS = 1000;
 const SYNC_RETRY_MAX_MS = 30_000;
@@ -109,8 +114,11 @@ export class BoardStore {
    */
   readonly incomingPing = signal<{ mapId: string; ping: Ping } | null>(null);
 
-  /** Per destination: a send happened recently, and what is waiting to be sent when the pause is over. */
-  private readonly throttles = new Map<string, { pending: unknown; hasPending: boolean }>();
+  /**
+   * Per destination (and item, such as a note): a send happened recently, and what is waiting to be sent when the
+   * pause is over. See {@link sendThrottled}.
+   */
+  private readonly throttles = new Map<string, Throttle>();
 
   /** The real role: decides the join code, admin and the answers to players' requests. */
   readonly isGm = computed(() => this.me()?.role === 'GM');
@@ -139,6 +147,15 @@ export class BoardStore {
   /** The id of the active/shown map. Unlike {@link activeMap} it only changes when another map is shown. */
   readonly activeMapId = computed(() => this.activeMap()?.id ?? null);
 
+  /**
+   * The board without its maps: the campaign's settings, people, states and rules. Unlike {@link board} it stays the
+   * same while only the maps change (someone dragging a token changes them as often as every 40 ms), so what shows
+   * only the campaign is not drawn again for every move.
+   */
+  readonly campaign = computed<Campaign | null>(() => campaignOf(this.board()), {
+    equal: sameCampaign,
+  });
+
   /** Events received while a snapshot is being loaded; replayed afterward (applyEvent is idempotent). */
   private buffer: BoardEvent[] | null = [];
   /** Counts snapshot loads, so an answer that a newer load has overtaken is dropped. */
@@ -150,6 +167,10 @@ export class BoardStore {
   private mapsAsked: number[] = [];
   /** Failed board loads in a row, for the pause before the next try. */
   private syncFailures = 0;
+  /** A board load of the latest generation is under way. */
+  private syncing = false;
+  /** Asked for a fresh board while a load was under way: one more load follows it (see {@link requestSync}). */
+  private syncQueued = false;
   private readonly localDrags = new Map<string, ReturnType<typeof setTimeout>>();
 
   /** How often the browser tells the server it is still here, so others see a live presence indicator. */
@@ -174,6 +195,7 @@ export class BoardStore {
 
   /** Puts this tab in the campaign; the browser's other campaigns stay logged in for other tabs. */
   enter(info: SessionInfo): void {
+    this.flushThrottled(); // changes still waiting go over the connection they were made on, before it is replaced
     setTabParticipant(info.participantId);
     if (this.me()?.sessionId !== info.sessionId) {
       this.newPlayers.set([]); // they joined the campaign this tab was in before
@@ -272,6 +294,7 @@ export class BoardStore {
   }
 
   async leave(): Promise<void> {
+    this.flushThrottled(); // what was typed last still goes out before the connection closes
     this.stopHeartbeat();
     this.socket.disconnect();
     this.me.set(null);
@@ -546,17 +569,26 @@ export class BoardStore {
     this.sendToMap('note/add', command);
   }
 
-  /** Moves a note locally right away and relays it; {@code done} persists the position on the server. */
+  /**
+   * Moves a note and relays it; {@code done} persists the position on the server. Like a token's (see
+   * {@link moveToken}), only where it is dropped goes into the {@link board}.
+   */
   moveNote(noteId: string, x: number, y: number, done: boolean): void {
     const mapId = this.activeMap()?.id;
     if (!mapId) {
       return;
     }
-    this.board.update((board) => (board ? withNotePosition(board, mapId, noteId, x, y) : board));
+    if (done) {
+      this.board.update((board) => (board ? withNotePosition(board, mapId, noteId, x, y) : board));
+    }
     this.markLocalDrag(noteId, done);
     this.sendToMap('note/move', { noteId, x, y, done });
   }
 
+  /**
+   * Changes a note's title, texts or reveal. Shown here at once; sent at most every {@link NOTE_THROTTLE_MS} while the
+   * GM types, always ending with the last text, to the map the note is on even when another map is shown meanwhile.
+   */
   updateNote(command: UpdateNoteCommand): void {
     const mapId = this.activeMap()?.id;
     if (!mapId) {
@@ -575,7 +607,18 @@ export class BoardStore {
           : n,
       ),
     );
-    this.sendToMap('note/update', command);
+    this.sendThrottled('note/update', command, mapId, {
+      item: command.noteId,
+      ms: NOTE_THROTTLE_MS,
+    });
+  }
+
+  /**
+   * Sends the last change of a note at once if it is still waiting for the pause between sends to end, e.g. when the
+   * GM leaves or closes its window. The next change goes out at once again.
+   */
+  flushNoteUpdate(noteId: string): void {
+    this.flushThrottled((key) => key.endsWith(`/note/update/${noteId}`));
   }
 
   removeNote(noteId: string, undoId: string | null = null): void {
@@ -583,6 +626,7 @@ export class BoardStore {
     if (!mapId) {
       return;
     }
+    this.flushNoteUpdate(noteId); // so it is not sent after the note is gone, and comes back with it on undo
     this.updateNotes(mapId, (notes) => notes.filter((n) => n.id !== noteId));
     this.sendToMap('note/remove', { noteId, undoId });
   }
@@ -611,17 +655,19 @@ export class BoardStore {
   }
 
   /**
-   * Moves and turns an object locally right away and relays it; {@code done} persists it on the server. The GM may
-   * move any object, players those the GM lets them move.
+   * Moves and turns an object and relays it; {@code done} persists it on the server. The GM may move any object,
+   * players those the GM lets them move. Only where it ends up goes into the {@link board} (see {@link moveToken}).
    */
   moveObject(objectId: string, x: number, y: number, rotation: number, done: boolean): void {
     const mapId = this.activeMap()?.id;
     if (!mapId) {
       return;
     }
-    this.board.update((board) =>
-      board ? withObjectPlacement(board, mapId, objectId, x, y, rotation) : board,
-    );
+    if (done) {
+      this.board.update((board) =>
+        board ? withObjectPlacement(board, mapId, objectId, x, y, rotation) : board,
+      );
+    }
     this.markLocalDrag(objectId, done);
     this.sendToMap('object/move', { objectId, x, y, rotation, done });
   }
@@ -766,17 +812,21 @@ export class BoardStore {
   // ---- commands (GM and players) ----
 
   /**
-   * Moves and turns a token locally right away and relays it; rotation is in degrees, clockwise. {@code done} persists
-   * it on the server.
+   * Moves and turns a token and relays it; rotation is in degrees, clockwise. {@code done} persists it on the server.
+   * Only where it ends up goes into the {@link board}: the board canvas shows a token being dragged or turned under
+   * the pointer by itself, and putting each step into the board (as often as every 40 ms) had the page and the whole
+   * board drawn again for every one of them.
    */
   moveToken(tokenId: string, x: number, y: number, rotation: number, done: boolean): void {
     const mapId = this.activeMap()?.id;
     if (!mapId) {
       return;
     }
-    this.board.update((board) =>
-      board ? withTokenPosition(board, mapId, tokenId, x, y, rotation) : board,
-    );
+    if (done) {
+      this.board.update((board) =>
+        board ? withTokenPosition(board, mapId, tokenId, x, y, rotation) : board,
+      );
+    }
     this.markLocalDrag(tokenId, done);
     this.sendToMap('token/move', { tokenId, x, y, rotation, done });
   }
@@ -1081,6 +1131,8 @@ export class BoardStore {
       return;
     }
     const generation = ++this.syncGeneration;
+    this.syncing = true;
+    this.syncQueued = false; // this load starts after the asks so far, so it answers them
     this.buffer = [];
     try {
       const snapshot = await firstValueFrom(
@@ -1097,16 +1149,21 @@ export class BoardStore {
         return applyEvent(state, event);
       }, snapshot);
       this.syncFailures = 0;
+      this.syncing = false;
       this.board.set(board);
       this.addRolls(snapshot.rolls ?? []);
-      if (unknownMap) {
-        void this.sync(); // a map was revealed while loading, and the snapshot predates it
+      if (unknownMap || this.syncQueued) {
+        // A map was revealed while loading, and the snapshot predates it; or the board was asked for again meanwhile.
+        void this.sync();
       }
     } catch (e) {
       if (generation !== this.syncGeneration) {
         return;
       }
       this.buffer = null;
+      // Asks that came while this load failed are answered by the next try, not by one more at once.
+      this.syncing = false;
+      this.syncQueued = false;
       // The connection may well stay up (the server answered with an error, or not at all), so nothing else would load
       // the board again: try again after a pause that grows, unless something newer loads it first. A refusal (no
       // longer in the campaign, say) is not tried again.
@@ -1126,6 +1183,19 @@ export class BoardStore {
           void this.sync();
         }
       }, pause);
+    }
+  }
+
+  /**
+   * Loads the board again, unless a load is already under way: then exactly one more follows it, however often this is
+   * called meanwhile. A burst of rejected commands so makes at most two loads rather than one each. For a load that
+   * must start now (the other view, a new connection) call {@link sync}, which drops the answer of the one under way.
+   */
+  private requestSync(): void {
+    if (this.syncing) {
+      this.syncQueued = true;
+    } else {
+      void this.sync();
     }
   }
 
@@ -1202,6 +1272,9 @@ export class BoardStore {
     if (event.type === 'MAP_ADDED' && event.map && this.seesAsGm() && this.askedForMap()) {
       this.showMap(event.map.id); // this GM wants to work on the map they just added
     }
+    if (event.type === 'NOTE_UPDATED' && event.note && this.noteEditWaiting(event)) {
+      return; // an older text of ours (or another GM's) that the text waiting to be sent from here replaces
+    }
     const board = this.board();
     if (board && needsSync(board, event) && !this.seesAsGm()) {
       void this.sync(); // the GM revealed a map: its content comes with a snapshot
@@ -1247,7 +1320,7 @@ export class BoardStore {
 
   private onServerError(error: ServerError): void {
     this.lastError.set(error.message);
-    void this.sync(); // our optimistic state may be wrong, e.g., a rejected move
+    this.requestSync(); // our optimistic state may be wrong, e.g., a rejected move
   }
 
   private markLocalDrag(tokenId: string, done: boolean): void {
@@ -1270,33 +1343,63 @@ export class BoardStore {
   }
 
   /**
-   * For controls that change continuously: the first value goes out at once, later ones at most every 100 ms. Each
-   * goes to the map shown when it was set, also when it goes out later after the GM switched to another map.
+   * For controls that change continuously: the first value goes out at once, later ones at most every {@code ms}
+   * (100 ms unless given), always ending with the last one. Each goes to the map shown when it was set, also when it
+   * goes out later after the GM switched to another map. With an {@code item} (a note, say) each item has its own
+   * pause, so a change of one is not held up by, or sent in place of, a change of another.
    */
   private sendThrottled(
     destination: string,
     payload: unknown,
     mapId: string | undefined = this.activeMap()?.id,
+    options: { item?: string; ms?: number } = {},
   ): void {
     if (!mapId) {
       return;
     }
-    const key = `${mapId}/${destination}`;
+    const path = `map/${mapId}/${destination}`;
+    const key = options.item ? `${path}/${options.item}` : path;
     const state = this.throttles.get(key);
     if (state) {
       state.pending = payload;
       state.hasPending = true;
       return;
     }
-    this.send(`map/${mapId}/${destination}`, payload);
-    const entry = { pending: undefined as unknown, hasPending: false };
+    this.send(path, payload);
+    const entry: Throttle = {
+      path,
+      pending: undefined,
+      hasPending: false,
+      timer: setTimeout(() => {
+        this.throttles.delete(key);
+        if (entry.hasPending) {
+          this.sendThrottled(destination, entry.pending, mapId, options);
+        }
+      }, options.ms ?? THROTTLE_MS),
+    };
     this.throttles.set(key, entry);
-    setTimeout(() => {
-      this.throttles.delete(key);
-      if (entry.hasPending) {
-        this.sendThrottled(destination, entry.pending, mapId);
+  }
+
+  /**
+   * Sends at once what is waiting for the pause between sends to end, for the throttle keys that match (every one
+   * when none is given). The next value for them goes out at once again.
+   */
+  private flushThrottled(matches: (key: string) => boolean = () => true): void {
+    for (const [key, entry] of this.throttles) {
+      if (matches(key)) {
+        clearTimeout(entry.timer);
+        this.throttles.delete(key);
+        if (entry.hasPending) {
+          this.send(entry.path, entry.pending);
+        }
       }
-    }, THROTTLE_MS);
+    }
+  }
+
+  /** Whether a change of the event's note made here is waiting to be sent (see {@link updateNote}). */
+  private noteEditWaiting(event: BoardEvent): boolean {
+    const key = `map/${event.mapId}/note/update/${event.note?.id}`;
+    return this.throttles.get(key)?.hasPending ?? false;
   }
 
   /**
@@ -1330,6 +1433,17 @@ export class BoardStore {
     }
     return sessionId;
   }
+}
+
+/** A destination sent to at most every so often; see {@code BoardStore.sendThrottled}. */
+interface Throttle {
+  /** Where the values go. */
+  path: string;
+  /** The last value set since the latest send, when {@link hasPending}. */
+  pending: unknown;
+  hasPending: boolean;
+  /** Ends the pause after the latest send. */
+  timer: ReturnType<typeof setTimeout>;
 }
 
 /** Per browser tab, so a reload keeps the GM in the view they were in. */

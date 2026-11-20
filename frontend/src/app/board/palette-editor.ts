@@ -33,7 +33,7 @@ import { ColorPicker } from './color-picker';
       [attr.aria-label]="resetLabel()"
       [title]="resetTitle()"
       [disabled]="isDefault()"
-      (click)="reset.emit()"
+      (click)="paletteReset.emit()"
     >
       <app-icon name="reset" />
     </button>
@@ -78,7 +78,7 @@ export class PaletteEditor {
   readonly alpha = input(false, { transform: booleanAttribute });
 
   readonly colorChange = output<{ index: number; color: string }>();
-  readonly reset = output<void>();
+  readonly paletteReset = output<void>();
 
   /** "Reset wall palette"; a name starting with an acronym keeps its capitals ("Reset PC/NPC palette"). */
   protected readonly resetLabel = computed(() => {
