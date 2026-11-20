@@ -17,6 +17,7 @@ This file contains setup instructions for RemoteRPG, if you want information on 
 - [Architecture](#how-it-fits-together)
 - [Development setup](#run-it-for-development)
 - [Internet hosting](#host-a-game-for-friends-over-the-internet)
+- [Backups](#backups)
 - [Router configuration](#router-port-forwarding)
 - [Running without Docker](#running-without-docker)
 - [Configuration](#configuration)
@@ -136,8 +137,10 @@ Stop and start later:
 ```bash
 docker compose --env-file .env.prod down        # stop (data is kept in Docker volumes)
 docker compose --env-file .env.prod up -d       # start again
-docker compose --env-file .env.prod down -v     # stop AND delete all data
 ```
+
+Everything (campaigns and their pictures) is in the Docker volume `db-data`. Removing it, with `down -v` or by
+resetting Docker, deletes every campaign; see [Backups](#backups) first.
 
 ### Choosing an env file
 
@@ -218,6 +221,45 @@ Discord, upload it as the **App Icon** under **General Information** in the deve
 `docker compose --env-file .env.dev up -d --build` serves <https://localhost> using Caddy's own local
 certificate (your browser will warn about it once). Nobody else can reach it this way.
 
+## Backups
+
+The `backup` service in `docker-compose.yaml` backs up the whole database (every campaign and picture) every night,
+with `pg_dump`, and whenever a superadmin presses **Back up now** on the **Users** page. That page also says where the
+backups go and how the last one went, and lets superadmins choose:
+
+- **Google Drive** (the default): a folder that Google Drive syncs, so each backup leaves the computer. Set it in
+  `.env.prod`, e.g. `BACKUP_GOOGLE_DRIVE_DIR="/Users/me/Library/CloudStorage/GoogleDrive-me@example.com/My Drive/RemoteRPG backups"`
+  (create the folder first). Without it, backups to Google Drive fail and say so.
+- **Local folder only**: `BACKUP_LOCAL_DIR`, `./backups` next to `docker-compose.yaml` unless set. This guards
+  against mistakes, not against losing the computer.
+
+Each backup is a file `remoterpg-YYYY-MM-DD-HHMM.dump` (PostgreSQL's custom format). The newest 14 are kept, and of
+older ones the newest of each of the last 8 weeks. The nightly one is made at `BACKUP_HOUR` (4 unless set) in
+`BACKUP_TIME_ZONE` (UTC unless set, e.g. `Europe/Stockholm`); `BACKUP_KEEP_DAILY` and `BACKUP_KEEP_WEEKLY` change how
+many are kept. `docker compose logs backup` shows what it did.
+
+### Restoring a backup
+
+This replaces everything in the database with the backup. Stop the app first, so nobody changes anything meanwhile:
+
+```bash
+docker compose --env-file .env.prod stop app
+docker compose --env-file .env.prod exec -T db \
+  pg_restore -U remoterpg -d remoterpg --clean --if-exists --no-owner < "/path/to/remoterpg-2026-11-20-0400.dump"
+docker compose --env-file .env.prod start app
+```
+
+To look at a backup without touching the live data, restore it into a database of its own instead:
+
+```bash
+docker compose --env-file .env.prod exec db createdb -U remoterpg restored
+docker compose --env-file .env.prod exec -T db pg_restore -U remoterpg -d restored --no-owner < backup.dump
+docker compose --env-file .env.prod exec db psql -U remoterpg -d restored -c "select name from game_session"
+docker compose --env-file .env.prod exec db dropdb -U remoterpg restored
+```
+
+On a new computer: start the stack once (`up -d`), then restore as above.
+
 ## Router port forwarding
 
 Set these up on your **router** (usually under "Port forwarding", "Virtual servers" or "NAT"), pointing at the
@@ -288,6 +330,9 @@ Environment variables used by the app:
 | `SERVER_SERVLET_SESSION_COOKIE_SECURE`     | `false`                                      | Set `true` when served over HTTPS (Compose does this)  |
 | `RRPG_SUPERADMINS`                         | (empty)                                      | Superadmins' emails, comma separated (prod profile)    |
 | `DISCORD_CLIENT_ID`                        | `unset`                                      | Discord sign-in (prod profile); unset leaves it out    |
+| `BACKUP_GOOGLE_DRIVE_DIR`                  | (empty: no Google Drive)                     | Folder Google Drive syncs, for backups (see Backups)   |
+| `BACKUP_LOCAL_DIR`                         | `./backups`                                  | Folder for backups kept on the computer only           |
+| `BACKUP_TIME_ZONE`, `BACKUP_HOUR`          | `UTC`, `4`                                   | When the nightly backup is made                        |
 | `DISCORD_CLIENT_SECRET`                    | `unset`                                      | Discord's client secret                                |
 | `TELEGRAM_BOT_TOKEN`                       | (empty)                                      | Telegram sign-in: the bot's token; empty leaves it out |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | (empty)                                      | Google OAuth client, used by the `prod` profile        |

@@ -36,3 +36,29 @@ export interface AdminUser {
 
 /** Waiting for an admin, approved, or blocked. */
 export type UserStatus = 'PENDING' | 'APPROVED' | 'BLOCKED';
+
+/** Where the database backups go: the Google Drive folder that syncs off the server, or a folder on it only. */
+export type BackupDestination = 'GOOGLE_DRIVE' | 'LOCAL';
+
+/** The database backups as superadmins see them (see README, "Backups"). */
+export interface BackupStatus {
+  destination: BackupDestination;
+  /** Whether the backup container has looked in within the last few minutes. */
+  running: boolean;
+  /** Whether it has a Google Drive folder to write to; null before it has run. */
+  googleDriveAvailable: boolean | null;
+  /** A backup was asked for and has not started yet. */
+  requested: boolean;
+  seenAt: string | null;
+  /** The last backup, or null when there has been none. */
+  last: {
+    startedAt: string;
+    /** Null while it is being made. */
+    finishedAt: string | null;
+    succeeded: boolean | null;
+    destination: BackupDestination | null;
+    file: string | null;
+    size: number | null;
+    message: string | null;
+  } | null;
+}

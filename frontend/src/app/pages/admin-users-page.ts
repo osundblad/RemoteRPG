@@ -7,6 +7,7 @@ import { AuthService } from '../core/auth.service';
 import { AdminUser, AuthStatus, SignInProvider, UserStatus } from '../core/models';
 import { InlineEdit } from '../ui/inline-edit';
 import { PageHeader } from '../ui/page-header';
+import { AdminBackups } from './admin-backups';
 import { BOXED_TABLE_STYLES } from './page-styles';
 
 const METHOD_LABELS: Record<SignInProvider, string> = {
@@ -27,7 +28,7 @@ const STATUS_LABELS: Record<UserStatus, string> = {
  */
 @Component({
   selector: 'app-admin-users-page',
-  imports: [PageHeader, DatePipe, InlineEdit],
+  imports: [PageHeader, DatePipe, InlineEdit, AdminBackups],
   template: `
     <main class="page">
       <app-page-header
@@ -127,6 +128,10 @@ const STATUS_LABELS: Record<UserStatus, string> = {
             </tbody>
           </table>
         </div>
+      }
+
+      @if (superadmin()) {
+        <app-admin-backups />
       }
     </main>
   `,

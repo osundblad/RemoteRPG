@@ -7,6 +7,8 @@ import {
   AdminSession,
   AdminUser,
   AuthStatus,
+  BackupDestination,
+  BackupStatus,
   BoardSnapshot,
   CampaignSkill,
   CampaignStat,
@@ -187,6 +189,21 @@ export class ApiService {
     change: { status?: UserStatus; admin?: boolean; displayName?: string },
   ): Observable<AdminUser> {
     return this.http.patch<AdminUser>(`/api/admin/users/${userId}`, change);
+  }
+
+  /** Superadmin: where the database backups go and how the last one went. */
+  backupStatus(): Observable<BackupStatus> {
+    return this.http.get<BackupStatus>('/api/admin/backup');
+  }
+
+  /** Superadmin: sends the database backups to the destination from now on. */
+  setBackupDestination(destination: BackupDestination): Observable<BackupStatus> {
+    return this.http.put<BackupStatus>('/api/admin/backup/destination', { destination });
+  }
+
+  /** Superadmin: asks for a database backup now, besides the nightly one. */
+  backUpNow(): Observable<BackupStatus> {
+    return this.http.post<BackupStatus>('/api/admin/backup/now', null);
   }
 
   /** Permanently removes a campaign and everything belonging to it. */

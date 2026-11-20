@@ -29,7 +29,7 @@ All five phases below are built.
 
 | Role          | Who                                                                                                   | Can                                                                                                     |
 |---------------|-------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------|
-| superadmin    | Emails in configuration (`RRPG_SUPERADMINS`), never stored in the database, so nobody can lock themselves out | Everything an admin can, and make or unmake admins; switch to and download any campaign                 |
+| superadmin    | Emails in configuration (`RRPG_SUPERADMINS`), never stored in the database, so nobody can lock themselves out | Everything an admin can, and make or unmake admins; switch to and download any campaign; choose where the database backups go and back up now (Users page) |
 | admin         | Users a superadmin made admin                                                                         | Approve, block and unblock users; see every campaign; transfer a campaign's ownership; delete campaigns |
 | approved user | Users an admin approved                                                                               | Create campaigns (becoming their owner); play in campaigns; own random-table projects                   |
 | pending user  | Signed in, not yet approved                                                                           | Play in campaigns they are invited to or join by code; nothing else                                     |

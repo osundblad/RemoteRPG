@@ -52,6 +52,31 @@ services:
       DISCORD_CLIENT_SECRET: ${DISCORD_CLIENT_SECRET:-unset}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
 
+  # Backs up the database every night, to Google Drive or a local folder as superadmins choose in the app (see README,
+  # "Backups"). Set BACKUP_GOOGLE_DRIVE_DIR to a folder that Google Drive syncs, so the backups leave this computer.
+  backup:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    entrypoint: ["sh", "/backup.sh"]
+    environment:
+      PGHOST: db
+      PGDATABASE: remoterpg
+      PGUSER: remoterpg
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGTZ: ${BACKUP_TIME_ZONE:-UTC}
+      BACKUP_HOUR: ${BACKUP_HOUR:-4}
+      BACKUP_KEEP_DAILY: ${BACKUP_KEEP_DAILY:-14}
+      BACKUP_KEEP_WEEKLY: ${BACKUP_KEEP_WEEKLY:-8}
+      GOOGLE_DRIVE_SET: ${BACKUP_GOOGLE_DRIVE_DIR:+true}
+    volumes:
+      - ./backup/backup.sh:/backup.sh:ro
+      - ${BACKUP_LOCAL_DIR:-./backups}:/backups/local
+      # Without BACKUP_GOOGLE_DRIVE_DIR this is a local folder too, and the backups refuse to go to "Google Drive"
+      - ${BACKUP_GOOGLE_DRIVE_DIR:-./backups/no-google-drive}:/backups/google-drive
+
   caddy:
     image: caddy:2-alpine
     restart: unless-stopped

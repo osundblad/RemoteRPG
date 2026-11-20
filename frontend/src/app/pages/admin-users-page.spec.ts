@@ -51,6 +51,15 @@ async function render(role: ServerRole | Error, list: AdminUser[] | Error = user
           authStatus: () => (status instanceof Error ? throwError(() => status) : of(status)),
           adminUsers: () => (list instanceof Error ? throwError(() => list) : of(list)),
           updateUser,
+          backupStatus: () =>
+            of({
+              destination: 'GOOGLE_DRIVE',
+              running: true,
+              googleDriveAvailable: true,
+              requested: false,
+              seenAt: null,
+              last: null,
+            }),
         },
       },
       provideRouter([]),
@@ -125,6 +134,12 @@ describe('AdminUsersPage', () => {
     expect(buttons('player@example.com')).toEqual(['Block', 'Make admin']);
     expect(buttons('helper@example.com')).toEqual(['Block', 'Unmake admin']);
     expect(buttons('new@example.com')).toEqual(['Approve', 'Block']);
+  });
+
+  it('shows the backups to superadmins only', async () => {
+    expect((await render('SUPERADMIN')).root.querySelector('app-admin-backups')).not.toBeNull();
+    TestBed.resetTestingModule();
+    expect((await render('ADMIN')).root.querySelector('app-admin-backups')).toBeNull();
   });
 
   it('approves a user and shows the change', async () => {
