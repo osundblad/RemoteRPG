@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.annotation.Import;
+import se.eris.rrpg.remoterpg.dto.GeneratorRollRequest;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -12,6 +13,8 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.Collections;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -111,6 +114,30 @@ class GeneratorHttpTests {
         assertThat(result.get("added").get(0).asString()).isEqualTo("list.json");
         assertThat(json.readTree(get("/api/generator/projects/" + id + "/forms").body()).get(0).get("name").asString())
                 .isEqualTo("list.json");
+    }
+
+    @Test
+    void refusesARollWithMoreVariablesOrParametersThanAnyoneTypes() throws Exception {
+        assertThat(post("/api/sessions", "{\"sessionName\":\"Limits\",\"displayName\":\"GM\"}").statusCode())
+                .isEqualTo(200);
+        String id = json.readTree(post("/api/generator/projects",
+                "{\"name\":\"Limits " + UUID.randomUUID() + "\",\"description\":\"\",\"isPublic\":false}").body())
+                .get("id").asString();
+        assertThat(post("/api/generator/projects/" + id + "/tables", "{\"name\":\"t\"}").statusCode())
+                .isEqualTo(200);
+        String roll = "/api/generator/projects/" + id + "/roll";
+
+        String variables = "a=1, ".repeat(GeneratorRollRequest.MAX_TEXT / 5);
+        assertThat(post(roll, json.writeValueAsString(new GeneratorRollRequest("t", 1, null, variables)))
+                .statusCode()).isEqualTo(200);
+        assertThat(post(roll, json.writeValueAsString(new GeneratorRollRequest("t", 1, null, variables + "b=2")))
+                .statusCode()).isEqualTo(400);
+
+        List<String> parameters = Collections.nCopies(GeneratorRollRequest.MAX_PARAMETERS + 1, "x=1");
+        assertThat(post(roll, json.writeValueAsString(new GeneratorRollRequest("t", 1, parameters, null)))
+                .statusCode()).isEqualTo(400);
+        assertThat(post(roll, json.writeValueAsString(new GeneratorRollRequest("t", 1,
+                List.of("x=" + "1".repeat(GeneratorRollRequest.MAX_TEXT)), null))).statusCode()).isEqualTo(400);
     }
 
     /** Uploads one file; {@code kind} is an extra form field like {@code formFiles=list.json}, or null. */

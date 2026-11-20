@@ -15,7 +15,9 @@ import java.util.stream.IntStream;
  * {@code round}, {@code abs}, {@code min}, {@code max} and {@code clamp(value, min, max)}. The syntax is the JavaScript
  * subset the magic-item tables
  * use, but nothing else is run, so tables written by other game masters are safe to roll on the server.
- * {@code +} with a string joins text, as in JavaScript; whole numbers print without decimals.
+ * {@code +} with a string joins text, as in JavaScript; whole numbers print without decimals. A text may be at most
+ * {@link #MAX_TEXT_LENGTH} characters, so a variable that keeps doubling itself ({@code a=$a+$a}) fails instead of
+ * filling the server's memory.
  * <p>
  * Conditions: {@code cond ? a : b} (chained for else-if: {@code $v <= 5 ? '' : $v <= 10 ? 'd4' : 'd6'}),
  * {@code == != < <= > >=}, {@code && || !}, with JavaScript's precedence. Comparisons give 1 or 0; {@code ==} and
@@ -52,6 +54,8 @@ public final class DiceExpression {
     static final int MAX_LENGTH = 500;
     static final int MAX_DICE = 1000;
     static final int MAX_SIDES = 1_000_000;
+    /** The longest text a value may be: as long as the result of a whole roll may be. */
+    static final int MAX_TEXT_LENGTH = RollBudget.MAX_RESULT_LENGTH;
 
     private final String text;
     private final IntUnaryOperator random;
@@ -101,6 +105,9 @@ public final class DiceExpression {
             diceExpression.skipSpace();
             if (diceExpression.pos < dice.length()) {
                 throw diceExpression.error("Unexpected '%s'".formatted(dice.charAt(diceExpression.pos)));
+            }
+            if (value instanceof String text && text.length() > MAX_TEXT_LENGTH) {
+                throw tooLong();
             }
             context.put(matcher.group(2), value);
             return format(value);
@@ -184,6 +191,18 @@ public final class DiceExpression {
         }
     }
 
+    /** Joins two texts; fails rather than make one longer than {@link #MAX_TEXT_LENGTH}. */
+    private static String join(String left, String right) {
+        if ((long) left.length() + right.length() > MAX_TEXT_LENGTH) {
+            throw tooLong();
+        }
+        return left + right;
+    }
+
+    private static IllegalArgumentException tooLong() {
+        return new IllegalArgumentException("Text longer than %d characters".formatted(MAX_TEXT_LENGTH));
+    }
+
     private static double bool(boolean value) {
         return value ? 1.0 : 0.0;
     }
@@ -208,7 +227,7 @@ public final class DiceExpression {
             if (accept('+')) {
                 Object right = product();
                 value = value instanceof String || right instanceof String
-                        ? format(value) + format(right)
+                        ? join(format(value), format(right))
                         : number(value) + number(right);
             } else if (accept('-')) {
                 value = number(value) - number(product());

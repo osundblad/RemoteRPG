@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.generator.engine;
 
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -207,6 +208,44 @@ class DiceExpressionTests {
         for (String bad : new String[]{"", "d(0)", "java.lang.System.exit(0)", "foo()", "1 +", "(1", "'open",
                 "1 / 0", "nd(5000, 6)", "d6", "1; 2", "clamp(5, 1)", "clamp(5, 9, 1)", "$"}) {
             assertThatThrownBy(() -> eval(bad)).as(bad).isInstanceOf(IllegalArgumentException.class);
+        }
+    }
+
+    /** A text is at most DiceExpression.MAX_TEXT_LENGTH characters, however it is built. */
+    @Nested
+    class TextLength {
+
+        private static final int LIMIT = DiceExpression.MAX_TEXT_LENGTH;
+        private final VariableContext variables = VariableContext.newInstance();
+
+        @Test
+        void aVariableThatKeepsDoublingItselfFailsAtTheLimit_insteadOfFillingTheMemory() {
+            eval("a='xxxxxxxxxx'", variables);
+
+            assertThatThrownBy(() -> {
+                for (int i = 0; i < 40; i++) {
+                    eval("a=$a+$a", variables);
+                }
+            }).isInstanceOf(IllegalArgumentException.class).hasMessageContaining("longer than " + LIMIT);
+            assertThat(eval("$a", variables)).hasSizeLessThanOrEqualTo(LIMIT);
+        }
+
+        @Test
+        void joinsTextUpToTheLimit() {
+            variables.put("a", "x".repeat(LIMIT - 1));
+
+            assertThat(eval("$a + 'y'", variables)).hasSize(LIMIT).endsWith("y");
+            assertThatThrownBy(() -> eval("$a + 'yz'", variables)).hasMessageContaining("longer than " + LIMIT);
+            assertThatThrownBy(() -> eval("$a + 10", variables)).hasMessageContaining("longer than " + LIMIT);
+        }
+
+        @Test
+        void keepsNoTableResultLongerThanTheLimitInAVariable() {
+            String huge = "x".repeat(LIMIT + 1);
+
+            assertThatThrownBy(() -> DiceExpression.evaluate("t=$[big]", MAX, variables, (tag, scope) -> huge))
+                    .hasMessageContaining("longer than " + LIMIT);
+            assertThat(variables.get("t")).isEmpty();
         }
     }
 }

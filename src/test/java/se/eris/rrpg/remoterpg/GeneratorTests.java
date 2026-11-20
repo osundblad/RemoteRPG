@@ -358,6 +358,23 @@ class GeneratorTests {
                 .allSatisfy(roll -> assertThat(roll.result()).matches("[1-6]0 gp"));
     }
 
+    /** Variables that keep doubling themselves would build a text of gigabytes; the roll is refused instead. */
+    @Test
+    void refusesVariablesThatGrowPastTheLongestText() {
+        GeneratorProjectDto p = project("Doubling", false);
+        generator.upload(aliceGm, alice, p.id(), files("plain.json5", """
+                {table: {name: 'plain', entries: [{result: 'ok'}]}}
+                """), false);
+        String doubling = "a='xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'" + ", a=$a+$a".repeat(26);
+
+        assertThatThrownBy(() -> generator.roll(aliceGm, alice, p.id(),
+                new GeneratorRollRequest("plain", 1, null, doubling)))
+                .satisfies(e -> {
+                    assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(e.getMessage()).contains("longer than");
+                });
+    }
+
     @Test
     void rangeTablesKeepTheirTypeAndRollTheRowHoldingTheValue() {
         GeneratorProjectDto p = project("Ranges", false);
