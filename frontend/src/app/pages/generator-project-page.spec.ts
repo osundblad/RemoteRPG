@@ -7,6 +7,7 @@ import {
   GeneratorProject,
   GeneratorTable,
   GeneratorUploadResult,
+  SampleSet,
   RandomTable,
 } from '../core/generator';
 import { GeneratorApiService } from '../core/generator-api.service';
@@ -69,6 +70,8 @@ async function render(mine = true, overrides: Record<string, unknown> = {}) {
       of({ ...orc, name, content, warnings: [] }),
     ),
     rollForm: vi.fn(() => of(['type: NPC\nname: Grak\n', 'type: NPC\nname: Urg\n'])),
+    samples: vi.fn(() => of<SampleSet[]>([])),
+    addSamples: vi.fn(() => of<GeneratorUploadResult | null>(null)),
   };
   Object.assign(api, overrides);
   const router = { navigate: vi.fn(async () => true) };
@@ -105,6 +108,56 @@ async function openOrc(page: { root: HTMLElement; settle: () => Promise<void> })
 }
 
 describe('GeneratorProjectPage', () => {
+  describe('sample tables', () => {
+    function emptyProject() {
+      let added = false;
+      return {
+        tables: vi.fn(() => of(added ? [{ name: 'skadebonus', updatedAt: '' }] : [])),
+        forms: vi.fn(() => of(added ? [{ name: 'krokodil.yaml', updatedAt: '' }] : [])),
+        samples: vi.fn(() => of([{ name: 'Drakar & Demoner', tables: 4, forms: 2 }])),
+        addSamples: vi.fn(() => {
+          added = true;
+          return of<GeneratorUploadResult>({
+            added: ['skadebonus', 'krokodil.yaml'],
+            replaced: [],
+            errors: [],
+            conflicts: [],
+            undecided: [],
+            toFix: [],
+          });
+        }),
+      };
+    }
+
+    it("offers an empty project of the user's own the sample tables, and starts it from the one picked", async () => {
+      const { root, api, button, settle } = await render(true, emptyProject());
+      const offer = button('Drakar & Demoner: 4 tables, 2 forms');
+      expect(root.textContent).toContain(
+        'Or start from the sample tables that come with RemoteRPG',
+      );
+
+      offer!.click();
+      await settle();
+      await settle();
+
+      expect(api.addSamples).toHaveBeenCalledWith('p1', 'Drakar & Demoner');
+      expect(api.table).toHaveBeenCalledWith('p1', 'skadebonus');
+      expect(root.textContent).toContain('Added skadebonus, krokodil.yaml.');
+      expect(button('Drakar & Demoner: 4 tables, 2 forms')).toBeUndefined();
+    });
+
+    it("offers nothing in a project with tables, or in another game master's", async () => {
+      const filled = await render(true);
+      expect(filled.api.samples).not.toHaveBeenCalled();
+      TestBed.resetTestingModule();
+
+      const empty = emptyProject();
+      const others = await render(false, empty);
+      expect(empty.samples).not.toHaveBeenCalled();
+      expect(others.root.textContent).toContain('This project has no tables.');
+    });
+  });
+
   it('opens the first table with its warnings', async () => {
     const { root, api } = await render();
 

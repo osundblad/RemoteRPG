@@ -102,6 +102,13 @@ export function attributeLines(attributes: Record<string, string[]>): string[] {
     .map((name) => `${name}: ${attributes[name].join(', ')}`);
 }
 
+/** A set of sample tables that comes with the app, named after its system (see the source's systems/ folder). */
+export interface SampleSet {
+  name: string;
+  tables: number;
+  forms: number;
+}
+
 export interface GeneratorUploadResult {
   added: string[];
   replaced: string[];

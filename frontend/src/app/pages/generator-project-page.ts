@@ -9,6 +9,7 @@ import {
   GeneratorFormSummary,
   GeneratorProject,
   GeneratorRollResult,
+  SampleSet,
   attributeLines,
   GeneratorTable,
   GeneratorTableSummary,
@@ -416,6 +417,17 @@ export const unsavedTableGuard: CanDeactivateFn<GeneratorProjectPage> = (page) =
                 : 'Choose a table or form.'
             }}
           </p>
+          @if (mine() && tables().length === 0 && forms().length === 0 && sampleSets().length) {
+            <p class="empty">Or start from the sample tables that come with RemoteRPG:</p>
+            @for (set of sampleSets(); track set.name) {
+              <p class="empty">
+                <button type="button" [disabled]="uploading()" (click)="addSamples(set.name)">
+                  {{ set.name }}: {{ set.tables }} {{ set.tables === 1 ? 'table' : 'tables' }},
+                  {{ set.forms }} {{ set.forms === 1 ? 'form' : 'forms' }}
+                </button>
+              </p>
+            }
+          }
         }
       </section>
 
@@ -1459,12 +1471,41 @@ export class GeneratorProjectPage implements OnInit {
     try {
       this.project.set(await firstValueFrom(this.api.project(this.projectId)));
       await this.loadTables();
+      if (this.mine() && this.tables().length === 0 && this.forms().length === 0) {
+        // Offered to start from; not having them is no reason the project cannot open.
+        this.sampleSets.set(await firstValueFrom(this.api.samples()).catch(() => []));
+      }
       const first = this.tables()[0] ?? this.forms()[0];
       if (first) {
         await this.open(first.name);
       }
     } catch (e) {
       this.error.set(errorText(e, 'Could not open the project.'));
+    }
+  }
+
+  /** The sample tables that come with the app, offered while the project (the user's own) is empty. */
+  protected readonly sampleSets = signal<SampleSet[]>([]);
+
+  /** Starts the project from a set of sample tables, as if its files were uploaded, and opens the first. */
+  protected async addSamples(name: string): Promise<void> {
+    this.uploading.set(true);
+    this.error.set(null);
+    try {
+      const result = await firstValueFrom(this.api.addSamples(this.projectId, name));
+      this.showNotice(result.added.length ? `Added ${result.added.join(', ')}.` : null);
+      if (result.errors.length || result.toFix.length) {
+        this.error.set([...result.errors, ...result.toFix].join('\n'));
+      }
+      await this.loadTables();
+      const first = this.tables()[0] ?? this.forms()[0];
+      if (first) {
+        await this.open(first.name);
+      }
+    } catch (e) {
+      this.error.set(errorText(e, 'Could not add the sample tables.'));
+    } finally {
+      this.uploading.set(false);
     }
   }
 

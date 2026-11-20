@@ -29,12 +29,15 @@ import se.eris.rrpg.remoterpg.dto.GeneratorRollResultDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorTableDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorTableSummaryDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorUploadResult;
+import se.eris.rrpg.remoterpg.dto.SampleSetDto;
+import se.eris.rrpg.remoterpg.dto.SampleSetRequest;
 import se.eris.rrpg.remoterpg.generator.TableJson;
 import se.eris.rrpg.remoterpg.security.GeneratorOwner;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.Principals;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
 import se.eris.rrpg.remoterpg.service.GeneratorService;
+import se.eris.rrpg.remoterpg.service.SampleTables;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
 
 import java.io.IOException;
@@ -55,9 +58,11 @@ public class GeneratorController {
     private final GeneratorOwner owners;
     private final CharacterSheets characterSheets;
     private final BoardEventPublisher publisher;
+    private final SampleTables samples;
 
     public GeneratorController(GeneratorService generator, GeneratorOwner owners, CharacterSheets characterSheets,
-                               BoardEventPublisher publisher) {
+                               BoardEventPublisher publisher, SampleTables samples) {
+        this.samples = samples;
         this.generator = generator;
         this.owners = owners;
         this.characterSheets = characterSheets;
@@ -101,6 +106,25 @@ public class GeneratorController {
     @DeleteMapping("/projects/{projectId}")
     public void delete(@PathVariable UUID projectId, Principal principal, HttpServletRequest request) {
         generator.delete(Principals.from(principal), owners.of(request), projectId);
+    }
+
+    /** The sample tables that come with the app, a set per system, for starting a project from. */
+    @GetMapping("/samples")
+    public List<SampleSetDto> samples(Principal principal) {
+        return samples.list(Principals.from(principal));
+    }
+
+    /**
+     * Adds a set of sample tables and forms to the project, as if its files were uploaded; tables and forms of the
+     * same name the project has already are left as they are.
+     */
+    @PostMapping("/projects/{projectId}/samples")
+    public GeneratorUploadResult addSamples(@PathVariable UUID projectId, @Valid @RequestBody SampleSetRequest body,
+                                            Principal principal, HttpServletRequest request) {
+        GeneratorUploadResult result = generator.upload(Principals.from(principal), owners.of(request), projectId,
+                samples.files(body.name()), false);
+        tablesChanged(projectId);
+        return result;
     }
 
     @GetMapping("/projects/{projectId}/tables")

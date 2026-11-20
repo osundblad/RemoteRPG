@@ -456,8 +456,9 @@ campaign. The players never see them.
   GM.
 - In a project, the **tables** are listed on the left. **Add** creates an empty table, **Upload** adds table files
   (`.json` or `.json5`, the format of the magic-item project, or a ZIP of them; tables that exist are replaced after
-  asking), and **Download** / **Download all** write them back. Sample tables are in
-  `systems/Drakar & Demoner/tables/`.
+  asking), and **Download** / **Download all** write them back. A new, empty project offers the sample tables that
+  come with RemoteRPG (those of `systems/Drakar & Demoner/tables/`): press the set to add its tables and forms, as if
+  their files were uploaded.
 - A `.json` or `.json5` file is always read as a table first. When it is not clearly one (it does not parse but has
   `$[...]` or `${...}` tags, or it parses but has no `entries`), the upload asks whether it is a **Table** or a
   **Form** and says why, before anything is saved. When several files (or a ZIP) are uploaded, **Skip** leaves those

@@ -15,6 +15,8 @@ COPY .mvn .mvn
 COPY mvnw pom.xml ./
 RUN ./mvnw -q -B dependency:go-offline
 COPY src src
+# The sample tables offered to empty table projects (see pom.xml).
+COPY systems systems
 COPY --from=frontend /build/frontend/dist/frontend/browser src/main/resources/static
 RUN ./mvnw -q -B -DskipTests package && mv target/RemoteRPG-*.jar /build/app.jar
 

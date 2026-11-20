@@ -186,6 +186,30 @@
                     </execution>
                 </executions>
             </plugin>
+            <!-- The sample tables and forms of the systems/ folder, offered to empty table projects (SampleTables). -->
+            <plugin>
+                <artifactId>maven-resources-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>copy-sample-tables</id>
+                        <phase>process-resources</phase>
+                        <goals>
+                            <goal>copy-resources</goal>
+                        </goals>
+                        <configuration>
+                            <outputDirectory>${project.build.outputDirectory}/samples</outputDirectory>
+                            <resources>
+                                <resource>
+                                    <directory>${project.basedir}/systems</directory>
+                                    <includes>
+                                        <include>*/tables/**</include>
+                                    </includes>
+                                </resource>
+                            </resources>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
         </plugins>
     </build>
 

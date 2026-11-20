@@ -13,6 +13,7 @@ import {
   GeneratorUploadResult,
   UploadFileKind,
   RandomTable,
+  SampleSet,
 } from './generator';
 
 /** The server's reason for refusing a call (for example which row of a table is wrong), or {@code fallback}. */
@@ -160,6 +161,18 @@ export class GeneratorApiService {
       body,
       { params: { replace } },
     );
+  }
+
+  /** The sample tables that come with the app, a set per system. */
+  samples(): Observable<SampleSet[]> {
+    return this.http.get<SampleSet[]>('/api/generator/samples');
+  }
+
+  /** Adds a set of sample tables and forms to the project, as uploaded files; ones it has already are left alone. */
+  addSamples(projectId: string, name: string): Observable<GeneratorUploadResult> {
+    return this.http.post<GeneratorUploadResult>(`/api/generator/projects/${projectId}/samples`, {
+      name,
+    });
   }
 
   /** Every table of the project as table files in a ZIP, its forms in a forms folder. */
