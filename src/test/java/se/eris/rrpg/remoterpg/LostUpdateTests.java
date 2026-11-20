@@ -1,28 +1,44 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
+import se.eris.rrpg.remoterpg.domain.GameMap;
+import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.Token;
+import se.eris.rrpg.remoterpg.domain.TokenState;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
+import se.eris.rrpg.remoterpg.dto.CampaignStateDto;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
-import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
+import se.eris.rrpg.remoterpg.dto.SessionSettings;
+import se.eris.rrpg.remoterpg.dto.SetTokenStateCommand;
+import se.eris.rrpg.remoterpg.repository.GameMapRepository;
+import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Two changes to the same thing at once: neither may be lost. */
+/**
+ * Two changes made at the same time both stay: one is not written over with what the other read before it was saved.
+ * Each test holds a change open while the other is made, as two requests arriving together would.
+ */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
 class LostUpdateTests {
@@ -32,29 +48,120 @@ class LostUpdateTests {
     @Autowired
     BoardService board;
     @Autowired
+    GameSessionRepository campaigns;
+    @Autowired
+    GameMapRepository maps;
+    @Autowired
     TokenRepository tokens;
     @Autowired
-    TransactionTemplate transaction;
+    PlatformTransactionManager transactionManager;
 
+    ParticipantPrincipal gm;
+    UUID sessionId;
+
+    @BeforeEach
+    void setUp() {
+        SessionInfo info = sessions.create(new CreateSessionRequest("Busy table", "GM"));
+        sessionId = info.sessionId();
+        gm = new ParticipantPrincipal(info.participantId(), sessionId, Role.GM);
+    }
+
+    private TransactionTemplate transaction() {
+        return new TransactionTemplate(transactionManager);
+    }
+
+    private TransactionTemplate newTransaction() {
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        return template;
+    }
+
+    /** A new join code (to stop a leaked invite) is not undone by a rename that read the campaign before it. */
     @Test
-    void aChangeToATokenKeepsAMoveThatCommittedWhileItWasMade() {
-        SessionInfo info = sessions.create(new CreateSessionRequest("Concurrent", "GM"));
-        var gm = new ParticipantPrincipal(info.participantId(), info.sessionId(), Role.GM);
-        UUID mapId = sessions.snapshot(gm, info.sessionId()).maps().getFirst().id();
-        UUID tokenId = board.addToken(gm, info.sessionId(), mapId,
-                new AddTokenCommand(TokenType.PC, "Hero", null, 35, 35, "#ff0000", null, null)).token().id();
-
-        transaction.executeWithoutResult(_ -> {
-            Token token = tokens.findById(tokenId).orElseThrow(); // read before the move
-            token.setLabel("Renamed");
-            // A move commits meanwhile, in a transaction of its own.
-            CompletableFuture.runAsync(() -> board.moveToken(gm, info.sessionId(), mapId,
-                    new MoveTokenCommand(tokenId, 315, 105, 0.0, true))).join();
+    void aNewJoinCodeIsNotUndoneByARenameThatReadTheOldOne() {
+        String[] newCode = new String[1];
+        transaction().executeWithoutResult(_ -> {
+            GameSession read = campaigns.findById(sessionId).orElseThrow();
+            newCode[0] = newTransaction().execute(_ -> sessions.newJoinCode(gm, sessionId));
+            read.setName("Renamed");
         });
 
-        Token after = tokens.findById(tokenId).orElseThrow();
-        assertThat(after.getLabel()).isEqualTo("Renamed");
-        assertThat(after.getX()).isEqualTo(315);
-        assertThat(after.getY()).isEqualTo(105);
+        GameSession saved = campaigns.findById(sessionId).orElseThrow();
+        assertThat(saved.getName()).isEqualTo("Renamed");
+        assertThat(saved.getJoinCode()).isEqualTo(newCode[0]);
+    }
+
+    /**
+     * Holds a change open in a transaction of its own on another thread: {@code change} runs once {@code started} is
+     * counted down... and the transaction ends when {@code finish} is.
+     */
+    private CompletableFuture<Void> heldOpen(Runnable change, CountDownLatch started, CountDownLatch finish) {
+        return CompletableFuture.runAsync(() -> transaction().executeWithoutResult(_ -> {
+            change.run();
+            started.countDown();
+            try {
+                assertThat(finish.await(10, TimeUnit.SECONDS)).isTrue();
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
+        }));
+    }
+
+    /** The GM's settings and another change to the campaign's rules (a co-GM's, say) both stay. */
+    @Test
+    void twoChangesToTheRulesAtTheSameTimeBothStay() throws Exception {
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch finish = new CountDownLatch(1);
+        CompletableFuture<Void> first = heldOpen(() -> {
+            GameSession session = campaigns.findForUpdate(sessionId).orElseThrow();
+            session.setRules(session.getRules().withTrackExperience(true));
+        }, locked, finish);
+        assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
+
+        CompletableFuture<Void> second = CompletableFuture.runAsync(() ->
+                board.updateSettings(gm, sessionId, new SessionSettings(false, false, true)));
+        Thread.sleep(300);
+        assertThat(second).as("waits for the first change").isNotDone();
+        finish.countDown();
+        first.get(10, TimeUnit.SECONDS);
+        second.get(10, TimeUnit.SECONDS);
+
+        GameSession saved = campaigns.findById(sessionId).orElseThrow();
+        assertThat(saved.getRules().trackExperience()).isTrue();
+        assertThat(saved.getRules().playersDraw()).isTrue();
+    }
+
+    /** Two states put on one token at the same time (the GM's and its player's) are both on it. */
+    @Test
+    void twoStatesPutOnATokenAtTheSameTimeAreBothOnIt() throws Exception {
+        UUID mapId = sessions.snapshot(gm, sessionId).maps().getFirst().id();
+        GameMap map = maps.findById(mapId).orElseThrow();
+        map.setStatesEnabled(true);
+        maps.save(map);
+        UUID orc = board.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Orc", null, 35, 35,
+                "#00ff00", null, null)).token().id();
+        List<CampaignStateDto> states = sessions.snapshot(gm, sessionId).states();
+        UUID stunned = states.getFirst().id();
+        UUID prone = states.get(1).id();
+
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch finish = new CountDownLatch(1);
+        CompletableFuture<Void> first = heldOpen(() -> {
+            Token token = tokens.findForUpdate(orc, mapId).orElseThrow();
+            token.getStates().add(new TokenState(stunned, null));
+        }, locked, finish);
+        assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
+
+        CompletableFuture<Void> second = CompletableFuture.runAsync(() ->
+                board.setTokenState(gm, sessionId, mapId, new SetTokenStateCommand(orc, prone, true, null)));
+        Thread.sleep(300);
+        assertThat(second).as("waits for the first change").isNotDone();
+        finish.countDown();
+        first.get(10, TimeUnit.SECONDS);
+        second.get(10, TimeUnit.SECONDS);
+
+        List<UUID> on = transaction().execute(_ -> tokens.findById(orc).orElseThrow().getStates().stream()
+                .map(TokenState::getStateId).toList());
+        assertThat(on).containsExactlyInAnyOrder(stunned, prone);
     }
 }

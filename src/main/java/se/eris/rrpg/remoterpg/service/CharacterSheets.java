@@ -366,7 +366,7 @@ public class CharacterSheets {
     public List<Change> grantAllHeldExperience(ParticipantPrincipal actor, UUID sessionId) {
         Access.requireGm(actor, sessionId);
         List<Change> changes = new ArrayList<>();
-        for (CharacterSheet sheet : sheets.findBySessionId(sessionId)) {
+        for (CharacterSheet sheet : sheets.findBySessionIdForUpdate(sessionId)) {
             if (grant(sheet)) {
                 sheets.save(sheet);
                 changes.add(change(sessionId, sheet.getCharacterId(), sheet));
@@ -429,7 +429,7 @@ public class CharacterSheets {
      */
     public List<Change> refreshSheets(UUID sessionId) {
         List<Change> changes = new ArrayList<>();
-        for (CharacterSheet sheet : sheets.findBySessionId(sessionId)) {
+        for (CharacterSheet sheet : sheets.findBySessionIdForUpdate(sessionId)) {
             rematch(sheet);
             sheets.save(sheet);
             changes.add(change(sessionId, sheet.getCharacterId(), sheet));
@@ -581,7 +581,7 @@ public class CharacterSheets {
         Map<String, String> renames = new HashMap<>();
         newByOldName.forEach((old, name) -> renames.put(key(old), name));
         List<Change> changes = new ArrayList<>();
-        for (CharacterSheet sheet : sheets.findBySessionId(sessionId)) {
+        for (CharacterSheet sheet : sheets.findBySessionIdForUpdate(sessionId)) {
             List<SkillValue> list = new ArrayList<>(sheet.getSkills());
             Set<String> had = list.stream().map(s -> key(s.name())).collect(Collectors.toSet());
             boolean changed = false;

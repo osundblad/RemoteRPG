@@ -5,6 +5,7 @@ import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import org.hibernate.annotations.DynamicUpdate;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -12,6 +13,12 @@ import lombok.Setter;
 import java.time.Instant;
 import java.util.UUID;
 
+/**
+ * A campaign. Only the columns that changed are written ({@link DynamicUpdate}), so two changes made at the same time
+ * to different columns both stay: a new join code is not undone by a rename that read the old one. The rules are one
+ * column; they are changed under a lock (GameSessionRepository#findForUpdate).
+ */
+@DynamicUpdate
 @Entity
 @Table(name = "game_session")
 @Getter

@@ -112,7 +112,7 @@ public class CampaignStats {
         }
         List<CampaignStatDto> list = request.stats();
         validate(list);
-        GameSession session = sessions.findById(sessionId).orElseThrow(() -> Errors.notFound("Session not found"));
+        GameSession session = sessions.findForUpdate(sessionId).orElseThrow(() -> Errors.notFound("Session not found"));
         List<UUID> tablesProjects = request.derivedValues() == null
                 ? session.getRules().tablesProjectIds()
                 : request.tablesProjectIds() == null ? List.of() : request.tablesProjectIds();

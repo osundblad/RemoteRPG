@@ -25,6 +25,15 @@ public interface CharacterSheetRepository extends JpaRepository<CharacterSheet, 
     @Query("select s from CharacterSheet s where s.characterId = :characterId")
     Optional<CharacterSheet> findForUpdate(@Param("characterId") UUID characterId);
 
+    /**
+     * Every sheet of the campaign, locked as {@link #findForUpdate} locks one, for a change to all of them (granting
+     * everybody's experience, renaming a skill). Locked in the order of their ids, so two such changes, or one and a
+     * change to a single sheet, never wait for each other.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s from CharacterSheet s where s.sessionId = :sessionId order by s.characterId")
+    List<CharacterSheet> findBySessionIdForUpdate(@Param("sessionId") UUID sessionId);
+
     /** Deletes the sheets of characters that no longer have a token on any map. */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = "DELETE FROM character_sheet cs WHERE cs.session_id = :sessionId"

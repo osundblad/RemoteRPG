@@ -132,7 +132,7 @@ public class CampaignStates {
         if (!removed.isEmpty() || !untimed.isEmpty() || !stopped.isEmpty()) {
             for (var map : maps.findBySessionIdOrderBySortOrder(sessionId)) {
                 boolean acting = map.isTurnsEnabled() && map.isStatesEnabled();
-                for (Token token : tokens.findByMapIdOrderByCreatedAt(map.getId())) {
+                for (Token token : tokens.findByMapIdForUpdate(map.getId())) {
                     boolean changed = token.getStates().removeIf(s -> removed.contains(s.getStateId()));
                     for (TokenState s : token.getStates()) {
                         if (untimed.contains(s.getStateId()) && s.getTurnsLeft() != null) {

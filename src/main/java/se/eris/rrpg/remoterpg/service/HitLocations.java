@@ -129,7 +129,8 @@ public class HitLocations {
         if (request.enabled() && !request.totalHpUsed() && (!request.hitLocationsUsed() || !anyLocation)) {
             throw Errors.badRequest("Hit points need Total HP or at least one hit location");
         }
-        GameSession session = session(sessionId);
+        GameSession session = sessions.findForUpdate(sessionId)
+                .orElseThrow(() -> Errors.notFound("Session not found"));
         session.setRules(session.getRules().withHitPointsEnabled(request.enabled())
                 .withTotalHpUsed(request.totalHpUsed()).withHitLocationsUsed(request.hitLocationsUsed())
                 .withLocationsReduceTotal(request.locationsReduceTotal()).withArmorEnabled(request.armorEnabled()));

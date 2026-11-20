@@ -311,7 +311,7 @@ public class BoardService {
             throw Errors.badRequest("The door thickness must be between " + MIN_DOOR_THICKNESS + " and "
                     + MAX_DOOR_THICKNESS + " pixels");
         }
-        GameSession session = sessions.findById(sessionId)
+        GameSession session = sessions.findForUpdate(sessionId)
                 .orElseThrow(() -> Errors.notFound("Session not found"));
         session.setRules(session.getRules().withPlayersMoveAnyPc(cmd.playersMoveAnyPc())
                 .withPlayersAddTokens(cmd.playersAddTokens()).withPlayersDraw(cmd.playersDraw())
@@ -470,7 +470,7 @@ public class BoardService {
         List<BoardEvent> events = new ArrayList<>();
         events.add(BoardEvent.mapUpdated(MapDto.from(maps.save(map))));
         Set<UUID> noAction = noActionStates(map);
-        for (Token token : tokens.findByMapIdOrderByCreatedAt(mapId)) {
+        for (Token token : tokens.findByMapIdForUpdate(mapId)) {
             boolean wasActed = token.isActed();
             boolean changed = countDownStates(token);
             token.setActed(heldBack(token, noAction));
@@ -577,7 +577,7 @@ public class BoardService {
         if (cmd == null || cmd.tokenId() == null || cmd.stateId() == null) {
             throw Errors.badRequest("Token and state are required");
         }
-        Token token = tokens.findByIdAndMapId(cmd.tokenId(), mapId)
+        Token token = tokens.findForUpdate(cmd.tokenId(), mapId)
                 .orElseThrow(() -> Errors.notFound("Token not found"));
         if (!actor.isGm() && !actor.participantId().equals(token.getOwnerParticipantId())) {
             throw Errors.forbidden("You can only change the states of your own token");

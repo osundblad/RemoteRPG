@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.repository;
 
+import org.springframework.data.jpa.repository.Lock;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -13,6 +15,15 @@ import java.util.UUID;
 public interface GameSessionRepository extends JpaRepository<GameSession, UUID> {
 
     Optional<GameSession> findByJoinCode(String joinCode);
+
+    /**
+     * The campaign, locked until the transaction ends, to change its rules: they are kept as one value, so two changes
+     * made at the same time (the GM's settings and a co-GM's stats) would otherwise each write back the rules as they
+     * read them, and one would be lost. The second waits, and then reads what the first saved.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s from GameSession s where s.id = :id")
+    Optional<GameSession> findForUpdate(@Param("id") UUID id);
 
     boolean existsByJoinCode(String joinCode);
 

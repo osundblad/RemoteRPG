@@ -7,6 +7,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
+import org.hibernate.annotations.DynamicUpdate;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -19,6 +20,11 @@ import java.time.Instant;
 import java.util.HexFormat;
 import java.util.UUID;
 
+/**
+ * Somebody in a campaign. Only the columns that changed are written ({@link DynamicUpdate}), so two changes made at the
+ * same time to different columns (a new role and a new name) both stay.
+ */
+@DynamicUpdate
 @Entity
 @Table(name = "participant")
 @Getter
