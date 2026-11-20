@@ -84,6 +84,16 @@ export class ApiService {
     return this.http.post<SessionInfo>('/api/sessions', { sessionName, displayName });
   }
 
+  /**
+   * The name of the campaign a join code is for, shown on the page an invite link opens. Open to anybody; a wrong code
+   * (404) counts against guessing as when joining.
+   */
+  invite(joinCode: string): Observable<{ sessionName: string }> {
+    return this.http.get<{ sessionName: string }>(
+      `/api/sessions/invite/${encodeURIComponent(joinCode)}`,
+    );
+  }
+
   /** With a {@code rejoinKey} the caller becomes the participant it belongs to, if the key is valid. */
   joinSession(
     joinCode: string,

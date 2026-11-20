@@ -42,6 +42,7 @@ import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.ImageDto;
 import se.eris.rrpg.remoterpg.dto.FromLibraryRequest;
 import se.eris.rrpg.remoterpg.dto.ImageUploaded;
+import se.eris.rrpg.remoterpg.dto.InviteInfo;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.RejoinKeyResponse;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
@@ -164,6 +165,33 @@ public class SessionController {
         login.login(new ParticipantPrincipal(info.participantId(), info.sessionId(), info.role()), httpRequest);
         publisher.publish(info.sessionId(), BoardEvent.participantJoined(result.participant()));
         return info;
+    }
+
+    /**
+     * The name of the campaign an invite link's join code is for, shown before joining; open to everybody, like
+     * joining. A code no campaign has counts as a wrong code, as when joining (see {@link JoinThrottle}), so this
+     * cannot be used to guess codes either.
+     */
+    @GetMapping("/sessions/invite/{joinCode}")
+    public InviteInfo invite(@PathVariable String joinCode, HttpServletRequest httpRequest) {
+        JoinThrottle.Attempt attempt = joinThrottle.attempt(httpRequest.getRemoteAddr());
+        if (joinCode.length() > 16) { // as long as a join code may be when joining
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No session with that join code");
+        }
+        InviteInfo invite;
+        try {
+            invite = sessions.invite(joinCode);
+        } catch (ResponseStatusException e) {
+            if (e.getStatusCode() != HttpStatus.NOT_FOUND) {
+                attempt.cleared(); // only a wrong code counts
+            }
+            throw e;
+        } catch (RuntimeException e) {
+            attempt.cleared();
+            throw e;
+        }
+        attempt.cleared();
+        return invite;
     }
 
     /** Who am I? Lets the SPA resume after a page reload. */

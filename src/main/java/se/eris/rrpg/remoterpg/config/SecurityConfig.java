@@ -79,6 +79,8 @@ class SecurityConfig {
                     }
                     requests
                             .requestMatchers(HttpMethod.POST, "/api/sessions/join").permitAll()
+                            // The campaign's name for an invite link, before joining; throttled like joining
+                            .requestMatchers(HttpMethod.GET, "/api/sessions/invite/*").permitAll()
                             .requestMatchers(HttpMethod.GET, "/api/me/logins").permitAll()
                             .requestMatchers("/api/auth/**", "/oauth2/**", "/login/**").permitAll()
                             .requestMatchers("/api/admin/users/**").hasRole(RrpgAuthProperties.ADMIN_ROLE)

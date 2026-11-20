@@ -28,7 +28,8 @@ This file contains usage instructions for RemoteRPG, if you want information on 
 2. The GM sends the **invite link** (**Invite** in the top bar, then **Copy invite link**) or the 8-character **join
    code** shown there to the players.
 3. Players open the link, or enter the code on the front page, type a name (signed-in players join under their
-   display name, which they can change on the front page), and join.
+   display name, which they can change on the front page), and join. The page the link opens names the campaign
+   they are invited to, or says the link no longer works when the GM has made a new code since.
 4. The GM uploads a map (right panel > Map, per map), then adds tokens (right panel > Tokens). A PC token is
    given to a player with "Controlled by"; the GM can change that later by selecting the token.
 5. Under **Rules**, in the **Players** box, the GM can tick **Can move all PC tokens** (ignore ownership), **Can add

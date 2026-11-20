@@ -163,9 +163,27 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
           [class.invited]="invited()"
           (submit)="$event.preventDefault(); join()"
         >
-          <h2>{{ invited() ? 'Join the game' : 'Join a game' }}</h2>
-          @if (invited() && !returning()) {
-            <p class="hint">You have been invited to a game. {{ invitationNext() }}</p>
+          <h2>
+            {{
+              invited() ? (inviteName() ? 'Join ' + inviteName() : 'Join the game') : 'Join a game'
+            }}
+          </h2>
+          @if (inviteGone()) {
+            <p class="hint error-text" role="alert">
+              This invite link does not work any more: the GM may have made a new join code. Ask
+              them for a new link.
+            </p>
+          } @else if (invited() && !returning()) {
+            <p class="hint">
+              You have been invited to
+              @if (inviteName(); as name) {
+                <strong>{{ name }}</strong
+                >.
+              } @else {
+                a game.
+              }
+              {{ invitationNext() }}
+            </p>
           }
           <label>
             Join code
@@ -342,6 +360,9 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
       flex-direction: column;
       gap: var(--space-2xs);
     }
+    .error-text {
+      color: var(--error);
+    }
     .error {
       background: #5a1d1d;
       padding: var(--space-md) var(--space-lg);
@@ -434,6 +455,11 @@ export class HomePage implements OnInit {
   /** Whether the visitor came with an invite (or rejoin) link, which brings the join code. */
   protected readonly invited = computed(() => !!this.code());
   /** What an invited visitor does next. */
+  /** The name of the campaign the invite link is for, once the server has told it. */
+  protected readonly inviteName = signal<string | null>(null);
+  /** Whether the invite link's join code belongs to no campaign (any more). */
+  protected readonly inviteGone = signal(false);
+
   protected readonly invitationNext = computed(() =>
     this.signedInName() ? 'Press Join to take your seat.' : 'Enter your name and press Join.',
   );
@@ -460,6 +486,7 @@ export class HomePage implements OnInit {
       // Not logging in with the existing session, but this call also hands out the CSRF cookie that joining needs.
       await firstValueFrom(this.api.me()).catch(() => undefined);
       this.focusJoin();
+      void this.lookUpInvite();
       return;
     }
     this.onJoinCode(this.joinCode());
@@ -470,6 +497,7 @@ export class HomePage implements OnInit {
     }
     if (this.invited()) {
       this.focusJoin();
+      void this.lookUpInvite();
     }
     try {
       this.logins.set(await firstValueFrom(this.api.logins()));
@@ -494,6 +522,15 @@ export class HomePage implements OnInit {
   }
 
   /** Puts the cursor where an invited visitor goes next: their name, or Join when it is filled in or not asked. */
+  /** Asks the server which campaign the invite link is for; says so when its code belongs to none. */
+  private async lookUpInvite(): Promise<void> {
+    try {
+      this.inviteName.set((await firstValueFrom(this.api.invite(this.joinCode()))).sessionName);
+    } catch (e) {
+      this.inviteGone.set(e instanceof HttpErrorResponse && e.status === 404);
+    }
+  }
+
   private focusJoin(): void {
     // The fields show once the sign-in status has rendered.
     setTimeout(() => {

@@ -460,13 +460,42 @@ describe('HomePage invitation', () => {
     const card = joinCard(el);
     expect(card.classList).toContain('invited');
     expect(card.querySelector('h2')?.textContent?.trim()).toBe('Join the game');
-    expect(card.textContent).toContain(
+    expect(card.textContent?.replace(/\s+/g, ' ')).toContain(
       'You have been invited to a game. Enter your name and press Join.',
     );
     expect((card.querySelector('input[name="joinCode"]') as HTMLInputElement).value).toBe(
       'ABCD2345',
     );
     expect(document.activeElement).toBe(card.querySelector('input[name="playerName"]'));
+  });
+
+  it("names the campaign the invite link is for, asking the server with the link's code", async () => {
+    const invite = vi.fn(() => of({ sessionName: 'Dragons of the North' }));
+    const el = await render(open, [], undefined, undefined, { invite }, false, 'abcd2345');
+
+    expect(invite).toHaveBeenCalledWith('ABCD2345');
+    const card = joinCard(el);
+    expect(card.querySelector('h2')?.textContent?.trim()).toBe('Join Dragons of the North');
+    expect(card.textContent?.replace(/\s+/g, ' ')).toContain(
+      'You have been invited to Dragons of the North. Enter your name and press Join.',
+    );
+  });
+
+  it('says when the invite link no longer works, as its code belongs to no campaign', async () => {
+    const invite = vi.fn(() => throwError(() => new HttpErrorResponse({ status: 404 })));
+    const el = await render(open, [], undefined, undefined, { invite }, false, 'OLDCODE1');
+
+    expect(joinCard(el).querySelector('[role=alert]')?.textContent).toContain(
+      'This invite link does not work any more',
+    );
+  });
+
+  it('keeps quiet about other failures, such as too many wrong codes', async () => {
+    const invite = vi.fn(() => throwError(() => new HttpErrorResponse({ status: 429 })));
+    const el = await render(open, [], undefined, undefined, { invite }, false, 'ABCD2345');
+
+    expect(joinCard(el).querySelector('[role=alert]')).toBeNull();
+    expect(joinCard(el).querySelector('h2')?.textContent?.trim()).toBe('Join the game');
   });
 
   it('puts the cursor on Join for an invited user who is signed in, as their name is known', async () => {
@@ -484,8 +513,10 @@ describe('HomePage invitation', () => {
     expect(document.activeElement?.textContent?.trim()).toBe('Join as player');
   });
 
-  it('keeps the usual order and words without an invite', async () => {
-    const el = await render(open);
+  it('keeps the usual order and words without an invite, and asks the server nothing', async () => {
+    const invite = vi.fn(() => of({ sessionName: 'X' }));
+    const el = await render(open, [], undefined, undefined, { invite });
+    expect(invite).not.toHaveBeenCalled();
 
     const card = joinCard(el);
     expect(card.classList).not.toContain('invited');

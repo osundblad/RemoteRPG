@@ -46,7 +46,9 @@ All five phases below are built.
   what the GM sees, remains as well.)
 - **Joining:** the join code adds the joiner as a player: a signed-in user becomes a member they can come back to; a
   guest gets a rejoin key. The GM can also add an existing user directly (by email). A join code stays valid until a
-  GM regenerates it, which stops new joins with the old one.
+  GM regenerates it, which stops new joins with the old one. Before joining, anybody with the code may ask for the
+  campaign's name (the page an invite link opens shows it), and nothing else; a wrong code counts against guessing
+  just as a wrong join does.
 - **Rejoin keys:** everyone may get their own; a GM may get a guest's, to send them a rejoin link. Nobody gets the key
   of someone with an account (they come back by signing in), and such a key only ever lets that account back in: a
   co-GM cannot become the owner, or anyone else, with it.

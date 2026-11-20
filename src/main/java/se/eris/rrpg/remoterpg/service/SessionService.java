@@ -13,6 +13,7 @@ import se.eris.rrpg.remoterpg.dto.AdminSessionDto;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.BoardSnapshot;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.InviteInfo;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.MapObjectDto;
@@ -220,6 +221,18 @@ public class SessionService {
 
     public JoinResult join(JoinSessionRequest request) {
         return join(request, null);
+    }
+
+    /**
+     * The name of the campaign with this join code, for the page an invite link opens; nothing else of the campaign
+     * is told before joining. 404 for a code no campaign has.
+     */
+    @Transactional(readOnly = true)
+    public InviteInfo invite(String joinCode) {
+        String code = joinCode.trim().toUpperCase(Locale.ROOT);
+        return sessions.findByJoinCode(code)
+                .map(session -> new InviteInfo(session.getName()))
+                .orElseThrow(() -> Errors.notFound("No session with that join code"));
     }
 
     /**
