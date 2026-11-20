@@ -239,8 +239,12 @@ public record CampaignArchive(
                              Double rotation, Boolean acted, List<TokenStateEntry> states) {
     }
 
+    /**
+     * {@code objectId} is the {@link ObjectEntry#id()} of the object the wall belongs to (a house's wall, door or
+     * window); null for a wall of its own, and missing from archives made before walls could belong to objects.
+     */
     public record WallEntry(UUID id, double x1, double y1, double x2, double y2, WallKind kind, boolean doorOpen,
-                            boolean revealed, String color, Instant createdAt) {
+                            boolean revealed, String color, Instant createdAt, UUID objectId) {
     }
 
     /** {@code points} is a flat list: x0, y0, x1, y1, ... in map pixel coordinates. */
@@ -260,12 +264,13 @@ public record CampaignArchive(
      * {@code visionLimit} is null for objects that are not darkness, and missing from archives made before darkness.
      * {@code opacity} is missing from archives made before objects had one; those objects were solid.
      * {@code overheadImageId} is null for objects without an overhead picture, and missing from archives made before
-     * them.
+     * them. {@code id} names the object for the walls that belong to it; missing from archives made before walls
+     * could.
      */
     public record ObjectEntry(String name, UUID imageId, double x, double y, double width, double height,
                               double rotation, boolean playersCanMove, boolean revealed, Instant createdAt,
                               Boolean blocksVision, Boolean round, String color, String description,
-                              Integer visionLimit, Double opacity, UUID overheadImageId) {
+                              Integer visionLimit, Double opacity, UUID overheadImageId, UUID id) {
     }
 
     /**

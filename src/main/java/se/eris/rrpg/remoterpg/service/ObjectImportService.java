@@ -4,12 +4,17 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.MapObject;
+import se.eris.rrpg.remoterpg.domain.ObjectFrame;
 import se.eris.rrpg.remoterpg.domain.StoredImage;
+import se.eris.rrpg.remoterpg.domain.Wall;
+import se.eris.rrpg.remoterpg.domain.WallKind;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.MapObjectDto;
+import se.eris.rrpg.remoterpg.dto.WallDto;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
+import se.eris.rrpg.remoterpg.repository.WallRepository;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import tools.jackson.core.JacksonException;
@@ -51,11 +56,19 @@ public class ObjectImportService {
 
     /**
      * One object of {@value #OBJECTS_FILE}; only the name and size are required. {@code image} and
-     * {@code overheadImage} (the picture drawn over the tokens) are paths of files in the archive.
+     * {@code overheadImage} (the picture drawn over the tokens) are paths of files in the archive. {@code walls} are
+     * map walls that belong to the object, such as a house's walls, door and windows.
      */
     public record ObjectEntry(String name, String description, Double width, Double height, Boolean round,
                               String color, Double opacity, Boolean blocksVision, Integer visionLimit, String image,
-                              String overheadImage) {
+                              String overheadImage, List<ObjectWall> walls) {
+    }
+
+    /**
+     * A wall of an object: from ({@code x1}, {@code y1}) to ({@code x2}, {@code y2}) in squares from the object's
+     * centre, right and down, within the object. {@code open} is for a door or window: whether it starts open.
+     */
+    public record ObjectWall(Double x1, Double y1, Double x2, Double y2, WallKind kind, Boolean open) {
     }
 
     /** The whole of {@value #OBJECTS_FILE}. */
@@ -65,19 +78,22 @@ public class ObjectImportService {
     private final GameMapRepository maps;
     private final MapObjectRepository objects;
     private final StoredImageRepository images;
+    private final WallRepository walls;
     private final FogService fog;
     private final JsonMapper json;
 
     public ObjectImportService(GameMapRepository maps, MapObjectRepository objects, StoredImageRepository images,
-                               FogService fog, JsonMapper json) {
+                               WallRepository walls, FogService fog, JsonMapper json) {
         this.maps = maps;
         this.objects = objects;
         this.images = images;
+        this.walls = walls;
         this.fog = fog;
         this.json = json;
     }
 
     /** As {@link #importObjects(ParticipantPrincipal, UUID, UUID, String, InputStream, double, double, boolean)}, centred. */
+    @Transactional
     public List<BoardEvent> importObjects(ParticipantPrincipal actor, UUID sessionId, UUID mapId, String archiveName,
                                           InputStream in, double x, double y) {
         return importObjects(actor, sessionId, mapId, archiveName, in, x, y, false);
@@ -87,7 +103,7 @@ public class ObjectImportService {
      * GM only: adds the archive's objects to the map, all or none: around ({@code x}, {@code y}) in board pixels, or
      * with ({@code x}, {@code y}) as the top left corner of the block ({@code fromCorner}, for the map's objects
      * placement area). {@code archiveName} names the image folder. Returns an "object added" event per object, for
-     * everybody.
+     * everybody, and a "wall added" event per wall of the objects, which belong to them.
      */
     @Transactional
     public List<BoardEvent> importObjects(ParticipantPrincipal actor, UUID sessionId, UUID mapId, String archiveName,
@@ -121,6 +137,10 @@ public class ObjectImportService {
         if (objects.countByMapId(mapId) + file.objects().size() > BoardValidation.MAX_OBJECTS_PER_MAP) {
             throw Errors.badRequest("Too many objects");
         }
+        long wallCount = file.objects().stream().mapToLong(o -> o.walls() == null ? 0 : o.walls().size()).sum();
+        if (wallCount > 0 && walls.countByMapId(mapId) + wallCount > BoardValidation.MAX_WALLS_PER_MAP) {
+            throw Errors.badRequest("Too many walls");
+        }
 
         String folder = ImageService.folder("Objects/" + archiveBase(archiveName));
         Map<String, UUID> stored = new HashMap<>();
@@ -139,11 +159,20 @@ public class ObjectImportService {
             placed.add(object);
         }
         layOut(placed, x, y, fromCorner);
+        // Checked before anything is saved, so a wrong wall leaves the map as it was.
+        List<Wall> objectWalls = new ArrayList<>();
+        for (int i = 0; i < placed.size(); i++) {
+            objectWalls.addAll(wallsOf(placed.get(i), file.objects().get(i)));
+        }
         List<BoardEvent> events = new ArrayList<>();
         boolean affectsVision = false;
         for (MapObject object : objects.saveAll(placed)) {
             affectsVision |= object.affectsVision();
             events.add(BoardEvent.objectAdded(mapId, MapObjectDto.from(object)));
+        }
+        for (Wall wall : walls.saveAll(objectWalls)) {
+            affectsVision = true;
+            events.add(BoardEvent.wallAdded(mapId, WallDto.from(wall)));
         }
         if (affectsVision) {
             fog.autoRecalculate(mapId);
@@ -175,6 +204,50 @@ public class ObjectImportService {
         object.setBlocksVision(Boolean.TRUE.equals(entry.blocksVision()));
         object.setVisionLimit(BoardValidation.visionLimit(entry.visionLimit()));
         return object;
+    }
+
+    /** The walls of the entry, on the object where it was placed, belonging to it. */
+    private static List<Wall> wallsOf(MapObject object, ObjectEntry entry) {
+        if (entry.walls() == null) {
+            return List.of();
+        }
+        if (entry.walls().size() > BoardValidation.MAX_WALLS_PER_COMMAND) {
+            throw Errors.badRequest("Object \"" + object.getName() + "\" has more than "
+                    + BoardValidation.MAX_WALLS_PER_COMMAND + " walls");
+        }
+        ObjectFrame frame = ObjectFrame.of(object);
+        List<Wall> result = new ArrayList<>();
+        for (ObjectWall entryWall : entry.walls()) {
+            if (entryWall == null || entryWall.kind() == null) {
+                throw Errors.badRequest("A wall of object \"" + object.getName() + "\" has no kind");
+            }
+            double[] start = frame.toBoard(across(object, entryWall.x1(), object.getWidth()),
+                    across(object, entryWall.y1(), object.getHeight()));
+            double[] end = frame.toBoard(across(object, entryWall.x2(), object.getWidth()),
+                    across(object, entryWall.y2(), object.getHeight()));
+            if (Math.hypot(end[0] - start[0], end[1] - start[1]) < 1) {
+                throw Errors.badRequest("A wall of object \"" + object.getName() + "\" is too short");
+            }
+            Wall wall = new Wall(object.getSessionId(), object.getMapId(), BoardValidation.round(start[0]),
+                    BoardValidation.round(start[1]), BoardValidation.round(end[0]), BoardValidation.round(end[1]),
+                    entryWall.kind());
+            wall.setDoorOpen(Boolean.TRUE.equals(entryWall.open())
+                    && (entryWall.kind() == WallKind.DOOR || entryWall.kind() == WallKind.WINDOW));
+            wall.setObjectId(object.getId());
+            result.add(wall);
+        }
+        return result;
+    }
+
+    /**
+     * A wall coordinate in squares from the object's centre, as a fraction of its {@code size} (in squares); it must
+     * lie within the object.
+     */
+    private static double across(MapObject object, Double squares, double size) {
+        if (squares == null || !Double.isFinite(squares) || Math.abs(squares) > size / 2 + 1e-6) {
+            throw Errors.badRequest("A wall of object \"" + object.getName() + "\" lies outside it");
+        }
+        return squares / size;
     }
 
     private UUID storeImage(UUID sessionId, String folder, String path, byte[] data) {

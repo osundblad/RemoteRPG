@@ -277,17 +277,19 @@ public class BoardMessageController {
         if (!drags.allow(actor.participantId(), cmd.objectId(), cmd.done())) {
             return;
         }
-        publisher.publish(sessionId, objectCommands.moveObject(actor, sessionId, mapId, cmd));
+        objectCommands.moveObject(actor, sessionId, mapId, cmd).forEach(event -> publisher.publish(sessionId, event));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/object/update")
     public void updateObject(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload UpdateObjectCommand cmd, Principal principal) {
-        publisher.publish(sessionId, objectCommands.updateObject(Principals.from(principal), sessionId, mapId, cmd));
+        objectCommands.updateObject(Principals.from(principal), sessionId, mapId, cmd)
+                .forEach(event -> publisher.publish(sessionId, event));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/object/duplicate")
     public void duplicateObject(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload DuplicateObjectCommand cmd, Principal principal) {
-        publisher.publish(sessionId, objectCommands.duplicateObject(Principals.from(principal), sessionId, mapId, cmd));
+        objectCommands.duplicateObject(Principals.from(principal), sessionId, mapId, cmd)
+                .forEach(event -> publisher.publish(sessionId, event));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/object/reorder")
@@ -298,7 +300,8 @@ public class BoardMessageController {
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/object/remove")
     public void removeObject(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload RemoveObjectCommand cmd, Principal principal) {
-        publisher.publish(sessionId, objectCommands.removeObject(Principals.from(principal), sessionId, mapId, cmd));
+        objectCommands.removeObject(Principals.from(principal), sessionId, mapId, cmd)
+                .forEach(event -> publisher.publish(sessionId, event));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/wall/add")

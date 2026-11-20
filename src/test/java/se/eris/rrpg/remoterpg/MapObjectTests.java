@@ -124,7 +124,7 @@ class MapObjectTests {
         assertThat(objectsOf(player)).extracting(MapObjectDto::id).containsExactly(id);
 
         BoardEvent hidden = objectCommands.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(id, "Table", picture, 0.5, 1.33, false, false, false, false, null, null, null, null, null));
+                new UpdateObjectCommand(id, "Table", picture, 0.5, 1.33, false, false, false, false, null, null, null, null, null)).getFirst();
         assertThat(filter.forPlayers(hidden)).isEqualTo(BoardEvent.objectRemoved(mapId, id));
         assertThat(objectsOf(player)).isEmpty();
     }
@@ -133,12 +133,12 @@ class MapObjectTests {
     void playersSeeTheNameAndDescriptionOnceRevealed() {
         UUID id = add(100, 100).object().id();
         BoardEvent hidden = objectCommands.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(id, "Chest", picture, 1, 1, false, false, false, false, null, "*Locked*", null, null, null));
+                new UpdateObjectCommand(id, "Chest", picture, 1, 1, false, false, false, false, null, "*Locked*", null, null, null)).getFirst();
         assertThat(objectsOf(player)).isEmpty();
         assertThat(filter.forPlayers(hidden)).isNotEqualTo(hidden);
 
         BoardEvent revealed = objectCommands.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(id, "Chest", picture, 1, 1, false, true, false, false, null, null, null, null, null));
+                new UpdateObjectCommand(id, "Chest", picture, 1, 1, false, true, false, false, null, null, null, null, null)).getFirst();
 
         // A null description keeps the current one.
         assertThat(revealed.object().description()).isEqualTo("*Locked*");
@@ -163,7 +163,7 @@ class MapObjectTests {
     void moveAndRotationPersistOnlyWhenDone() {
         UUID id = add(100, 100).object().id();
 
-        BoardEvent dragging = objectCommands.moveObject(gm, sessionId, mapId, new MoveObjectCommand(id, 10, 20, 30, false));
+        BoardEvent dragging = objectCommands.moveObject(gm, sessionId, mapId, new MoveObjectCommand(id, 10, 20, 30, false)).getFirst();
         assertThat(dragging.settled()).isFalse();
         assertThat(dragging.object().x()).isEqualTo(10);
         assertThat(objectsOf(gm).getFirst().x()).isEqualTo(100);
@@ -244,7 +244,7 @@ class MapObjectTests {
         UUID above = add(300, 300).object().id();
         MapObjectDto original = objectsOf(gm).getFirst();
 
-        BoardEvent duplicated = objectCommands.duplicateObject(gm, sessionId, mapId, new DuplicateObjectCommand(id));
+        BoardEvent duplicated = objectCommands.duplicateObject(gm, sessionId, mapId, new DuplicateObjectCommand(id)).getFirst();
 
         assertThat(duplicated.type()).isEqualTo(EventType.OBJECT_ADDED);
         MapObjectDto copy = duplicated.object();
@@ -298,7 +298,7 @@ class MapObjectTests {
         UUID roof = images.store(gm, sessionId, TestImages.png("Roof.png"), ImageType.OBJECT);
 
         BoardEvent roofed = objectCommands.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(id, "House", picture, 4, 3, false, true, false, false, null, null, null, null, roof));
+                new UpdateObjectCommand(id, "House", picture, 4, 3, false, true, false, false, null, null, null, null, roof)).getFirst();
 
         assertThat(roofed.object().imageId()).isEqualTo(picture);
         assertThat(roofed.object().overheadImageId()).isEqualTo(roof);
@@ -332,13 +332,13 @@ class MapObjectTests {
         assertThat(pillar.color()).isEqualTo("#aa3300");
 
         MapObjectDto recolored = objectCommands.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(pillar.id(), "Pillar", null, 1, 1, false, true, false, true, "#0055ff", null, null, null, null)).object();
+                new UpdateObjectCommand(pillar.id(), "Pillar", null, 1, 1, false, true, false, true, "#0055ff", null, null, null, null)).getFirst().object();
         assertThat(recolored.color()).isEqualTo("#0055ff");
         assertThat(objectsOf(player).getFirst().color()).isEqualTo("#0055ff");
 
         // A see-through color keeps its alpha byte.
         MapObjectDto glass = objectCommands.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(pillar.id(), "Pillar", null, 1, 1, false, true, false, true, "#0055FF80", null, null, null, null)).object();
+                new UpdateObjectCommand(pillar.id(), "Pillar", null, 1, 1, false, true, false, true, "#0055FF80", null, null, null, null)).getFirst().object();
         assertThat(glass.color()).isEqualTo("#0055ff80");
         assertThat(objectCommands.addObject(gm, sessionId, mapId,
                 new AddObjectCommand("Mist", null, 0, 0, 1, 1, true, "#ffffff40", null)).object().color())
@@ -348,7 +348,7 @@ class MapObjectTests {
 
         // Without a color the update keeps the current one.
         MapObjectDto kept = objectCommands.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(pillar.id(), "Pillar", null, 1, 1, false, true, false, true, null, null, null, null, null)).object();
+                new UpdateObjectCommand(pillar.id(), "Pillar", null, 1, 1, false, true, false, true, null, null, null, null, null)).getFirst().object();
         assertThat(kept.color()).isEqualTo("#0055ff");
 
         assertThatThrownBy(() -> objectCommands.updateObject(gm, sessionId, mapId,
@@ -385,7 +385,7 @@ class MapObjectTests {
         assertThat(lastPlayerFogUpdate().hiddenObjectIds()).containsExactly(far);
 
         // Dropped in unexplored territory, it disappears for the players.
-        BoardEvent dropped = objectCommands.moveObject(gm, sessionId, mapId, new MoveObjectCommand(near, 1700, 1200, 0, true));
+        BoardEvent dropped = objectCommands.moveObject(gm, sessionId, mapId, new MoveObjectCommand(near, 1700, 1200, 0, true)).getFirst();
         assertThat(filter.forPlayers(dropped).type()).isEqualTo(EventType.OBJECT_REMOVED);
 
         maps.updateFogSettings(gm, sessionId, mapId, new FogSettings(false, false));
@@ -429,7 +429,7 @@ class MapObjectTests {
         assertThat(objectsOf(gm).getFirst().opacity()).isEqualTo(1);
 
         BoardEvent faded = objectCommands.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(id, "Smoke", null, 1, 1, false, true, false, false, null, null, null, 0.604, null));
+                new UpdateObjectCommand(id, "Smoke", null, 1, 1, false, true, false, false, null, null, null, 0.604, null)).getFirst();
         assertThat(faded.object().opacity()).isEqualTo(0.6);
         assertThat(objectsOf(player)).singleElement().extracting(MapObjectDto::opacity).isEqualTo(0.6);
 
@@ -453,12 +453,12 @@ class MapObjectTests {
         assertThat(added.height()).isEqualTo(1.5);
 
         MapObjectDto updated = objectCommands.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(added.id(), "Well", picture, 2, 0.5, false, false, false, true, null, null, null, null, null)).object();
+                new UpdateObjectCommand(added.id(), "Well", picture, 2, 0.5, false, false, false, true, null, null, null, null, null)).getFirst().object();
         assertThat(updated.width()).isEqualTo(2);
         assertThat(updated.height()).isEqualTo(2);
 
         MapObjectDto square = objectCommands.updateObject(gm, sessionId, mapId,
-                new UpdateObjectCommand(added.id(), "Well", picture, 2, 1, false, false, false, false, null, null, null, null, null)).object();
+                new UpdateObjectCommand(added.id(), "Well", picture, 2, 1, false, false, false, false, null, null, null, null, null)).getFirst().object();
         assertThat(square.round()).isFalse();
         assertThat(square.height()).isEqualTo(1);
     }
@@ -504,7 +504,7 @@ class MapObjectTests {
 
         private MapObjectDto makeDarkness(boolean blocksVision, Integer visionLimit) {
             return objectCommands.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(darkness, "Darkness", null, 3, 3,
-                    false, true, blocksVision, false, null, null, visionLimit, null, null)).object();
+                    false, true, blocksVision, false, null, null, visionLimit, null, null)).getFirst().object();
         }
 
         private UUID npc(String name, double x, double y) {

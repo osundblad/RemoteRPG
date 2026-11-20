@@ -64,6 +64,12 @@ public class Wall extends NewEntity {
     /** The colour the GM drew it in ({@code #rrggbb}); null for the default look. */
     private String color;
 
+    /**
+     * The object it belongs to, such as the house whose wall, door or window it is: it follows the object when that
+     * is moved, turned, resized, duplicated or deleted. Null for a wall of its own.
+     */
+    private UUID objectId;
+
     @Column(nullable = false)
     private Instant createdAt;
 

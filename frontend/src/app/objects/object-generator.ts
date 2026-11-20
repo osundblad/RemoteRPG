@@ -61,6 +61,19 @@ export interface ObjectSpec {
 /** Which of an object's pictures: the one beneath the tokens, or the one over them. */
 export type PicturePart = 'ground' | 'overhead';
 
+/**
+ * A map wall that belongs to the object, such as a house's wall, door or window: from (x1, y1) to (x2, y2) in squares
+ * from the object's centre, right and down, before it is turned. {@code open} is whether a door or window starts open.
+ */
+export interface ObjectWall {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+  kind: 'WALL' | 'DOOR' | 'WINDOW';
+  open: boolean;
+}
+
 export type GeneratorId =
   'tree' | 'pond' | 'stonePool' | 'table' | 'statue' | 'building' | 'effect';
 
@@ -92,6 +105,11 @@ export interface ObjectGenerator {
    * left out by generators that never have one.
    */
   drawOverhead?(ctx: CanvasRenderingContext2D, settings: Settings, seed: number): void;
+  /**
+   * The map walls that come with the object, where its picture shows them (the same settings and seed always give
+   * the same ones); left out by generators whose objects bring none.
+   */
+  walls?(settings: Settings, seed: number): ObjectWall[];
 }
 
 /** Draws the item's picture beneath or over the tokens, as its generator does. */

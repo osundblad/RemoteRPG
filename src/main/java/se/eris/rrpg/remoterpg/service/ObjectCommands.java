@@ -3,6 +3,8 @@ package se.eris.rrpg.remoterpg.service;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.MapObject;
+import se.eris.rrpg.remoterpg.domain.ObjectFrame;
+import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
 import se.eris.rrpg.remoterpg.dto.DuplicateObjectCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
@@ -11,8 +13,10 @@ import se.eris.rrpg.remoterpg.dto.MoveObjectCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveObjectCommand;
 import se.eris.rrpg.remoterpg.dto.ReorderObjectsCommand;
 import se.eris.rrpg.remoterpg.dto.UpdateObjectCommand;
+import se.eris.rrpg.remoterpg.dto.WallDto;
 import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
+import se.eris.rrpg.remoterpg.repository.WallRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.util.ArrayList;
@@ -28,7 +32,9 @@ import static se.eris.rrpg.remoterpg.domain.BoardGrid.SQUARE;
 import static se.eris.rrpg.remoterpg.service.BoardValidation.*;
 
 /**
- * Objects on a map: furniture, rocks, darkness and the like, with their look and whether they block the view.
+ * Objects on a map: furniture, rocks, darkness and the like, with their look and whether they block the view. The
+ * walls that belong to an object (a house's walls, door and windows) go along with it: moved, turned, resized,
+ * duplicated and deleted with it, so the commands that do that give the events of its walls after the object's own.
  */
 @Service
 @Transactional
@@ -37,15 +43,17 @@ public class ObjectCommands {
     private final BoardAccess access;
     private final StoredImageRepository images;
     private final MapObjectRepository objects;
+    private final WallRepository walls;
     private final FogService fog;
     /** What was deleted lately, for its deleter to put back. */
     private final UndoStash undo;
 
     public ObjectCommands(BoardAccess access, StoredImageRepository images, MapObjectRepository objects,
-                          FogService fog, UndoStash undo) {
+                          WallRepository walls, FogService fog, UndoStash undo) {
         this.access = access;
         this.images = images;
         this.objects = objects;
+        this.walls = walls;
         this.fog = fog;
         this.undo = undo;
     }
@@ -83,8 +91,8 @@ public class ObjectCommands {
      * coordinates allow) and on top of the other objects. It shows the same picture, not a copy of it, and starts
      * hidden from the players, like any new object.
      */
-    public BoardEvent duplicateObject(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
-                                      DuplicateObjectCommand cmd) {
+    public List<BoardEvent> duplicateObject(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                            DuplicateObjectCommand cmd) {
         access.gmMap(actor, sessionId, mapId);
         if (cmd.objectId() == null) {
             throw Errors.badRequest("Object id is required");
@@ -93,6 +101,10 @@ public class ObjectCommands {
                 .orElseThrow(() -> Errors.notFound("Object not found"));
         if (objects.countByMapId(mapId) >= MAX_OBJECTS_PER_MAP) {
             throw Errors.badRequest("Too many objects");
+        }
+        List<Wall> originalWalls = walls.findByObjectIdOrderByCreatedAt(original.getId());
+        if (!originalWalls.isEmpty() && walls.countByMapId(mapId) + originalWalls.size() > MAX_WALLS_PER_MAP) {
+            throw Errors.badRequest("Too many walls");
         }
         MapObject copy = new MapObject(sessionId, mapId, original.getName(), original.getImageId(),
                 offset(original.getX()), offset(original.getY()), original.getWidth(), original.getHeight(),
@@ -107,10 +119,25 @@ public class ObjectCommands {
         copy.setOpacity(original.getOpacity());
         copy.setRound(original.isRound());
         copy = objects.save(copy);
-        if (copy.affectsVision()) {
+        List<BoardEvent> events = new ArrayList<>();
+        events.add(BoardEvent.objectAdded(mapId, MapObjectDto.from(copy)));
+        ObjectFrame from = ObjectFrame.of(original);
+        ObjectFrame to = ObjectFrame.of(copy);
+        for (Wall wall : originalWalls) {
+            double[] start = to.follow(from, wall.getX1(), wall.getY1());
+            double[] end = to.follow(from, wall.getX2(), wall.getY2());
+            Wall twin = new Wall(sessionId, mapId, round(start[0]), round(start[1]), round(end[0]), round(end[1]),
+                    wall.getKind());
+            twin.setDoorOpen(wall.isDoorOpen());
+            twin.setRevealed(wall.isRevealed());
+            twin.setColor(wall.getColor());
+            twin.setObjectId(copy.getId());
+            events.add(BoardEvent.wallAdded(mapId, WallDto.from(walls.save(twin))));
+        }
+        if (copy.affectsVision() || !originalWalls.isEmpty()) {
             fog.autoRecalculate(mapId);
         }
-        return BoardEvent.objectAdded(mapId, MapObjectDto.from(copy));
+        return events;
     }
 
     /** A coordinate one square further on, kept within the allowed range. */
@@ -148,7 +175,8 @@ public class ObjectCommands {
      * Moves and turns an object. The GM always may; a player only when the GM lets players move it, and they can see
      * it.
      */
-    public BoardEvent moveObject(ParticipantPrincipal actor, UUID sessionId, UUID mapId, MoveObjectCommand cmd) {
+    public List<BoardEvent> moveObject(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                       MoveObjectCommand cmd) {
         access.mapFor(actor, sessionId, mapId);
         if (cmd.objectId() == null) {
             throw Errors.badRequest("Object id is required");
@@ -165,24 +193,53 @@ public class ObjectCommands {
             throw Errors.forbidden("The game master has not allowed players to move this object");
         }
         double rotation = rotation(cmd.rotation());
+        List<BoardEvent> events = new ArrayList<>();
+        // In-flight drag updates are only relayed; mutating the managed entity would flush them to the database.
+        events.add(BoardEvent.objectMoved(mapId, MapObjectDto.from(object).placed(cmd.x(), cmd.y(), rotation),
+                cmd.done()));
         if (cmd.done()) {
+            ObjectFrame before = ObjectFrame.of(object);
             object.setX(cmd.x());
             object.setY(cmd.y());
             object.setRotation(rotation);
             objects.save(object);
-            if (object.affectsVision()) {
+            List<BoardEvent> moved = carryWalls(object, before);
+            events.addAll(moved);
+            if (object.affectsVision() || !moved.isEmpty()) {
                 fog.autoRecalculate(mapId);
             }
         }
-        // In-flight drag updates are only relayed; mutating the managed entity would flush them to the database.
-        return BoardEvent.objectMoved(mapId, MapObjectDto.from(object).placed(cmd.x(), cmd.y(), rotation), cmd.done());
+        return events;
+    }
+
+    /**
+     * Puts the object's walls where they lie on it now that it is no longer where {@code before} says (moved, turned or
+     * resized); the events of the walls that moved.
+     */
+    private List<BoardEvent> carryWalls(MapObject object, ObjectFrame before) {
+        ObjectFrame after = ObjectFrame.of(object);
+        if (after.equals(before)) {
+            return List.of();
+        }
+        List<BoardEvent> events = new ArrayList<>();
+        for (Wall wall : walls.findByObjectIdOrderByCreatedAt(object.getId())) {
+            double[] start = after.follow(before, wall.getX1(), wall.getY1());
+            double[] end = after.follow(before, wall.getX2(), wall.getY2());
+            wall.setX1(round(start[0]));
+            wall.setY1(round(start[1]));
+            wall.setX2(round(end[0]));
+            wall.setY2(round(end[1]));
+            events.add(BoardEvent.wallUpdated(object.getMapId(), WallDto.from(walls.save(wall))));
+        }
+        return events;
     }
 
     /**
      * GM only: name, description, picture and overhead picture, size, whether players may move it, whether they can see it, whether it
      * blocks the view, its form (rectangle or round), and its color.
      */
-    public BoardEvent updateObject(ParticipantPrincipal actor, UUID sessionId, UUID mapId, UpdateObjectCommand cmd) {
+    public List<BoardEvent> updateObject(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                         UpdateObjectCommand cmd) {
         access.gmMap(actor, sessionId, mapId);
         if (cmd.objectId() == null) {
             throw Errors.badRequest("Object id is required");
@@ -203,6 +260,7 @@ public class ObjectCommands {
                 || !Objects.equals(object.getVisionLimit(), visionLimit)
                 || (affectsVision && (object.getWidth() != width || object.getHeight() != height
                 || object.isRound() != cmd.round()));
+        ObjectFrame before = ObjectFrame.of(object);
         object.setName(name);
         object.setImageId(cmd.imageId());
         object.setOverheadImageId(cmd.overheadImageId());
@@ -223,25 +281,39 @@ public class ObjectCommands {
             object.setOpacity(opacity(cmd.opacity()));
         }
         MapObject saved = objects.save(object);
-        if (viewChanged) {
+        List<BoardEvent> events = new ArrayList<>();
+        events.add(BoardEvent.objectUpdated(mapId, MapObjectDto.from(saved)));
+        List<BoardEvent> resized = carryWalls(saved, before);
+        events.addAll(resized);
+        if (viewChanged || !resized.isEmpty()) {
             fog.autoRecalculate(mapId);
         }
-        return BoardEvent.objectUpdated(mapId, MapObjectDto.from(saved));
+        return events;
     }
 
-    public BoardEvent removeObject(ParticipantPrincipal actor, UUID sessionId, UUID mapId, RemoveObjectCommand cmd) {
+    /** GM only: deletes the object and its walls, kept together for the GM to put back (see {@link UndoService}). */
+    public List<BoardEvent> removeObject(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                         RemoveObjectCommand cmd) {
         access.gmMap(actor, sessionId, mapId);
         if (cmd.objectId() == null) {
             throw Errors.badRequest("Object id is required");
         }
         MapObject object = objects.findByIdAndMapId(cmd.objectId(), mapId)
                 .orElseThrow(() -> Errors.notFound("Object not found"));
+        List<Wall> objectWalls = walls.findByObjectIdOrderByCreatedAt(object.getId());
+        walls.deleteAll(objectWalls);
         objects.delete(object);
-        undo.keep(cmd.undoId(), actor, sessionId, mapId, kept -> kept.objects.add(object));
-        if (object.affectsVision()) {
+        undo.keep(cmd.undoId(), actor, sessionId, mapId, kept -> {
+            kept.objects.add(object);
+            kept.walls.addAll(objectWalls);
+        });
+        if (object.affectsVision() || !objectWalls.isEmpty()) {
             fog.autoRecalculate(mapId);
         }
-        return BoardEvent.objectRemoved(mapId, object.getId());
+        List<BoardEvent> events = new ArrayList<>();
+        events.add(BoardEvent.objectRemoved(mapId, object.getId()));
+        objectWalls.forEach(wall -> events.add(BoardEvent.wallRemoved(mapId, wall.getId())));
+        return events;
     }
 
     /** An object's image must belong to the campaign; an object without one is drawn as a plain shape. */

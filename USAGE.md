@@ -270,7 +270,13 @@ the tokens they see: a player's roof fades over their own PC and over the NPCs t
 NPCs inside that the players cannot see. With fog of war it is darkened like the ground around it. It only draws:
 clicks go through to the tokens beneath it, or to the object itself where there are none. An object can have both
 pictures (the inside of a house beneath the tokens, its roof over them), or only the one over the tokens (a tree).
-The picture over the tokens does not block vision; draw the walls of a house as walls.
+The picture over the tokens does not block vision; the walls of a house do.
+
+**Walls of an object:** a house from the [object generator](#object-generator), seen from inside, brings its walls,
+door and windows as map walls, which belong to it: moving, turning or resizing the house moves them along (once it is
+dropped), duplicating it gives the copy walls of its own, and deleting it deletes them (Undo puts them back with it).
+They are ordinary walls otherwise: the GM opens and closes the door and windows, and can erase any of them; what is
+left of a wall erased in part still belongs to the house. Hiding the house does not hide its walls.
 
 **Darkness** (with fog of war) turns an object into an area the PCs can barely see in, such as a darkness spell. A
 line of sight reaches only **Vision inside** squares (0 to 30) into it, whether the PC stands inside it or looks in
@@ -638,7 +644,8 @@ stores nothing on the server. Its settings and the set being made are remembered
     seen from outside (blocking vision; smoke from the chimneys, snow on the roof), inside without the roof (floor,
     walls with a door and windows, a fire in a hearth under each chimney), or inside with the roof
     [over the tokens](#the-objects-panel): two pictures of the same house, the roof see-through while a token is
-    inside (draw its walls as walls on the map to block vision).
+    inside. Seen from inside, it brings [its walls](#the-objects-panel) as map walls along the middle of the walls
+    drawn: the door closed, the windows open (glass), and gaps where a ruin's walls have fallen (a ruin has no door).
   - **Condition** (pools, statues and buildings): well kept, weathered (moss, cracks, verdigris on bronze) or old
     and broken (stones missing from a pool's rim or its concrete spalled, and its water low; a statue's head knocked
     off, leaving a stump, or what it holds snapped, or both, the pieces lying about it (a giant face loses its
@@ -652,8 +659,8 @@ stores nothing on the server. Its settings and the set being made are remembered
 - In **The set**, rename an object, click its picture to bring it back to the generator (to make another like it),
   or remove it.
 - **Download zip** saves the set as `<File name>.objects.zip`: `objects.json` (each object's name, size, shape,
-  color, opacity, whether it blocks vision or is darkness, and its pictures beneath and over the tokens) and the PNG
-  pictures (a house's roof as `<name> overhead.png`). Import it in a
+  color, opacity, whether it blocks vision or is darkness, its pictures beneath and over the tokens, and a house's
+  walls, door and windows) and the PNG pictures (a house's roof as `<name> overhead.png`). Import it in a
   campaign with **Import objects (zip)** in the [Objects panel](#the-objects-panel).
 
 ## Image library

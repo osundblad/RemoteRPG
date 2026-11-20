@@ -3,6 +3,7 @@ import {
   GeneratorId,
   ObjectGenerator,
   ObjectSpec,
+  ObjectWall,
   PicturePart,
   Settings,
 } from './object-generator';
@@ -68,6 +69,13 @@ export interface ObjectEntry {
   image: string | null;
   /** The path inside the archive of the picture over the tokens (a crown, a roof); null for none. */
   overheadImage: string | null;
+  /** Map walls that come with the object (a house's walls, door and windows); left out when it brings none. */
+  walls?: ObjectWall[];
+}
+
+/** The map walls the item brings, as its generator draws them. */
+export function wallsOf(item: SetItem): ObjectWall[] {
+  return generatorOf(item.generator).walls?.(item.settings, item.seed) ?? [];
 }
 
 /**
@@ -101,7 +109,13 @@ export function describe(items: readonly SetItem[]): {
   }
   const objects = items.map((item, i): ObjectEntry => {
     const { image: _, overhead: __, ...spec } = specOf(item);
-    return { ...spec, image: images[i], overheadImage: overheadImages[i] };
+    const walls = wallsOf(item);
+    return {
+      ...spec,
+      image: images[i],
+      overheadImage: overheadImages[i],
+      ...(walls.length > 0 ? { walls } : {}),
+    };
   });
   return { file: { format: 'rrpg-objects', version: 1, objects }, images, overheadImages };
 }

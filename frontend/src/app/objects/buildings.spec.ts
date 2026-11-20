@@ -127,3 +127,77 @@ describe('a house with its roof over the tokens', () => {
     expect(calls(drawRoof, { ...layered, smoke: true }).length).toBeGreaterThan(roof.length);
   });
 });
+
+describe('the map walls a house brings', () => {
+  const inside: Settings = { ...BUILDINGS.defaults, view: 'inside', width: 4, height: 3 };
+  const length = (w: { x1: number; y1: number; x2: number; y2: number }) =>
+    Math.hypot(w.x2 - w.x1, w.y2 - w.y1);
+
+  it('brings none seen from outside, where the whole house blocks the view', () => {
+    expect(BUILDINGS.walls!({ ...inside, view: 'roof' }, 3)).toEqual([]);
+  });
+
+  it('runs all round the middle of its walls, inside the picture, the same for the same seed', () => {
+    for (const view of ['inside', 'layered']) {
+      for (const seed of SEEDS.slice(0, 10)) {
+        const walls = BUILDINGS.walls!({ ...inside, view }, seed);
+        expect(BUILDINGS.walls!({ ...inside, view }, seed)).toEqual(walls);
+        const points = walls.flatMap((w) => [
+          { x: w.x1, y: w.y1 },
+          { x: w.x2, y: w.y2 },
+        ]);
+        const halfWidth = Math.max(...points.map((p) => Math.abs(p.x)));
+        const halfHeight = Math.max(...points.map((p) => Math.abs(p.y)));
+        expect(halfWidth).toBeLessThan(2);
+        expect(halfHeight).toBeLessThan(1.5);
+        for (const p of points) {
+          const onSide =
+            Math.abs(Math.abs(p.x) - halfWidth) < 1e-3 ||
+            Math.abs(Math.abs(p.y) - halfHeight) < 1e-3;
+          expect(onSide, `${view} seed ${seed}: (${p.x}, ${p.y})`).toBe(true);
+        }
+        // Closed all round: together the pieces are as long as the outline, so nothing is left open or doubled.
+        const total = walls.reduce((sum, w) => sum + length(w), 0);
+        expect(total).toBeCloseTo(4 * (halfWidth + halfHeight), 2);
+      }
+    }
+  });
+
+  it('has one door, closed, in the front wall, and windows, open, in the long walls', () => {
+    const walls = BUILDINGS.walls!(inside, 5);
+    const doors = walls.filter((w) => w.kind === 'DOOR');
+    expect(doors).toHaveLength(1);
+    expect(doors[0].open).toBe(false);
+    expect(doors[0].y1).toBeGreaterThan(0);
+    expect(length(doors[0])).toBeCloseTo(0.8);
+    const windows = walls.filter((w) => w.kind === 'WINDOW');
+    expect(windows.length).toBeGreaterThan(0);
+    for (const window of windows) {
+      expect(window.open).toBe(true);
+      expect(window.y1).toBe(window.y2);
+      expect(length(window)).toBeCloseTo(0.5);
+    }
+    expect(walls.filter((w) => w.kind === 'WALL').every((w) => !w.open)).toBe(true);
+  });
+
+  it('leaves a ruin without a door, open where its walls have fallen', () => {
+    for (const seed of SEEDS.slice(0, 10)) {
+      const walls = BUILDINGS.walls!({ ...inside, condition: 'ruined' }, seed);
+      expect(walls.some((w) => w.kind === 'DOOR')).toBe(false);
+      const kept = BUILDINGS.walls!(inside, seed);
+      const total = (list: typeof walls) => list.reduce((sum, w) => sum + length(w), 0);
+      expect(total(walls)).toBeLessThan(total(kept) - 0.5);
+    }
+  });
+
+  it('lies along a house standing on end too, with its door in a long wall', () => {
+    const walls = BUILDINGS.walls!({ ...inside, width: 3, height: 6 }, 7);
+    const door = walls.find((w) => w.kind === 'DOOR')!;
+    // The ridge runs down the picture, so the long walls are on the left and right.
+    expect(door.x1).toBe(door.x2);
+    for (const w of walls) {
+      expect(Math.abs(w.x1)).toBeLessThan(1.5);
+      expect(Math.abs(w.y1)).toBeLessThan(3);
+    }
+  });
+});

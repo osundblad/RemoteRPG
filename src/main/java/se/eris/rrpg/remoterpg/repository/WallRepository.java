@@ -14,4 +14,7 @@ public interface WallRepository extends JpaRepository<Wall, UUID> {
     Optional<Wall> findByIdAndMapId(UUID id, UUID mapId);
 
     long countByMapId(UUID mapId);
+
+    /** The walls that belong to an object, see {@link Wall#getObjectId()}. */
+    List<Wall> findByObjectIdOrderByCreatedAt(UUID objectId);
 }

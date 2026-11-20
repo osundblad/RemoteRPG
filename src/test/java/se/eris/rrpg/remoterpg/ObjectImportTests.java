@@ -23,7 +23,6 @@ import se.eris.rrpg.remoterpg.service.ObjectImportService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
@@ -31,8 +30,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.zip.ZipEntry;
-import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -42,9 +39,6 @@ import static org.assertj.core.api.Assertions.tuple;
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
 class ObjectImportTests {
-
-    /** Just the PNG signature and two bytes: enough to pass the content check. */
-    private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0};
 
     @Autowired
     SessionService sessions;
@@ -70,26 +64,12 @@ class ObjectImportTests {
         player = new ParticipantPrincipal(p.participantId(), sessionId, Role.PLAYER);
     }
 
-    private static byte[] zip(Map<String, byte[]> files) throws IOException {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        try (ZipOutputStream zip = new ZipOutputStream(out)) {
-            for (Map.Entry<String, byte[]> file : files.entrySet()) {
-                zip.putNextEntry(new ZipEntry(file.getKey()));
-                zip.write(file.getValue());
-                zip.closeEntry();
-            }
-        }
-        return out.toByteArray();
+    private static byte[] zip(Map<String, byte[]> files) {
+        return ObjectsArchives.zip(files);
     }
 
-    private static byte[] objectsArchive(String objectsJson, String... images) throws IOException {
-        Map<String, byte[]> files = new LinkedHashMap<>();
-        files.put("objects.json", ("{\"format\":\"rrpg-objects\",\"version\":1,\"objects\":" + objectsJson + "}")
-                .getBytes(StandardCharsets.UTF_8));
-        for (String image : images) {
-            files.put(image, PNG);
-        }
-        return zip(files);
+    private static byte[] objectsArchive(String objectsJson, String... images) {
+        return ObjectsArchives.of(objectsJson, images);
     }
 
     private List<BoardEvent> importArchive(ParticipantPrincipal actor, byte[] archive) {
@@ -245,7 +225,7 @@ class ObjectImportTests {
 
         @Test
         void whenItIsNoObjectsArchive() throws IOException {
-            assertThatThrownBy(() -> importArchive(gm, zip(Map.of("a.png", PNG))))
+            assertThatThrownBy(() -> importArchive(gm, zip(Map.of("a.png", ObjectsArchives.PNG))))
                     .hasMessageContaining("has no objects.json");
             assertThatThrownBy(() -> importArchive(gm, "not a zip".getBytes(StandardCharsets.UTF_8)))
                     .hasMessageContaining("not a valid ZIP");

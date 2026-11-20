@@ -13,7 +13,14 @@ import {
 import { DetailSlider } from '../objects/detail-slider';
 import { ObjectPreview } from '../objects/object-preview';
 import { ObjectRenderer } from '../objects/object-renderer';
-import { buildArchive, GENERATORS, generatorOf, SetItem, specOf } from '../objects/objects-archive';
+import {
+  buildArchive,
+  GENERATORS,
+  generatorOf,
+  SetItem,
+  specOf,
+  wallsOf,
+} from '../objects/objects-archive';
 import { Icon } from '../ui/icon';
 import { PageHeader } from '../ui/page-header';
 import { SECTION_HEADING_STYLES } from './page-styles';
@@ -545,7 +552,14 @@ export class ObjectGeneratorPage {
     if (spec.visionLimit !== null) {
       return `${size}, darkness: sees ${spec.visionLimit} ${spec.visionLimit === 1 ? 'square' : 'squares'} in`;
     }
-    return spec.overhead ? `${size}, ${spec.image ? 'roof' : 'all'} over the tokens` : size;
+    const parts = [size];
+    if (spec.overhead) {
+      parts.push(`${spec.image ? 'roof' : 'all'} over the tokens`);
+    }
+    if (wallsOf(item).length > 0) {
+      parts.push('with its walls, door and windows on the map');
+    }
+    return parts.join(', ');
   }
 
   protected options(field: Field) {

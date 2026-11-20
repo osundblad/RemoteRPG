@@ -4,6 +4,7 @@ import {
   flag,
   numberSetting,
   ObjectGenerator,
+  ObjectWall,
   ObjectSpec,
   PX_PER_SQUARE,
   rgba,
@@ -174,6 +175,19 @@ export const BUILDINGS: ObjectGenerator = {
   drawOverhead(ctx: CanvasRenderingContext2D, settings: Settings, seed: number): void {
     roofTop(houseOf(ctx, settings, seed), settings);
   },
+
+  /**
+   * Seen from inside (with or without the roof over the tokens): its walls as map walls along their middle, with the
+   * door, closed, and the windows, open, where the picture has them, and gaps where a ruin's walls have fallen.
+   * Seen from outside it brings none: the whole house blocks the view.
+   */
+  walls(settings: Settings, seed: number): ObjectWall[] {
+    if (showsRoof(settings) && !layered(settings)) {
+      return [];
+    }
+    const house = houseShape(settings, seed);
+    return mapWalls(house, floorPlan(house));
+  },
 };
 
 /** The roof with its chimneys, snow and smoke. */
@@ -187,11 +201,15 @@ function roofTop(house: House, settings: Settings): void {
 
 /** The house the settings describe, drawn on {@code ctx}. */
 function houseOf(ctx: CanvasRenderingContext2D, settings: Settings, seed: number): House {
+  return { ...houseShape(settings, seed), ctx, rand: random(seed) };
+}
+
+/** The house the settings describe, without anything to draw it on. */
+function houseShape(settings: Settings, seed: number): HouseShape {
   const w = numberSetting(BUILDINGS, 'width', settings) * PX_PER_SQUARE;
   const h = numberSetting(BUILDINGS, 'height', settings) * PX_PER_SQUARE;
   const across = w >= h;
   return {
-    ctx,
     w,
     h,
     length: across ? w : h,
@@ -204,13 +222,12 @@ function houseOf(ctx: CanvasRenderingContext2D, settings: Settings, seed: number
     condition: conditionOf(settings),
     chimneys: chimneysOf(settings),
     seed,
-    rand: random(seed),
     ink: Math.max(1.5, PX_PER_SQUARE * 0.02),
   };
 }
 
-interface House {
-  ctx: CanvasRenderingContext2D;
+/** A house as it is: its size, walls, roof and condition. */
+interface HouseShape {
   w: number;
   h: number;
   /** Along the ridge, and across it, in pixels. */
@@ -226,8 +243,134 @@ interface House {
   condition: string;
   chimneys: number;
   seed: number;
-  rand: Random;
   ink: number;
+}
+
+/** A house to draw: its shape, the canvas, and the random numbers its looks are drawn with. */
+interface House extends HouseShape {
+  ctx: CanvasRenderingContext2D;
+  rand: Random;
+}
+
+type Side = 'back' | 'front' | 'start' | 'end';
+
+/**
+ * Where the door, the windows and, in a ruin, the fallen stretches of the walls are, in the house's own coordinates
+ * (u along the ridge, v across it): the same for its picture and its map walls.
+ */
+interface FloorPlan {
+  door: { u: number; width: number };
+  /** The door's opening, and where a ruin's walls have fallen, along a side. */
+  gaps: { side: Side; from: number; to: number }[];
+  /** The middle of each window in the long walls. */
+  windows: { side: 'back' | 'front'; u: number }[];
+}
+
+/** Half a window's width, in pixels. */
+const WINDOW_HALF = PX_PER_SQUARE * 0.25;
+
+/** The house's floor plan, drawn from its seed. */
+function floorPlan(house: HouseShape): FloorPlan {
+  const { length, breadth, margin, condition } = house;
+  const rand = random(house.seed + 211);
+  const door = { u: length * between(rand, 0.25, 0.4), width: PX_PER_SQUARE * 0.8 };
+  const gaps: FloorPlan['gaps'] = [{ side: 'front', from: door.u, to: door.u + door.width }];
+  if (condition === 'ruined') {
+    for (let i = 0, n = wholeBetween(rand, 1, 3); i < n; i++) {
+      const side = (['back', 'front', 'start', 'end'] as const)[Math.floor(rand() * 4)];
+      const span = side === 'start' || side === 'end' ? breadth : length;
+      const from = span * between(rand, 0.2, 0.6);
+      gaps.push({ side, from, to: from + PX_PER_SQUARE * between(rand, 0.6, 1.4) });
+    }
+  }
+  // Every two squares or so along the long walls, clear of the door and of where the walls have fallen.
+  const windows: FloorPlan['windows'] = [];
+  for (const side of ['back', 'front'] as const) {
+    for (
+      let u = margin + PX_PER_SQUARE;
+      u < length - margin - PX_PER_SQUARE * 0.5;
+      u += PX_PER_SQUARE * 2
+    ) {
+      const nearDoor = side === 'front' && Math.abs(u - (door.u + door.width / 2)) < PX_PER_SQUARE;
+      const fallen = gaps.some(
+        (g) => g.side === side && u + WINDOW_HALF > g.from && u - WINDOW_HALF < g.to,
+      );
+      if (!nearDoor && !fallen) {
+        windows.push({ side, u });
+      }
+    }
+  }
+  return { door, gaps, windows };
+}
+
+/**
+ * The house's walls as map walls along the middle of the walls drawn, meeting at the corners: plain walls, broken by
+ * the door (closed; a ruin's is gone), the windows (open) and the fallen stretches. In squares from the picture's
+ * centre.
+ */
+function mapWalls(house: HouseShape, plan: FloorPlan): ObjectWall[] {
+  const { length, breadth, margin, condition } = house;
+  const middle = margin + (house.walls.thickness * PX_PER_SQUARE) / 2;
+  const toSquares = (u: number, v: number) => {
+    const p = house.at(u, v);
+    const round = (n: number) => Math.round(n * 10_000) / 10_000;
+    return {
+      x: round((p.x - house.w / 2) / PX_PER_SQUARE),
+      y: round((p.y - house.h / 2) / PX_PER_SQUARE),
+    };
+  };
+  const result: ObjectWall[] = [];
+  for (const side of ['back', 'front', 'start', 'end'] as const) {
+    const along = side === 'back' || side === 'front';
+    const end = (along ? length : breadth) - middle;
+    const across =
+      side === 'back'
+        ? middle
+        : side === 'front'
+          ? breadth - middle
+          : side === 'start'
+            ? middle
+            : length - middle;
+    const point = (t: number) => (along ? toSquares(t, across) : toSquares(across, t));
+    const openings: { from: number; to: number; kind: ObjectWall['kind'] | null; open: boolean }[] =
+      [
+        ...plan.gaps
+          .filter((g) => g.side === side)
+          .map((g) => {
+            const isDoor = g.from === plan.door.u && side === 'front' && condition !== 'ruined';
+            return { from: g.from, to: g.to, kind: isDoor ? ('DOOR' as const) : null, open: false };
+          }),
+        ...plan.windows
+          .filter((w) => w.side === side)
+          .map((w) => ({
+            from: w.u - WINDOW_HALF,
+            to: w.u + WINDOW_HALF,
+            kind: 'WINDOW' as const,
+            open: true,
+          })),
+      ]
+        .map((o) => ({ ...o, from: Math.max(middle, o.from), to: Math.min(end, o.to) }))
+        .filter((o) => o.to > o.from)
+        .sort((a, b) => a.from - b.from);
+    const add = (from: number, to: number, kind: ObjectWall['kind'], open: boolean) => {
+      if (to - from < PX_PER_SQUARE * 0.05) {
+        return;
+      }
+      const a = point(from);
+      const b = point(to);
+      result.push({ x1: a.x, y1: a.y, x2: b.x, y2: b.y, kind, open });
+    };
+    let at = middle;
+    for (const opening of openings) {
+      add(at, opening.from, 'WALL', false);
+      if (opening.kind) {
+        add(Math.max(at, opening.from), opening.to, opening.kind, opening.open);
+      }
+      at = Math.max(at, opening.to);
+    }
+    add(at, end, 'WALL', false);
+  }
+  return result;
 }
 
 /** Starts a path along the rectangle from (u0, v0) to (u1, v1) in the house's coordinates. */
@@ -993,19 +1136,8 @@ function interior(house: House): void {
   }
 
   // The walls, with gaps for the door and windows and, in a ruin, where they have fallen.
-  const door = { u: length * between(rand, 0.25, 0.4), width: PX_PER_SQUARE * 0.8 };
-  const gaps: { side: 'back' | 'front' | 'start' | 'end'; from: number; to: number }[] = [
-    { side: 'front', from: door.u, to: door.u + door.width },
-  ];
-  if (condition === 'ruined') {
-    for (let i = 0, n = wholeBetween(rand, 1, 3); i < n; i++) {
-      const side = (['back', 'front', 'start', 'end'] as const)[Math.floor(rand() * 4)];
-      const span = side === 'start' || side === 'end' ? breadth : length;
-      const from = span * between(rand, 0.2, 0.6);
-      gaps.push({ side, from, to: from + PX_PER_SQUARE * between(rand, 0.6, 1.4) });
-    }
-  }
-  const wall = (side: 'back' | 'front' | 'start' | 'end') => {
+  const { door, gaps, windows } = floorPlan(house);
+  const wall = (side: Side) => {
     const along = side === 'back' || side === 'front';
     const span = along ? length : breadth;
     const cuts = gaps
@@ -1066,23 +1198,15 @@ function interior(house: House): void {
   for (const side of ['back', 'front', 'start', 'end'] as const) {
     wall(side);
   }
-  // Windows: light panes in the long walls, every two squares or so, clear of the door.
-  for (const v of [margin + t / 2, breadth - margin - t / 2]) {
-    for (
-      let u = margin + PX_PER_SQUARE;
-      u < length - margin - PX_PER_SQUARE * 0.5;
-      u += PX_PER_SQUARE * 2
-    ) {
-      if (Math.abs(u - (door.u + door.width / 2)) < PX_PER_SQUARE && v > breadth / 2) {
-        continue;
-      }
-      box(house, u - PX_PER_SQUARE * 0.25, v - t * 0.25, u + PX_PER_SQUARE * 0.25, v + t * 0.25);
-      ctx.fillStyle = condition === 'ruined' ? '#2a2724' : '#a8cde0';
-      ctx.fill();
-      ctx.strokeStyle = walls.line;
-      ctx.lineWidth = ink * 0.5;
-      ctx.stroke();
-    }
+  // Windows: light panes in the long walls.
+  for (const window of windows) {
+    const v = window.side === 'back' ? margin + t / 2 : breadth - margin - t / 2;
+    box(house, window.u - WINDOW_HALF, v - t * 0.25, window.u + WINDOW_HALF, v + t * 0.25);
+    ctx.fillStyle = condition === 'ruined' ? '#2a2724' : '#a8cde0';
+    ctx.fill();
+    ctx.strokeStyle = walls.line;
+    ctx.lineWidth = ink * 0.5;
+    ctx.stroke();
   }
   // The door, standing open into the room (gone in a ruin).
   if (condition !== 'ruined') {

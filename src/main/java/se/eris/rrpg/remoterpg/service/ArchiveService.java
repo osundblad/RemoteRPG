@@ -317,7 +317,7 @@ public class ArchiveService {
                         .toList(),
                 walls.findByMapIdOrderByCreatedAt(mapId).stream()
                         .map(w -> new WallEntry(w.getId(), w.getX1(), w.getY1(), w.getX2(), w.getY2(), w.getKind(),
-                                w.isDoorOpen(), w.isRevealed(), w.getColor(), w.getCreatedAt()))
+                                w.isDoorOpen(), w.isRevealed(), w.getColor(), w.getCreatedAt(), w.getObjectId()))
                         .toList(),
                 strokes.findByMapIdOrderByCreatedAt(mapId).stream()
                         .map(s -> new StrokeEntry(s.getColor(), s.getWidth(), StrokeDto.from(s).pointList(),
@@ -335,7 +335,7 @@ public class ArchiveService {
                         .map(o -> new ObjectEntry(o.getName(), o.getImageId(), o.getX(), o.getY(), o.getWidth(),
                                 o.getHeight(), o.getRotation(), o.isPlayersCanMove(), o.isRevealed(),
                                 o.getCreatedAt(), o.isBlocksVision(), o.isRound(), o.getColor(), o.getDescription(),
-                                o.getVisionLimit(), o.getOpacity(), o.getOverheadImageId()))
+                                o.getVisionLimit(), o.getOpacity(), o.getOverheadImageId(), o.getId()))
                         .toList(),
                 map.getBackgroundColor(),
                 map.getDefaultVisionRadius(),
@@ -744,10 +744,11 @@ public class ArchiveService {
         UUID mapId = maps.save(map).getId();
 
         importTokens(sessionId, mapId, listOf(entry.tokens()), imageIds, characterIds, descriptions, states);
-        Map<UUID, UUID> wallIds = importWalls(sessionId, mapId, listOf(entry.walls()));
+        // Objects first, so the walls that belong to them can say which.
+        Map<UUID, UUID> objectIds = importObjects(sessionId, mapId, listOf(entry.objects()), imageIds);
+        Map<UUID, UUID> wallIds = importWalls(sessionId, mapId, listOf(entry.walls()), objectIds);
         importStrokes(sessionId, mapId, listOf(entry.strokes()));
         importNotes(sessionId, mapId, listOf(entry.notes()));
-        importObjects(sessionId, mapId, listOf(entry.objects()), imageIds);
         if (entry.fog() != null) {
             importFog(mapId, entry.fog(), wallIds);
         }
@@ -807,7 +808,9 @@ public class ArchiveService {
     }
 
     /** Stores the walls and returns their new ids by their ids in the archive, for the fog's seen walls. */
-    private Map<UUID, UUID> importWalls(UUID sessionId, UUID mapId, List<WallEntry> entries) {
+    /** Stores the walls, belonging to the objects they belonged to ({@code objectIds}: archived id to new one). */
+    private Map<UUID, UUID> importWalls(UUID sessionId, UUID mapId, List<WallEntry> entries,
+                                        Map<UUID, UUID> objectIds) {
         limit(entries, BoardValidation.MAX_WALLS_PER_MAP, "walls");
         Map<UUID, UUID> ids = new HashMap<>();
         for (WallEntry entry : entries) {
@@ -829,6 +832,7 @@ public class ArchiveService {
             wall.setRevealed(entry.revealed());
             wall.setColor(entry.color() == null ? null : entry.color().toLowerCase(Locale.ROOT));
             wall.setCreatedAt(createdAt(entry.createdAt()));
+            wall.setObjectId(entry.objectId() == null ? null : objectIds.get(entry.objectId()));
             UUID id = walls.save(wall).getId();
             if (entry.id() != null) {
                 ids.put(entry.id(), id);
@@ -874,7 +878,10 @@ public class ArchiveService {
         }
     }
 
-    private void importObjects(UUID sessionId, UUID mapId, List<ObjectEntry> entries, Map<UUID, UUID> imageIds) {
+    /** Stores the objects; gives the new id of each by its archived one, for the walls that belong to it. */
+    private Map<UUID, UUID> importObjects(UUID sessionId, UUID mapId, List<ObjectEntry> entries,
+                                          Map<UUID, UUID> imageIds) {
+        Map<UUID, UUID> ids = new HashMap<>();
         limit(entries, BoardValidation.MAX_OBJECTS_PER_MAP, "objects");
         int stackOrder = 0;
         for (ObjectEntry entry : entries) {
@@ -902,8 +909,12 @@ public class ArchiveService {
             object.setVisionLimit(BoardValidation.visionLimit(entry.visionLimit()));
             object.setOpacity(entry.opacity() == null ? 1 : BoardValidation.opacity(entry.opacity()));
             object.setCreatedAt(createdAt(entry.createdAt()));
-            objects.save(object);
+            UUID id = objects.save(object).getId();
+            if (entry.id() != null) {
+                ids.put(entry.id(), id);
+            }
         }
+        return ids;
     }
 
     private void importFog(UUID mapId, FogEntry entry, Map<UUID, UUID> wallIds) {

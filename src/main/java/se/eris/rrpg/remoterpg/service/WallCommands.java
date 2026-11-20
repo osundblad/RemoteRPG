@@ -191,6 +191,7 @@ public class WallCommands {
             Wall rest = new Wall(sessionId, mapId, round(start[0]), round(start[1]), round(end[0]), round(end[1]),
                     WallKind.WALL);
             rest.setColor(wall.getColor());
+            rest.setObjectId(wall.getObjectId());
             Wall saved = walls.save(rest);
             if (undoable != null) {
                 undoable.addedWalls.add(saved.getId());

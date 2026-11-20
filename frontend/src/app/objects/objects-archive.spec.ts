@@ -5,6 +5,7 @@ import {
   safeName,
   SetItem,
   specOf,
+  wallsOf,
 } from './objects-archive';
 import { unzip } from '../../testing/zip';
 
@@ -94,6 +95,10 @@ describe('objects archive', () => {
       blocksVision: false,
     });
     expect(file.objects[1]).not.toHaveProperty('overhead');
+    // The house brings its walls, door and windows; the trees bring none.
+    expect(file.objects[1].walls).toEqual(wallsOf(house));
+    expect(file.objects[1].walls?.some((w) => w.kind === 'DOOR')).toBe(true);
+    expect(file.objects[0]).not.toHaveProperty('walls');
   });
 
   it('zips both pictures of an object, each drawn as its part', async () => {
