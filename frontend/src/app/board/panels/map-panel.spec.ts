@@ -405,9 +405,11 @@ describe('MapPanel', () => {
       expect(emitted).toEqual([1]);
     });
 
-    it('is disabled until the map has a picture, and Reset has nothing to do at 100%', () => {
-      const { el } = setup(map());
-      expect(slider(el).disabled).toBe(true);
+    it('is not there until the map has a picture, and Reset has nothing to do at 100%', () => {
+      expect(setup(map()).el.querySelector('#map-image-scale')).toBeNull();
+      TestBed.resetTestingModule();
+      const { el } = setup(withPicture(1));
+      expect(slider(el).disabled).toBe(false);
       expect(reset(el).disabled).toBe(true);
     });
 
@@ -558,11 +560,10 @@ describe('MapPanel', () => {
       expect(emitted).toEqual([{ x: 0, y: 0 }]);
     });
 
-    it('is disabled until the map has a picture', () => {
+    it('is not there until the map has a picture', () => {
       const { el } = setup(map());
-      expect(field(el, 'X').disabled).toBe(true);
-      expect(field(el, 'Y').disabled).toBe(true);
-      expect(reset(el).disabled).toBe(true);
+      expect(el.querySelector('input[aria-label="Image X offset"]')).toBeNull();
+      expect(el.querySelector('input[aria-label="Image Y offset"]')).toBeNull();
     });
 
     it('follows the server, except while a field has focus', () => {

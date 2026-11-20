@@ -70,23 +70,25 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
                       }})</span
                     >
                   </span>
-                  <button
-                    type="button"
-                    [attr.aria-label]="'Open ' + login.sessionName + ' as ' + login.displayName"
-                    (click)="open(login)"
-                  >
-                    Open
-                  </button>
-                  @if (login.role === 'GM') {
+                  <span class="login-actions">
                     <button
                       type="button"
-                      [attr.aria-label]="'Open ' + login.sessionName + ' as a player'"
-                      title="Enter with only a player's rights, to see and do what your players can"
-                      (click)="open(login, true)"
+                      [attr.aria-label]="'Open ' + login.sessionName + ' as ' + login.displayName"
+                      (click)="open(login)"
                     >
-                      As player
+                      Open
                     </button>
-                  }
+                    @if (login.role === 'GM') {
+                      <button
+                        type="button"
+                        [attr.aria-label]="'Open ' + login.sessionName + ' as a player'"
+                        title="Enter with only a player's rights, to see and do what your players can"
+                        (click)="open(login, true)"
+                      >
+                        As player
+                      </button>
+                    }
+                  </span>
                 </li>
               }
             </ul>
@@ -354,6 +356,10 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
       align-items: center;
       justify-content: space-between;
       gap: var(--space-lg);
+    }
+    .login-actions {
+      display: flex;
+      gap: var(--space-sm);
     }
     .who {
       display: flex;

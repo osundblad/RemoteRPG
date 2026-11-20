@@ -66,6 +66,7 @@ describe('GeneratorPage', () => {
     const { root, api, navigate, fixture } = await render();
 
     const name = root.querySelector('input[aria-label="New project name"]') as HTMLInputElement;
+    expect(name.placeholder).toBe('New project name'); // short enough to show whole
     name.value = ' Loot ';
     name.dispatchEvent(new Event('input'));
     fixture.detectChanges();

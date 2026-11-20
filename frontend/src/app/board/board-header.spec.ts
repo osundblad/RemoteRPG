@@ -329,3 +329,16 @@ describe('BoardHeader page buttons', () => {
     expect(render(false).root.querySelector('button[aria-label="Campaign"]')).toBeNull();
   });
 });
+
+describe('BoardHeader leave', () => {
+  it.each([true, false])('puts Leave last, apart from the pages (GM: %s)', (isGm) => {
+    const { fixture, root } = render(isGm);
+    let left = 0;
+    fixture.componentInstance.leave.subscribe(() => left++);
+    const last = root.lastElementChild as HTMLElement;
+    expect(last.textContent?.trim()).toBe('Leave');
+    expect(last.previousElementSibling?.classList).toContain('leave-separator');
+    last.click();
+    expect(left).toBe(1);
+  });
+});

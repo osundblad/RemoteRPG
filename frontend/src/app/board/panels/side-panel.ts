@@ -278,8 +278,8 @@ import { TokenList } from './token-list';
     <ng-template #pinButton>
       <button
         type="button"
-        class="pin"
-        [class.active]="dicePinned()"
+        class="small pin"
+        [class.pinned]="dicePinned()"
         [attr.aria-pressed]="dicePinned()"
         aria-label="Keep Dice in view"
         [title]="
@@ -289,7 +289,7 @@ import { TokenList } from './token-list';
         "
         (click)="setDicePinned(!dicePinned())"
       >
-        <app-icon name="pin" [size]="14" />
+        <app-icon name="pin" [size]="14" /> {{ dicePinned() ? 'Unpin' : 'Pin' }}
       </button>
     </ng-template>
   `,
@@ -354,12 +354,10 @@ import { TokenList } from './token-list';
     }
     .pin {
       display: inline-flex;
-      padding: var(--space-xs);
-      border-color: transparent;
-      background: none;
-      color: var(--muted);
+      align-items: center;
+      gap: var(--space-xs);
     }
-    .pin.active {
+    .pin.pinned {
       color: var(--accent);
     }
     .tokens {
@@ -598,6 +596,7 @@ export class SidePanel {
   private readonly selectedObjectId = computed(() => this.selectedObject()?.id ?? null);
 
   constructor() {
+    effect(() => this.sectionShown.emit(this.shown()));
     effect(() => {
       const rolls = this.rolls();
       const loaded = !!this.board();
@@ -650,6 +649,14 @@ export class SidePanel {
     }
     this.editingId.set(id);
     select();
+  }
+
+  /** The section shown, or null while the panel is hidden, as it changes (the page closes the other panel on a phone). */
+  readonly sectionShown = output<string | null>();
+
+  /** Hides the panel, as clicking the shown section's icon does. */
+  hide(): void {
+    this.show(null);
   }
 
   /** Shows a section, as when its icon is picked; for the getting-started card's buttons. */

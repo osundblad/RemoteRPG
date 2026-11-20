@@ -86,7 +86,7 @@ const SEARCH_DELAY_MS = 300;
               type="text"
               name="name"
               aria-label="New project name"
-              placeholder="New project, e.g. Enchanted wood"
+              placeholder="New project name"
               maxlength="100"
               required
               [value]="newName()"

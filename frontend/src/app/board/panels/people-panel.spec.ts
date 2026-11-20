@@ -31,7 +31,7 @@ describe('PeoplePanel', () => {
 
   function linkButtons(root: HTMLElement): HTMLButtonElement[] {
     return [...root.querySelectorAll('button')].filter((b) =>
-      b.getAttribute('aria-label')?.startsWith('link for'),
+      b.getAttribute('aria-label')?.startsWith('Rejoin link for'),
     ) as HTMLButtonElement[];
   }
 
@@ -65,8 +65,9 @@ describe('PeoplePanel', () => {
 
     // Only the self (Alice) row has a link button; no remove buttons for a player.
     const buttons = linkButtons(root);
-    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['link for Alice']);
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['Rejoin link for Alice']);
     expect(root.querySelector('[aria-label^="remove"]')).toBeNull();
+    expect(buttons[0].textContent?.trim()).toBe('Rejoin link');
 
     buttons[0].click();
     await fixture.whenStable();
@@ -93,10 +94,10 @@ describe('PeoplePanel', () => {
 
     // A link button for the GM (self) and for each player.
     expect(linkButtons(root).map((b) => b.getAttribute('aria-label'))).toEqual([
-      'link for Gwen',
-      'link for Alice',
-      'link for Bob',
-      'link for Cara',
+      'Rejoin link for Gwen',
+      'Rejoin link for Alice',
+      'Rejoin link for Bob',
+      'Rejoin link for Cara',
     ]);
     // Dots for the three others (not the GM's own row).
     expect(root.querySelectorAll('.dot')).toHaveLength(3);
@@ -121,9 +122,12 @@ describe('PeoplePanel', () => {
     fixture.detectChanges();
 
     expect(linkButtons(fixture.nativeElement).map((b) => b.getAttribute('aria-label'))).toEqual([
-      'link for Gwen',
-      'link for Bob',
+      'Rejoin link for Gwen',
+      'Rejoin link for Bob',
     ]);
+    // Where people sign in, the GM adds them by their email.
+    const email = (fixture.nativeElement as HTMLElement).querySelector('input[type=email]');
+    expect(email?.getAttribute('placeholder')).toBe('Add by email');
   });
 
   describe('in a campaign with an owner', () => {

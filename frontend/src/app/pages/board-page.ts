@@ -1,4 +1,5 @@
 import {
+  afterNextRender,
   Component,
   computed,
   DestroyRef,
@@ -29,6 +30,7 @@ import { ConfirmDialog } from '../board/confirm-dialog';
 import { ErrorBanner } from '../board/error-banner';
 import { MapTabs } from '../board/map-tabs';
 import { BoardNotes } from '../board/board-notes';
+import { freeSpots } from '../board/free-spots';
 import { UndoHistory, UndoStep } from '../board/undo-history';
 import {
   dismissGettingStarted,
@@ -67,7 +69,7 @@ import { PanelResizer } from '../ui/panel-resizer';
 import { isTyping } from '../board/typing';
 /** How long a map's tab blinks after a ping on it while another map was shown. */
 const PINGED_TAB_MS = 6000;
-/** Columns a copied or multi-added token is nudged by, so several do not land exactly on top of each other. */
+/** How far apart new tokens are put, in board pixels, so they do not land on top of each other (see freeSpots). */
 const SPREAD = 80;
 /** Tools only the GM's own view offers. */
 const GM_TOOLS: readonly Tool[] = [
@@ -402,6 +404,7 @@ function randomDrawColor(): string {
         (tokenRevealChange)="store.setTokenRevealed($event.tokenId, $event.revealed)"
         (removeParticipant)="participantToRemove.set($event)"
         (sheetRequested)="toolbar()?.showSheet()"
+        (sectionShown)="sideSection.set($event)"
         [selectedObject]="selectedObject()"
         [loadObjectImages]="loadObjectImages"
         (objectPicked)="selectObject($event)"
@@ -595,6 +598,10 @@ export class BoardPage {
   /** The note windows and the question before deleting a note. */
   protected readonly notes = viewChild(BoardNotes);
   protected readonly sidePanel = viewChild(SidePanel);
+  /** The section the side panel shows, or null while it is hidden. */
+  protected readonly sideSection = signal<string | null>(null);
+  /** A narrow screen (a tablet held upright, a phone), where the panels lie over the board: one at a time. */
+  private readonly narrow = signal(matchesMedia(NARROW_SCREEN));
 
   /** Whether the GM has put the getting-started card away for good in this browser. */
   private readonly gettingStartedDismissed = signal(gettingStartedDismissed());
@@ -752,6 +759,7 @@ export class BoardPage {
   protected readonly pinnedToken = signal<Token | null>(null);
 
   constructor() {
+    this.followNarrowScreen();
     // The pinged-map marks' timers would otherwise run on after the board is left.
     inject(DestroyRef).onDestroy(() => this.pingedTimers.forEach((timer) => clearTimeout(timer)));
     effect(() => {
@@ -1354,6 +1362,33 @@ export class BoardPage {
     }
   }
 
+  /**
+   * On a narrow screen, where the panels lie over the board, opening one closes the other, so some board stays in
+   * sight; a phone starts with both closed.
+   */
+  private followNarrowScreen(): void {
+    const media = typeof matchMedia === 'function' ? matchMedia(NARROW_SCREEN) : null;
+    const changed = (e: MediaQueryListEvent) => this.narrow.set(e.matches);
+    media?.addEventListener('change', changed);
+    inject(DestroyRef).onDestroy(() => media?.removeEventListener('change', changed));
+    effect(() => {
+      if (this.toolbarSection() && untracked(this.narrow)) {
+        untracked(() => this.sidePanel()?.hide());
+      }
+    });
+    effect(() => {
+      if (this.sideSection() && untracked(this.narrow)) {
+        untracked(() => this.toolbar()?.hide());
+      }
+    });
+    afterNextRender(() => {
+      if (matchesMedia(PHONE_SCREEN)) {
+        this.toolbar()?.hide();
+        this.sidePanel()?.hide();
+      }
+    });
+  }
+
   /** Undoes the newest step done on the shown map that can still be undone; true when there was one. */
   private undoLast(): boolean {
     const mapId = this.store.activeMap()?.id;
@@ -1665,16 +1700,22 @@ export class BoardPage {
         return;
       }
     }
-    const center = this.canvas().viewCenter();
-    // A GM naming an NPC "Orc [2-5]" adds one token per number in the range.
+    // A GM naming an NPC "Orc [2-5]" adds one token per number in the range. Each goes on a free place near the
+    // middle of the view, so new tokens do not land on top of those there.
     const labels = token.type === 'NPC' ? expandRange(token.label) : [token.label];
+    const spots = freeSpots(
+      this.canvas().viewCenter(),
+      labels.length,
+      this.store.activeMap()?.tokens ?? [],
+      SPREAD,
+    );
     labels.forEach((label, i) => {
       this.store.addToken({
         type: token.type,
         label,
         description: token.description,
-        x: center.x + i * SPREAD,
-        y: center.y,
+        x: spots[i].x,
+        y: spots[i].y,
         color: token.color,
         // The server assigns players' own tokens to them whatever is sent here.
         ownerParticipantId: token.ownerParticipantId,
@@ -1861,6 +1902,15 @@ export function importableTokens(maps: MapState[], activeMapId: string): Importa
  * Expands a name like "Orc [2-5]" into ["Orc 2", "Orc 3", "Orc 4", "Orc 5"]. Returns the original label (trimmed)
  * when there is no valid ascending range. The count is capped so a huge range cannot flood the board.
  */
+/** Below this width the panels lie over the board (see their styles), so only one is open at a time. */
+const NARROW_SCREEN = '(max-width: 900px)';
+/** A phone: the board starts with both panels closed. */
+const PHONE_SCREEN = '(max-width: 640px)';
+
+function matchesMedia(query: string): boolean {
+  return typeof matchMedia === 'function' && matchMedia(query).matches;
+}
+
 /** How long the notice offering to undo a deletion stays, in milliseconds. */
 const UNDO_NOTICE_MS = 10_000;
 /** Erasing that goes on within this many milliseconds is one undo step, as one sweep of the eraser. */

@@ -17,6 +17,7 @@ import { iconSvg, stateIcon } from '../ui/icons';
 import { Bounds } from './board-growth';
 import { decodeSights, FogMask } from './fog-mask';
 import { objectAlpha } from './object-alpha';
+import { orientationFlipped } from './orientation';
 import { TOKEN_NAME_FONT_SIZE, tokenNameScale } from './token-name';
 import {
   circleSegments,
@@ -1021,7 +1022,11 @@ export class PixiBoard {
         world.position.x += (now.width - previous.width) / 2;
         world.position.y += (now.height - previous.height) / 2;
       }
+      const turned = orientationFlipped(previous, now);
       previous = now;
+      if (turned) {
+        this.resetView(); // a tablet or phone turned: fit the board to its new shape
+      }
     });
     // Pixi's resizeTo only reacts to window resizes; watch the host too so folding the side panel (or showing the
     // tab bar) lets the board reclaim the freed space instead of leaving it blank.

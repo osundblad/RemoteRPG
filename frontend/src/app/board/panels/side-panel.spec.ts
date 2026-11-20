@@ -500,8 +500,10 @@ describe('SidePanel pinned Dice', () => {
     const { fixture, root } = setup('PLAYER');
     clickStrip(fixture, root, section_Dice);
     expect(pinButton(root).getAttribute('aria-pressed')).toBe('false');
+    expect(pinButton(root).textContent?.trim()).toBe('Pin');
 
     press(fixture, pinButton(root));
+    expect(pinButton(root).textContent?.trim()).toBe('Unpin');
 
     expect(shownTitle(root)).toBeNull();
     expect(dock(root)?.querySelector('.title')?.textContent?.trim()).toBe('Dice');
@@ -594,5 +596,24 @@ describe('SidePanel getting-started actions', () => {
       'New Token (PC)',
     );
     expect(picked).toEqual([null]);
+  });
+});
+
+describe('SidePanel hiding', () => {
+  afterEach(() => localStorage.clear());
+
+  it('tells the page which section it shows, and hides when asked', () => {
+    const { fixture, root } = setup('GM');
+    const shown: (string | null)[] = [];
+    fixture.componentInstance.sectionShown.subscribe((s) => shown.push(s));
+    clickStrip(fixture, root, section_Map);
+    TestBed.tick();
+    expect(shown.at(-1)).toBe('Map');
+
+    fixture.componentInstance.hide();
+    fixture.detectChanges();
+    TestBed.tick();
+    expect(shownTitle(root)).toBeNull();
+    expect(shown.at(-1)).toBeNull();
   });
 });

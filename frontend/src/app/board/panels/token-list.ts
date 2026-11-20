@@ -106,7 +106,7 @@ function loadCollapsed(): ReadonlySet<TokenType> {
       <input
         type="search"
         class="filter sheet-search"
-        placeholder="Stat/skill"
+        placeholder="Show a stat or skill"
         aria-label="Show a stat or skill"
         title="Shows the value of a stat or skill in front of each PC/NPC whose sheet has it"
         [attr.list]="datalistId"
@@ -740,11 +740,13 @@ export class TokenList {
     return result;
   });
 
-  /** The GM, and a player with a PC on the map, can show a stat or skill in front of the PCs/NPCs. */
+  /** The GM, once the map has PCs/NPCs, and a player with a PC on it, can show a stat or skill in front of them. */
   protected readonly searchOffered = computed(
     () =>
       this.campaignStats().some((s) => s.id) &&
-      (this.isGm() || this.tokens().some((t) => t.type === 'PC' && this.canEdit(t))),
+      (this.isGm()
+        ? this.tokens().length > 0
+        : this.tokens().some((t) => t.type === 'PC' && this.canEdit(t))),
   );
 
   protected readonly searchEntries = computed(() =>

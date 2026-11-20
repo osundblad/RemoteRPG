@@ -233,6 +233,18 @@ describe('BoardToolbar', () => {
     expect(panel.editing()).toBe(true);
   });
 
+  it('hides when asked, as clicking the shown icon does', () => {
+    const { fixture } = create(true, false);
+    const shown: (string | null)[] = [];
+    fixture.componentInstance.sectionShown.subscribe((s) => shown.push(s));
+    open(fixture, 'Draw');
+    fixture.componentInstance.hide();
+    fixture.detectChanges();
+    TestBed.tick();
+    expect(shown.at(-1)).toBeNull();
+    expect((fixture.nativeElement as HTMLElement).querySelector('.content')).toBeNull();
+  });
+
   describe('Notes section', () => {
     const note = (id: string, title: string, revealed: boolean): Note => ({
       id,

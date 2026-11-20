@@ -174,7 +174,9 @@ describe('AdminPage', () => {
     });
 
     expect(importButton(root)).toBeDefined();
-    expect(root.textContent).toContain('Your campaign. Only an admin manages every campaign');
+    expect(root.textContent).toContain(
+      'Your campaign: switch to it, download it, or manage its pictures.',
+    );
   });
 
   it('offers no import to a GM who is not an approved user', async () => {
@@ -185,7 +187,7 @@ describe('AdminPage', () => {
     });
 
     expect(importButton(root)).toBeUndefined();
-    expect(root.textContent).toContain('Only an admin manages every campaign');
+    expect(root.textContent).toContain('Your campaign: switch to it');
   });
 
   it('shows the owners, and lets a signed-in admin give a campaign to another', async () => {

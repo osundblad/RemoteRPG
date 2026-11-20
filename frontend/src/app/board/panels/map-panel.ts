@@ -74,115 +74,118 @@ export const MIN_OPACITY_PERCENT = 5;
           (cancelled)="generating.set(false)"
         />
       }
-      <div class="field">
-        <div class="field-head">
-          <label for="map-image-scale">Image scale: {{ scalePercent() }}%</label>
-          <button
-            type="button"
-            class="icon-button"
-            aria-label="Reset image scale"
-            title="Back to the image's natural size (100%)"
-            [disabled]="!map()?.mapImageId || scalePercent() === 100"
-            (click)="resetScale()"
-          >
-            <app-icon name="reset" [size]="14" />
-          </button>
-        </div>
-        <input
-          id="map-image-scale"
-          type="range"
-          [min]="minScale"
-          [max]="maxScale"
-          step="1"
-          [value]="scalePercent()"
-          [disabled]="!map()?.mapImageId"
-          (pointerdown)="dragging = true"
-          (pointerup)="dragging = false"
-          (input)="onScale($event)"
-          (change)="dragging = false; onScale($event)"
-        />
-      </div>
-      <div class="size">
-        <label class="field"
-          >Exact scale (%)
+      <!-- Lining the picture up with the grid: only there once the map has a picture. -->
+      @if (map()?.mapImageId) {
+        <div class="field">
+          <div class="field-head">
+            <label for="map-image-scale">Image scale: {{ scalePercent() }}%</label>
+            <button
+              type="button"
+              class="icon-button"
+              aria-label="Reset image scale"
+              title="Back to the image's natural size (100%)"
+              [disabled]="!map()?.mapImageId || scalePercent() === 100"
+              (click)="resetScale()"
+            >
+              <app-icon name="reset" [size]="14" />
+            </button>
+          </div>
           <input
-            type="number"
+            id="map-image-scale"
+            type="range"
             [min]="minScale"
             [max]="maxScale"
-            step="0.01"
-            aria-label="Exact image scale"
+            step="1"
             [value]="scalePercent()"
             [disabled]="!map()?.mapImageId"
-            (focus)="typingScale = true"
-            (blur)="typingScale = false; showScale($event)"
-            (input)="onExactScale($event)"
+            (pointerdown)="dragging = true"
+            (pointerup)="dragging = false"
+            (input)="onScale($event)"
+            (change)="dragging = false; onScale($event)"
           />
-        </label>
-        <label class="field"
-          >Squares
-          <input
-            type="number"
-            min="0.5"
-            [max]="max"
-            step="0.5"
-            aria-label="Image width in squares"
-            title="How many squares wide the image is; changing it scales the image to match the grid"
-            [value]="squaresShown()"
-            [disabled]="!map()?.mapImageId"
-            (focus)="startSquares()"
-            (blur)="endSquares($event)"
-            (input)="onSquares($event)"
-          />
-        </label>
-      </div>
-      @if (calibrateMessage()) {
-        <p class="hint error">{{ calibrateMessage() }}</p>
-      }
-      <div class="field offset-group" role="group" aria-labelledby="map-image-offset">
-        <span id="map-image-offset">Offset (px)</span>
-        <div class="offset">
-          <label
-            >X
-            <input
-              type="number"
-              [min]="-maxOffset"
-              [max]="maxOffset"
-              step="1"
-              aria-label="Image X offset"
-              [value]="offsetX()"
-              [disabled]="!map()?.mapImageId"
-              (focus)="typing = true"
-              (blur)="typing = false"
-              (input)="onOffset('x', $event)"
-            />
-          </label>
-          <label
-            >Y
-            <input
-              type="number"
-              [min]="-maxOffset"
-              [max]="maxOffset"
-              step="1"
-              aria-label="Image Y offset"
-              [value]="offsetY()"
-              [disabled]="!map()?.mapImageId"
-              (focus)="typing = true"
-              (blur)="typing = false"
-              (input)="onOffset('y', $event)"
-            />
-          </label>
-          <button
-            type="button"
-            class="icon-button"
-            aria-label="Reset image position"
-            title="Back to the board's original top-left corner (0, 0)"
-            [disabled]="!map()?.mapImageId || (offsetX() === 0 && offsetY() === 0)"
-            (click)="resetOffset()"
-          >
-            <app-icon name="reset" [size]="14" />
-          </button>
         </div>
-      </div>
+        <div class="size">
+          <label class="field"
+            >Exact scale (%)
+            <input
+              type="number"
+              [min]="minScale"
+              [max]="maxScale"
+              step="0.01"
+              aria-label="Exact image scale"
+              [value]="scalePercent()"
+              [disabled]="!map()?.mapImageId"
+              (focus)="typingScale = true"
+              (blur)="typingScale = false; showScale($event)"
+              (input)="onExactScale($event)"
+            />
+          </label>
+          <label class="field"
+            >Squares
+            <input
+              type="number"
+              min="0.5"
+              [max]="max"
+              step="0.5"
+              aria-label="Image width in squares"
+              title="How many squares wide the image is; changing it scales the image to match the grid"
+              [value]="squaresShown()"
+              [disabled]="!map()?.mapImageId"
+              (focus)="startSquares()"
+              (blur)="endSquares($event)"
+              (input)="onSquares($event)"
+            />
+          </label>
+        </div>
+        @if (calibrateMessage()) {
+          <p class="hint error">{{ calibrateMessage() }}</p>
+        }
+        <div class="field offset-group" role="group" aria-labelledby="map-image-offset">
+          <span id="map-image-offset">Offset (px)</span>
+          <div class="offset">
+            <label
+              >X
+              <input
+                type="number"
+                [min]="-maxOffset"
+                [max]="maxOffset"
+                step="1"
+                aria-label="Image X offset"
+                [value]="offsetX()"
+                [disabled]="!map()?.mapImageId"
+                (focus)="typing = true"
+                (blur)="typing = false"
+                (input)="onOffset('x', $event)"
+              />
+            </label>
+            <label
+              >Y
+              <input
+                type="number"
+                [min]="-maxOffset"
+                [max]="maxOffset"
+                step="1"
+                aria-label="Image Y offset"
+                [value]="offsetY()"
+                [disabled]="!map()?.mapImageId"
+                (focus)="typing = true"
+                (blur)="typing = false"
+                (input)="onOffset('y', $event)"
+              />
+            </label>
+            <button
+              type="button"
+              class="icon-button"
+              aria-label="Reset image position"
+              title="Back to the board's original top-left corner (0, 0)"
+              [disabled]="!map()?.mapImageId || (offsetX() === 0 && offsetY() === 0)"
+              (click)="resetOffset()"
+            >
+              <app-icon name="reset" [size]="14" />
+            </button>
+          </div>
+        </div>
+      }
     </fieldset>
     <fieldset>
       <legend>Size</legend>

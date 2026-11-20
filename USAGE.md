@@ -47,12 +47,13 @@ left Play, Draw, Walls (GM), Notes and Sheet, on the right People, Rules (GM), M
 Click an icon to show its section, and the shown section's icon again to hide the panel and give the board the room.
 Drag an icon up or down to put the sections in the order you like, or focus it and press Alt+Up/Down. The order and the
 section shown are remembered in your browser. On a narrow screen (a tablet held upright, a phone) a section lies over
-the board instead of making it narrower, and the top bar's buttons show only their icons. When others roll dice while the Dice section is hidden, its icon counts
+the board instead of making it narrower, only one of the two panels is open at a time (a phone starts with both
+closed), the top bar's buttons show only their icons, and turning the device fits the board to the screen again. When others roll dice while the Dice section is hidden, its icon counts
 the new rolls until you show it.
 
-To keep the dice in view all the time, press the pin by the **Dice** heading: Dice then stays at the bottom of the
+To keep the dice in view all the time, press **Pin** by the **Dice** heading: Dice then stays at the bottom of the
 right panel, under whichever section you pick (alone, it fills the panel), and its icon stays lit. Clicking the Dice
-icon then puts the cursor in the dice field. Press the pin again to make Dice a section like the others. The pin is
+icon then puts the cursor in the dice field. Press **Unpin** to make Dice a section like the others. The pin is
 remembered in your browser.
 
 **Help** at the right end of the top bar opens this guide in a new tab, so the game stays open in its own.
@@ -90,7 +91,8 @@ settings page).
   cursor in the name. The button stays pressed while its form is open; press it again to close the form and save
   space. Selecting a token also closes it. Players who may add PC tokens get **+ PC** only.
 - **Add a token (GM):** pick the type (PC or NPC), a name, a color, the controlling player (for PCs) and an
-  optional picture, then **Add to board** (or press Enter in the name). Players, when allowed, only get a name and color; their token is a PC
+  optional picture, then **Add to board** (or press Enter in the name). New tokens go on a free place near the middle
+  of the view, beside the tokens already there, never on top of them. Players, when allowed, only get a name and color; their token is a PC
   assigned to them. New tokens start with the first color of the **Token palette**, and the color picker offers
   its five colors; change them on the **Tokens** tab of the settings page (the GM also finds the
   **Object palette** for objects there). Token, object and drawing colors, and their palettes, can be see-through:
@@ -404,7 +406,7 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   **Grid opacity** is a slider (5-100%, 50% by default, per map) that makes the lines fainter or stronger. On top of
   that the grid fades out by itself when you zoom out: it is fully shown at about 32 pixels per square and gone below
   about 6, so a zoomed-out board is not covered in lines.
-- **Image scale:** under **Map** (GM only) a slider scales the picture from 10% to 400% of its natural size, with a
+- **Image scale:** under **Map** (GM only, once the map has a picture) a slider scales the picture from 10% to 400% of its natural size, with a
   reset icon at the end of its label, so the picture's own squares can be lined up with the overlay grid (70 pixels per
   square at 100%). The **Exact scale** field next to it takes the scale in 0.01% steps. The **Squares** field shows
   how many squares wide the picture is at the current scale; type the number of squares the picture should cover and
@@ -439,7 +441,7 @@ Players have no accounts, but each player gets a secret **rejoin key** that prov
   tab does not lose it. Entering the same join code again shows "Welcome back", fills in the name and gives the
   player back the same identity, including all their PC tokens. This also works for the Game Master (the button says
   "Rejoin as Game Master" when you enter the code of a game you ran).
-- **New device or cleared browser data:** the GM opens **People** and clicks **link** next to the player and
+- **New device or cleared browser data:** the GM opens **People** and clicks **Rejoin link** next to the player and
   sends it to them privately. Opening the link (`.../#/join/CODE?key=...`) and pressing **Join** restores the
   player's identity on that device.
 - The key is only shown to the GM, never broadcast to other players. Treat a rejoin link like a password: whoever

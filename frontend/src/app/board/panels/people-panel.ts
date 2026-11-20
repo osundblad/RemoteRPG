@@ -53,11 +53,11 @@ import { ConfirmDialog } from '../confirm-dialog';
               <button
                 type="button"
                 class="small link"
-                [attr.aria-label]="'link for ' + p.displayName"
+                [attr.aria-label]="'Rejoin link for ' + p.displayName"
                 title="Copy a personal link that brings you back as yourself, with your characters"
                 (click)="copyLink(p)"
               >
-                {{ copied() === p.id ? 'Copied' : 'link' }}
+                {{ copied() === p.id ? 'Copied' : 'Rejoin link' }}
               </button>
             }
           } @else {
@@ -66,11 +66,11 @@ import { ConfirmDialog } from '../confirm-dialog';
               <button
                 type="button"
                 class="small link"
-                [attr.aria-label]="'link for ' + p.displayName"
+                [attr.aria-label]="'Rejoin link for ' + p.displayName"
                 title="Copy a personal link that brings this player back as themselves, with their characters"
                 (click)="copyLink(p)"
               >
-                {{ copied() === p.id ? 'Copied' : 'link' }}
+                {{ copied() === p.id ? 'Copied' : 'Rejoin link' }}
               </button>
             }
             <span
@@ -143,7 +143,8 @@ import { ConfirmDialog } from '../confirm-dialog';
           type="email"
           required
           aria-label="Email of someone to add"
-          placeholder="Add by email (signed in here)"
+          placeholder="Add by email"
+          title="Add someone who has signed in on this server, by the email they sign in with"
         />
         <button type="submit" class="small" [disabled]="adding()">Add</button>
       </form>

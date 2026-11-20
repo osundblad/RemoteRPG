@@ -695,6 +695,12 @@ describe('TokenList', () => {
         (r) => r.querySelector('.stat-value')?.textContent?.trim() ?? null,
       );
 
+    it('is offered to the GM once the map has PCs/NPCs, saying what it does', () => {
+      expect(search(setup([], { isGm: true, campaignStats: stats, sheets }).root)).toBeNull();
+      const field = search(setup(tokens(), { isGm: true, campaignStats: stats, sheets }).root);
+      expect(field?.getAttribute('placeholder')).toBe('Show a stat or skill');
+    });
+
     it('completes stat and skill names', () => {
       const { root } = setup(tokens(), { isGm: true, campaignStats: stats, sheets });
       expect(

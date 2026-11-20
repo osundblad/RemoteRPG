@@ -419,6 +419,12 @@ describe('HomePage games of this browser', () => {
       { enterLogin },
     );
 
+    // Open and As player sit together, apart from the campaign's name.
+    expect(
+      [...el.querySelectorAll('.continue li .login-actions button')].map((b) =>
+        b.textContent?.trim(),
+      ),
+    ).toEqual(['Open', 'As player']);
     (el.querySelector('[aria-label="Open Sasserine as a player"]') as HTMLButtonElement).click();
     await new Promise((resolve) => setTimeout(resolve));
 

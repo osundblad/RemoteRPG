@@ -591,6 +591,11 @@ export class BoardToolbar {
     this.show(this.shown() === id ? null : (id as ToolSection));
   }
 
+  /** Hides the tools panel, as clicking the shown section's icon does. */
+  hide(): void {
+    this.show(null);
+  }
+
   /** Shows the Sheet section, the one home of the character sheets (the side panel's Sheet button asks for it). */
   showSheet(): void {
     this.show('Sheet');

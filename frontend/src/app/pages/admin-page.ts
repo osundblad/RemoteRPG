@@ -22,7 +22,7 @@ import { PageHeader } from '../ui/page-header';
         [subtitle]="
           serverAdmin()
             ? 'All campaigns stored on this RemoteRPG server.'
-            : 'Your campaign. Only an admin manages every campaign on this server.'
+            : 'Your campaign: switch to it, download it, or manage its pictures.'
         "
       >
         @if (signedInAdmin()) {

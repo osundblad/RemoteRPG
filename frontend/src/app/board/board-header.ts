@@ -148,7 +148,6 @@ import { copyInviteLink } from './invite-link';
     } @else {
       <span class="conn lost" role="status">Reconnecting...</span>
     }
-    <button type="button" class="small" (click)="leave.emit()">Leave</button>
     @if (isGm()) {
       <button
         type="button"
@@ -202,6 +201,9 @@ import { copyInviteLink } from './invite-link';
       <app-icon name="help" [size]="16" />
       <span class="word">Help</span>
     </a>
+    <!-- Leaving ends the session in this tab: at the end, apart from the pages. -->
+    <span class="leave-separator" aria-hidden="true"></span>
+    <button type="button" class="small" (click)="leave.emit()">Leave</button>
   `,
   styles: `
     .campaign.renamable {
@@ -256,7 +258,8 @@ import { copyInviteLink } from './invite-link';
       border-radius: var(--radius);
       letter-spacing: 0.1em;
     }
-    .separator {
+    .separator,
+    .leave-separator {
       align-self: stretch;
       width: 1px;
       margin: 0.15rem 0;
