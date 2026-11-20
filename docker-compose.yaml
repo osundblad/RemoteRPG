@@ -98,7 +98,7 @@ services:
       - ${BACKUP_GOOGLE_DRIVE_DIR:-./backups/no-google-drive}:/backups/google-drive
 
   caddy:
-    image: caddy:2-alpine@sha256:881bbc60f9986d5ab8e7cfd6cf7e4ef3c9c0439fef2429d035d065577882f028
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     restart: unless-stopped
     depends_on:
       app:
