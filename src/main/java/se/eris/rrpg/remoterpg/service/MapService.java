@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.service;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.GameMap;
+import se.eris.rrpg.remoterpg.domain.PlacementArea;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
@@ -14,6 +15,8 @@ import se.eris.rrpg.remoterpg.dto.GridOpacityCommand;
 import se.eris.rrpg.remoterpg.dto.ImageOffsetCommand;
 import se.eris.rrpg.remoterpg.dto.ImageScaleCommand;
 import se.eris.rrpg.remoterpg.dto.MapDto;
+import se.eris.rrpg.remoterpg.dto.PlacementAreasCommand;
+import se.eris.rrpg.remoterpg.dto.AreaDto;
 import se.eris.rrpg.remoterpg.dto.RenameMapCommand;
 import se.eris.rrpg.remoterpg.dto.ReorderMapsCommand;
 import se.eris.rrpg.remoterpg.dto.ResizeMapCommand;
@@ -205,6 +208,37 @@ public class MapService {
         requireDefaultVision(cmd.visionRadius());
         map.setDefaultVisionRadius(cmd.visionRadius());
         return BoardEvent.mapUpdated(MapDto.from(map));
+    }
+
+    /**
+     * Sets where the map puts new PCs, NPCs and objects. A null area goes back to the default one, worked out from the
+     * board's size by the client.
+     */
+    public BoardEvent setPlacementAreas(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                       PlacementAreasCommand cmd) {
+        GameMap map = gmMap(actor, sessionId, mapId);
+        if (cmd == null) {
+            throw Errors.badRequest("Placement areas are required");
+        }
+        map.setPcArea(placementArea(cmd.pcArea()));
+        map.setNpcArea(placementArea(cmd.npcArea()));
+        map.setObjectArea(placementArea(cmd.objectArea()));
+        return BoardEvent.mapUpdated(MapDto.from(map));
+    }
+
+    /** The area as stored, after checking it: at least a square each way, at most a whole board, at a valid place. */
+    static PlacementArea placementArea(AreaDto area) {
+        if (area == null) {
+            return null;
+        }
+        if (area.width() < SQUARE || area.height() < SQUARE || area.width() > MAX_WORLD_SIZE
+                || area.height() > MAX_WORLD_SIZE) {
+            throw Errors.badRequest("A placement area must be between one square and " + MAX_WORLD_SIZE
+                    + " pixels each way");
+        }
+        BoardService.requireCoordinate(area.x());
+        BoardService.requireCoordinate(area.y());
+        return area.toArea();
     }
 
     static void requireDefaultVision(int visionRadius) {

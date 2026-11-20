@@ -27,6 +27,8 @@ describe('BoardShortcuts', () => {
       mayMoveToken: vi.fn(() => true),
       rotateTokenTo: vi.fn(),
       rotateObjectTo: vi.fn(),
+      editingAreas: signal(false),
+      setEditingAreas: vi.fn(),
     };
     const undo = { undoLast: vi.fn(() => true) };
     TestBed.configureTestingModule({
@@ -73,6 +75,20 @@ describe('BoardShortcuts', () => {
     const cmdZ = key('keydown', { key: 'Z', metaKey: true });
     shortcuts.onKeydown(cmdZ);
     expect(cmdZ.defaultPrevented).toBe(false);
+  });
+
+  it('ends a wall chain with Escape first, and then editing the placement areas', () => {
+    const { shortcuts, canvas, commands } = setup();
+    commands.editingAreas.set(true);
+    canvas.endWallChain.mockReturnValueOnce(true);
+
+    shortcuts.onKeydown(key('keydown', { key: 'Escape' }));
+    expect(commands.setEditingAreas).not.toHaveBeenCalled();
+
+    const escape = key('keydown', { key: 'Escape' });
+    shortcuts.onKeydown(escape);
+    expect(commands.setEditingAreas).toHaveBeenCalledWith(false);
+    expect(escape.defaultPrevented).toBe(true);
   });
 
   it('picks tools with their keys, as far as the viewer may use them', () => {

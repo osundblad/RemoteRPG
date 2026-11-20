@@ -1,7 +1,10 @@
 import { Application, Container, FederatedPointerEvent, Graphics, Point, Texture } from 'pixi.js';
 // Pixi compiles shader code with new Function unless this is loaded; the Content-Security-Policy forbids that.
 import 'pixi.js/unsafe-eval';
+import { AreaGrip } from './area-drag';
 import { Bounds } from './board-growth';
+import { PlacementAreas, PlacementKind } from './placement-areas';
+import { AreaLayer } from './pixi/area-layer';
 import { BoardCallbacks, RenderState } from './pixi/board-api';
 import { BoardContext, Viewer } from './pixi/board-context';
 import { contentBoundsOf } from './pixi/content-bounds';
@@ -49,6 +52,7 @@ type Mode =
   | 'notePress'
   | 'objectDrag'
   | 'turn'
+  | 'areaDrag'
   | 'pinch';
 
 /**
@@ -56,7 +60,7 @@ type Mode =
  * {@link render} and reports user intent through {@link BoardCallbacks}.
  *
  * Layers, bottom to top: backdrop, map, grid, strokes, objects, fog, tokens, walls, notes, rotate handle, live
- * preview. Walls sit above the fog so they keep a sharp edge where the soft fog fades out. Objects sit below the fog,
+ * preview, and the placement areas while the GM edits them. Walls sit above the fog so they keep a sharp edge where the soft fog fades out. Objects sit below the fog,
  * so it darkens them just like the map they stand on.
  *
  * The fog only darkens the map; what players must not know (NPC tokens in the dark, unexplored drawings, walls
@@ -94,6 +98,7 @@ export class PixiBoard {
   private readonly walls: WallLayer;
   private readonly eraser: Eraser;
   private readonly notes: NoteLayer;
+  private readonly areas: AreaLayer;
   private readonly turning: Turning;
   private readonly segments: SegmentTool;
   private readonly pings: PingLayer;
@@ -160,6 +165,9 @@ export class PixiBoard {
     this.notes = new NoteLayer(board, {
       pointerDown: (id, container, e) => this.onNotePointerDown(id, container, e),
     });
+    this.areas = new AreaLayer(board, {
+      pointerDown: (kind, grip, e) => this.onAreaPointerDown(kind, grip, e),
+    });
     this.turning = new Turning(board, this.tokens, this.objects);
     this.segments = new SegmentTool(board, this.preview);
     this.pings = new PingLayer(app, this.view, this.renderScheduler, () => this.mapId);
@@ -224,6 +232,15 @@ export class PixiBoard {
     this.requestRender();
   }
 
+  /** Shows the map's placement areas for the GM to move and resize, or hides them (null). */
+  setPlacementAreas(areas: PlacementAreas | null): void {
+    this.areas.sync(areas);
+    if (!areas && this.mode === 'areaDrag') {
+      this.mode = 'none';
+    }
+    this.requestRender();
+  }
+
   setPen(color: string, width: number): void {
     this.viewer.penColor = color;
     this.viewer.penWidth = width;
@@ -254,6 +271,11 @@ export class PixiBoard {
   /** Centre of the visible area in map coordinates; where newly added tokens appear. */
   viewCenter(): { x: number; y: number } {
     return this.view.viewCenter();
+  }
+
+  /** The part of the map in the window, in map coordinates. */
+  viewRect(): { x: number; y: number; width: number; height: number } {
+    return this.view.viewRect();
   }
 
   /**
@@ -411,6 +433,7 @@ export class PixiBoard {
     this.notes.cancel();
     this.objects.cancelDrag();
     this.turning.cancel();
+    this.areas.cancel();
     this.strokes.reset();
     this.segments.reset();
     this.preview.clear();
@@ -436,6 +459,7 @@ export class PixiBoard {
       this.notes.layer,
       this.turning.handle,
       this.preview,
+      this.areas.layer,
     );
     // Under the interactive stage every visible shape catches the pointer; the preview only draws, so presses go
     // through to the objects and tokens beneath.
@@ -472,6 +496,7 @@ export class PixiBoard {
   /** The zoom or the whole view changed: what keeps its size on the screen is drawn anew for it. */
   private viewChanged(): void {
     this.tokens.fitNames();
+    this.areas.fitToZoom();
     this.map.drawGrid();
     this.turning.updateHandle();
     this.requestRender();
@@ -649,6 +674,9 @@ export class PixiBoard {
       case 'noteDrag':
         this.notes.dragTo(e);
         break;
+      case 'areaDrag':
+        this.areas.dragTo(e);
+        break;
       default:
         break;
     }
@@ -678,6 +706,11 @@ export class PixiBoard {
       this.objects.endDrag();
     } else if (this.mode === 'turn') {
       this.turning.end();
+    } else if (this.mode === 'areaDrag') {
+      const moved = this.areas.endDrag();
+      if (moved) {
+        this.callbacks.placementAreaChanged(moved.kind, moved.area);
+      }
     }
     this.mode = 'none';
     this.dragPointer = null;
@@ -862,6 +895,17 @@ export class PixiBoard {
       this.mode = 'notePress';
       this.notes.press(id);
     }
+  }
+
+  /** The GM pressed a placement area being edited, or one of its corners: it follows the pointer. */
+  private onAreaPointerDown(kind: PlacementKind, grip: AreaGrip, e: FederatedPointerEvent): void {
+    if (e.button !== 0) {
+      return; // let right/middle button bubble up so the board can still be panned
+    }
+    e.stopPropagation();
+    this.pingHold.cancel();
+    this.mode = 'areaDrag';
+    this.areas.startDrag(kind, grip, e);
   }
 
   private readonly onRotateHandlePointerDown = (e: FederatedPointerEvent): void => {

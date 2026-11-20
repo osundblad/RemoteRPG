@@ -85,6 +85,20 @@ export class Viewport {
     return { x: Math.round(this.clampX(p.x)), y: Math.round(this.clampY(p.y)) };
   }
 
+  /** The part of the map in the window, in map coordinates. */
+  viewRect(): { x: number; y: number; width: number; height: number } {
+    const topLeft = this.world.toLocal(new Point(0, 0));
+    const bottomRight = this.world.toLocal(
+      new Point(this.app.screen.width, this.app.screen.height),
+    );
+    return {
+      x: topLeft.x,
+      y: topLeft.y,
+      width: bottomRight.x - topLeft.x,
+      height: bottomRight.y - topLeft.y,
+    };
+  }
+
   /** The current view: the map point at the centre of the window and the zoom. */
   getView(): { centerX: number; centerY: number; scale: number } {
     const p = this.world.toLocal(new Point(this.app.screen.width / 2, this.app.screen.height / 2));

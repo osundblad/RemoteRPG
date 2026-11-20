@@ -18,6 +18,7 @@ import { canSeeSheet } from '../board/panels/character-sheet-panel';
 import { ConfirmDialog } from '../board/confirm-dialog';
 import { ErrorBanner } from '../board/error-banner';
 import { MapTabs } from '../board/map-tabs';
+import { placementAreas } from '../board/placement-areas';
 import { BoardNotes } from '../board/board-notes';
 import { JoinNotices, PcGiven } from '../board/join-notices';
 import {
@@ -240,6 +241,8 @@ interface SheetSource {
         (noteOpened)="notes()?.open($event)"
         (noteHovered)="hoverNote($event)"
         (pinged)="store.ping($event.x, $event.y, $event.pull)"
+        [placementAreas]="editedAreas()"
+        (placementAreaChanged)="commands.setPlacementArea($event.kind, $event.area)"
         [campaignStates]="store.board()?.states ?? []"
         [showStateTurns]="menus.showStateTurns()"
         (tokenHovered)="menus.tokenHover.set($event)"
@@ -258,10 +261,20 @@ interface SheetSource {
             (dismissed)="store.forgetNewPlayer($event)"
           />
         }
-        @if (undo.undoNotice(); as notice) {
-          <div class="undo-notice floating" role="status">
-            {{ notice.text }}
-            <button type="button" class="small" (click)="undo.undoFromNotice()">Undo</button>
+        @if (undo.undoNotice() || commands.placedNotice()) {
+          <div class="board-notices">
+            @if (undo.undoNotice(); as notice) {
+              <div class="board-notice floating" role="status">
+                {{ notice.text }}
+                <button type="button" class="small" (click)="undo.undoFromNotice()">Undo</button>
+              </div>
+            }
+            @if (commands.placedNotice(); as placed) {
+              <div class="board-notice floating" role="status">
+                {{ placed.text }}
+                <button type="button" class="small" (click)="commands.showPlaced()">Show</button>
+              </div>
+            }
           </div>
         }
         @if (showGettingStarted()) {
@@ -419,13 +432,22 @@ interface SheetSource {
       font-size: var(--text-sm);
     }
 
-    /* Offers to undo a deletion for a while, at the bottom of the board. */
-    .undo-notice {
+    /*
+     * Notices at the bottom of the board for a while: one offering to undo a deletion, one saying where new things went
+     * when that is out of view.
+     */
+    .board-notices {
       position: absolute;
       bottom: var(--space-lg);
       left: 50%;
       transform: translateX(-50%);
       z-index: var(--z-board-notice);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: var(--space-sm);
+    }
+    .board-notice {
       display: flex;
       align-items: center;
       gap: var(--space-md);
@@ -544,6 +566,10 @@ export class BoardPage implements BoardView {
     return this.canvas().viewCenter();
   }
 
+  viewRect(): { x: number; y: number; width: number; height: number } | null {
+    return this.canvas().viewRect();
+  }
+
   centerOn(x: number, y: number): void {
     this.canvas().centerOn(x, y);
   }
@@ -568,6 +594,17 @@ export class BoardPage implements BoardView {
    * The rules the board applies to the viewer. The GM in the player view gets a player's controls, but may still
    * draw and move every PC (the GM owns none).
    */
+  /**
+   * The shown map's placement areas while the GM edits them (in the GM's own view, never the player view); null the
+   * rest of the time.
+   */
+  protected readonly editedAreas = computed(() => {
+    const map = this.store.activeMap();
+    return map && this.commands.editingAreas() && this.store.seesAsGm()
+      ? placementAreas(map)
+      : null;
+  });
+
   protected readonly canvasSettings = computed(() => {
     const settings = this.store.board()?.settings ?? null;
     return settings && this.store.viewAsPlayers()

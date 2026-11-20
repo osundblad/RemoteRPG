@@ -187,7 +187,8 @@ public record CampaignArchive(
      * {@code turn}, missing from archives made before turns were tracked: those maps get turns off at Turn 1.
      * {@code statesEnabled} is missing from archives made before PC/NPC states; those maps have them off.
      * {@code stateTurnsGmOnly} is missing from archives made before it was an option; those maps show the turns left
-     * to the GM only.
+     * to the GM only. A null placement area ({@code pcArea}, {@code npcArea}, {@code objectArea}) is the default one;
+     * they are missing from archives made before maps had them.
      */
     public record MapEntry(
             UUID id,
@@ -219,7 +220,10 @@ public record CampaignArchive(
             Boolean turnsEnabled,
             Integer turn,
             Boolean statesEnabled,
-            Boolean stateTurnsGmOnly) {
+            Boolean stateTurnsGmOnly,
+            AreaDto pcArea,
+            AreaDto npcArea,
+            AreaDto objectArea) {
     }
 
     /**

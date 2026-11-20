@@ -89,9 +89,13 @@ export class BoardShortcuts {
     if (isTyping(event.target)) {
       return;
     }
-    // Escape always ends wall and line drawing, regardless of the configured shortcut.
+    // Escape always ends wall and line drawing, regardless of the configured shortcut, and then editing the placement
+    // areas.
     if (event.key === 'Escape') {
       if (this.board.canvas().endWallChain()) {
+        event.preventDefault();
+      } else if (this.commands.editingAreas()) {
+        this.commands.setEditingAreas(false);
         event.preventDefault();
       }
       return;

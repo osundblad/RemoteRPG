@@ -10,6 +10,7 @@ import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.dto.AdminSessionDto;
+import se.eris.rrpg.remoterpg.dto.AreaDto;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.BoardSnapshot;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
@@ -579,6 +580,9 @@ public class SessionService {
                 map.getTurn(),
                 map.isStatesEnabled(),
                 map.isStateTurnsGmOnly(),
+                AreaDto.from(map.getPcArea()),
+                AreaDto.from(map.getNpcArea()),
+                AreaDto.from(map.getObjectArea()),
                 tokens.findByMapIdOrderByCreatedAt(mapId).stream()
                         .filter(t -> seesAll || known.tokenVisible(t.getType(), t.isRevealed(), t.getX(), t.getY()))
                         .map(t -> seesAll ? TokenDto.from(t) : TokenDto.from(t).redacted(map.isStateTurnsGmOnly())).toList(),

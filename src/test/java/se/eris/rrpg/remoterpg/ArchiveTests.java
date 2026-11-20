@@ -18,7 +18,9 @@ import se.eris.rrpg.remoterpg.dto.AddStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.AddWallCommand;
 import se.eris.rrpg.remoterpg.dto.BackgroundColorCommand;
+import se.eris.rrpg.remoterpg.dto.AreaDto;
 import se.eris.rrpg.remoterpg.dto.DefaultVisionCommand;
+import se.eris.rrpg.remoterpg.dto.PlacementAreasCommand;
 import se.eris.rrpg.remoterpg.dto.SetActedCommand;
 import se.eris.rrpg.remoterpg.dto.SetTurnCommand;
 import se.eris.rrpg.remoterpg.dto.TurnsCommand;
@@ -159,6 +161,8 @@ class ArchiveTests {
         maps.setImage(gm, sessionId, mapId, background, 1400, 1050);
         maps.setBackgroundColor(gm, sessionId, mapId, new BackgroundColorCommand("#123abc"));
         maps.setDefaultVision(gm, sessionId, mapId, new DefaultVisionCommand(12));
+        maps.setPlacementAreas(gm, sessionId, mapId, new PlacementAreasCommand(new AreaDto(70, 140, 560, 140), null,
+                new AreaDto(700, 840, 490, 210)));
         UUID picture = images.store(gm, sessionId, TestImages.png("Goblin.png"), ImageType.TOKEN);
         UUID pc = board.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.PC, "Hero", "Brave", 105, 105,
                 "#ff0000", player.participantId(), null)).token().id();
@@ -393,6 +397,24 @@ class ArchiveTests {
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
         assertThat(sessions.snapshot(newGm, imported.sessionId()).maps().getFirst().backgroundColor())
                 .isEqualTo("#2b2d36");
+    }
+
+    @Test
+    void mapsFromArchivesMadeBeforePlacementAreasGetTheDefaultOnes() throws IOException {
+        maps.setPlacementAreas(gm, sessionId, mapId, new PlacementAreasCommand(new AreaDto(70, 70, 140, 140),
+                new AreaDto(70, 70, 140, 140), new AreaDto(70, 70, 140, 140)));
+        byte[] archive = rewrite(export(sessionId), campaign -> {
+            campaign.get("maps").forEach(map -> ((ObjectNode) map).remove(List.of("pcArea", "npcArea", "objectArea")));
+            return campaign;
+        });
+
+        SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
+
+        ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
+        MapBoardDto map = sessions.snapshot(newGm, imported.sessionId()).maps().getFirst();
+        assertThat(map.pcArea()).isNull();
+        assertThat(map.npcArea()).isNull();
+        assertThat(map.objectArea()).isNull();
     }
 
     @Test
@@ -784,6 +806,7 @@ class ArchiveTests {
                 map.originX(), map.originY(), map.worldWidth(), map.worldHeight(), map.showGrid(), map.gridColor(),
                 map.imageScale(), map.imageOffsetX(), map.imageOffsetY(), map.gridOpacity(), map.backgroundColor(),
                 map.defaultVisionRadius(), 0, map.turnsEnabled(), map.turn(), map.statesEnabled(), map.stateTurnsGmOnly(),
+                map.pcArea(), map.npcArea(), map.objectArea(),
                 List.of(), List.of(),
                 List.of(), List.of(), List.of(), map.fog());
         return new MapContent(settings,

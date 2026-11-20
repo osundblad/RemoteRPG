@@ -15,6 +15,7 @@ function fakePixi() {
     setWallColor: vi.fn(),
     setSelected: vi.fn(),
     setTool: vi.fn(),
+    setPlacementAreas: vi.fn(),
     setRotateHeld: vi.fn(),
     endWallChain: vi.fn(),
     isBusy: vi.fn(() => false),

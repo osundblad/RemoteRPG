@@ -29,6 +29,7 @@ import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
 import se.eris.rrpg.remoterpg.dto.DuplicateObjectCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CopyTokensCommand;
+import se.eris.rrpg.remoterpg.dto.SpotDto;
 import se.eris.rrpg.remoterpg.dto.EraseStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.MapDto;
 import se.eris.rrpg.remoterpg.dto.MapObjectDto;
@@ -213,7 +214,8 @@ public class BoardService {
     /**
      * GM only: copies tokens from the campaign's other maps onto this one, keeping their look, owner and picture. A copy
      * belongs to the same character as its source, so it shares its sheet and description; a character already on this
-     * map is not copied again. Copied NPCs start hidden from the players, like new ones.
+     * map is not copied again. Copied NPCs start hidden from the players, like new ones. Each goes to its place in
+     * {@code positions} when given, else they go side by side from {@code (x, y)}.
      */
     public List<BoardEvent> copyTokens(ParticipantPrincipal actor, UUID sessionId, UUID mapId, CopyTokensCommand cmd) {
         gmMap(actor, sessionId, mapId);
@@ -226,6 +228,16 @@ public class BoardService {
         }
         requireCoordinate(cmd.x());
         requireCoordinate(cmd.y());
+        List<SpotDto> positions = cmd.positions();
+        if (positions != null) {
+            if (positions.size() != ids.size() || positions.stream().anyMatch(Objects::isNull)) {
+                throw Errors.badRequest("A position is needed for every token");
+            }
+            positions.forEach(p -> {
+                requireCoordinate(p.x());
+                requireCoordinate(p.y());
+            });
+        }
         List<Token> here = tokens.findByMapIdOrderByCreatedAt(mapId);
         Set<UUID> present = here.stream().map(Token::getCharacterId).collect(Collectors.toCollection(HashSet::new));
         List<Token> sources = tokens.findAllById(ids).stream()
@@ -239,9 +251,10 @@ public class BoardService {
         List<BoardEvent> events = new ArrayList<>();
         for (int i = 0; i < sources.size(); i++) {
             Token source = sources.get(i);
-            double x = cmd.x() + i * COPY_SPREAD;
-            requireCoordinate(x);
-            Token copy = new Token(sessionId, mapId, source.getType(), source.getLabel(), x, cmd.y(),
+            SpotDto spot = positions == null ? new SpotDto(cmd.x() + i * COPY_SPREAD, cmd.y())
+                    : positions.get(ids.indexOf(source.getId()));
+            requireCoordinate(spot.x());
+            Token copy = new Token(sessionId, mapId, source.getType(), source.getLabel(), spot.x(), spot.y(),
                     source.getColor(), source.getOwnerParticipantId(), source.getImageId());
             copy.setCharacterId(source.getCharacterId());
             copy.setDescription(source.getDescription());

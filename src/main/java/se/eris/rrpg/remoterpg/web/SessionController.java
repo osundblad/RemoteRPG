@@ -464,7 +464,8 @@ public class SessionController {
 
     /**
      * GM only: puts the objects of an archive from the object generator page on the map, hidden, around
-     * ({@code x}, {@code y}) in board pixels (the GM's view), with their images in the image library. Returns how
+     * ({@code x}, {@code y}) in board pixels, or from there as the block's top left corner ({@code fromCorner}: the
+     * map's objects placement area), with their images in the image library. Returns how
      * many were added; everybody gets them as they would one added on the board.
      */
     @PostMapping(value = "/sessions/{sessionId}/maps/{mapId}/objects/import",
@@ -473,11 +474,13 @@ public class SessionController {
                                               @RequestParam("file") MultipartFile file,
                                               @RequestParam(value = "x", defaultValue = "0") double x,
                                               @RequestParam(value = "y", defaultValue = "0") double y,
+                                              @RequestParam(value = "fromCorner", defaultValue = "false")
+                                              boolean fromCorner,
                                               Principal principal) throws IOException {
         List<BoardEvent> events;
         try (InputStream in = file.getInputStream()) {
             events = objectImports.importObjects(Principals.from(principal), sessionId, mapId,
-                    file.getOriginalFilename(), in, x, y);
+                    file.getOriginalFilename(), in, x, y, fromCorner);
         }
         events.forEach(event -> publisher.publish(sessionId, event));
         return Map.of("added", events.size());

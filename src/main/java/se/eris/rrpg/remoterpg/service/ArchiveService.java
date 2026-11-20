@@ -17,6 +17,7 @@ import se.eris.rrpg.remoterpg.domain.Stroke;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.Wall;
+import se.eris.rrpg.remoterpg.dto.AreaDto;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.FogEntry;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive.GearEntry;
@@ -333,7 +334,10 @@ public class ArchiveService {
                 map.isTurnsEnabled(),
                 map.getTurn(),
                 map.isStatesEnabled(),
-                map.isStateTurnsGmOnly());
+                map.isStateTurnsGmOnly(),
+                AreaDto.from(map.getPcArea()),
+                AreaDto.from(map.getNpcArea()),
+                AreaDto.from(map.getObjectArea()));
     }
 
     private static ZipEntry uncompressed(String name, byte[] data) {
@@ -633,6 +637,9 @@ public class ArchiveService {
         map.setTurn(turn);
         map.setStatesEnabled(Boolean.TRUE.equals(entry.statesEnabled()));
         map.setStateTurnsGmOnly(!Boolean.FALSE.equals(entry.stateTurnsGmOnly()));
+        map.setPcArea(MapService.placementArea(entry.pcArea()));
+        map.setNpcArea(MapService.placementArea(entry.npcArea()));
+        map.setObjectArea(MapService.placementArea(entry.objectArea()));
         map.setCreatedAt(createdAt(entry.createdAt()));
         UUID mapId = maps.save(map).getId();
 

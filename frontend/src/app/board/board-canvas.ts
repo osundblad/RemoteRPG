@@ -14,6 +14,7 @@ import {
   CampaignState,
   ImageUrlBuilder,
   MapState,
+  PlacementArea,
   SessionInfo,
   SessionSettings,
   WallKind,
@@ -22,6 +23,7 @@ import {
 import { Bounds } from './board-growth';
 import { PixiBoard, Tool, TOKEN_IMAGE_SIZE } from './pixi-board';
 import { unexploredFog } from './fog-mask';
+import { PlacementAreas, PlacementKind } from './placement-areas';
 
 export interface TokenMove {
   tokenId: string;
@@ -146,6 +148,10 @@ export class BoardCanvas implements OnDestroy {
   readonly campaignStates = input<readonly CampaignState[]>([]);
   /** Whether the badges show how many turns the states have left. */
   readonly showStateTurns = input(true);
+  /** The GM editing the map's placement areas: the areas to show and drag; null the rest of the time. */
+  readonly placementAreas = input<PlacementAreas | null>(null);
+  /** A placement area moved or resized by the GM, in board pixels. */
+  readonly placementAreaChanged = output<{ kind: PlacementKind; area: PlacementArea }>();
 
   readonly tokenMoved = output<TokenMove>();
   readonly objectSelected = output<string | null>();
@@ -287,12 +293,24 @@ export class BoardCanvas implements OnDestroy {
       this.pixi.setTool(this.tool());
     });
 
+    effect(() => {
+      const areas = this.placementAreas();
+      if (this.ready() && this.pixi) {
+        this.pixi.setPlacementAreas(areas);
+      }
+    });
+
     afterNextRender(() => void this.init());
   }
 
   /** Centre of the visible area in map coordinates; where new tokens should appear. */
   viewCenter(): { x: number; y: number } {
     return this.pixi?.viewCenter() ?? { x: 100, y: 100 };
+  }
+
+  /** The part of the map in the window, in map coordinates; null before the board is drawn. */
+  viewRect(): { x: number; y: number; width: number; height: number } | null {
+    return this.pixi?.viewRect() ?? null;
   }
 
   resetView(): void {
@@ -377,6 +395,7 @@ export class BoardCanvas implements OnDestroy {
         this.noteHovered.emit({ noteId, x: clientX, y: clientY }),
       pictureChanged: (size) => this.picture.set(size),
       ping: (x, y, pull) => this.pinged.emit({ x, y, pull }),
+      placementAreaChanged: (kind, area) => this.placementAreaChanged.emit({ kind, area }),
       hoverToken: (tokenId, x, y, radius) => {
         if (!tokenId) {
           this.tokenHovered.emit(null);

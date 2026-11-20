@@ -3,12 +3,14 @@ import {
   Fog,
   MapObject,
   Note,
+  PlacementArea,
   Stroke,
   Token,
   Wall,
   WallKind,
 } from '../../core/models';
 import { Segment } from '../geometry';
+import type { PlacementKind } from '../placement-areas';
 
 /**
  * How large a copy of a token's picture is asked for (its shorter side, in pixels). A token is drawn 56 pixels across,
@@ -79,6 +81,9 @@ export interface BoardCallbacks {
 
   /** Press and hold, or Alt+click, with the select tool: point at a spot for everybody. Shift asks to pull views along. */
   ping(x: number, y: number, pull: boolean): void;
+
+  /** The GM moved or resized a placement area while editing them: where it is now, in board pixels. */
+  placementAreaChanged(kind: PlacementKind, area: PlacementArea): void;
 }
 
 export interface RenderState {

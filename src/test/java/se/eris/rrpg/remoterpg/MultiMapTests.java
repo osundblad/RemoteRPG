@@ -15,6 +15,7 @@ import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.AddWallCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CopyTokensCommand;
+import se.eris.rrpg.remoterpg.dto.SpotDto;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
@@ -40,6 +41,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 /** A campaign has several maps; the GM decides which ones the players know about. */
 @Import(TestcontainersConfiguration.class)
@@ -186,6 +188,23 @@ class MultiMapTests {
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
         assertThatThrownBy(() -> board.copyTokens(gm, sessionId, dungeon,
                 new CopyTokensCommand(java.util.Arrays.asList(aria, null), 0, 0)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+    }
+
+    @Test
+    void copiesGoWhereTheClientPutsThem_inThePlacementAreas() {
+        UUID aria = board.addToken(gm, sessionId, town, new AddTokenCommand(TokenType.PC, "Aria", null, 10, 10,
+                "#ff0000", player.participantId(), null)).token().id();
+        UUID rat = board.addToken(gm, sessionId, town, new AddTokenCommand(TokenType.NPC, "Rat", null, 10, 10,
+                "#777777", null, null)).token().id();
+
+        List<BoardEvent> copied = board.copyTokens(gm, sessionId, dungeon, new CopyTokensCommand(List.of(aria, rat),
+                0, 0, List.of(new SpotDto(35, 35), new SpotDto(35, 1365))));
+
+        assertThat(copied).extracting(e -> e.token().label(), e -> e.token().x(), e -> e.token().y())
+                .containsExactly(tuple("Aria", 35.0, 35.0), tuple("Rat", 35.0, 1365.0));
+        assertThatThrownBy(() -> board.copyTokens(gm, sessionId, town, new CopyTokensCommand(List.of(aria), 0, 0,
+                List.of())))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
     }
 

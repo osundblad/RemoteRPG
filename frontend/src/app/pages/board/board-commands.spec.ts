@@ -4,10 +4,12 @@ import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { BoardStore } from '../../core/board.store';
 import { MapState, NewToken, Token } from '../../core/models';
+import { NewObject } from '../../board/panels/object-panel';
 import {
   BoardCommands,
   expandRange,
   importableTokens,
+  placedText,
   tokenUpdate,
   uploadFailure,
 } from './board-commands';
@@ -138,11 +140,34 @@ describe('uploadFailure', () => {
   });
 });
 
+describe('placedText', () => {
+  it('names one thing, and counts several of one kind or of more', () => {
+    expect(placedText({ pc: 1, npc: 0, object: 0 }, 'Aria')).toBe('Aria is in the PC area.');
+    expect(placedText({ pc: 0, npc: 0, object: 1 }, null)).toBe(
+      'A new object is in the object area.',
+    );
+    expect(placedText({ pc: 0, npc: 3, object: 0 }, null)).toBe('3 new NPCs are in the NPC area.');
+    expect(placedText({ pc: 0, npc: 3, object: 1 }, null)).toBe(
+      '3 new NPCs and 1 new object are in their placement areas.',
+    );
+    expect(placedText({ pc: 1, npc: 2, object: 4 }, null)).toBe(
+      '1 new PC, 2 new NPCs and 4 new objects are in their placement areas.',
+    );
+  });
+});
+
 describe('BoardCommands', () => {
   function setup() {
+    // Two boards of 30 by 20 squares; Pip stands in the second square of the NPC area of the first.
+    const size = { originX: 0, originY: 0, worldWidth: 30 * 70, worldHeight: 20 * 70 };
     const maps = signal([
-      { id: 'm1', tokens: [{ ...base, id: 'pip', label: 'Pip' }], objects: [] },
-      { id: 'm2', tokens: [], objects: [] },
+      {
+        id: 'm1',
+        ...size,
+        tokens: [{ ...base, id: 'pip', label: 'Pip', x: 105, y: 18 * 70 + 35 }],
+        objects: [],
+      },
+      { id: 'm2', ...size, tokens: [], objects: [] },
     ] as unknown as MapState[]);
     const shownMap = signal('m1');
     let uploaded!: (imageId: string) => void;
@@ -154,10 +179,20 @@ describe('BoardCommands', () => {
       lastError: signal<string | null>(null),
       uploadImage: vi.fn(() => new Promise<string>((resolve) => (uploaded = resolve))),
       addToken: vi.fn(),
+      addObject: vi.fn(),
+      copyTokens: vi.fn(),
+      setPlacementAreas: vi.fn(),
+      importObjects: vi.fn(() => Promise.resolve(1)),
       removeToken: vi.fn(),
       updateToken: vi.fn(),
     };
-    const view = { viewCenter: vi.fn(() => ({ x: 400, y: 300 })) };
+    // The view shows the middle of the board, away from the placement areas along its edges.
+    const viewRect = signal({ x: 700, y: 350, width: 700, height: 700 });
+    const view = {
+      viewCenter: vi.fn(() => ({ x: 400, y: 300 })),
+      viewRect: vi.fn(() => viewRect()),
+      centerOn: vi.fn(),
+    };
     const undo = { deleted: vi.fn() };
     TestBed.configureTestingModule({
       providers: [
@@ -177,6 +212,9 @@ describe('BoardCommands', () => {
       selection: TestBed.inject(BoardSelection),
       store,
       undo,
+      view,
+      viewRect,
+      maps,
       shownMap,
       upload,
     };
@@ -206,6 +244,124 @@ describe('BoardCommands', () => {
     ]);
     const [first, second] = store.addToken.mock.calls.map(([t]) => t);
     expect(first.x !== second.x || first.y !== second.y).toBe(true); // not on top of each other
+  });
+
+  it("puts new NPCs on free squares of the map's NPC area, and new PCs in its PC area", async () => {
+    const { commands, store } = setup();
+
+    await commands.addToken({ ...newNpc, image: null });
+    await commands.addToken({ ...newNpc, type: 'PC', label: 'Aria', image: null });
+
+    // The NPC area is the bottom two rows; Pip stands on its second square.
+    expect(store.addToken.mock.calls.map(([t]) => [t.label, t.x, t.y])).toEqual([
+      ['Orc 1', 35, 18 * 70 + 35],
+      ['Orc 2', 175, 18 * 70 + 35],
+      ['Aria', 35, 35],
+    ]);
+  });
+
+  it('says where new tokens went when that is out of view, and shows them on request', async () => {
+    const { commands, view, viewRect } = setup();
+
+    await commands.addToken({ ...newNpc, image: null });
+
+    expect(commands.placedNotice()).toEqual({
+      text: '2 new NPCs are in the NPC area.',
+      x: 35,
+      y: 18 * 70 + 35,
+    });
+    commands.showPlaced();
+    expect(view.centerOn).toHaveBeenCalledWith(35, 18 * 70 + 35);
+    expect(commands.placedNotice()).toBeNull();
+
+    // In view, there is nothing to say.
+    viewRect.set({ x: 0, y: 0, width: 30 * 70, height: 20 * 70 });
+    await commands.addToken({ ...newNpc, label: 'Rat', image: null });
+    expect(commands.placedNotice()).toBeNull();
+  });
+
+  it('counts what is added out of view one after the other in the one notice, and starts over once it is gone', async () => {
+    const { commands } = setup();
+
+    await commands.addToken({ ...newNpc, type: 'PC', label: 'Aria', image: null });
+    expect(commands.placedNotice()?.text).toBe('Aria is in the PC area.');
+    await commands.addToken({ ...newNpc, type: 'PC', label: 'Bram', image: null });
+    expect(commands.placedNotice()?.text).toBe('2 new PCs are in the PC area.');
+    await commands.addToken({ ...newNpc, image: null });
+    expect(commands.placedNotice()).toMatchObject({
+      text: '2 new PCs and 2 new NPCs are in their placement areas.',
+      x: 35, // Show goes to the latest: the first new NPC
+      y: 18 * 70 + 35,
+    });
+
+    commands.dismissPlaced();
+    await commands.addToken({ ...newNpc, label: 'Rat', image: null });
+    expect(commands.placedNotice()?.text).toBe('Rat is in the NPC area.');
+  });
+
+  it("puts new objects side by side in the map's objects area", async () => {
+    const { commands, store } = setup();
+
+    await commands.addObject({
+      name: 'Chair [1-2]',
+      image: null,
+      imageId: null,
+      width: 1,
+      height: 1,
+      round: false,
+      color: '#808080',
+    } as unknown as NewObject);
+
+    // The objects area is the right half of the bottom two rows.
+    expect(store.addObject.mock.calls.map(([o]) => [o.name, o.x, o.y])).toEqual([
+      ['Chair 1', 15 * 70 + 35, 18 * 70 + 35],
+      ['Chair 2', 16 * 70 + 35, 18 * 70 + 35],
+    ]);
+    expect(commands.placedNotice()?.text).toBe('2 new objects are in the object area.');
+  });
+
+  it('copies PCs to the PC area and NPCs to the NPC area', () => {
+    const { commands, store, maps } = setup();
+    maps.update((all) => [
+      all[0],
+      {
+        ...all[1],
+        tokens: [
+          { ...base, id: 'aria', type: 'PC', label: 'Aria' },
+          { ...base, id: 'rat', type: 'NPC', label: 'Rat' },
+        ],
+      },
+    ]);
+
+    commands.importTokens(['rat', 'aria']);
+
+    expect(store.copyTokens).toHaveBeenCalledWith(['rat', 'aria'], 400, 300, [
+      { x: 35, y: 18 * 70 + 35 },
+      { x: 35, y: 35 },
+    ]);
+  });
+
+  it("stores a moved placement area, keeping the map's other areas as they are", () => {
+    const { commands, store, maps } = setup();
+    const own = { x: 0, y: 0, width: 140, height: 140 };
+    maps.update(([first, second]) => [{ ...first, objectArea: own }, second]);
+
+    commands.setPlacementArea('pc', { x: 70, y: 70, width: 280, height: 140 });
+    commands.setPlacementArea('object', null);
+
+    expect(store.setPlacementAreas.mock.calls).toEqual([
+      [{ pcArea: { x: 70, y: 70, width: 280, height: 140 }, npcArea: null, objectArea: own }],
+      [{ pcArea: null, npcArea: null, objectArea: null }],
+    ]);
+  });
+
+  it("imports a zip's objects in rows from the corner of the objects area", async () => {
+    const { commands, store } = setup();
+    const file = new File(['x'], 'Forest.objects.zip');
+
+    await commands.importObjects(file);
+
+    expect(store.importObjects).toHaveBeenCalledWith(file, 15 * 70, 18 * 70, true);
   });
 
   it('removes a token at once, offering to undo it, and lets go of it when it was selected', () => {

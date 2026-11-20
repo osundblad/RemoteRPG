@@ -70,13 +70,21 @@ public class ObjectImportService {
         this.json = json;
     }
 
+    /** As {@link #importObjects(ParticipantPrincipal, UUID, UUID, String, InputStream, double, double, boolean)}, centred. */
+    public List<BoardEvent> importObjects(ParticipantPrincipal actor, UUID sessionId, UUID mapId, String archiveName,
+                                          InputStream in, double x, double y) {
+        return importObjects(actor, sessionId, mapId, archiveName, in, x, y, false);
+    }
+
     /**
-     * GM only: adds the archive's objects to the map, around ({@code x}, {@code y}) in board pixels, all or none.
-     * {@code archiveName} names the image folder. Returns an "object added" event per object, for everybody.
+     * GM only: adds the archive's objects to the map, all or none: around ({@code x}, {@code y}) in board pixels, or
+     * with ({@code x}, {@code y}) as the top left corner of the block ({@code fromCorner}, for the map's objects
+     * placement area). {@code archiveName} names the image folder. Returns an "object added" event per object, for
+     * everybody.
      */
     @Transactional
     public List<BoardEvent> importObjects(ParticipantPrincipal actor, UUID sessionId, UUID mapId, String archiveName,
-                                          InputStream in, double x, double y) {
+                                          InputStream in, double x, double y, boolean fromCorner) {
         Access.requireGm(actor, sessionId);
         if (mapId == null || maps.findByIdAndSessionId(mapId, sessionId).isEmpty()) {
             throw Errors.notFound("Map not found");
@@ -119,7 +127,7 @@ public class ObjectImportService {
             }
             placed.add(object);
         }
-        layOut(placed, x, y);
+        layOut(placed, x, y, fromCorner);
         List<BoardEvent> events = new ArrayList<>();
         boolean affectsVision = false;
         for (MapObject object : objects.saveAll(placed)) {
@@ -177,6 +185,15 @@ public class ObjectImportService {
      * them, the whole block centred on ({@code x}, {@code y}).
      */
     static void layOut(List<MapObject> placed, double x, double y) {
+        layOut(placed, x, y, false);
+    }
+
+    /**
+     * Places the objects in rows of at most {@value #ROW_SQUARES} squares, left to right with a little space between
+     * them: the whole block centred on ({@code x}, {@code y}), or with its rows starting at ({@code x}, {@code y}), the
+     * block's top left corner ({@code fromCorner}).
+     */
+    static void layOut(List<MapObject> placed, double x, double y, boolean fromCorner) {
         List<List<MapObject>> rows = new ArrayList<>();
         List<MapObject> row = new ArrayList<>();
         double rowWidth = 0;
@@ -191,10 +208,10 @@ public class ObjectImportService {
         }
         rows.add(row);
         double totalHeight = rows.stream().mapToDouble(ObjectImportService::rowHeight).sum() + GAP_SQUARES * (rows.size() - 1);
-        double top = y / MapService.SQUARE - totalHeight / 2;
+        double top = y / MapService.SQUARE - (fromCorner ? 0 : totalHeight / 2);
         for (List<MapObject> r : rows) {
             double width = r.stream().mapToDouble(MapObject::getWidth).sum() + GAP_SQUARES * (r.size() - 1);
-            double left = x / MapService.SQUARE - width / 2;
+            double left = x / MapService.SQUARE - (fromCorner ? 0 : width / 2);
             double height = rowHeight(r);
             for (MapObject object : r) {
                 // Kept on the board: objects laid out round a spot near its edge may otherwise reach past it.

@@ -142,6 +142,14 @@ export interface Stroke {
 }
 
 /** A map of the campaign, without its content. */
+/** A rectangle of a map in board pixels, whole squares: where new PCs, NPCs or objects are put. */
+export interface PlacementArea {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 export interface MapInfo {
   id: string;
   name: string;
@@ -187,6 +195,13 @@ export interface MapInfo {
   stateTurnsGmOnly: boolean;
   /** Whether the players know about this map. The GM can hide and show maps. */
   revealed: boolean;
+  /**
+   * Where new PCs, NPCs and objects are put; null (or missing, from an older server) for the default area, worked out
+   * from the board's size (see placementAreas).
+   */
+  pcArea?: PlacementArea | null;
+  npcArea?: PlacementArea | null;
+  objectArea?: PlacementArea | null;
   /** The place of the map's tab, lowest leftmost. */
   sortOrder: number;
 }

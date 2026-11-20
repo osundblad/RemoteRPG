@@ -1,0 +1,190 @@
+import { MapInfo, MapObject, PlacementArea, Token, TokenType } from '../core/models';
+import { SQUARE_PX } from './board-growth';
+import { Spot } from './free-spots';
+
+/** What a placement area is for: new PCs, new NPCs or new objects. */
+export type PlacementKind = 'pc' | 'npc' | 'object';
+
+/** The kinds in the order they are drawn and edited. */
+export const PLACEMENT_KINDS: readonly PlacementKind[] = ['pc', 'npc', 'object'];
+
+/** What each kind of area is called, on the board and in notices. */
+export const PLACEMENT_NAMES: Record<PlacementKind, string> = {
+  pc: 'PCs',
+  npc: 'NPCs',
+  object: 'Objects',
+};
+
+/** The three placement areas of a map, as they apply now. */
+export type PlacementAreas = Record<PlacementKind, PlacementArea>;
+
+/** The part of a map that is board: from its origin, its width and height. */
+type Board = Pick<MapInfo, 'originX' | 'originY' | 'worldWidth' | 'worldHeight'>;
+
+/** How many squares high the default areas are. */
+const DEFAULT_ROWS = 2;
+/** How many squares wide the default PC area is. */
+const DEFAULT_PC_COLS = 8;
+/** Below this many squares across, the NPC and object areas each take the whole width rather than half. */
+const HALF_WIDTH_FROM = 16;
+/** How far beyond its area the search for a free place goes, in rows, before it gives up and stacks. */
+const MAX_SPILL_ROWS = 60;
+
+/**
+ * The areas a map starts with: PCs in the top left corner (8 by 2 squares), NPCs along the bottom left and objects
+ * along the bottom right (2 squares high, half the board wide each). On a board under 16 squares across the NPC and
+ * object areas each take the whole width, and so lie on top of each other.
+ */
+export function defaultAreas(board: Board): PlacementAreas {
+  const cols = Math.max(1, Math.floor(board.worldWidth / SQUARE_PX));
+  const rows = Math.max(1, Math.floor(board.worldHeight / SQUARE_PX));
+  const high = Math.min(DEFAULT_ROWS, rows);
+  const bottom = board.originY + (rows - high) * SQUARE_PX;
+  const half = cols >= HALF_WIDTH_FROM ? Math.floor(cols / 2) : cols;
+  return {
+    pc: {
+      x: board.originX,
+      y: board.originY,
+      width: Math.min(DEFAULT_PC_COLS, cols) * SQUARE_PX,
+      height: high * SQUARE_PX,
+    },
+    npc: { x: board.originX, y: bottom, width: half * SQUARE_PX, height: high * SQUARE_PX },
+    object:
+      cols >= HALF_WIDTH_FROM
+        ? {
+            x: board.originX + half * SQUARE_PX,
+            y: bottom,
+            width: (cols - half) * SQUARE_PX,
+            height: high * SQUARE_PX,
+          }
+        : { x: board.originX, y: bottom, width: cols * SQUARE_PX, height: high * SQUARE_PX },
+  };
+}
+
+/**
+ * The areas that apply on the map: its own where the GM set them, else the defaults, kept on the board (an area larger
+ * than the board shrinks to it, one beyond its edge moves inside).
+ */
+export function placementAreas(map: MapInfo): PlacementAreas {
+  const defaults = defaultAreas(map);
+  const own: Record<PlacementKind, PlacementArea | null | undefined> = {
+    pc: map.pcArea,
+    npc: map.npcArea,
+    object: map.objectArea,
+  };
+  const areas = {} as PlacementAreas;
+  for (const kind of PLACEMENT_KINDS) {
+    areas[kind] = onBoard(own[kind] ?? defaults[kind], map);
+  }
+  return areas;
+}
+
+/** The area, moved and if need be shrunk so that it lies on the board. */
+export function onBoard(area: PlacementArea, board: Board): PlacementArea {
+  const width = Math.min(area.width, board.worldWidth);
+  const height = Math.min(area.height, board.worldHeight);
+  return {
+    x: clamp(area.x, board.originX, board.originX + board.worldWidth - width),
+    y: clamp(area.y, board.originY, board.originY + board.worldHeight - height),
+    width,
+    height,
+  };
+}
+
+/** The area for a new PC or NPC. */
+export function tokenKind(type: TokenType): PlacementKind {
+  return type === 'PC' ? 'pc' : 'npc';
+}
+
+/** A rectangle in board pixels. */
+export interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** The square a token stands on, around its centre. */
+export function tokenRect(token: Pick<Token, 'x' | 'y'>): Rect {
+  return {
+    x: token.x - SQUARE_PX / 2,
+    y: token.y - SQUARE_PX / 2,
+    width: SQUARE_PX,
+    height: SQUARE_PX,
+  };
+}
+
+/** The box an object covers, turned as it is, around its centre. */
+export function objectRect(o: Pick<MapObject, 'x' | 'y' | 'width' | 'height' | 'rotation'>): Rect {
+  const turn = (o.rotation * Math.PI) / 180;
+  const cos = Math.abs(Math.cos(turn));
+  const sin = Math.abs(Math.sin(turn));
+  const width = (o.width * cos + o.height * sin) * SQUARE_PX;
+  const height = (o.width * sin + o.height * cos) * SQUARE_PX;
+  return { x: o.x - width / 2, y: o.y - height / 2, width, height };
+}
+
+/** A thing to put down, in squares across and down (fractions allowed). */
+export interface Footprint {
+  width: number;
+  height: number;
+}
+
+/**
+ * Where to put new things in an area: for each, the centre of the first free place, filling the area's rows from the
+ * top, left to right, a square at a time. Nothing lands on what is there ({@code occupied}) or on what was placed
+ * before it. A full area spills over into the rows next to it, towards the middle of the board (below an area in the
+ * top half, above one in the bottom half), as far as the board goes; past that, what is left goes to the area's corner.
+ */
+export function areaSpots(
+  area: PlacementArea,
+  board: Board,
+  footprints: readonly Footprint[],
+  occupied: readonly Rect[],
+): Spot[] {
+  const taken = [...occupied];
+  const cols = Math.max(1, Math.round(area.width / SQUARE_PX));
+  const rows = Math.max(1, Math.round(area.height / SQUARE_PX));
+  const towardsMiddle = area.y + area.height / 2 > board.originY + board.worldHeight / 2 ? -1 : 1;
+  const rowOrder: number[] = [];
+  for (let r = 0; r < rows; r++) {
+    rowOrder.push(r);
+  }
+  for (let n = 1; n <= MAX_SPILL_ROWS; n++) {
+    rowOrder.push(towardsMiddle > 0 ? rows - 1 + n : -n);
+  }
+  return footprints.map((footprint) => {
+    const width = footprint.width * SQUARE_PX;
+    const height = footprint.height * SQUARE_PX;
+    const lastCol = Math.max(0, cols - Math.ceil(footprint.width - 1e-9));
+    for (const r of rowOrder) {
+      const y = area.y + r * SQUARE_PX;
+      if (y < board.originY || y + height > board.originY + board.worldHeight + 1e-6) {
+        continue;
+      }
+      for (let c = 0; c <= lastCol; c++) {
+        const rect = { x: area.x + c * SQUARE_PX, y, width, height };
+        if (taken.every((t) => !overlaps(t, rect))) {
+          taken.push(rect);
+          return { x: rect.x + width / 2, y: rect.y + height / 2 };
+        }
+      }
+    }
+    return { x: area.x + width / 2, y: area.y + height / 2 };
+  });
+}
+
+/** Whether two rectangles share more than an edge. */
+function overlaps(a: Rect, b: Rect): boolean {
+  const e = 0.5;
+  return (
+    a.x < b.x + b.width - e &&
+    b.x < a.x + a.width - e &&
+    a.y < b.y + b.height - e &&
+    b.y < a.y + a.height - e
+  );
+}
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}

@@ -4,13 +4,17 @@ import se.eris.rrpg.remoterpg.domain.GameMap;
 
 import java.util.UUID;
 
-/** A map of the campaign without its content. The board covers {@code originX..originX + worldWidth}, likewise y. */
+/**
+ * A map of the campaign without its content. The board covers {@code originX..originX + worldWidth}, likewise y. The
+ * placement areas are null where the map uses the default one.
+ */
 public record MapDto(UUID id, String name, UUID mapImageId, boolean fogEnabled, boolean autoRecalculateFog,
                      boolean revealed, int originX, int originY, int worldWidth, int worldHeight,
                      boolean showGrid, String gridColor,
                      double imageScale, int imageOffsetX, int imageOffsetY,
                      double gridOpacity, String backgroundColor, int defaultVisionRadius, int sortOrder,
-                     boolean turnsEnabled, int turn, boolean statesEnabled, boolean stateTurnsGmOnly) {
+                     boolean turnsEnabled, int turn, boolean statesEnabled, boolean stateTurnsGmOnly,
+                     AreaDto pcArea, AreaDto npcArea, AreaDto objectArea) {
 
     public static MapDto from(GameMap m) {
         return new MapDto(m.getId(), m.getName(), m.getMapImageId(), m.isFogEnabled(), m.isAutoRecalculateFog(),
@@ -18,6 +22,7 @@ public record MapDto(UUID id, String name, UUID mapImageId, boolean fogEnabled, 
                 m.isShowGrid(), m.getGridColor(),
                 m.getImageScale(), m.getImageOffsetX(), m.getImageOffsetY(),
                 m.getGridOpacity(), m.getBackgroundColor(), m.getDefaultVisionRadius(), m.getSortOrder(),
-                m.isTurnsEnabled(), m.getTurn(), m.isStatesEnabled(), m.isStateTurnsGmOnly());
+                m.isTurnsEnabled(), m.getTurn(), m.isStatesEnabled(), m.isStateTurnsGmOnly(),
+                AreaDto.from(m.getPcArea()), AreaDto.from(m.getNpcArea()), AreaDto.from(m.getObjectArea()));
     }
 }

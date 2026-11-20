@@ -43,6 +43,7 @@ import {
   MapState,
   Note,
   Participant,
+  PlacementArea,
   Role,
   Roll,
   ServerError,
@@ -483,9 +484,17 @@ export class BoardStore {
     this.sendToMap('token/add', command, mapId);
   }
 
-  /** GM only: copies tokens from other maps onto the shown one, side by side from (x, y), as the same characters. */
-  copyTokens(tokenIds: string[], x: number, y: number): void {
-    this.sendToMap('token/copy', { tokenIds, x, y });
+  /**
+   * GM only: copies tokens from other maps onto the shown one, as the same characters: each to its place in
+   * {@code positions} (in the order of the ids), or side by side from (x, y) without them.
+   */
+  copyTokens(
+    tokenIds: string[],
+    x: number,
+    y: number,
+    positions: { x: number; y: number }[] | null = null,
+  ): void {
+    this.sendToMap('token/copy', { tokenIds, x, y, positions });
   }
 
   updateSettings(settings: SessionSettings): void {
@@ -784,11 +793,24 @@ export class BoardStore {
     return `${location.origin}/#/join/${joinCode}?${query.toString()}`;
   }
 
-  /** GM: puts the objects of a zip from the object generator page on the shown map, around (x, y). */
-  async importObjects(file: File, x: number, y: number): Promise<number> {
+  /**
+   * GM: puts the objects of a zip from the object generator page on the shown map, around (x, y), or in rows from
+   * there as their top left corner ({@code fromCorner}).
+   */
+  async importObjects(file: File, x: number, y: number, fromCorner = false): Promise<number> {
     const sessionId = this.requireSessionId();
     const mapId = this.requireMapId();
-    return (await firstValueFrom(this.api.importObjects(sessionId, mapId, file, x, y))).added;
+    return (await firstValueFrom(this.api.importObjects(sessionId, mapId, file, x, y, fromCorner)))
+      .added;
+  }
+
+  /** GM: where the shown map puts new PCs, NPCs and objects; null for the default area. */
+  setPlacementAreas(areas: {
+    pcArea: PlacementArea | null;
+    npcArea: PlacementArea | null;
+    objectArea: PlacementArea | null;
+  }): void {
+    this.sendToMap('placement-areas', areas);
   }
 
   /**

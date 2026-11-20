@@ -32,6 +32,8 @@ class FakeCanvas {
   readonly selectedObjectId = input<unknown>();
   readonly campaignStates = input<unknown>();
   readonly showStateTurns = input<unknown>();
+  readonly placementAreas = input<unknown>();
+  readonly placementAreaChanged = output<unknown>();
   readonly tokenSelected = output<unknown>();
   readonly objectSelected = output<unknown>();
   readonly tokenMoved = output<unknown>();
@@ -55,6 +57,7 @@ class FakeCanvas {
   readonly objectMenuRequested = output<unknown>();
 
   readonly viewCenter = vi.fn(() => ({ x: 100, y: 200 }));
+  readonly viewRect = vi.fn(() => ({ x: 0, y: 0, width: 2100, height: 1400 }));
   readonly centerOn = vi.fn();
   readonly resetView = vi.fn();
   readonly contentBounds = vi.fn(() => null);
@@ -97,6 +100,8 @@ const snapshot = {
       name: 'Town',
       revealed: true,
       sortOrder: 0,
+      originX: 0,
+      originY: 0,
       worldWidth: 2100,
       worldHeight: 1400,
       tokens: [
@@ -193,7 +198,7 @@ describe('BoardPage wiring', () => {
     button('Delete Pip').click();
     fixture.detectChanges();
     expect(socket.sent.at(-1)).toBe('map/m1/token/remove');
-    expect(root.querySelector('.undo-notice')?.textContent).toContain('Pip deleted');
+    expect(root.querySelector('.board-notice')?.textContent).toContain('Pip deleted');
 
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true }));
     expect(socket.sent.at(-1)).toBe('undo/restore');
@@ -210,6 +215,29 @@ describe('BoardPage wiring', () => {
     expect(root.querySelector('[role=dialog]')?.textContent).toContain(
       'Cara will be removed from the game.',
     );
+  });
+
+  it("shows the map's placement areas on the board while the GM edits them, and stores a moved one", async () => {
+    const { fixture, root, canvas, socket, button } = await setup();
+    expect(canvas.placementAreas()).toBeNull();
+    button('Map section').click();
+    fixture.detectChanges();
+
+    [...root.querySelectorAll('button')]
+      .find((b) => b.textContent?.trim() === 'Edit placement areas')!
+      .click();
+    fixture.detectChanges();
+
+    expect(canvas.placementAreas()).toMatchObject({ pc: { x: 0, y: 0, width: 560, height: 140 } });
+    canvas.placementAreaChanged.emit({
+      kind: 'pc',
+      area: { x: 70, y: 70, width: 140, height: 70 },
+    });
+    expect(socket.sent.at(-1)).toBe('map/m1/placement-areas');
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+    fixture.detectChanges();
+    expect(canvas.placementAreas()).toBeNull();
   });
 
   it('shows two pings that come in a row, both', async () => {

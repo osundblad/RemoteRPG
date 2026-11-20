@@ -33,6 +33,7 @@ import { MapPanel } from './map-panel';
 import { ObjectPanel } from './object-panel';
 import { PeoplePanel } from './people-panel';
 import { MapRulesPanel } from './map-rules-panel';
+import { PlacementAreasPanel } from './placement-areas-panel';
 import { RulesPanel } from './rules-panel';
 import { SectionDock } from './section-dock';
 import { SectionStrip, StripSection } from './section-strip';
@@ -49,6 +50,7 @@ import { TokenList } from './token-list';
     PeoplePanel,
     RulesPanel,
     MapRulesPanel,
+    PlacementAreasPanel,
     MapPanel,
     ObjectPanel,
     AddTokenPanel,
@@ -90,6 +92,7 @@ import { TokenList } from './token-list';
                   <!-- The shown map's own options, after its picture, size and grid. -->
                   @if (map(); as m) {
                     <app-map-rules-panel [map]="m" [pcsWithoutVision]="pcsWithoutVision()" />
+                    <app-placement-areas-panel [map]="m" />
                   }
                 }
                 @case ('Objects') {

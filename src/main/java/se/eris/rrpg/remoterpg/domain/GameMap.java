@@ -1,6 +1,9 @@
 package se.eris.rrpg.remoterpg.domain;
 
+import jakarta.persistence.AttributeOverride;
+import jakarta.persistence.AttributeOverrides;
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
@@ -121,6 +124,33 @@ public class GameMap extends NewEntity {
 
     @Column(nullable = false)
     private int sortOrder;
+
+    /** Where new PCs are put; null for the default area (see {@link PlacementArea}). */
+    @Embedded
+    @AttributeOverrides({
+            @AttributeOverride(name = "x", column = @Column(name = "pc_area_x")),
+            @AttributeOverride(name = "y", column = @Column(name = "pc_area_y")),
+            @AttributeOverride(name = "width", column = @Column(name = "pc_area_width")),
+            @AttributeOverride(name = "height", column = @Column(name = "pc_area_height"))})
+    private PlacementArea pcArea;
+
+    /** Where new NPCs are put; null for the default area. */
+    @Embedded
+    @AttributeOverrides({
+            @AttributeOverride(name = "x", column = @Column(name = "npc_area_x")),
+            @AttributeOverride(name = "y", column = @Column(name = "npc_area_y")),
+            @AttributeOverride(name = "width", column = @Column(name = "npc_area_width")),
+            @AttributeOverride(name = "height", column = @Column(name = "npc_area_height"))})
+    private PlacementArea npcArea;
+
+    /** Where new objects are put; null for the default area. */
+    @Embedded
+    @AttributeOverrides({
+            @AttributeOverride(name = "x", column = @Column(name = "object_area_x")),
+            @AttributeOverride(name = "y", column = @Column(name = "object_area_y")),
+            @AttributeOverride(name = "width", column = @Column(name = "object_area_width")),
+            @AttributeOverride(name = "height", column = @Column(name = "object_area_height"))})
+    private PlacementArea objectArea;
 
     @Column(nullable = false)
     private Instant createdAt;

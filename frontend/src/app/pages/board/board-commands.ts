@@ -1,6 +1,14 @@
-import { inject, Injectable } from '@angular/core';
+import { DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { NoteMove, ObjectMove, StrokeDraft, TokenMove } from '../../board/board-canvas';
-import { freeSpots } from '../../board/free-spots';
+import { freeSpots, Spot } from '../../board/free-spots';
+import {
+  areaSpots,
+  objectRect,
+  PlacementKind,
+  placementAreas,
+  tokenKind,
+  tokenRect,
+} from '../../board/placement-areas';
 import { NewObject, ObjectPictureFile } from '../../board/panels/object-panel';
 import { normalizeDegrees } from '../../board/pixi-board';
 import { apiError } from '../../core/api-error';
@@ -9,6 +17,7 @@ import {
   ImportableToken,
   MapObject,
   MapState,
+  PlacementArea,
   NewToken,
   Token,
   UpdateTokenCommand,
@@ -22,6 +31,51 @@ import { lazyBoardView } from './board-view';
 /** How far apart new tokens are put, in board pixels, so they do not land on top of each other (see freeSpots). */
 const SPREAD = 80;
 
+/** How long the notice saying where new things went stays, in milliseconds. */
+const PLACED_NOTICE_MS = 8_000;
+
+/** What a placement area is called in the notice, for one thing and for several. */
+const AREA_WORDS: Record<PlacementKind, { one: string; many: string }> = {
+  pc: { one: 'PC', many: 'PCs' },
+  npc: { one: 'NPC', many: 'NPCs' },
+  object: { one: 'object', many: 'objects' },
+};
+
+/**
+ * The notice's words for what was added out of view: by name for one thing, else how many of each kind, and in which
+ * area.
+ */
+export function placedText(counts: Record<PlacementKind, number>, name: string | null): string {
+  const kinds = (['pc', 'npc', 'object'] as const).filter((kind) => counts[kind] > 0);
+  const total = kinds.reduce((sum, kind) => sum + counts[kind], 0);
+  if (kinds.length === 1) {
+    const words = AREA_WORDS[kinds[0]];
+    if (total === 1) {
+      return `${name ?? `A new ${words.one}`} is in the ${words.one} area.`;
+    }
+    return `${total} new ${words.many} are in the ${words.one} area.`;
+  }
+  const parts = kinds.map((kind) => {
+    const n = counts[kind];
+    return `${n} new ${n === 1 ? AREA_WORDS[kind].one : AREA_WORDS[kind].many}`;
+  });
+  return `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)} are in their placement areas.`;
+}
+
+/** The field of a map that holds each kind's own placement area. */
+const AREA_FIELDS = {
+  pc: 'pcArea',
+  npc: 'npcArea',
+  object: 'objectArea',
+} as const satisfies Record<PlacementKind, keyof MapState>;
+
+/** Where new things went, when that is outside the view: the notice offers to show them. */
+export interface PlacedNotice {
+  text: string;
+  x: number;
+  y: number;
+}
+
 /**
  * What the board page does to the board: adds, changes, moves and removes tokens, objects, drawings, walls and notes,
  * remembering what can be undone, and uploads pictures. A command that uploads first decides where its result goes
@@ -34,6 +88,92 @@ export class BoardCommands {
   private readonly selection = inject(BoardSelection);
   private readonly undo = inject(BoardUndo);
   private readonly view = lazyBoardView();
+
+  /** Says where new PCs, NPCs or objects went when it is out of view, with a button to show them; gone after a while. */
+  readonly placedNotice = signal<PlacedNotice | null>(null);
+  private placedNoticeTimer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor() {
+    // The notice's timer would otherwise run on after the board is left.
+    inject(DestroyRef).onDestroy(() => clearTimeout(this.placedNoticeTimer));
+  }
+
+  /** The GM is editing the shown map's placement areas: they show on the board, to drag and resize. */
+  readonly editingAreas = signal(false);
+
+  /** Shows the placement areas on the board for the GM to move and resize, or hides them. */
+  setEditingAreas(on: boolean): void {
+    this.editingAreas.set(on);
+  }
+
+  /**
+   * Stores where the shown map puts new PCs, NPCs or objects; null goes back to the default area. The other areas stay
+   * as they are: a map's own, or the default.
+   */
+  setPlacementArea(kind: PlacementKind, area: PlacementArea | null): void {
+    const map = this.store.activeMap();
+    if (!map) {
+      return;
+    }
+    const areas = {
+      pcArea: map.pcArea ?? null,
+      npcArea: map.npcArea ?? null,
+      objectArea: map.objectArea ?? null,
+    };
+    areas[AREA_FIELDS[kind]] = area;
+    this.store.setPlacementAreas(areas);
+  }
+
+  /** The notice's Show button: centres the view on where the new things went. */
+  showPlaced(): void {
+    const notice = this.placedNotice();
+    if (notice) {
+      this.view().centerOn(notice.x, notice.y);
+      this.dismissPlaced();
+    }
+  }
+
+  dismissPlaced(): void {
+    clearTimeout(this.placedNoticeTimer);
+    this.placedNotice.set(null);
+  }
+
+  /** What the notice showing now counts, per kind, and the name of what it is about while that is one thing. */
+  private placed: { counts: Record<PlacementKind, number>; name: string | null } | null = null;
+
+  /**
+   * Tells where new things went when none of them is in view, so that adding one off screen does not look like nothing
+   * happened. {@code names} are what was added, of one kind (null for things without one). While the notice shows, more
+   * added out of view join it, so adding several one after the other gives one notice that counts them all; its Show
+   * button goes to the latest.
+   */
+  private announce(
+    kind: PlacementKind,
+    names: readonly (string | null)[],
+    spots: readonly Spot[],
+  ): void {
+    const rect = this.view().viewRect();
+    if (!rect || !spots.length || !names.length) {
+      return;
+    }
+    const inView = (p: Spot) =>
+      p.x >= rect.x && p.x <= rect.x + rect.width && p.y >= rect.y && p.y <= rect.y + rect.height;
+    if (spots.some(inView)) {
+      return;
+    }
+    const before = this.placedNotice() ? this.placed : null;
+    const counts = { pc: 0, npc: 0, object: 0, ...before?.counts };
+    counts[kind] += names.length;
+    const total = counts.pc + counts.npc + counts.object;
+    this.placed = { counts, name: total === 1 ? names[0] : null };
+    clearTimeout(this.placedNoticeTimer);
+    this.placedNotice.set({
+      text: placedText(counts, this.placed.name),
+      x: spots[0].x,
+      y: spots[0].y,
+    });
+    this.placedNoticeTimer = setTimeout(() => this.placedNotice.set(null), PLACED_NOTICE_MS);
+  }
 
   /**
    * The GM may mark any PC or NPC as acted or in a state; a player only the ones they control. A GM viewing the board
@@ -74,11 +214,22 @@ export class BoardCommands {
     }
   }
 
-  /** Uploads the image if a new one was chosen, then places the object in the middle of the view. */
+  /** Uploads the image if a new one was chosen, then places the object in the map's objects area. */
   async addObject(object: NewObject): Promise<void> {
-    // Where it goes is decided now: another map may be shown by the time the picture is uploaded.
-    const mapId = this.store.activeMap()?.id;
-    const center = this.view().viewCenter();
+    // Where it goes is decided now: another map may be shown by the time the picture is uploaded. A GM naming an
+    // Object "Chair [1-4]" adds one object per number in the range, side by side in the area.
+    const map = this.store.activeMap();
+    const mapId = map?.id;
+    const names = expandRange(object.name);
+    const footprint = { width: object.width, height: object.height };
+    const spots = map
+      ? areaSpots(
+          placementAreas(map).object,
+          map,
+          names.map(() => footprint),
+          map.objects.map(objectRect),
+        )
+      : names.map(() => this.view().viewCenter());
     let imageId = object.imageId;
     if (object.image) {
       try {
@@ -88,15 +239,13 @@ export class BoardCommands {
         return;
       }
     }
-    // A GM naming an Object "Chair [1-4]" adds one object per number in the range.
-    const names = expandRange(object.name);
-    names.forEach((name) => {
+    names.forEach((name, i) => {
       this.store.addObject(
         {
           name,
           imageId,
-          x: center.x,
-          y: center.y,
+          x: spots[i].x,
+          y: spots[i].y,
           width: object.width,
           height: object.height,
           round: object.round,
@@ -105,13 +254,28 @@ export class BoardCommands {
         mapId,
       );
     });
+    this.announce('object', names, spots);
   }
 
-  /** Puts the objects of a zip from the object generator page on the map, hidden, around the middle of the view. */
+  /**
+   * Puts the objects of a zip from the object generator page on the map, hidden, in rows from the top left corner of
+   * the map's objects area.
+   */
   async importObjects(file: File): Promise<void> {
-    const center = this.view().viewCenter();
+    const map = this.store.activeMap();
+    const area = map ? placementAreas(map).object : null;
     try {
-      await this.store.importObjects(file, center.x, center.y);
+      if (area) {
+        const added = await this.store.importObjects(file, area.x, area.y, true);
+        this.announce(
+          'object',
+          Array.from({ length: added }, () => null),
+          [{ x: area.x + area.width / 2, y: area.y + area.height / 2 }],
+        );
+      } else {
+        const center = this.view().viewCenter();
+        await this.store.importObjects(file, center.x, center.y);
+      }
     } catch (e) {
       this.store.lastError.set(uploadFailure('objects', e));
     }
@@ -297,12 +461,20 @@ export class BoardCommands {
   }
 
   async addToken(token: NewToken): Promise<void> {
-    // A GM naming an NPC "Orc [2-5]" adds one token per number in the range. Each goes on a free place near the
-    // middle of the view, so new tokens do not land on top of those there. Where they go is decided now: another
-    // map may be shown by the time the picture is uploaded.
+    // A GM naming an NPC "Orc [2-5]" adds one token per number in the range. Each goes on a free square of the map's
+    // PC or NPC area, so new tokens neither land on top of those there nor in the middle of the play (where a PC
+    // would see what the players should not yet). Where they go is decided now: another map may be shown by the time
+    // the picture is uploaded.
     const map = this.store.activeMap();
     const labels = token.type === 'NPC' ? expandRange(token.label) : [token.label];
-    const spots = freeSpots(this.view().viewCenter(), labels.length, map?.tokens ?? [], SPREAD);
+    const spots = map
+      ? areaSpots(
+          placementAreas(map)[tokenKind(token.type)],
+          map,
+          labels.map(() => ({ width: 1, height: 1 })),
+          map.tokens.map(tokenRect),
+        )
+      : freeSpots(this.view().viewCenter(), labels.length, [], SPREAD);
     let imageId: string | null = token.imageId;
     if (token.image) {
       try {
@@ -329,12 +501,45 @@ export class BoardCommands {
         map?.id,
       );
     });
+    this.announce(tokenKind(token.type), labels, spots);
   }
 
-  /** Copies the chosen tokens from other maps onto the shown one, keeping their look, owner and description. */
+  /**
+   * Copies the chosen tokens from other maps onto the shown one, keeping their look, owner and description: PCs to
+   * free squares of the map's PC area, NPCs to its NPC area.
+   */
   importTokens(ids: string[]): void {
+    const map = this.store.activeMap();
+    if (!map) {
+      return;
+    }
+    const sources = new Map(
+      (this.store.board()?.maps ?? []).flatMap((m) => m.tokens).map((t) => [t.id, t] as const),
+    );
+    const areas = placementAreas(map);
+    const occupied = map.tokens.map(tokenRect);
+    const positions: Spot[] = ids.map(() => this.view().viewCenter());
+    for (const kind of ['pc', 'npc'] as const) {
+      const indexes = ids
+        .map((id, i) => ({ token: sources.get(id), i }))
+        .filter(({ token }) => token && tokenKind(token.type) === kind)
+        .map(({ i }) => i);
+      const spots = areaSpots(
+        areas[kind],
+        map,
+        indexes.map(() => ({ width: 1, height: 1 })),
+        occupied,
+      );
+      indexes.forEach((index, n) => (positions[index] = spots[n]));
+      occupied.push(...spots.map(tokenRect)); // the areas may overlap
+      this.announce(
+        kind,
+        indexes.map((i) => sources.get(ids[i])!.label),
+        spots,
+      );
+    }
     const center = this.view().viewCenter();
-    this.store.copyTokens(ids, center.x, center.y);
+    this.store.copyTokens(ids, center.x, center.y, positions);
   }
 
   editToken(tokenId: string, label: string): void {

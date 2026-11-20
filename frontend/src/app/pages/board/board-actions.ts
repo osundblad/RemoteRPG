@@ -1,6 +1,7 @@
 import { inject, Injectable, Signal } from '@angular/core';
 import { Bounds } from '../../board/board-growth';
 import { NewObject, ObjectPictureFile } from '../../board/panels/object-panel';
+import { PlacementKind } from '../../board/placement-areas';
 import { BoardStore } from '../../core/board.store';
 import {
   BoardGrowth,
@@ -140,6 +141,19 @@ export class BoardActions {
   /** The vision, in squares, PCs on the shown map get when their vision is activated. */
   setDefaultVision(visionRadius: number): void {
     this.store.setDefaultVision(visionRadius);
+  }
+
+  /** GM only: whether the shown map's placement areas are on the board to move and resize. */
+  readonly editingAreas: Signal<boolean> = this.commands.editingAreas;
+
+  /** GM only: shows the placement areas on the board to move and resize, or hides them. */
+  setEditingAreas(on: boolean): void {
+    this.commands.setEditingAreas(on);
+  }
+
+  /** GM only: puts a placement area of the shown map back where the board's size puts it. */
+  resetPlacementArea(kind: PlacementKind): void {
+    this.commands.setPlacementArea(kind, null);
   }
 
   /** Turns turn tracking on the shown map on or off. */

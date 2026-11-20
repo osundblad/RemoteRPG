@@ -11,6 +11,7 @@ public record MapBoardDto(UUID id, String name, UUID mapImageId, boolean fogEnab
                           boolean revealed, int originX, int originY, int worldWidth, int worldHeight, boolean showGrid, String gridColor, double imageScale, int imageOffsetX, int imageOffsetY, double gridOpacity,
                           String backgroundColor, int defaultVisionRadius, int sortOrder,
                           boolean turnsEnabled, int turn, boolean statesEnabled, boolean stateTurnsGmOnly,
+                          AreaDto pcArea, AreaDto npcArea, AreaDto objectArea,
                           List<TokenDto> tokens, List<StrokeDto> strokes, List<WallDto> walls,
                           List<NoteDto> notes, List<MapObjectDto> objects, FogDto fog) {
 }

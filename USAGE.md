@@ -116,8 +116,10 @@ settings page).
   press it again or **Cancel** to close the form. Selecting a token also closes it. Players who may add PC tokens get **+ PC** only.
 - **Add a token (GM):** pick the type (PC or NPC), a name, the controlling player right below it (for PCs), a color
   and an optional picture, then **Add to board** (or press Enter in the name). **Upload sheet**, after the fields,
-  gives the new PC/NPC the stats, skills and hit points of a sheet file. New tokens go on a free place near the middle
-  of the view, beside the tokens already there, never on top of them. Players, when allowed, only get a name and color; their token is a PC
+  gives the new PC/NPC the stats, skills and hit points of a sheet file. New PCs go on a free square of the map's
+  **PCs** placement area and new NPCs on one of its **NPCs** area (see **Placement areas** under [Maps](#maps)), never on top of a
+  token already there; a full area goes on in the rows next to it. When that is out of view, a notice at the bottom of
+  the board says where they went, with **Show** to go there; adding more while it shows counts them in the same notice. Players, when allowed, only get a name and color; their token is a PC
   assigned to them. New tokens start with the first color of the **Token palette**, and the color picker offers
   its five colors; change them on the **Tokens** tab of the settings page (the GM also finds the
   **Object palette** for objects there). Token, object and drawing colors, and their palettes, can be see-through:
@@ -132,6 +134,7 @@ settings page).
   the add form: tick tokens that live on other maps and press **Copy to this map**. A token already on this map is not 
   offered again (a copy stays the same character as its original, even when either is renamed or given another owner). 
   Copies keep the look, owner, picture and description of the original; copied NPCs start hidden from the players.
+  Copied PCs go to the PCs placement area and copied NPCs to the NPCs area.
 - **Edit a PC/NPC (GM):** press its pencil to change its **Name**, **Description**, **Color** and **Image** (or
   **Remove image**), the controlling player and, on maps with fog of war, vision (PCs).
 - **Edit your own PC (player):** press the pencil on a PC you control to change its **Name**, **Description**,
@@ -243,12 +246,14 @@ Below the list the GM also finds:
 
 - **+ Object:** clears the selection and opens the add form. The button stays pressed while its form is open; press
   it again to close the form. Selecting an object also closes it.
+  New objects go side by side in the map's **Objects** placement area, not on top of the objects there.
 - **Add several Objects at once:** put a range like `[1-12]` in an object name, for example `Chair [2-5]`, to add
   one object per number: Chair 2, Chair 3, Chair 4 and Chair 5. Ascending ranges up to 50 wide only; anything else is
   treated as a plain name. To exclude the numbers from the name add a `!` before the range, for example `Chair[!1-3]`,
   to add all the objects with just the name `Chair`.
 - **Import objects (zip):** puts the objects of a zip from the [object generator](#object-generator) on the shown
-  map, laid out in rows around the middle of your view, hidden from the players like any new object. Their pictures
+  map, laid out in rows from the top left corner of the **Objects** placement area, hidden from the players like any
+  new object. Their pictures
   go into the campaign's image library, under **Objects/** and the zip's name (`Forest.objects.zip` →
   `Objects/Forest`), to reuse for other objects. **Make objects** opens the object generator; its **Board** button returns to the board.
 
@@ -466,6 +471,14 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   afterward); a picture larger than the board is cut off at its edge. Growing or shrinking keeps what the PCs have
   explored on the squares that remain (new squares start unexplored) and reveals nothing new; uploading a picture
   restarts the fog exploration of that map.
+- **Placement areas (GM):** every map has three areas where new things are put, away from where the game is played (a
+  new PC in the middle of the map would see what the players should not): **PCs** in the top left corner (8 by 2
+  squares), **NPCs** along the bottom left and **Objects** along the bottom right (2 squares high, half the board wide
+  each; on a board under 16 squares wide both take the whole width). They follow the board when it grows or shrinks.
+  To change them, press **Edit placement areas** in the **Placement areas** box under **Map**: the areas show on the
+  board, tinted and labelled. Drag one to move it, or a corner to resize it; they snap to the squares and are saved as
+  you go. **Reset** puts an area back where it started. **Done**, Escape, or leaving the Map section hides them
+  again. Only the GM ever sees them. Campaign downloads keep each map's areas.
 
 ## Rejoining
 

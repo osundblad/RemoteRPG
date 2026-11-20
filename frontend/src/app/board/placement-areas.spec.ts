@@ -1,0 +1,158 @@
+import { describe, expect, it } from 'vitest';
+import { MapInfo } from '../core/models';
+import {
+  areaSpots,
+  defaultAreas,
+  objectRect,
+  onBoard,
+  placementAreas,
+  tokenKind,
+  tokenRect,
+} from './placement-areas';
+
+const S = 70;
+/** A board of the given size in squares, from (0, 0). */
+const board = (cols: number, rows: number, originX = 0, originY = 0) => ({
+  originX,
+  originY,
+  worldWidth: cols * S,
+  worldHeight: rows * S,
+});
+
+describe('defaultAreas', () => {
+  it('puts PCs top left (8 by 2), NPCs bottom left and objects bottom right (half the width each)', () => {
+    expect(defaultAreas(board(30, 20))).toEqual({
+      pc: { x: 0, y: 0, width: 8 * S, height: 2 * S },
+      npc: { x: 0, y: 18 * S, width: 15 * S, height: 2 * S },
+      object: { x: 15 * S, y: 18 * S, width: 15 * S, height: 2 * S },
+    });
+  });
+
+  it('gives an odd square across to the objects', () => {
+    const areas = defaultAreas(board(17, 10));
+    expect(areas.npc.width).toBe(8 * S);
+    expect(areas.object).toEqual({ x: 8 * S, y: 8 * S, width: 9 * S, height: 2 * S });
+  });
+
+  it('lets NPCs and objects each take the whole width of a board under 16 squares across', () => {
+    const areas = defaultAreas(board(15, 10));
+    expect(areas.npc).toEqual({ x: 0, y: 8 * S, width: 15 * S, height: 2 * S });
+    expect(areas.object).toEqual(areas.npc);
+  });
+
+  it('fits a tiny board, and follows a board that has grown up and left', () => {
+    expect(defaultAreas(board(5, 1)).pc).toEqual({ x: 0, y: 0, width: 5 * S, height: S });
+    const grown = defaultAreas(board(20, 10, -2 * S, -3 * S));
+    expect(grown.pc).toMatchObject({ x: -2 * S, y: -3 * S });
+    expect(grown.npc).toMatchObject({ x: -2 * S, y: 5 * S });
+  });
+});
+
+describe('placementAreas', () => {
+  const map = (areas: Partial<MapInfo>) => ({ ...board(30, 20), ...areas }) as MapInfo;
+
+  it("uses the map's own areas where it has them and the defaults elsewhere", () => {
+    const pc = { x: 5 * S, y: 5 * S, width: 4 * S, height: S };
+    const areas = placementAreas(map({ pcArea: pc, npcArea: null }));
+    expect(areas.pc).toEqual(pc);
+    expect(areas.npc).toEqual(defaultAreas(board(30, 20)).npc);
+    expect(areas.object).toEqual(defaultAreas(board(30, 20)).object);
+  });
+
+  it('keeps an area on the board once the board has shrunk', () => {
+    const areas = placementAreas(map({ pcArea: { x: 28 * S, y: 0, width: 8 * S, height: 2 * S } }));
+    expect(areas.pc).toEqual({ x: 22 * S, y: 0, width: 8 * S, height: 2 * S });
+    expect(onBoard({ x: 0, y: 0, width: 40 * S, height: S }, board(30, 20)).width).toBe(30 * S);
+  });
+});
+
+describe('areaSpots', () => {
+  const pcArea = { x: 0, y: 0, width: 3 * S, height: 2 * S };
+  const one = { width: 1, height: 1 };
+
+  it('fills the rows from the top, left to right, a square each', () => {
+    expect(areaSpots(pcArea, board(20, 20), [one, one, one, one], [])).toEqual([
+      { x: 35, y: 35 },
+      { x: 105, y: 35 },
+      { x: 175, y: 35 },
+      { x: 35, y: 105 },
+    ]);
+  });
+
+  it('leaves out the squares something already stands on', () => {
+    const occupied = [tokenRect({ x: 35, y: 35 }), tokenRect({ x: 175, y: 35 })];
+    expect(areaSpots(pcArea, board(20, 20), [one, one], occupied)).toEqual([
+      { x: 105, y: 35 },
+      { x: 35, y: 105 },
+    ]);
+  });
+
+  it('spills over below a full area in the top half, and above one in the bottom half', () => {
+    const top = areaSpots({ x: 0, y: 0, width: S, height: S }, board(20, 20), [one, one], []);
+    expect(top[1]).toEqual({ x: 35, y: 105 });
+    const bottom = areaSpots(
+      { x: 0, y: 19 * S, width: S, height: S },
+      board(20, 20),
+      [one, one],
+      [],
+    );
+    expect(bottom[1]).toEqual({ x: 35, y: 18 * S + 35 });
+  });
+
+  it('stacks what is left in the corner once the board is full', () => {
+    const tiny = board(1, 1);
+    expect(areaSpots({ x: 0, y: 0, width: S, height: S }, tiny, [one, one], [])).toEqual([
+      { x: 35, y: 35 },
+      { x: 35, y: 35 },
+    ]);
+  });
+
+  it('packs objects by their size, without overlapping the ones there', () => {
+    const area = { x: 0, y: 0, width: 6 * S, height: 2 * S };
+    const table = objectRect({ x: S, y: S, width: 2, height: 2, rotation: 0 });
+    const spots = areaSpots(
+      area,
+      board(20, 20),
+      [
+        { width: 3, height: 1 },
+        { width: 1.5, height: 1 },
+      ],
+      [table],
+    );
+    expect(spots).toEqual([
+      { x: 2 * S + 1.5 * S, y: S / 2 }, // right of the table
+      { x: 2 * S + 0.75 * S, y: 1.5 * S }, // too wide for the last square of the row: the next row
+    ]);
+  });
+
+  it('puts an object wider than the area at its left edge', () => {
+    const spots = areaSpots(
+      { x: 0, y: 0, width: 2 * S, height: S },
+      board(20, 20),
+      [{ width: 4, height: 1 }],
+      [],
+    );
+    expect(spots).toEqual([{ x: 2 * S, y: S / 2 }]);
+  });
+});
+
+describe('objectRect', () => {
+  it('is the box the object covers, turned', () => {
+    expect(objectRect({ x: 0, y: 0, width: 2, height: 1, rotation: 0 })).toEqual({
+      x: -S,
+      y: -S / 2,
+      width: 2 * S,
+      height: S,
+    });
+    const turned = objectRect({ x: 0, y: 0, width: 2, height: 1, rotation: 90 });
+    expect(turned.width).toBeCloseTo(S);
+    expect(turned.height).toBeCloseTo(2 * S);
+  });
+});
+
+describe('tokenKind', () => {
+  it('puts PCs in the PC area and NPCs in the NPC area', () => {
+    expect(tokenKind('PC')).toBe('pc');
+    expect(tokenKind('NPC')).toBe('npc');
+  });
+});

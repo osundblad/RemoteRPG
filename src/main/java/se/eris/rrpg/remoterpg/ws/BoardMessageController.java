@@ -39,6 +39,7 @@ import se.eris.rrpg.remoterpg.dto.GmView;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
 import se.eris.rrpg.remoterpg.dto.BackgroundColorCommand;
 import se.eris.rrpg.remoterpg.dto.DefaultVisionCommand;
+import se.eris.rrpg.remoterpg.dto.PlacementAreasCommand;
 import se.eris.rrpg.remoterpg.dto.GridColorCommand;
 import se.eris.rrpg.remoterpg.dto.GridCommand;
 import se.eris.rrpg.remoterpg.dto.GridOpacityCommand;
@@ -407,6 +408,12 @@ public class BoardMessageController {
     public void setDefaultVision(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                                  @Payload DefaultVisionCommand cmd, Principal principal) {
         publisher.publish(sessionId, maps.setDefaultVision(Principals.from(principal), sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/placement-areas")
+    public void setPlacementAreas(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                                  @Payload PlacementAreasCommand cmd, Principal principal) {
+        publisher.publish(sessionId, maps.setPlacementAreas(Principals.from(principal), sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/turns")

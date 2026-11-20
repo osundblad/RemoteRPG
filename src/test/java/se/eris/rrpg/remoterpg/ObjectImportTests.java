@@ -150,6 +150,21 @@ class ObjectImportTests {
     }
 
     @Test
+    void laysTheObjectsOutFromTheCornerOfThePlacementArea() throws IOException {
+        byte[] archive = objectsArchive("""
+                [{"name":"A","width":5},{"name":"B","width":5},{"name":"C","width":5}]""");
+
+        imports.importObjects(gm, sessionId, mapId, "Forest.objects.zip", new ByteArrayInputStream(archive), 140, 70,
+                true);
+
+        // (140, 70) is the block's top left corner: each row starts there, the first at the top.
+        assertThat(onMap()).extracting(MapObject::getX, MapObject::getY).containsExactly(
+                tuple(140 + 2.5 * 70, 70 + 2.5 * 70),
+                tuple(140 + 8 * 70.0, 70 + 2.5 * 70),
+                tuple(140 + 2.5 * 70, 70 + 8 * 70.0));
+    }
+
+    @Test
     void keepsObjectsLaidOutAtTheEdgeOfTheBoardOnIt() throws IOException {
         // Every board position is within ±100 000 pixels; objects laid out round a spot on that edge stay inside.
         double edge = 100_000;
