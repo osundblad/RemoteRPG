@@ -17,9 +17,21 @@ import java.util.UUID;
  * Guards what clients send in: a participant may only subscribe to topics of the session they belong to, and may only
  * send to the application's handlers ({@value #APP_PREFIX}...), never straight to a topic or queue, where the broker
  * would hand the message to every subscriber as if the server had sent it.
+ * <p>
+ * Every command and subscription is also checked against the participant as they are now ({@link ConnectionCheck}):
+ * when they were removed or blocked, or are no longer a game master while the connection is a GM's, the message is
+ * dropped and their connections closed, so the app logs in again as they are now, or learns it is out.
  */
 @Component
 public class SubscriptionGuard implements ChannelInterceptor {
+
+    private final ConnectionCheck check;
+    private final ParticipantSockets sockets;
+
+    public SubscriptionGuard(ConnectionCheck check, ParticipantSockets sockets) {
+        this.check = check;
+        this.sockets = sockets;
+    }
 
     private static final String SESSION_TOPIC_PREFIX = "/topic/session/";
     private static final String USER_QUEUE_PREFIX = "/user/queue/";
@@ -36,10 +48,13 @@ public class SubscriptionGuard implements ChannelInterceptor {
             if (destination == null || !destination.startsWith(APP_PREFIX)) {
                 throw new MessagingException("Sending not allowed: " + destination);
             }
-            return message;
+            return holds(accessor, false) ? message : null;
         }
         if (!StompCommand.SUBSCRIBE.equals(accessor.getCommand())) {
             return message;
+        }
+        if (!holds(accessor, true)) {
+            return null;
         }
         String destination = accessor.getDestination();
         if (destination == null) {
@@ -69,5 +84,30 @@ public class SubscriptionGuard implements ChannelInterceptor {
             }
         }
         throw new MessagingException("Subscription not allowed: " + destination);
+    }
+
+    /**
+     * Whether the connection's login still holds; when it does not, its participant's connections are closed. A
+     * connection without a campaign login holds: the handlers and the topics refuse it themselves.
+     */
+    private boolean holds(StompHeaderAccessor accessor, boolean subscribing) {
+        ParticipantPrincipal login;
+        try {
+            login = Principals.from(accessor.getUser());
+        } catch (RuntimeException noLogin) {
+            return true;
+        }
+        ConnectionCheck.Verdict verdict = subscribing ? check.now(login) : check.forCommand(login);
+        return switch (verdict) {
+            case HOLDS -> true;
+            case DEMOTED -> {
+                sockets.close(login.participantId(), ParticipantSockets.ROLE_CHANGED);
+                yield false;
+            }
+            case GONE -> {
+                sockets.close(login.participantId());
+                yield false;
+            }
+        };
     }
 }

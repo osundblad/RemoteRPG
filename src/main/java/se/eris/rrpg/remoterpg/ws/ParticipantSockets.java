@@ -31,6 +31,11 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
     public static final CloseStatus ROLE_CHANGED = new CloseStatus(4001, "Your role changed");
 
     private final ConcurrentMap<UUID, Set<WebSocketSession>> open = new ConcurrentHashMap<>();
+    private final ConnectionCheck check;
+
+    public ParticipantSockets(ConnectionCheck check) {
+        this.check = check;
+    }
 
     @Override
     public WebSocketHandler decorate(WebSocketHandler handler) {
@@ -65,6 +70,8 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
 
     /** Closes every open connection of the participant with the status, e.g. {@link #ROLE_CHANGED}. */
     public void close(UUID participantId, CloseStatus status) {
+        // Something about the participant changed: their next message is checked against how they are now
+        check.forget(participantId);
         Set<WebSocketSession> sessions = open.remove(participantId);
         if (sessions == null) {
             return;
@@ -72,7 +79,7 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
         for (WebSocketSession session : sessions) {
             try {
                 session.close(status);
-            } catch (IOException e) {
+            } catch (IOException | RuntimeException e) {
                 log.debug("Could not close a connection of participant {}", participantId, e);
             }
         }

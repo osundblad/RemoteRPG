@@ -108,7 +108,8 @@ public class AdminSessionController {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "Only the campaign's owner or an admin can delete it");
         }
-        sessions.deleteCampaign(sessionId);
+        // Everybody in it is cut off at once; their apps say the campaign is gone
+        sessions.deleteCampaign(sessionId).forEach(sockets::close);
     }
 
     /**

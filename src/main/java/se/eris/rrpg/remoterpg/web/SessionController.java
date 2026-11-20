@@ -70,6 +70,8 @@ import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.service.Thumbnails;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
+import se.eris.rrpg.remoterpg.ws.ConnectionCheck;
+import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 
 import java.security.Principal;
 import java.util.List;
@@ -104,6 +106,8 @@ public class SessionController {
     private final Users userService;
     private final ObjectImportService objectImports;
     private final LibraryService library;
+    private final ParticipantSockets sockets;
+    private final ConnectionCheck connections;
 
     public SessionController(SessionService sessions, MapService maps, ImageService images, SessionLogin login,
                              BoardEventPublisher publisher, Thumbnails thumbnails, CampaignStates campaignStates,
@@ -111,7 +115,9 @@ public class SessionController {
                              CharacterSheets characterSheets, CampaignSkills campaignSkills,
                              CampaignGears campaignGears, GeneratorOwner owners, JoinThrottle joinThrottle,
                              UserAccess users, Users userService, ObjectImportService objectImports,
-                             LibraryService library) {
+                             LibraryService library, ParticipantSockets sockets, ConnectionCheck connections) {
+        this.sockets = sockets;
+        this.connections = connections;
         this.objectImports = objectImports;
         this.library = library;
         this.owners = owners;
@@ -227,6 +233,9 @@ public class SessionController {
         List<SessionInfo> infos = new ArrayList<>();
         Set<UUID> listed = new HashSet<>();
         for (ParticipantPrincipal principal : login.all(request)) {
+            if (connections.now(principal) == ConnectionCheck.Verdict.GONE) {
+                continue; // removed, or a blocked user's: as the campaign logins filter has it
+            }
             try {
                 infos.add(sessions.me(principal));
                 listed.add(principal.participantId());
@@ -291,7 +300,10 @@ public class SessionController {
     /** Logs the tab's campaign login out; the browser's other campaigns stay logged in. */
     @PostMapping("/logout")
     public void logout(Principal principal, HttpServletRequest request) {
-        login.logout(Principals.from(principal).participantId(), request);
+        UUID participantId = Principals.from(principal).participantId();
+        login.logout(participantId, request);
+        // The tab's connection ends with its login; the participant's other devices reconnect by themselves
+        sockets.close(participantId, ParticipantSockets.ROLE_CHANGED);
     }
 
     @GetMapping("/sessions/{sessionId}/board")

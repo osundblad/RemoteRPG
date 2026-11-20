@@ -12,6 +12,7 @@ import se.eris.rrpg.remoterpg.domain.Participant;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.dto.UpdateUserRequest;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
+import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.web.AdminUserController;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -617,5 +618,90 @@ class BoardRealtimeTests {
         awaitDisconnected(playerWs);
         assertThat(player.status("/api/me")).isEqualTo(401);
         assertThat(player.status("/api/sessions/" + sessionId + "/board")).isEqualTo(401);
+        // Nor does the browser's list of campaigns offer the campaign, with its join code, to go back to
+        assertThat(player.get("/api/me/logins")).isEmpty();
+    }
+
+    /** A campaign with a game master and a player who joined it, as clients. */
+    private record Campaign(UUID sessionId, Client gm, Client player, String playerId) {
+    }
+
+    private Campaign campaignWithAPlayer() throws Exception {
+        Client gm = new Client();
+        JsonNode created = gm.post("/api/sessions", "{\"sessionName\":\"Campaign\",\"displayName\":\"GM\"}");
+        UUID sessionId = UUID.fromString(created.get("sessionId").asString());
+        Client player = new Client();
+        String playerId = player.post("/api/sessions/join",
+                "{\"joinCode\":\"" + created.get("joinCode").asString() + "\",\"displayName\":\"Pat\"}")
+                .get("participantId").asString();
+        return new Campaign(sessionId, gm, player, playerId);
+    }
+
+    @Test
+    void loggingATabOutOfItsCampaignClosesItsConnection() throws Exception {
+        Campaign campaign = campaignWithAPlayer();
+        StompSession playerWs = campaign.player().connect();
+        subscribe(playerWs, "/topic/session/" + campaign.sessionId() + "/board/players");
+        Thread.sleep(300);
+
+        campaign.player().post("/api/logout", "{}");
+
+        awaitDisconnected(playerWs);
+    }
+
+    @Test
+    void deletingACampaignCutsEverybodyInItOff() throws Exception {
+        Campaign campaign = campaignWithAPlayer();
+        StompSession gmWs = campaign.gm().connect();
+        StompSession playerWs = campaign.player().connect();
+        subscribe(playerWs, "/topic/session/" + campaign.sessionId() + "/board/players");
+        Thread.sleep(300);
+
+        HttpResponse<Void> deleted = campaign.gm().http.send(
+                campaign.gm().request("/api/admin/sessions/" + campaign.sessionId())
+                        .header("X-XSRF-TOKEN", campaign.gm().xsrf()).DELETE().build(),
+                HttpResponse.BodyHandlers.discarding());
+        assertThat(deleted.statusCode()).isEqualTo(200);
+
+        awaitDisconnected(playerWs);
+        awaitDisconnected(gmWs);
+    }
+
+    /**
+     * A connection opened as a game master whose role was taken away without its connections being closed (a
+     * connection that opened at the very moment they were closed): it cannot start listening to the GM topic.
+     */
+    @Test
+    void aConnectionWhoseGameMasterIsAPlayerNowCannotListenToTheGmTopic() throws Exception {
+        Campaign campaign = campaignWithAPlayer();
+        Participant player = participantRepository.findById(UUID.fromString(campaign.playerId())).orElseThrow();
+        player.setRole(Role.GM);
+        participantRepository.save(player);
+        StompSession coGmWs = campaign.player().connect(); // logged in as a game master
+        player.setRole(Role.PLAYER);
+        participantRepository.save(player); // ... and made a player again, without its connection being closed
+
+        BlockingQueue<JsonNode> gmTopic = subscribe(coGmWs, "/topic/session/" + campaign.sessionId() + "/board/gm");
+
+        awaitDisconnected(coGmWs);
+        assertThat(gmTopic).isEmpty();
+    }
+
+    @Test
+    void aCommandFromAParticipantRemovedMeanwhileIsDropped() throws Exception {
+        Campaign campaign = campaignWithAPlayer();
+        StompSession gmWs = campaign.gm().connect();
+        BlockingQueue<JsonNode> gmEvents = subscribe(gmWs, "/topic/session/" + campaign.sessionId() + "/board/gm");
+        StompSession playerWs = campaign.player().connect();
+        Thread.sleep(300);
+        // Removed without its connection being closed, as a connection opening at that very moment would be missed
+        participantRepository.deleteById(UUID.fromString(campaign.playerId()));
+
+        UUID mapId = campaign.gm().firstMapId(campaign.sessionId());
+        playerWs.send("/app/session/" + campaign.sessionId() + "/map/" + mapId + "/ping",
+                json.readTree("{\"x\":1,\"y\":1}"));
+
+        awaitDisconnected(playerWs);
+        assertThat(gmEvents.poll(1, TimeUnit.SECONDS)).as("the ping reached nobody").isNull();
     }
 }

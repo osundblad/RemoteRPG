@@ -207,10 +207,15 @@ public class SessionService {
                 presence.presenceOf(session.getId(), participantId), session));
     }
 
-    /** Deletes a campaign and all of its data, without asking who wants it: for the server's own housekeeping. */
-    public void deleteCampaign(UUID sessionId) {
+    /**
+     * Deletes a campaign and all of its data, without asking who wants it: for the server's own housekeeping. Returns
+     * who was in it, whose connections the caller closes once it is gone.
+     */
+    public List<UUID> deleteCampaign(UUID sessionId) {
         GameSession session = sessions.findById(sessionId)
                 .orElseThrow(() -> Errors.notFound("Session not found"));
+        List<UUID> members = participants.findBySessionIdOrderByCreatedAt(sessionId).stream()
+                .map(Participant::getId).toList();
         List<UUID> mapIds = maps.findBySessionIdOrderBySortOrder(sessionId).stream().map(GameMap::getId).toList();
         images.deleteBySessionId(sessionId); // images predate the foreign-key cascades and have no session FK
         sessions.delete(session);
@@ -218,6 +223,7 @@ public class SessionService {
         fog.removeMaps(mapIds);
         presence.removeSession(sessionId);
         diceRolls.forget(sessionId);
+        return members;
     }
 
     /**

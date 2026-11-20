@@ -7,6 +7,7 @@ import se.eris.rrpg.remoterpg.security.SignInLinking;
 import se.eris.rrpg.remoterpg.security.TelegramLogin;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.Users;
+import se.eris.rrpg.remoterpg.ws.ConnectionCheck;
 import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 
 import java.util.List;
@@ -22,7 +23,7 @@ class AuthControllerTests {
         UserAccess access = new UserAccess(users);
         return new AuthController(new RrpgAuthProperties(gate, List.of()), access, users,
                 new TelegramLogin(telegramToken), new SignInLinking(access), new SessionLogin(),
-                new ParticipantSockets(), discordClientId);
+                new ParticipantSockets(mock(ConnectionCheck.class)), discordClientId);
     }
 
     @Test
