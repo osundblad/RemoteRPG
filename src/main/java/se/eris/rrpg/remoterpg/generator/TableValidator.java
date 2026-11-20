@@ -130,7 +130,7 @@ public final class TableValidator {
 
     /** Every row has a range such as 1-4, 5-*, *-0 or * (the rest), and no two rows share a value. */
     private void checkRanges(List<EntryJson> entries, String path) {
-        List<IntRange> ranges = new ArrayList<>();
+        IntRange.Disjoint ranges = new IntRange.Disjoint();
         boolean rest = false;
         for (int i = 0; i < entries.size(); i++) {
             String where = "%s, row %d".formatted(path, i + 1);
@@ -148,7 +148,7 @@ public final class TableValidator {
                     errors.add("%s: only one row can have the range *".formatted(where));
                 }
                 rest = true;
-            } else if (ranges.stream().anyMatch(range::overlap)) {
+            } else if (ranges.overlaps(range)) {
                 errors.add("%s: the range %s overlaps another row".formatted(where, text.strip()));
             } else {
                 ranges.add(range);

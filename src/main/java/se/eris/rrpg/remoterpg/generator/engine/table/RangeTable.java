@@ -7,6 +7,7 @@ import se.eris.rrpg.remoterpg.generator.engine.EvaluatedTableEntry;
 import se.eris.rrpg.remoterpg.generator.engine.RollContext;
 import se.eris.rrpg.remoterpg.generator.engine.Parameter;
 import se.eris.rrpg.remoterpg.generator.engine.Parameters;
+import se.eris.rrpg.remoterpg.generator.engine.table.range.IntRange;
 import se.eris.rrpg.remoterpg.generator.engine.table.range.RangeTableEntry;
 
 import java.util.ArrayList;
@@ -19,6 +20,8 @@ import java.util.regex.Pattern;
 public final class RangeTable extends Table {
 
     private final List<RangeTableEntry> entries = new ArrayList<>();
+    /** The entries' ranges, to find an overlap quickly (see {@link IntRange.Disjoint}). */
+    private final IntRange.Disjoint ranges = new IntRange.Disjoint();
     private RangeTableEntry fallback;
     /**
      * The name of the variable whose value is looked up, as the table gives it (stripped of a leading {@code $});
@@ -96,6 +99,7 @@ public final class RangeTable extends Table {
             return;
         }
         this.entries.add(entry);
+        this.ranges.add(entry.range());
     }
 
     private void validateNoOverlap(RangeTableEntry entry) {
@@ -106,11 +110,12 @@ public final class RangeTable extends Table {
             this.fallback = entry;
             return;
         }
-        Optional<RangeTableEntry> overlap = this.entries.stream()
-                .filter(e -> e.overlap(entry))
-                .findFirst();
-        if (overlap.isPresent()) {
-            throw new IllegalArgumentException("Entry %s overlaps with existing entry %s".formatted(entry, overlap.get()));
+        if (ranges.overlaps(entry.range())) {
+            Optional<RangeTableEntry> overlap = this.entries.stream()
+                    .filter(e -> e.overlap(entry))
+                    .findFirst();
+            throw new IllegalArgumentException("Entry %s overlaps with existing entry %s"
+                    .formatted(entry, overlap.map(Object::toString).orElse("?")));
         }
     }
 

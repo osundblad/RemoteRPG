@@ -402,6 +402,17 @@ class WeightTableTests {
     }
 
     @Test
+    void aRequestThatRollsTooLongStops() {
+        WeightTable table = WeightTable.from("t", Set.of(WeightTableEntry.from(1, new EvaluatableString("x"))));
+        RollBudget.Output output = new RollBudget.Output(java.time.Duration.ZERO);
+
+        assertThatThrownBy(() -> TableEvaluation.fromTables(RollContext.of(random, Parameters.empty(),
+                VariableContext.newInstance(), output), List.of(table)).roll("t"))
+                .isInstanceOf(RollBudget.RollTooLargeException.class)
+                .hasMessageContaining("took more than");
+    }
+
+    @Test
     void eachRollHasABudgetOfItsOwn() {
         WeightTable small = WeightTable.from("small", Set.of(WeightTableEntry.from(1, new EvaluatableString("ok"))));
         for (int i = 0; i < RollBudget.MAX_TABLE_ROLLS + 5; i++) {

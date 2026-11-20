@@ -1,6 +1,8 @@
 package se.eris.rrpg.remoterpg.generator.engine.table.range;
 
+import java.util.Map;
 import java.util.Objects;
+import java.util.TreeMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -61,5 +63,26 @@ public record IntRange(Integer from, Integer to) {
 
     public boolean isMatchAll() {
         return equals(IntRange.MATCH_ALL);
+    }
+
+    /**
+     * Ranges that do not overlap each other, sorted by where they start, so that whether a new range overlaps any of
+     * them is found from its one neighbour (the range starting last at or before where it ends): checking a table of
+     * n rows takes n log n steps rather than n squared, which matters for a table of hundreds of thousands of rows.
+     */
+    public static final class Disjoint {
+        private final TreeMap<Integer, IntRange> byStart = new TreeMap<>();
+
+        /** Whether the range overlaps one already here. */
+        public boolean overlaps(IntRange range) {
+            Integer end = range.to() == null ? Integer.MAX_VALUE : range.to();
+            Map.Entry<Integer, IntRange> before = byStart.floorEntry(end);
+            return before != null && before.getValue().overlap(range);
+        }
+
+        /** Keeps a range that {@link #overlaps} said overlaps none here. */
+        public void add(IntRange range) {
+            byStart.put(range.from() == null ? Integer.MIN_VALUE : range.from(), range);
+        }
     }
 }

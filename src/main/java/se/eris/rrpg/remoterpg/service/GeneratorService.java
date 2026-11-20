@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.GeneratorForm;
 import se.eris.rrpg.remoterpg.domain.GeneratorProject;
@@ -304,12 +305,12 @@ public class GeneratorService {
     /**
      * The form filled in {@code times} times, each with rolls of its own.
      */
-    @Transactional(readOnly = true)
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public List<String> rollForm(ParticipantPrincipal actor, String owner, UUID projectId, String name, GeneratorFormRollRequest request) {
-        readable(actor, owner, projectId);
+        GeneratorProject project = readable(actor, owner, projectId);
         GeneratorForm form = findForm(projectId, name);
         int times = rollTimes(request == null ? null : request.times());
-        List<Table> models = models(projectId);
+        List<Table> models = models(project);
         // every tag of every time the form is filled in draws on one budget, so a request has a bound however it is made
         RollBudget.Output output = new RollBudget.Output();
         List<String> results = new ArrayList<>(times);
@@ -468,10 +469,10 @@ public class GeneratorService {
 
     // ---- rolling
 
-    @Transactional(readOnly = true)
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public List<GeneratorRollResultDto> roll(ParticipantPrincipal actor, String owner, UUID projectId,
                                              GeneratorRollRequest request) {
-        readable(actor, owner, projectId);
+        GeneratorProject project = readable(actor, owner, projectId);
         int times = rollTimes(request.times());
         tables.findByProjectIdAndName(projectId, request.table())
                 .filter(table -> table.getProblem() != null)
@@ -479,7 +480,7 @@ public class GeneratorService {
                     throw Errors.badRequest("Table %s needs fixing in the Raw tab first: %s"
                             .formatted(table.getName(), table.getProblem()));
                 });
-        List<Table> models = models(projectId);
+        List<Table> models = models(project);
         if (models.stream().noneMatch(t -> t.getName().equals(request.table()))) {
             throw Errors.notFound("No table called " + request.table());
         }
@@ -541,11 +542,10 @@ public class GeneratorService {
      */
     @Transactional(readOnly = true, noRollbackFor = IllegalArgumentException.class)
     public List<Table> tablesOf(UUID projectId) {
-        if (!projects.existsById(projectId)) {
-            throw new IllegalArgumentException("The tables project is gone");
-        }
+        GeneratorProject project = projects.findById(projectId)
+                .orElseThrow(() -> new IllegalArgumentException("The tables project is gone"));
         try {
-            return models(projectId);
+            return models(project);
         } catch (ResponseStatusException e) {
             throw new IllegalArgumentException(e.getReason(), e);
         }
@@ -568,9 +568,51 @@ public class GeneratorService {
         return List.copyOf(byName.values());
     }
 
-    private List<Table> models(UUID projectId) {
+    /**
+     * The project's tables, ready to roll on. Reading them is costly for a large project, so what was read is kept
+     * until the project changes (every change to its tables marks it, see {@link #touch}), for the
+     * {@value #PARSED_PROJECTS} projects rolled on last. The tables do not change once read, so rolls share them.
+     */
+    private List<Table> models(GeneratorProject project) {
+        Parsed kept;
+        synchronized (parsed) {
+            kept = parsed.get(project.getId());
+        }
+        if (kept != null && kept.updatedAt().equals(project.getUpdatedAt())) {
+            return kept.models();
+        }
+        long[] size = {0};
+        List<Table> models = List.copyOf(parse(project.getId(), size));
+        if (size[0] <= MAX_PARSED_CHARS) {
+            synchronized (parsed) {
+                parsed.put(project.getId(), new Parsed(project.getUpdatedAt(), models));
+            }
+        }
+        return models;
+    }
+
+    /** The tables of a project as read when it was last changed at {@code updatedAt}. */
+    private record Parsed(Instant updatedAt, List<Table> models) {
+    }
+
+    static final int PARSED_PROJECTS = 50;
+    /**
+     * The largest project kept read, by the characters of its tables: read tables take several times that in memory,
+     * so larger ones are read again for each roll rather than kept.
+     */
+    static final long MAX_PARSED_CHARS = 2_000_000;
+    private final Map<UUID, Parsed> parsed = new LinkedHashMap<>(16, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<UUID, Parsed> eldest) {
+            return size() > PARSED_PROJECTS;
+        }
+    };
+
+    /** Reads the project's tables, adding the characters read to {@code size[0]}. */
+    private List<Table> parse(UUID projectId, long[] size) {
         List<Table> models = new ArrayList<>();
         for (GeneratorTable table : tables.findByProjectIdOrderByNameAsc(projectId)) {
+            size[0] += table.getContent() == null ? 0 : table.getContent().length();
             if (table.getProblem() != null) {
                 continue; // still to be fixed; rolling it says so
             }

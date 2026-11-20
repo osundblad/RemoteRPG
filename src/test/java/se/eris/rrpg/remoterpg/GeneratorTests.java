@@ -375,6 +375,23 @@ class GeneratorTests {
                 .hasMessageContaining("at most 50 MB");
     }
 
+    /** The tables read for rolling are kept until the project changes: a changed table is rolled at once. */
+    @Test
+    void aChangedTableIsRolledAtOnce() {
+        GeneratorProjectDto p = project("Kept tables", false);
+        generator.createTable(aliceGm, alice, p.id(), "color");
+        generator.saveTable(aliceGm, alice, p.id(), "color", new TableJson("color",
+                List.of(new EntryJson(1, null, "red", null, null, null, null, null, null)), List.of()));
+        assertThat(generator.roll(aliceGm, alice, p.id(), new GeneratorRollRequest("color", 3, List.of())))
+                .extracting(GeneratorRollResultDto::result).containsOnly("red");
+
+        generator.saveTable(aliceGm, alice, p.id(), "color", new TableJson("color",
+                List.of(new EntryJson(1, null, "blue", null, null, null, null, null, null)), List.of()));
+
+        assertThat(generator.roll(aliceGm, alice, p.id(), new GeneratorRollRequest("color", 3, List.of())))
+                .extracting(GeneratorRollResultDto::result).containsOnly("blue");
+    }
+
     /** All the times a request rolls share what it may make, so asking for more times cannot multiply it. */
     @Test
     void theTimesOfARollShareWhatItMayMake() {
