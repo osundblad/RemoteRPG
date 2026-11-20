@@ -1,7 +1,13 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { describe, expect, it } from 'vitest';
 import { MapState, Token } from '../core/models';
-import { expandRange, importableTokens, pinnedSheetToken, uploadFailure } from './board-page';
+import {
+  expandRange,
+  importableTokens,
+  pinnedSheetToken,
+  tokenUpdate,
+  uploadFailure,
+} from './board-page';
 
 const base: Token = {
   id: 't',
@@ -96,6 +102,34 @@ describe('importableTokens', () => {
       map('c', [token('c1', 'Rat', 'rat'), token('c2', 'Rat', 'other rat')]),
     ];
     expect(importableTokens(maps, 'a').map((t) => t.id)).toEqual(['b1', 'c2']);
+  });
+});
+
+describe('tokenUpdate', () => {
+  const orc: Token = { ...base, id: 'orc', label: 'Orc', color: '#00ff00', imageId: 'orc.png' };
+  const pip: Token = { ...base, id: 'pip', label: 'Pip', color: '#ff0000', imageId: null };
+
+  it('keeps the other fields of the named token, not of another one (such as the one selected now)', () => {
+    expect(tokenUpdate([pip, orc], 'orc', { label: 'Big orc' })).toEqual({
+      tokenId: 'orc',
+      label: 'Big orc',
+      color: '#00ff00',
+      imageId: 'orc.png',
+    });
+    expect(tokenUpdate([pip, orc], 'pip', { color: '#0000ff' })).toEqual({
+      tokenId: 'pip',
+      label: 'Pip',
+      color: '#0000ff',
+      imageId: null,
+    });
+  });
+
+  it('clears a picture', () => {
+    expect(tokenUpdate([orc], 'orc', { imageId: null })?.imageId).toBeNull();
+  });
+
+  it('sends nothing for a token that is gone', () => {
+    expect(tokenUpdate([pip], 'orc', { label: 'Big orc' })).toBeNull();
   });
 });
 

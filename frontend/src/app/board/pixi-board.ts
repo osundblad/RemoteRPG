@@ -19,6 +19,7 @@ import { decodeSights, FogMask } from './fog-mask';
 import { objectAlpha } from './object-alpha';
 import { orientationFlipped } from './orientation';
 import { fingers, PinchStart, pinchView, Point2 } from './pinch';
+import { TextureCache } from './texture-cache';
 import { TOKEN_NAME_FONT_SIZE, tokenNameScale } from './token-name';
 import {
   circleSegments,
@@ -513,9 +514,7 @@ export class PixiBoard {
   private readonly erasing = new Set<string>();
   /** Walls asked to be removed and not yet gone, so an erase drag does not ask the server twice. */
   private readonly erasingWalls = new Set<string>();
-  private readonly textures = new Map<string, Promise<Texture>>();
-  /** The decoded pictures behind the textures loaded from URLs, to free when a texture is let go. */
-  private readonly bitmaps = new Map<string, ImageBitmap>();
+  private readonly textures = new TextureCache();
   /** The URL of the map picture on the board now: the one texture let go when another picture replaces it. */
   private shownMapUrl: string | null = null;
 
@@ -958,6 +957,10 @@ export class PixiBoard {
     this.app.ticker.remove(this.animatePings);
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
+    // Destroying the app below leaves textures alone: the pictures, state icons and fog are freed here.
+    this.textures.forgetAll();
+    this.fogSprite?.destroy({ texture: true, textureSource: true });
+    this.fogSprite = null;
     this.host.removeEventListener('wheel', this.onWheel);
     this.host.removeEventListener('pointerdown', this.onTouchDown, { capture: true });
     this.host.removeEventListener('pointermove', this.onTouchMove, { capture: true });
@@ -2060,7 +2063,7 @@ export class PixiBoard {
     }
     context.putImageData(image, 0, 0);
     if (sights.length === 0) {
-      const texture = Texture.from(cells);
+      const texture = Texture.from(cells, true); // not kept in Pixi's global cache
       texture.source.scaleMode = 'linear';
       const sprite = new Sprite(texture);
       sprite.scale.set(fog.cellSize);
@@ -2098,7 +2101,7 @@ export class PixiBoard {
       board.fill();
       board.restore();
     }
-    const texture = Texture.from(canvas);
+    const texture = Texture.from(canvas, true);
     texture.source.scaleMode = 'linear';
     const sprite = new Sprite(texture);
     sprite.scale.set(1 / scale);
@@ -2441,16 +2444,12 @@ export class PixiBoard {
 
   /** A state icon drawn white, as a texture; made once per icon. */
   private loadStateIcon(icon: string): Promise<Texture> {
-    const key = `state:${icon}`;
-    let texture = this.textures.get(key);
-    if (!texture) {
+    return this.textures.get(`state:${icon}`, async () => {
       const image = new Image();
       image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(iconSvg(stateIcon(icon), '#ffffff', 48))}`;
-      texture = image.decode().then(() => Texture.from(image));
-      texture.catch(() => this.textures.delete(key));
-      this.textures.set(key, texture);
-    }
-    return texture;
+      await image.decode();
+      return { texture: Texture.from(image, true) };
+    });
   }
 
   private addTokenImage(container: Container, url: string, initialsText: Text): void {
@@ -3152,35 +3151,21 @@ export class PixiBoard {
 
   /** Frees a texture loaded from a URL and its decoded picture; the next use loads it again. */
   private forgetTexture(url: string): void {
-    const texture = this.textures.get(url);
-    this.textures.delete(url);
-    texture
-      ?.then((t) => {
-        t.destroy(true);
-        this.bitmaps.get(url)?.close();
-        this.bitmaps.delete(url);
-      })
-      .catch(() => undefined);
+    this.textures.forget(url);
   }
 
+  /**
+   * The picture at the URL as a texture. Kept out of Pixi's own global cache (the `true`), which would hold it after the
+   * board is gone: {@link TextureCache} keeps it instead.
+   */
   private loadTexture(url: string): Promise<Texture> {
-    let texture = this.textures.get(url);
-    if (!texture) {
-      texture = fetch(url, { credentials: 'same-origin' })
-        .then((response) => {
-          if (!response.ok) {
-            throw new Error(`HTTP ${response.status}`);
-          }
-          return response.blob();
-        })
-        .then((blob) => createImageBitmap(blob))
-        .then((bitmap) => {
-          this.bitmaps.set(url, bitmap);
-          return Texture.from(bitmap);
-        });
-      texture.catch(() => this.textures.delete(url));
-      this.textures.set(url, texture);
-    }
-    return texture;
+    return this.textures.get(url, async () => {
+      const response = await fetch(url, { credentials: 'same-origin' });
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const bitmap = await createImageBitmap(await response.blob());
+      return { texture: Texture.from(bitmap, true), bitmap };
+    });
   }
 }

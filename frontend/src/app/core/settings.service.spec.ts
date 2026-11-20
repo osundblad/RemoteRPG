@@ -40,6 +40,38 @@ describe('SettingsService custom dice', () => {
   });
 });
 
+describe('SettingsService stored settings', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => localStorage.clear());
+
+  it.each(['null', '[]', '"draw"', '7', '{not json'])(
+    'starts from the defaults when %s is stored',
+    (stored) => {
+      localStorage.setItem('rrpg.settings', stored);
+      const settings = TestBed.inject(SettingsService);
+      expect(settings.shortcuts()['draw']).toBe('d');
+      expect(settings.customDice()).toEqual([]);
+    },
+  );
+
+  it('leaves out stored shortcuts and colours that are not text', () => {
+    localStorage.setItem(
+      'rrpg.settings',
+      JSON.stringify({
+        shortcuts: { draw: 7, move: 'x', unknown: 'u' },
+        paletteColors: [null, '#123456'],
+      }),
+    );
+    const settings = TestBed.inject(SettingsService);
+    expect(settings.shortcuts()['draw']).toBe('d');
+    expect(settings.shortcuts()['move']).toBe('x');
+    expect(settings.actionForKey()('x')).toBe('move');
+    expect(Object.keys(settings.shortcuts())).not.toContain('unknown');
+    expect(settings.paletteColors()[0]).toBe('#000000'); // the default
+    expect(settings.paletteColors()[1]).toBe('#123456');
+  });
+});
+
 describe('keyLabel', () => {
   it('names the space bar and shows other keys in capitals', () => {
     expect(keyLabel(' ')).toBe('Space');

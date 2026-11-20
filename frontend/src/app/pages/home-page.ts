@@ -118,7 +118,9 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
             <ng-container *ngTemplateOutlet="devSignIn" />
           </section>
         } @else if (!needsSignIn()) {
-          <form class="card" (submit)="$event.preventDefault(); create()">
+          <!-- A section, not a form: the name form in "signedIn" must not be nested in the create form, or saving a
+               name would submit both. -->
+          <section class="card">
             <h2>Run a game</h2>
             @if (auth()?.displayName) {
               <ng-container *ngTemplateOutlet="signedIn" />
@@ -129,35 +131,39 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
               }
               <ng-container *ngTemplateOutlet="addSignIn" />
             }
-            <label>
-              Campaign name
-              <input
-                name="sessionName"
-                maxlength="100"
-                required
-                [value]="sessionName()"
-                (input)="sessionName.set(value($event))"
-              />
-            </label>
-            @if (!signedInName()) {
+            <form class="create" (submit)="$event.preventDefault(); create()">
               <label>
-                Your name
+                Campaign name
                 <input
-                  name="gmName"
-                  maxlength="50"
+                  name="sessionName"
+                  maxlength="100"
                   required
-                  [value]="gmName()"
-                  (input)="gmName.set(value($event))"
+                  [value]="sessionName()"
+                  (input)="sessionName.set(value($event))"
                 />
               </label>
-            }
-            <button
-              type="submit"
-              [disabled]="busy() || !sessionName().trim() || (!signedInName() && !gmName().trim())"
-            >
-              Create game as Game Master
-            </button>
-          </form>
+              @if (!signedInName()) {
+                <label>
+                  Your name
+                  <input
+                    name="gmName"
+                    maxlength="50"
+                    required
+                    [value]="gmName()"
+                    (input)="gmName.set(value($event))"
+                  />
+                </label>
+              }
+              <button
+                type="submit"
+                [disabled]="
+                  busy() || !sessionName().trim() || (!signedInName() && !gmName().trim())
+                "
+              >
+                Create game as Game Master
+              </button>
+            </form>
+          </section>
         }
 
         <form
@@ -329,6 +335,11 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
     }
     .card h2 {
       margin: 0;
+    }
+    .create {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-lg);
     }
     label {
       display: flex;

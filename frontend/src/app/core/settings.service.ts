@@ -139,12 +139,30 @@ interface StoredSettings {
   customDice?: string[];
 }
 
+/** The stored settings; none when there are none or they are not an object (e.g. a stored `null`). */
 function load(): StoredSettings {
   try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as StoredSettings;
+    const parsed: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
+    return isRecord(parsed) ? (parsed as StoredSettings) : {};
   } catch {
     return {};
   }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** The stored keys of the known actions, leaving out what is not a key (e.g. edited by hand). */
+function storedShortcuts(stored: unknown): Partial<Record<ActionId, string>> {
+  if (!isRecord(stored)) {
+    return {};
+  }
+  return Object.fromEntries(
+    Object.entries(stored).filter(
+      ([action, key]) => action in DEFAULT_SHORTCUTS && typeof key === 'string',
+    ),
+  );
 }
 
 /**
@@ -157,12 +175,18 @@ export class SettingsService {
 
   private readonly shortcutState = signal<Record<ActionId, string>>({
     ...DEFAULT_SHORTCUTS,
-    ...(this.stored.shortcuts ?? {}),
+    ...storedShortcuts(this.stored.shortcuts),
   });
   private readonly paletteStates = Object.fromEntries(
     (Object.keys(DEFAULT_PALETTES) as PaletteId[]).map((id) => {
-      const stored = this.stored[STORED_PALETTE[id]] as string[] | undefined;
-      return [id, signal<string[]>(DEFAULT_PALETTES[id].map((c, i) => stored?.[i] ?? c))];
+      const stored: unknown = this.stored[STORED_PALETTE[id]];
+      const colors = Array.isArray(stored) ? stored : [];
+      return [
+        id,
+        signal<string[]>(
+          DEFAULT_PALETTES[id].map((c, i) => (typeof colors[i] === 'string' ? colors[i] : c)),
+        ),
+      ];
     }),
   ) as Record<PaletteId, WritableSignal<string[]>>;
   private readonly maxPenWidthState = signal(

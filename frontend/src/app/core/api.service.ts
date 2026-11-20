@@ -193,9 +193,12 @@ export class ApiService {
     return this.http.post<SessionInfo>(`/api/admin/sessions/${sessionId}/enter`, null);
   }
 
-  /** Downloads a campaign as a ZIP archive, for a plain link. The server permits game masters only. */
+  /**
+   * Downloads a campaign as a ZIP archive, for a plain link (which carries no header, so it names the tab's login). The
+   * server permits game masters only.
+   */
   exportSessionUrl(sessionId: string): string {
-    return `/api/admin/sessions/${sessionId}/export`;
+    return `/api/admin/sessions/${sessionId}/export${tabQuery(undefined)}`;
   }
 
   /**

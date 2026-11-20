@@ -279,6 +279,30 @@ describe('HomePage display name', () => {
     expect(el.querySelector('input[name="displayName"]')).toBeNull();
   });
 
+  it('saves a new name without creating the campaign whose name is typed in', async () => {
+    const setDisplayName = vi.fn(() => of({ displayName: 'Olle the Bold' }));
+    const createSession = vi.fn(() => of({ sessionId: 's', participantId: 'p' } as SessionInfo));
+    const el = await render(signedIn, [], undefined, undefined, {
+      setDisplayName,
+      createSession,
+    });
+    const campaign = el.querySelector('input[name="sessionName"]') as HTMLInputElement;
+    campaign.value = 'Dragon Hunt';
+    campaign.dispatchEvent(new Event('input'));
+    [...el.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Change')!.click();
+    TestBed.tick();
+
+    const field = el.querySelector('input[name="displayName"]') as HTMLInputElement;
+    const nameForm = field.closest('form') as HTMLFormElement;
+    expect(nameForm.parentElement?.closest('form')).toBeNull(); // forms do not nest
+    field.value = 'Olle the Bold';
+    nameForm.requestSubmit();
+    await new Promise((resolve) => setTimeout(resolve));
+
+    expect(setDisplayName).toHaveBeenCalledWith('Olle the Bold');
+    expect(createSession).not.toHaveBeenCalled();
+  });
+
   it('joins a signed-in user under their display name, without asking for one', async () => {
     const joinSession = vi.fn(() => of({ sessionId: 's', participantId: 'p' } as SessionInfo));
     const el = await render(

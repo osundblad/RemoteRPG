@@ -60,6 +60,7 @@ import {
   Ping,
   Token,
   TokenState,
+  UpdateTokenCommand,
   WallKind,
   WallSegment,
 } from '../core/models';
@@ -1753,76 +1754,43 @@ export class BoardPage {
   }
 
   protected editToken(tokenId: string, label: string): void {
-    const token = this.selectedToken();
-    if (token) {
-      this.store.updateToken({
-        tokenId,
-        label,
-        color: token.color,
-        imageId: token.imageId,
-      });
-    }
+    this.changeToken(tokenId, { label });
   }
 
   protected setTokenColor(tokenId: string, color: string): void {
-    const token = this.selectedToken();
-    if (token) {
-      this.store.updateToken({
-        tokenId,
-        label: token.label,
-        color,
-        imageId: token.imageId,
-      });
-    }
+    this.changeToken(tokenId, { color });
   }
 
   protected async setTokenPicture(tokenId: string, file: File): Promise<void> {
-    if (!this.selectedToken()) {
+    if (!this.allTokens().some((t) => t.id === tokenId)) {
       return;
     }
     try {
       const imageId = await this.store.uploadImage(file);
-      // The token as it is now: its label or colour may have changed while the picture uploaded.
-      const token = this.store
-        .board()
-        ?.maps.flatMap((m) => m.tokens)
-        .find((t) => t.id === tokenId);
-      if (!token) {
-        return;
-      }
-      this.store.updateToken({
-        tokenId,
-        label: token.label,
-        color: token.color,
-        imageId,
-      });
+      // Read the token again after the upload: its label or colour may have changed meanwhile.
+      this.changeToken(tokenId, { imageId });
     } catch (e) {
       this.store.lastError.set(uploadFailure('token image', e));
     }
   }
 
-  /** Reuses an already stored token image as the selected token's picture (no re-upload). */
+  /** Reuses an already stored token image as the token's picture (no re-upload). */
   protected setTokenImage(tokenId: string, imageId: string): void {
-    const token = this.selectedToken();
-    if (token) {
-      this.store.updateToken({
-        tokenId,
-        label: token.label,
-        color: token.color,
-        imageId,
-      });
-    }
+    this.changeToken(tokenId, { imageId });
   }
 
   protected clearTokenPicture(tokenId: string): void {
-    const token = this.selectedToken();
-    if (token) {
-      this.store.updateToken({
-        tokenId,
-        label: token.label,
-        color: token.color,
-        imageId: null,
-      });
+    this.changeToken(tokenId, { imageId: null });
+  }
+
+  /**
+   * Sends a change to the named token, keeping its other fields as they are now. By id, never the selection: a name
+   * field sends its value on blur, which comes after the click that selected another token.
+   */
+  private changeToken(tokenId: string, change: TokenChange): void {
+    const command = tokenUpdate(this.allTokens(), tokenId, change);
+    if (command) {
+      this.store.updateToken(command);
     }
   }
 
@@ -1890,6 +1858,24 @@ export class BoardPage {
     await this.store.leave();
     await this.router.navigate(['/']);
   }
+}
+
+/** The fields of a token that {@link tokenUpdate} changes. */
+export type TokenChange = Partial<Pick<UpdateTokenCommand, 'label' | 'color' | 'imageId'>>;
+
+/**
+ * The update that applies a change to the token with this id, its other fields as they are in `tokens`; null when it
+ * is not there (any more).
+ */
+export function tokenUpdate(
+  tokens: readonly Token[],
+  tokenId: string,
+  change: TokenChange,
+): UpdateTokenCommand | null {
+  const token = tokens.find((t) => t.id === tokenId);
+  return token
+    ? { tokenId, label: token.label, color: token.color, imageId: token.imageId, ...change }
+    : null;
 }
 
 /**

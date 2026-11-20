@@ -509,6 +509,19 @@ describe('CharacterSheetPanel', () => {
     expect(loadSheet).toHaveBeenLastCalledWith('t2');
   });
 
+  it('uploads a sheet file to the token it was chosen for, not one selected while it is read', async () => {
+    const { fixture, root, settle } = await create();
+    const input = root.querySelector('.actions input[type=file]') as HTMLInputElement;
+    Object.defineProperty(input, 'files', {
+      value: [new File(['stats:\n  STR: 15\n'], 'orc.yaml')],
+      configurable: true,
+    });
+    input.dispatchEvent(new Event('change'));
+    fixture.componentRef.setInput('token', { ...token, id: 't2' });
+    await settle();
+    expect(uploadSheet).not.toHaveBeenCalledWith('t2', expect.anything());
+  });
+
   it('follows sheet changes for its token from other people', async () => {
     const { fixture, hp } = await create();
     changedSheet.set(sheet({ tokenIds: ['t9'], total: { max: 12, current: 1 } }));
@@ -693,6 +706,28 @@ describe('CharacterSheetPanel', () => {
         description: '',
       });
       expect(done).toHaveLength(1);
+    });
+
+    it('saves the form to the token it was opened for, though another is selected while it saves', async () => {
+      let finish!: (saved: CharacterSheet) => void;
+      uploadSheet.mockImplementation(() => new Promise((resolve) => (finish = resolve)));
+      const { fixture, root, field, type, button, settle, done } = await editing();
+      type(field('Strength'), '15');
+      button('Save').click();
+      loadSheet.mockResolvedValue(
+        sheet({ tokenIds: ['t2'], skills: [{ name: 'Dodge', value: 40 }] }),
+      );
+      fixture.componentRef.setInput('token', { ...token, id: 't2' });
+      await settle();
+      expect(uploadSheet.mock.calls.map((call) => call[0])).toEqual(['t1']);
+
+      finish(sheet({ skills: [{ name: 'Broadsword', value: 99 }] }));
+      await settle();
+      expect(done).toHaveLength(0); // the form now open is the other token's
+      fixture.componentRef.setInput('editing', false);
+      await settle();
+      expect(root.textContent).toContain('Dodge');
+      expect(root.textContent).not.toContain('99');
     });
 
     it('picks the hit location table when the campaign has several, and saves it by name', async () => {

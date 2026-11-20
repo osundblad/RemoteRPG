@@ -1351,13 +1351,18 @@ export class CharacterSheetPanel {
       return;
     }
     const input = this.inputOf(d);
+    // The form is this token's, even if another one is selected while the save runs.
+    const tokenId = this.tokenId();
     this.saving.set(true);
     this.problems.set([]);
     this.notice.set(null);
     try {
       await this.save();
-      this.sheet.set(await this.store.uploadSheet(this.tokenId(), input));
-      this.editingDone.emit();
+      const saved = await this.store.uploadSheet(tokenId, input);
+      if (this.tokenId() === tokenId) {
+        this.sheet.set(saved);
+        this.editingDone.emit();
+      }
     } catch (e) {
       this.problems.set([errorText(e, 'Could not save the sheet.')]);
     } finally {
@@ -1378,7 +1383,9 @@ export class CharacterSheetPanel {
         this.sheet.set(sheet);
       }
     } catch (e) {
-      this.problems.set([errorText(e, 'Could not load the sheet.')]);
+      if (this.tokenId() === tokenId) {
+        this.problems.set([errorText(e, 'Could not load the sheet.')]);
+      }
     }
   }
 
@@ -1741,7 +1748,13 @@ export class CharacterSheetPanel {
     if (!file) {
       return;
     }
-    const read = sheetFromYaml(await file.text());
+    // The file is for this token: dropped if another is selected while it is read, and uploaded to this one.
+    const tokenId = this.tokenId();
+    const text = await file.text();
+    if (this.tokenId() !== tokenId) {
+      return;
+    }
+    const read = sheetFromYaml(text);
     if (!read.ok) {
       this.problems.set(read.problems);
       return;
@@ -1760,7 +1773,10 @@ export class CharacterSheetPanel {
     this.notice.set(left);
     await this.save(); // the new max HP caps the saved current HP
     try {
-      this.sheet.set(await this.store.uploadSheet(this.tokenId(), known.sheet));
+      const uploaded = await this.store.uploadSheet(tokenId, known.sheet);
+      if (this.tokenId() === tokenId) {
+        this.sheet.set(uploaded);
+      }
     } catch (e) {
       this.problems.set([errorText(e, 'Could not upload the sheet.')]);
     }
