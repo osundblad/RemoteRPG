@@ -317,7 +317,7 @@ public class ArchiveService {
                                 w.isDoorOpen(), w.isRevealed(), w.getColor(), w.getCreatedAt()))
                         .toList(),
                 strokes.findByMapIdOrderByCreatedAt(mapId).stream()
-                        .map(s -> new StrokeEntry(s.getColor(), s.getWidth(), StrokeDto.from(s).points(),
+                        .map(s -> new StrokeEntry(s.getColor(), s.getWidth(), StrokeDto.from(s).pointList(),
                                 s.isPlayerDrawn(), s.getCreatedAt()))
                         .toList(),
                 notes.findByMapIdOrderByCreatedAt(mapId).stream()

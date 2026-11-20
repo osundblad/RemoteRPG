@@ -94,12 +94,12 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, See
      * A drawing by the GM is known once any part of it lies in explored territory. Player drawings are the
      * players' own and always visible to them.
      */
-    public boolean strokeVisible(boolean playerDrawn, List<Double> points) {
+    public boolean strokeVisible(boolean playerDrawn, double[] points) {
         if (!enabled || playerDrawn) {
             return true;
         }
-        for (int i = 0; i + 1 < points.size(); i += 2) {
-            if (explored.at(points.get(i), points.get(i + 1))) {
+        for (int i = 0; i + 1 < points.length; i += 2) {
+            if (explored.at(points[i], points[i + 1])) {
                 return true;
             }
         }

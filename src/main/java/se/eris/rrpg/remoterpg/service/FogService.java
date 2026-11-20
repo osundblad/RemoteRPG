@@ -482,6 +482,9 @@ public class FogService {
         List<StrokeDto> revealedStrokes = new ArrayList<>();
         List<UUID> hiddenStrokes = new ArrayList<>();
         for (Stroke stroke : strokes.findByMapIdOrderByCreatedAt(mapId)) {
+            if (stroke.isPlayerDrawn() || !before.enabled() && !after.enabled()) {
+                continue; // seen whatever the fog: nothing to tell, and no need to read its points
+            }
             StrokeDto dtoStroke = StrokeDto.from(stroke);
             boolean was = before.strokeVisible(dtoStroke.playerDrawn(), dtoStroke.points());
             boolean is = after.strokeVisible(dtoStroke.playerDrawn(), dtoStroke.points());
