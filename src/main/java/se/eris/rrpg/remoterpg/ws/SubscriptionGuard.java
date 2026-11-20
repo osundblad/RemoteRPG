@@ -48,6 +48,11 @@ public class SubscriptionGuard implements ChannelInterceptor {
             if (destination == null || !destination.startsWith(APP_PREFIX)) {
                 throw new MessagingException("Sending not allowed: " + destination);
             }
+            // A command for a campaign comes from a login in that campaign, whatever its handler checks
+            UUID campaign = CampaignOrder.campaignOf(destination);
+            if (campaign != null && !sentFrom(accessor, campaign)) {
+                throw new MessagingException("Sending not allowed: " + destination);
+            }
             return holds(accessor, false) ? message : null;
         }
         if (!StompCommand.SUBSCRIBE.equals(accessor.getCommand())) {
@@ -84,6 +89,15 @@ public class SubscriptionGuard implements ChannelInterceptor {
             }
         }
         throw new MessagingException("Subscription not allowed: " + destination);
+    }
+
+    /** Whether the connection's campaign login is in the campaign; false without one. */
+    private static boolean sentFrom(StompHeaderAccessor accessor, UUID campaign) {
+        try {
+            return Principals.from(accessor.getUser()).sessionId().equals(campaign);
+        } catch (RuntimeException noLogin) {
+            return false;
+        }
     }
 
     /**

@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.security.authentication.TestingAuthenticationToken;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.config.RrpgAuthProperties;
+import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.domain.BackupState;
 import se.eris.rrpg.remoterpg.service.Backups;
 
@@ -18,7 +19,7 @@ class BackupControllerTests {
 
     private final Backups backups = mock(Backups.class);
     private final BackupController controller =
-            new BackupController(backups, new AdminAccess(new RrpgAuthProperties(true, List.of())));
+            new BackupController(backups, new Authorization(new RrpgAuthProperties(true, List.of())));
 
     private static TestingAuthenticationToken signedIn(String... roles) {
         return new TestingAuthenticationToken("someone", null, roles);
@@ -52,7 +53,7 @@ class BackupControllerTests {
     @Test
     void withoutTheSignInGateNobodyIsASuperadmin() {
         BackupController open = new BackupController(backups,
-                new AdminAccess(new RrpgAuthProperties(false, List.of())));
+                new Authorization(new RrpgAuthProperties(false, List.of())));
 
         assertThatThrownBy(() -> open.status(signedIn("ROLE_ADMIN", "ROLE_" + RrpgAuthProperties.SUPERADMIN_ROLE)))
                 .isInstanceOf(ResponseStatusException.class);

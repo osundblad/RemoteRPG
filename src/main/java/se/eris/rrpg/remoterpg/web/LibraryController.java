@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.dto.LabelRequest;
 import se.eris.rrpg.remoterpg.dto.LibraryAccessDto;
 import se.eris.rrpg.remoterpg.dto.LibraryImageDto;
@@ -38,13 +39,13 @@ import java.util.UUID;
 public class LibraryController {
 
     private final LibraryService library;
-    private final AdminAccess access;
+    private final Authorization authorization;
     private final UserAccess users;
     private final Thumbnails thumbnails;
 
-    public LibraryController(LibraryService library, AdminAccess access, UserAccess users, Thumbnails thumbnails) {
+    public LibraryController(LibraryService library, Authorization authorization, UserAccess users, Thumbnails thumbnails) {
         this.library = library;
-        this.access = access;
+        this.authorization = authorization;
         this.users = users;
         this.thumbnails = thumbnails;
     }
@@ -52,7 +53,7 @@ public class LibraryController {
     /** What the caller may do with the library. */
     @GetMapping
     public LibraryAccessDto access(Principal principal) {
-        return new LibraryAccessDto(access.libraryEditor(principal));
+        return new LibraryAccessDto(authorization.libraryEditor(principal));
     }
 
     /** Images whose name contains {@code name} and that carry every label in {@code label}, newest first. */
@@ -80,59 +81,59 @@ public class LibraryController {
                                   @RequestParam(required = false) String name,
                                   @RequestParam(value = "label", required = false) List<UUID> labels,
                                   Principal principal, HttpServletRequest request) {
-        access.requireLibraryEditor(principal);
+        authorization.requireLibraryEditor(principal);
         return library.upload(file, name, labels, users.currentUserId(request).orElse(null));
     }
 
     @PatchMapping("/images/{imageId}")
     public LibraryImageDto rename(@PathVariable UUID imageId, @Valid @RequestBody RenameImageRequest body,
                                   Principal principal) {
-        access.requireLibraryEditor(principal);
+        authorization.requireLibraryEditor(principal);
         return library.rename(imageId, body.name());
     }
 
     @DeleteMapping("/images/{imageId}")
     public void delete(@PathVariable UUID imageId, Principal principal) {
-        access.requireLibraryEditor(principal);
+        authorization.requireLibraryEditor(principal);
         library.delete(imageId);
     }
 
     @PutMapping("/images/{imageId}/labels/{labelId}")
     public LibraryImageDto addLabel(@PathVariable UUID imageId, @PathVariable UUID labelId, Principal principal) {
-        access.requireLibraryEditor(principal);
+        authorization.requireLibraryEditor(principal);
         return library.addLabel(imageId, labelId);
     }
 
     @DeleteMapping("/images/{imageId}/labels/{labelId}")
     public LibraryImageDto removeLabel(@PathVariable UUID imageId, @PathVariable UUID labelId,
                                        Principal principal) {
-        access.requireLibraryEditor(principal);
+        authorization.requireLibraryEditor(principal);
         return library.removeLabel(imageId, labelId);
     }
 
     @PostMapping("/labels")
     public LibraryLabelDto createLabel(@Valid @RequestBody LabelRequest body, Principal principal) {
-        access.requireLibraryEditor(principal);
+        authorization.requireLibraryEditor(principal);
         return library.createLabel(body.name());
     }
 
     @PatchMapping("/labels/{labelId}")
     public LibraryLabelDto renameLabel(@PathVariable UUID labelId, @Valid @RequestBody LabelRequest body,
                                        Principal principal) {
-        access.requireLibraryEditor(principal);
+        authorization.requireLibraryEditor(principal);
         return library.renameLabel(labelId, body.name());
     }
 
     /** Deletes the labels no image carries; answers how many went. */
     @DeleteMapping("/labels/unused")
     public int deleteUnusedLabels(Principal principal) {
-        access.requireLibraryEditor(principal);
+        authorization.requireLibraryEditor(principal);
         return library.deleteUnusedLabels();
     }
 
     @DeleteMapping("/labels/{labelId}")
     public void deleteLabel(@PathVariable UUID labelId, Principal principal) {
-        access.requireLibraryEditor(principal);
+        authorization.requireLibraryEditor(principal);
         library.deleteLabel(labelId);
     }
 }

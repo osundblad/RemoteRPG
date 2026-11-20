@@ -11,6 +11,7 @@ import se.eris.rrpg.remoterpg.dto.UpdateCampaignStatsRequest;
 import se.eris.rrpg.remoterpg.repository.CampaignStatRepository;
 import se.eris.rrpg.remoterpg.repository.CharacterSheetRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
+import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.util.ArrayList;
@@ -84,7 +85,7 @@ public class CampaignStats {
     /** GM: the stats with how many sheets have a value for each. */
     @Transactional(readOnly = true)
     public CampaignStatsDto withCounts(ParticipantPrincipal actor, UUID sessionId) {
-        Access.requireGm(actor, sessionId);
+        Authorization.requireGm(actor, sessionId);
         Map<UUID, Long> counts = new HashMap<>();
         for (Object[] row : sheets.countStatValues(sessionId)) {
             counts.put((UUID) row[0], ((Number) row[1]).longValue());
@@ -106,7 +107,7 @@ public class CampaignStats {
      */
     public BoardEvent update(ParticipantPrincipal actor, UUID sessionId, UpdateCampaignStatsRequest request,
                              String owner) {
-        Access.requireGm(actor, sessionId);
+        Authorization.requireGm(actor, sessionId);
         if (request == null || request.stats() == null) {
             throw Errors.badRequest("Stats are required");
         }

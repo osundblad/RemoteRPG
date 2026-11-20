@@ -17,6 +17,7 @@ import se.eris.rrpg.remoterpg.dto.LibraryPage;
 import se.eris.rrpg.remoterpg.repository.LibraryImageRepository;
 import se.eris.rrpg.remoterpg.repository.LibraryLabelRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
+import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.io.IOException;
@@ -209,7 +210,7 @@ public class LibraryService {
      * same limits as a player's own uploads.
      */
     public UUID copyToCampaign(ParticipantPrincipal actor, UUID sessionId, UUID libraryImageId, ImageType type) {
-        Access.requireMember(actor, sessionId);
+        Authorization.requireMember(actor, sessionId);
         if (!actor.isGm() && type != ImageType.TOKEN) {
             throw Errors.forbidden("Players may only use library pictures for tokens");
         }

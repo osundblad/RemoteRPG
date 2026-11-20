@@ -14,6 +14,7 @@ import se.eris.rrpg.remoterpg.dto.HitPointsDto;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.HitLocationRepository;
 import se.eris.rrpg.remoterpg.repository.HitLocationTableRepository;
+import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.util.ArrayList;
@@ -119,7 +120,7 @@ public class HitLocations {
      * the first one.
      */
     public BoardEvent update(ParticipantPrincipal actor, UUID sessionId, HitPointsDto request) {
-        Access.requireGm(actor, sessionId);
+        Authorization.requireGm(actor, sessionId);
         if (request == null || request.tables() == null) {
             throw Errors.badRequest("Hit location tables are required");
         }

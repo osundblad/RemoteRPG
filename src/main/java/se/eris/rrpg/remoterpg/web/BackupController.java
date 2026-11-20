@@ -1,13 +1,12 @@
 package se.eris.rrpg.remoterpg.web;
 
-import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.domain.BackupState;
 import se.eris.rrpg.remoterpg.dto.BackupStatus;
 import se.eris.rrpg.remoterpg.service.Backups;
@@ -24,35 +23,30 @@ public class BackupController {
     }
 
     private final Backups backups;
-    private final AdminAccess access;
+    private final Authorization authorization;
 
-    public BackupController(Backups backups, AdminAccess access) {
+    public BackupController(Backups backups, Authorization authorization) {
         this.backups = backups;
-        this.access = access;
+        this.authorization = authorization;
     }
 
     @GetMapping
     public BackupStatus status(Principal principal) {
-        requireSuperadmin(principal);
+        authorization.requireSuperadmin(principal);
         return backups.status();
     }
 
     @PutMapping("/destination")
     public BackupStatus setDestination(@RequestBody DestinationRequest body, Principal principal) {
-        requireSuperadmin(principal);
+        authorization.requireSuperadmin(principal);
         return backups.setDestination(body.destination());
     }
 
     /** Asks for a backup now, besides the nightly one. */
     @PostMapping("/now")
     public BackupStatus backUpNow(Principal principal) {
-        requireSuperadmin(principal);
+        authorization.requireSuperadmin(principal);
         return backups.requestNow();
     }
 
-    private void requireSuperadmin(Principal principal) {
-        if (!access.superadmin(principal)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Only a superadmin may manage the backups");
-        }
-    }
 }

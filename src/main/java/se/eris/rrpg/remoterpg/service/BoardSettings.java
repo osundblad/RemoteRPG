@@ -8,6 +8,7 @@ import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.SessionSettings;
 import se.eris.rrpg.remoterpg.dto.SettingsChange;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
+import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.util.UUID;
@@ -37,7 +38,7 @@ public class BoardSettings {
      * made at the same time (or one after the other before the first came back to the client) all stay.
      */
     public BoardEvent updateSettings(ParticipantPrincipal actor, UUID sessionId, SettingsChange change) {
-        Access.requireGm(actor, sessionId);
+        Authorization.requireGm(actor, sessionId);
         Integer thickness = change.doorThickness();
         if (thickness != null && (thickness < MIN_DOOR_THICKNESS || thickness > MAX_DOOR_THICKNESS)) {
             throw Errors.badRequest("The door thickness must be between " + MIN_DOOR_THICKNESS + " and "

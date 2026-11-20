@@ -12,6 +12,7 @@ import se.eris.rrpg.remoterpg.dto.UpdateCampaignStatesRequest;
 import se.eris.rrpg.remoterpg.repository.CampaignStateRepository;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
+import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.util.ArrayList;
@@ -89,7 +90,7 @@ public class CampaignStates {
      * no longer lets them act are marked as having acted. Returns the new list, then a token update per changed token.
      */
     public List<BoardEvent> update(ParticipantPrincipal actor, UUID sessionId, UpdateCampaignStatesRequest request) {
-        Access.requireGm(actor, sessionId);
+        Authorization.requireGm(actor, sessionId);
         if (request == null || request.states() == null) {
             throw Errors.badRequest("States are required");
         }

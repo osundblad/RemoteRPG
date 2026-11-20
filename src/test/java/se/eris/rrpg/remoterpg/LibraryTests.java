@@ -37,7 +37,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * The image library (see AccessControl.md): uploading and labelling (who may is the web layer's check, see
- * AdminAccessTests), browsing by name and labels, and using an image in a campaign, which copies it there.
+ * AuthorizationTests), browsing by name and labels, and using an image in a campaign, which copies it there.
  */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(properties = {"rrpg.library.max-upload=20KB", "rrpg.images.player-campaign-limit=25MB"})

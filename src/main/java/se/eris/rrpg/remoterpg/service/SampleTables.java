@@ -6,6 +6,7 @@ import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.dto.SampleSetDto;
+import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.io.IOException;
@@ -46,7 +47,7 @@ public class SampleTables {
 
     /** GM: the sample sets, with how many tables and forms each has. */
     public List<SampleSetDto> list(ParticipantPrincipal actor) {
-        Access.requireGm(actor);
+        Authorization.requireGm(actor);
         List<SampleSetDto> list = new ArrayList<>();
         sets.forEach((name, files) -> {
             long forms = files.keySet().stream().filter(SampleTables::isForm).count();

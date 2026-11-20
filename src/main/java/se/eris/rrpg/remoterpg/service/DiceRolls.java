@@ -10,6 +10,7 @@ import se.eris.rrpg.remoterpg.dto.RollDto;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
+import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.security.SecureRandom;
@@ -55,7 +56,7 @@ public class DiceRolls {
      *                                                                PCs
      */
     public RollDto roll(ParticipantPrincipal actor, UUID sessionId, RollCommand cmd) {
-        Access.requireMember(actor, sessionId);
+        Authorization.requireMember(actor, sessionId);
         DiceNotation dice;
         try {
             dice = DiceNotation.parse(cmd.notation());
@@ -88,7 +89,7 @@ public class DiceRolls {
 
     /** The PC tokens on a map of the campaign, sorted by name; only the GM rolls for them all. */
     private List<Token> pcsOn(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
-        Access.requireGm(actor);
+        Authorization.requireGm(actor);
         if (mapId == null || maps.findByIdAndSessionId(mapId, sessionId).isEmpty()) {
             throw Errors.badRequest("Choose a map to roll for its PCs");
         }

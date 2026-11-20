@@ -24,6 +24,7 @@ import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
 import se.eris.rrpg.remoterpg.fog.FogContext;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
+import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.util.ArrayList;
@@ -67,7 +68,7 @@ public class MapService {
     }
 
     public BoardEvent addMap(ParticipantPrincipal actor, UUID sessionId, AddMapCommand cmd) {
-        Access.requireGm(actor, sessionId);
+        Authorization.requireGm(actor, sessionId);
         long count = maps.countBySessionId(sessionId);
         if (count >= MAX_MAPS) {
             throw Errors.badRequest("A campaign can have at most " + MAX_MAPS + " maps");
@@ -86,7 +87,7 @@ public class MapService {
      * map whose place changed.
      */
     public List<BoardEvent> reorderMaps(ParticipantPrincipal actor, UUID sessionId, ReorderMapsCommand cmd) {
-        Access.requireGm(actor, sessionId);
+        Authorization.requireGm(actor, sessionId);
         List<GameMap> all = maps.findBySessionIdOrderBySortOrder(sessionId);
         List<UUID> leftFirst = cmd == null || cmd.mapIds() == null ? List.of() : cmd.mapIds();
         Map<UUID, GameMap> byId = all.stream().collect(Collectors.toMap(GameMap::getId, m -> m));
@@ -363,7 +364,7 @@ public class MapService {
     }
 
     private GameMap gmMap(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
-        Access.requireGm(actor, sessionId);
+        Authorization.requireGm(actor, sessionId);
         return mapId == null ? notFound() : maps.findByIdAndSessionId(mapId, sessionId).orElseGet(this::notFound);
     }
 

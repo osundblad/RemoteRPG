@@ -37,6 +37,7 @@ import se.eris.rrpg.remoterpg.repository.GeneratorFormRepository;
 import se.eris.rrpg.remoterpg.repository.GeneratorProjectRepository;
 import se.eris.rrpg.remoterpg.repository.GeneratorTableRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
+import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -102,7 +103,7 @@ public class GeneratorService {
 
     @Transactional(readOnly = true)
     public GeneratorProjectsDto myProjects(ParticipantPrincipal actor, String owner) {
-        Access.requireGm(actor);
+        Authorization.requireGm(actor);
         if (owner == null) {
             return new GeneratorProjectsDto(false, List.of());
         }
@@ -113,7 +114,7 @@ public class GeneratorService {
 
     @Transactional(readOnly = true)
     public List<GeneratorProjectDto> searchPublic(ParticipantPrincipal actor, String owner, String query) {
-        Access.requireGm(actor);
+        Authorization.requireGm(actor);
         String q = query == null ? "" : query.strip();
         return projects.searchPublic(owner == null ? "" : owner, q, Limit.of(SEARCH_LIMIT)).stream()
                 .map(p -> toDto(p, owner))
@@ -127,7 +128,7 @@ public class GeneratorService {
 
     @Transactional
     public GeneratorProjectDto create(ParticipantPrincipal actor, String owner, GeneratorProjectRequest request) {
-        Access.requireGm(actor);
+        Authorization.requireGm(actor);
         if (owner == null) {
             throw Errors.forbidden("Sign in with Google to have table projects of your own");
         }
@@ -628,7 +629,7 @@ public class GeneratorService {
     // ---- helpers
 
     private GeneratorProject readable(ParticipantPrincipal actor, String owner, UUID projectId) {
-        Access.requireGm(actor);
+        Authorization.requireGm(actor);
         GeneratorProject project = projects.findById(projectId)
                 .orElseThrow(() -> Errors.notFound("No such project"));
         if (!project.isPublicProject() && !project.getOwner().equals(owner)) {

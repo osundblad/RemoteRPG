@@ -15,6 +15,7 @@ import se.eris.rrpg.remoterpg.dto.SheetInput;
 import se.eris.rrpg.remoterpg.dto.UpdateCampaignGearRequest;
 import se.eris.rrpg.remoterpg.repository.CampaignGearRepository;
 import se.eris.rrpg.remoterpg.repository.CampaignStatRepository;
+import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.util.ArrayList;
@@ -78,7 +79,7 @@ public class CampaignGears {
 
     /** Replaces the campaign's library (GM); sheets keep their copies of what is left out. */
     public BoardEvent update(ParticipantPrincipal actor, UUID sessionId, UpdateCampaignGearRequest request) {
-        Access.requireGm(actor, sessionId);
+        Authorization.requireGm(actor, sessionId);
         if (request == null || request.gear() == null) {
             throw Errors.badRequest("The gear is required");
         }

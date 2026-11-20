@@ -9,6 +9,7 @@ import se.eris.rrpg.remoterpg.dto.CampaignSkillDto;
 import se.eris.rrpg.remoterpg.dto.UpdateCampaignSkillsRequest;
 import se.eris.rrpg.remoterpg.repository.CampaignSkillRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
+import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.util.ArrayList;
@@ -68,7 +69,7 @@ public class CampaignSkills {
 
     /** Replaces the campaign's list (GM), and whether experience is tracked; a skill renamed is renamed on every sheet. */
     public Update update(ParticipantPrincipal actor, UUID sessionId, UpdateCampaignSkillsRequest request) {
-        Access.requireGm(actor, sessionId);
+        Authorization.requireGm(actor, sessionId);
         if (request == null || request.skills() == null) {
             throw Errors.badRequest("Skills are required");
         }

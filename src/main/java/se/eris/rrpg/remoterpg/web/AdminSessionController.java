@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.AdminSessionDto;
@@ -50,7 +51,7 @@ import java.util.UUID;
 
 /**
  * Administration of campaigns: every campaign for a server administrator, who need not be in a campaign themselves,
- * and only their own for any other game master (see {@link AdminAccess}).
+ * and only their own for any other game master (see {@link Authorization}).
  */
 @RestController
 @RequestMapping("/api/admin/sessions")
@@ -60,7 +61,7 @@ public class AdminSessionController {
     private final ImageService images;
     private final ArchiveService archives;
     private final Thumbnails thumbnails;
-    private final AdminAccess access;
+    private final Authorization authorization;
     private final UserAccess users;
     private final Users userService;
     private final SessionLogin login;
@@ -68,12 +69,12 @@ public class AdminSessionController {
     private final ParticipantSockets sockets;
 
     public AdminSessionController(SessionService sessions, ImageService images, ArchiveService archives,
-                                  Thumbnails thumbnails, AdminAccess access, UserAccess users, Users userService,
+                                  Thumbnails thumbnails, Authorization authorization, UserAccess users, Users userService,
                                   SessionLogin login, BoardEventPublisher publisher, ParticipantSockets sockets) {
         this.login = login;
         this.publisher = publisher;
         this.sockets = sockets;
-        this.access = access;
+        this.authorization = authorization;
         this.userService = userService;
         this.users = users;
         this.sessions = sessions;
@@ -88,7 +89,7 @@ public class AdminSessionController {
         List<AdminSessionDto> all = sessions.listAll();
         Optional<ParticipantPrincipal> login = login(principal);
         Optional<UUID> user = users.currentUserId(request);
-        if (!access.serverAdmin(principal)) {
+        if (!authorization.serverAdmin(principal)) {
             // A game master sees their own campaign; a player manages nothing.
             ParticipantPrincipal actor = Principals.from(principal);
             all = actor.isGm()
@@ -103,7 +104,7 @@ public class AdminSessionController {
     @DeleteMapping("/{sessionId}")
     public void delete(@PathVariable UUID sessionId, Principal principal) {
         // Only the owner deletes a campaign, or an admin (see AccessControl.md).
-        if (!access.serverAdmin(principal)
+        if (!authorization.serverAdmin(principal)
                 && !login(principal).map(actor -> sessions.ownsOrRuns(actor, sessionId)).orElse(false)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN,
                     "Only the campaign's owner or an admin can delete it");
@@ -123,7 +124,7 @@ public class AdminSessionController {
     public SessionInfo enter(@PathVariable UUID sessionId, Principal principal, HttpServletRequest request) {
         requireCanOpen(principal, request, sessionId);
         SessionInfo gm;
-        if (access.superadmin(principal)) {
+        if (authorization.superadmin(principal)) {
             gm = sessions.gameMasterOf(sessionId);
         } else if (sessions.ownerOf(sessionId) != null) {
             gm = apply(sessionId, sessions.ownersGameMaster(sessionId));
@@ -141,7 +142,7 @@ public class AdminSessionController {
     @PutMapping("/{sessionId}/owner")
     public void setOwner(@PathVariable UUID sessionId, @Valid @RequestBody SetOwnerRequest body,
                          Principal principal) {
-        access.requireServerAdmin(principal);
+        authorization.requireServerAdmin(principal);
         apply(sessionId, sessions.setOwner(sessionId, userService.approvedUserWithEmail(body.email()).getId()));
     }
 
@@ -176,7 +177,7 @@ public class AdminSessionController {
     @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public SessionInfo importArchive(@RequestParam("file") MultipartFile file, Principal principal,
                                      HttpServletRequest request) throws IOException {
-        access.requireHost(principal);
+        authorization.requireHost(principal);
         // The checked names only: not the sign-in provider's, which could look like an admin's
         String gmName = login(principal)
                 .map(actor -> sessions.me(actor).displayName())
@@ -190,7 +191,7 @@ public class AdminSessionController {
 
     @GetMapping("/{sessionId}/images")
     public List<ImageDto> images(@PathVariable UUID sessionId, Principal principal) {
-        access.requireAdminOf(principal, login(principal).orElse(null), sessionId);
+        authorization.requireAdminOf(principal, login(principal).orElse(null), sessionId);
         return images.list(sessionId);
     }
 
@@ -199,7 +200,7 @@ public class AdminSessionController {
     public ImageImportResult importImages(@PathVariable UUID sessionId, @RequestParam("file") MultipartFile file,
                                           @RequestParam(defaultValue = "TOKEN") ImageType type, Principal principal)
             throws IOException {
-        access.requireAdminOf(principal, login(principal).orElse(null), sessionId);
+        authorization.requireAdminOf(principal, login(principal).orElse(null), sessionId);
         try (InputStream in = file.getInputStream()) {
             return images.importLibrary(sessionId, in, type);
         }
@@ -208,14 +209,14 @@ public class AdminSessionController {
     @PatchMapping("/{sessionId}/images/{imageId}")
     public ImageDto renameImage(@PathVariable UUID sessionId, @PathVariable UUID imageId,
                                 @Valid @RequestBody RenameImageRequest request, Principal principal) {
-        access.requireAdminOf(principal, login(principal).orElse(null), sessionId);
+        authorization.requireAdminOf(principal, login(principal).orElse(null), sessionId);
         return images.rename(sessionId, imageId, request.name());
     }
 
     @GetMapping("/{sessionId}/images/{imageId}/data")
     public ResponseEntity<byte[]> imageData(@PathVariable UUID sessionId, @PathVariable UUID imageId,
                                             @RequestParam(required = false) Integer size, Principal principal) {
-        access.requireAdminOf(principal, login(principal).orElse(null), sessionId);
+        authorization.requireAdminOf(principal, login(principal).orElse(null), sessionId);
         return ImageResponses.of(imageId, images.contentTypeForAdmin(sessionId, imageId),
                 () -> images.getForAdmin(sessionId, imageId).getData(), size, thumbnails);
     }
@@ -227,14 +228,7 @@ public class AdminSessionController {
      */
     private boolean canOpen(Principal principal, Optional<ParticipantPrincipal> login, Optional<UUID> user,
                             UUID sessionId) {
-        if (access.superadmin(principal)) {
-            return true;
-        }
-        UUID owner = sessions.ownerOf(sessionId);
-        if (owner == null) {
-            return login.map(actor -> actor.isGm() && actor.sessionId().equals(sessionId)).orElse(false);
-        }
-        return user.map(owner::equals).orElse(false);
+        return authorization.canOpen(principal, login, user, sessions.ownerOf(sessionId), sessionId);
     }
 
     private void requireCanOpen(Principal principal, HttpServletRequest request, UUID sessionId) {

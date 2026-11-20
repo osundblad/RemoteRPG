@@ -14,6 +14,7 @@ import se.eris.rrpg.remoterpg.dto.ImageImportResult;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
+import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import javax.imageio.ImageIO;
@@ -77,7 +78,7 @@ public class ImageService {
 
     public UUID store(ParticipantPrincipal actor, UUID sessionId, MultipartFile file, ImageType type) {
         // Players may upload too, so they can set a picture on their own token.
-        Access.requireMember(actor, sessionId);
+        Authorization.requireMember(actor, sessionId);
         if (file == null || file.isEmpty()) {
             throw Errors.badRequest("Empty file");
         }
@@ -242,7 +243,7 @@ public class ImageService {
     /** The actor's own campaign images of one type, newest first, for reuse (a map background or a token picture). */
     @Transactional(readOnly = true)
     public List<ImageDto> listByType(ParticipantPrincipal actor, UUID sessionId, ImageType type) {
-        Access.requireGm(actor, sessionId);
+        Authorization.requireGm(actor, sessionId);
         return images.describeBySessionIdAndType(sessionId, type);
     }
 
@@ -309,7 +310,7 @@ public class ImageService {
     }
 
     private void requireVisible(ParticipantPrincipal actor, UUID sessionId, UUID imageId) {
-        Access.requireMember(actor, sessionId);
+        Authorization.requireMember(actor, sessionId);
         if (!actor.isGm()) {
             // The picture of a map the players have not been shown must not leak.
             List<GameMap> using = maps.findBySessionIdAndMapImageId(sessionId, imageId);

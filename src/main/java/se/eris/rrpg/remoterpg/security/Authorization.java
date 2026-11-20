@@ -1,0 +1,173 @@
+package se.eris.rrpg.remoterpg.security;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
+import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.config.RrpgAuthProperties;
+import se.eris.rrpg.remoterpg.service.Users;
+
+import java.security.Principal;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * Who may do what (see AccessControl.md), in one place: the server's roles (admins, superadmins, approved users who
+ * may host), and in a campaign its members, its game masters and its owner. Services and controllers ask here, always
+ * giving who is asking; nothing decides access by itself elsewhere. The URL rules in SecurityConfig only say who must
+ * be signed in for a path; the board's rules about maps and tokens (BoardAccess) build on the campaign checks here.
+ * <p>
+ * The server's roles come from what the request was authenticated with: the caller's sign-in (Google, Discord,
+ * Telegram) gives their role, and with the hosting gate off nobody signs in, so nobody has one. A campaign's roles
+ * come from the caller's campaign login, the {@link ParticipantPrincipal} (the actor).
+ */
+@Component
+public class Authorization {
+
+    private final RrpgAuthProperties auth;
+
+    public Authorization(RrpgAuthProperties auth) {
+        this.auth = auth;
+    }
+
+    // ---- the server's roles ----
+
+    /** Whether the caller may manage every campaign of the server and its users: an admin or superadmin. */
+    public boolean serverAdmin(Principal principal) {
+        return auth.requireGoogleLogin() && has(principal, RrpgAuthProperties.ADMIN_ROLE);
+    }
+
+    /** Whether the caller is a superadmin; without the gate nobody signs in, so nobody is one. */
+    public boolean superadmin(Principal principal) {
+        return auth.requireGoogleLogin() && has(principal, RrpgAuthProperties.SUPERADMIN_ROLE);
+    }
+
+    /** Whether the caller may create (or import) campaigns: anyone without the gate, else an approved user. */
+    public boolean host(Principal principal) {
+        return !auth.requireGoogleLogin() || has(principal, RrpgAuthProperties.HOST_ROLE);
+    }
+
+    /**
+     * Whether the caller may change the image library (upload, label, delete): a server admin; without the gate, where
+     * nobody signs in, any game master (players browse it only).
+     */
+    public boolean libraryEditor(Principal principal) {
+        return auth.requireGoogleLogin()
+                ? has(principal, RrpgAuthProperties.ADMIN_ROLE)
+                : has(principal, "GM") || has(principal, RrpgAuthProperties.ADMIN_ROLE);
+    }
+
+    /**
+     * The caller's role among the server's administrators, for managing users: superadmin, admin, or null for anyone
+     * else.
+     */
+    public Users.ServerRole administratorRole(Principal principal) {
+        return has(principal, RrpgAuthProperties.SUPERADMIN_ROLE) ? Users.ServerRole.SUPERADMIN
+                : has(principal, RrpgAuthProperties.ADMIN_ROLE) ? Users.ServerRole.ADMIN
+                : null;
+    }
+
+    /** Requires a server administrator, e.g. to give a campaign to another owner. */
+    public void requireServerAdmin(Principal principal) {
+        if (!serverAdmin(principal)) {
+            throw forbidden("Only an admin can do that");
+        }
+    }
+
+    /** Requires a superadmin, e.g. for the server's backups. */
+    public void requireSuperadmin(Principal principal) {
+        if (!superadmin(principal)) {
+            throw forbidden("Only a superadmin can do that");
+        }
+    }
+
+    /** Requires someone who may create campaigns, e.g. to import one. */
+    public void requireHost(Principal principal) {
+        if (!host(principal)) {
+            throw forbidden("Only an approved user signed in with Google may do that");
+        }
+    }
+
+    /** Requires someone who may change the image library. */
+    public void requireLibraryEditor(Principal principal) {
+        if (!libraryEditor(principal)) {
+            throw forbidden("Only an admin may change the image library");
+        }
+    }
+
+    /** Requires an admin or superadmin to manage users; {@code role} is the one {@link #administratorRole} gave. */
+    public static void requireUserAdmin(Users.ServerRole role) {
+        if (role == null || !role.isAdmin()) {
+            throw forbidden("Only an admin can do that");
+        }
+    }
+
+    // ---- a campaign's members, game masters and owner ----
+
+    /** Requires a member of the campaign: someone whose campaign login is in it. */
+    public static void requireMember(ParticipantPrincipal actor, UUID sessionId) {
+        if (!actor.sessionId().equals(sessionId)) {
+            throw forbidden("Not a participant of this session");
+        }
+    }
+
+    /** Requires a game master of the campaign. */
+    public static void requireGm(ParticipantPrincipal actor, UUID sessionId) {
+        requireMember(actor, sessionId);
+        requireGm(actor);
+    }
+
+    /** Requires a game master, without limiting the operation to that game master's current session. */
+    public static void requireGm(ParticipantPrincipal actor) {
+        if (!actor.isGm()) {
+            throw forbidden("Only the game master can do that");
+        }
+    }
+
+    /**
+     * Requires the campaign's owner, acting as one of its game masters: the GM whose user ({@code actorUserId}, null
+     * for a guest) owns it. In a campaign nobody owns ({@code ownerUserId} null, made without sign-in) every GM may.
+     */
+    public static void requireOwner(ParticipantPrincipal actor, UUID sessionId, UUID ownerUserId, UUID actorUserId) {
+        requireGm(actor, sessionId);
+        if (ownerUserId != null && !ownerUserId.equals(actorUserId)) {
+            throw forbidden("Only the campaign's owner can do that");
+        }
+    }
+
+    /**
+     * Requires a server administrator, or a game master of this campaign; {@code actor} is the caller's campaign login,
+     * or null when they have none (an admin signed in, in no campaign).
+     */
+    public void requireAdminOf(Principal principal, ParticipantPrincipal actor, UUID sessionId) {
+        if (!serverAdmin(principal) && !(actor != null && actor.isGm() && actor.sessionId().equals(sessionId))) {
+            throw forbidden("Only an admin may manage other campaigns");
+        }
+    }
+
+    /**
+     * Whether the caller may switch to the campaign or download it from the admin page: a superadmin, or its owner
+     * ({@code user}, the user signed in on this browser, is {@code ownerUserId}). A campaign nobody owns is its own
+     * GMs' ({@code login}, the caller's campaign login, is one of them); without the gate nobody signs in, so that is
+     * every campaign.
+     */
+    public boolean canOpen(Principal principal, Optional<ParticipantPrincipal> login, Optional<UUID> user,
+                           UUID ownerUserId, UUID sessionId) {
+        if (superadmin(principal)) {
+            return true;
+        }
+        if (ownerUserId == null) {
+            return login.map(actor -> actor.isGm() && actor.sessionId().equals(sessionId)).orElse(false);
+        }
+        return user.map(ownerUserId::equals).orElse(false);
+    }
+
+    private static boolean has(Principal principal, String role) {
+        return principal instanceof Authentication authentication && authentication.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_" + role));
+    }
+
+    private static ResponseStatusException forbidden(String message) {
+        return new ResponseStatusException(HttpStatus.FORBIDDEN, message);
+    }
+}

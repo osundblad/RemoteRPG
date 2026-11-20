@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import se.eris.rrpg.remoterpg.security.Authorization;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.config.RrpgAuthProperties;
@@ -283,9 +284,7 @@ public class Users {
     }
 
     private static void requireAdmin(Actor actor) {
-        if (actor == null || actor.role() == null || !actor.role().isAdmin()) {
-            throw Errors.forbidden("Only an admin can do that");
-        }
+        Authorization.requireUserAdmin(actor == null ? null : actor.role());
     }
 
     private AdminUserDto dto(AppUser user, List<String> methods) {

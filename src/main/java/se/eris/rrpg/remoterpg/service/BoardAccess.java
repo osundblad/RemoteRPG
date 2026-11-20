@@ -8,6 +8,7 @@ import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
+import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.util.Map;
@@ -34,7 +35,7 @@ public class BoardAccess {
      * The map a participant works on. Players cannot even tell that a map they have not been shown exists.
      */
     GameMap mapFor(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
-        Access.requireMember(actor, sessionId);
+        Authorization.requireMember(actor, sessionId);
         GameMap map = mapId == null ? null : maps.findByIdAndSessionId(mapId, sessionId).orElse(null);
         if (map == null || (!actor.isGm() && !map.isRevealed())) {
             throw Errors.notFound("Map not found");
@@ -43,7 +44,7 @@ public class BoardAccess {
     }
 
     GameMap gmMap(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
-        Access.requireGm(actor, sessionId);
+        Authorization.requireGm(actor, sessionId);
         return mapFor(actor, sessionId, mapId);
     }
 

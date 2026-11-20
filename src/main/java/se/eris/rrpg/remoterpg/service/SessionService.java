@@ -39,6 +39,7 @@ import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.StrokeRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
+import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.ws.PresenceService;
 
@@ -282,7 +283,7 @@ public class SessionService {
 
     /** GM: gives the campaign a new name (stripped), for everybody in it. */
     public BoardEvent rename(ParticipantPrincipal actor, UUID sessionId, String name) {
-        Access.requireGm(actor, sessionId);
+        Authorization.requireGm(actor, sessionId);
         GameSession session = sessions.findById(sessionId)
                 .orElseThrow(() -> Errors.notFound("Session not found"));
         session.setName(validName(name));
@@ -436,11 +437,11 @@ public class SessionService {
      * back by signing in, so nobody else gets their key: it would let a co-GM come back as the owner.
      */
     public RejoinKeyResponse rejoinKeyOf(ParticipantPrincipal actor, UUID sessionId, UUID participantId) {
-        Access.requireMember(actor, sessionId);
+        Authorization.requireMember(actor, sessionId);
         Participant participant = participants.findByIdAndSessionId(participantId, sessionId)
                 .orElseThrow(() -> Errors.notFound("Participant not found"));
         if (!actor.participantId().equals(participantId)) {
-            Access.requireGm(actor, sessionId);
+            Authorization.requireGm(actor, sessionId);
             if (participant.getUserId() != null) {
                 throw Errors.forbidden("They have an account, and come back by signing in");
             }
@@ -456,7 +457,7 @@ public class SessionService {
      * GM-controlled token). Returns the events to broadcast: a token update per freed token, then the removal itself.
      */
     public List<BoardEvent> removeParticipant(ParticipantPrincipal actor, UUID sessionId, UUID participantId) {
-        Access.requireGm(actor, sessionId);
+        Authorization.requireGm(actor, sessionId);
         GameSession session = sessions.findById(sessionId)
                 .orElseThrow(() -> Errors.notFound("Session not found"));
         Participant member = participants.findByIdAndSessionId(participantId, sessionId)
@@ -538,7 +539,7 @@ public class SessionService {
      * campaign is then in their list. Returns the event to broadcast.
      */
     public BoardEvent addMember(ParticipantPrincipal actor, UUID sessionId, String email) {
-        Access.requireGm(actor, sessionId);
+        Authorization.requireGm(actor, sessionId);
         GameSession session = sessions.findById(sessionId)
                 .orElseThrow(() -> Errors.notFound("Session not found"));
         String normalized = email == null ? "" : email.trim().toLowerCase(Locale.ROOT);
@@ -564,7 +565,7 @@ public class SessionService {
 
     /** GM: a new join code; the old one no longer lets anyone join. Returns the new code. */
     public String newJoinCode(ParticipantPrincipal actor, UUID sessionId) {
-        Access.requireGm(actor, sessionId);
+        Authorization.requireGm(actor, sessionId);
         GameSession session = sessions.findById(sessionId)
                 .orElseThrow(() -> Errors.notFound("Session not found"));
         session.setJoinCode(newJoinCode());
@@ -593,14 +594,9 @@ public class SessionService {
      * Google sign-in), every GM may do what the owner does.
      */
     private void requireOwner(ParticipantPrincipal actor, GameSession session) {
-        Access.requireGm(actor, session.getId());
-        if (session.getOwnerUserId() == null) {
-            return;
-        }
-        boolean owner = participants.findById(actor.participantId()).map(p -> isOwner(session, p)).orElse(false);
-        if (!owner) {
-            throw Errors.forbidden("Only the campaign's owner can do that");
-        }
+        UUID actorUserId = session.getOwnerUserId() == null ? null
+                : participants.findById(actor.participantId()).map(Participant::getUserId).orElse(null);
+        Authorization.requireOwner(actor, session.getId(), session.getOwnerUserId(), actorUserId);
     }
 
     @Transactional(readOnly = true)
@@ -623,7 +619,7 @@ public class SessionService {
      */
     @Transactional(readOnly = true)
     public BoardSnapshot snapshot(ParticipantPrincipal actor, UUID sessionId, boolean asPlayers) {
-        Access.requireMember(actor, sessionId);
+        Authorization.requireMember(actor, sessionId);
         GameSession session = sessions.findById(sessionId)
                 .orElseThrow(() -> Errors.notFound("Session not found"));
         boolean seesAll = actor.isGm() && !asPlayers;
@@ -660,7 +656,7 @@ public class SessionService {
      */
     @Transactional(readOnly = true)
     public MapBoardDto previewMap(ParticipantPrincipal actor, UUID sessionId, UUID mapId, double x, double y) {
-        Access.requireGm(actor, sessionId);
+        Authorization.requireGm(actor, sessionId);
         BoardValidation.requireCoordinate(x);
         BoardValidation.requireCoordinate(y);
         GameMap map = maps.findById(mapId)

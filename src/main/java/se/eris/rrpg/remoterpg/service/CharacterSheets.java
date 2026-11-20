@@ -28,6 +28,7 @@ import se.eris.rrpg.remoterpg.dto.SheetInput;
 import se.eris.rrpg.remoterpg.repository.CharacterSheetRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
+import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.util.ArrayList;
@@ -104,7 +105,7 @@ public class CharacterSheets {
     /** The sheets the viewer may see: the GM every sheet in the campaign, a player those of the PCs they control. */
     @Transactional(readOnly = true)
     public List<CharacterSheetDto> visible(ParticipantPrincipal actor, UUID sessionId) {
-        Access.requireMember(actor, sessionId);
+        Authorization.requireMember(actor, sessionId);
         Map<UUID, List<Token>> byCharacter = new HashMap<>();
         Set<UUID> allowed = new HashSet<>();
         for (Token token : tokens.findBySessionId(sessionId)) {
@@ -305,7 +306,7 @@ public class CharacterSheets {
 
     /** GM: adds the experience held in each skill of a token's character to what the player sees. */
     public Change grantHeldExperience(ParticipantPrincipal actor, UUID sessionId, UUID tokenId) {
-        Access.requireGm(actor, sessionId);
+        Authorization.requireGm(actor, sessionId);
         Token token = accessible(actor, sessionId, tokenId);
         CharacterSheet sheet = lockSheet(token)
                 .orElseThrow(() -> Errors.badRequest("The character has no sheet"));
@@ -316,7 +317,7 @@ public class CharacterSheets {
 
     /** GM: grants the held experience of every character in the campaign; returns the sheets that had some. */
     public List<Change> grantAllHeldExperience(ParticipantPrincipal actor, UUID sessionId) {
-        Access.requireGm(actor, sessionId);
+        Authorization.requireGm(actor, sessionId);
         List<Change> changes = new ArrayList<>();
         SheetCampaign campaign = campaigns.load(sessionId); // read once for every sheet
         for (CharacterSheet sheet : sheets.findBySessionIdForUpdate(sessionId)) {
@@ -518,7 +519,7 @@ public class CharacterSheets {
     }
 
     private Token accessible(ParticipantPrincipal actor, UUID sessionId, UUID tokenId) {
-        Access.requireMember(actor, sessionId);
+        Authorization.requireMember(actor, sessionId);
         Token token = tokenId == null ? null : tokens.findById(tokenId)
                 .filter(t -> t.getSessionId().equals(sessionId)).orElse(null);
         if (token == null) {

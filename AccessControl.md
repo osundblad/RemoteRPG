@@ -95,6 +95,12 @@ All five phases below are built.
   do.
 - A user's server role and status are checked on every request, so blocking, unapproving or demoting takes effect
   immediately, not when the sign-in expires.
+- Who may do what is decided in one place, `security/Authorization`: the server roles (admin, superadmin, approved
+  users who may host, who may change the image library) and, in a campaign, its members, game masters and owner.
+  Services and controllers ask it, giving who is asking. The URL rules in `SecurityConfig` only say who must be signed
+  in for a path; the board's rules about maps and tokens (`BoardAccess`) build on the campaign checks.
+- A WebSocket command for a campaign (`/app/session/{id}/...`) is refused unless the connection's campaign login is in
+  that campaign, before any handler sees it.
 
 ## Existing campaigns
 

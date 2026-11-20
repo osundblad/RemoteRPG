@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import se.eris.rrpg.remoterpg.config.RrpgAuthProperties;
+import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.dto.AdminUserDto;
 import se.eris.rrpg.remoterpg.dto.UpdateUserRequest;
@@ -34,14 +34,17 @@ public class AdminUserController {
     private final SessionService sessions;
     private final ParticipantSockets sockets;
     private final BoardEventPublisher publisher;
+    private final Authorization authorization;
 
     public AdminUserController(Users users, UserAccess access, SessionService sessions, ParticipantSockets sockets,
-                               BoardEventPublisher publisher) {
+                               BoardEventPublisher publisher,
+                               Authorization authorization) {
         this.users = users;
         this.access = access;
         this.sessions = sessions;
         this.sockets = sockets;
         this.publisher = publisher;
+        this.authorization = authorization;
     }
 
     @GetMapping
@@ -70,14 +73,8 @@ public class AdminUserController {
 
     /** The caller's role, from what the request was authenticated with this time, and their own user id. */
     private Users.Actor actor(Authentication authentication, HttpServletRequest request) {
-        Users.ServerRole role = has(authentication, RrpgAuthProperties.SUPERADMIN_ROLE) ? Users.ServerRole.SUPERADMIN
-                : has(authentication, RrpgAuthProperties.ADMIN_ROLE) ? Users.ServerRole.ADMIN
-                : null;
-        return new Users.Actor(role, access.currentUserId(request).orElse(null));
+        return new Users.Actor(authorization.administratorRole(authentication),
+                access.currentUserId(request).orElse(null));
     }
 
-    private static boolean has(Authentication authentication, String role) {
-        return authentication != null && authentication.getAuthorities().stream()
-                .anyMatch(a -> a.getAuthority().equals("ROLE_" + role));
-    }
 }
