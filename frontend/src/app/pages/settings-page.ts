@@ -10,6 +10,7 @@ import {
   keyLabel,
   PaletteId,
   SelectionFollow,
+  MAX_PEN_WIDTH,
   SettingsService,
   SHORTCUT_ACTIONS,
 } from '../core/settings.service';
@@ -186,6 +187,7 @@ const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: s
                 ><input
                   type="number"
                   min="1"
+                  [max]="maxPenWidthLimit"
                   step="1"
                   [value]="settings.maxPenWidth()"
                   (change)="settings.setMaxPenWidth(numberOf($event))"
@@ -327,6 +329,8 @@ const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: s
 export class SettingsPage {
   protected readonly store = inject(BoardStore);
   protected readonly settings = inject(SettingsService);
+  /** The widest the pencil can be set to. */
+  protected readonly maxPenWidthLimit = MAX_PEN_WIDTH;
 
   protected readonly tabs = computed(() => TABS.filter((t) => !t.gmOnly || this.store.isGm()));
   private readonly stored = storedView();

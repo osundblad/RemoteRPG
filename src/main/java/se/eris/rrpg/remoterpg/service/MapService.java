@@ -313,7 +313,9 @@ public class MapService {
                 || movesOffTheBoard(originY, height, map.getOriginY(), map.getWorldHeight())) {
             throw Errors.badRequest("The board would reach past where anything can be placed");
         }
-        if (width == map.getWorldWidth() && height == map.getWorldHeight()) {
+        // Moving one side out and the other in by as much keeps the size but moves the board.
+        if (width == map.getWorldWidth() && height == map.getWorldHeight()
+                && originX == map.getOriginX() && originY == map.getOriginY()) {
             return BoardEvent.mapUpdated(MapDto.from(map));
         }
         FogContext before = fog.context(mapId);

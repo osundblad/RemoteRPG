@@ -97,6 +97,8 @@ public class BoardService {
 
     static final double MAX_COORDINATE = 100_000;
     static final int MAX_STROKE_VALUES = 4_000;
+    /** The widest stroke, in map pixels: about fourteen squares, as wide as the pen's widest setting. */
+    public static final double MAX_STROKE_WIDTH = 1_000;
     static final int MAX_STROKES_PER_MAP = 5_000;
     public static final int MAX_PLAYER_STROKES_PER_MAP = 1_000;
     static final int MAX_TOKENS_PER_MAP = 500;
@@ -212,6 +214,18 @@ public class BoardService {
     static final double COPY_SPREAD = 80;
 
     /**
+     * Where the {@code i}th of {@code count} copies goes when they are spread from (x, y): side by side to the right,
+     * in rows as wide as fit before the edge of where anything can be placed, the rows going down, or up when they
+     * would pass the bottom edge.
+     */
+    static SpotDto spread(double x, double y, int i, int count) {
+        int perRow = (int) Math.max(1, Math.floor((MAX_COORDINATE - x) / COPY_SPREAD) + 1);
+        int rows = (count + perRow - 1) / perRow;
+        double down = y + (rows - 1) * COPY_SPREAD <= MAX_COORDINATE ? COPY_SPREAD : -COPY_SPREAD;
+        return new SpotDto(x + (i % perRow) * COPY_SPREAD, y + (double) (i / perRow) * down);
+    }
+
+    /**
      * GM only: copies tokens from the campaign's other maps onto this one, keeping their look, owner and picture. A copy
      * belongs to the same character as its source, so it shares its sheet and description; a character already on this
      * map is not copied again. Copied NPCs start hidden from the players, like new ones. Each goes to its place in
@@ -251,9 +265,8 @@ public class BoardService {
         List<BoardEvent> events = new ArrayList<>();
         for (int i = 0; i < sources.size(); i++) {
             Token source = sources.get(i);
-            SpotDto spot = positions == null ? new SpotDto(cmd.x() + i * COPY_SPREAD, cmd.y())
+            SpotDto spot = positions == null ? spread(cmd.x(), cmd.y(), i, sources.size())
                     : positions.get(ids.indexOf(source.getId()));
-            requireCoordinate(spot.x());
             Token copy = new Token(sessionId, mapId, source.getType(), source.getLabel(), spot.x(), spot.y(),
                     source.getColor(), source.getOwnerParticipantId(), source.getImageId());
             copy.setCharacterId(source.getCharacterId());
@@ -1156,8 +1169,8 @@ public class BoardService {
     public BoardEvent addStroke(ParticipantPrincipal actor, UUID sessionId, UUID mapId, AddStrokeCommand cmd) {
         requireMayDraw(actor, sessionId, mapId);
         requireColor(cmd.color());
-        if (!Double.isFinite(cmd.width()) || cmd.width() < 0.5) {
-            throw Errors.badRequest("Stroke width must be at least 0.5");
+        if (!Double.isFinite(cmd.width()) || cmd.width() < 0.5 || cmd.width() > MAX_STROKE_WIDTH) {
+            throw Errors.badRequest("Stroke width must be from 0.5 to " + (int) MAX_STROKE_WIDTH);
         }
         List<Double> points = cmd.points();
         if (points == null || points.size() < 2 || points.size() % 2 != 0 || points.size() > MAX_STROKE_VALUES

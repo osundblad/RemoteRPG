@@ -113,6 +113,18 @@ class ResizeMapTests {
         assertThat(grown.tokens().get(0).y()).isEqualTo(105);
     }
 
+    /** Moving one side out and the other in by as much keeps the size, but the board moves. */
+    @Test
+    void movingBothSidesTheSameWayMovesTheBoard() {
+        maps.resizeMap(gm, sessionId, town, new ResizeMapCommand(2, -1, -2, 1));
+
+        MapBoardDto moved = map(gm, town);
+        assertThat(moved.originX()).isEqualTo(-140);
+        assertThat(moved.originY()).isEqualTo(70);
+        assertThat(moved.worldWidth()).isEqualTo(2100);
+        assertThat(moved.worldHeight()).isEqualTo(1400);
+    }
+
     @Test
     void onlyTheGmMayResize() {
         assertThatThrownBy(() -> maps.resizeMap(player, sessionId, town, new ResizeMapCommand(0, 0, 1, 1)))

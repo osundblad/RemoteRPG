@@ -277,6 +277,16 @@ class BoardServiceAuthorizationTests {
         assertThat(board.addStroke(gm, sessionId, mapId, stroke).stroke().width()).isEqualTo(200);
     }
 
+    /** The pen's widest setting is the widest stroke; a wider one would cover the whole board for everyone. */
+    @Test
+    void refusesAStrokeWiderThanThePenGoes() {
+        assertThat(board.addStroke(gm, sessionId, mapId, new AddStrokeCommand("#000000", 1000,
+                List.of(0.0, 0.0, 10.0, 10.0))).stroke().width()).isEqualTo(1000);
+        assertThatThrownBy(() -> board.addStroke(gm, sessionId, mapId, new AddStrokeCommand("#000000", 1000.5,
+                List.of(0.0, 0.0, 10.0, 10.0))))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("from 0.5 to 1000");
+    }
+
     @Test
     void refusesAStrokeWithAMissingPoint_ratherThanFailing() {
         var stroke = new AddStrokeCommand("#000000", 3, java.util.Arrays.asList(0.0, null, 10.0, 10.0));

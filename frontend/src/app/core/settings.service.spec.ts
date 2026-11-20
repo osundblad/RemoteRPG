@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { keyLabel, MAX_CUSTOM_DICE, SettingsService } from './settings.service';
+import { keyLabel, MAX_CUSTOM_DICE, MAX_PEN_WIDTH, SettingsService } from './settings.service';
 
 describe('SettingsService custom dice', () => {
   beforeEach(() => localStorage.clear());
@@ -69,6 +69,21 @@ describe('SettingsService stored settings', () => {
     expect(Object.keys(settings.shortcuts())).not.toContain('unknown');
     expect(settings.paletteColors()[0]).toBe('#000000'); // the default
     expect(settings.paletteColors()[1]).toBe('#123456');
+  });
+});
+
+describe('SettingsService maximum pencil width', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => localStorage.clear());
+
+  it('is at most as wide as the server takes a stroke, also when stored wider', () => {
+    localStorage.setItem('rrpg.settings', JSON.stringify({ maxPenWidth: 50_000 }));
+    const settings = TestBed.inject(SettingsService);
+    expect(settings.maxPenWidth()).toBe(MAX_PEN_WIDTH);
+    settings.setMaxPenWidth(1e9);
+    expect(settings.maxPenWidth()).toBe(MAX_PEN_WIDTH);
+    settings.setMaxPenWidth(0);
+    expect(settings.maxPenWidth()).toBe(1);
   });
 });
 
