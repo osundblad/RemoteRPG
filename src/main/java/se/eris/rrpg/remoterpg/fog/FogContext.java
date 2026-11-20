@@ -8,15 +8,14 @@ import se.eris.rrpg.remoterpg.dto.WallDto;
 
 import java.util.List;
 
+import static se.eris.rrpg.remoterpg.domain.BoardGrid.SQUARE;
+
 /**
  * What the players are allowed to know about a session: the visible and explored bitmaps, the parts of walls the PCs
  * have looked at and their exact fields of vision (Base64 encoded {@link Sights}), or nothing at all when fog of war
  * is off (then they may see everything).
  */
 public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, SeenWalls seenWalls, String sight) {
-
-    /** Size of a board square in pixels; vision radii and object sizes are given in squares. */
-    public static final int SQUARE = 70;
 
     private static final FogContext DISABLED = new FogContext(false, null, null, SeenWalls.none(), "");
 

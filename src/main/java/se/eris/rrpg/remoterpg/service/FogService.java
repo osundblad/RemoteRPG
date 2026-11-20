@@ -56,6 +56,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.stream.Collectors;
 
+import static se.eris.rrpg.remoterpg.domain.BoardGrid.SQUARE;
+
 /**
  * Fog of war: calculates what the PCs see right now (field of vision) and what they have ever seen (explored),
  * and tells the players only what follows from that.
@@ -67,9 +69,6 @@ import java.util.stream.Collectors;
 @Service
 @Transactional
 public class FogService {
-
-    /** Size of a board square in pixels; vision radii are given in squares. */
-    public static final int GRID = FogContext.SQUARE;
 
     private final GameMapRepository maps;
     private final FogStateRepository states;
@@ -339,7 +338,7 @@ public class FogService {
         List<Sights.View> views = new ArrayList<>();
         for (Token token : tokens.findByMapIdOrderByCreatedAt(id)) {
             if (token.getType() == TokenType.PC && token.getVisionRadius() > 0) {
-                look(scene, token.getX(), token.getY(), (double) token.getVisionRadius() * GRID, visible, seenWalls,
+                look(scene, token.getX(), token.getY(), (double) token.getVisionRadius() * SQUARE, visible, seenWalls,
                         seenObjects, views);
             }
         }
@@ -380,7 +379,7 @@ public class FogService {
                 objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(mapId));
         Set<Integer> seenObjects = new LinkedHashSet<>();
         List<Sights.View> views = new ArrayList<>();
-        look(scene, x, y, (double) radius * GRID, visible, seenWalls, seenObjects, views);
+        look(scene, x, y, (double) radius * SQUARE, visible, seenWalls, seenObjects, views);
         seeObjects(scene, seenObjects, visible, views);
         explored.or(visible);
         // The sights are one record after another, so the preview's follow the players' own.
@@ -401,9 +400,9 @@ public class FogService {
         List<Segment> wallSegments = blocking.stream().map(Wall::segment).toList();
         // Darkness hides itself as well as what lies behind it, so it never counts as an ordinary blocking object.
         List<double[]> outlines = mapObjects.stream()
-                .filter(o -> o.isBlocksVision() && !o.isDarkness()).map(o -> o.outline(GRID)).toList();
+                .filter(o -> o.isBlocksVision() && !o.isDarkness()).map(o -> o.outline(SQUARE)).toList();
         List<Visibility.Darkness> darkness = mapObjects.stream().filter(MapObject::isDarkness)
-                .map(o -> new Visibility.Darkness(o.outline(GRID), (double) o.getVisionLimit() * GRID)).toList();
+                .map(o -> new Visibility.Darkness(o.outline(SQUARE), (double) o.getVisionLimit() * SQUARE)).toList();
         return new Scene(blocking, wallSegments, outlines, darkness);
     }
 

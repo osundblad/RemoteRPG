@@ -27,6 +27,8 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipException;
 import java.util.zip.ZipInputStream;
 
+import static se.eris.rrpg.remoterpg.domain.BoardGrid.SQUARE;
+
 /**
  * Imports an objects archive, as the object generator page makes them (see USAGE.md), onto a map: {@value #OBJECTS_FILE}
  * describes the objects, and the images they use are files beside it. Each object is placed hidden, on top of the
@@ -208,15 +210,15 @@ public class ObjectImportService {
         }
         rows.add(row);
         double totalHeight = rows.stream().mapToDouble(ObjectImportService::rowHeight).sum() + GAP_SQUARES * (rows.size() - 1);
-        double top = y / MapService.SQUARE - (fromCorner ? 0 : totalHeight / 2);
+        double top = y / SQUARE - (fromCorner ? 0 : totalHeight / 2);
         for (List<MapObject> r : rows) {
             double width = r.stream().mapToDouble(MapObject::getWidth).sum() + GAP_SQUARES * (r.size() - 1);
-            double left = x / MapService.SQUARE - (fromCorner ? 0 : width / 2);
+            double left = x / SQUARE - (fromCorner ? 0 : width / 2);
             double height = rowHeight(r);
             for (MapObject object : r) {
                 // Kept on the board: objects laid out round a spot near its edge may otherwise reach past it.
-                object.setX(onBoard(Math.round((left + object.getWidth() / 2) * MapService.SQUARE * 100) / 100.0));
-                object.setY(onBoard(Math.round((top + height / 2) * MapService.SQUARE * 100) / 100.0));
+                object.setX(onBoard(Math.round((left + object.getWidth() / 2) * SQUARE * 100) / 100.0));
+                object.setY(onBoard(Math.round((top + height / 2) * SQUARE * 100) / 100.0));
                 left += object.getWidth() + GAP_SQUARES;
             }
             top += height + GAP_SQUARES;

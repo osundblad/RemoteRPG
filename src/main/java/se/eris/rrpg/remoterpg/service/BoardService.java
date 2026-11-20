@@ -87,6 +87,8 @@ import java.util.function.Consumer;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import static se.eris.rrpg.remoterpg.domain.BoardGrid.SQUARE;
+
 /**
  * Validates and applies board commands. The server is authoritative: who may do what is decided here,
  * never by the client.
@@ -817,7 +819,7 @@ public class BoardService {
 
     /** A coordinate one square further on, kept within the allowed range. */
     private static double offset(double coordinate) {
-        return Math.min(coordinate + MapService.SQUARE, MAX_COORDINATE);
+        return Math.min(coordinate + SQUARE, MAX_COORDINATE);
     }
 
     /**

@@ -34,6 +34,8 @@ import java.util.UUID;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import static se.eris.rrpg.remoterpg.domain.BoardGrid.SQUARE;
+
 /**
  * The maps of a campaign. Only the game master manages them. New maps start hidden: the GM prepares a map and
  * reveals it to the players when the party gets there.
@@ -43,8 +45,6 @@ import java.util.stream.Collectors;
 public class MapService {
 
     static final int MAX_WORLD_SIZE = 20_000;
-    /** Pixels per board square. */
-    static final int SQUARE = 70;
     static final int MAX_SQUARES = 200;
     static final int MAX_MAPS = 20;
     static final int MAX_NAME_LENGTH = 50;
