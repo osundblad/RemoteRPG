@@ -1,12 +1,14 @@
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
+  afterNextRender,
   afterRenderEffect,
   Component,
   computed,
   ElementRef,
   HostListener,
   inject,
+  Injector,
   OnInit,
   signal,
   viewChild,
@@ -121,6 +123,7 @@ import { PageHeader } from '../ui/page-header';
                         <form
                           class="owner"
                           (submit)="$event.preventDefault(); saveOwner(session, ownerInput.value)"
+                          (keydown.escape)="cancelOwnerEdit(session.id)"
                         >
                           <input
                             #ownerInput
@@ -133,7 +136,7 @@ import { PageHeader } from '../ui/page-header';
                           <button type="submit" class="small" [disabled]="savingOwner()">
                             Save
                           </button>
-                          <button type="button" class="small" (click)="ownerEditing.set(null)">
+                          <button type="button" class="small" (click)="cancelOwnerEdit(session.id)">
                             Cancel
                           </button>
                         </form>
@@ -150,8 +153,9 @@ import { PageHeader } from '../ui/page-header';
                             (session.ownerEmail ?? 'nobody') +
                             '. Double-click or press F2 to change.'
                           "
-                          (dblclick)="ownerEditing.set(session.id)"
-                          (keydown.f2)="ownerEditing.set(session.id)"
+                          [attr.data-session]="session.id"
+                          (dblclick)="editOwner(session.id)"
+                          (keydown.f2)="editOwner(session.id)"
                           >{{ session.ownerEmail ?? 'Nobody' }}</span
                         >
                       }
@@ -340,8 +344,9 @@ import { PageHeader } from '../ui/page-header';
     }
   `,
   styles: `
+    /* As wide as the window: a wider window gives the table room for the row buttons' words. */
     main {
-      --page-width: 1280px;
+      --page-width: 100vw;
     }
     p {
       margin: 0;
@@ -601,6 +606,7 @@ export class AdminPage implements OnInit {
   /** Whether the row buttons show just their icons, as the table would not fit with their words. */
   protected readonly compactActions = signal(false);
   private readonly tableWrap = viewChild<ElementRef<HTMLElement>>('tableWrap');
+  private readonly injector = inject(Injector);
   protected readonly savingOwner = signal(false);
   protected readonly opening = signal(false);
   protected readonly currentSessionId = computed(() => this.store.me()?.sessionId ?? null);
@@ -685,6 +691,30 @@ export class AdminPage implements OnInit {
       this.signedInAdmin();
       this.fitActions();
     });
+  }
+
+  /** Opens the owner of the campaign for changing, with the cursor in the email field. */
+  protected editOwner(sessionId: string): void {
+    this.ownerEditing.set(sessionId);
+    afterNextRender(
+      () =>
+        this.tableWrap()
+          ?.nativeElement.querySelector<HTMLInputElement>('form.owner input')
+          ?.focus(),
+      { injector: this.injector },
+    );
+  }
+
+  /** Leaves the owner as it was (Cancel or Escape), with the focus back on it. */
+  protected cancelOwnerEdit(sessionId: string): void {
+    this.ownerEditing.set(null);
+    afterNextRender(
+      () =>
+        this.tableWrap()
+          ?.nativeElement.querySelector<HTMLElement>(`.owner-email[data-session="${sessionId}"]`)
+          ?.focus(),
+      { injector: this.injector },
+    );
   }
 
   @HostListener('window:resize')

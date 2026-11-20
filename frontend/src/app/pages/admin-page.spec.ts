@@ -231,6 +231,33 @@ describe('AdminPage', () => {
     expect(root.querySelector('tbody')?.textContent).toContain('alice@example.com');
   });
 
+  it('puts the cursor in the email when changing the owner, and Escape leaves it as it was', async () => {
+    const { root, fixture, setCampaignOwner } = await render(
+      [{ ...campaign, ownerEmail: 'olle@example.com' }],
+      { loginRequired: true, canHost: true, email: 'olle@example.com', role: 'SUPERADMIN' },
+    );
+    document.body.appendChild(root);
+    try {
+      (root.querySelector('.owner-email') as HTMLElement).dispatchEvent(new MouseEvent('dblclick'));
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const input = root.querySelector(
+        'input[aria-label="New owner of The Lost Mine"]',
+      ) as HTMLInputElement;
+      expect(document.activeElement).toBe(input);
+
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(root.querySelector('input[aria-label="New owner of The Lost Mine"]')).toBeNull();
+      expect(setCampaignOwner).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(root.querySelector('.owner-email'));
+    } finally {
+      root.remove();
+    }
+  });
+
   it('opens the owner for changing with F2 too, for the keyboard', async () => {
     const { root, fixture } = await render([{ ...campaign, ownerEmail: 'olle@example.com' }], {
       loginRequired: true,
