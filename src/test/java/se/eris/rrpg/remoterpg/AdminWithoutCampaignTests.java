@@ -18,6 +18,8 @@ import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.AppUser;
+import se.eris.rrpg.remoterpg.domain.GameSession;
+import se.eris.rrpg.remoterpg.domain.Participant;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
@@ -26,10 +28,12 @@ import se.eris.rrpg.remoterpg.domain.UserIdentity;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.dto.AdminSessionDto;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.SetOwnerRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
+import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.web.AdminSessionController;
 
@@ -62,6 +66,8 @@ class AdminWithoutCampaignTests {
     UserIdentityRepository identities;
     @Autowired
     SessionLogin logins;
+    @Autowired
+    ParticipantRepository participants;
 
     AppUser owner;
     SessionInfo campaign;
@@ -180,5 +186,80 @@ class AdminWithoutCampaignTests {
         assertThatThrownBy(() -> admin.delete(campaign.sessionId(), approved))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
         assertThat(campaigns.existsById(campaign.sessionId())).isTrue();
+    }
+
+    /** Who the participant the browser is logged in to is: their user, and their role. */
+    private Participant loggedInAs(MockHttpServletRequest browser) {
+        return participants.findById(logins.selected(browser).orElseThrow().participantId()).orElseThrow();
+    }
+
+    /**
+     * An admin gives the campaign to somebody not in it: they join it as a game master, and switching to it logs them
+     * in as themselves, never as the previous owner.
+     */
+    @Test
+    void aCampaignGivenToSomebodyNotInItMakesThemAGameMasterOfTheirOwn() {
+        AppUser next = approvedUser("next");
+        admin.setOwner(campaign.sessionId(), new SetOwnerRequest(next.getEmail()), signedIn("GM_ALLOWED", "ADMIN"));
+
+        Participant joined = participants.findBySessionIdAndUserId(campaign.sessionId(), next.getId()).orElseThrow();
+        assertThat(joined.getRole()).isEqualTo(Role.GM);
+        assertThat(joined.getDisplayName()).isEqualTo(next.getDisplayName());
+        // The previous owner stays a game master
+        assertThat(participants.findById(campaign.participantId()).orElseThrow().getRole()).isEqualTo(Role.GM);
+
+        MockHttpServletRequest browser = browserOf(next);
+        SessionInfo entered = admin.enter(campaign.sessionId(), signedIn("GM_ALLOWED"), browser);
+
+        assertThat(entered.participantId()).isEqualTo(joined.getId()).isNotEqualTo(campaign.participantId());
+        assertThat(loggedInAs(browser).getUserId()).isEqualTo(next.getId());
+    }
+
+    @Test
+    void aCampaignGivenToOneOfItsPlayersMakesThemAGameMaster() {
+        AppUser player = approvedUser("player");
+        ParticipantPrincipal gm = new ParticipantPrincipal(campaign.participantId(), campaign.sessionId(), Role.GM);
+        sessions.addMember(gm, campaign.sessionId(), player.getEmail());
+
+        admin.setOwner(campaign.sessionId(), new SetOwnerRequest(player.getEmail()), signedIn("GM_ALLOWED", "ADMIN"));
+
+        Participant member = participants.findBySessionIdAndUserId(campaign.sessionId(), player.getId()).orElseThrow();
+        assertThat(member.getRole()).isEqualTo(Role.GM);
+        assertThat(participants.findBySessionIdOrderByCreatedAt(campaign.sessionId())).hasSize(2);
+    }
+
+    /** An owner given the campaign before owners were always its game masters switches in as a new GM of their own. */
+    @Test
+    void anOwnerNotInTheirCampaignSwitchesInAsThemselves() {
+        AppUser given = approvedUser("given");
+        GameSession stored = campaigns.findById(campaign.sessionId()).orElseThrow();
+        stored.setOwnerUserId(given.getId()); // as setOwner did before
+        campaigns.save(stored);
+
+        MockHttpServletRequest browser = browserOf(given);
+        SessionInfo entered = admin.enter(campaign.sessionId(), signedIn("GM_ALLOWED"), browser);
+
+        assertThat(entered.participantId()).isNotEqualTo(campaign.participantId());
+        assertThat(loggedInAs(browser).getUserId()).isEqualTo(given.getId());
+        assertThat(loggedInAs(browser).getRole()).isEqualTo(Role.GM);
+    }
+
+    /**
+     * A campaign from before user accounts is the first superadmin's, run by a guest game master: the superadmin
+     * switches in as that game master, as before.
+     */
+    @Test
+    void aSuperadminStillSwitchesInAsTheGameMasterOfACampaignTheyAreNotIn() {
+        SessionInfo old = sessions.create(new CreateSessionRequest("From before accounts", "Guest GM"));
+        AppUser root = approvedUser("root");
+        GameSession stored = campaigns.findById(old.sessionId()).orElseThrow();
+        stored.setOwnerUserId(root.getId());
+        campaigns.save(stored);
+
+        SessionInfo entered = admin.enter(old.sessionId(), signedIn("GM_ALLOWED", "ADMIN", "SUPERADMIN"),
+                browserOf(root));
+
+        assertThat(entered.participantId()).isEqualTo(old.participantId());
+        assertThat(participants.findBySessionIdOrderByCreatedAt(old.sessionId())).hasSize(1);
     }
 }

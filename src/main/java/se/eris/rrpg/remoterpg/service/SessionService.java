@@ -139,13 +139,72 @@ public class SessionService {
     }
 
     /**
-     * Gives the campaign to another owner (see AccessControl.md); the caller has checked that an admin asks and that
-     * the user is approved.
+     * What making a campaign's owner one of its game masters changed: the participant who is the owner's GM, the events
+     * to broadcast, and the participant who was a player and is a GM now (null for none), whose connections the caller
+     * ends so they come back as a GM.
      */
-    public void setOwner(UUID sessionId, UUID ownerUserId) {
+    public record OwnerChange(SessionInfo gameMaster, List<BoardEvent> events, UUID promoted) {
+    }
+
+    /**
+     * Admin: gives the campaign to the user, who then is one of its game masters as its owner always is (see
+     * AccessControl.md): a player of the campaign is made a GM, and someone not in it joins it as one, under their
+     * display name. For a caller who has checked that the actor is an admin and the user approved.
+     */
+    public OwnerChange setOwner(UUID sessionId, UUID ownerUserId) {
         GameSession session = sessions.findById(sessionId)
                 .orElseThrow(() -> Errors.notFound("Session not found"));
+        Optional<Participant> previous = session.getOwnerUserId() == null ? Optional.empty()
+                : participants.findBySessionIdAndUserId(sessionId, session.getOwnerUserId());
         session.setOwnerUserId(ownerUserId);
+        OwnerChange change = ownersGameMaster(session);
+        List<BoardEvent> events = new ArrayList<>(change.events());
+        if (change.events().isEmpty()) {
+            // a game master already: only whether they are the owner changed
+            events.add(updated(change.gameMaster().participantId(), session));
+        }
+        previous.filter(p -> !p.getId().equals(change.gameMaster().participantId()))
+                .ifPresent(p -> events.add(updated(p.getId(), session)));
+        return new OwnerChange(change.gameMaster(), events, change.promoted());
+    }
+
+    /**
+     * The owner's own game master of the campaign, for its owner switching to it: their participant, made a GM if it
+     * is not, or a new one when they are not in it (as for a campaign given to them before owners were always its
+     * GMs). They never switch in as another person.
+     */
+    public OwnerChange ownersGameMaster(UUID sessionId) {
+        GameSession session = sessions.findById(sessionId)
+                .orElseThrow(() -> Errors.notFound("Session not found"));
+        if (session.getOwnerUserId() == null) {
+            throw Errors.notFound("The campaign has no owner");
+        }
+        return ownersGameMaster(session);
+    }
+
+    private OwnerChange ownersGameMaster(GameSession session) {
+        UUID userId = session.getOwnerUserId();
+        Optional<Participant> existing = participants.findBySessionIdAndUserId(session.getId(), userId);
+        if (existing.isPresent()) {
+            Participant member = existing.get();
+            if (member.getRole() == Role.GM) {
+                return new OwnerChange(info(session, member), List.of(), null);
+            }
+            member.setRole(Role.GM);
+            return new OwnerChange(info(session, member), List.of(updated(member.getId(), session)), member.getId());
+        }
+        AppUser user = users.findById(userId).orElseThrow(() -> Errors.notFound("User not found"));
+        Participant gm = new Participant(session.getId(), user.getDisplayName(), Role.GM);
+        gm.setUserId(userId);
+        gm = participants.save(gm);
+        return new OwnerChange(info(session, gm),
+                List.of(BoardEvent.participantJoined(participantDto(gm, Presence.DISCONNECTED, session))), null);
+    }
+
+    private BoardEvent updated(UUID participantId, GameSession session) {
+        Participant participant = participants.findById(participantId).orElseThrow();
+        return BoardEvent.participantUpdated(participantDto(participant,
+                presence.presenceOf(session.getId(), participantId), session));
     }
 
     /** Deletes a campaign and all of its data, without asking who wants it: for the server's own housekeeping. */
@@ -162,8 +221,9 @@ public class SessionService {
     }
 
     /**
-     * The game master of any campaign, with their rejoin key, for a caller who has checked who may switch to it: the
-     * owner's own participant when they are in it, else the first GM.
+     * The game master of any campaign, with their rejoin key, for a superadmin switching to it (see AccessControl.md):
+     * the owner's own participant when they are in it, else the first GM, such as the guest who ran a campaign from
+     * before user accounts. Nobody else switches in as another person (see {@link #ownersGameMaster(UUID)}).
      */
     @Transactional(readOnly = true)
     public SessionInfo gameMasterOf(UUID sessionId) {

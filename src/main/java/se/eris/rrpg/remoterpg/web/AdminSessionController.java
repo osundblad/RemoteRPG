@@ -36,6 +36,8 @@ import se.eris.rrpg.remoterpg.service.ArchiveService;
 import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.Users;
+import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
+import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
 import se.eris.rrpg.remoterpg.service.Thumbnails;
 
 import java.io.IOException;
@@ -62,11 +64,15 @@ public class AdminSessionController {
     private final UserAccess users;
     private final Users userService;
     private final SessionLogin login;
+    private final BoardEventPublisher publisher;
+    private final ParticipantSockets sockets;
 
     public AdminSessionController(SessionService sessions, ImageService images, ArchiveService archives,
                                   Thumbnails thumbnails, AdminAccess access, UserAccess users, Users userService,
-                                  SessionLogin login) {
+                                  SessionLogin login, BoardEventPublisher publisher, ParticipantSockets sockets) {
         this.login = login;
+        this.publisher = publisher;
+        this.sockets = sockets;
         this.access = access;
         this.userService = userService;
         this.users = users;
@@ -106,24 +112,45 @@ public class AdminSessionController {
     }
 
     /**
-     * Switches this browser to the campaign as its game master (its owner, or the first GM): logs it in as that
-     * participant, for its owner or a superadmin (see AccessControl.md). Nothing about the participant changes: an
-     * admin who enters does not rename the owner or take over a guest game master, as joining with their key would.
+     * Switches this browser to the campaign as a game master, for its owner or a superadmin (see AccessControl.md).
+     * The owner comes in as their own participant, made one of its GMs when they are not (see
+     * {@link SessionService#ownersGameMaster(UUID)}). A superadmin comes in as the campaign's game master (its owner's
+     * participant, or the first GM), changing nothing about them: they do not rename the owner or take over a guest
+     * game master, as joining with their key would. In a campaign nobody owns, a GM comes in as themselves.
      */
     @PostMapping("/{sessionId}/enter")
     public SessionInfo enter(@PathVariable UUID sessionId, Principal principal, HttpServletRequest request) {
         requireCanOpen(principal, request, sessionId);
-        SessionInfo gm = sessions.gameMasterOf(sessionId);
+        SessionInfo gm;
+        if (access.superadmin(principal)) {
+            gm = sessions.gameMasterOf(sessionId);
+        } else if (sessions.ownerOf(sessionId) != null) {
+            gm = apply(sessionId, sessions.ownersGameMaster(sessionId));
+        } else {
+            gm = sessions.me(login(principal).orElseThrow()); // canOpen: a GM of this very campaign
+        }
         login.login(new ParticipantPrincipal(gm.participantId(), sessionId, Role.GM), request);
         return gm;
     }
 
-    /** Admin: gives the campaign to the approved user with the email (see AccessControl.md). */
+    /**
+     * Admin: gives the campaign to the approved user with the email, who becomes one of its game masters (see
+     * AccessControl.md). Its players see the change at once; a player made GM reconnects as one.
+     */
     @PutMapping("/{sessionId}/owner")
     public void setOwner(@PathVariable UUID sessionId, @Valid @RequestBody SetOwnerRequest body,
                          Principal principal) {
         access.requireServerAdmin(principal);
-        sessions.setOwner(sessionId, userService.approvedUserWithEmail(body.email()).getId());
+        apply(sessionId, sessions.setOwner(sessionId, userService.approvedUserWithEmail(body.email()).getId()));
+    }
+
+    /** Tells the campaign what changed, and sends a player made GM back in as one. */
+    private SessionInfo apply(UUID sessionId, SessionService.OwnerChange change) {
+        change.events().forEach(event -> publisher.publish(sessionId, event));
+        if (change.promoted() != null) {
+            sockets.close(change.promoted(), ParticipantSockets.ROLE_CHANGED);
+        }
+        return change.gameMaster();
     }
 
     /** Downloads the campaign as a ZIP archive: a campaign.json and every image. */

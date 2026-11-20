@@ -57,8 +57,12 @@ All five phases below are built.
 - **Rejoin keys:** everyone may get their own; a GM may get a guest's, to send them a rejoin link. Nobody gets the key
   of someone with an account (they come back by signing in), and such a key only ever lets that account back in: a
   co-GM cannot become the owner, or anyone else, with it.
-- **Switching to a campaign** from the Game sessions page (its owner, or a superadmin) logs the browser in as its game
-  master on the server; it does not join with their key, so it renames and links nothing.
+- **Switching to a campaign** from the Game sessions page (its owner, or a superadmin) logs the browser in as a game
+  master on the server; it does not join with a key, so it renames and links nothing. The owner always comes in as
+  their own participant (one is made for them if they have none); only a superadmin comes in as the campaign's game
+  master, such as the guest who ran a campaign from before user accounts.
+- **Giving a campaign to another owner** (an admin, on the Game sessions page) makes the new owner one of its game
+  masters: a player of it becomes a GM, and somebody not in it joins it as one, under their display name.
 - **Without the sign-in gate** (open hosting) nobody signs in, so there are no admins or superadmins, and anyone may
   create a campaign. A campaign's game masters manage that campaign alone on the Game sessions page (its images, switching
   to it, downloading and deleting it; the download and the import are also on the Campaign page); its players, and the game masters of other campaigns, manage nothing of it.
