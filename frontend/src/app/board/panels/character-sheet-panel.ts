@@ -269,11 +269,12 @@ function readFoldedSections(): ReadonlySet<string> {
                   }
                   <button
                     type="button"
-                    class="icon"
+                    class="trash"
                     [attr.aria-label]="'Remove ' + (skill.name || 'skill')"
+                    title="Remove the skill"
                     (click)="removeSkill(i)"
                   >
-                    <app-icon name="trash" [size]="14" />
+                    <app-icon name="trash" [size]="16" />
                   </button>
                 </li>
               }
@@ -628,7 +629,7 @@ function readFoldedSections(): ReadonlySet<string> {
         <p class="hint">Loading...</p>
       }
       @if (problems().length) {
-        <ul class="problems" role="alert">
+        <ul class="problems problem" role="alert">
           @for (p of problems(); track $index) {
             <li>{{ p }}</li>
           }
@@ -701,23 +702,8 @@ function readFoldedSections(): ReadonlySet<string> {
     STATS_GRID_STYLES,
     HP_LIST_STYLES,
     `
-      fieldset {
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-sm);
-        min-width: 0;
-        margin: 0;
-        padding: var(--space-sm) var(--space-sm);
-        border: 1px solid var(--border-strong);
-        border-radius: var(--radius-sm);
-      }
       legend {
         font-weight: 600;
-      }
-      .hint {
-        margin: 0;
-        color: var(--muted);
-        font-size: var(--text-sm);
       }
       .gear,
       .gear-edit,
@@ -732,9 +718,11 @@ function readFoldedSections(): ReadonlySet<string> {
         min-width: 0;
         font-size: var(--text-sm);
       }
+      /* Square like other icon buttons, not as wide as a small button with words. */
       .upload {
         flex: none;
         align-self: stretch;
+        padding: var(--space-xs);
       }
       .skills,
       .problems {
@@ -768,7 +756,6 @@ function readFoldedSections(): ReadonlySet<string> {
       .problems {
         padding-left: var(--space-lg);
         list-style: disc;
-        color: var(--error);
       }
       .actions {
         display: flex;
@@ -790,7 +777,6 @@ function readFoldedSections(): ReadonlySet<string> {
       }
       .edit .stats input {
         width: 100%;
-        box-sizing: border-box;
       }
       .edit .hp .ap-field {
         width: 3rem;
@@ -810,10 +796,6 @@ function readFoldedSections(): ReadonlySet<string> {
       }
       .held-field {
         border-style: dashed;
-      }
-      .edit .icon {
-        display: inline-flex;
-        padding: var(--space-xs);
       }
       .edit > .small,
       .add-skill {

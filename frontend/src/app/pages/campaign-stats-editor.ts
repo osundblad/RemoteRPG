@@ -81,7 +81,7 @@ export const MAX_STAT_ABBREVIATION = 8;
           />
           <button
             type="button"
-            class="icon"
+            class="trash"
             [attr.aria-label]="'Remove ' + (stat.name || 'stat')"
             title="Remove from the list"
             (click)="remove(i)"
@@ -118,18 +118,19 @@ export const MAX_STAT_ABBREVIATION = 8;
     />
   `,
   styles: `
+    /* A row of choices, without the box of a fieldset. */
     .style {
-      display: flex;
+      flex-direction: row;
       flex-wrap: wrap;
       align-items: center;
       gap: var(--space-sm) var(--space-lg);
-      margin: 0 0 0.75rem;
+      margin: 0 0 var(--space-md);
       padding: 0;
       border: none;
     }
     .style legend {
       float: left;
-      margin-right: 0.25rem;
+      margin-right: var(--space-xs);
       padding: 0;
     }
     .style label {
@@ -150,7 +151,7 @@ export const MAX_STAT_ABBREVIATION = 8;
     }
     .stats {
       list-style: none;
-      margin: 0 0 0.75rem;
+      margin: 0 0 var(--space-md);
       padding: 0;
       display: flex;
       flex-direction: column;

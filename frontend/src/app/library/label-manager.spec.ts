@@ -112,6 +112,10 @@ describe('LabelManager', () => {
     chip('lion').click();
     await settle();
     expect(chip('lion').getAttribute('aria-pressed')).toBe('true');
+    // Shown as the active button, like every selected toggle; the labels are the global tags.
+    expect(chip('lion').classList).toContain('active');
+    expect(chip('lion').classList).toContain('tag');
+    expect(chip('old').classList).not.toContain('active');
     expect((el.querySelector('input[name="labelName"]') as HTMLInputElement).value).toBe('lion');
     expect(el.querySelector('.usage')?.textContent).toContain('On 2 pictures');
 
@@ -170,7 +174,11 @@ describe('LabelManager', () => {
     chip('old').click();
     await settle();
 
-    (el.querySelector('button[aria-label="Delete label old"]') as HTMLButtonElement).click();
+    const trash = el.querySelector('button[aria-label="Delete label old"]') as HTMLButtonElement;
+    expect(trash.classList).toContain('trash');
+    expect(trash.title).toBe('Delete label old');
+    expect(trash.querySelector('app-icon')).not.toBeNull();
+    trash.click();
     await settle();
 
     expect(remove).toHaveBeenCalledWith(OLD);

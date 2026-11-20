@@ -226,12 +226,16 @@ describe('HitPointFigure', () => {
     expect(root.querySelector('.problem')?.textContent).toContain('Type damage');
   });
 
-  it('closes on Escape and on a click beside it', async () => {
+  it('closes on Escape, on a click beside it and with its X button', async () => {
     const { root, closed } = await create();
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-    (root.querySelector('.backdrop') as HTMLElement).dispatchEvent(
+    (root.querySelector('.menu-backdrop') as HTMLElement).dispatchEvent(
       new Event('pointerdown', { bubbles: true }),
     );
-    expect(closed).toHaveBeenCalledTimes(2);
+    const close = root.querySelector<HTMLButtonElement>('header button[aria-label="Close"]')!;
+    expect(close.title).toBe('Close (Escape)');
+    expect(close.querySelector('app-icon')).not.toBeNull();
+    close.click();
+    expect(closed).toHaveBeenCalledTimes(3);
   });
 });

@@ -64,7 +64,7 @@ export interface RollRequest {
             >
               @for (pc of roll.pcs; track pc.tokenId) {
                 <li class="pc-line">
-                  <span class="pc">{{ pc.name }}</span>
+                  <span class="pc ellipsis" [title]="pc.name">{{ pc.name }}</span>
                   @for (result of pc.results; track $index; let first = $first) {
                     <span class="dice" [class.later]="!first">{{ describe(result.parts) }}</span>
                     <strong class="total" [attr.aria-label]="pc.name + ' total ' + result.total">{{
@@ -116,7 +116,7 @@ export interface RollRequest {
       @if (isGm()) {
         <button
           type="button"
-          class="add"
+          class="icon add"
           aria-label="Add as a dice button"
           title="Add these dice as a button below"
           [disabled]="!canAdd()"
@@ -133,7 +133,7 @@ export interface RollRequest {
       @for (dice of customDice(); track dice) {
         <button
           type="button"
-          class="custom"
+          class="custom ellipsis"
           [title]="customTitle(dice)"
           [attr.aria-label]="customTitle(dice)"
           (click)="onCustom(dice, $event)"
@@ -184,10 +184,10 @@ export interface RollRequest {
     .roll {
       padding: var(--space-xs) var(--space-sm);
       border-radius: var(--radius);
-      background: #ffffff0d;
+      background: var(--tint-hover);
     }
     .roll.mine {
-      background: #ffffff1a;
+      background: var(--tint-strong);
     }
     .who {
       display: flex;
@@ -197,7 +197,7 @@ export interface RollRequest {
       opacity: 0.85;
     }
     .notation {
-      font-family: ui-monospace, monospace;
+      font-family: var(--font-mono);
     }
     .time {
       display: inline-flex;
@@ -214,7 +214,7 @@ export interface RollRequest {
       gap: var(--space-sm);
     }
     .lines {
-      margin: 0.15rem 0 0;
+      margin: var(--space-2xs) 0 0;
       padding: 0;
       list-style: none;
     }
@@ -235,9 +235,6 @@ export interface RollRequest {
       display: contents;
     }
     .pc {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
       font-size: var(--text-sm);
     }
     .pc-grid .total {
@@ -254,7 +251,7 @@ export interface RollRequest {
       gap: var(--space-xs) var(--space-lg);
     }
     .dice {
-      font-family: ui-monospace, monospace;
+      font-family: var(--font-mono);
       font-size: var(--text-sm);
       overflow-wrap: anywhere;
     }
@@ -272,22 +269,14 @@ export interface RollRequest {
     .notation-field {
       flex: 1;
       min-width: 0;
-      font-family: ui-monospace, monospace;
-    }
-    .add {
-      display: inline-flex;
-      align-items: center;
-      padding: var(--space-xs);
+      font-family: var(--font-mono);
     }
     .custom {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      font-family: ui-monospace, monospace;
+      font-family: var(--font-mono);
     }
     /* While the erase key is held, the GM's own dice buttons are taken away with a click. */
     .removing .custom {
-      border-color: #d9534f;
+      border-color: var(--error-strong);
       text-decoration: line-through;
       cursor: not-allowed;
     }

@@ -110,7 +110,9 @@ describe('LabelPicker', () => {
     ];
     const plain = setup({ chosen });
     await plain.settle();
-    expect(plain.el.querySelector('button[aria-label="Remove lion"]')).not.toBeNull();
+    const remove = plain.el.querySelector('button[aria-label="Remove lion"]') as HTMLButtonElement;
+    expect(remove.title).toBe('Remove lion');
+    expect(remove.closest('.tag')?.textContent).toContain('lion');
     expect(plain.el.textContent).not.toContain('Clear labels');
     (plain.el.querySelector('button[aria-label="Remove statue"]') as HTMLButtonElement).click();
     expect(plain.removed).toEqual(['s']);
@@ -146,6 +148,8 @@ describe('LabelPicker', () => {
     const counted = setup({ showCounts: true });
     await counted.settle();
     expect(counted.matches().map((m) => m?.replace(/\s+/g, ' '))).toContain('lion 2');
+    // The matches are buttons shaped as the global tags.
+    expect(counted.el.querySelector('button.match')?.classList).toContain('tag');
   });
 
   it('shows at most the limit, the most used when nothing is typed, and says how many more', async () => {
@@ -175,11 +179,15 @@ describe('LabelPicker', () => {
       await settle();
       await type(search(), 'griffin');
       expect(el.querySelector('.matches')?.textContent).toContain('Use + to create “griffin”');
+      expect(plus()!.title).toBe('New label');
 
       plus()!.click();
       await settle();
       expect(newField()?.value).toBe('griffin');
       expect(document.activeElement).toBe(newField());
+      expect(
+        (el.querySelector('button[aria-label="Create label"]') as HTMLButtonElement).title,
+      ).toBe('Create label');
 
       newField()!.form!.dispatchEvent(new Event('submit'));
       await settle();

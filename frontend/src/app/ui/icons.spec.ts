@@ -8,4 +8,9 @@ describe('ICONS', () => {
     );
     expect(new Set(drawn).size).toBe(3);
   });
+
+  it('has a close X, drawn apart from the trash can that deletes', () => {
+    expect(ICONS.close.lines).toHaveLength(2);
+    expect(JSON.stringify(ICONS.close)).not.toBe(JSON.stringify(ICONS.trash));
+  });
 });

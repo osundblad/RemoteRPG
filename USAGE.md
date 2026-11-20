@@ -42,7 +42,7 @@ Running a server of your own is described in the README of the source code.
    When a player joins the campaign for the first time while the GM is on the board, a notice at the top of the
    board says so (the GM only; nothing for someone coming back). Its **Give a PC** list gives them one of the shown
    map's PCs that nobody controls yet, or **New PC for** them opens the add form with them picked under Controlled
-   by; either, or ×, puts the notice away.
+   by; either, or its close button (X), puts the notice away.
 5. Under **Rules**, in the **Players** box, the GM can tick **Can move all PC tokens** (ignore ownership), **Can add
    tokens** and **Can draw**. With **Can add tokens** on, players get the add form in the "Tokens" panel; their tokens are PC tokens that are
    automatically assigned to them (at most 10 per player), and they may delete their own PCs.
@@ -361,7 +361,8 @@ by the fog and **Clear player drawings** removes it. The view is remembered in t
 To show the others what you are talking about, **press and hold** on the map for half a second without moving
 (touch works too), or **Alt+click**, with the Move tool. Everybody on that map sees rings pulse at that spot for
 a few seconds, in your color (the GM is always gold) and with your name. When the spot is outside someone's view, an
-arrow at the edge of their window points to it. Anyone may ping, a few times a second at most.
+arrow at the edge of their window points to it. Anyone may ping, a few times a second at most. With **Reduce motion**
+turned on in your system's settings, a ping is a still ring instead of a pulsing one.
 
 The GM can also **Shift+hold** or **Shift+Alt+click** to ping and pull: everybody else's view jumps to the spot (on that
 map, if they may see it). The GM's own view stays put. A player's Shift ping is an ordinary ping.
@@ -403,7 +404,8 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   and **States** boxes, at the end of the Map section. The browser
   remembers the map you look at in each campaign, so coming back to the board (from the tables, the object
   generator or settings, after a reload, or in another tab) shows the same map again.
-- **+** adds a map (it opens straight away). Double-click a tab (or press F2 on it) to rename it, **×** deletes it and everything on it.
+- **+** adds a map (it opens straight away). Double-click a tab (or press F2 on it) to rename it; its trashcan deletes
+  it and everything on it. A long map name is cut short on its tab: hover the tab to read it whole.
   A campaign always keeps at least one map and has at most 20.
 - Drag a tab onto another one to move it there (GM only), or press **Alt+←/→** on the focused tab. The players see
   the new order right away.

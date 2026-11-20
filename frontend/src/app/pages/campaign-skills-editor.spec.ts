@@ -96,7 +96,9 @@ describe('CampaignSkillsEditor', () => {
   });
 
   it('saves a renamed skill under its id and a removed group without asking', async () => {
-    const { inputs, type, click } = create();
+    const { button, inputs, type, click } = create();
+    expect(button('Remove Uppfattning').classList).toContain('trash');
+    expect(button('Remove Uppfattning').title).toBe('Remove from the list');
     type(inputs('Skill name')[1], 'Smyga Osedd');
     await click('Remove Uppfattning');
     await click('Save');

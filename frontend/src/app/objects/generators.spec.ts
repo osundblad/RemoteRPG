@@ -105,7 +105,8 @@ describe.each(GENERATORS.map((g) => [g.label, g] as const))('the %s generator', 
       );
       expect(off).toEqual([]);
     }
-  });
+    // Every combination of a generator's options is drawn twice: some seconds on CI, slower still with coverage.
+  }, 60_000);
 
   it('draws another design for another seed', () => {
     const settings = { ...generator.defaults, effect: 'fog' };

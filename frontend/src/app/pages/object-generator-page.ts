@@ -14,6 +14,8 @@ import { ObjectRenderer } from '../objects/object-renderer';
 import { buildArchive, GENERATORS, generatorOf, SetItem, specOf } from '../objects/objects-archive';
 import { Icon } from '../ui/icon';
 import { PageHeader } from '../ui/page-header';
+import { SECTION_HEADING_STYLES } from './page-styles';
+import { tabKeyTarget } from './tab-keys';
 
 /** Where the page keeps its settings and the set being made, in this browser only. */
 const STORAGE_KEY = 'rrpg.objectGenerator';
@@ -121,100 +123,110 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
       </p>
 
       @if (error(); as message) {
-        <p class="error" role="alert">{{ message }}</p>
+        <p class="problem" role="alert">{{ message }}</p>
       }
 
       <div class="layout">
         <section class="maker" aria-label="Make an object">
-          <div class="tabs" role="tablist">
+          <div class="tabs" role="tablist" aria-label="Kind of object">
             @for (g of generators; track g.id) {
               <button
                 type="button"
                 role="tab"
+                [id]="'object-tab-' + g.id"
                 [attr.aria-selected]="g.id === generatorId()"
+                aria-controls="object-panel"
+                [tabindex]="g.id === generatorId() ? 0 : -1"
                 [class.active]="g.id === generatorId()"
                 (click)="choose(g.id)"
+                (keydown)="onTabKey($event)"
               >
                 {{ g.label }}
               </button>
             }
           </div>
 
-          <div class="settings">
-            @for (field of visibleFields(); track field.key) {
-              @switch (field.type) {
-                @case ('select') {
-                  <label [title]="field.title ?? ''">
-                    {{ field.label }}
-                    <select [name]="field.key" (change)="set(field, selected($event))">
-                      @for (option of options(field); track option.value) {
-                        <option
-                          [value]="option.value"
-                          [selected]="option.value === settings()[field.key]"
-                        >
-                          {{ option.label }}
-                        </option>
-                      }
-                    </select>
-                  </label>
-                }
-                @case ('number') {
-                  <label [title]="field.title ?? ''">
-                    {{ field.label }}
-                    <input
-                      type="number"
-                      [name]="field.key"
-                      [min]="bounds(field).min"
-                      [max]="bounds(field).max"
-                      [step]="bounds(field).step"
-                      [value]="settings()[field.key]"
-                      (change)="setNumber(field, $event)"
-                    />
-                  </label>
-                }
-                @case ('checkbox') {
-                  <label class="check" [title]="field.title ?? ''">
-                    <input
-                      type="checkbox"
-                      [name]="field.key"
-                      [checked]="settings()[field.key] === true"
-                      (change)="set(field, checked($event))"
-                    />
-                    {{ field.label }}
-                  </label>
+          <div
+            role="tabpanel"
+            id="object-panel"
+            [attr.aria-labelledby]="'object-tab-' + generatorId()"
+          >
+            <div class="settings">
+              @for (field of visibleFields(); track field.key) {
+                @switch (field.type) {
+                  @case ('select') {
+                    <label [title]="field.title ?? ''">
+                      {{ field.label }}
+                      <select [name]="field.key" (change)="set(field, selected($event))">
+                        @for (option of options(field); track option.value) {
+                          <option
+                            [value]="option.value"
+                            [selected]="option.value === settings()[field.key]"
+                          >
+                            {{ option.label }}
+                          </option>
+                        }
+                      </select>
+                    </label>
+                  }
+                  @case ('number') {
+                    <label [title]="field.title ?? ''">
+                      {{ field.label }}
+                      <input
+                        type="number"
+                        [name]="field.key"
+                        [min]="bounds(field).min"
+                        [max]="bounds(field).max"
+                        [step]="bounds(field).step"
+                        [value]="settings()[field.key]"
+                        (change)="setNumber(field, $event)"
+                      />
+                    </label>
+                  }
+                  @case ('checkbox') {
+                    <label class="check" [title]="field.title ?? ''">
+                      <input
+                        type="checkbox"
+                        [name]="field.key"
+                        [checked]="settings()[field.key] === true"
+                        (change)="set(field, checked($event))"
+                      />
+                      {{ field.label }}
+                    </label>
+                  }
                 }
               }
-            }
-          </div>
-
-          <div class="preview">
-            <app-detail-slider
-              [levels]="generator().detailLevels ?? 1"
-              [value]="shownDetail()"
-              (valueChange)="setDetail($event)"
-            />
-            <div class="picture">
-              <app-object-preview [item]="current()" [size]="360" />
-              <p class="hint">{{ sizeText(current()) }}</p>
             </div>
-          </div>
 
-          <div class="buttons">
-            <button
-              type="button"
-              title="The same settings, drawn differently"
-              (click)="seed.set(nextSeed())"
-            >
-              <app-icon name="dice" [size]="16" /> New design
-            </button>
-            <button
-              type="button"
-              class="primary"
-              [disabled]="items().length >= maxSet"
-              (click)="add()"
-            >
-              Add to the set
-            </button>
+            <div class="preview">
+              <app-detail-slider
+                [levels]="generator().detailLevels ?? 1"
+                [value]="shownDetail()"
+                (valueChange)="setDetail($event)"
+              />
+              <div class="picture">
+                <app-object-preview [item]="current()" [size]="360" />
+                <p class="hint">{{ sizeText(current()) }}</p>
+              </div>
+            </div>
+
+            <div class="buttons">
+              <button
+                type="button"
+                title="The same settings, drawn differently"
+                (click)="seed.set(nextSeed())"
+              >
+                <app-icon name="dice" [size]="16" /> New design
+              </button>
+              <button
+                type="button"
+                class="primary"
+                [disabled]="items().length >= maxSet"
+                (click)="add()"
+              >
+                Add to the set
+              </button>
+            </div>
           </div>
         </section>
 
@@ -290,114 +302,95 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
       </div>
     </main>
   `,
-  styles: `
-    .error {
-      color: var(--error);
-    }
-    .layout {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--space-xl);
-      align-items: flex-start;
-    }
-    section {
-      padding: var(--space-lg);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      background: var(--panel);
-    }
-    .maker {
-      flex: 1 1 380px;
-      max-width: 520px;
-    }
-    .set {
-      flex: 1 1 300px;
-    }
-    h2 {
-      margin: 0 0 var(--space-md);
-      font-size: var(--text-lg);
-    }
-    .tabs {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--space-xs);
-      margin-bottom: var(--space-md);
-    }
-    .tabs .active {
-      border-color: var(--accent);
-      background: var(--accent);
-      color: #fff;
-    }
-    .settings {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-      gap: var(--space-sm) var(--space-md);
-      margin-bottom: var(--space-md);
-    }
-    label {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-2xs);
-      font-size: var(--text-sm);
-    }
-    label.check {
-      flex-direction: row;
-      align-items: center;
-      gap: var(--space-xs);
-    }
-    .preview {
-      display: flex;
-      align-items: stretch;
-      justify-content: center;
-      gap: var(--space-md);
-    }
-    .picture {
-      text-align: center;
-    }
-    .hint {
-      color: var(--muted);
-      font-size: var(--text-sm);
-    }
-    .buttons {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--space-sm);
-      margin: var(--space-md) 0;
-    }
-    ul {
-      list-style: none;
-      margin: 0 0 var(--space-md);
-      padding: 0;
-    }
-    li {
-      display: flex;
-      align-items: center;
-      gap: var(--space-sm);
-      padding: var(--space-xs) 0;
-      border-bottom: 1px solid #ffffff16;
-    }
-    .thumb {
-      padding: 0;
-      border: none;
-      background: none;
-      cursor: pointer;
-    }
-    .about {
-      display: flex;
-      flex: 1;
-      flex-direction: column;
-      gap: var(--space-2xs);
-    }
-    .trash {
-      padding: var(--space-xs);
-      border: none;
-      background: none;
-      color: var(--muted);
-    }
-    .trash:hover {
-      color: var(--error-strong);
-    }
-  `,
+  styles: [
+    SECTION_HEADING_STYLES,
+    `
+      .layout {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-xl);
+        align-items: flex-start;
+      }
+      section {
+        padding: var(--space-lg);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: var(--panel);
+      }
+      .maker {
+        flex: 1 1 380px;
+        max-width: 520px;
+      }
+      .set {
+        flex: 1 1 300px;
+      }
+      /* Seven tabs in a narrow column: smaller than elsewhere, to fit on one line (two in a wider font). */
+      .tabs {
+        flex-wrap: wrap;
+        margin-bottom: var(--space-md);
+      }
+      .tabs button {
+        padding: var(--space-sm);
+        font-size: var(--text-sm);
+      }
+      .settings {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+        gap: var(--space-sm) var(--space-md);
+        margin-bottom: var(--space-md);
+      }
+      label {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-2xs);
+        font-size: var(--text-sm);
+      }
+      label.check {
+        flex-direction: row;
+        align-items: center;
+        gap: var(--space-xs);
+      }
+      .preview {
+        display: flex;
+        align-items: stretch;
+        justify-content: center;
+        gap: var(--space-md);
+      }
+      .picture {
+        text-align: center;
+      }
+      .buttons {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-sm);
+        margin: var(--space-md) 0;
+      }
+      ul {
+        list-style: none;
+        margin: 0 0 var(--space-md);
+        padding: 0;
+      }
+      li {
+        display: flex;
+        align-items: center;
+        gap: var(--space-sm);
+        padding: var(--space-xs) 0;
+        border-bottom: 1px solid var(--border);
+      }
+      .thumb {
+        padding: 0;
+        border: none;
+        background: none;
+        cursor: pointer;
+      }
+      .about {
+        display: flex;
+        flex: 1;
+        flex-direction: column;
+        gap: var(--space-2xs);
+      }
+    `,
+  ],
 })
 export class ObjectGeneratorPage {
   protected readonly generators = GENERATORS;
@@ -450,6 +443,18 @@ export class ObjectGeneratorPage {
   protected choose(id: GeneratorId): void {
     this.generatorId.set(id);
     this.save();
+  }
+
+  /** Arrow keys, Home and End move between the tabs, as in any tab list. */
+  protected onTabKey(event: KeyboardEvent): void {
+    const next = tabKeyTarget(
+      event,
+      this.generators.findIndex((g) => g.id === this.generatorId()),
+      this.generators.length,
+    );
+    if (next !== null) {
+      this.choose(this.generators[next].id);
+    }
   }
 
   protected set(field: Field, value: SettingValue): void {

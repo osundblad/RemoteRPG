@@ -85,7 +85,7 @@ describe('MapTabs', () => {
     const { root } = create(false);
     expect(root.querySelectorAll('input[type=checkbox]')).toHaveLength(0);
     expect(root.querySelector('button.add')).toBeNull();
-    expect(root.querySelector('button.close')).toBeNull();
+    expect(root.querySelector('button.trash')).toBeNull();
   });
 
   it('lets the GM show and hide a map with the checkbox on its tab', () => {
@@ -118,7 +118,7 @@ describe('MapTabs', () => {
     root.querySelector<HTMLButtonElement>('button.add')!.click();
     expect(added).toBe(1);
 
-    root.querySelectorAll<HTMLButtonElement>('button.close')[1].click();
+    root.querySelectorAll<HTMLButtonElement>('button.trash')[1].click();
     expect(removed).toEqual(['b']);
 
     tabs(root)[0].dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
@@ -131,7 +131,34 @@ describe('MapTabs', () => {
     expect(root.querySelector('input.rename')).toBeNull();
 
     const single = create(true, [maps[0]]);
-    expect(single.root.querySelector('button.close')).toBeNull();
+    expect(single.root.querySelector('button.trash')).toBeNull();
+  });
+
+  it('names the map in every tab tooltip, and tells the GM how to rename and move it after the name', () => {
+    expect(tabs(create(false).root).map((t) => t.title)).toEqual(['Town', 'Dungeon']);
+    expect(tabs(create(true).root).map((t) => t.title)).toEqual([
+      'Town — double-click or F2 to rename; drag, or Alt+arrow keys, to move',
+      'Dungeon — double-click or F2 to rename; drag, or Alt+arrow keys, to move',
+    ]);
+  });
+
+  it('cuts a long map name short on its tab rather than widening it', () => {
+    const long = { ...maps[0], name: 'The flooded crypt beneath the old chapel of Saint Ide' };
+    const { root } = create(false, [long, maps[1]]);
+    expect(tabs(root)[0].classList).toContain('ellipsis');
+    expect(tabs(root)[0].title).toBe(long.name);
+  });
+
+  it('deletes a map with a trash can that names the map, never an X that reads as closing the tab', () => {
+    const { root } = create(true);
+    const trash = [...root.querySelectorAll<HTMLButtonElement>('button.trash')];
+    expect(trash.map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Delete map Town',
+      'Delete map Dungeon',
+    ]);
+    expect(trash.map((b) => b.title)).toEqual(['Delete map Town', 'Delete map Dungeon']);
+    expect(trash[0].querySelector('app-icon')).not.toBeNull();
+    expect(trash[0].textContent?.trim()).toBe('');
   });
 
   it('lets the GM rename a tab from the keyboard with F2, and not a player', () => {

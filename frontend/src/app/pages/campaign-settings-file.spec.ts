@@ -136,7 +136,10 @@ describe('CampaignSettingsFile', () => {
       armorEnabled: false,
     });
     expect(saveCampaignGear).toHaveBeenCalledWith([]);
-    expect(root.textContent).toContain('Replaced; left out: nonsense.');
+    // In the green of what worked (.saved), without a class that would mute it.
+    const done = root.querySelector('[role=status]');
+    expect(done?.textContent).toBe('Replaced; left out: nonsense.');
+    expect([...done!.classList]).toEqual(['saved']);
   });
 
   it('changes nothing when cancelled, or when the file is not a settings file', async () => {

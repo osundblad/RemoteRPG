@@ -57,14 +57,7 @@ import { InfoTip } from '../../ui/info-tip';
     }
 
     fieldset {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-sm);
-      min-width: 0;
-      margin: 0.2rem 0 0;
-      padding: var(--space-sm) var(--space-sm);
-      border: 1px solid var(--border-strong);
-      border-radius: var(--radius-sm);
+      margin-top: 0.2rem;
     }
   `,
 })

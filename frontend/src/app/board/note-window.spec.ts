@@ -170,6 +170,31 @@ describe('NoteWindow', () => {
     expect(listeners.size).toBe(0);
   });
 
+  it('closes with an X button that says what it does, and shows a long title whole in a tooltip', () => {
+    const title = 'The altar in the flooded crypt beneath the old chapel';
+    const { fixture, el } = setup({ title });
+    let closed = 0;
+    fixture.componentInstance.closed.subscribe(() => closed++);
+    const close = el.querySelector<HTMLButtonElement>('.titlebar button')!;
+    expect(close.getAttribute('aria-label')).toBe('Close note');
+    expect(close.title).toBe('Close note');
+    expect(close.querySelector('app-icon')).not.toBeNull();
+    expect(close.textContent?.trim()).toBe('');
+    expect(el.querySelector('.titlebar .name')?.getAttribute('title')).toBe(title);
+
+    close.click();
+    expect(closed).toBe(1);
+  });
+
+  it('asks about deleting outside the window, so the question is not hidden under other note windows', () => {
+    const { fixture, el, trash } = setup({ title: 'Trap' });
+    trash().click();
+    fixture.detectChanges();
+    const dialog = el.querySelector('[role=dialog]')!;
+    expect(dialog).not.toBeNull();
+    expect(el.querySelector('.window')!.contains(dialog)).toBe(false);
+  });
+
   it('deletes an empty note without asking', () => {
     const { el, trash, deletes } = setup({ title: '  ' });
     trash().click();

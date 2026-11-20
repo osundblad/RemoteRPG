@@ -121,7 +121,7 @@ interface Drag {
   styles: `
     :host {
       display: block;
-      margin: 0.25rem 0 0.75rem;
+      margin: var(--space-xs) 0 var(--space-md);
       --cell: 2.35rem;
     }
     .tools {
@@ -133,10 +133,11 @@ interface Drag {
       display: grid;
       width: max-content;
       gap: 0;
-      background-color: #00000033;
+      background-color: var(--inset);
+      /* Lines around the cells, and fainter ones (fainter than any tint) through their middles. */
       background-image:
-        linear-gradient(#ffffff14 1px, transparent 1px),
-        linear-gradient(90deg, #ffffff14 1px, transparent 1px),
+        linear-gradient(var(--tint) 1px, transparent 1px),
+        linear-gradient(90deg, var(--tint) 1px, transparent 1px),
         linear-gradient(#ffffff08 1px, transparent 1px),
         linear-gradient(90deg, #ffffff08 1px, transparent 1px);
       background-size:

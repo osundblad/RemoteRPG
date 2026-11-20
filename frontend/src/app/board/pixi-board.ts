@@ -19,6 +19,7 @@ import { decodeSights, FogMask } from './fog-mask';
 import { objectAlpha } from './object-alpha';
 import { orientationFlipped } from './orientation';
 import { fingers, PinchStart, pinchView, Point2 } from './pinch';
+import { PING_DURATION_MS, pingLook, prefersReducedMotion } from './ping-look';
 import { RenderScheduler } from './render-scheduler';
 import { StateBadge, stateBadges, stateBadgesSignature, statesById } from './state-badges';
 import { TextureCache } from './texture-cache';
@@ -280,10 +281,6 @@ const MAX_STROKE_POINTS = 1800;
 /** How long a press must stay put to become a ping, and how far (screen pixels) it may wander meanwhile. */
 const PING_HOLD_MS = 500;
 const PING_HOLD_SLOP_PX = 6;
-/** A ping's whole life, the length of one ring's expansion and how far (screen pixels) the rings grow. */
-const PING_DURATION_MS = 2600;
-const PING_RING_MS = 900;
-const PING_RING_RADIUS = 38;
 /** Distance (screen pixels) from the window edge for the arrow that points at a ping outside the view. */
 const PING_EDGE_MARGIN = 26;
 const MAX_PINGS = 12;
@@ -470,6 +467,10 @@ interface ActivePing {
   started: number;
   rings: Graphics;
   label: Text;
+  /** Drawn still, for a viewer who asked for less motion: it is drawn with the board, and a timer takes it away. */
+  still: boolean;
+  /** The timer that takes a still ping away at the end of its life; null for a moving one, which the frames end. */
+  removal: ReturnType<typeof setTimeout> | null;
 }
 
 /**
@@ -627,10 +628,14 @@ export class PixiBoard {
   private destroyed = false;
   private resizeObserver: ResizeObserver | null = null;
   /**
-   * Draws the board when it changed (see {@link requestRender}), and frame after frame only while pings animate.
-   * Pixi's own ticker is never started: it would draw the whole board 60 times a second for as long as it is open.
+   * Draws the board when it changed (see {@link requestRender}), and frame after frame only while pings move. The
+   * pings are laid over it first, so a still one follows the view too. Pixi's own ticker is never started: it would
+   * draw the whole board 60 times a second for as long as it is open.
    */
-  private readonly renderScheduler = new RenderScheduler(() => this.app.render());
+  private readonly renderScheduler = new RenderScheduler(() => {
+    this.drawPings();
+    this.app.render();
+  });
 
   private constructor(
     private readonly app: Application,
@@ -814,7 +819,8 @@ export class PixiBoard {
 
   /**
    * Shows a pulse at a map point, in the pinger's colour with their name. A ping for a map that is not shown yet (a pull
-   * that switches maps) waits for it. Outside the view an arrow at the window edge points the way.
+   * that switches maps) waits for it. Outside the view an arrow at the window edge points the way. For a viewer who
+   * asked for less motion it is a still ring for the same time instead (see {@link pingLook}).
    */
   showPing(mapId: string, x: number, y: number, color: string, name: string): void {
     const rings = new Graphics();
@@ -830,7 +836,7 @@ export class PixiBoard {
     });
     label.anchor.set(0.5, 0);
     this.pingLayer.addChild(rings, label);
-    this.pings.push({
+    const ping: ActivePing = {
       mapId,
       x,
       y,
@@ -838,11 +844,23 @@ export class PixiBoard {
       started: performance.now(),
       rings,
       label,
-    });
+      still: prefersReducedMotion(),
+      removal: null,
+    };
+    this.pings.push(ping);
     while (this.pings.length > MAX_PINGS) {
       this.dropPing(this.pings[0]);
     }
-    this.renderScheduler.animate(this.animatePings);
+    if (ping.still) {
+      // Nothing moves, so no frame after frame: it is drawn with the board, and taken away when its time is up.
+      ping.removal = setTimeout(() => {
+        this.dropPing(ping);
+        this.requestRender();
+      }, PING_DURATION_MS);
+      this.requestRender();
+    } else {
+      this.renderScheduler.animate(this.animatePings);
+    }
   }
 
   /** Moves and zooms the view so that {@code (centerX, centerY)} sits at the centre of the window. */
@@ -978,6 +996,12 @@ export class PixiBoard {
   destroy(): void {
     this.destroyed = true;
     this.renderScheduler.destroy();
+    // A still ping's timer would otherwise come back to a board that is gone.
+    for (const ping of this.pings) {
+      if (ping.removal !== null) {
+        clearTimeout(ping.removal);
+      }
+    }
     this.cancelHold();
     window.removeEventListener('keydown', this.onModifierKey);
     window.removeEventListener('keyup', this.onModifierKey);
@@ -1519,27 +1543,38 @@ export class PixiBoard {
   }
 
   private dropPing(ping: ActivePing): void {
+    if (ping.removal !== null) {
+      clearTimeout(ping.removal);
+    }
     this.pings = this.pings.filter((p) => p !== ping);
     ping.rings.destroy();
     ping.label.destroy();
   }
 
   /**
-   * Each frame: grow and fade the rings, keep them on their map point, or point at it from the window edge. Returns
-   * whether pings are left to animate, so the board is drawn frame after frame only while there are.
+   * Each frame while a moving ping is shown: takes away the moving pings whose time is up, and returns whether any are
+   * left, so the board is drawn frame after frame only while there are. A still ping needs no frames (see showPing).
    */
   private readonly animatePings = (): boolean => {
+    const now = performance.now();
+    this.pings
+      .filter((ping) => !ping.still && now - ping.started >= PING_DURATION_MS)
+      .forEach((ping) => this.dropPing(ping));
+    return this.pings.some((ping) => !ping.still);
+  };
+
+  /**
+   * Before each drawing of the board: lays the pings over it as they look now (see {@link pingLook}), each on its map
+   * point, or as an arrow at the window edge pointing at it.
+   */
+  private drawPings(): void {
     if (this.pings.length === 0) {
-      return false;
+      return;
     }
     const now = performance.now();
     const { width, height } = this.app.screen;
-    for (const ping of [...this.pings]) {
+    for (const ping of this.pings) {
       const age = now - ping.started;
-      if (age >= PING_DURATION_MS) {
-        this.dropPing(ping);
-        continue;
-      }
       const { rings, label, color } = ping;
       const shown = ping.mapId === this.mapId;
       rings.visible = shown;
@@ -1547,19 +1582,13 @@ export class PixiBoard {
       if (!shown) {
         continue;
       }
-      const fade = Math.min(1, (PING_DURATION_MS - age) / 700);
+      const look = pingLook(age, ping.still);
+      const fade = look.fade;
       const s = this.world.toGlobal(new Point(ping.x, ping.y));
       rings.clear();
       if (s.x >= 0 && s.x <= width && s.y >= 0 && s.y <= height) {
-        for (let i = 0; i < 3; i++) {
-          const t = age - (i * PING_RING_MS) / 3;
-          if (t < 0) {
-            continue;
-          }
-          const phase = (t % PING_RING_MS) / PING_RING_MS;
-          rings
-            .circle(s.x, s.y, 6 + phase * PING_RING_RADIUS)
-            .stroke({ width: 3, color, alpha: (1 - phase) * fade });
+        for (const ring of look.rings) {
+          rings.circle(s.x, s.y, ring.radius).stroke({ width: 3, color, alpha: ring.alpha });
         }
         rings
           .circle(s.x, s.y, 5)
@@ -1581,7 +1610,6 @@ export class PixiBoard {
         const angle = Math.atan2(dy, dx);
         const cos = Math.cos(angle);
         const sin = Math.sin(angle);
-        const pulse = 0.65 + 0.35 * Math.sin(age / 140);
         rings
           .poly([
             ax + cos * 14,
@@ -1591,15 +1619,14 @@ export class PixiBoard {
             ax - cos * 8 + sin * 10,
             ay - sin * 8 - cos * 10,
           ])
-          .fill({ color, alpha: fade * pulse })
+          .fill({ color, alpha: fade * look.pulse })
           .stroke({ width: 2, color: 0x000000, alpha: 0.5 * fade });
         label.anchor.set(0.5, 0.5);
         label.position.set(ax - cos * 30, ay - sin * 30);
       }
       label.alpha = fade;
     }
-    return this.pings.length > 0;
-  };
+  }
 
   private updateCursor(): void {
     let cursor = 'default';

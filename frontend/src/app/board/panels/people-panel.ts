@@ -52,7 +52,7 @@ import { ConfirmDialog } from '../confirm-dialog';
             @if (rejoinLink()) {
               <button
                 type="button"
-                class="small link"
+                class="small rejoin"
                 [attr.aria-label]="'Rejoin link for ' + p.displayName"
                 title="Copy a personal link that brings you back as yourself, with your characters"
                 (click)="copyLink(p)"
@@ -65,7 +65,7 @@ import { ConfirmDialog } from '../confirm-dialog';
             @if (isGm() && rejoinLink() && p.role === 'PLAYER' && !p.account) {
               <button
                 type="button"
-                class="small link"
+                class="small rejoin"
                 [attr.aria-label]="'Rejoin link for ' + p.displayName"
                 title="Copy a personal link that brings this player back as themselves, with their characters"
                 (click)="copyLink(p)"
@@ -149,7 +149,7 @@ import { ConfirmDialog } from '../confirm-dialog';
         <button type="submit" class="small" [disabled]="adding()">Add</button>
       </form>
       @if (addError(); as message) {
-        <p class="error" role="alert">{{ message }}</p>
+        <p class="problem" role="alert">{{ message }}</p>
       }
     }
     <app-confirm-dialog
@@ -184,12 +184,27 @@ import { ConfirmDialog } from '../confirm-dialog';
       grid-column: 1;
       overflow-wrap: anywhere;
     }
-    .link {
+    /* A small button, not the global button.link, which reads as a link. */
+    .rejoin {
       grid-column: 2;
     }
+    /* Green while connected, gold when away, grey once disconnected; a faint ring of the same colour around it. */
     .dot {
       grid-column: 3;
       justify-self: center;
+      width: 0.7rem;
+      height: 0.7rem;
+      border-radius: 50%;
+      background: var(--success);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--success) 25%, transparent);
+    }
+    .dot.away {
+      background: var(--gold);
+      box-shadow: 0 0 0 2px color-mix(in srgb, var(--gold) 25%, transparent);
+    }
+    .dot.offline {
+      background: var(--muted);
+      box-shadow: none;
     }
     .trash {
       grid-column: 4;
@@ -223,25 +238,8 @@ import { ConfirmDialog } from '../confirm-dialog';
       flex: 1;
       min-width: 0;
     }
-    .error {
+    .problem {
       margin: var(--space-xs) 0 0;
-      color: var(--error);
-      font-size: var(--text-sm);
-    }
-    .dot {
-      width: 0.7rem;
-      height: 0.7rem;
-      border-radius: 50%;
-      background: var(--success);
-      box-shadow: 0 0 0 2px #46c46a40;
-    }
-    .dot.away {
-      background: #e6b33a;
-      box-shadow: 0 0 0 2px #e6b33a40;
-    }
-    .dot.offline {
-      background: var(--muted);
-      box-shadow: none;
     }
   `,
 })

@@ -37,6 +37,7 @@ import { HasUnsavedChanges } from '../ui/unsaved-drafts';
 import { GeneratorFormEditor } from './generator-form-editor';
 import { GeneratorTableEditor } from './generator-table-editor';
 import { GeneratorTableRawEditor } from './generator-table-raw-editor';
+import { SECTION_HEADING_STYLES } from './page-styles';
 import { UploadKindDialog } from './upload-kind-dialog';
 
 type TableTab = 'design' | 'raw';
@@ -156,10 +157,10 @@ function loadAsJson(): boolean {
     </header>
 
     @if (error(); as message) {
-      <p class="error" role="alert">{{ message }}</p>
+      <p class="problem" role="alert">{{ message }}</p>
     }
     @for (n of notices(); track n.id) {
-      <p class="notice" role="status">{{ n.text }}</p>
+      <p class="banner success toast" role="status">{{ n.text }}</p>
     }
 
     <div class="layout">
@@ -204,7 +205,8 @@ function loadAsJson(): boolean {
             <li>
               <button
                 type="button"
-                class="table-button"
+                class="table-button ellipsis"
+                [title]="shown(t.name)"
                 [class.active]="t.name === selected()"
                 [attr.aria-current]="t.name === selected() ? 'true' : null"
                 (click)="select(t.name)"
@@ -245,7 +247,8 @@ function loadAsJson(): boolean {
             <li>
               <button
                 type="button"
-                class="table-button"
+                class="table-button ellipsis"
+                [title]="f.name"
                 [class.active]="f.name === selected()"
                 [attr.aria-current]="f.name === selected() ? 'true' : null"
                 (click)="select(f.name)"
@@ -363,10 +366,10 @@ function loadAsJson(): boolean {
             }
           </div>
           @if (saveError(); as message) {
-            <pre class="error save-error" role="alert">{{ message }}</pre>
+            <pre class="problem save-error" role="alert">{{ message }}</pre>
           }
           @if (warnings().length > 0) {
-            <ul class="warnings" aria-label="Warnings">
+            <ul class="warnings banner warning" aria-label="Warnings">
               @for (w of warnings(); track $index) {
                 <li>{{ w }}</li>
               }
@@ -502,7 +505,7 @@ function loadAsJson(): boolean {
           }
         </form>
         @if (rollError(); as message) {
-          <pre class="error" role="alert">{{ message }}</pre>
+          <pre class="problem" role="alert">{{ message }}</pre>
         }
         @if (results(); as r) {
           <div class="results-head">
@@ -620,277 +623,229 @@ function loadAsJson(): boolean {
       />
     }
   `,
-  styles: `
-    :host {
-      display: flex;
-      flex-direction: column;
-      height: 100%;
-    }
-    header {
-      display: flex;
-      align-items: center;
-      gap: var(--space-md);
-      padding: var(--space-sm) var(--space-lg);
-      background: var(--panel);
-    }
-    .title {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: baseline;
-      gap: var(--space-xs) var(--space-md);
-    }
-    h1 {
-      margin: 0;
-      font-size: var(--text-xl);
-    }
-    h2 {
-      margin: 0 0 0.6rem;
-      font-size: var(--text-md);
-    }
-    .meta,
-    .description,
-    .empty,
-    .hint {
-      color: var(--muted);
-    }
-    .meta {
-      font-size: var(--text-sm);
-    }
-    .description {
-      flex-basis: 100%;
-      margin: 0;
-      font-size: var(--text-sm);
-    }
-    .icon {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      padding: var(--space-xs) var(--space-sm);
-    }
-    .with-icon {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--space-xs);
-    }
-    .project-form {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--space-sm);
-      flex: 1;
-    }
-    .project-form .wide {
-      flex: 1;
-      min-width: 12rem;
-    }
-    .check {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--space-xs);
-    }
-    .error {
-      color: var(--error);
-      margin: 0.5rem 1rem 0;
-      white-space: pre-wrap;
-      font-family: inherit;
-    }
-    .notice {
-      position: fixed;
-      top: 4rem;
-      left: 50%;
-      z-index: 50;
-      max-width: min(40rem, calc(100vw - 2rem));
-      margin: 0;
-      padding: var(--space-sm) var(--space-md);
-      border: 1px solid var(--border-strong);
-      border-radius: var(--radius);
-      background: #1f3a2a;
-      box-shadow: 0 10px 30px #000000aa;
-      transform: translateX(-50%);
-      pointer-events: none;
-      animation:
-        notice-in 150ms ease-out,
-        notice-out 150ms ease-in ${NOTICE_MS - 150}ms forwards;
-    }
-    @keyframes notice-in {
-      from {
-        opacity: 0;
+  styles: [
+    SECTION_HEADING_STYLES,
+    `
+      :host {
+        display: flex;
+        flex-direction: column;
+        height: 100%;
       }
-    }
-    @keyframes notice-out {
-      to {
-        opacity: 0;
+      header {
+        display: flex;
+        align-items: center;
+        gap: var(--space-md);
+        padding: var(--space-sm) var(--space-lg);
+        background: var(--panel);
       }
-    }
-    .layout {
-      flex: 1;
-      min-height: 0;
-      display: grid;
-      grid-template-columns: 14rem minmax(0, 1fr) 22rem;
-      gap: var(--space-lg);
-      padding: var(--space-lg);
-    }
-    .layout > * {
-      min-height: 0;
-      overflow: auto;
-    }
-    .tables {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-sm);
-      align-items: stretch;
-    }
-    .tables ul {
-      list-style: none;
-      margin: 0;
-      padding: 0;
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-xs);
-    }
-    .to-fix {
-      color: var(--error);
-    }
-    .table-button {
-      width: 100%;
-      text-align: left;
-      padding: var(--space-xs) var(--space-sm);
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .new-table {
-      display: flex;
-      gap: var(--space-xs);
-    }
-    .new-table input {
-      flex: 1;
-      min-width: 0;
-      padding: var(--space-xs) var(--space-sm);
-    }
-    .hint {
-      margin: 0;
-      font-size: var(--text-sm);
-    }
-    .editor {
-      padding: var(--space-md) var(--space-lg);
-      background: var(--panel);
-      border-radius: var(--radius);
-    }
-    .editor.raw {
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-    }
-    .editor.raw > * {
-      flex-shrink: 0;
-    }
-    .editor.raw > .tab-panel {
-      flex: 1 1 0;
-      min-height: 0;
-      display: flex;
-      flex-direction: column;
-    }
-    .editor.raw app-generator-table-raw-editor {
-      flex: 1;
-    }
-    .editor-actions {
-      display: flex;
-      align-items: center;
-      gap: var(--space-sm);
-      margin-bottom: 0.8rem;
-    }
-    .unsaved {
-      color: #e0b050;
-      font-size: var(--text-sm);
-    }
-    .save-error {
-      margin: 0 0 0.8rem;
-    }
-    .tabs {
-      display: flex;
-      gap: var(--space-xs);
-      margin-bottom: 0.8rem;
-      border-bottom: 1px solid var(--border);
-    }
-    .tabs button {
-      margin-bottom: -1px;
-      padding: var(--space-sm) var(--space-lg);
-      border: 1px solid transparent;
-      border-bottom: 0;
-      border-radius: var(--radius) var(--radius) 0 0;
-      background: none;
-      color: var(--muted);
-    }
-    .tabs button:hover:not(:disabled) {
-      color: var(--text);
-    }
-    .tabs button.active {
-      border-color: var(--border);
-      background: var(--panel);
-      color: var(--text);
-    }
-    ul.warnings {
-      margin: 0 0 0.8rem;
-      padding: var(--space-sm) var(--space-md) var(--space-sm) var(--space-2xl);
-      border-radius: var(--radius);
-      background: #3a331f;
-      font-size: var(--text-sm);
-    }
-    .roll form {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-sm);
-    }
-    .results-head {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin: 1rem 0 0.4rem;
-      color: var(--muted);
-      font-size: var(--text-sm);
-    }
-    .table-results li,
-    pre.results {
-      margin: 0;
-      padding: var(--space-md);
-      background: #00000055;
-      border-radius: var(--radius);
-      font-size: var(--text-sm);
-      white-space: pre-wrap;
-      word-break: break-word;
-    }
-    .roll .error {
-      margin: 0.6rem 0 0;
-    }
-    .forms-heading {
-      margin-top: 0.8rem;
-    }
-    .file-actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--space-xs);
-      margin-bottom: 0.4rem;
-    }
-    .form-name {
-      min-width: 10rem;
-      padding: var(--space-xs) var(--space-sm);
-    }
-    ol.form-results {
-      list-style: none;
-      margin: 0;
-      padding: 0;
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-md);
-    }
-    .form-result-actions {
-      display: flex;
-      gap: var(--space-xs);
-      justify-content: flex-end;
-      margin-bottom: 0.3rem;
-    }
-  `,
+      .title {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: var(--space-xs) var(--space-md);
+      }
+      h1 {
+        margin: 0;
+        font-size: var(--text-xl);
+      }
+      .meta,
+      .description,
+      .empty {
+        color: var(--muted);
+      }
+      .meta,
+      .description {
+        font-size: var(--text-sm);
+      }
+      .description {
+        flex-basis: 100%;
+        margin: 0;
+      }
+      .with-icon,
+      .check {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-xs);
+      }
+      .project-form {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-sm);
+        flex: 1;
+      }
+      .project-form .wide {
+        flex: 1;
+        min-width: 12rem;
+      }
+      .problem {
+        margin: var(--space-sm) var(--space-lg) 0;
+        white-space: pre-wrap;
+        font-family: inherit;
+      }
+      /* What an upload added or replaced, shown for a while over the page. */
+      .toast {
+        position: fixed;
+        top: 4rem;
+        left: 50%;
+        z-index: var(--z-window);
+        max-width: min(40rem, calc(100vw - 2rem));
+        border: 1px solid var(--border-strong);
+        box-shadow: var(--shadow-dialog);
+        transform: translateX(-50%);
+        pointer-events: none;
+        animation:
+          toast-in 150ms ease-out,
+          toast-out 150ms ease-in ${NOTICE_MS - 150}ms forwards;
+      }
+      @keyframes toast-in {
+        from {
+          opacity: 0;
+        }
+      }
+      @keyframes toast-out {
+        to {
+          opacity: 0;
+        }
+      }
+      .layout {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: 14rem minmax(0, 1fr) 22rem;
+        gap: var(--space-lg);
+        padding: var(--space-lg);
+      }
+      .layout > * {
+        min-height: 0;
+        overflow: auto;
+      }
+      .tables {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-sm);
+        align-items: stretch;
+      }
+      .tables ul {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-xs);
+      }
+      .to-fix {
+        color: var(--error);
+      }
+      .table-button {
+        width: 100%;
+        text-align: left;
+        padding: var(--space-xs) var(--space-sm);
+      }
+      .new-table {
+        display: flex;
+        gap: var(--space-xs);
+      }
+      .new-table input {
+        flex: 1;
+        min-width: 0;
+        padding: var(--space-xs) var(--space-sm);
+      }
+      .editor {
+        padding: var(--space-md) var(--space-lg);
+        background: var(--panel);
+        border-radius: var(--radius);
+      }
+      .editor.raw {
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      .editor.raw > * {
+        flex-shrink: 0;
+      }
+      .editor.raw > .tab-panel {
+        flex: 1 1 0;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+      }
+      .editor.raw app-generator-table-raw-editor {
+        flex: 1;
+      }
+      .editor-actions {
+        display: flex;
+        align-items: center;
+        gap: var(--space-sm);
+      }
+      .editor-actions,
+      .save-error,
+      .tabs,
+      ul.warnings {
+        margin: 0 0 0.8rem;
+      }
+      .unsaved {
+        color: var(--warning);
+        font-size: var(--text-sm);
+      }
+      ul.warnings {
+        padding: var(--space-sm) var(--space-md) var(--space-sm) var(--space-2xl);
+      }
+      .roll form {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-sm);
+      }
+      .results-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin: var(--space-lg) 0 0.4rem;
+        color: var(--muted);
+        font-size: var(--text-sm);
+      }
+      .table-results li,
+      pre.results {
+        margin: 0;
+        padding: var(--space-md);
+        background: var(--inset);
+        border-radius: var(--radius);
+        font-size: var(--text-sm);
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+      .roll .problem {
+        margin: 0.6rem 0 0;
+      }
+      .forms-heading {
+        margin-top: 0.8rem;
+      }
+      .file-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-xs);
+        margin-bottom: 0.4rem;
+      }
+      .form-name {
+        min-width: 10rem;
+        padding: var(--space-xs) var(--space-sm);
+      }
+      ol.form-results {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-md);
+      }
+      .form-result-actions {
+        display: flex;
+        gap: var(--space-xs);
+        justify-content: flex-end;
+        margin-bottom: 0.3rem;
+      }
+    `,
+  ],
 })
 export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
   protected readonly router = inject(Router);

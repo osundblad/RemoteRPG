@@ -3,13 +3,8 @@ import { describe, expect, it } from 'vitest';
 import { MapObject, UpdateObjectCommand } from '../../core/models';
 import { SettingsService } from '../../core/settings.service';
 import { colorSwatch, pickColor } from '../../../testing/dom-helpers';
-import {
-  DARKNESS_OPACITY,
-  movedTo,
-  NewObject,
-  OBJECT_FILTER_FROM,
-  ObjectPanel,
-} from './object-panel';
+import { LIST_FILTER_FROM } from './entity-row-styles';
+import { DARKNESS_OPACITY, movedTo, NewObject, ObjectPanel } from './object-panel';
 
 describe('movedTo', () => {
   const ids = ['a', 'b', 'c', 'd'];
@@ -104,6 +99,9 @@ describe('ObjectPanel', () => {
   it('shows the selected object formatted until its edit button is pressed', () => {
     const { fixture, el } = setup(table, { editing: false });
     expect(el.querySelector('fieldset legend')?.textContent?.trim()).toBe('Table');
+    // A long name is cut short on one line; the whole of it shows on hover.
+    expect(el.querySelector('fieldset legend')?.classList).toContain('ellipsis');
+    expect(el.querySelector('fieldset legend')?.getAttribute('title')).toBe('Table');
     expect(el.querySelector('app-description-view strong')?.textContent).toBe('heavy');
     expect(el.querySelector('fieldset input, fieldset textarea')).toBeNull();
     const requested: MapObject[] = [];
@@ -478,9 +476,9 @@ describe('ObjectPanel', () => {
 
     it('offers a filter by name once there are more than a few objects', () => {
       expect(
-        setupList(many(OBJECT_FILTER_FROM)).el.querySelector('[aria-label="Filter objects"]'),
+        setupList(many(LIST_FILTER_FROM)).el.querySelector('[aria-label="Filter objects"]'),
       ).toBeNull();
-      const { names, filter, el } = setupList(many(OBJECT_FILTER_FROM + 1));
+      const { names, filter, el } = setupList(many(LIST_FILTER_FROM + 1));
       filter(' chair ');
       expect(names()).toEqual(['Chair 10', 'Chair 8', 'Chair 6', 'Chair 4', 'Chair 2']);
       filter('stool');
@@ -502,7 +500,7 @@ describe('ObjectPanel', () => {
     });
 
     it('ranges over the rows the filter shows', () => {
-      const { click, marked, filter } = setupList(many(OBJECT_FILTER_FROM + 1));
+      const { click, marked, filter } = setupList(many(LIST_FILTER_FROM + 1));
       filter('barrel');
       click('Barrel 11');
       click('Barrel 7', { shiftKey: true });

@@ -1,5 +1,6 @@
 import { Component, input, output } from '@angular/core';
 import { Participant, Token } from '../core/models';
+import { Icon } from '../ui/icon';
 
 /** A PC given to a player who just joined. */
 export interface PcGiven {
@@ -10,13 +11,14 @@ export interface PcGiven {
 /**
  * GM: a notice at the top of the board for each player who joined the campaign for the first time, with a choice to
  * give them a PC right away: one of the shown map's PCs that nobody controls yet, or a new PC for them (the add form,
- * with them picked under Controlled by). Giving a PC, or ×, puts the notice away.
+ * with them picked under Controlled by). Giving a PC, or its close button, puts the notice away.
  */
 @Component({
   selector: 'app-join-notices',
+  imports: [Icon],
   template: `
     @for (p of players(); track p.id) {
-      <div class="notice" role="status">
+      <div class="notice floating" role="status">
         <span
           ><strong>{{ p.displayName }}</strong> joined.</span
         >
@@ -29,12 +31,12 @@ export interface PcGiven {
         </select>
         <button
           type="button"
-          class="small"
+          class="icon"
           [attr.aria-label]="'Put away the notice about ' + p.displayName"
           title="Put this notice away"
           (click)="dismissed.emit(p.id)"
         >
-          ×
+          <app-icon name="close" [size]="16" />
         </button>
       </div>
     }
@@ -45,7 +47,7 @@ export interface PcGiven {
       top: var(--space-md);
       left: 50%;
       transform: translateX(-50%);
-      z-index: 6;
+      z-index: var(--z-board-notice);
       display: flex;
       flex-direction: column;
       gap: var(--space-sm);
@@ -55,10 +57,6 @@ export interface PcGiven {
       align-items: center;
       gap: var(--space-md);
       padding: var(--space-sm) var(--space-md);
-      background: var(--panel);
-      border: 1px solid var(--border-strong);
-      border-radius: var(--radius);
-      box-shadow: 0 4px 16px #0008;
       white-space: nowrap;
     }
     select {

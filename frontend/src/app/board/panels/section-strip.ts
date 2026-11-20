@@ -61,15 +61,17 @@ const SECTION_TYPE = 'application/x-rrpg-section';
       gap: var(--space-xs);
       flex-shrink: 0;
       padding: var(--space-sm) var(--space-xs);
-      background: #1c1d24;
+      /* A shade darker than the panel, so the strip reads as the panel's edge. */
+      background: var(--panel-sunken);
     }
     :host(.left) {
-      border-right: 1px solid #ffffff14;
+      border-right: 1px solid var(--tint);
     }
     :host(.right) {
-      border-left: 1px solid #ffffff14;
+      border-left: 1px solid var(--tint);
     }
     button {
+      position: relative;
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -81,12 +83,10 @@ const SECTION_TYPE = 'application/x-rrpg-section';
     button:hover:not(.active) {
       color: var(--text);
     }
+    /* Quieter than the accent of other pressed buttons: a strip of icons where one is always shown. */
     button.active {
-      background: #ffffff1f;
+      background: var(--tint-strong);
       color: var(--text);
-    }
-    button {
-      position: relative;
     }
     .badge {
       position: absolute;
@@ -94,9 +94,8 @@ const SECTION_TYPE = 'application/x-rrpg-section';
       right: 0;
       min-width: 1rem;
       padding: 0 3px;
-      box-sizing: border-box;
-      border-radius: 0.5rem;
-      background: var(--accent);
+      border-radius: 999px;
+      background: var(--accent-fill);
       color: #fff;
       font-size: 0.65rem;
       font-weight: 700;

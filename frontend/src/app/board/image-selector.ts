@@ -36,6 +36,7 @@ import { ConfirmDialog } from './confirm-dialog';
         <input
           type="file"
           accept="image/png,image/jpeg,image/gif,image/webp"
+          class="sr-only"
           [attr.aria-label]="fileLabel()"
           (change)="onFile($event)"
         />
@@ -78,7 +79,7 @@ import { ConfirmDialog } from './confirm-dialog';
       />
     }
     @if (libraryError()) {
-      <p class="hint error">Could not use the library picture.</p>
+      <p class="problem">Could not use the library picture.</p>
     }
     <app-confirm-dialog
       [open]="confirmingClear()"
@@ -109,7 +110,7 @@ import { ConfirmDialog } from './confirm-dialog';
                   loading="lazy"
                   decoding="async"
                 />
-                <span>{{ image.name }}</span>
+                <span class="ellipsis">{{ image.name }}</span>
               </button>
             </li>
           }
@@ -123,8 +124,8 @@ import { ConfirmDialog } from './confirm-dialog';
       flex-direction: column;
       gap: var(--space-sm);
     }
-    .hint.error {
-      color: var(--error);
+    .problem {
+      margin: 0;
     }
     .file-row {
       display: flex;
@@ -133,16 +134,12 @@ import { ConfirmDialog } from './confirm-dialog';
     }
     .search {
       width: 100%;
-      box-sizing: border-box;
     }
     .library {
       flex: none;
     }
     .file-row .trash {
       margin-left: auto;
-    }
-    .file input[type='file'] {
-      display: none;
     }
     /* Drawn as the button beside it, as it is one: it opens the file picker. */
     .file-button {
@@ -158,8 +155,10 @@ import { ConfirmDialog } from './confirm-dialog';
     .file-button:hover {
       border-color: var(--accent);
     }
-    .file:focus-within .file-button {
-      outline: 2px solid var(--accent);
+    /* The file input inside is hidden (but reachable with Tab), so the button it is drawn as shows the focus ring. */
+    .file:has(:focus-visible) .file-button {
+      outline: 2px solid var(--accent-text);
+      outline-offset: 2px;
     }
     ul.images {
       list-style: none;
@@ -186,11 +185,6 @@ import { ConfirmDialog } from './confirm-dialog';
       object-fit: cover;
       border-radius: var(--radius-sm);
       flex: none;
-    }
-    ul.images span {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
     }
   `,
 })

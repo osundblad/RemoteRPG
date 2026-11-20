@@ -129,8 +129,9 @@ export interface HpRow {
         flex-shrink: 0;
         color: var(--muted);
       }
+      /* A pale red, lighter than the strong red of a row that is down (as for wounds in the token list). */
       .hp .hurt .name {
-        color: #ffb3a7;
+        color: var(--hurt);
       }
       .hp .down .name {
         color: var(--error-strong);
@@ -160,7 +161,7 @@ export interface HpRow {
       .hp .ap {
         width: 3rem;
         flex-shrink: 0;
-        color: #9ab8ff;
+        color: var(--accent-text);
         font-size: var(--text-sm);
         text-align: center;
         white-space: nowrap;
@@ -191,14 +192,6 @@ export interface HpRow {
         margin: 0;
         color: var(--muted);
         font-size: var(--text-sm);
-      }
-      .link {
-        padding: 0;
-        border: none;
-        background: none;
-        color: var(--accent);
-        text-decoration: underline;
-        cursor: pointer;
       }
     `,
   ],

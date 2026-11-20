@@ -521,9 +521,12 @@ describe('SidePanel pinned Dice', () => {
     clickStrip(fixture, root, section_Dice);
     expect(pinButton(root).getAttribute('aria-pressed')).toBe('false');
     expect(pinButton(root).textContent?.trim()).toBe('Pin');
+    expect(pinButton(root).classList).not.toContain('active');
 
     press(fixture, pinButton(root));
     expect(pinButton(root).textContent?.trim()).toBe('Unpin');
+    // Pressed, with the look of every other pressed button.
+    expect(pinButton(root).classList).toContain('active');
 
     expect(shownTitle(root)).toBeNull();
     expect(dock(root)?.querySelector('.title')?.textContent?.trim()).toBe('Dice');

@@ -158,6 +158,18 @@ describe('GeneratorProjectPage', () => {
     });
   });
 
+  it('cuts long table and form names short in the list, with the whole name in a title', async () => {
+    const { root } = await render(true, {
+      tables: vi.fn(() => of([{ name: 'magic_items_of_the_old_kingdoms', updatedAt: '' }])),
+    });
+    const buttons = [...root.querySelectorAll<HTMLButtonElement>('.table-button')];
+    expect(buttons.map((b) => [b.textContent?.trim(), b.title])).toEqual([
+      ['magic items of the old kingdoms', 'magic items of the old kingdoms'],
+      ['orc.yaml', 'orc.yaml'],
+    ]);
+    expect(buttons.every((b) => b.classList.contains('ellipsis'))).toBe(true);
+  });
+
   it('goes back to the projects or the board with worded buttons', async () => {
     const { root, router } = await render();
     const back = (label: string) =>

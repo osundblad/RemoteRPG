@@ -3,15 +3,38 @@
   --panel: #22242c;
   --text: #e8e9ee;
   --muted: #9ea1ad;
+  /* The accent for borders, rings and marks. As a fill under white text, and as text, it is too faint (3.7:1 and
+     4.2:1), so those use the two below, which meet WCAG AA (5.2:1 and 5.7:1). */
   --accent: #5b7cfa;
+  --accent-fill: #4562e0;
+  --accent-text: #7d97ff;
+  /* A surface a step above --panel: a title bar, a chip, a raised row; and one a step below it: the strip of section
+     icons beside the board's panels. */
+  --panel-strong: #2a2d37;
+  --panel-sunken: #1c1d24;
+  /* Popups and boxes over the board, a little see-through. */
+  --overlay: #1e1f24f0;
   /* Inputs and buttons. */
   --field: #2f323d;
   /* Borders: the usual one, and a stronger one for popups and boxes over the board. */
   --border: #ffffff22;
   --border-strong: #ffffff33;
-  /* Text that tells something went wrong or worked. */
+  /* The border of text fields and selects, which must stand out from the panel (3.4:1). */
+  --field-border: #ffffff60;
+  /* Tints laid over a surface: a hovered row, a chip or selected item, a sunken well. */
+  --tint-hover: #ffffff0d;
+  --tint: #ffffff14;
+  --tint-strong: #ffffff1f;
+  --inset: #00000033;
+  /* Text that tells something went wrong, worked or needs care, and the boxes (banners) around such messages. */
   --error: #ff8a80;
   --success: #46c46a;
+  --warning: #e0b050;
+  /* A softer red for something hurt but not in danger: a wounded token, a location below its max HP. */
+  --hurt: #ffb3a7;
+  --error-bg: #5a1d1d;
+  --success-bg: #1f3a2a;
+  --warning-bg: #3a331f;
   /* The Game Master's crown, in the top bar and for the owner in People. */
   --gold: #e6b33a;
   /* The red for marks that must stand out: a lowered value, a hovered trashcan, a field with a mistake. */
@@ -20,6 +43,27 @@
   --danger: #8b2b2b;
   /* Dims the page behind a modal dialog. */
   --scrim: #000000a0;
+  /* Shadows: a popup or menu, a dialog. */
+  --shadow-popover: 0 4px 16px #0008;
+  --shadow-dialog: 0 10px 30px #000000aa;
+
+  /* Code, dice notation and raw files. */
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /*
+   * What lies over what, lowest first: a raised item in a list, the board's own overlays (getting started, join
+   * notices), a dropdown, the panels that fly out over the board, a menu (its backdrop; the menu one above it),
+   * tooltips and note windows (each later note one higher), the board's top bar popups, and modal dialogs.
+   */
+  --z-raised: 1;
+  --z-board-overlay: 5;
+  --z-board-notice: 6;
+  --z-dropdown: 10;
+  --z-flyout: 20;
+  --z-menu: 40;
+  --z-window: 50;
+  --z-header: 60;
+  --z-modal: 100;
 
   /* Type sizes: fine print, small text (labels, hints, panels), body text, headings, page titles. */
   --text-xs: 0.75rem;
@@ -74,6 +118,22 @@ button {
   border-radius: var(--radius);
   padding: var(--space-sm) var(--space-md);
 }
+/* Where text is typed or picked, the edge must be seen (buttons are known by their text). */
+input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']),
+select,
+textarea {
+  border-color: var(--field-border);
+}
+
+/* One focus ring for everything reached with the keyboard; a component may move it (outline-offset) but not hide it. */
+:focus-visible {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 2px;
+}
+
+a {
+  color: var(--accent-text);
+}
 
 input[type='file'] {
   padding: var(--space-xs);
@@ -100,9 +160,18 @@ textarea:disabled {
 }
 button[type='submit'],
 button.primary {
-  background: var(--accent);
+  background: var(--accent-fill);
   border-color: transparent;
   color: #fff;
+}
+/* A button that reads as a link: a small action inside a sentence or a hint ("Change", "Show all"). */
+button.link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent-text);
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 /* Hidden on screen but still there for screen readers and code, e.g. a file input opened by a button of its own. */
@@ -145,7 +214,7 @@ button.primary {
 }
 
 button.active {
-  background: var(--accent);
+  background: var(--accent-fill);
   color: #fff;
 }
 button.danger {
@@ -223,6 +292,111 @@ button.color-box.active {
   font-size: var(--text-sm);
 }
 
+/* A message in a box of its own, above or below what it is about: .banner.error, .banner.success or .banner.warning. */
+.banner {
+  margin: 0;
+  padding: var(--space-md) var(--space-lg);
+  border-radius: var(--radius);
+  font-size: var(--text-sm);
+}
+.banner.error {
+  background: var(--error-bg);
+}
+.banner.success {
+  background: var(--success-bg);
+}
+.banner.warning {
+  background: var(--warning-bg);
+}
+
+/* A group of fields with a legend, as in the board's panels. */
+fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-sm);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+}
+
+/* A box floating over the page or the board: a popup, a tooltip, a notice. A component sets only where it is. */
+.floating {
+  background: var(--panel);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-popover);
+}
+
+/* The clear layer under a menu or popup that closes it when pressed outside it. */
+.menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-menu);
+}
+
+/* A small rounded label: a library label, a match. */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: 0 var(--space-sm);
+  border-radius: 999px;
+  background: var(--tint);
+  font-size: var(--text-sm);
+}
+
+/* Tabs over the part of a page they switch (settings, a table project, the object generator). */
+.tabs {
+  display: flex;
+  gap: var(--space-xs);
+  border-bottom: 1px solid var(--border);
+}
+.tabs button {
+  margin-bottom: -1px;
+  padding: var(--space-sm) var(--space-lg);
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: var(--radius) var(--radius) 0 0;
+  background: none;
+  color: var(--muted);
+}
+.tabs button:hover:not(:disabled) {
+  color: var(--text);
+}
+.tabs button.active {
+  border-color: var(--border);
+  background: var(--panel);
+  color: var(--text);
+}
+
+/* A table of records on a page (game sessions, users). */
+table.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+table.data-table th,
+table.data-table td {
+  padding: var(--space-sm);
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: middle;
+}
+table.data-table th {
+  color: var(--muted);
+  font-weight: 600;
+}
+
+/* A name that may be long, cut short with an ellipsis on one line; give the full name in a title. */
+.ellipsis {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 /* A list of rows that can be reordered (ui/row-reorder.ts): a line marks where a dragged row would land. */
 .drop-before {
   box-shadow: 0 -2px 0 var(--accent);
@@ -243,4 +417,16 @@ button.color-box.active {
   max-width: var(--page-width);
   margin: 0 auto;
   padding: var(--space-2xl) var(--space-lg);
+}
+
+/* Less movement for those who ask for it: no blinking, sliding or fading (the board's pings check it too). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

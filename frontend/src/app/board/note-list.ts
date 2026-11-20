@@ -23,7 +23,7 @@ const NOTE_ORDER = new Intl.Collator(undefined, { sensitivity: 'base', numeric: 
           (keydown.enter)="opened.emit(note.id)"
         >
           <app-icon name="note" [size]="14" />
-          <span class="note-title" [class.untitled]="!note.title">{{
+          <span class="note-title ellipsis" [class.untitled]="!note.title">{{
             note.title || 'Untitled note'
           }}</span>
           @if (isGm()) {
@@ -44,14 +44,14 @@ const NOTE_ORDER = new Intl.Collator(undefined, { sensitivity: 'base', numeric: 
             </button>
             <button
               type="button"
-              class="note-action"
+              class="trash"
               [attr.aria-label]="'Delete ' + noteName(note)"
               title="Delete the note"
               (click)="deleteRequested.emit(note.id)"
               (dblclick)="$event.stopPropagation()"
               (keydown.enter)="$event.stopPropagation()"
             >
-              <app-icon name="trash" [size]="14" />
+              <app-icon name="trash" [size]="16" />
             </button>
           }
         </li>
@@ -74,14 +74,14 @@ const NOTE_ORDER = new Intl.Collator(undefined, { sensitivity: 'base', numeric: 
       display: flex;
       align-items: center;
       gap: var(--space-xs);
-      padding: var(--space-xs) var(--space-xs);
+      padding: var(--space-xs);
       border-radius: var(--radius-sm);
       cursor: pointer;
       user-select: none;
     }
     .note-list li:hover,
     .note-list li:focus-visible {
-      background: rgba(255, 255, 255, 0.08);
+      background: var(--tint);
     }
     .note-list li.empty {
       color: var(--muted);
@@ -92,10 +92,6 @@ const NOTE_ORDER = new Intl.Collator(undefined, { sensitivity: 'base', numeric: 
     }
     .note-title {
       flex: 1;
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
     }
     .note-title.untitled {
       color: var(--muted);
@@ -104,14 +100,17 @@ const NOTE_ORDER = new Intl.Collator(undefined, { sensitivity: 'base', numeric: 
     .unpublished .note-title {
       color: var(--muted);
     }
-    .note-action {
+    /* Small and without a box, to fit the row; the trashcan keeps the colours of every trashcan. */
+    .note-action,
+    .trash {
       display: inline-flex;
       align-items: center;
       padding: var(--space-2xs);
       border: none;
       background: none;
+    }
+    .note-action {
       color: var(--muted);
-      cursor: pointer;
     }
     .note-action:hover,
     .note-action:focus-visible {

@@ -64,6 +64,17 @@ describe('SelectedTokenPanel', () => {
     expect(el.querySelector('input, textarea, select')).toBeNull();
   });
 
+  it('cuts a long name short on one line, giving the whole of it on hover', () => {
+    const long = { ...npc, label: 'Goblin chieftain of the Rotting Marshes' };
+    const viewed = setup(long, true, true, false).el.querySelector('legend')!;
+    expect(viewed.classList).toContain('ellipsis');
+    expect(viewed.title).toBe('Goblin chieftain of the Rotting Marshes (NPC)');
+    TestBed.resetTestingModule();
+    const edited = setup(long).el.querySelector('legend')!;
+    expect(edited.classList).toContain('ellipsis');
+    expect(edited.title).toBe('Edit Goblin chieftain of the Rotting Marshes (NPC)');
+  });
+
   it('says so when the token has no description', () => {
     const { el } = setup({ ...npc, description: '' }, false, true, false);
     expect(el.textContent).toContain('No description.');

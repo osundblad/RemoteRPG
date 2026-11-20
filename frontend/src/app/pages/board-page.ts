@@ -338,7 +338,7 @@ function randomDrawColor(): string {
           />
         }
         @if (undoNotice(); as notice) {
-          <div class="undo-notice" role="status">
+          <div class="undo-notice floating" role="status">
             {{ notice.text }}
             <button type="button" class="small" (click)="undoFromNotice()">Undo</button>
           </div>
@@ -550,7 +550,7 @@ function randomDrawColor(): string {
     .player-view {
       text-align: center;
       padding: var(--space-xs) var(--space-lg);
-      background: #c08a1e;
+      background: var(--warning);
       color: #000;
       font-size: var(--text-sm);
     }
@@ -561,20 +561,17 @@ function randomDrawColor(): string {
       bottom: var(--space-lg);
       left: 50%;
       transform: translateX(-50%);
-      z-index: 6;
+      z-index: var(--z-board-notice);
       display: flex;
       align-items: center;
       gap: var(--space-md);
       padding: var(--space-sm) var(--space-md);
-      background: var(--panel);
-      border: 1px solid var(--border-strong);
-      border-radius: var(--radius);
-      box-shadow: 0 4px 16px #0008;
       white-space: nowrap;
     }
 
+    /* The player view: framed in the colour of its strip above the board. */
     .body.previewing {
-      border: 3px solid #c08a1e;
+      border: 3px solid var(--warning);
       border-top: none;
     }
   `,

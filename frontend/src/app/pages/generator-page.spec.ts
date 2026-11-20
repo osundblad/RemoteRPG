@@ -159,7 +159,7 @@ describe('GeneratorPage', () => {
   it('explains that owning projects needs a Google sign-in', async () => {
     const { root } = await render(false);
 
-    expect(root.querySelector('.notice')?.textContent).toContain('Sign in with Google');
+    expect(root.querySelector('.banner.warning')?.textContent).toContain('Sign in with Google');
     expect(root.querySelector('form.create')).toBeNull();
   });
 });

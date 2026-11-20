@@ -14,7 +14,7 @@ import { Component, input, output } from '@angular/core';
       (input)="changed.emit(valueOf($event))"
     ></textarea>
     @if (error(); as message) {
-      <p class="error" role="alert">{{ message }}</p>
+      <p class="problem" role="alert">{{ message }}</p>
     } @else {
       <p class="hint">Valid JSON</p>
     }
@@ -31,25 +31,16 @@ import { Component, input, output } from '@angular/core';
       min-height: 8rem;
       resize: none;
       overflow: auto;
-      padding: var(--space-sm) var(--space-md);
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-family: var(--font-mono);
       font-size: var(--text-sm);
       line-height: 1.45;
       tab-size: 2;
     }
     textarea.invalid {
-      border-color: var(--error);
+      border-color: var(--error-strong);
     }
-    .error,
-    .hint {
+    .problem {
       margin: 0;
-      font-size: var(--text-sm);
-    }
-    .error {
-      color: var(--error);
-    }
-    .hint {
-      color: var(--muted);
     }
   `,
 })

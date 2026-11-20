@@ -82,7 +82,7 @@ export const MIN_OPACITY_PERCENT = 5;
             <label for="map-image-scale">Image scale: {{ scalePercent() }}%</label>
             <button
               type="button"
-              class="icon-button"
+              class="icon"
               aria-label="Reset image scale"
               title="Back to the image's natural size (100%)"
               [disabled]="!map()?.mapImageId || scalePercent() === 100"
@@ -139,7 +139,7 @@ export const MIN_OPACITY_PERCENT = 5;
           </label>
         </div>
         @if (calibrateMessage()) {
-          <p class="hint error">{{ calibrateMessage() }}</p>
+          <p class="problem">{{ calibrateMessage() }}</p>
         }
         <div class="field offset-group" role="group" aria-labelledby="map-image-offset">
           <span id="map-image-offset">Offset (px)</span>
@@ -176,7 +176,7 @@ export const MIN_OPACITY_PERCENT = 5;
             </label>
             <button
               type="button"
-              class="icon-button"
+              class="icon"
               aria-label="Reset image position"
               title="Back to the board's original top-left corner (0, 0)"
               [disabled]="!map()?.mapImageId || (offsetX() === 0 && offsetY() === 0)"
@@ -224,7 +224,7 @@ export const MIN_OPACITY_PERCENT = 5;
               <button
                 type="button"
                 class="cell"
-                [class.selected]="isAnchor(cell)"
+                [class.active]="isAnchor(cell)"
                 [attr.aria-label]="'Keep ' + cell.label + ' in place'"
                 [attr.aria-pressed]="isAnchor(cell)"
                 [title]="'Grow away from the ' + cell.label"
@@ -239,7 +239,7 @@ export const MIN_OPACITY_PERCENT = 5;
         </div>
       </div>
       @if (shrinking() || fitMessage()) {
-        <p class="hint" [class.error]="shrinking()">
+        <p [class.hint]="!shrinking()" [class.problem]="shrinking()">
           @if (shrinking()) {
             Set board size can only grow the board; Fit to content also shrinks it.
           } @else {
@@ -326,13 +326,14 @@ export const MIN_OPACITY_PERCENT = 5;
     .anchor .cell {
       padding: 0;
       min-width: 0;
-      border: 1px solid #666;
+      border: 1px solid var(--field-border);
       border-radius: var(--radius-sm);
       background: transparent;
     }
-    .anchor .cell.selected {
-      background: #8ab4f8;
-      border-color: #8ab4f8;
+    /* The square kept in place: the look of a pressed button, filled to its edge. */
+    .anchor .cell.active {
+      background: var(--accent-fill);
+      border-color: transparent;
     }
     .offset-group {
       margin-top: 0.6rem;
@@ -360,11 +361,8 @@ export const MIN_OPACITY_PERCENT = 5;
       justify-content: space-between;
       gap: var(--space-sm);
     }
-    .icon-button {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      min-width: 0;
+    /* The reset buttons, a little lower than other icon buttons, to fit by a label. */
+    button.icon {
       padding: var(--space-2xs) var(--space-xs);
     }
     .grow-actions {
@@ -374,24 +372,16 @@ export const MIN_OPACITY_PERCENT = 5;
       flex: 1;
     }
     fieldset {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-sm);
-      min-width: 0;
-      margin: 0.2rem 0 0;
-      padding: var(--space-sm) var(--space-sm);
-      border: 1px solid var(--border-strong);
-      border-radius: var(--radius-sm);
+      margin-top: 0.2rem;
     }
     fieldset.grid.off label:not(.check) {
       opacity: 0.45;
     }
     .size input {
       width: 100%;
-      box-sizing: border-box;
     }
-    .hint.error {
-      color: var(--error);
+    p.problem {
+      margin: 0;
     }
   `,
 })

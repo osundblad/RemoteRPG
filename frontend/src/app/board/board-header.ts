@@ -39,9 +39,9 @@ import { copyInviteLink } from './invite-link';
       />
     } @else {
       <strong
-        class="campaign"
+        class="campaign ellipsis"
         [class.renamable]="isGm()"
-        [title]="isGm() ? 'Double-click to rename' : ''"
+        [title]="isGm() ? sessionName() + ' — double-click to rename' : sessionName()"
         (dblclick)="startRename()"
         >{{ sessionName() }}</strong
       >
@@ -73,7 +73,7 @@ import { copyInviteLink } from './invite-link';
           <span class="word">Invite</span>
         </button>
         @if (inviteOpen()) {
-          <div class="invite-box" role="dialog" aria-label="Invite players">
+          <div class="invite-box floating" role="dialog" aria-label="Invite players">
             <p>Send the players the link. They can also type the join code on the front page.</p>
             <p class="code-row">
               Join code <code>{{ code }}</code>
@@ -206,6 +206,10 @@ import { copyInviteLink } from './invite-link';
     <button type="button" class="small" (click)="leave.emit()">Leave</button>
   `,
   styles: `
+    /* A long name (up to 100 characters) is cut short rather than wrapping the bar; the tooltip has all of it. */
+    .campaign {
+      max-width: 20rem;
+    }
     .campaign.renamable {
       cursor: text;
     }
@@ -247,13 +251,13 @@ import { copyInviteLink } from './invite-link';
     }
     .conn.lost {
       color: #000;
-      background: var(--gold);
+      background: var(--warning);
       padding: var(--space-2xs) var(--space-sm);
       border-radius: var(--radius);
       font-weight: 600;
     }
     .invite code {
-      background: #000;
+      background: var(--inset);
       padding: var(--space-2xs) var(--space-sm);
       border-radius: var(--radius);
       letter-spacing: 0.1em;
@@ -263,7 +267,7 @@ import { copyInviteLink } from './invite-link';
       align-self: stretch;
       width: 1px;
       margin: 0.15rem 0;
-      background: #ffffff26;
+      background: var(--border);
     }
     .tool {
       display: inline-flex;
@@ -275,10 +279,12 @@ import { copyInviteLink } from './invite-link';
       width: 14px;
       height: 14px;
       border-radius: var(--radius-sm);
-      border: 1px solid #ffffff59;
+      /* As strong as a field's edge, so the box of a dark colour still shows on the bar. */
+      border: 1px solid var(--field-border);
     }
+    /* Amber, not the accent of a pressed button: a mode the GM must not forget they are in (seeing what players see). */
     .view-toggle.active {
-      background: #c08a1e;
+      background: var(--warning);
       color: #000;
     }
     /* Help is a link, as it opens in a new tab, drawn like the buttons beside it. */
@@ -316,13 +322,9 @@ import { copyInviteLink } from './invite-link';
       position: absolute;
       top: calc(100% + var(--space-xs));
       left: 0;
-      z-index: 60;
+      z-index: var(--z-header);
       width: 18rem;
       padding: var(--space-md);
-      background: var(--panel);
-      border: 1px solid var(--border-strong);
-      border-radius: var(--radius);
-      box-shadow: 0 6px 24px #0009;
     }
     .invite-box p {
       margin: 0 0 var(--space-sm);
@@ -335,13 +337,6 @@ import { copyInviteLink } from './invite-link';
     .invite-box .buttons {
       display: flex;
       gap: var(--space-xs);
-    }
-    .icon {
-      display: inline-flex;
-      color: inherit;
-      align-items: center;
-      justify-content: center;
-      padding: var(--space-xs);
     }
   `,
 })

@@ -95,6 +95,7 @@ describe('BoardHeader player view switch', () => {
     fixture.detectChanges();
     expect(toggle(root)?.textContent?.trim()).toBe('Back to GM view');
     expect(toggle(root)?.getAttribute('aria-pressed')).toBe('true');
+    expect(toggle(root)?.classList).toContain('active'); // pressed, in amber: a mode not to forget
     toggle(root)!.click();
 
     expect(switched).toEqual([true, false]);
@@ -167,7 +168,21 @@ describe('BoardHeader rename', () => {
     const { root, input } = startRename(false);
 
     expect(input).toBeNull();
-    expect(root.querySelector('strong')!.getAttribute('title')).toBe('');
+    expect(root.querySelector('strong')!.getAttribute('title')).toBe('Campaign');
+  });
+});
+
+describe('BoardHeader long campaign name', () => {
+  it('cuts the name short on one line and gives all of it in the tooltip, with how to rename for the GM', () => {
+    const name = 'The Very Long Campaign of the Seven Sunken Cities Beneath the Glass Mountains';
+    for (const isGm of [true, false]) {
+      const { fixture, root } = render(isGm);
+      fixture.componentRef.setInput('sessionName', name);
+      fixture.detectChanges();
+      const campaign = root.querySelector('strong.campaign')!;
+      expect(campaign.classList).toContain('ellipsis');
+      expect(campaign.getAttribute('title')).toBe(isGm ? `${name} — double-click to rename` : name);
+    }
   });
 });
 

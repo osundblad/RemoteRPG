@@ -96,9 +96,6 @@ export function usageHtml(markdown: string): string {
       vertical-align: top;
       text-align: left;
     }
-    .guide ::ng-deep a {
-      color: var(--accent);
-    }
   `,
 })
 export class HelpPage {

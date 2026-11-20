@@ -1,10 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 
 /**
- * Experience in a skill as "- value +": the buttons ask for one less or one more, and the owner saves the change. The
- * value never goes below 0, so - is off there. The skill (and whose it is) only name the buttons for screen readers:
- * where it is used, the skill is already shown. Held experience, which the GM gives and the players do not see yet,
- * is set off in the accent colour.
+ * Experience in a skill as "− value +" (a true minus sign, U+2212, not a hyphen): the buttons ask for one less or one
+ * more, and the owner saves the change. The value never goes below 0, so − is off there. The skill (and whose it is)
+ * only name the buttons, for screen readers and in their tooltips: where it is used, the skill is already shown. Held
+ * experience, which the GM gives and the players do not see yet, is set off in the accent colour.
  */
 @Component({
   selector: 'app-experience-stepper',
@@ -14,7 +14,8 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
     <button
       type="button"
       class="xp-step"
-      [attr.aria-label]="'Less ' + what() + ' in ' + of()"
+      [attr.aria-label]="less()"
+      [title]="less()"
       [disabled]="value() <= 0"
       (click)="stepped.emit(-1)"
     >
@@ -28,7 +29,8 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
     <button
       type="button"
       class="xp-step"
-      [attr.aria-label]="'More ' + what() + ' in ' + of()"
+      [attr.aria-label]="more()"
+      [title]="more()"
       (click)="stepped.emit(1)"
     >
       +
@@ -49,7 +51,7 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
       font-variant-numeric: tabular-nums;
     }
     :host(.held) .xp-count {
-      color: var(--accent);
+      color: var(--accent-text);
     }
     .xp-step {
       width: 1.1rem;
@@ -74,4 +76,8 @@ export class ExperienceStepper {
     return owner ? `${this.skill()} for ${owner}` : this.skill();
   });
   protected readonly what = computed(() => (this.held() ? 'held experience' : 'experience'));
+  /** What the − button does, e.g. "Less experience in Dodge for Pip". */
+  protected readonly less = computed(() => `Less ${this.what()} in ${this.of()}`);
+  /** What the + button does. */
+  protected readonly more = computed(() => `More ${this.what()} in ${this.of()}`);
 }

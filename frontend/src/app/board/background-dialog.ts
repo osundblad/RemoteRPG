@@ -133,7 +133,7 @@ function squares(value: number): number {
         }
       </p>
       @if (error()) {
-        <p class="hint error">{{ error() }}</p>
+        <p class="problem">{{ error() }}</p>
       }
       <div class="buttons">
         <button
@@ -162,11 +162,6 @@ function squares(value: number): number {
       grid-template-columns: 1fr 1fr;
       gap: var(--space-sm) var(--space-md);
     }
-    .field {
-      display: flex;
-      flex-direction: column;
-      gap: 0.25rem;
-    }
     .size {
       display: flex;
       gap: var(--space-sm);
@@ -180,7 +175,7 @@ function squares(value: number): number {
       width: 100%;
       margin-top: var(--space-md);
       border-radius: var(--radius-sm);
-      background: #00000040;
+      background: var(--inset);
     }
     .captions {
       display: grid;
@@ -190,22 +185,15 @@ function squares(value: number): number {
       font-size: var(--text-sm);
       text-align: center;
     }
-    .hint {
-      margin: 0.5rem 0 0;
-      color: var(--muted);
-      font-size: var(--text-sm);
-    }
-    .hint.error {
-      color: var(--error);
+    .hint,
+    .problem {
+      margin: var(--space-sm) 0 0;
     }
     .buttons {
       display: flex;
       align-items: center;
       gap: var(--space-sm);
       margin-top: var(--space-md);
-    }
-    .spacer {
-      flex: 1;
     }
     @media (max-width: 30rem) {
       .settings {

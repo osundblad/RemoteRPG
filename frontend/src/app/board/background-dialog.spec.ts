@@ -146,7 +146,7 @@ describe('BackgroundDialog', () => {
     t.fixture.detectChanges();
 
     expect(t.generated).toEqual([]);
-    expect(t.el.querySelector('.error')?.textContent).toContain('Could not generate');
+    expect(t.el.querySelector('.problem')?.textContent).toContain('Could not generate');
   });
 
   it('cancels, but not while generating', () => {

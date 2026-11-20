@@ -45,7 +45,7 @@ export function mapIsEmpty(map: MapState): boolean {
   selector: 'app-getting-started',
   imports: [Icon],
   template: `
-    <section class="card" role="region" aria-labelledby="getting-started-heading">
+    <section class="card floating" role="region" aria-labelledby="getting-started-heading">
       <h2 id="getting-started-heading">Getting started</h2>
       <ol>
         <li>
@@ -128,7 +128,7 @@ export function mapIsEmpty(map: MapState): boolean {
       position: absolute;
       top: var(--space-lg);
       left: var(--space-lg);
-      z-index: 5;
+      z-index: var(--z-board-overlay);
       width: min(22rem, calc(100% - 2 * var(--space-lg)));
       max-height: calc(100% - 2 * var(--space-lg));
       overflow-y: auto;
@@ -138,10 +138,7 @@ export function mapIsEmpty(map: MapState): boolean {
       flex-direction: column;
       gap: var(--space-sm);
       padding: var(--space-lg);
-      background: var(--panel);
-      border: 1px solid var(--border-strong);
       border-radius: var(--radius-lg);
-      box-shadow: 0 6px 24px #0009;
     }
     h2 {
       margin: 0;
@@ -167,7 +164,7 @@ export function mapIsEmpty(map: MapState): boolean {
       width: 1.5rem;
       height: 1.5rem;
       border-radius: 50%;
-      background: var(--accent);
+      background: var(--accent-fill);
       color: #fff;
       font-size: var(--text-sm);
       font-weight: 700;
@@ -199,11 +196,13 @@ export function mapIsEmpty(map: MapState): boolean {
       cursor: pointer;
     }
     label.primary {
-      background: var(--accent);
+      background: var(--accent-fill);
       color: #fff;
     }
-    label.button:focus-within {
-      outline: 2px solid var(--text);
+    /* The file input inside is hidden, so the label it is drawn as shows the focus ring instead. */
+    label.button:has(:focus-visible) {
+      outline: 2px solid var(--accent-text);
+      outline-offset: 2px;
     }
     label input {
       position: absolute;
@@ -216,13 +215,7 @@ export function mapIsEmpty(map: MapState): boolean {
     }
     button.link {
       align-self: flex-start;
-      padding: 0;
-      border: none;
-      background: none;
-      color: var(--accent);
       font-size: var(--text-sm);
-      text-decoration: underline;
-      cursor: pointer;
     }
   `,
 })

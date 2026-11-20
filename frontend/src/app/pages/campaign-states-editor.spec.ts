@@ -147,7 +147,9 @@ describe('CampaignStatesEditor', () => {
   });
 
   it('removes an unused state without asking, and reverts', async () => {
-    const { names, click } = create();
+    const { button, names, click } = create();
+    expect(button('Remove Stunned').classList).toContain('trash');
+    expect(button('Remove Stunned').title).toBe('Remove from the list');
     await click('Remove Stunned');
     expect(names()).toEqual(['Dead']);
     await click('Revert');

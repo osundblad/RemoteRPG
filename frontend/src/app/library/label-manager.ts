@@ -3,6 +3,7 @@ import { LibraryLabel } from '../core/models';
 import { ConfirmDialog } from '../board/confirm-dialog';
 import { Icon } from '../ui/icon';
 import { matchLabels } from './label-match';
+import { LABEL_LIST_STYLES } from './label-styles';
 
 /**
  * Manages the library's labels, however many there are: a search (optionally for unused labels only) lists the labels
@@ -37,8 +38,8 @@ import { matchLabels } from './label-match';
       @for (label of found().shown; track label.id) {
         <button
           type="button"
-          class="match"
-          [class.selected]="label.id === selectedId()"
+          class="tag match"
+          [class.active]="label.id === selectedId()"
           [attr.aria-pressed]="label.id === selectedId()"
           (click)="select(label)"
         >
@@ -79,10 +80,12 @@ import { matchLabels } from './label-match';
         </span>
         <button
           type="button"
+          class="trash"
           [attr.aria-label]="'Delete label ' + label.name"
+          [title]="'Delete label ' + label.name"
           (click)="deleteClicked(label)"
         >
-          <app-icon name="trash" [size]="14" />
+          <app-icon name="trash" [size]="16" />
         </button>
       </div>
     }
@@ -104,66 +107,48 @@ import { matchLabels } from './label-match';
       (cancelled)="confirmingUnused.set(false)"
     />
   `,
-  styles: `
-    :host {
-      display: flex;
-      flex-direction: column;
-      gap: 0.35rem;
-      margin-top: 0.35rem;
-    }
-    .search-row,
-    .tools {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--space-sm);
-      align-items: center;
-    }
-    .search-row input[type='search'] {
-      flex: 1;
-      min-width: 8rem;
-    }
-    .unused {
-      display: inline-flex;
-      gap: 0.25rem;
-      align-items: center;
-      font-size: var(--text-sm);
-    }
-    .matches {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.35rem;
-      align-items: center;
-    }
-    .match {
-      border-radius: 999px;
-      padding: 0 0.5rem;
-      font-size: var(--text-sm);
-    }
-    .match.selected {
-      border-color: var(--accent);
-      outline: 2px solid var(--accent);
-    }
-    .count,
-    .usage,
-    .hint {
-      color: var(--muted);
-      font-size: var(--text-sm);
-    }
-    .link {
-      background: none;
-      border: none;
-      padding: 0;
-      color: inherit;
-      text-decoration: underline;
-      cursor: pointer;
-    }
-    .delete-unused {
-      align-self: flex-start;
-      display: inline-flex;
-      gap: 0.35rem;
-      align-items: center;
-    }
-  `,
+  styles: [
+    LABEL_LIST_STYLES,
+    `
+      :host {
+        display: flex;
+        flex-direction: column;
+        gap: 0.35rem;
+        margin-top: 0.35rem;
+      }
+      .search-row,
+      .tools {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-sm);
+        align-items: center;
+      }
+      .search-row input[type='search'] {
+        flex: 1;
+        min-width: 8rem;
+      }
+      .unused {
+        display: inline-flex;
+        gap: var(--space-xs);
+        align-items: center;
+        font-size: var(--text-sm);
+      }
+      /* The selected label's count, on the accent fill of an active button. */
+      .match.active .count {
+        color: inherit;
+      }
+      .usage {
+        color: var(--muted);
+        font-size: var(--text-sm);
+      }
+      .delete-unused {
+        align-self: flex-start;
+        display: inline-flex;
+        gap: 0.35rem;
+        align-items: center;
+      }
+    `,
+  ],
 })
 export class LabelManager {
   /** Every label there is, with how many pictures carry it. */

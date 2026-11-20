@@ -83,7 +83,7 @@ const SECTION_LABELS: Record<DerivedSection, string> = {
             </select>
             <button
               type="button"
-              class="icon"
+              class="trash"
               [attr.aria-label]="'Remove ' + projectName(id)"
               title="Remove from the list"
               (click)="removeTables(i)"
@@ -137,7 +137,7 @@ const SECTION_LABELS: Record<DerivedSection, string> = {
           />
           <button
             type="button"
-            class="icon"
+            class="trash"
             [attr.aria-label]="'Remove ' + (value.name || 'derived value')"
             title="Remove from the list"
             (click)="removeDerived(i)"
@@ -170,7 +170,7 @@ const SECTION_LABELS: Record<DerivedSection, string> = {
       flex-direction: column;
       align-items: flex-start;
       gap: var(--space-xs);
-      margin: 0 0 0.75rem;
+      margin: 0 0 var(--space-md);
     }
     .tables-list {
       list-style: none;
@@ -182,13 +182,11 @@ const SECTION_LABELS: Record<DerivedSection, string> = {
       align-self: stretch;
     }
     .hint {
-      margin: 0 0 0.5rem;
-      color: var(--muted);
-      font-size: var(--text-sm);
+      margin: 0 0 var(--space-sm);
     }
     .derived {
       list-style: none;
-      margin: 0 0 0.75rem;
+      margin: 0 0 var(--space-md);
       padding: 0;
       display: flex;
       flex-direction: column;
@@ -200,7 +198,7 @@ const SECTION_LABELS: Record<DerivedSection, string> = {
     .formula {
       flex: 2;
       min-width: 0;
-      font-family: monospace;
+      font-family: var(--font-mono);
     }
     li {
       display: flex;

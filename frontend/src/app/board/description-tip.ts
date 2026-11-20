@@ -28,7 +28,7 @@ const MARGIN = 8;
     @if (open() && hasContent()) {
       <div
         #panel
-        class="tip"
+        class="tip floating"
         role="tooltip"
         [class.compact]="compact()"
         popover="manual"
@@ -47,25 +47,21 @@ const MARGIN = 8;
     :host {
       display: contents;
     }
+    /* A popover, so it lies in the top layer above everything: no z-index needed (it would have no effect). */
     .tip {
       position: fixed;
       inset: auto;
       margin: 0;
-      z-index: 50;
       max-width: 18rem;
       max-height: 60vh;
       overflow: auto;
-      padding: var(--space-sm) var(--space-sm);
+      padding: var(--space-sm);
       color: var(--text);
-      background: var(--panel);
-      border: 1px solid var(--border-strong);
-      border-radius: var(--radius);
-      box-shadow: 0 4px 16px #0008;
       pointer-events: none;
     }
     /* Like the token card on the board: one line of plain text. */
     .tip.compact {
-      padding: var(--space-sm) var(--space-sm);
+      padding: var(--space-sm);
       font-size: var(--text-sm);
       line-height: 1.2;
       white-space: nowrap;

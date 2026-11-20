@@ -26,9 +26,8 @@ import { StatesTip, TipAnchor } from '../states-tip';
 import { matchSheetSearch, sheetSearchEntries, sheetValue } from '../sheet-search';
 import { controllerName, ShownState, shownStates, turnsLeftText } from '../token-states';
 import { solidColor } from '../color-box';
+import { ENTITY_ROW_STYLES, LIST_FILTER_FROM } from './entity-row-styles';
 
-/** With more tokens than this, a filter field is offered above the list. */
-const FILTER_FROM = 10;
 let nextListId = 0;
 
 const COLLAPSED_KEY = 'rrpg.tokenListCollapsed';
@@ -418,233 +417,179 @@ function loadCollapsed(): ReadonlySet<TokenType> {
       </div>
     }
   `,
-  styles: `
-    :host {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-sm);
-    }
-    .new {
-      display: flex;
-      flex-wrap: wrap;
-      gap: var(--space-sm);
-    }
-    .new button {
-      flex: 1 1 auto;
-      white-space: nowrap;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: var(--space-xs);
-    }
-    .filter {
-      padding: var(--space-xs) var(--space-sm);
-      font-size: var(--text-sm);
-    }
-    .list {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-sm);
-      max-height: 14rem;
-      overflow-y: auto;
-    }
-    /*
-     * Only the list shrinks to fit the column, so the turn bar, filters and New buttons stay in view. The host keeps
-     * at least their height (its automatic minimum), so a form below it starts after them instead of over them.
-     */
-    :host(.fill) .list {
-      flex: 1 1 auto;
-      max-height: none;
-      min-height: 0;
-    }
-    .group {
-      display: flex;
-      flex-direction: column;
-    }
-    .group-head {
-      white-space: nowrap;
-      display: flex;
-      align-items: center;
-      gap: var(--space-xs);
-      padding: 0 var(--space-xs) var(--space-2xs);
-      font-size: var(--text-xs);
-      color: var(--muted);
-      user-select: none;
-    }
-    .collapse {
-      display: inline-flex;
-      padding: var(--space-2xs);
-      border: none;
-      background: none;
-      color: var(--muted);
-      opacity: 0;
-    }
-    .group:hover .collapse,
-    .collapse:focus-visible {
-      opacity: 1;
-    }
-    /* Centred over the eye buttons, which are followed by the edit, center and delete buttons in a GM's rows. */
-    .reveal-filter {
-      --action: calc(14px + 0.4rem + 2px);
-      display: inline-flex;
-      justify-content: center;
-      width: var(--action);
-      margin-right: calc(3 * var(--action) + 3 * 0.1rem + 0.2rem + 1px);
-    }
-    /* The filter's checkbox stays over the rows' eye buttons, with an eye before it to say what it filters by. */
-    .reveal-label {
-      display: inline-flex;
-      align-items: center;
-      margin-left: auto;
-      color: var(--muted);
-      cursor: pointer;
-    }
-    .reveal-filter input {
-      margin: 0;
-      width: 0.75rem;
-      height: 0.75rem;
-    }
-    .row {
-      display: flex;
-      align-items: center;
-      gap: var(--space-2xs);
-      padding-right: var(--space-xs);
-      border: 1px solid transparent;
-      border-radius: var(--radius-sm);
-    }
-    .row:hover {
-      background: #ffffff0d;
-    }
-    .row.selected {
-      background: #5b7cfa33;
-      border-color: var(--accent);
-    }
-    .row.unrevealed .pick {
-      opacity: 0.55;
-    }
-    .row.acted .pick {
-      opacity: 0.45;
-    }
-    .states {
-      display: inline-flex;
-      flex-shrink: 0;
-      gap: 1px;
-      margin-left: 0.2rem;
-      color: #c9a4ef;
-    }
-    .states.wounds {
-      color: #ffb3a7;
-    }
-    .states.wounds.down {
-      color: var(--error-strong);
-    }
-    .turn-bar {
-      display: flex;
-      align-items: center;
-      gap: var(--space-xs);
-      font-size: var(--text-sm);
-    }
-    .turn {
-      font-weight: 600;
-    }
-    .steps {
-      display: inline-flex;
-      flex-direction: column;
-    }
-    .step {
-      display: inline-flex;
-      padding: 0 var(--space-2xs);
-      line-height: 0;
-      background: none;
-      border-color: transparent;
-      color: var(--muted);
-    }
-    .step:hover:not(:disabled) {
-      color: var(--text);
-    }
-    .new-turn {
-      margin-left: auto;
-    }
-    .swatch-wrap {
-      position: relative;
-      flex: none;
-      display: inline-flex;
-    }
-    .acted-badge {
-      position: absolute;
-      top: -0.25rem;
-      right: -0.3rem;
-      display: inline-flex;
-      padding: 1px;
-      border-radius: 50%;
-      background: #2e9e4f;
-      color: #fff;
-    }
-    .action.acted-toggle.active {
-      color: #4cc06d;
-    }
-    .pick {
-      flex: 1;
-      min-width: 0;
-      display: flex;
-      align-items: center;
-      gap: var(--space-sm);
-      padding: var(--space-xs) var(--space-xs);
-      text-align: left;
-      font-size: var(--text-sm);
-      background: none;
-      border-color: transparent;
-    }
-    .action {
-      flex: none;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      padding: var(--space-xs);
-      background: none;
-      border-color: transparent;
-      color: var(--muted);
-    }
-    .action:hover,
-    .action.active {
-      color: var(--text);
-    }
-    .search-hint {
-      margin: -0.2rem 0 0;
-      font-size: var(--text-xs);
-      color: var(--muted);
-    }
-    .stat-value {
-      flex: none;
-      box-sizing: border-box;
-      min-width: 1.6rem;
-      height: 1rem;
-      padding: 0 var(--space-xs);
-      border-radius: var(--radius);
-      background: #5b7cfa55;
-      border: 1px solid var(--border-strong);
-      font-size: var(--text-xs);
-      font-weight: 600;
-      line-height: calc(1rem - 2px);
-      text-align: center;
-      font-variant-numeric: tabular-nums;
-    }
-    .swatch {
-      flex: none;
-      width: 1rem;
-      height: 1rem;
-      border-radius: 50%;
-      object-fit: cover;
-      border: 1px solid var(--border-strong);
-    }
-    .name {
-      flex: 1;
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-  `,
+  styles: [
+    ENTITY_ROW_STYLES,
+    `
+      :host {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-sm);
+      }
+      .new {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-sm);
+      }
+      .new button {
+        flex: 1 1 auto;
+        white-space: nowrap;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: var(--space-xs);
+      }
+      .list {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-sm);
+        max-height: 14rem;
+        overflow-y: auto;
+      }
+      /*
+       * Only the list shrinks to fit the column, so the turn bar, filters and New buttons stay in view. The host keeps
+       * at least their height (its automatic minimum), so a form below it starts after them instead of over them.
+       */
+      :host(.fill) .list {
+        flex: 1 1 auto;
+        max-height: none;
+        min-height: 0;
+      }
+      .group {
+        display: flex;
+        flex-direction: column;
+      }
+      .group-head {
+        white-space: nowrap;
+        display: flex;
+        align-items: center;
+        gap: var(--space-xs);
+        padding: 0 var(--space-xs) var(--space-2xs);
+        font-size: var(--text-xs);
+        color: var(--muted);
+        user-select: none;
+      }
+      .collapse {
+        display: inline-flex;
+        padding: var(--space-2xs);
+        border: none;
+        background: none;
+        color: var(--muted);
+        opacity: 0;
+      }
+      .group:hover .collapse,
+      .collapse:focus-visible {
+        opacity: 1;
+      }
+      /* Centred over the eye buttons, which are followed by the edit, center and delete buttons in a GM's rows. */
+      .reveal-filter {
+        --action: calc(14px + 0.4rem + 2px);
+        display: inline-flex;
+        justify-content: center;
+        width: var(--action);
+        margin-right: calc(3 * var(--action) + 3 * 0.1rem + 0.2rem + 1px);
+      }
+      /* The filter's checkbox stays over the rows' eye buttons, with an eye before it to say what it filters by. */
+      .reveal-label {
+        display: inline-flex;
+        align-items: center;
+        margin-left: auto;
+        color: var(--muted);
+        cursor: pointer;
+      }
+      .reveal-filter input {
+        margin: 0;
+        width: 0.75rem;
+        height: 0.75rem;
+      }
+      .row.acted .pick {
+        opacity: 0.45;
+      }
+      /* The states' and wounds' own colours, used nowhere else: lilac states, and a pale red for wounds, lighter
+         than the strong red of a PC/NPC that is down. */
+      .states {
+        display: inline-flex;
+        flex-shrink: 0;
+        gap: 1px;
+        margin-left: 0.2rem;
+        color: #c9a4ef;
+      }
+      .states.wounds {
+        color: var(--hurt);
+      }
+      .states.wounds.down {
+        color: var(--error-strong);
+      }
+      .turn-bar {
+        display: flex;
+        align-items: center;
+        gap: var(--space-xs);
+        font-size: var(--text-sm);
+      }
+      .turn {
+        font-weight: 600;
+      }
+      .steps {
+        display: inline-flex;
+        flex-direction: column;
+      }
+      .step {
+        display: inline-flex;
+        padding: 0 var(--space-2xs);
+        line-height: 0;
+        background: none;
+        border-color: transparent;
+        color: var(--muted);
+      }
+      .step:hover:not(:disabled) {
+        color: var(--text);
+      }
+      .new-turn {
+        margin-left: auto;
+      }
+      .swatch-wrap {
+        position: relative;
+        flex: none;
+        display: inline-flex;
+      }
+      /* A shade darker than --success, so the white tick on it shows. */
+      .acted-badge {
+        position: absolute;
+        top: -0.25rem;
+        right: -0.3rem;
+        display: inline-flex;
+        padding: 1px;
+        border-radius: 50%;
+        background: color-mix(in srgb, var(--success) 75%, black);
+        color: #fff;
+      }
+      .action.acted-toggle.active {
+        color: var(--success);
+      }
+      .search-hint {
+        margin: -0.2rem 0 0;
+        font-size: var(--text-xs);
+        color: var(--muted);
+      }
+      .stat-value {
+        flex: none;
+        min-width: 1.6rem;
+        height: 1rem;
+        padding: 0 var(--space-xs);
+        border-radius: var(--radius);
+        background: color-mix(in srgb, var(--accent) 33%, transparent);
+        border: 1px solid var(--border-strong);
+        font-size: var(--text-xs);
+        font-weight: 600;
+        line-height: calc(1rem - 2px);
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+      }
+      /* Tokens are round. */
+      .swatch {
+        border-radius: 50%;
+      }
+    `,
+  ],
   host: {
     '[class.fill]': 'fill()',
   },
@@ -820,7 +765,7 @@ export class TokenList {
     }
   }
 
-  protected readonly filterFrom = FILTER_FROM;
+  protected readonly filterFrom = LIST_FILTER_FROM;
   protected readonly filter = signal('');
 
   /** The groups whose rows are hidden with the button in their header, remembered across page loads. */
@@ -851,7 +796,8 @@ export class TokenList {
   }
 
   protected readonly groups = computed(() => {
-    const needle = this.tokens().length > FILTER_FROM ? this.filter().trim().toLowerCase() : '';
+    const needle =
+      this.tokens().length > LIST_FILTER_FROM ? this.filter().trim().toLowerCase() : '';
     const shown = this.tokens()
       .filter((t) => !needle || t.label.toLowerCase().includes(needle))
       .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));

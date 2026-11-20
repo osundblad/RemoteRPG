@@ -15,7 +15,7 @@ const KEY_STEP = 16;
     :host {
       flex: 0 0 5px;
       cursor: col-resize;
-      background: #ffffff10;
+      background: var(--tint-hover);
       touch-action: none;
       transition: background 0.15s;
     }
@@ -23,7 +23,6 @@ const KEY_STEP = 16;
     :host(:focus-visible),
     :host(.dragging) {
       background: var(--accent);
-      outline: none;
     }
   `,
   host: {

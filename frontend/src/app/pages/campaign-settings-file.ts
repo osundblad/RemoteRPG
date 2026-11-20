@@ -46,7 +46,7 @@ function listed(items: readonly string[]): string {
         [disabled]="!board()"
         (click)="download()"
       >
-        <app-icon name="export" [size]="14" /> Download rules
+        <app-icon name="export" [size]="16" /> Download rules
       </button>
       <button
         type="button"
@@ -55,7 +55,7 @@ function listed(items: readonly string[]): string {
         [disabled]="!board() || saving()"
         (click)="fileInput.click()"
       >
-        <app-icon name="import" [size]="14" /> Upload rules
+        <app-icon name="import" [size]="16" /> Upload rules
       </button>
       <input
         #fileInput
@@ -65,11 +65,11 @@ function listed(items: readonly string[]): string {
         (change)="upload($event)"
       />
       @if (saving()) {
-        <span class="status" role="status">Replacing...</span>
+        <span class="hint" role="status">Replacing...</span>
       } @else if (problem(); as text) {
         <span class="problem" role="alert">{{ text }}</span>
       } @else if (done(); as text) {
-        <span class="status saved" role="status">{{ text }}</span>
+        <span class="saved" role="status">{{ text }}</span>
       }
     </div>
 
@@ -93,10 +93,6 @@ function listed(items: readonly string[]): string {
       display: inline-flex;
       align-items: center;
       gap: var(--space-xs);
-    }
-    .status {
-      color: var(--muted);
-      font-size: var(--text-sm);
     }
   `,
 })

@@ -448,7 +448,7 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
       <button
         type="button"
         class="small pin"
-        [class.pinned]="playPinned()"
+        [class.active]="playPinned()"
         [attr.aria-pressed]="playPinned()"
         aria-label="Keep Play in view"
         [title]="
@@ -540,10 +540,6 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
       gap: var(--space-xs);
     }
 
-    .pin.pinned {
-      color: var(--accent);
-    }
-
     /*
      * On a narrow screen (a tablet held upright, a phone) the section lies over the board instead of narrowing it, so
      * the board keeps the width; its icon hides it again.
@@ -557,10 +553,10 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
         top: 0;
         bottom: 0;
         left: 100%;
-        z-index: 20;
+        z-index: var(--z-flyout);
         max-width: calc(100vw - 7rem);
         background: var(--panel);
-        box-shadow: 6px 0 18px #0009;
+        box-shadow: var(--shadow-popover);
       }
     }
 

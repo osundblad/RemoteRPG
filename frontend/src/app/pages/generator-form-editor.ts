@@ -28,16 +28,11 @@ import { Component, input, output } from '@angular/core';
       min-height: 0;
     }
     .hint {
-      margin: 0;
-      color: var(--muted);
-      font-size: var(--text-sm);
       line-height: 1.5;
     }
     textarea {
       min-height: 24rem;
-      resize: vertical;
-      padding: var(--space-sm) var(--space-md);
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-family: var(--font-mono);
       font-size: var(--text-sm);
       line-height: 1.45;
       tab-size: 2;

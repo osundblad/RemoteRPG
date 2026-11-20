@@ -351,6 +351,8 @@ describe('CharacterSheetPanel', () => {
       root.querySelector(`button[aria-label="${label}"]`) as HTMLButtonElement;
     const str = () => root.querySelector('.stats div') as HTMLElement;
     const value = () => partsOf(str().querySelector('dd')!);
+    expect(button('Lower Strength').title).toBe('Lower Strength temporarily');
+    expect(button('Raise Strength').title).toBe('Raise Strength temporarily');
 
     button('Lower Strength').click();
     button('Lower Strength').click();
@@ -697,6 +699,14 @@ describe('CharacterSheetPanel', () => {
       expect(field('Max HP of Head').value).toBe('4');
       expect(field('Max HP of Chest').value).toBe('5');
       expect(root.querySelector('input[aria-label="Current HP of Head"]')).toBeNull();
+    });
+
+    it('removes a skill with the trashcan every delete button has', async () => {
+      const { button } = await editing();
+      const remove = button('Remove Broadsword');
+      expect(remove.classList).toContain('trash');
+      expect(remove.title).toBe('Remove the skill');
+      expect(remove.querySelector('app-icon svg')?.getAttribute('width')).toBe('16');
     });
 
     it('saves the values, leaving out empty and invalid ones', async () => {
@@ -1303,11 +1313,16 @@ describe('CharacterSheetPanel', () => {
       expect(weapons.querySelector('.durability')).toBeNull();
       const arrow = weapons.querySelector('button[aria-label="Show more of Sword"]') as HTMLElement;
       expect(arrow.getAttribute('aria-expanded')).toBe('false');
+      expect(arrow.title).toBe('Show the durability');
       arrow.click();
       fixture.detectChanges();
       expect(arrow.getAttribute('aria-expanded')).toBe('true');
       expect(arrow.getAttribute('aria-label')).toBe('Show less of Sword');
+      expect(arrow.title).toBe('Hide the durability');
       expect(weapons.querySelector('.durability .value')?.textContent?.trim()).toBe('3/12');
+      expect(
+        [...weapons.querySelectorAll<HTMLButtonElement>('.durability button')].map((b) => b.title),
+      ).toEqual(['Lower the durability', 'Raise the durability']);
       (
         weapons.querySelector('[aria-label="Lower the durability of Sword"]') as HTMLElement
       ).click();

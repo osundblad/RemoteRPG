@@ -24,7 +24,7 @@ import { Icon } from '../ui/icon';
           download
           title="Download everything in the campaign, its pictures too, as one file"
         >
-          <app-icon name="export" [size]="14" /> Download campaign
+          <app-icon name="export" [size]="16" /> Download campaign
         </a>
       }
       @if (canImport()) {
@@ -44,19 +44,19 @@ import { Icon } from '../ui/icon';
           title="Make a new campaign from a campaign file; this one stays as it is"
           (click)="importInput.click()"
         >
-          <app-icon name="import" [size]="14" />
+          <app-icon name="import" [size]="16" />
           {{ importer.importing() ? 'Importing...' : 'Import as new campaign' }}
         </button>
       }
     </div>
     @if (!canDownload()) {
-      <p class="status">Only the campaign's owner can download the whole campaign.</p>
+      <p class="hint status">Only the campaign's owner can download the whole campaign.</p>
     }
     @if (importer.error(); as message) {
       <p class="problem" role="alert">{{ message }}</p>
     }
     @if (importer.imported(); as info) {
-      <p class="status" role="status">
+      <p class="hint status" role="status">
         Imported {{ info.sessionName }} as a new campaign, with you as its game master. Players join
         it with code <code>{{ info.joinCode }}</code
         >.
@@ -100,13 +100,6 @@ import { Icon } from '../ui/icon';
     .status,
     .problem {
       margin: var(--space-sm) 0 0;
-      font-size: var(--text-sm);
-    }
-    .status {
-      color: var(--muted);
-    }
-    .problem {
-      color: var(--error);
     }
   `,
 })

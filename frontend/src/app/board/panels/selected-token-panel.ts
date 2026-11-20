@@ -23,13 +23,17 @@ import { ImageColorSelector } from '../image-color-selector';
       @if (!editing()) {
         @if (showDescription()) {
           <fieldset class="view">
-            <legend>{{ t.label }} ({{ t.type }})</legend>
+            <legend class="ellipsis" [title]="t.label + ' (' + t.type + ')'">
+              {{ t.label }} ({{ t.type }})
+            </legend>
             <app-description-view [text]="t.description" />
           </fieldset>
         }
       } @else {
         <fieldset>
-          <legend>Edit {{ t.label }} ({{ t.type }})</legend>
+          <legend class="ellipsis" [title]="'Edit ' + t.label + ' (' + t.type + ')'">
+            Edit {{ t.label }} ({{ t.type }})
+          </legend>
           <label class="field"
             >Name
             <input
@@ -111,21 +115,8 @@ import { ImageColorSelector } from '../image-color-selector';
     p {
       margin: 0;
     }
-    fieldset {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-sm);
-      min-width: 0;
-      margin: 0;
-      padding: var(--space-sm) var(--space-sm) var(--space-sm);
-      border: 1px solid var(--border-strong);
-      border-radius: var(--radius-sm);
-    }
     legend {
       max-width: 100%;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
       font-weight: 600;
     }
     .done {

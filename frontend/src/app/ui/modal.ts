@@ -11,6 +11,16 @@ import {
 
 let nextId = 0;
 
+/** What Tab stops at inside a dialog. */
+const FOCUSABLE = [
+  'a[href]',
+  'button:not([disabled])',
+  'input:not([disabled]):not([type="hidden"])',
+  'select:not([disabled])',
+  'textarea:not([disabled])',
+  '[tabindex]:not([tabindex="-1"])',
+].join(', ');
+
 /** The modals showing, the last on top: Escape cancels only that one. */
 const showing: Modal[] = [];
 
@@ -22,8 +32,8 @@ export function anyModalOpen(): boolean {
 /**
  * A modal dialog box over a dimmed page, with a heading and the projected content below it. Escape cancels the top
  * one wherever the focus is; a click on the dimmed page cancels too unless {@link closeOnBackdrop} is false (for
- * dialogs holding a draft). It takes the focus when it opens (unless its content already has it) and gives it back
- * when it closes.
+ * dialogs holding a draft). It takes the focus when it opens (unless its content already has it), keeps Tab and
+ * Shift+Tab going round its own controls rather than the page behind it, and gives the focus back when it closes.
  */
 @Component({
   selector: 'app-modal',
@@ -31,7 +41,6 @@ export function anyModalOpen(): boolean {
   template: `
     <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events, @angular-eslint/template/interactive-supports-focus -- a click outside the dialog closes it; Escape does from the keyboard -->
     <div class="backdrop" (click)="closeOnBackdrop() && cancelled.emit()">
-      <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events -- the click only keeps the backdrop from closing the dialog -->
       <div
         #dialog
         class="dialog"
@@ -41,6 +50,8 @@ export function anyModalOpen(): boolean {
         [attr.aria-labelledby]="headingId"
         [style.width]="'min(' + width() + ', calc(100vw - 2rem))'"
         (click)="$event.stopPropagation()"
+        (keydown.tab)="keepFocus($event)"
+        (keydown.shift.tab)="keepFocus($event)"
       >
         <h2 [id]="headingId">{{ heading() }}</h2>
         <ng-content />
@@ -55,7 +66,7 @@ export function anyModalOpen(): boolean {
       align-items: center;
       justify-content: center;
       background: var(--scrim);
-      z-index: 100;
+      z-index: var(--z-modal);
     }
     .dialog {
       max-height: calc(100vh - 2rem);
@@ -64,7 +75,7 @@ export function anyModalOpen(): boolean {
       background: var(--panel);
       border: 1px solid var(--border);
       border-radius: var(--radius-lg);
-      box-shadow: 0 10px 40px #000000b0;
+      box-shadow: var(--shadow-dialog);
     }
     .dialog:focus {
       outline: none;
@@ -104,6 +115,29 @@ export class Modal {
         before.focus();
       }
     });
+  }
+
+  /** Tab from the last control goes to the first, Shift+Tab from the first (or the box itself) to the last. */
+  protected keepFocus(event: Event): void {
+    const key = event as KeyboardEvent;
+    if (key.defaultPrevented) {
+      return; // a dialog inside this one kept it already
+    }
+    const box = this.dialog().nativeElement;
+    const controls = [...box.querySelectorAll<HTMLElement>(FOCUSABLE)];
+    const first = controls[0];
+    const last = controls.at(-1);
+    const active = document.activeElement;
+    if (!first || !last) {
+      key.preventDefault();
+      box.focus();
+    } else if (key.shiftKey && (active === first || active === box)) {
+      key.preventDefault();
+      last.focus();
+    } else if (!key.shiftKey && active === last) {
+      key.preventDefault();
+      first.focus();
+    }
   }
 
   protected escape(): void {

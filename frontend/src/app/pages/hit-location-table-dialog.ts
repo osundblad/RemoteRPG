@@ -189,7 +189,7 @@ export function tableProblem(table: HitLocationTable, totalHp: boolean): string 
             </span>
             <button
               type="button"
-              class="icon"
+              class="trash"
               [attr.aria-label]="'Remove ' + (location.name.trim() || 'location')"
               title="Remove from the list"
               (click)="remove(i)"
@@ -227,9 +227,9 @@ export function tableProblem(table: HitLocationTable, totalHp: boolean): string 
         <p class="problem" role="status">{{ text }}</p>
       }
       @if (fileProblem(); as text) {
-        <p class="file-problem" role="alert">{{ text }}</p>
+        <p class="problem" role="alert">{{ text }}</p>
       } @else if (notice(); as text) {
-        <p class="notice" role="status">{{ text }}</p>
+        <p class="hint notice" role="status">{{ text }}</p>
       }
       <div class="buttons">
         <button
@@ -238,7 +238,7 @@ export function tableProblem(table: HitLocationTable, totalHp: boolean): string 
           title="Download the table as a file (YAML)"
           (click)="download()"
         >
-          <app-icon name="export" [size]="14" /> Download
+          <app-icon name="export" [size]="16" /> Download
         </button>
         <button
           type="button"
@@ -246,7 +246,7 @@ export function tableProblem(table: HitLocationTable, totalHp: boolean): string 
           title="Fill the table from a table or campaign settings file (YAML), replacing what is in it; Done keeps it"
           (click)="fileInput.click()"
         >
-          <app-icon name="import" [size]="14" /> Upload
+          <app-icon name="import" [size]="16" /> Upload
         </button>
         <input
           #fileInput
@@ -283,7 +283,8 @@ export function tableProblem(table: HitLocationTable, totalHp: boolean): string 
     }
     .head {
       margin-bottom: 0.6rem;
-      padding-left: calc(16px + 1rem);
+      /* Past the reorder handle of the rows below. */
+      padding-left: calc(16px + 2 * var(--space-xs) + 2px + var(--space-sm));
     }
     .die {
       display: flex;
@@ -315,13 +316,14 @@ export function tableProblem(table: HitLocationTable, totalHp: boolean): string 
     .rolls input {
       width: 4rem;
     }
+    /* As wide as the trashcan button of the rows below. */
     .remove-space {
-      width: calc(16px + 0.6rem);
+      width: calc(16px + 2 * var(--space-xs) + 2px);
       flex-shrink: 0;
     }
     .locations {
       list-style: none;
-      margin: 0 0 0.5rem;
+      margin: 0 0 var(--space-sm);
       padding: 0;
       display: flex;
       flex-direction: column;
@@ -331,21 +333,19 @@ export function tableProblem(table: HitLocationTable, totalHp: boolean): string 
       color: var(--muted);
     }
     .add-location {
-      margin-bottom: 0.5rem;
+      margin-bottom: var(--space-sm);
     }
     .figure-title {
-      margin: 0.75rem 0 0.25rem;
+      margin: var(--space-md) 0 var(--space-xs);
     }
     .hint {
-      margin: 0 0 0.5rem;
-      color: var(--muted);
-      font-size: var(--text-sm);
+      margin: 0 0 var(--space-sm);
     }
     .buttons {
       display: flex;
       align-items: center;
       gap: var(--space-sm);
-      margin-top: 0.75rem;
+      margin-top: var(--space-md);
     }
     .small {
       display: inline-flex;
@@ -353,17 +353,8 @@ export function tableProblem(table: HitLocationTable, totalHp: boolean): string 
       gap: var(--space-xs);
     }
     .problem,
-    .file-problem,
-    .notice {
-      margin: 0.5rem 0 0;
-      font-size: var(--text-sm);
-    }
-    .problem,
-    .file-problem {
-      color: var(--error);
-    }
-    .notice {
-      color: var(--muted);
+    .hint.notice {
+      margin: var(--space-sm) 0 0;
     }
   `,
 })

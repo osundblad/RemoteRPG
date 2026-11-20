@@ -7,6 +7,7 @@ import { GeneratorProject, SampleSet } from '../core/generator';
 import { errorText, GeneratorApiService } from '../core/generator-api.service';
 import { Icon } from '../ui/icon';
 import { PageHeader } from '../ui/page-header';
+import { SECTION_HEADING_STYLES } from './page-styles';
 
 /** Wait this long after the last key before searching the public projects. */
 const SEARCH_DELAY_MS = 300;
@@ -26,7 +27,7 @@ const SEARCH_DELAY_MS = 300;
       />
 
       @if (error(); as message) {
-        <p class="error" role="alert">{{ message }}</p>
+        <p class="problem" role="alert">{{ message }}</p>
       }
 
       <section aria-labelledby="mine-heading">
@@ -34,7 +35,7 @@ const SEARCH_DELAY_MS = 300;
         @if (loading()) {
           <p class="empty">Loading projects...</p>
         } @else if (!canOwn()) {
-          <p class="notice">
+          <p class="banner warning">
             Sign in with Google on the start page to have table projects of your own. You can still
             use the public projects below.
           </p>
@@ -184,91 +185,79 @@ const SEARCH_DELAY_MS = 300;
       (cancelled)="toDelete.set(null)"
     />
   `,
-  styles: `
-    .samples {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--space-sm);
-      margin-bottom: var(--space-md);
-    }
-    .samples .empty {
-      flex-basis: 100%;
-      margin: 0;
-    }
-    .empty,
-    .meta {
-      color: var(--muted);
-    }
-    h2 {
-      font-size: var(--text-lg);
-      margin: 1.5rem 0 0.6rem;
-    }
-    .error {
-      color: var(--error);
-    }
-    .notice {
-      padding: var(--space-sm) var(--space-lg);
-      border-radius: var(--radius);
-      background: #3a331f;
-    }
-    ul.projects {
-      list-style: none;
-      margin: 0 0 0.75rem;
-      padding: 0;
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      background: var(--panel);
-    }
-    ul.projects li {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: baseline;
-      gap: var(--space-sm) var(--space-md);
-      padding: var(--space-md) var(--space-lg);
-      border-bottom: 1px solid #ffffff16;
-    }
-    ul.projects li:last-child {
-      border-bottom: 0;
-    }
-    .meta {
-      font-size: var(--text-sm);
-    }
-    .description {
-      flex-basis: 100%;
-      color: var(--muted);
-      font-size: var(--text-sm);
-    }
-    button.link {
-      background: none;
-      border: 0;
-      padding: 0;
-      color: var(--accent);
-      cursor: pointer;
-      font: inherit;
-      font-weight: 600;
-    }
-    .public {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--space-xs);
-      font-size: var(--text-sm);
-    }
-    form.create {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--space-sm);
-    }
-    form.create .wide {
-      flex: 1;
-      min-width: 14rem;
-    }
-    .search {
-      width: min(28rem, 100%);
-      margin-bottom: 0.6rem;
-    }
-  `,
+  styles: [
+    SECTION_HEADING_STYLES,
+    `
+      .samples {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-sm);
+        margin-bottom: var(--space-md);
+      }
+      .samples .empty {
+        flex-basis: 100%;
+        margin: 0;
+      }
+      .empty,
+      .meta {
+        color: var(--muted);
+      }
+      h2 {
+        margin-top: var(--space-xl);
+      }
+      ul.projects {
+        list-style: none;
+        margin: 0 0 var(--space-md);
+        padding: 0;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: var(--panel);
+      }
+      ul.projects li {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: var(--space-sm) var(--space-md);
+        padding: var(--space-md) var(--space-lg);
+        border-bottom: 1px solid var(--border);
+      }
+      ul.projects li:last-child {
+        border-bottom: 0;
+      }
+      .meta {
+        font-size: var(--text-sm);
+      }
+      .description {
+        flex-basis: 100%;
+        color: var(--muted);
+        font-size: var(--text-sm);
+      }
+      button.link {
+        font-weight: 600;
+      }
+      .public {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-xs);
+        font-size: var(--text-sm);
+      }
+      form.create {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-sm);
+      }
+      form.create .wide {
+        flex: 1;
+        min-width: 14rem;
+      }
+      .search {
+        width: min(28rem, 100%);
+        margin-bottom: 0.6rem;
+      }
+    `,
+  ],
 })
 export class GeneratorPage implements OnInit {
   private readonly router = inject(Router);

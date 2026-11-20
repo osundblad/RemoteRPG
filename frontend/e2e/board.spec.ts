@@ -524,10 +524,10 @@ test('the GM reveals maps to the players one by one with the checkbox on the tab
   expect((await snapshotOf(gm)).maps[1].tokens).toHaveLength(1); // nothing was deleted
 
   // Deleting a map asks first.
-  await gm.getByRole('button', { name: 'Delete Dragon lair' }).click();
+  await gm.getByRole('button', { name: 'Delete map Dragon lair' }).click();
   await gm.getByRole('button', { name: 'Cancel' }).click();
   await expect(gm.getByRole('tab')).toHaveCount(2);
-  await gm.getByRole('button', { name: 'Delete Dragon lair' }).click();
+  await gm.getByRole('button', { name: 'Delete map Dragon lair' }).click();
   await gm.getByRole('button', { name: 'Delete map', exact: true }).click();
   await expect(gm.getByRole('tab')).toHaveText(['Map 1']);
   await expect(gm.getByRole('button', { name: /^Delete / })).toHaveCount(0); // the last map stays

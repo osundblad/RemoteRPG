@@ -51,4 +51,14 @@ describe('JoinNotices', () => {
     expect(newFor).toEqual(['p-ola']);
     expect(dismissed).toEqual(['p-pia']);
   });
+
+  it('puts a notice away with a close icon that has a tooltip', () => {
+    const { root } = setup([pia], []);
+    const close = root.querySelector<HTMLButtonElement>(
+      '[aria-label="Put away the notice about Pia"]',
+    )!;
+    expect(close.title).toBe('Put this notice away');
+    expect(close.querySelector('app-icon')).not.toBeNull();
+    expect(close.textContent?.trim()).toBe('');
+  });
 });

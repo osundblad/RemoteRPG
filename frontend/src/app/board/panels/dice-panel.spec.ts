@@ -249,6 +249,10 @@ describe('DicePanel', () => {
       ['Lina', '[18]', '18', '[6]', '6'],
     ]);
     expect(el.querySelector('li.roll > .result')).toBeNull();
+    // A long PC name is cut short; the whole of it shows on hover.
+    const names = [...grid.querySelectorAll<HTMLElement>('.pc')];
+    expect(names.map((n) => n.title)).toEqual(['Ada', 'Lina']);
+    expect(names.every((n) => n.classList.contains('ellipsis'))).toBe(true);
 
     const forPcs = [...el.querySelectorAll('label')]
       .find((l) => l.textContent?.trim() === 'Roll for all PCs')!
@@ -278,6 +282,8 @@ describe('DicePanel', () => {
     it('adds what is typed as a button that rolls it', () => {
       const { fixture, el, requests, field } = setup([], true);
       const add = el.querySelector<HTMLButtonElement>('button[aria-label="Add as a dice button"]')!;
+      expect(add.classList).toContain('icon');
+      expect(add.title).toBe('Add these dice as a button below');
       expect(add.disabled).toBe(true);
       field.value = 'd20 d20';
       field.dispatchEvent(new Event('input'));

@@ -48,7 +48,7 @@ export interface NewTokenStart {
   template: `
     @if (copying()) {
       <fieldset class="import">
-        <legend class="title">Copy from other maps</legend>
+        <legend class="title ellipsis">Copy from other maps</legend>
         @for (t of importable(); track t.id) {
           <label class="field check">
             <input
@@ -67,9 +67,9 @@ export interface NewTokenStart {
       </fieldset>
     } @else {
       <fieldset>
-        <legend class="title">New {{ type() }}</legend>
+        <legend class="title ellipsis">New {{ type() }}</legend>
         @if (importProblems().length) {
-          <ul class="problems" role="alert">
+          <ul class="problems problem" role="alert">
             @for (p of importProblems(); track $index) {
               <li>{{ p }}</li>
             }
@@ -194,27 +194,15 @@ export interface NewTokenStart {
       gap: var(--space-sm);
     }
     fieldset {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-sm);
-      min-width: 0;
-      margin: 0.2rem 0 0;
-      padding: var(--space-sm) var(--space-sm);
-      border: 1px solid var(--border-strong);
-      border-radius: var(--radius-sm);
+      margin-top: 0.2rem;
     }
     legend.title {
       max-width: 100%;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
       font-weight: 600;
     }
     .problems {
       margin: 0;
       padding-left: var(--space-lg);
-      color: var(--error);
-      font-size: var(--text-sm);
     }
     .sheet {
       margin: 0;
@@ -227,17 +215,10 @@ export interface NewTokenStart {
       align-items: center;
       gap: var(--space-sm);
     }
-    .sheet-row .hint {
-      margin: 0;
-    }
     .actions {
       display: flex;
       justify-content: flex-end;
       gap: var(--space-sm);
-    }
-    textarea {
-      resize: vertical;
-      font-family: inherit;
     }
   `,
 })

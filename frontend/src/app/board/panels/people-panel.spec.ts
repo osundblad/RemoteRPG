@@ -68,6 +68,9 @@ describe('PeoplePanel', () => {
     expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['Rejoin link for Alice']);
     expect(root.querySelector('[aria-label^="remove"]')).toBeNull();
     expect(buttons[0].textContent?.trim()).toBe('Rejoin link');
+    // A small button: the global button.link would make it look like a link in a sentence.
+    expect(buttons[0].classList).toContain('small');
+    expect(buttons[0].classList).not.toContain('link');
 
     buttons[0].click();
     await fixture.whenStable();
@@ -243,7 +246,7 @@ describe('PeoplePanel', () => {
       form.requestSubmit();
       await new Promise((resolve) => setTimeout(resolve));
       fixture.detectChanges();
-      expect(root.querySelector('.error')?.textContent).toContain('Nobody with that email');
+      expect(root.querySelector('.problem')?.textContent).toContain('Nobody with that email');
     });
   });
 });

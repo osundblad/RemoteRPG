@@ -381,7 +381,7 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
       display: flex;
       align-items: center;
       gap: var(--space-sm);
-      margin-bottom: 0.5rem;
+      margin-bottom: var(--space-sm);
     }
     .name {
       display: flex;
@@ -422,17 +422,17 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
     .range-value input {
       flex: 1;
       min-width: 0;
-      font-family: monospace;
+      font-family: var(--font-mono);
     }
     .range-hint {
       margin-bottom: 0.4rem;
     }
     .col-result .hint {
-      margin-left: 0.5rem;
+      margin-left: var(--space-sm);
     }
     ul.rows {
       list-style: none;
-      margin: 0.25rem 0 0.5rem;
+      margin: var(--space-xs) 0 var(--space-sm);
       padding: 0;
       display: flex;
       flex-direction: column;
@@ -452,7 +452,7 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
       padding: var(--space-xs) var(--space-sm);
     }
     input.weight.modded {
-      color: var(--accent);
+      color: var(--accent-text);
       border-bottom: 1px dashed var(--accent);
     }
     .share {
@@ -471,9 +471,9 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
       white-space: nowrap;
     }
     .extras {
-      margin: 0.4rem 0 0.6rem 2rem;
+      margin: 0.4rem 0 0.6rem var(--space-2xl);
       padding: var(--space-sm);
-      border: 1px solid #ffffff18;
+      border: 1px solid var(--border);
       border-radius: var(--radius);
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
@@ -508,18 +508,10 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
       width: 6rem;
     }
     textarea {
-      font: inherit;
-      color: inherit;
-      background: var(--field);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: var(--space-sm) var(--space-sm);
-      resize: vertical;
+      padding: var(--space-sm);
     }
     .hint {
-      color: var(--muted);
       font-size: var(--text-xs);
-      margin: 0;
     }
     li.empty {
       color: var(--muted);
@@ -528,10 +520,10 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
     .actions {
       display: flex;
       gap: var(--space-sm);
-      margin-bottom: 0.75rem;
+      margin-bottom: var(--space-md);
     }
     details.sub {
-      margin: 0.5rem 0 0.75rem 0.5rem;
+      margin: var(--space-sm) 0 var(--space-md) var(--space-sm);
       padding: var(--space-sm) 0 var(--space-xs) var(--space-lg);
       border-left: 2px solid var(--border);
     }

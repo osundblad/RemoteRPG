@@ -36,10 +36,14 @@ const HEIGHT = 112;
   selector: 'app-object-menu',
   host: { '(contextmenu)': 'suppressContextMenu($event)' },
   template: `
-    <div class="backdrop" (pointerdown)="backdropPressed($event)" (wheel)="closed.emit()"></div>
+    <div
+      class="menu-backdrop"
+      (pointerdown)="backdropPressed($event)"
+      (wheel)="closed.emit()"
+    ></div>
     <!-- eslint-disable-next-line @angular-eslint/template/interactive-supports-focus -- the keys come from its items, which take the focus -->
     <div
-      class="menu"
+      class="menu floating"
       role="menu"
       [attr.aria-label]="objectLabel() || 'Object'"
       [style.left.px]="left()"
@@ -56,22 +60,14 @@ const HEIGHT = 112;
     </div>
   `,
   styles: `
-    .backdrop {
-      position: fixed;
-      inset: 0;
-      z-index: 40;
-    }
     .menu {
       position: fixed;
-      z-index: 41;
+      z-index: calc(var(--z-menu) + 1);
       display: flex;
       flex-direction: column;
       min-width: ${WIDTH}px;
       padding: var(--space-xs);
-      background: #1e1f24f0;
-      border: 1px solid var(--border-strong);
-      border-radius: var(--radius);
-      box-shadow: 0 4px 16px #0008;
+      background: var(--overlay);
     }
     button {
       text-align: left;
@@ -82,7 +78,7 @@ const HEIGHT = 112;
     }
     button:hover:not(:disabled),
     button:focus-visible {
-      background: #3a4a6af0;
+      background: color-mix(in srgb, var(--accent) 35%, var(--overlay));
     }
     button:disabled {
       color: var(--muted);

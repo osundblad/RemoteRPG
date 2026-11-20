@@ -89,7 +89,7 @@ export const MAX_SKILL_NAME = 40;
           />
           <button
             type="button"
-            class="icon"
+            class="trash"
             [attr.aria-label]="'Remove ' + (skill.name || (skill.group ? 'group' : 'skill'))"
             title="Remove from the list"
             (click)="remove(i)"
@@ -125,10 +125,6 @@ export const MAX_SKILL_NAME = 40;
       margin-bottom: 0.6rem;
       cursor: pointer;
     }
-    .hint {
-      color: var(--muted);
-      font-size: var(--text-sm);
-    }
     .grant {
       display: flex;
       flex-wrap: wrap;
@@ -138,7 +134,7 @@ export const MAX_SKILL_NAME = 40;
     }
     .skills {
       list-style: none;
-      margin: 0 0 0.75rem;
+      margin: 0 0 var(--space-md);
       padding: 0;
       display: flex;
       flex-direction: column;

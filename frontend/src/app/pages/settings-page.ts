@@ -14,6 +14,8 @@ import {
 } from '../core/settings.service';
 import { PageHeader } from '../ui/page-header';
 import { InfoTip } from '../ui/info-tip';
+import { SECTION_HEADING_STYLES } from './page-styles';
+import { tabKeyTarget } from './tab-keys';
 
 export type SettingsTab = 'shortcuts' | 'draw' | 'maps' | 'tokens' | 'misc';
 
@@ -254,103 +256,76 @@ const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: s
       </div>
     </main>
   `,
-  styles: `
-    .campaign-link {
-      margin: -0.75rem 0 1.25rem;
-      color: var(--muted);
-      font-size: var(--text-sm);
-    }
-    main {
-      --page-width: 40rem;
-    }
-    .tabs {
-      display: flex;
-      gap: var(--space-xs);
-      border-bottom: 1px solid var(--border);
-    }
-    .tabs button {
-      margin-bottom: -1px;
-      padding: var(--space-sm) var(--space-lg);
-      border: 1px solid transparent;
-      border-bottom: 0;
-      border-radius: var(--radius) var(--radius) 0 0;
-      background: none;
-      color: var(--muted);
-    }
-    .tabs button:hover {
-      color: var(--text);
-    }
-    .tabs button.active {
-      border-color: var(--border);
-      background: var(--panel);
-      color: var(--text);
-    }
-    .panel {
-      padding: var(--space-lg);
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-top: 0;
-      border-radius: 0 0 var(--radius) var(--radius);
-    }
-    h2 {
-      margin: 0 0 0.5rem;
-      font-size: var(--text-md);
-      color: var(--muted);
-    }
-    section + section {
-      margin-top: 1.25rem;
-    }
-    .rows {
-      list-style: none;
-      margin: 0;
-      padding: 0;
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-sm);
-    }
-    .rows li {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--space-lg);
-    }
-    .key {
-      min-width: 7rem;
-      text-align: center;
-      font-variant: small-caps;
-    }
-    .key.capturing {
-      outline: 2px solid var(--accent);
-    }
-    .setting-row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: var(--space-lg);
-    }
-    .setting-row input[type='number'] {
-      width: 5rem;
-    }
-    .heading {
-      display: flex;
-      align-items: center;
-      margin-bottom: 0.5rem;
-    }
-    .heading h2 {
-      margin: 0;
-    }
-    .choices {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-sm);
-      margin: 0;
-      padding: 0;
-      border: 0;
-    }
-    .choices legend {
-      padding: 0;
-    }
-  `,
+  styles: [
+    SECTION_HEADING_STYLES,
+    `
+      .campaign-link {
+        margin: -0.75rem 0 1.25rem;
+        color: var(--muted);
+        font-size: var(--text-sm);
+      }
+      main {
+        --page-width: 40rem;
+      }
+      .panel {
+        padding: var(--space-lg);
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-top: 0;
+        border-radius: 0 0 var(--radius) var(--radius);
+      }
+      section + section {
+        margin-top: 1.25rem;
+      }
+      .rows {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-sm);
+      }
+      .rows li {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-lg);
+      }
+      .key {
+        min-width: 7rem;
+        text-align: center;
+        font-variant: small-caps;
+      }
+      .key.capturing {
+        outline: 2px solid var(--accent);
+      }
+      .setting-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: var(--space-lg);
+      }
+      .setting-row input[type='number'] {
+        width: 5rem;
+      }
+      .heading {
+        display: flex;
+        align-items: center;
+        margin-bottom: var(--space-sm);
+      }
+      .heading h2 {
+        margin: 0;
+      }
+      /* The choices without the fieldset's box. */
+      .choices {
+        padding: 0;
+        border: 0;
+      }
+      .choices legend {
+        padding: 0;
+      }
+    `,
+  ],
 })
 export class SettingsPage {
   protected readonly store = inject(BoardStore);
@@ -401,24 +376,14 @@ export class SettingsPage {
   /** Arrow keys, Home and End move between the tabs, as in any tab list. */
   protected onTabKey(event: KeyboardEvent): void {
     const tabs = this.tabs();
-    const index = tabs.findIndex((t) => t.id === this.tab());
-    const next =
-      event.key === 'ArrowRight'
-        ? (index + 1) % tabs.length
-        : event.key === 'ArrowLeft'
-          ? (index - 1 + tabs.length) % tabs.length
-          : event.key === 'Home'
-            ? 0
-            : event.key === 'End'
-              ? tabs.length - 1
-              : -1;
-    if (next < 0) {
-      return;
+    const next = tabKeyTarget(
+      event,
+      tabs.findIndex((t) => t.id === this.tab()),
+      tabs.length,
+    );
+    if (next !== null) {
+      this.tab.set(tabs[next].id);
     }
-    event.preventDefault();
-    this.tab.set(tabs[next].id);
-    const tablist = (event.target as HTMLElement).parentElement;
-    (tablist?.children[next] as HTMLElement | undefined)?.focus();
   }
 
   @HostListener('document:keydown.escape')

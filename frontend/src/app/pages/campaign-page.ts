@@ -11,6 +11,7 @@ import { CampaignSkillsEditor } from './campaign-skills-editor';
 import { CampaignStatesEditor } from './campaign-states-editor';
 import { CampaignStatsEditor } from './campaign-stats-editor';
 import { HitLocationsEditor } from './hit-locations-editor';
+import { SECTION_HEADING_STYLES } from './page-styles';
 
 /** The sections of the page, folded open and closed. */
 type Fold = 'states' | 'hitPoints' | 'stats' | 'derived' | 'skills' | 'gear';
@@ -70,7 +71,7 @@ function storeOpen(open: readonly Fold[]): void {
           <h2 id="files-heading">Files</h2>
           <div class="file-row">
             <h3>Rules</h3>
-            <p class="shared">
+            <p class="hint shared">
               The PC/NPC states, hit points, stats, derived values, skills and gear below, as one
               file to reuse in another campaign. Uploading one replaces them; what it leaves out is
               emptied.
@@ -79,7 +80,7 @@ function storeOpen(open: readonly Fold[]): void {
           </div>
           <div class="file-row">
             <h3>Whole campaign</h3>
-            <p class="shared">
+            <p class="hint shared">
               Everything in it, its maps, PCs, NPCs, sheets, notes and pictures, as a backup or to
               move it to another server. Importing a campaign file makes a new campaign; this one
               stays as it is.
@@ -166,78 +167,74 @@ function storeOpen(open: readonly Fold[]): void {
       </div>
     </main>
   `,
-  styles: `
-    main {
-      --page-width: 48rem;
-    }
-    .panel {
-      padding: var(--space-lg);
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-    }
-    h2 {
-      margin: 0 0 0.5rem;
-      font-size: var(--text-md);
-      color: var(--muted);
-    }
-    .heading {
-      display: flex;
-      align-items: center;
-      margin-bottom: 0.5rem;
-    }
-    .heading h2 {
-      margin: 0;
-    }
-    .fold + .fold {
-      margin-top: 0.75rem;
-    }
-    .fold > summary {
-      cursor: pointer;
-      list-style: none;
-      user-select: none;
-    }
-    .fold > summary::-webkit-details-marker {
-      display: none;
-    }
-    .fold > summary::before {
-      content: '';
-      flex-shrink: 0;
-      width: 0;
-      height: 0;
-      margin-right: 0.45rem;
-      border-left: 0.35rem solid var(--muted);
-      border-top: 0.3rem solid transparent;
-      border-bottom: 0.3rem solid transparent;
-      transition: transform 0.15s;
-    }
-    .fold[open] > summary::before {
-      transform: rotate(90deg);
-    }
-    .fold:not([open]) > summary {
-      margin-bottom: 0;
-    }
-    .campaign-name {
-      margin-bottom: 1.25rem;
-    }
-    .files {
-      margin-bottom: 1.5rem;
-      padding-bottom: 1.25rem;
-      border-bottom: 1px solid var(--border);
-    }
-    .file-row + .file-row {
-      margin-top: var(--space-lg);
-    }
-    h3 {
-      margin: 0 0 0.25rem;
-      font-size: var(--text-sm);
-    }
-    .shared {
-      margin: 0 0 var(--space-sm);
-      color: var(--muted);
-      font-size: var(--text-sm);
-    }
-  `,
+  styles: [
+    SECTION_HEADING_STYLES,
+    `
+      main {
+        --page-width: 48rem;
+      }
+      .panel {
+        padding: var(--space-lg);
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+      }
+      .heading {
+        display: flex;
+        align-items: center;
+        margin-bottom: var(--space-sm);
+      }
+      .heading h2 {
+        margin: 0;
+      }
+      .fold + .fold {
+        margin-top: var(--space-md);
+      }
+      .fold > summary {
+        cursor: pointer;
+        list-style: none;
+        user-select: none;
+      }
+      .fold > summary::-webkit-details-marker {
+        display: none;
+      }
+      .fold > summary::before {
+        content: '';
+        flex-shrink: 0;
+        width: 0;
+        height: 0;
+        margin-right: 0.45rem;
+        border-left: 0.35rem solid var(--muted);
+        border-top: 0.3rem solid transparent;
+        border-bottom: 0.3rem solid transparent;
+        transition: transform 0.15s;
+      }
+      .fold[open] > summary::before {
+        transform: rotate(90deg);
+      }
+      .fold:not([open]) > summary {
+        margin-bottom: 0;
+      }
+      .campaign-name {
+        margin-bottom: 1.25rem;
+      }
+      .files {
+        margin-bottom: var(--space-xl);
+        padding-bottom: 1.25rem;
+        border-bottom: 1px solid var(--border);
+      }
+      .file-row + .file-row {
+        margin-top: var(--space-lg);
+      }
+      h3 {
+        margin: 0 0 var(--space-xs);
+        font-size: var(--text-sm);
+      }
+      .shared {
+        margin: 0 0 var(--space-sm);
+      }
+    `,
+  ],
 })
 export class CampaignPage implements HasUnsavedChanges {
   /** The sections that are open. */

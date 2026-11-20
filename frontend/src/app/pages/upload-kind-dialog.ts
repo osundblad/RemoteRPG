@@ -71,11 +71,10 @@ import { Modal } from '../ui/modal';
       flex-direction: column;
       gap: var(--space-md);
     }
+    /* The fieldset's box, with the choices side by side. */
     fieldset {
-      margin: 0;
+      display: block;
       padding: var(--space-sm) var(--space-md);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
     }
     legend {
       padding: 0 var(--space-xs);

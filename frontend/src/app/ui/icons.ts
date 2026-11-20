@@ -254,6 +254,13 @@ export const ICONS = {
       'M19.6 12.1a1.27 1.27 0 0 1 1.8 1.8l-7.5 7.5-2.4.6.6-2.4Z',
     ],
   },
+  /** An X: closes a window or a popup (never deletes: that is the trash can). */
+  close: {
+    lines: [
+      { x1: 18, y1: 6, x2: 6, y2: 18 },
+      { x1: 6, y1: 6, x2: 18, y2: 18 },
+    ],
+  },
   trash: {
     paths: [
       'M3 6h18',

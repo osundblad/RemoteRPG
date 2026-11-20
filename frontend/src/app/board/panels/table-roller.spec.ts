@@ -144,6 +144,8 @@ describe('TableRoller', () => {
     await open();
     await rollNow();
     fixture.detectChanges();
-    expect(root.querySelector('[role=alert]')?.textContent).toContain('Could not roll paths.');
+    expect(root.querySelector('.problem[role=alert]')?.textContent).toContain(
+      'Could not roll paths.',
+    );
   });
 });

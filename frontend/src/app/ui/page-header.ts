@@ -34,7 +34,7 @@ import { Icon } from './icon';
       align-items: center;
       justify-content: space-between;
       gap: var(--space-lg);
-      margin-bottom: 1.5rem;
+      margin-bottom: var(--space-xl);
     }
     h1,
     p {

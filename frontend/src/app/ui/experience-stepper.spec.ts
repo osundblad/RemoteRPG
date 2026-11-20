@@ -14,7 +14,7 @@ function setup(inputs: Record<string, unknown>) {
 }
 
 describe('ExperienceStepper', () => {
-  it('shows only - value +, naming the skill and owner for screen readers only', () => {
+  it('shows only − value +, naming the skill and owner only in the buttons’ names', () => {
     const { fixture, root, button } = setup({ value: 2, skill: 'Dodge', owner: 'Pip' });
     const steps: number[] = [];
     fixture.componentInstance.stepped.subscribe((s) => steps.push(s));
@@ -25,6 +25,16 @@ describe('ExperienceStepper', () => {
     expect(steps).toEqual([-1, 1]);
   });
 
+  it('says what each button does in its tooltip, as it has no words of its own', () => {
+    const { button } = setup({ value: 2, skill: 'Dodge', owner: 'Pip' });
+    expect(button('Less experience in Dodge for Pip')!.title).toBe(
+      'Less experience in Dodge for Pip',
+    );
+    expect(button('More experience in Dodge for Pip')!.title).toBe(
+      'More experience in Dodge for Pip',
+    );
+  });
+
   it('names held experience as such', () => {
     const { root, button } = setup({ value: 1, skill: 'Dodge', held: true });
     expect(root.classList).toContain('held');
@@ -32,7 +42,7 @@ describe('ExperienceStepper', () => {
     expect(button('More held experience in Dodge')).not.toBeNull();
   });
 
-  it('turns - off at 0', () => {
+  it('turns − off at 0', () => {
     const { fixture, button } = setup({ value: 0, skill: 'Dodge' });
     expect(button('Less experience in Dodge')!.disabled).toBe(true);
     fixture.componentRef.setInput('value', 3);

@@ -71,7 +71,7 @@ describe('MapPanel', () => {
       fixture.detectChanges();
     };
     const hint = () =>
-      Array.from(el.querySelectorAll('.hint'))
+      Array.from(el.querySelectorAll('.hint, .problem'))
         .map((h) => h.textContent?.trim())
         .join(' | ');
     return {
@@ -168,6 +168,18 @@ describe('MapPanel', () => {
     expect(box.querySelectorAll('.anchor button.cell')).toHaveLength(9);
   });
 
+  it('shows the square kept in place pressed, with the look of an active button', () => {
+    const { el, anchor } = setup(map());
+    const pressed = () =>
+      [...el.querySelectorAll('.anchor button.active')].map((b) => b.getAttribute('aria-label'));
+    expect(pressed()).toEqual(['Keep centre in place']);
+    anchor('top left');
+    expect(pressed()).toEqual(['Keep top left in place']);
+    expect(
+      el.querySelector('[aria-label="Keep top left in place"]')?.getAttribute('aria-pressed'),
+    ).toBe('true');
+  });
+
   it('grows away from the chosen anchor, splitting whole squares around the centre', () => {
     const { emitted, width, height, button, type, anchor } = setup(map());
     type(width, '33');
@@ -190,11 +202,12 @@ describe('MapPanel', () => {
   });
 
   it('cannot shrink the board, and says so', () => {
-    const { emitted, width, height, button, type, hint } = setup(map());
+    const { el, emitted, width, height, button, type, hint } = setup(map());
     type(width, '29');
     type(height, '25');
     expect(button.disabled).toBe(true);
     expect(hint()).toContain('Set board size can only grow the board');
+    expect(el.querySelector('.problem')?.textContent).toContain('can only grow the board');
     button.click();
     expect(emitted).toEqual([]);
   });
@@ -413,6 +426,19 @@ describe('MapPanel', () => {
       expect(emitted).toEqual([1]);
     });
 
+    it('has icon-only Reset buttons that say what they do on hover', () => {
+      const { el } = setup(withPicture(2));
+      const resets = [
+        reset(el),
+        el.querySelector('button[aria-label="Reset image position"]') as HTMLButtonElement,
+      ];
+      for (const button of resets) {
+        expect(button.classList).toContain('icon');
+        expect(button.querySelector('app-icon')).toBeTruthy();
+        expect(button.title).toMatch(/^Back to /);
+      }
+    });
+
     it('is not there until the map has a picture, and Reset has nothing to do at 100%', () => {
       expect(setup(map()).el.querySelector('#map-image-scale')).toBeNull();
       TestBed.resetTestingModule();
@@ -506,7 +532,7 @@ describe('MapPanel', () => {
       fixture.detectChanges();
 
       expect(emitted).toEqual([]);
-      expect(el.textContent).toContain('That needs a scale of 700%');
+      expect(el.querySelector('.problem')?.textContent).toContain('That needs a scale of 700%');
       expect(squares(el).value).toBe('1.43'); // back to the actual width: 100 px / 70
     });
   });

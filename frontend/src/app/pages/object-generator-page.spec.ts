@@ -88,6 +88,66 @@ describe('ObjectGeneratorPage', () => {
     expect(control('blocksVision')).not.toBeNull();
   });
 
+  describe('tabs', () => {
+    const tabs = (el: HTMLElement) => [...el.querySelectorAll<HTMLButtonElement>('[role=tab]')];
+    const tab = (el: HTMLElement, label: string) =>
+      tabs(el).find((t) => t.textContent?.trim() === label)!;
+    const selected = (el: HTMLElement) =>
+      el.querySelector('[role=tab][aria-selected=true]')?.textContent?.trim();
+
+    it('are a tab list over the settings of the chosen kind, reached with Tab on that one only', () => {
+      const { el } = render();
+      expect(el.querySelector('[role=tablist]')?.getAttribute('aria-label')).toBe('Kind of object');
+      const panel = el.querySelector('[role=tabpanel]')!;
+      expect(panel.getAttribute('aria-labelledby')).toBe(tab(el, 'Trees').id);
+      expect(tabs(el).every((t) => t.getAttribute('aria-controls') === panel.id)).toBe(true);
+      expect(tabs(el).map((t) => t.tabIndex)).toEqual([0, -1, -1, -1, -1, -1, -1]);
+      expect(panel.querySelector('[name="type"]')).not.toBeNull();
+    });
+
+    it('move with the arrow keys, round from the last to the first, and to the ends with Home and End', () => {
+      const { fixture, el, control } = render();
+      const press = (key: string) => {
+        (document.activeElement as HTMLElement).dispatchEvent(
+          new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+        );
+        fixture.detectChanges();
+      };
+      tab(el, 'Trees').focus();
+
+      press('ArrowRight');
+      expect(selected(el)).toBe('Ponds');
+      expect(document.activeElement).toBe(tab(el, 'Ponds'));
+      expect(tab(el, 'Ponds').tabIndex).toBe(0);
+      expect(tab(el, 'Trees').tabIndex).toBe(-1);
+      expect(control('liquid')).not.toBeNull();
+
+      press('End');
+      expect(selected(el)).toBe('Effects');
+      press('ArrowRight');
+      expect(selected(el)).toBe('Trees');
+      press('ArrowLeft');
+      expect(selected(el)).toBe('Effects');
+      press('Home');
+      expect(selected(el)).toBe('Trees');
+      expect(document.activeElement).toBe(tab(el, 'Trees'));
+
+      press('a');
+      expect(selected(el)).toBe('Trees');
+    });
+
+    it('remember the kind chosen with the keys', () => {
+      const first = render();
+      tab(first.el, 'Trees').dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }),
+      );
+      first.fixture.detectChanges();
+      TestBed.resetTestingModule();
+
+      expect(selected(render().el)).toBe('Effects');
+    });
+  });
+
   it('collects objects in a set, each a new design, to rename and remove', () => {
     const { el, click, change, rows, fixture } = render();
     change('size', '4.5');

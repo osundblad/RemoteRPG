@@ -13,6 +13,7 @@ import {
 import { LibraryLabel } from '../core/models';
 import { Icon } from '../ui/icon';
 import { LABEL_LIMIT, matchLabels } from './label-match';
+import { LABEL_LIST_STYLES } from './label-styles';
 
 /**
  * Chooses library labels: the chosen ones as tags with a × each, a search for the others, and the labels that match it
@@ -33,6 +34,7 @@ import { LABEL_LIMIT, matchLabels } from './label-match';
               type="button"
               class="remove"
               [attr.aria-label]="removeText()(label.name)"
+              [title]="removeText()(label.name)"
               (click)="removed.emit(label.id)"
             >
               ×
@@ -60,7 +62,7 @@ import { LABEL_LIMIT, matchLabels } from './label-match';
             (keydown.escape)="cancelNew()"
             (blur)="leftNew()"
           />
-          <button type="submit" aria-label="Create label">
+          <button type="submit" aria-label="Create label" title="Create label">
             <app-icon name="check" [size]="14" />
           </button>
         </form>
@@ -76,7 +78,7 @@ import { LABEL_LIMIT, matchLabels } from './label-match';
           (keydown.enter)="addFirst($event)"
         />
         @if (create()) {
-          <button #plus type="button" aria-label="New label" (click)="startNew()">
+          <button #plus type="button" aria-label="New label" title="New label" (click)="startNew()">
             <app-icon name="plus" [size]="14" />
           </button>
         }
@@ -84,7 +86,7 @@ import { LABEL_LIMIT, matchLabels } from './label-match';
     </div>
     <div class="matches" role="group" aria-label="Matching labels">
       @for (label of matches(); track label.id) {
-        <button type="button" class="match" (click)="add(label.id)">
+        <button type="button" class="tag match" (click)="add(label.id)">
           {{ label.name }}
           @if (showCounts()) {
             <span class="count">{{ label.count }}</span>
@@ -108,70 +110,44 @@ import { LABEL_LIMIT, matchLabels } from './label-match';
       }
     </div>
   `,
-  styles: `
-    :host {
-      display: flex;
-      flex-direction: column;
-      gap: 0.35rem;
-      min-width: 0;
-    }
-    .chosen,
-    .matches {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.35rem;
-      align-items: center;
-    }
-    .tag {
-      display: inline-flex;
-      gap: 0.2rem;
-      align-items: center;
-      padding: 0 0.45rem;
-      border-radius: 999px;
-      background: var(--panel-raised, #ffffff14);
-      font-size: var(--text-sm);
-    }
-    .remove {
-      background: none;
-      border: none;
-      padding: 0;
-      color: var(--muted);
-      cursor: pointer;
-    }
-    .link {
-      background: none;
-      border: none;
-      color: var(--muted);
-      text-decoration: underline;
-      cursor: pointer;
-    }
-    .search-row,
-    .new-label {
-      display: flex;
-      gap: 0.35rem;
-      align-items: center;
-    }
-    .search-row input {
-      flex: 1;
-      min-width: 0;
-    }
-    .new-label {
-      flex: 1;
-      min-width: 0;
-    }
-    .match {
-      border-radius: 999px;
-      padding: 0 0.5rem;
-      font-size: var(--text-sm);
-    }
-    .count {
-      color: var(--muted);
-    }
-    .hint {
-      color: var(--muted);
-      font-size: var(--text-sm);
-    }
-  `,
+  styles: [
+    LABEL_LIST_STYLES,
+    `
+      :host {
+        display: flex;
+        flex-direction: column;
+        gap: 0.35rem;
+        min-width: 0;
+      }
+      .chosen {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.35rem;
+        align-items: center;
+      }
+      /* The × that takes a label off: part of its tag, without a button's box. */
+      .remove {
+        background: none;
+        border: none;
+        padding: 0;
+        color: var(--muted);
+      }
+      .search-row,
+      .new-label {
+        display: flex;
+        gap: 0.35rem;
+        align-items: center;
+      }
+      .search-row input {
+        flex: 1;
+        min-width: 0;
+      }
+      .new-label {
+        flex: 1;
+        min-width: 0;
+      }
+    `,
+  ],
 })
 export class LabelPicker {
   private readonly injector = inject(Injector);

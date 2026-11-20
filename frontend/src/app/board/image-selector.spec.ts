@@ -156,6 +156,13 @@ describe('ImageSelector', () => {
     expect(el.querySelector('.file-button')?.textContent?.trim()).toBe('Upload...');
   });
 
+  it('keeps the file input reachable from the keyboard, only hidden from sight', async () => {
+    const { el } = await setup();
+    const file = el.querySelector<HTMLInputElement>('input[type=file]')!;
+    // Not display: none, which would leave it out of the Tab order.
+    expect(file.classList).toContain('sr-only');
+  });
+
   it('says the search looks through the pictures the campaign has', async () => {
     const { el } = await setup();
     const search = el.querySelector('input[type=search]')!;

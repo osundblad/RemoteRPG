@@ -23,6 +23,7 @@ import { DescriptionView } from '../description-view';
 import { ImageColorSelector } from '../image-color-selector';
 import { solidColor } from '../color-box';
 import { ObjectMenu, ObjectMenuChoice, restacked } from '../object-menu';
+import { ENTITY_ROW_STYLES, LIST_FILTER_FROM } from './entity-row-styles';
 
 /** How opaque darkness starts, so that the players see the floor where their PCs see into it. */
 export const DARKNESS_OPACITY = 0.6;
@@ -49,8 +50,6 @@ export interface ObjectPictureFile {
 
 /** The drag data type of an object row, so only object rows can be dropped on object rows. */
 const OBJECT_TYPE = 'application/x-rrpg-object';
-/** With more objects than this, a filter field is offered above the list, as for tokens. */
-export const OBJECT_FILTER_FROM = 10;
 
 const MIN_SIZE = 0.1;
 const MAX_SIZE = 50;
@@ -246,12 +245,12 @@ const MAX_SIZE = 50;
     @if (selected(); as o) {
       @if (readOnly() || o.id !== editingId()) {
         <fieldset class="view">
-          <legend>{{ o.name }}</legend>
+          <legend class="ellipsis" [title]="o.name ?? ''">{{ o.name }}</legend>
           <app-description-view [text]="o.description" />
         </fieldset>
       } @else {
         <fieldset>
-          <legend>Edit {{ o.name }}</legend>
+          <legend class="ellipsis" [title]="'Edit ' + (o.name ?? '')">Edit {{ o.name }}</legend>
           <label class="field"
             >Name
             <input maxlength="50" [value]="o.name" (change)="onName(o, $event)" />
@@ -414,7 +413,9 @@ const MAX_SIZE = 50;
 
     @if (adding()) {
       <fieldset>
-        <legend>{{ name().trim() || 'New object' }}</legend>
+        <legend class="ellipsis" [title]="name().trim() || 'New object'">
+          {{ name().trim() || 'New object' }}
+        </legend>
         <label class="field"
           >Name
           <input
@@ -498,153 +499,77 @@ const MAX_SIZE = 50;
       </fieldset>
     }
   `,
-  styles: `
-    :host {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-sm);
-    }
-    p {
-      margin: 0;
-    }
-    .list {
-      display: flex;
-      flex-direction: column;
-      max-height: 14rem;
-      overflow-y: auto;
-    }
-    .filter {
-      padding: var(--space-xs) var(--space-sm);
-      font-size: var(--text-sm);
-    }
-    .row {
-      display: flex;
-      user-select: none;
-      align-items: center;
-      gap: var(--space-2xs);
-      padding-right: var(--space-xs);
-      border: 1px solid transparent;
-      border-radius: var(--radius-sm);
-    }
-    .row:hover {
-      background: #ffffff0d;
-    }
-    .row.selected {
-      background: #5b7cfa33;
-      border-color: var(--accent);
-    }
-    .row.unrevealed .pick {
-      opacity: 0.55;
-    }
-    .grip {
-      flex: none;
-      display: inline-flex;
-      padding: var(--space-2xs);
-      color: var(--muted);
-      cursor: grab;
-    }
-    .grip:hover,
-    .grip:focus-visible {
-      color: var(--text);
-    }
-    .pick {
-      flex: 1;
-      min-width: 0;
-      display: flex;
-      align-items: center;
-      gap: var(--space-sm);
-      padding: var(--space-xs) var(--space-xs);
-      text-align: left;
-      font-size: var(--text-sm);
-      background: none;
-      border-color: transparent;
-    }
-    .action {
-      flex: none;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      padding: var(--space-xs);
-      background: none;
-      border-color: transparent;
-      color: var(--muted);
-    }
-    .action:hover,
-    .action.active {
-      color: var(--text);
-    }
-    textarea {
-      resize: vertical;
-      font-family: inherit;
-    }
-    .done {
-      align-self: flex-end;
-    }
-    .swatch {
-      flex: none;
-      width: 1rem;
-      height: 1rem;
-      object-fit: cover;
-      border: 1px solid var(--border-strong);
-    }
-    .swatch.plain {
-      box-sizing: border-box;
-    }
-    .swatch.round {
-      border-radius: 50%;
-    }
-    .name {
-      flex: 1;
-      min-width: 0;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    fieldset {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-sm);
-      min-width: 0;
-      margin: 0;
-      padding: var(--space-sm) var(--space-sm) var(--space-sm);
-      border: 1px solid var(--border-strong);
-      border-radius: var(--radius-sm);
-    }
-    legend {
-      max-width: 100%;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      font-weight: 600;
-    }
-    .size {
-      display: flex;
-      gap: var(--space-sm);
-    }
-    .shape {
-      display: flex;
-      gap: var(--space-lg);
-    }
-    .size .field {
-      flex: 1;
-      min-width: 0;
-    }
-    .size input {
-      width: 100%;
-    }
-    .new {
-      display: flex;
-      gap: var(--space-xs);
-    }
-    .new button {
-      flex: 1;
-    }
-    .make {
-      margin: var(--space-xs) 0 0;
-      font-size: var(--text-xs);
-      color: var(--muted);
-    }
-  `,
+  styles: [
+    ENTITY_ROW_STYLES,
+    `
+      :host {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-sm);
+      }
+      p {
+        margin: 0;
+      }
+      .list {
+        display: flex;
+        flex-direction: column;
+        max-height: 14rem;
+        overflow-y: auto;
+      }
+      /* Rows are dragged to restack the objects. */
+      .row {
+        user-select: none;
+      }
+      .grip {
+        flex: none;
+        display: inline-flex;
+        padding: var(--space-2xs);
+        color: var(--muted);
+        cursor: grab;
+      }
+      .grip:hover,
+      .grip:focus-visible {
+        color: var(--text);
+      }
+      .done {
+        align-self: flex-end;
+      }
+      .swatch.round {
+        border-radius: 50%;
+      }
+      legend {
+        max-width: 100%;
+        font-weight: 600;
+      }
+      .size {
+        display: flex;
+        gap: var(--space-sm);
+      }
+      .shape {
+        display: flex;
+        gap: var(--space-lg);
+      }
+      .size .field {
+        flex: 1;
+        min-width: 0;
+      }
+      .size input {
+        width: 100%;
+      }
+      .new {
+        display: flex;
+        gap: var(--space-xs);
+      }
+      .new button {
+        flex: 1;
+      }
+      .make {
+        margin: var(--space-xs) 0 0;
+        font-size: var(--text-xs);
+        color: var(--muted);
+      }
+    `,
+  ],
 })
 export class ObjectPanel {
   /** For see-through colors in color boxes. */
@@ -687,12 +612,12 @@ export class ObjectPanel {
 
   /** The objects as listed: the one drawn on top first. */
   protected readonly stack = computed(() => [...this.objects()].reverse());
-  protected readonly filterFrom = OBJECT_FILTER_FROM;
+  protected readonly filterFrom = LIST_FILTER_FROM;
   protected readonly filter = signal('');
   /** The rows listed: those whose name matches the filter, when there are enough objects for one. */
   protected readonly shown = computed(() => {
     const needle =
-      this.objects().length > OBJECT_FILTER_FROM ? this.filter().trim().toLowerCase() : '';
+      this.objects().length > LIST_FILTER_FROM ? this.filter().trim().toLowerCase() : '';
     return needle
       ? this.stack().filter((o) => (o.name ?? '').toLowerCase().includes(needle))
       : this.stack();

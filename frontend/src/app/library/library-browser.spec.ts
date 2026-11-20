@@ -118,6 +118,15 @@ describe('LibraryBrowser', () => {
     expect(el.querySelector('input[name="libraryUpload"]')).toBeNull();
   });
 
+  it('cuts a long name short, with the whole name in its tooltip', async () => {
+    const { el, settle } = setup();
+    await settle();
+
+    const name = el.querySelector('.card .name') as HTMLElement;
+    expect(name.classList).toContain('ellipsis');
+    expect(name.title).toBe('Stone lion');
+  });
+
   it('searches by the chosen labels, and by name after a pause in typing', async () => {
     const { el, api, settle, button, matches } = setup();
     await settle();
@@ -193,7 +202,7 @@ describe('LibraryBrowser', () => {
       await settle();
 
       expect(el.querySelector('.editor')?.textContent).toContain('Select a picture');
-      expect(el.querySelector('.card input, .card .remove, .card .icon-button')).toBeNull();
+      expect(el.querySelector('.card input, .card .remove, .card .trash')).toBeNull();
       expect([...el.querySelectorAll('.card')][0].querySelectorAll('.tag')).toHaveLength(2);
 
       await select('Stone lion');
@@ -238,7 +247,12 @@ describe('LibraryBrowser', () => {
       await settle();
       expect(api.removeLibraryLabel).toHaveBeenCalledWith('a', 'l1');
 
-      (el.querySelector('button[aria-label="Delete Stone lion"]') as HTMLButtonElement).click();
+      const trash = el.querySelector('button[aria-label="Delete Stone lion"]') as HTMLButtonElement;
+      // The trashcan that deletes everywhere, with its tooltip.
+      expect(trash.classList).toContain('trash');
+      expect(trash.title).toBe('Delete Stone lion');
+      expect(trash.querySelector('app-icon')).not.toBeNull();
+      trash.click();
       await settle();
       button('Delete').click();
       // Deleting waits for the server, then reloads the labels.
@@ -389,7 +403,9 @@ describe('LibraryBrowser', () => {
 
       await createLabel('.filters', 'griffin');
 
-      expect(el.querySelector('.error')?.textContent).toContain('Could not add the label griffin');
+      expect(el.querySelector('.problem')?.textContent).toContain(
+        'Could not add the label griffin',
+      );
       // The field stays open with the name, to correct it.
       expect((el.querySelector('input[name="newLabel"]') as HTMLInputElement).value).toBe(
         'griffin',

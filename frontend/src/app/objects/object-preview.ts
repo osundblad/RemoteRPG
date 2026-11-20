@@ -20,6 +20,7 @@ import { SetItem, specOf } from './objects-archive';
     canvas {
       max-width: 100%;
       border-radius: var(--radius-sm);
+      /* The ground the object is drawn on, a drawing colour like the object's own rather than a surface of the page. */
       background: #2b2d26;
     }
   `,

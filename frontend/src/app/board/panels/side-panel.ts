@@ -291,7 +291,7 @@ import { TokenList } from './token-list';
       <button
         type="button"
         class="small pin"
-        [class.pinned]="dicePinned()"
+        [class.active]="dicePinned()"
         [attr.aria-pressed]="dicePinned()"
         aria-label="Keep Dice in view"
         [title]="
@@ -328,9 +328,10 @@ import { TokenList } from './token-list';
         top: 0;
         bottom: 0;
         right: 100%;
-        z-index: 20;
+        z-index: var(--z-flyout);
         max-width: calc(100vw - 7rem);
         background: var(--panel);
+        /* Cast to the left only, over the board it lies on. */
         box-shadow: -6px 0 18px #0009;
       }
     }
@@ -371,9 +372,6 @@ import { TokenList } from './token-list';
       display: inline-flex;
       align-items: center;
       gap: var(--space-xs);
-    }
-    .pin.pinned {
-      color: var(--accent);
     }
     .tokens {
       display: flex;

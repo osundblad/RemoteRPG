@@ -76,7 +76,11 @@ function sector(from: number, to: number): string {
   imports: [Icon],
   host: { '(contextmenu)': 'suppressContextMenu($event)' },
   template: `
-    <div class="backdrop" (pointerdown)="backdropPressed($event)" (wheel)="closed.emit()"></div>
+    <div
+      class="menu-backdrop"
+      (pointerdown)="backdropPressed($event)"
+      (wheel)="closed.emit()"
+    ></div>
     <!-- eslint-disable-next-line @angular-eslint/template/interactive-supports-focus -- the keys come from its items, which take the focus -->
     <div
       class="menu"
@@ -146,14 +150,9 @@ function sector(from: number, to: number): string {
     </div>
   `,
   styles: `
-    .backdrop {
-      position: fixed;
-      inset: 0;
-      z-index: 40;
-    }
     .menu {
       position: fixed;
-      z-index: 41;
+      z-index: calc(var(--z-menu) + 1);
       pointer-events: none;
     }
     svg {
@@ -161,10 +160,15 @@ function sector(from: number, to: number): string {
       inset: 0;
       overflow: visible;
     }
+    /*
+     * The ring lies on the map picture, so its edges are strong ones that show on any picture. The purple of a state
+     * that is on (and of a turn number picked) is the purple of the state badges on the board's tokens, and the yellow
+     * of the turns left their numbers': they are the states' own colours, not the app's.
+     */
     .slice {
       pointer-events: auto;
-      fill: #1e1f24e6;
-      stroke: #ffffff55;
+      fill: var(--overlay);
+      stroke: var(--field-border);
       stroke-width: 1;
       cursor: pointer;
       outline: none;
@@ -173,7 +177,7 @@ function sector(from: number, to: number): string {
       fill: #5b2a86f0;
     }
     .slice.hovered {
-      fill: #3a4a6af0;
+      fill: color-mix(in srgb, var(--accent) 35%, var(--overlay));
       stroke: #ffffffcc;
     }
     .slice.active.hovered {
@@ -207,7 +211,7 @@ function sector(from: number, to: number): string {
       border-radius: 50%;
       font-size: var(--text-xs);
       font-weight: 700;
-      background: #1e1f24f0;
+      background: var(--overlay);
       border: 1px solid #ffffff88;
     }
     .turn:hover,
@@ -225,7 +229,7 @@ function sector(from: number, to: number): string {
       align-items: center;
       padding: var(--space-xs) var(--space-sm);
       white-space: nowrap;
-      background: #1e1f24e6;
+      background: var(--overlay);
       border: 1px solid var(--border-strong);
       border-radius: var(--radius);
       font-size: var(--text-sm);

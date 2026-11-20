@@ -1,5 +1,6 @@
 import { Component, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
 import { MapInfo } from '../core/models';
+import { Icon } from '../ui/icon';
 
 /** The drag data type of a map tab, so only tabs can be dropped on tabs. */
 const TAB_TYPE = 'application/x-rrpg-map-tab';
@@ -11,8 +12,9 @@ const TAB_TYPE = 'application/x-rrpg-map-tab';
  */
 @Component({
   selector: 'app-map-tabs',
+  imports: [Icon],
   template: `
-    <div class="tabs" role="tablist" aria-label="Maps">
+    <div class="strip" role="tablist" aria-label="Maps">
       @for (map of maps(); track map.id) {
         <div
           class="tab"
@@ -57,12 +59,14 @@ const TAB_TYPE = 'application/x-rrpg-map-tab';
           } @else {
             <button
               type="button"
-              class="name"
+              class="name ellipsis"
               role="tab"
               [attr.aria-selected]="map.id === activeId()"
               [attr.data-map-id]="map.id"
               [title]="
-                isGm() ? 'Double-click or F2 to rename. Drag, or Alt+arrow keys, to move' : map.name
+                isGm()
+                  ? map.name + ' — double-click or F2 to rename; drag, or Alt+arrow keys, to move'
+                  : map.name
               "
               (click)="selected.emit(map.id)"
               (dblclick)="startRename(map)"
@@ -76,12 +80,12 @@ const TAB_TYPE = 'application/x-rrpg-map-tab';
           @if (isGm() && maps().length > 1) {
             <button
               type="button"
-              class="close"
-              [attr.aria-label]="'Delete ' + map.name"
-              title="Delete map"
+              class="trash"
+              [attr.aria-label]="'Delete map ' + map.name"
+              [title]="'Delete map ' + map.name"
               (click)="removeRequested.emit(map)"
             >
-              &times;
+              <app-icon name="trash" [size]="16" />
             </button>
           }
         </div>
@@ -104,9 +108,9 @@ const TAB_TYPE = 'application/x-rrpg-map-tab';
       display: block;
       background: var(--bg);
       padding: var(--space-xs) var(--space-md) 0;
-      border-bottom: 1px solid #ffffff14;
+      border-bottom: 1px solid var(--tint);
     }
-    .tabs {
+    .strip {
       display: flex;
       align-items: flex-end;
       gap: var(--space-xs);
@@ -118,7 +122,7 @@ const TAB_TYPE = 'application/x-rrpg-map-tab';
       gap: var(--space-xs);
       padding: var(--space-xs) var(--space-sm);
       background: var(--panel);
-      border: 1px solid #ffffff14;
+      border: 1px solid var(--tint);
       border-bottom: none;
       border-radius: var(--radius) var(--radius) 0 0;
       color: var(--muted);
@@ -129,8 +133,9 @@ const TAB_TYPE = 'application/x-rrpg-map-tab';
       color: var(--text);
       box-shadow: inset 0 -2px 0 var(--accent);
     }
+    /* Someone pinged the map: an edge as strong as a field's, beside the blinking dot in the pinger's colour. */
     .tab.pinged {
-      border-color: #ffffff55;
+      border-color: var(--field-border);
     }
     .tab[draggable='true'] {
       cursor: grab;
@@ -162,19 +167,19 @@ const TAB_TYPE = 'application/x-rrpg-map-tab';
       opacity: 0.7;
     }
     .name,
-    .close,
+    .trash,
     .add {
       background: none;
       border: none;
       padding: var(--space-2xs) var(--space-xs);
+    }
+    .name,
+    .add {
       color: inherit;
     }
-    .close {
-      opacity: 0.6;
-    }
-    .close:hover:not(:disabled) {
-      opacity: 1;
-      color: var(--error-strong);
+    /* A long name is cut short so the tab stays a tab; its tooltip has all of it. */
+    .name {
+      max-width: 14rem;
     }
     .add {
       font-size: var(--text-xl);

@@ -61,7 +61,7 @@ export function choiceKey(choice: Pick<RollableChoice, 'projectId' | 'kind' | 'n
         </div>
       }
       @if (error(); as text) {
-        <p class="hint error" role="alert">{{ text }}</p>
+        <p class="problem" role="alert">{{ text }}</p>
       }
       @if (rolls().length) {
         <ol class="results" aria-label="Table rolls">
@@ -97,11 +97,9 @@ export function choiceKey(choice: Pick<RollableChoice, 'projectId' | 'kind' | 'n
       flex: 1;
       min-width: 0;
     }
-    .hint {
+    .hint,
+    .problem {
       margin: var(--space-xs) 0 0;
-    }
-    .hint.error {
-      color: var(--error);
     }
     .results {
       display: flex;

@@ -117,10 +117,12 @@ describe('CampaignDerivedValuesEditor', () => {
   });
 
   it('shows the saved derived values and removes one', async () => {
-    const { board, inputs, click } = createWith([
+    const { board, button, inputs, click } = createWith([
       { name: 'Skadebonus', section: 'weapons', formula: '$STR' },
     ]);
     expect(inputs('Derived value name').map((i) => i.value)).toEqual(['Skadebonus']);
+    expect(button('Remove Skadebonus').classList).toContain('trash');
+    expect(button('Remove Skadebonus').title).toBe('Remove from the list');
     await click('Remove Skadebonus');
     await click('Save');
     expect(saveCampaignStats).toHaveBeenCalledWith([str, pow], undefined, [], []);
@@ -179,6 +181,7 @@ describe('CampaignDerivedValuesEditor', () => {
 
   it('removes a tables project from the list', async () => {
     const { button, click } = createWith([], ['p1', 'p2']);
+    expect(button('Remove Drakar & Demoner').classList).toContain('trash');
     await click('Remove Drakar & Demoner');
     await click('Save');
     expect(saveCampaignStats).toHaveBeenCalledWith([str, pow], undefined, [], ['p2']);

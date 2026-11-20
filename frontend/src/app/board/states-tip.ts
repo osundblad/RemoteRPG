@@ -39,7 +39,7 @@ export interface TipAnchor {
   template: `
     <div
       #panel
-      class="tip"
+      class="tip floating"
       role="tooltip"
       popover="manual"
       [style.top.px]="position().top"
@@ -97,18 +97,14 @@ export interface TipAnchor {
     :host {
       display: contents;
     }
+    /* A popover, so it lies in the top layer above everything: no z-index needed (it would have no effect). */
     .tip {
       position: fixed;
       inset: auto;
       margin: 0;
-      z-index: 50;
       max-width: 16rem;
-      padding: var(--space-sm) var(--space-sm);
+      padding: var(--space-sm);
       color: var(--text);
-      background: var(--panel);
-      border: 1px solid var(--border-strong);
-      border-radius: var(--radius);
-      box-shadow: 0 4px 16px #0008;
       pointer-events: none;
       font-size: var(--text-sm);
     }
@@ -147,6 +143,10 @@ export interface TipAnchor {
       gap: var(--space-sm);
       white-space: nowrap;
     }
+    /*
+     * The states' own colours, not the app's: their icons in the light purple of states (the badges on the board are
+     * purple too), weapons in steel grey, and the turns left in the yellow of the badges' numbers.
+     */
     app-icon {
       color: #c9a4ef;
     }

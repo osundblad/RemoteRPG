@@ -92,7 +92,7 @@ import { sameJson } from '../core/same-json';
       />
     </app-gear-editor>
     @if (notice(); as text) {
-      <p class="notice" role="status">{{ text }}</p>
+      <p class="hint notice" role="status">{{ text }}</p>
     }
     <app-save-bar
       [dirty]="dirty()"
@@ -120,17 +120,13 @@ import { sameJson } from '../core/same-json';
     }
     .search {
       width: 100%;
-      box-sizing: border-box;
-      margin: 0 0 0.5rem;
-    }
-    .notice {
-      margin: 0.5rem 0 0;
-      font-size: var(--text-sm);
+      margin: 0 0 var(--space-sm);
     }
     .hint {
-      margin: 0 0 0.5rem;
-      color: var(--muted);
-      font-size: var(--text-sm);
+      margin: 0 0 var(--space-sm);
+    }
+    .hint.notice {
+      margin: var(--space-sm) 0 0;
     }
     app-save-bar {
       margin-top: 0.6rem;

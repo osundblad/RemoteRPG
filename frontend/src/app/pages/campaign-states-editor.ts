@@ -58,7 +58,7 @@ export const MAX_STATE_NAME = 40;
             </button>
             @if (pickingFor() === i) {
               <div
-                class="icon-grid"
+                class="icon-grid floating"
                 role="group"
                 aria-label="State icons"
                 (keydown.escape)="pickingFor.set(null)"
@@ -110,7 +110,7 @@ export const MAX_STATE_NAME = 40;
           />
           <button
             type="button"
-            class="icon"
+            class="trash"
             [attr.aria-label]="'Remove ' + (state.name || 'state')"
             title="Remove from the list"
             (click)="remove(i)"
@@ -155,7 +155,7 @@ export const MAX_STATE_NAME = 40;
       gap: var(--space-sm);
     }
     .header {
-      margin-bottom: 0.25rem;
+      margin-bottom: var(--space-xs);
     }
     .header .turns,
     .header .may-act {
@@ -168,14 +168,15 @@ export const MAX_STATE_NAME = 40;
     .header .may-act {
       grid-column: 5;
     }
+    /* As wide as the trashcan button below it. */
     .header::after {
       content: '';
       grid-column: 6;
-      width: calc(16px + 0.6rem + 2px);
+      width: calc(16px + 2 * var(--space-xs) + 2px);
     }
     .states {
       list-style: none;
-      margin: 0 0 0.75rem;
+      margin: 0 0 var(--space-md);
       padding: 0;
       display: flex;
       flex-direction: column;
@@ -198,20 +199,13 @@ export const MAX_STATE_NAME = 40;
     }
     .icon-grid {
       position: absolute;
-      top: calc(100% + 0.25rem);
+      top: calc(100% + var(--space-xs));
       left: 0;
-      z-index: 10;
+      z-index: var(--z-dropdown);
       display: grid;
       grid-template-columns: repeat(6, 2.2rem);
       gap: var(--space-xs);
       padding: var(--space-sm);
-      background: var(--panel);
-      border: 1px solid var(--border-strong);
-      border-radius: var(--radius);
-      box-shadow: 0 6px 24px var(--scrim);
-    }
-    .icon-grid .active {
-      outline: 2px solid var(--accent);
     }
   `,
 })

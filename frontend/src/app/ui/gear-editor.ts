@@ -215,11 +215,12 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
                       <span class="unit">AP</span>
                       <button
                         type="button"
-                        class="icon"
+                        class="trash"
                         aria-label="Remove the armor points"
+                        title="Remove the armor points"
                         (click)="removeArmor(i, j)"
                       >
-                        <app-icon name="trash" [size]="14" />
+                        <app-icon name="trash" [size]="16" />
                       </button>
                     </li>
                   }
@@ -246,11 +247,12 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
                     />
                     <button
                       type="button"
-                      class="icon"
+                      class="trash"
                       aria-label="Remove the stat change"
+                      title="Remove the stat change"
                       (click)="removeStat(i, j)"
                     >
-                      <app-icon name="trash" [size]="14" />
+                      <app-icon name="trash" [size]="16" />
                     </button>
                   </li>
                 }
@@ -278,11 +280,12 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
                     />
                     <button
                       type="button"
-                      class="icon"
+                      class="trash"
                       aria-label="Remove the skill change"
+                      title="Remove the skill change"
                       (click)="removeSkill(i, j)"
                     >
-                      <app-icon name="trash" [size]="14" />
+                      <app-icon name="trash" [size]="16" />
                     </button>
                   </li>
                 }
@@ -349,12 +352,12 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
       </button>
       <button
         type="button"
-        class="icon"
+        class="trash"
         [attr.aria-label]="'Remove ' + (g.name || noun())"
         title="Delete"
         (click)="remove(i)"
       >
-        <app-icon name="trash" [size]="14" />
+        <app-icon name="trash" [size]="16" />
       </button>
     </ng-template>
     @if (skillNames().length) {
@@ -435,9 +438,10 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
       text-align: left;
       cursor: pointer;
     }
-    /* the chevron closing an open piece, before its name field */
+    /* the chevron closing an open piece, before its name field: an icon button's padding, not the toggle's */
     .toggle.icon {
       flex: none;
+      padding: var(--space-xs);
       color: var(--muted);
     }
     .row .name {
@@ -498,10 +502,6 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
     .changes {
       padding-left: var(--space-md);
       font-size: var(--text-sm);
-    }
-    .icon {
-      display: inline-flex;
-      padding: var(--space-xs);
     }
     .add {
       display: flex;

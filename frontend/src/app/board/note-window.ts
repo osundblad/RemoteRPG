@@ -36,15 +36,25 @@ export interface NoteEdit {
   template: `
     <div
       #window
-      class="window"
+      class="window floating"
       [style.left.px]="x()"
       [style.top.px]="y()"
       [style.z-index]="zIndex()"
       (pointerdown)="focused.emit()"
     >
       <div class="titlebar" (pointerdown)="startDrag($event)">
-        <span class="name">{{ note().title || 'Note' }}</span>
-        <button type="button" class="close" aria-label="Close" (click)="closed.emit()">×</button>
+        <span class="name ellipsis" [title]="note().title || 'Note'">{{
+          note().title || 'Note'
+        }}</span>
+        <button
+          type="button"
+          class="icon close"
+          aria-label="Close note"
+          title="Close note"
+          (click)="closed.emit()"
+        >
+          <app-icon name="close" [size]="16" />
+        </button>
       </div>
 
       @if (isGm()) {
@@ -97,14 +107,6 @@ export interface NoteEdit {
             <app-icon name="trash" [size]="16" />
           </button>
         </div>
-        <app-confirm-dialog
-          [open]="confirmingDelete()"
-          heading="Delete note?"
-          message="The note and everything written in it will be deleted."
-          confirmLabel="Delete note"
-          (confirmed)="confirmDelete()"
-          (cancelled)="confirmingDelete.set(false)"
-        />
       } @else {
         <div class="content reader">
           @if (note().title) {
@@ -114,6 +116,17 @@ export interface NoteEdit {
         </div>
       }
     </div>
+    <!-- Outside the window, which stacks among the other note windows: the question shows above all of them. -->
+    @if (isGm()) {
+      <app-confirm-dialog
+        [open]="confirmingDelete()"
+        heading="Delete note?"
+        message="The note and everything written in it will be deleted."
+        confirmLabel="Delete note"
+        (confirmed)="confirmDelete()"
+        (cancelled)="confirmingDelete.set(false)"
+      />
+    }
   `,
   styles: `
     .window {
@@ -122,16 +135,12 @@ export interface NoteEdit {
       max-height: 70vh;
       display: flex;
       flex-direction: column;
-      background: var(--panel);
-      border: 1px solid var(--border-strong);
-      border-radius: var(--radius);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
     }
     .titlebar {
       display: flex;
       align-items: center;
       gap: var(--space-sm);
-      padding: var(--space-sm) var(--space-sm);
+      padding: var(--space-sm);
       background: var(--panel-strong);
       border-bottom: 1px solid var(--border-strong);
       border-radius: var(--radius) var(--radius) 0 0;
@@ -142,17 +151,9 @@ export interface NoteEdit {
     .name {
       flex: 1;
       font-weight: 600;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
     }
     .close {
       flex: 0 0 auto;
-      width: 1.6rem;
-      height: 1.6rem;
-      line-height: 1;
-      padding: 0;
-      font-size: var(--text-lg);
     }
     .content {
       display: flex;
@@ -161,20 +162,9 @@ export interface NoteEdit {
       padding: var(--space-sm);
       overflow-y: auto;
     }
-    .field {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-xs);
-      font-size: var(--text-sm);
-    }
     .field input,
     .field textarea {
       width: 100%;
-      box-sizing: border-box;
-      font: inherit;
-    }
-    .field textarea {
-      resize: vertical;
     }
     .reveal {
       display: flex;
@@ -193,7 +183,7 @@ export interface NoteEdit {
       text-transform: uppercase;
       letter-spacing: 0.04em;
       color: var(--muted);
-      margin-bottom: 0.25rem;
+      margin-bottom: var(--space-xs);
     }
     .delete {
       align-self: flex-start;

@@ -22,6 +22,7 @@ import { AdminSession, ImageInfo, ImageType } from '../core/models';
 import { CampaignImport } from '../core/campaign-import';
 import { Icon } from '../ui/icon';
 import { PageHeader } from '../ui/page-header';
+import { BOXED_TABLE_STYLES } from './page-styles';
 
 /** GM-only overview, export, import and deletion of every campaign stored by this installation. */
 @Component({
@@ -65,11 +66,11 @@ import { PageHeader } from '../ui/page-header';
       </app-page-header>
 
       @if (error() ?? importer.error(); as message) {
-        <p class="error" role="alert">{{ message }}</p>
+        <p class="problem" role="alert">{{ message }}</p>
       }
 
       @if (importer.imported(); as info) {
-        <p class="notice" role="status">
+        <p class="banner success" role="status">
           Imported {{ info.sessionName }} with you as its game master. Players join with code
           <code>{{ info.joinCode }}</code
           >.
@@ -91,7 +92,7 @@ import { PageHeader } from '../ui/page-header';
       } @else {
         <div #tableWrap class="table-wrap">
           <!-- The buttons drop their words when the table would not fit without scrolling. -->
-          <table [class.compact]="compactActions()">
+          <table class="data-table" [class.compact]="compactActions()">
             <thead>
               <tr>
                 <th>Campaign</th>
@@ -223,7 +224,7 @@ import { PageHeader } from '../ui/page-header';
                       @if (imagesLoading()) {
                         <p class="empty">Loading images...</p>
                       } @else if (imagesError(); as message) {
-                        <p class="error" role="alert">{{ message }}</p>
+                        <p class="problem" role="alert">{{ message }}</p>
                       } @else {
                         @for (group of groups(); track group.type) {
                           <details class="group" open>
@@ -252,10 +253,10 @@ import { PageHeader } from '../ui/page-header';
                                   }}
                                 </button>
                                 @if (libraryNotice(); as notice) {
-                                  <span class="library-notice" role="status">{{ notice }}</span>
+                                  <span class="saved" role="status">{{ notice }}</span>
                                 }
                                 @if (libraryError(); as message) {
-                                  <span class="library-error" role="alert">{{ message }}</span>
+                                  <span class="problem" role="alert">{{ message }}</span>
                                 }
                               </div>
                             }
@@ -337,7 +338,7 @@ import { PageHeader } from '../ui/page-header';
               Save
             </button>
             @if (renameErrorFor(image); as message) {
-              <span class="rename-error" role="alert">{{ message }}</span>
+              <span class="problem" role="alert">{{ message }}</span>
             }
           </li>
         }
@@ -345,248 +346,195 @@ import { PageHeader } from '../ui/page-header';
     </ng-template>
 
     @if (preview(); as p) {
-      <div class="preview-overlay" aria-hidden="true">
+      <div class="preview-overlay floating" aria-hidden="true">
         <img [src]="p.src" [alt]="p.name" />
-        <span>{{ p.name }}</span>
+        <span class="ellipsis">{{ p.name }}</span>
       </div>
     }
   `,
-  styles: `
-    /* As wide as the window: a wider window gives the table room for the row buttons' words. */
-    main {
-      --page-width: 100vw;
-    }
-    p {
-      margin: 0;
-    }
-    .notice {
-      margin-bottom: 1rem;
-      padding: var(--space-sm) var(--space-lg);
-      border-radius: var(--radius);
-      background: #1f3a2a;
-    }
-    .notice code {
-      font-weight: 600;
-    }
-    .actions {
-      display: flex;
-      gap: var(--space-sm);
-      align-items: center;
-    }
-    .with-icon {
-      display: inline-flex;
-      align-items: center;
-      gap: var(--space-sm);
-    }
-    /* A link dressed like the trashcan button next to it. */
-    .owner-email {
-      cursor: default;
-      border-bottom: 1px dotted var(--muted);
-    }
-    table.measuring .images-row {
-      display: none;
-    }
-    table.compact .actions .label {
-      display: none;
-    }
-    a.export {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: var(--space-xs);
-      padding: var(--space-xs) var(--space-sm);
-      font-size: var(--text-sm);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      background: var(--field);
-      color: var(--muted);
-      text-decoration: none;
-    }
-    a.export:hover {
-      border-color: var(--accent);
-      color: var(--text);
-    }
-    button.swap,
-    .actions button.trash {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      gap: var(--space-xs);
-      padding: var(--space-xs) var(--space-sm);
-      font-size: var(--text-sm);
-      color: var(--muted);
-    }
-    button.swap:hover:not(:disabled) {
-      color: var(--text);
-    }
-    .empty {
-      color: var(--muted);
-    }
-    .table-wrap {
-      overflow-x: auto;
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-    }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      background: var(--panel);
-    }
-    th,
-    td {
-      padding: var(--space-md);
-      border-bottom: 1px solid #ffffff16;
-      text-align: left;
-      white-space: nowrap;
-    }
-    th {
-      color: var(--muted);
-      font-size: var(--text-sm);
-    }
-    tbody tr:last-child td {
-      border-bottom: 0;
-    }
-    tbody tr.current {
-      background: #ffffff0a;
-    }
-    td:first-child {
-      white-space: normal;
-      min-width: 14rem;
-    }
-    .current-label {
-      display: inline-block;
-      margin-left: 0.5rem;
-      padding: var(--space-2xs) var(--space-sm);
-      border-radius: 999px;
-      background: var(--accent);
-      color: #fff;
-      font-size: var(--text-xs);
-      font-weight: 600;
-      vertical-align: middle;
-    }
-    .error {
-      margin-bottom: 1rem;
-      color: var(--error);
-    }
-    form.owner {
-      display: flex;
-      gap: var(--space-xs);
-    }
-    button.link {
-      background: none;
-      border: 0;
-      padding: 0;
-      color: var(--accent);
-      cursor: pointer;
-      font: inherit;
-    }
-    tr.images-row td {
-      white-space: normal;
-      background: #ffffff08;
-    }
-    details.group {
-      border: 1px solid #ffffff18;
-      border-radius: var(--radius);
-      padding: var(--space-sm) var(--space-sm);
-      margin-bottom: 0.5rem;
-    }
-    details.group > summary {
-      cursor: pointer;
-      font-weight: 600;
-      user-select: none;
-      padding: var(--space-2xs) 0;
-    }
-    details.group > summary:hover {
-      color: var(--accent);
-    }
-    .group-actions {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: var(--space-sm);
-      margin: 0.4rem 0;
-    }
-    .library-notice {
-      color: var(--success);
-    }
-    .library-error,
-    .rename-error {
-      color: var(--error);
-    }
-    details.folder {
-      margin: 0.3rem 0 0 0.25rem;
-      padding-left: var(--space-sm);
-      border-left: 1px solid #ffffff18;
-    }
-    details.folder > summary {
-      cursor: pointer;
-      color: var(--muted);
-      user-select: none;
-    }
-    details.folder > summary:hover {
-      color: var(--accent);
-    }
-    ul.images {
-      list-style: none;
-      margin: 0.4rem 0 0;
-      padding: 0;
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-sm);
-    }
-    ul.images li {
-      display: flex;
-      align-items: center;
-      gap: var(--space-sm);
-    }
-    img.thumb {
-      width: 2.5rem;
-      height: 2.5rem;
-      object-fit: cover;
-      border-radius: var(--radius-sm);
-      background: #00000033;
-      cursor: zoom-in;
-      flex: none;
-    }
-    img.thumb:focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 2px;
-    }
-    ul.images input {
-      flex: 1;
-      max-width: 24rem;
-    }
-    .preview-overlay {
-      position: fixed;
-      right: 1.5rem;
-      bottom: 1.5rem;
-      z-index: 50;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: var(--space-sm);
-      padding: var(--space-sm);
-      background: var(--panel);
-      border: 1px solid var(--border-strong);
-      border-radius: var(--radius);
-      box-shadow: 0 10px 30px #000000aa;
-      pointer-events: none;
-    }
-    .preview-overlay img {
-      max-width: min(40vw, 480px);
-      max-height: min(60vh, 480px);
-      object-fit: contain;
-      border-radius: var(--radius);
-    }
-    .preview-overlay span {
-      color: var(--muted);
-      font-size: var(--text-sm);
-      max-width: 40vw;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-  `,
+  styles: [
+    BOXED_TABLE_STYLES,
+    `
+      /* As wide as the window: a wider window gives the table room for the row buttons' words. */
+      main {
+        --page-width: 100vw;
+      }
+      p {
+        margin: 0;
+      }
+      main > .problem,
+      main > .banner {
+        margin-bottom: var(--space-lg);
+      }
+      .banner code {
+        font-weight: 600;
+      }
+      .actions {
+        display: flex;
+        gap: var(--space-sm);
+        align-items: center;
+      }
+      .with-icon {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--space-sm);
+      }
+      /* A link dressed like the trashcan button next to it. */
+      .owner-email {
+        cursor: default;
+        border-bottom: 1px dotted var(--muted);
+      }
+      table.measuring .images-row {
+        display: none;
+      }
+      table.compact .actions .label {
+        display: none;
+      }
+      a.export {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: var(--space-xs);
+        padding: var(--space-xs) var(--space-sm);
+        font-size: var(--text-sm);
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: var(--field);
+        color: var(--muted);
+        text-decoration: none;
+      }
+      a.export:hover {
+        border-color: var(--accent);
+        color: var(--text);
+      }
+      button.swap,
+      .actions button.trash {
+        gap: var(--space-xs);
+        padding: var(--space-xs) var(--space-sm);
+        font-size: var(--text-sm);
+      }
+      button.swap {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--muted);
+      }
+      button.swap:hover:not(:disabled) {
+        color: var(--text);
+      }
+      .empty {
+        color: var(--muted);
+      }
+      tbody tr.current {
+        background: var(--tint-hover);
+      }
+      td:first-child {
+        white-space: normal;
+        min-width: 14rem;
+      }
+      .current-label {
+        display: inline-block;
+        margin-left: var(--space-sm);
+        padding: var(--space-2xs) var(--space-sm);
+        border-radius: 999px;
+        background: var(--accent-fill);
+        color: #fff;
+        font-size: var(--text-xs);
+        font-weight: 600;
+        vertical-align: middle;
+      }
+      form.owner {
+        display: flex;
+        gap: var(--space-xs);
+      }
+      tr.images-row td {
+        white-space: normal;
+        background: var(--tint-hover);
+      }
+      details.group {
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: var(--space-sm);
+        margin-bottom: var(--space-sm);
+      }
+      details.group > summary {
+        cursor: pointer;
+        font-weight: 600;
+        user-select: none;
+        padding: var(--space-2xs) 0;
+      }
+      details.group > summary:hover,
+      details.folder > summary:hover {
+        color: var(--accent-text);
+      }
+      .group-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-sm);
+        margin: 0.4rem 0;
+      }
+      details.folder {
+        margin: 0.3rem 0 0 var(--space-xs);
+        padding-left: var(--space-sm);
+        border-left: 1px solid var(--border);
+      }
+      details.folder > summary {
+        cursor: pointer;
+        color: var(--muted);
+        user-select: none;
+      }
+      ul.images {
+        list-style: none;
+        margin: 0.4rem 0 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-sm);
+      }
+      ul.images li {
+        display: flex;
+        align-items: center;
+        gap: var(--space-sm);
+      }
+      img.thumb {
+        width: 2.5rem;
+        height: 2.5rem;
+        object-fit: cover;
+        border-radius: var(--radius-sm);
+        background: var(--inset);
+        cursor: zoom-in;
+        flex: none;
+      }
+      ul.images input {
+        flex: 1;
+        max-width: 24rem;
+      }
+      .preview-overlay {
+        position: fixed;
+        right: var(--space-xl);
+        bottom: var(--space-xl);
+        z-index: var(--z-window);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: var(--space-sm);
+        padding: var(--space-sm);
+        pointer-events: none;
+      }
+      .preview-overlay img {
+        max-width: min(40vw, 480px);
+        max-height: min(60vh, 480px);
+        object-fit: contain;
+        border-radius: var(--radius);
+      }
+      .preview-overlay span {
+        color: var(--muted);
+        font-size: var(--text-sm);
+        max-width: 40vw;
+      }
+    `,
+  ],
 })
 export class AdminPage implements OnInit {
   private readonly api = inject(ApiService);

@@ -53,6 +53,7 @@ export interface WeaponRow<Skill = unknown> {
               [class.open]="open"
               [attr.aria-expanded]="open"
               [attr.aria-label]="(open ? 'Show less of ' : 'Show more of ') + shown()(g.name)"
+              [title]="open ? 'Hide the durability' : 'Show the durability'"
               (click)="toggle(g.id!)"
             >
               <app-icon name="chevron-down" [size]="14" />
@@ -67,6 +68,7 @@ export interface WeaponRow<Skill = unknown> {
                     type="button"
                     class="step"
                     [attr.aria-label]="'Lower the durability of ' + shown()(g.name)"
+                    title="Lower the durability"
                     [disabled]="(g.durability ?? 0) <= 0"
                     (click)="
                       durabilityChange.emit({ weapon: g, durability: (g.durability ?? 0) - 1 })
@@ -83,6 +85,7 @@ export interface WeaponRow<Skill = unknown> {
                     type="button"
                     class="step"
                     [attr.aria-label]="'Raise the durability of ' + shown()(g.name)"
+                    title="Raise the durability"
                     [disabled]="(g.durability ?? 0) >= g.durabilityMax"
                     (click)="
                       durabilityChange.emit({ weapon: g, durability: (g.durability ?? 0) + 1 })

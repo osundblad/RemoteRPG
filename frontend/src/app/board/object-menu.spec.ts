@@ -70,7 +70,7 @@ describe('ObjectMenu', () => {
     root
       .querySelector('.menu')!
       .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    root.querySelector('.backdrop')!.dispatchEvent(new PointerEvent('pointerdown'));
+    root.querySelector('.menu-backdrop')!.dispatchEvent(new PointerEvent('pointerdown'));
     expect(closed()).toBe(2);
   });
 

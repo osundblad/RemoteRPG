@@ -163,8 +163,10 @@ describe('CampaignStatsEditor', () => {
     expect(saveCampaignStats).toHaveBeenCalledWith([str], 'CHEVRON', [], []);
   });
 
-  it('removes a stat no sheet has without asking', async () => {
-    const { click } = create();
+  it('removes a stat no sheet has without asking, with the trashcan every list has', async () => {
+    const { button, click } = create();
+    expect(button('Remove Strength').classList).toContain('trash');
+    expect(button('Remove Strength').title).toBe('Remove from the list');
     await click('Remove Strength');
     await click('Save');
     expect(saveCampaignStats).toHaveBeenCalledWith([pow], 'CHEVRON', [], []);

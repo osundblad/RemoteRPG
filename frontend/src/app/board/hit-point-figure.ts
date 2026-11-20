@@ -68,10 +68,14 @@ export function parseHpChange(text: string): number | null {
     '(contextmenu)': 'suppressContextMenu($event)',
   },
   template: `
-    <div class="backdrop" (pointerdown)="backdropPressed($event)" (wheel)="closed.emit()"></div>
+    <div
+      class="menu-backdrop"
+      (pointerdown)="backdropPressed($event)"
+      (wheel)="closed.emit()"
+    ></div>
     <div
       #card
-      class="card"
+      class="card floating"
       role="dialog"
       [attr.aria-label]="'Hit points of ' + label()"
       [style.left.px]="left()"
@@ -81,12 +85,12 @@ export function parseHpChange(text: string): number | null {
         <strong>{{ label() }}</strong>
         <button
           type="button"
-          class="close"
+          class="icon"
           aria-label="Close"
           title="Close (Escape)"
           (click)="closed.emit()"
         >
-          ×
+          <app-icon name="close" [size]="16" />
         </button>
       </header>
       @if (!sheet()) {
@@ -208,20 +212,11 @@ export function parseHpChange(text: string): number | null {
     </ng-template>
   `,
   styles: `
-    .backdrop {
-      position: fixed;
-      inset: 0;
-      z-index: 40;
-    }
     .card {
       position: fixed;
-      z-index: 41;
+      z-index: calc(var(--z-menu) + 1);
       --cell: 3rem;
-      padding: var(--space-sm) var(--space-sm) var(--space-sm);
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      box-shadow: 0 8px 24px #0009;
+      padding: var(--space-sm);
       max-width: calc(100vw - 16px);
       max-height: calc(100vh - 16px);
       overflow: auto;
@@ -232,11 +227,6 @@ export function parseHpChange(text: string): number | null {
       justify-content: space-between;
       gap: var(--space-sm);
       margin-bottom: 0.4rem;
-    }
-    .close {
-      padding: 0 var(--space-sm);
-      font-size: var(--text-lg);
-      line-height: 1.2;
     }
     .muted {
       max-width: 18rem;
@@ -269,10 +259,10 @@ export function parseHpChange(text: string): number | null {
       flex-direction: column;
       gap: var(--space-2xs);
       height: 100%;
-      padding: var(--space-xs) var(--space-xs);
+      padding: var(--space-xs);
       border: 1px solid var(--border-strong);
       border-radius: var(--radius);
-      background: #ffffff0d;
+      background: var(--tint-hover);
       overflow: hidden auto;
       container-type: inline-size;
       font-size: var(--text-xs);
@@ -287,14 +277,14 @@ export function parseHpChange(text: string): number | null {
       cursor: default;
     }
     .part.hurt {
-      background: #e0a04626;
+      background: color-mix(in srgb, var(--warning) 15%, transparent);
     }
     .part.down {
-      background: #d6454533;
-      border-color: #d64545aa;
+      background: color-mix(in srgb, var(--error-strong) 20%, transparent);
+      border-color: color-mix(in srgb, var(--error-strong) 67%, transparent);
     }
     .part.maimed {
-      background: #8a1c1c66;
+      background: color-mix(in srgb, var(--danger) 40%, transparent);
       border-color: var(--error-strong);
     }
     .title {
@@ -314,8 +304,9 @@ export function parseHpChange(text: string): number | null {
       color: var(--text);
       cursor: pointer;
     }
+    /* all: unset above takes the global focus ring away; this puts it back, inside the part, which clips its edges. */
     .name:focus-visible {
-      outline: 2px solid var(--accent);
+      outline: 2px solid var(--accent-text);
     }
     .hp-line {
       display: flex;
@@ -331,7 +322,7 @@ export function parseHpChange(text: string): number | null {
     }
     .ap {
       flex: none;
-      color: #9ab8ff;
+      color: var(--accent-text);
       font-weight: 600;
     }
     .pips {
@@ -352,6 +343,7 @@ export function parseHpChange(text: string): number | null {
         display: contents;
       }
     }
+    /* A bright edge, so an empty box shows on every background a part can have (hurt, down, maimed). */
     .pip {
       width: 9px;
       height: 9px;
@@ -362,14 +354,14 @@ export function parseHpChange(text: string): number | null {
       cursor: pointer;
     }
     .pip.crossed {
-      background: #d64545;
+      background: var(--error-strong);
       border-color: var(--error);
     }
     .change {
       display: flex;
       align-items: center;
       gap: var(--space-sm);
-      margin-top: 0.5rem;
+      margin-top: var(--space-sm);
       font-size: var(--text-sm);
     }
     .change input {

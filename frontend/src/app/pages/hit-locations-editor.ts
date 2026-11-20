@@ -106,7 +106,11 @@ interface Editing {
               [reorderCount]="draft().tables.length"
             >
               <app-reorder-handle [label]="'Move table ' + (t.name.trim() || 'without a name')" />
-              <span class="name-col table-name">{{ t.name.trim() || 'Without a name' }}</span>
+              <span
+                class="name-col table-name ellipsis"
+                [title]="t.name.trim() || 'Without a name'"
+                >{{ t.name.trim() || 'Without a name' }}</span
+              >
               <span class="aside">D{{ t.die }}, {{ locationCount(t) }}</span>
               <span class="default">{{ i === 0 ? '(default)' : '' }}</span>
               <button
@@ -120,7 +124,7 @@ interface Editing {
               </button>
               <button
                 type="button"
-                class="icon"
+                class="trash"
                 [attr.aria-label]="'Delete table ' + (t.name.trim() || 'without a name')"
                 title="Delete the table"
                 (click)="removeTable(i)"
@@ -189,15 +193,11 @@ interface Editing {
       flex: 1;
       min-width: 0;
     }
-    .table-name {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
+    /* As wide as the reorder handle of the rows below. */
     .handle-space {
       display: inline-flex;
       justify-content: center;
-      width: calc(16px + 0.6rem);
+      width: calc(16px + 2 * var(--space-xs) + 2px);
       flex-shrink: 0;
     }
     .total {
@@ -206,11 +206,11 @@ interface Editing {
       cursor: pointer;
     }
     .tables-title {
-      margin: 0.5rem 0 0.25rem;
+      margin: var(--space-sm) 0 var(--space-xs);
     }
     .tables {
       list-style: none;
-      margin: 0 0 0.5rem;
+      margin: 0 0 var(--space-sm);
       padding: 0;
       display: flex;
       flex-direction: column;
@@ -223,7 +223,7 @@ interface Editing {
       font-size: var(--text-sm);
     }
     .add-table {
-      margin-bottom: 0.75rem;
+      margin-bottom: var(--space-md);
     }
     .reduce {
       display: flex;
@@ -236,9 +236,7 @@ interface Editing {
       color: var(--muted);
     }
     .hint {
-      margin: 0 0 0.5rem;
-      color: var(--muted);
-      font-size: var(--text-sm);
+      margin: 0 0 var(--space-sm);
     }
     .aside {
       color: var(--muted);

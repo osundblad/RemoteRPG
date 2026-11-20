@@ -32,6 +32,7 @@ export interface StatRow extends ChangedValue {
                 type="button"
                 class="step"
                 [attr.aria-label]="'Lower ' + row.name"
+                [title]="'Lower ' + row.name + ' temporarily'"
                 [disabled]="row.temporary <= 0"
                 (click)="stepped.emit({ statId: row.statId, step: -1 })"
               >
@@ -41,6 +42,7 @@ export interface StatRow extends ChangedValue {
                 type="button"
                 class="step"
                 [attr.aria-label]="'Raise ' + row.name"
+                [title]="'Raise ' + row.name + ' temporarily'"
                 [disabled]="row.temporary >= maxValue()"
                 (click)="stepped.emit({ statId: row.statId, step: 1 })"
               >
@@ -94,7 +96,7 @@ export interface StatRow extends ChangedValue {
         padding: 0 var(--space-xs);
         border: none;
         background: none;
-        color: var(--accent);
+        color: var(--accent-text);
         font-size: var(--text-sm);
         font-weight: 700;
         line-height: 1;

@@ -406,9 +406,26 @@ describe('HitLocationsEditor', () => {
     const tableNames = (root: HTMLElement) =>
       [...root.querySelectorAll('.tables .table-name')].map((s) => s.textContent?.trim());
 
+    it('deletes a table, or a location in the dialog, with the trashcan every list has', async () => {
+      const { root, button, click } = create(both);
+      const trash = button('Delete table Beast')!;
+      expect(trash.classList).toContain('trash');
+      expect(trash.title).toBe('Delete the table');
+      await click('Edit table Beast');
+      const removeLegs = root.querySelector<HTMLButtonElement>(
+        '[role=dialog] button[aria-label="Remove Legs"]',
+      )!;
+      expect(removeLegs.classList).toContain('trash');
+      expect(removeLegs.title).toBe('Remove from the list');
+    });
+
     it('lists the tables, the first being the default, and edits the die and locations of one in a dialog', async () => {
       const { root, field, type, names, click, text, dialogProblem } = create(both);
       expect(tableNames(root)).toEqual(['Humanoid', 'Beast']);
+      // A long name is cut short, with the whole of it in a title.
+      expect(
+        [...root.querySelectorAll<HTMLElement>('.tables .table-name.ellipsis')].map((s) => s.title),
+      ).toEqual(['Humanoid', 'Beast']);
       expect(text('.tables li:first-child .default')).toBe('(default)');
       expect(text('.tables li:last-child .default')).toBe('');
       expect(root.querySelector('[role=dialog]')).toBeNull();

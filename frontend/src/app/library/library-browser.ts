@@ -101,11 +101,12 @@ const SEARCH_DELAY = 250;
               />
               <button
                 type="button"
-                class="icon-button"
+                class="trash"
                 [attr.aria-label]="'Delete ' + image.name"
+                [title]="'Delete ' + image.name"
                 (click)="imageToDelete.set(image)"
               >
-                <app-icon name="trash" [size]="14" />
+                <app-icon name="trash" [size]="16" />
               </button>
             </div>
             <app-label-picker
@@ -127,7 +128,7 @@ const SEARCH_DELAY = 250;
     }
 
     @if (error(); as message) {
-      <p class="error" role="alert">{{ message }}</p>
+      <p class="problem" role="alert">{{ message }}</p>
     }
 
     <ul class="grid">
@@ -155,7 +156,7 @@ const SEARCH_DELAY = 250;
           } @else {
             <img class="picture" [src]="thumbnail(image)" [alt]="image.name" loading="lazy" />
           }
-          <span class="name">{{ image.name }}</span>
+          <span class="name ellipsis" [title]="image.name">{{ image.name }}</span>
           <div class="image-labels">
             @for (label of image.labels; track label.id) {
               <span class="tag">{{ label.name }}</span>
@@ -202,10 +203,6 @@ const SEARCH_DELAY = 250;
       gap: 0.35rem;
       align-items: center;
     }
-    .count {
-      color: var(--muted);
-      font-size: var(--text-sm);
-    }
     .admin {
       display: flex;
       flex-wrap: wrap;
@@ -228,13 +225,6 @@ const SEARCH_DELAY = 250;
     .manage {
       flex-basis: 100%;
     }
-    .hint {
-      color: var(--muted);
-      font-size: var(--text-sm);
-    }
-    .error {
-      color: var(--error);
-    }
     .grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
@@ -255,7 +245,7 @@ const SEARCH_DELAY = 250;
       aspect-ratio: 1;
       object-fit: contain;
       padding: 0;
-      background: #00000033;
+      background: var(--inset);
       border: 1px solid var(--border);
       border-radius: var(--radius-sm);
     }
@@ -267,22 +257,6 @@ const SEARCH_DELAY = 250;
       height: 100%;
       object-fit: contain;
     }
-    .name {
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-      width: 100%;
-      box-sizing: border-box;
-    }
-    .tag {
-      display: inline-flex;
-      gap: 0.2rem;
-      align-items: center;
-      padding: 0 0.45rem;
-      border-radius: 999px;
-      background: var(--panel-raised, #ffffff14);
-      font-size: var(--text-sm);
-    }
     .card.selected .picture {
       border-color: var(--accent);
       outline: 2px solid var(--accent);
@@ -291,7 +265,7 @@ const SEARCH_DELAY = 250;
     .editor {
       position: sticky;
       top: 0;
-      z-index: 1;
+      z-index: var(--z-raised);
       display: flex;
       gap: var(--space-md);
       align-items: flex-start;
@@ -301,15 +275,12 @@ const SEARCH_DELAY = 250;
       border: 1px solid var(--border);
       border-radius: var(--radius-sm);
     }
-    .editor .hint {
-      margin: 0;
-    }
     .thumb {
       flex: none;
       width: 6rem;
       aspect-ratio: 1;
       object-fit: contain;
-      background: #00000033;
+      background: var(--inset);
       border-radius: var(--radius-sm);
     }
     .editor-fields {

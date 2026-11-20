@@ -118,3 +118,49 @@ describe('Modal', () => {
     expect(host.cancels).toBe(0);
   });
 });
+
+@Component({
+  imports: [Modal],
+  template: `
+    <button type="button" class="behind">Behind</button>
+    <app-modal heading="Rename">
+      <input class="name" aria-label="Name" />
+      <button type="button" class="save">Save</button>
+      <button type="button" class="off" disabled>Off</button>
+    </app-modal>
+  `,
+})
+class FormHost {}
+
+describe('Modal focus', () => {
+  function tab(target: HTMLElement, shift = false) {
+    const event = new KeyboardEvent('keydown', {
+      key: 'Tab',
+      shiftKey: shift,
+      bubbles: true,
+      cancelable: true,
+    });
+    target.dispatchEvent(event);
+    return event.defaultPrevented;
+  }
+
+  it('keeps Tab and Shift+Tab going round its own controls, not to the page behind it', () => {
+    const fixture = TestBed.createComponent(FormHost);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(root);
+    const name = root.querySelector<HTMLElement>('.name')!;
+    const save = root.querySelector<HTMLElement>('.save')!;
+
+    save.focus();
+    expect(tab(save)).toBe(true);
+    expect(document.activeElement).toBe(name);
+
+    expect(tab(name, true)).toBe(true);
+    expect(document.activeElement).toBe(save);
+
+    name.focus();
+    expect(tab(name)).toBe(false); // to the next control, as the browser does
+    root.remove();
+  });
+});

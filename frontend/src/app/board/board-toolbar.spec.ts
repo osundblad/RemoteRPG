@@ -146,8 +146,11 @@ describe('BoardToolbar', () => {
     it('keeps Play at the top, without its hint, above whichever section is picked', () => {
       const { fixture } = create(true, true);
       const root = fixture.nativeElement as HTMLElement;
+      expect(root.querySelector('button.pin')?.classList).not.toContain('active');
       pin(fixture);
       expect(regions(root)).toEqual(['Play']);
+      // Pinned shows as every button that is on does.
+      expect(root.querySelector('button.pin')?.classList).toContain('active');
       expect(root.querySelector('[aria-label="Play section"]')?.getAttribute('title')).toBe(
         'Play (pinned above the other sections)',
       );
@@ -417,7 +420,9 @@ describe('BoardToolbar', () => {
       expect(altar.classList.contains('unpublished')).toBe(true);
       expect(altar.querySelector('[aria-label="Reveal Altar"]')).not.toBeNull();
       expect(rows()[2].querySelector('[aria-label="Hide cellar"]')).not.toBeNull();
-      expect(rows()[0].querySelector('[aria-label="Delete Untitled note"]')).not.toBeNull();
+      expect(
+        rows()[0].querySelector('button.trash[aria-label="Delete Untitled note"]'),
+      ).not.toBeNull();
     });
 
     it('lists only the published notes for players, without Add note', () => {

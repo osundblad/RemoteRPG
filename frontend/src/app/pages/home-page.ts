@@ -44,7 +44,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
       <p class="tagline">A shared tabletop for your paper RPG, over the internet.</p>
 
       @if (error()) {
-        <p class="error" role="alert">{{ error() }}</p>
+        <p class="banner error" role="alert">{{ error() }}</p>
       }
 
       <div class="cards">
@@ -177,7 +177,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
             }}
           </h2>
           @if (inviteGone()) {
-            <p class="hint error-text" role="alert">
+            <p class="problem" role="alert">
               This invite link does not work any more: the GM may have made a new join code. Ask
               them for a new link.
             </p>
@@ -313,17 +313,17 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
       font-size: 2.4rem;
     }
     .logo {
-      filter: drop-shadow(0 0 14px #5b7cfa55);
+      filter: drop-shadow(0 0 14px color-mix(in srgb, var(--accent) 33%, transparent));
     }
     .tagline {
       color: var(--muted);
-      margin-top: 0.25rem;
+      margin-top: var(--space-xs);
     }
     .cards {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
       gap: var(--space-xl);
-      margin-top: 2rem;
+      margin-top: var(--space-2xl);
     }
     .card {
       display: flex;
@@ -345,11 +345,6 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
       display: flex;
       flex-direction: column;
       gap: var(--space-xs);
-      font-size: var(--text-sm);
-      color: var(--muted);
-    }
-    .hint {
-      margin: 0;
       font-size: var(--text-sm);
       color: var(--muted);
     }
@@ -388,13 +383,8 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
       flex-direction: column;
       gap: var(--space-2xs);
     }
-    .error-text {
-      color: var(--error);
-    }
-    .error {
-      background: #5a1d1d;
-      padding: var(--space-md) var(--space-lg);
-      border-radius: var(--radius);
+    .card .problem {
+      margin: 0;
     }
     a.button {
       display: inline-block;
@@ -404,7 +394,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
       padding: var(--space-sm) var(--space-md);
       border-radius: var(--radius);
       border: 1px solid transparent;
-      background: var(--accent);
+      background: var(--accent-fill);
       color: #fff;
     }
     a.button:hover {
@@ -417,14 +407,6 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
     .rename input {
       flex: 1;
       min-width: 0;
-    }
-    button.link {
-      padding: 0 var(--space-xs);
-      border: none;
-      background: none;
-      color: var(--accent);
-      text-decoration: underline;
-      cursor: pointer;
     }
     .sign-in {
       display: flex;

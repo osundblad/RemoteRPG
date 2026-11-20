@@ -67,7 +67,7 @@ const MARGIN = 8;
       <!-- eslint-disable-next-line @angular-eslint/template/click-events-have-key-events -- the click only keeps a label around the picker from toggling it -->
       <div
         #panel
-        class="panel"
+        class="panel floating"
         popover="manual"
         role="dialog"
         [attr.aria-label]="(label() ?? 'Color') + ' picker'"
@@ -215,28 +215,25 @@ const MARGIN = 8;
     }
     .value {
       padding: 0 var(--space-xs);
-      font-family: monospace;
+      font-family: var(--font-mono);
       font-size: var(--text-sm);
       color: var(--text);
       background: var(--field);
       border-radius: var(--radius-sm);
     }
+    /* A popover, so it lies in the top layer above everything: no z-index needed (it would have no effect). */
     .panel {
       position: fixed;
       inset: auto;
       margin: 0;
-      z-index: 1000;
       width: 15rem;
       padding: var(--space-sm);
       display: flex;
       flex-direction: column;
       gap: var(--space-sm);
       overflow: visible;
-      background: var(--panel);
       color: var(--text);
-      border: 1px solid var(--border-strong);
-      border-radius: var(--radius);
-      box-shadow: 0 10px 30px #000000aa;
+      box-shadow: var(--shadow-dialog);
       font-size: var(--text-sm);
     }
     .swatches {
@@ -262,10 +259,6 @@ const MARGIN = 8;
         linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, transparent);
       cursor: crosshair;
       touch-action: none;
-    }
-    .area:focus-visible {
-      outline: 2px solid var(--accent);
-      outline-offset: 2px;
     }
     .thumb {
       position: absolute;
@@ -326,7 +319,7 @@ const MARGIN = 8;
       flex: 1;
       min-width: 0;
       padding: var(--space-xs) var(--space-sm);
-      font-family: ui-monospace, monospace;
+      font-family: var(--font-mono);
     }
     .dropper {
       display: inline-flex;

@@ -111,7 +111,7 @@ describe('StateMenu', () => {
 
   it('closes on a press outside it', () => {
     const { root, closed } = create();
-    root.querySelector('.backdrop')!.dispatchEvent(new PointerEvent('pointerdown'));
+    root.querySelector('.menu-backdrop')!.dispatchEvent(new PointerEvent('pointerdown'));
     expect(closed()).toBe(1);
   });
 });

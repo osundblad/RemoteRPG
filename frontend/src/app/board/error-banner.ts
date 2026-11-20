@@ -12,7 +12,7 @@ import { Component, input, output } from '@angular/core';
       gap: var(--space-lg);
       align-items: center;
       padding: var(--space-sm) var(--space-lg);
-      background: #5a1d1d;
+      background: var(--error-bg);
     }
   `,
   host: { role: 'alert' },
