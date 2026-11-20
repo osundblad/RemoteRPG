@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BoardStore } from '../core/board.store';
 import { HitLocationTable, HitPoints } from '../core/models';
+import { ConfirmService } from '../ui/confirm';
 import { uncoveredRolls } from './hit-location-table-dialog';
 import { HitLocationsEditor } from './hit-locations-editor';
 
@@ -103,8 +104,30 @@ describe('HitLocationsEditor', () => {
     const dialogProblem = () => text('[role=dialog] .problem');
     /** What the editor says is wrong, below the tables, or null. */
     const problem = () => text('app-save-bar .problem');
-    return { fixture, root, button, field, type, click, names, text, dialogProblem, problem };
+    /** Answers the question the editor asked through the ConfirmService. */
+    const answer = async (confirmed: boolean) => {
+      TestBed.inject(ConfirmService).answer(confirmed);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+    };
+    return {
+      fixture,
+      root,
+      button,
+      field,
+      type,
+      click,
+      names,
+      text,
+      dialogProblem,
+      problem,
+      answer,
+    };
   }
+
+  /** The question the editor asks, or null. */
+  const question = () => TestBed.inject(ConfirmService).question();
 
   const totalHp = (root: HTMLElement) =>
     root.querySelector('.total input[type=checkbox]') as HTMLInputElement | null;
@@ -515,31 +538,40 @@ describe('HitLocationsEditor', () => {
     });
 
     it('deletes a saved table only once the GM agrees', async () => {
-      const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false);
-      const { root, click } = create(both);
+      const { root, click, answer } = create(both);
       await click('Delete table Beast');
-      expect(confirm).toHaveBeenCalledWith(expect.stringContaining('Delete the table Beast?'));
-      expect(confirm).toHaveBeenCalledWith(expect.stringContaining('go over to Humanoid'));
+      expect(question()).toEqual({
+        heading: 'Delete the table Beast?',
+        message:
+          'PCs and NPCs using it go over to Humanoid once saved; their HP in it are kept should it come back.',
+        confirmLabel: 'Delete',
+      });
+      await answer(false);
       expect(tableNames(root)).toEqual(['Humanoid', 'Beast']);
 
-      confirm.mockReturnValueOnce(true);
       await click('Delete table Beast');
+      await answer(true);
       expect(tableNames(root)).toEqual(['Humanoid']);
       await click('Save');
       expect(saveHitPoints).toHaveBeenCalledWith(humanoid);
-      confirm.mockRestore();
+    });
+
+    it('says when PCs and NPCs are left without hit locations', async () => {
+      const { click } = create();
+      await click('Delete table Humanoid');
+      expect(question()?.message).toBe(
+        'PCs and NPCs using it have no hit locations once saved; their HP in it are kept should it come back.',
+      );
     });
 
     it('deletes a table not yet saved without asking', async () => {
-      const confirm = vi.spyOn(window, 'confirm');
       const { root, click, type, field } = create();
       await click('Add table');
       type(field('Table name'), 'Bird');
       await click('Add');
       await click('Delete table Bird');
-      expect(confirm).not.toHaveBeenCalled();
+      expect(question()).toBeNull();
       expect(tableNames(root)).toEqual(['Humanoid']);
-      confirm.mockRestore();
     });
 
     describe('files', () => {
@@ -644,22 +676,25 @@ describe('HitLocationsEditor', () => {
     });
 
     it('saves a renamed table only once the GM agrees', async () => {
-      const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false);
-      const { click, type, field } = create(both);
+      const { click, type, field, answer } = create(both);
       await click('Edit table Beast');
       type(field('Table name'), 'Horse');
       await click('Done');
       await click('Save');
-      expect(confirm).toHaveBeenCalledWith(expect.stringContaining('Rename Beast to Horse?'));
+      expect(question()).toEqual({
+        heading: 'Rename Beast to Horse?',
+        message: 'Sheet and campaign settings files with the old name will not find the table.',
+        confirmLabel: 'Save and rename',
+      });
+      await answer(false);
       expect(saveHitPoints).not.toHaveBeenCalled();
 
-      confirm.mockReturnValueOnce(true);
       await click('Save');
+      await answer(true);
       expect(saveHitPoints).toHaveBeenCalledWith({
         ...both,
         tables: [table, { ...beast, name: 'Horse' }],
       });
-      confirm.mockRestore();
     });
   });
 });

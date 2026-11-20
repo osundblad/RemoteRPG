@@ -1,4 +1,4 @@
-import { Component, effect, HostListener, inject, signal } from '@angular/core';
+import { Component, effect, inject, signal } from '@angular/core';
 import { InfoTip } from '../ui/info-tip';
 import { PageHeader } from '../ui/page-header';
 import { HasUnsavedChanges, UnsavedDrafts } from '../ui/unsaved-drafts';
@@ -40,8 +40,8 @@ function storeOpen(open: readonly Fold[]): void {
 /**
  * GM: what is saved for the campaign and used by everybody in it, apart from the preferences each user keeps in their
  * own browser (the Settings page): its name, and the rules every character sheet follows (PC/NPC states, hit points,
- * stats, derived values, skills and the gear library). Each section is saved on its own; leaving the page with one
- * unsaved asks first ({@link unsavedChangesGuard} on its route).
+ * stats, derived values, skills and the gear library). Each section is saved on its own; leaving the page or closing
+ * the tab with one unsaved asks first ({@link UnsavedDrafts}, and {@link unsavedChangesGuard} on its route).
  */
 @Component({
   selector: 'app-campaign-page',
@@ -248,13 +248,6 @@ export class CampaignPage implements HasUnsavedChanges {
   /** Whether a section has changes that are not saved. */
   hasUnsavedChanges(): boolean {
     return this.drafts.any();
-  }
-
-  @HostListener('window:beforeunload', ['$event'])
-  protected beforeUnload(event: BeforeUnloadEvent): void {
-    if (this.hasUnsavedChanges()) {
-      event.preventDefault();
-    }
   }
 
   protected setOpen(fold: Fold, event: Event): void {

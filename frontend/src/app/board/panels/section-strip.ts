@@ -1,6 +1,7 @@
-import { Component, ElementRef, inject, input, output, signal } from '@angular/core';
+import { Component, ElementRef, inject, input, output } from '@angular/core';
 import { Icon } from '../../ui/icon';
 import { IconName } from '../../ui/icons';
+import { ReorderRow, RowReorder } from '../../ui/row-reorder';
 
 export interface StripSection<T extends string = string> {
   id: T;
@@ -10,8 +11,8 @@ export interface StripSection<T extends string = string> {
   badge?: number;
 }
 
-/** The drag data type of a strip button, so only sections can be dropped on sections. */
-const SECTION_TYPE = 'application/x-rrpg-section';
+/** Numbers the strips, so a section is only dropped on the strip it was dragged from. */
+let nextStripId = 0;
 
 /**
  * The column of section icons on the outer edge of a board panel, as in an IDE: clicking an icon shows that section,
@@ -20,14 +21,17 @@ const SECTION_TYPE = 'application/x-rrpg-section';
  */
 @Component({
   selector: 'app-section-strip',
-  imports: [Icon],
+  imports: [Icon, ReorderRow],
   template: `
-    @for (s of sections(); track s.id) {
+    @for (s of sections(); track s.id; let i = $index) {
       <button
+        #button
         type="button"
+        data-reorder-handle
+        [appReorderRow]="reorder"
+        [reorderIndex]="i"
+        [reorderCount]="sections().length"
         [class.active]="s.id === active() || s.id === pinned()"
-        [class.drop-before]="dropAt()?.id === s.id && !dropAt()!.after"
-        [class.drop-after]="dropAt()?.id === s.id && dropAt()!.after"
         [attr.aria-pressed]="s.id === active() || s.id === pinned()"
         [attr.aria-label]="s.label + ' section'"
         [attr.aria-description]="s.id === pinned() ? 'pinned' : s.badge ? s.badge + ' new' : null"
@@ -40,12 +44,9 @@ const SECTION_TYPE = 'application/x-rrpg-section';
         "
         [attr.draggable]="reorderable() ? 'true' : null"
         (click)="picked.emit(s.id)"
-        (keydown)="onKey($event, s.id)"
-        (dragstart)="onDragStart($event, s.id)"
-        (dragover)="onDragOver($event, s.id)"
-        (dragleave)="dropAt.set(null)"
-        (dragend)="dropAt.set(null)"
-        (drop)="onDrop($event, s.id)"
+        (keydown)="onKey($event, i)"
+        (dragstart)="reorderable() && reorder.start($event, i, button)"
+        (dragend)="reorder.end()"
       >
         <app-icon [name]="s.icon" [size]="20" />
         @if (s.badge) {
@@ -125,65 +126,34 @@ export class SectionStrip {
   readonly reorderable = input(false);
   /** An icon was clicked; the parent shows its section, or hides the panel when it was the shown one. */
   readonly picked = output<string>();
-  /** A section was dropped on another one: it goes before or after that one. */
+  /** A section was dragged onto another one, or moved past it with Alt+Up/Down: it goes before or after that one. */
   readonly moved = output<{ id: string; target: string; after: boolean }>();
-  /** Alt and an arrow key asked to move a section one place up (-1) or down (1). */
-  readonly nudged = output<{ id: string; delta: -1 | 1 }>();
 
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  protected readonly dropAt = signal<{ id: string; after: boolean } | null>(null);
+  protected readonly reorder = new RowReorder(
+    `application/x-rrpg-section-${nextStripId++}`,
+    (from, to) => {
+      const ids = this.sections().map((s) => s.id);
+      this.moved.emit({ id: ids[from], target: ids[to], after: to > from });
+    },
+  );
 
-  protected onKey(event: KeyboardEvent, id: string): void {
+  /** Alt+Up/Down moves the section, when the strip is reorderable; Up and Down alone move the focus. */
+  protected onKey(event: KeyboardEvent, index: number): void {
+    if (event.altKey) {
+      if (this.reorderable()) {
+        this.reorder.key(event, index, this.sections().length);
+      }
+      return;
+    }
     if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') {
       return;
     }
     event.preventDefault();
-    const delta = event.key === 'ArrowUp' ? -1 : 1;
-    const ids = this.sections().map((s) => s.id);
-    if (event.altKey) {
-      if (this.reorderable()) {
-        this.nudged.emit({ id, delta });
-      }
-      return;
-    }
-    const next = ids.indexOf(id) + delta;
-    if (next >= 0 && next < ids.length) {
+    const next = index + (event.key === 'ArrowUp' ? -1 : 1);
+    if (next >= 0 && next < this.sections().length) {
       this.host.nativeElement.querySelectorAll('button')[next]?.focus();
     }
-  }
-
-  protected onDragStart(event: DragEvent, id: string): void {
-    if (!this.reorderable() || !event.dataTransfer) {
-      return;
-    }
-    event.dataTransfer.setData(SECTION_TYPE, id);
-    event.dataTransfer.effectAllowed = 'move';
-  }
-
-  protected onDragOver(event: DragEvent, id: string): void {
-    if (!this.reorderable() || !event.dataTransfer?.types.includes(SECTION_TYPE)) {
-      return;
-    }
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'move';
-    this.dropAt.set({ id, after: this.isLowerHalf(event) });
-  }
-
-  protected onDrop(event: DragEvent, target: string): void {
-    this.dropAt.set(null);
-    const id = this.reorderable() ? event.dataTransfer?.getData(SECTION_TYPE) : '';
-    if (!id) {
-      return;
-    }
-    event.preventDefault();
-    if (id !== target) {
-      this.moved.emit({ id, target, after: this.isLowerHalf(event) });
-    }
-  }
-
-  private isLowerHalf(event: DragEvent): boolean {
-    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-    return event.clientY > rect.top + rect.height / 2;
   }
 }
 
@@ -255,20 +225,4 @@ export function withSectionMoved<T extends string>(
   }
   rest.splice(rest.indexOf(target as T) + (after ? 1 : 0), 0, id as T);
   return rest;
-}
-
-/** {@code order} with {@code id} swapped with its neighbour; null when there is none that way. */
-export function withSectionNudged<T extends string>(
-  order: readonly T[],
-  id: string,
-  delta: -1 | 1,
-): T[] | null {
-  const next = [...order];
-  const from = next.indexOf(id as T);
-  const to = from + delta;
-  if (from < 0 || to < 0 || to >= next.length) {
-    return null;
-  }
-  [next[from], next[to]] = [next[to], next[from]];
-  return next;
 }

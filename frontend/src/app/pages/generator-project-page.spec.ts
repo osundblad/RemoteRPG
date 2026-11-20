@@ -1,7 +1,8 @@
 import { TestBed } from '@angular/core/testing';
-import { ActivatedRoute, convertToParamMap, Router } from '@angular/router';
-import { of } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
+import { HttpErrorResponse } from '@angular/common/http';
+import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
+import { Observable, of, throwError } from 'rxjs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   GeneratorForm,
   GeneratorProject,
@@ -74,10 +75,9 @@ async function render(mine = true, overrides: Record<string, unknown> = {}) {
     addSamples: vi.fn(() => of<GeneratorUploadResult | null>(null)),
   };
   Object.assign(api, overrides);
-  const router = { navigate: vi.fn(async () => true) };
   TestBed.configureTestingModule({
     providers: [
-      { provide: Router, useValue: router },
+      provideRouter([]),
       {
         provide: ActivatedRoute,
         useValue: { snapshot: { paramMap: convertToParamMap({ projectId: 'p1' }) } },
@@ -85,6 +85,8 @@ async function render(mine = true, overrides: Record<string, unknown> = {}) {
       { provide: GeneratorApiService, useValue: api },
     ],
   });
+  const router = TestBed.inject(Router);
+  vi.spyOn(router, 'navigate').mockResolvedValue(true);
   const fixture = TestBed.createComponent(GeneratorProjectPage);
   const settle = async () => {
     await new Promise((resolve) => setTimeout(resolve));
@@ -170,16 +172,97 @@ describe('GeneratorProjectPage', () => {
     expect(buttons.every((b) => b.classList.contains('ellipsis'))).toBe(true);
   });
 
-  it('goes back to the projects or the board with worded buttons', async () => {
-    const { root, router } = await render();
+  it('links back to the projects or the board with worded links in the page header', async () => {
+    const { root } = await render();
     const back = (label: string) =>
-      root.querySelector<HTMLButtonElement>(`header [aria-label="${label}"]`)!;
+      root.querySelector<HTMLAnchorElement>(`app-page-header a[aria-label="${label}"]`)!;
     expect(back('Back to the projects').textContent?.trim()).toBe('Projects');
+    expect(back('Back to the projects').getAttribute('href')).toBe('/generator');
     expect(back('Back to board').textContent?.trim()).toBe('Board');
-    back('Back to the projects').click();
-    expect(router.navigate).toHaveBeenCalledWith(['/generator']);
-    back('Back to board').click();
-    expect(router.navigate).toHaveBeenCalledWith(['/board']);
+    expect(back('Back to board').getAttribute('href')).toBe('/board');
+    expect(root.querySelector('app-page-header h1')?.textContent).toBe('Enchanted wood');
+    expect(root.querySelector('app-page-header .meta')?.textContent).toBe('Private');
+  });
+
+  describe('editing the project', () => {
+    /** The page, attached so that the focus can be checked. */
+    let attached: HTMLElement | undefined;
+
+    async function open(updateProject = vi.fn((): Observable<GeneratorProject> => of(project))) {
+      const page = await render(true, { updateProject });
+      attached = page.root;
+      document.body.appendChild(page.root);
+      const edit = () => page.root.querySelector<HTMLButtonElement>('[aria-label="Edit project"]');
+      const field = (label: string) =>
+        page.root.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
+      edit()!.click();
+      await page.settle();
+      return { ...page, edit, field, updateProject };
+    }
+
+    afterEach(() => attached?.remove());
+
+    it('puts the cursor in the name, and Escape leaves it as it was with the focus back on the edit button', async () => {
+      const { fixture, root, edit, field, updateProject, settle } = await open();
+      const page = fixture.componentInstance;
+      expect(page.editingProject()).toBe(true);
+      expect(document.activeElement).toBe(field('Project name'));
+      expect(root.querySelector('app-page-header h1')).toBeNull();
+
+      field('Project description')!.value = 'Typed';
+      field('Project description')!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+      );
+      await settle();
+
+      expect(page.editingProject()).toBe(false);
+      expect(field('Project name')).toBeNull();
+      expect(updateProject).not.toHaveBeenCalled();
+      expect(root.querySelector('app-page-header h1')?.textContent).toBe('Enchanted wood');
+      expect(document.activeElement).toBe(edit());
+    });
+
+    it('saves it, says in the form why the server refused it, and puts the focus back once saved', async () => {
+      const updateProject = vi
+        .fn<() => Observable<GeneratorProject>>()
+        .mockReturnValueOnce(
+          throwError(
+            () => new HttpErrorResponse({ status: 409, error: { message: 'Name taken' } }),
+          ),
+        )
+        .mockReturnValueOnce(
+          of({ ...project, name: 'Dark wood', description: 'Paths', isPublic: true }),
+        );
+      const { root, edit, field, settle } = await open(updateProject);
+      const save = () => root.querySelector<HTMLButtonElement>('.project-form [type="submit"]')!;
+      const type = (label: string, text: string) => {
+        field(label)!.value = text;
+        field(label)!.dispatchEvent(new Event('input'));
+      };
+      type('Project name', ' Dark wood ');
+      type('Project description', 'Paths');
+      await settle();
+
+      save().click();
+      await settle();
+      expect(root.querySelector('.project-form [role="alert"]')?.textContent).toContain(
+        'Name taken',
+      );
+      expect(field('Project name')).not.toBeNull();
+
+      save().click();
+      await settle();
+      expect(updateProject).toHaveBeenLastCalledWith('p1', {
+        name: 'Dark wood',
+        description: 'Paths',
+        isPublic: false,
+      });
+      expect(field('Project name')).toBeNull();
+      expect(root.querySelector('app-page-header h1')?.textContent).toBe('Dark wood');
+      expect(root.querySelector('app-page-header p')?.textContent).toBe('Paths');
+      expect(root.querySelector('app-page-header .meta')?.textContent).toBe('Public');
+      expect(document.activeElement).toBe(edit());
+    });
   });
 
   it('opens the first table with its warnings', async () => {
@@ -274,6 +357,141 @@ describe('GeneratorProjectPage', () => {
     expect(JSON.parse(reverted.value)).toEqual(paths.table);
     expect(button('Design')!.disabled).toBe(false);
     expect(fixture.componentInstance.hasUnsavedChanges()).toBe(false);
+  });
+
+  describe('table tabs', () => {
+    const tabs = (root: HTMLElement) => [
+      ...root.querySelectorAll<HTMLButtonElement>('[role=tablist] > [role=tab]'),
+    ];
+    const selected = (root: HTMLElement) =>
+      root.querySelector('[role=tab][aria-selected=true]')?.textContent?.trim();
+    const press = (tab: HTMLElement, key: string) =>
+      tab.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+
+    it('are a tab list with only the selected tab in the Tab order, naming the panel it shows', async () => {
+      const { root, fixture } = await render();
+      expect(root.querySelector('[role=tablist]')?.getAttribute('aria-label')).toBe('Table view');
+      const [design, raw] = tabs(root);
+      expect([design.textContent?.trim(), raw.textContent?.trim()]).toEqual(['Design', 'Raw']);
+      expect(design.getAttribute('aria-selected')).toBe('true');
+      expect(raw.getAttribute('aria-selected')).toBe('false');
+      expect([design.tabIndex, raw.tabIndex]).toEqual([0, -1]);
+      expect(design.getAttribute('aria-controls')).toBe('table-panel');
+      const panel = root.querySelector('[role=tabpanel]')!;
+      expect(panel.id).toBe('table-panel');
+      expect(panel.getAttribute('aria-labelledby')).toBe(design.id);
+
+      raw.click();
+      fixture.detectChanges();
+      expect([design.tabIndex, raw.tabIndex]).toEqual([-1, 0]);
+      expect(panel.getAttribute('aria-labelledby')).toBe(raw.id);
+    });
+
+    it('move with the arrow keys, round from the last to the first, and with Home and End', async () => {
+      const { root, fixture } = await render();
+      const [design, raw] = tabs(root);
+      const steps: [HTMLElement, string, HTMLElement][] = [
+        [design, 'ArrowRight', raw],
+        [raw, 'ArrowRight', design],
+        [design, 'ArrowLeft', raw],
+        [raw, 'Home', design],
+        [design, 'End', raw],
+      ];
+      for (const [from, key, to] of steps) {
+        press(from, key);
+        fixture.detectChanges();
+        expect(selected(root), `${key} from ${from.textContent?.trim()}`).toBe(
+          to.textContent?.trim(),
+        );
+        expect(document.activeElement).toBe(to);
+      }
+    });
+
+    it('do not move to Design while the JSON is broken', async () => {
+      const { root, fixture } = await render();
+      const [, raw] = tabs(root);
+      raw.click();
+      fixture.detectChanges();
+      const text = root.querySelector('textarea[aria-label="Table JSON"]') as HTMLTextAreaElement;
+      text.value = '{"name": "paths",';
+      text.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      raw.focus();
+
+      press(raw, 'ArrowRight');
+      fixture.detectChanges();
+
+      expect(selected(root)).toBe('Raw');
+      expect(document.activeElement).toBe(raw);
+    });
+  });
+
+  describe('unsaved changes', () => {
+    /** Whether the browser would ask before the tab is closed or reloaded. */
+    function unloadAsks(): boolean {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    }
+
+    it('has the browser ask before closing the tab while the table is unsaved', async () => {
+      const { root, fixture } = await render();
+      expect(unloadAsks()).toBe(false);
+
+      const result = root.querySelector('input.result') as HTMLInputElement;
+      result.value = 'ends';
+      result.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(unloadAsks()).toBe(true);
+
+      fixture.destroy();
+      expect(unloadAsks()).toBe(false);
+    });
+
+    it("counts a change to the project's name and description, until it is saved or cancelled", async () => {
+      const updateProject = vi.fn((_: string, changes: Partial<GeneratorProject>) =>
+        of({ ...project, ...changes }),
+      );
+      const { root, fixture, button, settle } = await render(true, { updateProject });
+      const page = fixture.componentInstance;
+      const edit = () => {
+        (root.querySelector('[aria-label="Edit project"]') as HTMLButtonElement).click();
+        fixture.detectChanges();
+      };
+      const typeName = (name: string) => {
+        const input = root.querySelector('input[aria-label="Project name"]') as HTMLInputElement;
+        input.value = name;
+        input.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+      };
+
+      edit();
+      expect(page.hasUnsavedChanges()).toBe(false);
+      typeName('Dark wood');
+      expect(page.hasUnsavedChanges()).toBe(true);
+      expect(unloadAsks()).toBe(true);
+      typeName('Enchanted wood');
+      expect(page.hasUnsavedChanges()).toBe(false);
+
+      typeName('Dark wood');
+      button('Cancel')!.click();
+      fixture.detectChanges();
+      expect(page.hasUnsavedChanges()).toBe(false);
+      expect(unloadAsks()).toBe(false);
+
+      edit();
+      typeName('Dark wood');
+      (root.querySelector('form.project-form') as HTMLFormElement).dispatchEvent(
+        new Event('submit'),
+      );
+      await settle();
+      expect(updateProject).toHaveBeenCalledWith('p1', {
+        name: 'Dark wood',
+        description: '',
+        isPublic: false,
+      });
+      expect(page.hasUnsavedChanges()).toBe(false);
+    });
   });
 
   it('clears the warning once the missing table is uploaded, keeping unsaved changes', async () => {

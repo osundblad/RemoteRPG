@@ -10,11 +10,12 @@ import {
   viewChild,
 } from '@angular/core';
 import { ConnectionState } from '../core/board-socket.service';
+import { CopyButton } from '../ui/copy-button';
 import { Icon } from '../ui/icon';
 import { ToolDisplay } from './board-toolbar';
 import { solidColor } from './color-box';
 import { ConfirmDialog } from './confirm-dialog';
-import { copyInviteLink } from './invite-link';
+import { inviteLink } from './invite-link';
 
 /**
  * Top bar: campaign (the GM renames it with a double-click), who you are, Invite (GM: a box with the invite link and
@@ -23,7 +24,7 @@ import { copyInviteLink } from './invite-link';
  */
 @Component({
   selector: 'app-board-header',
-  imports: [Icon, ConfirmDialog],
+  imports: [Icon, ConfirmDialog, CopyButton],
   template: `
     @if (renaming()) {
       <input
@@ -79,9 +80,12 @@ import { copyInviteLink } from './invite-link';
               Join code <code>{{ code }}</code>
             </p>
             <div class="buttons">
-              <button type="button" class="small primary" (click)="copyInvite(code)">
-                {{ copied() ? 'Copied' : 'Copy invite link' }}
-              </button>
+              <app-copy-button
+                [text]="inviteLink(code)"
+                label="Copy invite link"
+                primary
+                fieldLabel="Invite link"
+              />
               <button
                 type="button"
                 class="small"
@@ -377,7 +381,7 @@ export class BoardHeader {
   /** GM: the Campaign page, with what the campaign shares with everybody in it. */
   readonly openCampaign = output<void>();
 
-  protected readonly copied = signal(false);
+  protected readonly inviteLink = inviteLink;
   /** Whether the invite box is open; Escape or a click elsewhere closes it. */
   protected readonly inviteOpen = signal(false);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
@@ -421,13 +425,6 @@ export class BoardHeader {
     const name = value.trim();
     if (name && name !== this.sessionName()) {
       this.renamed.emit(name);
-    }
-  }
-
-  protected async copyInvite(code: string): Promise<void> {
-    if (await copyInviteLink(code)) {
-      this.copied.set(true);
-      setTimeout(() => this.copied.set(false), 2000);
     }
   }
 }

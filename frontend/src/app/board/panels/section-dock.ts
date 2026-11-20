@@ -1,0 +1,161 @@
+import { computed, Signal, signal, WritableSignal } from '@angular/core';
+import {
+  inSavedOrder,
+  loadSection,
+  loadSectionOrder,
+  saveSection,
+  saveSectionOrder,
+  withSectionMoved,
+} from './section-strip';
+
+/** Where a section dock remembers its layout in this browser. */
+export interface SectionDockKeys {
+  /** The section picked last; empty while the panel is hidden. */
+  section: string;
+  /** The order the sections were dragged into. */
+  order: string;
+  /** Whether the pinnable section is pinned: "false" once unpinned, pinned while nothing is kept. */
+  pinned: string;
+}
+
+/** What a section dock is made of: its sections, the one it falls back on, the one that can be pinned, its keys. */
+export interface SectionDockOptions<T extends string> {
+  /** Every section the panel can have, for reading the remembered order back. */
+  names: readonly T[];
+  /** The sections the viewer has (by role and rules) in their own order; read in a computed, so it may use signals. */
+  available: () => readonly T[];
+  /** The section shown in a browser that never picked one, and in place of a picked one the viewer does not have. */
+  fallback: T;
+  /** The section that can be pinned, to stay in view beside whichever section is shown (Play, Dice). */
+  pinnable: T;
+  keys: SectionDockKeys;
+}
+
+/**
+ * What a board panel with a strip of section icons shows: one section at a time, picked with the icons, which can be
+ * dragged into another order; one section can be pinned to stay in view beside the one shown; and the whole panel can
+ * be put away (on a narrow screen, so the board stays in sight) and brought back. The section picked, the order and
+ * the pin are remembered in this browser under the keys given. The tools panel on the left and the side panel on the
+ * right each keep one; the page reads {@link open} and {@link shown} to arrange them.
+ */
+export class SectionDock<T extends string> {
+  /** The sections the viewer has, in the order they chose by dragging (remembered across page loads). */
+  readonly sections: Signal<readonly T[]>;
+  /** Whether the pinnable section stays in view beside the section shown; remembered in this browser. */
+  readonly pinned: Signal<boolean>;
+  /**
+   * The section picked, or the fallback when the viewer does not have the one picked (drawing was taken away, a
+   * player on the GM's browser); null while the panel is hidden, and while the pinned section is picked, as it is in
+   * view already.
+   */
+  readonly shown: Signal<T | null>;
+  /** Whether the panel shows anything: a section, or the pinned one, unless it was put away by {@link hide}. */
+  readonly open: Signal<boolean>;
+
+  private readonly options: SectionDockOptions<T>;
+  private readonly order: WritableSignal<readonly T[]>;
+  /** The section picked last, remembered across page loads; null while the panel is hidden. */
+  private readonly picked: WritableSignal<T | null>;
+  private readonly pinnedState: WritableSignal<boolean>;
+  /** Put away by {@link hide} (the pinned section too), until an icon is picked or a section is asked for. */
+  private readonly stowed = signal(false);
+  /** The section shown when the panel was last put away, to show again by {@link unhide}. */
+  private beforeHidden: T | null = null;
+
+  constructor(options: SectionDockOptions<T>) {
+    this.options = options;
+    const { keys, names, fallback, pinnable } = options;
+    this.order = signal(loadSectionOrder(keys.order, names));
+    this.picked = signal(loadSection<T>(keys.section, fallback));
+    this.pinnedState = signal(loadPinned(keys.pinned));
+    this.pinned = this.pinnedState.asReadonly();
+    this.sections = computed(() => inSavedOrder(options.available(), this.order()));
+    this.shown = computed(() => {
+      const picked = this.picked();
+      const section = picked === null ? null : this.sections().includes(picked) ? picked : fallback;
+      return section === pinnable && this.pinned() ? null : section;
+    });
+    this.open = computed(() => !this.stowed() && (this.shown() !== null || this.pinned()));
+  }
+
+  /**
+   * Shows the section of the clicked icon; clicking the shown one hides the panel. The pinned section is in view
+   * already: its icon only brings back a panel that was put away.
+   */
+  pick(id: string): void {
+    if (id === this.options.pinnable && this.pinned()) {
+      this.stowed.set(false);
+      return;
+    }
+    this.show(this.shown() === id ? null : (id as T));
+  }
+
+  /** Shows a section, as when its icon is picked, or hides the panel (null); brings back a panel put away. */
+  show(section: T | null): void {
+    this.stowed.set(false);
+    this.picked.set(section);
+    saveSection(this.options.keys.section, section);
+  }
+
+  /**
+   * Pins the pinnable section, or takes it back among the others. Pinning it from its own section leaves it alone in
+   * the panel until another section is picked; unpinning it while nothing else is shown shows it as the section it was.
+   */
+  setPinned(pinned: boolean): void {
+    this.pinnedState.set(pinned);
+    savePinned(this.options.keys.pinned, pinned);
+    if (pinned && this.picked() === this.options.pinnable) {
+      this.show(null);
+    } else if (!pinned && this.shown() === null) {
+      this.show(this.options.pinnable);
+    }
+  }
+
+  /** Hides the panel, the pinned section too, until an icon is picked (on a narrow screen, so the board is in sight). */
+  hide(): void {
+    const before = this.picked();
+    this.show(null);
+    this.stowed.set(true);
+    this.beforeHidden = before ?? this.beforeHidden;
+  }
+
+  /** Shows again what {@link hide} put away, unless another section was picked since (the screen got wide). */
+  unhide(): void {
+    if (!this.stowed()) {
+      return;
+    }
+    const section = this.beforeHidden;
+    this.stowed.set(false);
+    if (section && this.picked() === null) {
+      this.show(section);
+    }
+  }
+
+  /** Puts the dragged section before or after the one it was dropped on. */
+  move(id: string, target: string, after: boolean): void {
+    this.saveOrder(withSectionMoved(this.sections(), id, target, after));
+  }
+
+  private saveOrder(shown: readonly T[] | null): void {
+    if (shown) {
+      this.order.set(saveSectionOrder(this.options.keys.order, shown, this.order()));
+    }
+  }
+}
+
+/** Pinned unless this browser chose otherwise, so the pinnable section is in view from the start. */
+function loadPinned(key: string): boolean {
+  try {
+    return localStorage.getItem(key) !== 'false';
+  } catch {
+    return true;
+  }
+}
+
+function savePinned(key: string, pinned: boolean): void {
+  try {
+    localStorage.setItem(key, String(pinned));
+  } catch {
+    // Remembering the layout is a convenience only.
+  }
+}

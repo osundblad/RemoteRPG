@@ -24,6 +24,7 @@ import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.MapObjectDto;
+import se.eris.rrpg.remoterpg.dto.MoveNoteCommand;
 import se.eris.rrpg.remoterpg.dto.NoteDto;
 import se.eris.rrpg.remoterpg.dto.RemoveNoteCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveObjectCommand;
@@ -34,6 +35,7 @@ import se.eris.rrpg.remoterpg.dto.SessionSettings;
 import se.eris.rrpg.remoterpg.dto.SheetInput;
 import se.eris.rrpg.remoterpg.dto.StrokeDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
+import se.eris.rrpg.remoterpg.dto.UpdateNoteCommand;
 import se.eris.rrpg.remoterpg.dto.WallDto;
 import se.eris.rrpg.remoterpg.dto.WallIdCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
@@ -47,7 +49,6 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.assertj.core.api.Assertions.tuple;
 
 /**
  * Undo: what is deleted with an undo id is kept, and its deleter puts it back as it was, with its own ids; drawings
@@ -163,15 +164,20 @@ class UndoTests {
     }
 
     @Test
-    void putsBackANote() {
+    void putsBackANoteWithEverythingInIt() {
         UUID note = UUID.randomUUID();
         board.addNote(gm, sessionId, mapId, new AddNoteCommand(note, "Secret door", 40, 60));
+        board.moveNote(gm, sessionId, mapId, new MoveNoteCommand(note, 140, 160, true));
+        board.updateNote(gm, sessionId, mapId,
+                new UpdateNoteCommand(note, "Secret door", "A draught", "Behind the shelf", true));
         UUID undoId = UUID.randomUUID();
         board.removeNote(gm, sessionId, mapId, new RemoveNoteCommand(note, undoId));
+        assertThat(map().notes()).isEmpty();
 
         restore(gm, undoId);
 
-        assertThat(map().notes()).extracting(NoteDto::id, NoteDto::title).containsExactly(tuple(note, "Secret door"));
+        assertThat(map().notes()).containsExactly(
+                new NoteDto(note, "Secret door", "A draught", "Behind the shelf", 140, 160, true));
     }
 
     @Nested

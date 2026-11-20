@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { of } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { GeneratorProject } from '../core/generator';
@@ -45,11 +45,9 @@ async function render(
     deleteProject: vi.fn(() => of(undefined)),
   };
   TestBed.configureTestingModule({
-    providers: [
-      { provide: Router, useValue: { navigate } },
-      { provide: GeneratorApiService, useValue: api },
-    ],
+    providers: [provideRouter([]), { provide: GeneratorApiService, useValue: api }],
   });
+  vi.spyOn(TestBed.inject(Router), 'navigate').mockImplementation(navigate);
   const fixture = TestBed.createComponent(GeneratorPage);
   fixture.detectChanges();
   await fixture.whenStable();

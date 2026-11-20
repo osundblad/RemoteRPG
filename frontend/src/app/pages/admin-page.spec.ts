@@ -1,7 +1,8 @@
-import { signal } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { signal, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
-import { of, Subject, throwError } from 'rxjs';
+import { provideRouter, Router } from '@angular/router';
+import { Observable, of, Subject, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiService } from '../core/api.service';
 import { BoardStore } from '../core/board.store';
@@ -69,7 +70,7 @@ async function render(
   const enter = vi.fn();
   const remember = vi.fn();
   const deleteAdminSession = vi.fn(() => of(void 0));
-  const setCampaignOwner = vi.fn(() => of(void 0));
+  const setCampaignOwner = vi.fn((): Observable<void> => of(void 0));
   const adminSessionImages = vi.fn((_sessionId: string) => of(images));
   const adminSessions = vi.fn(() => of(campaigns));
   const adminEnter = vi.fn((sessionId: string) => of({ ...importedInfo, sessionId }));
@@ -106,9 +107,10 @@ async function render(
       },
       { provide: BoardStore, useValue: { me, enter, leave: vi.fn(async () => undefined) } },
       { provide: RejoinKeysService, useValue: { remember } },
-      { provide: Router, useValue: { navigate } },
+      provideRouter([]),
     ],
   });
+  vi.spyOn(TestBed.inject(Router), 'navigate').mockImplementation(navigate);
   const fixture = TestBed.createComponent(AdminPage);
   fixture.detectChanges();
   await fixture.whenStable();
@@ -129,6 +131,10 @@ async function render(
     navigate,
   };
 }
+
+/** The owner of The Lost Mine, as shown in its row: double-click it (or press F2) to change it. */
+const ownerOf = (root: HTMLElement) =>
+  root.querySelector('[aria-label^="Owner of The Lost Mine:"]') as HTMLElement;
 
 describe('AdminPage', () => {
   it('lists session details', async () => {
@@ -214,7 +220,7 @@ describe('AdminPage', () => {
       [...root.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Users'),
     ).toBe(true);
 
-    const owner = root.querySelector('.owner-email') as HTMLElement;
+    const owner = ownerOf(root);
     expect(owner.title).toBe('Double-click to change');
     expect(root.querySelector('tbody')?.textContent).not.toContain('Change');
     owner.dispatchEvent(new MouseEvent('dblclick'));
@@ -238,7 +244,7 @@ describe('AdminPage', () => {
     );
     document.body.appendChild(root);
     try {
-      (root.querySelector('.owner-email') as HTMLElement).dispatchEvent(new MouseEvent('dblclick'));
+      ownerOf(root).dispatchEvent(new MouseEvent('dblclick'));
       fixture.detectChanges();
       await fixture.whenStable();
       const input = root.querySelector(
@@ -252,10 +258,60 @@ describe('AdminPage', () => {
 
       expect(root.querySelector('input[aria-label="New owner of The Lost Mine"]')).toBeNull();
       expect(setCampaignOwner).not.toHaveBeenCalled();
-      expect(document.activeElement).toBe(root.querySelector('.owner-email'));
+      expect(document.activeElement).toBe(ownerOf(root));
     } finally {
       root.remove();
     }
+  });
+
+  it('says under the email why the owner was not changed, and puts the focus back on the owner once it is', async () => {
+    const { root, fixture, setCampaignOwner } = await render(
+      [{ ...campaign, ownerEmail: 'olle@example.com' }],
+      { loginRequired: true, canHost: true, email: 'olle@example.com', role: 'SUPERADMIN' },
+    );
+    setCampaignOwner.mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 404 })));
+    document.body.appendChild(root);
+    try {
+      ownerOf(root).dispatchEvent(new KeyboardEvent('keydown', { key: 'F2' }));
+      fixture.detectChanges();
+      await fixture.whenStable();
+      const input = () =>
+        root.querySelector<HTMLInputElement>('input[aria-label="New owner of The Lost Mine"]');
+      input()!.value = 'nobody@example.com';
+      input()!.form!.requestSubmit();
+      await fixture.whenStable();
+      fixture.detectChanges();
+
+      expect(input()!.closest('td')?.querySelector('[role="alert"]')?.textContent).toBe(
+        'nobody@example.com is not an approved user.',
+      );
+      expect(root.querySelector('main > .problem')).toBeNull();
+
+      input()!.value = 'alice@example.com';
+      input()!.form!.requestSubmit();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(input()).toBeNull();
+      expect(root.querySelector('[role="alert"]')).toBeNull();
+      expect(ownerOf(root).textContent).toBe('alice@example.com');
+      expect(document.activeElement).toBe(ownerOf(root));
+    } finally {
+      root.remove();
+    }
+  });
+
+  it('links back to the board from a campaign, and home for an admin in none', async () => {
+    const { root, fixture } = await render();
+    const back = () => root.querySelector('app-page-header a');
+    expect(back()?.getAttribute('aria-label')).toBe('Back to board');
+    expect(back()?.getAttribute('href')).toBe('/board');
+
+    (TestBed.inject(BoardStore).me as WritableSignal<SessionInfo | null>).set(null);
+    fixture.detectChanges();
+    expect(back()?.getAttribute('aria-label')).toBe('Back to the home page');
+    expect(back()?.getAttribute('href')).toBe('/');
   });
 
   it('opens the owner for changing with F2 too, for the keyboard', async () => {
@@ -265,9 +321,7 @@ describe('AdminPage', () => {
       email: 'olle@example.com',
       role: 'SUPERADMIN',
     });
-    (root.querySelector('.owner-email') as HTMLElement).dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'F2' }),
-    );
+    ownerOf(root).dispatchEvent(new KeyboardEvent('keydown', { key: 'F2' }));
     fixture.detectChanges();
     expect(root.querySelector('input[aria-label="New owner of The Lost Mine"]')).not.toBeNull();
   });

@@ -67,13 +67,33 @@ describe('CampaignNameEditor', () => {
   });
 
   it('saves with Enter', async () => {
-    const { input, type, settle } = create();
+    const { root, input, type, settle } = create();
     type('Drakjakten');
 
     input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     await settle();
 
     expect(renameCampaign).toHaveBeenCalledWith('Drakjakten');
+    expect(root.querySelector('.saved')?.textContent).toBe('Saved');
+  });
+
+  it('stops showing Saved once the name is changed, also when it is reverted', async () => {
+    const { fixture, root, button, type, settle } = create();
+    type('Drakjakten');
+    button('Save').click();
+    await settle();
+    expect(root.querySelector('.saved')).not.toBeNull();
+
+    type('Drakjakten och mer');
+    expect(root.querySelector('.saved')).toBeNull();
+    button('Revert').click();
+    fixture.detectChanges();
+    expect(root.querySelector('.saved')).toBeNull();
+
+    type('Drakjakten igen');
+    button('Save').click();
+    await settle();
+    expect(root.querySelector('.saved')).not.toBeNull();
   });
 
   it('does not save a blank name, and says why', () => {

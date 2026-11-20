@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { provideRouter, withHashLocation } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ObjectRenderer } from '../objects/object-renderer';
 import { unzip } from '../../testing/zip';
@@ -12,7 +13,12 @@ function render() {
     png: vi.fn(async () => PNG),
     ready: vi.fn(async () => undefined),
   };
-  TestBed.configureTestingModule({ providers: [{ provide: ObjectRenderer, useValue: renderer }] });
+  TestBed.configureTestingModule({
+    providers: [
+      provideRouter([], withHashLocation()),
+      { provide: ObjectRenderer, useValue: renderer },
+    ],
+  });
   const fixture = TestBed.createComponent(ObjectGeneratorPage);
   fixture.detectChanges();
   const el = fixture.nativeElement as HTMLElement;
@@ -45,6 +51,13 @@ describe('ObjectGeneratorPage', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     TestBed.resetTestingModule();
+  });
+
+  it('links to the image library in the app, and back home for a visitor in no campaign', () => {
+    const { el } = render();
+    const href = (selector: string) => el.querySelector(selector)?.getAttribute('href');
+    expect(href('.hint a')).toBe('#/library');
+    expect(href('app-page-header a[aria-label="Back to the home page"]')).toBe('#/');
   });
 
   it('offers the settings of each kind of object, some only where they apply', () => {

@@ -72,7 +72,6 @@ export class CampaignNameEditor {
 
   protected edit(event: Event): void {
     this.draft.set((event.target as HTMLInputElement).value);
-    this.saved.set(false);
     this.error.set(null);
   }
 

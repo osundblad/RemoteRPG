@@ -1,5 +1,6 @@
 import { Component, input, output } from '@angular/core';
 import { StatModifierStyle } from '../../../core/models';
+import { Stepper } from '../../../ui/stepper';
 import { ChangedValue, ModifiedValue } from './modified-value';
 import { STATS_GRID_STYLES } from './sheet-styles';
 
@@ -14,12 +15,12 @@ export interface StatRow extends ChangedValue {
 }
 
 /**
- * The sheet's stats. Unless read only, - and + by an abbreviation lower or raise the stat temporarily, and clicking a
- * temporarily changed value takes the change away.
+ * The sheet's stats. Unless read only, − and + by an abbreviation lower or raise the stat temporarily (from 0 to the
+ * highest value), and clicking a temporarily changed value takes the change away.
  */
 @Component({
   selector: 'app-sheet-stats',
-  imports: [ModifiedValue],
+  imports: [ModifiedValue, Stepper],
   template: `
     <dl class="stats" aria-label="Stats">
       @for (row of rows(); track row.abbreviation) {
@@ -28,26 +29,15 @@ export interface StatRow extends ChangedValue {
             @if (readOnly()) {
               <span class="abbreviation">{{ row.abbreviation }}</span>
             } @else {
-              <button
-                type="button"
-                class="step"
-                [attr.aria-label]="'Lower ' + row.name"
-                [title]="'Lower ' + row.name + ' temporarily'"
-                [disabled]="row.temporary <= 0"
-                (click)="stepped.emit({ statId: row.statId, step: -1 })"
+              <app-stepper
+                [value]="row.temporary"
+                [max]="maxValue()"
+                [less]="'Lower ' + row.name + ' temporarily'"
+                [more]="'Raise ' + row.name + ' temporarily'"
+                (valueChange)="stepped.emit({ statId: row.statId, step: $event - row.temporary })"
               >
-                -</button
-              ><span class="abbreviation">{{ row.abbreviation }}</span
-              ><button
-                type="button"
-                class="step"
-                [attr.aria-label]="'Raise ' + row.name"
-                [title]="'Raise ' + row.name + ' temporarily'"
-                [disabled]="row.temporary >= maxValue()"
-                (click)="stepped.emit({ statId: row.statId, step: 1 })"
-              >
-                +
-              </button>
+                <span class="abbreviation">{{ row.abbreviation }}</span>
+              </app-stepper>
             }
           </dt>
           <dd [attr.aria-label]="row.title">
@@ -92,28 +82,17 @@ export interface StatRow extends ChangedValue {
         color: var(--muted);
         font-size: var(--text-xs);
       }
-      .step {
-        padding: 0 var(--space-xs);
-        border: none;
-        background: none;
-        color: var(--accent-text);
-        font-size: var(--text-sm);
-        font-weight: 700;
-        line-height: 1;
-        cursor: pointer;
-        opacity: 0;
+      /* The − and + show while the pointer is over the stat (or one has the keyboard focus). */
+      .stats div {
+        --stepper-buttons-opacity: 0;
       }
-      .stats div:hover .step:not(:disabled),
-      .step:focus-visible {
-        opacity: 1;
+      .stats div:hover {
+        --stepper-buttons-opacity: 1;
       }
       @media (hover: none) {
-        .step:not(:disabled) {
-          opacity: 1;
+        .stats div {
+          --stepper-buttons-opacity: 1;
         }
-      }
-      .step:disabled {
-        cursor: default;
       }
       .stats dd {
         margin: 0;
@@ -132,7 +111,7 @@ export class SheetStats {
   readonly readOnly = input(false);
   readonly maxValue = input.required<number>();
   readonly modifierStyle = input<StatModifierStyle>('CHEVRON');
-  /** - or + was pressed by a stat. */
+  /** − or + was pressed by a stat: the change to its temporary modifier. */
   readonly stepped = output<{ statId: string; step: number }>();
   /** A temporarily changed value was clicked: take the change away. */
   readonly modifierReset = output<string>();

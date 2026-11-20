@@ -1,7 +1,8 @@
 import { TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
-import { of, throwError } from 'rxjs';
-import { describe, expect, it, vi } from 'vitest';
+import { HttpErrorResponse } from '@angular/common/http';
+import { provideRouter } from '@angular/router';
+import { Observable, of, throwError } from 'rxjs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiService } from '../core/api.service';
 import { AdminUser, AuthStatus, ServerRole } from '../core/models';
 import { AdminUsersPage } from './admin-users-page';
@@ -36,7 +37,7 @@ async function render(role: ServerRole, list: AdminUser[] | Error = users) {
     role,
     displayName: 'me@example.com',
   };
-  const updateUser = vi.fn((id: string, change: Partial<AdminUser>) =>
+  const updateUser = vi.fn((id: string, change: Partial<AdminUser>): Observable<AdminUser> =>
     of({ ...users.find((u) => u.id === id)!, ...change }),
   );
   TestBed.configureTestingModule({
@@ -49,7 +50,7 @@ async function render(role: ServerRole, list: AdminUser[] | Error = users) {
           updateUser,
         },
       },
-      { provide: Router, useValue: { navigate: vi.fn() } },
+      provideRouter([]),
     ],
   });
   const fixture = TestBed.createComponent(AdminUsersPage);
@@ -149,6 +150,70 @@ describe('AdminUsersPage', () => {
     fixture.detectChanges();
 
     expect(updateUser).toHaveBeenCalledWith('player@example.com', { displayName: 'Pip' });
+    expect(row('player@example.com').querySelector('strong')?.textContent).toBe('Pip');
+    expect(row('player@example.com').querySelector('input')).toBeNull();
+  });
+
+  describe('renaming', () => {
+    /** The page, attached so that the focus can be checked. */
+    let attached: HTMLElement | undefined;
+
+    async function open() {
+      const page = await render('ADMIN');
+      attached = page.root;
+      document.body.appendChild(page.root);
+      const renameButton = () =>
+        page
+          .row('player@example.com')
+          .querySelector<HTMLButtonElement>('[aria-label="Rename player@example.com"]');
+      const field = () =>
+        page
+          .row('player@example.com')
+          .querySelector<HTMLInputElement>('input[aria-label="New name for player@example.com"]');
+      renameButton()!.click();
+      page.fixture.detectChanges();
+      await page.fixture.whenStable();
+      return { ...page, renameButton, field };
+    }
+
+    afterEach(() => attached?.remove());
+
+    it('puts the cursor in the name, and Escape leaves it as it was with the focus back on Rename', async () => {
+      const { fixture, field, renameButton, updateUser } = await open();
+      expect(document.activeElement).toBe(field());
+
+      field()!.value = 'Pip';
+      field()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      fixture.detectChanges();
+      await fixture.whenStable();
+
+      expect(field()).toBeNull();
+      expect(updateUser).not.toHaveBeenCalled();
+      expect(document.activeElement).toBe(renameButton());
+    });
+
+    it('says under the name why the server refused it, keeping the name being typed', async () => {
+      const { fixture, root, field, updateUser } = await open();
+      updateUser.mockReturnValueOnce(
+        throwError(
+          () =>
+            new HttpErrorResponse({
+              status: 400,
+              error: { message: "Names that look like an admin's are only for admins" },
+            }),
+        ),
+      );
+      field()!.value = 'Admin';
+      field()!.form!.requestSubmit();
+      await new Promise((resolve) => setTimeout(resolve));
+      fixture.detectChanges();
+
+      expect(field()!.value).toBe('Admin');
+      expect(field()!.closest('td')?.querySelector('[role="alert"]')?.textContent).toContain(
+        "Names that look like an admin's are only for admins",
+      );
+      expect(root.querySelector('main > .problem')).toBeNull();
+    });
   });
 
   it('says so when the users cannot be loaded', async () => {

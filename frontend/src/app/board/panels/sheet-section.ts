@@ -1,17 +1,47 @@
-import { Component, input, model } from '@angular/core';
+import { Component, input, linkedSignal } from '@angular/core';
 import { Icon } from '../../ui/icon';
 
+/** Where the character sheet remembers its folded sections in this browser: a JSON list of their names. */
+export const SHEET_FOLDS_KEY = 'rrpg.sheet.foldedSections';
+
+/** The names in the list of folded sections kept under {@code key}; none when nothing readable is kept. */
+export function foldedSections(key: string): string[] {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
+    return Array.isArray(stored) ? stored.filter((s): s is string => typeof s === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Puts {@code name} in the list of folded sections kept under {@code key}, or takes it out. */
+export function rememberFolded(key: string, name: string, folded: boolean): void {
+  const others = foldedSections(key).filter((s) => s !== name);
+  try {
+    localStorage.setItem(key, JSON.stringify(folded ? [...others, name] : others));
+  } catch {
+    // Remembering the layout is a convenience only.
+  }
+}
+
 /**
- * A boxed section of a character sheet (Stats, Skills, ...) under its heading. It folds and unfolds by double-clicking
- * the heading, or with the arrow after it, which shows while the pointer is on the heading (always on touch screens).
+ * A section under its heading that folds and unfolds by double-clicking the heading, or with the arrow after it, which
+ * shows while the pointer is on the heading (always on touch screens). With {@link rememberAs} it starts folded or not
+ * as it was left in this browser. A section of a character sheet (Stats, Skills, ...) is boxed; a {@code group} of
+ * rows in a list (the token list's PCs and NPCs) is not.
+ *
+ * Content marked {@code sectionHeading} takes the place of the heading's text (e.g. with an icon and a count), and
+ * content marked {@code sectionActions} goes on the heading's line after the arrow; the rest is the section's body.
  */
 @Component({
   selector: 'app-sheet-section',
   imports: [Icon],
-  host: { '[class.folded]': 'folded()' },
+  host: { '[class.folded]': 'folded()', '[class.group]': 'look() === "group"' },
   template: `
-    <div class="section-head" (dblclick)="toggle()">
-      <span class="heading">{{ heading() }}</span>
+    <div class="section-head" (dblclick)="headDoubleClicked($event)">
+      <span class="heading">
+        <ng-content select="[sectionHeading]">{{ heading() }}</ng-content>
+      </span>
       <button
         type="button"
         class="fold"
@@ -22,10 +52,10 @@ import { Icon } from '../../ui/icon';
           folded() ? 'Unfold (or double-click the heading)' : 'Fold (or double-click the heading)'
         "
         (click)="toggle()"
-        (dblclick)="$event.stopPropagation()"
       >
         <app-icon name="chevron-down" [size]="14" />
       </button>
+      <ng-content select="[sectionActions]" />
     </div>
     @if (!folded()) {
       <div class="section-body">
@@ -88,13 +118,58 @@ import { Icon } from '../../ui/icon';
       gap: var(--space-xs);
       min-width: 0;
     }
+    /* A group of rows in a list: no box, and the heading in the list's small type, lined up with the rows. */
+    :host(.group) {
+      gap: 0;
+      padding: 0;
+      border: none;
+    }
+    :host(.group) .section-head {
+      padding: 0 var(--space-xs) var(--space-2xs);
+      font-size: var(--text-xs);
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    :host(.group) .heading {
+      text-transform: none;
+      letter-spacing: normal;
+    }
+    :host(.group) .section-body {
+      gap: 0;
+    }
   `,
 })
 export class SheetSection {
+  /** The section's name, on its heading and its arrow. */
   readonly heading = input.required<string>();
-  readonly folded = model(false);
+  /** The name the section is remembered by, folded or not, in this browser; null to start unfolded every time. */
+  readonly rememberAs = input<string | null>(null);
+  /** Where the sections remembered together are kept: by default with the character sheet's. */
+  readonly rememberIn = input(SHEET_FOLDS_KEY);
+  /** A boxed section of a sheet, or a group of rows in a list. */
+  readonly look = input<'box' | 'group'>('box');
+
+  private readonly foldedNow = linkedSignal(() => {
+    const name = this.rememberAs();
+    return name !== null && foldedSections(this.rememberIn()).includes(name);
+  });
+  /** Whether only the heading shows. */
+  readonly folded = this.foldedNow.asReadonly();
+
+  /** A double click on the arrow, or on a control on the heading's line, is two clicks on that; not a fold. */
+  protected headDoubleClicked(event: MouseEvent): void {
+    const control = (event.target as Element).closest('button, input, label, select, a');
+    if (!control || !(event.currentTarget as Element).contains(control)) {
+      this.toggle();
+    }
+  }
 
   protected toggle(): void {
-    this.folded.update((folded) => !folded);
+    const folded = !this.folded();
+    this.foldedNow.set(folded);
+    const name = this.rememberAs();
+    if (name !== null) {
+      rememberFolded(this.rememberIn(), name, folded);
+    }
   }
 }

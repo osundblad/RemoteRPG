@@ -45,11 +45,11 @@ describe('CampaignSettingsFile', () => {
     saveCampaignGear = vi.fn(async () => undefined);
   });
 
-  /** The component, on a page with {@code drafts} when given. */
-  function create(drafts?: UnsavedDrafts) {
+  /** The component, on a page with {@link UnsavedDrafts} when {@code onPage}. */
+  function create(onPage = false) {
     TestBed.configureTestingModule({
       providers: [
-        ...(drafts ? [{ provide: UnsavedDrafts, useValue: drafts }] : []),
+        ...(onPage ? [UnsavedDrafts] : []),
         {
           provide: BoardStore,
           useValue: {
@@ -170,10 +170,9 @@ describe('CampaignSettingsFile', () => {
   });
 
   it('says in the question that unsaved changes on the page are discarded, when there are any', async () => {
-    const drafts = new UnsavedDrafts();
+    const { root, upload, button, settle } = create(true);
     const dirty = signal(false);
-    drafts.track(dirty);
-    const { root, upload, button, settle } = create(drafts);
+    TestBed.inject(UnsavedDrafts).track(dirty);
     const question = () => root.querySelector('[role=dialog]')?.textContent ?? '';
     const warning = 'Unsaved changes in the sections below are discarded.';
 

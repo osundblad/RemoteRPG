@@ -404,6 +404,13 @@ table.data-table th {
 .drop-after {
   box-shadow: 0 2px 0 var(--accent);
 }
+/* The same for items side by side, such as tabs: the line is left or right of the item. */
+.drop-left {
+  box-shadow: -2px 0 0 var(--accent);
+}
+.drop-right {
+  box-shadow: 2px 0 0 var(--accent);
+}
 
 /* How wide the column of a full page gets; a page may set a wider one on an element around it (e.g. admin). */
 @property --page-width {

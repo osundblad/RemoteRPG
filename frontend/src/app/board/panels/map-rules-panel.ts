@@ -1,5 +1,6 @@
 import { Component, computed, input, output, signal } from '@angular/core';
 import { MapInfo, MAX_VISION_RADIUS, Token } from '../../core/models';
+import { readNumberField } from '../../core/number-field';
 import { ConfirmDialog } from '../confirm-dialog';
 import { InfoTip } from '../../ui/info-tip';
 
@@ -218,21 +219,22 @@ export class MapRulesPanel {
     }
   }
 
-  /** Sends a whole number of squares within range; anything else puts the map's current value back in the field. */
+  /**
+   * Sends the default vision typed, rounded to whole squares within 1 to the most there is. A cleared field (or one
+   * that is not a number) puts the map's current value back.
+   */
   protected changeDefaultVision(event: Event): void {
     const map = this.map();
-    const field = event.target as HTMLInputElement;
-    const value = Number(field.value);
     if (!map) {
       return;
     }
-    if (field.value === '' || !Number.isFinite(value)) {
-      field.value = String(map.defaultVisionRadius);
-      return;
-    }
-    const radius = Math.max(1, Math.min(MAX_VISION_RADIUS, Math.round(value)));
-    field.value = String(radius);
-    if (radius !== map.defaultVisionRadius) {
+    const radius = readNumberField(event.target as HTMLInputElement, {
+      current: map.defaultVisionRadius,
+      min: 1,
+      max: MAX_VISION_RADIUS,
+      decimals: 0,
+    });
+    if (radius !== null) {
       this.defaultVisionChange.emit(radius);
     }
   }

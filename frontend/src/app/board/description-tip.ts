@@ -12,10 +12,11 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { placeInViewport } from '../ui/viewport';
 import { DescriptionView } from './description-view';
 
-/** Keeps the popup this far from the window edges, in pixels. */
-const MARGIN = 8;
+/** Space between the popup and what it describes, in pixels. */
+const GAP = 8;
 
 /**
  * A popup with a token's or object's formatted description, shown next to {@link anchor} while the pointer rests on it
@@ -147,12 +148,11 @@ export class DescriptionTip {
     }
     const rect = this.anchor().getBoundingClientRect();
     const width = panel.offsetWidth;
-    const height = panel.offsetHeight;
-    let left = rect.right + MARGIN;
-    if (left + width > window.innerWidth - MARGIN) {
-      left = Math.max(MARGIN, rect.left - width - MARGIN);
-    }
-    const top = Math.max(MARGIN, Math.min(rect.top, window.innerHeight - height - MARGIN));
-    this.position.set({ top, left });
+    this.position.set(
+      placeInViewport(
+        { width, height: panel.offsetHeight },
+        { left: { after: rect.right + GAP, before: rect.left - width - GAP }, top: rect.top },
+      ),
+    );
   }
 }

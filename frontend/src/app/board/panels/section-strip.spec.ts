@@ -1,0 +1,115 @@
+import { TestBed } from '@angular/core/testing';
+import { describe, expect, it } from 'vitest';
+import { dataTransfer, dragEvent } from '../../../testing/drag-events';
+import { SectionStrip, StripSection } from './section-strip';
+
+const sections: StripSection[] = [
+  { id: 'people', label: 'People', icon: 'people' },
+  { id: 'rules', label: 'Rules', icon: 'rules' },
+  { id: 'dice', label: 'Dice', icon: 'dice' },
+];
+
+function setup(reorderable = true) {
+  const fixture = TestBed.createComponent(SectionStrip);
+  fixture.componentRef.setInput('sections', sections);
+  fixture.componentRef.setInput('active', 'people');
+  fixture.componentRef.setInput('side', 'right');
+  fixture.componentRef.setInput('reorderable', reorderable);
+  fixture.detectChanges();
+  const root = fixture.nativeElement as HTMLElement;
+  const moves: { id: string; target: string; after: boolean }[] = [];
+  fixture.componentInstance.moved.subscribe((m) => moves.push(m));
+  const buttons = () => [...root.querySelectorAll<HTMLButtonElement>('button')];
+  // Each icon is 40px high from y = 0, as far as the drop is concerned.
+  buttons().forEach((b) => (b.getBoundingClientRect = () => ({ top: 0, height: 40 }) as DOMRect));
+  const press = (button: HTMLElement, key: string, altKey: boolean) =>
+    button.dispatchEvent(new KeyboardEvent('keydown', { key, altKey, cancelable: true }));
+  return { fixture, root, moves, buttons, press };
+}
+
+describe('SectionStrip', () => {
+  it('puts a section dragged onto another one before or after it', () => {
+    const { moves, buttons } = setup();
+    const [people, , dice] = buttons();
+    expect(dice.getAttribute('draggable')).toBe('true');
+
+    const data = dataTransfer();
+    dice.dispatchEvent(dragEvent('dragstart', data, { clientY: 20 }));
+    people.dispatchEvent(dragEvent('drop', data, { clientY: 10 }));
+    const again = dataTransfer();
+    people.dispatchEvent(dragEvent('dragstart', again, { clientY: 20 }));
+    dice.dispatchEvent(dragEvent('drop', again, { clientY: 30 }));
+    const onItself = dataTransfer();
+    people.dispatchEvent(dragEvent('dragstart', onItself, { clientY: 20 }));
+    people.dispatchEvent(dragEvent('drop', onItself, { clientY: 30 }));
+
+    expect(moves).toEqual([
+      { id: 'dice', target: 'people', after: false },
+      { id: 'people', target: 'dice', after: true },
+    ]);
+  });
+
+  it('keeps the drop line while the pointer moves onto the icon inside a section', () => {
+    const { fixture, root, buttons } = setup();
+    const [people, , dice] = buttons();
+    const data = dataTransfer();
+    dice.dispatchEvent(dragEvent('dragstart', data, { clientY: 20 }));
+    people.dispatchEvent(dragEvent('dragover', data, { clientY: 10 }));
+    fixture.detectChanges();
+    expect(people.classList).toContain('drop-before');
+
+    people.dispatchEvent(
+      dragEvent('dragleave', data, {
+        clientY: 10,
+        relatedTarget: people.querySelector('app-icon'),
+      }),
+    );
+    fixture.detectChanges();
+    expect(people.classList).toContain('drop-before');
+
+    people.dispatchEvent(dragEvent('dragleave', data, { clientY: 10, relatedTarget: root }));
+    fixture.detectChanges();
+    expect(people.classList).not.toContain('drop-before');
+  });
+
+  it('takes no sections dragged from the strip of the other panel', () => {
+    const left = setup();
+    const right = setup();
+    const data = dataTransfer();
+    left.buttons()[2].dispatchEvent(dragEvent('dragstart', data, { clientY: 20 }));
+    const over = dragEvent('dragover', data, { clientY: 10 });
+    right.buttons()[0].dispatchEvent(over);
+    right.buttons()[0].dispatchEvent(dragEvent('drop', data, { clientY: 10 }));
+    expect(over.defaultPrevented).toBe(false);
+    expect(right.moves).toEqual([]);
+  });
+
+  it('moves the focused section with Alt+Up/Down, while the arrow keys alone move the focus', async () => {
+    const { fixture, moves, buttons, press } = setup();
+    const [people, rules] = buttons();
+    people.focus();
+    press(people, 'ArrowDown', false);
+    expect(document.activeElement).toBe(rules);
+
+    press(rules, 'ArrowUp', true);
+    press(people, 'ArrowUp', true); // already first
+    expect(moves).toEqual([{ id: 'rules', target: 'people', after: false }]);
+
+    // The parent puts the sections in the new order; the focus stays on the moved one.
+    fixture.componentRef.setInput('sections', [sections[1], sections[0], sections[2]]);
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Rules section');
+  });
+
+  it('keeps its order unless reorderable', () => {
+    const { moves, buttons, press } = setup(false);
+    const [people, rules] = buttons();
+    expect(people.hasAttribute('draggable')).toBe(false);
+    press(people, 'ArrowDown', true);
+    const data = dataTransfer();
+    rules.dispatchEvent(dragEvent('dragstart', data, { clientY: 20 }));
+    people.dispatchEvent(dragEvent('drop', data, { clientY: 10 }));
+    expect(moves).toEqual([]);
+  });
+});

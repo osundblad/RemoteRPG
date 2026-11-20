@@ -1,7 +1,8 @@
-import { Component, input, output, signal } from '@angular/core';
+import { Component, input, output } from '@angular/core';
 import { MapState } from '../core/models';
+import { CopyButton } from '../ui/copy-button';
 import { Icon } from '../ui/icon';
-import { copyInviteLink } from './invite-link';
+import { inviteLink } from './invite-link';
 
 /** Remembers in this browser that the GM has put the getting-started card away for good. */
 const DISMISSED_KEY = 'rrpg.gettingStartedDismissed';
@@ -43,7 +44,7 @@ export function mapIsEmpty(map: MapState): boolean {
  */
 @Component({
   selector: 'app-getting-started',
-  imports: [Icon],
+  imports: [CopyButton, Icon],
   template: `
     <section class="card floating" role="region" aria-labelledby="getting-started-heading">
       <h2 id="getting-started-heading">Getting started</h2>
@@ -90,9 +91,11 @@ export function mapIsEmpty(map: MapState): boolean {
             </p>
             @if (joinCode(); as code) {
               <div class="actions">
-                <button type="button" class="small" (click)="copy(code)">
-                  {{ copied() ? 'Copied' : 'Copy invite link' }}
-                </button>
+                <app-copy-button
+                  [text]="inviteLink(code)"
+                  label="Copy invite link"
+                  fieldLabel="Invite link"
+                />
               </div>
             }
           </div>
@@ -236,7 +239,7 @@ export class GettingStarted {
   /** Got it: the card goes away for good. */
   readonly dismissed = output<void>();
 
-  protected readonly copied = signal(false);
+  protected readonly inviteLink = inviteLink;
 
   protected onFile(event: Event): void {
     const input = event.target as HTMLInputElement;
@@ -244,13 +247,6 @@ export class GettingStarted {
     input.value = '';
     if (file) {
       this.pictureChosen.emit(file);
-    }
-  }
-
-  protected async copy(code: string): Promise<void> {
-    if (await copyInviteLink(code)) {
-      this.copied.set(true);
-      setTimeout(() => this.copied.set(false), 2000);
     }
   }
 }

@@ -1,4 +1,5 @@
 import { Component, computed, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { downloadBlob, safeFileName } from '../core/generator';
 import { random } from '../objects/noise';
 import {
@@ -110,7 +111,7 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
  */
 @Component({
   selector: 'app-object-generator-page',
-  imports: [PageHeader, DetailSlider, ObjectPreview, Icon],
+  imports: [PageHeader, DetailSlider, ObjectPreview, Icon, RouterLink],
   template: `
     <main class="page">
       <app-page-header
@@ -119,7 +120,7 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
       />
       <p class="hint">
         Looking for something ready-made? Signed in or in a campaign, browse the
-        <a href="#/library">image library</a>.
+        <a routerLink="/library">image library</a>.
       </p>
 
       @if (error(); as message) {

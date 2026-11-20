@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { MapObject, UpdateObjectCommand } from '../../core/models';
 import { SettingsService } from '../../core/settings.service';
 import { colorSwatch, pickColor } from '../../../testing/dom-helpers';
+import { dataTransfer, dragEvent } from '../../../testing/drag-events';
 import { LIST_FILTER_FROM } from './entity-row-styles';
 import { DARKNESS_OPACITY, movedTo, NewObject, ObjectPanel } from './object-panel';
 
@@ -135,21 +136,31 @@ describe('ObjectPanel', () => {
     expect(changes).toEqual([expect.objectContaining({ visionLimit: 0, opacity: 0.3 })]);
   });
 
-  it('sets the opacity as a percentage from 10 to 100', () => {
+  /** Types the text in the field and leaves it, as the change event does; gives what the field shows then. */
+  function enter(field: HTMLInputElement, text: string): string {
+    field.value = text;
+    field.dispatchEvent(new Event('change'));
+    return field.value;
+  }
+
+  it('sets the opacity as a whole percentage from 10 to 100, keeping it when the field is cleared', () => {
     const { fixture, field } = setup(table);
     const changes: UpdateObjectCommand[] = [];
     fixture.componentInstance.changed.subscribe((c) => changes.push(c));
     const opacity = field('Opacity');
     expect(opacity.value).toBe('100');
 
-    opacity.value = '40';
-    opacity.dispatchEvent(new Event('change'));
-    for (const invalid of ['5', '150', '']) {
-      opacity.value = invalid;
-      opacity.dispatchEvent(new Event('change'));
-      expect(opacity.value).toBe('100');
-    }
-    expect(changes).toEqual([expect.objectContaining({ objectId: 'o1', opacity: 0.4 })]);
+    expect(enter(opacity, '40')).toBe('40');
+    // Outside 10 to 100 the nearest is taken, and shown; 150 is the 100 it is already.
+    expect(enter(opacity, '5')).toBe('10');
+    expect(enter(opacity, '150')).toBe('100');
+    expect(enter(opacity, '39.6')).toBe('40');
+    expect(enter(opacity, '')).toBe('100');
+    expect(changes.map((c) => [c.objectId, c.opacity])).toEqual([
+      ['o1', 0.4],
+      ['o1', 0.1],
+      ['o1', 0.4],
+    ]);
   });
 
   it('sets how far PCs see inside darkness, and turns darkness off again', () => {
@@ -159,22 +170,50 @@ describe('ObjectPanel', () => {
     const limit = field('Vision inside');
     expect(limit.value).toBe('1');
 
-    limit.value = '2';
-    limit.dispatchEvent(new Event('change'));
-    // Not a whole number of squares within the longest vision: the current limit is put back.
-    limit.value = '1.5';
-    limit.dispatchEvent(new Event('change'));
-    expect(limit.value).toBe('1');
-    limit.value = '31';
-    limit.dispatchEvent(new Event('change'));
+    expect(enter(limit, '2')).toBe('2');
+    // Whole squares within the longest vision; 1.4 is the 1 it is already, and a cleared field keeps the limit.
+    expect(enter(limit, '1.4')).toBe('1');
+    expect(enter(limit, '31')).toBe('30');
+    expect(enter(limit, '')).toBe('1');
 
     const darkness = field('Darkness');
     darkness.checked = false;
     darkness.dispatchEvent(new Event('change'));
-    expect(changes).toEqual([
-      expect.objectContaining({ visionLimit: 2 }),
-      expect.objectContaining({ visionLimit: null }),
+    expect(changes.map((c) => c.visionLimit)).toEqual([2, 30, null]);
+  });
+
+  it('sets the size in squares to two decimals within the sizes allowed, keeping it when cleared', () => {
+    const { fixture, field } = setup(table);
+    const changes: UpdateObjectCommand[] = [];
+    fixture.componentInstance.changed.subscribe((c) => changes.push(c));
+    const width = field('Width');
+    expect(width.value).toBe('2');
+
+    expect(enter(width, '1.234')).toBe('1.23');
+    expect(enter(width, '0')).toBe('0.1');
+    expect(enter(width, '60')).toBe('50');
+    expect(enter(width, '')).toBe('2');
+    expect(enter(field('Height'), '3')).toBe('3');
+    expect(changes.map((c) => [c.width, c.height])).toEqual([
+      [1.23, 1],
+      [0.1, 1],
+      [50, 1],
+      [2, 3],
     ]);
+  });
+
+  it('turns the object to any number of degrees, keeping its rotation when the field is cleared', () => {
+    const { fixture, field } = setup({ ...table, rotation: 45 });
+    const rotations: number[] = [];
+    fixture.componentInstance.rotated.subscribe((r) => rotations.push(r.rotation));
+    const rotation = field('Rotation');
+    expect(rotation.value).toBe('45');
+
+    expect(enter(rotation, '')).toBe('45');
+    expect(enter(rotation, '405')).toBe('45');
+    expect(enter(rotation, '370.1')).toBe('10.1');
+    expect(enter(rotation, '-90')).toBe('270');
+    expect(rotations).toEqual([10.1, 270]);
   });
 
   it('edits the description, and closes the editor with Done', () => {
@@ -206,8 +245,7 @@ describe('ObjectPanel', () => {
     for (const label of ['Edit Table', 'Hide Table', 'Delete Table', 'New object']) {
       expect(el.querySelector(`button[aria-label="${label}"]`)).toBeNull();
     }
-    expect(el.querySelector('.grip')).toBeNull();
-    expect(el.querySelector('[role=listitem]')?.getAttribute('draggable')).toBeNull();
+    expect(el.querySelector('[data-reorder-handle], [draggable]')).toBeNull();
     expect(el.querySelector('app-description-view strong')?.textContent).toBe('heavy');
     expect(el.querySelector('fieldset input, fieldset textarea')).toBeNull();
   });
@@ -422,6 +460,85 @@ describe('ObjectPanel', () => {
       const player = setupMenu([table, chair], true);
       expect(player.rightClick('Chair').defaultPrevented).toBe(false);
       expect(player.item('Send to back')).toBeUndefined();
+    });
+  });
+
+  describe('restacking', () => {
+    const chair: MapObject = { ...table, id: 'o2', name: 'Chair', stackOrder: 2 };
+    const rug: MapObject = { ...table, id: 'o3', name: 'Rug', stackOrder: 3 };
+
+    function setupStack(objects: MapObject[]) {
+      const fixture = TestBed.createComponent(ObjectPanel);
+      fixture.componentRef.setInput('objects', objects);
+      fixture.detectChanges();
+      const el: HTMLElement = fixture.nativeElement;
+      const orders: string[][] = [];
+      fixture.componentInstance.reordered.subscribe((order) => orders.push(order));
+      const rows = () => [...el.querySelectorAll<HTMLElement>('.row')];
+      // Each row is 20px high from y = 0, as far as the drop is concerned.
+      rows().forEach((r) => (r.getBoundingClientRect = () => ({ top: 0, height: 20 }) as DOMRect));
+      const grip = (name: string) =>
+        el.querySelector<HTMLButtonElement>(`button[aria-label="Move ${name} up or down"]`)!;
+      const press = (name: string, key: string, altKey: boolean) =>
+        grip(name).dispatchEvent(new KeyboardEvent('keydown', { key, altKey, cancelable: true }));
+      const filter = (text: string) => {
+        const input = el.querySelector<HTMLInputElement>('input[aria-label="Filter objects"]')!;
+        input.value = text;
+        input.dispatchEvent(new Event('input'));
+        fixture.detectChanges();
+      };
+      return { fixture, el, orders, rows, grip, press, filter };
+    }
+
+    it('moves an object up or down the stack with Alt and the arrow keys on its grip', () => {
+      // Listed top first: Rug, Chair, Table.
+      const { orders, grip, press } = setupStack([table, chair, rug]);
+      expect(grip('Table').getAttribute('draggable')).toBe('true');
+      press('Table', 'ArrowUp', false);
+      press('Table', 'ArrowDown', false);
+      expect(orders).toEqual([]);
+
+      press('Table', 'ArrowUp', true);
+      press('Rug', 'ArrowDown', true);
+      press('Rug', 'ArrowUp', true); // already on top
+      press('Table', 'ArrowDown', true); // already at the bottom
+      expect(orders).toEqual([
+        ['o3', 'o1', 'o2'],
+        ['o2', 'o3', 'o1'],
+      ]);
+    });
+
+    it('restacks an object dragged by its grip above or below another one', () => {
+      const { orders, rows, grip } = setupStack([table, chair, rug]);
+      const data = dataTransfer();
+      grip('Rug').dispatchEvent(dragEvent('dragstart', data, { clientY: 10 }));
+      rows()[2].dispatchEvent(dragEvent('drop', data, { clientY: 15 }));
+      const again = dataTransfer();
+      grip('Table').dispatchEvent(dragEvent('dragstart', again, { clientY: 10 }));
+      rows()[0].dispatchEvent(dragEvent('drop', again, { clientY: 5 }));
+      expect(orders).toEqual([
+        ['o2', 'o1', 'o3'],
+        ['o1', 'o3', 'o2'],
+      ]);
+    });
+
+    it('moves an object past the objects the filter shows, leaving the others where they are', () => {
+      const objects = Array.from({ length: 12 }, (_, i) => ({
+        ...table,
+        id: `o${i + 1}`,
+        name: i % 2 ? `Chair ${i + 1}` : `Barrel ${i + 1}`,
+        stackOrder: i + 1,
+      }));
+      const { fixture, orders, filter } = setupStack(objects);
+      filter('Chair');
+      // Shown top first: Chair 12, Chair 10, Chair 8 and so on; Barrel 9 is filtered out between Chair 10 and 8.
+      const grip = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+        'button[aria-label="Move Chair 10 up or down"]',
+      )!;
+      grip.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true }));
+      expect(orders).toEqual([
+        ['o12', 'o11', 'o9', 'o8', 'o10', 'o7', 'o6', 'o5', 'o4', 'o3', 'o2', 'o1'],
+      ]);
     });
   });
 

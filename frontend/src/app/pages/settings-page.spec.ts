@@ -1,9 +1,9 @@
-import { signal } from '@angular/core';
+import { signal, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
+import { provideRouter, Router, withHashLocation } from '@angular/router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BoardStore } from '../core/board.store';
-import { SessionSettings } from '../core/models';
+import { SessionInfo, SessionSettings } from '../core/models';
 import { DEFAULT_PALETTES, SettingsService } from '../core/settings.service';
 import { pickColor } from '../../testing/dom-helpers';
 import { SettingsPage } from './settings-page';
@@ -35,9 +35,10 @@ describe('SettingsPage', () => {
             updateSettings,
           },
         },
-        { provide: Router, useValue: { navigate } },
+        provideRouter([], withHashLocation()),
       ],
     });
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockImplementation(navigate);
     const fixture = TestBed.createComponent(SettingsPage);
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
@@ -312,9 +313,14 @@ describe('SettingsPage', () => {
     expect(updateSettings).toHaveBeenCalledWith({ ...rules, doorThickness: 28 });
   });
 
-  it('goes back to the board', () => {
-    const { root, navigate } = create(false);
-    (root.querySelector('[aria-label="Back to board"]') as HTMLButtonElement).click();
-    expect(navigate).toHaveBeenCalledWith(['/board']);
+  it('links back to the board of the campaign the tab is in', () => {
+    const { fixture, root } = create(false);
+    (TestBed.inject(BoardStore).me as WritableSignal<SessionInfo | null>).set({
+      sessionId: 's',
+    } as SessionInfo);
+    fixture.detectChanges();
+    expect(root.querySelector('a[aria-label="Back to board"]')?.getAttribute('href')).toBe(
+      '#/board',
+    );
   });
 });

@@ -10,19 +10,19 @@ import {
 } from '@angular/core';
 import { BoardStore } from '../core/board.store';
 import { Note } from '../core/models';
-import { ConfirmDialog } from './confirm-dialog';
 import { NoteEdit, NoteWindow } from './note-window';
 
 /**
- * The open note windows of the map shown (the GM gets the editor, players the reader), the last one used on top,
- * and the GM's question before a note is deleted from the note list. Opening a note, placing one and revealing or
- * hiding one come from the board and the note list through the public methods; a change of map closes every window.
+ * The open note windows of the map shown (the GM gets the editor, players the reader), the last one used on top.
+ * Opening a note, placing one, revealing or hiding one and deleting one come from the board and the note list through
+ * the public methods; a change of map closes every window. A note is deleted at once, as tokens and objects are: the
+ * page is told, to offer Undo (and Ctrl+Z), which has the server put the whole note back.
  * The store sends a note being typed in every so often; what is still waiting goes at once when the GM leaves the
  * window, closes it or another map is shown.
  */
 @Component({
   selector: 'app-board-notes',
-  imports: [ConfirmDialog, NoteWindow],
+  imports: [NoteWindow],
   template: `
     @for (note of openNotes(); track note.id) {
       <app-note-window
@@ -39,18 +39,6 @@ import { NoteEdit, NoteWindow } from './note-window';
         (closed)="close(note.id)"
       />
     }
-
-    <app-confirm-dialog
-      [open]="noteToDelete() !== null"
-      heading="Delete note?"
-      [message]="
-        (noteToDelete()?.title?.trim() || 'The untitled note') +
-        ' will be deleted, with its player and GM text. Undo (Ctrl+Z) brings it back.'
-      "
-      confirmLabel="Delete note"
-      (confirmed)="confirmDelete()"
-      (cancelled)="noteToDeleteId.set(null)"
-    />
   `,
 })
 export class BoardNotes {
@@ -69,8 +57,6 @@ export class BoardNotes {
   private readonly stack = signal<readonly string[]>([]);
   /** The note placed last, whose window opens with the cursor in the title. */
   protected readonly placedNoteId = signal<string | null>(null);
-  /** The note (by id) the GM asked to delete from the note list, waiting for the confirmation. */
-  protected readonly noteToDeleteId = signal<string | null>(null);
 
   /** The notes to show windows for: the open ids resolved against the notes, dropping any that are gone. */
   protected readonly openNotes = computed<Note[]>(() => {
@@ -78,12 +64,6 @@ export class BoardNotes {
     return this.openIds()
       .map((id) => notes.find((n) => n.id === id))
       .filter((n): n is Note => !!n);
-  });
-
-  /** The note waiting to be deleted, as long as it is still there. */
-  protected readonly noteToDelete = computed(() => {
-    const id = this.noteToDeleteId();
-    return (id && this.notes().find((n) => n.id === id)) || null;
   });
 
   constructor() {
@@ -108,11 +88,6 @@ export class BoardNotes {
   placed(id: string): void {
     this.placedNoteId.set(id);
     this.open(id);
-  }
-
-  /** GM: asks before deleting the note. */
-  requestDelete(id: string): void {
-    this.noteToDeleteId.set(id);
   }
 
   /** GM: publishes a note to the players, or hides it again, keeping what it says. */
@@ -164,21 +139,18 @@ export class BoardNotes {
   /** A note was deleted, kept by the server under {@code undoId} for the page to offer to put back. */
   readonly deleted = output<{ undoId: string; label: string }>();
 
-  protected delete(id: string): void {
-    const title = this.notes()
-      .find((n) => n.id === id)
-      ?.title?.trim();
-    const undoId = crypto.randomUUID();
-    this.store.removeNote(id, undoId);
-    this.deleted.emit({ undoId, label: title || 'The untitled note' });
-    this.close(id);
-  }
-
-  protected confirmDelete(): void {
-    const note = this.noteToDelete();
-    this.noteToDeleteId.set(null);
-    if (note) {
-      this.delete(note.id);
+  /**
+   * GM: deletes the note at once, with what is still waiting to be sent of its text, and closes its window. The server
+   * keeps it under a new undo id, which the page is told of to offer to put it back.
+   */
+  delete(id: string): void {
+    const note = this.notes().find((n) => n.id === id);
+    if (!note) {
+      return;
     }
+    const undoId = crypto.randomUUID();
+    this.close(id); // sends what is still waiting first, so it comes back with the note
+    this.store.removeNote(id, undoId);
+    this.deleted.emit({ undoId, label: note.title.trim() || 'Untitled note' });
   }
 }

@@ -7,6 +7,7 @@ import {
   Participant,
   Token,
 } from '../../core/models';
+import { readNumberField } from '../../core/number-field';
 import { DescriptionView } from '../description-view';
 import { ImageColorSelector } from '../image-color-selector';
 
@@ -194,19 +195,17 @@ export class SelectedTokenPanel {
    * token's vision back rather than turning it off: 0 is typed when that is meant.
    */
   protected onVision(event: Event): void {
-    const field = event.target as HTMLInputElement;
     const token = this.token();
-    const value = Math.round(Number(field.value));
     if (!token) {
       return;
     }
-    if (!field.value.trim() || !Number.isFinite(value)) {
-      field.value = String(token.visionRadius);
-      return;
-    }
-    const visionRadius = Math.max(0, Math.min(MAX_VISION_RADIUS, value));
-    field.value = String(visionRadius);
-    if (visionRadius !== token.visionRadius) {
+    const visionRadius = readNumberField(event.target as HTMLInputElement, {
+      current: token.visionRadius,
+      min: 0,
+      max: MAX_VISION_RADIUS,
+      decimals: 0,
+    });
+    if (visionRadius !== null) {
       this.visionChange.emit({ tokenId: token.id, visionRadius });
     }
   }

@@ -1,6 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
+import { provideRouter, Router, UrlTree, withHashLocation } from '@angular/router';
 import { of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiService } from '../core/api.service';
@@ -34,10 +34,12 @@ async function render(
         },
       },
       { provide: BoardStore, useValue: store },
-      { provide: Router, useValue: { navigate } },
+      // Hash routing, as in the app: links read #/... there too.
+      provideRouter([], withHashLocation()),
       { provide: RejoinKeysService, useValue: { get: () => null } },
     ],
   });
+  vi.spyOn(TestBed.inject(Router), 'navigate').mockImplementation(navigate);
   const fixture = TestBed.createComponent(HomePage);
   if (code) {
     fixture.componentRef.setInput('code', code);
@@ -56,6 +58,16 @@ describe('HomePage links', () => {
 
     const links = [...el.querySelectorAll('.tools a')].map((a) => a.getAttribute('href'));
     expect(links).toEqual(['#/help', '#/objects', '#/library']);
+  });
+
+  it('opens them in the app, without loading the page again', async () => {
+    const el = await render({ loginRequired: false, canHost: true, email: null });
+    const router = TestBed.inject(Router);
+    const navigateByUrl = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+
+    (el.querySelector('.tools a') as HTMLAnchorElement).click();
+
+    expect(router.serializeUrl(navigateByUrl.mock.calls[0][0] as UrlTree)).toBe('/help');
   });
 });
 
@@ -271,12 +283,42 @@ describe('HomePage display name', () => {
     change().click();
     TestBed.tick();
     await save('Admin');
-    expect(el.textContent).toContain("Names that look like an admin's are only for admins");
+    // Under the name being typed, not in the banner at the top.
+    expect(el.querySelector('app-inline-edit [role="alert"]')?.textContent).toBe(
+      "Names that look like an admin's are only for admins",
+    );
+    expect(el.querySelector('.banner.error')).toBeNull();
 
     await save('  Olle the Bold ');
     expect(setDisplayName).toHaveBeenLastCalledWith('  Olle the Bold ');
     expect(el.textContent?.replace(/\s+/g, ' ')).toContain('Signed in as Olle the Bold');
     expect(el.querySelector('input[name="displayName"]')).toBeNull();
+  });
+
+  it('puts the cursor in the name, and Escape leaves it as it was with the focus back on Change', async () => {
+    const setDisplayName = vi.fn(() => of({ displayName: 'Olle the Bold' }));
+    const el = await render(signedIn, [], undefined, undefined, { setDisplayName });
+    document.body.appendChild(el);
+    try {
+      const change = () => el.querySelector<HTMLButtonElement>('[aria-label="Change your name"]');
+      const field = () => el.querySelector<HTMLInputElement>('input[name="displayName"]');
+      expect(change()?.textContent?.trim()).toBe('Change');
+      change()!.click();
+      TestBed.tick();
+      expect(document.activeElement).toBe(field());
+      expect(field()!.value).toBe('Olle');
+
+      field()!.value = 'Olle the Bold';
+      field()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      TestBed.tick();
+
+      expect(field()).toBeNull();
+      expect(setDisplayName).not.toHaveBeenCalled();
+      expect(el.textContent?.replace(/\s+/g, ' ')).toContain('Signed in as Olle Change');
+      expect(document.activeElement).toBe(change());
+    } finally {
+      el.remove();
+    }
   });
 
   it('saves a new name without creating the campaign whose name is typed in', async () => {

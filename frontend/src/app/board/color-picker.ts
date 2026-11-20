@@ -15,6 +15,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { SettingsService } from '../core/settings.service';
+import { placeInViewport } from '../ui/viewport';
 import { solidColor } from './color-box';
 
 /** A color as hue (0 to 360), saturation and value (both 0 to 1). */
@@ -29,7 +30,8 @@ interface EyeDropperApi {
   open(): Promise<{ sRGBHex: string }>;
 }
 
-const MARGIN = 8;
+/** Space between the swatch and its picker, in pixels. */
+const GAP = 4;
 
 /**
  * A color swatch that opens our own picker below it: the palette swatches, a saturation and brightness area with a hue
@@ -403,7 +405,7 @@ export class ColorPicker {
     this.hsv.set(hexToHsv(color));
     this.opacity.set(alphaOf(color));
     const rect = this.trigger().nativeElement.getBoundingClientRect();
-    this.position.set({ top: rect.bottom + 4, left: rect.left });
+    this.position.set({ top: rect.bottom + GAP, left: rect.left });
     this.open.set(true);
     afterNextRender(
       () => {
@@ -444,14 +446,13 @@ export class ColorPicker {
       return;
     }
     const rect = this.trigger().nativeElement.getBoundingClientRect();
-    const width = panel.offsetWidth;
     const height = panel.offsetHeight;
-    const left = Math.max(MARGIN, Math.min(rect.left, window.innerWidth - width - MARGIN));
-    let top = rect.bottom + 4;
-    if (top + height > window.innerHeight - MARGIN && rect.top - height - 4 >= MARGIN) {
-      top = rect.top - height - 4;
-    }
-    this.position.set({ top, left });
+    this.position.set(
+      placeInViewport(
+        { width: panel.offsetWidth, height },
+        { left: rect.left, top: { after: rect.bottom + GAP, before: rect.top - height - GAP } },
+      ),
+    );
   }
 
   /** Pressing anywhere outside the swatch and its picker closes the picker. */

@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 import { MapInfo } from '../core/models';
+import { dataTransfer, dragEvent } from '../../testing/drag-events';
 import { MapTabs } from './map-tabs';
 
 const maps: MapInfo[] = [
@@ -185,27 +186,6 @@ describe('MapTabs', () => {
       return { ...created, orders };
     }
 
-    function dragEvent(type: string, data: DataTransfer, clientX: number): DragEvent {
-      const e = new Event(type, { bubbles: true, cancelable: true }) as DragEvent;
-      Object.defineProperty(e, 'dataTransfer', { value: data });
-      Object.defineProperty(e, 'clientX', { value: clientX });
-      return e;
-    }
-
-    /** jsdom has no DataTransfer; this keeps what is set, like a browser does during one drag. */
-    function transfer(): DataTransfer {
-      const store = new Map<string, string>();
-      return {
-        get types() {
-          return [...store.keys()];
-        },
-        setData: (type: string, value: string) => store.set(type, value),
-        getData: (type: string) => store.get(type) ?? '',
-        effectAllowed: 'all',
-        dropEffect: 'none',
-      } as unknown as DataTransfer;
-    }
-
     it('lets the GM drop a tab before or after another one', () => {
       const { fixture, root, orders } = reorders(true);
       const [town, , caveTab] = tabDivs(root);
@@ -215,23 +195,49 @@ describe('MapTabs', () => {
         (t) => (t.getBoundingClientRect = () => ({ left: 0, width: 100 }) as DOMRect),
       );
 
-      const data = transfer();
-      caveTab.dispatchEvent(dragEvent('dragstart', data, 50));
-      town.dispatchEvent(dragEvent('dragover', data, 10));
+      const data = dataTransfer();
+      caveTab.dispatchEvent(dragEvent('dragstart', data, { clientX: 50 }));
+      town.dispatchEvent(dragEvent('dragover', data, { clientX: 10 }));
       fixture.detectChanges();
-      expect(town.classList).toContain('drop-before');
-      town.dispatchEvent(dragEvent('drop', data, 10));
+      expect(town.classList).toContain('drop-left');
+      town.dispatchEvent(dragEvent('dragover', data, { clientX: 90 }));
       fixture.detectChanges();
-      expect(town.classList).not.toContain('drop-before');
+      expect(town.classList).toContain('drop-right');
+      expect(town.classList).not.toContain('drop-left');
+      town.dispatchEvent(dragEvent('drop', data, { clientX: 10 }));
+      fixture.detectChanges();
+      expect(town.classList).not.toContain('drop-left');
 
-      const again = transfer();
-      town.dispatchEvent(dragEvent('dragstart', again, 50));
-      caveTab.dispatchEvent(dragEvent('drop', again, 90));
+      const again = dataTransfer();
+      town.dispatchEvent(dragEvent('dragstart', again, { clientX: 50 }));
+      caveTab.dispatchEvent(dragEvent('drop', again, { clientX: 90 }));
 
       expect(orders).toEqual([
         ['c', 'a', 'b'],
         ['b', 'c', 'a'],
       ]);
+    });
+
+    it('keeps the drop line while the pointer moves over the parts of a tab', () => {
+      const { fixture, root } = reorders(true);
+      const [town, dungeon] = tabDivs(root);
+      tabDivs(root).forEach(
+        (t) => (t.getBoundingClientRect = () => ({ left: 0, width: 100 }) as DOMRect),
+      );
+      const data = dataTransfer();
+      dungeon.dispatchEvent(dragEvent('dragstart', data, { clientX: 50 }));
+      town.dispatchEvent(dragEvent('dragover', data, { clientX: 10 }));
+      town.dispatchEvent(
+        dragEvent('dragleave', data, {
+          clientX: 10,
+          relatedTarget: town.querySelector('button.name'),
+        }),
+      );
+      fixture.detectChanges();
+      expect(town.classList).toContain('drop-left');
+      town.dispatchEvent(dragEvent('dragleave', data, { clientX: 10, relatedTarget: root }));
+      fixture.detectChanges();
+      expect(town.classList).not.toContain('drop-left');
     });
 
     it('ignores drops that are not map tabs, or that change nothing', () => {
@@ -241,12 +247,12 @@ describe('MapTabs', () => {
         (t) => (t.getBoundingClientRect = () => ({ left: 0, width: 100 }) as DOMRect),
       );
 
-      const other = transfer();
+      const other = dataTransfer();
       other.setData('text/plain', 'b');
-      town.dispatchEvent(dragEvent('drop', other, 90));
-      const data = transfer();
-      dungeon.dispatchEvent(dragEvent('dragstart', data, 50));
-      town.dispatchEvent(dragEvent('drop', data, 90));
+      town.dispatchEvent(dragEvent('drop', other, { clientX: 90 }));
+      const data = dataTransfer();
+      dungeon.dispatchEvent(dragEvent('dragstart', data, { clientX: 50 }));
+      town.dispatchEvent(dragEvent('drop', data, { clientX: 90 }));
 
       expect(orders).toEqual([]);
     });
@@ -261,6 +267,7 @@ describe('MapTabs', () => {
       press(tabs(root)[1], 'ArrowLeft');
       press(tabs(root)[0], 'ArrowLeft'); // already first
       press(tabs(root)[2], 'ArrowRight'); // already last
+      press(tabs(root)[1], 'ArrowDown'); // tabs run left to right
       expect(orders).toEqual([['b', 'a', 'c']]);
 
       fixture.componentRef.setInput('maps', [three[1], three[0], three[2]]);
@@ -275,6 +282,10 @@ describe('MapTabs', () => {
       tabs(root)[1].dispatchEvent(
         new KeyboardEvent('keydown', { key: 'ArrowLeft', altKey: true, bubbles: true }),
       );
+      // Selected text dragged out of a tab is no tab.
+      const data = dataTransfer();
+      tabDivs(root)[1].dispatchEvent(dragEvent('dragstart', data, { clientX: 50 }));
+      tabDivs(root)[0].dispatchEvent(dragEvent('drop', data, { clientX: 10 }));
       expect(orders).toEqual([]);
     });
   });

@@ -86,29 +86,39 @@ describe('TokenList', () => {
     ]);
   });
 
-  it('hides and shows the rows of a group with the button in its header', () => {
+  it('folds a group like a sheet section: with the arrow after its heading or a double click, remembered', () => {
     localStorage.removeItem('rrpg.tokenListCollapsed');
-    const { fixture, root, button, groups } = setup([
-      token('1', 'Orc', 'NPC'),
-      token('2', 'Pip', 'PC'),
-    ]);
-    button('Hide PCs')!.click();
+    const { fixture, root, button, groups } = setup(
+      [token('1', 'Orc', 'NPC'), token('2', 'Pip', 'PC')],
+      { isGm: true },
+    );
+    const headings = () =>
+      [...root.querySelectorAll('app-sheet-section .heading')].map((h) => h.textContent?.trim());
+    button('Fold PCs')!.click();
     fixture.detectChanges();
-    expect(groups()).toEqual([
-      { label: 'PCs', names: [] },
-      { label: 'NPCs', names: ['Orc'] },
-    ]);
-    expect(root.querySelector('.group-head')?.textContent).toContain('PCs (1)');
-    button('Show PCs')!.click();
-    fixture.detectChanges();
-    expect(groups()[0].names).toEqual(['Pip']);
-    const head = root.querySelector('.group-head') as HTMLElement;
-    head.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-    fixture.detectChanges();
-    expect(groups()[0].names).toEqual([]);
-    head.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    expect(groups()).toEqual([{ label: 'NPCs', names: ['Orc'] }]);
+    expect(headings()).toEqual(['PCs (1)', 'NPCs (1)']);
+    expect(JSON.parse(localStorage.getItem('rrpg.tokenListCollapsed')!)).toEqual(['PC']);
+    // Folded where it was folded before, also on the next page load.
+    expect(setup([token('2', 'Pip', 'PC')]).button('Unfold PCs')).not.toBeNull();
+
+    button('Unfold PCs')!.click();
     fixture.detectChanges();
     expect(groups()[0].names).toEqual(['Pip']);
+    const head = root.querySelector('app-sheet-section .section-head') as HTMLElement;
+    head.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    fixture.detectChanges();
+    expect(groups()).toEqual([{ label: 'NPCs', names: ['Orc'] }]);
+    head.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    fixture.detectChanges();
+    expect(groups()[0].names).toEqual(['Pip']);
+
+    // A double click on the NPCs' filter, on their heading's line, only works the filter.
+    root
+      .querySelector('.reveal-label app-icon')!
+      .dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+    fixture.detectChanges();
+    expect(groups()[1].names).toEqual(['Orc']);
     localStorage.removeItem('rrpg.tokenListCollapsed');
   });
 
@@ -140,7 +150,7 @@ describe('TokenList', () => {
     box.click();
     fixture.detectChanges();
     expect(groups()[0].names).toEqual(['Orc']);
-    expect(root.querySelector('.group-head')?.textContent).toContain('NPCs (1)');
+    expect(root.querySelector('app-sheet-section .heading')?.textContent).toContain('NPCs (1)');
     box.click();
     fixture.detectChanges();
     expect(groups()[0].names).toEqual(['Orc', 'Spy']);
@@ -754,7 +764,7 @@ describe('TokenList', () => {
       ];
       const steppers = (root: HTMLElement) =>
         [...root.querySelectorAll('.row')].map(
-          (r) => r.querySelector('app-experience-stepper .xp-count')?.textContent?.trim() ?? null,
+          (r) => r.querySelector('app-stepper.xp .count')?.textContent?.trim() ?? null,
         );
       const more = (root: HTMLElement, label: string) =>
         root.querySelector(
@@ -789,12 +799,11 @@ describe('TokenList', () => {
         fixture.componentInstance.experienceAdded.subscribe((e) => added.push(e));
         type(fixture, 'svärd');
         expect(steppers(root)).toEqual(['0', '0', null]);
-        expect(root.querySelector('.row app-experience-stepper')?.textContent).not.toContain(
-          'Svärd',
-        );
+        expect(root.querySelector('.row app-stepper')?.textContent).not.toContain('Svärd');
         expect(less(root, 'Pip').disabled).toBe(true);
 
         more(root, 'Pip').click();
+        fixture.detectChanges();
         more(root, 'Pip').click();
         fixture.detectChanges();
         less(root, 'Pip').click();
@@ -824,7 +833,7 @@ describe('TokenList', () => {
         expect(
           player.root.querySelector('[aria-label="More experience in Svärd for Pip"]'),
         ).not.toBeNull();
-        expect(player.root.querySelector('.xp.held')).toBeNull();
+        expect(player.root.querySelector('.xp.accent')).toBeNull();
         TestBed.resetTestingModule();
         const gm = setup(tokens(), {
           isGm: true,
@@ -833,7 +842,7 @@ describe('TokenList', () => {
           trackExperience: true,
         });
         type(gm.fixture, 'Svärd');
-        expect(gm.root.querySelectorAll('.xp.held').length).toBe(2);
+        expect(gm.root.querySelectorAll('.xp.accent').length).toBe(2);
       });
     });
   });

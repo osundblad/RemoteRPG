@@ -2,6 +2,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Component, input, output, signal, TemplateRef } from '@angular/core';
 import { Gear } from '../../../core/models';
 import { Icon } from '../../../ui/icon';
+import { Stepper } from '../../../ui/stepper';
 import { GEAR_LIST_STYLES } from './sheet-styles';
 
 /** A weapon with the row of the sheet's skill it is used with (null: none, or the sheet has no such skill). */
@@ -12,11 +13,12 @@ export interface WeaponRow<Skill = unknown> {
 
 /**
  * The sheet's weapons: equipped or not, the skill they are used with (shown by {@code skillValue}, given the skill's
- * row), what they do, and durability on a second line folded away, to step down and up unless read only.
+ * row), what they do, and durability on a second line folded away, to step down and up (from 0 to its max) unless
+ * read only.
  */
 @Component({
   selector: 'app-sheet-weapon-list',
-  imports: [Icon, NgTemplateOutlet],
+  imports: [Icon, NgTemplateOutlet, Stepper],
   template: `
     <ul class="gear-list weapon-list">
       @for (w of rows(); track w.gear.id) {
@@ -62,39 +64,28 @@ export interface WeaponRow<Skill = unknown> {
           @if (g.durabilityMax != null && open) {
             <div class="more">
               <span class="more-label">Durability</span>
-              <span class="durability" title="Durability left / max">
-                @if (!readOnly()) {
-                  <button
-                    type="button"
-                    class="step"
-                    [attr.aria-label]="'Lower the durability of ' + shown()(g.name)"
-                    title="Lower the durability"
-                    [disabled]="(g.durability ?? 0) <= 0"
-                    (click)="
-                      durabilityChange.emit({ weapon: g, durability: (g.durability ?? 0) - 1 })
-                    "
-                  >
-                    -
-                  </button>
-                }
-                <span class="value" [class.broken]="(g.durability ?? 0) <= 0">
-                  {{ g.durability ?? 0 }}/{{ g.durabilityMax }}
+              @let durability = g.durability ?? 0;
+              @if (readOnly()) {
+                <span class="durability">
+                  <ng-container *ngTemplateOutlet="durabilityValue" />
                 </span>
-                @if (!readOnly()) {
-                  <button
-                    type="button"
-                    class="step"
-                    [attr.aria-label]="'Raise the durability of ' + shown()(g.name)"
-                    title="Raise the durability"
-                    [disabled]="(g.durability ?? 0) >= g.durabilityMax"
-                    (click)="
-                      durabilityChange.emit({ weapon: g, durability: (g.durability ?? 0) + 1 })
-                    "
-                  >
-                    +
-                  </button>
-                }
-              </span>
+              } @else {
+                <app-stepper
+                  class="durability"
+                  [value]="durability"
+                  [max]="g.durabilityMax"
+                  [less]="'Lower the durability of ' + shown()(g.name)"
+                  [more]="'Raise the durability of ' + shown()(g.name)"
+                  (valueChange)="durabilityChange.emit({ weapon: g, durability: $event })"
+                >
+                  <ng-container *ngTemplateOutlet="durabilityValue" />
+                </app-stepper>
+              }
+              <ng-template #durabilityValue>
+                <span class="value" title="Durability left / max" [class.broken]="durability <= 0"
+                  >{{ durability }}/{{ g.durabilityMax }}</span
+                >
+              </ng-template>
             </div>
           }
         </li>
@@ -147,15 +138,10 @@ export interface WeaponRow<Skill = unknown> {
       .more-label {
         color: var(--muted);
       }
-      .durability {
-        display: inline-flex;
-        align-items: center;
-        gap: var(--space-xs);
+      .durability .value {
+        color: var(--text);
         font-size: var(--text-sm);
-      }
-      .durability .step {
-        padding: 0 var(--space-xs);
-        line-height: 1.2;
+        font-variant-numeric: tabular-nums;
       }
       .durability .broken {
         color: var(--error);

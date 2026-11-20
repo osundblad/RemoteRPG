@@ -52,6 +52,94 @@ describe('SaveBar', () => {
     expect(create({ saved: true, dirty: true }).root.querySelector('.saved')).toBeNull();
   });
 
+  describe('Saved', () => {
+    /** A bar whose inputs change as its parent's draft does. */
+    function bar() {
+      const fixture = TestBed.createComponent(SaveBar);
+      const set = (inputs: Record<string, unknown>) => {
+        for (const [name, value] of Object.entries(inputs)) {
+          fixture.componentRef.setInput(name, value);
+        }
+        fixture.detectChanges();
+      };
+      set({ dirty: false });
+      const root = fixture.nativeElement as HTMLElement;
+      const shown = () => root.querySelector('.saved') !== null;
+      const click = (text: string) =>
+        [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === text)!.click();
+      /** What a parent does on Save: saving, then saved with the draft as saved. */
+      const save = () => {
+        click('Save');
+        set({ saving: true });
+        set({ saving: false, saved: true, dirty: false });
+      };
+      return { set, shown, click, save };
+    }
+
+    it('shows after a save and goes once the draft changes', () => {
+      const { set, shown, save } = bar();
+      set({ dirty: true });
+      save();
+      expect(shown()).toBe(true);
+
+      set({ dirty: true });
+      expect(shown()).toBe(false);
+    });
+
+    it('stays away after Revert, until the next save', () => {
+      const { set, shown, click, save } = bar();
+      set({ dirty: true });
+      save();
+      set({ dirty: true });
+
+      click('Revert');
+      set({ dirty: false });
+      expect(shown()).toBe(false);
+
+      set({ dirty: true });
+      save();
+      expect(shown()).toBe(true);
+    });
+
+    it('stays away when the draft is changed back by hand', () => {
+      const { set, shown, save } = bar();
+      set({ dirty: true });
+      save();
+      set({ dirty: true });
+      set({ dirty: false });
+      expect(shown()).toBe(false);
+    });
+
+    it('shows after a save that is done before the bar sees it under way', () => {
+      const { set, shown, click } = bar();
+      set({ dirty: true });
+      click('Save');
+      set({ saved: true, dirty: false });
+      expect(shown()).toBe(true);
+    });
+
+    it('shows after a save the parent starts itself, as with Enter in a field', () => {
+      const { set, shown } = bar();
+      set({ dirty: true });
+      set({ saving: true });
+      set({ saving: false, saved: true, dirty: false });
+      expect(shown()).toBe(true);
+    });
+
+    it('stays away after a failed save is reverted', () => {
+      const { set, shown, click, save } = bar();
+      set({ dirty: true });
+      save();
+      set({ dirty: true });
+      click('Save');
+      set({ saving: true });
+      set({ saving: false, error: 'Could not save the stats.' });
+      click('Revert');
+      set({ dirty: false, error: null });
+      expect(shown()).toBe(false);
+    });
+  });
+
   it('disables both buttons while saving', () => {
     const { root } = create({ dirty: true, saving: true });
     const buttons = [...root.querySelectorAll('button')];

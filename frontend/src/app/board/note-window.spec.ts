@@ -44,11 +44,7 @@ describe('NoteWindow', () => {
     fixture.componentInstance.deleteRequested.subscribe(() => deletes++);
     const el = fixture.nativeElement as HTMLElement;
     const trash = () => el.querySelector('button[aria-label="Delete note"]') as HTMLButtonElement;
-    const dialogButton = (text: string) =>
-      [...el.querySelectorAll('[role=dialog] button')].find(
-        (b) => b.textContent?.trim() === text,
-      ) as HTMLButtonElement | undefined;
-    return { fixture, el, trash, dialogButton, deletes: () => deletes };
+    return { fixture, el, trash, deletes: () => deletes };
   }
 
   it('says plainly who sees each text, and tells the formatting in a tooltip', () => {
@@ -186,38 +182,15 @@ describe('NoteWindow', () => {
     expect(closed).toBe(1);
   });
 
-  it('asks about deleting outside the window, so the question is not hidden under other note windows', () => {
-    const { fixture, el, trash } = setup({ title: 'Trap' });
-    trash().click();
-    fixture.detectChanges();
-    const dialog = el.querySelector('[role=dialog]')!;
-    expect(dialog).not.toBeNull();
-    expect(el.querySelector('.window')!.contains(dialog)).toBe(false);
-  });
-
-  it('deletes an empty note without asking', () => {
-    const { el, trash, deletes } = setup({ title: '  ' });
-    trash().click();
-    expect(deletes()).toBe(1);
-    expect(el.querySelector('[role=dialog]')).toBeNull();
-  });
-
-  it('asks before deleting a note with any text, and deletes only when confirmed', () => {
-    for (const text of [{ title: 'Trap' }, { playerText: 'A lever' }, { gmText: 'Deadly' }]) {
-      const { fixture, el, trash, dialogButton, deletes } = setup(text);
+  it('deletes a note at once, whatever it says, as tokens and objects are (the page offers Undo)', () => {
+    for (const text of [
+      { title: '  ' },
+      { title: 'Trap' },
+      { playerText: 'A lever' },
+      { gmText: 'Deadly' },
+    ]) {
+      const { fixture, el, trash, deletes } = setup(text);
       trash().click();
-      fixture.detectChanges();
-      expect(el.querySelector('[role=dialog] h2')?.textContent?.trim()).toBe('Delete note?');
-      expect(deletes()).toBe(0);
-
-      dialogButton('Cancel')!.click();
-      fixture.detectChanges();
-      expect(el.querySelector('[role=dialog]')).toBeNull();
-      expect(deletes()).toBe(0);
-
-      trash().click();
-      fixture.detectChanges();
-      dialogButton('Delete note')!.click();
       fixture.detectChanges();
       expect(deletes()).toBe(1);
       expect(el.querySelector('[role=dialog]')).toBeNull();

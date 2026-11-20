@@ -1,14 +1,12 @@
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import {
-  afterNextRender,
   afterRenderEffect,
   Component,
   computed,
   ElementRef,
   HostListener,
   inject,
-  Injector,
   OnInit,
   signal,
   viewChild,
@@ -21,6 +19,7 @@ import { BoardStore } from '../core/board.store';
 import { AdminSession, ImageInfo, ImageType } from '../core/models';
 import { CampaignImport } from '../core/campaign-import';
 import { Icon } from '../ui/icon';
+import { InlineEdit } from '../ui/inline-edit';
 import { PageHeader } from '../ui/page-header';
 import { BOXED_TABLE_STYLES } from './page-styles';
 
@@ -28,7 +27,7 @@ import { BOXED_TABLE_STYLES } from './page-styles';
 @Component({
   selector: 'app-admin-page',
   providers: [CampaignImport],
-  imports: [PageHeader, DatePipe, NgTemplateOutlet, ConfirmDialog, Icon],
+  imports: [PageHeader, DatePipe, NgTemplateOutlet, ConfirmDialog, Icon, InlineEdit],
   template: `
     <main class="page">
       <app-page-header
@@ -120,46 +119,28 @@ import { BOXED_TABLE_STYLES } from './page-styles';
                   <td>{{ session.gameMaster }}</td>
                   @if (signedInAdmin()) {
                     <td>
-                      @if (ownerEditing() === session.id) {
-                        <form
-                          class="owner"
-                          (submit)="$event.preventDefault(); saveOwner(session, ownerInput.value)"
-                          (keydown.escape)="cancelOwnerEdit(session.id)"
-                        >
-                          <input
-                            #ownerInput
-                            type="email"
-                            required
-                            [attr.aria-label]="'New owner of ' + session.name"
-                            placeholder="Email of an approved user"
-                            [value]="session.ownerEmail ?? ''"
-                          />
-                          <button type="submit" class="small" [disabled]="savingOwner()">
-                            Save
-                          </button>
-                          <button type="button" class="small" (click)="cancelOwnerEdit(session.id)">
-                            Cancel
-                          </button>
-                        </form>
-                      } @else {
-                        <!-- Changed seldom, so no button: double-click (or F2) the owner, as a map tab is renamed. -->
-                        <span
-                          class="owner-email"
-                          tabindex="0"
-                          title="Double-click to change"
-                          [attr.aria-label]="
-                            'Owner of ' +
-                            session.name +
-                            ': ' +
-                            (session.ownerEmail ?? 'nobody') +
-                            '. Double-click or press F2 to change.'
-                          "
-                          [attr.data-session]="session.id"
-                          (dblclick)="editOwner(session.id)"
-                          (keydown.f2)="editOwner(session.id)"
-                          >{{ session.ownerEmail ?? 'Nobody' }}</span
-                        >
-                      }
+                      <!-- Changed seldom, so no button: double-click (or F2) the owner, as a map tab is renamed. -->
+                      <app-inline-edit
+                        trigger="double-click"
+                        type="email"
+                        required
+                        placeholder="Email of an approved user"
+                        [label]="'New owner of ' + session.name"
+                        [triggerLabel]="
+                          'Owner of ' +
+                          session.name +
+                          ': ' +
+                          (session.ownerEmail ?? 'nobody') +
+                          '. Double-click or press F2 to change.'
+                        "
+                        [value]="session.ownerEmail ?? ''"
+                        [busy]="savingOwner()"
+                        [error]="ownerError()"
+                        [editing]="ownerEditing() === session.id"
+                        (editingChange)="editOwner($event ? session.id : null)"
+                        (save)="saveOwner(session, $event)"
+                        >{{ session.ownerEmail ?? 'Nobody' }}</app-inline-edit
+                      >
                     </td>
                   }
                   <td>
@@ -379,11 +360,6 @@ import { BOXED_TABLE_STYLES } from './page-styles';
         align-items: center;
         gap: var(--space-sm);
       }
-      /* A link dressed like the trashcan button next to it. */
-      .owner-email {
-        cursor: default;
-        border-bottom: 1px dotted var(--muted);
-      }
       table.measuring .images-row {
         display: none;
       }
@@ -442,10 +418,6 @@ import { BOXED_TABLE_STYLES } from './page-styles';
         font-size: var(--text-xs);
         font-weight: 600;
         vertical-align: middle;
-      }
-      form.owner {
-        display: flex;
-        gap: var(--space-xs);
       }
       tr.images-row td {
         white-space: normal;
@@ -560,10 +532,11 @@ export class AdminPage implements OnInit {
   protected readonly signedInAdmin = computed(() => this.accounts() && this.serverAdmin());
   /** The campaign whose owner is being changed, or null. */
   protected readonly ownerEditing = signal<string | null>(null);
+  /** Why the owner could not be changed, shown under the email being typed. */
+  protected readonly ownerError = signal<string | null>(null);
   /** Whether the row buttons show just their icons, as the table would not fit with their words. */
   protected readonly compactActions = signal(false);
   private readonly tableWrap = viewChild<ElementRef<HTMLElement>>('tableWrap');
-  private readonly injector = inject(Injector);
   protected readonly savingOwner = signal(false);
   protected readonly opening = signal(false);
   protected readonly currentSessionId = computed(() => this.store.me()?.sessionId ?? null);
@@ -625,7 +598,7 @@ export class AdminPage implements OnInit {
       return;
     }
     this.savingOwner.set(true);
-    this.error.set(null);
+    this.ownerError.set(null);
     try {
       await firstValueFrom(this.api.setCampaignOwner(session.id, owner));
       this.sessions.update((all) =>
@@ -633,7 +606,7 @@ export class AdminPage implements OnInit {
       );
       this.ownerEditing.set(null);
     } catch (e) {
-      this.error.set(
+      this.ownerError.set(
         e instanceof HttpErrorResponse && e.status === 404
           ? `${owner} is not an approved user.`
           : `Could not change the owner of ${session.name}.`,
@@ -653,28 +626,10 @@ export class AdminPage implements OnInit {
     });
   }
 
-  /** Opens the owner of the campaign for changing, with the cursor in the email field. */
-  protected editOwner(sessionId: string): void {
+  /** Opens the owner of a campaign for changing, or closes it (null), without the last refusal. */
+  protected editOwner(sessionId: string | null): void {
     this.ownerEditing.set(sessionId);
-    afterNextRender(
-      () =>
-        this.tableWrap()
-          ?.nativeElement.querySelector<HTMLInputElement>('form.owner input')
-          ?.focus(),
-      { injector: this.injector },
-    );
-  }
-
-  /** Leaves the owner as it was (Cancel or Escape), with the focus back on it. */
-  protected cancelOwnerEdit(sessionId: string): void {
-    this.ownerEditing.set(null);
-    afterNextRender(
-      () =>
-        this.tableWrap()
-          ?.nativeElement.querySelector<HTMLElement>(`.owner-email[data-session="${sessionId}"]`)
-          ?.focus(),
-      { injector: this.injector },
-    );
+    this.ownerError.set(null);
   }
 
   @HostListener('window:resize')

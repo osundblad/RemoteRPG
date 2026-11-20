@@ -7,6 +7,7 @@ import {
   output,
   viewChildren,
 } from '@angular/core';
+import { placeInViewport } from '../ui/viewport';
 import { closeFromBackdrop, suppressContextMenu } from './backdrop';
 
 /** Where an object goes in the stack: drawn over every other object, or under all of them. */
@@ -46,8 +47,8 @@ const HEIGHT = 112;
       class="menu floating"
       role="menu"
       [attr.aria-label]="objectLabel() || 'Object'"
-      [style.left.px]="left()"
-      [style.top.px]="top()"
+      [style.left.px]="position().left"
+      [style.top.px]="position().top"
       (keydown)="onKey($event)"
     >
       <button #item type="button" role="menuitem" [disabled]="atFront()" (click)="choose('front')">
@@ -100,11 +101,8 @@ export class ObjectMenu {
   private readonly items = viewChildren<ElementRef<HTMLButtonElement>>('item');
 
   /** Opens down and right of the pointer, moved back into the window near its edges. */
-  protected readonly left = computed(() =>
-    Math.max(0, Math.min(this.x(), window.innerWidth - WIDTH)),
-  );
-  protected readonly top = computed(() =>
-    Math.max(0, Math.min(this.y(), window.innerHeight - HEIGHT)),
+  protected readonly position = computed(() =>
+    placeInViewport({ width: WIDTH, height: HEIGHT }, { left: this.x(), top: this.y() }, 0),
   );
 
   constructor() {

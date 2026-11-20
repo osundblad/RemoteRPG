@@ -1,9 +1,7 @@
-import { Component, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, input, output, signal, viewChild } from '@angular/core';
 import { MapInfo } from '../core/models';
 import { Icon } from '../ui/icon';
-
-/** The drag data type of a map tab, so only tabs can be dropped on tabs. */
-const TAB_TYPE = 'application/x-rrpg-map-tab';
+import { moveItem, ReorderRow, RowReorder } from '../ui/row-reorder';
 
 /**
  * Tabs for switching between the maps of the campaign. The game master also gets a checkbox per tab that shows
@@ -12,24 +10,23 @@ const TAB_TYPE = 'application/x-rrpg-map-tab';
  */
 @Component({
   selector: 'app-map-tabs',
-  imports: [Icon],
+  imports: [Icon, ReorderRow],
   template: `
     <div class="strip" role="tablist" aria-label="Maps">
-      @for (map of maps(); track map.id) {
+      @for (map of maps(); track map.id; let i = $index) {
         <div
+          #tab
           class="tab"
           role="presentation"
+          [appReorderRow]="reorder"
+          [reorderIndex]="i"
+          [reorderCount]="maps().length"
           [class.active]="map.id === activeId()"
           [class.hidden-map]="isGm() && !map.revealed"
           [class.pinged]="pinged().has(map.id)"
-          [class.drop-before]="dropAt()?.id === map.id && !dropAt()?.after"
-          [class.drop-after]="dropAt()?.id === map.id && dropAt()?.after"
-          [attr.draggable]="isGm() && editing() !== map.id ? 'true' : null"
-          (dragstart)="onDragStart($event, map)"
-          (dragover)="onDragOver($event, map)"
-          (dragleave)="onDragLeave($event)"
-          (drop)="onDrop($event, map)"
-          (dragend)="dropAt.set(null)"
+          [attr.draggable]="movable(map) ? 'true' : null"
+          (dragstart)="dragStart($event, map, i, tab)"
+          (dragend)="reorder.end()"
         >
           @if (pinged().get(map.id); as color) {
             <span class="ping" [style.background]="color" title="Someone pinged this map"></span>
@@ -62,7 +59,7 @@ const TAB_TYPE = 'application/x-rrpg-map-tab';
               class="name ellipsis"
               role="tab"
               [attr.aria-selected]="map.id === activeId()"
-              [attr.data-map-id]="map.id"
+              data-reorder-handle
               [title]="
                 isGm()
                   ? map.name + ' — double-click or F2 to rename; drag, or Alt+arrow keys, to move'
@@ -71,8 +68,7 @@ const TAB_TYPE = 'application/x-rrpg-map-tab';
               (click)="selected.emit(map.id)"
               (dblclick)="startRename(map)"
               (keydown.f2)="startRename(map)"
-              (keydown.alt.arrowleft)="nudge($event, map, -1)"
-              (keydown.alt.arrowright)="nudge($event, map, 1)"
+              (keydown)="isGm() && reorder.key($event, i, maps().length)"
             >
               {{ map.name }}
             </button>
@@ -110,10 +106,12 @@ const TAB_TYPE = 'application/x-rrpg-map-tab';
       padding: var(--space-xs) var(--space-md) 0;
       border-bottom: 1px solid var(--tint);
     }
+    /* Room at the ends for the line that marks where a dragged tab would land, which the scrolling would cut off. */
     .strip {
       display: flex;
       align-items: flex-end;
       gap: var(--space-xs);
+      padding: 0 2px;
       overflow-x: auto;
     }
     .tab {
@@ -128,10 +126,11 @@ const TAB_TYPE = 'application/x-rrpg-map-tab';
       color: var(--muted);
       white-space: nowrap;
     }
+    /* Underlined with a gradient, as the box shadow marks where a dragged tab would land. */
     .tab.active {
-      background: var(--field);
+      background: linear-gradient(var(--accent), var(--accent)) bottom / 100% 2px no-repeat
+        var(--field);
       color: var(--text);
-      box-shadow: inset 0 -2px 0 var(--accent);
     }
     /* Someone pinged the map: an edge as strong as a field's, beside the blinking dot in the pinger's colour. */
     .tab.pinged {
@@ -139,12 +138,6 @@ const TAB_TYPE = 'application/x-rrpg-map-tab';
     }
     .tab[draggable='true'] {
       cursor: grab;
-    }
-    .tab.drop-before {
-      box-shadow: inset 3px 0 0 var(--accent);
-    }
-    .tab.drop-after {
-      box-shadow: inset -3px 0 0 var(--accent);
     }
     .ping {
       width: 0.55rem;
@@ -214,73 +207,29 @@ export class MapTabs {
   readonly reordered = output<string[]>();
 
   protected readonly editing = signal<string | null>(null);
-  /** Where a tab dragged over another one would land, for the drop marker. */
-  protected readonly dropAt = signal<{ id: string; after: boolean } | null>(null);
+  /** The GM drags the tabs, or moves the focused one with Alt+Left/Right. */
+  protected readonly reorder = new RowReorder(
+    'application/x-rrpg-map-tab',
+    (from, to) =>
+      this.reordered.emit(
+        moveItem(
+          this.maps().map((m) => m.id),
+          from,
+          to,
+        ),
+      ),
+    'horizontal',
+  );
   private readonly renameInput = viewChild<ElementRef<HTMLInputElement>>('rename');
-  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
-  protected onDragStart(event: DragEvent, map: MapInfo): void {
-    if (!this.isGm() || !event.dataTransfer) {
-      return;
-    }
-    event.dataTransfer.setData(TAB_TYPE, map.id);
-    event.dataTransfer.effectAllowed = 'move';
+  /** The GM moves a tab, except while renaming it. */
+  protected movable(map: MapInfo): boolean {
+    return this.isGm() && this.editing() !== map.id;
   }
 
-  protected onDragOver(event: DragEvent, map: MapInfo): void {
-    if (!this.isGm() || !event.dataTransfer?.types.includes(TAB_TYPE)) {
-      return;
-    }
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'move';
-    this.dropAt.set({ id: map.id, after: isRightHalf(event) });
-  }
-
-  protected onDragLeave(event: DragEvent): void {
-    const tab = event.currentTarget as HTMLElement;
-    if (!tab.contains(event.relatedTarget as Node | null)) {
-      this.dropAt.set(null);
-    }
-  }
-
-  protected onDrop(event: DragEvent, target: MapInfo): void {
-    this.dropAt.set(null);
-    const dragged = this.isGm() ? event.dataTransfer?.getData(TAB_TYPE) : '';
-    if (!dragged) {
-      return;
-    }
-    event.preventDefault();
-    const order = this.maps()
-      .map((m) => m.id)
-      .filter((id) => id !== dragged);
-    order.splice(order.indexOf(target.id) + (isRightHalf(event) ? 1 : 0), 0, dragged);
-    this.emitOrder(order);
-  }
-
-  protected nudge(event: Event, map: MapInfo, delta: -1 | 1): void {
-    if (!this.isGm()) {
-      return;
-    }
-    event.preventDefault();
-    const order = this.maps().map((m) => m.id);
-    const from = order.indexOf(map.id);
-    const to = from + delta;
-    if (to < 0 || to >= order.length) {
-      return;
-    }
-    [order[from], order[to]] = [order[to], order[from]];
-    this.emitOrder(order);
-    // Moving the tab in the DOM drops its focus; give it back once it is in its new place.
-    setTimeout(() =>
-      this.host.nativeElement
-        .querySelector<HTMLElement>(`button.name[data-map-id="${map.id}"]`)
-        ?.focus(),
-    );
-  }
-
-  private emitOrder(order: string[]): void {
-    if (order.some((id, i) => id !== this.maps()[i]?.id)) {
-      this.reordered.emit(order);
+  protected dragStart(event: DragEvent, map: MapInfo, index: number, tab: HTMLElement): void {
+    if (this.movable(map)) {
+      this.reorder.start(event, index, tab);
     }
   }
 
@@ -311,9 +260,4 @@ export class MapTabs {
       this.renamed.emit({ id: map.id, name });
     }
   }
-}
-
-function isRightHalf(event: DragEvent): boolean {
-  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-  return event.clientX > rect.left + rect.width / 2;
 }

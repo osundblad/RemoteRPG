@@ -204,7 +204,7 @@ describe('CharacterSheetPanel', () => {
     expect(root.querySelector('.actions')).toBeNull();
     expect(root.querySelector('.hp input')).toBeNull();
     expect(root.querySelector('[aria-label="Current HP of Head"]')?.textContent?.trim()).toBe('3');
-    expect(root.querySelector('app-experience-stepper')).toBeNull();
+    expect(root.querySelector('app-stepper')).toBeNull();
     expect(root.querySelector('.stats .step')).toBeNull();
     expect(root.querySelector('button.heal')).toBeNull();
   });
@@ -351,11 +351,12 @@ describe('CharacterSheetPanel', () => {
       root.querySelector(`button[aria-label="${label}"]`) as HTMLButtonElement;
     const str = () => root.querySelector('.stats div') as HTMLElement;
     const value = () => partsOf(str().querySelector('dd')!);
-    expect(button('Lower Strength').title).toBe('Lower Strength temporarily');
-    expect(button('Raise Strength').title).toBe('Raise Strength temporarily');
+    expect(button('Lower Strength temporarily').title).toBe('Lower Strength temporarily');
+    expect(button('Raise Strength temporarily').title).toBe('Raise Strength temporarily');
+    expect(str().querySelector('dt')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('− STR +');
 
-    button('Lower Strength').click();
-    button('Lower Strength').click();
+    button('Lower Strength temporarily').click();
+    button('Lower Strength temporarily').click();
     await settle();
     expect(setStatModifier.mock.calls).toEqual([
       ['t1', 's1', -1],
@@ -370,7 +371,7 @@ describe('CharacterSheetPanel', () => {
     expect(setStatModifier).toHaveBeenLastCalledWith('t1', 's1', 0);
     expect(value()).toBe('14');
 
-    button('Raise Strength').click();
+    button('Raise Strength temporarily').click();
     await settle();
     expect(str().classList).toContain('raised');
     expect(value()).toBe('15 (+1)');
@@ -586,9 +587,10 @@ describe('CharacterSheetPanel', () => {
     const tracked = await create(hitPoints, true);
     const step = (label: string) =>
       tracked.root.querySelector(`button[aria-label="${label}"]`) as HTMLButtonElement;
-    const count = () => tracked.root.querySelector('.xp-count')?.textContent?.trim();
+    const count = () => tracked.root.querySelector('.xp .count')?.textContent?.trim();
     expect(count()).toBe('1');
     step('More experience in Broadsword').click();
+    tracked.fixture.detectChanges();
     step('More experience in Broadsword').click();
     tracked.fixture.detectChanges();
     expect(count()).toBe('3');
@@ -625,17 +627,17 @@ describe('CharacterSheetPanel', () => {
         (b) => b.textContent?.trim() === 'Grant held experience',
       );
     expect(root.querySelector('[aria-label="Experience in Broadsword"]')?.textContent).toBe('1');
-    expect(root.querySelector('.xp.held .xp-count')?.textContent?.trim()).toBe('2');
+    expect(root.querySelector('.xp.accent .count')?.textContent?.trim()).toBe('2');
     step('More held experience in Broadsword').click();
     await settle();
     expect(setExperience).toHaveBeenLastCalledWith('t1', 'Broadsword', 3);
-    expect(root.querySelector('.xp-count')?.textContent?.trim()).toBe('3');
+    expect(root.querySelector('.xp .count')?.textContent?.trim()).toBe('3');
 
     grant()!.click();
     await settle();
     expect(grantHeldExperience).toHaveBeenCalledWith('t1');
     expect(root.querySelector('[aria-label="Experience in Broadsword"]')?.textContent).toBe('3');
-    expect(root.querySelector('.xp-count')?.textContent?.trim()).toBe('0');
+    expect(root.querySelector('.xp .count')?.textContent?.trim()).toBe('0');
     expect(grant()).toBeUndefined();
     fixture.componentRef.setInput('trackExperience', false);
     await settle();
@@ -1322,7 +1324,7 @@ describe('CharacterSheetPanel', () => {
       expect(weapons.querySelector('.durability .value')?.textContent?.trim()).toBe('3/12');
       expect(
         [...weapons.querySelectorAll<HTMLButtonElement>('.durability button')].map((b) => b.title),
-      ).toEqual(['Lower the durability', 'Raise the durability']);
+      ).toEqual(['Lower the durability of Sword', 'Raise the durability of Sword']);
       (
         weapons.querySelector('[aria-label="Lower the durability of Sword"]') as HTMLElement
       ).click();
@@ -1384,7 +1386,7 @@ describe('CharacterSheetPanel', () => {
       expect(clubRow.querySelector('.weapon-skill')).toBeNull();
       expect(swordRow.querySelector('.weapon-skill')?.getAttribute('title')).toBe('Broadsword');
       expect(partsOf(swordRow.querySelector('.weapon-skill .value')!)).toBe('55 ▲ 60');
-      expect(swordRow.querySelector('.xp-count')?.textContent?.trim()).toBe('1');
+      expect(swordRow.querySelector('.xp .count')?.textContent?.trim()).toBe('1');
       (
         swordRow.querySelector('button[aria-label="More experience in Broadsword"]') as HTMLElement
       ).click();

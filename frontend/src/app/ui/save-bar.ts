@@ -1,11 +1,22 @@
-import { Component, DestroyRef, inject, input, output } from '@angular/core';
+import {
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  input,
+  OnInit,
+  output,
+  signal,
+} from '@angular/core';
 import { UnsavedDrafts } from './unsaved-drafts';
 
 /**
  * The row under a draft that is edited and then saved as a whole (the campaign's stats, skills, states, ...): the
  * editor's own buttons (projected, e.g. "Add stat") on the left; on the right why the draft cannot be saved, why
- * saving failed or that it was saved, then Revert and Save. On a page that provides {@link UnsavedDrafts}, it tells the
- * page whether its draft is unsaved.
+ * saving failed or that it was saved, then Revert and Save. "Saved" goes once the draft changes again and stays away
+ * when it is reverted, until the next save. On a page that provides {@link UnsavedDrafts}, it tells the page whether
+ * its draft is unsaved.
  */
 @Component({
   selector: 'app-save-bar',
@@ -16,15 +27,15 @@ import { UnsavedDrafts } from './unsaved-drafts';
       <span class="problem" role="status">{{ text }}</span>
     } @else if (error(); as text) {
       <span class="problem" role="alert">{{ text }}</span>
-    } @else if (saved() && !dirty()) {
+    } @else if (showSaved()) {
       <span class="saved" role="status">Saved</span>
     }
-    <button type="button" [disabled]="!dirty() || saving()" (click)="revert.emit()">Revert</button>
+    <button type="button" [disabled]="!dirty() || saving()" (click)="onRevert()">Revert</button>
     <button
       type="button"
       class="primary"
       [disabled]="!dirty() || !!problem() || saving()"
-      (click)="save.emit()"
+      (click)="onSave()"
     >
       {{ saving() ? 'Saving...' : 'Save' }}
     </button>
@@ -38,12 +49,12 @@ import { UnsavedDrafts } from './unsaved-drafts';
     }
   `,
 })
-export class SaveBar {
+export class SaveBar implements OnInit {
   /** Whether the draft differs from what is saved; Revert and Save need it. */
   readonly dirty = input.required<boolean>();
   /** Whether a save is under way. */
   readonly saving = input(false);
-  /** Whether the draft has been saved; shows "Saved" until it changes again. */
+  /** Whether the draft has been saved; shows "Saved" after a save, until the draft changes again. */
   readonly saved = input(false);
   /** Why the draft cannot be saved, or null. Keeps Save disabled. */
   readonly problem = input<string | null>(null);
@@ -55,10 +66,44 @@ export class SaveBar {
   /** Save: the parent saves the draft. */
   readonly save = output<void>();
 
+  private readonly drafts = inject(UnsavedDrafts, { optional: true });
+  private readonly destroyRef = inject(DestroyRef);
+
+  /**
+   * Whether the draft has changed since the last save began, so that "Saved" no longer applies, even once the draft is
+   * back to what is saved. The parent's {@link saved} stays true after its first save, so the bar keeps this itself.
+   */
+  private readonly changedSinceSave = signal(false);
+  protected readonly showSaved = computed(
+    () => this.saved() && !this.dirty() && !this.changedSinceSave(),
+  );
+
   constructor() {
-    const drafts = inject(UnsavedDrafts, { optional: true });
-    if (drafts) {
-      inject(DestroyRef).onDestroy(drafts.track(this.dirty));
+    // A save under way starts afresh; a change seen outside of one hides "Saved" until the next save. A save the
+    // parent starts without the Save button (Enter in a field, say) is seen by saving becoming true.
+    effect(() => {
+      if (this.saving()) {
+        this.changedSinceSave.set(false);
+      } else if (this.dirty()) {
+        this.changedSinceSave.set(true);
+      }
+    });
+  }
+
+  ngOnInit(): void {
+    // Not from the constructor: the page may ask at once whether the draft is unsaved, which the input tells only now.
+    if (this.drafts) {
+      this.destroyRef.onDestroy(this.drafts.track(this.dirty));
     }
+  }
+
+  protected onRevert(): void {
+    this.changedSinceSave.set(true);
+    this.revert.emit();
+  }
+
+  protected onSave(): void {
+    this.changedSinceSave.set(false);
+    this.save.emit();
   }
 }

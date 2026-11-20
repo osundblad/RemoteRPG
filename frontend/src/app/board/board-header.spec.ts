@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { BoardHeader } from './board-header';
 import { toolDisplay } from './board-toolbar';
 
@@ -283,6 +283,25 @@ describe('BoardHeader invite', () => {
     expect(box()?.querySelector('code')?.textContent).toBe('ABCD2345');
     expect(box()?.textContent).toContain('Copy invite link');
     expect(box()?.textContent).toContain('New code');
+  });
+
+  it("copies the invite link from the box, as the box's main action", async () => {
+    const writeText = vi.fn(async () => undefined);
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    const { fixture, invite, box } = withCode();
+    invite().click();
+    fixture.detectChanges();
+    const copy = [...box()!.querySelectorAll('button')].find(
+      (b) => b.textContent?.trim() === 'Copy invite link',
+    )!;
+    expect(copy.classList).toContain('primary');
+
+    copy.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(writeText).toHaveBeenCalledWith(`${location.origin}/#/join/ABCD2345`);
+    expect(copy.textContent?.trim()).toBe('Copied');
+    vi.unstubAllGlobals();
   });
 
   it('closes the box with Escape or a click elsewhere, but not with a click in it', () => {

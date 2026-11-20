@@ -12,7 +12,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import {
   ApiService,
@@ -24,6 +24,7 @@ import { BoardStore } from '../core/board.store';
 import { AuthStatus, SessionInfo, SignInProvider } from '../core/models';
 import { RejoinKeysService, RememberedParticipant } from '../core/rejoin-keys.service';
 import { tabParticipant } from '../core/tab-login';
+import { InlineEdit } from '../ui/inline-edit';
 
 /** A way to sign in, as a link that starts it. */
 interface SignInOption {
@@ -37,7 +38,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
 
 @Component({
   selector: 'app-home-page',
-  imports: [NgTemplateOutlet],
+  imports: [NgTemplateOutlet, RouterLink, InlineEdit],
   template: `
     <main class="home">
       <h1><img class="logo" src="logo.svg" alt="" width="72" height="72" />RemoteRPG</h1>
@@ -126,7 +127,8 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
               <ng-container *ngTemplateOutlet="signedIn" />
               @if (isAdmin()) {
                 <p class="hint">
-                  <a href="#/admin/users">Manage users</a> · <a href="#/admin">Game sessions</a>
+                  <a routerLink="/admin/users">Manage users</a> ·
+                  <a routerLink="/admin">Game sessions</a>
                 </p>
               }
               <ng-container *ngTemplateOutlet="addSignIn" />
@@ -248,33 +250,29 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
         </p>
       }
       <p class="hint tools">
-        <a href="#/help">Help</a>: how everything works. <a href="#/objects">Object generator</a>:
-        trees, ponds, pools, tables, statues, buildings and effects for your maps.
-        <a href="#/library">Image library</a>: ready-made pictures for objects, tokens and
-        backgrounds, once you are signed in or in a campaign.
+        <a routerLink="/help">Help</a>: how everything works.
+        <a routerLink="/objects">Object generator</a>: trees, ponds, pools, tables, statues,
+        buildings and effects for your maps. <a routerLink="/library">Image library</a>: ready-made
+        pictures for objects, tokens and backgrounds, once you are signed in or in a campaign.
       </p>
     </main>
 
-    <!-- Who is signed in, by the name they are shown by, which they can change. -->
+    <!-- Who is signed in, by the name they are shown by, which they can change. Its form is never inside another. -->
     <ng-template #signedIn>
-      @if (editingName()) {
-        <form class="rename" (submit)="$event.preventDefault(); saveName(nameField.value)">
-          <input
-            #nameField
-            name="displayName"
-            maxlength="50"
-            aria-label="Your name"
-            [value]="signedInName() ?? ''"
-          />
-          <button type="submit" class="small" [disabled]="busy()">Save</button>
-          <button type="button" class="small" (click)="editingName.set(false)">Cancel</button>
-        </form>
-      } @else {
-        <p class="hint">
-          Signed in as <strong>{{ signedInName() }}</strong>
-          <button type="button" class="link" (click)="editingName.set(true)">Change</button>
-        </p>
-      }
+      <app-inline-edit
+        class="signed-in"
+        name="displayName"
+        [maxLength]="50"
+        label="Your name"
+        triggerLabel="Change your name"
+        [value]="signedInName() ?? ''"
+        [busy]="busy()"
+        [error]="nameError()"
+        [editing]="editingName()"
+        (editingChange)="editName($event)"
+        (save)="saveName($event)"
+        >Signed in as <strong>{{ signedInName() }}</strong></app-inline-edit
+      >
     </ng-template>
 
     <!-- Signed in already: signing in another way too makes it another way in to the same account. -->
@@ -400,13 +398,13 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
     a.button:hover {
       filter: brightness(1.1);
     }
-    .rename {
-      display: flex;
-      gap: var(--space-xs);
+    /* As wide as the card, its field taking the room; a hint while it only shows the name. */
+    .signed-in {
+      display: block;
     }
-    .rename input {
-      flex: 1;
-      min-width: 0;
+    .signed-in:not(.editing) {
+      color: var(--muted);
+      font-size: var(--text-sm);
     }
     .sign-in {
       display: flex;
@@ -557,17 +555,25 @@ export class HomePage implements OnInit {
   protected readonly signedInName = computed(() => this.auth()?.displayName ?? null);
   /** Whether the signed-in user is changing their name. */
   protected readonly editingName = signal(false);
+  /** Why the last new name was refused, shown under the name being typed. */
+  protected readonly nameError = signal<string | null>(null);
+
+  /** Opens the signed-in user's name for changing, or closes it, without the last refusal. */
+  protected editName(editing: boolean): void {
+    this.editingName.set(editing);
+    this.nameError.set(null);
+  }
 
   /** Saves the signed-in user's new name; their name in their campaigns changes too. */
   protected async saveName(name: string): Promise<void> {
     this.busy.set(true);
-    this.error.set(null);
+    this.nameError.set(null);
     try {
       const { displayName } = await firstValueFrom(this.api.setDisplayName(name));
       this.auth.update((auth) => (auth ? { ...auth, displayName } : auth));
       this.editingName.set(false);
     } catch (e) {
-      this.error.set(
+      this.nameError.set(
         e instanceof HttpErrorResponse && typeof e.error?.message === 'string'
           ? e.error.message
           : 'Could not change your name.',

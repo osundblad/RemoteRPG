@@ -3,10 +3,11 @@ import { Weapon, Wound, WoundLevel } from '../core/models';
 import { Icon } from '../ui/icon';
 import { DescriptionView } from './description-view';
 import { IconName } from '../ui/icons';
+import { placeInViewport } from '../ui/viewport';
 import { ShownState, turnsLeftText } from './token-states';
 
-/** Keeps the popup this far from its anchor and the window edges, in pixels. */
-const MARGIN = 8;
+/** Keeps the popup this far from its anchor beside it (half as far below it), in pixels. */
+const GAP = 8;
 
 /** The blood drop of each wound level, fuller the more HP is lost. */
 const WOUND_ICONS: Record<WoundLevel, IconName> = {
@@ -247,28 +248,31 @@ export class StatesTip {
     return turnsLeftText(turns);
   }
 
+  /**
+   * Below the anchor (or above it when there is no room), lined up with its right edge; or beside it, to its right (or
+   * its left), level with its middle. Always inside the window.
+   */
   private place(
     anchor: TipAnchor,
     placement: 'side' | 'below',
     width: number,
     height: number,
   ): { top: number; left: number } {
-    const maxLeft = window.innerWidth - width - MARGIN;
-    const maxTop = window.innerHeight - height - MARGIN;
     if (placement === 'below') {
-      const below = anchor.bottom + MARGIN / 2;
-      const top = below <= maxTop ? below : anchor.top - height - MARGIN / 2;
-      return {
-        top: Math.max(MARGIN, top),
-        left: Math.max(MARGIN, Math.min(anchor.right - width, maxLeft)),
-      };
+      return placeInViewport(
+        { width, height },
+        {
+          left: anchor.right - width,
+          top: { after: anchor.bottom + GAP / 2, before: anchor.top - height - GAP / 2 },
+        },
+      );
     }
-    const right = anchor.right + MARGIN;
-    const left = right <= maxLeft ? right : anchor.left - width - MARGIN;
-    const middle = (anchor.top + anchor.bottom) / 2 - height / 2;
-    return {
-      top: Math.max(MARGIN, Math.min(middle, maxTop)),
-      left: Math.max(MARGIN, left),
-    };
+    return placeInViewport(
+      { width, height },
+      {
+        left: { after: anchor.right + GAP, before: anchor.left - width - GAP },
+        top: (anchor.top + anchor.bottom) / 2 - height / 2,
+      },
+    );
   }
 }

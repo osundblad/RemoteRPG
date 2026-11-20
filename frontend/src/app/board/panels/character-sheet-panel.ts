@@ -14,6 +14,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { SerialEdits } from '../../core/serial-edits';
 import { BoardStore } from '../../core/board.store';
 import { fillDerived } from '../../core/derived-references';
+import { experienceStepNames } from '../../core/experience';
 import { fileData, readGearFiles } from '../../core/gear-files';
 import {
   armorPoints,
@@ -49,7 +50,7 @@ import {
 } from '../../core/sheet-yaml';
 import { locationsOf, rollsOf, tableOf } from '../../core/hit-tables';
 import { DescriptionView } from '../description-view';
-import { ExperienceStepper } from '../../ui/experience-stepper';
+import { Stepper } from '../../ui/stepper';
 import { SheetSection } from './sheet-section';
 import { ModifiedValue } from './sheet/modified-value';
 import { SheetDerivedValues } from './sheet/sheet-derived-values';
@@ -136,18 +137,6 @@ export function errorText(e: unknown, fallback: string): string {
     : fallback;
 }
 
-/** Where the folded sheet sections are remembered, in this browser. */
-const FOLDED_SECTIONS_KEY = 'rrpg.sheet.foldedSections';
-
-function readFoldedSections(): ReadonlySet<string> {
-  try {
-    const stored: unknown = JSON.parse(localStorage.getItem(FOLDED_SECTIONS_KEY) ?? '[]');
-    return new Set(Array.isArray(stored) ? stored.filter((s) => typeof s === 'string') : []);
-  } catch {
-    return new Set();
-  }
-}
-
 /**
  * The sheet of the selected PC/NPC's character, for the GM and the player controlling the PC: stats, skills, and HP
  * as current / max, in total and per hit location the campaign uses. Current HP is changed here, and saved once it
@@ -168,7 +157,6 @@ function readFoldedSections(): ReadonlySet<string> {
   selector: 'app-character-sheet-panel',
   imports: [
     DescriptionView,
-    ExperienceStepper,
     GearEditor,
     GearPicker,
     Icon,
@@ -180,6 +168,7 @@ function readFoldedSections(): ReadonlySet<string> {
     SheetSection,
     SheetStats,
     SheetWeaponList,
+    Stepper,
   ],
   template: `
     <fieldset>
@@ -197,11 +186,7 @@ function readFoldedSections(): ReadonlySet<string> {
             ></textarea>
           </label>
           @if (stats().length) {
-            <app-sheet-section
-              heading="Stats"
-              [folded]="isFolded('stats')"
-              (foldedChange)="setFolded('stats', $event)"
-            >
+            <app-sheet-section heading="Stats" rememberAs="stats">
               <div class="stats">
                 @for (stat of stats(); track stat.id) {
                   <label [title]="stat.name">
@@ -219,11 +204,7 @@ function readFoldedSections(): ReadonlySet<string> {
               </div>
             </app-sheet-section>
           }
-          <app-sheet-section
-            heading="Skills"
-            [folded]="isFolded('skills')"
-            (foldedChange)="setFolded('skills', $event)"
-          >
+          <app-sheet-section heading="Skills" rememberAs="skills">
             <ul class="skills" aria-label="Skills">
               @for (skill of d.skills; track $index; let i = $index) {
                 <li>
@@ -282,11 +263,7 @@ function readFoldedSections(): ReadonlySet<string> {
             <button type="button" class="small add-skill" (click)="addSkill()">Add skill</button>
           </app-sheet-section>
           @if (tableChoices().length || editTotal() || editLocations().length) {
-            <app-sheet-section
-              heading="Hit points"
-              [folded]="isFolded('hp')"
-              (foldedChange)="setFolded('hp', $event)"
-            >
+            <app-sheet-section heading="Hit points" rememberAs="hp">
               @if (tableChoices().length) {
                 <label class="table">
                   Hit locations
@@ -368,8 +345,7 @@ function readFoldedSections(): ReadonlySet<string> {
           }
           <app-sheet-section
             heading="Gear/Effects"
-            [folded]="isFolded('gear')"
-            (foldedChange)="setFolded('gear', $event)"
+            rememberAs="gear"
             class="gear-edit"
             role="group"
             aria-label="Edit gear"
@@ -420,8 +396,7 @@ function readFoldedSections(): ReadonlySet<string> {
           </app-sheet-section>
           <app-sheet-section
             heading="Weapons"
-            [folded]="isFolded('weapons')"
-            (foldedChange)="setFolded('weapons', $event)"
+            rememberAs="weapons"
             class="gear-edit"
             role="group"
             aria-label="Edit weapons"
@@ -486,11 +461,7 @@ function readFoldedSections(): ReadonlySet<string> {
           </p>
         }
         @if (statRows().length || valuesIn('stats').length) {
-          <app-sheet-section
-            heading="Stats"
-            [folded]="isFolded('stats')"
-            (foldedChange)="setFolded('stats', $event)"
-          >
+          <app-sheet-section heading="Stats" rememberAs="stats">
             @if (statRows().length) {
               <app-sheet-stats
                 [rows]="statRows()"
@@ -505,11 +476,7 @@ function readFoldedSections(): ReadonlySet<string> {
           </app-sheet-section>
         }
         @if (s.skills.length || valuesIn('skills').length) {
-          <app-sheet-section
-            heading="Skills"
-            [folded]="isFolded('skills')"
-            (foldedChange)="setFolded('skills', $event)"
-          >
+          <app-sheet-section heading="Skills" rememberAs="skills">
             @if (s.skills.length) {
               <ul class="skills" aria-label="Skills">
                 @for (skill of skillRows(); track skill.name) {
@@ -554,21 +521,21 @@ function readFoldedSections(): ReadonlySet<string> {
                 experienceOf(skill)
               }}</span>
             } @else {
-              <app-experience-stepper
+              @let xp = experienceStepNames(skill.shown, isGm());
+              <app-stepper
+                class="xp"
                 [value]="experienceOf(skill)"
-                [skill]="skill.shown"
-                [held]="isGm()"
-                (stepped)="changeExperience(skill.name, experienceOf(skill) + $event)"
+                [label]="xp.label"
+                [less]="xp.less"
+                [more]="xp.more"
+                [accent]="isGm()"
+                (valueChange)="changeExperience(skill.name, $event)"
               />
             }
           }
         </ng-template>
         @if (hpRows().length || valuesIn('hp').length) {
-          <app-sheet-section
-            heading="Hit points"
-            [folded]="isFolded('hp')"
-            (foldedChange)="setFolded('hp', $event)"
-          >
+          <app-sheet-section heading="Hit points" rememberAs="hp">
             @if (hpRows().length) {
               <app-sheet-hit-points
                 [rows]="hpRows()"
@@ -588,8 +555,7 @@ function readFoldedSections(): ReadonlySet<string> {
         @if (sheetGear().length || valuesIn('gear').length) {
           <app-sheet-section
             heading="Gear/Effects"
-            [folded]="isFolded('gear')"
-            (foldedChange)="setFolded('gear', $event)"
+            rememberAs="gear"
             class="gear"
             role="group"
             aria-label="Gear/Effects"
@@ -607,8 +573,7 @@ function readFoldedSections(): ReadonlySet<string> {
         @if (sheetWeapons().length || valuesIn('weapons').length) {
           <app-sheet-section
             heading="Weapons"
-            [folded]="isFolded('weapons')"
-            (foldedChange)="setFolded('weapons', $event)"
+            rememberAs="weapons"
             class="gear"
             role="group"
             aria-label="Weapons"
@@ -988,30 +953,6 @@ export class CharacterSheetPanel {
       return { gear, skill: (name && skills.find((s) => s.name.toLowerCase() === name)) || null };
     });
   });
-  /** The sheet sections folded (stats, skills, hp, gear, weapons), the same on every sheet and remembered. */
-  private readonly foldedSections = signal<ReadonlySet<string>>(readFoldedSections());
-
-  protected isFolded(section: string): boolean {
-    return this.foldedSections().has(section);
-  }
-
-  protected setFolded(section: string, folded: boolean): void {
-    this.foldedSections.update((set) => {
-      const next = new Set(set);
-      if (folded) {
-        next.add(section);
-      } else {
-        next.delete(section);
-      }
-      return next;
-    });
-    try {
-      localStorage.setItem(FOLDED_SECTIONS_KEY, JSON.stringify([...this.foldedSections()]));
-    } catch {
-      // only remembered where storage works
-    }
-  }
-
   /** The skills with their values from the sheet ({@code base}) and with the gear that is on ({@code value}). */
   protected readonly skillRows = computed(() => {
     const sheet = this.sheet();
@@ -1651,6 +1592,8 @@ export class CharacterSheetPanel {
       description: input.description ?? before.description,
     };
   }
+
+  protected readonly experienceStepNames = experienceStepNames;
 
   /** The experience the buttons change: for the GM, what is held back from the player. */
   protected experienceOf(skill: CharacterSheet['skills'][number]): number {

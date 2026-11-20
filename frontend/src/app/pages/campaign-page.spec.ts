@@ -1,9 +1,10 @@
-import { signal } from '@angular/core';
+import { signal, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BoardStore } from '../core/board.store';
-import { SessionSettings } from '../core/models';
+import { SessionInfo, SessionSettings } from '../core/models';
+import { ConfirmService } from '../ui/confirm';
 import { unsavedChangesGuard } from '../ui/unsaved-drafts';
 import { CampaignPage } from './campaign-page';
 
@@ -32,9 +33,10 @@ describe('CampaignPage', () => {
             me: signal(null),
           },
         },
-        { provide: Router, useValue: { navigate } },
+        provideRouter([]),
       ],
     });
+    vi.spyOn(TestBed.inject(Router), 'navigate').mockImplementation(navigate);
     const fixture = TestBed.createComponent(CampaignPage);
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
@@ -99,10 +101,15 @@ describe('CampaignPage', () => {
     expect(localStorage.getItem('rrpg.campaignView')).toBeNull();
   });
 
-  it('goes back to the board', () => {
-    const { root, navigate } = create();
-    (root.querySelector('[aria-label="Back to board"]') as HTMLButtonElement).click();
-    expect(navigate).toHaveBeenCalledWith(['/board']);
+  it('links back to the board of the campaign the tab is in', () => {
+    const { fixture, root } = create();
+    (TestBed.inject(BoardStore).me as WritableSignal<SessionInfo | null>).set({
+      sessionId: 's',
+    } as SessionInfo);
+    fixture.detectChanges();
+    expect(root.querySelector('a[aria-label="Back to board"]')?.getAttribute('href')).toBe(
+      '/board',
+    );
   });
 
   describe('unsaved changes', () => {
@@ -119,24 +126,38 @@ describe('CampaignPage', () => {
         unsavedChangesGuard(page, null as never, null as never, null as never),
       );
 
+    /** Whether the browser would ask before the tab is closed or reloaded. */
+    function unloadAsks(): boolean {
+      const event = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    }
+
     it('lets the GM leave freely while everything is saved', () => {
-      const confirm = vi.spyOn(window, 'confirm');
       const { fixture } = create();
       expect(fixture.componentInstance.hasUnsavedChanges()).toBe(false);
       expect(guard(fixture.componentInstance)).toBe(true);
-      expect(confirm).not.toHaveBeenCalled();
-      confirm.mockRestore();
+      expect(TestBed.inject(ConfirmService).question()).toBeNull();
+      expect(unloadAsks()).toBe(false);
     });
 
-    it('asks before leaving with a section unsaved', () => {
+    it('asks before leaving with a section unsaved', async () => {
       const { fixture } = withUnsavedName();
       expect(fixture.componentInstance.hasUnsavedChanges()).toBe(true);
-      const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false);
-      expect(guard(fixture.componentInstance)).toBe(false);
-      confirm.mockReturnValueOnce(true);
-      expect(guard(fixture.componentInstance)).toBe(true);
-      expect(confirm).toHaveBeenCalledWith('Leave without saving the changes?');
-      confirm.mockRestore();
+      const confirm = TestBed.inject(ConfirmService);
+      const stay = guard(fixture.componentInstance);
+      expect(confirm.question()?.heading).toBe('Leave without saving the changes?');
+      confirm.answer(false);
+      await expect(stay).resolves.toBe(false);
+    });
+
+    it('has the browser ask before closing the tab with a section unsaved', () => {
+      const { fixture } = withUnsavedName();
+      fixture.detectChanges();
+      expect(unloadAsks()).toBe(true);
+
+      fixture.destroy();
+      expect(unloadAsks()).toBe(false);
     });
   });
 });

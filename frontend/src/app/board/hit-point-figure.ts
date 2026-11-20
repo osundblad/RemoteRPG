@@ -18,6 +18,7 @@ import { usedArea } from '../core/hit-figure';
 import { rollsOf, tableOf } from '../core/hit-tables';
 import { CharacterSheet, HitLocationBox } from '../core/models';
 import { Icon } from '../ui/icon';
+import { placeInViewport } from '../ui/viewport';
 import { closeFromBackdrop, suppressContextMenu } from './backdrop';
 import { errorText, MIN_CURRENT_HP } from './panels/character-sheet-panel';
 
@@ -26,7 +27,8 @@ export const MAX_DAMAGE_BOXES = 50;
 /** Damage boxes come in groups of this many, and a group is never split over two lines. */
 export const DAMAGE_BOX_GROUP = 5;
 const TOTAL = 'total';
-const MARGIN = 8;
+/** How far from the token's centre the figure opens, in pixels. */
+const TOKEN_GAP = 32;
 
 /** Total HP or a hit location of the sheet; max null when the sheet has no max HP for it. */
 export interface FigureEntry {
@@ -78,8 +80,8 @@ export function parseHpChange(text: string): number | null {
       class="card floating"
       role="dialog"
       [attr.aria-label]="'Hit points of ' + label()"
-      [style.left.px]="left()"
-      [style.top.px]="top()"
+      [style.left.px]="position().left"
+      [style.top.px]="position().top"
     >
       <header>
         <strong>{{ label() }}</strong>
@@ -463,15 +465,13 @@ export class HitPointFigure {
     return entries.find((e) => e.key === this.chosenKey()) ?? entries[0] ?? null;
   });
 
-  protected readonly left = computed(() => {
-    const width = this.size().width;
-    const right = this.x() + 32;
-    const x = right + width + MARGIN <= window.innerWidth ? right : this.x() - 32 - width;
-    return Math.max(MARGIN, Math.min(x, window.innerWidth - width - MARGIN));
-  });
-  protected readonly top = computed(() => {
-    const height = this.size().height;
-    return Math.max(MARGIN, Math.min(this.y() - height / 2, window.innerHeight - height - MARGIN));
+  /** Beside the token, to its right or else its left, and level with it, inside the window. */
+  protected readonly position = computed(() => {
+    const size = this.size();
+    return placeInViewport(size, {
+      left: { after: this.x() + TOKEN_GAP, before: this.x() - TOKEN_GAP - size.width },
+      top: this.y() - size.height / 2,
+    });
   });
 
   constructor() {

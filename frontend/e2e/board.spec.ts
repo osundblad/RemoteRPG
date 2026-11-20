@@ -1067,11 +1067,13 @@ test('the GM drags an object, also under the fog of war', async ({ page }) => {
     (await snapshotOf(page)).maps[0].objects.map((o: { name: string }) => o.name);
   await expect.poll(stack).toEqual(['table', 'chest']);
 
-  await page.getByRole('button', { name: 'Move table up or down' }).press('ArrowUp');
+  await page.getByRole('button', { name: 'Move table up or down' }).press('Alt+ArrowUp');
   await expect(list).toHaveText([/table/, /chest/]);
   await expect.poll(stack).toEqual(['chest', 'table']);
 
-  await list.nth(1).dragTo(list.nth(0), { targetPosition: { x: 20, y: 2 } });
+  await page
+    .getByRole('button', { name: 'Move chest up or down' })
+    .dragTo(list.nth(0), { targetPosition: { x: 20, y: 2 } });
   await expect(list).toHaveText([/chest/, /table/]);
   await expect.poll(stack).toEqual(['table', 'chest']);
 

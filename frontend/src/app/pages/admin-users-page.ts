@@ -1,9 +1,10 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal, WritableSignal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { errorText } from '../core/generator-api.service';
 import { AdminUser, AuthStatus, SignInProvider, UserStatus } from '../core/models';
+import { InlineEdit } from '../ui/inline-edit';
 import { PageHeader } from '../ui/page-header';
 import { BOXED_TABLE_STYLES } from './page-styles';
 
@@ -25,7 +26,7 @@ const STATUS_LABELS: Record<UserStatus, string> = {
  */
 @Component({
   selector: 'app-admin-users-page',
-  imports: [PageHeader, DatePipe],
+  imports: [PageHeader, DatePipe, InlineEdit],
   template: `
     <main class="page">
       <app-page-header
@@ -58,33 +59,19 @@ const STATUS_LABELS: Record<UserStatus, string> = {
               @for (user of users(); track user.id) {
                 <tr [class.pending]="user.status === 'PENDING'">
                   <td>
-                    @if (renaming() === user.id) {
-                      <form
-                        class="rename"
-                        (submit)="$event.preventDefault(); rename(user, nameField.value)"
-                      >
-                        <input
-                          #nameField
-                          maxlength="50"
-                          [attr.aria-label]="'New name for ' + user.displayName"
-                          [value]="user.displayName"
-                        />
-                        <button type="submit" class="small" [disabled]="busy()">Save</button>
-                        <button type="button" class="small" (click)="renaming.set(null)">
-                          Cancel
-                        </button>
-                      </form>
-                    } @else {
-                      <strong>{{ user.displayName }}</strong>
-                      <button
-                        type="button"
-                        class="link"
-                        [attr.aria-label]="'Rename ' + user.displayName"
-                        (click)="renaming.set(user.id)"
-                      >
-                        Rename
-                      </button>
-                    }
+                    <app-inline-edit
+                      buttonText="Rename"
+                      [maxLength]="50"
+                      [label]="'New name for ' + user.displayName"
+                      [triggerLabel]="'Rename ' + user.displayName"
+                      [value]="user.displayName"
+                      [busy]="busy()"
+                      [error]="renameError()"
+                      [editing]="renaming() === user.id"
+                      (editingChange)="startRename($event ? user.id : null)"
+                      (save)="rename(user, $event)"
+                      ><strong>{{ user.displayName }}</strong></app-inline-edit
+                    >
                     @if (user.email) {
                       <span class="muted">{{ user.email }}</span>
                     }
@@ -147,13 +134,6 @@ const STATUS_LABELS: Record<UserStatus, string> = {
     `
       tr.pending td:first-child {
         border-left: 3px solid var(--accent);
-      }
-      .rename {
-        display: flex;
-        gap: var(--space-xs);
-      }
-      button.link {
-        margin-left: var(--space-xs);
       }
       .muted {
         display: block;
@@ -221,11 +201,18 @@ export class AdminUsersPage implements OnInit {
 
   /** The user being renamed, or null. */
   protected readonly renaming = signal<string | null>(null);
+  /** Why the last rename failed, shown under the name being typed. */
+  protected readonly renameError = signal<string | null>(null);
+
+  /** Opens a user's name for changing, or closes it (null), without the last refusal. */
+  protected startRename(userId: string | null): void {
+    this.renaming.set(userId);
+    this.renameError.set(null);
+  }
 
   /** Admins rename anyone; their name in the campaigns they are in changes too. */
   protected async rename(user: AdminUser, name: string): Promise<void> {
-    await this.update(user, { displayName: name });
-    if (!this.error()) {
+    if (await this.update(user, { displayName: name }, this.renameError)) {
       this.renaming.set(null);
     }
   }
@@ -239,17 +226,21 @@ export class AdminUsersPage implements OnInit {
     return user.displayName === viewer.displayName;
   }
 
+  /** Changes the user as asked; says whether it worked, and why not in {@code failed} (the page's error line). */
   protected async update(
     user: AdminUser,
     change: { status?: UserStatus; admin?: boolean; displayName?: string },
-  ): Promise<void> {
+    failed: WritableSignal<string | null> = this.error,
+  ): Promise<boolean> {
     this.busy.set(true);
-    this.error.set(null);
+    failed.set(null);
     try {
       const updated = await firstValueFrom(this.api.updateUser(user.id, change));
       this.users.update((users) => users.map((u) => (u.id === updated.id ? updated : u)));
+      return true;
     } catch (e) {
-      this.error.set(errorText(e, `Could not change ${this.label(user)}.`));
+      failed.set(errorText(e, `Could not change ${this.label(user)}.`));
+      return false;
     } finally {
       this.busy.set(false);
     }

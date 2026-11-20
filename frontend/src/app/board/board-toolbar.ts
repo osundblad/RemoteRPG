@@ -20,17 +20,8 @@ import { ColorPalette, paletteStep, seedRecent } from './color-palette';
 import { gridStep } from './grid-step';
 import { NoteList } from './note-list';
 import { CharacterSheetPanel } from './panels/character-sheet-panel';
-import {
-  inSavedOrder,
-  loadSection,
-  loadSectionOrder,
-  saveSection,
-  saveSectionOrder,
-  SectionStrip,
-  StripSection,
-  withSectionMoved,
-  withSectionNudged,
-} from './panels/section-strip';
+import { SectionDock } from './panels/section-dock';
+import { SectionStrip, StripSection } from './panels/section-strip';
 import { ctrlSnapTarget, snapsToGridByDefault, Tool } from './pixi-board';
 import { usesArrowKeys } from './typing';
 
@@ -175,27 +166,6 @@ export function heldEraserFor(tool: Tool, canDraw: boolean, seesAsGm: boolean): 
 /** The tool grids have four buttons a row (see {@code .compact button}). */
 const TOOL_COLUMNS = 4;
 
-const SECTION_KEY = 'rrpg.toolbarSection';
-const PLAY_PINNED_KEY = 'rrpg.playPinned';
-
-/** Pinned unless this browser chose otherwise, so Move and Update FoW stay in view from the start. */
-function loadPlayPinned(): boolean {
-  try {
-    return localStorage.getItem(PLAY_PINNED_KEY) !== 'false';
-  } catch {
-    return true;
-  }
-}
-
-function savePlayPinned(pinned: boolean): void {
-  try {
-    localStorage.setItem(PLAY_PINNED_KEY, String(pinned));
-  } catch {
-    // Remembering the layout is a convenience only.
-  }
-}
-const SECTION_ORDER_KEY = 'rrpg.toolbarOrder';
-
 export type ToolSection = 'Play' | 'Draw' | 'Walls' | 'Notes' | 'Sheet';
 const SECTION_NAMES: readonly ToolSection[] = ['Play', 'Draw', 'Walls', 'Notes', 'Sheet'];
 
@@ -223,18 +193,17 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
       side="left"
       label="Tool sections"
       [sections]="strip()"
-      [active]="shown()"
-      [pinned]="playPinned() ? 'Play' : null"
+      [active]="dock.shown()"
+      [pinned]="dock.pinned() ? 'Play' : null"
       pinnedPlace="above"
       [reorderable]="true"
-      (picked)="pick($event)"
-      (moved)="moveSection($event.id, $event.target, $event.after)"
-      (nudged)="nudgeSection($event.id, $event.delta)"
+      (picked)="dock.pick($event)"
+      (moved)="dock.move($event.id, $event.target, $event.after)"
     />
 
-    @if (open()) {
-      <div class="column" [class.sheet]="shown() === 'Sheet'">
-        @if (playPinned()) {
+    @if (dock.open()) {
+      <div class="column" [class.sheet]="dock.shown() === 'Sheet'">
+        @if (dock.pinned()) {
           <div class="content dock" role="region" aria-label="Play">
             <div class="head">
               <h2 class="title">Play</h2>
@@ -243,7 +212,7 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
             <ng-container *ngTemplateOutlet="playTools" />
           </div>
         }
-        @if (shown(); as section) {
+        @if (dock.shown(); as section) {
           <div class="content" role="region" [attr.aria-label]="section">
             <div class="head">
               <h2 class="title">{{ section }}</h2>
@@ -448,17 +417,17 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
       <button
         type="button"
         class="small pin"
-        [class.active]="playPinned()"
-        [attr.aria-pressed]="playPinned()"
+        [class.active]="dock.pinned()"
+        [attr.aria-pressed]="dock.pinned()"
         aria-label="Keep Play in view"
         [title]="
-          playPinned()
+          dock.pinned()
             ? 'Unpin: Play becomes a section like the others again'
             : 'Pin: keep Play in view above whichever section is shown'
         "
-        (click)="setPlayPinned(!playPinned())"
+        (click)="dock.setPinned(!dock.pinned())"
       >
-        <app-icon name="pin" [size]="14" /> {{ playPinned() ? 'Unpin' : 'Pin' }}
+        <app-icon name="pin" [size]="14" /> {{ dock.pinned() ? 'Unpin' : 'Pin' }}
       </button>
     </ng-template>
 
@@ -633,11 +602,12 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
     }
   `,
   host: {
-    '[class.collapsed]': '!open()',
+    '[class.collapsed]': '!dock.open()',
   },
 })
 export class BoardToolbar {
-  readonly isGm = input.required<boolean>();
+  /** Not required: the page reads the dock (which depends on it) before the inputs are set. */
+  readonly isGm = input(false);
   readonly fogEnabled = input(false);
   /** The fog follows the PCs by itself, so there is nothing to recalculate by hand. */
   readonly autoRecalculateFog = input(false);
@@ -663,17 +633,13 @@ export class BoardToolbar {
    * not draw the toolbar again.
    */
   readonly board = input<Campaign | null>(null);
-  /** The section shown, or null while the toolbar is hidden; the page sizes the column by it. */
-  readonly sectionShown = output<ToolSection | null>();
-  /** Whether the panel shows anything ({@link open}), for the page to keep one panel open on a narrow screen. */
-  readonly openChanged = output<boolean>();
   /** The notes of the map shown; for players the server only sends the published ones. */
   readonly notes = input<readonly Note[]>([]);
   /** A note of the list was double-clicked (or Enter pressed on it): open its window. */
   readonly noteOpened = output<string>();
   /** GM: the eye of a note was clicked, to publish it to the players or hide it again. */
   readonly noteRevealChange = output<{ id: string; revealed: boolean }>();
-  /** GM: the trash can of a note was clicked; the page asks before deleting it. */
+  /** GM: the trash can of a note was clicked; the note is deleted at once, and Undo (or Ctrl+Z) brings it back. */
   readonly noteDeleteRequested = output<string>();
 
   /** First row of the draw palette; customizable on the settings page. */
@@ -704,79 +670,26 @@ export class BoardToolbar {
     },
   ]);
   /**
-   * The sections the viewer has (Draw only while they may draw, Walls for the GM), in the order they chose
-   * by dragging (remembered across page loads).
+   * Which section is shown, Play pinned at the top or not, the order of the icons, and whether the panel is put away.
+   * The sections are those the viewer has: Draw only while they may draw, Walls for the GM. The page reads it to size
+   * the column (Sheet is wider) and to keep one panel open on a narrow screen, and hides and unhides it.
    */
-  protected readonly sections = computed<readonly ToolSection[]>(() =>
-    inSavedOrder(
-      [
-        'Play',
-        ...(this.canDraw() ? (['Draw'] as const) : []),
-        ...(this.isGm() ? (['Walls'] as const) : []),
-        'Notes',
-        'Sheet',
-      ],
-      this.sectionOrder(),
-    ),
-  );
-  private readonly sectionOrder = signal(loadSectionOrder(SECTION_ORDER_KEY, SECTION_NAMES));
-
-  /** Puts the dragged section before or after the one it was dropped on. */
-  protected moveSection(id: string, target: string, after: boolean): void {
-    this.saveOrder(withSectionMoved(this.sections(), id, target, after));
-  }
-
-  protected nudgeSection(id: string, delta: -1 | 1): void {
-    this.saveOrder(withSectionNudged(this.sections(), id, delta));
-  }
-
-  private saveOrder(shown: readonly ToolSection[] | null): void {
-    if (shown) {
-      this.sectionOrder.set(saveSectionOrder(SECTION_ORDER_KEY, shown, this.sectionOrder()));
-    }
-  }
-  protected readonly strip = computed(() => this.sections().map((name) => TOOL_SECTIONS[name]));
-  /** The section picked last, remembered across page loads; null while the toolbar is hidden. */
-  private readonly picked = signal(loadSection<ToolSection>(SECTION_KEY, 'Play'));
-  /**
-   * The picked section, or Play when the viewer does not have the one picked (drawing was taken away, say); none while
-   * Play is picked and pinned, as it shows at the top already.
-   */
-  protected readonly shown = computed<ToolSection | null>(() => {
-    const picked = this.picked();
-    const section = picked === null ? null : this.sections().includes(picked) ? picked : 'Play';
-    return section === 'Play' && this.playPinned() ? null : section;
+  readonly dock = new SectionDock<ToolSection>({
+    names: SECTION_NAMES,
+    available: () => [
+      'Play',
+      ...(this.canDraw() ? (['Draw'] as const) : []),
+      ...(this.isGm() ? (['Walls'] as const) : []),
+      'Notes',
+      'Sheet',
+    ],
+    fallback: 'Play',
+    pinnable: 'Play',
+    keys: { section: 'rrpg.toolbarSection', order: 'rrpg.toolbarOrder', pinned: 'rrpg.playPinned' },
   });
-
-  /** Whether Play stays in view at the top, above the section shown; remembered in this browser. */
-  readonly playPinned = signal(loadPlayPinned());
-  /** Put away by {@link hide} (pinned Play too), until an icon is picked or a section is asked for. */
-  private readonly stowed = signal(false);
-  /** Whether the panel shows anything: a section, or pinned Play. */
-  readonly open = computed(() => !this.stowed() && (this.shown() !== null || this.playPinned()));
-
-  /**
-   * Pins Play at the top, or takes it back among the sections. Pinning from the Play section leaves Play alone in the
-   * panel until another section is picked; unpinning shows Play as the section it was.
-   */
-  protected setPlayPinned(pinned: boolean): void {
-    this.playPinned.set(pinned);
-    savePlayPinned(pinned);
-    if (pinned && this.picked() === 'Play') {
-      this.show(null);
-    } else if (!pinned && this.shown() === null) {
-      this.show('Play');
-    }
-  }
-
-  /** Shows the section of the clicked icon; clicking the shown one hides it. Pinned Play is in view already. */
-  protected pick(id: string): void {
-    if (id === 'Play' && this.playPinned()) {
-      this.stowed.set(false); // in view already, or back in view
-      return;
-    }
-    this.show(this.shown() === id ? null : (id as ToolSection));
-  }
+  protected readonly strip = computed(() =>
+    this.dock.sections().map((name) => TOOL_SECTIONS[name]),
+  );
 
   /**
    * What Move does and how the board is moved about: the Play hint's few words, said again here as pinned Play leaves
@@ -798,38 +711,9 @@ export class BoardToolbar {
   protected readonly touchScreen =
     typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
-  /** Hides the tools panel, pinned Play too, until an icon is picked (on a narrow screen, so the board is in sight). */
-  hide(): void {
-    const before = this.picked();
-    this.show(null);
-    this.stowed.set(true);
-    this.beforeHidden = before ?? this.beforeHidden;
-  }
-
-  /** Shows again what {@link hide} put away, unless another section was picked since (the screen got wide). */
-  unhide(): void {
-    if (!this.stowed()) {
-      return;
-    }
-    const section = this.beforeHidden;
-    this.stowed.set(false);
-    if (section && this.picked() === null) {
-      this.show(section);
-    }
-  }
-
-  /** The section shown when the panel was last put away, to show again by {@link unhide}. */
-  private beforeHidden: ToolSection | null = null;
-
   /** Shows the Sheet section, the one home of the character sheets (the side panel's Sheet button asks for it). */
   showSheet(): void {
-    this.show('Sheet');
-  }
-
-  private show(section: ToolSection | null): void {
-    this.stowed.set(false);
-    this.picked.set(section);
-    saveSection(SECTION_KEY, section);
+    this.dock.show('Sheet');
   }
 
   /** The PC/NPC whose sheet is open as a form (Edit sheet), if any; another PC/NPC's sheet shows as it is. */
@@ -853,8 +737,6 @@ export class BoardToolbar {
   private lastWallTool: Tool = 'wall';
 
   constructor() {
-    effect(() => this.sectionShown.emit(this.shown()));
-    effect(() => this.openChanged.emit(this.open()));
     // The first colors (the drawing color is random per player) are kept as recently used, for the arrow keys too.
     let seeded = false;
     effect(() => {

@@ -16,8 +16,10 @@ import {
   MAX_VISION_RADIUS,
   UpdateObjectCommand,
 } from '../../core/models';
+import { readNumberField } from '../../core/number-field';
 import { SettingsService } from '../../core/settings.service';
 import { Icon } from '../../ui/icon';
+import { ReorderHandle, ReorderRow, RowReorder } from '../../ui/row-reorder';
 import { DescriptionTip } from '../description-tip';
 import { DescriptionView } from '../description-view';
 import { ImageColorSelector } from '../image-color-selector';
@@ -48,9 +50,6 @@ export interface ObjectPictureFile {
   file: File;
 }
 
-/** The drag data type of an object row, so only object rows can be dropped on object rows. */
-const OBJECT_TYPE = 'application/x-rrpg-object';
-
 const MIN_SIZE = 0.1;
 const MAX_SIZE = 50;
 
@@ -59,12 +58,20 @@ const MAX_SIZE = 50;
  * is shown below the list. The GM also gets a form for placing a new object and, from a row's edit button, the editor
  * of an object (name, description, picture, shape and size, rotation, whether players may move and turn it, whether
  * they can see it and whether it blocks the PCs' view). The list is the stacking order: objects higher up are drawn
- * on top, and the GM restacks them by dragging a row (or with the arrow keys on its grip). Players, with
+ * on top, and the GM restacks them by dragging a row's grip (or with Alt+Up/Down on it). Players, with
  * {@link readOnly}, only see the objects revealed to them.
  */
 @Component({
   selector: 'app-object-panel',
-  imports: [DescriptionTip, DescriptionView, Icon, ImageColorSelector, ObjectMenu],
+  imports: [
+    DescriptionTip,
+    DescriptionView,
+    Icon,
+    ImageColorSelector,
+    ObjectMenu,
+    ReorderHandle,
+    ReorderRow,
+  ],
   template: `
     @if (menuTarget(); as target) {
       <app-object-menu
@@ -96,37 +103,22 @@ const MAX_SIZE = 50;
         aria-label="Objects"
         [attr.title]="readOnly() ? null : 'Objects higher up are drawn on top of those below'"
       >
-        @for (o of shown(); track o.id) {
+        @for (o of shown(); track o.id; let i = $index) {
           <div
             #row
             role="listitem"
             class="row"
-            [attr.draggable]="readOnly() ? null : 'true'"
+            [appReorderRow]="reorder"
+            [reorderIndex]="i"
+            [reorderCount]="shown().length"
             [class.selected]="o.id === selected()?.id || marked().has(o.id)"
             [class.unrevealed]="!o.revealed"
-            [class.drop-before]="dropAt()?.id === o.id && !dropAt()?.after"
-            [class.drop-after]="dropAt()?.id === o.id && dropAt()?.after"
             [attr.aria-current]="o.id === selected()?.id ? 'true' : null"
-            (dragstart)="onDragStart($event, o)"
-            (dragover)="onDragOver($event, o)"
-            (dragleave)="onDragLeave($event, o)"
-            (drop)="onDrop($event, o)"
-            (dragend)="dropAt.set(null)"
             (contextmenu)="openMenu($event, o)"
           >
             <app-description-tip [anchor]="row" [description]="o.description" />
             @if (!readOnly()) {
-              <span
-                class="grip"
-                role="button"
-                tabindex="0"
-                [attr.aria-label]="'Move ' + o.name + ' up or down'"
-                title="Drag to draw it above or below other objects, or use the arrow keys"
-                (keydown.arrowup)="nudge($event, o, -1)"
-                (keydown.arrowdown)="nudge($event, o, 1)"
-              >
-                <app-icon name="grip" [size]="12" />
-              </span>
+              <app-reorder-handle compact [label]="'Move ' + o.name + ' up or down'" />
             }
             <button
               type="button"
@@ -516,20 +508,9 @@ const MAX_SIZE = 50;
         max-height: 14rem;
         overflow-y: auto;
       }
-      /* Rows are dragged to restack the objects. */
+      /* Shift+click selects a range of rows, not their text. */
       .row {
         user-select: none;
-      }
-      .grip {
-        flex: none;
-        display: inline-flex;
-        padding: var(--space-2xs);
-        color: var(--muted);
-        cursor: grab;
-      }
-      .grip:hover,
-      .grip:focus-visible {
-        color: var(--text);
       }
       .done {
         align-self: flex-end;
@@ -631,8 +612,21 @@ export class ObjectPanel {
   private anchorId: string | null = null;
   /** The object this list last asked to select, so a selection made on the map can be told apart. */
   private pickedHere: string | null = null;
-  /** Where a row dragged over another one would land, for the drop marker. */
-  protected readonly dropAt = signal<{ id: string; after: boolean } | null>(null);
+  /**
+   * The GM restacks the objects by dragging a row's grip, or with Alt+Up/Down on it. With a filter, the row moves past
+   * the rows shown; the ones filtered out keep their places.
+   */
+  protected readonly reorder = new RowReorder('application/x-rrpg-object', (from, to) => {
+    const shown = this.shown();
+    this.emitOrder(
+      movedTo(
+        this.stack().map((o) => o.id),
+        shown[from].id,
+        shown[to].id,
+        to > from,
+      ),
+    );
+  });
 
   /** The row the GM right-clicked, for its front and back menu, and where. */
   protected readonly menu = signal<{ id: string; x: number; y: number } | null>(null);
@@ -835,14 +829,17 @@ export class ObjectPanel {
     }
   }
 
+  /** A size in squares, to two decimals, from the smallest to the largest allowed. */
   protected onSize(o: MapObject, side: 'width' | 'height', event: Event): void {
-    const input = event.target as HTMLInputElement;
-    const value = Number(input.value);
-    if (!validSize(value)) {
-      input.value = String(o[side]);
-      return;
+    const size = readNumberField(event.target as HTMLInputElement, {
+      current: o[side],
+      min: MIN_SIZE,
+      max: MAX_SIZE,
+      decimals: 2,
+    });
+    if (size !== null) {
+      this.changed.emit(this.command(o, { [side]: size }));
     }
-    this.changed.emit(this.command(o, { [side]: roundSize(value) }));
   }
 
   /**
@@ -862,93 +859,43 @@ export class ObjectPanel {
     return Math.round(opacity * 100);
   }
 
-  /** A percentage from 10 to 100; anything else puts back the current opacity. */
+  /** A whole percentage from 10 to 100. */
   protected onOpacity(o: MapObject, event: Event): void {
-    const input = event.target as HTMLInputElement;
-    const value = Number(input.value);
-    if (input.value.trim() === '' || !Number.isFinite(value) || value < 10 || value > 100) {
-      input.value = String(this.percent(o.opacity));
-      return;
+    const percent = readNumberField(event.target as HTMLInputElement, {
+      current: this.percent(o.opacity),
+      min: 10,
+      max: 100,
+      decimals: 0,
+    });
+    if (percent !== null) {
+      this.changed.emit(this.command(o, { opacity: percent / 100 }));
     }
-    this.changed.emit(this.command(o, { opacity: Math.round(value) / 100 }));
   }
 
-  /** A whole number of squares from 0 to the longest vision; anything else puts back the current limit. */
+  /** A whole number of squares from 0 to the longest vision. */
   protected onVisionLimit(o: MapObject, event: Event): void {
-    const input = event.target as HTMLInputElement;
-    const value = Number(input.value);
-    if (
-      input.value.trim() === '' ||
-      !Number.isInteger(value) ||
-      value < 0 ||
-      value > MAX_VISION_RADIUS
-    ) {
-      input.value = String(o.visionLimit);
-      return;
+    const visionLimit = readNumberField(event.target as HTMLInputElement, {
+      current: o.visionLimit ?? 0,
+      min: 0,
+      max: MAX_VISION_RADIUS,
+      decimals: 0,
+    });
+    if (visionLimit !== null) {
+      this.changed.emit(this.command(o, { visionLimit }));
     }
-    this.changed.emit(this.command(o, { visionLimit: value }));
   }
 
+  /** Degrees to two decimals, any number of turns: 370 and -350 are both 10. */
   protected onRotation(o: MapObject, event: Event): void {
     const input = event.target as HTMLInputElement;
-    const value = Number(input.value);
-    if (!Number.isFinite(value)) {
-      input.value = String(o.rotation);
+    const value = readNumberField(input, { current: o.rotation, decimals: 2 });
+    if (value === null) {
       return;
     }
-    const rotation = (((Math.round(value * 100) / 100) % 360) + 360) % 360;
+    const rotation = Math.round((((value % 360) + 360) % 360) * 100) / 100;
     input.value = String(rotation);
-    this.rotated.emit({ objectId: o.id, rotation });
-  }
-
-  protected onDragStart(event: DragEvent, o: MapObject): void {
-    if (!event.dataTransfer) {
-      return;
-    }
-    event.dataTransfer.setData(OBJECT_TYPE, o.id);
-    event.dataTransfer.effectAllowed = 'move';
-  }
-
-  protected onDragOver(event: DragEvent, o: MapObject): void {
-    if (!event.dataTransfer?.types.includes(OBJECT_TYPE)) {
-      return;
-    }
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'move';
-    this.dropAt.set({ id: o.id, after: isLowerHalf(event) });
-  }
-
-  protected onDragLeave(event: DragEvent, o: MapObject): void {
-    const row = event.currentTarget as HTMLElement;
-    if (this.dropAt()?.id === o.id && !row.contains(event.relatedTarget as Node | null)) {
-      this.dropAt.set(null);
-    }
-  }
-
-  protected onDrop(event: DragEvent, target: MapObject): void {
-    this.dropAt.set(null);
-    const id = event.dataTransfer?.getData(OBJECT_TYPE);
-    if (!id) {
-      return;
-    }
-    event.preventDefault();
-    this.emitOrder(
-      movedTo(
-        this.stack().map((o) => o.id),
-        id,
-        target.id,
-        isLowerHalf(event),
-      ),
-    );
-  }
-
-  protected nudge(event: Event, o: MapObject, delta: -1 | 1): void {
-    event.preventDefault();
-    const shown = this.shown().map((s) => s.id);
-    const neighbour = shown[shown.indexOf(o.id) + delta];
-    const ids = this.stack().map((s) => s.id);
-    if (neighbour) {
-      this.emitOrder(movedTo(ids, o.id, neighbour, delta > 0));
+    if (rotation !== o.rotation) {
+      this.rotated.emit({ objectId: o.id, rotation });
     }
   }
 
@@ -1009,11 +956,6 @@ export function movedTo(
   const rest = ids.filter((other) => other !== id);
   const index = rest.indexOf(target) + (after ? 1 : 0);
   return [...rest.slice(0, index), id, ...rest.slice(index)];
-}
-
-function isLowerHalf(event: DragEvent): boolean {
-  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-  return event.clientY > rect.top + rect.height / 2;
 }
 
 function validSize(value: number): boolean {

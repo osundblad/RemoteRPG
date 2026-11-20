@@ -58,7 +58,8 @@ left Play, Draw, Walls (GM), Notes and Sheet, on the right People, Rules (GM), M
 Click an icon to show its section, and the shown section's icon again to hide the panel and give the board the room.
 In Draw and Walls, a line under the tool buttons says how to use the tool you picked (hover a button for more); Draw's
 **Clear** buttons remove **Mine** (your drawings), **Players'** or **All** (GM) drawings of the shown map, and Notes
-has **Add note**. On every other page, **Board** at the top right takes you back to the board.
+has **Add note**. On every other page, **Board** at the top right takes you back to the board (or **Home** to the home
+page, on a page opened outside a campaign, such as the object generator from the home page).
 Drag an icon up or down to put the sections in the order you like, or focus it and press Alt+Up/Down. The order and the
 section shown are remembered in your browser. On a narrow screen (a tablet held upright, a phone) a section lies over
 the board instead of making it narrower, only one of the two panels is open at a time (a phone starts with both
@@ -165,7 +166,7 @@ formula: "$[skadebonus value=$STY+$STO]"
 `$[table.attribute]` gives an attribute of the roll instead, and a result that is a number counts as one
 (`$[bonus] + 1`).
 
-The stats count as the sheet shows them now: with a temporary change (- and + by a stat) and the gear that is on, so
+The stats count as the sheet shows them now: with a temporary change (− and + by a stat) and the gear that is on, so
 lowering STY lowers the bonus at once. A formula cannot roll dice, and neither can the tables it rolls (a range table,
 or a table of one row, rolls none), so a sheet shows the same value every time. A sheet without a stat the formula
 reads shows `–`; rest the pointer on it to see why. Derived values go with the campaign settings file and the
@@ -219,18 +220,19 @@ selects the range from the last one clicked (among the rows shown). The eye and 
 reveal, hide or delete all of them; selecting an object on the map starts over with just that one. The buttons at the
 end of a row:
 
-- **Grip (GM):** drag a row up or down (or focus the grip and use the arrow keys) to draw the object above or below
-  others. The GM can also right-click a row, or the object on the map (without dragging, which pans), for **Bring to
-  front** and **Send to back**, which move its row to the top or the bottom of the list, and **Duplicate**, which
-  puts a copy of it (everything but its place: one square right of and below it, on top) on the map, hidden from the
-  players like any new object. The copy shows the same picture; nothing is uploaded again.
+- **Grip (GM):** drag a row by its grip up or down (or focus the grip and press Alt+Up/Down) to draw the object above
+  or below others. The GM can also right-click a row, or the object on the map (without dragging, which pans), for
+  **Bring to front** and **Send to back**, which move its row to the top or the bottom of the list, and **Duplicate**,
+  which puts a copy of it (everything but its place: one square right of and below it, on top) on the map, hidden from
+  the players like any new object. The copy shows the same picture; nothing is uploaded again.
 - **Eye (GM):** reveal the object to the players, or hide it again (with several selected: all of them, as the one
   clicked). New objects start hidden.
 - **Pencil (GM):** open the object's editor below the list: **Name**, **Description** (Markdown, shown to the players
   once the object is revealed), image or color, shape and size, rotation, **Opacity** (10 to 100%, how see-through
   it is drawn, image included, for things like smoke, water or glass), and whether players can move it, see it, and
   whether it blocks the field of vision or is **Darkness**. Press it again, press **Done** or select something else to
-  close it.
+  close it. A number outside what a field allows becomes the nearest one it does (5% opacity becomes 10%), and a
+  cleared field keeps its value; this goes for the vision fields of tokens and maps too.
 - **Cross-hairs:** center the map view on the object.
 - **Trash (GM):** delete the object (or all those selected) at once; the **Undo** notice, or Ctrl+Z, brings them back.
 
@@ -269,6 +271,7 @@ and can move, turn and resize it like any other object; with automatic recalcula
 | Clear drawings                          | **Clear player drawings** (GM, and players when they may draw) removes everything the players drew. **Clear all drawings** (GM only) removes every drawing. Both ask for confirmation and are greyed out when there is nothing to clear.                                                                                                                                                                                                                                                                                   |
 | Edit a token                            | Press the pencil on its row in the **Tokens** list; the panel edits its name, description, color and picture (the GM also gets owner and vision). Players can edit the PCs they control. Selecting a token only shows its description.                                                                                                                                                                                                                                                                                      |
 | Remove a token                          | Click the trash button on its row in the **Tokens** list; **Undo** brings it back.                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Delete a note                           | GM: click the trashcan on its row in the **Notes** list, or in its window. It goes at once, unasked, as tokens and objects do; the **Undo** notice, or Ctrl+Z, brings it back with its title, both texts and its place.                                                                                                                                                                                                                                                                                                                   |
 | Wall / Door / Secret door / Window (GM) | Open **Walls** in the left menu, pick a tool and a color, and drag. Ends snap to half squares (hold Alt to place freely). The five preset colors (black, stone grey, farmhouse ochre, earth brown and iron) can be changed under **Wall palette** on the **Draw** tab of the settings page; the drawing colors are under **Draw palette**.                                                                                                                                                                                                          |
 | Open/close door or window               | GM: click the door or window with the **Move** tool. **Erase** removes walls.                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | Reveal a secret door                    | GM: click the dashed secret door with the **Move** tool.                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
@@ -501,6 +504,8 @@ campaign. The players never see them.
 - The **editor** shows the table's rows (weight, its share of the table, result) and its sub-tables below. Drag a
   row's handle (or Alt+Up/Down) to move it. **Save** stores the changes; problems the server finds (a negative
   weight, an unclosed `${` or `$[`) are shown above the table, warnings (a `$[name]` no table answers to) do not stop the save.
+  Leaving the project or closing the tab with changes not saved, also to the project's name and description, asks
+  first.
 - **Roll** (right) rolls a table 1-100 times, with optional starting parameters, and shows the results as text,
   each with the attributes collected along the way under it; tick **JSON** to see them as the server sends them
   (remembered in your browser). **Copy** copies them as shown. It rolls the saved tables.

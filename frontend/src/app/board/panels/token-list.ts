@@ -20,28 +20,17 @@ import {
   Token,
   TokenType,
 } from '../../core/models';
-import { ExperienceStepper } from '../../ui/experience-stepper';
+import { experienceStepNames } from '../../core/experience';
 import { Icon } from '../../ui/icon';
+import { Stepper } from '../../ui/stepper';
 import { StatesTip, TipAnchor } from '../states-tip';
 import { matchSheetSearch, sheetSearchEntries, sheetValue } from '../sheet-search';
 import { controllerName, ShownState, shownStates, turnsLeftText } from '../token-states';
 import { solidColor } from '../color-box';
 import { ENTITY_ROW_STYLES, LIST_FILTER_FROM } from './entity-row-styles';
+import { SheetSection } from './sheet-section';
 
 let nextListId = 0;
-
-const COLLAPSED_KEY = 'rrpg.tokenListCollapsed';
-
-function loadCollapsed(): ReadonlySet<TokenType> {
-  try {
-    const saved: unknown = JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? '[]');
-    return new Set(
-      Array.isArray(saved) ? saved.filter((t): t is TokenType => t === 'PC' || t === 'NPC') : [],
-    );
-  } catch {
-    return new Set();
-  }
-}
 
 /**
  * The tokens on the shown map, PCs first, then NPCs, each group sorted by name. Hovering a row shows the token's
@@ -55,13 +44,13 @@ function loadCollapsed(): ReadonlySet<TokenType> {
  * states, the states a token is in follow its name as small icons; hovering them lists the states. The stat/skill
  * search below the turn bar completes stat and skill names; when one is left, its value replaces the swatch of each
  * PC/NPC whose sheet has it and the viewer may see (the GM all, a player their own PCs). While the campaign tracks
- * experience and a skill is shown, each of those PCs/NPCs gets "- n +" after its name: the buttons add experience to
+ * experience and a skill is shown, each of those PCs/NPCs gets "− n +" after its name: the buttons add experience to
  * the skill (held back from the player when the GM adds it), and n counts what was added since the skill was chosen,
  * starting over when it is chosen again.
  */
 @Component({
   selector: 'app-token-list',
-  imports: [ExperienceStepper, Icon, StatesTip],
+  imports: [Icon, SheetSection, StatesTip, Stepper],
   template: `
     @if (turnsEnabled()) {
       <div class="turn-bar" role="group" aria-label="Turn">
@@ -159,195 +148,199 @@ function loadCollapsed(): ReadonlySet<TokenType> {
       <div class="list">
         @for (group of groups(); track group.type) {
           @if (group.tokens.length) {
-            <div class="group" role="list" [attr.aria-label]="group.label">
-              <div class="group-head" (dblclick)="headDoubleClicked(group.type, $event)">
+            <app-sheet-section
+              #section
+              look="group"
+              [heading]="group.label"
+              [rememberIn]="foldsKey"
+              [rememberAs]="group.type"
+            >
+              <span sectionHeading class="group-heading">
                 <app-icon [name]="group.type === 'PC' ? 'pc' : 'npc'" [size]="14" />
                 {{ group.label }} ({{ group.rows.length }})
-                <button
-                  type="button"
-                  class="collapse"
-                  [attr.aria-label]="(isCollapsed(group.type) ? 'Show ' : 'Hide ') + group.label"
-                  [attr.aria-expanded]="!isCollapsed(group.type)"
-                  [title]="(isCollapsed(group.type) ? 'Show ' : 'Hide ') + group.label"
-                  (click)="toggleGroup(group.type)"
+              </span>
+              @if (isGm() && group.type === 'NPC') {
+                <label
+                  sectionActions
+                  class="reveal-label"
+                  title="Only list the NPCs the players can see"
                 >
-                  <app-icon
-                    [name]="isCollapsed(group.type) ? 'chevron-right' : 'chevron-down'"
-                    [size]="12"
-                  />
-                </button>
-                @if (isGm() && group.type === 'NPC') {
-                  <label class="reveal-label" title="Only list the NPCs the players can see">
-                    <app-icon class="reveal-icon" name="eye" [size]="12" />
-                    <span class="reveal-filter">
-                      <input
-                        type="checkbox"
-                        aria-label="Only NPCs visible to players"
-                        [checked]="onlyRevealed()"
-                        (change)="onlyRevealed.set(checked($event))"
-                      />
-                    </span>
-                  </label>
-                }
-              </div>
-              @for (t of isCollapsed(group.type) ? [] : group.rows; track t.id) {
-                <div
-                  role="listitem"
-                  class="row"
-                  [class.selected]="t.id === selectedId()"
-                  [class.unrevealed]="isGm() && !t.revealed"
-                  [class.acted]="turnsEnabled() && t.acted"
-                  [attr.aria-current]="t.id === selectedId() ? 'true' : null"
-                  (mouseenter)="showStates(t, $event)"
-                  (mouseleave)="statesHover.set(null)"
-                  (focusin)="showStates(t, $event)"
-                  (focusout)="statesHover.set(null)"
-                >
-                  <button
-                    type="button"
-                    class="pick"
-                    [attr.aria-label]="'Select ' + t.label"
-                    (click)="picked.emit(t)"
-                    (dblclick)="centered.emit(t)"
+                  <app-icon class="reveal-icon" name="eye" [size]="12" />
+                  <span class="reveal-filter">
+                    <input
+                      type="checkbox"
+                      aria-label="Only NPCs visible to players"
+                      [checked]="onlyRevealed()"
+                      (change)="onlyRevealed.set(checked($event))"
+                    />
+                  </span>
+                </label>
+              }
+              <div class="rows" role="list" [attr.aria-label]="group.label">
+                @for (t of section.folded() ? [] : group.rows; track t.id) {
+                  <div
+                    role="listitem"
+                    class="row"
+                    [class.selected]="t.id === selectedId()"
+                    [class.unrevealed]="isGm() && !t.revealed"
+                    [class.acted]="turnsEnabled() && t.acted"
+                    [attr.aria-current]="t.id === selectedId() ? 'true' : null"
+                    (mouseenter)="showStates(t, $event)"
+                    (mouseleave)="statesHover.set(null)"
+                    (focusin)="showStates(t, $event)"
+                    (focusout)="statesHover.set(null)"
                   >
-                    <span class="swatch-wrap">
-                      @if (shownValue(t); as v) {
-                        <span class="stat-value" [title]="v.label">{{ v.value }}</span>
-                      } @else if (t.imageId) {
-                        <img
-                          class="swatch"
-                          [src]="imageUrl()(t.imageId, thumbnailSize)"
-                          alt=""
-                          loading="lazy"
-                          decoding="async"
-                        />
-                      } @else {
-                        <span
-                          class="swatch color-box"
-                          [style.--color]="t.color"
-                          [style.--color-solid]="solidColor(t.color)"
-                        ></span>
-                      }
-                      @if (turnsEnabled() && t.acted) {
-                        <span class="acted-badge" aria-hidden="true">
-                          <app-icon name="check" [size]="8" />
-                        </span>
-                      }
-                    </span>
-                    <span class="name">{{ t.label }}</span>
-                    @if (statesEnabled() && t.states.length) {
-                      <span class="states" role="img" [attr.aria-label]="statesText(t)">
-                        @for (s of statesOf(t); track s.id) {
-                          <app-icon [name]="s.icon" [size]="12" />
+                    <button
+                      type="button"
+                      class="pick"
+                      [attr.aria-label]="'Select ' + t.label"
+                      (click)="picked.emit(t)"
+                      (dblclick)="centered.emit(t)"
+                    >
+                      <span class="swatch-wrap">
+                        @if (shownValue(t); as v) {
+                          <span class="stat-value" [title]="v.label">{{ v.value }}</span>
+                        } @else if (t.imageId) {
+                          <img
+                            class="swatch"
+                            [src]="imageUrl()(t.imageId, thumbnailSize)"
+                            alt=""
+                            loading="lazy"
+                            decoding="async"
+                          />
+                        } @else {
+                          <span
+                            class="swatch color-box"
+                            [style.--color]="t.color"
+                            [style.--color-solid]="solidColor(t.color)"
+                          ></span>
+                        }
+                        @if (turnsEnabled() && t.acted) {
+                          <span class="acted-badge" aria-hidden="true">
+                            <app-icon name="check" [size]="8" />
+                          </span>
                         }
                       </span>
+                      <span class="name">{{ t.label }}</span>
+                      @if (statesEnabled() && t.states.length) {
+                        <span class="states" role="img" [attr.aria-label]="statesText(t)">
+                          @for (s of statesOf(t); track s.id) {
+                            <app-icon [name]="s.icon" [size]="12" />
+                          }
+                        </span>
+                      }
+                      @if (woundsShown() && t.wounds.length) {
+                        <span
+                          class="states wounds"
+                          role="img"
+                          [class.down]="isDown(t)"
+                          [attr.aria-label]="woundsText(t)"
+                        >
+                          <app-icon
+                            [name]="isDown(t) ? 'blood-drop-full' : 'state-bleeding'"
+                            [size]="12"
+                          />
+                        </span>
+                      }
+                    </button>
+                    @if (experienceSkill(t); as skill) {
+                      @let xp = experienceStepNames(skill.name, isGm(), t.label);
+                      <app-stepper
+                        class="xp"
+                        [value]="gainedOf(t)"
+                        [label]="xp.label"
+                        [less]="xp.less"
+                        [more]="xp.more"
+                        [accent]="isGm()"
+                        (valueChange)="setGained(t, skill.name, $event)"
+                      />
                     }
-                    @if (woundsShown() && t.wounds.length) {
-                      <span
-                        class="states wounds"
-                        role="img"
-                        [class.down]="isDown(t)"
-                        [attr.aria-label]="woundsText(t)"
+                    @if (turnsEnabled() && canMark(t)) {
+                      <button
+                        type="button"
+                        class="action acted-toggle"
+                        [class.active]="t.acted"
+                        [attr.aria-label]="(t.acted ? 'Not acted: ' : 'Acted: ') + t.label"
+                        [attr.aria-pressed]="t.acted"
+                        [title]="
+                          t.acted
+                            ? 'Has acted this turn. Click to undo.'
+                            : 'Click when it has acted this turn.'
+                        "
+                        (click)="actedChange.emit({ tokenId: t.id, acted: !t.acted })"
                       >
-                        <app-icon
-                          [name]="isDown(t) ? 'blood-drop-full' : 'state-bleeding'"
-                          [size]="12"
-                        />
-                      </span>
+                        <app-icon name="check" [size]="14" />
+                      </button>
                     }
-                  </button>
-                  @if (experienceSkill(t); as skill) {
-                    <app-experience-stepper
-                      [value]="gainedOf(t)"
-                      [skill]="skill.name"
-                      [owner]="t.label"
-                      [held]="isGm()"
-                      (stepped)="step(t, skill.name, $event)"
-                    />
-                  }
-                  @if (turnsEnabled() && canMark(t)) {
-                    <button
-                      type="button"
-                      class="action acted-toggle"
-                      [class.active]="t.acted"
-                      [attr.aria-label]="(t.acted ? 'Not acted: ' : 'Acted: ') + t.label"
-                      [attr.aria-pressed]="t.acted"
-                      [title]="
-                        t.acted
-                          ? 'Has acted this turn. Click to undo.'
-                          : 'Click when it has acted this turn.'
-                      "
-                      (click)="actedChange.emit({ tokenId: t.id, acted: !t.acted })"
-                    >
-                      <app-icon name="check" [size]="14" />
-                    </button>
-                  }
-                  @if (isGm() && fogEnabled() && t.type === 'PC' && t.visionRadius === 0) {
-                    <button
-                      type="button"
-                      class="action no-vision"
-                      [attr.aria-label]="'Activate vision for ' + t.label"
-                      [title]="
-                        'Vision is inactive. Click to activate it (' +
-                        defaultVision() +
-                        ' squares).'
-                      "
-                      (click)="visionChange.emit({ tokenId: t.id, visionRadius: defaultVision() })"
-                    >
-                      <app-icon name="vision-off" [size]="14" />
-                    </button>
-                  }
-                  @if (isGm() && t.type === 'NPC') {
-                    <button
-                      type="button"
-                      class="action"
-                      [attr.aria-label]="(t.revealed ? 'Hide ' : 'Reveal ') + t.label"
-                      [title]="
-                        t.revealed
-                          ? 'Shown to the players. Click to hide it from them.'
-                          : 'Hidden from the players. Click to reveal it to them.'
-                      "
-                      (click)="revealChange.emit({ tokenId: t.id, revealed: !t.revealed })"
-                    >
-                      <app-icon [name]="t.revealed ? 'eye' : 'eye-off'" [size]="14" />
-                    </button>
-                  }
-                  @if (canEdit(t)) {
+                    @if (isGm() && fogEnabled() && t.type === 'PC' && t.visionRadius === 0) {
+                      <button
+                        type="button"
+                        class="action no-vision"
+                        [attr.aria-label]="'Activate vision for ' + t.label"
+                        [title]="
+                          'Vision is inactive. Click to activate it (' +
+                          defaultVision() +
+                          ' squares).'
+                        "
+                        (click)="
+                          visionChange.emit({ tokenId: t.id, visionRadius: defaultVision() })
+                        "
+                      >
+                        <app-icon name="vision-off" [size]="14" />
+                      </button>
+                    }
+                    @if (isGm() && t.type === 'NPC') {
+                      <button
+                        type="button"
+                        class="action"
+                        [attr.aria-label]="(t.revealed ? 'Hide ' : 'Reveal ') + t.label"
+                        [title]="
+                          t.revealed
+                            ? 'Shown to the players. Click to hide it from them.'
+                            : 'Hidden from the players. Click to reveal it to them.'
+                        "
+                        (click)="revealChange.emit({ tokenId: t.id, revealed: !t.revealed })"
+                      >
+                        <app-icon [name]="t.revealed ? 'eye' : 'eye-off'" [size]="14" />
+                      </button>
+                    }
+                    @if (canEdit(t)) {
+                      <button
+                        type="button"
+                        class="action"
+                        [class.active]="t.id === editingId()"
+                        [attr.aria-label]="'Edit ' + t.label"
+                        [attr.aria-pressed]="t.id === editingId()"
+                        title="Edit the name and look"
+                        (click)="editRequested.emit(t)"
+                      >
+                        <app-icon name="edit" [size]="14" />
+                      </button>
+                    }
                     <button
                       type="button"
                       class="action"
-                      [class.active]="t.id === editingId()"
-                      [attr.aria-label]="'Edit ' + t.label"
-                      [attr.aria-pressed]="t.id === editingId()"
-                      title="Edit the name and look"
-                      (click)="editRequested.emit(t)"
+                      [attr.aria-label]="'Center map on ' + t.label"
+                      title="Center the map on it"
+                      (click)="centered.emit(t)"
                     >
-                      <app-icon name="edit" [size]="14" />
+                      <app-icon name="locate" [size]="14" />
                     </button>
-                  }
-                  <button
-                    type="button"
-                    class="action"
-                    [attr.aria-label]="'Center map on ' + t.label"
-                    title="Center the map on it"
-                    (click)="centered.emit(t)"
-                  >
-                    <app-icon name="locate" [size]="14" />
-                  </button>
-                  @if (canRemove()(t)) {
-                    <button
-                      type="button"
-                      class="action trash"
-                      [attr.aria-label]="'Delete ' + t.label"
-                      title="Delete the token"
-                      (click)="removed.emit(t)"
-                    >
-                      <app-icon name="trash" [size]="14" />
-                    </button>
-                  }
-                </div>
-              }
-            </div>
+                    @if (canRemove()(t)) {
+                      <button
+                        type="button"
+                        class="action trash"
+                        [attr.aria-label]="'Delete ' + t.label"
+                        title="Delete the token"
+                        (click)="removed.emit(t)"
+                      >
+                        <app-icon name="trash" [size]="14" />
+                      </button>
+                    }
+                  </div>
+                }
+              </div>
+            </app-sheet-section>
           }
         }
         @if (filter() && shownCount() === 0) {
@@ -454,31 +447,14 @@ function loadCollapsed(): ReadonlySet<TokenType> {
         max-height: none;
         min-height: 0;
       }
-      .group {
-        display: flex;
-        flex-direction: column;
-      }
-      .group-head {
-        white-space: nowrap;
-        display: flex;
+      .group-heading {
+        display: inline-flex;
         align-items: center;
         gap: var(--space-xs);
-        padding: 0 var(--space-xs) var(--space-2xs);
-        font-size: var(--text-xs);
-        color: var(--muted);
-        user-select: none;
       }
-      .collapse {
-        display: inline-flex;
-        padding: var(--space-2xs);
-        border: none;
-        background: none;
-        color: var(--muted);
-        opacity: 0;
-      }
-      .group:hover .collapse,
-      .collapse:focus-visible {
-        opacity: 1;
+      .rows {
+        display: flex;
+        flex-direction: column;
       }
       /* Centred over the eye buttons, which are followed by the edit, center and delete buttons in a GM's rows. */
       .reveal-filter {
@@ -738,9 +714,12 @@ export class TokenList {
     return this.gained().get(token.id) ?? 0;
   }
 
-  protected step(token: Token, skill: string, add: 1 | -1): void {
-    const gained = this.gainedOf(token) + add;
-    if (gained < 0) {
+  protected readonly experienceStepNames = experienceStepNames;
+
+  /** Counts the experience added in the shown skill (one more or one less), and adds the difference to the sheet. */
+  protected setGained(token: Token, skill: string, gained: number): void {
+    const add = gained - this.gainedOf(token);
+    if (gained < 0 || add === 0) {
       return;
     }
     this.gained.update((map) => new Map(map).set(token.id, gained));
@@ -768,32 +747,8 @@ export class TokenList {
   protected readonly filterFrom = LIST_FILTER_FROM;
   protected readonly filter = signal('');
 
-  /** The groups whose rows are hidden with the button in their header, remembered across page loads. */
-  private readonly collapsed = signal<ReadonlySet<TokenType>>(loadCollapsed());
-
-  protected isCollapsed(type: TokenType): boolean {
-    return this.collapsed().has(type);
-  }
-
-  /** Double-clicking a group header toggles it too, except on its own button and checkbox. */
-  protected headDoubleClicked(type: TokenType, event: MouseEvent): void {
-    if (!(event.target as HTMLElement).closest('button, input')) {
-      this.toggleGroup(type);
-    }
-  }
-
-  protected toggleGroup(type: TokenType): void {
-    const next = new Set(this.collapsed());
-    if (!next.delete(type)) {
-      next.add(type);
-    }
-    this.collapsed.set(next);
-    try {
-      localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...next]));
-    } catch {
-      // Remembering the layout is a convenience only.
-    }
-  }
+  /** Where the folded groups (PC, NPC) are remembered in this browser. */
+  protected readonly foldsKey = 'rrpg.tokenListCollapsed';
 
   protected readonly groups = computed(() => {
     const needle =

@@ -12,6 +12,7 @@ import {
 import { CampaignState, TokenState } from '../core/models';
 import { Icon } from '../ui/icon';
 import { stateIcon } from '../ui/icons';
+import { placeInViewport } from '../ui/viewport';
 import { closeFromBackdrop, suppressContextMenu } from './backdrop';
 
 /** Radii of the ring of states, and of the arc of turn numbers outside it, in pixels. */
@@ -86,8 +87,8 @@ function sector(from: number, to: number): string {
       class="menu"
       role="menu"
       [attr.aria-label]="'States of ' + tokenLabel()"
-      [style.left.px]="left()"
-      [style.top.px]="top()"
+      [style.left.px]="position().left"
+      [style.top.px]="position().top"
       [style.width.px]="size"
       [style.height.px]="size"
       (keydown)="onKey($event)"
@@ -268,8 +269,14 @@ export class StateMenu implements OnDestroy {
   private hoverTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly sliceElements = viewChildren<ElementRef<SVGPathElement>>('slice');
 
-  protected readonly left = computed(() => this.clamp(this.x(), window.innerWidth) - HALF);
-  protected readonly top = computed(() => this.clamp(this.y(), window.innerHeight) - HALF);
+  /** Centred on the token, and moved so that the whole menu is in the window, even for a token near its edge. */
+  protected readonly position = computed(() =>
+    placeInViewport(
+      { width: this.size, height: this.size },
+      { left: this.x() - HALF, top: this.y() - HALF },
+      0,
+    ),
+  );
 
   protected readonly slices = computed<Slice[]>(() => {
     const states = this.states().filter((s): s is CampaignState & { id: string } => !!s.id);
@@ -391,10 +398,5 @@ export class StateMenu implements OnDestroy {
       clearTimeout(this.hoverTimer);
       this.hoverTimer = null;
     }
-  }
-
-  /** Keeps the whole menu in the window, even for a token near its edge. */
-  private clamp(value: number, extent: number): number {
-    return Math.min(Math.max(value, HALF), Math.max(HALF, extent - HALF));
   }
 }

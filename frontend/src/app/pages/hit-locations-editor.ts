@@ -4,6 +4,7 @@ import { BoardStore } from '../core/board.store';
 import { freeSpot } from '../core/hit-figure';
 import { DEFAULT_TABLE_NAME } from '../core/hit-tables';
 import { HitLocationTable, HitPoints } from '../core/models';
+import { ConfirmService } from '../ui/confirm';
 import { Icon } from '../ui/icon';
 import { SaveBar } from '../ui/save-bar';
 import { moveItem, RowReorder, ReorderHandle, ReorderRow } from '../ui/row-reorder';
@@ -246,6 +247,7 @@ interface Editing {
 })
 export class HitLocationsEditor {
   private readonly board = inject(BoardStore);
+  private readonly confirm = inject(ConfirmService);
 
   protected readonly maxTables = MAX_HIT_LOCATION_TABLES;
 
@@ -342,7 +344,7 @@ export class HitLocationsEditor {
   }
 
   /** A saved table is only deleted once the GM agrees, as PCs and NPCs may use it. */
-  protected removeTable(index: number): void {
+  protected async removeTable(index: number): Promise<void> {
     const draft = this.draft();
     const table = draft.tables[index];
     if (table.id) {
@@ -352,15 +354,18 @@ export class HitLocationsEditor {
       const fallback = first
         ? `PCs and NPCs using it go over to ${first}`
         : 'PCs and NPCs using it have no hit locations';
-      if (
-        !confirm(
-          `Delete the table ${name}? ${fallback} once saved; their HP in it are kept should it come back.`,
-        )
-      ) {
+      const agreed = await this.confirm.ask({
+        heading: `Delete the table ${name}?`,
+        message: `${fallback} once saved; their HP in it are kept should it come back.`,
+        confirmLabel: 'Delete',
+      });
+      if (!agreed) {
         return;
       }
     }
-    this.draft.update((d) => ({ ...d, tables: d.tables.filter((_, i) => i !== index) }));
+    // By the table rather than its place: should the draft have started again from a save in another tab while the
+    // GM was asked, the table is no longer in it and nothing is deleted.
+    this.draft.update((d) => ({ ...d, tables: d.tables.filter((t) => t !== table) }));
     this.error.set(null);
   }
 
@@ -391,10 +396,11 @@ export class HitLocationsEditor {
       .filter((r) => r.from !== null && r.from !== r.to);
     if (
       renamed.length &&
-      !confirm(
-        `Rename ${renamed.map((r) => `${r.from} to ${r.to}`).join(', ')}? Sheet and campaign ` +
-          'settings files with the old name will not find the table.',
-      )
+      !(await this.confirm.ask({
+        heading: `Rename ${renamed.map((r) => `${r.from} to ${r.to}`).join(', ')}?`,
+        message: 'Sheet and campaign settings files with the old name will not find the table.',
+        confirmLabel: 'Save and rename',
+      }))
     ) {
       return;
     }

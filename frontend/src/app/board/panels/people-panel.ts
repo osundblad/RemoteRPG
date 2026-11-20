@@ -2,6 +2,7 @@ import { Component, computed, inject, input, output, signal } from '@angular/cor
 import { HttpErrorResponse } from '@angular/common/http';
 import { BoardStore } from '../../core/board.store';
 import { Participant, Presence } from '../../core/models';
+import { CopyButton } from '../../ui/copy-button';
 import { Icon } from '../../ui/icon';
 import { ConfirmDialog } from '../confirm-dialog';
 
@@ -14,7 +15,7 @@ import { ConfirmDialog } from '../confirm-dialog';
  */
 @Component({
   selector: 'app-people-panel',
-  imports: [Icon, ConfirmDialog],
+  imports: [Icon, ConfirmDialog, CopyButton],
   template: `
     <ul>
       @for (p of participants(); track p.id) {
@@ -49,29 +50,29 @@ import { ConfirmDialog } from '../confirm-dialog';
             </span>
           </span>
           @if (p.id === selfId()) {
-            @if (rejoinLink()) {
-              <button
-                type="button"
-                class="small rejoin"
-                [attr.aria-label]="'Rejoin link for ' + p.displayName"
-                title="Copy a personal link that brings you back as yourself, with your characters"
-                (click)="copyLink(p)"
-              >
-                {{ copied() === p.id ? 'Copied' : 'Rejoin link' }}
-              </button>
+            @if (linkMakers().get(p.id); as make) {
+              <app-copy-button
+                class="rejoin"
+                [text]="make"
+                label="Rejoin link"
+                [ariaLabel]="'Rejoin link for ' + p.displayName"
+                tooltip="Copy a personal link that brings you back as yourself, with your characters"
+                fieldLabel="Your rejoin link"
+                failure="Could not make the link."
+              />
             }
           } @else {
             <!-- Only a guest's link: someone with an account comes back by signing in. -->
-            @if (isGm() && rejoinLink() && p.role === 'PLAYER' && !p.account) {
-              <button
-                type="button"
-                class="small rejoin"
-                [attr.aria-label]="'Rejoin link for ' + p.displayName"
-                title="Copy a personal link that brings this player back as themselves, with their characters"
-                (click)="copyLink(p)"
-              >
-                {{ copied() === p.id ? 'Copied' : 'Rejoin link' }}
-              </button>
+            @if (isGm() && p.role === 'PLAYER' && !p.account && linkMakers().get(p.id); as make) {
+              <app-copy-button
+                class="rejoin"
+                [text]="make"
+                label="Rejoin link"
+                [ariaLabel]="'Rejoin link for ' + p.displayName"
+                tooltip="Copy a personal link that brings this player back as themselves, with their characters"
+                [fieldLabel]="'Rejoin link for ' + p.displayName + ': send it to them'"
+                failure="Could not make the link."
+              />
             }
             <span
               class="dot"
@@ -184,7 +185,7 @@ import { ConfirmDialog } from '../confirm-dialog';
       grid-column: 1;
       overflow-wrap: anywhere;
     }
-    /* A small button, not the global button.link, which reads as a link. */
+    /* The rejoin link's copy button (a small button, not the global button.link, which reads as a link). */
     .rejoin {
       grid-column: 2;
     }
@@ -255,13 +256,22 @@ export class PeoplePanel {
   readonly remove = output<Participant>();
 
   protected readonly store = inject(BoardStore);
-  protected readonly copied = signal<string | null>(null);
   /** The GM the owner is about to give the campaign to, while the dialog asks. */
   protected readonly handOver = signal<Participant | null>(null);
   protected readonly adding = signal(false);
   protected readonly addError = signal<string | null>(null);
 
   /** Whether the campaign has an owner: one made by someone signed in with Google. */
+  /**
+   * For each participant, what makes their rejoin link when its button is pressed; none without {@link rejoinLink}.
+   * Kept per participant, so the buttons are not handed a new function at every check.
+   */
+  protected readonly linkMakers = computed(() => {
+    const create = this.rejoinLink();
+    return new Map<string, () => Promise<string>>(
+      create ? this.participants().map((p) => [p.id, () => create(p)]) : [],
+    );
+  });
   protected readonly ownedCampaign = computed(() => this.participants().some((p) => p.owner));
   /** Whether people here sign in with Google, so someone can be added by email. */
   protected readonly accounts = computed(() => this.participants().some((p) => p.account));
@@ -312,23 +322,5 @@ export class PeoplePanel {
       : presence === 'AWAY'
         ? 'No heartbeat for a while'
         : 'Disconnected';
-  }
-
-  protected async copyLink(participant: Participant): Promise<void> {
-    const create = this.rejoinLink();
-    if (!create) {
-      return;
-    }
-    const link = await create(participant);
-    try {
-      await navigator.clipboard.writeText(link);
-      this.copied.set(participant.id);
-      setTimeout(() => this.copied.set(null), 2000);
-    } catch {
-      prompt(
-        `Send this link to ${participant.displayName}. It brings them back as themselves:`,
-        link,
-      );
-    }
   }
 }

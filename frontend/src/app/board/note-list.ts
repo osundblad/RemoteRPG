@@ -127,7 +127,7 @@ export class NoteList {
   readonly opened = output<string>();
   /** GM: the eye of a note was clicked, to publish it to the players or hide it again. */
   readonly revealChange = output<{ id: string; revealed: boolean }>();
-  /** GM: the trash can of a note was clicked; the page asks before deleting it. */
+  /** GM: the trash can of a note was clicked; the note is deleted at once, and Undo (or Ctrl+Z) brings it back. */
   readonly deleteRequested = output<string>();
 
   protected noteName(note: Note): string {

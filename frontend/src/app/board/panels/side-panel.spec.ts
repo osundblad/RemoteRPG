@@ -70,6 +70,12 @@ beforeEach(() => localStorage.setItem('rrpg.dicePinned', 'false'));
 describe('SidePanel section order', () => {
   afterEach(() => localStorage.clear());
 
+  it('lets the page read its section dock before the inputs are set', () => {
+    const fixture = TestBed.createComponent(SidePanel);
+    expect(() => fixture.componentInstance.dock.open()).not.toThrow();
+    expect(fixture.componentInstance.dock.sections()).not.toContain('Rules');
+  });
+
   it('starts in the default order and remembers the order chosen', () => {
     const gm = setup('GM');
     expect(gm.shownOrder()).toEqual([
@@ -640,28 +646,24 @@ describe('SidePanel hiding', () => {
 
   it('tells the page which section it shows, and hides when asked', () => {
     const { fixture, root } = setup('GM');
-    const shown: (string | null)[] = [];
-    fixture.componentInstance.sectionShown.subscribe((s) => shown.push(s));
     clickStrip(fixture, root, section_Map);
-    TestBed.tick();
-    expect(shown.at(-1)).toBe('Map');
+    expect(fixture.componentInstance.dock.shown()).toBe('Map');
 
-    fixture.componentInstance.hide();
+    fixture.componentInstance.dock.hide();
     fixture.detectChanges();
-    TestBed.tick();
     expect(shownTitle(root)).toBeNull();
-    expect(shown.at(-1)).toBeNull();
+    expect(fixture.componentInstance.dock.shown()).toBeNull();
   });
 
   it('shows again what it put away when the screen gets wide, unless another section was picked', () => {
     localStorage.setItem('rrpg.dicePinned', 'true');
     const { fixture, root } = setup('GM');
     clickStrip(fixture, root, section_Map);
-    fixture.componentInstance.hide();
+    fixture.componentInstance.dock.hide();
     fixture.detectChanges();
-    expect(fixture.componentInstance.open()).toBe(false);
+    expect(fixture.componentInstance.dock.open()).toBe(false);
 
-    fixture.componentInstance.unhide();
+    fixture.componentInstance.dock.unhide();
     fixture.detectChanges();
     expect(shownTitle(root)).toBe(section_Map);
     expect(root.querySelector('.content.dock[aria-label="Dice"]')).not.toBeNull();
@@ -670,16 +672,16 @@ describe('SidePanel hiding', () => {
   it('puts pinned Dice away too when asked to hide, until an icon is clicked', () => {
     localStorage.setItem('rrpg.dicePinned', 'true');
     const { fixture, root } = setup('GM');
-    expect(fixture.componentInstance.open()).toBe(true);
+    expect(fixture.componentInstance.dock.open()).toBe(true);
 
-    fixture.componentInstance.hide();
+    fixture.componentInstance.dock.hide();
     fixture.detectChanges();
-    expect(fixture.componentInstance.open()).toBe(false);
+    expect(fixture.componentInstance.dock.open()).toBe(false);
     expect(root.querySelector('.content')).toBeNull();
     expect(root.classList).toContain('collapsed');
 
     clickStrip(fixture, root, section_Dice);
-    expect(fixture.componentInstance.open()).toBe(true);
+    expect(fixture.componentInstance.dock.open()).toBe(true);
     expect(root.querySelector('.content.dock[aria-label="Dice"]')).not.toBeNull();
   });
 });

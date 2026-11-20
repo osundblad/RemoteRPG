@@ -11,7 +11,10 @@ const states: CampaignState[] = [
 
 describe('StateMenu', () => {
   beforeEach(() => vi.useFakeTimers());
-  afterEach(() => vi.useRealTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
 
   function create(tokenStates: TokenState[] = [], turnsAvailable = true) {
     const fixture = TestBed.createComponent(StateMenu);
@@ -39,6 +42,19 @@ describe('StateMenu', () => {
     };
     return { fixture, root, changes, closed: () => closed, slice, turns, rest };
   }
+
+  it('is centred on the token, and moved so that all of it is in the window near its edges', () => {
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(1000);
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(600);
+    const { fixture, root } = create();
+    const menu = root.querySelector('[role=menu]') as HTMLElement;
+    const half = parseFloat(menu.style.width) / 2;
+    expect([menu.style.left, menu.style.top]).toEqual([`${400 - half}px`, `${300 - half}px`]);
+    fixture.componentRef.setInput('x', 990);
+    fixture.componentRef.setInput('y', 10);
+    fixture.detectChanges();
+    expect([menu.style.left, menu.style.top]).toEqual([`${1000 - 2 * half}px`, '0px']);
+  });
 
   it('has a slice per state, checked for the states the token is in', () => {
     const { slice } = create([{ stateId: 's2', turnsLeft: 3 }]);

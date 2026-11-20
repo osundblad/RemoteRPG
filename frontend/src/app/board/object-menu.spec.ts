@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ObjectMenu, ObjectMenuChoice, restacked } from './object-menu';
 
 describe('restacked', () => {
@@ -37,8 +37,10 @@ describe('ObjectMenu', () => {
       [...root.querySelectorAll<HTMLButtonElement>('[role=menuitem]')].find(
         (b) => b.textContent?.trim() === text,
       )!;
-    return { root, chosen, closed: () => closed, item };
+    return { fixture, root, chosen, closed: () => closed, item };
   }
+
+  afterEach(() => vi.restoreAllMocks());
 
   it('brings the object to the front, sends it to the back or duplicates it, and closes', () => {
     const { item, chosen, closed } = create();
@@ -72,6 +74,18 @@ describe('ObjectMenu', () => {
       .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     root.querySelector('.menu-backdrop')!.dispatchEvent(new PointerEvent('pointerdown'));
     expect(closed()).toBe(2);
+  });
+
+  it('opens down and right of the pointer, moved back into the window near its edges', () => {
+    vi.spyOn(window, 'innerWidth', 'get').mockReturnValue(1000);
+    vi.spyOn(window, 'innerHeight', 'get').mockReturnValue(600);
+    const { fixture, root } = create();
+    const menu = root.querySelector('.menu') as HTMLElement;
+    expect([menu.style.left, menu.style.top]).toEqual(['100px', '80px']);
+    fixture.componentRef.setInput('x', 990);
+    fixture.componentRef.setInput('y', 590);
+    fixture.detectChanges();
+    expect([menu.style.left, menu.style.top]).toEqual(['832px', '488px']);
   });
 
   it('is named after the object', () => {

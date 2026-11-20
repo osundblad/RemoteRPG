@@ -42,17 +42,8 @@ import { NewObject, ObjectPanel, ObjectPictureFile } from './object-panel';
 import { PeoplePanel } from './people-panel';
 import { MapRulesPanel } from './map-rules-panel';
 import { RulesPanel } from './rules-panel';
-import {
-  inSavedOrder,
-  loadSection,
-  loadSectionOrder,
-  saveSection,
-  saveSectionOrder,
-  SectionStrip,
-  StripSection,
-  withSectionMoved,
-  withSectionNudged,
-} from './section-strip';
+import { SectionDock } from './section-dock';
+import { SectionStrip, StripSection } from './section-strip';
 import { SelectedTokenPanel } from './selected-token-panel';
 import { TokenList } from './token-list';
 
@@ -78,9 +69,9 @@ import { TokenList } from './token-list';
   ],
   template: `
     @if (board(); as b) {
-      @if (open()) {
+      @if (dock.open()) {
         <div class="column">
-          @if (shown(); as section) {
+          @if (dock.shown(); as section) {
             <div class="content" role="region" [attr.aria-label]="labelOf(section)">
               <div class="head">
                 <h2 class="title">{{ labelOf(section) }}</h2>
@@ -252,13 +243,13 @@ import { TokenList } from './token-list';
               }
             </div>
           }
-          @if (dicePinned()) {
+          @if (dock.pinned()) {
             <div class="content dock" role="region" aria-label="Dice">
               <div class="head">
                 <h2 class="title">Dice</h2>
                 <ng-container *ngTemplateOutlet="pinButton" />
               </div>
-              <ng-container *ngTemplateOutlet="dice; context: { compact: !!shown() }" />
+              <ng-container *ngTemplateOutlet="dice; context: { compact: !!dock.shown() }" />
             </div>
           }
         </div>
@@ -267,12 +258,11 @@ import { TokenList } from './token-list';
         side="right"
         label="Side panel sections"
         [sections]="strip()"
-        [active]="shown()"
-        [pinned]="dicePinned() ? 'Dice' : null"
+        [active]="dock.shown()"
+        [pinned]="dock.pinned() ? 'Dice' : null"
         [reorderable]="true"
         (picked)="pick($event)"
-        (moved)="moveSection($event.id, $event.target, $event.after)"
-        (nudged)="nudgeSection($event.id, $event.delta)"
+        (moved)="dock.move($event.id, $event.target, $event.after)"
       />
     }
 
@@ -291,17 +281,17 @@ import { TokenList } from './token-list';
       <button
         type="button"
         class="small pin"
-        [class.active]="dicePinned()"
-        [attr.aria-pressed]="dicePinned()"
+        [class.active]="dock.pinned()"
+        [attr.aria-pressed]="dock.pinned()"
         aria-label="Keep Dice in view"
         [title]="
-          dicePinned()
+          dock.pinned()
             ? 'Unpin: Dice becomes a section like the others again'
             : 'Pin: keep Dice in view below whichever section is shown'
         "
-        (click)="setDicePinned(!dicePinned())"
+        (click)="dock.setPinned(!dock.pinned())"
       >
-        <app-icon name="pin" [size]="14" /> {{ dicePinned() ? 'Unpin' : 'Pin' }}
+        <app-icon name="pin" [size]="14" /> {{ dock.pinned() ? 'Unpin' : 'Pin' }}
       </button>
     </ng-template>
   `,
@@ -389,7 +379,7 @@ import { TokenList } from './token-list';
     }
   `,
   host: {
-    '[class.collapsed]': '!open()',
+    '[class.collapsed]': '!dock.open()',
   },
 })
 export class SidePanel {
@@ -400,7 +390,8 @@ export class SidePanel {
   readonly board = input.required<Campaign | null>();
   /** The map being shown; per map options (fog, background) apply to it. */
   readonly map = input.required<MapState | null>();
-  readonly me = input.required<SessionInfo | null>();
+  /** Not required: the page reads the dock (which depends on it) before the inputs are set. */
+  readonly me = input<SessionInfo | null>(null);
   /** Creates a personal rejoin link for a participant (the viewer's own, or a guest player's for the GM). */
   readonly rejoinLink = input<((participant: Participant) => Promise<string>) | null>(null);
   readonly selectedToken = input.required<Token | null>();
@@ -501,16 +492,27 @@ export class SidePanel {
     () => this.isGm() || !(this.map()?.stateTurnsGmOnly ?? true),
   );
 
-  /** The sections the viewer has, in the order they chose by dragging (remembered across page loads). */
-  protected readonly sections = computed(() => {
-    const shown: readonly SectionName[] = this.isGm()
-      ? ['People', 'Rules', 'Map', 'Tokens', 'Objects', 'Dice']
-      : ['People', 'Tokens', 'Objects', 'Dice'];
-    return inSavedOrder(shown, this.sectionOrder());
+  /**
+   * Which section is shown, Dice pinned at the bottom or not, the order of the icons, and whether the panel is put
+   * away. The sections are those the viewer has: Rules and Map for the GM only. The page reads it to keep one panel
+   * open on a narrow screen, and hides and unhides it.
+   */
+  readonly dock = new SectionDock<SideSection>({
+    names: SECTION_NAMES,
+    available: () =>
+      this.isGm()
+        ? ['People', 'Rules', 'Map', 'Tokens', 'Objects', 'Dice']
+        : ['People', 'Tokens', 'Objects', 'Dice'],
+    fallback: 'Tokens',
+    pinnable: 'Dice',
+    keys: {
+      section: 'rrpg.sidePanelSection',
+      order: 'rrpg.sidePanelOrder',
+      pinned: 'rrpg.dicePinned',
+    },
   });
-  private readonly sectionOrder = signal(loadSectionOrder(SECTION_ORDER_KEY, SECTION_NAMES));
   protected readonly strip = computed(() =>
-    this.sections().map((name) => {
+    this.dock.sections().map((name) => {
       const unseen = name === 'Dice' ? this.unseenRolls() : 0;
       return unseen ? { ...SIDE_SECTIONS[name], badge: unseen } : SIDE_SECTIONS[name];
     }),
@@ -530,86 +532,33 @@ export class SidePanel {
       : 0;
   });
 
-  /** The section picked last, remembered across page loads; null while the panel is hidden. */
-  private readonly picked = signal(loadSection<SectionName>(SECTION_KEY, 'Tokens'));
-  /** The picked section, or PCs/NPCs when the viewer does not have the one picked (a player on the GM's browser). */
-  protected readonly shown = computed<SectionName | null>(() => {
-    const picked = this.picked();
-    if (picked === 'Dice' && this.dicePinned()) {
-      return null; // Dice shows pinned below, not twice
-    }
-    return picked === null ? null : this.sections().includes(picked) ? picked : 'Tokens';
-  });
-
-  /** Whether Dice stays in view below the section shown, remembered in this browser. */
-  protected readonly dicePinned = signal(loadPinned());
-  /** Put away by {@link hide} (pinned Dice too), until an icon is picked or a section is asked for. */
-  private readonly stowed = signal(false);
-  /** Whether the panel shows anything: a section, or pinned Dice. */
-  readonly open = computed(() => !this.stowed() && (this.shown() !== null || this.dicePinned()));
   private readonly dicePanel = viewChild(DicePanel);
 
-  /**
-   * Pins Dice below the other sections, or takes it back among them. Pinning from the Dice section leaves Dice
-   * alone in the column until another section is picked; unpinning shows Dice as the section it was.
-   */
-  protected setDicePinned(pinned: boolean): void {
-    this.dicePinned.set(pinned);
-    savePinned(pinned);
-    if (pinned && this.picked() === 'Dice') {
-      this.show(null);
-    } else if (!pinned && this.shown() === null) {
-      this.show('Dice');
-    }
-  }
-
-  protected labelOf(name: SectionName): string {
+  protected labelOf(name: SideSection): string {
     return SIDE_SECTIONS[name].label;
   }
 
-  /** Shows the section of the clicked icon; clicking the shown one hides the panel. */
+  /**
+   * Shows the section of the clicked icon; clicking the shown one hides the panel. Pinned Dice in view already puts
+   * the cursor in its field, ready to roll.
+   */
   protected pick(id: string): void {
-    if (id === 'Dice' && this.dicePinned()) {
-      if (this.stowed()) {
-        this.stowed.set(false); // back in view
-      } else {
-        this.dicePanel()?.focusField(); // already in view: ready to roll
-      }
-      return;
+    if (id === 'Dice' && this.dock.pinned() && this.dock.open()) {
+      this.dicePanel()?.focusField();
+    } else {
+      this.dock.pick(id);
     }
-    this.show(this.shown() === id ? null : (id as SectionName));
-  }
-
-  private show(section: SectionName | null): void {
-    this.stowed.set(false);
-    this.picked.set(section);
-    saveSection(SECTION_KEY, section);
   }
 
   /** What is selected on the board brings up its section, as the Misc setting says. */
-  private follow(section: SectionName): void {
+  private follow(section: SideSection): void {
     const mode = this.settings.selectionFollow();
     // Pinned Dice keeps the panel open, so "if open" brings up the section above it.
-    if (mode === 'never' || (mode === 'ifOpen' && !this.open())) {
+    if (mode === 'never' || (mode === 'ifOpen' && !this.dock.open())) {
       return;
     }
-    if (this.shown() !== section) {
-      this.show(section);
-    }
-  }
-
-  /** Puts the dragged section before or after the one it was dropped on. */
-  protected moveSection(id: string, target: string, after: boolean): void {
-    this.saveOrder(withSectionMoved(this.sections(), id, target, after));
-  }
-
-  protected nudgeSection(id: string, delta: -1 | 1): void {
-    this.saveOrder(withSectionNudged(this.sections(), id, delta));
-  }
-
-  private saveOrder(shown: readonly SectionName[] | null): void {
-    if (shown) {
-      this.sectionOrder.set(saveSectionOrder(SECTION_ORDER_KEY, shown, this.sectionOrder()));
+    if (this.dock.shown() !== section) {
+      this.dock.show(section);
     }
   }
 
@@ -632,12 +581,10 @@ export class SidePanel {
   private readonly selectedObjectId = computed(() => this.selectedObject()?.id ?? null);
 
   constructor() {
-    effect(() => this.sectionShown.emit(this.shown()));
-    effect(() => this.openChanged.emit(this.open()));
     effect(() => {
       const rolls = this.rolls();
       const loaded = !!this.board();
-      const diceShown = this.shown() === 'Dice' || this.dicePinned();
+      const diceShown = this.dock.shown() === 'Dice' || this.dock.pinned();
       untracked(() => {
         if (!loaded) {
           this.seenRolls.set(null); // entering again (another role, say) brings the log anew, all of it seen
@@ -648,7 +595,7 @@ export class SidePanel {
     });
     const pending = inject(PendingSheetImport).take();
     if (pending) {
-      this.show('Tokens');
+      this.dock.show('Tokens');
       this.newTokenStart.set({ mode: 'IMPORT', file: pending });
     }
     // Selecting a token closes the token form, so clearing the selection later does not bring it back.
@@ -688,42 +635,14 @@ export class SidePanel {
     select();
   }
 
-  /** The section shown, or null while the panel is hidden, as it changes (the page closes the other panel on a phone). */
-  readonly sectionShown = output<string | null>();
-  /** Whether the panel shows anything ({@link open}), for the page to keep one panel open on a narrow screen. */
-  readonly openChanged = output<boolean>();
-
-  /** Hides the panel, pinned Dice too, until an icon is picked (on a narrow screen, so the board is in sight). */
-  hide(): void {
-    const before = this.picked();
-    this.show(null);
-    this.stowed.set(true);
-    this.beforeHidden = before ?? this.beforeHidden;
-  }
-
-  /** Shows again what {@link hide} put away, unless another section was picked since (the screen got wide). */
-  unhide(): void {
-    if (!this.stowed()) {
-      return;
-    }
-    const section = this.beforeHidden;
-    this.stowed.set(false);
-    if (section && this.picked() === null) {
-      this.show(section);
-    }
-  }
-
-  /** The section shown when the panel was last put away, to show again by {@link unhide}. */
-  private beforeHidden: SectionName | null = null;
-
   /** Shows a section, as when its icon is picked; for the getting-started card's buttons. */
   showSection(section: 'Map' | 'Tokens'): void {
-    this.show(section);
+    this.dock.show(section);
   }
 
   /** Shows the PCs/NPCs section with the new PC form open, as + PC does; for {@code owner}, when given. */
   newPc(owner?: string): void {
-    this.show('Tokens');
+    this.dock.show('Tokens');
     this.tokenPicked.emit(null);
     this.newTokenStart.set(owner ? { mode: 'PC', owner } : { mode: 'PC' });
   }
@@ -771,29 +690,8 @@ export class SidePanel {
   });
 }
 
-const SECTION_KEY = 'rrpg.sidePanelSection';
-const DICE_PINNED_KEY = 'rrpg.dicePinned';
-
-/** Pinned unless this browser chose otherwise, so no roll goes unseen from the start. */
-function loadPinned(): boolean {
-  try {
-    return localStorage.getItem(DICE_PINNED_KEY) !== 'false';
-  } catch {
-    return true;
-  }
-}
-
-function savePinned(pinned: boolean): void {
-  try {
-    localStorage.setItem(DICE_PINNED_KEY, String(pinned));
-  } catch {
-    // Remembering the layout is a convenience only.
-  }
-}
-const SECTION_ORDER_KEY = 'rrpg.sidePanelOrder';
-
-type SectionName = 'People' | 'Rules' | 'Map' | 'Tokens' | 'Objects' | 'Dice';
-const SECTION_NAMES: readonly SectionName[] = [
+export type SideSection = 'People' | 'Rules' | 'Map' | 'Tokens' | 'Objects' | 'Dice';
+const SECTION_NAMES: readonly SideSection[] = [
   'People',
   'Rules',
   'Map',
@@ -803,7 +701,7 @@ const SECTION_NAMES: readonly SectionName[] = [
 ];
 
 /** The right strip's sections, with the icons that stand for them. */
-export const SIDE_SECTIONS: Record<SectionName, StripSection<SectionName>> = {
+export const SIDE_SECTIONS: Record<SideSection, StripSection<SideSection>> = {
   People: { id: 'People', label: 'People', icon: 'people' },
   Rules: { id: 'Rules', label: 'Rules', icon: 'rules' },
   Map: { id: 'Map', label: 'Map', icon: 'map' },

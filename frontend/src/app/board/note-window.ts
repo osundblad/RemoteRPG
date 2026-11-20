@@ -15,7 +15,6 @@ import { MarkdownPipe } from '../core/markdown.pipe';
 import { Note } from '../core/models';
 import { Icon } from '../ui/icon';
 import { fitInViewport } from '../ui/viewport';
-import { ConfirmDialog } from './confirm-dialog';
 
 /** What the GM editor sends when any field changes. Matches the server's update command minus the id. */
 export interface NoteEdit {
@@ -27,11 +26,12 @@ export interface NoteEdit {
 
 /**
  * A draggable floating window for a single note. Players get a read-only view (title + player markdown); the GM gets an
- * editor with the title, a reveal toggle, the player and GM markdown sections, a live preview and a delete button.
+ * editor with the title, a reveal toggle, the player and GM markdown sections, a live preview and a delete button,
+ * which deletes the note at once, as tokens and objects are (the page offers to undo it).
  */
 @Component({
   selector: 'app-note-window',
-  imports: [MarkdownPipe, Icon, ConfirmDialog],
+  imports: [MarkdownPipe, Icon],
   host: { '(window:resize)': 'onResize()' },
   template: `
     <div
@@ -102,7 +102,7 @@ export interface NoteEdit {
             class="trash delete"
             aria-label="Delete note"
             title="Delete note"
-            (click)="requestDelete()"
+            (click)="deleteRequested.emit()"
           >
             <app-icon name="trash" [size]="16" />
           </button>
@@ -116,17 +116,6 @@ export interface NoteEdit {
         </div>
       }
     </div>
-    <!-- Outside the window, which stacks among the other note windows: the question shows above all of them. -->
-    @if (isGm()) {
-      <app-confirm-dialog
-        [open]="confirmingDelete()"
-        heading="Delete note?"
-        message="The note and everything written in it will be deleted."
-        confirmLabel="Delete note"
-        (confirmed)="confirmDelete()"
-        (cancelled)="confirmingDelete.set(false)"
-      />
-    }
   `,
   styles: `
     .window {
@@ -217,6 +206,7 @@ export class NoteWindow {
   readonly zIndex = input(50);
 
   readonly changed = output<NoteEdit>();
+  /** GM: the trashcan was pressed; the note goes at once, and the page's Undo (or Ctrl+Z) brings it back. */
   readonly deleteRequested = output<void>();
   readonly closed = output<void>();
   /** The window was pressed somewhere, so it should come to the front. */
@@ -230,7 +220,6 @@ export class NoteWindow {
   protected readonly playerText = signal('');
   protected readonly gmText = signal('');
   protected readonly revealed = signal(false);
-  protected readonly confirmingDelete = signal(false);
 
   /** The pointer dragging the title bar, and where it holds the window; null when the window is not dragged. */
   private drag: { pointerId: number; x: number; y: number } | null = null;
@@ -348,20 +337,6 @@ export class NoteWindow {
   protected onRevealed(event: Event): void {
     this.revealed.set((event.target as HTMLInputElement).checked);
     this.emit();
-  }
-
-  /** An empty note goes at once; one with any text asks first. */
-  protected requestDelete(): void {
-    if ([this.title(), this.playerText(), this.gmText()].some((text) => text.trim())) {
-      this.confirmingDelete.set(true);
-    } else {
-      this.deleteRequested.emit();
-    }
-  }
-
-  protected confirmDelete(): void {
-    this.confirmingDelete.set(false);
-    this.deleteRequested.emit();
   }
 
   private emit(): void {

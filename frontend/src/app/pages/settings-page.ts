@@ -1,5 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, effect, HostListener, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { PaletteEditor } from '../board/palette-editor';
 import { BoardStore } from '../core/board.store';
 import {
@@ -94,14 +95,14 @@ const PALETTES: Record<PaletteId, { title: string; info: string | null; reset: s
  */
 @Component({
   selector: 'app-settings-page',
-  imports: [PageHeader, InfoTip, NgTemplateOutlet, PaletteEditor],
+  imports: [PageHeader, InfoTip, NgTemplateOutlet, PaletteEditor, RouterLink],
   template: `
     <main class="page">
       <app-page-header heading="Settings" subtitle="Your own preferences, kept in this browser." />
       @if (store.isGm()) {
         <p class="campaign-link">
           What the campaign shares with everybody in it (its name, stats, skills, hit points, gear
-          ...) is on the <a href="#/campaign">Campaign</a> page.
+          ...) is on the <a routerLink="/campaign">Campaign</a> page.
         </p>
       }
 

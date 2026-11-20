@@ -81,6 +81,46 @@ describe('PeoplePanel', () => {
     vi.unstubAllGlobals();
   });
 
+  it("copies a link the server makes within the click, as Safari wants, and says so when it can't be made", async () => {
+    class FakeClipboardItem {
+      constructor(readonly items: Record<string, Promise<Blob>>) {}
+    }
+    const write = vi.fn(async (items: FakeClipboardItem[]) => {
+      await items[0].items['text/plain'];
+    });
+    vi.stubGlobal('ClipboardItem', FakeClipboardItem);
+    vi.stubGlobal('navigator', { clipboard: { write, writeText: vi.fn() } });
+    let answer!: (link: string) => void;
+    const fixture = create({
+      selfId: 'g',
+      isGm: true,
+      rejoinLink: (p) =>
+        p.id === 'g'
+          ? new Promise<string>((resolve) => (answer = resolve))
+          : Promise.reject(new Error('Server down')),
+    });
+    const root = fixture.nativeElement as HTMLElement;
+    const [gwen, alice] = linkButtons(root);
+
+    gwen.click();
+    expect(write).toHaveBeenCalledTimes(1); // before the server has answered
+    answer('link-for-Gwen');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const [[items]] = write.mock.calls as unknown as [[FakeClipboardItem[]]];
+    expect(await (await items[0].items['text/plain']).text()).toBe('link-for-Gwen');
+    expect(gwen.textContent?.trim()).toBe('Copied');
+
+    alice.click();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(root.querySelector('[role=alert]')?.textContent?.trim()).toBe(
+      'Could not make the link.',
+    );
+    expect(alice.textContent?.trim()).toBe('Rejoin link');
+    vi.unstubAllGlobals();
+  });
+
   it('marks nobody a guest where nobody is signed in', () => {
     const fixture = create({ selfId: 'a', isGm: false });
     const root = fixture.nativeElement as HTMLElement;

@@ -107,6 +107,12 @@ describe('BoardToolbar', () => {
 
   afterEach(() => localStorage.clear());
 
+  it('lets the page read its section dock before the inputs are set', () => {
+    const fixture = TestBed.createComponent(BoardToolbar);
+    expect(() => fixture.componentInstance.dock.open()).not.toThrow();
+    expect(fixture.componentInstance.dock.sections()).not.toContain('Walls');
+  });
+
   /** The swatches of the section shown. */
   const swatches = (root: HTMLElement) =>
     [...root.querySelectorAll('.content button.swatch')] as HTMLButtonElement[];
@@ -237,22 +243,17 @@ describe('BoardToolbar', () => {
   it('offers a Sheet section that asks for a PC/NPC until one is given, and tells which section is shown', () => {
     const { fixture } = create(false, false);
     const root = fixture.nativeElement as HTMLElement;
-    const shown: (string | null)[] = [];
-    fixture.componentInstance.sectionShown.subscribe((s) => shown.push(s));
     open(fixture, 'Sheet');
-    TestBed.tick();
     expect(root.querySelector('.column.sheet .content .hint')?.textContent).toContain(
       'Select a PC or NPC',
     );
     expect(root.querySelector('app-character-sheet-panel')).toBeNull();
-    expect(shown.at(-1)).toBe('Sheet');
+    expect(fixture.componentInstance.dock.shown()).toBe('Sheet');
   });
 
   it("is the one home of the sheets: the selected PC/NPC's sheet, which Edit sheet turns into a form", () => {
     const { fixture } = create(true, false);
     const root = fixture.nativeElement as HTMLElement;
-    const shown: (string | null)[] = [];
-    fixture.componentInstance.sectionShown.subscribe((s) => shown.push(s));
     fixture.componentRef.setInput('board', {
       participants: [],
       stats: [],
@@ -287,8 +288,7 @@ describe('BoardToolbar', () => {
 
     fixture.componentInstance.showSheet(); // as the side panel's Sheet button asks
     fixture.detectChanges();
-    TestBed.tick();
-    expect(shown.at(-1)).toBe('Sheet');
+    expect(fixture.componentInstance.dock.shown()).toBe('Sheet');
     const sheet = root.querySelector('.column.sheet .content app-character-sheet-panel')!;
     expect(sheet.querySelector('legend')?.textContent?.trim()).toBe('Orc (NPC)');
 
@@ -305,13 +305,10 @@ describe('BoardToolbar', () => {
 
   it('hides when asked, as clicking the shown icon does', () => {
     const { fixture } = create(true, false);
-    const shown: (string | null)[] = [];
-    fixture.componentInstance.sectionShown.subscribe((s) => shown.push(s));
     open(fixture, 'Draw');
-    fixture.componentInstance.hide();
+    fixture.componentInstance.dock.hide();
     fixture.detectChanges();
-    TestBed.tick();
-    expect(shown.at(-1)).toBeNull();
+    expect(fixture.componentInstance.dock.shown()).toBeNull();
     expect((fixture.nativeElement as HTMLElement).querySelector('.content')).toBeNull();
   });
 
@@ -320,11 +317,11 @@ describe('BoardToolbar', () => {
     const { fixture } = create(true, false);
     const root = fixture.nativeElement as HTMLElement;
     open(fixture, 'Notes');
-    fixture.componentInstance.hide();
+    fixture.componentInstance.dock.hide();
     fixture.detectChanges();
     expect(root.querySelector('.content')).toBeNull();
 
-    fixture.componentInstance.unhide();
+    fixture.componentInstance.dock.unhide();
     fixture.detectChanges();
     expect([...root.querySelectorAll('.content')].map((c) => c.getAttribute('aria-label'))).toEqual(
       ['Play', 'Notes'],
@@ -335,16 +332,16 @@ describe('BoardToolbar', () => {
     localStorage.setItem('rrpg.playPinned', 'true');
     const { fixture } = create(true, false);
     const root = fixture.nativeElement as HTMLElement;
-    expect(fixture.componentInstance.open()).toBe(true);
+    expect(fixture.componentInstance.dock.open()).toBe(true);
 
-    fixture.componentInstance.hide();
+    fixture.componentInstance.dock.hide();
     fixture.detectChanges();
-    expect(fixture.componentInstance.open()).toBe(false);
+    expect(fixture.componentInstance.dock.open()).toBe(false);
     expect(root.querySelector('.content')).toBeNull();
 
     open(fixture, 'Play');
     expect(root.querySelector('.content.dock[aria-label="Play"]')).not.toBeNull();
-    fixture.componentInstance.hide();
+    fixture.componentInstance.dock.hide();
     fixture.detectChanges();
     open(fixture, 'Notes');
     expect([...root.querySelectorAll('.content')].map((c) => c.getAttribute('aria-label'))).toEqual(

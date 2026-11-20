@@ -44,11 +44,7 @@ describe('BoardNotes', () => {
         .map((d) => d.componentInstance as NoteWindow);
     };
     const root = fixture.nativeElement as HTMLElement;
-    const dialogButton = (text: string) =>
-      [...root.querySelectorAll<HTMLButtonElement>('[role=dialog] button')].find(
-        (b) => b.textContent?.trim() === text,
-      );
-    return { fixture, notesOf, windows, root, dialogButton };
+    return { fixture, notesOf, windows, root };
   }
 
   it('opens a window per note, once, the last used on top', () => {
@@ -90,7 +86,9 @@ describe('BoardNotes', () => {
   });
 
   it('saves what a window changes, and deletes from it at once', () => {
-    const { notesOf, windows } = create();
+    const { fixture, notesOf, windows } = create();
+    const deleted: { undoId: string; label: string }[] = [];
+    fixture.componentInstance.deleted.subscribe((d) => deleted.push(d));
     notesOf.open('a');
     const [a] = windows();
 
@@ -105,6 +103,7 @@ describe('BoardNotes', () => {
 
     a.deleteRequested.emit();
     expect(removeNote).toHaveBeenCalledWith('a', expect.any(String));
+    expect(deleted).toEqual([{ undoId: removeNote.mock.calls[0][1], label: 'Altar' }]);
     expect(windows()).toEqual([]);
   });
 
@@ -126,30 +125,30 @@ describe('BoardNotes', () => {
     expect(flushNoteUpdate.mock.calls).toEqual([['a'], ['a'], ['b']]);
   });
 
-  it('asks before deleting a note from the list, naming it, and deletes only when confirmed', () => {
-    const { fixture, notesOf, root, dialogButton, windows } = create();
-    notesOf.open('a');
-    notesOf.requestDelete('a');
-    fixture.detectChanges();
-    expect(root.querySelector('[role=dialog]')?.textContent).toContain('Altar will be deleted');
-
-    dialogButton('Cancel')!.click();
-    fixture.detectChanges();
-    expect(removeNote).not.toHaveBeenCalled();
-    expect(root.querySelector('[role=dialog]')).toBeNull();
-
+  it('deletes a note from the list at once, under an undo id the page is told of, and closes its window', () => {
+    const { fixture, notesOf, root, windows } = create([note('a', 'Altar'), note('b', '  ')]);
     const deleted: { undoId: string; label: string }[] = [];
     fixture.componentInstance.deleted.subscribe((d) => deleted.push(d));
-    notesOf.requestDelete('a');
+    notesOf.open('a');
+    windows();
+
+    notesOf.delete('a');
     fixture.detectChanges();
-    expect(root.querySelector('[role=dialog]')?.textContent).toContain(
-      'Undo (Ctrl+Z) brings it back.',
-    );
-    dialogButton('Delete note')!.click();
-    // Deleted with an undo id, which the page is told of to offer to put the note back.
+    expect(root.querySelector('[role=dialog]')).toBeNull();
     expect(removeNote).toHaveBeenCalledWith('a', expect.any(String));
+    // What was still waiting to be sent goes first, so the note comes back on undo as it was last typed.
+    expect(flushNoteUpdate.mock.invocationCallOrder[0]).toBeLessThan(
+      removeNote.mock.invocationCallOrder[0],
+    );
     expect(deleted).toEqual([{ undoId: removeNote.mock.calls[0][1], label: 'Altar' }]);
     expect(windows()).toEqual([]);
+
+    notesOf.delete('b');
+    expect(deleted[1].label).toBe('Untitled note');
+    expect(deleted[1].undoId).not.toBe(deleted[0].undoId);
+
+    notesOf.delete('gone');
+    expect(removeNote).toHaveBeenCalledTimes(2);
   });
 
   it('reveals and hides a note keeping what it says', () => {

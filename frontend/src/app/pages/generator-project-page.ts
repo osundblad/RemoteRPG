@@ -1,4 +1,13 @@
-import { Component, computed, HostListener, inject, OnInit, signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  ElementRef,
+  HostListener,
+  inject,
+  OnInit,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { ConfirmDialog } from '../board/confirm-dialog';
@@ -33,11 +42,14 @@ import {
 import { errorText, GeneratorApiService } from '../core/generator-api.service';
 import { PendingSheetImport } from '../core/pending-sheet-import';
 import { Icon } from '../ui/icon';
-import { HasUnsavedChanges } from '../ui/unsaved-drafts';
+import { moveFocusWithEdit } from '../ui/inline-edit';
+import { BACK_TO_BOARD, BackLink, PageHeader } from '../ui/page-header';
+import { HasUnsavedChanges, UnsavedDrafts } from '../ui/unsaved-drafts';
 import { GeneratorFormEditor } from './generator-form-editor';
 import { GeneratorTableEditor } from './generator-table-editor';
 import { GeneratorTableRawEditor } from './generator-table-raw-editor';
 import { SECTION_HEADING_STYLES } from './page-styles';
+import { tabKeyTarget } from './tab-keys';
 import { UploadKindDialog } from './upload-kind-dialog';
 
 type TableTab = 'design' | 'raw';
@@ -50,7 +62,6 @@ const TABLE_TABS: readonly { id: TableTab; label: string }[] = [
 /** How long what an upload added or replaced stays shown, fading in and out included. */
 const NOTICE_MS = 2500;
 
-/** Leaving the page with unsaved changes to a table or form asks first. */
 /** Keeps in this browser whether table results show as JSON. */
 const AS_JSON_KEY = 'rrpg.tableResultsAsJson';
 
@@ -65,10 +76,13 @@ function loadAsJson(): boolean {
 /**
  * GM: one random table project. The tables and forms on the left; the selected one in the editor (read only in
  * another game master's public project); rolling on the right, a table's results as the JSON the server sends, a
- * form's as the filled-in texts.
+ * form's as the filled-in texts. Leaving the page or closing the tab with unsaved changes to the open table or form,
+ * or to the project's name and description, asks first ({@link UnsavedDrafts}, and {@link unsavedChangesGuard} on
+ * its route).
  */
 @Component({
   selector: 'app-generator-project-page',
+  providers: [UnsavedDrafts],
   imports: [
     ConfirmDialog,
     UploadKindDialog,
@@ -76,85 +90,74 @@ function loadAsJson(): boolean {
     GeneratorTableEditor,
     GeneratorTableRawEditor,
     Icon,
+    PageHeader,
   ],
   template: `
-    <header>
-      @if (project(); as p) {
-        @if (editingProject()) {
-          <form class="project-form" (submit)="saveProject($event)">
+    <app-page-header
+      bar
+      [heading]="editingProject() ? '' : (project()?.name ?? '')"
+      [subtitle]="editingProject() ? '' : project()?.description"
+      [back]="backLinks"
+    >
+      @if (editingProject()) {
+        <form
+          pageHeaderTitle
+          class="project-form"
+          (submit)="saveProject($event)"
+          (keydown.escape)="cancelProjectEdit()"
+        >
+          <input
+            #projectNameField
+            type="text"
+            aria-label="Project name"
+            maxlength="100"
+            required
+            [value]="editName()"
+            (input)="editName.set(valueOf($event))"
+          />
+          <input
+            type="text"
+            class="wide"
+            aria-label="Project description"
+            placeholder="Description"
+            maxlength="2000"
+            [value]="editDescription()"
+            (input)="editDescription.set(valueOf($event))"
+          />
+          <label class="check">
             <input
-              type="text"
-              aria-label="Project name"
-              maxlength="100"
-              required
-              [value]="editName()"
-              (input)="editName.set(valueOf($event))"
+              type="checkbox"
+              [checked]="editPublic()"
+              (change)="editPublic.set(checkedOf($event))"
             />
-            <input
-              type="text"
-              class="wide"
-              aria-label="Project description"
-              placeholder="Description"
-              maxlength="2000"
-              [value]="editDescription()"
-              (input)="editDescription.set(valueOf($event))"
-            />
-            <label class="check">
-              <input
-                type="checkbox"
-                [checked]="editPublic()"
-                (change)="editPublic.set(checkedOf($event))"
-              />
-              Public
-            </label>
-            <button type="submit" [disabled]="!editName().trim()">Save</button>
-            <button type="button" (click)="editingProject.set(false)">Cancel</button>
-          </form>
-        } @else {
-          <div class="title">
-            <h1>{{ p.name }}</h1>
-            <span class="meta">
-              @if (p.mine) {
-                {{ p.isPublic ? 'Public' : 'Private' }}
-              } @else {
-                By {{ p.ownerName }}, read only
-              }
-            </span>
-            @if (p.description) {
-              <p class="description">{{ p.description }}</p>
-            }
-          </div>
-          @if (p.mine) {
-            <button
-              type="button"
-              class="icon"
-              aria-label="Edit project"
-              title="Name, description and whether other game masters can use it"
-              (click)="editProject()"
-            >
-              <app-icon name="edit" />
-            </button>
+            Public
+          </label>
+          <button type="submit" [disabled]="savingProject() || !editName().trim()">
+            {{ savingProject() ? 'Saving...' : 'Save' }}
+          </button>
+          <button type="button" (click)="cancelProjectEdit()">Cancel</button>
+          @if (projectError(); as message) {
+            <span class="problem" role="alert">{{ message }}</span>
           }
-        }
+        </form>
       }
-      <span class="spacer"></span>
-      <button
-        type="button"
-        class="with-icon"
-        aria-label="Back to the projects"
-        (click)="router.navigate(['/generator'])"
-      >
-        <app-icon name="back" [size]="16" /> Projects
-      </button>
-      <button
-        type="button"
-        class="with-icon"
-        aria-label="Back to board"
-        (click)="router.navigate(['/board'])"
-      >
-        <app-icon name="map" [size]="16" /> Board
-      </button>
-    </header>
+      @if (projectMeta(); as meta) {
+        <span pageHeaderTitle class="meta">{{ meta }}</span>
+      }
+      @if (mine() && !editingProject()) {
+        <button
+          #editProjectButton
+          pageHeaderTitle
+          type="button"
+          class="icon"
+          aria-label="Edit project"
+          title="Name, description and whether other game masters can use it"
+          (click)="editProject()"
+        >
+          <app-icon name="edit" />
+        </button>
+      }
+    </app-page-header>
 
     @if (error(); as message) {
       <p class="problem" role="alert">{{ message }}</p>
@@ -631,35 +634,12 @@ function loadAsJson(): boolean {
         flex-direction: column;
         height: 100%;
       }
-      header {
-        display: flex;
-        align-items: center;
-        gap: var(--space-md);
-        padding: var(--space-sm) var(--space-lg);
-        background: var(--panel);
-      }
-      .title {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: baseline;
-        gap: var(--space-xs) var(--space-md);
-      }
-      h1 {
-        margin: 0;
-        font-size: var(--text-xl);
-      }
       .meta,
-      .description,
       .empty {
         color: var(--muted);
       }
-      .meta,
-      .description {
+      .meta {
         font-size: var(--text-sm);
-      }
-      .description {
-        flex-basis: 100%;
-        margin: 0;
       }
       .with-icon,
       .check {
@@ -677,6 +657,10 @@ function loadAsJson(): boolean {
       .project-form .wide {
         flex: 1;
         min-width: 12rem;
+      }
+      .project-form .problem {
+        flex-basis: 100%;
+        margin: 0;
       }
       .problem {
         margin: var(--space-sm) var(--space-lg) 0;
@@ -941,10 +925,32 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
   protected readonly undecided = signal<UndecidedFile[]>([]);
   private undecidedReplace = false;
 
-  protected readonly editingProject = signal(false);
+  /** Up to the projects, or straight back to the board (with the map icon, to tell the two apart). */
+  protected readonly backLinks: readonly BackLink[] = [
+    { label: 'Projects', route: '/generator', ariaLabel: 'Back to the projects' },
+    { ...BACK_TO_BOARD, icon: 'map' },
+  ];
+  /** Beside the project's name: whether others can use it, or whose it is. */
+  protected readonly projectMeta = computed(() => {
+    const p = this.project();
+    if (!p || this.editingProject()) {
+      return null;
+    }
+    return p.mine ? (p.isPublic ? 'Public' : 'Private') : `By ${p.ownerName}, read only`;
+  });
+
+  private readonly projectEditOpen = signal(false);
+  /** Whether the project's name, description and Public are being edited (in the header, until saved or cancelled). */
+  readonly editingProject = this.projectEditOpen.asReadonly();
   protected readonly editName = signal('');
   protected readonly editDescription = signal('');
   protected readonly editPublic = signal(false);
+  protected readonly savingProject = signal(false);
+  /** Why the project could not be changed, shown in its form. */
+  protected readonly projectError = signal<string | null>(null);
+  private readonly projectNameField = viewChild<ElementRef<HTMLInputElement>>('projectNameField');
+  private readonly editProjectButton =
+    viewChild<ElementRef<HTMLButtonElement>>('editProjectButton');
 
   /** The table or form to roll. */
   protected readonly rollTable = signal('');
@@ -984,20 +990,38 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
   protected readonly formResults = signal<{ form: string; texts: string[] } | null>(null);
   protected readonly copiedIndex = signal<number | null>(null);
 
+  /** The page's drafts: the open table or form, and the project's name and description while they are edited. */
+  private readonly drafts = inject(UnsavedDrafts, { self: true });
+  /** Whether the open project form differs from the project as saved. */
+  private readonly projectFormDirty = computed(() => {
+    const p = this.project();
+    return (
+      this.editingProject() &&
+      !!p &&
+      (this.editName() !== p.name ||
+        this.editDescription() !== p.description ||
+        this.editPublic() !== p.isPublic)
+    );
+  });
+
+  constructor() {
+    this.drafts.track(this.dirty);
+    this.drafts.track(this.projectFormDirty);
+    // As every edit in place: the cursor into the name when it opens, back to the edit button when it closes.
+    moveFocusWithEdit(
+      () => this.editingProject(),
+      () => this.projectNameField()?.nativeElement,
+      () => this.editProjectButton()?.nativeElement,
+    );
+  }
+
   ngOnInit(): void {
     this.projectId = this.route.snapshot.paramMap.get('projectId') ?? '';
     void this.load();
   }
 
   hasUnsavedChanges(): boolean {
-    return this.dirty();
-  }
-
-  @HostListener('window:beforeunload', ['$event'])
-  protected beforeUnload(event: BeforeUnloadEvent): void {
-    if (this.dirty()) {
-      event.preventDefault();
-    }
+    return this.drafts.any();
   }
 
   /** Tables may have been added in another tab meanwhile. */
@@ -1063,22 +1087,19 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
     this.syncRaw();
   }
 
+  /**
+   * Arrow keys, Home and End move between the tabs, as in any tab list; not to Design while the JSON is broken, as
+   * clicking it does not either.
+   */
   protected onTableTabKey(event: KeyboardEvent): void {
-    const index = TABLE_TABS.findIndex((t) => t.id === this.tableTab());
-    const next =
-      event.key === 'ArrowRight' || event.key === 'End'
-        ? Math.min(index + 1, TABLE_TABS.length - 1)
-        : event.key === 'ArrowLeft' || event.key === 'Home'
-          ? Math.max(index - 1, 0)
-          : -1;
-    if (next < 0) {
-      return;
+    const next = tabKeyTarget(
+      event,
+      TABLE_TABS.findIndex((t) => t.id === this.tableTab()),
+      TABLE_TABS.length,
+    );
+    if (next !== null) {
+      this.setTableTab(TABLE_TABS[next].id);
     }
-    event.preventDefault();
-    this.setTableTab(TABLE_TABS[next].id);
-    const active = TABLE_TABS.findIndex((t) => t.id === this.tableTab());
-    const tablist = (event.target as HTMLElement).parentElement;
-    (tablist?.children[active] as HTMLElement | undefined)?.focus();
   }
 
   /** The raw text as typed; the draft follows it whenever it holds a table. */
@@ -1336,19 +1357,30 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
     }
   }
 
+  /** Opens the project's name, description and Public for editing, with the cursor in the name. */
   protected editProject(): void {
     const p = this.project();
     if (p) {
       this.editName.set(p.name);
       this.editDescription.set(p.description);
       this.editPublic.set(p.isPublic);
-      this.editingProject.set(true);
+      this.projectError.set(null);
+      this.projectEditOpen.set(true);
     }
+  }
+
+  /** Cancel or Escape: the project stays as it was, and the focus goes back to its edit button. */
+  protected cancelProjectEdit(): void {
+    this.projectEditOpen.set(false);
   }
 
   protected async saveProject(event: Event): Promise<void> {
     event.preventDefault();
-    this.error.set(null);
+    if (this.savingProject() || !this.editName().trim()) {
+      return;
+    }
+    this.savingProject.set(true);
+    this.projectError.set(null);
     try {
       this.project.set(
         await firstValueFrom(
@@ -1359,9 +1391,11 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
           }),
         ),
       );
-      this.editingProject.set(false);
+      this.projectEditOpen.set(false);
     } catch (e) {
-      this.error.set(errorText(e, 'Could not change the project.'));
+      this.projectError.set(errorText(e, 'Could not change the project.'));
+    } finally {
+      this.savingProject.set(false);
     }
   }
 

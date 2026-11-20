@@ -23,7 +23,7 @@ import {
 } from '../board/board-canvas';
 import { Bounds } from '../board/board-growth';
 import { BoardHeader } from '../board/board-header';
-import { BoardToolbar, heldEraserFor, ToolSection, toolDisplay } from '../board/board-toolbar';
+import { BoardToolbar, heldEraserFor, toolDisplay } from '../board/board-toolbar';
 import { canSeeSheet } from '../board/panels/character-sheet-panel';
 import { arrowStep } from '../board/grid-step';
 import { ConfirmDialog } from '../board/confirm-dialog';
@@ -263,12 +263,10 @@ function randomDrawColor(): string {
         (fitView)="canvas().resetView()"
         [sheetToken]="pinnedToken()"
         [board]="store.campaign()"
-        (sectionShown)="toolbarSection.set($event)"
-        (openChanged)="toolbarOpen.set($event)"
         [notes]="store.activeMap()?.notes ?? []"
         (noteOpened)="notes()?.open($event)"
         (noteRevealChange)="notes()?.setRevealed($event.id, $event.revealed)"
-        (noteDeleteRequested)="notes()?.requestDelete($event)"
+        (noteDeleteRequested)="notes()?.delete($event)"
       />
 
       @if (showingSheet()) {
@@ -366,7 +364,6 @@ function randomDrawColor(): string {
       />
 
       <app-side-panel
-        (openChanged)="sideOpen.set($event)"
         [board]="store.campaign()"
         [map]="store.activeMap()"
         [me]="store.viewer()"
@@ -582,12 +579,12 @@ export class BoardPage {
   protected readonly router = inject(Router);
   protected readonly canvas = viewChild.required(BoardCanvas);
   protected readonly toolbar = viewChild(BoardToolbar);
-  /** The note windows and the question before deleting a note. */
+  /** The note windows, and deleting a note from the list. */
   protected readonly notes = viewChild(BoardNotes);
   protected readonly sidePanel = viewChild(SidePanel);
-  /** Whether each panel shows anything (a section, or its pinned one), as the panels report it. */
-  protected readonly toolbarOpen = signal(false);
-  protected readonly sideOpen = signal(false);
+  /** Whether each panel shows anything (a section, or its pinned one). */
+  private readonly toolbarOpen = computed(() => this.toolbar()?.dock.open() ?? false);
+  private readonly sideOpen = computed(() => this.sidePanel()?.dock.open() ?? false);
   /** A narrow screen (a tablet held upright, a phone), where the panels lie over the board: one at a time. */
   private readonly narrow = signal(matchesMedia(NARROW_SCREEN));
 
@@ -728,7 +725,7 @@ export class BoardPage {
   protected readonly sidePanelWidth = signal(storedWidth('sidePanel'));
   protected readonly sheetWidth = signal(storedWidth('sheet'));
   /** The section the tools panel shows; its resizer changes the sheet width while that is Sheet. */
-  protected readonly toolbarSection = signal<ToolSection | null>(null);
+  private readonly toolbarSection = computed(() => this.toolbar()?.dock.shown() ?? null);
   protected readonly showingSheet = computed(() => this.toolbarSection() === 'Sheet');
 
   /**
@@ -752,7 +749,8 @@ export class BoardPage {
         // shows nothing else of use (Play, or nothing below a pinned Play) and selecting is set to bring up what is
         // selected. Below a pinned Play, Move and the fog buttons stay in view above the sheet.
         const section = this.toolbarSection();
-        const playOnly = section === 'Play' || (section === null && !!this.toolbar()?.playPinned());
+        const playOnly =
+          section === 'Play' || (section === null && !!this.toolbar()?.dock.pinned());
         if (
           selected &&
           pinned?.id === selected.id &&
@@ -1361,10 +1359,10 @@ export class BoardPage {
       this.narrow.set(e.matches);
       if (!e.matches) {
         // Wide again: what was put away only to keep the board in sight comes back.
-        this.toolbar()?.unhide();
-        this.sidePanel()?.unhide();
+        this.toolbar()?.dock.unhide();
+        this.sidePanel()?.dock.unhide();
       } else if (this.toolbarOpen() && this.sideOpen()) {
-        this.sidePanel()?.hide(); // narrow now: one panel over the board at a time
+        this.sidePanel()?.dock.hide(); // narrow now: one panel over the board at a time
       }
     };
     media?.addEventListener('change', changed);
@@ -1372,18 +1370,18 @@ export class BoardPage {
     // Open is a section or a pinned one (Play, Dice) in view; the panel opened last puts the other away.
     effect(() => {
       if (this.toolbarOpen() && untracked(this.narrow)) {
-        untracked(() => this.sidePanel()?.hide());
+        untracked(() => this.sidePanel()?.dock.hide());
       }
     });
     effect(() => {
       if (this.sideOpen() && untracked(this.narrow)) {
-        untracked(() => this.toolbar()?.hide());
+        untracked(() => this.toolbar()?.dock.hide());
       }
     });
     afterNextRender(() => {
       if (matchesMedia(PHONE_SCREEN)) {
-        this.toolbar()?.hide();
-        this.sidePanel()?.hide();
+        this.toolbar()?.dock.hide();
+        this.sidePanel()?.dock.hide();
       }
     });
   }
