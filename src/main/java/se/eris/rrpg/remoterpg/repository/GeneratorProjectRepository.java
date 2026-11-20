@@ -11,14 +11,14 @@ import java.util.UUID;
 
 public interface GeneratorProjectRepository extends JpaRepository<GeneratorProject, UUID> {
 
-    List<GeneratorProject> findByOwnerEmailOrderByNameAsc(String ownerEmail);
+    List<GeneratorProject> findByOwnerOrderByNameAsc(String owner);
 
-    boolean existsByOwnerEmailAndNameIgnoreCase(String ownerEmail, String name);
+    boolean existsByOwnerAndNameIgnoreCase(String owner, String name);
 
     /** Public projects of other owners whose name or description contains the query, ignoring case. */
     @Query("""
             select p from GeneratorProject p
-            where p.publicProject = true and p.ownerEmail <> :owner
+            where p.publicProject = true and p.owner <> :owner
               and (lower(p.name) like lower(concat('%', :query, '%'))
                    or lower(p.description) like lower(concat('%', :query, '%'))
                    or lower(p.ownerName) like lower(concat('%', :query, '%')))

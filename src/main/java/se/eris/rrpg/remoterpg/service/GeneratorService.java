@@ -106,7 +106,7 @@ public class GeneratorService {
         if (owner == null) {
             return new GeneratorProjectsDto(false, List.of());
         }
-        return new GeneratorProjectsDto(true, projects.findByOwnerEmailOrderByNameAsc(owner).stream()
+        return new GeneratorProjectsDto(true, projects.findByOwnerOrderByNameAsc(owner).stream()
                 .map(p -> toDto(p, owner))
                 .toList());
     }
@@ -132,7 +132,7 @@ public class GeneratorService {
             throw Errors.forbidden("Sign in with Google to have table projects of your own");
         }
         String name = request.name().strip();
-        if (projects.existsByOwnerEmailAndNameIgnoreCase(owner, name)) {
+        if (projects.existsByOwnerAndNameIgnoreCase(owner, name)) {
             throw Errors.badRequest("You already have a project called " + name);
         }
         GeneratorProject project = new GeneratorProject(owner, displayName(actor), name);
@@ -146,7 +146,7 @@ public class GeneratorService {
                                       GeneratorProjectRequest request) {
         GeneratorProject project = owned(actor, owner, projectId);
         String name = request.name().strip();
-        if (!name.equalsIgnoreCase(project.getName()) && projects.existsByOwnerEmailAndNameIgnoreCase(owner, name)) {
+        if (!name.equalsIgnoreCase(project.getName()) && projects.existsByOwnerAndNameIgnoreCase(owner, name)) {
             throw Errors.badRequest("You already have a project called " + name);
         }
         project.setName(name);
@@ -523,7 +523,7 @@ public class GeneratorService {
     @Transactional(readOnly = true)
     public boolean readableBy(String owner, UUID projectId) {
         return projects.findById(projectId)
-                .map(p -> p.isPublicProject() || p.getOwnerEmail().equals(owner))
+                .map(p -> p.isPublicProject() || p.getOwner().equals(owner))
                 .orElse(false);
     }
 
@@ -631,7 +631,7 @@ public class GeneratorService {
         Access.requireGm(actor);
         GeneratorProject project = projects.findById(projectId)
                 .orElseThrow(() -> Errors.notFound("No such project"));
-        if (!project.isPublicProject() && !project.getOwnerEmail().equals(owner)) {
+        if (!project.isPublicProject() && !project.getOwner().equals(owner)) {
             throw Errors.notFound("No such project");
         }
         return project;
@@ -656,7 +656,7 @@ public class GeneratorService {
 
     private GeneratorProject owned(ParticipantPrincipal actor, String owner, UUID projectId) {
         GeneratorProject project = readable(actor, owner, projectId);
-        if (!project.getOwnerEmail().equals(owner)) {
+        if (!project.getOwner().equals(owner)) {
             throw Errors.forbidden("Only the project's owner can change it");
         }
         return project;
@@ -673,7 +673,7 @@ public class GeneratorService {
 
     private GeneratorProjectDto toDto(GeneratorProject project, String owner) {
         return new GeneratorProjectDto(project.getId(), project.getName(), project.getDescription(),
-                project.isPublicProject(), project.getOwnerName(), project.getOwnerEmail().equals(owner),
+                project.isPublicProject(), project.getOwnerName(), project.getOwner().equals(owner),
                 tables.countByProjectId(project.getId()), forms.countByProjectId(project.getId()),
                 project.getUpdatedAt());
     }

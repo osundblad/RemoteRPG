@@ -5,10 +5,9 @@ import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.config.RrpgAuthProperties;
 import se.eris.rrpg.remoterpg.service.Users;
 
-import java.util.Locale;
 
 /**
- * Who owns table projects: the user signed in on this browser (by their email), if they are approved (see
+ * Who owns table projects: the user signed in on this browser, if they are approved (see
  * AccessControl.md). {@link CampaignLoginFilter} makes each request the tab's campaign login, so the Google sign-in is
  * read from the HTTP session. Without the Google gate everyone is the one {@value #LOCAL} owner.
  */
@@ -38,16 +37,14 @@ public class GeneratorOwner {
     }
 
     /**
-     * The signed-in user's email, as projects have been owned by before; {@code user:} and their id for someone who
-     * signs in only with Telegram and so has none. Null unless they are approved.
+     * {@code user:} and the signed-in user's id: projects belong to the user, whichever way they sign in and whatever
+     * their email (see migration V86). Null unless they are approved.
      */
     private String approvedOwner(HttpServletRequest request) {
         return UserAccess.signIn(request)
                 .filter(token -> users.roleOf(token).map(Users.ServerRole::canHost).orElse(false))
                 .flatMap(token -> users.currentUser(request))
-                .map(user -> user.getEmail() != null
-                        ? user.getEmail().trim().toLowerCase(Locale.ROOT)
-                        : "user:" + user.getId())
+                .map(user -> "user:" + user.getId())
                 .orElse(null);
     }
 }

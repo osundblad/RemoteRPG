@@ -25,8 +25,9 @@ public class GeneratorProject extends NewEntity {
     @Id
     private UUID id;
 
+    /** Who owns it: "user:" and the user's id, or {@value se.eris.rrpg.remoterpg.security.GeneratorOwner#LOCAL}. */
     @Column(nullable = false)
-    private String ownerEmail;
+    private String owner;
 
     /** The owner's display name when they last changed the project, shown to other game masters. */
     @Column(nullable = false)
@@ -48,9 +49,9 @@ public class GeneratorProject extends NewEntity {
     @Column(nullable = false)
     private Instant updatedAt;
 
-    public GeneratorProject(String ownerEmail, String ownerName, String name) {
+    public GeneratorProject(String owner, String ownerName, String name) {
         this.id = UUID.randomUUID();
-        this.ownerEmail = ownerEmail;
+        this.owner = owner;
         this.ownerName = ownerName;
         this.name = name;
         this.createdAt = Instant.now();
