@@ -125,6 +125,9 @@ docker compose ps
 docker compose logs -f app caddy
 ```
 
+Caddy's log is also an access log, one JSON line per request, without cookies, rejoin keys or sign-in codes. Caddy
+compresses what it sends and lets browsers keep the app's scripts, whose names change with their content.
+
 Open `https://myrpg.duckdns.org`. **Open the public address yourself too** (not `localhost`), because the
 "Copy invite link" button builds the link from the address in your browser's address bar.
 

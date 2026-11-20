@@ -1,4 +1,33 @@
 {$DOMAIN:localhost} {
+	# An access log, in `docker logs remoterpg-caddy-1`. Caddy leaves out cookies and other credentials in headers;
+	# the filter takes out of links what lets someone in (rejoin keys and the sign-in providers' codes), and the
+	# CSRF token.
+	log {
+		output stdout
+		format filter {
+			wrap json
+			request>uri query {
+				delete key
+				delete code
+				delete state
+			}
+			request>headers>X-Xsrf-Token delete
+		}
+	}
+
+	# Compress text: the app's scripts are megabytes, and JSON shrinks well.
+	encode zstd gzip
+
+	# Angular's bundles have a hash of their content in their names, so a browser may keep them for good; the app
+	# (Spring Security) says not to keep anything, which stays so for index.html and everything else.
+	@hashed path_regexp ^/(chunk|main|polyfills|styles)-[A-Za-z0-9_-]{8}\.(js|css)$
+	header @hashed {
+		Cache-Control "public, max-age=31536000, immutable"
+		-Pragma
+		-Expires
+		defer
+	}
+
 	# Caddy upgrades WebSocket connections (/ws) automatically. It sets X-Forwarded-For and X-Forwarded-Proto itself,
 	# ignoring what a client sends; the Forwarded header it would pass on, so it is dropped here.
 	reverse_proxy app:8080 {
