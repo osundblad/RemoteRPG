@@ -341,6 +341,7 @@ Environment variables used by the app:
 | `RRPG_JOIN_MAXFAILURESTOTAL`               | `300`                                        | Wrong join codes the whole server takes per window     |
 | `RRPG_JOIN_SHARED_ADDRESSES`               | (empty; Compose: `192.168.65.1`)             | Addresses of many people, not counted on their own: behind Docker Desktop on a Mac every player arrives from its gateway |
 | `RRPG_JOIN_WINDOW`                         | `10m`                                        | That window                                            |
+| `RRPG_MAXBODY`                            | `6MB`                                        | Largest request body other than a file upload (JSON)   |
 
 The Google sign-in gate for hosting is on only with the `prod` profile (`SPRING_PROFILES_ACTIVE=prod`); see
 [Restricting who can run a game](#restricting-who-can-run-a-game).

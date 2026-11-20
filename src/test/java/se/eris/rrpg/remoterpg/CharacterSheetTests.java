@@ -52,6 +52,7 @@ import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.ws.PlayerFilter;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -846,5 +847,31 @@ class CharacterSheetTests {
         assertThat(sheets.get(gm, sessionId, orc).skills()).containsExactly(new CharacterSheetDto.Skill("Dodge", 20, 3));
         assertThat(sheets.get(gm, sessionId, hero).skills()).containsExactly(new CharacterSheetDto.Skill("Dodge", 31, 8));
         assertThat(sheets.grantAllHeldExperience(gm, sessionId)).isEmpty();
+    }
+
+    /**
+     * A sheet file with more of anything than a sheet could hold, or names longer than any, is refused before it is
+     * applied or kept: the file is stored as it came, to be matched again later.
+     */
+    @Test
+    void aSheetFileOfAnySizeIsRefused() {
+        Map<String, Integer> manySkills = new LinkedHashMap<>();
+        for (int i = 0; i < 301; i++) {
+            manySkills.put("Skill " + i, 10);
+        }
+        SheetInput tooManySkills = new SheetInput(Map.of(), manySkills, new SheetInput.Hp(10, Map.of()));
+        SheetInput longName = new SheetInput(Map.of("x".repeat(101), 10), Map.of(), new SheetInput.Hp(10, Map.of()));
+        SheetInput manyWeapons = new SheetInput(Map.of(), Map.of(), new SheetInput.Hp(10, Map.of()), null, null, null,
+                Collections.nCopies(301, new SheetInput.Gear("Dagger", true, null, null, null, null, "1T4",
+                        10, null)), null);
+        SheetInput longDescription = new SheetInput(Map.of(), Map.of(), new SheetInput.Hp(10, Map.of()), null, null,
+                null, "d".repeat(4001));
+
+        for (SheetInput tooLarge : List.of(tooManySkills, longName, manyWeapons, longDescription)) {
+            assertThatThrownBy(() -> sheets.replace(gm, sessionId, orc, tooLarge))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        }
+        // A sheet of a sensible size still goes on
+        sheets.replace(gm, sessionId, orc, orcSheet(5));
     }
 }

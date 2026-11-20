@@ -42,6 +42,7 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -74,6 +75,13 @@ public class CharacterSheets {
     public static final int MIN_CURRENT_HP = -999;
     public static final int MAX_SKILLS = 100;
     public static final int MAX_SKILL_NAME = 40;
+    /**
+     * The most entries a sheet file may give of any one kind (stats, skills, experience, gear, weapons, hit locations,
+     * a piece of gear's changes), and the longest any of its names may be. Far beyond a real sheet; the file is kept
+     * as it was given, to be matched again when the campaign's stats change, so it must not be of any size.
+     */
+    static final int MAX_SHEET_ENTRIES = 300;
+    static final int MAX_SHEET_NAME = 100;
     /** The longest name a token's copy of a weapon keeps (its column). */
     private static final int MAX_TOKEN_WEAPON_NAME = 40;
     /** The name Total HP goes by among a token's wounds. */
@@ -427,6 +435,62 @@ public class CharacterSheets {
             changes.add(change(sessionId, sheet.getCharacterId(), sheet));
         }
         return changes;
+    }
+
+    /** Refuses a sheet file with more entries of a kind, or longer names, than {@link #MAX_SHEET_ENTRIES} allows. */
+    static void requireSize(SheetInput input) {
+        entries("stats", input.stats());
+        entries("skills", input.skills());
+        entries("experience", input.experience());
+        entries("held experience", input.heldExperience());
+        if (input.hp() != null) {
+            entries("hit locations", input.hp().locations());
+            entries("armor points by location", input.hp().locationAp());
+            name("hit location table", input.hp().table());
+        }
+        for (List<SheetInput.Gear> list : Arrays.asList(input.gear(), input.weapons())) {
+            if (list == null) {
+                continue;
+            }
+            if (list.size() > MAX_SHEET_ENTRIES) {
+                throw Errors.badRequest("A sheet has at most %d pieces of gear and weapons".formatted(MAX_SHEET_ENTRIES));
+            }
+            for (SheetInput.Gear gear : list) {
+                if (gear == null) {
+                    continue;
+                }
+                name("gear", gear.name());
+                name("damage", gear.damage());
+                name("skill", gear.skill());
+                entries("gear stats", gear.stats());
+                entries("gear skills", gear.skills());
+                if (gear.locationAp() != null && gear.locationAp().size() > MAX_SHEET_ENTRIES) {
+                    throw Errors.badRequest("A piece of gear has at most %d locations".formatted(MAX_SHEET_ENTRIES));
+                }
+            }
+        }
+        if (input.description() != null && input.description().length() > MAX_SHEET_DESCRIPTION) {
+            throw Errors.badRequest("A description has at most %d characters".formatted(MAX_SHEET_DESCRIPTION));
+        }
+    }
+
+    /** As a token's description is kept (BoardService#description), with room for spaces trimmed off. */
+    private static final int MAX_SHEET_DESCRIPTION = 4000;
+
+    private static void entries(String what, Map<String, Integer> values) {
+        if (values == null) {
+            return;
+        }
+        if (values.size() > MAX_SHEET_ENTRIES) {
+            throw Errors.badRequest("A sheet has at most %d %s".formatted(MAX_SHEET_ENTRIES, what));
+        }
+        values.keySet().forEach(key -> name(what, key));
+    }
+
+    private static void name(String what, String name) {
+        if (name != null && name.length() > MAX_SHEET_NAME) {
+            throw Errors.badRequest("A name in a sheet's %s has at most %d characters".formatted(what, MAX_SHEET_NAME));
+        }
     }
 
     private static void remember(CharacterSheet sheet, SheetInput input) {
@@ -820,6 +884,7 @@ public class CharacterSheets {
         if (input == null) {
             throw Errors.badRequest("The sheet is required");
         }
+        requireSize(input);
         UUID sessionId = sheet.getSessionId();
 
         Map<String, CampaignStat> statsByKey = stats.findBySessionIdOrderBySortOrder(sessionId).stream()
