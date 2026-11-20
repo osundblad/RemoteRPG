@@ -1,7 +1,12 @@
 // Completes a Telegram sign-in. Telegram's login page sends the browser here with the signed result as
 // #tgAuthResult=<base64 JSON> in the URL fragment, which browsers never send to the server; this posts it to
 // /api/auth/telegram, which checks Telegram's signature, and then goes to the home page.
+//
+// The result counts only with the nonce this tab got when the home page started the sign-in (kept in the tab's
+// sessionStorage under the key TELEGRAM_NONCE_KEY in src/app/core/telegram-sign-in.ts). A link to this page opened in
+// any other tab has none, so somebody else's Telegram result in such a link signs nobody in.
 (function () {
+  const NONCE_KEY = 'rrpg.telegramSignIn';
   const message = document.getElementById('message');
 
   function fail(text) {
@@ -24,10 +29,26 @@
     return found ? decodeURIComponent(found.slice(name.length + 1)) : '';
   }
 
+  // The nonce is used once, whatever happens next.
+  function takeNonce() {
+    try {
+      const nonce = sessionStorage.getItem(NONCE_KEY);
+      sessionStorage.removeItem(NONCE_KEY);
+      return nonce;
+    } catch (e) {
+      return null;
+    }
+  }
+
   const match = /tgAuthResult=([^&]+)/.exec(location.hash);
   history.replaceState(null, '', location.pathname); // the result is not left in the address bar or history
+  const nonce = takeNonce();
   if (!match) {
     location.replace('/'); // cancelled on Telegram's page
+    return;
+  }
+  if (!nonce) {
+    fail('This sign-in with Telegram was not started in this tab. Start it from the home page.');
     return;
   }
   let fields;
@@ -44,7 +65,7 @@
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json', 'X-XSRF-TOKEN': cookie('XSRF-TOKEN') },
-        body: JSON.stringify(fields),
+        body: JSON.stringify({ nonce: nonce, result: fields }),
       }),
     )
     .then((response) => {

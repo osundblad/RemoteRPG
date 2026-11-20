@@ -24,7 +24,9 @@ import { AuthService } from '../core/auth.service';
 import { BoardStore } from '../core/board.store';
 import { SessionInfo, SignInProvider } from '../core/models';
 import { RejoinKeysService, RememberedParticipant } from '../core/rejoin-keys.service';
+import { readString, write } from '../core/storage';
 import { tabParticipant } from '../core/tab-login';
+import { LEAVE_FOR, TELEGRAM_NONCE_KEY } from '../core/telegram-sign-in';
 import { InlineEdit } from '../ui/inline-edit';
 import { valueOf } from '../ui/dom-events';
 
@@ -115,7 +117,9 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
             </p>
             <div class="sign-in">
               @for (option of signInOptions(); track option.provider) {
-                <a class="button" [href]="option.href">Sign in with {{ option.label }}</a>
+                <a class="button" [href]="option.href" (click)="signIn($event, option)"
+                  >Sign in with {{ option.label }}</a
+                >
               }
             </div>
             <ng-container *ngTemplateOutlet="devSignIn" />
@@ -246,7 +250,8 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
         <p class="hint run-own">
           Run a game of your own? An admin approves new accounts:
           @for (option of signInOptions(); track option.provider) {
-            <a [href]="option.href">sign in with {{ option.label }}</a
+            <a [href]="option.href" (click)="signIn($event, option)"
+              >sign in with {{ option.label }}</a
             >{{ $last ? '.' : ' or' }}
           }
         </p>
@@ -283,7 +288,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
         <p class="hint">
           Also sign in with
           @for (option of otherSignInOptions(); track option.provider; let last = $last) {
-            <a [href]="option.href">{{ option.label }}</a
+            <a [href]="option.href" (click)="signIn($event, option)">{{ option.label }}</a
             >{{ last ? '' : ' or ' }}
           }
           to use it next time.
@@ -461,6 +466,7 @@ export class HomePage implements OnInit {
     });
   });
   private linkKey: string | null = null;
+  private readonly leaveFor = inject(LEAVE_FOR);
 
   /** Whether the visitor came with an invite (or rejoin) link, which brings the join code. */
   protected readonly invited = computed(() => !!this.code());
@@ -475,6 +481,29 @@ export class HomePage implements OnInit {
   );
   private readonly playerNameField = viewChild<ElementRef<HTMLInputElement>>('playerNameField');
   private readonly joinButton = viewChild<ElementRef<HTMLButtonElement>>('joinButton');
+
+  /**
+   * Follows a sign-in link. Telegram's is started on the server first, and its nonce kept in this tab for the page
+   * Telegram sends the user back to; the others are plain links (the server starts those sign-ins itself).
+   */
+  protected async signIn(event: MouseEvent, option: SignInOption): Promise<void> {
+    if (option.provider !== 'TELEGRAM') {
+      return;
+    }
+    event.preventDefault();
+    this.error.set(null);
+    try {
+      const { nonce } = await firstValueFrom(this.api.startTelegramSignIn());
+      write(TELEGRAM_NONCE_KEY, nonce, 'session');
+      if (readString(TELEGRAM_NONCE_KEY, 'session') !== nonce) {
+        this.error.set('Signing in with Telegram needs site data allowed in this browser.');
+        return;
+      }
+      this.leaveFor(option.href);
+    } catch {
+      this.error.set('Could not start signing in with Telegram. Try again.');
+    }
+  }
 
   async ngOnInit(): Promise<void> {
     // A failed Google sign-in bounces back here with ?denied.

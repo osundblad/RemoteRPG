@@ -1,6 +1,8 @@
 package se.eris.rrpg.remoterpg.security;
 
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 
 import javax.crypto.Mac;
@@ -90,5 +92,83 @@ public class TelegramLoginTests {
         assertThat(TelegramLogin.displayName(Map.of("first_name", "Ann", "last_name", "Berg"))).isEqualTo("Ann Berg");
         assertThat(TelegramLogin.displayName(Map.of("username", "ann"))).isEqualTo("@ann");
         assertThat(TelegramLogin.displayName(Map.of())).isNull();
+    }
+
+    /** Only a sign-in this browser started counts (see TelegramLogin#start). */
+    @Nested
+    class Started {
+
+        private final MockHttpSession session = new MockHttpSession();
+
+        @Test
+        void completesWithTheNonceItWasStartedWith() {
+            String nonce = telegram.start(session);
+
+            telegram.requireStarted(session, nonce);
+        }
+
+        @Test
+        void completesOnlyOnce() {
+            String nonce = telegram.start(session);
+            telegram.requireStarted(session, nonce);
+
+            assertThatThrownBy(() -> telegram.requireStarted(session, nonce))
+                    .hasMessageContaining("not started here");
+        }
+
+        @Test
+        void refusesWhenNothingWasStarted() {
+            assertThatThrownBy(() -> telegram.requireStarted(session, "guess"))
+                    .hasMessageContaining("not started here");
+            assertThatThrownBy(() -> telegram.requireStarted(null, "guess"))
+                    .hasMessageContaining("not started here");
+        }
+
+        @Test
+        void refusesAnotherNonce_andUsesUpTheStartedOne() {
+            String nonce = telegram.start(session);
+            String elsewhere = telegram.start(new MockHttpSession());
+
+            assertThatThrownBy(() -> telegram.requireStarted(session, elsewhere))
+                    .hasMessageContaining("not started here");
+            assertThatThrownBy(() -> telegram.requireStarted(session, nonce))
+                    .hasMessageContaining("not started here");
+        }
+
+        @Test
+        void refusesAMissingNonce() {
+            telegram.start(session);
+
+            assertThatThrownBy(() -> telegram.requireStarted(session, null))
+                    .hasMessageContaining("not started here");
+        }
+
+        @Test
+        void aNewStartReplacesTheEarlierOne() {
+            String first = telegram.start(session);
+            String second = telegram.start(session);
+
+            assertThat(second).isNotEqualTo(first);
+            assertThatThrownBy(() -> telegram.requireStarted(session, first))
+                    .hasMessageContaining("not started here");
+        }
+
+        @Test
+        void refusesASignInStartedTooLongAgo() {
+            String nonce = telegram.start(session);
+            TelegramLogin later = new TelegramLogin(TOKEN, Clock.fixed(
+                    NOW.plus(TelegramLogin.START_MAX_AGE).plusSeconds(1), ZoneOffset.UTC));
+
+            assertThatThrownBy(() -> later.requireStarted(session, nonce)).hasMessageContaining("took too long");
+        }
+
+        @Test
+        void acceptsASignInJustInTime() {
+            String nonce = telegram.start(session);
+            TelegramLogin later = new TelegramLogin(TOKEN, Clock.fixed(
+                    NOW.plus(TelegramLogin.START_MAX_AGE), ZoneOffset.UTC));
+
+            later.requireStarted(session, nonce);
+        }
     }
 }

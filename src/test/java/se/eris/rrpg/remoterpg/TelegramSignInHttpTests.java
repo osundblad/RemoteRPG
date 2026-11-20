@@ -13,6 +13,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -40,15 +41,33 @@ class TelegramSignInHttpTests {
         return URI.create("http://localhost:" + port + path);
     }
 
-    private int post(Map<String, Object> fields) throws Exception {
+    private String xsrf() throws Exception {
         status(); // hands out the CSRF cookie
-        String xsrf = cookies.getCookieStore().getCookies().stream()
+        return cookies.getCookieStore().getCookies().stream()
                 .filter(c -> c.getName().equals("XSRF-TOKEN")).findFirst().orElseThrow().getValue();
-        return http.send(HttpRequest.newBuilder(uri("/api/auth/telegram"))
+    }
+
+    private HttpResponse<String> postJson(String path, Object body) throws Exception {
+        return http.send(HttpRequest.newBuilder(uri(path))
                         .header("Content-Type", "application/json")
-                        .header("X-XSRF-TOKEN", xsrf)
-                        .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(fields))).build(),
-                HttpResponse.BodyHandlers.discarding()).statusCode();
+                        .header("X-XSRF-TOKEN", xsrf())
+                        .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))).build(),
+                HttpResponse.BodyHandlers.ofString());
+    }
+
+    /** Starts a sign-in with Telegram on this browser, as the home page does: the nonce to complete it with. */
+    private String start() throws Exception {
+        HttpResponse<String> response = postJson("/api/auth/telegram/start", Map.of());
+        assertThat(response.statusCode()).isEqualTo(200);
+        return json.readTree(response.body()).get("nonce").asString();
+    }
+
+    /** Posts what Telegram's login page gave, with the nonce, as telegram-login.html does. */
+    private int post(String nonce, Map<String, Object> fields) throws Exception {
+        Map<String, Object> body = new HashMap<>();
+        body.put("nonce", nonce);
+        body.put("result", fields);
+        return postJson("/api/auth/telegram", body).statusCode();
     }
 
     @Test
@@ -59,7 +78,7 @@ class TelegramSignInHttpTests {
         assertThat(before.get("telegramBotId").asString()).isEqualTo("123456");
         assertThat(before.get("role").isNull()).isTrue();
 
-        assertThat(post(signedByTelegram("123456:test-secret", Instant.now()))).isEqualTo(200);
+        assertThat(post(start(), signedByTelegram("123456:test-secret", Instant.now()))).isEqualTo(200);
 
         JsonNode after = status();
         assertThat(after.get("role").asString()).isEqualTo("PENDING");
@@ -70,7 +89,40 @@ class TelegramSignInHttpTests {
     void refusesWhatTelegramDidNotSign() throws Exception {
         Map<String, Object> forged = signedByTelegram("123456:guessed", Instant.now());
 
-        assertThat(post(forged)).isEqualTo(401);
+        assertThat(post(start(), forged)).isEqualTo(401);
         assertThat(status().get("role").isNull()).isTrue();
+    }
+
+    /**
+     * Someone sends a link to the return page with their own Telegram sign-in in it: on a browser that did not start a
+     * sign-in it signs nobody in, so it cannot make their Telegram account a way in to the account signed in there.
+     */
+    @Test
+    void refusesASignInThisBrowserDidNotStart() throws Exception {
+        Map<String, Object> theirs = signedByTelegram("123456:test-secret", Instant.now());
+
+        assertThat(post(null, theirs)).isEqualTo(401);
+        assertThat(post("made-up", theirs)).isEqualTo(401);
+        assertThat(status().get("role").isNull()).isTrue();
+    }
+
+    @Test
+    void refusesANonceStartedOnAnotherBrowser() throws Exception {
+        TelegramSignInHttpTests other = new TelegramSignInHttpTests();
+        other.port = port;
+        String theirNonce = other.start();
+        start(); // this browser started one of its own too
+
+        assertThat(post(theirNonce, signedByTelegram("123456:test-secret", Instant.now()))).isEqualTo(401);
+        assertThat(status().get("role").isNull()).isTrue();
+    }
+
+    @Test
+    void completesASignInOnlyOnce() throws Exception {
+        String nonce = start();
+        Map<String, Object> fields = signedByTelegram("123456:test-secret", Instant.now());
+        assertThat(post(nonce, fields)).isEqualTo(200);
+
+        assertThat(post(nonce, fields)).isEqualTo(401);
     }
 }

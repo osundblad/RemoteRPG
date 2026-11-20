@@ -1,4 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, UrlTree, withHashLocation } from '@angular/router';
 import { of, throwError } from 'rxjs';
@@ -9,6 +10,7 @@ import { BoardStore } from '../core/board.store';
 import { AuthStatus, SessionInfo } from '../core/models';
 import { RejoinKeysService } from '../core/rejoin-keys.service';
 import { setTabParticipant, tabParticipant } from '../core/tab-login';
+import { LEAVE_FOR, TELEGRAM_NONCE_KEY } from '../core/telegram-sign-in';
 import { DEV_BUILD, HomePage } from './home-page';
 
 async function render(
@@ -19,10 +21,12 @@ async function render(
   api: Record<string, unknown> = {},
   devBuild = false,
   code?: string,
+  leaveFor: (url: string) => void = vi.fn(),
 ) {
   TestBed.configureTestingModule({
     providers: [
       { provide: DEV_BUILD, useValue: devBuild },
+      { provide: LEAVE_FOR, useValue: leaveFor },
       {
         provide: ApiService,
         useValue: {
@@ -113,6 +117,87 @@ describe('HomePage hosting gate', () => {
     expect(telegram.origin).toBe('https://oauth.telegram.org');
     expect(telegram.searchParams.get('bot_id')).toBe('123456');
     expect(telegram.searchParams.get('return_to')).toBe(`${location.origin}/telegram-login.html`);
+  });
+
+  describe('signing in with Telegram', () => {
+    const status: AuthStatus = {
+      loginRequired: true,
+      canHost: false,
+      email: null,
+      providers: ['GOOGLE', 'TELEGRAM'],
+      telegramBotId: '123456',
+    };
+    afterEach(() => sessionStorage.clear());
+
+    function telegramLink(el: HTMLElement): HTMLAnchorElement {
+      return [...el.querySelectorAll('a.button')].find((a) =>
+        a.textContent?.includes('Telegram'),
+      ) as HTMLAnchorElement;
+    }
+
+    it("starts it on the server and keeps the nonce in this tab before leaving for Telegram's page", async () => {
+      const leaveFor = vi.fn();
+      const startTelegramSignIn = vi.fn(() => of({ nonce: 'tab-nonce' }));
+      const el = await render(
+        status,
+        [],
+        undefined,
+        undefined,
+        { startTelegramSignIn },
+        false,
+        undefined,
+        leaveFor,
+      );
+      const link = telegramLink(el);
+
+      const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+      link.dispatchEvent(click);
+      await TestBed.inject(ApplicationRef).whenStable();
+
+      expect(click.defaultPrevented).toBe(true);
+      expect(startTelegramSignIn).toHaveBeenCalledOnce();
+      expect(sessionStorage.getItem(TELEGRAM_NONCE_KEY)).toBe('tab-nonce');
+      expect(leaveFor).toHaveBeenCalledWith(link.getAttribute('href'));
+    });
+
+    it('stays and says so when the server cannot start it', async () => {
+      const leaveFor = vi.fn();
+      const startTelegramSignIn = () => throwError(() => new Error('down'));
+      const el = await render(
+        status,
+        [],
+        undefined,
+        undefined,
+        { startTelegramSignIn },
+        false,
+        undefined,
+        leaveFor,
+      );
+
+      telegramLink(el).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      await TestBed.inject(ApplicationRef).whenStable();
+
+      expect(leaveFor).not.toHaveBeenCalled();
+      expect(sessionStorage.getItem(TELEGRAM_NONCE_KEY)).toBeNull();
+      expect(el.querySelector('.banner.error')?.textContent).toContain(
+        'Could not start signing in with Telegram',
+      );
+    });
+
+    it('leaves the other sign-in links to the browser', async () => {
+      const startTelegramSignIn = vi.fn();
+      const el = await render(status, [], undefined, undefined, { startTelegramSignIn });
+      const google = el.querySelector('a.button') as HTMLAnchorElement;
+      // The browser would follow the link; stop it here, after the page's own handler has run.
+      google.addEventListener('click', (event) => {
+        expect(event.defaultPrevented).toBe(false);
+        event.preventDefault();
+      });
+
+      google.click();
+
+      expect(startTelegramSignIn).not.toHaveBeenCalled();
+    });
   });
 
   it('lets someone signed in add another way to sign in', async () => {

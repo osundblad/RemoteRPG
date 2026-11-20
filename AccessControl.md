@@ -10,8 +10,10 @@ All five phases below are built.
 - **User:** signs in with Google, Discord or Telegram. A new user starts as *pending* until an admin approves them;
   an admin can also *block* them. One person can have several ways to sign in and stays one user: a new way to sign
   in becomes theirs when its email is one a provider verified for them (Google and Discord verify emails; Telegram
-  gives none), or when they are signed in already on that browser. A superadmin is someone whose verified email is in
-  `RRPG_SUPERADMINS`, whichever way they then sign in.
+  gives none), or when they are signed in already on that browser. A sign-in with Telegram counts only on the browser
+  tab that started it from the home page, so a link carrying somebody else's Telegram sign-in cannot add their Telegram
+  account to whoever opens it. A superadmin is someone whose verified email is in `RRPG_SUPERADMINS`, whichever way
+  they then sign in.
 
 ### Names
 

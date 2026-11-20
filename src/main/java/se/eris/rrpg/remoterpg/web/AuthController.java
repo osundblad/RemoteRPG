@@ -20,6 +20,8 @@ import se.eris.rrpg.remoterpg.config.RrpgAuthProperties;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.SignInProvider;
 import se.eris.rrpg.remoterpg.dto.AuthStatus;
+import se.eris.rrpg.remoterpg.dto.TelegramSignIn;
+import se.eris.rrpg.remoterpg.dto.TelegramStart;
 import se.eris.rrpg.remoterpg.security.TelegramLogin;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.Users;
@@ -84,19 +86,29 @@ public class AuthController {
     }
 
     /**
-     * Signs the browser in with what Telegram's login page gave (see {@link TelegramLogin}); the page that Telegram
-     * sends the user back to posts it here. A user already signed in on the browser gets Telegram as another way to
-     * sign in. 401 when Telegram did not sign it or it is too old, 403 for a blocked user.
+     * Starts a sign-in with Telegram on this browser: the nonce the page Telegram sends the user back to must post with
+     * the result (see {@link TelegramLogin#start}).
+     */
+    @PostMapping("/telegram/start")
+    public TelegramStart startTelegram(HttpServletRequest request) {
+        requireTelegram();
+        return new TelegramStart(telegram.start(request.getSession()));
+    }
+
+    /**
+     * Signs the browser in with what Telegram's login page gave (see {@link TelegramLogin}), posted by the page that
+     * Telegram sends the user back to, with the nonce from {@link #startTelegram} on this browser. A user already signed
+     * in on the browser gets Telegram as another way to sign in. 401 when the sign-in was not started on this browser,
+     * Telegram did not sign it or it is too old, 403 for a blocked user.
      */
     @PostMapping("/telegram")
-    public void telegram(@RequestBody Map<String, Object> fields, HttpServletRequest request,
+    public void telegram(@RequestBody TelegramSignIn body, HttpServletRequest request,
                          HttpServletResponse response) {
-        if (!auth.requireGoogleLogin() || !telegram.enabled()) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Telegram sign-in is not set up");
-        }
+        requireTelegram();
         OAuth2AuthenticationToken token;
         try {
-            token = telegram.verify(fields);
+            telegram.requireStarted(request.getSession(false), body.nonce());
+            token = telegram.verify(body.result());
         } catch (IllegalArgumentException e) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, e.getMessage());
         }
@@ -111,5 +123,11 @@ public class AuthController {
         SecurityContext context = SecurityContextHolder.createEmptyContext();
         context.setAuthentication(token);
         contexts.saveContext(context, request, response);
+    }
+
+    private void requireTelegram() {
+        if (!auth.requireGoogleLogin() || !telegram.enabled()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Telegram sign-in is not set up");
+        }
     }
 }

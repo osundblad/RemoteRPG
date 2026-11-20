@@ -33,7 +33,8 @@ export const DISCORD_LOGIN_URL = '/oauth2/authorization/discord';
 
 /**
  * Telegram's login page for the server's bot. Telegram sends the user back to {@code telegram-login.html} with the
- * signed result in the URL fragment, and that page posts it to the server.
+ * signed result in the URL fragment, and that page posts it to the server, with the nonce from
+ * {@link ApiService#startTelegramSignIn}.
  */
 export function telegramLoginUrl(botId: string, origin = location.origin): string {
   const params = new URLSearchParams({
@@ -78,6 +79,14 @@ export class ApiService {
   /** Whether hosting needs a Google sign-in and whether the caller may host. */
   authStatus(): Observable<AuthStatus> {
     return this.http.get<AuthStatus>('/api/auth/status');
+  }
+
+  /**
+   * Starts a sign-in with Telegram on this browser: the nonce the return page must post with Telegram's result, so
+   * that only a sign-in started here counts.
+   */
+  startTelegramSignIn(): Observable<{ nonce: string }> {
+    return this.http.post<{ nonce: string }>('/api/auth/telegram/start', null);
   }
 
   /** A guest gives their name; a signed-in user's display name is used ({@code displayName} null). */
