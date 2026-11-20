@@ -30,12 +30,18 @@ public class PlayerFilter {
     /** @return the event to send to the players, or null if they should not get it */
     public BoardEvent forPlayers(BoardEvent event) {
         switch (event.type()) {
-            // Players only know about revealed maps. A map that just got hidden disappears from their tabs.
+            // Players only know about revealed maps: of a hidden one they hear nothing, not even that it changed. A map
+            // they knew that got hidden or deleted disappears from their tabs.
             case MAP_ADDED:
                 return event.map().revealed() ? event : null;
             case MAP_UPDATED:
-                return event.map().revealed() ? event : BoardEvent.mapRemoved(event.mapId());
-            case MAP_REMOVED, SETTINGS_CHANGED, SESSION_RENAMED, STATES_CHANGED, HIT_POINTS_CHANGED, STATS_CHANGED, SKILLS_CHANGED,
+                if (event.map().revealed()) {
+                    return event;
+                }
+                return event.playersKnew() ? BoardEvent.mapRemoved(event.mapId(), true) : null;
+            case MAP_REMOVED:
+                return event.playersKnew() ? event : null;
+            case SETTINGS_CHANGED, SESSION_RENAMED, STATES_CHANGED, HIT_POINTS_CHANGED, STATS_CHANGED, SKILLS_CHANGED,
                  GEAR_CHANGED, PARTICIPANT_JOINED, PARTICIPANT_CONNECTED, PARTICIPANT_AWAY, PARTICIPANT_DISCONNECTED, PARTICIPANT_REMOVED,
                  PARTICIPANT_UPDATED:
                 return event;
@@ -107,8 +113,14 @@ public class PlayerFilter {
                 return event.note().revealed()
                         ? BoardEvent.noteUpdated(mapId, event.note().redacted())
                         : BoardEvent.noteRemoved(mapId, event.note().id());
-            default:
+            // Ids of things gone, and a ping: nothing hidden in them
+            case TOKEN_REMOVED, WALL_REMOVED, NOTE_REMOVED, OBJECT_REMOVED, STROKE_ERASED, STROKES_CLEARED,
+                 PLAYER_STROKES_CLEARED, PING:
                 return event;
+            // Any other kind is held back from the players rather than sent whole. Fog updates never come this way:
+            // the players get their own (see BoardEventPublisher.onFogChanged).
+            default:
+                return null;
         }
     }
 }

@@ -253,6 +253,6 @@ class ResizeMapTests {
     @Test
     void resizingAHiddenMapIsNotSentToPlayers() {
         BoardEvent event = maps.resizeMap(gm, sessionId, dungeon, new ResizeMapCommand(0, 0, 10, 5));
-        assertThat(filter.forPlayers(event).type()).isEqualTo(EventType.MAP_REMOVED);
+        assertThat(filter.forPlayers(event)).isNull(); // nothing, not even that it exists
     }
 }

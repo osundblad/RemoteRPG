@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Builder;
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
 import se.eris.rrpg.remoterpg.domain.StatModifierStyle;
@@ -18,7 +19,9 @@ import java.util.UUID;
  * library of gear. {@code roll} is a roll of the dice; a hidden one goes only to the GM and the roller.
  * {@code sheet} is a character's changed sheet, which never goes on the players topic: it is sent to
  * the GM and, privately, to the player controlling the PC. Each factory sets only the fields of its event.
- * The GM topic gets every event; the players topic gets a filtered view (see PlayerFilter).
+ * The GM topic gets every event; the players topic gets a filtered view (see PlayerFilter). {@code playersKnew} is
+ * never sent: it tells PlayerFilter that a map hidden or deleted was one the players knew, so they lose it; of any other
+ * change to a hidden map they hear nothing, not even that it exists.
  */
 @Builder
 public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenId, boolean settled, StrokeDto stroke,
@@ -29,7 +32,7 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
                          CharacterSheetDto sheet, List<CampaignSkillDto> skills, Boolean trackExperience,
                          StatModifierStyle statModifierStyle, List<GearDto> gear,
                          List<DerivedValue> derivedValues, List<UUID> tablesProjectIds, RollDto roll,
-                         String sessionName) {
+                         String sessionName, @JsonIgnore boolean playersKnew) {
 
     /** An event of the type about the map (null: campaign wide), settled, with nothing else set yet. */
     private static BoardEventBuilder of(EventType type, UUID mapId) {
@@ -124,8 +127,14 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
         return of(EventType.MAP_UPDATED, map.id()).map(map).build();
     }
 
-    public static BoardEvent mapRemoved(UUID mapId) {
-        return of(EventType.MAP_REMOVED, mapId).build();
+    /** A revealed map the GM hid: it disappears for the players (see {@code playersKnew}). */
+    public static BoardEvent mapHidden(MapDto map) {
+        return of(EventType.MAP_UPDATED, map.id()).map(map).playersKnew(true).build();
+    }
+
+    /** The map was deleted; {@code playersKnew} whether it was revealed, so the players lose it too. */
+    public static BoardEvent mapRemoved(UUID mapId, boolean playersKnew) {
+        return of(EventType.MAP_REMOVED, mapId).playersKnew(playersKnew).build();
     }
 
     /** The campaign got a new name. */

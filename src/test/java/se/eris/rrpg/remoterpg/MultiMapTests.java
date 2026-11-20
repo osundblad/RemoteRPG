@@ -275,8 +275,11 @@ class MultiMapTests {
         assertThat(forPlayers.mapId()).isEqualTo(dungeon);
         assertThat(filter.forPlayers(hiddenToken)).isNull();
 
+        // Of a hidden map they hear nothing more: not that it was renamed, nor that it exists at all.
         BoardEvent renamedHidden = maps.renameMap(gm, sessionId, dungeon, new RenameMapCommand("Crypt"));
-        assertThat(filter.forPlayers(renamedHidden).type()).isEqualTo(EventType.MAP_REMOVED);
+        assertThat(filter.forPlayers(renamedHidden)).isNull();
+        BoardEvent hiddenAgain = maps.setRevealed(gm, sessionId, dungeon, new RevealMapCommand(false));
+        assertThat(filter.forPlayers(hiddenAgain)).isNull();
         BoardEvent added = maps.addMap(gm, sessionId, new AddMapCommand("Secret"));
         assertThat(filter.forPlayers(added)).isNull();
     }
@@ -294,7 +297,7 @@ class MultiMapTests {
         assertThat(events).extracting(e -> e.map().sortOrder()).containsExactlyInAnyOrder(0, 1, 2);
         // The hidden map's new place does not tell the players it exists.
         BoardEvent dungeonMoved = events.stream().filter(e -> e.mapId().equals(dungeon)).findFirst().orElseThrow();
-        assertThat(filter.forPlayers(dungeonMoved).type()).isEqualTo(EventType.MAP_REMOVED);
+        assertThat(filter.forPlayers(dungeonMoved)).isNull();
 
         assertThat(maps.reorderMaps(gm, sessionId, new ReorderMapsCommand(List.of(cave, town, dungeon)))).isEmpty();
         assertThat(maps.reorderMaps(gm, sessionId, new ReorderMapsCommand(List.of(cave, dungeon, town))))
@@ -338,6 +341,8 @@ class MultiMapTests {
         board.addToken(gm, sessionId, dungeon, new AddTokenCommand(TokenType.NPC, "Rat", null, 10, 10, "#00ff00", null, null));
         BoardEvent removed = maps.removeMap(gm, sessionId, dungeon);
         assertThat(removed.type()).isEqualTo(EventType.MAP_REMOVED);
+        // The dungeon was hidden: the players do not learn that it was there
+        assertThat(filter.forPlayers(removed)).isNull();
         assertThat(mapsSeenBy(gm)).containsExactly(town);
         assertThatThrownBy(() -> board.moveToken(gm, sessionId, dungeon, new MoveTokenCommand(UUID.randomUUID(), 1, 1, true)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
@@ -368,5 +373,25 @@ class MultiMapTests {
         assertThatThrownBy(() -> board.addToken(mallory, other.sessionId(), town,
                 new AddTokenCommand(TokenType.NPC, "X", null, 1, 1, "#000000", null, null)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
+    }
+
+    @Test
+    void playersLoseARevealedMapThatIsDeleted() {
+        UUID cave = maps.addMap(gm, sessionId, new AddMapCommand("Cave")).map().id();
+        reveal(cave, true);
+
+        BoardEvent removed = maps.removeMap(gm, sessionId, cave);
+
+        assertThat(filter.forPlayers(removed)).isEqualTo(removed);
+    }
+
+    /** Whether the players knew a map steers the filter only; it never goes out with the event. */
+    @Test
+    void whetherThePlayersKnewAMapIsNeverSent() throws Exception {
+        BoardEvent hidden = BoardEvent.mapRemoved(dungeon, true);
+
+        String sent = new tools.jackson.databind.ObjectMapper().writeValueAsString(hidden);
+
+        assertThat(sent).doesNotContain("playersKnew").contains("MAP_REMOVED");
     }
 }

@@ -114,9 +114,11 @@ public class MapService {
     /** Shows the map to the players or hides it again. Hiding does not delete anything. */
     public BoardEvent setRevealed(ParticipantPrincipal actor, UUID sessionId, UUID mapId, RevealMapCommand cmd) {
         GameMap map = gmMap(actor, sessionId, mapId);
+        boolean wasRevealed = map.isRevealed();
         map.setRevealed(cmd.revealed());
         fog.mapChanged(map);
-        return BoardEvent.mapUpdated(MapDto.from(map));
+        return wasRevealed && !cmd.revealed() ? BoardEvent.mapHidden(MapDto.from(map))
+                : BoardEvent.mapUpdated(MapDto.from(map));
     }
 
     /** Shows or hides the square grid over the map, for everybody. */
@@ -350,11 +352,12 @@ public class MapService {
         if (all.size() <= 1) {
             throw Errors.badRequest("A campaign needs at least one map");
         }
+        boolean revealed = map.isRevealed();
         maps.delete(map);
         maps.flush();
         sheets.deleteOrphans(sessionId);
         fog.mapChanged(map);
-        return BoardEvent.mapRemoved(mapId);
+        return BoardEvent.mapRemoved(mapId, revealed);
     }
 
     private GameMap gmMap(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {

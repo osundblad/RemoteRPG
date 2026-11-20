@@ -50,11 +50,6 @@ public class BoardEventPublisher {
         template.convertAndSend(gmTopic(sessionId), event);
     }
 
-    /** Sends an event only to the players (e.g. the GM's shared view, after a reveal check). */
-    public void toPlayers(UUID sessionId, BoardEvent event) {
-        template.convertAndSend(playersTopic(sessionId), event);
-    }
-
     /**
      * Sends the GM's shared view to one participant's private queue, so only the player who asked to follow jumps
      * (not everyone). The client subscribes to {@code /user/queue/gm-view}.

@@ -118,7 +118,7 @@ class MapImageScaleTests {
     @Test
     void aHiddenMapsScaleIsNotSentToPlayers() {
         BoardEvent event = maps.setImageScale(gm, sessionId, dungeon, new ImageScaleCommand(2));
-        assertThat(filter.forPlayers(event).type()).isEqualTo(EventType.MAP_REMOVED);
+        assertThat(filter.forPlayers(event)).isNull(); // nothing, not even that it exists
     }
 
     @Test
@@ -189,6 +189,6 @@ class MapImageScaleTests {
     @Test
     void aHiddenMapsMoveIsNotSentToPlayers() {
         BoardEvent event = maps.setImageOffset(gm, sessionId, dungeon, new ImageOffsetCommand(5, 5));
-        assertThat(filter.forPlayers(event).type()).isEqualTo(EventType.MAP_REMOVED);
+        assertThat(filter.forPlayers(event)).isNull(); // nothing, not even that it exists
     }
 }

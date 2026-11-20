@@ -92,7 +92,7 @@ class MapGridTests {
     @Test
     void aHiddenMapsGridChangeIsNotSentToPlayers() {
         BoardEvent event = maps.setGridVisible(gm, sessionId, dungeon, new GridCommand(false));
-        assertThat(filter.forPlayers(event).type()).isEqualTo(EventType.MAP_REMOVED);
+        assertThat(filter.forPlayers(event)).isNull(); // nothing, not even that it exists
     }
 
     @Test
