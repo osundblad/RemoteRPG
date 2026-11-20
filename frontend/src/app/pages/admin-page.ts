@@ -1,6 +1,16 @@
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import {
+  afterRenderEffect,
+  Component,
+  computed,
+  ElementRef,
+  HostListener,
+  inject,
+  OnInit,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { ConfirmDialog } from '../board/confirm-dialog';
@@ -77,8 +87,9 @@ import { PageHeader } from '../ui/page-header';
       } @else if (sessions().length === 0) {
         <p class="empty">No game sessions found.</p>
       } @else {
-        <div class="table-wrap">
-          <table>
+        <div #tableWrap class="table-wrap">
+          <!-- The buttons drop their words when the table would not fit without scrolling. -->
+          <table [class.compact]="compactActions()">
             <thead>
               <tr>
                 <th>Campaign</th>
@@ -127,17 +138,22 @@ import { PageHeader } from '../ui/page-header';
                           </button>
                         </form>
                       } @else {
-                        {{ session.ownerEmail ?? 'Nobody' }}
-                        @if (signedInAdmin()) {
-                          <button
-                            type="button"
-                            class="link"
-                            [attr.aria-label]="'Change the owner of ' + session.name"
-                            (click)="ownerEditing.set(session.id)"
-                          >
-                            Change
-                          </button>
-                        }
+                        <!-- Changed seldom, so no button: double-click (or F2) the owner, as a map tab is renamed. -->
+                        <span
+                          class="owner-email"
+                          tabindex="0"
+                          title="Double-click to change"
+                          [attr.aria-label]="
+                            'Owner of ' +
+                            session.name +
+                            ': ' +
+                            (session.ownerEmail ?? 'nobody') +
+                            '. Double-click or press F2 to change.'
+                          "
+                          (dblclick)="ownerEditing.set(session.id)"
+                          (keydown.f2)="ownerEditing.set(session.id)"
+                          >{{ session.ownerEmail ?? 'Nobody' }}</span
+                        >
                       }
                     </td>
                   }
@@ -168,7 +184,7 @@ import { PageHeader } from '../ui/page-header';
                           "
                           (click)="switchTo(session)"
                         >
-                          <app-icon name="swap" [size]="16" /> Switch
+                          <app-icon name="swap" [size]="16" /><span class="label">Switch</span>
                         </button>
                         @if (serverAdmin()) {
                           <a
@@ -178,7 +194,9 @@ import { PageHeader } from '../ui/page-header';
                             [attr.aria-label]="'Export ' + session.name"
                             title="Download the campaign and its images as a file"
                           >
-                            <app-icon name="export" [size]="16" /> Download
+                            <app-icon name="export" [size]="16" /><span class="label"
+                              >Download</span
+                            >
                           </a>
                         }
                       }
@@ -190,7 +208,7 @@ import { PageHeader } from '../ui/page-header';
                         title="Delete the campaign"
                         (click)="sessionToDelete.set(session)"
                       >
-                        <app-icon name="trash" [size]="16" /> Delete
+                        <app-icon name="trash" [size]="16" /><span class="label">Delete</span>
                       </button>
                     </div>
                   </td>
@@ -348,6 +366,16 @@ import { PageHeader } from '../ui/page-header';
       gap: var(--space-sm);
     }
     /* A link dressed like the trashcan button next to it. */
+    .owner-email {
+      cursor: default;
+      border-bottom: 1px dotted var(--muted);
+    }
+    table.measuring .images-row {
+      display: none;
+    }
+    table.compact .actions .label {
+      display: none;
+    }
     a.export {
       display: inline-flex;
       align-items: center;
@@ -570,6 +598,9 @@ export class AdminPage implements OnInit {
   protected readonly signedInAdmin = computed(() => this.accounts() && this.serverAdmin());
   /** The campaign whose owner is being changed, or null. */
   protected readonly ownerEditing = signal<string | null>(null);
+  /** Whether the row buttons show just their icons, as the table would not fit with their words. */
+  protected readonly compactActions = signal(false);
+  private readonly tableWrap = viewChild<ElementRef<HTMLElement>>('tableWrap');
   protected readonly savingOwner = signal(false);
   protected readonly opening = signal(false);
   protected readonly currentSessionId = computed(() => this.store.me()?.sessionId ?? null);
@@ -644,6 +675,44 @@ export class AdminPage implements OnInit {
     } finally {
       this.savingOwner.set(false);
     }
+  }
+
+  constructor() {
+    // The rows (and what they show) decide how wide the table wants to be.
+    afterRenderEffect(() => {
+      this.sessions();
+      this.ownerEditing();
+      this.signedInAdmin();
+      this.fitActions();
+    });
+  }
+
+  @HostListener('window:resize')
+  protected onResize(): void {
+    this.fitActions();
+  }
+
+  /**
+   * Gives the row buttons their words when the table fits the page with them, and just their icons otherwise. The
+   * table is measured with the words and at its natural width, without the image rows (they wrap to any width), and
+   * put back as it was before the browser draws it.
+   */
+  private fitActions(): void {
+    const wrap = this.tableWrap()?.nativeElement;
+    const table = wrap?.querySelector('table');
+    if (!wrap || !table) {
+      return;
+    }
+    const compact = table.classList.contains('compact');
+    const width = table.style.width;
+    table.classList.remove('compact');
+    table.classList.add('measuring');
+    table.style.width = 'max-content';
+    const needed = table.getBoundingClientRect().width;
+    table.style.width = width;
+    table.classList.remove('measuring');
+    table.classList.toggle('compact', compact);
+    this.compactActions.set(needed > wrap.clientWidth);
   }
 
   protected exportUrl(sessionId: string): string {

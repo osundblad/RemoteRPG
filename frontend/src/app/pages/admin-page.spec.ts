@@ -214,9 +214,10 @@ describe('AdminPage', () => {
       [...root.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Users'),
     ).toBe(true);
 
-    (
-      root.querySelector('[aria-label="Change the owner of The Lost Mine"]') as HTMLButtonElement
-    ).click();
+    const owner = root.querySelector('.owner-email') as HTMLElement;
+    expect(owner.title).toBe('Double-click to change');
+    expect(root.querySelector('tbody')?.textContent).not.toContain('Change');
+    owner.dispatchEvent(new MouseEvent('dblclick'));
     fixture.detectChanges();
     const input = root.querySelector(
       'input[aria-label="New owner of The Lost Mine"]',
@@ -228,6 +229,44 @@ describe('AdminPage', () => {
 
     expect(setCampaignOwner).toHaveBeenCalledWith('session-2', 'alice@example.com');
     expect(root.querySelector('tbody')?.textContent).toContain('alice@example.com');
+  });
+
+  it('opens the owner for changing with F2 too, for the keyboard', async () => {
+    const { root, fixture } = await render([{ ...campaign, ownerEmail: 'olle@example.com' }], {
+      loginRequired: true,
+      canHost: true,
+      email: 'olle@example.com',
+      role: 'SUPERADMIN',
+    });
+    (root.querySelector('.owner-email') as HTMLElement).dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'F2' }),
+    );
+    fixture.detectChanges();
+    expect(root.querySelector('input[aria-label="New owner of The Lost Mine"]')).not.toBeNull();
+  });
+
+  it('shows the row buttons as icons only while the table would not fit with their words', async () => {
+    const { root, fixture } = await render();
+    const wrap = root.querySelector('.table-wrap') as HTMLElement;
+    const table = wrap.querySelector('table') as HTMLTableElement;
+    let natural = 900;
+    table.getBoundingClientRect = () => ({ width: natural }) as DOMRect;
+    Object.defineProperty(wrap, 'clientWidth', { value: 1000, configurable: true });
+    const resize = () => {
+      window.dispatchEvent(new Event('resize'));
+      fixture.detectChanges();
+      return table.classList.contains('compact');
+    };
+
+    expect(resize()).toBe(false);
+    natural = 1100;
+    expect(resize()).toBe(true);
+    // The words stay in the buttons' names, and their tooltips say what they do.
+    expect(root.querySelector('[aria-label="Delete The Lost Mine"]')?.getAttribute('title')).toBe(
+      'Delete the campaign',
+    );
+    natural = 950;
+    expect(resize()).toBe(false);
   });
 
   it('shows no owners without the sign-in gate', async () => {

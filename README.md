@@ -315,7 +315,7 @@ back unassigned. Admins find the same on the **Game sessions** page, for every c
 greyed out for the campaign you are in).
 
 Who sees which campaigns here depends on the Google sign-in gate. With it on, an admin or superadmin sees every
-campaign on the server and can delete it, manage its images and give it to another owner with **Change** (an approved
+campaign on the server and can delete it, manage its images and give it to another owner by double-clicking (or pressing F2 on) its owner (an approved
 user, by email). Switching to a campaign and downloading it are for its owner and superadmins only: the buttons show where
 you may use them. Any other game master sees only their own campaign here, to switch to it, manage its images or delete it; its
 download and the import are on their Campaign page (an approved user can import, as they can create a campaign).
