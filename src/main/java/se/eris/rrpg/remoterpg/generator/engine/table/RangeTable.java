@@ -13,8 +13,10 @@ import se.eris.rrpg.remoterpg.generator.engine.table.range.RangeTableEntry;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.regex.Pattern;
 
 public final class RangeTable extends Table {
@@ -22,6 +24,9 @@ public final class RangeTable extends Table {
     private final List<RangeTableEntry> entries = new ArrayList<>();
     /** The entries' ranges, to find an overlap quickly (see {@link IntRange.Disjoint}). */
     private final IntRange.Disjoint ranges = new IntRange.Disjoint();
+    /** The entries by where their range starts: as they do not overlap, a value's entry is the one starting last at or
+     * before it, if it reaches the value. */
+    private final TreeMap<Integer, RangeTableEntry> byStart = new TreeMap<>();
     private RangeTableEntry fallback;
     /**
      * The name of the variable whose value is looked up, as the table gives it (stripped of a leading {@code $});
@@ -100,6 +105,7 @@ public final class RangeTable extends Table {
         }
         this.entries.add(entry);
         this.ranges.add(entry.range());
+        this.byStart.put(entry.range().from() == null ? Integer.MIN_VALUE : entry.range().from(), entry);
     }
 
     private void validateNoOverlap(RangeTableEntry entry) {
@@ -119,16 +125,16 @@ public final class RangeTable extends Table {
         }
     }
 
+    /** The entry whose range holds the value, else the fallback entry; found in log n steps (see {@link #byStart}). */
     public RangeTableEntry get(int value) {
-        return entries.stream()
-                .filter(entry -> entry.contains(value))
-                .findFirst()
-                .orElseGet(() -> {
-                    if (fallback != null) {
-                        return fallback;
-                    }
-                    throw new IllegalArgumentException("No entry found for value: " + value);
-                });
+        Map.Entry<Integer, RangeTableEntry> candidate = byStart.floorEntry(value);
+        if (candidate != null && candidate.getValue().contains(value)) {
+            return candidate.getValue();
+        }
+        if (fallback != null) {
+            return fallback;
+        }
+        throw new IllegalArgumentException("No entry found for value: " + value);
     }
 
     /**
