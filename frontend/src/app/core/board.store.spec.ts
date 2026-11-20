@@ -38,7 +38,7 @@ const snapshot = (...mapIds: string[]) =>
   }) as unknown as BoardSnapshot;
 
 /** The store over stand-ins for the socket (handlers captured, sends recorded) and the board's REST call. */
-function setup(board: () => Observable<BoardSnapshot>) {
+function setup(board: () => Observable<BoardSnapshot>, me: SessionInfo = gm) {
   let handlers!: SocketHandlers;
   const state = signal<ConnectionState>('disconnected');
   const socket = {
@@ -60,13 +60,14 @@ function setup(board: () => Observable<BoardSnapshot>) {
     ],
   });
   const store = TestBed.inject(BoardStore);
-  store.enter(gm);
+  store.enter(me);
   const connected = async () => {
     state.set('connected');
     handlers.onConnected();
     await Promise.resolve();
   };
-  const event = (e: Partial<BoardEvent>) => handlers.onEvent(e as BoardEvent, 'gm');
+  const event = (e: Partial<BoardEvent>) =>
+    handlers.onEvent(e as BoardEvent, me.role === 'GM' ? 'gm' : 'players');
   return { store, api, socket, connected, event };
 }
 
@@ -77,6 +78,42 @@ describe('BoardStore', () => {
     setTabParticipant(null);
     localStorage.clear();
     sessionStorage.clear();
+  });
+
+  describe('players joining', () => {
+    const pia = { id: 'p-pia', displayName: 'Pia', role: 'PLAYER', presence: 'CONNECTED' } as const;
+    const bo = { id: 'p-bo', displayName: 'Bo', role: 'PLAYER', presence: 'DISCONNECTED' } as const;
+    const withBo = () => of({ ...snapshot('m1'), participants: [bo] } as BoardSnapshot);
+
+    it('tells the GM about a player joining for the first time, until the notice is done with', async () => {
+      const { store, connected, event } = setup(withBo);
+      await connected();
+      event({ type: 'PARTICIPANT_JOINED', participant: pia });
+
+      expect(store.newPlayers().map((p) => p.displayName)).toEqual(['Pia']);
+      expect(store.board()?.participants.map((p) => p.id)).toContain('p-pia');
+
+      store.forgetNewPlayer('p-pia');
+      expect(store.newPlayers()).toEqual([]);
+    });
+
+    it('says nothing when someone known comes back, even joining again', async () => {
+      const { store, connected, event } = setup(withBo);
+      await connected();
+      event({ type: 'PARTICIPANT_JOINED', participant: bo });
+      event({ type: 'PARTICIPANT_CONNECTED', participant: bo });
+
+      expect(store.newPlayers()).toEqual([]);
+    });
+
+    it('tells only the GM', async () => {
+      const player: SessionInfo = { ...gm, participantId: 'p-bo', role: 'PLAYER' };
+      const { store, connected, event } = setup(withBo, player);
+      await connected();
+      event({ type: 'PARTICIPANT_JOINED', participant: pia });
+
+      expect(store.newPlayers()).toEqual([]);
+    });
   });
 
   describe('undo', () => {

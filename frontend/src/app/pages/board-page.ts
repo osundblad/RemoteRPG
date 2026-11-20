@@ -31,6 +31,7 @@ import { ErrorBanner } from '../board/error-banner';
 import { MapTabs } from '../board/map-tabs';
 import { BoardNotes } from '../board/board-notes';
 import { freeSpots } from '../board/free-spots';
+import { JoinNotices, PcGiven } from '../board/join-notices';
 import { UndoHistory, UndoStep } from '../board/undo-history';
 import {
   dismissGettingStarted,
@@ -173,6 +174,7 @@ function randomDrawColor(): string {
   imports: [
     BoardHeader,
     GettingStarted,
+    JoinNotices,
     ErrorBanner,
     MapTabs,
     BoardToolbar,
@@ -325,6 +327,15 @@ function randomDrawColor(): string {
         (hitPointsRequested)="openHitPoints($event.tokenId, $event.clientX, $event.clientY)"
         (objectMenuRequested)="openObjectMenu($event.objectId, $event.clientX, $event.clientY)"
       >
+        @if (store.isGm() && store.newPlayers().length) {
+          <app-join-notices
+            [players]="store.newPlayers()"
+            [freePcs]="freePcs()"
+            (pcGiven)="givePc($event)"
+            (newPcFor)="newPcFor($event)"
+            (dismissed)="store.forgetNewPlayer($event)"
+          />
+        }
         @if (undoNotice(); as notice) {
           <div class="undo-notice" role="status">
             {{ notice.text }}
@@ -1442,6 +1453,23 @@ export class BoardPage {
         return left.length > 0;
       }
     }
+  }
+
+  /** The shown map's PCs that nobody controls yet, offered to a player who just joined. */
+  protected readonly freePcs = computed(() =>
+    (this.store.activeMap()?.tokens ?? []).filter((t) => t.type === 'PC' && !t.ownerParticipantId),
+  );
+
+  /** GM: gives the PC to the player who just joined, which puts their notice away. */
+  protected givePc(given: PcGiven): void {
+    this.store.assignOwner(given.tokenId, given.participantId);
+    this.store.forgetNewPlayer(given.participantId);
+  }
+
+  /** GM: opens the new PC form with the player who just joined picked under Controlled by. */
+  protected newPcFor(participantId: string): void {
+    this.sidePanel()?.newPc(participantId);
+    this.store.forgetNewPlayer(participantId);
   }
 
   /** The step the notice at the bottom of the board offers to undo, after a deletion; gone after a while. */

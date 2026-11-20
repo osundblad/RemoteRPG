@@ -32,6 +32,16 @@ import { InfoTip } from '../../ui/info-tip';
  * Upload sheet gives the new PC/NPC, and each of a range of NPCs, the sheet from a file. Started with Copy from map,
  * the GM gets a list of tokens on other maps to copy onto this one instead.
  */
+/**
+ * How the token form was opened: the button pressed, the sheet file of an import, and the player a new PC is for (who
+ * is then picked under Controlled by).
+ */
+export interface NewTokenStart {
+  mode: NewTokenMode;
+  file?: File;
+  owner?: string;
+}
+
 @Component({
   selector: 'app-add-token-panel',
   imports: [ImageColorSelector, InfoTip],
@@ -276,7 +286,7 @@ export class AddTokenPanel {
    * Set by the New PC, New NPC and Copy from map buttons; each press is a new object, so pressing the same button again
    * counts.
    */
-  readonly start = input<{ mode: NewTokenMode; file?: File } | null>(null);
+  readonly start = input<NewTokenStart | null>(null);
 
   private readonly nameInput = viewChild<ElementRef<HTMLInputElement>>('nameInput');
 
@@ -303,7 +313,10 @@ export class AddTokenPanel {
   /** New tokens start with the first color of the token palette. */
   protected readonly color = signal(inject(SettingsService).tokenPaletteColors()[0]);
   /** null = untouched: default to the first player; '' = the GM explicitly chose "nobody". */
-  protected readonly owner = signal<string | null>(null);
+  protected readonly owner = linkedSignal<NewTokenStart | null, string | null>({
+    source: this.start,
+    computation: (start, previous) => start?.owner ?? previous?.value ?? null,
+  });
   protected readonly ownerChoice = computed(() => this.owner() ?? this.players()[0]?.id ?? '');
 
   /** A new picture to upload, or an existing token image to reuse; only one is kept at a time (GM only). */

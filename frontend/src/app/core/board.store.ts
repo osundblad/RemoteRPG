@@ -78,6 +78,11 @@ export class BoardStore {
    */
   readonly gmViewRequested = signal(0);
   /**
+   * GM: the players who joined the campaign for the first time while this board was open, until the GM gives them a PC
+   * or puts the notice away. Someone coming back (a reload, a rejoin link) is already known and is not listed.
+   */
+  readonly newPlayers = signal<readonly Participant[]>([]);
+  /**
    * The latest GM view a player received after asking to follow; the page jumps to it, and clears it so a board page
    * made later does not jump to an old view.
    */
@@ -1208,7 +1213,29 @@ export class BoardStore {
       this.campaignRenamed(event.sessionName);
       return;
     }
+    this.noteFirstJoin(event, board);
     this.board.update((current) => (current ? applyEvent(current, event) : current));
+  }
+
+  /** GM: a player the board has not seen before joined; see {@link newPlayers}. */
+  private noteFirstJoin(event: BoardEvent, board: BoardState | null): void {
+    const joined = event.participant;
+    if (
+      event.type !== 'PARTICIPANT_JOINED' ||
+      !joined ||
+      !board ||
+      !this.isGm() ||
+      joined.role !== 'PLAYER' ||
+      board.participants.some((p) => p.id === joined.id)
+    ) {
+      return;
+    }
+    this.newPlayers.update((list) => [...list, joined]);
+  }
+
+  /** GM: the notice about a new player is done with (a PC given, or put away). */
+  forgetNewPlayer(participantId: string): void {
+    this.newPlayers.update((list) => list.filter((p) => p.id !== participantId));
   }
 
   private onServerError(error: ServerError): void {

@@ -33,6 +33,10 @@ Running a server of your own is described in the README of the source code.
    they are invited to, or says the link no longer works when the GM has made a new code since.
 4. The GM uploads a map (right panel > Map, per map), then adds tokens (right panel > Tokens). A PC token is
    given to a player with "Controlled by"; the GM can change that later by selecting the token.
+   When a player joins the campaign for the first time while the GM is on the board, a notice at the top of the
+   board says so (the GM only; nothing for someone coming back). Its **Give a PC** list gives them one of the shown
+   map's PCs that nobody controls yet, or **New PC for** them opens the add form with them picked under Controlled
+   by; either, or ×, puts the notice away.
 5. Under **Rules**, in the **Players** box, the GM can tick **Can move all PC tokens** (ignore ownership), **Can add
    tokens** and **Can draw**. With **Can add tokens** on, players get the add form in the "Tokens" panel; their tokens are PC tokens that are
    automatically assigned to them (at most 10 per player), and they may delete their own PCs.

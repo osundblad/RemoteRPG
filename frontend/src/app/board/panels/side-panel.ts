@@ -33,7 +33,7 @@ import {
   UpdateObjectCommand,
 } from '../../core/models';
 import { Bounds } from '../board-growth';
-import { AddTokenPanel } from './add-token-panel';
+import { AddTokenPanel, NewTokenStart } from './add-token-panel';
 import { Icon } from '../../ui/icon';
 import { DicePanel, RollRequest } from './dice-panel';
 import { canSeeSheet } from './character-sheet-panel';
@@ -594,7 +594,7 @@ export class SidePanel {
   });
 
   /** The choice made with the New PC, New NPC or Copy from map button; the token form is only shown while set. */
-  protected readonly newTokenStart = signal<{ mode: NewTokenMode; file?: File } | null>(null);
+  protected readonly newTokenStart = signal<NewTokenStart | null>(null);
 
   /** The token or object whose editor is open, from its edit button; selecting something else closes it. */
   protected readonly editingId = signal<string | null>(null);
@@ -672,11 +672,11 @@ export class SidePanel {
     this.show(section);
   }
 
-  /** Shows the PCs/NPCs section with the new PC form open, as + PC does. */
-  newPc(): void {
+  /** Shows the PCs/NPCs section with the new PC form open, as + PC does; for {@code owner}, when given. */
+  newPc(owner?: string): void {
     this.show('Tokens');
     this.tokenPicked.emit(null);
-    this.newTokenStart.set({ mode: 'PC' });
+    this.newTokenStart.set(owner ? { mode: 'PC', owner } : { mode: 'PC' });
   }
 
   /** Opens the token form for the pressed button, or closes it when that button was already pressed. */

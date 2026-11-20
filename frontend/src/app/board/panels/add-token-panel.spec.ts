@@ -202,6 +202,31 @@ describe('AddTokenPanel', () => {
     expect(added).toEqual([]);
   });
 
+  it('picks the player a new PC is for under Controlled by, and adds it for them', () => {
+    const bob: Participant = { ...alice, id: 'bob', displayName: 'Bob' };
+    const fixture = TestBed.createComponent(AddTokenPanel);
+    fixture.componentRef.setInput('isGm', true);
+    fixture.componentRef.setInput('players', [alice, bob]);
+    fixture.componentRef.setInput('start', { mode: 'PC', owner: 'bob' });
+    fixture.detectChanges();
+    const added: NewToken[] = [];
+    fixture.componentInstance.tokenAdded.subscribe((t) => added.push(t));
+    const root = fixture.nativeElement as HTMLElement;
+    const select = [...root.querySelectorAll('label.field')]
+      .find((l) => l.textContent?.trim().startsWith('Controlled by'))!
+      .querySelector('select') as HTMLSelectElement;
+    expect(select.selectedOptions[0].textContent?.trim()).toBe('Bob');
+
+    const name = root.querySelector('input[aria-label=Name]') as HTMLInputElement;
+    name.value = 'Lina';
+    name.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    [...root.querySelectorAll('button')]
+      .find((b) => b.textContent?.trim() === 'Add to board')!
+      .click();
+    expect(added).toMatchObject([{ type: 'PC', label: 'Lina', ownerParticipantId: 'bob' }]);
+  });
+
   it('starts with the type picked with the New PC or New NPC button, with the cursor in the name', () => {
     const fixture = TestBed.createComponent(AddTokenPanel);
     fixture.componentRef.setInput('isGm', true);

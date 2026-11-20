@@ -602,6 +602,21 @@ describe('SidePanel getting-started actions', () => {
     expect(root.querySelector('app-add-token-panel legend')?.textContent?.trim()).toBe('New PC');
     expect(picked).toEqual([null]);
   });
+
+  it('opens the new PC form for a player who just joined, picked under Controlled by', () => {
+    const { fixture, root } = setup('GM');
+    const players = [
+      { id: 'p-ola', displayName: 'Ola', role: 'PLAYER', presence: 'CONNECTED' },
+      { id: 'p-pia', displayName: 'Pia', role: 'PLAYER', presence: 'CONNECTED' },
+    ];
+    fixture.componentRef.setInput('board', { ...board, participants: players });
+
+    fixture.componentInstance.newPc('p-pia');
+    fixture.detectChanges();
+
+    const select = root.querySelector('app-add-token-panel select') as HTMLSelectElement;
+    expect(select.selectedOptions[0].textContent?.trim()).toBe('Pia');
+  });
 });
 
 describe('SidePanel hiding', () => {
