@@ -56,7 +56,7 @@ import { ConfirmDialog } from '../confirm-dialog';
                 [text]="make"
                 label="Rejoin link"
                 [ariaLabel]="'Rejoin link for ' + p.displayName"
-                tooltip="Copy a personal link that brings you back as yourself, with your characters"
+                tooltip="Copy a personal link that brings you back as yourself, with your characters; your earlier links stop working"
                 fieldLabel="Your rejoin link"
                 failure="Could not make the link."
               />
@@ -69,7 +69,7 @@ import { ConfirmDialog } from '../confirm-dialog';
                 [text]="make"
                 label="Rejoin link"
                 [ariaLabel]="'Rejoin link for ' + p.displayName"
-                tooltip="Copy a personal link that brings this player back as themselves, with their characters"
+                tooltip="Copy a personal link that brings this player back as themselves, with their characters; their earlier links stop working"
                 [fieldLabel]="'Rejoin link for ' + p.displayName + ': send it to them'"
                 failure="Could not make the link."
               />

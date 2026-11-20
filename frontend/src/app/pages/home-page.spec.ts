@@ -13,6 +13,9 @@ import { setTabParticipant, tabParticipant } from '../core/tab-login';
 import { LEAVE_FOR, TELEGRAM_NONCE_KEY } from '../core/telegram-sign-in';
 import { DEV_BUILD, HomePage } from './home-page';
 
+/** The browser's remembered rejoin keys, as the page uses them. */
+const rejoinKeys = { get: vi.fn((_: string) => null), remember: vi.fn(), forgetSession: vi.fn() };
+
 async function render(
   status: AuthStatus,
   logins: SessionInfo[] = [],
@@ -22,6 +25,7 @@ async function render(
   devBuild = false,
   code?: string,
   leaveFor: (url: string) => void = vi.fn(),
+  key?: string,
 ) {
   TestBed.configureTestingModule({
     providers: [
@@ -41,13 +45,16 @@ async function render(
       { provide: BoardStore, useValue: store },
       // Hash routing, as in the app: links read #/... there too.
       provideRouter([], withHashLocation()),
-      { provide: RejoinKeysService, useValue: { get: () => null } },
+      { provide: RejoinKeysService, useValue: rejoinKeys },
     ],
   });
   vi.spyOn(TestBed.inject(Router), 'navigate').mockImplementation(navigate);
   const fixture = TestBed.createComponent(HomePage);
   if (code) {
     fixture.componentRef.setInput('code', code);
+  }
+  if (key) {
+    fixture.componentRef.setInput('key', key);
   }
   fixture.detectChanges();
   await fixture.whenStable();
@@ -559,6 +566,74 @@ describe('HomePage display name', () => {
     await new Promise((resolve) => setTimeout(resolve));
 
     expect(joinSession).toHaveBeenCalledWith('ABCD2345', null, null);
+  });
+});
+
+describe('HomePage rejoin keys', () => {
+  afterEach(() => vi.clearAllMocks());
+
+  it("keeps a rejoin link's key out of the address bar and the browser's history", async () => {
+    const navigate = vi.fn(async (..._: unknown[]) => true);
+    await render(
+      { loginRequired: false, canHost: true, email: null },
+      [],
+      undefined,
+      navigate,
+      {
+        me: () => throwError(() => new Error('no session')),
+        invite: () => of({ sessionName: 'Tomb' }),
+      },
+      false,
+      'ABCD2345',
+      vi.fn(),
+      'the-secret',
+    );
+
+    expect(navigate).toHaveBeenCalledWith([], {
+      queryParams: { key: null },
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
+  });
+
+  async function joinGetting(rejoinKey: string | null) {
+    const joinSession = vi.fn(() =>
+      of({ sessionId: 's9', participantId: 'p9', displayName: 'Pia', role: 'PLAYER', rejoinKey }),
+    );
+    const el = await render(
+      { loginRequired: false, canHost: true, email: null },
+      [],
+      { restore: async () => false, enter: vi.fn() },
+      undefined,
+      { joinSession },
+    );
+    const code = el.querySelector('input[name="joinCode"]') as HTMLInputElement;
+    code.value = 'ABCD2345';
+    code.dispatchEvent(new Event('input'));
+    const name = el.querySelector('input[name="playerName"]') as HTMLInputElement;
+    name.value = 'Pia';
+    name.dispatchEvent(new Event('input'));
+    TestBed.tick();
+    (code.closest('form') as HTMLFormElement).requestSubmit();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(joinSession).toHaveBeenCalled();
+  }
+
+  it('remembers the key the server hands out, with the campaign it is for', async () => {
+    await joinGetting('new-key');
+
+    expect(rejoinKeys.remember).toHaveBeenCalledWith('ABCD2345', {
+      rejoinKey: 'new-key',
+      displayName: 'Pia',
+      role: 'PLAYER',
+      sessionId: 's9',
+    });
+  });
+
+  it('never replaces a remembered key with none (the server keeps only hashes)', async () => {
+    await joinGetting(null);
+
+    expect(rejoinKeys.remember).not.toHaveBeenCalled();
   });
 });
 

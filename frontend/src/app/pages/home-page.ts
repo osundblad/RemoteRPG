@@ -553,6 +553,12 @@ export class HomePage implements OnInit {
     if (code && key) {
       // A rejoin link from the GM wins over whatever this browser is logged in as.
       this.linkKey = key;
+      // The key is a secret: kept here, not in the address bar or the browser's history
+      void this.router.navigate([], {
+        queryParams: { key: null },
+        queryParamsHandling: 'merge',
+        replaceUrl: true,
+      });
       this.playerName.set(this.name() ?? '');
       this.returning.set({ rejoinKey: key, displayName: this.name() ?? '', role: 'PLAYER' });
       // Not logging in with the existing session, but this call also hands out the CSRF cookie that joining needs.
@@ -709,12 +715,14 @@ export class HomePage implements OnInit {
     try {
       const info: SessionInfo = await firstValueFrom(request());
       const joinCode = joinCodeOf(info);
-      if (joinCode) {
-        // So that joining again with this code from this browser gives the same person back.
+      // So that joining again with this code from this browser gives the same person back. The server hands out the
+      // key only when it is made or was just used (it keeps only its hash), and a signed-in user needs none.
+      if (joinCode && info.rejoinKey) {
         this.rejoinKeys.remember(joinCode, {
           rejoinKey: info.rejoinKey,
           displayName: info.displayName,
           role: info.role,
+          sessionId: info.sessionId,
         });
       }
       this.store.enter(info);

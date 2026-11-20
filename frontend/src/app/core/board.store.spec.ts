@@ -12,10 +12,12 @@ import {
   MapInfo,
   MapObject,
   Note,
+  Participant,
   SessionInfo,
   SessionSettings,
   Token,
 } from './models';
+import { RejoinKeysService } from './rejoin-keys.service';
 import { setTabParticipant } from './tab-login';
 
 const gm: SessionInfo = {
@@ -190,6 +192,40 @@ describe('BoardStore', () => {
       expect(store.newPlayers().map((p) => p.displayName)).toEqual(['Pia']);
       store.enter({ ...gm, sessionId: 's2', participantId: 'gm-2' });
       expect(store.newPlayers()).toEqual([]);
+    });
+
+    it("forgets this browser's rejoin key when the tab leaves the campaign", async () => {
+      const { store, connected } = setup(withBo);
+      await connected();
+      const keys = TestBed.inject(RejoinKeysService);
+      keys.remember('CODE1234', {
+        rejoinKey: 'key',
+        displayName: 'GM',
+        role: 'GM',
+        sessionId: 's1',
+      });
+
+      await store.leave();
+
+      expect(keys.get('CODE1234')).toBeNull();
+    });
+
+    it('keeps the new key of its own rejoin link, as the one before no longer works', async () => {
+      const { store, api, connected } = setup(withBo);
+      await connected();
+      Object.assign(api, {
+        rejoinKey: vi.fn(() => of({ rejoinKey: 'fresh', joinCode: 'CODE1234' })),
+      });
+
+      const link = await store.rejoinLink({ id: 'gm-1', displayName: 'GM' } as Participant);
+
+      expect(link).toContain('key=fresh');
+      expect(TestBed.inject(RejoinKeysService).get('CODE1234')).toEqual({
+        rejoinKey: 'fresh',
+        displayName: 'GM',
+        role: 'GM',
+        sessionId: 's1',
+      });
     });
 
     it('forgets the players who joined when the tab leaves the campaign', async () => {

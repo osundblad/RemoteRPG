@@ -51,4 +51,22 @@ describe('RejoinKeysService', () => {
     expect(service.get('CCCC')?.rejoinKey).toBe('c');
     expect(service.get('DDDD')?.rejoinKey).toBe('d');
   });
+
+  it('forgets who this browser was in a campaign it left, and nothing else', () => {
+    const service = TestBed.inject(RejoinKeysService);
+    service.remember('AAAA', {
+      rejoinKey: 'a',
+      displayName: 'Alice',
+      role: 'PLAYER',
+      sessionId: 's1',
+    });
+    service.remember('BBBB', { rejoinKey: 'b', displayName: 'Gwen', role: 'GM', sessionId: 's2' });
+    service.remember('CCCC', { rejoinKey: 'c', displayName: 'Old', role: 'PLAYER' }); // kept by an older version
+
+    service.forgetSession('s1');
+
+    expect(service.get('AAAA')).toBeNull();
+    expect(service.get('BBBB')?.rejoinKey).toBe('b');
+    expect(service.get('CCCC')?.rejoinKey).toBe('c');
+  });
 });

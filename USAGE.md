@@ -499,15 +499,19 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
 
 Players have no accounts, but each player gets a secret **rejoin key** that proves who they are:
 
-- **Same browser:** the key is remembered in the browser (local storage, per join code). **Leave** or closing the
-  tab does not lose it. Entering the same join code again shows "Welcome back", fills in the name and gives the
+- **Same browser:** the key is remembered in the browser (local storage, per join code). Closing the tab or the
+  browser does not lose it. Entering the same join code again shows "Welcome back", fills in the name and gives the
   player back the same identity, including all their PC tokens. This also works for the Game Master (the button says
-  "Rejoin as Game Master" when you enter the code of a game you ran).
-- **New device or cleared browser data:** the GM opens **People** in the top bar and clicks **Rejoin link** next to the player and
-  sends it to them privately. Opening the link (`.../#/join/CODE?key=...`) and pressing **Join** restores the
-  player's identity on that device.
-- The key is only shown to the GM, never broadcast to other players. Treat a rejoin link like a password: whoever
-  opens it becomes that player. A link or key that does not match any player in that game simply joins as a new player.
+  "Rejoin as Game Master" when you enter the code of a game you ran). **Leave** forgets it, so on a shared computer
+  the next person who types the code joins as somebody new.
+- **New device, cleared browser data or after Leave:** the GM opens **People** in the top bar and clicks **Rejoin
+  link** next to the player and sends it to them privately (a player can make their own the same way). Opening the
+  link (`.../#/join/CODE?key=...`) and pressing **Join** restores the player's identity on that device; the key leaves
+  the address bar at once. Each link has a new key: the player's earlier links and the key kept by their other
+  browsers stop working, though wherever they are playing they stay in the game.
+- The key is only shown to the GM, never broadcast to other players, and the server keeps only a hash of it, so even a
+  copy of its database cannot be used to come back as anybody. Treat a rejoin link like a password: whoever opens it
+  becomes that player. A link or key that does not match any player in that game simply joins as a new player.
 
 ## Random tables (GM)
 

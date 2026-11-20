@@ -14,8 +14,11 @@ export interface SessionInfo {
   participantId: string;
   displayName: string;
   role: Role;
-  /** The caller's own secret for coming back as the same participant. Never share it, except via a rejoin link. */
-  rejoinKey: string;
+  /**
+   * The caller's own secret for coming back as the same participant. Never share it, except via a rejoin link. Only
+   * there when it was just made or used: the server keeps only its hash.
+   */
+  rejoinKey: string | null;
   /** Whether the caller owns the campaign (see AccessControl.md). */
   owner?: boolean;
   /** A GM who entered as a player, and so acts as one. */

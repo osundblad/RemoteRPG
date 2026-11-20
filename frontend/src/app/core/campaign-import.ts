@@ -34,12 +34,13 @@ export class CampaignImport {
     this.imported.set(null);
     try {
       const info = await firstValueFrom(this.api.importSession(file));
-      if (info.joinCode) {
+      if (info.joinCode && info.rejoinKey) {
         // Joining with the new code from this browser then gives back the game master, not a new player.
         this.rejoinKeys.remember(info.joinCode, {
           rejoinKey: info.rejoinKey,
           displayName: info.displayName,
           role: info.role,
+          sessionId: info.sessionId,
         });
       }
       this.imported.set(info);

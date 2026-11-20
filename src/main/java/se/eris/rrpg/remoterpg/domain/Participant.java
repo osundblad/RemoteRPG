@@ -6,10 +6,14 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.HexFormat;
@@ -36,12 +40,20 @@ public class Participant extends NewEntity {
     private Role role;
 
     /**
-     * Secret that proves somebody is this participant. The client keeps it and presents it when joining again, which
-     * gives the same player back their identity (and so their PC tokens) after leaving or on another device.
-     * Never part of what other participants receive.
+     * The SHA-256 (hex) of the secret that gives the same player back their identity (and so their PC tokens) after
+     * leaving or on another device. Only the hash is kept, so a copy of the database cannot be used to come back as
+     * anybody; the key itself is handed out once, when it is made ({@link #newRejoinKey()}).
      */
-    @Column(nullable = false, unique = true)
+    @Column(name = "rejoin_key_hash", nullable = false, unique = true)
+    private String rejoinKeyHash;
+
+    /**
+     * The rejoin key itself, while it is known in this request: just made, or the one the participant came back
+     * with; null otherwise. Never stored.
+     */
+    @Transient
     private String rejoinKey;
+
 
     @Column(nullable = false)
     private Instant createdAt;
@@ -54,16 +66,31 @@ public class Participant extends NewEntity {
         this.sessionId = sessionId;
         this.displayName = displayName;
         this.role = role;
-        this.rejoinKey = newRejoinKey();
+        newRejoinKey();
         this.createdAt = Instant.now();
     }
 
     private static final SecureRandom RANDOM = new SecureRandom();
 
-    /** 256 random bits as 64 hex characters. */
-    private static String newRejoinKey() {
+    /**
+     * Makes a new rejoin key, 256 random bits as 64 hex characters, in place of the one before, which no longer works.
+     * Returns it, to be handed to the participant; only its hash is kept.
+     */
+    public String newRejoinKey() {
         byte[] bytes = new byte[32];
         RANDOM.nextBytes(bytes);
-        return HexFormat.of().formatHex(bytes);
+        rejoinKey = HexFormat.of().formatHex(bytes);
+        rejoinKeyHash = hashOf(rejoinKey);
+        return rejoinKey;
+    }
+
+    /** The SHA-256 of a rejoin key as 64 hex characters, as it is kept (and as migration V84 made it). */
+    public static String hashOf(String rejoinKey) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(rejoinKey.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 is not available", e);
+        }
     }
 }

@@ -258,7 +258,7 @@ class CampaignRolesTests {
                 ownerUser).info();
         assertThat(back.participantId()).isEqualTo(owner.participantId());
 
-        String guestKey = sessions.me(guest).rejoinKey();
+        String guestKey = sessions.rejoinKeyOf(guest, campaign.sessionId(), guest.participantId()).rejoinKey();
         SessionInfo guestBack = sessions.join(new JoinSessionRequest(campaign.joinCode(), "Gus", guestKey)).info();
         assertThat(guestBack.participantId()).isEqualTo(guest.participantId());
     }

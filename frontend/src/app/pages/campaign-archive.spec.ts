@@ -85,6 +85,7 @@ describe('CampaignArchive', () => {
       rejoinKey: 'new-key',
       displayName: 'Ulla',
       role: 'GM',
+      sessionId: 'session-3', // so that leaving the campaign forgets the key
     });
     expect(root.querySelector('[role=status]')?.textContent?.replace(/\s+/g, ' ')).toContain(
       'Imported The Lost Mine as a new campaign, with you as its game master.',

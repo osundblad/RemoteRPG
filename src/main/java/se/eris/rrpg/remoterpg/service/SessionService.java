@@ -405,16 +405,20 @@ public class SessionService {
             return Optional.empty();
         }
         // An unknown or stale key is not an error: the person simply joins as a new player.
-        return participants.findBySessionIdAndRejoinKey(session.getId(), rejoinKey.trim());
+        String key = rejoinKey.trim();
+        Optional<Participant> found = participants.findBySessionIdAndRejoinKeyHash(session.getId(),
+                Participant.hashOf(key));
+        found.ifPresent(participant -> participant.setRejoinKey(key)); // still theirs, to keep on this browser
+        return found;
     }
 
     /**
-     * The secret that lets a participant come back as themselves, with the session's join code so a full rejoin link
-     * can be built. Anyone may ask for their own; the game master may ask for a guest's (someone without an account),
-     * to send it to them. Someone with an account comes back by signing in, so nobody else gets their key: it would let
-     * a co-GM come back as the owner.
+     * A new secret that lets a participant come back as themselves, with the session's join code so a full rejoin link
+     * can be built. Only a hash of each key is kept, so the key is made anew: the participant's earlier key, and any
+     * link with it, stops working (they stay in the game where they are logged in). Anyone may ask for their own; the
+     * game master may ask for a guest's (someone without an account), to send it to them. Someone with an account comes
+     * back by signing in, so nobody else gets their key: it would let a co-GM come back as the owner.
      */
-    @Transactional(readOnly = true)
     public RejoinKeyResponse rejoinKeyOf(ParticipantPrincipal actor, UUID sessionId, UUID participantId) {
         Access.requireMember(actor, sessionId);
         Participant participant = participants.findByIdAndSessionId(participantId, sessionId)
@@ -427,7 +431,7 @@ public class SessionService {
         }
         GameSession session = sessions.findById(sessionId)
                 .orElseThrow(() -> Errors.notFound("Session not found"));
-        return new RejoinKeyResponse(participant.getRejoinKey(), session.getJoinCode());
+        return new RejoinKeyResponse(participant.newRejoinKey(), session.getJoinCode());
     }
 
     /**

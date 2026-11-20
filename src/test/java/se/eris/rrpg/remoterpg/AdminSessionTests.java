@@ -163,8 +163,10 @@ class AdminSessionTests {
         assertThat(gm.participantId()).isEqualTo(target.participantId());
         assertThat(gm.role()).isEqualTo(Role.GM);
         assertThat(gm.joinCode()).isEqualTo(target.joinCode());
+        // Switching hands out no key (only its hash is kept); the game master's own still brings them back
+        assertThat(gm.rejoinKey()).isNull();
         SessionInfo entered = sessions.join(
-                new JoinSessionRequest(gm.joinCode(), gm.displayName(), gm.rejoinKey())).info();
+                new JoinSessionRequest(gm.joinCode(), gm.displayName(), target.rejoinKey())).info();
         assertThat(entered.participantId()).isEqualTo(target.participantId());
         assertThat(entered.role()).isEqualTo(Role.GM);
     }

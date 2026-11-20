@@ -441,6 +441,7 @@ describe('AdminPage', () => {
       rejoinKey: 'new-key',
       displayName: 'Admin',
       role: 'GM',
+      sessionId: 'session-3', // so that leaving the campaign forgets the key
     });
     const notice = root.querySelector('[role="status"]') as HTMLElement;
     expect(notice.textContent).toContain('NEWCODE2');

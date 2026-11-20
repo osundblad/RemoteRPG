@@ -56,7 +56,9 @@ All five phases below are built.
   just as a wrong join does.
 - **Rejoin keys:** everyone may get their own; a GM may get a guest's, to send them a rejoin link. Nobody gets the key
   of someone with an account (they come back by signing in), and such a key only ever lets that account back in: a
-  co-GM cannot become the owner, or anyone else, with it.
+  co-GM cannot become the owner, or anyone else, with it. Only a hash of each key is stored, so a key is shown when
+  it is made and never again: getting a key makes a new one, and the earlier one stops working. Leave forgets the
+  browser's key.
 - **Switching to a campaign** from the Game sessions page (its owner, or a superadmin) logs the browser in as a game
   master on the server; it does not join with a key, so it renames and links nothing. The owner always comes in as
   their own participant (one is made for them if they have none); only a superadmin comes in as the campaign's game

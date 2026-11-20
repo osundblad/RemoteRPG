@@ -13,7 +13,7 @@ public interface ParticipantRepository extends JpaRepository<Participant, UUID> 
 
     Optional<Participant> findByIdAndSessionId(UUID id, UUID sessionId);
 
-    Optional<Participant> findBySessionIdAndRejoinKey(UUID sessionId, String rejoinKey);
+    Optional<Participant> findBySessionIdAndRejoinKeyHash(UUID sessionId, String rejoinKeyHash);
 
     /** The user's participant in the campaign, if they are in it. */
     Optional<Participant> findBySessionIdAndUserId(UUID sessionId, UUID userId);

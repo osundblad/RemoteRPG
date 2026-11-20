@@ -5,7 +5,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.domain.Participant;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
@@ -30,6 +32,8 @@ class RejoinTests {
 
     @Autowired
     SessionService sessions;
+    @Autowired
+    JdbcTemplate jdbc;
     @Autowired
     BoardService board;
 
@@ -57,8 +61,9 @@ class RejoinTests {
 
         assertThat(gmInfo.rejoinKey()).hasSize(64);
         assertThat(alice.rejoinKey()).hasSize(64).isNotEqualTo(bob.rejoinKey()).isNotEqualTo(gmInfo.rejoinKey());
+        // Only its hash is kept, so the server cannot hand it out again later
         assertThat(sessions.me(new ParticipantPrincipal(alice.participantId(), sessionId, Role.PLAYER)).rejoinKey())
-                .isEqualTo(alice.rejoinKey());
+                .isNull();
     }
 
     @Test
@@ -135,12 +140,16 @@ class RejoinTests {
         var aliceAsPrincipal = new ParticipantPrincipal(alice.participantId(), sessionId, Role.PLAYER);
         var bobAsPrincipal = new ParticipantPrincipal(bob.participantId(), sessionId, Role.PLAYER);
 
-        // The GM may fetch any participant's key, including their own.
-        assertThat(sessions.rejoinKeyOf(gm, sessionId, alice.participantId()).rejoinKey()).isEqualTo(alice.rejoinKey());
-        assertThat(sessions.rejoinKeyOf(gm, sessionId, gmInfo.participantId()).rejoinKey()).isEqualTo(gmInfo.rejoinKey());
-        // A player may fetch their own key, so they can save their own rejoin link.
-        assertThat(sessions.rejoinKeyOf(aliceAsPrincipal, sessionId, alice.participantId()).rejoinKey())
-                .isEqualTo(alice.rejoinKey());
+        // The GM may get a new key for any participant, their own included: the earlier one stops working.
+        String forAlice = sessions.rejoinKeyOf(gm, sessionId, alice.participantId()).rejoinKey();
+        assertThat(forAlice).hasSize(64).isNotEqualTo(alice.rejoinKey());
+        assertThat(join("Alice", alice.rejoinKey()).participantId()).isNotEqualTo(alice.participantId());
+        assertThat(join("Alice", forAlice).participantId()).isEqualTo(alice.participantId());
+        assertThat(sessions.rejoinKeyOf(gm, sessionId, gmInfo.participantId()).rejoinKey())
+                .hasSize(64).isNotEqualTo(gmInfo.rejoinKey());
+        // A player may get their own, so they can save their own rejoin link.
+        String own = sessions.rejoinKeyOf(aliceAsPrincipal, sessionId, alice.participantId()).rejoinKey();
+        assertThat(join("Alice", own).participantId()).isEqualTo(alice.participantId());
         // The response carries the join code so the client can build a full link.
         assertThat(sessions.rejoinKeyOf(aliceAsPrincipal, sessionId, alice.participantId()).joinCode())
                 .isEqualTo(gmInfo.joinCode());
@@ -157,5 +166,29 @@ class RejoinTests {
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
         assertThatThrownBy(() -> sessions.rejoinKeyOf(otherGm, other.sessionId(), alice.participantId()))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
+    }
+
+    /** Only a hash is kept: what is stored cannot be used to come back, and the key that was handed out still can. */
+    @Test
+    void theDatabaseKeepsOnlyAHashOfEachKey() {
+        SessionInfo alice = join("Alice", null);
+
+        String stored = jdbc.queryForObject("select rejoin_key_hash from participant where id = ?", String.class,
+                alice.participantId());
+
+        assertThat(stored).hasSize(64).isNotEqualTo(alice.rejoinKey()).isEqualTo(Participant.hashOf(alice.rejoinKey()));
+        assertThat(join("Alice", stored).participantId()).isNotEqualTo(alice.participantId());
+        assertThat(join("Alice", alice.rejoinKey()).participantId()).isEqualTo(alice.participantId());
+    }
+
+    /** The keys handed out before only hashes were kept still work: the migration hashed them as Java does. */
+    @Test
+    void theMigrationHashesKeysAsTheServerDoes() {
+        String key = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+        String hashedInTheDatabase = jdbc.queryForObject("select encode(sha256(convert_to(?, 'UTF8')), 'hex')",
+                String.class, key);
+
+        assertThat(hashedInTheDatabase).isEqualTo(Participant.hashOf(key));
     }
 }

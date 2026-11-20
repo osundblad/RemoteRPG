@@ -18,6 +18,7 @@ import {
   withTokenPosition,
 } from './board-state';
 import { BoardSocketService, EventSource } from './board-socket.service';
+import { RejoinKeysService } from './rejoin-keys.service';
 import { mergeRolls } from './rolls';
 import { setTabParticipant } from './tab-login';
 import {
@@ -75,6 +76,7 @@ const NOT_SENT = 'Not connected: that change was not saved. Make it again once t
 export class BoardStore {
   private readonly api = inject(ApiService);
   private readonly socket = inject(BoardSocketService);
+  private readonly rejoinKeys = inject(RejoinKeysService);
 
   readonly me = signal<SessionInfo | null>(null);
   readonly board = signal<BoardState | null>(null);
@@ -299,6 +301,11 @@ export class BoardStore {
   }
 
   async leave(): Promise<void> {
+    const left = this.me()?.sessionId;
+    if (left) {
+      // On a shared computer the next person who types the code must not come back as this player
+      this.rejoinKeys.forgetSession(left);
+    }
     this.flushThrottled(); // what was typed last still goes out before the connection closes
     this.stopHeartbeat();
     this.socket.disconnect();
@@ -782,13 +789,24 @@ export class BoardStore {
 
   /**
    * A link that brings a participant back as themselves (same PCs), on any device. It carries their secret, so it
-   * should only be shared with that person. Anyone may make their own; the GM may make one for any player.
+   * should only be shared with that person. Anyone may make their own; the GM may make one for any guest. Each link
+   * has a new secret: the participant's earlier links no longer work.
    */
   async rejoinLink(participant: Participant): Promise<string> {
     const sessionId = this.requireSessionId();
     const { rejoinKey, joinCode } = await firstValueFrom(
       this.api.rejoinKey(sessionId, participant.id),
     );
+    const me = this.me();
+    if (participant.id === me?.participantId) {
+      // A new key every time (the server keeps only hashes): this browser keeps the new one, the old one is dead
+      this.rejoinKeys.remember(joinCode, {
+        rejoinKey,
+        displayName: participant.displayName,
+        role: me.role,
+        sessionId,
+      });
+    }
     const query = new URLSearchParams({ key: rejoinKey, name: participant.displayName });
     return `${location.origin}/#/join/${joinCode}?${query.toString()}`;
   }
