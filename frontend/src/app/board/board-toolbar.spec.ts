@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   BoardToolbar,
   heldEraserFor,
@@ -243,6 +243,23 @@ describe('BoardToolbar', () => {
     TestBed.tick();
     expect(shown.at(-1)).toBeNull();
     expect((fixture.nativeElement as HTMLElement).querySelector('.content')).toBeNull();
+  });
+
+  it('speaks of the mouse in the Play hint, and of fingers on a touch screen', () => {
+    // The Play section is the one shown at first.
+    const hint = (fixture: ReturnType<typeof create>['fixture']) =>
+      (fixture.nativeElement as HTMLElement).querySelector('.content .hint')?.textContent;
+    expect(hint(create(true, false).fixture)).toContain('Scroll to zoom');
+    TestBed.resetTestingModule();
+
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }));
+    try {
+      const text = hint(create(true, false).fixture);
+      expect(text).toContain('Pinch with two fingers to zoom');
+      expect(text).not.toContain('mouse');
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   describe('Notes section', () => {

@@ -252,8 +252,13 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
             </div>
           }
           <p class="hint">
-            Scroll to zoom. Drag the background (or use the right mouse button) to pan. Ctrl+Z
-            (Cmd+Z on a Mac) undoes what you did last: a move, a drawing, a wall or a deletion.
+            @if (touchScreen) {
+              Pinch with two fingers to zoom, and drag the background to pan. Hold a finger still on
+              the board to ping.
+            } @else {
+              Scroll to zoom. Drag the background (or use the right mouse button) to pan. Ctrl+Z
+              (Cmd+Z on a Mac) undoes what you did last: a move, a drawing, a wall or a deletion.
+            }
           </p>
         }
 
@@ -590,6 +595,10 @@ export class BoardToolbar {
   protected pick(id: string): void {
     this.show(this.shown() === id ? null : (id as ToolSection));
   }
+
+  /** A touch screen (a tablet or phone), where the hints speak of fingers rather than the mouse and keys. */
+  protected readonly touchScreen =
+    typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
 
   /** Hides the tools panel, as clicking the shown section's icon does. */
   hide(): void {

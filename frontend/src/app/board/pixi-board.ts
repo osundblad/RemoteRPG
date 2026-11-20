@@ -18,6 +18,7 @@ import { Bounds } from './board-growth';
 import { decodeSights, FogMask } from './fog-mask';
 import { objectAlpha } from './object-alpha';
 import { orientationFlipped } from './orientation';
+import { fingers, PinchStart, pinchView, Point2 } from './pinch';
 import { TOKEN_NAME_FONT_SIZE, tokenNameScale } from './token-name';
 import {
   circleSegments,
@@ -434,8 +435,18 @@ function rotatedHalfExtents(object: MapObject): { halfWidth: number; halfHeight:
   return { halfWidth: w * cos + h * sin, halfHeight: w * sin + h * cos };
 }
 
+/** What the pointer is doing; 'pinch' lasts from a second finger touching until every finger has left the screen. */
 type Mode =
-  'none' | 'pan' | 'draw' | 'erase' | 'drag' | 'noteDrag' | 'notePress' | 'objectDrag' | 'turn';
+  | 'none'
+  | 'pan'
+  | 'draw'
+  | 'erase'
+  | 'drag'
+  | 'noteDrag'
+  | 'notePress'
+  | 'objectDrag'
+  | 'turn'
+  | 'pinch';
 
 interface ActivePing {
   mapId: string;
@@ -552,6 +563,10 @@ export class PixiBoard {
   private mode: Mode = 'none';
   private panStart: { pointer: Point; position: Point } | null = null;
   private drawing: number[] = [];
+  /** The fingers on the board, by pointer id, where they are (canvas pixels): two of them pinch to zoom. */
+  private readonly touches = new Map<number, Point2>();
+  /** How the pinch under way began; null while fewer than two fingers are on the board. */
+  private pinch: PinchStart | null = null;
   private drag: {
     id: string;
     offset: Point;
@@ -944,6 +959,10 @@ export class PixiBoard {
     this.resizeObserver?.disconnect();
     this.resizeObserver = null;
     this.host.removeEventListener('wheel', this.onWheel);
+    this.host.removeEventListener('pointerdown', this.onTouchDown, { capture: true });
+    this.host.removeEventListener('pointermove', this.onTouchMove, { capture: true });
+    this.host.removeEventListener('pointerup', this.onTouchUp, { capture: true });
+    this.host.removeEventListener('pointercancel', this.onTouchUp, { capture: true });
     this.host.removeEventListener('pointerleave', this.onPointerLeave);
     this.host.removeEventListener('contextmenu', this.preventContextMenu);
     this.app.destroy(true, { children: true });
@@ -995,6 +1014,11 @@ export class PixiBoard {
     app.stage.on('pointerup', this.onPointerUp);
     app.stage.on('pointerupoutside', this.onPointerUp);
     this.host.addEventListener('wheel', this.onWheel, { passive: false });
+    // Fingers are followed before Pixi sees them, so a second one pinches instead of starting a drag of its own.
+    this.host.addEventListener('pointerdown', this.onTouchDown, { capture: true });
+    this.host.addEventListener('pointermove', this.onTouchMove, { capture: true });
+    this.host.addEventListener('pointerup', this.onTouchUp, { capture: true });
+    this.host.addEventListener('pointercancel', this.onTouchUp, { capture: true });
     this.host.addEventListener('pointerleave', this.onPointerLeave);
     this.host.addEventListener('contextmenu', this.preventContextMenu);
     this.drawWorldBackground();
@@ -1036,6 +1060,84 @@ export class PixiBoard {
 
   private readonly preventContextMenu = (e: Event): void => e.preventDefault();
 
+  /** Where a pointer event is on the canvas, in its pixels (as Pixi's screen coordinates). */
+  private canvasPoint(e: PointerEvent): Point2 {
+    const rect = this.app.canvas.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  }
+
+  /**
+   * A finger touched the board. The second one starts a pinch: what the first one began is settled first (a token
+   * dragged stays where it got to; a line being drawn is dropped), and the second never reaches Pixi, so it cannot
+   * start a drag of its own.
+   */
+  private readonly onTouchDown = (e: PointerEvent): void => {
+    if (e.pointerType !== 'touch') {
+      return;
+    }
+    this.touches.set(e.pointerId, this.canvasPoint(e));
+    if (this.touches.size < 2) {
+      return;
+    }
+    e.stopPropagation();
+    if (this.mode !== 'pinch') {
+      if (this.mode === 'draw') {
+        this.drawing = [];
+        this.preview.clear();
+        this.mode = 'none';
+      }
+      this.onPointerUp();
+      this.mode = 'pinch';
+    }
+    this.startPinch();
+  };
+
+  /** Two fingers on the board: where they are now is where the pinch starts from. */
+  private startPinch(): void {
+    const [a, b] = [...this.touches.values()];
+    const { distance, middle } = fingers(a, b);
+    const local = this.world.toLocal(middle);
+    this.pinch = { distance, boardPoint: { x: local.x, y: local.y }, scale: this.world.scale.x };
+  }
+
+  private readonly onTouchMove = (e: PointerEvent): void => {
+    if (e.pointerType !== 'touch' || !this.touches.has(e.pointerId)) {
+      return;
+    }
+    this.touches.set(e.pointerId, this.canvasPoint(e));
+    if (this.mode !== 'pinch' || !this.pinch || this.touches.size < 2) {
+      return;
+    }
+    const [a, b] = [...this.touches.values()];
+    const { distance, middle } = fingers(a, b);
+    const view = pinchView(this.pinch, distance, middle, MIN_ZOOM, MAX_ZOOM);
+    this.world.scale.set(view.scale);
+    this.world.position.set(view.x, view.y);
+    this.fitTokenNames();
+    this.drawGrid();
+    this.updateRotateHandle();
+  };
+
+  /** A finger left the board: the pinch waits for two again, and is over once none are left. */
+  private readonly onTouchUp = (e: PointerEvent): void => {
+    if (e.pointerType !== 'touch') {
+      return;
+    }
+    this.touches.delete(e.pointerId);
+    if (this.mode !== 'pinch') {
+      return;
+    }
+    if (this.touches.size >= 2) {
+      this.startPinch();
+    } else {
+      this.pinch = null;
+    }
+    if (this.touches.size === 0) {
+      this.mode = 'none';
+      this.updateCursor();
+    }
+  };
+
   private readonly onWheel = (e: WheelEvent): void => {
     e.preventDefault();
     const rect = this.app.canvas.getBoundingClientRect();
@@ -1056,6 +1158,9 @@ export class PixiBoard {
   };
 
   private readonly onPointerDown = (e: FederatedPointerEvent): void => {
+    if (this.mode === 'pinch') {
+      return;
+    }
     const panButton = e.button === 1 || e.button === 2;
     if (this.pingAtOnce(e)) {
       return;
@@ -1109,6 +1214,9 @@ export class PixiBoard {
   };
 
   private readonly onPointerMove = (e: FederatedPointerEvent): void => {
+    if (this.mode === 'pinch') {
+      return; // the fingers zoom and pan (onTouchMove)
+    }
     // Tracked with every tool, so a held eraser key shows what it would erase before the pointer moves again.
     this.pointerOnBoard = this.world.toLocal(e.global);
     this.shiftHeld = e.shiftKey;
@@ -1193,6 +1301,9 @@ export class PixiBoard {
   };
 
   private readonly onPointerUp = (): void => {
+    if (this.mode === 'pinch') {
+      return; // ends once every finger has left (onTouchUp)
+    }
     this.cancelHold();
     if (this.objectMenuPress) {
       const { id, start } = this.objectMenuPress;
