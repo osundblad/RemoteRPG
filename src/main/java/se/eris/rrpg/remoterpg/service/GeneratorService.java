@@ -454,7 +454,7 @@ public class GeneratorService {
             zip.closeEntry();
         }
         for (GeneratorForm form : forms.findByProjectIdOrderByNameAsc(projectId)) {
-            zip.putNextEntry(new ZipEntry(FORMS_FOLDER + form.getName()));
+            zip.putNextEntry(new ZipEntry(FORMS_FOLDER + entryName(form.getName())));
             zip.write(form.getContent().getBytes(StandardCharsets.UTF_8));
             zip.closeEntry();
         }
@@ -663,6 +663,15 @@ public class GeneratorService {
         return name;
     }
 
+    /**
+     * A form's name as a file name in the project's download: inside its folder whatever the name, so unzipping it
+     * never writes elsewhere. Names are checked when forms are made; this guards those kept from before.
+     */
+    static String entryName(String formName) {
+        String name = formName.replaceAll("[/\\\\]", "_").replaceAll("^\\.+", "");
+        return name.isEmpty() ? "form.txt" : name;
+    }
+
     private static String formContent(String content) {
         String text = content == null ? "" : content;
         if (text.length() > MAX_FORM_CHARS) {
@@ -814,10 +823,17 @@ public class GeneratorService {
             errors.add(fileName + ": a form has at most %d characters".formatted(MAX_FORM_CHARS));
             return;
         }
-        String name = fileName.strip();
-        if (name.isEmpty() || name.length() > MAX_NAME_LENGTH) {
-            errors.add(fileName + ": a form name has 1 to %d characters".formatted(MAX_NAME_LENGTH));
-        } else if (found.forms.containsKey(name)) {
+        // The file's own name, without the folders a ZIP or the browser gave it (either kind of slash), checked as a
+        // form named by hand is: a name such as "../../x" would otherwise reach the project's download as a path.
+        String name;
+        try {
+            int folders = Math.max(fileName.lastIndexOf('/'), fileName.lastIndexOf('\\'));
+            name = formName(fileName.substring(folders + 1));
+        } catch (ResponseStatusException e) {
+            errors.add(fileName + ": " + e.getReason());
+            return;
+        }
+        if (found.forms.containsKey(name)) {
             errors.add(fileName + ": another file is also called " + name);
         } else {
             found.forms.put(name, text);

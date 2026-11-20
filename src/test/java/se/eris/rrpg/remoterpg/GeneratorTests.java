@@ -565,6 +565,46 @@ class GeneratorTests {
         assertThat(uploaded.added()).containsExactly("magic_armour");
     }
 
+    /** The entries of a project's download. */
+    private List<String> downloadedNames(UUID projectId) throws Exception {
+        ByteArrayOutputStream zip = new ByteArrayOutputStream();
+        generator.download(aliceGm, alice, projectId, zip);
+        List<String> names = new ArrayList<>();
+        try (ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(zip.toByteArray()))) {
+            for (ZipEntry entry; (entry = in.getNextEntry()) != null; ) {
+                names.add(entry.getName());
+            }
+        }
+        return names;
+    }
+
+    /**
+     * A form file whose name reaches outside its folder (a crafted upload, or a ZIP with backslashes) keeps only its
+     * own name, so the project's download never holds a path that unzips somewhere else.
+     */
+    @Test
+    void formNamesAreFileNamesWhereverTheyCameFrom() throws Exception {
+        GeneratorProjectDto p = project("Crafted forms", false);
+        ByteArrayOutputStream zip = new ByteArrayOutputStream();
+        try (ZipOutputStream out = new ZipOutputStream(zip)) {
+            out.putNextEntry(new ZipEntry("forms/a\\..\\..\\escape.txt"));
+            out.write("Escaped $[x]".getBytes(StandardCharsets.UTF_8));
+            out.closeEntry();
+        }
+        Map<String, byte[]> upload = new LinkedHashMap<>();
+        upload.put("../../climb.txt", "Climbed".getBytes(StandardCharsets.UTF_8));
+        upload.put("../../../.bashrc.txt", "Hidden".getBytes(StandardCharsets.UTF_8));
+        upload.put("forms.zip", zip.toByteArray());
+
+        GeneratorUploadResult result = generator.upload(aliceGm, alice, p.id(), upload, false);
+
+        assertThat(generator.forms(aliceGm, alice, p.id())).extracting(GeneratorFormSummaryDto::name)
+                .containsExactlyInAnyOrder("climb.txt", "escape.txt");
+        assertThat(result.errors()).singleElement(as(STRING)).startsWith("../../../.bashrc.txt:");
+        assertThat(downloadedNames(p.id())).containsExactlyInAnyOrder("forms/climb.txt", "forms/escape.txt")
+                .allSatisfy(name -> assertThat(name).doesNotContain("..").doesNotContain("\\"));
+    }
+
     @Test
     void theDownloadedZipUploadsAgain() throws Exception {
         GeneratorProjectDto p = project("Zip", false);
