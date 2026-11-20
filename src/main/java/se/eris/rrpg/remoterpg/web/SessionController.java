@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.web;
 
 import se.eris.rrpg.remoterpg.service.ObjectImportService;
 
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -148,7 +149,7 @@ public class SessionController {
      */
     @PostMapping("/sessions/join")
     public SessionInfo join(@Valid @RequestBody JoinSessionRequest request, HttpServletRequest httpRequest) {
-        JoinThrottle.Attempt attempt = joinThrottle.attempt(httpRequest.getRemoteAddr());
+        JoinThrottle.Attempt attempt = joinThrottle.attempt(browserOf(httpRequest), httpRequest.getRemoteAddr());
         SessionService.JoinResult result;
         try {
             result = sessions.join(request, users.currentUserId(httpRequest).orElse(null));
@@ -175,7 +176,7 @@ public class SessionController {
      */
     @GetMapping("/sessions/invite/{joinCode}")
     public InviteInfo invite(@PathVariable String joinCode, HttpServletRequest httpRequest) {
-        JoinThrottle.Attempt attempt = joinThrottle.attempt(httpRequest.getRemoteAddr());
+        JoinThrottle.Attempt attempt = joinThrottle.attempt(browserOf(httpRequest), httpRequest.getRemoteAddr());
         if (joinCode.length() > 16) { // as long as a join code may be when joining
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No session with that join code");
         }
@@ -193,6 +194,22 @@ public class SessionController {
         }
         attempt.cleared();
         return invite;
+    }
+
+    /**
+     * What tells this browser apart for the join throttle: its CSRF cookie, which it sends with every join. Null when
+     * it sent none.
+     */
+    private static String browserOf(HttpServletRequest request) {
+        if (request.getCookies() == null) {
+            return null;
+        }
+        for (Cookie cookie : request.getCookies()) {
+            if (cookie.getName().equals("XSRF-TOKEN")) {
+                return cookie.getValue();
+            }
+        }
+        return null;
     }
 
     /** Who am I? Lets the SPA resume after a page reload. */

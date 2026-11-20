@@ -11,95 +11,133 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
 /**
- * Limits guessing join codes: a client (by address) that has entered {@code max-failures} wrong codes within the
- * window must wait until the oldest of them is out of it. Joining with a right code is never counted, so a table of
- * players behind one address is not held up. Behind the reverse proxy the address is the one it forwards.
+ * Limits guessing join codes. Wrong codes within the window are counted three ways, and an attempt is refused (429)
+ * while any of them is used up:
+ * <ul>
+ *     <li>per browser, {@code max-failures} (10): a player who mistypes waits, nobody else does;</li>
+ *     <li>per address, also {@code max-failures}, except addresses that stand for many people
+ *     ({@code shared-addresses}): behind Docker Desktop on a Mac every player arrives from its gateway, and counting
+ *     that address would let one person's typos lock everybody out;</li>
+ *     <li>for the whole server, {@code max-failures-total} (300): however the guesses are spread over browsers and
+ *     addresses, guessing a code (one of 31<sup>8</sup>) stays out of reach.</li>
+ * </ul>
+ * A browser is told apart by a value it sends with every join, its CSRF cookie: it costs the server nothing to keep,
+ * and a guesser who changes it still meets the other two limits. Joining with a right code is never counted, so a
+ * table of players behind one address is not held up.
  */
 @Component
 public class JoinThrottle {
 
     private final int maxFailures;
+    private final int maxFailuresTotal;
+    private final Set<String> sharedAddresses;
     private final Duration window;
     private final Clock clock;
-    /** Per client address, the times of their recent wrong codes, oldest first. */
+    /** The recent wrong codes per browser and per address ("b:" and "a:" before the key), oldest first. */
     private final Map<String, Deque<Instant>> failures = new ConcurrentHashMap<>();
+    /** The recent wrong codes of the whole server. */
+    private final Deque<Instant> total = new ArrayDeque<>();
 
     @Autowired
     public JoinThrottle(@Value("${rrpg.join.max-failures:10}") int maxFailures,
+                        @Value("${rrpg.join.max-failures-total:300}") int maxFailuresTotal,
+                        @Value("${rrpg.join.shared-addresses:}") Set<String> sharedAddresses,
                         @Value("${rrpg.join.window:10m}") Duration window) {
-        this(maxFailures, window, Clock.systemUTC());
+        this(maxFailures, maxFailuresTotal, sharedAddresses, window, Clock.systemUTC());
     }
 
-    JoinThrottle(int maxFailures, Duration window, Clock clock) {
+    JoinThrottle(int maxFailures, int maxFailuresTotal, Set<String> sharedAddresses, Duration window, Clock clock) {
         this.maxFailures = maxFailures;
+        this.maxFailuresTotal = maxFailuresTotal;
+        this.sharedAddresses = sharedAddresses.stream().map(String::strip).filter(a -> !a.isEmpty())
+                .collect(Collectors.toUnmodifiableSet());
         this.window = window;
         this.clock = clock;
     }
 
     /**
-     * Starts a join attempt, counted as a wrong code until {@link Attempt#cleared} says it was not one; refuses with
-     * 429 Too Many Requests while the client has used up its wrong codes. Counting first, in one step with the check,
-     * keeps many guesses sent at once from all passing the check before any of them is counted.
+     * Starts a join attempt from the browser (null when it sent nothing to tell it by) at the address, counted as a
+     * wrong code until {@link Attempt#cleared} says it was not one; refuses with 429 Too Many Requests while one of the
+     * limits is used up. Counting first, in one step with the check, keeps many guesses sent at once from all passing
+     * the check before any of them is counted.
      */
-    public Attempt attempt(String client) {
-        while (true) {
-            Deque<Instant> recent = failures.computeIfAbsent(client, _ -> new ArrayDeque<>());
-            synchronized (recent) {
-                if (failures.get(client) != recent) {
-                    continue; // swept away meanwhile: count in the one there is now
-                }
-                forgetOld(recent);
-                if (recent.size() >= maxFailures) {
-                    throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
-                            "Too many wrong join codes; try again in a few minutes");
-                }
-                Instant at = clock.instant();
-                recent.addLast(at);
-                return new Attempt(recent, at);
+    public Attempt attempt(String browser, String address) {
+        synchronized (total) {
+            Instant now = clock.instant();
+            forgetOld(total, now);
+            if (total.size() >= maxFailuresTotal) {
+                throw tooMany("Too many wrong join codes have been tried lately; try again in a few minutes");
             }
+            List<Deque<Instant>> counted = new ArrayList<>();
+            counted.add(total);
+            if (browser != null && !browser.isBlank()) {
+                counted.add(failures.computeIfAbsent("b:" + browser, _ -> new ArrayDeque<>()));
+            }
+            if (address != null && !sharedAddresses.contains(address)) {
+                counted.add(failures.computeIfAbsent("a:" + address, _ -> new ArrayDeque<>()));
+            }
+            for (Deque<Instant> recent : counted.subList(1, counted.size())) {
+                forgetOld(recent, now);
+                if (recent.size() >= maxFailures) {
+                    throw tooMany("Too many wrong join codes; try again in a few minutes");
+                }
+            }
+            counted.forEach(recent -> recent.addLast(now));
+            return new Attempt(counted, now);
         }
     }
 
+    private static ResponseStatusException tooMany(String message) {
+        return new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS, message);
+    }
+
     /** A join attempt, counted as a wrong code unless it is cleared. */
-    public static final class Attempt {
-        private final Deque<Instant> recent;
+    public final class Attempt {
+        private final List<Deque<Instant>> counted;
         private final Instant at;
 
-        private Attempt(Deque<Instant> recent, Instant at) {
-            this.recent = recent;
+        private Attempt(List<Deque<Instant>> counted, Instant at) {
+            this.counted = counted;
             this.at = at;
         }
 
         /** The code was right (or the request failed for another reason): it no longer counts. */
         public void cleared() {
-            synchronized (recent) {
-                recent.removeFirstOccurrence(at);
+            synchronized (total) {
+                counted.forEach(recent -> recent.removeFirstOccurrence(at));
             }
         }
     }
 
-    /** Forgets clients whose wrong codes are all out of the window, so the map does not keep growing. */
+    /** Forgets browsers and addresses whose wrong codes are all out of the window, so the map does not keep growing. */
     @Scheduled(fixedRate = 60_000)
     public void sweep() {
-        failures.entrySet().removeIf(entry -> {
-            synchronized (entry.getValue()) {
-                forgetOld(entry.getValue());
-                return entry.getValue().isEmpty();
-            }
-        });
+        synchronized (total) {
+            Instant now = clock.instant();
+            forgetOld(total, now);
+            failures.values().removeIf(recent -> {
+                forgetOld(recent, now);
+                return recent.isEmpty();
+            });
+        }
     }
 
+    /** How many browsers and addresses have recent wrong codes. */
     int clients() {
         return failures.size();
     }
 
-    private void forgetOld(Deque<Instant> recent) {
-        Instant cutoff = clock.instant().minus(window);
+    private void forgetOld(Deque<Instant> recent, Instant now) {
+        Instant cutoff = now.minus(window);
         while (!recent.isEmpty() && !recent.peekFirst().isAfter(cutoff)) {
             recent.removeFirst();
         }

@@ -337,7 +337,9 @@ Environment variables used by the app:
 | `TELEGRAM_BOT_TOKEN`                       | (empty)                                      | Telegram sign-in: the bot's token; empty leaves it out |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | (empty)                                      | Google OAuth client, used by the `prod` profile        |
 | `RRPG_IMAGES_PLAYERCAMPAIGNLIMIT`          | `1GB`                                        | Players may upload while a campaign's images are below |
-| `RRPG_JOIN_MAXFAILURES`                    | `10`                                         | Wrong join codes an address may try per window         |
+| `RRPG_JOIN_MAXFAILURES`                    | `10`                                         | Wrong join codes a browser, or an address, may try per window |
+| `RRPG_JOIN_MAXFAILURESTOTAL`               | `300`                                        | Wrong join codes the whole server takes per window     |
+| `RRPG_JOIN_SHARED_ADDRESSES`               | (empty; Compose: `192.168.65.1`)             | Addresses of many people, not counted on their own: behind Docker Desktop on a Mac every player arrives from its gateway |
 | `RRPG_JOIN_WINDOW`                         | `10m`                                        | That window                                            |
 
 The Google sign-in gate for hosting is on only with the `prod` profile (`SPRING_PROFILES_ACTIVE=prod`); see

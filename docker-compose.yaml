@@ -39,7 +39,12 @@ services:
       DB_URL: jdbc:postgresql://db:5432/remoterpg
       DB_USER: remoterpg
       DB_PASSWORD: ${POSTGRES_PASSWORD}
-      SERVER_FORWARD_HEADERS_STRATEGY: framework
+      # The client address and https come from Caddy's X-Forwarded-For and X-Forwarded-Proto, believed only from a
+      # proxy on a private network (Caddy here); a client cannot set them, nor a Forwarded header (Caddy drops it).
+      SERVER_FORWARD_HEADERS_STRATEGY: native
+      # Addresses that stand for many people, which the join throttle does not count on their own (see README). Docker
+      # Desktop on a Mac hands every player to Caddy from its gateway, 192.168.65.1.
+      RRPG_JOIN_SHARED_ADDRESSES: ${RRPG_JOIN_SHARED_ADDRESSES:-192.168.65.1}
       SERVER_SERVLET_SESSION_COOKIE_SECURE: "true"
       # Set SPRING_PROFILES_ACTIVE=prod (in .env) to require a Google sign-in for hosting a game.
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}
