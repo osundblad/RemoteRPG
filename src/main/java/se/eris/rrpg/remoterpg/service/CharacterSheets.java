@@ -366,10 +366,11 @@ public class CharacterSheets {
     public List<Change> grantAllHeldExperience(ParticipantPrincipal actor, UUID sessionId) {
         Access.requireGm(actor, sessionId);
         List<Change> changes = new ArrayList<>();
+        Context context = context(sessionId); // read once for every sheet
         for (CharacterSheet sheet : sheets.findBySessionIdForUpdate(sessionId)) {
             if (grant(sheet)) {
                 sheets.save(sheet);
-                changes.add(change(sessionId, sheet.getCharacterId(), sheet));
+                changes.add(change(context, sheet.getCharacterId(), sheet, false));
             }
         }
         return changes;
@@ -429,10 +430,11 @@ public class CharacterSheets {
      */
     public List<Change> refreshSheets(UUID sessionId) {
         List<Change> changes = new ArrayList<>();
+        Context context = context(sessionId); // read once for every sheet
         for (CharacterSheet sheet : sheets.findBySessionIdForUpdate(sessionId)) {
             rematch(sheet);
             sheets.save(sheet);
-            changes.add(change(sessionId, sheet.getCharacterId(), sheet));
+            changes.add(change(context, sheet.getCharacterId(), sheet, false));
         }
         return changes;
     }
@@ -546,8 +548,9 @@ public class CharacterSheets {
         for (GameSession session : sessions.findByRulesContaining(projectId.toString())) {
             CampaignRules rules = session.getRules();
             if (rules.tablesProjectIds().contains(projectId) && !rules.derivedValues().isEmpty()) {
+                Context context = context(session.getId());
                 for (CharacterSheet sheet : sheets.findBySessionId(session.getId())) {
-                    changes.add(change(session.getId(), sheet.getCharacterId(), sheet));
+                    changes.add(change(context, sheet.getCharacterId(), sheet, false));
                 }
             }
         }
@@ -581,6 +584,7 @@ public class CharacterSheets {
         Map<String, String> renames = new HashMap<>();
         newByOldName.forEach((old, name) -> renames.put(key(old), name));
         List<Change> changes = new ArrayList<>();
+        Context context = context(sessionId); // read once for every sheet
         for (CharacterSheet sheet : sheets.findBySessionIdForUpdate(sessionId)) {
             List<SkillValue> list = new ArrayList<>(sheet.getSkills());
             Set<String> had = list.stream().map(s -> key(s.name())).collect(Collectors.toSet());
@@ -597,7 +601,7 @@ public class CharacterSheets {
             if (changed) {
                 sheet.setSkills(List.copyOf(list));
                 sheets.save(sheet);
-                changes.add(change(sessionId, sheet.getCharacterId(), sheet));
+                changes.add(change(context, sheet.getCharacterId(), sheet, false));
             }
         }
         return changes;
@@ -1024,12 +1028,21 @@ public class CharacterSheets {
 
     /** @param described whether the description changed, which every token of the character then shows */
     private Change change(UUID sessionId, UUID characterId, CharacterSheet sheet, boolean described) {
-        Context context = context(sessionId);
+        return change(context(sessionId), characterId, sheet, described);
+    }
+
+    /**
+     * As {@link #change(UUID, UUID, CharacterSheet, boolean)}, with the campaign's context read already: a change to
+     * every sheet of a campaign reads it once.
+     */
+    private Change change(Context context, UUID characterId, CharacterSheet sheet, boolean described) {
+        UUID sessionId = context.session().getId();
         List<TokenWound> wounds = wounds(context, sheet);
         List<TokenWeapon> weapons = weapons(sheet);
         List<BoardEvent> tokenEvents = new ArrayList<>();
         Set<UUID> owners = new HashSet<>();
-        for (Token token : tokens.findByCharacterId(characterId)) {
+        List<Token> characterTokens = tokens.findByCharacterId(characterId);
+        for (Token token : characterTokens) {
             if (token.getType() == TokenType.PC && token.getOwnerParticipantId() != null) {
                 owners.add(token.getOwnerParticipantId());
             }
@@ -1043,8 +1056,8 @@ public class CharacterSheets {
                 tokenEvents.add(event);
             }
         }
-        return new Change(sessionId, BoardEvent.sheetChanged(dto(characterId, sheet, true)),
-                BoardEvent.sheetChanged(dto(characterId, sheet, false)), owners, tokenEvents);
+        return new Change(sessionId, BoardEvent.sheetChanged(dto(characterId, characterTokens, sheet, true)),
+                BoardEvent.sheetChanged(dto(characterId, characterTokens, sheet, false)), owners, tokenEvents);
     }
 
     private BoardEvent setWounds(Token token, List<TokenWound> wounds, List<TokenWeapon> weapons) {
