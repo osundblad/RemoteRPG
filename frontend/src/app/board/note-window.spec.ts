@@ -29,6 +29,19 @@ describe('NoteWindow', () => {
     return { fixture, el, trash, dialogButton, deletes: () => deletes };
   }
 
+  it('says plainly who sees each text, and tells the formatting in a tooltip', () => {
+    const { el } = setup({});
+    const fields = [...el.querySelectorAll('label.field')].filter((f) =>
+      f.querySelector('textarea'),
+    );
+    expect(fields.map((f) => f.querySelector('span')?.textContent?.trim())).toEqual([
+      'Shown to players once revealed',
+      'Only for you (GM)',
+    ]);
+    expect(el.textContent).not.toContain('markdown');
+    expect(fields[0].querySelector('textarea')?.title).toContain('**bold**');
+  });
+
   it('follows a reveal or hide made elsewhere, so an edit here does not undo it', () => {
     const { fixture, el } = setup({ title: 'Altar' });
     const changes: { revealed: boolean }[] = [];

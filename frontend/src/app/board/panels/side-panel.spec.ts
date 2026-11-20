@@ -686,6 +686,27 @@ describe('SidePanel rules and map options', () => {
     expect(turns).toEqual([true]);
   });
 
+  it("tells the Map section's fog box which PCs see nothing, and passes Activate all on", () => {
+    const { fixture, root } = setup('GM');
+    const tokens = [
+      { id: 't1', label: 'Ada', type: 'PC', visionRadius: 0 },
+      { id: 't2', label: 'Bo', type: 'PC', visionRadius: 6 },
+      { id: 't3', label: 'Orc', type: 'NPC', visionRadius: 0 },
+    ];
+    fixture.componentRef.setInput('map', { ...town, fogEnabled: true, tokens });
+    const activated: string[][] = [];
+    fixture.componentInstance.activateVision.subscribe((ids) => activated.push(ids));
+    clickStrip(fixture, root, section_Map);
+
+    expect(root.querySelector('app-map-rules-panel [role=status]')?.textContent).toContain(
+      'Ada sees nothing',
+    );
+    [...root.querySelectorAll<HTMLButtonElement>('app-map-rules-panel button')]
+      .find((b) => b.textContent?.includes('Activate all'))!
+      .click();
+    expect(activated).toEqual([['t1']]);
+  });
+
   it('has no map options while there is no map', () => {
     const { fixture, root } = setup('GM');
     clickStrip(fixture, root, section_Map);

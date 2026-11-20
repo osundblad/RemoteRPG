@@ -660,6 +660,8 @@ export class TokenList {
   /** The viewer's participant id, for the tokens they may mark as acted. */
   readonly selfId = input<string | null>(null);
   readonly isGm = input(false);
+  /** The GM looking at the board as the players see it, who is told that already and has no PC of their own. */
+  readonly previewing = input(false);
   /** Vision only matters under fog of war, so a PC without it is flagged only then. */
   readonly fogEnabled = input(false);
   /** The vision, in squares, the map gives a PC when its vision is activated. */
@@ -923,6 +925,7 @@ export class TokenList {
   protected readonly withoutPc = computed(
     () =>
       !this.isGm() &&
+      !this.previewing() &&
       !this.tokens().some((t) => t.type === 'PC' && t.ownerParticipantId === this.selfId()),
   );
 

@@ -1,14 +1,16 @@
-import { Component, input, output } from '@angular/core';
-import { MapInfo, MAX_VISION_RADIUS } from '../../core/models';
+import { Component, computed, input, output, signal } from '@angular/core';
+import { MapInfo, MAX_VISION_RADIUS, Token } from '../../core/models';
+import { ConfirmDialog } from '../confirm-dialog';
 import { InfoTip } from '../../ui/info-tip';
 
 /**
- * GM: the options of the shown map in the Map panel: fog of war (with its default vision), turns and PC/NPC states.
+ * GM: the options of the shown map in the Map panel: fog of war (with its default vision, the PCs that see nothing
+ * and the reset of what the players explored), turns and PC/NPC states.
  * Each map has its own; what applies to the whole campaign is under Rules.
  */
 @Component({
   selector: 'app-map-rules-panel',
-  imports: [InfoTip],
+  imports: [ConfirmDialog, InfoTip],
   template: `
     @let m = map();
     <fieldset>
@@ -67,7 +69,34 @@ import { InfoTip } from '../../ui/info-tip';
           (change)="changeDefaultVision($event)"
         />
       </label>
+      @if (m.fogEnabled) {
+        @if (pcsWithoutVision().length) {
+          <p class="hint" role="status">
+            {{ blindNames() }} {{ pcsWithoutVision().length === 1 ? 'sees' : 'see' }} nothing:
+            vision is off.
+          </p>
+          <button type="button" class="small" (click)="activateVision.emit(blindIds())">
+            Activate all ({{ m.defaultVisionRadius }} squares)
+          </button>
+        }
+        <button
+          type="button"
+          class="small"
+          title="Forget everything the players have explored. With Auto update they keep what the PCs can see right now; without it they see nothing until you press Update FoW"
+          (click)="confirmingReset.set(true)"
+        >
+          Reset explored areas...
+        </button>
+      }
     </fieldset>
+    <app-confirm-dialog
+      [open]="confirmingReset()"
+      heading="Reset explored areas?"
+      message="The players forget everything they have explored on this map. This cannot be undone."
+      confirmLabel="Reset"
+      (confirmed)="confirmingReset.set(false); resetExploration.emit()"
+      (cancelled)="confirmingReset.set(false)"
+    />
     <fieldset>
       <legend>Turns</legend>
       <label class="field check">
@@ -134,6 +163,14 @@ import { InfoTip } from '../../ui/info-tip';
       gap: var(--space-sm);
     }
 
+    fieldset > .hint {
+      margin: 0;
+    }
+
+    fieldset > button {
+      align-self: flex-start;
+    }
+
     fieldset {
       display: flex;
       flex-direction: column;
@@ -147,6 +184,22 @@ import { InfoTip } from '../../ui/info-tip';
   `,
 })
 export class MapRulesPanel {
+  /** The shown map's PCs whose vision is off, who see nothing while fog of war is on. */
+  readonly pcsWithoutVision = input<readonly Token[]>([]);
+  /** Activate the vision (the map's default) of these PCs. */
+  readonly activateVision = output<string[]>();
+  /** Forget what the players have explored on the map (asked first). */
+  readonly resetExploration = output<void>();
+  protected readonly confirmingReset = signal(false);
+  /** "Ada", "Ada and Bo", "Ada, Bo and Cy". */
+  protected readonly blindNames = computed(() => {
+    const names = this.pcsWithoutVision().map((t) => t.label);
+    return names.length < 2
+      ? names.join('')
+      : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+  });
+  protected readonly blindIds = computed(() => this.pcsWithoutVision().map((t) => t.id));
+
   /** The map being shown, whose options these are. */
   readonly map = input.required<MapInfo>();
   readonly fogSettingsChange = output<{ fogEnabled: boolean; autoRecalculateFog: boolean }>();

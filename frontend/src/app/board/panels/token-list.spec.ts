@@ -123,6 +123,8 @@ describe('TokenList', () => {
     const own = token('1', 'Pip', 'PC', { ownerParticipantId: 'alice' });
     expect(hint(setup([own], { selfId: 'alice' }).root)).toBeNull();
     expect(hint(setup([], { isGm: true }).root)).toBeNull();
+    // The GM in Player view is not a player without a PC.
+    expect(hint(setup([], { selfId: 'gm', previewing: true }).root)).toBeNull();
   });
 
   it('lets the GM list only the NPCs visible to players', () => {

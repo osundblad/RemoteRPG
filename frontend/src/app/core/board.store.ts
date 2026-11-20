@@ -1108,7 +1108,7 @@ export class BoardStore {
         this.lastError.set('Could not load the board.');
         return;
       }
-      this.lastError.set('Could not load the board. Trying again…');
+      this.lastError.set('Could not load the board. Trying again...');
       const pause = Math.min(SYNC_RETRY_MAX_MS, SYNC_RETRY_MS * 2 ** this.syncFailures++);
       setTimeout(() => {
         if (

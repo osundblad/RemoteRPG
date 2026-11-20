@@ -62,12 +62,22 @@ export interface NoteEdit {
             <span>Revealed to players</span>
           </label>
           <label class="field">
-            <span>Player section (markdown, shown when revealed)</span>
-            <textarea rows="5" [value]="playerText()" (input)="onPlayer($event)"></textarea>
+            <span>Shown to players once revealed</span>
+            <textarea
+              rows="5"
+              [title]="formatting"
+              [value]="playerText()"
+              (input)="onPlayer($event)"
+            ></textarea>
           </label>
           <label class="field">
-            <span>GM section (markdown, never shown to players)</span>
-            <textarea rows="5" [value]="gmText()" (input)="onGm($event)"></textarea>
+            <span>Only for you (GM)</span>
+            <textarea
+              rows="5"
+              [title]="formatting"
+              [value]="gmText()"
+              (input)="onGm($event)"
+            ></textarea>
           </label>
           @if (playerText().trim()) {
             <div class="preview">
@@ -201,6 +211,10 @@ export interface NoteEdit {
   `,
 })
 export class NoteWindow {
+  /** How the text may be formatted (Markdown), told as the fields' tooltip rather than in their labels. */
+  protected readonly formatting =
+    'Formatting: **bold**, *italic*, # heading, - list item, [link](https://...)';
+
   readonly note = input.required<Note>();
   readonly isGm = input.required<boolean>();
   readonly startX = input(120);

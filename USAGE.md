@@ -70,6 +70,9 @@ right panel, under whichever section you pick (alone, it fills the panel), and i
 icon then puts the cursor in the dice field. Press **Unpin** to make Dice a section like the others. The pin is
 remembered in your browser.
 
+**Play** on the left can be pinned the same way, at the top: **Pin** by its heading keeps Move, Fit view and **Update
+FoW** in view above whichever left section you pick (a PC's sheet, say, which selecting a PC brings up below it).
+
 **Help** at the right end of the top bar opens this guide in a new tab, so the game stays open in its own.
 
 ### The PC/NPC panel
@@ -305,9 +308,11 @@ cannot build walls or doors, and their drawings are never hidden by the fog.
 Players cannot cheat by walking their PCs around: unless **Auto update** (in the Fog of war box) is ticked, moving
 a PC reveals nothing. The field of vision and explored areas are only updated when the GM presses
 **Update FoW** in the left menu, just below Move. With the option on, they follow the PCs, and changes to walls, doors or vision,
-automatically. Auto recalculation is off by default. **Reset FoW** forgets everything the players have explored:
-with **Auto update** they keep what the PCs can see right now, without it, they see nothing until the GM presses
-**Update FoW**. Changing a map's picture starts a new exploration on that map; growing or shrinking the board keeps what has been explored on the squares that remain.
+automatically. Auto recalculation is off by default. **Reset explored areas...** in the Fog of war box (it asks
+first, and cannot be undone) forgets everything the players have explored: with **Auto update** they keep what the
+PCs can see right now, without it, they see nothing until the GM presses **Update FoW**. New PCs on a fogged map start
+with their vision off, so they reveal nothing where they are put; the Fog of war box names the PCs that see nothing
+and offers **Activate all** (the map's default vision). Changing a map's picture starts a new exploration on that map; growing or shrinking the board keeps what has been explored on the squares that remain.
 
 The hiding happens on the server: NPC tokens in the dark, drawings, walls and doors in unexplored areas are never
 sent to players, and unfound secret doors only ever reach them as plain walls, so inspecting the browser cannot

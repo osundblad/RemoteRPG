@@ -175,6 +175,23 @@ export function heldEraserFor(tool: Tool, canDraw: boolean, seesAsGm: boolean): 
 const TOOL_COLUMNS = 4;
 
 const SECTION_KEY = 'rrpg.toolbarSection';
+const PLAY_PINNED_KEY = 'rrpg.playPinned';
+
+function loadPlayPinned(): boolean {
+  try {
+    return localStorage.getItem(PLAY_PINNED_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function savePlayPinned(pinned: boolean): void {
+  try {
+    localStorage.setItem(PLAY_PINNED_KEY, String(pinned));
+  } catch {
+    // Remembering the layout is a convenience only.
+  }
+}
 const SECTION_ORDER_KEY = 'rrpg.toolbarOrder';
 
 export type ToolSection = 'Play' | 'Draw' | 'Walls' | 'Notes' | 'Sheet';
@@ -205,214 +222,247 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
       label="Tool sections"
       [sections]="strip()"
       [active]="shown()"
+      [pinned]="playPinned() ? 'Play' : null"
+      pinnedPlace="above"
       [reorderable]="true"
       (picked)="pick($event)"
       (moved)="moveSection($event.id, $event.target, $event.after)"
       (nudged)="nudgeSection($event.id, $event.delta)"
     />
 
-    @if (shown(); as section) {
-      <div
-        class="content"
-        [class.sheet]="section === 'Sheet'"
-        role="region"
-        [attr.aria-label]="section"
-      >
-        <h2 class="title">{{ section }}</h2>
-        @if (section === 'Play') {
-          <div class="tools view-tools">
-            <button
-              type="button"
-              class="grow"
-              [class.active]="tool() === 'select'"
-              (click)="tool.set('select')"
-              [title]="
-                isGm()
-                  ? 'Move tokens, pan the board. Press Alt while dragging to snap to the grid. Hold or Alt+click to ping; add Shift to pull everyone there'
-                  : 'Move tokens, pan the board. Press Alt while dragging to snap to the grid. Hold or Alt+click to ping'
-              "
-            >
-              Move
-            </button>
-            <button
-              type="button"
-              class="icon"
-              aria-label="Fit view"
-              (click)="fitView.emit()"
-              title="Fit the whole board in the window"
-            >
-              <app-icon name="fit-view" />
-            </button>
+    @if (shown() || playPinned()) {
+      <div class="column" [class.sheet]="shown() === 'Sheet'">
+        @if (playPinned()) {
+          <div class="content dock" role="region" aria-label="Play">
+            <div class="head">
+              <h2 class="title">Play</h2>
+              <ng-container *ngTemplateOutlet="playPin" />
+            </div>
+            <ng-container *ngTemplateOutlet="playTools" />
           </div>
-          @if (isGm() && fogEnabled()) {
-            <div class="tools fow-tools">
-              @if (!autoRecalculateFog()) {
-                <button
-                  type="button"
-                  class="icon"
-                  aria-label="Update FoW"
-                  (click)="recalculateFog.emit()"
-                  title="Recalculate the field of vision and explored areas from where the PCs stand now"
-                >
-                  <app-icon name="update-fog" />
-                </button>
-              }
-              <button
-                type="button"
-                class="icon"
-                aria-label="Reset FoW"
-                (click)="resetExploration.emit()"
-                title="Forget everything the players have explored. With Auto update they keep what the PCs can see right now; without it they see nothing until you press Update FoW"
-              >
-                <app-icon name="reset-fog" />
-              </button>
-            </div>
-          }
-          <p class="hint">
-            @if (touchScreen) {
-              Pinch with two fingers to zoom, and drag the background to pan. Hold a finger still on
-              the board to ping.
-            } @else {
-              Scroll to zoom. Drag the background (or use the right mouse button) to pan. Ctrl+Z
-              (Cmd+Z on a Mac) undoes what you did last: a move, a drawing, a wall or a deletion.
-            }
-          </p>
         }
-
-        @if (section === 'Draw') {
-          <div class="group">
-            <div class="tools compact">
-              @for (b of drawButtons(); track b.tool) {
-                <ng-container *ngTemplateOutlet="toolButton; context: { $implicit: b }" />
+        @if (shown(); as section) {
+          <div class="content" role="region" [attr.aria-label]="section">
+            <div class="head">
+              <h2 class="title">{{ section }}</h2>
+              @if (section === 'Play') {
+                <ng-container *ngTemplateOutlet="playPin" />
               }
             </div>
-            <ng-container *ngTemplateOutlet="toolCaption; context: { $implicit: drawButtons() }" />
-            <app-color-palette
-              [(color)]="penColor"
-              [presetColors]="presetColors()"
-              [(recent)]="penRecent"
-              alpha
-              (picked)="pickDrawTool()"
-            />
-            <label class="field"
-              >Width {{ penWidth() }}
-              <input
-                type="range"
-                min="1"
-                [max]="maxPenWidth()"
-                [value]="penWidth()"
-                (input)="penWidth.set(+valueOf($event))"
-              />
-            </label>
-            <div class="clear-row" role="group" aria-label="Clear drawings">
-              <span class="clear-label">Clear drawings</span>
-              <button
-                type="button"
-                class="small"
-                aria-label="Clear my drawings"
-                [disabled]="!hasMyDrawings()"
-                (click)="clearMyDrawings.emit()"
-                title="Clear my drawings: remove everything you have drawn on this map"
-              >
-                Mine
-              </button>
-              <button
-                type="button"
-                class="small"
-                aria-label="Clear player drawings"
-                [disabled]="!hasPlayerDrawings()"
-                (click)="clearPlayerDrawings.emit()"
-                title="Clear player drawings: remove everything the players have drawn on this map"
-              >
-                Players'
-              </button>
+            @if (section === 'Play') {
+              <ng-container *ngTemplateOutlet="playTools" />
+              <p class="hint">
+                @if (touchScreen) {
+                  Pinch with two fingers to zoom, and drag the background to pan. Hold a finger
+                  still on the board to ping.
+                } @else {
+                  Scroll to zoom. Drag the background (or use the right mouse button) to pan. Ctrl+Z
+                  (Cmd+Z on a Mac) undoes what you did last: a move, a drawing, a wall or a
+                  deletion.
+                }
+              </p>
+            }
+
+            @if (section === 'Draw') {
+              <div class="group">
+                <div class="tools compact">
+                  @for (b of drawButtons(); track b.tool) {
+                    <ng-container *ngTemplateOutlet="toolButton; context: { $implicit: b }" />
+                  }
+                </div>
+                <ng-container
+                  *ngTemplateOutlet="toolCaption; context: { $implicit: drawButtons() }"
+                />
+                <app-color-palette
+                  [(color)]="penColor"
+                  [presetColors]="presetColors()"
+                  [(recent)]="penRecent"
+                  alpha
+                  (picked)="pickDrawTool()"
+                />
+                <label class="field"
+                  >Width {{ penWidth() }}
+                  <input
+                    type="range"
+                    min="1"
+                    [max]="maxPenWidth()"
+                    [value]="penWidth()"
+                    (input)="penWidth.set(+valueOf($event))"
+                  />
+                </label>
+                <div class="clear-row" role="group" aria-label="Clear drawings">
+                  <span class="clear-label">Clear drawings</span>
+                  <button
+                    type="button"
+                    class="small"
+                    aria-label="Clear my drawings"
+                    [disabled]="!hasMyDrawings()"
+                    (click)="clearMyDrawings.emit()"
+                    title="Clear my drawings: remove everything you have drawn on this map"
+                  >
+                    Mine
+                  </button>
+                  <button
+                    type="button"
+                    class="small"
+                    aria-label="Clear player drawings"
+                    [disabled]="!hasPlayerDrawings()"
+                    (click)="clearPlayerDrawings.emit()"
+                    title="Clear player drawings: remove everything the players have drawn on this map"
+                  >
+                    Players'
+                  </button>
+                  @if (isGm()) {
+                    <button
+                      type="button"
+                      class="small"
+                      aria-label="Clear all drawings"
+                      [disabled]="!hasDrawings()"
+                      (click)="clearAllDrawings.emit()"
+                      title="Clear all drawings: remove every drawing on this map, yours and the players'"
+                    >
+                      All
+                    </button>
+                  }
+                </div>
+              </div>
+            }
+
+            @if (section === 'Walls') {
+              <div class="group">
+                <div class="tools compact">
+                  @for (b of wallButtons; track b.tool) {
+                    <ng-container *ngTemplateOutlet="toolButton; context: { $implicit: b }" />
+                  }
+                </div>
+                <ng-container
+                  *ngTemplateOutlet="toolCaption; context: { $implicit: wallButtons }"
+                />
+                <app-color-palette
+                  label="Wall color"
+                  [(color)]="wallColor"
+                  [presetColors]="wallPresetColors()"
+                  [(recent)]="wallRecent"
+                  (picked)="pickWallTool()"
+                />
+              </div>
+            }
+
+            @if (section === 'Notes') {
               @if (isGm()) {
                 <button
                   type="button"
-                  class="small"
-                  aria-label="Clear all drawings"
-                  [disabled]="!hasDrawings()"
-                  (click)="clearAllDrawings.emit()"
-                  title="Clear all drawings: remove every drawing on this map, yours and the players'"
+                  class="add-note"
+                  [attr.data-tool]="noteButton.tool"
+                  [class.active]="tool() === noteButton.tool"
+                  [attr.aria-pressed]="tool() === noteButton.tool"
+                  [title]="noteButton.title"
+                  (click)="tool.set(noteButton.tool)"
                 >
-                  All
+                  <app-icon [name]="noteButton.icon" [size]="16" /> Add note
                 </button>
+                @if (tool() === noteButton.tool) {
+                  <p class="tool-caption" role="status">
+                    <strong>{{ noteButton.label }}:</strong> {{ noteButton.hint }}
+                  </p>
+                }
               }
-            </div>
-          </div>
-        }
-
-        @if (section === 'Walls') {
-          <div class="group">
-            <div class="tools compact">
-              @for (b of wallButtons; track b.tool) {
-                <ng-container *ngTemplateOutlet="toolButton; context: { $implicit: b }" />
-              }
-            </div>
-            <ng-container *ngTemplateOutlet="toolCaption; context: { $implicit: wallButtons }" />
-            <app-color-palette
-              label="Wall color"
-              [(color)]="wallColor"
-              [presetColors]="wallPresetColors()"
-              [(recent)]="wallRecent"
-              (picked)="pickWallTool()"
-            />
-          </div>
-        }
-
-        @if (section === 'Notes') {
-          @if (isGm()) {
-            <button
-              type="button"
-              class="add-note"
-              [attr.data-tool]="noteButton.tool"
-              [class.active]="tool() === noteButton.tool"
-              [attr.aria-pressed]="tool() === noteButton.tool"
-              [title]="noteButton.title"
-              (click)="tool.set(noteButton.tool)"
-            >
-              <app-icon [name]="noteButton.icon" [size]="16" /> Add note
-            </button>
-            @if (tool() === noteButton.tool) {
-              <p class="tool-caption" role="status">
-                <strong>{{ noteButton.label }}:</strong> {{ noteButton.hint }}
-              </p>
-            }
-          }
-          <app-note-list
-            [notes]="notes()"
-            [isGm]="isGm()"
-            (opened)="noteOpened.emit($event)"
-            (revealChange)="noteRevealChange.emit($event)"
-            (deleteRequested)="noteDeleteRequested.emit($event)"
-          />
-        }
-
-        @if (section === 'Sheet') {
-          @if (sheetToken(); as token) {
-            @if (board(); as b) {
-              <app-character-sheet-panel
-                [token]="token"
-                [stats]="b.stats"
-                [skills]="b.skills"
-                [hitPoints]="b.hitPoints"
-                [trackExperience]="b.trackExperience ?? false"
-                [modifierStyle]="b.statModifierStyle ?? 'CHEVRON'"
-                [library]="b.gear ?? []"
-                [editing]="sheetEditingId() === token.id"
-                (editRequested)="sheetEditingId.set(token.id)"
-                (editingDone)="sheetEditingId.set(null)"
+              <app-note-list
+                [notes]="notes()"
+                [isGm]="isGm()"
+                (opened)="noteOpened.emit($event)"
+                (revealChange)="noteRevealChange.emit($event)"
+                (deleteRequested)="noteDeleteRequested.emit($event)"
               />
             }
-          } @else {
-            <p class="hint">
-              Select a PC or NPC to show its sheet here: stats, skills, hit points, gear and
-              weapons.
-            </p>
-          }
+
+            @if (section === 'Sheet') {
+              @if (sheetToken(); as token) {
+                @if (board(); as b) {
+                  <app-character-sheet-panel
+                    [token]="token"
+                    [stats]="b.stats"
+                    [skills]="b.skills"
+                    [hitPoints]="b.hitPoints"
+                    [trackExperience]="b.trackExperience ?? false"
+                    [modifierStyle]="b.statModifierStyle ?? 'CHEVRON'"
+                    [library]="b.gear ?? []"
+                    [editing]="sheetEditingId() === token.id"
+                    (editRequested)="sheetEditingId.set(token.id)"
+                    (editingDone)="sheetEditingId.set(null)"
+                  />
+                }
+              } @else {
+                <p class="hint">
+                  Select a PC or NPC to show its sheet here: stats, skills, hit points, gear and
+                  weapons.
+                </p>
+              }
+            }
+          </div>
         }
       </div>
     }
+
+    <!-- Move, Fit view and the fog buttons: the Play section, or pinned at the top above the section shown. -->
+    <ng-template #playTools>
+      <div class="tools view-tools">
+        <button
+          type="button"
+          class="grow"
+          [class.active]="tool() === 'select'"
+          (click)="tool.set('select')"
+          [title]="
+            isGm()
+              ? 'Move tokens, pan the board. Press Alt while dragging to snap to the grid. Hold or Alt+click to ping; add Shift to pull everyone there'
+              : 'Move tokens, pan the board. Press Alt while dragging to snap to the grid. Hold or Alt+click to ping'
+          "
+        >
+          Move
+        </button>
+        <button
+          type="button"
+          class="icon"
+          aria-label="Fit view"
+          (click)="fitView.emit()"
+          title="Fit the whole board in the window"
+        >
+          <app-icon name="fit-view" />
+        </button>
+      </div>
+      @if (isGm() && fogEnabled() && !autoRecalculateFog()) {
+        <div class="tools fow-tools">
+          <button
+            type="button"
+            class="icon"
+            aria-label="Update FoW"
+            (click)="recalculateFog.emit()"
+            title="Recalculate the field of vision and explored areas from where the PCs stand now"
+          >
+            <app-icon name="update-fog" />
+          </button>
+        </div>
+      }
+    </ng-template>
+
+    <!-- Pins Play at the top, above whichever section is shown, or takes it back among the sections. -->
+    <ng-template #playPin>
+      <button
+        type="button"
+        class="small pin"
+        [class.pinned]="playPinned()"
+        [attr.aria-pressed]="playPinned()"
+        aria-label="Keep Play in view"
+        [title]="
+          playPinned()
+            ? 'Unpin: Play becomes a section like the others again'
+            : 'Pin: keep Play in view above whichever section is shown'
+        "
+        (click)="setPlayPinned(!playPinned())"
+      >
+        <app-icon name="pin" [size]="14" /> {{ playPinned() ? 'Unpin' : 'Pin' }}
+      </button>
+    </ng-template>
 
     <!-- How to use the picked tool of a section's tool row, or a nudge to pick one. -->
     <ng-template #toolCaption let-buttons>
@@ -447,17 +497,53 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
       background: var(--panel);
     }
 
+    .column {
+      display: flex;
+      flex-direction: column;
+      width: var(--toolbar-width, 150px);
+      min-height: 0;
+    }
+
+    .column.sheet {
+      width: var(--sheet-width, 300px);
+    }
+
     .content {
       display: flex;
       flex-direction: column;
       gap: var(--space-sm);
-      width: var(--toolbar-width, 150px);
+      flex: 1 1 auto;
+      min-height: 0;
       padding: var(--space-md);
       overflow-y: auto;
     }
 
-    .content.sheet {
-      width: var(--sheet-width, 300px);
+    /* Pinned Play: as tall as its buttons, above the section shown. */
+    .dock {
+      flex: 0 0 auto;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .dock:only-child {
+      flex: 1 1 auto;
+      border-bottom: none;
+    }
+
+    .head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-xs);
+    }
+
+    .pin {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-xs);
+    }
+
+    .pin.pinned {
+      color: var(--accent);
     }
 
     /*
@@ -468,8 +554,7 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
       :host {
         position: relative;
       }
-      .content,
-      .content.sheet {
+      .column {
         position: absolute;
         top: 0;
         bottom: 0;
@@ -554,7 +639,7 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
     }
   `,
   host: {
-    '[class.collapsed]': 'shown() === null',
+    '[class.collapsed]': 'shown() === null && !playPinned()',
   },
 })
 export class BoardToolbar {
@@ -577,7 +662,6 @@ export class BoardToolbar {
   readonly clearAllDrawings = output<void>();
   readonly fitView = output<void>();
   readonly recalculateFog = output<void>();
-  readonly resetExploration = output<void>();
   /** The PC/NPC whose sheet the Sheet section shows; null until one is selected. */
   readonly sheetToken = input<Token | null>(null);
   /** The campaign's stats, skills, HP rules and gear, for the sheet. */
@@ -655,14 +739,38 @@ export class BoardToolbar {
   protected readonly strip = computed(() => this.sections().map((name) => TOOL_SECTIONS[name]));
   /** The section picked last, remembered across page loads; null while the toolbar is hidden. */
   private readonly picked = signal(loadSection<ToolSection>(SECTION_KEY, 'Play'));
-  /** The picked section, or Play when the viewer does not have the one picked (drawing was taken away, say). */
+  /**
+   * The picked section, or Play when the viewer does not have the one picked (drawing was taken away, say); none while
+   * Play is picked and pinned, as it shows at the top already.
+   */
   protected readonly shown = computed<ToolSection | null>(() => {
     const picked = this.picked();
-    return picked === null ? null : this.sections().includes(picked) ? picked : 'Play';
+    const section = picked === null ? null : this.sections().includes(picked) ? picked : 'Play';
+    return section === 'Play' && this.playPinned() ? null : section;
   });
 
-  /** Shows the section of the clicked icon; clicking the shown one hides the toolbar. */
+  /** Whether Play stays in view at the top, above the section shown; remembered in this browser. */
+  readonly playPinned = signal(loadPlayPinned());
+
+  /**
+   * Pins Play at the top, or takes it back among the sections. Pinning from the Play section leaves Play alone in the
+   * panel until another section is picked; unpinning shows Play as the section it was.
+   */
+  protected setPlayPinned(pinned: boolean): void {
+    this.playPinned.set(pinned);
+    savePlayPinned(pinned);
+    if (pinned && this.picked() === 'Play') {
+      this.show(null);
+    } else if (!pinned && this.shown() === null) {
+      this.show('Play');
+    }
+  }
+
+  /** Shows the section of the clicked icon; clicking the shown one hides it. Pinned Play is in view already. */
   protected pick(id: string): void {
+    if (id === 'Play' && this.playPinned()) {
+      return;
+    }
     this.show(this.shown() === id ? null : (id as ToolSection));
   }
 

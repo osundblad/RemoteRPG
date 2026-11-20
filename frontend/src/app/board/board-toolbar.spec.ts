@@ -98,7 +98,7 @@ describe('BoardToolbar', () => {
     fixture.detectChanges();
     const root = fixture.nativeElement as HTMLElement;
     /** The buttons of the shown section, without the strip's. */
-    const buttons = [...root.querySelectorAll('.content button')] as HTMLButtonElement[];
+    const buttons = [...root.querySelectorAll('.content button:not(.pin)')] as HTMLButtonElement[];
     return { fixture, buttons };
   }
 
@@ -116,13 +116,64 @@ describe('BoardToolbar', () => {
     const root = fixture.nativeElement as HTMLElement;
     root.querySelector<HTMLButtonElement>(`[aria-label="${section} section"]`)!.click();
     fixture.detectChanges();
-    return [...root.querySelectorAll('.content button')] as HTMLButtonElement[];
+    return [...root.querySelectorAll('.content button:not(.pin)')] as HTMLButtonElement[];
   }
+
+  describe('pinning Play', () => {
+    const regions = (root: HTMLElement) =>
+      [...root.querySelectorAll('.content')].map((c) => c.getAttribute('aria-label'));
+    const pin = (fixture: ReturnType<typeof create>['fixture']) => {
+      (fixture.nativeElement as HTMLElement)
+        .querySelector<HTMLButtonElement>('button.pin')!
+        .click();
+      fixture.detectChanges();
+    };
+
+    it('keeps Play at the top, without its hint, above whichever section is picked', () => {
+      const { fixture } = create(true, true);
+      const root = fixture.nativeElement as HTMLElement;
+      pin(fixture);
+      expect(regions(root)).toEqual(['Play']);
+      expect(root.querySelector('[aria-label="Play section"]')?.getAttribute('title')).toBe(
+        'Play (pinned above the other sections)',
+      );
+      expect(root.querySelector('.dock .hint')).toBeNull();
+      expect(root.querySelector('.dock [aria-label="Update FoW"]')).not.toBeNull();
+
+      open(fixture, 'Draw');
+      expect(regions(root)).toEqual(['Play', 'Draw']);
+      open(fixture, 'Draw');
+      expect(regions(root)).toEqual(['Play']);
+      expect(root.classList).not.toContain('collapsed');
+      // Its own icon does not hide it.
+      open(fixture, 'Play');
+      expect(regions(root)).toEqual(['Play']);
+    });
+
+    it('remembers the pin, and unpinning makes Play a section again', () => {
+      const first = create(true, false).fixture;
+      pin(first);
+      open(first, 'Notes');
+      TestBed.resetTestingModule();
+
+      const { fixture } = create(true, false);
+      const root = fixture.nativeElement as HTMLElement;
+      expect(regions(root)).toEqual(['Play', 'Notes']);
+      pin(fixture); // the dock's button now unpins
+      expect(regions(root)).toEqual(['Notes']);
+      open(fixture, 'Notes');
+      expect(regions(root)).toEqual([]);
+      open(fixture, 'Play');
+      expect(regions(root)).toEqual(['Play']);
+      expect(root.querySelector('.content .hint')).not.toBeNull();
+    });
+  });
 
   it('shows one section at a time from the strip, hides when the shown icon is clicked and remembers it', () => {
     const { fixture } = create(true, true);
     const root = fixture.nativeElement as HTMLElement;
-    const title = () => root.querySelector('.content > .title')?.textContent?.trim() ?? null;
+    const title = () =>
+      root.querySelector('.content > .head > .title')?.textContent?.trim() ?? null;
     expect(stripLabels(root)).toEqual([
       'Play section',
       'Draw section',
@@ -173,7 +224,9 @@ describe('BoardToolbar', () => {
     fixture.componentInstance.sectionShown.subscribe((s) => shown.push(s));
     open(fixture, 'Sheet');
     TestBed.tick();
-    expect(root.querySelector('.content.sheet .hint')?.textContent).toContain('Select a PC or NPC');
+    expect(root.querySelector('.column.sheet .content .hint')?.textContent).toContain(
+      'Select a PC or NPC',
+    );
     expect(root.querySelector('app-character-sheet-panel')).toBeNull();
     expect(shown.at(-1)).toBe('Sheet');
   });
@@ -219,7 +272,7 @@ describe('BoardToolbar', () => {
     fixture.detectChanges();
     TestBed.tick();
     expect(shown.at(-1)).toBe('Sheet');
-    const sheet = root.querySelector('.content.sheet app-character-sheet-panel')!;
+    const sheet = root.querySelector('.column.sheet .content app-character-sheet-panel')!;
     expect(sheet.querySelector('legend')?.textContent?.trim()).toBe('Orc (NPC)');
 
     const edit = [...sheet.querySelectorAll('button')].find(
@@ -367,7 +420,7 @@ describe('BoardToolbar', () => {
     const gm = create(true, true);
     open(gm.fixture, 'Walls');
     const player = create(false, false).fixture.nativeElement as HTMLElement;
-    expect(player.querySelector('.content > .title')?.textContent?.trim()).toBe('Play');
+    expect(player.querySelector('.content > .head > .title')?.textContent?.trim()).toBe('Play');
   });
 
   const labelled = (buttons: HTMLButtonElement[], text: string) =>
@@ -389,11 +442,11 @@ describe('BoardToolbar', () => {
     const auto = create(true, true).fixture;
     auto.componentRef.setInput('autoRecalculateFog', true);
     auto.detectChanges();
-    const autoLabels = [...auto.nativeElement.querySelectorAll('.content button')].map(
+    const autoLabels = [...auto.nativeElement.querySelectorAll('.content button:not(.pin)')].map(
       (b: Element) => b.getAttribute('aria-label'),
     );
     expect(autoLabels).not.toContain('Update FoW');
-    expect(autoLabels).toContain('Reset FoW');
+    expect(autoLabels).not.toContain('Reset FoW');
 
     const { fixture, buttons } = create(true, true);
     let requests = 0;
@@ -402,20 +455,14 @@ describe('BoardToolbar', () => {
     expect(requests).toBe(1);
   });
 
-  it('offers Reset FoW next to Update FoW, hidden without fog, and asks to reset when pressed', () => {
+  it('offers just Update FoW in Play: the reset of explored areas is in the Map section', () => {
     const { buttons } = create(true, true);
-    // Move, Fit view, Update FoW, then Reset FoW.
-    expect(buttons[3].getAttribute('aria-label')).toBe('Reset FoW');
-    expect(labelled(create(true, false).buttons, 'Reset FoW')).toBeUndefined();
-    expect(
-      create(false, true).buttons.some((b) => b.getAttribute('aria-label') === 'Reset FoW'),
-    ).toBe(false);
-
-    const { fixture, buttons: on } = create(true, true);
-    let resets = 0;
-    fixture.componentInstance.resetExploration.subscribe(() => resets++);
-    labelled(on, 'Reset FoW')!.click();
-    expect(resets).toBe(1);
+    expect(buttons.map((b) => b.getAttribute('aria-label') ?? b.textContent?.trim())).toEqual([
+      'Move',
+      'Fit view',
+      'Update FoW',
+    ]);
+    expect(labelled(buttons, 'Reset FoW')).toBeUndefined();
   });
 
   it('keeps the drawing tools in a section and offers walls, doors and secret doors', () => {

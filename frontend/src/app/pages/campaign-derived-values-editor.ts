@@ -69,7 +69,7 @@ const SECTION_LABELS: Record<DerivedSection, string> = {
               (change)="setTables(i, valueOf($event))"
             >
               @if (!id) {
-                <option value="" selected>Choose a project…</option>
+                <option value="" selected>Choose a project...</option>
               }
               @for (group of choicesFor(i); track group.label) {
                 <optgroup [label]="group.label">

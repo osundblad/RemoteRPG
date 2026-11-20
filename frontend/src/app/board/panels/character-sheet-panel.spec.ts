@@ -618,11 +618,13 @@ describe('CharacterSheetPanel', () => {
     expect(root.querySelector('.problems')?.textContent).toContain('The file must list');
   });
 
-  it('offers Edit sheet left of Download, and not while editing', async () => {
+  it('offers Edit sheet, and keeps the file buttons on a row of their own, apart from Save', async () => {
     const { root, fixture, settle } = await create();
     const labels = () =>
-      [...root.querySelectorAll('.actions button')].map((b) => b.textContent?.trim());
-    expect(labels()).toEqual(['Edit sheet', 'Download', 'Upload']);
+      [...root.querySelectorAll('.actions')].map((row) =>
+        [...row.querySelectorAll('button')].map((b) => b.textContent?.trim()),
+      );
+    expect(labels()).toEqual([['Edit sheet'], ['Download', 'Upload']]);
     let requested = 0;
     fixture.componentInstance.editRequested.subscribe(() => requested++);
     (root.querySelector('.actions button') as HTMLButtonElement).click();
@@ -630,7 +632,10 @@ describe('CharacterSheetPanel', () => {
 
     fixture.componentRef.setInput('editing', true);
     await settle();
-    expect(labels()).toEqual(['Save', 'Cancel', 'Download', 'Upload']);
+    expect(labels()).toEqual([
+      ['Save', 'Cancel'],
+      ['Download', 'Upload'],
+    ]);
   });
 
   describe('editing', () => {

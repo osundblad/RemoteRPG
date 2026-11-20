@@ -35,6 +35,7 @@ import { ImageSelector } from './image-selector';
         [color]="color()"
         [swatches]="swatches()"
         [alpha]="alpha()"
+        [showValue]="showColorValue()"
         (colorChange)="colorChange.emit($event)"
       />
     </label>
@@ -68,6 +69,8 @@ export class ImageColorSelector {
   /** The current color, as #rrggbb, or #rrggbbaa when see-through. */
   readonly color = input.required<string>();
   readonly colorLabel = input('Color');
+  /** Writes the color's value on its swatch, for a color hard to see on the panel (the board's dark background). */
+  readonly showColorValue = input(false, { transform: booleanAttribute });
   readonly colorTitle = input('');
   /** The color swatch's name attribute. */
   readonly colorName = input<string | null>(null);

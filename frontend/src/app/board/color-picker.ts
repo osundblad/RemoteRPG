@@ -56,8 +56,13 @@ const MARGIN = 8;
       [disabled]="disabled()"
       [style.--swatch]="color()"
       [style.--swatch-solid]="solidColor(color())"
+      [class.with-value]="showValue()"
       (click)="toggle()"
-    ></button>
+    >
+      @if (showValue()) {
+        <span class="value">{{ color() }}</span>
+      }
+    </button>
     @if (open()) {
       <div
         #panel
@@ -202,6 +207,19 @@ const MARGIN = 8;
         repeating-conic-gradient(#9a9a9a 0 25%, #d6d6d6 0 50%) 0 0 / 8px 8px content-box,
         var(--field);
     }
+    /* The value written on the swatch, for colors that are hard to see on the panel (a dark board background). */
+    .trigger.with-value {
+      display: flex;
+      align-items: center;
+    }
+    .value {
+      padding: 0 var(--space-xs);
+      font-family: monospace;
+      font-size: var(--text-sm);
+      color: var(--text);
+      background: var(--field);
+      border-radius: var(--radius-sm);
+    }
     .panel {
       position: fixed;
       inset: auto;
@@ -330,6 +348,8 @@ export class ColorPicker {
   /** The swatch button's name attribute. */
   readonly name = input<string | null>(null);
   readonly disabled = input(false, { transform: booleanAttribute });
+  /** Writes the color's value on the swatch. */
+  readonly showValue = input(false, { transform: booleanAttribute });
   /** The colors offered for one click; the user's draw palette when not given. */
   readonly swatches = input<readonly string[] | null>(null);
   /**

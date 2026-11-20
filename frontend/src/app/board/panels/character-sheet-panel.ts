@@ -655,6 +655,9 @@ function readFoldedSections(): ReadonlySet<string> {
           @if (!draft()) {
             <button type="button" class="small" (click)="editRequested.emit()">Edit sheet</button>
           }
+        </div>
+        <!-- The sheet as a file, kept apart from saving the form. -->
+        <div class="actions files" role="group" aria-label="Sheet file">
           <button
             type="button"
             class="small"

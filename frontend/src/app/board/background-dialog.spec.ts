@@ -78,6 +78,14 @@ describe('BackgroundDialog', () => {
       heightSquares: 80,
     });
     expect(t.previews.at(-1)).toEqual(t.settings());
+    // The two halves of the preview say what they are.
+    const captions = [
+      ...(t.fixture.nativeElement as HTMLElement).querySelectorAll('.captions span'),
+    ];
+    expect(captions.map((c) => c.textContent?.trim())).toEqual([
+      'Whole map',
+      'Close-up, at full size',
+    ]);
   });
 
   it('takes the chosen materials, patch amount and size', async () => {

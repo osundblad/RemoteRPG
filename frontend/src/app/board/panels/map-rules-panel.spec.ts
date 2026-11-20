@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
-import { MapInfo } from '../../core/models';
+import { MapInfo, Token } from '../../core/models';
 import { MapRulesPanel } from './map-rules-panel';
 
 describe('MapRulesPanel', () => {
@@ -152,5 +152,61 @@ describe('MapRulesPanel', () => {
     box().checked = false;
     box().dispatchEvent(new Event('change'));
     expect(emitted).toEqual([false]);
+  });
+
+  describe('with fog of war on', () => {
+    const pc = (id: string, label: string, visionRadius: number) =>
+      ({ id, label, type: 'PC', visionRadius }) as Token;
+
+    it('names the PCs that see nothing, and activates their vision at once', () => {
+      const fixture = TestBed.createComponent(MapRulesPanel);
+      fixture.componentRef.setInput('map', map(true));
+      fixture.componentRef.setInput('pcsWithoutVision', [pc('a', 'Ada', 0), pc('b', 'Bo', 0)]);
+      fixture.detectChanges();
+      const activated: string[][] = [];
+      fixture.componentInstance.activateVision.subscribe((ids) => activated.push(ids));
+      const root = fixture.nativeElement as HTMLElement;
+
+      expect(root.querySelector('[role=status]')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+        'Ada and Bo see nothing: vision is off.',
+      );
+      const button = [...root.querySelectorAll('button')].find((b) =>
+        b.textContent?.includes('Activate all'),
+      )!;
+      expect(button.textContent?.trim()).toBe('Activate all (6 squares)');
+      button.click();
+      expect(activated).toEqual([['a', 'b']]);
+    });
+
+    it('asks before forgetting what the players explored', () => {
+      const fixture = TestBed.createComponent(MapRulesPanel);
+      fixture.componentRef.setInput('map', map(true));
+      fixture.detectChanges();
+      let resets = 0;
+      fixture.componentInstance.resetExploration.subscribe(() => resets++);
+      const root = fixture.nativeElement as HTMLElement;
+      const button = (text: string) =>
+        [...root.querySelectorAll('button')].find((b) => b.textContent?.trim() === text)!;
+
+      expect(root.querySelector('[role=status]')).toBeNull(); // every PC sees
+      button('Reset explored areas...').click();
+      fixture.detectChanges();
+      expect(root.querySelector('[role=dialog]')?.textContent).toContain('This cannot be undone.');
+      expect(resets).toBe(0);
+      button('Reset').click();
+      fixture.detectChanges();
+      expect(resets).toBe(1);
+      expect(root.querySelector('[role=dialog]')).toBeNull();
+    });
+
+    it('offers neither without fog', () => {
+      const fixture = TestBed.createComponent(MapRulesPanel);
+      fixture.componentRef.setInput('map', map(false));
+      fixture.componentRef.setInput('pcsWithoutVision', [pc('a', 'Ada', 0)]);
+      fixture.detectChanges();
+      const text = (fixture.nativeElement as HTMLElement).textContent;
+      expect(text).not.toContain('Activate all');
+      expect(text).not.toContain('Reset explored areas');
+    });
   });
 });

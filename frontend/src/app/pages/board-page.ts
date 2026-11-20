@@ -246,7 +246,6 @@ function randomDrawColor(): string {
         [fogEnabled]="store.activeMap()?.fogEnabled ?? false"
         [autoRecalculateFog]="store.activeMap()?.autoRecalculateFog ?? false"
         (recalculateFog)="store.recalculateFog()"
-        (resetExploration)="store.resetExploration()"
         [(tool)]="tool"
         [(penColor)]="penColor"
         [(penWidth)]="penWidth"
@@ -368,6 +367,7 @@ function randomDrawColor(): string {
         [board]="store.board()"
         [map]="store.activeMap()"
         [me]="store.viewer()"
+        [previewing]="store.isGm() && !store.seesAsGm()"
         [rejoinLink]="rejoinLink"
         [selectedToken]="selectedToken()"
         [importable]="importableTokens()"
@@ -391,6 +391,8 @@ function randomDrawColor(): string {
         (nextTurn)="store.nextTurn()"
         (turnChange)="store.setTurn($event)"
         (visionChange)="store.setVision($event.tokenId, $event.visionRadius)"
+        (activateVision)="activateVision($event)"
+        (resetExploration)="store.resetExploration()"
         (mapChosen)="uploadMap($event)"
         (backgroundChosen)="chooseBackground($event)"
         (backgroundCleared)="clearBackground()"
@@ -781,11 +783,14 @@ export class BoardPage {
       untracked(() => {
         const pinned = pinnedSheetToken(this.pinnedToken(), selected, tokens, isGm, selfId);
         // A PC/NPC selected whose sheet the viewer may see brings up its sheet, its one home, when the tools panel
-        // shows nothing else of use (Play) and selecting is set to bring up what is selected.
+        // shows nothing else of use (Play, or nothing below a pinned Play) and selecting is set to bring up what is
+        // selected. Below a pinned Play, Move and the fog buttons stay in view above the sheet.
+        const section = this.toolbarSection();
+        const playOnly = section === 'Play' || (section === null && !!this.toolbar()?.playPinned());
         if (
           selected &&
           pinned?.id === selected.id &&
-          this.toolbarSection() === 'Play' &&
+          playOnly &&
           this.settings.selectionFollow() === 'open'
         ) {
           this.toolbar()?.showSheet();
@@ -1452,6 +1457,14 @@ export class BoardPage {
         left.forEach((id) => this.store.removeWall(id));
         return left.length > 0;
       }
+    }
+  }
+
+  /** GM: gives these PCs the shown map's default vision (the Map section's Activate all). */
+  protected activateVision(tokenIds: readonly string[]): void {
+    const radius = this.store.activeMap()?.defaultVisionRadius;
+    if (radius) {
+      tokenIds.forEach((id) => this.store.setVision(id, radius));
     }
   }
 

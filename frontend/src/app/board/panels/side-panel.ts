@@ -134,6 +134,9 @@ import { TokenList } from './token-list';
                       (turnsEnabledChange)="turnsEnabledChange.emit($event)"
                       (statesEnabledChange)="statesEnabledChange.emit($event)"
                       (stateTurnsGmOnlyChange)="stateTurnsGmOnlyChange.emit($event)"
+                      [pcsWithoutVision]="pcsWithoutVision()"
+                      (activateVision)="activateVision.emit($event)"
+                      (resetExploration)="resetExploration.emit()"
                     />
                   }
                 }
@@ -163,6 +166,7 @@ import { TokenList } from './token-list';
                   <div class="tokens fill">
                     <app-token-list
                       [tokens]="map()?.tokens ?? []"
+                      [previewing]="previewing()"
                       [fill]="true"
                       [selectedId]="selectedToken()?.id ?? null"
                       [participants]="b.participants"
@@ -426,6 +430,16 @@ export class SidePanel {
   readonly turnsEnabledChange = output<boolean>();
   readonly statesEnabledChange = output<boolean>();
   readonly stateTurnsGmOnlyChange = output<boolean>();
+  /** The GM looking at the board as the players see it (Player view). */
+  readonly previewing = input(false);
+  /** Activate the vision of these PCs (the map's default), from the Map section's fog box. */
+  readonly activateVision = output<string[]>();
+  /** Forget what the players have explored on the shown map, asked first in the Map section's fog box. */
+  readonly resetExploration = output<void>();
+  /** The shown map's PCs whose vision is off. */
+  protected readonly pcsWithoutVision = computed(() =>
+    (this.map()?.tokens ?? []).filter((t) => t.type === 'PC' && t.visionRadius === 0),
+  );
   readonly actedChange = output<{ tokenId: string; acted: boolean }>();
   readonly nextTurn = output<void>();
   readonly turnChange = output<number>();

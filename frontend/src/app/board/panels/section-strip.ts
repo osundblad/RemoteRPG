@@ -33,7 +33,7 @@ const SECTION_TYPE = 'application/x-rrpg-section';
         [attr.aria-description]="s.id === pinned() ? 'pinned' : s.badge ? s.badge + ' new' : null"
         [title]="
           s.id === pinned()
-            ? s.label + ' (pinned below the other sections)'
+            ? s.label + ' (pinned ' + pinnedPlace() + ' the other sections)'
             : s.badge
               ? s.label + ' (' + s.badge + ' new)'
               : s.label
@@ -118,6 +118,8 @@ export class SectionStrip {
   readonly active = input.required<string | null>();
   /** A section kept in view below the shown one, marked as shown too; null when there is none. */
   readonly pinned = input<string | null>(null);
+  /** Where the pinned section shows: below the others (Dice, on the right) or above them (Play, on the left). */
+  readonly pinnedPlace = input<'above' | 'below'>('below');
   /** Which edge of the board the panel is on, for the border towards its content. */
   readonly side = input.required<'left' | 'right'>();
   readonly label = input('Sections');

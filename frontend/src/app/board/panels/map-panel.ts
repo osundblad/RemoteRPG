@@ -44,6 +44,7 @@ export const MIN_OPACITY_PERCENT = 5;
         imageType="BACKGROUND"
         titleOnlyWithImage
         colorLabel="Background color"
+        showColorValue
         colorName="backgroundColor"
         colorTitle="The color of the board wherever the image does not cover it"
         [loadImages]="loadBackgrounds()"
@@ -63,7 +64,7 @@ export const MIN_OPACITY_PERCENT = 5;
         [disabled]="!map()"
         (click)="generating.set(true)"
       >
-        Generate background…
+        Generate background...
       </button>
       @if (generating()) {
         <app-background-dialog

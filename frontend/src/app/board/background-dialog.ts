@@ -122,6 +122,10 @@ function squares(value: number): number {
         role="img"
         aria-label="Preview: the whole background on the left, a piece at full size on the right"
       ></canvas>
+      <div class="captions" aria-hidden="true">
+        <span>Whole map</span>
+        <span>Close-up, at full size</span>
+      </div>
       <p class="hint">
         {{ width() }} × {{ height() }} squares, at most {{ max }} each way.
         @if (replaces()) {
@@ -146,7 +150,7 @@ function squares(value: number): number {
           @if (progress() === null) {
             Generate
           } @else {
-            Generating… {{ progress() }}%
+            Generating... {{ progress() }}%
           }
         </button>
       </div>
@@ -177,6 +181,14 @@ function squares(value: number): number {
       margin-top: var(--space-md);
       border-radius: var(--radius-sm);
       background: #00000040;
+    }
+    .captions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      margin-top: var(--space-xs);
+      color: var(--muted);
+      font-size: var(--text-sm);
+      text-align: center;
     }
     .hint {
       margin: 0.5rem 0 0;
