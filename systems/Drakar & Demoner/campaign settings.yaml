@@ -89,3 +89,6 @@ derived values:
   skadebonus:
     section: weapons
     formula: $[skadebonus value=$STY+$STO]
+  förflyttning:
+    section: stats
+    formula: $[förflyttning value=$SMI+$FYS+$STO]

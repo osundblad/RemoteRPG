@@ -120,6 +120,15 @@ class DerivedValuesTests {
                         {"name": "bonus", "entries": [{"result": "+T4"}]}""")).toModel(),
                 se.eris.rrpg.remoterpg.generator.TableJson.class.cast(json("""
                         {"name": "enda", "entries": [{"result": "no", "weight": 0}, {"result": "yes", "weight": 3}]}"""))
+                        .toModel(),
+                se.eris.rrpg.remoterpg.generator.TableJson.class.cast(json("""
+                        {"name": "rörlig", "type": "range", "entries": [{"range": "*", "result": "${7 + $[just]}"}],
+                         "subTables": [{"name": "just", "entries": [
+                           {"result": "1", "weight": 0, "weightMods": {"${$ras == 'Alv'}": "=1"}},
+                           {"result": "0", "weightMods": {"${$ras == 'Alv'}": "X"}}]}]}""")).toModel(),
+                se.eris.rrpg.remoterpg.generator.TableJson.class.cast(json("""
+                        {"name": "ojämn", "type": "range", "entries": [{"range": "*", "result": "${7 + $[slump2]}"}],
+                         "subTables": [{"name": "slump2", "entries": [{"result": "1"}, {"result": "2"}]}]}"""))
                         .toModel());
 
         private static Object json(String text) {
@@ -154,6 +163,14 @@ class DerivedValuesTests {
         void aTableWithOnlyOnePossibleRowGivesItWithoutRolling() {
             assertThat(of(sheet(13, 0, 13), "$[bonus]").getFirst().value()).isEqualTo("+T4");
             assertThat(of(sheet(13, 0, 13), "$[enda]").getFirst().value()).isEqualTo("yes");
+        }
+
+        @Test
+        void aRowsExpressionRollsItsSubTable_whenItHasOnlyOnePossibleRow() {
+            assertThat(of(sheet(13, 0, 13), "$[rörlig value=$STY]").getFirst().value()).isEqualTo("7");
+            assertThat(of(sheet(13, 0, 13), "$[rörlig value=$STY, ras='Alv']").getFirst().value()).isEqualTo("8");
+            assertThat(of(sheet(13, 0, 13), "$[ojämn value=$STY]").getFirst().error())
+                    .isEqualTo("A derived value cannot roll dice");
         }
 
         @Test

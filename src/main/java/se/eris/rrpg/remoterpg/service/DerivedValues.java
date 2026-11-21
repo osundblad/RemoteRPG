@@ -57,6 +57,12 @@ public final class DerivedValues {
         public String evalExpression(String expression, VariableContext variables) {
             return DiceExpression.evaluate(expression, NO_DICE, variables);
         }
+
+        /** A row's {@code ${...}} rolls its tables too, e.g. a sub-table's modifier: {@code ${7 + $[rasjustering]}}. */
+        @Override
+        public String evalExpression(String expression, VariableContext variables, DiceExpression.TableRoller tables) {
+            return DiceExpression.evaluate(expression, NO_DICE, variables, tables);
+        }
     };
 
     private static final Pattern TABLE_TAG = Pattern.compile("\\$\\[([^\\]]*)]");
