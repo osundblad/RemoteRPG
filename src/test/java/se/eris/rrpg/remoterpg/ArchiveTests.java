@@ -656,12 +656,17 @@ class ArchiveTests {
     void theSheetLayoutComesBack_andArchivesWithoutOneGetTheDefault() throws IOException {
         campaignSkills.update(gm, sessionId, new UpdateCampaignSkillsRequest(List.of(
                 new CampaignSkillDto(null, "Combat", true), new CampaignSkillDto(null, "Dodge", false))));
-        SheetLayoutNode layout = SheetLayoutNode.group(SheetLayoutNode.COLUMN, null, List.of(
-                SheetLayoutNode.group(SheetLayoutNode.ROW, null, List.of(
-                        SheetLayoutNode.block("skills:Combat", null, new SheetLayoutNode.Size("fixed", 240)),
-                        SheetLayoutNode.block("hp", null, null))),
-                SheetLayoutNode.block("weapons", null, null),
-                SheetLayoutNode.block("stats", null, null, List.of("CHA", "STR"))));
+        SheetLayoutNode layout = SheetLayoutNode.box("sheet", SheetLayoutNode.COLUMN, List.of(
+                SheetLayoutNode.box("top", SheetLayoutNode.ROW, List.of(
+                        SheetLayoutNode.part("cb", "skills:Combat").toBuilder()
+                                .width(new SheetLayoutNode.Size("fixed", 240)).build(),
+                        SheetLayoutNode.part("hp", "hp").toBuilder().weight(2).build()))
+                        .toBuilder().title("Body").frame("filled").gap("small").build(),
+                SheetLayoutNode.builder().id("h").kind("text").text("Arms").style("heading").build(),
+                SheetLayoutNode.builder().id("d").kind("divider").build(),
+                SheetLayoutNode.part("wp", "weapons"),
+                SheetLayoutNode.part("str", "stat:STR"),
+                SheetLayoutNode.part("st", "stats").toBuilder().order(List.of("CHA", "STR")).build()));
         sheetLayouts.update(gm, sessionId, layout);
 
         SessionInfo imported = importArchive(new ByteArrayInputStream(export(sessionId)));
@@ -678,11 +683,11 @@ class ArchiveTests {
 
     @Test
     void anArchiveWhoseSheetLayoutPlacesAMissingSkillGroupIsRefused() throws IOException {
-        sheetLayouts.update(gm, sessionId, SheetLayoutNode.group(SheetLayoutNode.COLUMN, null,
-                List.of(SheetLayoutNode.block("stats", null, null))));
+        sheetLayouts.update(gm, sessionId, SheetLayoutNode.box("sheet", SheetLayoutNode.COLUMN,
+                List.of(SheetLayoutNode.part("st", "stats"))));
         byte[] archive = rewrite(export(sessionId), campaign -> {
-            ObjectNode block = (ObjectNode) campaign.get("sheetLayout").get("children").get(0);
-            block.put("part", "skills:Lore");
+            ObjectNode part = (ObjectNode) campaign.get("sheetLayout").get("children").get(0);
+            part.put("part", "skills:Lore");
             return campaign;
         });
 

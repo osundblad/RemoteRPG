@@ -28,28 +28,33 @@ export function rememberFolded(key: string, name: string, folded: boolean): void
 @Component({
   selector: 'app-sheet-section',
   imports: [Icon],
-  host: { '[class.folded]': 'folded()', '[class.group]': 'look() === "group"' },
+  host: {
+    '[class.folded]': 'folded() && !hideHeading()',
+    '[class.group]': 'look() === "group"',
+  },
   template: `
-    <div class="section-head" (dblclick)="headDoubleClicked($event)">
-      <span class="heading">
-        <ng-content select="[sectionHeading]">{{ heading() }}</ng-content>
-      </span>
-      <button
-        type="button"
-        class="fold"
-        [class.closed]="folded()"
-        [attr.aria-expanded]="!folded()"
-        [attr.aria-label]="(folded() ? 'Unfold ' : 'Fold ') + heading()"
-        [title]="
-          folded() ? 'Unfold (or double-click the heading)' : 'Fold (or double-click the heading)'
-        "
-        (click)="toggle()"
-      >
-        <app-icon name="chevron-down" [size]="14" />
-      </button>
-      <ng-content select="[sectionActions]" />
-    </div>
-    @if (!folded()) {
+    @if (!hideHeading()) {
+      <div class="section-head" (dblclick)="headDoubleClicked($event)">
+        <span class="heading">
+          <ng-content select="[sectionHeading]">{{ heading() }}</ng-content>
+        </span>
+        <button
+          type="button"
+          class="fold"
+          [class.closed]="folded()"
+          [attr.aria-expanded]="!folded()"
+          [attr.aria-label]="(folded() ? 'Unfold ' : 'Fold ') + heading()"
+          [title]="
+            folded() ? 'Unfold (or double-click the heading)' : 'Fold (or double-click the heading)'
+          "
+          (click)="toggle()"
+        >
+          <app-icon name="chevron-down" [size]="14" />
+        </button>
+        <ng-content select="[sectionActions]" />
+      </div>
+    }
+    @if (!folded() || hideHeading()) {
       <div class="section-body">
         <ng-content />
       </div>
@@ -140,6 +145,8 @@ export class SheetSection {
   readonly rememberIn = input(SHEET_FOLDS_KEY);
   /** A boxed section of a sheet, or a group of rows in a list. */
   readonly look = input<'box' | 'group'>('box');
+  /** Leaves the heading out (a sheet layout's part without its title); the section is then never folded. */
+  readonly hideHeading = input(false);
 
   private readonly foldedNow = linkedSignal(() => {
     const name = this.rememberAs();

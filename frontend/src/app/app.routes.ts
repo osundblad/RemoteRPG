@@ -103,6 +103,12 @@ export const routes: Routes = [
     canDeactivate: [unsavedChangesGuard],
   },
   {
+    path: 'campaign/sheet-designer',
+    loadComponent: () => import('./pages/sheet-designer-page').then((m) => m.SheetDesignerPage),
+    canActivate: [requireGm],
+    canDeactivate: [unsavedChangesGuard],
+  },
+  {
     path: 'generator',
     loadComponent: () => import('./pages/generator-page').then((m) => m.GeneratorPage),
     canActivate: [requireGm],

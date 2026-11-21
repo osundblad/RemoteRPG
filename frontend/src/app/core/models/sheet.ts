@@ -227,37 +227,72 @@ export interface HitPoints {
 }
 
 /**
- * How wide a part of a sheet layout is in a row: {@code auto} as wide as what it shows, {@code share} a share of the
- * row's room ({@code value} its weight, 1 when missing), {@code fixed} {@code value} pixels. Missing: a share of 1.
+ * How wide or tall a component of a sheet layout is: as wide as it is given ({@code fill}, the default width), as its
+ * content ({@code content}, the default height) or {@code fixed} pixels ({@code value}). A fixed height scrolls inside.
  */
 export interface SheetLayoutSize {
-  mode: 'auto' | 'share' | 'fixed';
+  mode: 'fill' | 'content' | 'fixed';
   value?: number | null;
 }
 
 /**
- * A part of the sheet in a layout: {@code description}, {@code stats}, {@code skills} (the skills of the groups not
- * placed on their own), {@code skills:<group name>}, {@code hp}, {@code gear} or {@code weapons}. {@code columns} is
- * how many of its items go on a line (missing: as many as fit, or one per line in lists). The stats block's
- * {@code order} is the stats' abbreviations in the order it shows them; those not in it come after, in the campaign's
- * order (missing: the campaign's order).
+ * What every component of a sheet layout has, as in Android's LinearLayout: its {@code id} (unique in the layout), its
+ * {@code width} and {@code height}, its {@code weight} (its share of a row's free room when it fills) and its
+ * {@code minWidth} (how narrow it gets in a row before the row wraps).
  */
-export interface SheetLayoutBlock {
-  kind: 'block';
+export interface SheetLayoutBase {
+  id: string;
+  width?: SheetLayoutSize | null;
+  weight?: number | null;
+  minWidth?: number | null;
+  height?: SheetLayoutSize | null;
+}
+
+/**
+ * Components in a {@code row} (side by side, wrapping when there is no room unless {@code wrap} is false) or a
+ * {@code column} (one below the other), with a {@code title}, a {@code frame}, the {@code gap} between them and how
+ * they {@code align} across the box's direction.
+ */
+export interface SheetLayoutBox extends SheetLayoutBase {
+  kind: 'box';
+  orientation: 'row' | 'column';
+  children: SheetLayoutNode[];
+  title?: string | null;
+  frame?: 'none' | 'line' | 'filled' | null;
+  gap?: 'none' | 'small' | 'normal' | 'large' | null;
+  align?: 'start' | 'center' | 'end' | 'stretch' | null;
+  wrap?: boolean | null;
+}
+
+/**
+ * A part of the sheet: {@code description}, {@code stats}, {@code skills} (the skills of the groups not placed on their
+ * own), {@code skills:<group>}, {@code hp}, {@code gear}, {@code weapons}, or one item on its own: {@code stat:<ABBR>},
+ * {@code value:<derived value>}, {@code hp:total} or {@code hp:<hit location>}, which its section then leaves out.
+ * {@code columns} is how many items go on a line, the stats' {@code order} their abbreviations in the order shown
+ * (the rest after them), and {@code hideTitle} leaves the heading out.
+ */
+export interface SheetLayoutPart extends SheetLayoutBase {
+  kind: 'part';
   part: string;
   columns?: number | null;
-  size?: SheetLayoutSize | null;
   order?: string[] | null;
+  hideTitle?: boolean | null;
 }
 
-/** Parts of a sheet layout side by side ({@code row}, wrapping when there is no room) or one below the other. */
-export interface SheetLayoutGroup {
-  kind: 'row' | 'column';
-  children: SheetLayoutNode[];
-  size?: SheetLayoutSize | null;
+/** Words of the GM's on the sheet: a heading, a label or a note. */
+export interface SheetLayoutText extends SheetLayoutBase {
+  kind: 'text';
+  text: string;
+  style?: 'heading' | 'label' | 'note' | null;
 }
 
-export type SheetLayoutNode = SheetLayoutBlock | SheetLayoutGroup;
+/** Room between components; a line across the box's direction. */
+export interface SheetLayoutSpacer extends SheetLayoutBase {
+  kind: 'spacer' | 'divider';
+}
 
-/** How a campaign's sheets are laid out, as in a simple UI designer: a column of rows and blocks. */
-export type SheetLayout = SheetLayoutGroup;
+export type SheetLayoutNode =
+  SheetLayoutBox | SheetLayoutPart | SheetLayoutText | SheetLayoutSpacer;
+
+/** How a campaign's sheets are laid out, as in a simple UI designer: a box of components. */
+export type SheetLayout = SheetLayoutBox;

@@ -25,23 +25,38 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * How a campaign's character sheets are laid out: the parts of the sheet (stats, skill groups, hit points…) in rows
- * and columns, with their widths (see {@link SheetLayoutNode}). The GM saves it; everybody's sheets show it. A part the
- * layout leaves out is shown below it, so an outdated layout never hides anything. Kept in a {@link SheetLayoutStore}.
+ * How a campaign's character sheets are laid out, as in a simple UI designer: the sheet's parts (sections, skill
+ * groups, single stats, values and HP rows), texts, spacers and dividers in boxes of rows and columns, with their widths,
+ * weights and heights (see {@link SheetLayoutNode}). The GM saves it; everybody's sheets show it. A section the layout
+ * leaves out is shown below it, so an outdated layout never hides anything. Kept in a {@link SheetLayoutStore}.
  */
 @Service
 public class SheetLayouts {
 
-    /** The parts every campaign's sheet has; skill groups add {@code skills:<name>}. */
+    /** The sections every campaign's sheet has; skill groups add {@code skills:<name>}. */
     public static final List<String> SECTIONS = List.of("description", "stats", "skills", "hp", "gear", "weapons");
     public static final String GROUP_PREFIX = "skills:";
-    public static final int MAX_NODES = 60;
-    /** How deep rows and columns may be nested, the layout itself counted. */
-    public static final int MAX_DEPTH = 4;
+    /** A single stat by abbreviation, a derived value by name, Total HP ({@code hp:total}) or a hit location by name. */
+    public static final String STAT_PREFIX = "stat:";
+    public static final String VALUE_PREFIX = "value:";
+    public static final String HP_PREFIX = "hp:";
+    public static final int MAX_NODES = 150;
+    /** How deep boxes may be nested, the layout itself counted. */
+    public static final int MAX_DEPTH = 6;
+    public static final int MAX_ID = 12;
+    public static final int MAX_NAME = 40;
+    public static final int MAX_TEXT = 200;
     public static final int MAX_COLUMNS = 6;
-    public static final int MAX_SHARE = 12;
-    public static final int MIN_FIXED = 80;
-    public static final int MAX_FIXED = 1200;
+    public static final int MAX_WEIGHT = 12;
+    public static final int MIN_FIXED = 40;
+    public static final int MAX_FIXED = 1600;
+    public static final int MIN_HEIGHT = 20;
+    public static final int MAX_HEIGHT = 2000;
+    private static final List<String> ORIENTATIONS = List.of(SheetLayoutNode.ROW, SheetLayoutNode.COLUMN);
+    private static final List<String> FRAMES = List.of("none", "line", "filled");
+    private static final List<String> GAPS = List.of("none", "small", "normal", "large");
+    private static final List<String> ALIGNS = List.of("start", "center", "end", "stretch");
+    private static final List<String> TEXT_STYLES = List.of("heading", "label", "note");
 
     private final SheetLayoutStore store;
     private final CampaignSkillRepository skills;
@@ -77,7 +92,7 @@ public class SheetLayouts {
     }
 
     /**
-     * Skill groups were renamed (old name to new): their blocks follow. Returns the event telling everybody, or null
+     * Skill groups were renamed (old name to new): their parts follow. Returns the event telling everybody, or null
      * when the layout has none of them.
      */
     public BoardEvent renameGroups(UUID sessionId, Map<String, String> renamed) {
@@ -95,7 +110,8 @@ public class SheetLayouts {
 
     /**
      * The campaign's stats were saved, {@code before} as they were: a stat whose abbreviation changed keeps its place
-     * in the stats block. Returns the event telling everybody, or null when the layout's order has none of them.
+     * in the stats' order and as a part of its own. Returns the event telling everybody, or null when the layout has
+     * none of them.
      */
     public BoardEvent statsRenamed(UUID sessionId, List<CampaignStatDto> before, List<CampaignStatDto> after) {
         SheetLayoutNode layout = get(sessionId);
@@ -123,12 +139,30 @@ public class SheetLayouts {
     }
 
     private static SheetLayoutNode reordered(SheetLayoutNode node, Map<String, String> renamed) {
-        if (SheetLayoutNode.BLOCK.equals(node.kind())) {
-            return node.order() == null ? node : node.withOrder(node.order().stream()
-                    .map(a -> renamed.getOrDefault(a.toLowerCase(Locale.ROOT), a)).toList());
+        return walked(node, n -> {
+            if (!n.showsPart()) {
+                return n;
+            }
+            SheetLayoutNode.SheetLayoutNodeBuilder b = n.toBuilder();
+            if (n.order() != null) {
+                b.order(n.order().stream().map(a -> renamed.getOrDefault(a.toLowerCase(Locale.ROOT), a)).toList());
+            }
+            if (n.part() != null && n.part().startsWith(STAT_PREFIX)) {
+                String to = renamed.get(n.part().substring(STAT_PREFIX.length()).toLowerCase(Locale.ROOT));
+                if (to != null) {
+                    b.part(STAT_PREFIX + to);
+                }
+            }
+            return b.build();
+        });
+    }
+
+    /** The layout with each component replaced by what {@code change} makes of it, children first. */
+    private static SheetLayoutNode walked(SheetLayoutNode node, java.util.function.UnaryOperator<SheetLayoutNode> change) {
+        if (node.holdsComponents() && node.children() != null) {
+            node = node.toBuilder().children(node.children().stream().map(c -> walked(c, change)).toList()).build();
         }
-        return SheetLayoutNode.group(node.kind(), node.size(), node.children() == null ? List.of()
-                : node.children().stream().map(child -> reordered(child, renamed)).toList());
+        return change.apply(node);
     }
 
     /** The campaign is gone: so is its layout. */
@@ -155,23 +189,24 @@ public class SheetLayouts {
     }
 
     /**
-     * The layout as stored: checked, with what does not matter left out (a block's columns when automatic, a size in a
-     * column…) so equal layouts are stored alike. Null stays null.
+     * The layout as stored: checked, with what does not matter left out (a weight in a column, a row's wrap when it
+     * may, a box's frame when it has none…) so equal layouts are stored alike, and an id given to a component without
+     * one. Null stays null.
      */
     static SheetLayoutNode checked(SheetLayoutNode layout, Set<String> groupNames, List<String> statAbbreviations) {
         if (layout == null) {
             return null;
         }
-        if (!SheetLayoutNode.COLUMN.equals(layout.kind())) {
-            throw Errors.badRequest("A sheet layout is a column of rows and blocks");
+        if (!layout.holdsComponents()) {
+            throw Errors.badRequest("A sheet layout is a box of components");
         }
         if (count(layout) > MAX_NODES) {
-            throw Errors.badRequest("A sheet layout can have at most " + MAX_NODES + " rows, columns and blocks");
+            throw Errors.badRequest("A sheet layout can have at most " + MAX_NODES + " components");
         }
-        return new Check(groupNames, statAbbreviations).node(layout, 1, false);
+        return new Check(groupNames, statAbbreviations).node(layout, 1, null);
     }
 
-    /** How many rows, columns and blocks the layout has. */
+    /** How many components the layout has. */
     private static int count(SheetLayoutNode node) {
         int count = 1;
         if (node != null && node.children() != null) {
@@ -182,61 +217,138 @@ public class SheetLayouts {
         return count;
     }
 
-    /** Walks a layout, keeping the parts it places. */
+    /** Walks a layout, keeping the parts it places and the ids it has. */
     private static final class Check {
 
         private final Set<String> groupNames;
         /** The campaign's stats by their abbreviation in lower case. */
         private final Map<String, String> stats = new LinkedHashMap<>();
         private final Set<String> placed = new HashSet<>();
+        private final Set<String> ids = new HashSet<>();
 
         Check(Set<String> groupNames, List<String> statAbbreviations) {
             this.groupNames = groupNames;
             statAbbreviations.forEach(a -> stats.put(a.toLowerCase(Locale.ROOT), a));
         }
 
-        SheetLayoutNode node(SheetLayoutNode node, int depth, boolean inRow) {
-            if (node == null) {
+        /** A component, checked; {@code parent} is the orientation of the box it is in (null: the layout itself). */
+        SheetLayoutNode node(SheetLayoutNode node, int depth, String parent) {
+            if (node == null || node.kind() == null) {
                 throw Errors.badRequest("A sheet layout has an empty entry");
             }
-            Size size = inRow ? size(node.size()) : null;
-            if (SheetLayoutNode.BLOCK.equals(node.kind())) {
-                String part = part(node.part());
-                return SheetLayoutNode.block(part, columns(node.columns()), size,
-                        "stats".equals(part) ? order(node.order()) : null);
-            }
-            if (!node.isGroup()) {
-                throw Errors.badRequest("A sheet layout has rows, columns and blocks, not " + node.kind());
-            }
+            boolean inRow = SheetLayoutNode.ROW.equals(parent);
+            Size width = width(node.width());
+            boolean fills = width == null;
+            SheetLayoutNode.SheetLayoutNodeBuilder b = SheetLayoutNode.builder()
+                    .id(id(node.id()))
+                    .kind(node.kind())
+                    .width(parent == null ? null : width)
+                    .weight(inRow && fills ? weight(node.weight()) : null)
+                    .minWidth(inRow ? minWidth(node.minWidth()) : null)
+                    .height(parent == null ? null : height(node.height()));
+            return switch (node.kind()) {
+                case SheetLayoutNode.BOX -> box(node, b, depth);
+                case SheetLayoutNode.PART -> {
+                    String part = part(node.part());
+                    yield b.part(part)
+                            .columns(hasColumns(part) ? columns(node.columns()) : null)
+                            .order("stats".equals(part) ? order(node.order()) : null)
+                            .hideTitle(Boolean.TRUE.equals(node.hideTitle()) ? true : null)
+                            .build();
+                }
+                case SheetLayoutNode.TEXT -> b.text(text(node.text())).style(oneOf(node.style(), TEXT_STYLES,
+                        "label", "A text's style")).build();
+                case SheetLayoutNode.SPACER, SheetLayoutNode.DIVIDER -> b.build();
+                default -> throw Errors.badRequest("A sheet layout has boxes, parts, texts, spacers and dividers, not "
+                        + node.kind());
+            };
+        }
+
+        private SheetLayoutNode box(SheetLayoutNode node, SheetLayoutNode.SheetLayoutNodeBuilder b, int depth) {
             if (depth > MAX_DEPTH) {
-                throw Errors.badRequest("Rows and columns can be at most " + MAX_DEPTH + " deep in a sheet layout");
+                throw Errors.badRequest("Boxes can be at most " + MAX_DEPTH + " deep in a sheet layout");
             }
+            String orientation = oneOf(node.orientation(), ORIENTATIONS, SheetLayoutNode.COLUMN, "A box's orientation");
             List<SheetLayoutNode> children = node.children() == null ? List.of() : node.children();
             if (children.isEmpty() && depth > 1) {
-                throw Errors.badRequest("A row or column of a sheet layout needs something in it");
+                throw Errors.badRequest("A box of a sheet layout needs something in it");
             }
-            boolean row = SheetLayoutNode.ROW.equals(node.kind());
             List<SheetLayoutNode> checked = new ArrayList<>();
             for (SheetLayoutNode child : children) {
-                checked.add(node(child, depth + 1, row));
+                checked.add(node(child, depth + 1, orientation));
             }
-            return SheetLayoutNode.group(node.kind(), size, checked);
+            String title = node.title() == null || node.title().isBlank() ? null : node.title().trim();
+            if (title != null && title.length() > MAX_TEXT) {
+                throw Errors.badRequest("A box's title can be at most " + MAX_TEXT + " characters");
+            }
+            String frame = oneOf(node.frame(), FRAMES, "none", "A box's frame");
+            String gap = oneOf(node.gap(), GAPS, "normal", "A box's gap");
+            String align = oneOf(node.align(), ALIGNS, "start", "A box's alignment");
+            return b.orientation(orientation)
+                    .children(checked)
+                    .title(title)
+                    .frame("none".equals(frame) ? null : frame)
+                    .gap("normal".equals(gap) ? null : gap)
+                    .align("start".equals(align) ? null : align)
+                    .wrap(SheetLayoutNode.ROW.equals(orientation) && Boolean.FALSE.equals(node.wrap()) ? false : null)
+                    .build();
+        }
+
+        /** The component's id, or a new one when it has none; ids are letters, digits, - and _, each used once. */
+        private String id(String id) {
+            String checked = id == null || id.isBlank() ? newId() : id.trim();
+            if (checked.length() > MAX_ID || !checked.matches("[A-Za-z0-9_-]+")) {
+                throw Errors.badRequest("A sheet layout's ids are up to " + MAX_ID + " letters, digits, - and _");
+            }
+            if (!ids.add(checked)) {
+                throw Errors.badRequest("A sheet layout has two components with the id " + checked);
+            }
+            return checked;
+        }
+
+        private String newId() {
+            String id;
+            do {
+                id = "n" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+            } while (ids.contains(id));
+            return id;
         }
 
         private String part(String part) {
-            if (part == null || !(SECTIONS.contains(part)
-                    || part.startsWith(GROUP_PREFIX) && groupNames.contains(part.substring(GROUP_PREFIX.length())))) {
+            if (part == null || !known(part)) {
                 throw Errors.badRequest("The sheet has no part " + part);
             }
-            if (!placed.add(part)) {
+            String checked = part.startsWith(STAT_PREFIX)
+                    ? STAT_PREFIX + stats.get(part.substring(STAT_PREFIX.length()).trim().toLowerCase(Locale.ROOT))
+                    : part;
+            if (!placed.add(checked.toLowerCase(Locale.ROOT))) {
                 throw Errors.badRequest("A sheet layout places " + part + " twice");
             }
-            return part;
+            return checked;
+        }
+
+        private boolean known(String part) {
+            if (SECTIONS.contains(part)) {
+                return true;
+            }
+            if (part.startsWith(GROUP_PREFIX)) {
+                return groupNames.contains(part.substring(GROUP_PREFIX.length()));
+            }
+            if (part.startsWith(STAT_PREFIX)) {
+                return stats.containsKey(part.substring(STAT_PREFIX.length()).trim().toLowerCase(Locale.ROOT));
+            }
+            for (String prefix : List.of(VALUE_PREFIX, HP_PREFIX)) {
+                if (part.startsWith(prefix)) {
+                    String name = part.substring(prefix.length());
+                    return !name.isBlank() && name.length() <= MAX_NAME;
+                }
+            }
+            return false;
         }
 
         /**
-         * The stats block's order as the campaign spells its abbreviations, each once; one the campaign does not have
-         * (taken away since) is left out, and the order is left out when it is the campaign's own.
+         * The stats' order as the campaign spells its abbreviations, each once; one the campaign does not have (taken
+         * away since) is left out, and the order is left out when it is the campaign's own.
          */
         private List<String> order(List<String> order) {
             if (order == null) {
@@ -253,43 +365,97 @@ public class SheetLayouts {
             return known.isEmpty() || campaigns.subList(0, known.size()).equals(known) ? null : known;
         }
 
+        private static String text(String text) {
+            if (text == null || text.isBlank()) {
+                throw Errors.badRequest("A text of a sheet layout needs something to say");
+            }
+            if (text.trim().length() > MAX_TEXT) {
+                throw Errors.badRequest("A text of a sheet layout can be at most " + MAX_TEXT + " characters");
+            }
+            return text.trim();
+        }
+
         private static Integer columns(Integer columns) {
             if (columns == null || columns == 0) {
                 return null;
             }
             if (columns < 0 || columns > MAX_COLUMNS) {
-                throw Errors.badRequest("A block of a sheet layout has 1 to " + MAX_COLUMNS + " columns");
+                throw Errors.badRequest("A part of a sheet layout has 1 to " + MAX_COLUMNS + " columns");
             }
             return columns;
         }
 
-        private static Size size(Size size) {
-            if (size == null || size.mode() == null) {
+        private static Integer weight(Integer weight) {
+            if (weight == null || weight == 1) {
+                return null;
+            }
+            if (weight < 1 || weight > MAX_WEIGHT) {
+                throw Errors.badRequest("A weight is 1 to " + MAX_WEIGHT);
+            }
+            return weight;
+        }
+
+        private static Integer minWidth(Integer minWidth) {
+            if (minWidth == null) {
+                return null;
+            }
+            if (minWidth < 0 || minWidth > MAX_FIXED) {
+                throw Errors.badRequest("A minimum width is 0 to " + MAX_FIXED + " pixels");
+            }
+            return minWidth;
+        }
+
+        /** fill (left out), content or fixed pixels. */
+        private static Size width(Size size) {
+            if (size == null || size.mode() == null || Size.FILL.equals(size.mode())) {
                 return null;
             }
             return switch (size.mode()) {
-                case Size.AUTO -> new Size(Size.AUTO, null);
-                case Size.SHARE -> {
-                    int value = size.value() == null ? 1 : size.value();
-                    if (value < 1 || value > MAX_SHARE) {
-                        throw Errors.badRequest("A share of a row is 1 to " + MAX_SHARE);
-                    }
-                    yield value == 1 ? null : new Size(Size.SHARE, value);
-                }
-                case Size.FIXED -> {
-                    if (size.value() == null || size.value() < MIN_FIXED || size.value() > MAX_FIXED) {
-                        throw Errors.badRequest("A fixed width is " + MIN_FIXED + " to " + MAX_FIXED + " pixels");
-                    }
-                    yield size;
-                }
-                default -> throw Errors.badRequest("A width is auto, share or fixed, not " + size.mode());
+                case Size.CONTENT -> new Size(Size.CONTENT, null);
+                case Size.FIXED -> new Size(Size.FIXED, pixels(size.value(), MIN_FIXED, MAX_FIXED, "width"));
+                default -> throw Errors.badRequest("A width is fill, content or fixed, not " + size.mode());
             };
+        }
+
+        /** content (left out), fill or fixed pixels. */
+        private static Size height(Size size) {
+            if (size == null || size.mode() == null || Size.CONTENT.equals(size.mode())) {
+                return null;
+            }
+            return switch (size.mode()) {
+                case Size.FILL -> new Size(Size.FILL, null);
+                case Size.FIXED -> new Size(Size.FIXED, pixels(size.value(), MIN_HEIGHT, MAX_HEIGHT, "height"));
+                default -> throw Errors.badRequest("A height is content, fill or fixed, not " + size.mode());
+            };
+        }
+
+        private static int pixels(Integer value, int min, int max, String what) {
+            if (value == null || value < min || value > max) {
+                throw Errors.badRequest("A fixed " + what + " is " + min + " to " + max + " pixels");
+            }
+            return value;
+        }
+
+        private static String oneOf(String value, List<String> values, String missing, String what) {
+            if (value == null) {
+                return missing;
+            }
+            if (!values.contains(value)) {
+                throw Errors.badRequest(what + " is one of " + String.join(", ", values) + ", not " + value);
+            }
+            return value;
         }
     }
 
-    /** The layout with the groups' blocks renamed; a block that would place a part twice is left out. */
+    /** The parts whose items can be put in columns. */
+    private static boolean hasColumns(String part) {
+        return "stats".equals(part) || "gear".equals(part) || "skills".equals(part) || part.startsWith(GROUP_PREFIX);
+    }
+
+    /** The layout with the groups' parts renamed; a part that would be placed twice is left out, and so is a box left
+     * empty by that. */
     private static SheetLayoutNode renamed(SheetLayoutNode node, Map<String, String> renamed, Set<String> placed) {
-        if (SheetLayoutNode.BLOCK.equals(node.kind())) {
+        if (node.showsPart()) {
             String part = node.part();
             if (part != null && part.startsWith(GROUP_PREFIX)) {
                 String to = renamed.get(part.substring(GROUP_PREFIX.length()));
@@ -297,16 +463,19 @@ public class SheetLayouts {
                     part = GROUP_PREFIX + to;
                 }
             }
-            return placed.add(part) ? node.withPart(part) : null;
+            return placed.add(part) ? node.toBuilder().part(part).build() : null;
+        }
+        if (!node.holdsComponents()) {
+            return node;
         }
         List<SheetLayoutNode> children = new ArrayList<>();
         for (SheetLayoutNode child : node.children() == null ? List.<SheetLayoutNode>of() : node.children()) {
             SheetLayoutNode kept = renamed(child, renamed, placed);
-            if (kept != null && !(kept.isGroup() && kept.children().isEmpty())) {
+            if (kept != null && !(kept.holdsComponents() && kept.children().isEmpty())) {
                 children.add(kept);
             }
         }
-        return SheetLayoutNode.group(node.kind(), node.size(), children);
+        return node.toBuilder().children(children).build();
     }
 
     /** Runs once the transaction under way commits (at once without one), so a rolled back change leaves no trace. */

@@ -153,57 +153,80 @@ settings page).
 
 ### Sheet layout (GM)
 
-A campaign can arrange its sheets as it likes, as in a simple UI designer: parts next to each other in rows, or one
-below the other, each as wide as it needs, a share of its row or a fixed width. The parts are the description,
-**Stats**, **Skills**, **Hit points**, **Gear/Effects**, **Weapons**, and each skill group on its own (the skills
-under a group heading in the campaign's list of skills). Stats, skills and gear can be put in columns, e.g. the stats
-in two columns at the top, then weapons, hit points and gear.
+A campaign can design its own sheets, much as an app is laid out in Android Studio. On the **Campaign** page, open
+**Sheet layout** and **Open the sheet designer**. Its page has three columns:
 
-On the **Campaign** page, open **Sheet layout**. It draws the sheet as boxes, one per part, as wide as they will be
-(**Window** for the sheet window, **Panel** for the narrow Sheet section on the board):
+- **Components** (left): the sheet's sections (Description, Stats, Skills, Hit points, Gear/Effects, Weapons), the
+  skill groups, each stat, derived value and hit point row on its own, texts (**Heading**, **Label**, **Note**), and
+  **Row box**, **Column box**, **Spacer** and **Divider**. Drag one onto the sheet, or double-click it (or press Enter)
+  to put it after the chosen component (into it when that is a box). A part already on the sheet is dimmed; clicking
+  it chooses it there. Below them, the **Outline** lists every component as a tree, also boxes hidden behind what is
+  in them; the up and down arrows go through it.
+- **The work area** (middle) draws the real sheet of a made-up character, with a value in every stat and skill, or of
+  a PC or NPC chosen under **Show**, as wide as the Sheet section on the board (**Panel**), the sheet window
+  (**Window**) or the room there is (**Fit**). Drag a component onto another's left or right edge to put it beside it,
+  onto its top or bottom edge to put it above or below it, or into the middle of a box to put it in that box; a bar or
+  a tint shows where it goes. Click a component to choose it (Shift- or Ctrl-click to choose several). The chosen one
+  has a handle on its right edge and one at the bottom: drag them for a fixed width or height, double-click them to go
+  back to filling the room, or to the content's height.
+- **Attributes** (right), for the chosen component:
+  - **Width**: **Fill** (as wide as its place, the usual), **As its content**, or **Fixed** pixels. In a row,
+    **Weight** shares out the row's room among the parts that fill it (2 is twice as wide as 1), and **Wraps below**
+    is how narrow a part gets before the row puts it on the next line (220 pixels unless set), which keeps the narrow
+    Sheet section working.
+  - **Height**: **As its content**, **Fill the row** (as tall as the tallest in its row), or **Fixed** pixels, with a
+    scrollbar inside when there is more.
+  - A box: whether its components go **in a column** or **in a row**, a **Title**, a **Frame** (none, a line, or
+    filled), the **Gap** between its components, how they **Align** across it, and whether a row **wraps**.
+    **Ungroup** puts what is in it in its place.
+  - A part: how many **Columns** its items take (stats, skills, gear), **Leave the title out**, and the order of the
+    stats (drag them by their grips, or Alt+arrow keys).
+  - A text: its **Style** and its words.
 
-- **Drag a box by its grip** (⠿) onto another box's left or right edge to put it beside it, in a row, or onto its top
-  or bottom edge to put it above or below it; a bar along the edge shows where it goes. Dropping it on **Drop here to
-  put it last** puts it at the bottom.
-- **Skill groups** not placed on their own are listed after **In Skills**: drag one onto the sheet, or click it to
-  put it last. **Back into Skills** (or Delete on its box) takes a group off again; the sections always stay.
-- **Click a box** to set its **Columns** (stats, skills and gear: how many of its items go on a line) and, in a row,
-  its **Width**: a share of the row (2 is twice as wide as 1), as wide as needed, or a fixed number of pixels.
-  **Its row** (or **Its column**) chooses the row around it, for that row's width in a row around it. **The parts
-  around it in a** switches the row or column it is in between a **column** (one below the other, the usual) and a
-  **row** (side by side); for a part at the top it is the whole sheet, whose parts then all go in one row that wraps.
-- **The stats** in the Stats box can be dragged before or after each other (or moved with Alt+arrow keys) to change
-  the order the sheets show them in. The campaign's own order of the stats, in its list and in files, stays.
-- **Alt+arrow keys** on a box move it among the parts of its row or column, and out of it at either end.
-- **Save** keeps it for everybody, **Revert** goes back to what is saved, and **Default layout** to the sections one
-  below the other.
+Several components in the same box are put in a box of their own with **Group in box** (Ctrl+G), which goes the
+same way, so nothing moves; then give that box its attributes. The toolbar and the keys: **Undo** (Ctrl+Z), **Redo**
+(Ctrl+Shift+Z or Ctrl+Y), **Group in box**, **Ungroup** (Ctrl+Shift+G), **Duplicate** (Ctrl+D, texts, spacers,
+dividers and boxes of them), **Delete** (Delete), Alt+arrow keys to move the chosen component in its box (and out of
+it at either end), Escape to choose nothing. **Save** keeps the layout for everybody, **Revert** goes back to what is
+saved, **Default layout** to the sections one below the other. Leaving the page with changes not saved asks first.
 
-- A row puts its parts side by side and wraps when they do not fit, so the narrow Sheet section on the left shows
-  them one below the other and the sheet window side by side. A part taking a share of its row is at least 220 pixels
-  wide before the row wraps.
-- Whatever the layout leaves out is shown below it, in the usual order, so nothing is ever hidden: a skill group not
-  placed on its own is in **Skills**, and a part of the sheet added later shows up at the end. A renamed skill group
-  keeps its place.
+How the sheets show it:
+
+- A row puts its components side by side and wraps them when they do not fit, so the narrow Sheet section shows them
+  one below the other and the sheet window side by side.
+- A stat, derived value or hit point row placed on its own is no longer shown in its section, and neither are the
+  skills of a skill group placed on its own; a section left with nothing is not shown. Heal stays with Hit points.
+- Whatever the layout leaves out is shown below it, in the usual order, so nothing is ever hidden: a section deleted
+  in the designer goes back to the end of the sheet, a part of the sheet added later shows up at the end, and a part
+  whose stat, value or hit location the campaign no longer has is left out. A renamed skill group, and a stat whose
+  abbreviation is changed, keep their places; a renamed derived value goes back into its section.
 - The derived values of a section stay at its end; those of the skills are in **Skills**, or in the last skill
   group placed when Skills has no skills of its own.
 
 The layout is part of the rules file (**Download rules** / **Upload rules** on the **Campaign** page) and of the
-campaign archive. In the file it is the `sheet layout`, a list of rows and parts one below the other:
+campaign archive. In the file it is the `sheet layout`, the sheet's components one below the other:
 
 ```yaml
 sheet layout:
   - row:
-      - stats: { columns: 2, width: 2 }
+      - stats: { columns: 2, weight: 2, order: [CON, STR] }
       - Combat: { width: 240px }
-  - weapons
-  - row: [hit points, gear]
+    title: Body
+    frame: line
+  - heading: Arms
+  - weapons: { height: 200px }
+  - divider
+  - row: [stat:STR, "value:Damage bonus", hp:Head, spacer]
 ```
 
-A part is a section's name (`description`, `stats`, `skills`, `hit points`, `gear`, `weapons`) or a skill group's
-name (`skills:` and the name for a group called like a section). The stats' `order` lists abbreviations, e.g.
-`stats: { columns: 2, order: [CON, STR] }`; those not in it come after them. Its `columns` puts its items in columns, and its
-`width` is a share of its row (a number, 1 when left out), `auto` or pixels (`240px`); a `column` of parts can stand in
-a row. Upload rules without a `sheet layout` goes back to the usual one.
+A part is a section's name (`description`, `stats`, `skills`, `hit points`, `gear`, `weapons`), a skill group's name
+(`skills:` and the name for a group called like a section), or one stat, derived value or hit point row
+(`stat:STR`, `value:Damage bonus`, `hp:total`, `hp:Head`), with its options when it has any: `columns`, the stats'
+`order` (abbreviations; those not in it come after them) and `hide title: true`. Any component can have `width`
+(`content` or pixels such as `240px`), `weight`, `min width` and `height` (`fill` or pixels). A box is its `row:` or
+`column:` list with its `title`, `frame` (`line`, `filled`), `gap` (`none`, `small`, `large`), `align` (`center`,
+`end`, `stretch`) and `wrap: false`; a text is its `heading:`, `label:` or `note:`. Upload rules without a
+`sheet layout` goes back to the usual one.
 
 For now the server keeps the layouts in memory only: they are lost when it restarts, and the sheets then look as
 usual until the layout is uploaded again with the rules file.

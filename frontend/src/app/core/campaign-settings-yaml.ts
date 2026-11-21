@@ -350,9 +350,10 @@ export function campaignSettingsFromYaml(
   const ignored: string[] = Object.keys(file).filter((k) => !KEYS.includes(k));
   const gearNames = new Set<string>();
   const skills = readSkills(doc, text, ignored);
+  const stats = readStats(file['stats'], ignored);
   return {
     ok: true,
-    stats: readStats(file['stats'], ignored),
+    stats,
     statModifierStyle: readStatModifierStyle(file['stat modifier style'], ignored),
     skills,
     trackExperience: readTrackExperience(file['track experience'], ignored),
@@ -363,7 +364,10 @@ export function campaignSettingsFromYaml(
     derivedValues: readDerivedValues(file['derived values'], ignored),
     sheetLayout: sheetLayoutFromFile(
       file['sheet layout'],
-      skills.filter((s) => s.group).map((s) => s.name),
+      {
+        groups: skills.filter((s) => s.group).map((s) => s.name),
+        stats: stats.map((s) => s.abbreviation),
+      },
       ignored,
     ),
     ignored,

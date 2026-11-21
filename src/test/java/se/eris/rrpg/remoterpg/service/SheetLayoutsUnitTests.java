@@ -9,8 +9,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
-import static se.eris.rrpg.remoterpg.dto.SheetLayoutNode.block;
-import static se.eris.rrpg.remoterpg.dto.SheetLayoutNode.group;
+import static se.eris.rrpg.remoterpg.dto.SheetLayoutNode.part;
 
 /** The in-memory store of layouts, and renaming skill groups in a layout. */
 class SheetLayoutsUnitTests {
@@ -21,17 +20,17 @@ class SheetLayoutsUnitTests {
             mock(se.eris.rrpg.remoterpg.repository.CampaignStatRepository.class));
     private final UUID sessionId = UUID.randomUUID();
 
-    private static SheetLayoutNode column(SheetLayoutNode... children) {
-        return group(SheetLayoutNode.COLUMN, null, List.of(children));
+    private static SheetLayoutNode column(String id, SheetLayoutNode... children) {
+        return SheetLayoutNode.box(id, SheetLayoutNode.COLUMN, List.of(children));
     }
 
-    private static SheetLayoutNode row(SheetLayoutNode... children) {
-        return group(SheetLayoutNode.ROW, null, List.of(children));
+    private static SheetLayoutNode row(String id, SheetLayoutNode... children) {
+        return SheetLayoutNode.box(id, SheetLayoutNode.ROW, List.of(children));
     }
 
     @Test
     void theStoreKeepsOneLayoutPerCampaign() {
-        SheetLayoutNode layout = column(block("stats", null, null));
+        SheetLayoutNode layout = column("c", part("s", "stats"));
         assertThat(store.find(sessionId)).isEmpty();
 
         store.save(sessionId, layout);
@@ -43,30 +42,31 @@ class SheetLayoutsUnitTests {
     }
 
     @Test
-    void groupsRenamedAtOnceSwapTheirBlocks() {
-        store.save(sessionId, column(row(block("skills:A", 2, null), block("skills:B", null, null)),
-                block("stats", null, null, List.of("POW"))));
+    void groupsRenamedAtOnceSwapTheirParts_keepingWhatElseTheyHave() {
+        SheetLayoutNode text = SheetLayoutNode.builder().id("t").kind("text").text("Skills").build();
+        store.save(sessionId, column("c", row("r", part("a", "skills:A").toBuilder().columns(2).build(),
+                part("b", "skills:B")).toBuilder().title("Both").build(), text));
 
         layouts.renameGroups(sessionId, Map.of("A", "B", "B", "A"));
 
-        assertThat(store.find(sessionId)).contains(
-                column(row(block("skills:B", 2, null), block("skills:A", null, null)),
-                        block("stats", null, null, List.of("POW"))));
+        assertThat(store.find(sessionId)).contains(column("c", row("r",
+                part("a", "skills:B").toBuilder().columns(2).build(), part("b", "skills:A"))
+                .toBuilder().title("Both").build(), text));
     }
 
     @Test
-    void aGroupRenamedToAnotherPlacedOnesNameLeavesOneBlock_andNoEmptyRow() {
-        store.save(sessionId, column(row(block("skills:A", null, null)), block("skills:B", 3, null)));
+    void aGroupRenamedToAnotherPlacedOnesNameLeavesOnePart_andNoEmptyBox() {
+        store.save(sessionId, column("c", row("r", part("a", "skills:A")), part("b", "skills:B")));
 
         layouts.renameGroups(sessionId, Map.of("B", "A"));
 
-        assertThat(store.find(sessionId)).contains(column(row(block("skills:A", null, null))));
+        assertThat(store.find(sessionId)).contains(column("c", row("r", part("a", "skills:A"))));
     }
 
     @Test
     void withoutALayoutOrAPlacedGroupNothingChanges() {
         assertThat(layouts.renameGroups(sessionId, Map.of("A", "B"))).isNull();
-        store.save(sessionId, column(block("stats", null, null)));
+        store.save(sessionId, column("c", part("s", "stats")));
         assertThat(layouts.renameGroups(sessionId, Map.of("A", "B"))).isNull();
     }
 }

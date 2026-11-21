@@ -272,8 +272,10 @@ describe('applyEvent', () => {
 
   it("sets the campaign's sheet layout, and back to the default", () => {
     const sheetLayout = {
-      kind: 'column' as const,
-      children: [{ kind: 'block' as const, part: 'stats', columns: 2 }],
+      id: 'sheet',
+      kind: 'box' as const,
+      orientation: 'column' as const,
+      children: [{ id: 's', kind: 'part' as const, part: 'stats', columns: 2 }],
     };
     const state = applyEvent(empty, event({ type: 'SHEET_LAYOUT_CHANGED', sheetLayout }));
     expect(state.sheetLayout).toEqual(sheetLayout);

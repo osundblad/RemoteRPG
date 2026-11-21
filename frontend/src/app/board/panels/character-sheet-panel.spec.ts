@@ -6,7 +6,14 @@ import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BoardActions } from '../../pages/board/board-actions';
-import { CampaignStat, CharacterSheet, Gear, HitPoints, Token } from '../../core/models';
+import {
+  CampaignStat,
+  CharacterSheet,
+  Gear,
+  HitPoints,
+  SheetLayoutNode,
+  Token,
+} from '../../core/models';
 import { CharacterSheetPanel } from './character-sheet-panel';
 
 const stats: CampaignStat[] = [
@@ -1522,37 +1529,51 @@ describe('CharacterSheetPanel', () => {
       { id: 'k2', name: 'Combat', group: true },
       { id: 'k3', name: 'Broadsword', group: false },
     ];
+    const box = (orientation: 'row' | 'column', children: SheetLayoutNode[], more = {}) => ({
+      id: `b${Math.random()}`,
+      kind: 'box' as const,
+      orientation,
+      children,
+      ...more,
+    });
+    const piece = (name: string, more = {}): SheetLayoutNode => ({
+      id: `p-${name}`,
+      kind: 'part',
+      part: name,
+      ...more,
+    });
+    const node = (root: Element, id: string) =>
+      root.querySelector<HTMLElement>(`[data-node-id="${id}"]`)!;
 
     it("keeps today's order by default, the parts one below the other", async () => {
       loadSheet.mockResolvedValue(sheet({ gear: [dragonskin, sword] }));
       const { root } = await create();
 
       expect(headings(root)).toEqual(['Stats', 'Skills', 'Hit points', 'Gear/Effects', 'Weapons']);
-      expect(root.querySelectorAll('.layout.row')).toHaveLength(0);
+      expect(root.querySelectorAll('[data-kind="box"]')).toHaveLength(1);
     });
 
-    it("puts the parts in the campaign's rows, with their widths, and what it leaves out below", async () => {
+    it("puts the parts in the campaign's boxes, with their widths, and what it leaves out below", async () => {
       loadSheet.mockResolvedValue(sheet({ gear: [sword] }));
       const { root, fixture, settle } = await create();
-      fixture.componentRef.setInput('layout', {
-        kind: 'column',
-        children: [
-          {
-            kind: 'row',
-            children: [
-              { kind: 'block', part: 'weapons', size: { mode: 'fixed', value: 300 } },
-              { kind: 'block', part: 'stats', columns: 2 },
-            ],
-          },
-        ],
-      });
+      fixture.componentRef.setInput(
+        'layout',
+        box('column', [
+          box('row', [
+            piece('weapons', { width: { mode: 'fixed', value: 300 } }),
+            piece('stats', { columns: 2, weight: 2 }),
+          ]),
+        ]),
+      );
       await settle();
 
-      const row = root.querySelector('.layout.row')!;
+      const row = root.querySelector('[data-kind="box"] [data-kind="box"]')!;
       expect(headings(row)).toEqual(['Weapons', 'Stats']);
-      const [weapons, statsCell] = [...row.querySelectorAll<HTMLElement>(':scope > .cell')];
-      expect(weapons.style.flex).toBe('0 0 300px');
-      expect(statsCell.style.getPropertyValue('--block-columns')).toBe('repeat(2, minmax(0, 1fr))');
+      expect(node(root, 'p-weapons').style.flex).toBe('0 0 300px');
+      expect(node(root, 'p-stats').style.flex).toBe('2 1 0px');
+      expect(node(root, 'p-stats').style.getPropertyValue('--block-columns')).toBe(
+        'repeat(2, minmax(0, 1fr))',
+      );
       expect(headings(root)).toEqual(['Weapons', 'Stats', 'Skills', 'Hit points']);
     });
 
@@ -1562,13 +1583,76 @@ describe('CharacterSheetPanel', () => {
         [...root.querySelectorAll('.stats .abbreviation')].map((a) => a.textContent?.trim());
       expect(shown()).toEqual(['STR', 'POW']);
 
-      fixture.componentRef.setInput('layout', {
-        kind: 'column',
-        children: [{ kind: 'block', part: 'stats', order: ['POW'] }],
-      });
+      fixture.componentRef.setInput('layout', box('column', [piece('stats', { order: ['POW'] })]));
       await settle();
 
       expect(shown()).toEqual(['POW', 'STR']);
+    });
+
+    it('shows a stat placed on its own there, out of Stats, with its - and + still working', async () => {
+      const { root, fixture, settle } = await create();
+      fixture.componentRef.setInput(
+        'layout',
+        box('column', [box('row', [piece('weapons'), piece('stat:str')]), piece('stats')]),
+      );
+      await settle();
+
+      const one = node(root, 'p-stat:str');
+      expect(one.querySelector('.abbreviation')?.textContent?.trim()).toBe('STR');
+      expect(
+        [...node(root, 'p-stats').querySelectorAll('.abbreviation')].map((a) =>
+          a.textContent?.trim(),
+        ),
+      ).toEqual(['POW']);
+      one
+        .querySelector<HTMLButtonElement>('button[aria-label="Lower Strength temporarily"]')!
+        .click();
+      await settle();
+      expect(setStatModifier).toHaveBeenCalledWith('t1', 's1', -1);
+    });
+
+    it('shows a derived value and an HP row placed on their own, out of their sections; Heal stays with Hit points', async () => {
+      loadSheet.mockResolvedValue(
+        sheet({ values: [{ name: 'Bonus', section: 'hp', value: '+1' }] }),
+      );
+      const { root, fixture, settle } = await create();
+      fixture.componentRef.setInput(
+        'layout',
+        box('column', [piece('value:bonus'), piece('hp:head'), piece('hp')]),
+      );
+      await settle();
+
+      expect(node(root, 'p-value:bonus').textContent).toContain('+1');
+      expect(node(root, 'p-hp').textContent).not.toContain('Bonus');
+      expect(node(root, 'p-hp:head').querySelector('.name')?.textContent).toBe('Head');
+      expect(
+        [...node(root, 'p-hp').querySelectorAll('.hp li:not(.hp-columns) .name')].map(
+          (n) => n.textContent,
+        ),
+      ).toEqual(['Total HP', 'Chest']);
+      expect(node(root, 'p-hp:head').querySelector('button.heal')).toBeNull();
+      expect(node(root, 'p-hp').querySelector('button.heal')).not.toBeNull();
+    });
+
+    it('leaves out a title asked to, and draws texts and dividers; a box with nothing to show is left out', async () => {
+      const { root, fixture, settle } = await create();
+      fixture.componentRef.setInput(
+        'layout',
+        box('column', [
+          { id: 't', kind: 'text', text: 'Body', style: 'heading' },
+          piece('stats', { hideTitle: true }),
+          { id: 'd', kind: 'divider' },
+          box('row', [piece('weapons'), piece('gear')], { id: 'empty' }),
+        ]),
+      );
+      await settle();
+
+      expect(node(root, 't').textContent?.trim()).toBe('Body');
+      expect(node(root, 't').querySelector('.text.heading')).not.toBeNull();
+      expect(node(root, 'p-stats').querySelector('.section-head')).toBeNull();
+      expect(node(root, 'p-stats').querySelector('.stats')).not.toBeNull();
+      expect(node(root, 'd').querySelector('[role=separator]')).not.toBeNull();
+      expect(node(root, 'empty')).toBeNull(); // no weapons or gear on this sheet
     });
 
     it("shows a skill group placed on its own with its skills, and the others' under Skills", async () => {
@@ -1592,10 +1676,7 @@ describe('CharacterSheetPanel', () => {
       // Not placed: every skill under Skills, as before.
       expect(skillNames(section('Skills'))).toEqual(['Broadsword', 'Dodge']);
 
-      fixture.componentRef.setInput('layout', {
-        kind: 'column',
-        children: [{ kind: 'block', part: 'skills:Combat' }],
-      });
+      fixture.componentRef.setInput('layout', box('column', [piece('skills:Combat')]));
       await settle();
 
       expect(headings(root)[0]).toBe('Combat');
@@ -1612,14 +1693,28 @@ describe('CharacterSheetPanel', () => {
       );
       const { root, fixture, settle } = await create();
       fixture.componentRef.setInput('skills', groupedSkills);
-      fixture.componentRef.setInput('layout', {
-        kind: 'column',
-        children: [{ kind: 'block', part: 'skills:Combat' }],
-      });
+      fixture.componentRef.setInput('layout', box('column', [piece('skills:Combat')]));
       await settle();
 
       expect(headings(root)).not.toContain('Skills');
       expect(root.querySelector('app-sheet-section')?.textContent).toContain('Bonus');
+    });
+
+    it('draws everything in the designer, empty boxes too, with the chosen components marked', async () => {
+      const { root, fixture, settle } = await create();
+      fixture.componentRef.setInput(
+        'layout',
+        box('column', [box('row', [], { id: 'empty' }), piece('weapons')]),
+      );
+      fixture.componentRef.setInput('design', true);
+      fixture.componentRef.setInput('selected', new Set(['p-weapons']));
+      fixture.componentRef.setInput('drop', { id: 'empty', side: 'inside' });
+      await settle();
+
+      expect(node(root, 'empty').textContent).toContain('Empty box');
+      expect(node(root, 'empty').dataset['drop']).toBe('inside');
+      expect(node(root, 'p-weapons').classList).toContain('selected');
+      expect(node(root, 'p-weapons').getAttribute('draggable')).toBe('true');
     });
 
     it('opens the sheet in a window from the button by the pencil, where there is one', async () => {

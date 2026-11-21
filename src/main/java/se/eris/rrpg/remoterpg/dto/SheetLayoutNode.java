@@ -1,63 +1,74 @@
 package se.eris.rrpg.remoterpg.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import lombok.Builder;
 
 import java.util.List;
 
 /**
- * A part of how a campaign's character sheets are laid out, as in a simple UI designer: a {@code row} of nodes side by
- * side, a {@code column} of nodes one below the other, or a {@code block} showing one part of the sheet. The layout
- * itself is a column. A block's {@code part} is {@code description}, {@code stats}, {@code skills} (the skills outside
- * the groups placed on their own), {@code skills:<group name>}, {@code hp}, {@code gear} or {@code weapons}; its
- * {@code columns} is how many of its items go on a line (0 or missing: as many as fit), and the stats block's
- * {@code order} the stats' abbreviations in the order it shows them (those not in it after them, in the campaign's
- * order). {@code size} is how wide the node is in a row (missing: an equal share); in a column every node is as wide
- * as the column. Groups have {@code children}, blocks do not.
+ * A component of how a campaign's character sheets are laid out, as in a simple UI designer (Android's LinearLayout):
+ * a {@code box} of components in a row or a column, a {@code part} of the sheet, a {@code text} (heading, label or
+ * note), a {@code spacer} or a {@code divider}. The layout itself is a box. Every component has an {@code id}, unique
+ * in the layout.
+ *
+ * <p>Any component: {@code width} is {@code fill} (missing: the room it is given), {@code content} or {@code fixed}
+ * pixels; {@code weight} is its share of a row's free room when it fills; {@code minWidth} is how narrow it gets in a
+ * row before the row wraps; {@code height} is {@code content} (missing), {@code fill} (as tall as its row) or
+ * {@code fixed} pixels, scrolling inside.
+ *
+ * <p>A box: {@code orientation} row or column, its {@code children}, a {@code title}, a {@code frame} (none, line or
+ * filled), the {@code gap} between its children (none, small, normal, large), how they {@code align} across its
+ * direction (start, center, end, stretch), and whether a row may {@code wrap} (missing: it may).
+ *
+ * <p>A part: {@code part} is {@code description}, {@code stats}, {@code skills} (the skills outside the groups placed on
+ * their own), {@code skills:<group name>}, {@code hp}, {@code gear}, {@code weapons}, {@code stat:<abbreviation>},
+ * {@code value:<derived value>}, {@code hp:total} or {@code hp:<hit location>}. A part placed on its own is no longer
+ * shown in its section. {@code columns} is how many items go on a line (stats, skills, gear), the stats'
+ * {@code order} their abbreviations in the order shown, and {@code hideTitle} leaves its heading out.
+ *
+ * <p>A text: its {@code text} and {@code style} (heading, label or note).
  */
+@Builder(toBuilder = true)
 @JsonInclude(JsonInclude.Include.NON_NULL)
-public record SheetLayoutNode(String kind, String part, Integer columns, Size size, List<String> order,
-                              List<SheetLayoutNode> children) {
+public record SheetLayoutNode(String id, String kind,
+                              Size width, Integer weight, Integer minWidth, Size height,
+                              String orientation, List<SheetLayoutNode> children, String title, String frame,
+                              String gap, String align, Boolean wrap,
+                              String part, Integer columns, List<String> order, Boolean hideTitle,
+                              String text, String style) {
 
+    public static final String BOX = "box";
+    public static final String PART = "part";
+    public static final String TEXT = "text";
+    public static final String SPACER = "spacer";
+    public static final String DIVIDER = "divider";
     public static final String ROW = "row";
     public static final String COLUMN = "column";
-    public static final String BLOCK = "block";
 
-    /**
-     * How wide a node is in a row: {@code auto} as wide as what it shows, {@code share} a share of the row's room
-     * ({@code value} the weight), {@code fixed} {@code value} pixels.
-     */
+    /** A width ({@code fill}, {@code content} or {@code fixed}) or height ({@code content}, {@code fill}, {@code fixed}). */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record Size(String mode, Integer value) {
 
-        public static final String AUTO = "auto";
-        public static final String SHARE = "share";
+        public static final String FILL = "fill";
+        public static final String CONTENT = "content";
         public static final String FIXED = "fixed";
     }
 
-    public static SheetLayoutNode block(String part, Integer columns, Size size) {
-        return block(part, columns, size, null);
+    public static SheetLayoutNode part(String id, String part) {
+        return builder().id(id).kind(PART).part(part).build();
     }
 
-    public static SheetLayoutNode block(String part, Integer columns, Size size, List<String> order) {
-        return new SheetLayoutNode(BLOCK, part, columns, size, order, null);
+    public static SheetLayoutNode box(String id, String orientation, List<SheetLayoutNode> children) {
+        return builder().id(id).kind(BOX).orientation(orientation).children(children).build();
     }
 
-    public static SheetLayoutNode group(String kind, Size size, List<SheetLayoutNode> children) {
-        return new SheetLayoutNode(kind, null, null, size, null, children);
+    /** Whether this is a box (not named as a getter, which the JSON would take for a property). */
+    public boolean holdsComponents() {
+        return BOX.equals(kind);
     }
 
-    /** This block showing another part, with its options. */
-    public SheetLayoutNode withPart(String newPart) {
-        return new SheetLayoutNode(kind, newPart, columns, size, order, children);
-    }
-
-    /** This block with the stats in another order (null: the campaign's). */
-    public SheetLayoutNode withOrder(List<String> newOrder) {
-        return new SheetLayoutNode(kind, part, columns, size, newOrder, children);
-    }
-
-    /** Whether this is a row or a column. */
-    public boolean isGroup() {
-        return ROW.equals(kind) || COLUMN.equals(kind);
+    /** Whether this is a part of the sheet. */
+    public boolean showsPart() {
+        return PART.equals(kind);
     }
 }

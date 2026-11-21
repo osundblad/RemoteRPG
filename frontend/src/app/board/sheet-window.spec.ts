@@ -12,8 +12,17 @@ const campaign = {
   skills: [],
   hitPoints: { enabled: false, totalHpUsed: true, hitLocationsUsed: false, tables: [] },
   sheetLayout: {
-    kind: 'column',
-    children: [{ kind: 'row', children: [{ kind: 'block', part: 'stats', columns: 2 }] }],
+    id: 'sheet',
+    kind: 'box',
+    orientation: 'column',
+    children: [
+      {
+        id: 'r',
+        kind: 'box',
+        orientation: 'row',
+        children: [{ id: 's', kind: 'part', part: 'stats', columns: 2 }],
+      },
+    ],
   },
 } as unknown as Campaign;
 
@@ -54,7 +63,7 @@ describe('SheetWindow', () => {
 
     expect(el.querySelector('[role=dialog]')?.getAttribute('aria-label')).toBe('Sheet of Alva');
     expect(el.querySelector('.titlebar .name')?.textContent?.trim()).toBe('Alva');
-    expect(el.querySelector('.layout.row .cell')?.getAttribute('style')).toContain(
+    expect(el.querySelector('[data-node-id="s"]')?.getAttribute('style')).toContain(
       '--block-columns: repeat(2, minmax(0, 1fr))',
     );
     expect(el.querySelector('button[aria-label="Open the sheet in a window"]')).toBeNull();

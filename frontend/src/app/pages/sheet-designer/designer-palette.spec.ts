@@ -1,0 +1,66 @@
+import { TestBed } from '@angular/core/testing';
+import { describe, expect, it } from 'vitest';
+import { SheetCatalog } from '../../core/sheet-layout';
+import { DesignerPalette, PaletteItem, paletteOf } from './designer-palette';
+
+const catalog: SheetCatalog = {
+  stats: [{ id: 's', name: 'Strength', abbreviation: 'STR' }],
+  skills: [{ id: 'g', name: 'Combat', group: true }],
+  derivedValues: [{ name: 'Bonus', section: 'stats', formula: '1' }],
+  hitPoints: {
+    enabled: true,
+    totalHpUsed: true,
+    hitLocationsUsed: false,
+    locationsReduceTotal: false,
+    tables: [],
+  },
+};
+
+describe('DesignerPalette', () => {
+  function create(placed: string[] = []) {
+    const fixture = TestBed.createComponent(DesignerPalette);
+    fixture.componentRef.setInput('catalog', catalog);
+    fixture.componentRef.setInput('placed', new Set(placed));
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const item = (label: string) =>
+      [...root.querySelectorAll<HTMLButtonElement>('button.item')].find((b) =>
+        b.textContent?.trim().startsWith(label),
+      )!;
+    const added: PaletteItem[] = [];
+    const picked: string[] = [];
+    fixture.componentInstance.add.subscribe((i) => added.push(i));
+    fixture.componentInstance.pick.subscribe((p) => picked.push(p));
+    return { root, item, added, picked };
+  }
+
+  it("offers the campaign's sections, skill groups, stats, values and HP rows, then texts and layout", () => {
+    expect(paletteOf(catalog).map((g) => [g.heading, g.items.map((i) => i.label)])).toEqual([
+      ['Sections', ['Description', 'Stats', 'Skills', 'Hit points', 'Gear/Effects', 'Weapons']],
+      ['Skill groups', ['Combat']],
+      ['Stats', ['STR']],
+      ['Derived values', ['Bonus']],
+      ['Hit points', ['Total HP']],
+      ['Text', ['Heading', 'Label', 'Note']],
+      ['Layout', ['Row box', 'Column box', 'Spacer', 'Divider']],
+    ]);
+    const made = paletteOf(catalog)[6].items.map((i) => i.make());
+    expect(made.map((n) => n.kind)).toEqual(['box', 'box', 'spacer', 'divider']);
+    expect(new Set(made.map((n) => n.id)).size).toBe(4);
+  });
+
+  it('adds a component on a double-click or Enter, and chooses a part already on the sheet', () => {
+    const { item, added, picked } = create(['stat:str']);
+    item('Heading').dispatchEvent(new MouseEvent('dblclick'));
+    item('Combat').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    expect(added.map((i) => i.key)).toEqual(['heading', 'skills:Combat']);
+
+    const str = item('STR');
+    expect(str.classList).toContain('placed');
+    expect(str.getAttribute('draggable')).toBeNull();
+    str.dispatchEvent(new MouseEvent('dblclick'));
+    str.click();
+    expect(added).toHaveLength(2);
+    expect(picked).toEqual(['stat:STR']);
+  });
+});

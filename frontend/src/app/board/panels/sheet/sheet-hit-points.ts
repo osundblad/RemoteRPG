@@ -98,7 +98,7 @@ export interface HpRow {
     </ul>
     <ng-template #healAllButton>
       <span class="heal-col">
-        @if (!readOnly()) {
+        @if (!readOnly() && canHeal()) {
           <button
             type="button"
             class="heal"
@@ -204,6 +204,8 @@ export class SheetHitPoints {
   protected readonly saveDelaySeconds = HP_SAVE_DELAY_MS / 1000;
   readonly rows = input.required<readonly HpRow[]>();
   readonly readOnly = input(false);
+  /** Shows Heal; a hit point row placed on its own in a sheet layout leaves it to the Hit points section. */
+  readonly canHeal = input(true);
   readonly minHp = input.required<number>();
   /** Whether there are changes not saved yet. */
   readonly unsaved = input(false);

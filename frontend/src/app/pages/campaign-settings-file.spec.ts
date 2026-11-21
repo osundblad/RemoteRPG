@@ -151,19 +151,19 @@ describe('CampaignSettingsFile', () => {
     button('Replace').click();
     await settle();
 
-    expect(saveSheetLayout).toHaveBeenCalledWith({
-      kind: 'column',
-      children: [
-        {
-          kind: 'row',
-          children: [
-            { kind: 'block', part: 'stats' },
-            { kind: 'block', part: 'skills:Combat' },
-          ],
-        },
-        { kind: 'block', part: 'weapons' },
-      ],
-    });
+    const saved = saveSheetLayout.mock.calls[0][0];
+    expect(saved.orientation).toBe('column');
+    expect(saved.children).toMatchObject([
+      {
+        kind: 'box',
+        orientation: 'row',
+        children: [
+          { kind: 'part', part: 'stats' },
+          { kind: 'part', part: 'skills:Combat' },
+        ],
+      },
+      { kind: 'part', part: 'weapons' },
+    ]);
     expect(saveSheetLayout.mock.invocationCallOrder[0]).toBeGreaterThan(
       saveCampaignSkills.mock.invocationCallOrder[0],
     );

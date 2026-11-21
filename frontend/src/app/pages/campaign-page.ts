@@ -8,7 +8,7 @@ import { CampaignGearEditor } from './campaign-gear-editor';
 import { CampaignArchive } from './campaign-archive';
 import { CampaignNameEditor } from './campaign-name-editor';
 import { CampaignSettingsFile } from './campaign-settings-file';
-import { CampaignSheetLayoutEditor } from './campaign-sheet-layout-editor';
+import { RouterLink } from '@angular/router';
 import { CampaignSkillsEditor } from './campaign-skills-editor';
 import { CampaignStatesEditor } from './campaign-states-editor';
 import { CampaignStatsEditor } from './campaign-stats-editor';
@@ -55,7 +55,7 @@ function storeOpen(open: readonly Fold[]): void {
     CampaignGearEditor,
     CampaignNameEditor,
     CampaignSettingsFile,
-    CampaignSheetLayoutEditor,
+    RouterLink,
     CampaignArchive,
     CampaignStatesEditor,
     CampaignSkillsEditor,
@@ -179,7 +179,12 @@ function storeOpen(open: readonly Fold[]): void {
               text="Where the parts of every PC and NPC sheet go: stats, skills and each skill group, hit points, gear and weapons, side by side in rows or one below the other. The sheet window over the board shows the rows side by side; the narrow Sheet section wraps them."
             />
           </summary>
-          <app-campaign-sheet-layout-editor />
+          <p class="hint">
+            The parts of the sheet, single stats, values and HP rows, texts, spacers and dividers,
+            in boxes of rows and columns with widths and weights, laid out in the sheet designer. A
+            part the layout leaves out shows below it.
+          </p>
+          <a class="button" routerLink="/campaign/sheet-designer">Open the sheet designer</a>
         </details>
       </div>
     </main>
@@ -187,6 +192,17 @@ function storeOpen(open: readonly Fold[]): void {
   styles: [
     SECTION_HEADING_STYLES,
     `
+      a.button {
+        display: inline-block;
+        text-decoration: none;
+        padding: var(--space-xs) var(--space-md);
+        border-radius: var(--radius);
+        background: var(--accent-fill);
+        color: #fff;
+      }
+      a.button:hover {
+        filter: brightness(1.1);
+      }
       main {
         --page-width: 48rem;
       }

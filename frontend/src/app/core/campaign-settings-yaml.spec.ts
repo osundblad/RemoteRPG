@@ -726,15 +726,20 @@ describe('campaign settings files', () => {
     expect(matched.skills.map((s) => s.id)).toEqual(['k1', 'k3', null]);
   });
 
-  it('write and read back the sheet layout, with the skill groups of the file', () => {
+  it('write and read back the sheet layout, with the skill groups and stats of the file', () => {
     const layout = {
-      kind: 'column' as const,
+      id: 'sheet',
+      kind: 'box' as const,
+      orientation: 'column' as const,
       children: [
         {
-          kind: 'row' as const,
+          id: 'r',
+          kind: 'box' as const,
+          orientation: 'row' as const,
           children: [
-            { kind: 'block' as const, part: 'stats', columns: 2 },
-            { kind: 'block' as const, part: 'skills:Combat' },
+            { id: 's', kind: 'part' as const, part: 'stats', columns: 2 },
+            { id: 'c', kind: 'part' as const, part: 'skills:Combat' },
+            { id: 'one', kind: 'part' as const, part: 'stat:STR' },
           ],
         },
       ],
@@ -743,8 +748,9 @@ describe('campaign settings files', () => {
       { id: null, name: 'Combat', group: true },
       { id: null, name: 'Sword', group: false },
     ];
+    const stats = [{ id: null, name: 'Strength', abbreviation: 'STR' }];
     const text = campaignSettingsToYaml(
-      [],
+      stats,
       skills,
       [],
       hitPoints,
@@ -756,11 +762,24 @@ describe('campaign settings files', () => {
     );
 
     expect(text).toContain(
-      'sheet layout:\n  - row:\n      - stats:\n          columns: 2\n      - Combat\n',
+      'sheet layout:\n  - row:\n      - stats:\n          columns: 2\n      - Combat\n      - stat:STR\n',
     );
-    expect(campaignSettingsFromYaml(text, ICONS)).toMatchObject({
-      sheetLayout: layout,
-      ignored: [],
+    const read = campaignSettingsFromYaml(text, ICONS);
+    expect(read.ok && read.ignored).toEqual([]);
+    expect(read.ok && read.sheetLayout).toMatchObject({
+      kind: 'box',
+      orientation: 'column',
+      children: [
+        {
+          kind: 'box',
+          orientation: 'row',
+          children: [
+            { kind: 'part', part: 'stats', columns: 2 },
+            { kind: 'part', part: 'skills:Combat' },
+            { kind: 'part', part: 'stat:STR' },
+          ],
+        },
+      ],
     });
     expect(campaignSettingsToYaml([], skills, [], hitPoints)).not.toContain('sheet layout');
   });

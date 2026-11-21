@@ -27,15 +27,19 @@ import {
   Token,
 } from '../../core/models';
 import {
-  cellStyle,
+  DropSide,
   effectiveLayout,
-  groupOfPart,
+  hpOfPart,
   isSkillsPart,
   orderedStats,
   partLabel,
+  placedItems,
   placedParts,
+  sectionOf,
   skillGroups,
+  statOfPart,
   statOrder,
+  valueOfPart,
 } from '../../core/sheet-layout';
 import {
   downloadText,
@@ -64,17 +68,23 @@ import {
 } from './sheet/sheet-draft';
 import { SheetDerivedValues } from './sheet/sheet-derived-values';
 import { SheetGearList } from './sheet/sheet-gear-list';
-import { HP_SAVE_DELAY_MS, SheetHitPoints } from './sheet/sheet-hit-points';
+import { HP_SAVE_DELAY_MS, HpRow, SheetHitPoints } from './sheet/sheet-hit-points';
 import { hpRowsOf, skillRowsOf, statRowsOf, TOTAL_HP_KEY, weaponRowsOf } from './sheet/sheet-rows';
 import { armorUsed, gearLocationsOf, MIN_CURRENT_HP } from './sheet/sheet-rules';
 import { SheetSkills, SkillRow } from './sheet/sheet-skills';
-import { SheetStats } from './sheet/sheet-stats';
+import { SheetStats, StatRow } from './sheet/sheet-stats';
+import { SheetLayoutView } from './sheet/sheet-layout-view';
 import { SheetWeaponList } from './sheet/sheet-weapon-list';
 import { gearProblem } from '../../ui/gear-editor';
 import { Icon } from '../../ui/icon';
 import { CARD_CORNER_STYLES } from './card-corner-styles';
 
 export { canSeeSheet } from './sheet/sheet-rules';
+
+/** How a layout names an HP row placed on its own: {@code total}, or the hit location's name in lower case. */
+function hpKeyOf(row: HpRow): string {
+  return row.locationId === null ? 'total' : row.name.toLowerCase();
+}
 
 /** A current HP not saved yet: of Total HP (locationId null) or of a hit location. */
 interface PendingHp {
@@ -111,6 +121,7 @@ interface PendingHp {
     SheetDerivedValues,
     SheetGearList,
     SheetHitPoints,
+    SheetLayoutView,
     SheetSection,
     SheetSkills,
     SheetStats,
@@ -179,70 +190,76 @@ interface PendingHp {
             }
           </p>
         }
-        <ng-container *ngTemplateOutlet="layoutNode; context: { $implicit: tree() }" />
-        <!-- A row or column of the layout, or a block showing one part of the sheet. -->
-        <ng-template #layoutNode let-node>
-          @if (node.kind === 'block') {
-            <ng-container *ngTemplateOutlet="part; context: { $implicit: node.part }" />
-          } @else {
-            <div class="layout" [class.row]="node.kind === 'row'" [attr.data-layout]="node.kind">
-              @for (child of node.children; track $index) {
-                @if (nodeShown(child)) {
-                  <div class="cell" [style]="cellStyle(child, node.kind === 'row')">
-                    <ng-container *ngTemplateOutlet="layoutNode; context: { $implicit: child }" />
-                  </div>
-                }
-              }
-            </div>
-          }
-        </ng-template>
-        <ng-template #part let-part>
-          @switch (sectionOf(part)) {
+        <app-sheet-layout-view
+          [layout]="tree()"
+          [partTemplate]="part"
+          [shown]="shownNode"
+          [design]="design()"
+          [selected]="selected()"
+          [drop]="drop()"
+        />
+        <!-- A part of the sheet, where the layout puts it: a section, a skill group, or one stat, value or HP row. -->
+        <ng-template #part let-node>
+          @switch (sectionOf(node.part)) {
             @case ('description') {
               <app-description-view [text]="shown(s.description) || null" [placeholder]="null" />
             }
             @case ('stats') {
-              <app-sheet-section heading="Stats" rememberAs="stats">
+              <app-sheet-section
+                heading="Stats"
+                rememberAs="stats"
+                [hideHeading]="!!node.hideTitle"
+              >
                 @if (statRows().length) {
-                  <app-sheet-stats
-                    [rows]="statRows()"
-                    [readOnly]="readOnly()"
-                    [maxValue]="maxValue"
-                    [modifierStyle]="modifierStyle()"
-                    (stepped)="stepStat($event.statId, $event.step)"
-                    (modifierReset)="setModifier($event, 0)"
-                  />
+                  <ng-container *ngTemplateOutlet="statsView; context: { $implicit: statRows() }" />
                 }
                 <app-sheet-derived-values section="stats" [values]="valuesIn('stats')" />
               </app-sheet-section>
             }
+            @case ('stat') {
+              @if (statRowOf(node.part); as row) {
+                <ng-container *ngTemplateOutlet="statsView; context: { $implicit: [row] }" />
+              }
+            }
+            @case ('value') {
+              @if (valueOf(node.part); as value) {
+                <app-sheet-derived-values [section]="value.section" [values]="[value]" />
+              }
+            }
             @case ('skills') {
-              <app-sheet-section [heading]="partLabel(part)" [rememberAs]="part">
-                @if (skillRowsIn(part).length) {
-                  <app-sheet-skills [rows]="skillRowsIn(part)" [skillValue]="skillValue" />
+              <app-sheet-section
+                [heading]="partLabel(node.part)"
+                [rememberAs]="node.part"
+                [hideHeading]="!!node.hideTitle"
+              >
+                @if (skillRowsIn(node.part).length) {
+                  <app-sheet-skills [rows]="skillRowsIn(node.part)" [skillValue]="skillValue" />
                 }
-                @if (skillValuesPart() === part) {
+                @if (skillValuesPart() === node.part) {
                   <app-sheet-derived-values section="skills" [values]="valuesIn('skills')" />
                 }
               </app-sheet-section>
             }
             @case ('hp') {
-              <app-sheet-section heading="Hit points" rememberAs="hp">
+              <app-sheet-section
+                heading="Hit points"
+                rememberAs="hp"
+                [hideHeading]="!!node.hideTitle"
+              >
                 @if (hpRows().length) {
-                  <app-sheet-hit-points
-                    [rows]="hpRows()"
-                    [readOnly]="readOnly()"
-                    [minHp]="minHp"
-                    [unsaved]="pending().size > 0"
-                    (edited)="
-                      editHp($event.row.key, $event.row.locationId, $event.row.max, $event.text)
-                    "
-                    (healAll)="healAll()"
-                    (saveNow)="save()"
+                  <ng-container
+                    *ngTemplateOutlet="hpView; context: { $implicit: hpRows(), heal: true }"
                   />
                 }
                 <app-sheet-derived-values section="hp" [values]="valuesIn('hp')" />
               </app-sheet-section>
+            }
+            @case ('hp-row') {
+              @if (hpRowOf(node.part); as row) {
+                <ng-container
+                  *ngTemplateOutlet="hpView; context: { $implicit: [row], heal: false }"
+                />
+              }
             }
             @case ('gear') {
               <app-sheet-section
@@ -251,6 +268,7 @@ interface PendingHp {
                 class="gear"
                 role="group"
                 aria-label="Gear/Effects"
+                [hideHeading]="!!node.hideTitle"
               >
                 <app-sheet-gear-list
                   [gear]="sheetGear()"
@@ -269,6 +287,7 @@ interface PendingHp {
                 class="gear"
                 role="group"
                 aria-label="Weapons"
+                [hideHeading]="!!node.hideTitle"
               >
                 <app-sheet-weapon-list
                   [rows]="weaponRows()"
@@ -283,6 +302,28 @@ interface PendingHp {
               </app-sheet-section>
             }
           }
+        </ng-template>
+        <ng-template #statsView let-rows>
+          <app-sheet-stats
+            [rows]="rows"
+            [readOnly]="readOnly()"
+            [maxValue]="maxValue"
+            [modifierStyle]="modifierStyle()"
+            (stepped)="stepStat($event.statId, $event.step)"
+            (modifierReset)="setModifier($event, 0)"
+          />
+        </ng-template>
+        <ng-template #hpView let-rows let-heal="heal">
+          <app-sheet-hit-points
+            [rows]="rows"
+            [readOnly]="readOnly()"
+            [canHeal]="heal"
+            [minHp]="minHp"
+            [unsaved]="heal && pending().size > 0"
+            (edited)="editHp($event.row.key, $event.row.locationId, $event.row.max, $event.text)"
+            (healAll)="healAll()"
+            (saveNow)="save()"
+          />
         </ng-template>
         <ng-template #skillValue let-skill>
           <span
@@ -414,23 +455,6 @@ interface PendingHp {
     legend {
       max-width: calc(100% - 6rem);
     }
-    /* The layout's rows and columns; a row wraps when its parts do not fit side by side. */
-    .layout {
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-sm);
-      min-width: 0;
-    }
-    .layout.row {
-      flex-direction: row;
-      flex-wrap: wrap;
-      align-items: flex-start;
-    }
-    .cell {
-      display: flex;
-      flex-direction: column;
-      min-width: 0;
-    }
     .gear {
       display: flex;
       flex-direction: column;
@@ -489,6 +513,10 @@ export class CharacterSheetPanel {
   readonly layout = input<SheetLayout | null | undefined>(null);
   /** Shows the button that opens the sheet in a window of its own (not in that window itself). */
   readonly canOpenWindow = input(false);
+  /** In the sheet designer: draws every component, empty ones too, with the selection and the drop marked. */
+  readonly design = input(false);
+  readonly selected = input<ReadonlySet<string>>(new Set());
+  readonly drop = input<{ id: string; side: DropSide } | null>(null);
   /** Save or Cancel in the form. */
   readonly editingDone = output<void>();
 
@@ -528,9 +556,12 @@ export class CharacterSheetPanel {
     return bySection;
   });
 
-  /** The derived values shown at the end of {@code section}, in the campaign's order. */
+  /** The derived values shown at the end of {@code section}, in the campaign's order, but those placed on their own. */
   protected valuesIn(section: string): SheetValue[] {
-    return this.derivedBySection().get(section) ?? [];
+    const placed = this.placed().values;
+    return (this.derivedBySection().get(section) ?? []).filter(
+      (v) => !placed.has(v.name.toLowerCase()),
+    );
   }
   protected readonly problems = signal<string[]>([]);
   /** Current HP changed here and not saved yet, by row key; they belong to {@link pendingTokenId}. */
@@ -562,36 +593,40 @@ export class CharacterSheetPanel {
     () => this.trackExperience() && !!this.sheet()?.skills.some((s) => s.heldExperience),
   );
 
-  /** The stats with their values from the sheet, with the temporary modifiers and with the gear that is on. */
-  protected readonly statRows = computed(() =>
+  /** The layout the sheet is drawn with: the campaign's, with whatever it leaves out below it. */
+  protected readonly tree = computed(() =>
+    effectiveLayout(this.layout(), {
+      stats: this.stats(),
+      skills: this.skills(),
+      hitPoints: this.hitPoints(),
+    }),
+  );
+  /** What the layout places on its own, which the sections then leave out. */
+  private readonly placed = computed(() => placedItems(this.tree()));
+
+  /** Every stat with its value from the sheet, the temporary modifier and the gear that is on, in the layout's order. */
+  private readonly allStatRows = computed(() =>
     statRowsOf(
       this.sheet(),
       orderedStats(this.stats(), statOrder(this.tree())),
       this.modifiers.edits(),
     ),
   );
+  /** The stats the Stats section shows: those not placed on their own. */
+  protected readonly statRows = computed(() => {
+    const placed = this.placed().stats;
+    return this.allStatRows().filter((r) => !placed.has(r.abbreviation.toLowerCase()));
+  });
   /** The weapons, each with the row of the sheet's skill it is used with (by name, ignoring case; null: none). */
   protected readonly weaponRows = computed(() =>
     weaponRowsOf(this.sheetWeapons(), this.skillRows()),
   );
   /** The skills with their values from the sheet ({@code base}) and with the gear that is on ({@code value}). */
   protected readonly skillRows = computed(() => skillRowsOf(this.sheet()));
-
-  /** The layout the sheet is drawn with: the campaign's, with whatever it leaves out below it. */
-  protected readonly tree = computed(() => effectiveLayout(this.layout(), this.skills()));
-  /** The skill groups placed in the layout on their own; the skills of the others are in the skills part. */
-  private readonly placedGroups = computed(
-    () =>
-      new Set(
-        placedParts(this.tree())
-          .map(groupOfPart)
-          .filter((g): g is string => g !== null),
-      ),
-  );
   /** The skills each skills part shows: those of a placed group in its part, the rest in {@code skills}. */
   private readonly skillRowsByPart = computed(() => {
     const groups = skillGroups(this.skills());
-    const placed = this.placedGroups();
+    const placed = this.placed().groups;
     const byPart = new Map<string, SkillRow[]>();
     for (const skill of this.skillRows()) {
       const group = groups.get(skill.name.toLowerCase()) ?? null;
@@ -615,29 +650,53 @@ export class CharacterSheetPanel {
         .at(-1) ?? 'skills'
     );
   });
-
-  protected readonly cellStyle = cellStyle;
+  /** Every row of Total HP and the hit locations, as far as the campaign tracks and uses them. */
+  private readonly allHpRows = computed(() =>
+    hpRowsOf(this.sheet(), this.hitPoints(), this.pending()),
+  );
+  /** The HP rows the Hit points section shows: those not placed on their own. */
+  protected readonly hpRows = computed(() => {
+    const placed = this.placed().hp;
+    return this.allHpRows().filter((r) => !placed.has(hpKeyOf(r)));
+  });
 
   /** Opens this sheet in a window of its own, over the board. */
   protected openWindow(): void {
     this.actions.openSheetWindow(this.tokenId());
   }
   protected readonly partLabel = partLabel;
+  protected readonly sectionOf = sectionOf;
 
   /** The skills a skills part shows. */
   protected skillRowsIn(part: string): SkillRow[] {
     return this.skillRowsByPart().get(part) ?? [];
   }
 
-  /** The section a part is drawn as: a skill group's is drawn as the skills are. */
-  protected sectionOf(part: string): string {
-    return isSkillsPart(part) ? 'skills' : part;
+  /** The row of a stat placed on its own, or null when the sheet has no value for it. */
+  protected statRowOf(part: string): StatRow | null {
+    const abbreviation = statOfPart(part)?.toLowerCase();
+    return this.allStatRows().find((r) => r.abbreviation.toLowerCase() === abbreviation) ?? null;
   }
 
-  /** Whether a part of the layout has something to show; a row or column with nothing in it is left out. */
-  protected nodeShown(node: SheetLayoutNode): boolean {
-    if (node.kind !== 'block') {
-      return node.children.some((child) => this.nodeShown(child));
+  /** A derived value placed on its own, or null when the sheet has none of that name. */
+  protected valueOf(part: string): SheetValue | null {
+    const name = valueOfPart(part)?.toLowerCase();
+    return this.sheet()?.values?.find((v) => v.name.toLowerCase() === name) ?? null;
+  }
+
+  /** An HP row placed on its own, or null when the sheet has none of that name. */
+  protected hpRowOf(part: string): HpRow | null {
+    const key = hpOfPart(part)?.toLowerCase();
+    return this.allHpRows().find((r) => hpKeyOf(r) === key) ?? null;
+  }
+
+  /** Whether a component of the layout has something to show (texts always do); a box with nothing is left out. */
+  protected readonly shownNode = (node: SheetLayoutNode): boolean => {
+    if (node.kind === 'box') {
+      return node.children.some((child) => this.shownNode(child));
+    }
+    if (node.kind !== 'part') {
+      return true;
     }
     const part = node.part;
     if (isSkillsPart(part)) {
@@ -646,13 +705,19 @@ export class CharacterSheetPanel {
         (this.skillValuesPart() === part && this.valuesIn('skills').length > 0)
       );
     }
-    switch (part) {
+    switch (sectionOf(part)) {
       case 'description':
         return !!this.sheet()?.description?.trim();
       case 'stats':
         return this.statRows().length > 0 || this.valuesIn('stats').length > 0;
+      case 'stat':
+        return !!this.statRowOf(part);
+      case 'value':
+        return !!this.valueOf(part);
       case 'hp':
         return this.hpRows().length > 0 || this.valuesIn('hp').length > 0;
+      case 'hp-row':
+        return !!this.hpRowOf(part);
       case 'gear':
         return this.sheetGear().length > 0 || this.valuesIn('gear').length > 0;
       case 'weapons':
@@ -660,11 +725,7 @@ export class CharacterSheetPanel {
       default:
         return false;
     }
-  }
-  /** Total HP and the hit locations, as far as the campaign tracks and uses them. */
-  protected readonly hpRows = computed(() =>
-    hpRowsOf(this.sheet(), this.hitPoints(), this.pending()),
-  );
+  };
 
   constructor() {
     effect(() => {
@@ -943,7 +1004,8 @@ export class CharacterSheetPanel {
 
   /** Lowers (-1) or raises (+1) a stat temporarily, keeping it from 0 to the max value. */
   protected stepStat(statId: string, step: number): void {
-    const row = this.statRows().find((r) => r.statId === statId);
+    // Among all the stats: one placed on its own is not in the Stats section's rows.
+    const row = this.allStatRows().find((r) => r.statId === statId);
     if (row && row.temporary + step >= 0 && row.temporary + step <= MAX_SHEET_VALUE) {
       this.setModifier(statId, row.modifier + step);
     }

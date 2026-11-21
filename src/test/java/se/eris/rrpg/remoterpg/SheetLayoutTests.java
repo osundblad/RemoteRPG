@@ -15,6 +15,7 @@ import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CampaignSkillDto;
+import se.eris.rrpg.remoterpg.dto.CampaignStatDto;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.EventType;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
@@ -22,9 +23,8 @@ import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SheetLayoutNode;
 import se.eris.rrpg.remoterpg.dto.SheetLayoutNode.Size;
 import se.eris.rrpg.remoterpg.dto.UpdateCampaignSkillsRequest;
-import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
-import se.eris.rrpg.remoterpg.dto.CampaignStatDto;
 import se.eris.rrpg.remoterpg.dto.UpdateCampaignStatsRequest;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.CampaignSkills;
 import se.eris.rrpg.remoterpg.service.CampaignStats;
 import se.eris.rrpg.remoterpg.service.SessionService;
@@ -33,19 +33,17 @@ import se.eris.rrpg.remoterpg.service.SheetLayouts;
 import se.eris.rrpg.remoterpg.ws.PlayerFilter;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static se.eris.rrpg.remoterpg.dto.SheetLayoutNode.block;
-import static se.eris.rrpg.remoterpg.dto.SheetLayoutNode.group;
 
 /**
- * How a campaign's sheets are laid out: the GM saves it for everybody, the checks, a renamed skill group keeping its
- * place, and that none of it reaches the database while the layouts are kept in memory.
+ * How a campaign's sheets are laid out: the GM saves it for everybody, the checks, renamed skill groups and stats
+ * keeping their places, and that none of it reaches the database while the layouts are kept in memory.
  */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
@@ -82,20 +80,37 @@ class SheetLayoutTests {
                 new CampaignSkillDto(null, "Lore", true), new CampaignSkillDto(null, "History", false))));
     }
 
-    private static SheetLayoutNode column(SheetLayoutNode... children) {
-        return group(SheetLayoutNode.COLUMN, null, List.of(children));
+    private static SheetLayoutNode column(String id, SheetLayoutNode... children) {
+        return SheetLayoutNode.box(id, SheetLayoutNode.COLUMN, List.of(children));
     }
 
-    private static SheetLayoutNode row(SheetLayoutNode... children) {
-        return group(SheetLayoutNode.ROW, null, List.of(children));
+    private static SheetLayoutNode row(String id, SheetLayoutNode... children) {
+        return SheetLayoutNode.box(id, SheetLayoutNode.ROW, List.of(children));
     }
 
-    /** Stats in two columns beside the combat skills, then weapons, hit points and gear. */
+    private static SheetLayoutNode part(String id, String part) {
+        return SheetLayoutNode.part(id, part);
+    }
+
+    private static SheetLayoutNode text(String id, String text) {
+        return SheetLayoutNode.builder().id(id).kind(SheetLayoutNode.TEXT).text(text).build();
+    }
+
+    /**
+     * A framed box of stats in two columns (weight 2) beside the combat skills (240 px), then a heading, the weapons
+     * 200 px high, a spacer, and a stat, a derived value and a hit location of their own.
+     */
     private static SheetLayoutNode layout() {
-        return column(
-                row(block("stats", 2, new Size(Size.SHARE, 2)), block("skills:Combat", null, new Size(Size.FIXED, 240))),
-                block("weapons", null, null),
-                row(block("hp", null, new Size(Size.AUTO, null)), block("gear", null, null)));
+        return column("sheet",
+                row("top", part("st", "stats").toBuilder().columns(2).weight(2).build(),
+                        part("cb", "skills:Combat").toBuilder().width(new Size(Size.FIXED, 240)).build())
+                        .toBuilder().title("Body").frame("line").build(),
+                text("h1", "Arms").toBuilder().style("heading").build(),
+                part("wp", "weapons").toBuilder().height(new Size(Size.FIXED, 200)).build(),
+                SheetLayoutNode.builder().id("sp").kind(SheetLayoutNode.SPACER).build(),
+                part("str", "stat:STR"),
+                part("bonus", "value:Damage bonus"),
+                part("head", "hp:Head"));
     }
 
     @Test
@@ -122,31 +137,76 @@ class SheetLayoutTests {
 
     @Test
     void whatDoesNotMatterIsLeftOut_soEqualLayoutsAreStoredAlike() {
-        SheetLayoutNode saved = sheetLayouts.update(gm, sessionId, group(SheetLayoutNode.COLUMN,
-                new Size(Size.FIXED, 300), List.of(
-                        block("stats", 0, new Size(Size.FIXED, 300)),
-                        row(block("hp", null, new Size(Size.SHARE, 1)), block("gear", 3, new Size(Size.AUTO, 7))))))
-                .sheetLayout();
+        SheetLayoutNode saved = sheetLayouts.update(gm, sessionId, column("sheet",
+                part("st", "stats").toBuilder().columns(0).weight(3).minWidth(100).width(new Size(Size.FILL, null))
+                        .height(new Size(Size.CONTENT, 9)).build(),
+                row("r", part("hp", "hp").toBuilder().weight(1).build(),
+                        part("gear", "gear").toBuilder().columns(3).width(new Size(Size.CONTENT, 7)).weight(2).build(),
+                        part("wp", "weapons").toBuilder().columns(2).order(List.of("STR")).hideTitle(false).build())
+                        .toBuilder().frame("none").gap("normal").align("start").wrap(true).build(),
+                part("stat", "stat:str"),
+                text("t", "  Notes  ").toBuilder().children(List.of()).title("x").build())
+                .toBuilder().width(new Size(Size.FIXED, 300)).build()).sheetLayout();
 
-        assertThat(saved).isEqualTo(column(block("stats", null, null),
-                row(block("hp", null, null), block("gear", 3, new Size(Size.AUTO, null)))));
+        assertThat(saved).isEqualTo(column("sheet",
+                part("st", "stats"),
+                row("r", part("hp", "hp"),
+                        part("gear", "gear").toBuilder().columns(3).width(new Size(Size.CONTENT, null)).build(),
+                        part("wp", "weapons")),
+                part("stat", "stat:STR"),
+                text("t", "Notes").toBuilder().style("label").build()));
+    }
+
+    @Test
+    void aComponentWithoutAnIdGetsOne() {
+        SheetLayoutNode saved = sheetLayouts.update(gm, sessionId, column(null, part(null, "stats"))).sheetLayout();
+
+        assertThat(saved.id()).matches("[A-Za-z0-9_-]{1,12}");
+        assertThat(saved.children().getFirst().id()).matches("[A-Za-z0-9_-]{1,12}").isNotEqualTo(saved.id());
     }
 
     static Stream<Arguments> badLayouts() {
-        List<SheetLayoutNode> many = new ArrayList<>(Collections.nCopies(60, row(block("hp", null, null))));
+        SheetLayoutNode[] many = IntStream.range(0, 150).mapToObj(i -> SheetLayoutNode.builder().id("s" + i)
+                .kind(SheetLayoutNode.SPACER).build()).toArray(SheetLayoutNode[]::new);
         return Stream.of(
-                Arguments.of(row(block("stats", null, null)), "a column"),
-                Arguments.of(column(block("portrait", null, null)), "no part portrait"),
-                Arguments.of(column(block("skills:Magic", null, null)), "no part skills:Magic"),
-                Arguments.of(column(block("stats", null, null), row(block("stats", null, null))), "stats twice"),
-                Arguments.of(column(block("stats", 7, null)), "1 to 6 columns"),
-                Arguments.of(column(row(block("stats", null, new Size(Size.SHARE, 13)))), "share"),
-                Arguments.of(column(row(block("stats", null, new Size(Size.FIXED, 40)))), "fixed width"),
-                Arguments.of(column(row(block("stats", null, new Size("wide", null)))), "not wide"),
-                Arguments.of(column(row()), "needs something"),
-                Arguments.of(column(row(column(row(column(block("stats", null, null)))))), "4 deep"),
-                Arguments.of(group(SheetLayoutNode.COLUMN, null, many), "at most 60"),
-                Arguments.of(column(new SheetLayoutNode("grid", null, null, null, null, null)), "not grid"));
+                Arguments.of(part("p", "stats"), "a box"),
+                Arguments.of(column("c", part("p", "portrait")), "no part portrait"),
+                Arguments.of(column("c", part("p", "skills:Magic")), "no part skills:Magic"),
+                Arguments.of(column("c", part("p", "stat:LCK")), "no part stat:LCK"),
+                Arguments.of(column("c", part("p", "value:")), "no part value:"),
+                Arguments.of(column("c", part("p", "hp:" + "x".repeat(41))), "no part hp:"),
+                Arguments.of(column("c", part("a", "stats"), row("r", part("b", "stats"))), "stats twice"),
+                Arguments.of(column("c", part("a", "stat:STR"), part("b", "stat:str")), "twice"),
+                Arguments.of(column("c", part("a", "stats"), part("a", "hp")), "two components with the id a"),
+                Arguments.of(column("c", part("bad id", "stats")), "ids are up to 12"),
+                Arguments.of(column("c", part("thirteen-long", "stats")), "ids are up to 12"),
+                Arguments.of(column("c", part("p", "stats").toBuilder().columns(7).build()), "1 to 6 columns"),
+                Arguments.of(column("c", row("r", part("p", "stats").toBuilder().weight(13).build())), "weight"),
+                Arguments.of(column("c", part("p", "stats").toBuilder().width(new Size(Size.FIXED, 30)).build()),
+                        "fixed width"),
+                Arguments.of(column("c", part("p", "stats").toBuilder().height(new Size(Size.FIXED, 3000)).build()),
+                        "fixed height"),
+                Arguments.of(column("c", part("p", "stats").toBuilder().width(new Size("wide", null)).build()),
+                        "not wide"),
+                Arguments.of(column("c", part("p", "stats").toBuilder().height(new Size("tall", null)).build()),
+                        "not tall"),
+                Arguments.of(column("c", row("r", part("p", "stats").toBuilder().minWidth(-1).build())),
+                        "minimum width"),
+                Arguments.of(column("c", row("r")), "needs something"),
+                Arguments.of(column("c", row("r", part("p", "stats")).toBuilder().frame("glow").build()),
+                        "not glow"),
+                Arguments.of(column("c", row("r", part("p", "stats")).toBuilder().gap("huge").build()), "not huge"),
+                Arguments.of(column("c", row("r", part("p", "stats")).toBuilder().align("left").build()), "not left"),
+                Arguments.of(column("c", row("r", part("p", "stats")).toBuilder().title("t".repeat(201)).build()),
+                        "title"),
+                Arguments.of(SheetLayoutNode.box("c", "diagonal", List.of()), "not diagonal"),
+                Arguments.of(column("c", text("t", " ")), "something to say"),
+                Arguments.of(column("c", text("t", "x".repeat(201))), "at most 200"),
+                Arguments.of(column("c", text("t", "Hi").toBuilder().style("shout").build()), "not shout"),
+                Arguments.of(column("a", column("b", column("c", column("d", column("e", column("f",
+                        column("g", part("p", "stats")))))))), "6 deep"),
+                Arguments.of(column("c", many), "at most 150"),
+                Arguments.of(column("c", SheetLayoutNode.builder().id("x").kind("grid").build()), "not grid"));
     }
 
     @ParameterizedTest
@@ -166,13 +226,11 @@ class SheetLayoutTests {
 
         CampaignSkills.Update update = campaignSkills.update(gm, sessionId, new UpdateCampaignSkillsRequest(list));
 
-        SheetLayoutNode expected = column(
-                row(block("stats", 2, new Size(Size.SHARE, 2)),
-                        block("skills:Fighting", null, new Size(Size.FIXED, 240))),
-                block("weapons", null, null),
-                row(block("hp", null, new Size(Size.AUTO, null)), block("gear", null, null)));
-        assertThat(update.layout().sheetLayout()).isEqualTo(expected);
-        assertThat(sessions.snapshot(player, sessionId).sheetLayout()).isEqualTo(expected);
+        SheetLayoutNode moved = update.layout().sheetLayout().children().getFirst().children().get(1);
+        assertThat(moved.id()).isEqualTo("cb");
+        assertThat(moved.part()).isEqualTo("skills:Fighting");
+        assertThat(moved.width()).isEqualTo(new Size(Size.FIXED, 240));
+        assertThat(sessions.snapshot(player, sessionId).sheetLayout()).isEqualTo(update.layout().sheetLayout());
 
         // A group the layout does not place changes nothing in it.
         list.set(2, new CampaignSkillDto(list.get(2).id(), "Learning", true));
@@ -180,28 +238,31 @@ class SheetLayoutTests {
     }
 
     @Test
-    void theStatsBlockKeepsItsOrderOfTheStats_asTheCampaignSpellsThem_withoutStatsItNoLongerHas() {
+    void theStatsKeepTheirOrder_asTheCampaignSpellsThem_withoutStatsItNoLongerHas() {
         List<String> abbreviations = sessions.snapshot(gm, sessionId).stats().stream()
                 .map(CampaignStatDto::abbreviation).toList();
         String first = abbreviations.getFirst();
         String last = abbreviations.getLast();
 
-        SheetLayoutNode saved = sheetLayouts.update(gm, sessionId, column(
-                block("stats", 2, null, List.of(last.toLowerCase(), "LCK", first, last)),
-                block("hp", null, null, List.of(first)))).sheetLayout();
+        SheetLayoutNode saved = sheetLayouts.update(gm, sessionId, column("c",
+                part("st", "stats").toBuilder().order(List.of(last.toLowerCase(), "LCK", first, last)).build(),
+                part("hp", "hp").toBuilder().order(List.of(first)).build())).sheetLayout();
 
-        assertThat(saved).isEqualTo(column(block("stats", 2, null, List.of(last, first)), block("hp", null, null)));
-        // The campaign's own order needs no order of the block's.
-        assertThat(sheetLayouts.update(gm, sessionId,
-                column(block("stats", null, null, abbreviations.subList(0, 2)))).sheetLayout())
-                .isEqualTo(column(block("stats", null, null)));
+        assertThat(saved).isEqualTo(column("c", part("st", "stats").toBuilder().order(List.of(last, first)).build(),
+                part("hp", "hp")));
+        // The campaign's own order needs no order of the part's.
+        assertThat(sheetLayouts.update(gm, sessionId, column("c",
+                part("st", "stats").toBuilder().order(abbreviations.subList(0, 2)).build())).sheetLayout())
+                .isEqualTo(column("c", part("st", "stats")));
     }
 
     @Test
-    void aStatWhoseAbbreviationChangesKeepsItsPlaceInTheStatsBlock() {
+    void aStatWhoseAbbreviationChangesKeepsItsPlace_inTheOrderAndOnItsOwn() {
         List<CampaignStatDto> before = sessions.snapshot(gm, sessionId).stats();
         CampaignStatDto last = before.getLast();
-        sheetLayouts.update(gm, sessionId, column(block("stats", null, null, List.of(last.abbreviation()))));
+        sheetLayouts.update(gm, sessionId, column("c",
+                part("st", "stats").toBuilder().order(List.of(last.abbreviation())).build(),
+                part("one", "stat:" + last.abbreviation())));
         List<CampaignStatDto> renamed = new ArrayList<>(before);
         renamed.set(renamed.size() - 1, new CampaignStatDto(last.id(), last.name(), "LUK"));
         List<CampaignStatDto> after = campaignStats.update(gm, sessionId,
@@ -209,7 +270,8 @@ class SheetLayoutTests {
 
         BoardEvent event = sheetLayouts.statsRenamed(sessionId, before, after);
 
-        assertThat(event.sheetLayout()).isEqualTo(column(block("stats", null, null, List.of("LUK"))));
+        assertThat(event.sheetLayout()).isEqualTo(column("c",
+                part("st", "stats").toBuilder().order(List.of("LUK")).build(), part("one", "stat:LUK")));
         assertThat(sessions.snapshot(player, sessionId).sheetLayout()).isEqualTo(event.sheetLayout());
         assertThat(sheetLayouts.statsRenamed(sessionId, after, after)).isNull();
     }

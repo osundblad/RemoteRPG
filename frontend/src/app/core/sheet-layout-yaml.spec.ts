@@ -1,52 +1,105 @@
 import { describe, expect, it } from 'vitest';
 import { parse, stringify } from 'yaml';
-import { block, column, row } from './sheet-layout';
+import { SheetLayoutNode } from './models';
+import { column, divider, part, row, spacer, text } from './sheet-layout';
 import { sheetLayoutFromFile, sheetLayoutToFile } from './sheet-layout-yaml';
+
+const names = { groups: ['Combat', 'Stats'], stats: ['STR', 'CON'] };
+
+/** The layout without its ids, which a file does not keep. */
+function shape(node: SheetLayoutNode | null): unknown {
+  if (!node) {
+    return null;
+  }
+  const { id: _id, ...rest } = node as SheetLayoutNode & { children?: SheetLayoutNode[] };
+  return node.kind === 'box' ? { ...rest, children: node.children.map(shape) } : rest;
+}
 
 describe('sheet layouts in settings files', () => {
   const layout = column([
+    row(
+      [
+        part('stats', { columns: 2, weight: 2, order: ['CON', 'STR'] }),
+        part('skills:Combat', { width: { mode: 'fixed', value: 240 } }),
+      ],
+      { title: 'Body', frame: 'line', gap: 'small', align: 'stretch', wrap: false },
+    ),
+    text('Arms', 'heading'),
+    part('weapons', { height: { mode: 'fixed', value: 200 }, hideTitle: true }),
+    divider(),
     row([
-      block('stats', 2, { mode: 'share', value: 2 }),
-      block('skills:Combat', null, { mode: 'fixed', value: 240 }),
+      part('stat:STR'),
+      part('value:Damage bonus'),
+      part('hp:Head', { minWidth: 120 }),
+      spacer(),
     ]),
-    block('weapons'),
-    row([block('hp', null, { mode: 'auto' }), block('gear')], { mode: 'share', value: 3 }),
-    block('skills:Stats'),
+    part('hp', { width: { mode: 'content' }, height: { mode: 'fill' } }),
+    part('skills:Stats'),
+    text('Mind the rules', 'note'),
   ]);
 
-  it('are their rows and blocks by name, with options only when they have some, and read back', () => {
+  it('are their components by name, with options only when they have some, and read back', () => {
     const file = sheetLayoutToFile(layout);
 
     expect(file).toEqual([
-      { row: [{ stats: { columns: 2, width: 2 } }, { Combat: { width: '240px' } }] },
-      'weapons',
-      { row: [{ 'hit points': { width: 'auto' } }, 'gear'], width: 3 },
-      'skills:Stats', // a group called as a section
+      {
+        row: [
+          { stats: { columns: 2, order: ['CON', 'STR'], weight: 2 } },
+          { Combat: { width: '240px' } },
+        ],
+        title: 'Body',
+        frame: 'line',
+        gap: 'small',
+        align: 'stretch',
+        wrap: false,
+      },
+      { heading: 'Arms' },
+      { weapons: { 'hide title': true, height: '200px' } },
+      'divider',
+      {
+        row: ['stat:STR', 'value:Damage bonus', { 'hp:Head': { 'min width': '120px' } }, 'spacer'],
+      },
+      { 'hit points': { width: 'content', height: 'fill' } },
+      'skills:Stats', // a group called like a section
+      { note: 'Mind the rules' },
     ]);
     const ignored: string[] = [];
-    const back = sheetLayoutFromFile(parse(stringify(file)), ['Combat', 'Stats'], ignored);
-    expect(back).toEqual(layout);
+    const back = sheetLayoutFromFile(parse(stringify(file)), names, ignored);
+    expect(shape(back)).toEqual(shape(layout));
     expect(ignored).toEqual([]);
   });
 
-  it("write and read the stats' order, each once, only for the stats", () => {
-    const ordered = column([{ ...block('stats', 2), order: ['CON', 'STR'] }]);
-    expect(sheetLayoutToFile(ordered)).toEqual([{ stats: { columns: 2, order: ['CON', 'STR'] } }]);
-
-    const ignored: string[] = [];
-    expect(
-      sheetLayoutFromFile(
-        [{ stats: { order: ['CON', 'con', 'STR'] } }, { hp: { order: ['STR'] } }],
-        [],
-        ignored,
-      ),
-    ).toEqual(column([{ ...block('stats'), order: ['CON', 'STR'] }, block('hp')]));
-    expect(ignored).toEqual(['hp order']);
+  it('write a sheet that is no plain column as its box', () => {
+    const sideways = row([part('stats')], { gap: 'large' });
+    expect(sheetLayoutToFile(sideways)).toEqual({ row: ['stats'], gap: 'large' });
+    expect(shape(sheetLayoutFromFile({ row: ['stats'], gap: 'large' }, names, []))).toEqual(
+      shape(sideways),
+    );
   });
 
-  it('read section and group names ignoring case, and hp for hit points', () => {
-    expect(sheetLayoutFromFile(['HP', 'combat', 'Skills: combat'], ['Combat'], [])).toEqual(
-      column([block('hp'), block('skills:Combat')]),
+  it('read section, group and stat names ignoring case, and hp for hit points', () => {
+    expect(
+      shape(sheetLayoutFromFile(['HP', 'combat', 'Skills: combat', 'Stat:con'], names, [])),
+    ).toEqual(shape(column([part('hp'), part('skills:Combat'), part('stat:CON')])));
+  });
+
+  it('read the first layouts: a width as a share, auto as the content', () => {
+    expect(
+      shape(
+        sheetLayoutFromFile(
+          [{ row: [{ stats: { width: 2 } }, { hp: { width: 'auto' } }], width: 3 }],
+          names,
+          [],
+        ),
+      ),
+    ).toEqual(
+      shape(
+        column([
+          row([part('stats', { weight: 2 }), part('hp', { width: { mode: 'content' } })], {
+            weight: 3,
+          }),
+        ]),
+      ),
     );
   });
 
@@ -57,35 +110,42 @@ describe('sheet layouts in settings files', () => {
         'portrait',
         'stats',
         'stats',
-        { hp: { columns: 2, width: '10px', color: 'red' } },
+        'stat:LCK',
+        { hp: { columns: 2, width: '10px', color: 'red', order: ['STR'] } },
         { row: [] },
-        { row: [{ row: [{ row: [{ row: ['gear'] }] }] }] },
+        { row: [{ row: [{ row: [{ row: [{ row: [{ row: ['gear'] }] }] }] }] }] },
         { gear: 1, weapons: 2 },
+        { heading: '' },
+        { row: ['weapons'], frame: 'glow' },
         7,
       ],
-      [],
+      names,
       ignored,
     );
 
-    expect(read).toEqual(column([block('stats'), block('hp')]));
+    expect(shape(read)).toEqual(shape(column([part('stats'), part('hp'), row([part('weapons')])])));
     expect(ignored).toEqual([
       'sheet layout portrait',
       'sheet layout stats',
+      'sheet layout stat:LCK',
       'hp color',
       'hp columns 2',
+      'hp order',
       'hp width 10px',
       'sheet layout row', // empty
       'sheet layout row', // too deep
       'sheet layout gear and weapons',
+      'sheet layout heading',
+      'row frame glow',
       'sheet layout 7',
     ]);
   });
 
   it('are missing, or empty, for the default layout', () => {
-    expect(sheetLayoutFromFile(undefined, [], [])).toBeNull();
-    expect(sheetLayoutFromFile([], [], [])).toBeNull();
+    expect(sheetLayoutFromFile(undefined, names, [])).toBeNull();
+    expect(sheetLayoutFromFile([], names, [])).toBeNull();
     const ignored: string[] = [];
-    expect(sheetLayoutFromFile({ stats: 1 }, [], ignored)).toBeNull();
+    expect(sheetLayoutFromFile({ stats: 1 }, names, ignored)).toBeNull();
     expect(ignored).toEqual(['sheet layout']);
   });
 });

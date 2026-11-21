@@ -78,7 +78,7 @@ describe('CampaignPage', () => {
     expect(root.querySelector('app-hit-locations-editor')).not.toBeNull();
     expect(root.querySelector('app-campaign-gear-editor')).not.toBeNull();
     expect(folds()[3].querySelector('app-campaign-derived-values-editor')).not.toBeNull();
-    expect(folds()[6].querySelector('app-campaign-sheet-layout-editor')).not.toBeNull();
+    expect(folds()[6].querySelector('a')?.getAttribute('href')).toBe('/campaign/sheet-designer');
     expect(folds().map((d) => d.open)).toEqual([false, false, false, false, false, false, false]);
     (folds()[3].querySelector('summary') as HTMLElement).click();
     expect(folds().map((d) => d.open)).toEqual([false, false, false, true, false, false, false]);
