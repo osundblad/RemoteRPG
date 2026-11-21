@@ -28,10 +28,26 @@ const NO_HIT_POINTS: HitPoints = {
   hitRollsInLog: true,
 };
 
-/** The table in the dialog: a copy of the one at {@code index}, or a new one when the index is null. */
+/**
+ * The table in the dialog: a copy of {@code original}, the draft's table it was opened for, or a new one when that is
+ * null. The table is kept rather than its place, as the draft may start again from the saved settings while the dialog
+ * is open (a save in another tab, say), which can move the tables or leave this one out.
+ */
 interface Editing {
-  index: number | null;
+  original: HitLocationTable | null;
   table: HitLocationTable;
+}
+
+/**
+ * Where {@code original} is in {@code tables}: the same table, or after the draft started again from the saved
+ * settings, the one with its id; -1 when it is no longer there (or was never saved, and the draft started again).
+ */
+function placeOf(tables: readonly HitLocationTable[], original: HitLocationTable): number {
+  const same = tables.indexOf(original);
+  if (same >= 0) {
+    return same;
+  }
+  return original.id === null ? -1 : tables.findIndex((t) => t.id === original.id);
 }
 
 /**
@@ -179,7 +195,7 @@ interface Editing {
     @if (editing(); as e) {
       <app-hit-location-table-dialog
         [table]="e.table"
-        [adding]="e.index === null"
+        [adding]="e.original === null"
         [totalHpUsed]="draft().totalHpUsed"
         [otherNames]="otherNames()"
         (done)="finishEditing($event)"
@@ -283,10 +299,10 @@ export class HitLocationsEditor {
   protected readonly editing = signal<Editing | null>(null);
   /** The names of the tables other than the one in the dialog. */
   protected readonly otherNames = computed(() => {
-    const index = this.editing()?.index;
-    return this.draft()
-      .tables.filter((_, i) => i !== index)
-      .map((t) => t.name);
+    const original = this.editing()?.original ?? null;
+    const tables = this.draft().tables;
+    const index = original ? placeOf(tables, original) : -1;
+    return tables.filter((_, i) => i !== index).map((t) => t.name);
   });
   protected readonly saveRun = new SaveRun();
 
@@ -330,13 +346,14 @@ export class HitLocationsEditor {
   }
 
   protected editTable(index: number): void {
-    this.editing.set({ index, table: this.draft().tables[index] });
+    const original = this.draft().tables[index];
+    this.editing.set({ original, table: original });
   }
 
   /** A new table starts without locations on a D20, with Total HP in the corner when Total HP is used. */
   protected addTable(): void {
     this.editing.set({
-      index: null,
+      original: null,
       table: {
         id: null,
         name: '',
@@ -348,14 +365,31 @@ export class HitLocationsEditor {
     });
   }
 
+  /**
+   * Puts the dialog's table in the draft: in the place of the table it was opened for, wherever that is now, or at the
+   * end when it is new. When the table it was opened for is no longer in the draft (deleted in another tab, say), its
+   * changes are not kept, and the GM is told so rather than another table being replaced.
+   */
   protected finishEditing(table: HitLocationTable): void {
-    const index = this.editing()?.index ?? null;
+    const original = this.editing()?.original ?? null;
+    this.editing.set(null);
+    if (original === null) {
+      this.draft.update((d) => ({ ...d, tables: [...d.tables, table] }));
+      this.saveRun.error.set(null);
+      return;
+    }
+    const index = placeOf(this.draft().tables, original);
+    if (index < 0) {
+      this.saveRun.error.set(
+        `The table ${original.name.trim()} is no longer in the settings (changed meanwhile, in another tab say), ` +
+          'so the changes to it were not kept.',
+      );
+      return;
+    }
     this.draft.update((d) => ({
       ...d,
-      tables:
-        index === null ? [...d.tables, table] : d.tables.map((t, i) => (i === index ? table : t)),
+      tables: d.tables.map((t, i) => (i === index ? table : t)),
     }));
-    this.editing.set(null);
     this.saveRun.error.set(null);
   }
 

@@ -73,8 +73,10 @@ describe('HitLocationsEditor', () => {
   });
 
   function create(hitPoints: HitPoints = humanoid) {
+    /** The board's saved settings, which a save in another tab changes. */
+    const board = signal({ hitPoints });
     TestBed.configureTestingModule({
-      providers: [...provideBoardStore({ board: signal({ hitPoints }), saveHitPoints })],
+      providers: [...provideBoardStore({ board, saveHitPoints })],
     });
     const fixture = TestBed.createComponent(HitLocationsEditor);
     fixture.detectChanges();
@@ -113,6 +115,7 @@ describe('HitLocationsEditor', () => {
       fixture.detectChanges();
     };
     return {
+      board,
       fixture,
       root,
       button,
@@ -518,6 +521,43 @@ describe('HitLocationsEditor', () => {
             rollBox: null,
           },
         ],
+      });
+    });
+
+    describe('when the settings are saved elsewhere while a table is in the dialog', () => {
+      const bird: HitLocationTable = { ...beast, id: 't3', name: 'Bird' };
+      const three: HitPoints = { ...humanoid, tables: [table, beast, bird] };
+
+      it('puts the table back in the place of the one it was opened for, wherever that is now', async () => {
+        const { board, fixture, root, field, type, click } = create(three);
+        await click('Edit table Beast');
+        type(field('Hit location die'), '8');
+        type(field('Highest roll of Legs'), '8');
+        // Another tab deletes Humanoid and saves: the draft starts again from [Beast, Bird]
+        board.set({ hitPoints: { ...three, tables: [beast, bird] } });
+        fixture.detectChanges();
+        await click('Done');
+
+        expect(tableNames(root)).toEqual(['Beast', 'Bird']);
+        await click('Save');
+        expect(saveHitPoints).toHaveBeenCalledWith({
+          ...three,
+          tables: [{ ...beast, die: 8, locations: [{ ...beast.locations[0], rollTo: 8 }] }, bird],
+        });
+      });
+
+      it('keeps no changes to a table deleted meanwhile, and says so, replacing no other', async () => {
+        const { board, fixture, root, field, type, click, text } = create(three);
+        await click('Edit table Beast');
+        type(field('Hit location die'), '8');
+        type(field('Highest roll of Legs'), '8');
+        board.set({ hitPoints: { ...three, tables: [table, bird] } });
+        fixture.detectChanges();
+        await click('Done');
+
+        expect(tableNames(root)).toEqual(['Humanoid', 'Bird']);
+        expect(text('[role=alert]')).toContain('The table Beast is no longer in the settings');
+        expect(root.querySelector('[role=dialog]')).toBeNull();
       });
     });
 
