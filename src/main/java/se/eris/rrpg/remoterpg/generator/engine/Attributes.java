@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.generator.engine;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -28,6 +29,20 @@ public record Attributes(Map<String, List<String>> attributes) {
 
     public static Attributes from(Map<String, List<String>> attributes) {
         return attributes == null ? empty() : new Attributes(attributes);
+    }
+
+    /**
+     * All of them merged in order, as merging them one after the other would (the keys in the order they first come,
+     * each key's values in the order of the attributes they come from), copying each value once rather than at every
+     * step: a result of thousands of rolls would otherwise copy what the earlier ones collected thousands of times.
+     */
+    public static Attributes merged(List<Attributes> all) {
+        Map<String, List<String>> merged = new LinkedHashMap<>();
+        for (Attributes attributes : all) {
+            attributes.attributes.forEach((key, values) ->
+                    merged.computeIfAbsent(key, _ -> new ArrayList<>()).addAll(values));
+        }
+        return merged.isEmpty() ? EMPTY : new Attributes(merged);
     }
 
     public Attributes merge(Attributes other) {

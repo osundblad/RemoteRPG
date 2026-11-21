@@ -14,12 +14,15 @@ public record RollContext(Evaluator random, Parameters parameters, UsedLimits us
     }
 
     public static RollContext of(Evaluator random, Parameters parameters, VariableContext variables) {
-        return new RollContext(random, parameters, new UsedLimits(), variables, new RollBudget());
+        return of(random, parameters, variables, new RollBudget.Output());
     }
 
-    /** One roll of a request whose rolls share {@code output} (see {@link RollBudget.Output}). */
+    /**
+     * One roll of a request whose rolls share {@code output} (see {@link RollBudget.Output}); its expressions are worked
+     * out within the request's time limit (see {@link RollBudget.Output#timed}).
+     */
     public static RollContext of(Evaluator random, Parameters parameters, VariableContext variables,
                                  RollBudget.Output output) {
-        return new RollContext(random, parameters, new UsedLimits(), variables, new RollBudget(output));
+        return new RollContext(output.timed(random), parameters, new UsedLimits(), variables, new RollBudget(output));
     }
 }

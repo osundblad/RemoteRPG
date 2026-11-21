@@ -317,12 +317,7 @@ public class GeneratorService {
         List<String> results = new ArrayList<>(times);
         for (int i = 0; i < times; i++) {
             try {
-                String filled = FormFiller.fill(form.getContent(),
-                        (roll, variables) -> TableEvaluation.fromTables(
-                                        RollContext.of(evaluator, Parameters.from(roll.parameters()), variables, output),
-                                        models)
-                                .roll(roll.table()),
-                        (expression, context) -> evaluator.evalExpression(expression, context));
+                String filled = FormFiller.fill(form.getContent(), models, evaluator, output);
                 output.spend(name, filled.length());
                 results.add(filled);
             } catch (IllegalArgumentException | IllegalStateException e) {
@@ -486,15 +481,14 @@ public class GeneratorService {
             throw Errors.notFound("No table called " + request.table());
         }
         List<String> parameters = request.parameters() == null ? List.of() : request.parameters();
+        RollBudget.Output output = new RollBudget.Output(); // shared by all the times, see RollBudget
         // the variables are evaluated once and every roll gets the same values; what a roll sets stays in its own scope
         VariableContext variables = VariableContext.newInstance();
         try {
-            FormFiller.assignVariables(request.variables(), variables,
-                    (expression, context) -> evaluator.evalExpression(expression, context));
+            FormFiller.assignVariables(request.variables(), variables, output.timed(evaluator)::evalExpression);
         } catch (IllegalArgumentException | IllegalStateException e) {
             throw Errors.badRequest(e.getMessage());
         }
-        RollBudget.Output output = new RollBudget.Output(); // shared by all the times, see RollBudget
         List<GeneratorRollResultDto> results = new ArrayList<>(times);
         for (int i = 0; i < times; i++) {
             try {

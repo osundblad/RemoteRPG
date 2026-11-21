@@ -88,9 +88,8 @@ public class EvaluatableString {
                 out.append(piece);
             }
         }
-        return new RollResult(out.toString(), evaluationResults.stream()
-                .map(RollResult::attributes)
-                .reduce(Attributes.empty(), Attributes::merge));
+        return new RollResult(out.toString(),
+                Attributes.merged(evaluationResults.stream().map(RollResult::attributes).toList()));
     }
 
     public String asString() {

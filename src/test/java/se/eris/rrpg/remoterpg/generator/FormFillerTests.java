@@ -6,15 +6,22 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import se.eris.rrpg.remoterpg.generator.engine.Attributes;
 import se.eris.rrpg.remoterpg.generator.engine.DiceExpression;
+import se.eris.rrpg.remoterpg.generator.engine.EvaluatableString;
+import se.eris.rrpg.remoterpg.generator.engine.Evaluator;
 import se.eris.rrpg.remoterpg.generator.engine.RollBudget;
 import se.eris.rrpg.remoterpg.generator.engine.RollResult;
 import se.eris.rrpg.remoterpg.generator.engine.VariableNotInContextException;
+import se.eris.rrpg.remoterpg.generator.engine.table.WeightTable;
+import se.eris.rrpg.remoterpg.generator.engine.table.weight.WeightTableEntry;
 
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.function.BiFunction;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -123,6 +130,68 @@ class FormFillerTests {
         // ${a=$b} waits for b, so the form is filled in twice; the escaped tag must not become a roll in the second.
         assertThat(fill("${a=$b} ${b=1} $$[foo]")).isEqualTo("1 1 $[foo]");
         assertThat(rolls).isEmpty();
+    }
+
+    /**
+     * {@code ${v1=$v2+1}} ... {@code ${v50=1}}: each pass works out every expression still waiting and settles only the
+     * last, so filling it in works out 50 + 49 + ... + 1 expressions.
+     */
+    private static final String WAITING_CHAIN = IntStream.rangeClosed(1, 50)
+            .mapToObj(i -> i == 50 ? "${v50=1}" : "${v%d=$v%d+1}".formatted(i, i + 1))
+            .collect(Collectors.joining(" "));
+
+    /** Counts the expressions it works out, with dice that roll 1. */
+    private static final class CountingEvaluator implements Evaluator {
+        int expressions;
+
+        @Override
+        public int random(int range) {
+            return 1;
+        }
+
+        @Override
+        public String evalExpression(String expression, VariableContext variables) {
+            expressions++;
+            return DiceExpression.evaluate(expression, this::random, variables);
+        }
+    }
+
+    @Test
+    void expressionsThatWaitForEachOtherAreFilledInPassAfterPass() {
+        CountingEvaluator counting = new CountingEvaluator();
+
+        String filled = FormFiller.fill(WAITING_CHAIN, List.of(), counting, new RollBudget.Output());
+
+        assertThat(filled).startsWith("50 49 48 ").endsWith(" 2 1");
+        assertThat(counting.expressions).isEqualTo(50 * 51 / 2);
+    }
+
+    @Test
+    void theTimeLimitStopsTheFillingWhileItRuns_notOnlyOnceItIsDone() {
+        CountingEvaluator counting = new CountingEvaluator();
+        // a clock that moves a second each time it is read: the five seconds are up after a handful of expressions
+        AtomicLong now = new AtomicLong();
+        RollBudget.Output output = new RollBudget.Output(Duration.ofSeconds(5),
+                () -> now.addAndGet(Duration.ofSeconds(1).toNanos()));
+
+        assertThatThrownBy(() -> FormFiller.fill(WAITING_CHAIN, List.of(), counting, output))
+                .isInstanceOf(RollBudget.RollTooLargeException.class)
+                .hasMessageContaining("took more than 5 seconds");
+        assertThat(counting.expressions).isLessThan(10);
+    }
+
+    @Test
+    void theTablesOfAFilledInFormRollWithinTheSameTimeLimit() {
+        CountingEvaluator counting = new CountingEvaluator();
+        AtomicLong now = new AtomicLong();
+        RollBudget.Output output = new RollBudget.Output(Duration.ofSeconds(5),
+                () -> now.addAndGet(Duration.ofSeconds(1).toNanos()));
+        WeightTable lots = WeightTable.from("lots", List.of(WeightTableEntry.from(1,
+                new EvaluatableString("${1}".repeat(1000)))));
+
+        assertThatThrownBy(() -> FormFiller.fill("$[lots]", List.of(lots), counting, output))
+                .hasMessageContaining("took more than 5 seconds");
+        assertThat(counting.expressions).isLessThan(10);
     }
 
     @Test

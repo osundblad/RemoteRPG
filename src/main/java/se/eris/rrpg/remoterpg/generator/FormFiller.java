@@ -2,9 +2,14 @@ package se.eris.rrpg.remoterpg.generator;
 
 import se.eris.rrpg.remoterpg.generator.engine.DiceExpression;
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatableString;
+import se.eris.rrpg.remoterpg.generator.engine.Evaluator;
+import se.eris.rrpg.remoterpg.generator.engine.Parameters;
 import se.eris.rrpg.remoterpg.generator.engine.RollBudget;
+import se.eris.rrpg.remoterpg.generator.engine.RollContext;
 import se.eris.rrpg.remoterpg.generator.engine.RollResult;
 import se.eris.rrpg.remoterpg.generator.engine.VariableNotInContextException;
+import se.eris.rrpg.remoterpg.generator.engine.table.Table;
+import se.eris.rrpg.remoterpg.generator.engine.table.TableEvaluation;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -81,9 +86,24 @@ public final class FormFiller {
     }
 
     /**
+     * The text with its tags filled in by rolls on {@code tables}, as a request fills a form in: every roll and
+     * expression draws on {@code output}, so the request's time limit stops the filling while it runs, however many
+     * passes the expressions that wait for each other take.
+     */
+    public static String fill(String form, List<Table> tables, Evaluator evaluator, RollBudget.Output output) {
+        Evaluator timed = output.timed(evaluator);
+        return fill(form,
+                (roll, variables) -> TableEvaluation.fromTables(
+                        RollContext.of(timed, Parameters.from(roll.parameters()), variables, output), tables)
+                        .roll(roll.table()),
+                timed::evalExpression);
+    }
+
+    /**
      * The text with its tags filled in. {@code roller} rolls a table with the variables it may read,
      * {@code expressions} evaluates an expression; whatever they throw is passed on, except a missing variable, which
-     * leaves the tag as it is until the variable is set.
+     * leaves the tag as it is until the variable is set. Each pass calls them for every part still waiting, so they are
+     * where a time limit is checked (see {@link RollBudget.Output#timed}).
      */
     public static String fill(String form, BiFunction<Roll, VariableContext, RollResult> roller,
                               BiFunction<String, VariableContext, String> expressions) {

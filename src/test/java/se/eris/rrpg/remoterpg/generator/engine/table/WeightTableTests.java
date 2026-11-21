@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.generator.engine.table;
 import org.junit.jupiter.api.Test;
 import se.eris.rrpg.remoterpg.generator.engine.Attributes;
 import se.eris.rrpg.remoterpg.generator.engine.BasicEvaluator;
+import se.eris.rrpg.remoterpg.generator.engine.DiceExpression;
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatableString;
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatedTableEntry;
 import se.eris.rrpg.remoterpg.generator.engine.Evaluator;
@@ -21,9 +22,11 @@ import se.eris.rrpg.remoterpg.generator.engine.WeightMods;
 
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -410,6 +413,57 @@ class WeightTableTests {
                 VariableContext.newInstance(), output), List.of(table)).roll("t"))
                 .isInstanceOf(RollBudget.RollTooLargeException.class)
                 .hasMessageContaining("took more than");
+    }
+
+    /** Counts the expressions it works out, with dice that roll 1. */
+    private static final class CountingEvaluator implements Evaluator {
+        int expressions;
+
+        @Override
+        public int random(int range) {
+            return 1;
+        }
+
+        @Override
+        public String evalExpression(String expression, VariableContext variables) {
+            expressions++;
+            return DiceExpression.evaluate(expression, this::random, variables);
+        }
+    }
+
+    /** A request's budget whose five seconds are up after a handful of reads of its clock, a second each. */
+    private static RollBudget.Output fiveTicks() {
+        AtomicLong now = new AtomicLong();
+        return new RollBudget.Output(Duration.ofSeconds(5), () -> now.addAndGet(Duration.ofSeconds(1).toNanos()));
+    }
+
+    @Test
+    void theConditionsOfManyRowsStopAtTheTimeLimit_whileTheyAreRead() {
+        List<WeightTableEntry> rows = new ArrayList<>();
+        for (int i = 0; i < 1000; i++) {
+            rows.add(WeightTableEntry.from(1, new EvaluatableString("row " + i), Attributes.empty(),
+                    WeightMods.from(Map.of("${d(6) > 0}", "*2"))));
+        }
+        CountingEvaluator counting = new CountingEvaluator();
+
+        assertThatThrownBy(() -> TableEvaluation.fromTables(RollContext.of(counting, Parameters.empty(),
+                VariableContext.newInstance(), fiveTicks()), List.of(WeightTable.from("t", rows))).roll("t"))
+                .isInstanceOf(RollBudget.RollTooLargeException.class)
+                .hasMessageContaining("took more than 5 seconds");
+        assertThat(counting.expressions).isLessThan(10);
+    }
+
+    @Test
+    void theExpressionsOfARowStopAtTheTimeLimit_whileTheyAreWorkedOut() {
+        WeightTableEntry row = WeightTableEntry.from(null, 1, new EvaluatableString("$1"), Attributes.empty(),
+                WeightMods.empty(), Set.of(), Expressions.from(Collections.nCopies(1000, "d(6)")),
+                Limits.empty());
+        CountingEvaluator counting = new CountingEvaluator();
+
+        assertThatThrownBy(() -> TableEvaluation.fromTables(RollContext.of(counting, Parameters.empty(),
+                VariableContext.newInstance(), fiveTicks()), List.of(WeightTable.from("t", List.of(row)))).roll("t"))
+                .hasMessageContaining("took more than 5 seconds");
+        assertThat(counting.expressions).isLessThan(10);
     }
 
     @Test

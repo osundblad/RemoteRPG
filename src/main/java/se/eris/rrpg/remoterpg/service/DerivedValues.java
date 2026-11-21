@@ -157,7 +157,10 @@ public final class DerivedValues {
                                 RollContext.of(NO_DICE_EVALUATOR, Parameters.from(roll.parameters()), scope, output),
                                 models)
                                 .roll(roll.table()),
-                        (expression, scope) -> DiceExpression.evaluate(expression, NO_DICE, scope, this));
+                        (expression, scope) -> {
+                            output.checkTime(parts.table());
+                            return DiceExpression.evaluate(expression, NO_DICE, scope, this);
+                        });
                 return parts.of(result);
             }
         };

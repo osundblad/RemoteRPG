@@ -1,6 +1,9 @@
 package se.eris.rrpg.remoterpg.generator.engine;
 
+import se.eris.rrpg.remoterpg.generator.VariableContext;
+
 import java.time.Duration;
+import java.util.function.LongSupplier;
 
 /**
  * How much one roll may do. The depth limit stops a table that keeps rolling itself, but not one that fans out: a
@@ -10,7 +13,9 @@ import java.time.Duration;
  * <p>
  * Everything a request rolls also shares one {@link Output}: the rolls of a form's tags, each of the times it rolls,
  * the results and attribute values made on the way, and the time it rolls. That bounds what a request may make in
- * all, however its tables are written. All the limits are far beyond any table written by hand.
+ * all, however its tables are written. All the limits are far beyond any table written by hand. The time is checked
+ * while the request rolls (for each table rolled and each expression worked out, see {@link Output#timed}), not only
+ * once it is done, so work that makes nothing, such as the conditions of very many rows, stops in time too.
  */
 public final class RollBudget {
 
@@ -59,6 +64,11 @@ public final class RollBudget {
         output.spend(tableName, characters);
     }
 
+    /** Fails once the request has rolled for longer than its time limit, see {@link Output#checkTime}. */
+    public void checkTime(String tableName) {
+        output.checkTime(tableName);
+    }
+
     /**
      * What all the rolls of one request make together, counted in characters: each result and attribute value as it
      * is made (a result rolled inside another is made again as part of it), one for each attribute value and each
@@ -68,6 +78,7 @@ public final class RollBudget {
 
         private final long deadline;
         private final Duration duration;
+        private final LongSupplier clock;
         private long spent;
 
         public Output() {
@@ -76,8 +87,14 @@ public final class RollBudget {
 
         /** With another time limit than {@link #MAX_DURATION}, for tests. */
         public Output(Duration duration) {
+            this(duration, System::nanoTime);
+        }
+
+        /** With another time limit, measured on {@code clock} (nanoseconds, as {@link System#nanoTime}), for tests. */
+        public Output(Duration duration, LongSupplier clock) {
             this.duration = duration;
-            this.deadline = System.nanoTime() + duration.toNanos();
+            this.clock = clock;
+            this.deadline = clock.getAsLong() + duration.toNanos();
         }
 
         /**
@@ -90,9 +107,47 @@ public final class RollBudget {
                 throw new RollTooLargeException("The roll made more than %d characters, last [%s]"
                         .formatted(MAX_OUTPUT, what));
             }
-            if (System.nanoTime() > deadline) {
-                throw new RollTooLargeException("The roll took more than %d seconds, last [%s]"
-                        .formatted(duration.toSeconds(), what));
+            checkTime(what);
+        }
+
+        /** Fails once the request has rolled for longer than its time limit, {@code what} being the table last rolled. */
+        public void checkTime(String what) {
+            if (clock.getAsLong() > deadline) {
+                throw tookTooLong("[" + what + "]");
+            }
+        }
+
+        /**
+         * The evaluator, failing before it works out an expression once the request has rolled for too long. Every
+         * expression of a roll goes through it: a row's conditions and expressions, the {@code ${...}} of its result and
+         * attributes, and a form's own expressions, which wait pass after pass for the variables they read.
+         */
+        public Evaluator timed(Evaluator evaluator) {
+            return evaluator instanceof Timed timed && timed.output == this ? evaluator : new Timed(evaluator, this);
+        }
+
+        private RollTooLargeException tookTooLong(String last) {
+            return new RollTooLargeException("The roll took more than %d seconds, last %s"
+                    .formatted(duration.toSeconds(), last));
+        }
+
+        private record Timed(Evaluator evaluator, Output output) implements Evaluator {
+
+            /** How much of the expression the error shows. */
+            private static final int SHOWN = 40;
+
+            @Override
+            public int random(int range) {
+                return evaluator.random(range);
+            }
+
+            @Override
+            public String evalExpression(String expression, VariableContext variables) {
+                if (output.clock.getAsLong() > output.deadline) {
+                    throw output.tookTooLong("${%s}".formatted(expression.length() <= SHOWN
+                            ? expression : expression.substring(0, SHOWN) + "..."));
+                }
+                return evaluator.evalExpression(expression, variables);
             }
         }
     }
