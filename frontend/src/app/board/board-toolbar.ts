@@ -13,6 +13,7 @@ import {
 } from '@angular/core';
 import { Campaign } from '../core/board-state';
 import { Note, Token } from '../core/models';
+import { BoardActions } from '../pages/board/board-actions';
 import { DEFAULT_WALL_PALETTE } from '../core/settings.service';
 import { Icon } from '../ui/icon';
 import { IconName } from '../ui/icons';
@@ -216,7 +217,40 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
         @if (dock.shown(); as section) {
           <div class="content" role="region" [attr.aria-label]="section">
             <div class="head">
-              <h2 class="title">{{ section }}</h2>
+              @if (section === 'Sheet' && sheetToken()) {
+                <!-- The PC/NPC shown, and its buttons, in the place of the section's name. -->
+                <h2
+                  class="title ellipsis editable"
+                  tabindex="0"
+                  [title]="sheetName() + ': double-click to edit the sheet'"
+                  (dblclick)="editSheet()"
+                  (keydown.f2)="editSheet()"
+                >
+                  {{ sheetName() }}
+                </h2>
+                <span class="head-buttons">
+                  <button
+                    type="button"
+                    class="icon"
+                    aria-label="Open the sheet in a window"
+                    title="Open the sheet in a window of its own, wide enough for the campaign's layout"
+                    (click)="openSheet()"
+                  >
+                    <app-icon name="pop-out" [size]="16" />
+                  </button>
+                  <button
+                    type="button"
+                    class="icon"
+                    aria-label="Edit sheet"
+                    title="Edit the sheet: description, stats, skills, hit points, gear and weapons"
+                    (click)="editSheet()"
+                  >
+                    <app-icon name="edit" [size]="16" />
+                  </button>
+                </span>
+              } @else {
+                <h2 class="title">{{ section }}</h2>
+              }
               @if (section === 'Play') {
                 <ng-container *ngTemplateOutlet="playPin" />
               }
@@ -362,7 +396,7 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
                     [layout]="b.sheetLayout"
                     [panelLayout]="b.sheetPanelLayout"
                     view="panel"
-                    [canOpenWindow]="true"
+                    [bare]="true"
                   />
                 }
               } @else {
@@ -536,6 +570,26 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
       font-size: var(--text-md);
     }
 
+    .title.editable {
+      min-width: 0;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .head-buttons {
+      display: inline-flex;
+      flex: 0 0 auto;
+    }
+
+    .head-buttons .icon {
+      border-color: transparent;
+      color: var(--muted);
+    }
+
+    .head-buttons .icon:hover {
+      color: var(--text);
+    }
+
     .group {
       display: flex;
       flex-direction: column;
@@ -630,6 +684,28 @@ export class BoardToolbar {
   readonly recalculateFog = output<void>();
   /** The PC/NPC whose sheet the Sheet section shows; null until one is selected. */
   readonly sheetToken = input<Token | null>(null);
+  /** The name of the PC/NPC whose sheet the Sheet section shows, and its type, as its heading. */
+  protected readonly sheetName = computed(() => {
+    const token = this.sheetToken();
+    return token ? `${token.label} (${token.type})` : '';
+  });
+  private readonly actions = inject(BoardActions);
+
+  /** Opens the sheet shown in a window of its own, over the board. */
+  protected openSheet(): void {
+    const token = this.sheetToken();
+    if (token) {
+      this.actions.openSheetWindow(token.id);
+    }
+  }
+
+  /** Edits the sheet shown: in the full sheet's window, which opens with its form. */
+  protected editSheet(): void {
+    const token = this.sheetToken();
+    if (token) {
+      this.actions.openSheetWindow(token.id, { edit: true });
+    }
+  }
   /**
    * The campaign's stats, skills, HP rules and gear, for the sheet: the board without its maps, so moves on them do
    * not draw the toolbar again.

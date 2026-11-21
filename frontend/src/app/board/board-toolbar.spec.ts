@@ -12,7 +12,7 @@ import { SIDE_SECTIONS } from './panels/side-panel';
 import { ColorPalette } from './color-palette';
 import { BoardState } from '../core/board-state';
 import { Note, Token } from '../core/models';
-import { provideBoardActions } from '../../testing/board-actions';
+import { provideBoardActions, providedBoardActions } from '../../testing/board-actions';
 
 describe('modifierHint', () => {
   it('words Alt as free placement for the tools that snap to the grid, and Ctrl by what they snap to', () => {
@@ -85,6 +85,9 @@ describe('heldEraserFor', () => {
 beforeEach(() => localStorage.setItem('rrpg.playPinned', 'false'));
 
 describe('BoardToolbar', () => {
+  // The Sheet section's heading opens the sheet's window through the board page's actions.
+  beforeEach(() => provideBoardActions());
+
   function create(
     isGm: boolean,
     fogEnabled: boolean,
@@ -134,6 +137,7 @@ describe('BoardToolbar', () => {
       const fresh = create(true, true).fixture.nativeElement as HTMLElement;
       expect(fresh.querySelector('.content.dock[aria-label="Play"]')).not.toBeNull();
       TestBed.resetTestingModule();
+      provideBoardActions();
 
       localStorage.setItem('rrpg.playPinned', 'false');
       const unpinned = create(true, true).fixture.nativeElement as HTMLElement;
@@ -178,6 +182,7 @@ describe('BoardToolbar', () => {
       pin(first);
       open(first, 'Notes');
       TestBed.resetTestingModule();
+      provideBoardActions();
 
       const { fixture } = create(true, false);
       const root = fixture.nativeElement as HTMLElement;
@@ -251,9 +256,9 @@ describe('BoardToolbar', () => {
     expect(fixture.componentInstance.dock.shown()).toBe('Sheet');
   });
 
-  it("shows the selected PC/NPC's sheet, whose Edit sheet opens the full sheet's window to edit", () => {
-    const actions = provideBoardActions(); // the sheet panel loads and saves through the board page's actions
+  it("shows the selected PC/NPC's sheet, named in the heading, whose pencil and window button open the full sheet", () => {
     const { fixture } = create(true, false);
+    const actions = providedBoardActions();
     const root = fixture.nativeElement as HTMLElement;
     fixture.componentRef.setInput('board', {
       participants: [],
@@ -291,13 +296,27 @@ describe('BoardToolbar', () => {
     fixture.detectChanges();
     expect(fixture.componentInstance.dock.shown()).toBe('Sheet');
     const sheet = root.querySelector('.column.sheet .content app-character-sheet-panel')!;
-    expect(sheet.querySelector('legend')?.textContent?.trim()).toBe('Orc (NPC)');
+    const head = root.querySelector('.column.sheet .content .head')!;
+    // The heading names the PC/NPC in the place of "Sheet"; the sheet below has no name, buttons or frame of its own.
+    expect(head.querySelector('.title')?.textContent?.trim()).toBe('Orc (NPC)');
+    expect(sheet.querySelector('legend')).toBeNull();
+    expect(sheet.querySelector('button.corner')).toBeNull();
+    expect(sheet.querySelector('fieldset')?.classList).toContain('bare');
 
-    const edit = sheet.querySelector<HTMLButtonElement>('button[aria-label="Edit sheet"]')!;
-    edit.click();
+    head
+      .querySelector<HTMLButtonElement>('button[aria-label="Open the sheet in a window"]')!
+      .click();
+    expect(actions.openSheetWindow).toHaveBeenLastCalledWith('t1');
+    head.querySelector<HTMLButtonElement>('button[aria-label="Edit sheet"]')!.click();
+    head.querySelector('.title')!.dispatchEvent(new MouseEvent('dblclick'));
+    head.querySelector('.title')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2' }));
     fixture.detectChanges();
     // Editing happens in the full sheet, in its window; the panel shows no form.
-    expect(actions.openSheetWindow).toHaveBeenCalledWith(expect.any(String), { edit: true });
+    expect(actions.openSheetWindow.mock.calls.slice(1)).toEqual([
+      ['t1', { edit: true }],
+      ['t1', { edit: true }],
+      ['t1', { edit: true }],
+    ]);
     expect(sheet.querySelector('app-character-sheet-form')).toBeNull();
   });
 
@@ -365,6 +384,7 @@ describe('BoardToolbar', () => {
       (fixture.nativeElement as HTMLElement).querySelector('.content .hint')?.textContent;
     expect(hint(create(true, false).fixture)).toContain('Scroll to zoom');
     TestBed.resetTestingModule();
+    provideBoardActions();
 
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }));
     try {

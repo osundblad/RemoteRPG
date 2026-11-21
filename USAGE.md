@@ -113,11 +113,11 @@ pressed, and the add-token form while one of the buttons below opens it. For a P
 every one, a player their own PCs), **Sheet** opens its sheet in the **Sheet** section on the left, the one place sheets
 are shown: stats, skills, hit points, gear and weapons, laid out as the campaign's [panel layout](#sheet-layout-gm)
 says. What needs no form is changed right there: current HP and Heal, the − and + of stats, experience, gear and
-weapons on and off, weapons' durability; **Download** and **Upload** take the sheet as a file. The window button
-beside the pencil opens the **full sheet** in a window of its own over the board, as the campaign's full layout lays
-it out; drag it by its title, resize it by its corner, and open several to compare characters. Editing a character
-always happens in the full sheet: the pencil on the top right of the sheet, or a double-click (or F2) on its name,
-opens the window with **Edit sheet**, a form kept until **Save** (or dropped with **Cancel**). In the window the
+weapons on and off, weapons' durability; **Download** and **Upload** take the sheet as a file. The section's heading
+is the PC/NPC's name, with two buttons: the window button opens the **full sheet** in a window of its own over the
+board, as the campaign's full layout lays it out; drag it by its title, resize it by its corner, and open several to
+compare characters. Editing a character always happens in the full sheet: the pencil in the heading, or a
+double-click (or F2) on the name, opens the window with **Edit sheet**, a form kept until **Save** (or dropped with **Cancel**). In the window the
 name and the pencil are in its title bar. The form follows the full sheet's layout: its sections sit in the same rows
 and boxes, and a stat or HP row placed on its own is edited there. It grows to what it holds (a fixed height is left
 out), shows empty sections to be filled in, greys a derived value placed on its own (it is worked out, not typed), and
