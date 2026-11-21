@@ -198,6 +198,20 @@ describe('TokenLayer', () => {
     expect(view.container.position).toMatchObject({ x: 300, y: 300 });
   });
 
+  it('draws a token made anew during its drag where the pointer put it, in front', () => {
+    const { tokens } = layer();
+    tokens.sync(renderState({ tokens: [orc, alice] }), null, null);
+    tokens.startDrag('orc', tokens.views.get('orc')!.container, press(140, 210));
+    tokens.dragTo(new Point(300, 300), false);
+
+    // The GM renames it while it is held still: its view is drawn anew.
+    tokens.sync(renderState({ tokens: [{ ...orc, label: 'Orc chief' }, alice] }), null, null);
+
+    const redrawn = tokens.views.get('orc')!.container;
+    expect(redrawn.position).toMatchObject({ x: 300, y: 300 });
+    expect(tokens.layer.children.at(-1)).toBe(redrawn);
+  });
+
   it('outlines the selected token only', () => {
     const { tokens } = layer();
     tokens.sync(renderState({ tokens: [orc, alice] }), null, null);

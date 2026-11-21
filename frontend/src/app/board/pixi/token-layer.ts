@@ -123,6 +123,10 @@ export class TokenLayer {
       );
       if (this.drag?.id !== token.id) {
         view.container.position.set(token.x, token.y);
+      } else {
+        // Where the pointer put it, also when its view was just made anew (renamed or recoloured mid-drag), which
+        // starts at the board's corner. Added last, it is in front, as a dragged token is.
+        view.container.position.set(this.drag.x, this.drag.y);
       }
       if (turningId !== token.id) {
         this.face(view, token.rotation ?? 0);
