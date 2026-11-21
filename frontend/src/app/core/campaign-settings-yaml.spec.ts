@@ -204,6 +204,7 @@ describe('campaign settings files', () => {
     const text = campaignSettingsToYaml(stats, skills, states, hitPoints);
     expect(text).toBe(
       [
+        'version: 1',
         'stats:',
         '  STR: Strength',
         '  AGI: Agility',
@@ -868,6 +869,19 @@ describe('campaign settings files', () => {
     expect(campaignSettingsFromYaml(both, ICONS)).toMatchObject({
       sheetPanelLayout: { kind: 'box', children: [{ kind: 'part', part: 'hp' }] },
     });
+  });
+
+  it('start with their version, and refuse one from a newer version of the app', () => {
+    expect(campaignSettingsToYaml([], [], [], hitPoints).startsWith('version: 1\n')).toBe(true);
+    expect(campaignSettingsFromYaml('version: 1\nstats:\n  STR: Strength\n', ICONS)).toMatchObject({
+      ok: true,
+      ignored: [],
+    });
+    expect(campaignSettingsFromYaml('version: 2\nstats:\n  STR: Strength\n', ICONS)).toEqual({
+      ok: false,
+      problems: ['It was made by a newer version of RemoteRPG (rules file version 2).'],
+    });
+    expect(campaignSettingsFromYaml('version: one\n', ICONS)).toMatchObject({ ok: false });
   });
 
   it('write and read whether experience is tracked', () => {

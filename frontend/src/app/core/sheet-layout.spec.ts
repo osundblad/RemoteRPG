@@ -250,6 +250,9 @@ describe('sheet layouts', () => {
       );
       expect(nodeStyle(spacer(), 'row')['min-width']).toBe('min(0px, 100%)');
       expect(nodeStyle(divider(), 'row')['align-self']).toBe('stretch');
+      // A divider across a row is a line, taking no share of the row.
+      expect(nodeStyle(divider(), 'row')['flex']).toBe('0 0 auto');
+      expect(nodeStyle(divider(), 'row')['min-width']).toBeUndefined();
     });
 
     it('make a component in a column as wide as it, unless it is fixed or as its content', () => {

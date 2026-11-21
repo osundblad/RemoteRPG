@@ -1,42 +1,19 @@
+import { SheetLayout, SheetLayoutBox, SheetLayoutNode } from './models';
+import { groupOfPart, MAX_LAYOUT_DEPTH, MAX_LAYOUT_TEXT } from './sheet-layout';
 import {
-  SheetLayout,
-  SheetLayoutBase,
-  SheetLayoutBox,
-  SheetLayoutNode,
-  SheetLayoutSize,
-} from './models';
-import {
-  groupOfPart,
-  groupPart,
-  hasColumns,
-  hpOfPart,
-  MAX_BLOCK_COLUMNS,
-  MAX_FIXED_HEIGHT,
-  MAX_FIXED_WIDTH,
-  MAX_LAYOUT_DEPTH,
-  MAX_LAYOUT_NODES,
-  MAX_LAYOUT_TEXT,
-  MAX_WEIGHT,
-  MIN_FIXED_HEIGHT,
-  MIN_FIXED_WIDTH,
-  statOfPart,
-  STAT_PREFIX,
-  valueOfPart,
-} from './sheet-layout';
+  ALIGNS,
+  FILE_NAMES,
+  fixedSize,
+  FRAMES,
+  GAPS,
+  LayoutChecks,
+  LayoutFileNames,
+  LayoutRead,
+  SECTION_OF_NAME,
+} from './sheet-layout-read';
 
-/** The sections as a file names them; {@code hit points} for hp. */
-const FILE_NAMES: Record<string, string> = {
-  description: 'description',
-  stats: 'stats',
-  skills: 'skills',
-  hp: 'hit points',
-  gear: 'gear',
-  weapons: 'weapons',
-};
-const SECTION_OF_NAME = new Map<string, string>([
-  ...Object.entries(FILE_NAMES).map(([section, name]) => [name, section] as const),
-  ['hp', 'hp'],
-]);
+export type { LayoutFileNames } from './sheet-layout-read';
+
 const BOX_KEYS = ['row', 'column'] as const;
 const TEXT_KEYS = ['heading', 'label', 'note'] as const;
 const PLAIN_KINDS = ['spacer', 'divider'] as const;
@@ -45,9 +22,6 @@ const RESERVED = new Set([...SECTION_OF_NAME.keys(), ...BOX_KEYS, ...TEXT_KEYS, 
 const LAYOUT_KEYS = ['width', 'weight', 'min width', 'height'];
 const BOX_OPTION_KEYS = ['title', 'frame', 'gap', 'align', 'wrap', ...LAYOUT_KEYS];
 const PART_OPTION_KEYS = ['columns', 'order', 'hide title', ...LAYOUT_KEYS];
-const FRAMES = ['none', 'line', 'filled'];
-const GAPS = ['none', 'small', 'normal', 'large'];
-const ALIGNS = ['start', 'center', 'end', 'stretch'];
 
 /**
  * A sheet layout as the {@code sheet layout} of a campaign settings file: the components of the sheet one below the
@@ -138,12 +112,6 @@ function layoutOptions(node: SheetLayoutNode): Record<string, unknown> {
   };
 }
 
-/** The names a file's layout may use: its skill groups and its stats' abbreviations. */
-export interface LayoutFileNames {
-  groups: readonly string[];
-  stats: readonly string[];
-}
-
 /**
  * Reads the {@code sheet layout} of a settings file, given the names of the file's skill groups and stats; null when
  * it has none (the default layout). Components get new ids. What cannot be used is left out and named in
@@ -177,23 +145,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-class LayoutReader {
-  private readonly placed = new Set<string>();
-  private nodes = 1;
-  private next = 1;
-  private readonly groups: Map<string, string>;
-  private readonly stats: Map<string, string>;
-
-  constructor(
-    names: LayoutFileNames,
-    private readonly ignored: string[],
-  ) {
-    this.groups = new Map(names.groups.map((g) => [g.toLowerCase(), g]));
-    this.stats = new Map(names.stats.map((s) => [s.toLowerCase(), s]));
-  }
-
-  id(): string {
-    return `f${this.next++}`;
+class LayoutReader extends LayoutChecks {
+  constructor(names: LayoutFileNames, ignored: string[]) {
+    super(names, ignored);
   }
 
   list(entries: unknown[], depth: number): SheetLayoutNode[] {
@@ -272,8 +226,7 @@ class LayoutReader {
     record: Record<string, unknown>,
   ): SheetLayoutNode | null {
     this.unknownKeys(record, [style, ...LAYOUT_KEYS], style);
-    const words = record[style];
-    const said = typeof words === 'string' || typeof words === 'number' ? String(words).trim() : '';
+    const said = this.words(record[style]);
     if (!said || said.length > MAX_LAYOUT_TEXT || !this.count(style)) {
       this.ignored.push(`sheet layout ${style}`);
       return null;
@@ -291,18 +244,21 @@ class LayoutReader {
         ? { id: this.id(), kind: plain, ...this.layout(options, trimmed) }
         : null;
     }
-    const found = this.partOf(trimmed);
-    if (!found || this.placed.has(found.toLowerCase())) {
-      this.ignored.push(`sheet layout ${name}`);
+    const found = this.takePart(name);
+    if (!found) {
       return null;
     }
-    if (!this.count(name)) {
-      return null;
-    }
-    this.placed.add(found.toLowerCase());
     this.unknownKeys(options, PART_OPTION_KEYS, name);
-    const columns = this.columns(options['columns'], found, name);
-    const order = this.order(options['order'], found, name);
+    const given = options['columns'];
+    const columns =
+      given === undefined
+        ? null
+        : this.columns(typeof given === 'number' ? given : NaN, found, name, given);
+    const listed = options['order'];
+    const order =
+      listed === undefined || listed === null
+        ? null
+        : this.order(Array.isArray(listed) ? listed : null, found, name);
     const hide = options['hide title'];
     if (hide !== undefined && typeof hide !== 'boolean') {
       this.ignored.push(`${name} hide title ${String(hide)}`);
@@ -318,153 +274,54 @@ class LayoutReader {
     };
   }
 
-  private partOf(name: string): string | null {
-    const lower = name.toLowerCase();
-    const section = SECTION_OF_NAME.get(lower);
-    if (section) {
-      return section;
-    }
-    const stat = statOfPart(lower);
-    if (stat !== null) {
-      const known = this.stats.get(stat.trim());
-      return known ? STAT_PREFIX + known : null;
-    }
-    for (const named of [valueOfPart(name), hpOfPart(name)]) {
-      if (named !== null) {
-        return named.trim() && named.length <= 40 ? name : null;
-      }
-    }
-    const group = this.groups.get(lower.startsWith('skills:') ? lower.slice(7).trim() : lower);
-    return group !== undefined ? groupPart(group) : null;
-  }
-
-  private columns(value: unknown, found: string, name: string): number | null {
-    if (value === undefined) {
-      return null;
-    }
-    if (
-      typeof value === 'number' &&
-      Number.isInteger(value) &&
-      value >= 1 &&
-      value <= MAX_BLOCK_COLUMNS &&
-      hasColumns(found)
-    ) {
-      return value;
-    }
-    this.ignored.push(`${name} columns ${String(value)}`);
-    return null;
-  }
-
-  /** The stats' order: abbreviations, each once; the server leaves out those the campaign does not have. */
-  private order(value: unknown, found: string, name: string): string[] | null {
-    if (value === undefined || value === null) {
-      return null;
-    }
-    const list = Array.isArray(value) ? value : null;
-    if (
-      found !== 'stats' ||
-      !list ||
-      !list.every((a) => typeof a === 'string' || typeof a === 'number')
-    ) {
-      this.ignored.push(`${name} order`);
-      return null;
-    }
-    const seen = new Set<string>();
-    const order = list
-      .map((a) => String(a).trim())
-      .filter((a) => a && !seen.has(a.toLowerCase()) && seen.add(a.toLowerCase()));
-    return order.length ? order : null;
-  }
-
   /**
    * Width, weight, min width and height. A width given as a number (a share of the row, in the first layouts) is a
    * weight, and {@code auto} is {@code content}.
    */
-  private layout(record: Record<string, unknown>, name: string): Partial<SheetLayoutBase> {
-    const read: Record<string, unknown> = {};
+  private layout(record: Record<string, unknown>, name: string): LayoutRead {
+    const read: LayoutRead = {};
     const width = record['width'];
     if (width !== undefined && width !== null && width !== 'fill') {
-      if (
-        typeof width === 'number' &&
-        Number.isInteger(width) &&
-        width >= 1 &&
-        width <= MAX_WEIGHT
-      ) {
-        if (width !== 1) {
-          read['weight'] = width;
+      if (typeof width === 'number' && Number.isInteger(width) && width >= 1 && width <= 12) {
+        const weight = this.weight(width, name, width);
+        if (weight) {
+          read.weight = weight;
         }
       } else if (width === 'content' || width === 'auto') {
-        read['width'] = { mode: 'content' } satisfies SheetLayoutSize;
+        read.width = { mode: 'content' };
       } else {
-        const px = pixels(width, MIN_FIXED_WIDTH, MAX_FIXED_WIDTH);
+        const px = this.size('width', width, name);
         if (px !== null) {
-          read['width'] = { mode: 'fixed', value: px } satisfies SheetLayoutSize;
-        } else {
-          this.ignored.push(`${name} width ${String(width)}`);
+          read.width = fixedSize(px);
         }
       }
     }
     const weight = record['weight'];
     if (weight !== undefined) {
-      if (
-        typeof weight === 'number' &&
-        Number.isInteger(weight) &&
-        weight >= 1 &&
-        weight <= MAX_WEIGHT
-      ) {
-        if (weight !== 1) {
-          read['weight'] = weight;
-        }
-      } else {
-        this.ignored.push(`${name} weight ${String(weight)}`);
+      const w = this.weight(typeof weight === 'number' ? weight : NaN, name, weight);
+      if (w) {
+        read.weight = w;
       }
     }
     const least = record['min width'];
     if (least !== undefined) {
-      const px = pixels(least, 0, MAX_FIXED_WIDTH);
+      const px = this.size('min width', least, name);
       if (px !== null) {
-        read['minWidth'] = px;
-      } else {
-        this.ignored.push(`${name} min width ${String(least)}`);
+        read.minWidth = px;
       }
     }
     const height = record['height'];
     if (height !== undefined && height !== null && height !== 'content') {
       if (height === 'fill') {
-        read['height'] = { mode: 'fill' } satisfies SheetLayoutSize;
+        read.height = { mode: 'fill' };
       } else {
-        const px = pixels(height, MIN_FIXED_HEIGHT, MAX_FIXED_HEIGHT);
+        const px = this.size('height', height, name);
         if (px !== null) {
-          read['height'] = { mode: 'fixed', value: px } satisfies SheetLayoutSize;
-        } else {
-          this.ignored.push(`${name} height ${String(height)}`);
+          read.height = fixedSize(px);
         }
       }
     }
-    return read as Partial<SheetLayoutBase>;
-  }
-
-  private title(value: unknown): string | null {
-    if (value === undefined || value === null) {
-      return null;
-    }
-    const said = typeof value === 'string' || typeof value === 'number' ? String(value).trim() : '';
-    if (!said || said.length > MAX_LAYOUT_TEXT) {
-      this.ignored.push(`title ${String(value)}`);
-      return null;
-    }
-    return said;
-  }
-
-  private choice(value: unknown, values: readonly string[], what: string): string | null {
-    if (value === undefined || value === null) {
-      return null;
-    }
-    if (typeof value === 'string' && values.includes(value)) {
-      return value;
-    }
-    this.ignored.push(`${what} ${String(value)}`);
-    return null;
+    return read;
   }
 
   private unknownKeys(
@@ -476,22 +333,4 @@ class LayoutReader {
       this.ignored.push(`${name} ${key}`);
     }
   }
-
-  /** Counts one more component; false (and named as left out) beyond the server's limit. */
-  private count(name: string): boolean {
-    if (this.nodes >= MAX_LAYOUT_NODES) {
-      this.ignored.push(`sheet layout ${name}`);
-      return false;
-    }
-    this.nodes++;
-    return true;
-  }
-}
-
-/** Pixels written as {@code 240px} (or a plain number), within the bounds; null otherwise. */
-function pixels(value: unknown, min: number, max: number): number | null {
-  const text = typeof value === 'number' ? String(value) : typeof value === 'string' ? value : '';
-  const match = /^(\d+)\s*(px)?$/i.exec(text.trim());
-  const px = match ? Number(match[1]) : NaN;
-  return px >= min && px <= max ? px : null;
 }

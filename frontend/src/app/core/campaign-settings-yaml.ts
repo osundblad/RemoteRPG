@@ -37,7 +37,11 @@ const MAX_DIE = 100;
 const DEFAULT_DIE = 20;
 const DEFAULT_ICON = 'stunned';
 
+/** The version of the rules files this app writes; a newer one is refused, a missing one is the first. */
+export const RULES_FILE_VERSION = 1;
+
 const KEYS = [
+  'version',
   'stats',
   'stat modifier style',
   'skills',
@@ -158,7 +162,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  *   - weapons
  * </pre>
  *
- * The hit location tables are keyed by name, which sheet files use too; the first is the one of sheets without a
+ * The file starts with its {@code version} (missing in the first files; a newer one is refused). The hit location
+ * tables are keyed by name, which sheet files use too; the first is the one of sheets without a
  * table of their own. A file from before there could be several tables gives the die, total hp box and locations of
  * a single one among the hit points; that table is called Humanoid. Hit locations are keyed by their number, unique in
  * the table, which sheet files use too and which stays when a location is renamed or moved. A location placed in the
@@ -183,6 +188,7 @@ export function campaignSettingsToYaml(
   sheetPanelLayout: SheetLayout | null = null,
 ): string {
   const file = {
+    version: RULES_FILE_VERSION,
     stats: stats.length ? Object.fromEntries(stats.map((s) => [s.abbreviation, s.name])) : null,
     ...(statModifierStyle !== 'CHEVRON'
       ? { 'stat modifier style': statModifierStyle.toLowerCase() }
@@ -365,6 +371,15 @@ export function campaignSettingsFromYaml(
     return read;
   }
   const { doc, file } = read;
+  const version = file['version'];
+  if (version !== undefined && !(typeof version === 'number' && version <= RULES_FILE_VERSION)) {
+    return {
+      ok: false,
+      problems: [
+        `It was made by a newer version of RemoteRPG (rules file version ${String(version)}).`,
+      ],
+    };
+  }
   const ignored: string[] = Object.keys(file).filter((k) => !KEYS.includes(k));
   const gearNames = new Set<string>();
   const skills = readSkills(doc, text, ignored);

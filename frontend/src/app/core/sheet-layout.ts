@@ -815,6 +815,9 @@ export function nodeStyle(
     } else if (width === 'content') {
       style['flex'] = '0 1 auto';
       style['max-width'] = '100%';
+    } else if (node.kind === 'divider') {
+      // A divider across a row is a line, taking no share of the row.
+      style['flex'] = '0 0 auto';
     } else {
       const least = node.minWidth ?? (node.kind === 'spacer' ? 0 : MIN_SHARE_WIDTH);
       style['flex'] = `${node.weight || 1} 1 0`;

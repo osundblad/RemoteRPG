@@ -10,12 +10,15 @@ import runequestRules from '../../../../systems/RuneQuest/campaign settings.yaml
 import { describe, expect, it } from 'vitest';
 import { campaignSettingsFromYaml } from './campaign-settings-yaml';
 import { SheetLayout } from './models';
-import { effectiveLayout, placedParts, SheetCatalog } from './sheet-layout';
+import { zip } from '../objects/zip-writer';
+import { column, effectiveLayout, part, placedParts, SheetCatalog } from './sheet-layout';
 import {
+  layoutsFromFile,
   layoutsFromText,
   SHEET_LAYOUT_TEMPLATES,
   SYSTEM_TEMPLATE_FILES,
 } from './sheet-layout-templates';
+import { sheetLayoutToXml } from './sheet-layout-xml';
 import { LayoutFileNames } from './sheet-layout-yaml';
 
 const RULES: Record<string, string> = {
@@ -99,5 +102,58 @@ describe('sheet layout templates', () => {
     expect(layoutsFromText('stats:\n  STR: Strength\n', names, [])).toBeNull();
     expect(layoutsFromText('- a list', names, [])).toBeNull();
     expect(layoutsFromText(': not yaml: [', names, [])).toBeNull();
+  });
+
+  it('read the layouts of an Android layout file, a ZIP of them, or a YAML file', async () => {
+    const names = { groups: [], stats: ['STR'] };
+    const bytes = (text: string) => new TextEncoder().encode(text);
+    const full = column([part('stats', { id: 's' })], { id: 'sheet' });
+    const panel = column([part('hp', { id: 'h' })], { id: 'p' });
+
+    expect(await layoutsFromFile('a.xml', bytes(sheetLayoutToXml(panel, 'panel')), names)).toEqual({
+      ok: true,
+      layouts: { panelLayout: panel },
+      ignored: [],
+    });
+    // Without app:sheetView, the file's name says which it is.
+    const plain = sheetLayoutToXml(full, 'full').replace(' app:sheetView="full"', '');
+    expect(await layoutsFromFile('sheet_panel.xml', bytes(plain), names)).toMatchObject({
+      layouts: { panelLayout: full },
+    });
+    expect(await layoutsFromFile('mine.xml', bytes(plain), names)).toMatchObject({
+      layouts: { layout: full },
+    });
+
+    const archive = zip([
+      { path: 'res/layout/sheet_full.xml', data: bytes(sheetLayoutToXml(full, 'full')) },
+      { path: 'res/layout/sheet_panel.xml', data: bytes(sheetLayoutToXml(panel, 'panel')) },
+      { path: 'res/values/attrs.xml', data: bytes('<resources/>') },
+    ]);
+    expect(await layoutsFromFile('x.zip', archive, names)).toEqual({
+      ok: true,
+      layouts: { layout: full, panelLayout: panel },
+      ignored: [],
+    });
+    expect(
+      await layoutsFromFile('y.zip', zip([{ path: 'a.txt', data: bytes('hi') }]), names),
+    ).toEqual({
+      ok: false,
+      problem: 'y.zip has no sheet layout (sheet_full.xml or sheet_panel.xml).',
+    });
+    const broken = zip([{ path: 'sheet_full.xml', data: bytes('<LinearLayout') }]);
+    expect(await layoutsFromFile('z.zip', broken, names)).toMatchObject({ ok: false });
+
+    expect(
+      await layoutsFromFile('l.yaml', bytes('sheet layout:\n  - stats\n'), names),
+    ).toMatchObject({
+      ok: true,
+      layouts: { layout: { children: [{ part: 'stats' }] } },
+    });
+    expect(
+      await layoutsFromFile('r.yaml', bytes('version: 2\nsheet layout:\n  - stats\n'), names),
+    ).toEqual({
+      ok: false,
+      problem: 'r.yaml has no sheet layout.',
+    });
   });
 });
