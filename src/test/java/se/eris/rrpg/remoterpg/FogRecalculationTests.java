@@ -131,7 +131,7 @@ class FogRecalculationTests {
         fog.recalculateNow(mapId);
 
         assertThat(reads("Wall")).isEqualTo(1);
-        assertThat(reads("Token")).isEqualTo(1);
+        assertThat(reads("Token")).isLessThanOrEqualTo(1); // none when the token cache holds the campaign already
         assertThat(reads("MapObject")).isEqualTo(1);
     }
 
@@ -155,6 +155,29 @@ class FogRecalculationTests {
 
         assertThat(recorder.recalculations(mapId)).isEqualTo(before + 1);
         assertThat(fogWrites()).isEqualTo(1);
+    }
+
+    /**
+     * An automatic recalculation reads the tokens from the token cache as the move left them, never as they were (the
+     * cache forgets them before the recalculation is asked for), and what it read serves the next board read.
+     */
+    @Test
+    void anAutomaticRecalculationSeesTheMovedPc_andItsReadServesTheBoard() {
+        maps.updateFogSettings(gm, sessionId, mapId, new FogSettings(true, true));
+        AwaitFog.done(fog);
+        sessions.snapshot(gm, sessionId); // the token cache holds the PC west of the wall
+        // Beyond the wall from where the PC stands: not in sight.
+        assertThat(fog.context(mapId).tokenVisible(TokenType.NPC, true, 420, 210)).isFalse();
+
+        for (int x : new int[]{300, 360, 420}) {
+            tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, x, 210, null, true));
+        }
+        AwaitFog.done(fog);
+
+        assertThat(fog.context(mapId).tokenVisible(TokenType.NPC, true, 420, 210)).isTrue();
+        statistics().clear();
+        sessions.snapshot(gm, sessionId);
+        assertThat(reads("Token")).isZero();
     }
 
     @Test

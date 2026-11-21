@@ -1,6 +1,8 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.springframework.core.Ordered;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -56,6 +58,8 @@ public class TokenCache {
     private final CharacterSheetRepository sheets;
     private final GameSessionRepository sessions;
     private final TransactionTemplate readOnly;
+    /** Reads what is committed, whatever transaction the caller is in (see {@link #committedOnMap}). */
+    private final TransactionTemplate committed;
 
     public TokenCache(TokenRepository tokens, CharacterSheetRepository sheets, GameSessionRepository sessions,
                       PlatformTransactionManager transactions) {
@@ -64,11 +68,27 @@ public class TokenCache {
         this.sessions = sessions;
         this.readOnly = new TransactionTemplate(transactions);
         this.readOnly.setReadOnly(true);
+        this.committed = new TransactionTemplate(transactions);
+        this.committed.setReadOnly(true);
+        this.committed.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
 
     /** The tokens of a map of the campaign, in the order they were made; none for a map or campaign there is none of. */
     public List<TokenDto> onMap(UUID sessionId, UUID mapId) {
         return campaign(sessionId).byMap().getOrDefault(mapId, List.of());
+    }
+
+    /**
+     * The tokens of a map as last committed, kept for the next reader even from a transaction that writes: only for one
+     * that changes no tokens (the fog's recalculation, which writes the fog alone), as what it changed would not be in
+     * them. A miss is read in a transaction of its own, on a connection of its own.
+     */
+    public List<TokenDto> committedOnMap(UUID sessionId, UUID mapId) {
+        Campaign cached = cache.get(sessionId);
+        if (cached == null) {
+            cached = loadAndKeep(sessionId, committed);
+        }
+        return cached.byMap().getOrDefault(mapId, List.of());
     }
 
     /** Every token of the campaign, map by map. */
@@ -120,6 +140,12 @@ public class TokenCache {
                     campaigns.forEach(TokenCache.this::forget);
                 }
 
+                /** Before the others: the fog's recalculation, asked for after the commit, must not read what went. */
+                @Override
+                public int getOrder() {
+                    return Ordered.HIGHEST_PRECEDENCE;
+                }
+
                 @Override
                 public void afterCompletion(int status) {
                     TransactionSynchronizationManager.unbindResourceIfPossible(TokenCache.this);
@@ -141,6 +167,11 @@ public class TokenCache {
             public void afterCommit() {
                 drop(sessionId);
             }
+
+            @Override
+            public int getOrder() {
+                return Ordered.HIGHEST_PRECEDENCE;
+            }
         });
     }
 
@@ -155,8 +186,13 @@ public class TokenCache {
             Campaign current = load(sessionId);
             return current == null ? new Campaign(Map.of(), Map.of()) : current;
         }
+        return loadAndKeep(sessionId, readOnly);
+    }
+
+    /** Reads the campaign in {@code transaction} and keeps it, unless a change committed meanwhile. */
+    private Campaign loadAndKeep(UUID sessionId, TransactionTemplate transaction) {
         long before = changeCount(sessionId);
-        Campaign loaded = readOnly.execute(_ -> load(sessionId));
+        Campaign loaded = transaction.execute(_ -> load(sessionId));
         if (loaded == null) {
             // Not kept: campaign ids come from clients too, and made-up ones would fill the cache.
             return new Campaign(Map.of(), Map.of());

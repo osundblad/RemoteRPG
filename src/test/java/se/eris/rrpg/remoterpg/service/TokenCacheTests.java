@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -12,6 +13,7 @@ import se.eris.rrpg.remoterpg.repository.CharacterSheetRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
@@ -36,6 +38,9 @@ class TokenCacheTests {
     private final Token elf = new Token(campaign, map, TokenType.PC, "Elf", 30, 40, "#ff0000", null, null);
 
     {
+        // Made one after the other: the same instant would leave the order to their random ids.
+        ReflectionTestUtils.setField(orc, "createdAt", Instant.parse("2026-01-01T10:00:00Z"));
+        ReflectionTestUtils.setField(elf, "createdAt", Instant.parse("2026-01-01T10:00:01Z"));
         when(sessions.existsById(any())).thenReturn(false);
         when(sessions.existsById(campaign)).thenReturn(true);
         when(sessions.existsById(other)).thenReturn(true);
@@ -108,6 +113,38 @@ class TokenCacheTests {
         elf.setDescription("Braver");
         assertThat(cache.dto(elf).description()).isEqualTo("Braver");
         assertThat(cache.dto(orc).description()).isEmpty();
+    }
+
+    @Test
+    void theCampaignIsForgottenBeforeAnyOtherWorkAfterTheCommit() {
+        cache.all(campaign);
+        boolean[] keptWhenTheOtherRan = {true};
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            // registered first, at the default order, as the fog's recalculation request is
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    keptWhenTheOtherRan[0] = cache.kept() > 0;
+                }
+            });
+            cache.changed(campaign);
+            TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+        assertThat(keptWhenTheOtherRan[0]).isFalse();
+    }
+
+    @Test
+    void whatIsCommittedIsKeptEvenFromATransactionThatWrites() {
+        TransactionSynchronizationManager.setActualTransactionActive(true);
+        try {
+            assertThat(cache.committedOnMap(campaign, map)).hasSize(2);
+            assertThat(cache.kept()).isOne();
+        } finally {
+            TransactionSynchronizationManager.setActualTransactionActive(false);
+        }
     }
 
     @Test

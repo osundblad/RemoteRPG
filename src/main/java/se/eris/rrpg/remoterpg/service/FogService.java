@@ -19,7 +19,6 @@ import se.eris.rrpg.remoterpg.domain.FogState;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.Stroke;
-import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
@@ -444,12 +443,13 @@ public class FogService {
         SeenWalls seenWalls = state == null ? SeenWalls.none() : SeenWalls.fromBytes(state.getSeenWalls());
 
         // The board is read once, for the calculation and for what the players gain or lose by it.
-        Board board = new Board(walls.findByMapIdOrderByCreatedAt(id), tokens.findByMapIdOrderByCreatedAt(id),
+        // The tokens as committed, from the cache: a recalculation changes none (see TokenCache#committedOnMap).
+        Board board = new Board(walls.findByMapIdOrderByCreatedAt(id), tokenCache.committedOnMap(map.getSessionId(), id),
                 objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(id));
         seenWalls.retain(board.walls().stream().map(Wall::getId).collect(Collectors.toSet())); // forget deleted walls
         List<FogCalculator.Eye> eyes = board.tokens().stream()
-                .filter(token -> token.getType() == TokenType.PC && token.getVisionRadius() > 0)
-                .map(token -> new FogCalculator.Eye(token.getX(), token.getY(), token.getVisionRadius()))
+                .filter(token -> token.type() == TokenType.PC && token.visionRadius() > 0)
+                .map(token -> new FogCalculator.Eye(token.x(), token.y(), token.visionRadius()))
                 .toList();
         byte[] sight = FogCalculator.see(board.walls(), board.objects(), eyes, visible, seenWalls);
         explored.or(visible);
@@ -476,7 +476,7 @@ public class FogService {
     }
 
     /** A map's walls, tokens and objects, as a recalculation read them. */
-    private record Board(List<Wall> walls, List<Token> tokens, List<MapObject> objects) {
+    private record Board(List<Wall> walls, List<TokenDto> tokens, List<MapObject> objects) {
     }
 
     /**
@@ -520,18 +520,20 @@ public class FogService {
     /** Which tokens, drawings and walls the players gain or lose when going from one state to the other. */
     private FogUpdate diff(UUID mapId, FogContext before, FogContext after, FogDto dto, boolean hideStateTurns,
                            Board read) {
+        // Without the recalculation's board, the change being sent may be in this transaction: read it from the database.
         Board board = read != null ? read : new Board(walls.findByMapIdOrderByCreatedAt(mapId),
-                tokens.findByMapIdOrderByCreatedAt(mapId), objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(mapId));
+                tokens.findByMapIdOrderByCreatedAt(mapId).stream().map(tokenCache::dto).toList(),
+                objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(mapId));
         List<TokenDto> revealedTokens = new ArrayList<>();
         List<UUID> hiddenTokens = new ArrayList<>();
-        for (Token token : board.tokens()) {
-            boolean was = before.tokenVisible(token.getType(), token.isRevealed(), token.getX(), token.getY());
-            boolean is = after.tokenVisible(token.getType(), token.isRevealed(), token.getX(), token.getY());
+        for (TokenDto token : board.tokens()) {
+            boolean was = before.tokenVisible(token.type(), token.revealed(), token.x(), token.y());
+            boolean is = after.tokenVisible(token.type(), token.revealed(), token.x(), token.y());
             if (!was && is) {
                 // Fog updates are only sent to players, who never see the character id.
-                revealedTokens.add(tokenCache.dto(token).redacted(hideStateTurns));
+                revealedTokens.add(token.redacted(hideStateTurns));
             } else if (was && !is) {
-                hiddenTokens.add(token.getId());
+                hiddenTokens.add(token.id());
             }
         }
         List<StrokeDto> revealedStrokes = new ArrayList<>();
