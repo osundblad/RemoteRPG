@@ -95,6 +95,17 @@ describe('DicePanel', () => {
     );
   });
 
+  it('says what a roll was for before what was rolled, when it says', () => {
+    const { el } = setup([
+      roll({ label: 'Hit location of Orc', notation: 'd20' }),
+      roll({ id: 'r2' }),
+    ]);
+    const items = [...el.querySelectorAll('li.roll')];
+    expect(items[0].querySelector('.label')?.textContent).toBe('Hit location of Orc:');
+    expect(items[0].querySelector('.notation')?.textContent).toBe('d20');
+    expect(items[1].querySelector('.label')).toBeNull();
+  });
+
   it('marks a roll made in the player view as one', () => {
     const { el } = setup([roll({ hidden: true, preview: true })]);
     const mark = el.querySelector('li.roll .preview-mark');

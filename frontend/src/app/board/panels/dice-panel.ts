@@ -40,6 +40,9 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
         <li class="roll" [class.mine]="roll.participantId === selfId()">
           <div class="who">
             <span class="name">{{ roll.participantId === selfId() ? 'You' : roll.name }}</span>
+            @if (roll.label) {
+              <span class="label">{{ roll.label }}:</span>
+            }
             <span class="notation">{{ roll.notation }}</span>
             <span #clock class="time" role="img" [attr.aria-label]="'Rolled at ' + timeOf(roll)">
               <app-icon name="clock" [size]="12" />
@@ -206,6 +209,9 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
     }
     .notation {
       font-family: var(--font-mono);
+    }
+    .label {
+      color: var(--muted);
     }
     .time {
       display: inline-flex;

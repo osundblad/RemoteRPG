@@ -18,6 +18,7 @@ const table: HitLocationTable = {
     { id: 'h3', number: 3, name: 'Legs', rollFrom: 1, rollTo: 11, box: null },
   ],
   totalBox: null,
+  rollBox: null,
 };
 const beast: HitLocationTable = {
   id: 't2',
@@ -25,6 +26,7 @@ const beast: HitLocationTable = {
   die: 6,
   locations: [{ id: 'b1', number: 1, name: 'Legs', rollFrom: 1, rollTo: 6, box: null }],
   totalBox: null,
+  rollBox: null,
 };
 const humanoid: HitPoints = {
   enabled: true,
@@ -33,6 +35,7 @@ const humanoid: HitPoints = {
   tables: [table],
   locationsReduceTotal: false,
   armorEnabled: false,
+  hitRollsInLog: true,
 };
 
 /** The hit points with the only table changed. */
@@ -159,6 +162,20 @@ describe('HitLocationsEditor', () => {
     expect(root.querySelector('input[aria-label^="HP of"]')).toBeNull();
     expect(button('Move Total HP')).toBeUndefined();
     expect(button('Save')!.disabled).toBe(false);
+  });
+
+  it('rolls hit locations in the Dice log unless the GM says only in the figure', async () => {
+    const { fixture, root, click } = create();
+    const inLog = () =>
+      [...root.querySelectorAll('label.option')]
+        .find((l) => l.textContent?.includes('Roll hit locations in the Dice log'))
+        ?.querySelector('input') as HTMLInputElement;
+    expect(inLog().checked).toBe(true);
+    inLog().checked = false;
+    inLog().dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    await click('Save');
+    expect(saveHitPoints).toHaveBeenCalledWith(expect.objectContaining({ hitRollsInLog: false }));
   });
 
   it('turns hit locations off, keeping them for later', async () => {
@@ -376,7 +393,7 @@ describe('HitLocationsEditor', () => {
     await click('Edit table Humanoid');
     await click('Humanoid');
     expect(dialogProblem()).toBeNull();
-    expect(root.querySelector('.box.total')?.textContent?.trim()).toBe('Total HP');
+    expect(root.querySelector('.box.extra')?.textContent?.trim()).toBe('Total HP');
     await click('Done');
 
     totalHp(root)!.checked = false;
@@ -384,13 +401,13 @@ describe('HitLocationsEditor', () => {
     fixture.detectChanges();
     expect(root.querySelector('.reduce')).toBeNull();
     await click('Edit table Humanoid');
-    expect(root.querySelector('.box.total')).toBeNull();
+    expect(root.querySelector('.box.extra')).toBeNull();
     await click('Cancel');
     totalHp(root)!.checked = true;
     totalHp(root)!.dispatchEvent(new Event('change'));
     fixture.detectChanges();
     await click('Edit table Humanoid');
-    expect(root.querySelector('.box.total')).not.toBeNull();
+    expect(root.querySelector('.box.extra')).not.toBeNull();
     await click('Cancel');
 
     await click('Save');
@@ -398,6 +415,7 @@ describe('HitLocationsEditor', () => {
       withTable(
         {
           totalBox: { x: 0, y: 0, w: 2, h: 2 },
+          rollBox: null,
           locations: [
             { ...table.locations[0], box: { x: 2, y: 6, w: 2, h: 3 } },
             { ...table.locations[1], box: { x: 4, y: 6, w: 2, h: 3 } },
@@ -497,6 +515,7 @@ describe('HitLocationsEditor', () => {
               { id: null, number: null, name: 'Wing', rollFrom: 1, rollTo: 1, box: null },
             ],
             totalBox: { x: 0, y: 0, w: 2, h: 2 },
+            rollBox: null,
           },
         ],
       });
@@ -631,6 +650,7 @@ describe('HitLocationsEditor', () => {
                 { id: null, number: 2, name: 'Tail', rollFrom: 5, rollTo: 6, box: null },
               ],
               totalBox: { x: 0, y: 0, w: 2, h: 2 },
+              rollBox: null,
             },
           ],
         });
@@ -657,6 +677,7 @@ describe('HitLocationsEditor', () => {
                 { id: null, number: 5, name: 'Head', rollFrom: 4, rollTo: 6, box: null },
               ],
               totalBox: { x: 0, y: 0, w: 2, h: 2 },
+              rollBox: null,
             },
           ],
         });

@@ -50,10 +50,12 @@ const hitPoints: HitPoints = {
         { id: 'l2', number: 1, name: 'Head', rollFrom: 20, rollTo: 20, box: null },
       ],
       totalBox: null,
+      rollBox: null,
     },
   ],
   locationsReduceTotal: false,
   armorEnabled: false,
+  hitRollsInLog: true,
 };
 const beast: HitLocationTable = {
   id: 'b',
@@ -64,6 +66,7 @@ const beast: HitLocationTable = {
     { id: 'b2', number: 2, name: 'Head', rollFrom: 5, rollTo: 10, box: { x: 0, y: 0, w: 2, h: 2 } },
   ],
   totalBox: { x: 6, y: 0, w: 2, h: 2 },
+  rollBox: null,
 };
 
 /** The hit points without ids, as read from a file. */
@@ -77,6 +80,59 @@ function withoutIds(hp: HitPoints): HitPoints {
     })),
   };
 }
+
+describe('the roll button and where hit locations are rolled', () => {
+  const table: HitLocationTable = {
+    id: null,
+    name: 'Humanoid',
+    die: 20,
+    locations: [
+      {
+        id: null,
+        number: 1,
+        name: 'Head',
+        rollFrom: 1,
+        rollTo: 20,
+        box: { x: 3, y: 0, w: 2, h: 2 },
+      },
+    ],
+    totalBox: { x: 0, y: 0, w: 2, h: 2 },
+    rollBox: { x: 6, y: 0, w: 2, h: 2 },
+  };
+
+  it('keep the roll button of a table file, and leave out one on top of another box', () => {
+    const text = hitLocationTableToYaml(table);
+    expect(text).toContain('  roll box: 6,0,2,2\n');
+    const read = hitLocationTableFromYaml(text);
+    expect(read.ok && read.table.rollBox).toEqual({ x: 6, y: 0, w: 2, h: 2 });
+
+    const onTotal = hitLocationTableFromYaml(
+      text.replace('roll box: 6,0,2,2', 'roll box: 1,1,1,1'),
+    );
+    expect(onTotal.ok && onTotal.table.rollBox).toBeNull();
+    expect(onTotal.ok && onTotal.ignored).toEqual(['Humanoid roll box 1,1,1,1']);
+  });
+
+  it('write rolling only in the figure into a settings file, and read rolling in the Dice log as the default', () => {
+    const hitPoints = {
+      enabled: true,
+      totalHpUsed: true,
+      hitLocationsUsed: true,
+      tables: [table],
+      locationsReduceTotal: false,
+      armorEnabled: false,
+    };
+    const inLog = campaignSettingsToYaml([], [], [], { ...hitPoints, hitRollsInLog: true });
+    expect(inLog).not.toContain('rolls in dice log');
+    const read = campaignSettingsFromYaml(inLog, []);
+    expect(read.ok && read.hitPoints.hitRollsInLog).toBe(true);
+
+    const here = campaignSettingsToYaml([], [], [], { ...hitPoints, hitRollsInLog: false });
+    expect(here).toContain('  rolls in dice log: false\n');
+    const readHere = campaignSettingsFromYaml(here, []);
+    expect(readHere.ok && readHere.hitPoints.hitRollsInLog).toBe(false);
+  });
+});
 
 describe('hit location table files', () => {
   const withoutTableIds = (t: HitLocationTable): HitLocationTable => ({
@@ -258,8 +314,9 @@ describe('campaign settings files', () => {
         die: 6,
         locations: [{ id: null, number: 1, name: 'Legs', rollFrom: 1, rollTo: 3, box: null }],
         totalBox: null,
+        rollBox: null,
       },
-      { id: null, name: 'Fish', die: 20, locations: [], totalBox: null },
+      { id: null, name: 'Fish', die: 20, locations: [], totalBox: null, rollBox: null },
     ]);
     expect(read.ignored).toEqual([
       'hit points die',
@@ -285,6 +342,7 @@ describe('campaign settings files', () => {
         tables: [],
         locationsReduceTotal: false,
         armorEnabled: false,
+        hitRollsInLog: true,
       },
       gear: [],
       weapons: [],
@@ -349,10 +407,12 @@ describe('campaign settings files', () => {
               { id: null, number: null, name: 'Body', rollFrom: 5, rollTo: 5, box: null },
             ],
             totalBox: null,
+            rollBox: null,
           },
         ],
         locationsReduceTotal: false,
         armorEnabled: false,
+        hitRollsInLog: true,
       },
       gear: [],
       weapons: [],
@@ -400,6 +460,7 @@ describe('campaign settings files', () => {
             { id: null, number: 2, name: 'Head', rollFrom: 20, rollTo: 20, box: null },
           ],
           totalBox: null,
+          rollBox: null,
         },
       ],
     };

@@ -25,6 +25,7 @@ const hitPoints: HitPoints = {
       die: 20,
       locations: [{ id: 'l1', number: 1, name: 'Head', rollFrom: 1, rollTo: 20, box: null }],
       totalBox: null,
+      rollBox: null,
     },
   ],
   locationsReduceTotal: false,
@@ -131,6 +132,7 @@ describe('CampaignSettingsFile', () => {
       tables: [],
       locationsReduceTotal: false,
       armorEnabled: false,
+      hitRollsInLog: true,
     });
     expect(saveCampaignGear).toHaveBeenCalledWith([]);
     // In the green of what worked (.saved), without a class that would mute it.

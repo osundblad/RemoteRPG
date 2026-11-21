@@ -60,18 +60,20 @@ public record CampaignArchive(
      * missing (used) in older archives, {@code locationsReduceTotal} (off) in those made before it could be set.
      * {@code armorEnabled} is missing (off) in archives made before armor. Archives made before there could be several
      * tables have no {@code tables} but the die, locations and {@code totalBox} of a single one; the others have none of
-     * those.
+     * those. {@code hitRollsInLog} is missing (on) in archives made before hit locations could be rolled.
      */
     public record HitPointsEntry(boolean enabled, boolean totalHpUsed, Boolean hitLocationsUsed, Integer die,
                                  List<HitLocationEntry> locations, Boolean locationsReduceTotal,
-                                 HitLocationDto.Box totalBox, Boolean armorEnabled, List<TableEntry> tables) {
+                                 HitLocationDto.Box totalBox, Boolean armorEnabled, List<TableEntry> tables,
+                                 Boolean hitRollsInLog) {
     }
 
     /**
-     * A hit location table: the die its locations are rolled with, the locations in the GM's order, and the box of
-     * Total HP in its figure of a body (missing when not placed, and in older archives).
+     * A hit location table: the die its locations are rolled with, the locations in the GM's order, and the boxes of
+     * Total HP and of the roll button in its figure of a body (missing when not placed, and in older archives).
      */
-    public record TableEntry(String name, int die, List<HitLocationEntry> locations, HitLocationDto.Box totalBox) {
+    public record TableEntry(String name, int die, List<HitLocationEntry> locations, HitLocationDto.Box totalBox,
+                             HitLocationDto.Box rollBox) {
     }
 
     /**

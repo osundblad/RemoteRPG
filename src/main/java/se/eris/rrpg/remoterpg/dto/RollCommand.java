@@ -7,9 +7,16 @@ import java.util.UUID;
  * {@link se.eris.rrpg.remoterpg.dice.DiceNotation}). A {@code hidden} roll is
  * seen only by the game master and the one who rolled it. With {@code forPcs} (GM only) the dice are rolled once for
  * each PC on the map {@code mapId}; left out, it is an ordinary roll. A {@code preview} roll (GM only) is one the game
- * master makes in the player view, to try what the players do: only game masters see it, and it says so.
+ * master makes in the player view, to try what the players do: only game masters see it, and it says so. The client
+ * may choose the roll's {@code id}, to find its result in the log (as the hit point figure does with a hit location
+ * it rolls); null lets the server choose. A {@code label} says what the roll is for, e.g. "Hit location of Orc".
  */
-public record RollCommand(String notation, boolean hidden, UUID mapId, Boolean forPcs, Boolean preview) {
+public record RollCommand(String notation, boolean hidden, UUID mapId, Boolean forPcs, Boolean preview, UUID id,
+                          String label) {
+
+    public RollCommand(String notation, boolean hidden, UUID mapId, Boolean forPcs, Boolean preview) {
+        this(notation, hidden, mapId, forPcs, preview, null, null);
+    }
 
     public RollCommand(String notation, boolean hidden, UUID mapId, Boolean forPcs) {
         this(notation, hidden, mapId, forPcs, null);

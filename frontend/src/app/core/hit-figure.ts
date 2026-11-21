@@ -57,6 +57,9 @@ export const HUMANOID: readonly HitLocationBox[] = [
 /** Where Total HP goes beside the humanoid: the top left corner, clear of the head and the arm. */
 export const HUMANOID_TOTAL: HitLocationBox = { x: 0, y: 0, w: 2, h: 2 };
 
+/** Where the roll button goes beside the humanoid: the top right corner, across the head from Total HP. */
+export const HUMANOID_ROLL: HitLocationBox = { x: 6, y: 0, w: 2, h: 2 };
+
 /** The first place, row by row in half cells, where a box of this size fits, or null when there is none. */
 export function freeSpot(w: number, h: number, placed: readonly Placed[]): HitLocationBox | null {
   for (let y = 0; y + h <= HIT_FIGURE_ROWS; y += SNAP) {

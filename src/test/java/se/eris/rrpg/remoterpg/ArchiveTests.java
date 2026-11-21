@@ -725,6 +725,34 @@ class ArchiveTests {
             new GearEffects.ArmorChange(null, 2), new GearEffects.ArmorChange(3, 6), new GearEffects.ArmorChange(4, 6));
 
     @Test
+    void theRollButtonAndWhereHitLocationsAreRolledComeBack_andArchivesWithoutThemRollInTheLog() throws IOException {
+        HitLocationTableDto humanoid = sessions.snapshot(gm, sessionId).hitPoints().defaultTable();
+        HitLocationDto.Box corner = new HitLocationDto.Box(6, 0, 2, 2);
+        hitLocations.update(gm, sessionId, new HitPointsDto(true, true, true, List.of(new HitLocationTableDto(
+                humanoid.id(), humanoid.name(), humanoid.die(), humanoid.locations(), humanoid.totalBox(), corner)),
+                false, false, false));
+        byte[] archive = export(sessionId);
+
+        SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
+        ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
+        HitPointsDto hitPoints = sessions.snapshot(newGm, imported.sessionId()).hitPoints();
+        assertThat(hitPoints.defaultTable().rollBox()).isEqualTo(corner);
+        assertThat(hitPoints.hitRollsInLog()).isFalse();
+
+        byte[] older = rewrite(archive, campaign -> {
+            ObjectNode settings = (ObjectNode) campaign.get("hitPoints");
+            settings.remove("hitRollsInLog");
+            settings.get("tables").forEach(table -> ((ObjectNode) table).remove("rollBox"));
+            return campaign;
+        });
+        SessionInfo fromOlder = importArchive(new ByteArrayInputStream(older));
+        ParticipantPrincipal olderGm = new ParticipantPrincipal(fromOlder.participantId(), fromOlder.sessionId(), Role.GM);
+        HitPointsDto olderHitPoints = sessions.snapshot(olderGm, fromOlder.sessionId()).hitPoints();
+        assertThat(olderHitPoints.defaultTable().rollBox()).isNull();
+        assertThat(olderHitPoints.hitRollsInLog()).isTrue();
+    }
+
+    @Test
     void campaignsFromArchivesMadeBeforeHitPointsGetTheDefaultLocations() throws IOException {
         byte[] archive = rewrite(export(sessionId), campaign -> {
             campaign.remove("hitPoints");

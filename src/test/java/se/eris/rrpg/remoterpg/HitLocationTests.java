@@ -117,6 +117,48 @@ class HitLocationTests {
     }
 
     @Test
+    void aTableMayHaveARollButtonInItsFigure_besideTheLocationsAndTotalHp() {
+        HitLocationTableDto table = current().defaultTable();
+        assertThat(table.rollBox()).isNull();
+        HitLocationDto.Box corner = new HitLocationDto.Box(6, 0, 2, 2);
+
+        hitLocations.update(gm, sessionId, withRollBox(table, corner));
+        assertThat(current().defaultTable().rollBox()).isEqualTo(corner);
+        hitLocations.update(gm, sessionId, withRollBox(current().defaultTable(), null));
+        assertThat(current().defaultTable().rollBox()).isNull();
+
+        assertThatThrownBy(() -> hitLocations.update(gm, sessionId,
+                withRollBox(table, new HitLocationDto.Box(3, 0, 2, 2))))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("the roll button and Head overlap");
+        assertThatThrownBy(() -> hitLocations.update(gm, sessionId,
+                withRollBox(table, new HitLocationDto.Box(1, 0, 1, 1))))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("Total HP and the roll button overlap");
+        assertThatThrownBy(() -> hitLocations.update(gm, sessionId,
+                withRollBox(table, new HitLocationDto.Box(13, 0, 2, 2))))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("the roll button must be inside the 14 by 10 grid");
+    }
+
+    @Test
+    void hitLocationsAreRolledInTheDiceLogUnlessTheGmSaysOtherwise() {
+        HitPointsDto settings = current();
+        assertThat(settings.hitRollsInLog()).isTrue();
+
+        hitLocations.update(gm, sessionId, new HitPointsDto(true, true, true, settings.tables(), false, false, false));
+        assertThat(current().hitRollsInLog()).isFalse();
+        // Settings from a client that does not know the option keep the default.
+        hitLocations.update(gm, sessionId, new HitPointsDto(true, true, true, settings.tables(), false, false));
+        assertThat(current().hitRollsInLog()).isTrue();
+    }
+
+    /** The settings with the one table, its roll button at {@code box}. */
+    private static HitPointsDto withRollBox(HitLocationTableDto table, HitLocationDto.Box box) {
+        return new HitPointsDto(true, true, true, List.of(new HitLocationTableDto(table.id(), table.name(),
+                table.die(), table.locations(), table.totalBox(), box)), false, false);
+    }
+
+    @Test
     void theGmEditsReordersAndRemovesLocations() {
         List<HitLocationDto> list = new ArrayList<>(current().defaultTable().locations());
         HitLocationDto head = list.removeLast();

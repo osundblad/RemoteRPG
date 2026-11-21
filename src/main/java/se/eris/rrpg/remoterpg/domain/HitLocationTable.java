@@ -49,6 +49,16 @@ public class HitLocationTable extends NewEntity {
     @Column(name = "total_box_h")
     private Double totalBoxH;
 
+    /** The box of the button that rolls a hit location, in grid cells (in halves); all null when it has none. */
+    @Column(name = "roll_box_x")
+    private Double rollBoxX;
+    @Column(name = "roll_box_y")
+    private Double rollBoxY;
+    @Column(name = "roll_box_w")
+    private Double rollBoxW;
+    @Column(name = "roll_box_h")
+    private Double rollBoxH;
+
     public HitLocationTable(UUID sessionId, String name, int die, int sortOrder) {
         this.id = UUID.randomUUID();
         this.sessionId = sessionId;
@@ -68,5 +78,18 @@ public class HitLocationTable extends NewEntity {
     public double[] getTotalBox() {
         return totalBoxX == null || totalBoxY == null || totalBoxW == null || totalBoxH == null
                 ? null : new double[] {totalBoxX, totalBoxY, totalBoxW, totalBoxH};
+    }
+
+    public void setRollBox(double[] box) {
+        rollBoxX = box == null ? null : box[0];
+        rollBoxY = box == null ? null : box[1];
+        rollBoxW = box == null ? null : box[2];
+        rollBoxH = box == null ? null : box[3];
+    }
+
+    /** x, y, width and height of the box of the roll button, or null. */
+    public double[] getRollBox() {
+        return rollBoxX == null || rollBoxY == null || rollBoxW == null || rollBoxH == null
+                ? null : new double[] {rollBoxX, rollBoxY, rollBoxW, rollBoxH};
     }
 }

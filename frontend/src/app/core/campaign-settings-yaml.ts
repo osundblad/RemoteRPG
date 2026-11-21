@@ -54,8 +54,16 @@ const MAX_DERIVED_NAME = 40;
 const STAT_MODIFIER_STYLES: readonly StatModifierStyle[] = ['DELTA', 'STRUCK', 'CHEVRON'];
 const STATE_KEYS = ['icon', 'turns', 'may act'];
 const MAX_TABLES = 12;
-const HP_KEYS = ['track', 'total hp', 'hit locations', 'locations reduce total', 'armor', 'tables'];
-const TABLE_KEYS = ['die', 'total hp box', 'locations'];
+const HP_KEYS = [
+  'track',
+  'total hp',
+  'hit locations',
+  'locations reduce total',
+  'armor',
+  'rolls in dice log',
+  'tables',
+];
+const TABLE_KEYS = ['die', 'total hp box', 'roll box', 'locations'];
 /** The keys of the single table of files from before there could be several, given among the hit points. */
 const LEGACY_TABLE_KEYS = TABLE_KEYS;
 const LOCATION_KEYS = ['name', 'rolls', 'box'];
@@ -176,6 +184,8 @@ export function campaignSettingsToYaml(
       'hit locations': hitPoints.hitLocationsUsed,
       'locations reduce total': hitPoints.locationsReduceTotal,
       ...(hitPoints.armorEnabled ? { armor: true } : {}),
+      // Written only when off, as rolling in the Dice log is the default.
+      ...(hitPoints.hitRollsInLog === false ? { 'rolls in dice log': false } : {}),
       tables: hitPoints.tables.length
         ? new Map(hitPoints.tables.map((t) => [t.name, tableEntry(t)]))
         : null,
@@ -222,11 +232,12 @@ export function gearLibraryToYaml(gear: readonly Gear[], stats: readonly Campaig
   return doc.toString({ nullStr: '' });
 }
 
-/** A table as in the tables of a settings file: its die, Total HP box and locations. */
+/** A table as in the tables of a settings file: its die, Total HP and roll button boxes and locations. */
 function tableEntry(table: HitLocationTable): Record<string, unknown> {
   return {
     die: table.die,
     ...(table.totalBox ? { 'total hp box': boxText(table.totalBox) } : {}),
+    ...(table.rollBox ? { 'roll box': boxText(table.rollBox) } : {}),
     // A Map keeps the table's order; an object would put its number keys in numeric order.
     locations: table.locations.length
       ? new Map(
@@ -561,6 +572,7 @@ function readHitPoints(doc: Document, value: unknown, ignored: string[]): HitPoi
     tables: [],
     locationsReduceTotal: false,
     armorEnabled: false,
+    hitRollsInLog: true,
   };
   if (value === undefined || value === null) {
     return hp;
@@ -580,6 +592,7 @@ function readHitPoints(doc: Document, value: unknown, ignored: string[]): HitPoi
   hp.hitLocationsUsed = flag(value, 'hit locations', false, 'hit points', ignored);
   hp.locationsReduceTotal = flag(value, 'locations reduce total', false, 'hit points', ignored);
   hp.armorEnabled = flag(value, 'armor', false, 'hit points', ignored);
+  hp.hitRollsInLog = flag(value, 'rolls in dice log', true, 'hit points', ignored);
   if (legacy) {
     // TODO: remove reading a single table in place of tables once the files from before tables are converted.
     hp.tables = [readTable(doc, ['hit points'], DEFAULT_TABLE_NAME, value, '', ignored)];
@@ -653,6 +666,7 @@ function readTable(
     die: DEFAULT_DIE,
     locations: [],
     totalBox: null,
+    rollBox: null,
   };
   const die = fields['die'];
   if (typeof die === 'number' && Number.isInteger(die) && die >= MIN_DIE && die <= MAX_DIE) {
@@ -673,6 +687,16 @@ function readTable(
       table.totalBox = box;
     } else {
       ignored.push(`${owner}total hp box ${shown(totalBox)}`);
+    }
+  }
+  const rollBox = fields['roll box'];
+  if (rollBox !== undefined && rollBox !== null) {
+    const box = boxOf(rollBox);
+    const taken = [...table.locations.map((l) => l.box), table.totalBox];
+    if (box && !taken.some((other) => other && overlap(other, box))) {
+      table.rollBox = box;
+    } else {
+      ignored.push(`${owner}roll box ${shown(rollBox)}`);
     }
   }
   return table;

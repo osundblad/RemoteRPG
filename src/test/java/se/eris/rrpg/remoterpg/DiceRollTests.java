@@ -91,6 +91,25 @@ class DiceRollTests {
     }
 
     @Test
+    void aRollTakesTheIdItsRollerChoseAndALabel_onlyOneRollPerId() {
+        UUID id = UUID.randomUUID();
+        RollDto roll = dice.roll(alice, sessionId,
+                new RollCommand("d20", false, null, false, null, id, "  Hit location of Orc "));
+
+        assertThat(roll.id()).isEqualTo(id);
+        assertThat(roll.label()).isEqualTo("Hit location of Orc");
+        assertThat(rollsSeenBy(bob)).containsExactly(id);
+        assertThat(dice.roll(alice, sessionId, RollCommand.of("d6", false)).label()).isNull();
+        assertThatThrownBy(() -> dice.roll(bob, sessionId, new RollCommand("d20", false, null, false, null, id, null)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("already a roll with that id");
+        assertThatThrownBy(() -> dice.roll(bob, sessionId,
+                new RollCommand("d20", false, null, false, null, null, "x".repeat(81))))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("at most 80 characters");
+        assertThat(dice.roll(bob, sessionId, new RollCommand("d20", false, null, false, null, null, "  ")).label())
+                .isNull();
+    }
+
+    @Test
     void diceWithoutASignBetweenThemAreSeparateRolls() {
         RollDto roll = dice.roll(alice, sessionId, RollCommand.of("d20 d20 d6+1", false));
 

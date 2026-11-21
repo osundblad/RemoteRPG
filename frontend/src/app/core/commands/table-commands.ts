@@ -25,6 +25,22 @@ export class TableCommands {
     });
   }
 
+  /**
+   * Rolls one die for something named by {@code label} (e.g. "Hit location of Orc"), under the id {@code id}, so the
+   * caller finds its result in {@link BoardStore.rolls} when it arrives.
+   */
+  rollLabelled(notation: string, hidden: boolean, id: string, label: string): void {
+    this.store.send('roll', {
+      notation,
+      hidden,
+      forPcs: false,
+      mapId: null,
+      preview: this.store.isGm() && this.store.viewAsPlayers(),
+      id,
+      label,
+    });
+  }
+
   /** Points at a spot on the shown map for everybody. With {@code pull} the GM also moves everybody's view there. */
   ping(x: number, y: number, pull: boolean): void {
     this.store.sendToMap('ping', { x, y, pull: pull && this.store.seesAsGm() });

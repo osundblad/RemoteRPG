@@ -85,6 +85,38 @@ describe('HitFigureLayout', () => {
     ]);
   });
 
+  it('places the roll button only when asked, and keeps it in the other corner of a humanoid', () => {
+    const fixture = TestBed.createComponent(HitFigureLayout);
+    fixture.componentRef.setInput('locations', [location('Head', { x: 3, y: 0, w: 2, h: 2 })]);
+    fixture.componentRef.setInput('total', true);
+    fixture.componentRef.setInput('totalBox', { x: 0, y: 0, w: 2, h: 2 });
+    const rolls: (HitLocationBox | null)[] = [];
+    fixture.componentInstance.rollBoxChange.subscribe((b) => rolls.push(b));
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const button = (label: string) =>
+      [...root.querySelectorAll('button')].find(
+        (b) => b.textContent?.trim() === label || b.getAttribute('aria-label')?.startsWith(label),
+      ) as HTMLButtonElement;
+
+    // Humanoid places no roll button the figure does not have.
+    button('Humanoid').click();
+    expect(rolls).toEqual([]);
+    button('Place Roll').click();
+    expect(rolls).toEqual([{ x: 5, y: 0, w: 2, h: 2 }]); // the first free spot, beside the head
+
+    fixture.componentRef.setInput('rollBox', { x: 5, y: 0, w: 2, h: 2 });
+    fixture.detectChanges();
+    expect(button('Place Roll')).toBeUndefined();
+    expect(button('Roll: column 6')).toBeDefined();
+    button('Humanoid').click();
+    expect(rolls.at(-1)).toEqual({ x: 6, y: 0, w: 2, h: 2 });
+    button('Roll: column 6').dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }),
+    );
+    expect(rolls.at(-1)).toBeNull();
+  });
+
   it('gives Total HP a box of its own, placed in the corner beside a humanoid', () => {
     const fixture = TestBed.createComponent(HitFigureLayout);
     fixture.componentRef.setInput('locations', [location('Head', { x: 3, y: 0, w: 2, h: 2 })]);

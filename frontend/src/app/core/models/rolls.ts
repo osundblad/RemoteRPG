@@ -48,4 +48,6 @@ export interface Roll {
   pcs?: PcRoll[];
   /** Made by a game master in the player view: hidden, and seen only by game masters, also in the player view. */
   preview?: boolean;
+  /** What the roll was for, e.g. "Hit location of Orc"; missing or null for an ordinary roll. */
+  label?: string | null;
 }

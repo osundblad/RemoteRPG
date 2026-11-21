@@ -92,6 +92,7 @@ public class HitLocations {
             HitLocationTableDto dto = list.get(t);
             HitLocationTable table = new HitLocationTable(sessionId, dto.name().trim(), dto.die(), t);
             table.setTotalBox(dto.totalBox() == null ? null : dto.totalBox().toArray());
+            table.setRollBox(dto.rollBox() == null ? null : dto.rollBox().toArray());
             tables.save(table);
             List<HitLocationDto> rows = dto.locations();
             int[] numbers = numbers(rows, Map.of());
@@ -134,7 +135,8 @@ public class HitLocations {
                 .orElseThrow(() -> Errors.notFound("Session not found"));
         session.setRules(session.getRules().withHitPointsEnabled(request.enabled())
                 .withTotalHpUsed(request.totalHpUsed()).withHitLocationsUsed(request.hitLocationsUsed())
-                .withLocationsReduceTotal(request.locationsReduceTotal()).withArmorEnabled(request.armorEnabled()));
+                .withLocationsReduceTotal(request.locationsReduceTotal()).withArmorEnabled(request.armorEnabled())
+                .withHitRollsInLog(request.hitRollsInLog()));
         sessions.save(session);
 
         List<HitLocationTable> existingTables = tables.findBySessionIdOrderBySortOrder(sessionId);
@@ -157,6 +159,7 @@ public class HitLocations {
                 table.setSortOrder(t);
             }
             table.setTotalBox(dto.totalBox() == null ? null : dto.totalBox().toArray());
+            table.setRollBox(dto.rollBox() == null ? null : dto.rollBox().toArray());
             savedTables.add(table);
 
             Map<UUID, HitLocation> existing = existingLocations.getOrDefault(table.getId(), List.of()).stream()
@@ -227,14 +230,14 @@ public class HitLocations {
     private static HitPointsDto dto(GameSession session, List<HitLocationTableDto> tables) {
         CampaignRules rules = session.getRules();
         return new HitPointsDto(rules.hitPointsEnabled(), rules.totalHpUsed(), rules.hitLocationsUsed(),
-                tables, rules.locationsReduceTotal(), rules.armorEnabled());
+                tables, rules.locationsReduceTotal(), rules.armorEnabled(), rules.hitRollsInLog());
     }
 
     private static HitLocationTableDto dto(HitLocationTable table, List<HitLocation> rows) {
         return new HitLocationTableDto(table.getId(), table.getName(), table.getDie(),
                 rows.stream().sorted(Comparator.comparingInt(HitLocation::getSortOrder)).map(HitLocationDto::from)
                         .toList(),
-                Box.of(table.getTotalBox()));
+                Box.of(table.getTotalBox()), Box.of(table.getRollBox()));
     }
 
     private GameSession session(UUID sessionId) {
@@ -290,13 +293,28 @@ public class HitLocations {
 
     /** The box of Total HP, when it has one, inside the grid and not on top of a hit location's box. */
     private static void checkTotalBox(Box box, List<HitLocationDto> list) {
+        checkExtraBox(box, "Total HP", list);
+    }
+
+    /**
+     * The box of the roll button, when it has one, inside the grid and not on top of a hit location's box or that of
+     * Total HP.
+     */
+    private static void checkRollBox(Box box, Box totalBox, List<HitLocationDto> list) {
+        checkExtraBox(box, "the roll button", list);
+        if (box != null && totalBox != null && box.overlaps(totalBox)) {
+            throw Errors.badRequest("The boxes of Total HP and the roll button overlap");
+        }
+    }
+
+    private static void checkExtraBox(Box box, String name, List<HitLocationDto> list) {
         if (box == null) {
             return;
         }
-        checkBox(box, "Total HP");
+        checkBox(box, name);
         for (HitLocationDto l : list) {
             if (l.box() != null && l.box().overlaps(box)) {
-                throw Errors.badRequest("The boxes of Total HP and " + l.name().trim() + " overlap");
+                throw Errors.badRequest("The boxes of " + name + " and " + l.name().trim() + " overlap");
             }
         }
     }
@@ -337,6 +355,7 @@ public class HitLocations {
             }
             validate(table.die(), table.locations());
             checkTotalBox(table.totalBox(), table.locations());
+            checkRollBox(table.rollBox(), table.totalBox(), table.locations());
         }
     }
 

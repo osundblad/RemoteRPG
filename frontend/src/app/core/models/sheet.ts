@@ -180,8 +180,8 @@ export interface HitLocation {
 
 /**
  * One of the campaign's hit location tables (humanoid, four-legged animal, ...): the number of sides of the die its
- * locations are rolled with, the locations, and where Total HP sits in its figure. Each sheet uses one; the first is
- * the default. A new table has no id until it is saved.
+ * locations are rolled with, the locations, and where Total HP and the roll button sit in its figure. Each sheet uses
+ * one; the first is the default. A new table has no id until it is saved.
  */
 export interface HitLocationTable {
   id: string | null;
@@ -191,6 +191,11 @@ export interface HitLocationTable {
   locations: HitLocation[];
   /** Where Total HP sits in the figure, apart from the locations; null when it is not placed. */
   totalBox: HitLocationBox | null;
+  /**
+   * Where the button that rolls a hit location on {@link die} sits in the figure; null (or missing, from older
+   * servers and files) when the figure has none.
+   */
+  rollBox?: HitLocationBox | null;
 }
 
 /**
@@ -224,4 +229,9 @@ export interface HitPoints {
    * (missing: not).
    */
   armorEnabled?: boolean;
+  /**
+   * A hit location rolled with the figure's roll button is rolled in the Dice log, for all to see; when not, only in
+   * the figure (missing: in the log).
+   */
+  hitRollsInLog?: boolean;
 }

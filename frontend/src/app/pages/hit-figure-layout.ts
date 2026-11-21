@@ -1,8 +1,16 @@
 import { Component, computed, ElementRef, input, output, signal, viewChild } from '@angular/core';
-import { fits, freeSpot, HUMANOID, HUMANOID_TOTAL, Placed, SNAP } from '../core/hit-figure';
+import {
+  fits,
+  freeSpot,
+  HUMANOID,
+  HUMANOID_ROLL,
+  HUMANOID_TOTAL,
+  Placed,
+  SNAP,
+} from '../core/hit-figure';
 import { HIT_FIGURE_COLUMNS, HIT_FIGURE_ROWS, HitLocation, HitLocationBox } from '../core/models';
 
-/** A box of the figure: a hit location, or Total HP after them. */
+/** A box of the figure: a hit location, or Total HP or the roll button after them. */
 interface Item extends Placed {
   name: string;
 }
@@ -21,10 +29,14 @@ interface Drag {
 
 /**
  * GM: places the hit locations as boxes on a grid, so together they form the figure of a body (shown when Ctrl-clicking
- * a PC or NPC to record damage). With {@code total}, Total HP has a box too, which need not touch the body. A box is
+ * a PC or NPC to record damage). With {@code total}, Total HP has a box too, which need not touch the body; so may the
+ * button that rolls a hit location, which the figure only has when the GM places it. A box is
  * dragged by its body to move it and by its corner to resize it, or with the arrow keys (Shift to resize, Delete to
  * take it off the figure), in steps of half a cell; boxes cannot cover each other.
  */
+/** The roll button's name in the figure. */
+const ROLL = 'Roll';
+
 @Component({
   selector: 'app-hit-figure-layout',
   template: `
@@ -59,7 +71,7 @@ interface Drag {
         @if (boxOf(i); as box) {
           <div
             class="box"
-            [class.total]="i === locations().length"
+            [class.extra]="i >= locations().length"
             [class.dragging]="drag()?.index === i"
             [class.blocked]="drag()?.index === i && !dragFits()"
             [style.grid-column]="box.x * 2 + 1 + ' / span ' + box.w * 2"
@@ -167,7 +179,7 @@ interface Drag {
       cursor: grab;
       touch-action: none;
     }
-    .total .body {
+    .extra .body {
       border: 1px dashed var(--muted);
     }
     .dragging .body {
@@ -210,20 +222,28 @@ export class HitFigureLayout {
   /** Whether Total HP is used, and so has a box of its own. */
   readonly total = input(false);
   readonly totalBox = input<HitLocationBox | null>(null);
+  /** Where the roll button is; null when the figure has none. */
+  readonly rollBox = input<HitLocationBox | null>(null);
   /** The new boxes, one per location in the same order (null: not in the figure). */
   readonly boxesChange = output<(HitLocationBox | null)[]>();
   readonly totalBoxChange = output<HitLocationBox | null>();
+  readonly rollBoxChange = output<HitLocationBox | null>();
 
   protected readonly columns = HIT_FIGURE_COLUMNS;
   protected readonly rows = HIT_FIGURE_ROWS;
   private readonly grid = viewChild.required<ElementRef<HTMLElement>>('grid');
   protected readonly drag = signal<Drag | null>(null);
 
-  /** The locations, then Total HP when it is used. */
+  /** The locations, then Total HP when it is used, then the roll button. */
   protected readonly items = computed<Item[]>(() => {
     const items: Item[] = this.locations().map((l) => ({ name: l.name.trim(), box: l.box }));
-    return this.total() ? [...items, { name: 'Total HP', box: this.totalBox() }] : items;
+    if (this.total()) {
+      items.push({ name: 'Total HP', box: this.totalBox() });
+    }
+    return [...items, { name: ROLL, box: this.rollBox() }];
   });
+  /** Where the roll button is among the items. */
+  private readonly rollIndex = computed(() => this.items().length - 1);
   protected readonly placedCount = computed(() => this.items().filter((l) => l.box).length);
   protected readonly unplaced = computed(() =>
     this.items()
@@ -248,6 +268,10 @@ export class HitFigureLayout {
     if (this.total() && boxes[count] !== this.totalBox()) {
       this.totalBoxChange.emit(boxes[count] ?? null);
     }
+    const roll = boxes[this.rollIndex()] ?? null;
+    if (roll !== this.rollBox()) {
+      this.rollBoxChange.emit(roll);
+    }
   }
 
   private withBox(index: number, box: HitLocationBox | null): (HitLocationBox | null)[] {
@@ -255,8 +279,8 @@ export class HitFigureLayout {
   }
 
   /**
-   * The default layout for the first seven locations, with Total HP in the corner beside the head; any other location
-   * keeps its box where it still fits.
+   * The default layout for the first seven locations, with Total HP in the corner beside the head and the roll button,
+   * when the figure has one, in the other corner; any other location keeps its box where it still fits.
    */
   protected humanoid(): void {
     const count = this.locations().length;
@@ -267,6 +291,11 @@ export class HitFigureLayout {
     if (this.total() && fits(HUMANOID_TOTAL, placed, count)) {
       boxes[count] = HUMANOID_TOTAL;
       placed[count] = { box: HUMANOID_TOTAL };
+    }
+    const roll = this.rollIndex();
+    if (this.rollBox() && fits(HUMANOID_ROLL, placed, roll)) {
+      boxes[roll] = HUMANOID_ROLL;
+      placed[roll] = { box: HUMANOID_ROLL };
     }
     this.items().forEach((l, i) => {
       if (!boxes[i] && l.box && fits(l.box, placed, i)) {
