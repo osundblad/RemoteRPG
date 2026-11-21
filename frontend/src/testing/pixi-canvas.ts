@@ -20,6 +20,11 @@ export function installPixiCanvas(): void {
         width: w,
         height: h,
       }),
+      createImageData: (w: number, h: number) => ({
+        data: new Uint8ClampedArray(Math.max(1, w * h * 4)),
+        width: w,
+        height: h,
+      }),
       createLinearGradient: () => ({ addColorStop: () => undefined }),
       createPattern: () => ({}),
     } as Record<string | symbol, unknown>,

@@ -1,6 +1,6 @@
 import { Application, Container, FederatedPointerEvent, Point, Texture } from 'pixi.js';
 import { Mock, vi } from 'vitest';
-import { MapObject, Token } from '../app/core/models';
+import { MapObject, Note, Stroke, Token, Wall } from '../app/core/models';
 import type { BoardCallbacks, RenderState } from '../app/board/pixi/board-api';
 import type { BoardContext, Viewer } from '../app/board/pixi/board-context';
 import { Viewport } from '../app/board/pixi/viewport';
@@ -24,6 +24,7 @@ export function fakeApp(): Application {
         height: SCREEN.height,
       }),
     },
+    renderer: { background: { color: 0 } },
   } as unknown as Application;
 }
 
@@ -71,8 +72,12 @@ export interface FakeBoard {
 /**
  * A board context for testing its pieces (layers, the view) without a renderer: a real {@link Viewport} on an 800 by
  * 600 screen, a GM with the select tool, and mocks for the callbacks. Pictures load as Pixi's plain white texture.
+ * {@code state} is the state last drawn, which some pieces read (the eraser, a placement area's drag).
  */
-export function fakeBoard(viewer: Partial<Viewer> = {}): FakeBoard {
+export function fakeBoard(
+  viewer: Partial<Viewer> = {},
+  state: RenderState | null = null,
+): FakeBoard {
   const world = new Container();
   const requestRender = vi.fn<() => void>();
   const callbacks = mockCallbacks();
@@ -101,7 +106,7 @@ export function fakeBoard(viewer: Partial<Viewer> = {}): FakeBoard {
     callbacks,
     textures: new TextureCache(),
     loadTexture: () => Promise.resolve(Texture.WHITE),
-    state: () => null,
+    state: () => state,
     requestRender,
   };
   return { board, callbacks, requestRender, world };
@@ -149,6 +154,31 @@ export function mapObject(fields: Partial<MapObject> & { id: string }): MapObjec
     visionLimit: null,
     opacity: 1,
     overheadImageId: null,
+    ...fields,
+  };
+}
+
+/** A note's booklet as the server sends it to the GM, with these fields. */
+export function note(fields: Partial<Note> & { id: string }): Note {
+  return { title: fields.id, playerText: '', gmText: '', x: 0, y: 0, revealed: true, ...fields };
+}
+
+/** A drawing as the server sends it, with these fields: a black line drawn by the GM. */
+export function stroke(fields: Partial<Stroke> & { id: string; points: number[] }): Stroke {
+  return { color: '#000000', width: 4, playerDrawn: false, authorParticipantId: null, ...fields };
+}
+
+/** A wall (or door, or window) as the server sends it, with these fields: a plain wall in the old colours. */
+export function wall(fields: Partial<Wall> & { id: string }): Wall {
+  return {
+    x1: 0,
+    y1: 0,
+    x2: 140,
+    y2: 0,
+    kind: 'WALL',
+    doorOpen: false,
+    revealed: false,
+    color: null,
     ...fields,
   };
 }
