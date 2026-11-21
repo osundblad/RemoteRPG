@@ -733,7 +733,11 @@ campaign. The players never see them.
 
 - `$[name]` in a result rolls that table, as in forms: a sub-table of the table (or of a table around it) first,
   then a table of the project. Names are letters, digits and `_`. Other brackets are plain text; `$$[` is a
-  literal `$[`.
+  literal `$[`. Inside an expression it rolls the table too, and a result that is a number is a number, so a
+  sub-table can adjust a value: `"${7 + $[rasjustering]}"` (Drakar & Demoner's `förflyttning` adds the race's
+  modifier this way, from `$ras`). In a table only the name goes between the brackets; values are given where the
+  table is rolled from a form or a formula, e.g. `$[förflyttning value=25, ras='Alv']` (an elf's 10, a dwarf's 7;
+  no `ras` or `Människa`: 9).
 - `weight` (1 if left out) is the row's chance relative to the other rows.
 - `expressions` are evaluated and replace `$1`, `$2`, ... in the result and the attributes: numbers, `+ - * /`,
   parentheses, `'text'`, `d(6)`, `d2()` to `d1000()`, `nd(3, 6)` (3d6), `floor`, `ceil`, `round`, `abs`, `min`, `max`,

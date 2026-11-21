@@ -248,12 +248,23 @@ public final class TableValidator {
 
     /**
      * Warns when an expression cannot be worked out, so a mistake (such as "d(6") shows when the table is saved rather
-     * than when it is rolled. The roll's variables are not known here, so every variable reads as 0.
+     * than when it is rolled. The roll's variables are not known here, so every variable reads as 0, and a table it
+     * rolls ({@code $[name]}, a table name only) as 1, warned of when no table answers to it.
      */
     private void checkExpression(String expression, String where) {
         try {
             DiceExpression.evaluate(ResultTemplate.replaceRefs(expression, _ -> "1"), _ -> 1,
-                    ValidatingVariableContext.newInstance());
+                    ValidatingVariableContext.newInstance(), (tag, _) -> {
+                        if (!EvaluatableString.isTableName(tag)) {
+                            throw new IllegalArgumentException(
+                                    "$[%s] in a table's ${...} holds only a table name (letters, digits, _)"
+                                            .formatted(tag));
+                        }
+                        if (!resolves(tag)) {
+                            warnings.add("%s: no table called %s".formatted(where, tag));
+                        }
+                        return "1";
+                    });
         } catch (RuntimeException e) {
             warnings.add("%s: %s".formatted(where, e.getMessage()));
         }

@@ -151,6 +151,7 @@ describe('generator table helpers', () => {
       '$1 gold',
       '${d(6)} $[loot]',
       '$',
+      '${7 + $[rasjustering]}', // a table rolled inside an expression, as the server allows
     ]) {
       expect(resultProblem(ok)).toBeNull();
     }

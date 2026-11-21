@@ -19,4 +19,9 @@ public class BasicEvaluator implements Evaluator {
     public String evalExpression(String expression, VariableContext variables) {
         return DiceExpression.evaluate(expression, this::random, variables);
     }
+
+    @Override
+    public String evalExpression(String expression, VariableContext variables, DiceExpression.TableRoller tables) {
+        return DiceExpression.evaluate(expression, this::random, variables, tables);
+    }
 }

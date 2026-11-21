@@ -5,49 +5,91 @@
     "entries": [
       {
         "range": "*-11",
-        "result": "7"
+        "result": "${7 + $[rasjustering]}"
       },
       {
         "range": "12-20",
-        "result": "8"
+        "result": "${8 + $[rasjustering]}"
       },
       {
         "range": "21-29",
-        "result": "9"
+        "result": "${9 + $[rasjustering]}"
       },
       {
         "range": "30-38",
-        "result": "10"
+        "result": "${10 + $[rasjustering]}"
       },
       {
         "range": "39-47",
-        "result": "11"
+        "result": "${11 + $[rasjustering]}"
       },
       {
         "range": "48-56",
-        "result": "12"
+        "result": "${12 + $[rasjustering]}"
       },
       {
         "range": "57-65",
-        "result": "13"
+        "result": "${13 + $[rasjustering]}"
       },
       {
         "range": "66-74",
-        "result": "14"
+        "result": "${14 + $[rasjustering]}"
       },
       {
         "range": "75-83",
-        "result": "15"
+        "result": "${15 + $[rasjustering]}"
       },
       {
         "range": "84-92",
-        "result": "16"
+        "result": "${16 + $[rasjustering]}"
       },
       {
         "range": "93-*",
-        "result": "${floor(($value-12)/9)+8}"
+        "result": "${floor(($value-12)/9)+8 + $[rasjustering]}"
       }
     ],
-    "value": "$value"
+    "value": "$value",
+    "subTables": [
+      {
+        "name": "rasjustering",
+        "entries": [
+          {
+            "weight": 0,
+            "result": "1",
+            "weightMods": {
+              "${$ras == 'Alv'}": "=1"
+            }
+          },
+          {
+            "weight": 0,
+            "result": "-2",
+            "weightMods": {
+              "${$ras == 'Anka'}": "=1"
+            }
+          },
+          {
+            "weight": 0,
+            "result": "-2",
+            "weightMods": {
+              "${$ras == 'Dvärg'}": "=1"
+            }
+          },
+          {
+            "weight": 0,
+            "result": "-2",
+            "weightMods": {
+              "${$ras == 'Halvlängdsman'}": "=1"
+            }
+          },
+          {
+            "weight": 1,
+            "result": "0",
+            "weightMods": {
+              "${$ras == 'Alv' || $ras == 'Anka' || $ras == 'Dvärg' || $ras == 'Halvlängdsman'}": "X"
+            }
+          }
+        ]
+      }
+    ]
   }
 }

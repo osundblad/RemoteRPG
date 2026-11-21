@@ -143,11 +143,22 @@ public final class RollBudget {
 
             @Override
             public String evalExpression(String expression, VariableContext variables) {
+                checkTime(expression);
+                return evaluator.evalExpression(expression, variables);
+            }
+
+            @Override
+            public String evalExpression(String expression, VariableContext variables,
+                                         DiceExpression.TableRoller tables) {
+                checkTime(expression);
+                return evaluator.evalExpression(expression, variables, tables);
+            }
+
+            private void checkTime(String expression) {
                 if (output.clock.getAsLong() > output.deadline) {
                     throw output.tookTooLong("${%s}".formatted(expression.length() <= SHOWN
                             ? expression : expression.substring(0, SHOWN) + "..."));
                 }
-                return evaluator.evalExpression(expression, variables);
             }
         }
     }

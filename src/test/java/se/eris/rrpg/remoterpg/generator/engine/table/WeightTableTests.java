@@ -84,6 +84,47 @@ class WeightTableTests {
     }
 
     @Test
+    void aRowsExpressionRollsASubTable_aNumberAsANumber_withItsAttributes() {
+        WeightTable bonus = WeightTable.from("bonus", Set.of(
+                WeightTableEntry.from(1, new EvaluatableString("2"), Attributes.from("why", "elf"))));
+        WeightTable move = WeightTable.from("move", Set.of(WeightTableEntry.from(1,
+                new EvaluatableString("${7 + $[bonus]} m"), Attributes.from("kind", "walk"))), List.of(bonus));
+
+        RollResult result = TableEvaluation.fromTables(RollContext.of(random, Parameters.from()), List.of(move))
+                .roll("move");
+
+        assertThat(result.string()).isEqualTo("9 m");
+        assertThat(result.getAttribute("kind")).containsExactly("walk");
+        assertThat(result.getAttribute("why")).containsExactly("elf");
+    }
+
+    @Test
+    void aRowsExpressionRollsAProjectTable_butNamesOnlyATable() {
+        WeightTable three = WeightTable.from("three", Set.of(WeightTableEntry.from(1, new EvaluatableString("3"))));
+        WeightTable sum = WeightTable.from("sum", Set.of(
+                WeightTableEntry.from(1, new EvaluatableString("${$[three] * 2}"))));
+        WeightTable withValue = WeightTable.from("with_value", Set.of(
+                WeightTableEntry.from(1, new EvaluatableString("${$[three value=1]}"))));
+        WeightTable missing = WeightTable.from("missing", Set.of(
+                WeightTableEntry.from(1, new EvaluatableString("${1 + $[nothing]}"))));
+        TableEvaluation context = TableEvaluation.fromTables(RollContext.of(random, Parameters.from()),
+                List.of(three, sum, withValue, missing));
+
+        assertThat(context.roll("sum").string()).isEqualTo("6");
+        assertThatThrownBy(() -> context.roll("with_value")).hasMessageContaining("holds only a table name");
+        assertThatThrownBy(() -> context.roll("missing")).hasMessageContaining("Missing referred table [nothing]");
+    }
+
+    @Test
+    void aTableThatRollsItselfInItsExpressionEndsAtTheDepthLimit() {
+        WeightTable loop = WeightTable.from("loop", Set.of(
+                WeightTableEntry.from(1, new EvaluatableString("${1 + $[loop]}"))));
+
+        assertThatThrownBy(() -> TableEvaluation.fromTables(RollContext.of(random, Parameters.from()), List.of(loop))
+                .roll("loop")).isInstanceOf(TableDepthException.class);
+    }
+
+    @Test
     void attributesAreCollectedAlongTheTables() {
         WeightTable item = WeightTable.from("colored_item", Set.of(
                 WeightTableEntry.from(1, new EvaluatableString("$[shininess] red ball"), Attributes.from("color", "red"))));

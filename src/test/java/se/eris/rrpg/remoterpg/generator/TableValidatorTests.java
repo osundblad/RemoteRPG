@@ -60,6 +60,15 @@ class TableValidatorTests {
         }
 
         @Test
+        void anExpressionRollsATable_aMissingOneOrOneWithMoreThanItsNameIsAWarning() {
+            assertThat(validate(weight(row("${7 + $[metal]}"))).warnings()).isEmpty();
+            assertThat(validate(weight(row("${7 + $[nothing]}"))).warnings())
+                    .containsExactly("t, row 1: ${7 + $[nothing]}: no table called nothing");
+            assertThat(validate(weight(row("${$[metal value=1]}"))).warnings()).singleElement().asString()
+                    .contains("holds only a table name");
+        }
+
+        @Test
         void anUnclosedExpressionIsAnError() {
             assertThat(validate(weight(row("${d(6)"))).errors()).singleElement().asString()
                     .startsWith("t, row 1: ${ is never closed");

@@ -783,6 +783,51 @@ class GeneratorTests {
         assertThat(rolls.stream().map(GeneratorRollResultDto::result).distinct().count()).isGreaterThan(1);
     }
 
+    /**
+     * The movement of the bundled förflyttning table, by its value (as a sum such as STO+SMI) and the race in {@code ras}:
+     * an elf moves 1 more, a duck, dwarf or halfling 2 less, a human or a race not given as the table says. Every race has
+     * one row of its sub-table, so the result is the same every time.
+     */
+    @org.junit.jupiter.params.ParameterizedTest(name = "value {0}, {1}: {2}")
+    @org.junit.jupiter.params.provider.CsvSource(delimiter = '|', textBlock = """
+            25 | ''                 | 9
+            25 | ras='Människa'     | 9
+            25 | ras='Alv'          | 10
+            25 | ras='Anka'         | 7
+            25 | ras='Dvärg'        | 7
+            25 | ras='Halvlängdsman' | 7
+            25 | ras='Orch'         | 9
+            5  | ras='Dvärg'        | 5
+            95 | ''                 | 17
+            95 | ras='Alv'          | 18
+            """)
+    void theMovementTableTakesTheRaceIntoAccount(int value, String race, String movement) {
+        GeneratorProjectDto p = project("Movement " + value + race, false);
+        generator.upload(aliceGm, alice, p.id(), Map.of("förflyttning.json",
+                readBytes(DATA.resolve("Drakar & Demoner", "tables", "förflyttning.json"))), false);
+        assertThat(generator.table(aliceGm, alice, p.id(), "förflyttning").warnings()).isEmpty();
+
+        String variables = "value=" + value + (race.isEmpty() ? "" : ", " + race);
+        assertThat(generator.roll(aliceGm, alice, p.id(), new GeneratorRollRequest("förflyttning", 20, List.of(),
+                variables))).extracting(GeneratorRollResultDto::result).containsOnly(movement);
+    }
+
+    /**
+     * A form gives the movement table its value and the race, as a campaign's formula would; each label is a roll of
+     * its own (the tags of one table share a roll).
+     */
+    @Test
+    void aFormGivesTheMovementTableTheRace() {
+        GeneratorProjectDto p = project("Movement from a form", false);
+        Map<String, byte[]> files = files("rörlig.yaml", "Alv: $[förflyttning#1 value=25, ras='Alv'], "
+                + "dvärg: $[förflyttning#2 value=25, ras='Dvärg'], människa: $[förflyttning#3 value=25]");
+        files.put("förflyttning.json", readBytes(DATA.resolve("Drakar & Demoner", "tables", "förflyttning.json")));
+        generator.upload(aliceGm, alice, p.id(), files, false);
+
+        assertThat(generator.rollForm(aliceGm, alice, p.id(), "rörlig.yaml", new GeneratorFormRollRequest(1)))
+                .containsExactly("Alv: 10, dvärg: 7, människa: 9");
+    }
+
     private static byte[] readBytes(Path path) {
         try {
             return Files.readAllBytes(path);

@@ -1,11 +1,13 @@
 package se.eris.rrpg.remoterpg.generator.engine.table;
 
+import se.eris.rrpg.remoterpg.generator.engine.EvaluatableString;
 import se.eris.rrpg.remoterpg.generator.engine.EvaluatedTableEntry;
 import se.eris.rrpg.remoterpg.generator.engine.MissingTableException;
 import se.eris.rrpg.remoterpg.generator.engine.RollResult;
 import se.eris.rrpg.remoterpg.generator.engine.TableDepthException;
 import se.eris.rrpg.remoterpg.generator.engine.RollContext;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -13,7 +15,9 @@ import java.util.stream.Collectors;
 
 /**
  * One roll: {@code [name]} in a result is looked up among the rolled table's sub-tables, then among the sub-tables of
- * the surrounding tables, then among the project's tables.
+ * the surrounding tables, then among the project's tables. A {@code $[name]} inside a row's {@code ${...}} is looked up
+ * and rolled the same way, its result a number when it is one: {@code ${7 + $[rasjustering]}}. Its attributes come with
+ * the row's.
  */
 public class TableEvaluation {
 
@@ -64,20 +68,38 @@ public class TableEvaluation {
             throw new TableDepthException(table.getName(), MAX_DEPTH);
         }
         context.budget().spend(table.getName());
-        EvaluatedTableEntry entry = table.roll(context);
-        context.budget().made(table.getName(), entry.attributeSize());
         try {
+            // The tables rolled inside the row's ${...}, for their attributes.
+            List<RollResult> inExpressions = new ArrayList<>();
+            EvaluatedTableEntry entry = table.roll(context.withTables((tag, _) -> {
+                if (!EvaluatableString.isTableName(tag)) {
+                    throw new IllegalArgumentException(
+                            "$[%s] in a table's ${...} holds only a table name (letters, digits, _)".formatted(tag));
+                }
+                RollResult rolled = rollFrom(table, tag, depth);
+                inExpressions.add(rolled);
+                return rolled.string();
+            }));
+            context.budget().made(table.getName(), entry.attributeSize());
             List<RollResult> evaluated = entry.getEvaluations().stream()
-                    .map(evaluation -> table.hasSubTable(evaluation)
-                            ? TableEvaluation.fromSubTables(this, table).roll(evaluation, depth + 1)
-                            : roll(evaluation, depth + 1))
+                    .map(evaluation -> rollFrom(table, evaluation, depth))
                     .toList();
             RollResult result = entry.applyEvaluations(evaluated, context.budget(), table.getName());
+            for (RollResult rolled : inExpressions) {
+                result = result.merge(rolled.attributes());
+            }
             context.budget().made(table.getName(), result.string().length());
             return result;
         } catch (MissingTableException e) {
             throw new IllegalStateException("Missing referred table [%s] in table [%s]"
                     .formatted(e.getTableName(), table.getName()));
         }
+    }
+
+    /** A table {@code table}'s row rolls: one of its sub-tables, or else one around it or of the project. */
+    private RollResult rollFrom(Table table, String name, int depth) {
+        return table.hasSubTable(name)
+                ? TableEvaluation.fromSubTables(this, table).roll(name, depth + 1)
+                : roll(name, depth + 1);
     }
 }
