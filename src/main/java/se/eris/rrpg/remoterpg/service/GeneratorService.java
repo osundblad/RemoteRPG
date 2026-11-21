@@ -889,7 +889,7 @@ public class GeneratorService {
     }
 
     private void unzip(String fileName, byte[] bytes, Found found, List<String> errors) {
-        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(bytes))) {
+        try (ZipInputStream zip = Zips.open(new ByteArrayInputStream(bytes))) {
             ZipEntry entry;
             int files = 0;
             long unpacked = 0;

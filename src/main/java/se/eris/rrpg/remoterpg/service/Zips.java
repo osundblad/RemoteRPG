@@ -1,0 +1,36 @@
+package se.eris.rrpg.remoterpg.service;
+
+import java.io.BufferedInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.Arrays;
+import java.util.zip.ZipException;
+import java.util.zip.ZipInputStream;
+
+/** Opens uploaded ZIP archives that are read as they stream in. */
+final class Zips {
+
+    /** The first bytes of a ZIP archive: a file's local header, or the end of an archive with no files. */
+    private static final byte[][] SIGNATURES = {{'P', 'K', 3, 4}, {'P', 'K', 5, 6}};
+
+    private Zips() {
+    }
+
+    /**
+     * The archive {@code in} holds, read from its first byte; a {@link ZipException} when it does not start as a ZIP
+     * archive does. {@link ZipInputStream} itself reads anything else, such as a picture, as an archive without files,
+     * so an upload that is no archive at all would be taken for an empty one.
+     */
+    static ZipInputStream open(InputStream in) throws IOException {
+        BufferedInputStream buffered = new BufferedInputStream(in);
+        buffered.mark(4);
+        byte[] head = buffered.readNBytes(4);
+        buffered.reset();
+        for (byte[] signature : SIGNATURES) {
+            if (Arrays.equals(head, signature)) {
+                return new ZipInputStream(buffered);
+            }
+        }
+        throw new ZipException("Not a ZIP archive");
+    }
+}

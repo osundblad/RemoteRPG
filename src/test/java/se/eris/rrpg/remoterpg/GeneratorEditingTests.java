@@ -276,6 +276,15 @@ class GeneratorEditingTests {
         }
 
         @Test
+        void sayWhenAFileNamedLikeAZipIsNone() {
+            GeneratorUploadResult result = generator.upload(aliceGm, alice, project,
+                    files("coast.zip", "not a zip at all", "towns.json", TOWNS), false);
+
+            assertThat(result.added()).containsExactly("towns");
+            assertThat(result.errors()).containsExactly("coast.zip: not a ZIP file");
+        }
+
+        @Test
         void keepTheFirstFileOfATable_evenABrokenOneKeptToBeFixed() {
             GeneratorUploadResult result = generator.upload(aliceGm, alice, project,
                     files("towns.json", "{\"table\": {\"name\": \"towns\", \"entries\": [{\"result\": }]}}",
