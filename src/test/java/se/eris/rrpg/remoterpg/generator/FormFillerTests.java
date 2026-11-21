@@ -329,16 +329,44 @@ class FormFillerTests {
     void eachProblemSaysItsOwnLine_evenInALongFormFullOfThem() {
         String form = "$[]\n".repeat(50_000); // 200,000 characters, a broken roll on each line
 
-        long start = System.nanoTime();
         List<String> problems = FormFiller.validate(form, Set.of());
-        Duration took = Duration.ofNanos(System.nanoTime() - start);
 
         assertThat(problems).hasSize(50_000);
         assertThat(problems.getFirst()).startsWith("Line 1: $[] is not a roll");
         assertThat(problems.get(1)).startsWith("Line 2: ");
         assertThat(problems.getLast()).startsWith("Line 50000: ");
-        // counting from the start for each of them took seconds; once through takes a few milliseconds
-        assertThat(took).isLessThan(Duration.ofSeconds(1));
+    }
+
+    @Test
+    void theLinesOfManyPlaces_areFoundReadingEachCharacterOnce() {
+        String text = "$[]\n".repeat(50_000);
+        int[] reads = {0};
+        CharSequence counted = new CharSequence() {
+            @Override
+            public int length() {
+                return text.length();
+            }
+
+            @Override
+            public char charAt(int index) {
+                reads[0]++;
+                return text.charAt(index);
+            }
+
+            @Override
+            public CharSequence subSequence(int start, int end) {
+                return text.subSequence(start, end);
+            }
+        };
+        FormFiller.Lines lines = new FormFiller.Lines(counted);
+
+        // A place on every line, from the start towards the end, as the problems are found
+        for (int line = 1; line <= 50_000; line++) {
+            assertThat(lines.of((line - 1) * 4)).isEqualTo(line);
+        }
+
+        // Counting from the start for each place would read some five billion characters; once through reads each once
+        assertThat(reads[0]).isLessThanOrEqualTo(text.length());
     }
 
     @Test

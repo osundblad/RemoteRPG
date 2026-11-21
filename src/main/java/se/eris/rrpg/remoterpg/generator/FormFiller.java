@@ -408,14 +408,14 @@ public final class FormFiller {
     /**
      * The line numbers of places in a text, asked for from its start towards its end, as the problems are found: each
      * newline is counted once, rather than from the start for every problem (a long form of broken rolls would
-     * otherwise take seconds to read).
+     * otherwise take seconds to read). Package-private, so a test can count how much of the text it reads.
      */
-    private static final class Lines {
-        private final String text;
+    static final class Lines {
+        private final CharSequence text;
         private int counted;
         private int line = 1;
 
-        Lines(String text) {
+        Lines(CharSequence text) {
             this.text = text;
         }
 
