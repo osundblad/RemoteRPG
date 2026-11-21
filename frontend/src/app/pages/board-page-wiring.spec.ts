@@ -1,10 +1,16 @@
 import { Component, forwardRef, input, output, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { provideRouter } from '@angular/router';
-import { of } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
+import { provideRouter, Router } from '@angular/router';
+import { of, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BoardCanvas } from '../board/board-canvas';
+import { BoardHeader } from '../board/board-header';
+import { BoardToolbar } from '../board/board-toolbar';
+import { JoinNotices } from '../board/join-notices';
+import { GettingStarted, gettingStartedDismissed } from '../board/getting-started';
+import { MapTabs } from '../board/map-tabs';
 import { ApiService } from '../core/api.service';
 import { BoardSocketService, ConnectionState, SocketHandlers } from '../core/board-socket.service';
 import { BoardStore } from '../core/board.store';
@@ -135,9 +141,10 @@ const snapshot = {
 
 /**
  * The board page over the real store, its socket and REST calls stood in for, and the canvas stood in for: the panels
- * reach the page's canvas, dialogs and undo history through the actions the page provides.
+ * reach the page's canvas, dialogs and undo history through the actions the page provides. {@code api} adds REST
+ * calls; {@code map} changes fields of the map shown.
  */
-async function setup() {
+async function setup(api: object = {}, map: object = {}) {
   let handlers!: SocketHandlers;
   const socket = {
     state: signal<ConnectionState>('disconnected'),
@@ -152,7 +159,13 @@ async function setup() {
   TestBed.configureTestingModule({
     providers: [
       { provide: BoardSocketService, useValue: socket },
-      { provide: ApiService, useValue: { board: () => of(snapshot) } },
+      {
+        provide: ApiService,
+        useValue: {
+          board: () => of({ ...snapshot, maps: [{ ...snapshot.maps[0], ...map }] }),
+          ...api,
+        },
+      },
       provideRouter([]),
     ],
   });
@@ -174,7 +187,18 @@ async function setup() {
   const event = (e: Partial<BoardEvent>) => handlers.onEvent(e as BoardEvent, 'gm');
   const button = (label: string) =>
     root.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
-  return { fixture, root, canvas, socket, event, button };
+  /** The page's child component of type {@code type}, to have it say what the user did. */
+  const child = <T>(type: new (...args: never[]) => T) =>
+    fixture.debugElement.query(By.directive(type)).componentInstance as T;
+  const dialogs = () =>
+    [...root.querySelectorAll('[role=dialog]')].map((dialog) => dialog.textContent).join(' ');
+  const confirm = (label: string) => {
+    [...root.querySelectorAll<HTMLButtonElement>('[role=dialog] button')]
+      .find((b) => b.textContent?.trim() === label)!
+      .click();
+    fixture.detectChanges();
+  };
+  return { fixture, root, canvas, socket, event, button, child, dialogs, confirm };
 }
 
 describe('BoardPage wiring', () => {
@@ -248,5 +272,208 @@ describe('BoardPage wiring', () => {
     event({ type: 'PING', mapId: 'm1', ping: ping(2) });
 
     expect(canvas.showPing.mock.calls.map((call) => call[1])).toEqual([1, 2]);
+  });
+  it('removes a player once the GM confirms it, and not when cancelled', async () => {
+    const { fixture, button, socket, confirm, dialogs } = await setup();
+    button('People').click();
+    fixture.detectChanges();
+    button('remove Cara').click();
+    fixture.detectChanges();
+
+    confirm('Remove player');
+
+    expect(socket.sent.at(-1)).toBe('participant/p-cara/remove');
+    expect(dialogs()).not.toContain('Cara will be removed');
+  });
+
+  it('deletes a map from its tab once the GM confirms it', async () => {
+    const { fixture, child, socket, confirm, dialogs } = await setup();
+
+    child(MapTabs).removeRequested.emit(snapshot.maps[0]);
+    fixture.detectChanges();
+    expect(dialogs()).toContain('Map Town and everything on it will be deleted.');
+    confirm('Cancel');
+    expect(socket.sent).not.toContain('map/m1/remove');
+
+    child(MapTabs).removeRequested.emit(snapshot.maps[0]);
+    fixture.detectChanges();
+    confirm('Delete map');
+    expect(socket.sent.at(-1)).toBe('map/m1/remove');
+  });
+
+  it('offers the GM the getting-started card on an empty map, until it is put away for good', async () => {
+    const { fixture, root, child } = await setup();
+    expect(root.querySelector('app-getting-started')).not.toBeNull();
+
+    child(GettingStarted).dismissed.emit();
+    fixture.detectChanges();
+
+    expect(root.querySelector('app-getting-started')).toBeNull();
+    expect(gettingStartedDismissed()).toBe(true);
+  });
+
+  it('offers no getting-started card on a map with something drawn on it', async () => {
+    const wall = {
+      id: 'w1',
+      x1: 0,
+      y1: 0,
+      x2: 70,
+      y2: 0,
+      kind: 'WALL',
+      open: false,
+      color: '#000000',
+    };
+    const { root } = await setup({}, { walls: [wall] });
+
+    expect(root.querySelector('app-getting-started')).toBeNull();
+  });
+
+  it('shows the board as the players see it in the player view, letting the GM still draw and move every PC', async () => {
+    const { fixture, root, canvas, child } = await setup();
+
+    child(BoardHeader).viewAsPlayersChange.emit(true);
+    fixture.detectChanges();
+
+    expect(root.querySelector('.player-view')?.textContent).toContain(
+      'the board as the players see it',
+    );
+    expect(canvas.settings()).toMatchObject({ playersDraw: true, playersMoveAnyPc: true });
+    expect(root.querySelector('app-getting-started')).toBeNull();
+  });
+
+  it('adds a note where the note tool was dropped, and goes back to the move tool', async () => {
+    const { fixture, canvas, child, socket } = await setup();
+    child(BoardToolbar).tool.set('note');
+    fixture.detectChanges();
+    expect(canvas.tool()).toBe('note');
+
+    canvas.notePlaced.emit({ x: 140, y: 210 });
+    fixture.detectChanges();
+
+    expect(socket.sent.at(-1)).toBe('map/m1/note/add');
+    expect(canvas.tool()).toBe('select');
+  });
+
+  it("shows the title of the note under the pointer as the board's tooltip", async () => {
+    const note = (id: string, title: string) => ({
+      id,
+      title,
+      playerText: '',
+      gmText: '',
+      x: 0,
+      y: 0,
+      revealed: true,
+    });
+    const { fixture, root, canvas } = await setup(
+      {},
+      { notes: [note('n1', 'Crypt'), note('n2', '')] },
+    );
+    const tooltip = () => {
+      fixture.detectChanges();
+      return root.querySelector('app-board-canvas')!.getAttribute('title');
+    };
+
+    canvas.noteHovered.emit({ noteId: 'n1', x: 0, y: 0 });
+    expect(tooltip()).toBe('Crypt');
+    canvas.noteHovered.emit({ noteId: 'n2', x: 0, y: 0 });
+    expect(tooltip()).toBe('Note');
+    canvas.noteHovered.emit({ noteId: null, x: 0, y: 0 });
+    expect(tooltip()).toBeNull();
+  });
+
+  it('offers the GM the free PCs for a player who just joined, and gives one', async () => {
+    const { fixture, root, event, child, socket } = await setup();
+
+    event({
+      type: 'PARTICIPANT_JOINED',
+      participant: { id: 'p-dan', displayName: 'Dan', role: 'PLAYER', presence: 'CONNECTED' },
+    });
+    fixture.detectChanges();
+    expect(root.querySelector('app-join-notices')?.textContent).toContain('Dan');
+
+    child(JoinNotices).pcGiven.emit({ tokenId: 'pip', participantId: 'p-dan' });
+    fixture.detectChanges();
+
+    expect(socket.sent.at(-1)).toBe('map/m1/token/assign');
+    expect(root.querySelector('app-join-notices')).toBeNull();
+  });
+
+  it("tells the GM why the server refused the campaign's new name", async () => {
+    const refused = new HttpErrorResponse({
+      status: 409,
+      error: { message: 'That name is taken.' },
+    });
+    const { fixture, root, child } = await setup({
+      renameSession: () => throwError(() => refused),
+    });
+
+    child(BoardHeader).renamed.emit('Taken');
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(root.querySelector('app-error-banner')?.textContent).toContain('That name is taken.');
+  });
+
+  it('says so when no new join code could be made, or the GM could not go back to being GM', async () => {
+    const failed = () => throwError(() => new Error('offline'));
+    const { fixture, root, child } = await setup({ newJoinCode: failed, enterLogin: failed });
+    const banner = async () => {
+      await fixture.whenStable();
+      fixture.detectChanges();
+      return root.querySelector('app-error-banner')?.textContent;
+    };
+
+    child(BoardHeader).newJoinCode.emit();
+    expect(await banner()).toContain('Could not make a new join code.');
+    child(BoardHeader).backToGm.emit();
+    expect(await banner()).toContain('Could not go back to being GM.');
+  });
+
+  it('leaves the campaign for the home page', async () => {
+    const { fixture, child, socket } = await setup();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const disconnect = vi.spyOn(socket, 'disconnect');
+
+    child(BoardHeader).leave.emit();
+    await fixture.whenStable();
+
+    expect(disconnect).toHaveBeenCalled();
+    expect(navigate).toHaveBeenCalledWith(['/']);
+  });
+
+  it('answers a player who asks where the GM is looking with the view of the board', async () => {
+    const { canvas, socket } = await setup();
+
+    TestBed.inject(BoardStore).gmViewRequested.set(1);
+    TestBed.tick();
+
+    expect(canvas.getView).toHaveBeenCalled();
+    expect(socket.sent.at(-1)).toBe('gm-view/publish');
+  });
+  it("brings up a PC's sheet in the tools panel when it is selected while the panel shows Play", async () => {
+    const { fixture, root, canvas, button } = await setup();
+    button('Play section').click();
+    fixture.detectChanges();
+    expect(root.querySelector('.column.sheet')).toBeNull();
+
+    canvas.tokenSelected.emit('pip');
+    fixture.detectChanges();
+    TestBed.tick();
+    fixture.detectChanges();
+
+    expect(root.querySelector('.column.sheet')).not.toBeNull();
+    expect(button('Sheet section').getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('leaves the tools panel on another section when a PC is selected', async () => {
+    const { fixture, root, canvas, button } = await setup();
+    button('Draw section').click();
+    fixture.detectChanges();
+
+    canvas.tokenSelected.emit('pip');
+    TestBed.tick();
+    fixture.detectChanges();
+
+    expect(root.querySelector('.column.sheet')).toBeNull();
   });
 });
