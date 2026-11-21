@@ -88,4 +88,59 @@ class ConnectionCheckTests {
         assertThat(check.forCommand(asGm)).isEqualTo(ConnectionCheck.Verdict.DEMOTED);
         assertThat(check.remembered()).isEqualTo(1);
     }
+
+    /** A clock that stands still until moved. */
+    private static final class MovingClock extends Clock {
+        Instant now = NOW;
+
+        @Override
+        public ZoneOffset getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(java.time.ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
+    }
+
+    @Test
+    void theSweepForgetsWhatIsOlderThanItIsKept_andKeepsWhatWasFoundLately() {
+        when(participants.findById(participant.getId())).thenReturn(Optional.of(participant));
+        Participant other = new Participant(sessionId, "Sam", Role.PLAYER);
+        when(participants.findById(other.getId())).thenReturn(Optional.of(other));
+        MovingClock clock = new MovingClock();
+        ConnectionCheck check = new ConnectionCheck(participants, users, clock);
+        check.forCommand(asGm);
+        clock.now = NOW.plus(ConnectionCheck.KEEP).plusSeconds(1);
+        check.forCommand(new ParticipantPrincipal(other.getId(), sessionId, Role.PLAYER));
+
+        check.sweep();
+
+        assertThat(check.remembered()).isEqualTo(1); // the one found a moment ago
+        // what the sweep forgot is looked up again, as it would have been for its age: the verdict is the same
+        participant.setRole(Role.PLAYER);
+        assertThat(check.forCommand(asGm)).isEqualTo(ConnectionCheck.Verdict.DEMOTED);
+        verify(participants, times(2)).findById(participant.getId());
+    }
+
+    @Test
+    void theSweepNeverForgetsAFindingStillInUse() {
+        when(participants.findById(participant.getId())).thenReturn(Optional.of(participant));
+        MovingClock clock = new MovingClock();
+        ConnectionCheck check = new ConnectionCheck(participants, users, clock);
+        check.forCommand(asGm);
+        clock.now = NOW.plus(ConnectionCheck.KEEP);
+
+        check.sweep();
+        participant.setRole(Role.PLAYER);
+
+        assertThat(check.forCommand(asGm)).isEqualTo(ConnectionCheck.Verdict.HOLDS); // still as found, within KEEP
+        verify(participants, times(1)).findById(participant.getId());
+    }
 }

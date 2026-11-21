@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.ws;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
@@ -23,7 +24,8 @@ import java.util.concurrent.ConcurrentMap;
  * <p>
  * Subscribing, which decides what a connection hears from then on, is always checked against the database. Commands
  * are many (a drag sends several a second), so what was found is kept for {@link #KEEP}; closing a participant's
- * connections forgets it (see {@link ParticipantSockets}).
+ * connections forgets it (see {@link ParticipantSockets}), and so does the {@link #sweep} once it is older than that,
+ * so everybody who ever sent a command is not remembered until a restart.
  */
 @Component
 public class ConnectionCheck {
@@ -72,6 +74,16 @@ public class ConnectionCheck {
     /** The login checked against the participant as it is now, for a subscription. */
     public Verdict now(ParticipantPrincipal login) {
         return verdict(login, load(login.participantId()));
+    }
+
+    /**
+     * Forgets what was found longer ago than {@link #KEEP}, which a command would look up again anyway: so only those
+     * who sent a command lately are remembered. One found again meanwhile stays, as it is no longer the old finding.
+     */
+    @Scheduled(fixedRate = 60_000)
+    public void sweep() {
+        Instant old = clock.instant().minus(KEEP);
+        known.values().removeIf(found -> found.at().isBefore(old));
     }
 
     /** Forgets what was found about the participant: their connections were closed, as something about them changed. */
