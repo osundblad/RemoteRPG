@@ -155,14 +155,25 @@ class DerivedValuesTests {
         @CsvSource(value = {"13|13|''", "14|13|+1", "15|14|+1", "15|15|+T2", "40|40|+2T6", "50|51|+4T6", "70|71|+5T6"},
                 delimiter = '|')
         void theBundledSkadebonus(int styValue, int stoValue, String expected) throws Exception {
-            String file = java.nio.file.Files.readString(java.nio.file.Path.of(
-                    "src", "test", "resources", "data", "Drakar & Demoner", "tables", "skadebonus.json"));
+            java.nio.file.Path system = java.nio.file.Path.of("src", "test", "resources", "data", "Drakar & Demoner");
+            String table = java.nio.file.Files.readString(system.resolve("tables").resolve("skadebonus.json"));
             List<se.eris.rrpg.remoterpg.generator.engine.table.Table> bundled = List.of(
                     tools.jackson.databind.json.JsonMapper.builder().build()
-                            .readValue(file, se.eris.rrpg.remoterpg.generator.TableJson.File.class).table().toModel());
+                            .readValue(table, se.eris.rrpg.remoterpg.generator.TableJson.File.class).table().toModel());
 
-            assertThat(DerivedValues.of(List.of(derived("Skadebonus", "text($[skadebonus value=$STY+$STO])")),
+            assertThat(DerivedValues.of(List.of(derived("Skadebonus", bundledFormula(system, "skadebonus"))),
                     stats, sheet(styValue, 0, stoValue), () -> bundled).getFirst().value()).isEqualTo(expected);
+        }
+
+        /** The formula of a derived value in a system's campaign settings file. */
+        @SuppressWarnings("unchecked")
+        private static String bundledFormula(java.nio.file.Path system, String name) throws Exception {
+            java.util.Map<String, Object> settings = new org.yaml.snakeyaml.Yaml()
+                    .load(java.nio.file.Files.readString(system.resolve("campaign settings.yaml")));
+            java.util.Map<String, Object> derived =
+                    (java.util.Map<String, Object>) ((java.util.Map<String, Object>) settings.get("derived values"))
+                            .get(name);
+            return (String) derived.get("formula");
         }
 
         @Test
