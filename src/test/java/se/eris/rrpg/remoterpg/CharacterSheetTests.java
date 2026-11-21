@@ -8,6 +8,8 @@ import se.eris.rrpg.remoterpg.dto.SheetGearRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import se.eris.rrpg.remoterpg.domain.CharacterSheet;
+import org.junit.jupiter.api.Nested;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.web.server.ResponseStatusException;
@@ -289,6 +291,119 @@ class CharacterSheetTests {
                 .containsExactly(tuple(3, -3), tuple(14, 0));
         assertThat(sheets.setStatModifier(gm, sessionId, hero, new SetStatModifierRequest(str, 0)).sheet().sheet()
                 .stats().getFirst().modifier()).isZero();
+    }
+
+    @Nested
+    class SheetFields {
+
+        private final se.eris.rrpg.remoterpg.domain.SheetField race = new se.eris.rrpg.remoterpg.domain.SheetField(
+                "ras", "Ras", List.of("Alv", "Dvärg", "Människa"));
+        private final se.eris.rrpg.remoterpg.domain.SheetField title = new se.eris.rrpg.remoterpg.domain.SheetField(
+                "titel", null, null);
+
+        private BoardEvent saveFields(se.eris.rrpg.remoterpg.domain.SheetField... fields) {
+            List<CampaignStatDto> stats = sessions.snapshot(gm, sessionId).stats();
+            return campaignStats.update(gm, sessionId,
+                    new UpdateCampaignStatsRequest(stats, null, null, null, List.of(fields)));
+        }
+
+        private SheetInput withFields(Map<String, String> fields) {
+            SheetInput sheet = orcSheet(5);
+            return new SheetInput(sheet.stats(), sheet.skills(), sheet.hp(), null, null, null, null, null, fields);
+        }
+
+        @Test
+        void theGmDefinesThemWithTheStats_andEverybodyHearsOfThem() {
+            BoardEvent event = saveFields(race, title);
+
+            assertThat(event.fields()).containsExactly(race, title);
+            assertThat(filter.forPlayers(event).fields()).containsExactly(race, title);
+            assertThat(sessions.snapshot(player, sessionId).fields()).containsExactly(race, title);
+            // null leaves them as they are
+            campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(
+                    sessions.snapshot(gm, sessionId).stats(), null, null, null));
+            assertThat(sessions.snapshot(gm, sessionId).fields()).containsExactly(race, title);
+        }
+
+        @org.junit.jupiter.params.ParameterizedTest
+        @org.junit.jupiter.params.provider.ValueSource(strings = {"1ras", "my race", "STR", "str",
+                "abcdefghijklmnopqrstu"})
+        void aKeyIsAVariableNameThatNoStatHas(String key) {
+            assertThatThrownBy(() -> saveFields(new se.eris.rrpg.remoterpg.domain.SheetField(key, null, null)))
+                    .isInstanceOf(ResponseStatusException.class);
+        }
+
+        @Test
+        void twoFieldsOfOneKey_orAChoiceTwice_areRefused() {
+            assertThatThrownBy(() -> saveFields(race, new se.eris.rrpg.remoterpg.domain.SheetField("RAS", null, null)))
+                    .hasMessageContaining("two sheet fields called RAS");
+            assertThatThrownBy(() -> saveFields(new se.eris.rrpg.remoterpg.domain.SheetField("ras", null,
+                    List.of("Alv", "alv")))).hasMessageContaining("alv is a choice twice");
+        }
+
+        @Test
+        void aSheetKeepsTheValuesOfTheCampaignsFields_asTheCampaignWritesThem() {
+            saveFields(race, title);
+
+            CharacterSheetDto sheet = sheets.replace(gm, sessionId, orc, withFields(map("RAS", "dvärg",
+                    "titel", "  Hövding  ", "yrke", "Krigare"))).sheet().sheet();
+
+            assertThat(sheet.fields()).isEqualTo(map("ras", "Dvärg", "titel", "Hövding"));
+            // a value that is no choice, or too long, is left out
+            CharacterSheetDto other = sheets.replace(gm, sessionId, orc, withFields(map("ras", "Troll",
+                    "titel", "x".repeat(41)))).sheet().sheet();
+            assertThat(other.fields()).isEmpty();
+            // a sheet saved without fields keeps its own
+            sheets.replace(gm, sessionId, orc, withFields(map("ras", "Alv")));
+            assertThat(sheets.replace(gm, sessionId, orc, orcSheet(5)).sheet().sheet().fields())
+                    .isEqualTo(map("ras", "Alv"));
+        }
+
+        @Test
+        void aPlayerSetsTheFieldsOfTheirOwnPc() {
+            saveFields(race);
+
+            assertThat(sheets.replace(player, sessionId, hero, withFields(map("ras", "Alv"))).sheet().sheet().fields())
+                    .isEqualTo(map("ras", "Alv"));
+        }
+
+        @Test
+        void aValueComesBackWhenItsChoiceDoes_andGoesWithIt() {
+            saveFields(race);
+            sheets.replace(gm, sessionId, orc, withFields(map("ras", "Alv")));
+
+            saveFields(new se.eris.rrpg.remoterpg.domain.SheetField("ras", "Ras", List.of("Dvärg")));
+            sheets.refreshSheets(sessionId);
+            assertThat(sheets.get(gm, sessionId, orc).fields()).isEmpty();
+
+            saveFields(race);
+            sheets.refreshSheets(sessionId);
+            assertThat(sheets.get(gm, sessionId, orc).fields()).isEqualTo(map("ras", "Alv"));
+        }
+
+        @Test
+        void derivedValuesReadTheFields_andTheFieldsTheyReadMustBeThere() {
+            List<CampaignStatDto> stats = sessions.snapshot(gm, sessionId).stats();
+            DerivedValue greeting = new DerivedValue("Hälsning", "stats", "'Hej ' + ($ras ?? 'främling')");
+            campaignStats.update(gm, sessionId,
+                    new UpdateCampaignStatsRequest(stats, null, List.of(greeting), null, List.of(race)));
+
+            assertThat(sheets.replace(gm, sessionId, orc, withFields(map("ras", "Alv"))).sheet().sheet().values())
+                    .extracting(CharacterSheetDto.Value::value).containsExactly("Hej Alv");
+            assertThat(sheets.replace(gm, sessionId, hero, orcSheet(5)).sheet().sheet().values())
+                    .extracting(CharacterSheetDto.Value::value).containsExactly("Hej främling");
+            // taking the field away while a derived value reads it is refused
+            assertThatThrownBy(() -> saveFields()).hasMessageContaining("there is no stat or field ras");
+        }
+
+        @Test
+        void aSheetSavedBeforeFieldsHasNone() {
+            sheets.replace(gm, sessionId, orc, orcSheet(5));
+            CharacterSheet row = sheetRows.findAll().stream().filter(r -> r.getSessionId().equals(sessionId))
+                    .findFirst().orElseThrow();
+            assertThat(row.getData().fields()).isEmpty();
+            assertThat(sheets.get(gm, sessionId, orc).fields()).isEmpty();
+        }
     }
 
     @Test

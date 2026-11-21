@@ -93,7 +93,21 @@ describe('CampaignCommands', () => {
       derivedValues: [],
       tablesProjectIds: [],
     });
-    expect(saveCampaignStats).toHaveBeenLastCalledWith('s1', stats, 'DELTA', [], undefined);
+    expect(saveCampaignStats).toHaveBeenLastCalledWith(
+      's1',
+      stats,
+      'DELTA',
+      [],
+      undefined,
+      undefined,
+    );
+
+    // the sheet fields likewise: kept unless given
+    const fields = [{ key: 'ras', choices: ['Alv'] }];
+    await campaign.saveCampaignStats(stats, undefined, undefined, undefined, fields);
+    expect(store.board()?.fields).toEqual(fields);
+    await campaign.saveCampaignStats(stats);
+    expect(store.board()?.fields).toEqual(fields);
   });
 
   it('loads the stats with how many sheets use each, and adds a member by email', async () => {

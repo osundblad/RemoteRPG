@@ -363,6 +363,7 @@ interface Resize {
                 [stats]="campaign()?.stats ?? []"
                 [skills]="campaign()?.skills ?? []"
                 [hitPoints]="hitPoints()"
+                [fields]="campaign()?.fields ?? []"
                 [trackExperience]="campaign()?.trackExperience ?? false"
                 [modifierStyle]="campaign()?.statModifierStyle ?? 'CHEVRON'"
                 [library]="campaign()?.gear ?? []"
@@ -702,6 +703,7 @@ export class SheetDesignerPage implements HasUnsavedChanges {
     skills: this.campaign()?.skills ?? [],
     derivedValues: this.campaign()?.derivedValues ?? [],
     hitPoints: this.hitPoints(),
+    fields: this.campaign()?.fields ?? [],
   }));
 
   /** The full sheet's layout as saved (with what it leaves out at the end) and as designed. */

@@ -112,6 +112,55 @@ class DiceExpressionTests {
     }
 
     @Test
+    void aVariableWithAFallbackIsTheFallbackWhenItIsNotSet() {
+        VariableContext v = VariableContext.newInstance();
+        v.put("ras", "Alv");
+        v.put("STY", 12.0);
+
+        assertThat(eval("$ras ?? 'Människa'", v)).isEqualTo("Alv");
+        assertThat(eval("$saknas ?? 'Människa'", v)).isEqualTo("Människa");
+        assertThat(eval("$saknas ?? ''", v)).isEmpty();
+        assertThat(eval("$a ?? $b ?? 3", v)).isEqualTo("3");
+        assertThat(eval("$saknas ?? $STY", v)).isEqualTo("12");
+        // it binds to the variable before it
+        assertThat(eval("$saknas ?? 1 + 2", v)).isEqualTo("3");
+        assertThat(eval("$STY ?? 1 + 2", v)).isEqualTo("14");
+        assertThat(eval("($ras ?? 'Människa') == 'Alv' ? 1 : 0", v)).isEqualTo("1");
+        assertThat(eval("$saknas ?? ($STY / 2)", v)).isEqualTo("6");
+    }
+
+    @Test
+    void aFallbackIsOnlyWorkedOutWhenItIsUsed_butAlwaysRead() {
+        int[] rolls = {0};
+        IntUnaryOperator counting = sides -> {
+            rolls[0]++;
+            return sides;
+        };
+        VariableContext v = VariableContext.newInstance();
+        v.put("x", 2.0);
+
+        assertThat(DiceExpression.evaluate("$x ?? d(6)", counting, v)).isEqualTo("2");
+        assertThat(rolls[0]).isZero();
+        assertThat(DiceExpression.evaluate("$y ?? d(6)", counting, v)).isEqualTo("6");
+        assertThat(rolls[0]).isOne();
+        assertThat(eval("0 ? $saknas ?? 1 : 5")).isEqualTo("5");
+        assertThatThrownBy(() -> eval("$x ?? (1 +", v)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> eval("1 ?? 2")).hasMessageContaining("?? follows a variable");
+        assertThatThrownBy(() -> eval("(1) ?? 2")).hasMessageContaining("?? follows a variable");
+    }
+
+    @Test
+    void checkingTellsAVariableWithAFallbackFromOneThatMustBeSet() {
+        se.eris.rrpg.remoterpg.generator.ValidatingVariableContext checking =
+                se.eris.rrpg.remoterpg.generator.ValidatingVariableContext.newInstance();
+
+        DiceExpression.evaluate("($ras ?? 'x') + $STY", MAX, checking);
+
+        assertThat(checking.missingVariables()).containsExactly("STY");
+        assertThat(checking.optionalVariables()).containsExactly("ras");
+    }
+
+    @Test
     void onlyTheChosenBranchIsEvaluated() {
         int[] rolls = {0};
         IntUnaryOperator counting = sides -> {

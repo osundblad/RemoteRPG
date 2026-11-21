@@ -174,6 +174,19 @@ class DerivedValuesTests {
         }
 
         @Test
+        void aSheetFieldIsReadAsText_withAFallbackWhenTheSheetHasNone() {
+            CharacterSheet alv = sheet(13, 0, 13);
+            alv.setData(new se.eris.rrpg.remoterpg.domain.SheetData(java.util.Map.of("ras", "Alv")));
+            CharacterSheet none = sheet(13, 0, 13);
+
+            assertThat(of(alv, "$[rörlig value=$STY, ras=$ras ?? '']").getFirst().value()).isEqualTo("8");
+            assertThat(of(none, "$[rörlig value=$STY, ras=$ras ?? '']").getFirst().value()).isEqualTo("7");
+            assertThat(of(alv, "$ras").getFirst().value()).isEqualTo("Alv");
+            // without a fallback, a sheet without the field cannot work it out
+            assertThat(of(none, "$ras").getFirst().error()).contains("ras");
+        }
+
+        @Test
         void aTableThatRollsDiceIsAnError() {
             assertThat(of(sheet(13, 0, 13), "$[slump]").getFirst().error()).isEqualTo("A derived value cannot roll dice");
         }
@@ -239,6 +252,15 @@ class DerivedValuesTests {
             assertThatThrownBy(() -> DerivedValues.validate(List.of(derived("B", "$[no-table]")), abbreviations,
                     Set.of("skadebonus"))).hasMessageContaining("is not a roll");
             DerivedValues.validate(List.of(derived("B", "$[whatever]")), abbreviations, DerivedValues.ANY_TABLE);
+        }
+
+        @Test
+        void aFieldIsReadLikeAStat_andAVariableWithAFallbackMustStillBeOne() {
+            Set<String> readable = Set.of("STY", "STO", "ras");
+            DerivedValues.validate(List.of(derived("A", "$ras"), derived("B", "$ras ?? 'Människa'"),
+                    derived("C", "$[skadebonus value=$STY, ras=$ras ?? '']")), readable, Set.of("skadebonus"));
+            assertThatThrownBy(() -> DerivedValues.validate(List.of(derived("D", "$rsa ?? ''")), readable, null))
+                    .hasMessage("D: there is no stat or field rsa");
         }
     }
 

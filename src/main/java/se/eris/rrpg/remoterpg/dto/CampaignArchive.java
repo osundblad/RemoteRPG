@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.dto;
 
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
+import se.eris.rrpg.remoterpg.domain.SheetField;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.StatModifierStyle;
 import se.eris.rrpg.remoterpg.domain.TokenType;
@@ -31,7 +32,8 @@ import java.util.UUID;
  * {@code derivedValues} is missing from archives made before sheets had values worked out from their stats; those
  * get none. {@code sheetLayout} is how the sheets are laid out, missing (the default layout) from archives made before
  * sheets had layouts and from campaigns using the default; {@code sheetPanelLayout}, the Sheet panel's,
- * is missing (as the full sheet) from those made before it had one of its own.
+ * is missing (as the full sheet) from those made before it had one of its own. {@code fields} are the campaign's sheet
+ * fields, missing (none) from archives made before sheets had fields.
  */
 public record CampaignArchive(
         int formatVersion,
@@ -55,7 +57,8 @@ public record CampaignArchive(
         List<GearEntry> weapons,
         List<DerivedValue> derivedValues,
         SheetLayoutNode sheetLayout,
-        SheetLayoutNode sheetPanelLayout) {
+        SheetLayoutNode sheetPanelLayout,
+        List<SheetField> fields) {
 
     public static final int FORMAT_VERSION = 1;
 
@@ -105,12 +108,22 @@ public record CampaignArchive(
      * them. {@code totalAp} is the base armor points of Total HP, and {@code gear} the sheet's gear; both missing from
      * archives made before armor and gear. {@code table} is the name of the hit location table the character uses;
      * missing: the campaign's first. {@code weapons} is the sheet's weapons; missing from archives made before them.
+     * {@code fields} are the sheet's field values by key; missing from archives made before sheets had fields.
      */
     public record SheetEntry(UUID characterId, Map<String, Integer> stats, Map<String, Integer> skills,
                              Integer totalMax, Integer totalCurrent, List<LocationHpEntry> locations,
                              Map<String, Integer> experience, Map<String, Integer> heldExperience,
                              Map<String, Integer> statModifiers, Integer totalAp, List<GearEntry> gear,
-                             String table, List<GearEntry> weapons) {
+                             String table, List<GearEntry> weapons, Map<String, String> fields) {
+
+        public SheetEntry(UUID characterId, Map<String, Integer> stats, Map<String, Integer> skills,
+                          Integer totalMax, Integer totalCurrent, List<LocationHpEntry> locations,
+                          Map<String, Integer> experience, Map<String, Integer> heldExperience,
+                          Map<String, Integer> statModifiers, Integer totalAp, List<GearEntry> gear,
+                          String table, List<GearEntry> weapons) {
+            this(characterId, stats, skills, totalMax, totalCurrent, locations, experience, heldExperience,
+                    statModifiers, totalAp, gear, table, weapons, null);
+        }
 
         public SheetEntry(UUID characterId, Map<String, Integer> stats, Map<String, Integer> skills,
                           Integer totalMax, Integer totalCurrent, List<LocationHpEntry> locations,

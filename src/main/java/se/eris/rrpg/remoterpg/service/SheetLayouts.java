@@ -34,13 +34,21 @@ import java.util.UUID;
 @Service
 public class SheetLayouts {
 
-    /** The sections every campaign's sheet has; skill groups add {@code skills:<name>}. */
-    public static final List<String> SECTIONS = List.of("description", "stats", "skills", "hp", "gear", "weapons");
+    /**
+     * The sections every campaign's sheet has ({@code fields}: its sheet fields, such as a race); skill groups add
+     * {@code skills:<name>}.
+     */
+    public static final List<String> SECTIONS =
+            List.of("fields", "description", "stats", "skills", "hp", "gear", "weapons");
     public static final String GROUP_PREFIX = "skills:";
-    /** A single stat by abbreviation, a derived value by name, Total HP ({@code hp:total}) or a hit location by name. */
+    /**
+     * A single stat by abbreviation, a derived value by name, Total HP ({@code hp:total}) or a hit location by name, or
+     * a sheet field by key.
+     */
     public static final String STAT_PREFIX = "stat:";
     public static final String VALUE_PREFIX = "value:";
     public static final String HP_PREFIX = "hp:";
+    public static final String FIELD_PREFIX = "field:";
     public static final int MAX_NODES = 150;
     /** How deep boxes may be nested, the layout itself counted. */
     public static final int MAX_DEPTH = 6;
@@ -368,7 +376,7 @@ public class SheetLayouts {
             if (part.startsWith(STAT_PREFIX)) {
                 return stats.containsKey(part.substring(STAT_PREFIX.length()).trim().toLowerCase(Locale.ROOT));
             }
-            for (String prefix : List.of(VALUE_PREFIX, HP_PREFIX)) {
+            for (String prefix : List.of(VALUE_PREFIX, HP_PREFIX, FIELD_PREFIX)) {
                 if (part.startsWith(prefix)) {
                     String name = part.substring(prefix.length());
                     return !name.isBlank() && name.length() <= MAX_NAME;

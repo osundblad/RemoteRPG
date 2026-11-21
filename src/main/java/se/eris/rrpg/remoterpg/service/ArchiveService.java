@@ -12,6 +12,7 @@ import se.eris.rrpg.remoterpg.domain.Participant;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.CampaignRules;
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
+import se.eris.rrpg.remoterpg.domain.SheetField;
 import se.eris.rrpg.remoterpg.domain.StoredImage;
 import se.eris.rrpg.remoterpg.domain.Stroke;
 import se.eris.rrpg.remoterpg.domain.Token;
@@ -210,17 +211,32 @@ public class ArchiveService {
         return (safe.isEmpty() ? "campaign" : safe) + ".rrpg.zip";
     }
 
-    /** The archive's derived values, checked against its stats (the defaults when it has none). */
+    /** The archive's stat abbreviations (the defaults' when it has none). */
+    private static Set<String> abbreviations(CampaignArchive archive) {
+        return (archive.stats() == null
+                ? CampaignStats.DEFAULTS.stream().map(CampaignStatDto::abbreviation)
+                : archive.stats().stream().filter(Objects::nonNull).map(StatEntry::abbreviation).filter(Objects::nonNull)
+                        .map(String::trim))
+                .collect(Collectors.toSet());
+    }
+
+    /** The archive's sheet fields, checked as the GM's are (none in older archives). */
+    private static List<SheetField> fields(CampaignArchive archive) {
+        try {
+            return SheetFields.checked(listOf(archive.fields()), abbreviations(archive));
+        } catch (IllegalArgumentException e) {
+            throw Errors.badRequest("Sheet fields: " + e.getMessage());
+        }
+    }
+
+    /** The archive's derived values, checked against its stats (the defaults when it has none) and sheet fields. */
     private static List<DerivedValue> derivedValues(CampaignArchive archive) {
         List<DerivedValue> derived = listOf(archive.derivedValues());
         if (derived.isEmpty()) {
             return List.of();
         }
-        Set<String> abbreviations = (archive.stats() == null
-                ? CampaignStats.DEFAULTS.stream().map(CampaignStatDto::abbreviation)
-                : archive.stats().stream().filter(Objects::nonNull).map(StatEntry::abbreviation).filter(Objects::nonNull)
-                        .map(String::trim))
-                .collect(Collectors.toSet());
+        Set<String> abbreviations = new java.util.HashSet<>(abbreviations(archive));
+        abbreviations.addAll(SheetFields.keys(fields(archive)));
         try {
             // the tables project stays behind: the GM links one again
             DerivedValues.validate(derived, abbreviations, DerivedValues.ANY_TABLE);
@@ -258,7 +274,8 @@ public class ArchiveService {
                 gearEntries(sessionId, true),
                 rules.derivedValues(),
                 sheetLayouts.get(sessionId).full(),
-                sheetLayouts.get(sessionId).panel());
+                sheetLayouts.get(sessionId).panel(),
+                rules.fields().isEmpty() ? null : rules.fields());
 
         ZipOutputStream zip = new ZipOutputStream(out);
         zip.putNextEntry(new ZipEntry(CAMPAIGN_FILE));
@@ -414,7 +431,7 @@ public class ArchiveService {
                 hitPoints == null ? null : hitPoints.locationsReduceTotal(),
                 hitPointsEnabled && Boolean.TRUE.equals(hitPoints.armorEnabled()),
                 archive.trackExperience(), archive.statModifierStyle(), derivedValues(archive), null,
-                hitPoints == null ? null : hitPoints.hitRollsInLog()));
+                hitPoints == null ? null : hitPoints.hitRollsInLog(), fields(archive)));
         List<HitLocationTableDto> tableList = hitLocationTables(hitPoints);
         session.setOwnerUserId(userId);
         sessions.save(session);

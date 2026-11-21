@@ -36,7 +36,10 @@ describe('DesignerPalette', () => {
 
   it("offers the campaign's sections, skill groups, stats, values and HP rows, then texts and layout", () => {
     expect(paletteOf(catalog).map((g) => [g.heading, g.items.map((i) => i.label)])).toEqual([
-      ['Sections', ['Description', 'Stats', 'Skills', 'Hit points', 'Gear/Effects', 'Weapons']],
+      [
+        'Sections',
+        ['Fields', 'Description', 'Stats', 'Skills', 'Hit points', 'Gear/Effects', 'Weapons'],
+      ],
       ['Skill groups', ['Combat']],
       ['Stats', ['STR']],
       ['Derived values', ['Bonus']],
@@ -59,6 +62,18 @@ describe('DesignerPalette', () => {
     const made = paletteOf(catalog)[7].items.map((i) => i.make());
     expect(made.map((n) => n.kind)).toEqual(['box', 'box', 'spacer', 'divider']);
     expect(new Set(made.map((n) => n.id)).size).toBe(4);
+  });
+
+  it("offers the campaign's sheet fields one by one, with their labels", () => {
+    const groups = paletteOf({
+      ...catalog,
+      fields: [{ key: 'ras', label: 'Ras' }, { key: 'titel' }],
+    });
+    const fields = groups.find((g) => g.heading === 'Fields')!;
+    expect(fields.items.map((i) => [i.label, i.part, i.hint])).toEqual([
+      ['ras', 'field:ras', 'Ras'],
+      ['titel', 'field:titel', undefined],
+    ]);
   });
 
   it('adds a component on a double-click or Enter, and chooses a part already on the sheet', () => {

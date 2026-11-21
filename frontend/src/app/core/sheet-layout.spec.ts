@@ -86,6 +86,7 @@ function shape(node: SheetLayoutNode): unknown {
 describe('sheet layouts', () => {
   it("are today's sheet by default: the sections one below the other", () => {
     expect(placedParts(DEFAULT_LAYOUT)).toEqual([
+      'fields',
       'description',
       'stats',
       'skills',
@@ -103,6 +104,7 @@ describe('sheet layouts', () => {
     expect(placedParts(effectiveLayout(layout, catalog))).toEqual([
       'weapons',
       'skills:Combat',
+      'fields',
       'description',
       'stats',
       'skills',
@@ -137,21 +139,32 @@ describe('sheet layouts', () => {
     expect(effectiveLayout(panel, catalog, { complete: false })).toEqual(
       column([part('stats', { id: 's' })], { id: 'p' }),
     );
-    expect(leftOut(panel)).toEqual(['description', 'skills', 'hp', 'gear', 'weapons']);
+    expect(leftOut(panel)).toEqual(['fields', 'description', 'skills', 'hp', 'gear', 'weapons']);
     expect(leftOut(DEFAULT_LAYOUT)).toEqual([]);
   });
 
-  it('keep the parts of values and HP rows a catalog does not know', () => {
-    const layout = column([part('value:Bonus', { id: 'v' }), part('hp:Head', { id: 'h' })]);
+  it('keep the parts of values, HP rows and fields a catalog does not know', () => {
+    const layout = column([
+      part('value:Bonus', { id: 'v' }),
+      part('hp:Head', { id: 'h' }),
+      part('field:ras', { id: 'f' }),
+    ]);
     expect(
       effectiveLayout(layout, { stats, skills })
-        .children.slice(0, 2)
+        .children.slice(0, 3)
         .map((n) => n.id),
-    ).toEqual(['v', 'h']);
+    ).toEqual(['v', 'h', 'f']);
+    // one the campaign does not have is left out
+    expect(
+      effectiveLayout(layout, { stats, skills, fields: [{ key: 'yrke' }] })
+        .children.map((n) => n.id)
+        .includes('f'),
+    ).toBe(false);
   });
 
-  it('name every part a campaign has: the sections, skill groups, stats, values and HP rows', () => {
-    expect(partsOf(catalog)).toEqual([
+  it('name every part a campaign has: the sections, skill groups, stats, values, HP rows and fields', () => {
+    expect(partsOf({ ...catalog, fields: [{ key: 'ras', label: 'Ras' }] })).toEqual([
+      'fields',
       'description',
       'stats',
       'skills',
@@ -168,19 +181,27 @@ describe('sheet layouts', () => {
       'hp:total',
       'hp:Head',
       'hp:Chest',
+      'field:ras',
     ]);
     expect(hpPartsOf({ ...hitPoints, enabled: false })).toEqual([]);
     expect(hpPartsOf({ ...hitPoints, hitLocationsUsed: false })).toEqual(['hp:total']);
     expect(
-      ['hp', 'skills:Lore', 'stat:STR', 'value:Bonus', 'hp:total', 'hp:Head'].map(partLabel),
-    ).toEqual(['Hit points', 'Lore', 'STR', 'Bonus', 'Total HP', 'Head']);
-    expect(['skills:Lore', 'stat:STR', 'value:B', 'hp:Head', 'gear'].map(sectionOf)).toEqual([
-      'skills',
-      'stat',
-      'value',
-      'hp-row',
-      'gear',
-    ]);
+      [
+        'hp',
+        'skills:Lore',
+        'stat:STR',
+        'value:Bonus',
+        'hp:total',
+        'hp:Head',
+        'fields',
+        'field:ras',
+      ].map(partLabel),
+    ).toEqual(['Hit points', 'Lore', 'STR', 'Bonus', 'Total HP', 'Head', 'Fields', 'ras']);
+    expect(
+      ['skills:Lore', 'stat:STR', 'value:B', 'hp:Head', 'gear', 'field:ras', 'fields'].map(
+        sectionOf,
+      ),
+    ).toEqual(['skills', 'stat', 'value', 'hp-row', 'gear', 'field', 'fields']);
   });
 
   it("know each skill's group, by name ignoring case; those before the first group have none", () => {
@@ -201,6 +222,7 @@ describe('sheet layouts', () => {
         part('value:Bonus'),
         part('hp:total'),
         part('hp:Head'),
+        part('field:Ras'),
       ]),
     );
     expect(placed).toEqual({
@@ -208,6 +230,7 @@ describe('sheet layouts', () => {
       stats: new Set(['str']),
       values: new Set(['bonus']),
       hp: new Set(['total', 'head']),
+      fields: new Set(['ras']),
     });
   });
 

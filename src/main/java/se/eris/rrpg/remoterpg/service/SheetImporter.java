@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.service;
 
 import se.eris.rrpg.remoterpg.domain.CampaignStat;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet;
+import se.eris.rrpg.remoterpg.domain.SheetData;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet.Gear;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet.LocationHp;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet.SkillValue;
@@ -194,6 +195,9 @@ public final class SheetImporter {
             sheet.getGear().clear();
             sheet.getGear().addAll(gear);
         }
+        if (input.fields() != null) {
+            sheet.setData(new SheetData(SheetFields.kept(input.fields(), campaign.fields())));
+        }
         Integer oldTotal = sheet.getTotalHpCurrent();
         sheet.setTotalHpMax(totalMax);
         sheet.setTotalHpCurrent(totalMax == null ? null : oldTotal == null ? totalMax : Math.min(oldTotal, totalMax));
@@ -215,7 +219,11 @@ public final class SheetImporter {
             skills.put(s.name(), s.value());
             experience.put(s.name(), s.experience());
         });
-        apply(campaign, sheet, new SheetInput(source.stats(), skills, source.hp(), experience, null, null, null, null), false);
+        // the fields as last given, so a value comes back when its field or choice does; else those the sheet has,
+        // so one whose field or choice is gone goes
+        Map<String, String> fields = source.fields() != null ? source.fields() : sheet.getData().fields();
+        apply(campaign, sheet, new SheetInput(source.stats(), skills, source.hp(), experience, null, null, null, null,
+                fields), false);
 
         Map<String, UUID> statIds = new HashMap<>();
         campaign.stats().forEach(s -> statIds.put(key(s.getAbbreviation()), s.getId()));
@@ -282,7 +290,7 @@ public final class SheetImporter {
     }
     static void remember(CharacterSheet sheet, SheetInput input) {
         sheet.setSource(JSON.writeValueAsString(new SheetInput(input.stats(), input.skills(), input.hp(),
-                input.experience(), input.heldExperience(), input.gear(), input.weapons(), null)));
+                input.experience(), input.heldExperience(), input.gear(), input.weapons(), null, input.fields())));
     }
     private static Map<String, SheetInput.Gear> byName(List<SheetInput.Gear> list) {
         Map<String, SheetInput.Gear> byName = new HashMap<>();

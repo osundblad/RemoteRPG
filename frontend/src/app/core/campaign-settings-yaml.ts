@@ -18,6 +18,12 @@ import {
   HitPoints,
   SheetLayout,
   StatModifierStyle,
+  MAX_FIELD_CHOICES,
+  MAX_FIELD_KEY,
+  MAX_FIELD_LABEL,
+  MAX_FIELD_VALUE,
+  MAX_SHEET_FIELDS,
+  SheetField,
 } from './models';
 import { sheetLayoutFromFile, sheetLayoutToFile } from './sheet-layout-yaml';
 import { groupComments, skillsWithGroups } from './skill-groups';
@@ -45,6 +51,7 @@ const KEYS = [
   'stats',
   'stat modifier style',
   'skills',
+  'fields',
   'track experience',
   'states',
   'hit points',
@@ -95,6 +102,8 @@ export type CampaignSettingsFile =
       weapons: GearInput[];
       /** What every sheet shows worked out from its stats. */
       derivedValues: DerivedValue[];
+      /** What each sheet can say besides its stats, such as a race. */
+      fields: SheetField[];
       /** How the sheets are laid out; null for the default layout. */
       sheetLayout: SheetLayout | null;
       /** How the Sheet panel shows them; null for as the full sheet. */
@@ -186,6 +195,7 @@ export function campaignSettingsToYaml(
   derivedValues: readonly DerivedValue[] = [],
   sheetLayout: SheetLayout | null = null,
   sheetPanelLayout: SheetLayout | null = null,
+  fields: readonly SheetField[] = [],
 ): string {
   const file = {
     version: RULES_FILE_VERSION,
@@ -194,6 +204,20 @@ export function campaignSettingsToYaml(
       ? { 'stat modifier style': statModifierStyle.toLowerCase() }
       : {}),
     skills: skills.length ? skills.filter((s) => !s.group).map((s) => s.name) : null,
+    // Each field by key: its label and choices, when it has them.
+    ...(fields.length
+      ? {
+          fields: new Map(
+            fields.map((f) => {
+              const entry = {
+                ...(f.label?.trim() ? { label: f.label.trim() } : {}),
+                ...(f.choices?.length ? { choices: [...f.choices] } : {}),
+              };
+              return [f.key, Object.keys(entry).length ? entry : null];
+            }),
+          ),
+        }
+      : {}),
     ...(trackExperience ? { 'track experience': true } : {}),
     states: states.length
       ? Object.fromEntries(
@@ -399,6 +423,7 @@ export function campaignSettingsFromYaml(
     gear: readGear(file['gear'], ignored, gearNames),
     weapons: readGear(file['weapons'], ignored, gearNames, true),
     derivedValues: readDerivedValues(file['derived values'], ignored),
+    fields: readFields(file['fields'], ignored),
     sheetLayout: sheetLayoutFromFile(file['sheet layout'], names, ignored),
     sheetPanelLayout: sheetLayoutFromFile(file['sheet panel layout'], names, ignored),
     ignored,
@@ -451,6 +476,77 @@ function readDerivedValues(value: unknown, ignored: string[]): DerivedValue[] {
     }
     names.add(name.toLowerCase());
     result.push({ name, section: section as DerivedSection, formula: String(formula).trim() });
+  }
+  return result;
+}
+
+/**
+ * Key: { label, choices }, or just the key. A key that is not a variable name, too long or used twice (ignoring case),
+ * fields beyond the server's limit, and choices that are too long or repeated are left out. The server checks that no
+ * stat has the key.
+ */
+function readFields(value: unknown, ignored: string[]): SheetField[] {
+  if (value === undefined || value === null) {
+    return [];
+  }
+  if (!isRecord(value)) {
+    ignored.push('fields');
+    return [];
+  }
+  const keys = new Set<string>();
+  const result: SheetField[] = [];
+  for (const [name, entry] of Object.entries(value)) {
+    const key = name.trim();
+    if (
+      !/^\p{L}[\p{L}\p{Nd}_]*$/u.test(key) ||
+      key.length > MAX_FIELD_KEY ||
+      keys.has(key.toLowerCase()) ||
+      result.length >= MAX_SHEET_FIELDS
+    ) {
+      ignored.push(`field ${name}`);
+      continue;
+    }
+    if (entry !== null && entry !== undefined && !isRecord(entry)) {
+      ignored.push(`field ${key} ${shown(entry)}`);
+      continue;
+    }
+    const field: SheetField = { key, choices: [] };
+    if (isRecord(entry)) {
+      ignored.push(
+        ...Object.keys(entry)
+          .filter((k) => k !== 'label' && k !== 'choices')
+          .map((k) => `field ${key} ${k}`),
+      );
+      const label = entry['label'];
+      if (typeof label === 'string' && label.trim() && label.trim().length <= MAX_FIELD_LABEL) {
+        field.label = label.trim();
+      } else if (label !== undefined && label !== null) {
+        ignored.push(`field ${key} label ${shown(label)}`);
+      }
+      const choices = entry['choices'];
+      if (Array.isArray(choices)) {
+        const seen = new Set<string>();
+        for (const choice of choices) {
+          const text =
+            typeof choice === 'string' || typeof choice === 'number' ? String(choice).trim() : '';
+          if (
+            !text ||
+            text.length > MAX_FIELD_VALUE ||
+            seen.has(text.toLowerCase()) ||
+            field.choices!.length >= MAX_FIELD_CHOICES
+          ) {
+            ignored.push(`field ${key} choice ${shown(choice)}`);
+            continue;
+          }
+          seen.add(text.toLowerCase());
+          field.choices!.push(text);
+        }
+      } else if (choices !== undefined && choices !== null) {
+        ignored.push(`field ${key} choices`);
+      }
+    }
+    keys.add(key.toLowerCase());
+    result.push(field);
   }
   return result;
 }

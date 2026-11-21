@@ -4,6 +4,7 @@ import { InfoTip } from '../ui/info-tip';
 import { PageHeader } from '../ui/page-header';
 import { HasUnsavedChanges, UnsavedDrafts } from '../ui/unsaved-drafts';
 import { CampaignDerivedValuesEditor } from './campaign-derived-values-editor';
+import { CampaignFieldsEditor } from './campaign-fields-editor';
 import { CampaignGearEditor } from './campaign-gear-editor';
 import { CampaignArchive } from './campaign-archive';
 import { CampaignNameEditor } from './campaign-name-editor';
@@ -16,11 +17,12 @@ import { HitLocationsEditor } from './hit-locations-editor';
 import { SECTION_HEADING_STYLES } from './page-styles';
 
 /** The sections of the page, folded open and closed. */
-type Fold = 'states' | 'hitPoints' | 'stats' | 'derived' | 'skills' | 'gear' | 'layout';
+type Fold = 'states' | 'hitPoints' | 'stats' | 'fields' | 'derived' | 'skills' | 'gear' | 'layout';
 const FOLDS: readonly Fold[] = [
   'states',
   'hitPoints',
   'stats',
+  'fields',
   'derived',
   'skills',
   'gear',
@@ -61,6 +63,7 @@ function storeOpen(open: readonly Fold[]): void {
     CampaignSkillsEditor,
     CampaignStatsEditor,
     CampaignDerivedValuesEditor,
+    CampaignFieldsEditor,
     HitLocationsEditor,
     InfoTip,
   ],
@@ -132,6 +135,18 @@ function storeOpen(open: readonly Fold[]): void {
             />
           </summary>
           <app-campaign-stats-editor />
+        </details>
+        <details class="fold" [open]="open().has('fields')" (toggle)="setOpen('fields', $event)">
+          <summary class="heading">
+            <h2>Sheet fields</h2>
+            <app-info-tip
+              (click)="$event.preventDefault()"
+              tipId="sheet-fields-info"
+              label="About sheet fields"
+              text="What each PC and NPC sheet can say besides its stats, such as a race: set on the sheet, shown where the sheet layout puts it, and read by derived value formulas by key."
+            />
+          </summary>
+          <app-campaign-fields-editor />
         </details>
         <details class="fold" [open]="open().has('derived')" (toggle)="setOpen('derived', $event)">
           <summary class="heading">

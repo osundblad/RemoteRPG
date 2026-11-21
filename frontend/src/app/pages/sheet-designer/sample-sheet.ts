@@ -54,5 +54,9 @@ export function sampleSheet(campaign: Campaign | null): CharacterSheet {
       section: v.section,
       value: '–',
     })),
+    // every field with a value, its first choice or a word, so the designer shows where it goes
+    fields: Object.fromEntries(
+      (campaign?.fields ?? []).map((f) => [f.key, f.choices?.[0] ?? 'Text']),
+    ),
   } as CharacterSheet;
 }

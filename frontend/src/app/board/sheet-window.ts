@@ -79,6 +79,7 @@ import { CharacterSheetPanel } from './panels/character-sheet-panel';
           [stats]="campaign().stats"
           [skills]="campaign().skills"
           [hitPoints]="campaign().hitPoints"
+          [fields]="campaign().fields ?? []"
           [trackExperience]="campaign().trackExperience ?? false"
           [modifierStyle]="campaign().statModifierStyle ?? 'CHEVRON'"
           [library]="campaign().gear ?? []"

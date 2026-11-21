@@ -1565,6 +1565,33 @@ describe('CharacterSheetPanel', () => {
       expect(root.querySelectorAll('[data-kind="box"]')).toHaveLength(1);
     });
 
+    it('shows the sheet fields it has a value for, together or where the layout places one', async () => {
+      loadSheet.mockResolvedValue(sheet({ fields: { ras: 'Alv' } }));
+      const { root, fixture, settle } = await create();
+      const fieldsOf = (where: Element) =>
+        [...where.querySelectorAll('.sheet-fields div')].map(
+          (d) =>
+            `${d.querySelector('dt')?.textContent?.trim()} ${d.querySelector('dd')?.textContent?.trim()}`,
+        );
+      expect(root.querySelector('.sheet-fields')).toBeNull(); // the campaign has no fields
+
+      fixture.componentRef.setInput('fields', [
+        { key: 'ras', label: 'Ras', choices: ['Alv'] },
+        { key: 'titel' },
+      ]);
+      await settle();
+      expect(fieldsOf(root)).toEqual(['Ras Alv']); // titel has no value
+
+      fixture.componentRef.setInput(
+        'layout',
+        box('column', [piece('stats'), piece('field:ras'), piece('fields')]),
+      );
+      await settle();
+      expect(fieldsOf(node(root, 'p-field:ras'))).toEqual(['Ras Alv']);
+      // the Fields section leaves out the one placed on its own, and so has nothing to show
+      expect(root.querySelector('[data-node-id="p-fields"]')).toBeNull();
+    });
+
     it("puts the parts in the campaign's boxes, with their widths, and what it leaves out below", async () => {
       loadSheet.mockResolvedValue(sheet({ gear: [sword] }));
       const { root, fixture, settle } = await create();

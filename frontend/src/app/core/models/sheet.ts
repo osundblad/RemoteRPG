@@ -16,6 +16,30 @@ export interface DerivedValue {
   formula: string;
 }
 
+/**
+ * A field of the campaign's sheets, such as a race: each sheet can have a value for it, which formulas read by the key
+ * as text ({@code $ras}). With {@code choices} a value is one of them; without, any short text.
+ */
+export interface SheetField {
+  key: string;
+  /** What sheets call it (missing: the key). */
+  label?: string | null;
+  /** The values it can have, in the order offered (missing or empty: any text). */
+  choices?: string[];
+}
+
+/** The most fields a campaign has, and the longest key, label and value the server takes. */
+export const MAX_SHEET_FIELDS = 10;
+export const MAX_FIELD_KEY = 20;
+export const MAX_FIELD_LABEL = 40;
+export const MAX_FIELD_CHOICES = 30;
+export const MAX_FIELD_VALUE = 40;
+
+/** What sheets call a field: its label, or its key without one. */
+export function fieldLabel(field: SheetField): string {
+  return field.label?.trim() || field.key;
+}
+
 /** A derived value worked out for a sheet: the {@code value}, or null with the {@code error} when it failed. */
 export interface SheetValue {
   name: string;
@@ -69,6 +93,8 @@ export interface CharacterSheet {
   description?: string | null;
   /** The campaign's derived values worked out for this sheet, in the campaign's order (missing: none). */
   values?: SheetValue[];
+  /** The values of the campaign's sheet fields by key, only those the sheet has (missing: none). */
+  fields?: Record<string, string>;
 }
 
 /**
@@ -145,6 +171,8 @@ export interface SheetInput {
   weapons?: GearInput[] | null;
   /** Replaces the description of all the character's tokens (missing: they keep it). */
   description?: string | null;
+  /** The sheet field values by key; they replace the sheet's (missing: it keeps its own). */
+  fields?: Record<string, string> | null;
 }
 
 /**

@@ -81,7 +81,8 @@ public class SheetArchive {
                         s.getTotalAp() == 0 ? null : s.getTotalAp(),
                         gearEntries(s, false, statNames),
                         s.getHitLocationTableId() == null ? null : tableNames.get(s.getHitLocationTableId()),
-                        gearEntries(s, true, statNames)))
+                        gearEntries(s, true, statNames),
+                        s.getData().holdsNothing() ? null : s.getData().fields()))
                 .toList();
     }
 
@@ -137,7 +138,8 @@ public class SheetArchive {
                         archived.table()),
                 archived.experience(), archived.heldExperience(),
                 listOf(archived.gear()).stream().map(SheetArchive::gearInput).toList(),
-                listOf(archived.weapons()).stream().map(SheetArchive::gearInput).toList(), null);
+                listOf(archived.weapons()).stream().map(SheetArchive::gearInput).toList(), null,
+                archived.fields());
         apply(campaign, sheet, input, true, archived.statModifiers());
         remember(sheet, input);
         if (sheet.getTotalHpMax() != null && archived.totalCurrent() != null) {

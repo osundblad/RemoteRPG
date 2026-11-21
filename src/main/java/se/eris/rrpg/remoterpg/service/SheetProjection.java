@@ -189,7 +189,7 @@ public class SheetProjection {
                 sheet.getTotalAp(),
                 sheet.getGear().stream().map(GearDto::from).toList(),
                 table == null ? null : table.getId(), sheet.getDescription(),
-                derivedValues(campaign.rules(), campaignStats, sheet));
+                derivedValues(campaign.rules(), campaignStats, sheet), sheet.getData().fields());
     }
 
     /** The campaign's derived values for the sheet, rolling on its tables project when a formula asks. */

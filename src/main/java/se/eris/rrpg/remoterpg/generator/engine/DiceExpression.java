@@ -4,6 +4,7 @@ import se.eris.rrpg.remoterpg.generator.VariableContext;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.IntUnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -24,6 +25,11 @@ import java.util.stream.IntStream;
  * {@code !=} compare text when either side is a string. A value is true unless it is 0, empty or "0". Only the chosen
  * branch (and the deciding side of {@code &&} / {@code ||}) is evaluated: dice in the other are not rolled and its
  * variables need not exist.
+ * <p>
+ * {@code $name ?? fallback} is the variable, or the fallback when it is not set: {@code $ras ?? 'Människa'}. It binds
+ * to the variable before it, and the fallback is one operand (a number, text, variable, call or parenthesised
+ * expression), so {@code $a ?? $b ?? 0} chains. The fallback is only evaluated when it is used. A variable read with a
+ * fallback is not waited for: what is not set yet takes the fallback.
  * <p>
  * Where a {@link TableRoller} is given, {@code $[table params]} rolls a table as in forms, e.g.
  * {@code $[skadebonus value=$STY+$STO]}; a result that is a number is a number.
@@ -117,6 +123,10 @@ public final class DiceExpression {
 
     private Object conditional() {
         Object condition = or();
+        skipSpace();
+        if (text.startsWith("??", pos)) {
+            throw error("?? follows a variable: $name ?? fallback");
+        }
         if (!accept('?')) {
             return condition;
         }
@@ -254,6 +264,23 @@ public final class DiceExpression {
         }
     }
 
+    /**
+     * The variable after its {@code ??}: its value when it is set, else the fallback (one operand). The fallback is
+     * always read, so a mistake in it shows, but only worked out when it is used.
+     */
+    private Object orFallback(String variable) {
+        if (skipping > 0) {
+            branch(true, this::unary);
+            return 0.0;
+        }
+        Optional<Object> value = context.find(variable);
+        if (value.isPresent()) {
+            branch(true, this::unary);
+            return value.get();
+        }
+        return unary();
+    }
+
     private Object unary() {
         if (accept('!')) {
             return bool(!truthy(unary()));
@@ -290,6 +317,9 @@ public final class DiceExpression {
                 throw error("Variable declaration '%s' without name".formatted(c));
             }
             String variable = identifier();
+            if (accept("??")) {
+                return orFallback(variable);
+            }
             if (skipping > 0) {
                 // still read, so validation sees the name, but a branch not taken needs no value
                 return context.get(variable).orElse(0.0);

@@ -126,6 +126,7 @@ function applyCampaignEvent(state: BoardState, event: BoardEvent): BoardState {
         statModifierStyle: event.statModifierStyle ?? state.statModifierStyle,
         derivedValues: event.derivedValues ?? state.derivedValues,
         tablesProjectIds: event.tablesProjectIds ?? state.tablesProjectIds,
+        fields: event.fields ?? state.fields,
       };
     case 'SKILLS_CHANGED':
       return {

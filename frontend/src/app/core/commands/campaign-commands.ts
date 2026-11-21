@@ -7,6 +7,7 @@ import {
   CampaignStat,
   StatModifierStyle,
   DerivedValue,
+  SheetField,
   Gear,
   CampaignState,
   HitPoints,
@@ -66,12 +67,16 @@ export class CampaignCommands {
     return firstValueFrom(this.api.campaignStats(this.store.requireSessionId()));
   }
 
-  /** GM: saves the campaign's list of stats. Rejects with the server's error when the list is not accepted. */
+  /**
+   * GM: saves the campaign's list of stats, and what is given with them ({@code fields}: the sheet fields; undefined
+   * leaves them as they are). Rejects with the server's error when the list is not accepted.
+   */
   async saveCampaignStats(
     stats: CampaignStat[],
     statModifierStyle?: StatModifierStyle,
     derivedValues?: DerivedValue[],
     tablesProjectIds?: string[],
+    fields?: SheetField[],
   ): Promise<void> {
     const saved = await firstValueFrom(
       this.api.saveCampaignStats(
@@ -80,6 +85,7 @@ export class CampaignCommands {
         statModifierStyle,
         derivedValues,
         tablesProjectIds,
+        fields,
       ),
     );
     this.store.board.update((board) =>
@@ -90,6 +96,7 @@ export class CampaignCommands {
             statModifierStyle: statModifierStyle ?? board.statModifierStyle,
             derivedValues: derivedValues ?? board.derivedValues,
             tablesProjectIds: derivedValues ? (tablesProjectIds ?? []) : board.tablesProjectIds,
+            fields: fields ?? board.fields,
           }
         : board,
     );

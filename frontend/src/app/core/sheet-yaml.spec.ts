@@ -293,6 +293,42 @@ describe('sheet files', () => {
     expect(gearFromYaml(bomb, [])).toEqual(refused);
   });
 
+  it("write every field of the campaign, empty when the sheet has none, and read them back by the campaign's keys", () => {
+    const fields = [
+      { key: 'ras', label: 'Ras', choices: ['Alv', 'Dvärg'] },
+      { key: 'titel', choices: [] },
+    ];
+    const pc: CharacterSheet = {
+      characterId: 'c',
+      tokenIds: ['t'],
+      stats: [],
+      skills: [],
+      total: null,
+      locations: [],
+      fields: { ras: 'Alv' },
+    };
+    const text = sheetToYaml('PC', 'Elf', pc, [], [], hitPoints, fields);
+    expect(text).toContain('fields:\n  ras: Alv\n  titel:\n');
+    const read = sheetFromYaml(text);
+    expect(read.ok && read.sheet.fields).toEqual({ ras: 'Alv' });
+    expect(sheetToYaml('PC', 'Elf', pc, [], [], hitPoints)).not.toContain('fields');
+
+    const odd = sheetFromYaml('fields:\n  RAS: dvärg\n  titel: [a]\n  yrke: Smed\n  ras2: Troll\n');
+    expect(odd.ok && odd.ignored).toEqual(['titel ["a"]']);
+    const known = withoutUnknownNames(
+      odd.ok ? odd.sheet : ({} as never),
+      [],
+      [],
+      [...fields, { key: 'ras2', choices: ['Alv'] }],
+    );
+    // the campaign's key and choice, as it writes them; an unknown field or choice is left out
+    expect(known.sheet.fields).toEqual({ ras: 'Dvärg' });
+    expect(known.ignored).toEqual(['yrke', 'ras2 Troll']);
+    expect(sheetFromYaml('fields: 3\n').ok && sheetFromYaml('fields: 3\n')).toMatchObject({
+      ignored: ['fields'],
+    });
+  });
+
   it('leave out the stats and hit locations the campaign does not have', () => {
     expect(
       withoutUnknownNames(

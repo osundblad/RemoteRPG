@@ -198,7 +198,10 @@ public final class DerivedValues {
         };
     }
 
-    /** The sheet's stats by abbreviation as it shows them now; stats it has no value for are not set. */
+    /**
+     * The sheet's stats by abbreviation as it shows them now, and its field values by key as text; stats and fields it
+     * has no value for are not set.
+     */
     static VariableContext variables(List<CampaignStat> stats, CharacterSheet sheet) {
         Map<UUID, Integer> gear = new HashMap<>();
         for (CharacterSheet.Gear g : sheet.getGear()) {
@@ -211,6 +214,8 @@ public final class DerivedValues {
         Map<UUID, String> abbreviations = new HashMap<>();
         stats.forEach(s -> abbreviations.put(s.getId(), s.getAbbreviation()));
         VariableContext variables = VariableContext.newInstance();
+        // the sheet's field values as text, by the field's key ($ras); a field without a value is not set
+        sheet.getData().fields().forEach(variables::put);
         for (CharacterSheet.StatValue v : sheet.getStats()) {
             String abbreviation = abbreviations.get(v.getStatId());
             if (abbreviation != null) {
@@ -230,8 +235,8 @@ public final class DerivedValues {
     }
 
     /**
-     * Checks the campaign's derived values against its stats' abbreviations and the names of the tables they may roll
-     * on (null: no tables project).
+     * Checks the campaign's derived values against the names their formulas may read (its stats' abbreviations and its
+     * sheet fields' keys) and the names of the tables they may roll on (null: no tables project).
      *
      * @throws IllegalArgumentException with what is wrong
      */
@@ -271,6 +276,12 @@ public final class DerivedValues {
             for (String variable : context.missingVariables()) {
                 if (!abbreviations.contains(variable)) {
                     throw new IllegalArgumentException("%s: there is no stat %s".formatted(name, variable));
+                }
+            }
+            // read with a fallback ($ras ?? ''): it need not be set, but a name no sheet has is still a mistake
+            for (String variable : context.optionalVariables()) {
+                if (!abbreviations.contains(variable)) {
+                    throw new IllegalArgumentException("%s: there is no stat or field %s".formatted(name, variable));
                 }
             }
         }

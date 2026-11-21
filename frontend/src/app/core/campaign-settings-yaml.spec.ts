@@ -253,6 +253,7 @@ describe('campaign settings files', () => {
       gear: [],
       weapons: [],
       derivedValues: [],
+      fields: [],
       sheetLayout: null,
       sheetPanelLayout: null,
       ignored: [],
@@ -350,6 +351,7 @@ describe('campaign settings files', () => {
       gear: [],
       weapons: [],
       derivedValues: [],
+      fields: [],
       sheetLayout: null,
       sheetPanelLayout: null,
       ignored: [],
@@ -422,6 +424,7 @@ describe('campaign settings files', () => {
       gear: [],
       weapons: [],
       derivedValues: [],
+      fields: [],
       sheetLayout: null,
       sheetPanelLayout: null,
       ignored: expect.any(Array),
@@ -723,6 +726,63 @@ describe('campaign settings files', () => {
       ignored: [],
     });
     expect(campaignSettingsToYaml([], [], [], hitPoints)).not.toContain('derived values');
+  });
+
+  it('write and read the sheet fields, a field without label or choices as its key alone', () => {
+    const fields = [
+      { key: 'ras', label: 'Ras', choices: ['Alv', 'Dvärg'] },
+      { key: 'titel', choices: [] },
+    ];
+    const text = campaignSettingsToYaml(
+      [],
+      [],
+      [],
+      hitPoints,
+      false,
+      'CHEVRON',
+      [],
+      [],
+      null,
+      null,
+      fields,
+    );
+    expect(text).toContain(
+      'fields:\n  ras:\n    label: Ras\n    choices:\n      - Alv\n      - Dvärg\n  titel:\n',
+    );
+    expect(campaignSettingsFromYaml(text, ICONS)).toMatchObject({ ok: true, fields, ignored: [] });
+    expect(campaignSettingsToYaml([], [], [], hitPoints)).not.toContain('fields');
+  });
+
+  it('leave out sheet fields that cannot be used', () => {
+    const read = campaignSettingsFromYaml(
+      [
+        'fields:',
+        '  ras:',
+        '    label: Ras',
+        '    choices: [Alv, alv, Dvärg]',
+        '    color: red',
+        '  1st:',
+        '  my field:',
+        '  RAS:',
+        '  yrke: 3',
+        '',
+      ].join('\n'),
+      ICONS,
+    );
+    expect(read).toMatchObject({
+      ok: true,
+      fields: [{ key: 'ras', label: 'Ras', choices: ['Alv', 'Dvärg'] }],
+    });
+    if (read.ok) {
+      expect(read.ignored).toEqual([
+        'field ras color',
+        'field ras choice alv',
+        'field 1st',
+        'field my field',
+        'field RAS',
+        'field yrke 3',
+      ]);
+    }
   });
 
   it('leave out derived values that cannot be used', () => {

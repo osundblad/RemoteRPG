@@ -216,6 +216,13 @@ class FormFillerTests {
     }
 
     @Test
+    void aVariableWithAFallbackDoesNotWait_andIsNoMissingVariable() {
+        assertThat(fill("${$x ?? 'none'} then ${x=1}")).isEqualTo("none then 1");
+        assertThat(FormFiller.validate("${$ras ?? 'Människa'}", Set.of())).isEmpty();
+        assertThat(FormFiller.validate("$[vapen ras=$ras ?? '']", Set.of("vapen"))).isEmpty();
+    }
+
+    @Test
     void aRollReadsTheFormsVariablesAndWaitsForThem() {
         assertThat(fill("$[needs_x] then ${x=nd(1, 6)}")).isEqualTo("x is 6 then 6");
     }

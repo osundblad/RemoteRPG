@@ -106,6 +106,7 @@ describe('draftOfSheet', () => {
       weapons: [sword],
       tableId: null,
       description: 'Brave',
+      fields: {},
     });
     expect(d.gear[0]).not.toBe(dragonskin);
     expect(d.gear[0].armor[0]).not.toBe(dragonskin.armor[0]);
@@ -183,6 +184,42 @@ describe('inputOf', () => {
     const input = inputOf({ ...draftOfSheet(armed), gear: [], weapons: [] }, armed, context);
     expect(input.gear).toEqual([]);
     expect(input.weapons).toEqual([]);
+  });
+});
+
+describe('sheet fields', () => {
+  const fields = [
+    { key: 'ras', label: 'Ras', choices: ['Alv', 'Dvärg'] },
+    { key: 'titel', choices: [] },
+  ];
+  const withFields: DraftContext = { ...context, fields };
+
+  it("open with the sheet's values, and are saved as every field the campaign has, empty ones left out", () => {
+    const saved = sheet({ fields: { ras: 'Alv' } });
+    const d = draftOfSheet(saved);
+    expect(d.fields).toEqual({ ras: 'Alv' });
+
+    expect(
+      inputOf({ ...d, fields: { ras: 'Dvärg', titel: '  Hövding ' } }, saved, withFields).fields,
+    ).toEqual({
+      ras: 'Dvärg',
+      titel: 'Hövding',
+    });
+    // emptied in the form, so taken away: the input still says what the fields are
+    expect(inputOf({ ...d, fields: { ras: '' } }, saved, withFields).fields).toEqual({});
+    // a campaign without fields leaves the sheet's as they are
+    expect(inputOf(d, saved, context).fields).toBeUndefined();
+  });
+
+  it("are taken from a file by the campaign's keys, ignoring case, or kept when the file has none", () => {
+    const before = { ...draftOfSheet(sheet()), fields: { ras: 'Alv' } };
+    const file = { stats: {}, skills: {}, hp: { total: null, locations: {} } };
+    expect(
+      draftOfInput({ ...file, fields: { RAS: 'Dvärg', yrke: 'Smed' } }, before, withFields).fields,
+    ).toEqual({
+      ras: 'Dvärg',
+    });
+    expect(draftOfInput(file, before, withFields).fields).toEqual({ ras: 'Alv' });
   });
 });
 

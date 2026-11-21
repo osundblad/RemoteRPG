@@ -15,6 +15,7 @@ import {
   STAT_PREFIX,
   text,
   VALUE_PREFIX,
+  FIELD_PREFIX,
 } from '../../core/sheet-layout';
 
 /** A component the palette offers: a part of the sheet (placed once) or a box, text, spacer or divider (any number). */
@@ -57,6 +58,13 @@ export function paletteOf(catalog: SheetCatalog): PaletteGroup[] {
       items: (catalog.derivedValues ?? []).map((v) => partItem(VALUE_PREFIX + v.name)),
     },
     { heading: 'Hit points', items: hpPartsOf(catalog.hitPoints).map(partItem) },
+    {
+      heading: 'Fields',
+      items: (catalog.fields ?? []).map((f) => ({
+        ...partItem(FIELD_PREFIX + f.key),
+        ...(f.label?.trim() ? { hint: f.label.trim() } : {}),
+      })),
+    },
     {
       heading: 'Text',
       items: [

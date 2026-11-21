@@ -68,6 +68,7 @@ describe('CampaignPage', () => {
       'PC/NPC states',
       'Hit points',
       'Stats',
+      'Sheet fields',
       'Derived values',
       'Skills',
       'Gear',
@@ -77,16 +78,35 @@ describe('CampaignPage', () => {
     expect(root.querySelector('app-campaign-states-editor')).not.toBeNull();
     expect(root.querySelector('app-hit-locations-editor')).not.toBeNull();
     expect(root.querySelector('app-campaign-gear-editor')).not.toBeNull();
-    expect(folds()[3].querySelector('app-campaign-derived-values-editor')).not.toBeNull();
-    expect(folds()[6].querySelector('a')?.getAttribute('href')).toBe('/campaign/sheet-designer');
-    expect(folds().map((d) => d.open)).toEqual([false, false, false, false, false, false, false]);
-    (folds()[3].querySelector('summary') as HTMLElement).click();
-    expect(folds().map((d) => d.open)).toEqual([false, false, false, true, false, false, false]);
+    expect(folds()[3].querySelector('app-campaign-fields-editor')).not.toBeNull();
+    expect(folds()[4].querySelector('app-campaign-derived-values-editor')).not.toBeNull();
+    expect(folds()[7].querySelector('a')?.getAttribute('href')).toBe('/campaign/sheet-designer');
+    expect(folds().map((d) => d.open)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+    ]);
+    (folds()[4].querySelector('summary') as HTMLElement).click();
+    expect(folds().map((d) => d.open)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+    ]);
   });
 
   it('opens again with the sections it was left with, in this browser tab', () => {
     const first = create();
-    for (const i of [2, 3, 5]) {
+    for (const i of [2, 4, 6]) {
       first.folds()[i].open = true;
       first.folds()[i].dispatchEvent(new Event('toggle'));
     }
@@ -97,7 +117,7 @@ describe('CampaignPage', () => {
       create()
         .folds()
         .map((d) => d.open),
-    ).toEqual([false, false, true, true, false, true, false]);
+    ).toEqual([false, false, true, false, true, false, true, false]);
     expect(localStorage.getItem('rrpg.campaignView')).toBeNull();
   });
 

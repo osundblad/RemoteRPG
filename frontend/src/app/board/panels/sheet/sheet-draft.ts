@@ -7,6 +7,7 @@ import {
   HitLocation,
   HitLocationTable,
   HitPoints,
+  SheetField,
   SheetInput,
 } from '../../../core/models';
 import { MAX_EXPERIENCE, MAX_SHEET_VALUE, sheetTable } from '../../../core/sheet-yaml';
@@ -27,6 +28,8 @@ export interface SheetDraft {
   /** The hit location table chosen; null: the campaign's first. */
   tableId: string | null;
   description: string;
+  /** The sheet field values by key, as typed or chosen; empty means not set. */
+  fields: Record<string, string>;
 }
 
 /** What the form's values are read against: the campaign's stats and hit points, and who fills the form in. */
@@ -35,6 +38,8 @@ export interface DraftContext {
   hitPoints: HitPoints;
   /** The GM's form says what experience is held back from the player. */
   isGm: boolean;
+  /** The campaign's sheet fields (missing: none). */
+  fields?: readonly SheetField[];
 }
 
 function copyGear(g: Gear): Gear {
@@ -79,6 +84,7 @@ export function draftOfSheet(sheet: CharacterSheet): SheetDraft {
     weapons: gearOfKind(sheet.gear, true).map(copyGear),
     tableId: sheet.tableId ?? null,
     description: sheet.description ?? '',
+    fields: { ...(sheet.fields ?? {}) },
   };
 }
 
@@ -161,9 +167,20 @@ export function inputOf(
   if (d.weapons.length || gearOfKind(sheet?.gear, true).length) {
     input.weapons = cleanGear(d.weapons, stats).map((g) => gearToInput(g, stats, true, true));
   }
+  const fields = context.fields ?? [];
   return {
     ...input,
     description: d.description.trim(),
+    // Every field the campaign has, so one emptied in the form is taken away; none when it has none.
+    ...(fields.length
+      ? {
+          fields: Object.fromEntries(
+            fields
+              .map((f) => [f.key, (d.fields[f.key] ?? '').trim()] as const)
+              .filter(([, value]) => value),
+          ),
+        }
+      : {}),
     ...(Object.keys(experience).length ? { experience } : {}),
     // The GM's form always says what is held, so emptying the fields takes it away.
     ...(context.isGm ? { heldExperience: held } : {}),
@@ -203,6 +220,7 @@ export function sheetOfDraft(
     gear: cleanGear([...d.gear, ...d.weapons], stats),
     tableId: d.tableId,
     description: input.description,
+    fields: input.fields ?? sheet.fields,
   };
 }
 
@@ -213,7 +231,7 @@ export function sheetOfDraft(
 export function draftOfInput(
   input: SheetInput,
   before: SheetDraft,
-  context: Pick<DraftContext, 'stats' | 'hitPoints'>,
+  context: Pick<DraftContext, 'stats' | 'hitPoints' | 'fields'>,
 ): SheetDraft {
   const { stats: campaignStats, hitPoints } = context;
   const key = (name: string) => name.trim().toLowerCase();
@@ -264,5 +282,16 @@ export function draftOfInput(
       : before.weapons,
     tableId: table?.id ?? null,
     description: input.description ?? before.description,
+    // A file's values by the campaign's keys (ignoring case); without any the form keeps its own.
+    fields: input.fields
+      ? Object.fromEntries(
+          (context.fields ?? []).flatMap((f) => {
+            const value = Object.entries(input.fields ?? {}).find(
+              ([k]) => key(k) === key(f.key),
+            )?.[1];
+            return value?.trim() ? [[f.key, value.trim()]] : [];
+          }),
+        )
+      : before.fields,
   };
 }

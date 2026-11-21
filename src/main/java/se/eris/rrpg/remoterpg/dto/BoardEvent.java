@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.dto;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Builder;
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
+import se.eris.rrpg.remoterpg.domain.SheetField;
 import se.eris.rrpg.remoterpg.domain.StatModifierStyle;
 
 import java.util.List;
@@ -14,7 +15,8 @@ import java.util.UUID;
  * in-flight drag updates that have not been persisted yet.
  * {@code states} is the campaign's new list of PC/NPC states, {@code hitPoints} its new hit point settings,
  * {@code stats} its new list of stats (and {@code statModifierStyle} how modified stats are shown, {@code derivedValues}
- * the values sheets work out from them and {@code tablesProjectIds} the projects whose tables those may roll on), {@code skills} its
+ * the values sheets work out from them, {@code tablesProjectIds} the projects whose tables those may roll on, and
+ * {@code fields} its sheet fields), {@code skills} its
  * new list of skills (and {@code trackExperience} whether PCs/NPCs collect experience in them), {@code gear} its
  * library of gear, {@code sheetLayout} how its sheets are laid out (null: the default) and
  * {@code sheetPanelLayout} its Sheet panel (null: as the full sheet). {@code roll} is a roll of
@@ -33,7 +35,8 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
                          List<CampaignStateDto> states, HitPointsDto hitPoints, List<CampaignStatDto> stats,
                          CharacterSheetDto sheet, List<CampaignSkillDto> skills, Boolean trackExperience,
                          StatModifierStyle statModifierStyle, List<GearDto> gear,
-                         List<DerivedValue> derivedValues, List<UUID> tablesProjectIds, RollDto roll,
+                         List<DerivedValue> derivedValues, List<UUID> tablesProjectIds, List<SheetField> fields,
+                         RollDto roll,
                          String sessionName, SheetLayoutNode sheetLayout,
                          SheetLayoutNode sheetPanelLayout, @JsonIgnore boolean playersKnew) {
 
@@ -210,12 +213,14 @@ public record BoardEvent(EventType type, UUID mapId, TokenDto token, UUID tokenI
 
     /** The campaign's list of stats, and how modified stats are shown, was saved. */
     public static BoardEvent statsChanged(List<CampaignStatDto> stats, StatModifierStyle statModifierStyle,
-                                          List<DerivedValue> derivedValues, List<UUID> tablesProjectIds) {
+                                          List<DerivedValue> derivedValues, List<UUID> tablesProjectIds,
+                                          List<SheetField> fields) {
         return of(EventType.STATS_CHANGED, null)
                 .stats(stats)
                 .statModifierStyle(statModifierStyle)
                 .derivedValues(derivedValues)
                 .tablesProjectIds(tablesProjectIds)
+                .fields(fields)
                 .build();
     }
 

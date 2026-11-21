@@ -17,6 +17,15 @@ skills:
   - Smyga Osedd
   - Gömma Sig
   # Vapen
+fields:
+  ras:
+    label: Ras
+    choices:
+      - Alv
+      - Anka
+      - Dvärg
+      - Halvlängdsman
+      - Människa
 track experience: true
 states:
   Bedövad:
@@ -91,4 +100,4 @@ derived values:
     formula: $[skadebonus value=$STY+$STO]
   förflyttning:
     section: stats
-    formula: $[förflyttning value=$SMI+$FYS+$STO]
+    formula: $[förflyttning value=$SMI+$FYS+$STO, ras=$ras ?? '']

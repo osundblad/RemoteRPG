@@ -1,5 +1,6 @@
 import { SheetLayoutBase, SheetLayoutSize } from './models';
 import {
+  fieldOfPart,
   groupPart,
   hasColumns,
   hpOfPart,
@@ -25,6 +26,7 @@ export interface LayoutFileNames {
 
 /** The sections as files name them; {@code hit points} for hp. */
 export const FILE_NAMES: Record<string, string> = {
+  fields: 'fields',
   description: 'description',
   stats: 'stats',
   skills: 'skills',
@@ -104,7 +106,7 @@ export class LayoutChecks {
       const known = this.stats.get(stat.trim());
       return known ? STAT_PREFIX + known : null;
     }
-    for (const named of [valueOfPart(name), hpOfPart(name)]) {
+    for (const named of [valueOfPart(name), hpOfPart(name), fieldOfPart(name)]) {
       if (named !== null) {
         return named.trim() && named.length <= 40 ? name : null;
       }

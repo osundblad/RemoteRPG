@@ -10,10 +10,19 @@ import {
   SheetLayoutPart,
   SheetLayoutSpacer,
   SheetLayoutText,
+  SheetField,
 } from './models';
 
-/** The sections every sheet has, in the default layout's order. */
-export const SHEET_SECTIONS = ['description', 'stats', 'skills', 'hp', 'gear', 'weapons'] as const;
+/** The sections every sheet has, in the default layout's order; {@code fields} are the campaign's sheet fields. */
+export const SHEET_SECTIONS = [
+  'fields',
+  'description',
+  'stats',
+  'skills',
+  'hp',
+  'gear',
+  'weapons',
+] as const;
 export type SheetSectionPart = (typeof SHEET_SECTIONS)[number];
 
 /** A skill group's part is its name after this; a single stat's its abbreviation after {@link STAT_PREFIX}, ... */
@@ -21,6 +30,7 @@ export const GROUP_PREFIX = 'skills:';
 export const STAT_PREFIX = 'stat:';
 export const VALUE_PREFIX = 'value:';
 export const HP_PREFIX = 'hp:';
+export const FIELD_PREFIX = 'field:';
 /** The part of Total HP on its own. */
 export const HP_TOTAL = 'hp:total';
 
@@ -47,6 +57,8 @@ export interface SheetCatalog {
   derivedValues?: readonly DerivedValue[];
   /** The hit points; missing: not known here, so the parts of HP rows are kept as they are. */
   hitPoints?: HitPoints;
+  /** The sheet fields; missing: not known here, so their parts are kept as they are. */
+  fields?: readonly SheetField[];
 }
 
 // ---- parts ----
@@ -76,6 +88,11 @@ export function valueOfPart(part: string): string | null {
   return part.startsWith(VALUE_PREFIX) ? part.slice(VALUE_PREFIX.length) : null;
 }
 
+/** The key of a single sheet field's part, or null. */
+export function fieldOfPart(part: string): string | null {
+  return part.startsWith(FIELD_PREFIX) ? part.slice(FIELD_PREFIX.length) : null;
+}
+
 /** {@code total} or the hit location's name of a single HP row's part, or null. */
 export function hpOfPart(part: string): string | null {
   return part.startsWith(HP_PREFIX) ? part.slice(HP_PREFIX.length) : null;
@@ -98,6 +115,9 @@ export function sectionOf(part: string): string {
   if (hpOfPart(part) !== null) {
     return 'hp-row';
   }
+  if (fieldOfPart(part) !== null) {
+    return 'field';
+  }
   return part;
 }
 
@@ -107,6 +127,7 @@ export function hasColumns(part: string): boolean {
 }
 
 const LABELS: Record<SheetSectionPart, string> = {
+  fields: 'Fields',
   description: 'Description',
   stats: 'Stats',
   skills: 'Skills',
@@ -125,6 +146,7 @@ export function partLabel(part: string): string {
     statOfPart(part) ??
     valueOfPart(part) ??
     hpOfPart(part) ??
+    fieldOfPart(part) ??
     LABELS[part as SheetSectionPart] ??
     part
   );
@@ -160,6 +182,7 @@ export function partsOf(catalog: SheetCatalog): string[] {
     ...catalog.stats.map((s) => STAT_PREFIX + s.abbreviation),
     ...(catalog.derivedValues ?? []).map((v) => VALUE_PREFIX + v.name),
     ...hpPartsOf(catalog.hitPoints),
+    ...(catalog.fields ?? []).map((f) => FIELD_PREFIX + f.key),
   ];
 }
 
@@ -320,6 +343,8 @@ export interface PlacedItems {
   stats: Set<string>;
   values: Set<string>;
   hp: Set<string>;
+  /** The sheet fields' keys. */
+  fields: Set<string>;
 }
 
 export function placedItems(layout: SheetLayout): PlacedItems {
@@ -328,13 +353,17 @@ export function placedItems(layout: SheetLayout): PlacedItems {
     stats: new Set(),
     values: new Set(),
     hp: new Set(),
+    fields: new Set(),
   };
   for (const name of placedParts(layout)) {
     const group = groupOfPart(name);
     const stat = statOfPart(name);
     const value = valueOfPart(name);
     const hp = hpOfPart(name);
-    if (group !== null) {
+    const field = fieldOfPart(name);
+    if (field !== null) {
+      placed.fields.add(field.toLowerCase());
+    } else if (group !== null) {
       placed.groups.add(group);
     } else if (stat !== null) {
       placed.stats.add(stat.toLowerCase());
@@ -364,7 +393,8 @@ export function effectiveLayout(
   const known = new Set(partsOf(catalog).map((p) => p.toLowerCase()));
   const unchecked = (name: string) =>
     (!catalog.derivedValues && valueOfPart(name) !== null) ||
-    (!catalog.hitPoints && hpOfPart(name) !== null);
+    (!catalog.hitPoints && hpOfPart(name) !== null) ||
+    (!catalog.fields && fieldOfPart(name) !== null);
   const placed = new Set<string>();
   const prune = (node: SheetLayoutNode): SheetLayoutNode | null => {
     if (node.kind === 'part') {

@@ -4,6 +4,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.CampaignStat;
 import se.eris.rrpg.remoterpg.domain.GameSession;
+import se.eris.rrpg.remoterpg.domain.SheetField;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CampaignStatDto;
 import se.eris.rrpg.remoterpg.dto.CampaignStatsDto;
@@ -114,6 +115,17 @@ public class CampaignStats {
         List<CampaignStatDto> list = request.stats();
         validate(list);
         GameSession session = sessions.findForUpdate(sessionId).orElseThrow(() -> Errors.notFound("Session not found"));
+        Set<String> abbreviations = list.stream().map(s -> s.abbreviation().trim()).collect(Collectors.toSet());
+        List<SheetField> fields;
+        try {
+            fields = SheetFields.checked(request.fields() == null ? session.getRules().fields() : request.fields(),
+                    abbreviations);
+        } catch (IllegalArgumentException e) {
+            throw Errors.badRequest(e.getMessage());
+        }
+        // what formulas read: the stats and the sheet fields
+        Set<String> readable = new HashSet<>(abbreviations);
+        readable.addAll(SheetFields.keys(fields));
         List<UUID> tablesProjects = request.derivedValues() == null
                 ? session.getRules().tablesProjectIds()
                 : request.tablesProjectIds() == null ? List.of() : request.tablesProjectIds();
@@ -139,8 +151,7 @@ public class CampaignStats {
                 }
             }
             try {
-                DerivedValues.validate(request.derivedValues(), list.stream()
-                                .map(s -> s.abbreviation().trim()).collect(Collectors.toSet()), tableNames);
+                DerivedValues.validate(request.derivedValues(), readable, tableNames);
             } catch (IllegalArgumentException e) {
                 throw Errors.badRequest(e.getMessage());
             }
@@ -176,10 +187,18 @@ public class CampaignStats {
         if (request.derivedValues() != null) {
             session.setRules(session.getRules().withDerivedValues(DerivedValues.cleaned(request.derivedValues()))
                     .withTablesProjectIds(tablesProjects));
+        } else if (request.fields() != null) {
+            // the derived values kept must still read only what there is
+            try {
+                DerivedValues.validate(session.getRules().derivedValues(), readable, DerivedValues.ANY_TABLE);
+            } catch (IllegalArgumentException e) {
+                throw Errors.badRequest(e.getMessage());
+            }
         }
+        session.setRules(session.getRules().withFields(fields));
         return BoardEvent.statsChanged(saved.stream().map(CampaignStatDto::from).toList(),
                 session.getRules().statModifierStyle(), session.getRules().derivedValues(),
-                session.getRules().tablesProjectIds());
+                session.getRules().tablesProjectIds(), session.getRules().fields());
     }
 
     private static void validate(List<CampaignStatDto> list) {

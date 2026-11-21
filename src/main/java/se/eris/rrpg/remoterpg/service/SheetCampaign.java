@@ -4,6 +4,7 @@ import se.eris.rrpg.remoterpg.domain.CampaignRules;
 import se.eris.rrpg.remoterpg.domain.CampaignStat;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet;
 import se.eris.rrpg.remoterpg.domain.GameSession;
+import se.eris.rrpg.remoterpg.domain.SheetField;
 import se.eris.rrpg.remoterpg.domain.HitLocation;
 import se.eris.rrpg.remoterpg.domain.HitLocationTable;
 
@@ -23,6 +24,11 @@ record SheetCampaign(GameSession session, List<CampaignStat> stats, Tables table
 
     CampaignRules rules() {
         return session.getRules();
+    }
+
+    /** The campaign's sheet fields, which a sheet's values are kept against. */
+    List<SheetField> fields() {
+        return session.getRules().fields();
     }
 
     /** The campaign's hit location tables in order, and the locations of each in order. */

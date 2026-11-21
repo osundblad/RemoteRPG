@@ -36,6 +36,18 @@ public class VariableContext {
         }
     }
 
+    /**
+     * The variable when it is set, as {@link #get}, for a read that has a fallback ({@code $name ?? fallback}): one that
+     * needs no value, which checking contexts tell from a read that does.
+     */
+    public Optional<Object> find(String variable) {
+        Object value = variables.get(variable);
+        if (value != null) {
+            return Optional.of(value);
+        }
+        return parent == null ? Optional.empty() : parent.find(variable);
+    }
+
     public Optional<Object> get(String variable) {
         Object value = variables.get(variable);
         if (value != null) {

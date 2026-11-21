@@ -27,6 +27,7 @@ import {
   SheetInput,
   StatModifierStyle,
   DerivedValue,
+  SheetField,
   SheetLayoutSource,
   SheetLayouts,
 } from './models';
@@ -467,7 +468,7 @@ export class ApiService {
   /**
    * GM: saves the campaign's whole list of stats, in order, and returns it as stored. {@code statModifierStyle}
    * undefined leaves it as it is, {@code derivedValues} undefined them and the tables projects they roll on
-   * ({@code tablesProjectIds}, in order, saved with them).
+   * ({@code tablesProjectIds}, in order, saved with them), and {@code fields} undefined the sheet fields.
    */
   saveCampaignStats(
     sessionId: string,
@@ -475,12 +476,14 @@ export class ApiService {
     statModifierStyle?: StatModifierStyle,
     derivedValues?: DerivedValue[],
     tablesProjectIds?: string[],
+    fields?: SheetField[],
   ): Observable<CampaignStat[]> {
     return this.http.put<CampaignStat[]>(`/api/sessions/${sessionId}/stats`, {
       stats,
       statModifierStyle,
       derivedValues,
       tablesProjectIds,
+      fields,
     });
   }
 

@@ -183,17 +183,17 @@ and **Panel** choose which layout is designed (each at the width it has on the b
 sheet's layout until something is changed there, and **Follow the full sheet** goes back to that. The page has three
 columns:
 
-- **Components** (left): the sheet's sections (Description, Stats, Skills, Hit points, Gear/Effects, Weapons), the
-  skill groups, each stat, derived value and hit point row on its own, texts (**Heading**, **Label**, **Note**),
-  presets (**Two columns**, **Three columns**, **Wide and narrow** (2 + 1), **Narrow and wide** (1 + 2), **Framed
-  box**, **Stats beside weapons**, **Hit points beside gear**), and **Row box**, **Column box**, **Spacer** and
-  **Divider**. Drag one onto the sheet, or double-click it (or press Enter) to put it after the chosen component (into
-  it when that is a box). A part already on the sheet is dimmed; clicking it chooses it there; a preset with such a
-  part moves it into the preset. Below them, the **Outline** lists every component as a tree, also boxes hidden behind
-  what is in them, a box by its name (or title) and kind, e.g. *Top [Row Box]*. The up and down arrows go through it,
-  and a row dragged onto another moves its component just above or below that one in its box, or into a box (the
-  middle of its row). A double-click on a box's row (or the left and right arrows) folds and unfolds it; a folded box
-  shows how many components it holds, and choosing one of them on the sheet unfolds it.
+- **Components** (left): the sheet's sections (Fields, Description, Stats, Skills, Hit points, Gear/Effects, Weapons),
+  the skill groups, each stat, derived value, hit point row and sheet field on its own, texts (**Heading**, **Label**,
+  **Note**), presets (**Two columns**, **Three columns**, **Wide and narrow** (2 + 1), **Narrow and wide** (1 + 2),
+  **Framed box**, **Stats beside weapons**, **Hit points beside gear**), and **Row box**, **Column box**, **Spacer**
+  and **Divider**. Drag one onto the sheet, or double-click it (or press Enter) to put it after the chosen component
+  (into it when that is a box). A part already on the sheet is dimmed; clicking it chooses it there; a preset with
+  such a part moves it into the preset. Below them, the **Outline** lists every component as a tree, also boxes hidden
+  behind what is in them, a box by its name (or title) and kind, e.g. *Top [Row Box]*. The up and down arrows go
+  through it, and a row dragged onto another moves its component just above or below that one in its box, or into a
+  box (the middle of its row). A double-click on a box's row (or the left and right arrows) folds and unfolds it; a
+  folded box shows how many components it holds, and choosing one of them on the sheet unfolds it.
 - **The work area** (middle) draws the real sheet of a made-up character, with a value in every stat and skill, or of
   a PC or NPC chosen under **Show**, as wide as where the tab's layout is used: the **Panel** tab as wide as the Sheet
   section on the board, the **Full sheet** tab as wide as the sheet window opens (960 pixels). The full sheet's right
@@ -245,8 +245,9 @@ How the sheets show it:
 
 - A row puts its components side by side and wraps them when they do not fit, so the narrow Sheet section shows them
   one below the other and the sheet window side by side.
-- A stat, derived value or hit point row placed on its own is no longer shown in its section, and neither are the
-  skills of a skill group placed on its own; a section left with nothing is not shown. Heal stays with Hit points.
+- A stat, derived value, hit point row or sheet field placed on its own is no longer shown in its section, and neither
+  are the skills of a skill group placed on its own; a section left with nothing is not shown. Heal stays with Hit
+  points.
 - Whatever the layout leaves out is shown below it, in the usual order, so nothing is ever hidden: a section deleted
   in the designer goes back to the end of the sheet, a part of the sheet added later shows up at the end, and a part
   whose stat, value or hit location the campaign no longer has is left out. A renamed skill group, and a stat whose
@@ -283,6 +284,26 @@ without a `sheet panel layout` the panel shows the full sheet's.
 
 Rules files start with `version: 1`: a file from a newer version of RemoteRPG is refused rather than read wrongly.
 
+### Sheet fields (GM)
+
+A campaign can give every PC/NPC sheet fields besides its stats, such as a race. On the **Campaign** page, open
+**Sheet fields** (it has its own Save), **Add field** and give it a **key**, what formulas read it as (a letter, then
+letters, digits and `_`, and not a stat's abbreviation), a **label** for the sheet, and its **choices**, one per line;
+without choices a sheet takes any short text (up to 40 characters). In the rules file:
+
+```yaml
+fields:
+  ras:
+    label: Ras
+    choices: [Alv, Anka, Dvärg, Halvlängdsman, Människa]
+```
+
+A sheet's value is set in **Edit sheet** (a list of the choices, or a text field) and shown in the **Fields** section
+of the sheet, or where the [sheet layout](#sheet-layout-gm) places it on its own (`field:ras`). Sheet files have them
+under `fields:`; a key the campaign does not have, or a value that is not one of the choices, is left out (and comes
+back when the campaign gets the field or the choice again). Formulas read a sheet's value as text by the key: `$ras`,
+or `$ras ?? ''` for a sheet without one (see below). Fields go with the rules file and the campaign archive.
+
 ### Derived values (GM)
 
 A campaign can give every PC/NPC sheet values worked out from its stats, such as a damage bonus. On the **Campaign**
@@ -308,7 +329,10 @@ formula: "$[skadebonus value=$STY+$STO]"
 ```
 
 `$[table.attribute]` gives an attribute of the roll instead, and a result that is a number counts as one
-(`$[bonus] + 1`).
+(`$[bonus] + 1`). A formula reads the [sheet fields](#sheet-fields-gm) too, by key, as text: `$ras == 'Alv'`. A sheet
+without a value for a field has no such variable, so give a fallback with `??`: `$ras ?? 'Människa'` is the race, or
+Människa when the sheet has none. Drakar & Demoner's movement passes the race on to its table this way:
+`$[förflyttning value=$SMI+$FYS+$STO, ras=$ras ?? '']`.
 
 The stats count as the sheet shows them now: with a temporary change (− and + by a stat) and the gear that is on, so
 lowering STY lowers the bonus at once. A formula cannot roll dice, and neither can the tables it rolls (a range table,
@@ -752,6 +776,10 @@ campaign. The players never see them.
 - Expressions can choose: `cond ? a : b`, chained for else-if (`$v <= 5 ? '' : $v <= 10 ? 'd4' : 'd6'`), with
   `== != < <= > >=` and `&& || !`. Comparisons give 1 or 0, `==` compares text when a side is text
   (`$ras == 'orch'`), and only the chosen branch is rolled. Example: `"${$STY > 15 ? 'stark' : 'svag'}"`.
+- `$name ?? fallback` is the variable, or the fallback when it is not set: `$ras ?? 'Människa'`. It binds to the
+  variable before it, and the fallback is one value (a number, text, variable or something in parentheses), so
+  `$a ?? $b ?? 0` chains; the fallback is only worked out when it is used. In a form, a variable read with `??` is not
+  waited for: one set later in the form gives the fallback where it is read before that.
 - `attributes` are collected along all the tables rolled and come with the result.
 - `parameters` are set when the row is rolled; `weightMods` change a row's weight while a parameter is set:
   `=N`, `*N`, `*N/M`, `/N`, `+N`, `-N` or `X` (never), applied in that order (`*1/2` halves a weight; `/N`

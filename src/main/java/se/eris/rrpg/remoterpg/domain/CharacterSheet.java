@@ -70,6 +70,13 @@ public class CharacterSheet {
     @Column(nullable = false)
     private List<SkillValue> skills = List.of();
 
+    /**
+     * What needs no index or foreign key, as JSON in one column: for now the values of the campaign's sheet fields
+     * (see {@link SheetData}); the skills are to move here too.
+     */
+    @Convert(converter = SheetDataConverter.class)
+    private SheetData data = SheetData.EMPTY;
+
     @ElementCollection
     @CollectionTable(name = "character_location_hp", joinColumns = @JoinColumn(name = "character_id"))
     private List<LocationHp> locations = new ArrayList<>();

@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.dto;
 
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
+import se.eris.rrpg.remoterpg.domain.SheetField;
 import se.eris.rrpg.remoterpg.domain.StatModifierStyle;
 
 import java.util.List;
@@ -16,6 +17,7 @@ import java.util.UUID;
  * projects whose tables they may roll on, the one highest up first. {@code rolls} are the campaign's recent rolls
  * the viewer may see, oldest first. {@code sheetLayout} is how the campaign's sheets are laid out, null for the
  * default layout, and {@code sheetPanelLayout} how the Sheet panel shows them, null for as the full sheet.
+ * {@code fields} are the campaign's sheet fields, such as a race, which each sheet can have a value for.
  */
 public record BoardSnapshot(UUID sessionId, String sessionName, String joinCode, SessionSettings settings,
                             List<MapBoardDto> maps, List<ParticipantDto> participants,
@@ -23,5 +25,5 @@ public record BoardSnapshot(UUID sessionId, String sessionName, String joinCode,
                             List<CampaignStatDto> stats, List<CampaignSkillDto> skills,
                             boolean trackExperience, StatModifierStyle statModifierStyle, List<GearDto> gear,
                             List<DerivedValue> derivedValues, List<UUID> tablesProjectIds, List<RollDto> rolls,
-                            SheetLayoutNode sheetLayout, SheetLayoutNode sheetPanelLayout) {
+                            SheetLayoutNode sheetLayout, SheetLayoutNode sheetPanelLayout, List<SheetField> fields) {
 }

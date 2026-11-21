@@ -109,7 +109,8 @@ describe('SheetDesignerPage', () => {
     expect(root.querySelector<HTMLElement>('.sheet')!.style.width).toBe('960px');
     // Each tab draws its layout as wide as where it is used: no buttons for the width.
     expect(root.querySelector('[aria-label="Width"]')).toBeNull();
-    expect(root.querySelectorAll('app-designer-outline [role=treeitem]')).toHaveLength(7);
+    // the sheet, and its seven sections, Fields first
+    expect(root.querySelectorAll('app-designer-outline [role=treeitem]')).toHaveLength(8);
     expect(ensureSheets).toHaveBeenCalledWith(['t1', 't2']);
   });
 
@@ -182,7 +183,7 @@ describe('SheetDesignerPage', () => {
     expect(page.hasUnsavedChanges()).toBe(true);
     button('Save').click();
     await settle();
-    expect(saveSheetLayouts.mock.calls[0][0].layout.children[1]).toMatchObject({
+    expect(saveSheetLayouts.mock.calls[0][0].layout.children[2]).toMatchObject({
       part: 'stats',
       columns: 2,
     });
@@ -199,8 +200,8 @@ describe('SheetDesignerPage', () => {
     await settle();
     paletteItem('Divider').dispatchEvent(new MouseEvent('dblclick'));
     await settle();
-    expect(page.draft().children[2]).toMatchObject({ kind: 'divider' });
-    expect(ids()[1]).toBe('stats');
+    expect(page.draft().children[3]).toMatchObject({ kind: 'divider' });
+    expect(ids()[2]).toBe('stats');
     // A part placed is dimmed in the palette; a click on it chooses it on the sheet.
     paletteItem('Combat').dispatchEvent(new MouseEvent('dblclick'));
     await settle();
@@ -232,7 +233,7 @@ describe('SheetDesignerPage', () => {
     // A component of the sheet dragged onto another's top.
     node('gear').dispatchEvent(new Event('dragstart', { bubbles: true }));
     await over('description', 50, 2);
-    expect(page.draft().children[0].id).toBe('gear');
+    expect(page.draft().children[1].id).toBe('gear');
     expect(canvas.querySelector('[data-drop]')).toBeNull();
   });
 
@@ -243,27 +244,27 @@ describe('SheetDesignerPage', () => {
     await settle();
 
     await press('g', { ctrlKey: true });
-    const box = page.draft().children[1] as SheetLayout;
+    const box = page.draft().children[2] as SheetLayout;
     expect(box.kind).toBe('box');
     expect(box.children.map((n) => n.id)).toEqual(['stats', 'skills']);
 
     await press('G', { ctrlKey: true, shiftKey: true });
-    expect(ids()).toEqual(['description', 'stats', 'skills', 'hp', 'gear', 'weapons']);
+    expect(ids()).toEqual(['fields', 'description', 'stats', 'skills', 'hp', 'gear', 'weapons']);
 
     await press('z', { ctrlKey: true });
-    expect(page.draft().children[1].kind).toBe('box');
+    expect(page.draft().children[2].kind).toBe('box');
     await press('z', { ctrlKey: true, shiftKey: true });
-    expect(ids()).toEqual(['description', 'stats', 'skills', 'hp', 'gear', 'weapons']);
+    expect(ids()).toEqual(['fields', 'description', 'stats', 'skills', 'hp', 'gear', 'weapons']);
 
     node('description').click();
     await settle();
     await press('Delete');
-    expect(ids()).toEqual(['stats', 'skills', 'hp', 'gear', 'weapons', 'description']);
+    expect(ids()).toEqual(['fields', 'stats', 'skills', 'hp', 'gear', 'weapons', 'description']);
 
     node('hp').click();
     await settle();
     await press('ArrowUp', { altKey: true });
-    expect(ids()).toEqual(['stats', 'hp', 'skills', 'gear', 'weapons', 'description']);
+    expect(ids()).toEqual(['fields', 'stats', 'hp', 'skills', 'gear', 'weapons', 'description']);
 
     await press('Escape');
     expect(node('hp').classList).not.toContain('selected');
@@ -398,7 +399,7 @@ describe('SheetDesignerPage', () => {
 
     button('Default layout').click();
     await settle();
-    expect(page.draft().children[0].id).toBe('description');
+    expect(page.draft().children[1].id).toBe('description');
     button('Save').click();
     await settle();
     expect(saveSheetLayouts).toHaveBeenCalledWith({ layout: null, panelLayout: null });
@@ -469,7 +470,7 @@ describe('SheetDesignerPage', () => {
     rowOf('description').dispatchEvent(new MouseEvent('drop', { bubbles: true, clientY: 2 }));
     await settle();
 
-    expect(ids()).toEqual(['weapons', 'description', 'stats', 'skills', 'hp', 'gear']);
+    expect(ids()).toEqual(['fields', 'weapons', 'description', 'stats', 'skills', 'hp', 'gear']);
   });
 
   describe('two layouts', () => {
@@ -527,6 +528,7 @@ describe('SheetDesignerPage', () => {
       const saved = saveSheetLayouts.mock.calls[0][0];
       expect(saved.layout).toBeNull();
       expect(placedParts(saved.panelLayout)).toEqual([
+        'fields',
         'description',
         'stats',
         'skills',
@@ -602,7 +604,7 @@ describe('SheetDesignerPage', () => {
         'rules.yaml',
       );
       expect(placedParts(drafts.panel.draft()!)).toEqual(['stats', 'weapons']);
-      expect(drafts.full.draft().children[0].id).toBe('description'); // the file has no full layout
+      expect(drafts.full.draft().children[1].id).toBe('description'); // the file has no full layout
 
       await upload('sheet layout:\n  - row: [weapons, stats]\n  - portrait\n');
       expect(placedParts(drafts.full.draft()).slice(0, 2)).toEqual(['weapons', 'stats']);

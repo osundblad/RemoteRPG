@@ -28,6 +28,8 @@ import java.util.UUID;
  *                             of tables with the same name the one of the project highest up counts (default none)
  * @param hitRollsInLog        a hit location rolled with the roll button of the hit point figure is rolled in the
  *                             campaign's dice log, for all to see; when not, only in the figure (default true)
+ * @param fields               what each sheet can say besides its stats, such as a race: formulas read a sheet's
+ *                             value by the field's key ({@code $ras}) (default none)
  */
 @With
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -36,12 +38,12 @@ public record CampaignRules(Boolean playersMoveAnyPc, Boolean playersAddTokens, 
                             Boolean hitLocationsUsed, Boolean locationsReduceTotal, Boolean armorEnabled,
                             Boolean trackExperience, StatModifierStyle statModifierStyle,
                             List<DerivedValue> derivedValues, List<UUID> tablesProjectIds,
-                            Boolean hitRollsInLog) {
+                            Boolean hitRollsInLog, List<SheetField> fields) {
 
     public static final int DEFAULT_DOOR_THICKNESS = 16;
 
     public static final CampaignRules DEFAULT = new CampaignRules(null, null, null, null, null, null, null, null, null,
-            null, null, null, null, null);
+            null, null, null, null, null, null);
 
     public CampaignRules {
         playersMoveAnyPc = playersMoveAnyPc == null || playersMoveAnyPc;
@@ -58,5 +60,6 @@ public record CampaignRules(Boolean playersMoveAnyPc, Boolean playersAddTokens, 
         derivedValues = derivedValues == null ? List.of() : List.copyOf(derivedValues);
         tablesProjectIds = tablesProjectIds == null ? List.of() : List.copyOf(tablesProjectIds);
         hitRollsInLog = hitRollsInLog == null || hitRollsInLog;
+        fields = fields == null ? List.of() : List.copyOf(fields);
     }
 }

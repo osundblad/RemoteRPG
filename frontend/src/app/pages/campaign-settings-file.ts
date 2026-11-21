@@ -14,6 +14,7 @@ import {
   CampaignStat,
   CampaignState,
   DerivedValue,
+  SheetField,
   Gear,
   GearInput,
   HitPoints,
@@ -117,6 +118,7 @@ export class CampaignSettingsFile {
     gear: GearInput[];
     weapons: GearInput[];
     derivedValues: DerivedValue[];
+    fields: SheetField[];
     sheetLayout: SheetLayout | null;
     sheetPanelLayout: SheetLayout | null;
     ignored: string[];
@@ -160,6 +162,7 @@ export class CampaignSettingsFile {
         board.derivedValues ?? [],
         board.sheetLayout ?? null,
         board.sheetPanelLayout ?? null,
+        board.fields ?? [],
       ),
     );
   }
@@ -209,6 +212,7 @@ export class CampaignSettingsFile {
         p.statModifierStyle,
         p.derivedValues,
         board.tablesProjectIds ?? [],
+        p.fields,
       );
       replaced.push('stats');
       await this.campaignCommands.saveCampaignSkills(matched.skills, p.trackExperience);

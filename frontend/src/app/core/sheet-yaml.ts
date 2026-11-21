@@ -15,6 +15,7 @@ import {
   GearInput,
   HitLocationTable,
   HitPoints,
+  SheetField,
   SheetInput,
   TokenType,
 } from './models';
@@ -34,7 +35,7 @@ export type SheetFile =
   | { ok: true; type: TokenType | null; name: string | null; sheet: SheetInput; ignored: string[] }
   | { ok: false; problems: string[] };
 
-const KEYS = ['type', 'name', 'description', 'stats', 'skills', 'hp', 'gear', 'weapons'];
+const KEYS = ['type', 'name', 'description', 'fields', 'stats', 'skills', 'hp', 'gear', 'weapons'];
 const HP_KEYS = ['table', 'total', 'locations', 'ap'];
 const SKILL_KEYS = ['value', 'experience', 'held'];
 const LOCATION_KEYS = ['name', 'hp', 'ap'];
@@ -96,10 +97,15 @@ export function sheetToYaml(
   stats: readonly CampaignStat[],
   skills: readonly CampaignSkill[],
   hitPoints: HitPoints,
+  fields: readonly SheetField[] = [],
 ): string {
   const statValues = new Map(sheet.stats.map((s) => [s.statId, s.value]));
   const locationMax = new Map(sheet.locations.map((l) => [l.locationId, l.max]));
   const file: Record<string, unknown> = { type, name, description: sheet.description || null };
+  if (fields.length) {
+    // Every field of the campaign, empty when the sheet has no value, as the stats are: the file is a template too.
+    file['fields'] = new Map(fields.map((f) => [f.key, sheet.fields?.[f.key] ?? null]));
+  }
   file['stats'] = orEmpty(
     stats.map((s) => [s.abbreviation, (s.id && statValues.get(s.id)) ?? null]),
   );
@@ -282,6 +288,24 @@ export function sheetFromYaml(text: string): SheetFile {
   };
 
   const stats = values('stats', file['stats']);
+  let fieldValues: Record<string, string> | null = null;
+  if (file['fields'] !== undefined && file['fields'] !== null) {
+    if (!isRecord(file['fields'])) {
+      ignored.push('fields');
+    } else {
+      fieldValues = {};
+      for (const [key, value] of Object.entries(file['fields'])) {
+        if (value === null || value === undefined) {
+          continue;
+        }
+        if (['string', 'number', 'boolean'].includes(typeof value) && String(value).trim()) {
+          fieldValues[key] = String(value).trim();
+        } else {
+          ignored.push(`${key} ${shown(value)}`);
+        }
+      }
+    }
+  }
   const { skills, experience, held } = skillValues(file['skills'], ignored);
   let table: string | null = null;
   let total: number | null = null;
@@ -338,6 +362,7 @@ export function sheetFromYaml(text: string): SheetFile {
       ...('gear' in file ? { gear: gearValues(file['gear'], ignored) } : {}),
       ...('weapons' in file ? { weapons: gearValues(file['weapons'], ignored, true) } : {}),
       ...(description !== null ? { description } : {}),
+      ...(fieldValues !== null ? { fields: fieldValues } : {}),
     },
     ignored,
   };
@@ -648,6 +673,7 @@ export function withoutUnknownNames(
   sheet: SheetInput,
   stats: readonly CampaignStat[],
   locations: readonly { name: string; number: number | null }[],
+  fields?: readonly SheetField[],
 ): { sheet: SheetInput; ignored: string[] } {
   const key = (name: string) => name.trim().toLowerCase();
   const statKeys = new Set(stats.map((s) => key(s.abbreviation)));
@@ -696,6 +722,23 @@ export function withoutUnknownNames(
   };
   const gear = sheet.gear?.map(known);
   const weapons = sheet.weapons?.map(known);
+  // The fields by the campaign's keys, a choice as the campaign writes it; without the campaign's fields, as they are.
+  let fieldValues = sheet.fields ?? null;
+  if (fieldValues && fields) {
+    const kept: Record<string, string> = {};
+    for (const [name, value] of Object.entries(fieldValues)) {
+      const field = fields.find((f) => key(f.key) === key(name));
+      const choice = field?.choices?.length
+        ? field.choices.find((c) => key(c) === key(value))
+        : value.trim();
+      if (field && choice && choice.length <= 40) {
+        kept[field.key] = choice;
+      } else {
+        ignored.push(field ? `${name} ${value}` : name);
+      }
+    }
+    fieldValues = kept;
+  }
   return {
     sheet: {
       stats: knownStats,
@@ -712,6 +755,7 @@ export function withoutUnknownNames(
       ...(gear ? { gear } : {}),
       ...(weapons ? { weapons } : {}),
       ...(sheet.description != null ? { description: sheet.description } : {}),
+      ...(fieldValues ? { fields: fieldValues } : {}),
     },
     ignored,
   };

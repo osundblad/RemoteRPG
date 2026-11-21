@@ -18,8 +18,10 @@ import {
   CampaignSkill,
   CampaignStat,
   CharacterSheet,
+  fieldLabel,
   Gear,
   HitPoints,
+  SheetField,
   SheetLayout,
   SheetLayoutNode,
   SheetValue,
@@ -29,6 +31,7 @@ import {
 import {
   DropSide,
   effectiveLayout,
+  fieldOfPart,
   hpOfPart,
   isSkillsPart,
   leftOut,
@@ -177,6 +180,7 @@ interface PendingHp {
           [skills]="skills()"
           [hitPoints]="hitPoints()"
           [trackExperience]="trackExperience()"
+          [fields]="fields()"
           [library]="library()"
           [sheet]="sheet()"
           [isGm]="isGm()"
@@ -207,6 +211,16 @@ interface PendingHp {
           @switch (sectionOf(node.part)) {
             @case ('description') {
               <app-description-view [text]="shown(s.description) || null" [placeholder]="null" />
+            }
+            @case ('fields') {
+              <ng-container
+                *ngTemplateOutlet="fieldsView; context: { $implicit: sectionFields() }"
+              />
+            }
+            @case ('field') {
+              @if (fieldOf(node.part); as row) {
+                <ng-container *ngTemplateOutlet="fieldsView; context: { $implicit: [row] }" />
+              }
             }
             @case ('stats') {
               <app-sheet-section
@@ -306,6 +320,16 @@ interface PendingHp {
               </app-sheet-section>
             }
           }
+        </ng-template>
+        <ng-template #fieldsView let-rows>
+          <dl class="sheet-fields" aria-label="Fields">
+            @for (row of rows; track row.key) {
+              <div>
+                <dt>{{ row.label }}</dt>
+                <dd>{{ row.value }}</dd>
+              </div>
+            }
+          </dl>
         </ng-template>
         <ng-template #statsView let-rows>
           <app-sheet-stats
@@ -459,6 +483,25 @@ interface PendingHp {
   `,
   styles: `
     ${CARD_CORNER_STYLES}
+    /* The sheet's field values, such as its race: label and value on a line each. */
+    .sheet-fields {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--space-2xs) var(--space-md);
+      margin: 0;
+      font-size: var(--text-sm);
+    }
+    .sheet-fields div {
+      display: flex;
+      gap: var(--space-xs);
+    }
+    .sheet-fields dt {
+      color: var(--muted);
+    }
+    .sheet-fields dd {
+      margin: 0;
+      font-weight: 600;
+    }
     fieldset.bare {
       margin: 0;
       padding: 0;
@@ -516,6 +559,8 @@ export class CharacterSheetPanel {
   /** The campaign's skills, which the downloaded file lists whether the sheet has them or not. */
   readonly skills = input<readonly CampaignSkill[]>([]);
   readonly hitPoints = input.required<HitPoints>();
+  /** The campaign's sheet fields, such as a race (missing: none). */
+  readonly fields = input<readonly SheetField[]>([]);
   /** The campaign tracks experience in skills: each has + and - buttons. */
   readonly trackExperience = input(false);
   /** How a stat temporarily lowered or raised is shown, and a stat or skill changed by gear. */
@@ -660,6 +705,25 @@ export class CharacterSheetPanel {
   /** What the layout places on its own, which the sections then leave out. */
   private readonly placed = computed(() => placedItems(this.tree()));
 
+  /** The campaign's fields that the sheet has a value for, in the campaign's order. */
+  private readonly fieldRows = computed(() => {
+    const values = this.sheet()?.fields ?? {};
+    return this.fields()
+      .filter((f) => values[f.key])
+      .map((f) => ({ key: f.key, label: fieldLabel(f), value: values[f.key] }));
+  });
+  /** The fields the Fields section shows: those not placed on their own. */
+  protected readonly sectionFields = computed(() => {
+    const placed = this.placed().fields;
+    return this.fieldRows().filter((r) => !placed.has(r.key.toLowerCase()));
+  });
+
+  /** A field placed on its own, or null when the sheet has no value for it. */
+  protected fieldOf(part: string): { key: string; label: string; value: string } | null {
+    const key = fieldOfPart(part)?.toLowerCase();
+    return this.fieldRows().find((r) => r.key.toLowerCase() === key) ?? null;
+  }
+
   /** Every stat with its value from the sheet, the temporary modifier and the gear that is on, in the layout's order. */
   private readonly allStatRows = computed(() =>
     statRowsOf(
@@ -779,6 +843,10 @@ export class CharacterSheetPanel {
         return !!this.statRowOf(part);
       case 'value':
         return !!this.valueOf(part);
+      case 'fields':
+        return this.sectionFields().length > 0;
+      case 'field':
+        return !!this.fieldOf(part);
       case 'hp':
         return this.hpRows().length > 0 || this.valuesIn('hp').length > 0;
       case 'hp-row':
@@ -1032,7 +1100,12 @@ export class CharacterSheetPanel {
 
   /** What the form's values are read against. */
   private draftContext(): DraftContext {
-    return { stats: this.stats(), hitPoints: this.hitPoints(), isGm: this.isGm() };
+    return {
+      stats: this.stats(),
+      hitPoints: this.hitPoints(),
+      isGm: this.isGm(),
+      fields: this.fields(),
+    };
   }
 
   protected readonly experienceStepNames = experienceStepNames;
@@ -1125,6 +1198,7 @@ export class CharacterSheetPanel {
       this.stats(),
       this.skills(),
       this.hitPoints(),
+      this.fields(),
     );
     downloadText(sheetFileName(token.label), text);
   }
@@ -1148,7 +1222,12 @@ export class CharacterSheetPanel {
       return;
     }
     const table = sheetTable(read.sheet, this.hitPoints());
-    const known = withoutUnknownNames(table.sheet, this.stats(), table.table?.locations ?? []);
+    const known = withoutUnknownNames(
+      table.sheet,
+      this.stats(),
+      table.table?.locations ?? [],
+      this.fields(),
+    );
     const ignored = [...read.ignored, ...table.ignored, ...known.ignored];
     this.problems.set([]);
     const left = ignored.length ? `Left out: ${ignored.join(', ')}.` : null;

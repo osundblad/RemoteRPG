@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.dto;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -10,15 +11,16 @@ import java.util.UUID;
  * to. {@code tableId} is the hit location table the character uses (the campaign's first unless the sheet names
  * another; null when the campaign has none), and {@code locations} are those of that table. {@code description} is the
  * Markdown description the character's tokens share, which everybody who sees one of them sees ("" for none).
+ * {@code fields} are the values of the campaign's sheet fields by key, only those the sheet has.
  */
 public record CharacterSheetDto(UUID characterId, List<UUID> tokenIds, List<StatValue> stats, List<Skill> skills,
                                 Hp total, List<LocationHp> locations, int totalAp, List<GearDto> gear, UUID tableId,
-                                String description, List<Value> values) {
+                                String description, List<Value> values, Map<String, String> fields) {
 
     /** The sheet of a character that has none yet: nothing on it. */
     public static CharacterSheetDto empty(UUID characterId, List<UUID> tokenIds) {
         return new CharacterSheetDto(characterId, tokenIds, List.of(), List.of(), null, List.of(), 0, List.of(), null,
-                "", List.of());
+                "", List.of(), Map.of());
     }
 
     /**

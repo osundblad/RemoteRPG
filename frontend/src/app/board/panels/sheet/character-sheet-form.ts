@@ -8,15 +8,19 @@ import {
   CampaignSkill,
   CampaignStat,
   CharacterSheet,
+  fieldLabel,
   Gear,
   HitLocation,
   HitPoints,
+  MAX_FIELD_VALUE,
+  SheetField,
   SheetLayout,
   SheetLayoutNode,
   SheetValue,
 } from '../../../core/models';
 import {
   DEFAULT_LAYOUT,
+  fieldOfPart,
   HP_TOTAL,
   hpOfPart,
   orderedStats,
@@ -109,6 +113,16 @@ const GEAR_SECTIONS = [
                 (input)="editDraft({ description: valueOf($event) })"
               ></textarea>
             </label>
+          }
+          @case ('fields') {
+            <ng-container
+              *ngTemplateOutlet="fieldInputs; context: { $implicit: sectionFields() }"
+            />
+          }
+          @case ('field') {
+            @if (campaignField(node.part); as field) {
+              <ng-container *ngTemplateOutlet="fieldInputs; context: { $implicit: [field] }" />
+            }
           }
           @case ('stats') {
             <app-sheet-section heading="Stats" rememberAs="stats" [hideHeading]="!!node.hideTitle">
@@ -252,6 +266,40 @@ const GEAR_SECTIONS = [
             <ng-container *ngTemplateOutlet="gearEdit; context: { $implicit: gearSections[1] }" />
           }
         }
+      </ng-template>
+      <ng-template #fieldInputs let-shownFields>
+        <div class="fields">
+          @for (field of shownFields; track field.key) {
+            @if (field.choices?.length) {
+              <label>
+                <span>{{ fieldLabel(field) }}</span>
+                <select
+                  [attr.aria-label]="fieldLabel(field)"
+                  [value]="d.fields[field.key] ?? ''"
+                  (change)="editField(field.key, $event)"
+                >
+                  <option value="" [selected]="!d.fields[field.key]">Not set</option>
+                  @for (choice of field.choices; track choice) {
+                    <option [value]="choice" [selected]="d.fields[field.key] === choice">
+                      {{ choice }}
+                    </option>
+                  }
+                </select>
+              </label>
+            } @else {
+              <label>
+                <span>{{ fieldLabel(field) }}</span>
+                <input
+                  type="text"
+                  [maxLength]="maxFieldValue"
+                  [attr.aria-label]="fieldLabel(field)"
+                  [value]="d.fields[field.key] ?? ''"
+                  (input)="editField(field.key, $event)"
+                />
+              </label>
+            }
+          }
+        </div>
       </ng-template>
       <ng-template #statInputs let-shownStats>
         <div class="stats">
@@ -475,6 +523,20 @@ const GEAR_SECTIONS = [
       .derived {
         opacity: 0.6;
       }
+      .fields {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--space-xs) var(--space-md);
+      }
+      .fields label {
+        display: flex;
+        align-items: center;
+        gap: var(--space-xs);
+        font-size: var(--text-sm);
+      }
+      .fields label span {
+        color: var(--muted);
+      }
       .group-note {
         margin: 0;
         color: var(--muted);
@@ -509,6 +571,8 @@ export class CharacterSheetForm {
   readonly sheet = input<CharacterSheet | null>(null);
   /** The GM also edits the experience held back from the player. */
   readonly isGm = input(false);
+  /** The campaign's sheet fields, such as a race (missing: none). */
+  readonly fields = input<readonly SheetField[]>([]);
   /**
    * The full sheet's layout (as {@code effectiveLayout} completes it), which places the form's sections as it places
    * the sheet's: a stat or HP row placed on its own is edited there, and its section leaves it out.
@@ -629,6 +693,10 @@ export class CharacterSheetForm {
         return !!this.statOf(part);
       case 'value':
         return !!this.derivedValueOf(part);
+      case 'fields':
+        return this.sectionFields().length > 0;
+      case 'field':
+        return !!this.campaignField(part);
       case 'hp':
         return (
           this.tableChoices().length > 0 ||
@@ -755,6 +823,26 @@ export class CharacterSheetForm {
   }
 
   protected readonly valueOf = valueOf;
+
+  protected readonly fieldLabel = fieldLabel;
+  protected readonly maxFieldValue = MAX_FIELD_VALUE;
+  /** The fields edited in the Fields section: those not placed on their own. */
+  protected readonly sectionFields = computed(() => {
+    const placed = this.placed().fields;
+    return this.fields().filter((f) => !placed.has(f.key.toLowerCase()));
+  });
+
+  /** The campaign's field a field's part places, or null when it has none of that key. */
+  protected campaignField(part: string): SheetField | null {
+    const key = fieldOfPart(part)?.toLowerCase();
+    return this.fields().find((f) => f.key.toLowerCase() === key) ?? null;
+  }
+
+  /** A field chosen or typed; empty takes the value away. */
+  protected editField(key: string, event: Event): void {
+    const value = valueOf(event);
+    this.draft.update((d) => ({ ...d, fields: { ...d.fields, [key]: value } }));
+  }
 
   protected editDraft(change: Partial<SheetDraft>): void {
     this.draft.update((d) => ({ ...d, ...change }));

@@ -7,6 +7,7 @@ import {
   CampaignState,
   CharacterSheet,
   DerivedValue,
+  SheetField,
   Gear,
   HitPoints,
   SheetLayout,
@@ -41,6 +42,8 @@ export interface BoardSnapshot {
    * one of the project highest up counts (missing: none).
    */
   tablesProjectIds?: string[];
+  /** The campaign's sheet fields, such as a race (missing: none). */
+  fields?: SheetField[];
   /** The campaign's recent rolls the viewer may see, oldest first (missing: none). */
   rolls?: Roll[];
   /** How the campaign's sheets are laid out (null or missing: the default layout). */
@@ -153,6 +156,8 @@ export interface BoardEvent {
   derivedValues?: DerivedValue[] | null;
   /** Set for STATS_CHANGED: the generator projects whose tables they may roll on, the one highest up first. */
   tablesProjectIds?: string[] | null;
+  /** Set for STATS_CHANGED: the campaign's sheet fields. */
+  fields?: SheetField[] | null;
   /** Set for SKILLS_CHANGED: the campaign's new list of skills. */
   skills?: CampaignSkill[] | null;
   /** Set for SKILLS_CHANGED: whether PCs/NPCs collect experience in their skills. */

@@ -339,6 +339,16 @@ class SheetLayoutTests {
     }
 
     @Test
+    void aLayoutPlacesTheSheetFields_togetherOrOneByOne() {
+        SheetLayoutNode saved = saveFull(gm, sessionId, column("sheet", part("f", "fields"), part("r", "field:ras")))
+                .sheetLayout();
+
+        assertThat(saved.children()).extracting(SheetLayoutNode::part).containsExactly("fields", "field:ras");
+        assertThatThrownBy(() -> saveFull(gm, sessionId, column("sheet", part("r", "field:"))))
+                .hasMessageContaining("no part field:");
+    }
+
+    @Test
     void theLayoutsAreStoredWithTheCampaign_andGoWithIt() {
         SheetLayoutNode panel = column("p", part("hp", "hp"));
         sheetLayouts.update(gm, sessionId, layout(), panel);

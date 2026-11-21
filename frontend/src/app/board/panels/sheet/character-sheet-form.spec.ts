@@ -26,6 +26,7 @@ const draft: SheetDraft = {
   weapons: [],
   tableId: null,
   description: '',
+  fields: {},
 };
 
 const ring: Gear = { id: 'lib1', name: 'Ring', active: null, armor: [], stats: [], skills: [] };
@@ -251,6 +252,38 @@ describe('CharacterSheetForm', () => {
       expect(value.querySelector('.derived dt')?.textContent?.trim()).toBe('Move');
       expect(value.querySelector('.derived dd')?.textContent?.trim()).toBe('8');
       expect(value.querySelector('input')).toBeNull();
+    });
+
+    it('edits the sheet fields: a list of choices or text, together or where the layout places one', () => {
+      const fields = [
+        { key: 'ras', label: 'Ras', choices: ['Alv', 'Dvärg'] },
+        { key: 'titel', choices: [] },
+      ];
+      const { fixture, el, node } = laidOut(
+        column([part('fields', { id: 'fs' }), part('field:ras', { id: 'one' })], { id: 'sheet' }),
+        { fields },
+      );
+      const drafts: SheetDraft[] = [];
+      fixture.componentInstance.draft.subscribe((d) => drafts.push(d));
+
+      const race = node('one').querySelector<HTMLSelectElement>('select[aria-label="Ras"]')!;
+      expect([...race.options].map((o) => o.textContent?.trim())).toEqual([
+        'Not set',
+        'Alv',
+        'Dvärg',
+      ]);
+      // the Fields section leaves out the one placed on its own
+      expect(node('fs').querySelector('select')).toBeNull();
+      const title = node('fs').querySelector<HTMLInputElement>('input[aria-label="titel"]')!;
+
+      race.value = 'Dvärg';
+      race.dispatchEvent(new Event('change'));
+      title.value = 'Hövding';
+      title.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+
+      expect(drafts.at(-1)?.fields).toEqual({ ras: 'Dvärg', titel: 'Hövding' });
+      expect(el.querySelector('[data-node-id="fs"]')).not.toBeNull();
     });
 
     it('edits every skill in Skills, a placed skill group pointing there', () => {
