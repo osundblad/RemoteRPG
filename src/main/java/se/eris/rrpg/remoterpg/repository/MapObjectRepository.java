@@ -13,6 +13,9 @@ public interface MapObjectRepository extends JpaRepository<MapObject, UUID> {
     /** The map's objects in drawing order: the bottom one first. */
     List<MapObject> findByMapIdOrderByStackOrderAscCreatedAtAsc(UUID mapId);
 
+    /** Every one of the campaign's, on any map; for the board caches. */
+    List<MapObject> findBySessionId(UUID sessionId);
+
     Optional<MapObject> findByIdAndMapId(UUID id, UUID mapId);
 
     long countByMapId(UUID mapId);

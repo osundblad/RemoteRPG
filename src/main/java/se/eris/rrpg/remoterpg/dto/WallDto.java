@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.dto;
 
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.domain.WallKind;
+import se.eris.rrpg.remoterpg.fog.Segment;
 
 import java.util.UUID;
 
@@ -40,5 +41,20 @@ public record WallDto(UUID id, double x1, double y1, double x2, double y2, WallK
     /** Whether this can be opened and closed (a door or window), as opposed to a wall or a still hidden secret door. */
     public boolean isOpenable() {
         return kind == WallKind.DOOR || kind == WallKind.WINDOW || (kind == WallKind.SECRET_DOOR && revealed);
+    }
+
+    /** Whether it stops the PCs' sight: everything but an open door or window. */
+    public boolean blocksVision() {
+        return !isOpenable() || !doorOpen;
+    }
+
+    /** The wall as a line for the fog's calculation. */
+    public Segment segment() {
+        return new Segment(x1, y1, x2, y2);
+    }
+
+    /** How long the wall is, in board pixels. */
+    public double length() {
+        return Math.hypot(x2 - x1, y2 - y1);
     }
 }

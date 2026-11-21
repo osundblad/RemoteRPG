@@ -4,6 +4,8 @@ import org.junit.jupiter.api.Test;
 import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.domain.WallKind;
+import se.eris.rrpg.remoterpg.dto.MapObjectDto;
+import se.eris.rrpg.remoterpg.dto.WallDto;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -58,7 +60,8 @@ class FogCalculatorBenchmarkTests {
 
         long started = System.nanoTime();
         byte[] sight = assertTimeoutPreemptively(BUDGET,
-                () -> FogCalculator.see(walls, objects, eyes, visible, SeenWalls.none()));
+                () -> FogCalculator.see(walls.stream().map(WallDto::from).toList(),
+                        objects.stream().map(MapObjectDto::from).toList(), eyes, visible, SeenWalls.none()));
         System.out.printf("Fog of %d PCs among %d walls and %d objects: %d ms%n", PCS, WALLS, OBJECTS,
                 (System.nanoTime() - started) / 1_000_000);
 

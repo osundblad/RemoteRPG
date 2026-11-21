@@ -3,7 +3,6 @@ package se.eris.rrpg.remoterpg.service;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet;
 import se.eris.rrpg.remoterpg.domain.Token;
@@ -16,14 +15,13 @@ import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
-import java.util.function.Consumer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/** The cache of a campaign's tokens: read once, forgotten when a change commits, never holding what is not committed. */
+/** The cache of a campaign's tokens: by map in the order made, with their characters' descriptions (how it is kept is {@link CampaignCacheTests}'). */
 class TokenCacheTests {
 
     private final TokenRepository tokens = mock(TokenRepository.class);
@@ -65,75 +63,11 @@ class TokenCacheTests {
     }
 
     @Test
-    void aChangeForgetsTheCampaignOnceItCommits_butNotWhenItRollsBack() {
-        cache.all(campaign);
-        cache.all(other);
-
-        inTransaction(_ -> cache.changed(campaign), true);
-        assertThat(cache.kept()).isOne(); // the other campaign is kept
-        cache.all(campaign);
-        assertThat(cache.loads()).isEqualTo(3);
-
-        inTransaction(_ -> cache.changed(campaign), false);
-        cache.all(campaign);
-        assertThat(cache.loads()).isEqualTo(3);
-    }
-
-    @Test
-    void aLoadThatACommitOvertookIsNotKept() {
-        when(tokens.findBySessionId(campaign)).thenAnswer(_ -> {
-            cache.forget(campaign); // a change commits while the campaign is read
-            return List.of(orc);
-        });
-
-        assertThat(cache.all(campaign)).hasSize(1);
-        assertThat(cache.kept()).isZero();
-    }
-
-    @Test
-    void aCampaignThereIsNoneOfIsNotKept() {
-        assertThat(cache.all(UUID.randomUUID())).isEmpty();
-        assertThat(cache.kept()).isZero();
-    }
-
-    @Test
-    void aTransactionThatWritesReadsWithoutKeeping() {
-        TransactionSynchronizationManager.setActualTransactionActive(true);
-        try {
-            assertThat(cache.all(campaign)).hasSize(2);
-            assertThat(cache.kept()).isZero();
-        } finally {
-            TransactionSynchronizationManager.setActualTransactionActive(false);
-        }
-    }
-
-    @Test
     void aTokenTakesTheDescriptionSetOnIt_elseItsCharactersAsSaved() {
         assertThat(cache.dto(elf).description()).isEqualTo("Brave");
         elf.setDescription("Braver");
         assertThat(cache.dto(elf).description()).isEqualTo("Braver");
         assertThat(cache.dto(orc).description()).isEmpty();
-    }
-
-    @Test
-    void theCampaignIsForgottenBeforeAnyOtherWorkAfterTheCommit() {
-        cache.all(campaign);
-        boolean[] keptWhenTheOtherRan = {true};
-        TransactionSynchronizationManager.initSynchronization();
-        try {
-            // registered first, at the default order, as the fog's recalculation request is
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    keptWhenTheOtherRan[0] = cache.kept() > 0;
-                }
-            });
-            cache.changed(campaign);
-            TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
-        } finally {
-            TransactionSynchronizationManager.clearSynchronization();
-        }
-        assertThat(keptWhenTheOtherRan[0]).isFalse();
     }
 
     @Test
@@ -144,29 +78,6 @@ class TokenCacheTests {
             assertThat(cache.kept()).isOne();
         } finally {
             TransactionSynchronizationManager.setActualTransactionActive(false);
-        }
-    }
-
-    @Test
-    void aDeletedCampaignGoes() {
-        cache.all(campaign);
-        inTransaction(_ -> cache.deleted(campaign), true);
-        assertThat(cache.kept()).isZero();
-    }
-
-    /** Runs {@code work} as in a transaction, and commits it or rolls it back. */
-    private static void inTransaction(Consumer<Void> work, boolean commit) {
-        TransactionSynchronizationManager.initSynchronization();
-        try {
-            work.accept(null);
-            List<TransactionSynchronization> synchronizations = TransactionSynchronizationManager.getSynchronizations();
-            if (commit) {
-                synchronizations.forEach(TransactionSynchronization::afterCommit);
-            }
-            synchronizations.forEach(s -> s.afterCompletion(commit ? TransactionSynchronization.STATUS_COMMITTED
-                    : TransactionSynchronization.STATUS_ROLLED_BACK));
-        } finally {
-            TransactionSynchronizationManager.clearSynchronization();
         }
     }
 }

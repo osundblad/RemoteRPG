@@ -19,20 +19,16 @@ import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.InviteInfo;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
-import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.NoteDto;
 import se.eris.rrpg.remoterpg.dto.ParticipantDto;
 import se.eris.rrpg.remoterpg.dto.Presence;
 import se.eris.rrpg.remoterpg.dto.RejoinKeyResponse;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
-import se.eris.rrpg.remoterpg.dto.WallDto;
 import se.eris.rrpg.remoterpg.fog.FogContext;
-import se.eris.rrpg.remoterpg.repository.WallRepository;
 import se.eris.rrpg.remoterpg.dto.StrokeDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
-import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
 import se.eris.rrpg.remoterpg.repository.NoteRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
@@ -83,9 +79,7 @@ public class SessionService {
     private final TokenRepository tokens;
     private final StrokeRepository strokes;
     private final GameMapRepository maps;
-    private final WallRepository walls;
     private final NoteRepository notes;
-    private final MapObjectRepository objects;
     private final StoredImageRepository images;
     private final FogService fog;
     private final PresenceService presence;
@@ -100,16 +94,20 @@ public class SessionService {
     private final Users userService;
     /** The campaign's tokens as last saved, and their characters' descriptions. */
     private final TokenCache tokenCache;
+    private final WallCache wallCache;
+    private final ObjectCache objectCache;
 
     public SessionService(GameSessionRepository sessions, ParticipantRepository participants,
                           TokenRepository tokens, StrokeRepository strokes, GameMapRepository maps,
-                          WallRepository walls, NoteRepository notes, MapObjectRepository objects,
+                          NoteRepository notes,
                           StoredImageRepository images, FogService fog, PresenceService presence,
                           CampaignStates campaignStates, HitLocations hitLocations, CampaignStats campaignStats,
                           CampaignSkills campaignSkills, CampaignGears campaignGears, DiceRolls diceRolls,
                           AppUserRepository users, Users userService, SheetLayouts sheetLayouts,
-            TokenCache tokenCache) {
+            TokenCache tokenCache, WallCache wallCache, ObjectCache objectCache) {
         this.tokenCache = tokenCache;
+        this.wallCache = wallCache;
+        this.objectCache = objectCache;
         this.userService = userService;
         this.sheetLayouts = sheetLayouts;
         this.diceRolls = diceRolls;
@@ -119,9 +117,7 @@ public class SessionService {
         this.campaignStats = campaignStats;
         this.campaignSkills = campaignSkills;
         this.hitLocations = hitLocations;
-        this.walls = walls;
         this.notes = notes;
-        this.objects = objects;
         this.images = images;
         this.fog = fog;
         this.presence = presence;
@@ -244,6 +240,8 @@ public class SessionService {
         sessions.flush();
         fog.removeMaps(mapIds);
         tokenCache.deleted(sessionId);
+        wallCache.deleted(sessionId);
+        objectCache.deleted(sessionId);
         presence.removeSession(sessionId);
         diceRolls.forget(sessionId);
         sheetLayouts.forget(sessionId);
@@ -673,7 +671,7 @@ public class SessionService {
         GameMap map = maps.findById(mapId)
                 .filter(m -> m.getSessionId().equals(sessionId) && m.isRevealed())
                 .orElseThrow(() -> Errors.notFound("Map not found"));
-        return mapBoard(false, map, fog.previewContext(mapId, x, y, map.getDefaultVisionRadius()));
+        return mapBoard(false, map, fog.previewContext(map.getSessionId(), mapId, x, y, map.getDefaultVisionRadius()));
     }
 
     private MapBoardDto mapBoard(boolean seesAll, GameMap map) {
@@ -719,8 +717,7 @@ public class SessionService {
                         .map(StrokeDto::from)
                         .filter(s -> known.strokeVisible(s.playerDrawn(), s.points()))
                         .toList(),
-                walls.findByMapIdOrderByCreatedAt(mapId).stream()
-                        .map(WallDto::from)
+                wallCache.onMap(map.getSessionId(), mapId).stream()
                         .map(w -> seesAll ? w : known.playerView(w))
                         .filter(Objects::nonNull)
                         .toList(),
@@ -728,8 +725,7 @@ public class SessionService {
                         .filter(n -> seesAll || n.isRevealed())
                         .map(n -> seesAll ? NoteDto.from(n) : NoteDto.from(n).redacted())
                         .toList(),
-                objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(mapId).stream()
-                        .map(MapObjectDto::from)
+                objectCache.onMap(map.getSessionId(), mapId).stream()
                         .filter(o -> seesAll || known.objectVisible(o))
                         .toList(),
                 (seesAll ? fog.context(mapId) : known).toDto());

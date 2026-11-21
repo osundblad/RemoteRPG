@@ -17,10 +17,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 import se.eris.rrpg.remoterpg.domain.FogState;
 import se.eris.rrpg.remoterpg.domain.GameMap;
-import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.Stroke;
 import se.eris.rrpg.remoterpg.domain.TokenType;
-import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.FogDto;
 import se.eris.rrpg.remoterpg.dto.FogUpdate;
@@ -109,13 +107,17 @@ public class FogService {
     private final TransactionTemplate readOnly;
     /** The campaign's tokens as last saved, and their characters' descriptions. */
     private final TokenCache tokenCache;
+    private final WallCache wallCache;
+    private final ObjectCache objectCache;
 
     public FogService(GameMapRepository maps, FogStateRepository states, WallRepository walls,
                       TokenRepository tokens, StrokeRepository strokes, MapObjectRepository objects,
                       ApplicationEventPublisher events, PlatformTransactionManager transactions,
                       @Qualifier("fogExecutor") Executor fogExecutor,
-            TokenCache tokenCache) {
+            TokenCache tokenCache, WallCache wallCache, ObjectCache objectCache) {
         this.tokenCache = tokenCache;
+        this.wallCache = wallCache;
+        this.objectCache = objectCache;
         this.maps = maps;
         this.states = states;
         this.walls = walls;
@@ -443,10 +445,12 @@ public class FogService {
         SeenWalls seenWalls = state == null ? SeenWalls.none() : SeenWalls.fromBytes(state.getSeenWalls());
 
         // The board is read once, for the calculation and for what the players gain or lose by it.
-        // The tokens as committed, from the cache: a recalculation changes none (see TokenCache#committedOnMap).
-        Board board = new Board(walls.findByMapIdOrderByCreatedAt(id), tokenCache.committedOnMap(map.getSessionId(), id),
-                objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(id));
-        seenWalls.retain(board.walls().stream().map(Wall::getId).collect(Collectors.toSet())); // forget deleted walls
+        // As committed, from the board caches: a recalculation changes no tokens, walls or objects (see
+        // CampaignCache#committed), and every caller runs it after its own changes are committed, or makes none.
+        UUID sessionId = map.getSessionId();
+        Board board = new Board(wallCache.committedOnMap(sessionId, id), tokenCache.committedOnMap(sessionId, id),
+                objectCache.committedOnMap(sessionId, id));
+        seenWalls.retain(board.walls().stream().map(WallDto::id).collect(Collectors.toSet())); // forget deleted walls
         List<FogCalculator.Eye> eyes = board.tokens().stream()
                 .filter(token -> token.type() == TokenType.PC && token.visionRadius() > 0)
                 .map(token -> new FogCalculator.Eye(token.x(), token.y(), token.visionRadius()))
@@ -476,7 +480,7 @@ public class FogService {
     }
 
     /** A map's walls, tokens and objects, as a recalculation read them. */
-    private record Board(List<Wall> walls, List<TokenDto> tokens, List<MapObject> objects) {
+    private record Board(List<WallDto> walls, List<TokenDto> tokens, List<MapObjectDto> objects) {
     }
 
     /**
@@ -486,7 +490,7 @@ public class FogService {
      * fog of war.
      */
     @Transactional(readOnly = true)
-    public FogContext previewContext(UUID mapId, double x, double y, int radius) {
+    public FogContext previewContext(UUID sessionId, UUID mapId, double x, double y, int radius) {
         FogContext base = context(mapId);
         if (!base.enabled()) {
             return base;
@@ -494,8 +498,7 @@ public class FogService {
         FogGrid visible = base.visible().copy();
         FogGrid explored = base.explored().copy();
         SeenWalls seenWalls = SeenWalls.fromBytes(base.seenWalls().toBytes());
-        byte[] added = FogCalculator.see(walls.findByMapIdOrderByCreatedAt(mapId),
-                objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(mapId),
+        byte[] added = FogCalculator.see(wallCache.onMap(sessionId, mapId), objectCache.onMap(sessionId, mapId),
                 List.of(new FogCalculator.Eye(x, y, radius)), visible, seenWalls);
         explored.or(visible);
         // The sights are one record after another, so the preview's follow the players' own.
@@ -521,9 +524,10 @@ public class FogService {
     private FogUpdate diff(UUID mapId, FogContext before, FogContext after, FogDto dto, boolean hideStateTurns,
                            Board read) {
         // Without the recalculation's board, the change being sent may be in this transaction: read it from the database.
-        Board board = read != null ? read : new Board(walls.findByMapIdOrderByCreatedAt(mapId),
+        Board board = read != null ? read : new Board(
+                walls.findByMapIdOrderByCreatedAt(mapId).stream().map(WallDto::from).toList(),
                 tokens.findByMapIdOrderByCreatedAt(mapId).stream().map(tokenCache::dto).toList(),
-                objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(mapId));
+                objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(mapId).stream().map(MapObjectDto::from).toList());
         List<TokenDto> revealedTokens = new ArrayList<>();
         List<UUID> hiddenTokens = new ArrayList<>();
         for (TokenDto token : board.tokens()) {
@@ -555,26 +559,24 @@ public class FogService {
         // as a plain wall once its centre is explored.
         List<WallDto> revealedWalls = new ArrayList<>();
         List<UUID> hiddenWalls = new ArrayList<>();
-        for (Wall wall : board.walls()) {
-            WallDto full = WallDto.from(wall);
+        for (WallDto full : board.walls()) {
             WallDto was = before.playerView(full);
             WallDto is = after.playerView(full);
             if (is != null && !is.equals(was)) {
                 revealedWalls.add(is);
             } else if (was != null && is == null) {
-                hiddenWalls.add(wall.getId());
+                hiddenWalls.add(full.id());
             }
         }
         List<MapObjectDto> revealedObjects = new ArrayList<>();
         List<UUID> hiddenObjects = new ArrayList<>();
-        for (MapObject object : board.objects()) {
-            MapObjectDto dtoObject = MapObjectDto.from(object);
+        for (MapObjectDto dtoObject : board.objects()) {
             boolean was = before.objectVisible(dtoObject);
             boolean is = after.objectVisible(dtoObject);
             if (!was && is) {
                 revealedObjects.add(dtoObject);
             } else if (was && !is) {
-                hiddenObjects.add(object.getId());
+                hiddenObjects.add(dtoObject.id());
             }
         }
         return new FogUpdate(dto, revealedTokens, hiddenTokens, revealedStrokes, hiddenStrokes, revealedWalls,

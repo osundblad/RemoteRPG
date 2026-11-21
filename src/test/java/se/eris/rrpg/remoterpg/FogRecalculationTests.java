@@ -130,9 +130,26 @@ class FogRecalculationTests {
 
         fog.recalculateNow(mapId);
 
-        assertThat(reads("Wall")).isEqualTo(1);
-        assertThat(reads("Token")).isLessThanOrEqualTo(1); // none when the token cache holds the campaign already
-        assertThat(reads("MapObject")).isEqualTo(1);
+        // From the board caches: none when they hold the campaign already.
+        assertThat(reads("Wall")).isLessThanOrEqualTo(1);
+        assertThat(reads("Token")).isLessThanOrEqualTo(1);
+        assertThat(reads("MapObject")).isLessThanOrEqualTo(1);
+    }
+
+    @Test
+    void aRecalculationWithTheBoardInTheCachesReadsNone_andAWallChangeReadsTheWallsAlone() {
+        maps.updateFogSettings(gm, sessionId, mapId, new FogSettings(true, false));
+        fog.recalculateNow(mapId);
+        statistics().clear();
+
+        fog.recalculateNow(mapId);
+        assertThat(reads("Wall") + reads("Token") + reads("MapObject")).isZero();
+
+        wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(1500, 1000, 1500, 1100, WallKind.WALL));
+        statistics().clear();
+        fog.recalculateNow(mapId);
+        assertThat(reads("Wall")).isOne();
+        assertThat(reads("Token") + reads("MapObject")).isZero();
     }
 
     @Test

@@ -1,7 +1,7 @@
 package se.eris.rrpg.remoterpg.fog;
 
-import se.eris.rrpg.remoterpg.domain.MapObject;
-import se.eris.rrpg.remoterpg.domain.Wall;
+import se.eris.rrpg.remoterpg.dto.MapObjectDto;
+import se.eris.rrpg.remoterpg.dto.WallDto;
 
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -21,7 +21,7 @@ public final class FogCalculator {
     }
 
     /** The walls and objects that block or limit the PCs' view, as the calculation needs them. */
-    private record Scene(List<Wall> blocking, List<Segment> wallSegments, List<double[]> outlines,
+    private record Scene(List<WallDto> blocking, List<Segment> wallSegments, List<double[]> outlines,
                          List<Visibility.Darkness> darkness) {
     }
 
@@ -32,7 +32,7 @@ public final class FogCalculator {
      * Adds what the eyes see to {@code visible} and marks the walls they look at in {@code seenWalls}; returns their
      * fields of vision, encoded for the clients (see {@link Sights}).
      */
-    public static byte[] see(List<Wall> walls, List<MapObject> objects, List<Eye> eyes, FogGrid visible,
+    public static byte[] see(List<WallDto> walls, List<MapObjectDto> objects, List<Eye> eyes, FogGrid visible,
                              SeenWalls seenWalls) {
         Scene scene = scene(walls, objects);
         Set<Integer> seenObjects = new LinkedHashSet<>();
@@ -45,14 +45,14 @@ public final class FogCalculator {
         return Sights.encode(views);
     }
 
-    private static Scene scene(List<Wall> all, List<MapObject> mapObjects) {
-        List<Wall> blocking = all.stream().filter(Wall::blocksVision).toList();
-        List<Segment> wallSegments = blocking.stream().map(Wall::segment).toList();
+    private static Scene scene(List<WallDto> all, List<MapObjectDto> mapObjects) {
+        List<WallDto> blocking = all.stream().filter(WallDto::blocksVision).toList();
+        List<Segment> wallSegments = blocking.stream().map(WallDto::segment).toList();
         // Darkness hides itself as well as what lies behind it, so it never counts as an ordinary blocking object.
         List<double[]> outlines = mapObjects.stream()
-                .filter(o -> o.isBlocksVision() && !o.isDarkness()).map(o -> o.outline(SQUARE)).toList();
-        List<Visibility.Darkness> darkness = mapObjects.stream().filter(MapObject::isDarkness)
-                .map(o -> new Visibility.Darkness(o.outline(SQUARE), (double) o.getVisionLimit() * SQUARE)).toList();
+                .filter(o -> o.blocksVision() && !o.darkness()).map(o -> o.outline(SQUARE)).toList();
+        List<Visibility.Darkness> darkness = mapObjects.stream().filter(MapObjectDto::darkness)
+                .map(o -> new Visibility.Darkness(o.outline(SQUARE), (double) o.visionLimit() * SQUARE)).toList();
         return new Scene(blocking, wallSegments, outlines, darkness);
     }
 
@@ -81,11 +81,11 @@ public final class FogCalculator {
         // A line of sight reaches only as far into darkness as its vision limit, also from inside it.
         Visibility.Sight sight = Visibility.sight(x, y, radius, blockers, scene.darkness());
         visible.addPolygon(sight.polygon(), x, y, radius);
-        List<Wall> blocking = scene.blocking();
+        List<WallDto> blocking = scene.blocking();
         for (Visibility.Glimpse glimpse : sight.glimpses()) {
             if (glimpse.wall() < blocking.size()) {
-                Wall wall = blocking.get(glimpse.wall());
-                seenWalls.mark(wall.getId(), wall.length(), glimpse.from(), glimpse.to());
+                WallDto wall = blocking.get(glimpse.wall());
+                seenWalls.mark(wall.id(), wall.length(), glimpse.from(), glimpse.to());
             } else {
                 seenObjects.add(blockerObjects.get(glimpse.wall() - blocking.size()));
             }
