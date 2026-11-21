@@ -55,9 +55,14 @@ const DESTINATION_LABELS: Record<BackupDestination, string> = {
         <p class="last">
           @if (!s.last) {
             No backup yet.
-          } @else if (s.last.finishedAt === null) {
+          } @else if (s.last.finishedAt === null && s.running) {
             Backing up to {{ labels[s.last.destination ?? s.destination] }} since
             {{ s.last.startedAt | date: 'yyyy-MM-dd HH:mm' }}...
+          } @else if (s.last.finishedAt === null) {
+            <span class="failed"
+              >The backup started {{ s.last.startedAt | date: 'yyyy-MM-dd HH:mm' }} did not finish:
+              the backup service stopped while it ran.</span
+            >
           } @else if (s.last.succeeded) {
             Last backup {{ s.last.finishedAt | date: 'yyyy-MM-dd HH:mm' }}: {{ s.last.file }},
             {{ size(s.last.size) }}, in {{ labels[s.last.destination ?? s.destination] }}.
@@ -154,10 +159,13 @@ export class AdminBackups implements OnInit {
   protected readonly status = signal<BackupStatus | null>(null);
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
-  /** Whether a backup is being made right now. */
+  /**
+   * Whether a backup is being made right now: one started and not finished, while the backup service is seen running.
+   * One whose service stopped was cut short (the service says so once it runs again), and does not hold up another.
+   */
   protected readonly inProgress = computed(() => {
     const s = this.status();
-    return !!s?.last && s.last.finishedAt === null;
+    return !!s?.last && s.last.finishedAt === null && s.running;
   });
 
   constructor() {

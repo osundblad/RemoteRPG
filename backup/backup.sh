@@ -92,6 +92,17 @@ until echo "select 1 from backup_state;" | sql >/dev/null 2>&1; do
     log "Waiting for the database and its backup_state table"
     sleep 15
 done
+# A backup started and never finished was cut short: this container stopped (or was restarted) while it ran, as only
+# this container makes backups. Said so, so superadmins see it failed rather than "backing up" for good, and its
+# half-written file is removed.
+interrupted=$(echo "update backup_state set last_finished_at = now(), last_succeeded = false,
+        last_message = 'Interrupted: the backup service stopped while it ran'
+        where id = 1 and last_started_at is not null and last_finished_at is null
+        returning last_started_at;" | sql)
+if [ -n "$interrupted" ]; then
+    log "The backup started at $interrupted did not finish: the backup service stopped while it ran"
+fi
+rm -f "$GOOGLE_DRIVE_DIR"/.remoterpg-*.dump.part "$LOCAL_DIR"/.remoterpg-*.dump.part
 while true; do
     due=$(echo "update backup_state set seen_at = now(), google_drive_available = :'drive' where id = 1;
         select case

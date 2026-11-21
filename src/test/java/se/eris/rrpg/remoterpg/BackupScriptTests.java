@@ -1,0 +1,114 @@
+package se.eris.rrpg.remoterpg;
+
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.testcontainers.containers.Container.ExecResult;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.utility.DockerImageName;
+import org.testcontainers.utility.MountableFile;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.Statement;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * backup/backup.sh as the backup service runs it (docker-compose.yaml), in the Postgres image of that service, for a
+ * few seconds: how it finds the state a backup cut short left behind when it starts.
+ */
+class BackupScriptTests {
+
+    private static final String SCRIPT = "/backup.sh";
+    private static final String PART = "/backups/local/.remoterpg-2026-11-20-0400.dump.part";
+
+    static PostgreSQLContainer postgres;
+
+    @BeforeAll
+    static void start() {
+        postgres = new PostgreSQLContainer(DockerImageName.parse("postgres:18-alpine"))
+                .withDatabaseName("remoterpg")
+                .withEnv("PGDATABASE", "remoterpg")
+                .withEnv("PGUSER", "test")
+                .withEnv("PGTZ", "UTC")
+                // A nightly backup is due from midnight, and the state is of one started since: none starts here
+                .withEnv("BACKUP_HOUR", "0")
+                .withCopyFileToContainer(MountableFile.forHostPath("backup/backup.sh"), SCRIPT);
+        postgres.start();
+    }
+
+    @AfterAll
+    static void stop() {
+        postgres.stop();
+    }
+
+    @BeforeEach
+    void freshState() throws Exception {
+        execute("DROP TABLE IF EXISTS backup_state");
+        execute(Files.readString(Path.of("src/main/resources/db/migration/V83__backups.sql")));
+        postgres.execInContainer("sh", "-c", "rm -rf /backups && mkdir -p /backups/local /backups/google-drive");
+    }
+
+    @Test
+    void aBackupCutShortIsSaidToHaveFailed_andItsHalfWrittenFileRemoved() throws Exception {
+        execute("UPDATE backup_state SET last_started_at = now(), last_destination = 'LOCAL' WHERE id = 1");
+        postgres.execInContainer("touch", PART);
+
+        ExecResult run = runForAWhile();
+
+        assertThat(run.getStdout()).contains("did not finish");
+        assertThat(value("SELECT last_succeeded::text FROM backup_state")).isEqualTo("false");
+        assertThat(value("SELECT (last_finished_at IS NOT NULL)::text FROM backup_state")).isEqualTo("true");
+        assertThat(value("SELECT last_message FROM backup_state")).contains("Interrupted");
+        assertThat(postgres.execInContainer("test", "-e", PART).getExitCode()).isNotZero();
+    }
+
+    @Test
+    void aBackupThatFinishedIsLeftAsItWas() throws Exception {
+        execute("UPDATE backup_state SET last_started_at = now(), last_finished_at = now(), last_succeeded = true,"
+                + " last_file = 'remoterpg-2026-11-20-0400.dump' WHERE id = 1");
+
+        ExecResult run = runForAWhile();
+
+        assertThat(run.getStdout()).doesNotContain("did not finish");
+        assertThat(value("SELECT last_succeeded::text FROM backup_state")).isEqualTo("true");
+        assertThat(value("SELECT last_message FROM backup_state")).isNull();
+        assertThat(value("SELECT last_file FROM backup_state")).isEqualTo("remoterpg-2026-11-20-0400.dump");
+    }
+
+    /** With no backup yet the nightly one is due at once, and starts: how it goes, it is not one cut short. */
+    @Test
+    void noBackupYetIsNoneCutShort() throws Exception {
+        ExecResult run = runForAWhile();
+
+        assertThat(run.getStdout()).doesNotContain("did not finish");
+        assertThat(value("SELECT coalesce(last_message, '') FROM backup_state")).doesNotContain("Interrupted");
+        assertThat(value("SELECT (seen_at IS NOT NULL)::text FROM backup_state")).isEqualTo("true"); // it did start
+    }
+
+    /** Starts the script and stops it after a few seconds, in its first wait between looks. */
+    private static ExecResult runForAWhile() throws Exception {
+        return postgres.execInContainer("timeout", "5", "sh", SCRIPT);
+    }
+
+    private static void execute(String sql) throws Exception {
+        try (Connection c = connect(); Statement st = c.createStatement()) {
+            st.execute(sql);
+        }
+    }
+
+    private static String value(String sql) throws Exception {
+        try (Connection c = connect(); Statement st = c.createStatement(); ResultSet rs = st.executeQuery(sql)) {
+            return rs.next() ? rs.getString(1) : null;
+        }
+    }
+
+    private static Connection connect() throws Exception {
+        return DriverManager.getConnection(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+    }
+}

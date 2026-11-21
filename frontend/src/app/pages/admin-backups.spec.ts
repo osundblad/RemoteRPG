@@ -163,6 +163,33 @@ describe('AdminBackups', () => {
     expect(button(root).disabled).toBe(false);
   });
 
+  it('takes a backup whose service stopped while it ran for cut short, not for one under way', async () => {
+    vi.useFakeTimers();
+    const stopped = status({
+      running: false,
+      last: { ...status().last!, finishedAt: null, succeeded: null, file: null, size: null },
+    });
+    const backupStatus = vi.fn(() => of(stopped));
+    const { root } = await render(stopped, { backupStatus });
+
+    expect(root.textContent).not.toContain('Backing up');
+    expect(root.querySelector('.failed')?.textContent).toContain('did not finish');
+    expect(button(root).disabled).toBe(false);
+    await vi.advanceTimersByTimeAsync(BACKUP_POLL_MS * 3);
+    expect(backupStatus).toHaveBeenCalledTimes(1); // nothing to wait for, so no looking again
+  });
+
+  it('shows a backup started while its service runs as under way', async () => {
+    const { root } = await render(
+      status({
+        last: { ...status().last!, finishedAt: null, succeeded: null, file: null, size: null },
+      }),
+    );
+
+    expect(root.textContent).toContain('Backing up to Google Drive since');
+    expect(button(root).disabled).toBe(true);
+  });
+
   it('says so when only a superadmin may see the backups', async () => {
     const { root } = await render(
       new HttpErrorResponse({
