@@ -91,7 +91,8 @@ export class PaletteEditor {
     const colors = this.colors();
     const defaults = this.defaults();
     return (
-      colors.length === defaults.length && colors.every((c, i) => c.toLowerCase() === defaults[i])
+      colors.length === defaults.length &&
+      colors.every((c, i) => c.toLowerCase() === defaults[i].toLowerCase())
     );
   });
 }
