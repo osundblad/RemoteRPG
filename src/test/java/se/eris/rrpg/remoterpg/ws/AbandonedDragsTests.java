@@ -1,0 +1,116 @@
+package se.eris.rrpg.remoterpg.ws;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.messaging.Message;
+import org.springframework.messaging.simp.stomp.StompCommand;
+import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
+import org.springframework.messaging.support.MessageBuilder;
+import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.messaging.SessionDisconnectEvent;
+import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.TokenDto;
+import se.eris.rrpg.remoterpg.service.StoredPositions;
+import se.eris.rrpg.remoterpg.service.StoredPositions.Kind;
+
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicLong;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+/** A drag that ends without its final move is put right with where the item is stored, for everybody. */
+class AbandonedDragsTests {
+
+    private final AtomicLong now = new AtomicLong(1_000_000);
+    private final UnfinishedDrags drags = new UnfinishedDrags(now::get);
+    private final StoredPositions positions = mock(StoredPositions.class);
+    private final BoardEventPublisher publisher = mock(BoardEventPublisher.class);
+    private final CampaignOrder order = new CampaignOrder();
+    private final AbandonedDrags abandoned = new AbandonedDrags(drags, positions, publisher, order);
+
+    private final UUID alice = UUID.randomUUID();
+    private final UUID sessionId = UUID.randomUUID();
+    private final UUID mapId = UUID.randomUUID();
+    private final UUID pc = UUID.randomUUID();
+    private final BoardEvent stored = BoardEvent.tokenMoved(mapId, mock(TokenDto.class), true);
+
+    private void step(UUID item, String socket) {
+        drags.moved(alice, item, Kind.TOKEN, sessionId, mapId, socket, false);
+    }
+
+    private static SessionDisconnectEvent closed(String socketId) {
+        StompHeaderAccessor headers = StompHeaderAccessor.create(StompCommand.DISCONNECT);
+        headers.setSessionId(socketId);
+        Message<byte[]> message = MessageBuilder.createMessage(new byte[0], headers.getMessageHeaders());
+        return new SessionDisconnectEvent(new Object(), message, socketId, CloseStatus.GOING_AWAY);
+    }
+
+    @Test
+    void aClosedConnectionsDragIsPutRight_andOnlyItsOwn() {
+        UUID crate = UUID.randomUUID();
+        step(pc, "s1");
+        step(crate, "s2");
+        when(positions.settled(sessionId, mapId, Kind.TOKEN, pc)).thenReturn(stored);
+
+        abandoned.onDisconnect(closed("s1"));
+
+        verify(publisher).publish(sessionId, stored);
+        verify(positions, never()).settled(sessionId, mapId, Kind.TOKEN, crate);
+        assertThat(drags.from("s1")).isEmpty();
+        assertThat(drags.from("s2")).hasSize(1);
+        assertThat(order.remembered()).isZero(); // the campaign's turn was taken and ended
+    }
+
+    @Test
+    void aDragThatEndedWithItsFinalMoveIsLeftAlone() {
+        step(pc, "s1");
+        drags.moved(alice, pc, Kind.TOKEN, sessionId, mapId, "s1", true);
+
+        abandoned.onDisconnect(closed("s1"));
+        abandoned.sweep();
+
+        verifyNoInteractions(positions, publisher);
+    }
+
+    @Test
+    void theSweepPutsRightOnlyDragsThatSentNothingForLong() {
+        UUID crate = UUID.randomUUID();
+        step(pc, "s1");
+        now.addAndGet(AbandonedDrags.IDLE_MS - 5_000);
+        step(crate, "s1"); // held still lately: not abandoned
+        now.addAndGet(5_001);
+        when(positions.settled(sessionId, mapId, Kind.TOKEN, pc)).thenReturn(stored);
+
+        abandoned.sweep();
+
+        verify(publisher).publish(sessionId, stored);
+        verify(positions, never()).settled(sessionId, mapId, Kind.TOKEN, crate);
+        assertThat(drags.from("s1")).extracting(UnfinishedDrags.Drag::itemId).containsExactly(crate);
+    }
+
+    @Test
+    void anItemDeletedMeanwhileSendsNothing() {
+        step(pc, "s1");
+
+        abandoned.onDisconnect(closed("s1"));
+
+        verify(publisher, never()).publish(any(), any());
+        assertThat(drags.from("s1")).isEmpty();
+    }
+
+    @Test
+    void aFailureIsNotPassedOnAndEndsTheTurn() {
+        step(pc, "s1");
+        when(positions.settled(sessionId, mapId, Kind.TOKEN, pc)).thenThrow(new IllegalStateException("database"));
+
+        abandoned.onDisconnect(closed("s1"));
+
+        assertThat(order.remembered()).isZero();
+        assertThat(drags.from("s1")).isEmpty();
+    }
+}
