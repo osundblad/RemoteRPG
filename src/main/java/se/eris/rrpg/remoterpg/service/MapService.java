@@ -195,7 +195,7 @@ public class MapService {
 
     public BoardEvent updateFogSettings(ParticipantPrincipal actor, UUID sessionId, UUID mapId, FogSettings cmd) {
         GameMap map = access.gmMap(actor, sessionId, mapId);
-        FogContext before = fog.context(mapId);
+        FogContext before = fog.lockedContext(mapId);
         boolean wasFog = map.isFogEnabled();
         boolean wasAuto = map.isAutoRecalculateFog();
         map.setFogEnabled(cmd.fogEnabled());
@@ -264,7 +264,7 @@ public class MapService {
         if (width < 100 || height < 100 || width > MAX_WORLD_SIZE || height > MAX_WORLD_SIZE) {
             throw Errors.badRequest("Map size must be between 100 and " + MAX_WORLD_SIZE + " pixels");
         }
-        FogContext before = fog.context(mapId);
+        FogContext before = fog.lockedContext(mapId);
         map.setMapImageId(imageId);
         map.setImageScale(1.0); // a new picture starts at its natural size and place
         map.setImageOffsetX(0);
@@ -322,7 +322,7 @@ public class MapService {
                 && originX == map.getOriginX() && originY == map.getOriginY()) {
             return BoardEvent.mapUpdated(MapDto.from(map));
         }
-        FogContext before = fog.context(mapId);
+        FogContext before = fog.lockedContext(mapId);
         int oldOriginX = map.getOriginX();
         int oldOriginY = map.getOriginY();
         int oldWidth = map.getWorldWidth();

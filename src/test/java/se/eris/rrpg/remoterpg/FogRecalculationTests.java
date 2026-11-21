@@ -9,6 +9,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.event.EventListener;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import se.eris.rrpg.remoterpg.domain.FogState;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
@@ -18,7 +21,9 @@ import se.eris.rrpg.remoterpg.dto.AddWallCommand;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
+import se.eris.rrpg.remoterpg.dto.FogUpdate;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
+import se.eris.rrpg.remoterpg.dto.RevealTokenCommand;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SetVisionCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
@@ -32,6 +37,11 @@ import se.eris.rrpg.remoterpg.service.WallCommands;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -72,6 +82,10 @@ class FogRecalculationTests {
     FogService fog;
     @Autowired
     EntityManagerFactory factory;
+    @Autowired
+    PlatformTransactionManager transactions;
+    @Autowired
+    JdbcTemplate jdbc;
 
     ParticipantPrincipal gm;
     UUID sessionId;
@@ -167,5 +181,79 @@ class FogRecalculationTests {
         // What was kept is what is stored: read back, it is the same.
         fog.invalidate(new FogChanged(sessionId, mapId, null, null));
         assertThat(fog.context(mapId).toDto()).isEqualTo(kept);
+    }
+
+    /**
+     * The GM's recalculation and another at the same moment (an automatic one on its own thread, say): the second
+     * waits for the first, and tells the players what changed since the first, not since before either. A goblin the
+     * first one showed and the second hid again is hidden for the players.
+     */
+    @Test
+    void aRecalculationWaitingForAnotherTellsThePlayersWhatChangedSinceThatOne() throws Exception {
+        UUID goblin = tokenCommands.addToken(gm, sessionId, mapId,
+                new AddTokenCommand(TokenType.NPC, "Goblin", null, 210, 1000, "#00ff00", null, null)).token().id();
+        tokenCommands.setTokenRevealed(gm, sessionId, mapId, new RevealTokenCommand(goblin, true));
+        maps.updateFogSettings(gm, sessionId, mapId, new FogSettings(true, false)); // the goblin is out of sight
+        tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, 210, 800, null, true));
+        int sent = recorder.changes.size();
+
+        TransactionTemplate transaction = new TransactionTemplate(transactions);
+        CountDownLatch computed = new CountDownLatch(1);
+        CountDownLatch commit = new CountDownLatch(1);
+        ExecutorService threads = Executors.newFixedThreadPool(2);
+        try {
+            Future<?> first = threads.submit(() -> transaction.executeWithoutResult(_ -> {
+                fog.recalculateNow(mapId); // the PC sees the goblin
+                computed.countDown();
+                awaitQuietly(commit);
+            }));
+            assertThat(computed.await(10, TimeUnit.SECONDS)).isTrue();
+            tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, 210, 210, null, true));
+            // Out of sight again, once the first is saved
+            Future<?> second = threads.submit(() -> transaction.executeWithoutResult(_ -> fog.recalculateNow(mapId)));
+            awaitALockWaitedFor();
+            commit.countDown();
+            first.get(10, TimeUnit.SECONDS);
+            second.get(10, TimeUnit.SECONDS);
+        } finally {
+            commit.countDown();
+            threads.shutdownNow();
+        }
+
+        // The players follow what they are told, one change after the other
+        boolean seen = false;
+        int told = 0;
+        for (FogChanged change : recorder.changes.subList(sent, recorder.changes.size())) {
+            if (!change.mapId().equals(mapId) || change.players() == null) {
+                continue;
+            }
+            FogUpdate update = change.players().fogUpdate();
+            if (update.revealedTokens().stream().anyMatch(t -> t.id().equals(goblin))) {
+                seen = true;
+            }
+            if (update.hiddenTokenIds().contains(goblin)) {
+                seen = false;
+            }
+            told++;
+        }
+        assertThat(told).isEqualTo(2);
+        assertThat(seen).as("the goblin is still shown to the players").isFalse();
+    }
+
+    /** Waits until a transaction waits for a lock another one holds. */
+    private void awaitALockWaitedFor() throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (jdbc.queryForObject("select count(*) from pg_locks where not granted", Integer.class) == 0) {
+            assertThat(System.nanoTime()).as("a transaction waiting for a lock").isLessThan(deadline);
+            Thread.sleep(5);
+        }
+    }
+
+    private static void awaitQuietly(CountDownLatch latch) {
+        try {
+            latch.await(10, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 }

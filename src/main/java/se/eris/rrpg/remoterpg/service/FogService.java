@@ -138,6 +138,17 @@ public class FogService {
         return known(mapId).revealed();
     }
 
+    /**
+     * Takes the map's fog turn for the rest of the transaction, then gives what the players know of its fog now. Every
+     * change of the fog takes the turn before it reads what the players knew: two at once (the GM's and an automatic
+     * one, say) then follow one another, and the second tells the players what changed since the first, rather than
+     * since before either. Read from what is stored, not the cache, which learns of a change only after it commits.
+     */
+    public FogContext lockedContext(UUID mapId) {
+        maps.lockForFog(mapId);
+        return maps.findById(mapId).map(this::load).orElseGet(FogContext::disabled);
+    }
+
     /** Whether the players are not told how many turns the states on the map's PCs and NPCs have left. */
     @Transactional(propagation = Propagation.SUPPORTS)
     public boolean stateTurnsHidden(UUID mapId) {
@@ -244,20 +255,22 @@ public class FogService {
     /** The automatic recalculation itself, in a transaction of its own; the settings may have changed meanwhile. */
     private void recalculateIfAutomatic(UUID mapId) {
         long changesBefore = changeCount(mapId);
+        FogContext before = lockedContext(mapId);
         maps.findById(mapId)
                 .filter(map -> map.isFogEnabled() && map.isAutoRecalculateFog())
-                .ifPresent(map -> recalculate(map, context(mapId), changesBefore, true));
+                .ifPresent(map -> recalculate(map, before, changesBefore, true));
     }
 
     /** The GM's "recalculate" button. */
     public void recalculateNow(UUID mapId) {
         long changesBefore = changeCount(mapId);
+        FogContext before = lockedContext(mapId);
         GameMap map = maps.findById(mapId).orElseThrow(() -> Errors.notFound("Map not found"));
         if (!map.isFogEnabled()) {
             throw Errors.badRequest("Fog of war is not enabled");
         }
         // Sent even when nothing changed: the GM's button also brings every client up to date.
-        recalculate(map, context(mapId), changesBefore, false);
+        recalculate(map, before, changesBefore, false);
     }
 
     /**
@@ -267,11 +280,11 @@ public class FogService {
      */
     public void resetExploration(UUID mapId) {
         long changesBefore = changeCount(mapId);
+        FogContext before = lockedContext(mapId);
         GameMap map = maps.findById(mapId).orElseThrow(() -> Errors.notFound("Map not found"));
         if (!map.isFogEnabled()) {
             throw Errors.badRequest("Fog of war is not enabled");
         }
-        FogContext before = context(mapId);
         states.findById(mapId).ifPresent(states::delete);
         states.flush();
         if (map.isAutoRecalculateFog()) {
@@ -283,7 +296,7 @@ public class FogService {
 
     /**
      * Reacts to changed fog rules. {@code before} is what the players saw before the change, captured by the caller
-     * before it modified the map.
+     * with {@link #lockedContext} before it modified the map.
      */
     public void onSettingsChanged(GameMap map, FogContext before, boolean wasFog, boolean wasAuto) {
         UUID sessionId = map.getSessionId();
@@ -301,7 +314,10 @@ public class FogService {
         }
     }
 
-    /** A new board size makes the old bitmaps meaningless: forget them and start over. */
+    /**
+     * A new board size makes the old bitmaps meaningless: forget them and start over. {@code before} is what the
+     * players saw, captured by the caller with {@link #lockedContext} before it modified the map.
+     */
     public void onWorldSizeChanged(GameMap map, FogContext before) {
         long changesBefore = changeCount(map.getId());
         states.findById(map.getId()).ifPresent(states::delete);
@@ -317,7 +333,8 @@ public class FogService {
      * The board grew or shrank by whole squares and now covers {@code map}'s new area; it used to start at {@code
      * (oldOriginX, oldOriginY)} and be {@code oldWidth} by {@code oldHeight}. Nothing on the board moved, so what the
      * PCs have seen and explored on the kept part is carried over to the new bitmaps; new squares start unexplored.
-     * The fields of vision are not recalculated, so resizing the board never reveals anything new.
+     * The fields of vision are not recalculated, so resizing the board never reveals anything new. {@code before} is
+     * what the players saw, captured by the caller with {@link #lockedContext} before it modified the map.
      */
     public void onBoardResized(GameMap map, FogContext before, int oldOriginX, int oldOriginY, int oldWidth,
                              int oldHeight) {
@@ -353,7 +370,8 @@ public class FogService {
      * Calculates what the PCs see and have explored, stores it and tells everybody. An automatic recalculation
      * ({@code skipUnchanged}) whose result is what is stored already stores and sends nothing: the GM moving a wall
      * or door no PC can see, for one. {@code changesBefore} is how many changes the map had had before the caller read
-     * it, for keeping the result in the cache (see {@link #invalidate}).
+     * it, for keeping the result in the cache (see {@link #invalidate}). The caller has taken the map's fog turn (see
+     * {@link #lockedContext}) before it read {@code before}.
      */
     private void recalculate(GameMap map, FogContext before, long changesBefore, boolean skipUnchanged) {
         UUID id = map.getId();
@@ -362,7 +380,7 @@ public class FogService {
         int width = map.getWorldWidth();
         int height = map.getWorldHeight();
 
-        // Lock the row so two simultaneous recalculations cannot overwrite each other's explored cells.
+        // Already in the map's fog turn; locking the row too keeps it so for whatever else writes it.
         FogState state = states.lockByMapId(id).orElse(null);
         FogGrid explored = state == null ? FogGrid.empty(originX, originY, width, height)
                 : FogGrid.fromBytes(originX, originY, width, height, state.getExplored());
