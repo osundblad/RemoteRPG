@@ -698,12 +698,19 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
     this.rawText.set(draft ? tableJson(draft) : '');
   }
 
+  /**
+   * Saves the open table or form. What is typed while the save is under way stays, and shows as unsaved against what
+   * was saved; a save that ends after another table or form was opened (its changes discarded) leaves that one as it
+   * is, and only renames what it renamed in the lists.
+   */
   protected async save(): Promise<void> {
     if (this.savedForm()) {
       await this.saveForm();
       return;
     }
+    const opened = this.saved();
     const draft = this.draft();
+    const raw = this.rawText();
     const name = this.selected();
     if (!draft || !name || this.rawError()) {
       return;
@@ -714,18 +721,26 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
       const saved = await firstValueFrom(
         this.api.saveTable(this.projectId, name, withStoredNames(draft)),
       );
-      this.saved.set(saved);
-      this.draft.set(saved.table);
-      this.syncRaw();
+      if (this.saved() === opened) {
+        this.saved.set(saved);
+        if (this.draft() === draft && this.rawText() === raw) {
+          this.draft.set(saved.table);
+          this.syncRaw();
+        }
+        if (saved.name !== name) {
+          this.selected.set(saved.name);
+        }
+      }
       if (saved.name !== name) {
-        this.selected.set(saved.name);
         if (this.rollTable() === name) {
           this.rollTable.set(saved.name);
         }
         await this.loadTables();
       }
     } catch (e) {
-      this.saveError.set(errorText(e, 'Could not save the table.'));
+      if (this.saved() === opened) {
+        this.saveError.set(errorText(e, 'Could not save the table.'));
+      }
     } finally {
       this.saving.set(false);
     }
@@ -734,17 +749,26 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
   private async saveForm(): Promise<void> {
     const form = this.savedForm();
     const content = this.formDraft();
+    const nameDraft = this.formNameDraft();
     if (!form || content === null) {
       return;
     }
-    const newName = toFormName(this.formNameDraft()) || form.name;
+    const newName = toFormName(nameDraft) || form.name;
     this.saving.set(true);
     this.saveError.set(null);
     try {
       const saved = await firstValueFrom(
         this.api.saveForm(this.projectId, form.name, newName, content),
       );
-      this.showForm(saved, false);
+      if (this.savedForm() === form) {
+        if (this.formDraft() === content && this.formNameDraft() === nameDraft) {
+          this.showForm(saved, false);
+        } else {
+          // Typed on meanwhile: what was typed stays, unsaved against what was saved
+          this.savedForm.set(saved);
+          this.selected.set(saved.name);
+        }
+      }
       if (saved.name !== form.name) {
         if (this.rollTable() === form.name) {
           this.rollTable.set(saved.name);
@@ -752,7 +776,9 @@ export class GeneratorProjectPage implements OnInit, HasUnsavedChanges {
         await this.loadTables();
       }
     } catch (e) {
-      this.saveError.set(errorText(e, 'Could not save the form.'));
+      if (this.savedForm() === form) {
+        this.saveError.set(errorText(e, 'Could not save the form.'));
+      }
     } finally {
       this.saving.set(false);
     }
