@@ -171,6 +171,7 @@ interface PendingHp {
       @if (draft(); as d) {
         <app-character-sheet-form
           [draft]="d"
+          [layout]="formLayout()"
           (draftChange)="draft.set($event)"
           [stats]="stats()"
           [skills]="skills()"
@@ -637,6 +638,14 @@ export class CharacterSheetPanel {
       ? effectiveLayout(this.panelLayout(), catalog, { complete: false })
       : effectiveLayout(this.layout(), catalog);
   });
+  /** The full sheet's layout, which Edit sheet follows wherever it is open. */
+  protected readonly formLayout = computed(() =>
+    effectiveLayout(this.layout(), {
+      stats: this.stats(),
+      skills: this.skills(),
+      hitPoints: this.hitPoints(),
+    }),
+  );
   /**
    * The sections the panel's own layout leaves to the full sheet that have something on this sheet; in the designer,
    * every one, as it designs for all sheets.

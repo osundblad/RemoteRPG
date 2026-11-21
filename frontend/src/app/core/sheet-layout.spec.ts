@@ -279,6 +279,17 @@ describe('sheet layouts', () => {
       });
       expect(nodeStyle(part('weapons', { columns: 3 }), null)).toEqual({});
     });
+
+    it('leave a fixed height out for a form, keeping the width', () => {
+      const fixed = part('skills', {
+        height: { mode: 'fixed', value: 40 },
+        width: { mode: 'fixed', value: 300 },
+      });
+      expect(nodeStyle(fixed, 'column', { fixedHeight: false })).toEqual({
+        width: '300px',
+        'max-width': '100%',
+      });
+    });
   });
 
   describe('edited', () => {

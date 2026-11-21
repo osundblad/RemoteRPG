@@ -799,11 +799,13 @@ export function boxStyle(node: SheetLayoutBox): Record<string, string> {
 
 /**
  * The CSS a component gets in its box ({@code parent}: the box's orientation, null for the layout itself): its width,
- * weight, wrapping point and height, as in Android's LinearLayout, and how many columns its items take.
+ * weight, wrapping point and height, as in Android's LinearLayout, and how many columns its items take. Without
+ * {@code fixedHeight} (a form, which must not hide what it holds) a fixed height is left out.
  */
 export function nodeStyle(
   node: SheetLayoutNode,
   parent: SheetLayoutBox['orientation'] | null,
+  options: { fixedHeight?: boolean } = {},
 ): Record<string, string> {
   const style: Record<string, string> = {};
   const width = node.width?.mode ?? 'fill';
@@ -840,7 +842,7 @@ export function nodeStyle(
       style['flex'] = '1 1 auto';
     }
   }
-  if (height === 'fixed' && node.height?.value) {
+  if (height === 'fixed' && node.height?.value && options.fixedHeight !== false) {
     style['height'] = `${node.height.value}px`;
     style['overflow'] = 'auto';
     style['flex-shrink'] = '0';

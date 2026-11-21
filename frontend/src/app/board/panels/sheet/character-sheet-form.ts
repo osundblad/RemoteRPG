@@ -3,12 +3,37 @@ import { fillDerived } from '../../../core/derived-references';
 import { describeGear, gearOfKind, MAX_GEAR_NAME } from '../../../core/gear';
 import { fileData, readGearFiles } from '../../../core/gear-files';
 import { tableOf } from '../../../core/hit-tables';
-import { CampaignSkill, CampaignStat, CharacterSheet, Gear, HitPoints } from '../../../core/models';
+import { NgTemplateOutlet } from '@angular/common';
+import {
+  CampaignSkill,
+  CampaignStat,
+  CharacterSheet,
+  Gear,
+  HitLocation,
+  HitPoints,
+  SheetLayout,
+  SheetLayoutNode,
+  SheetValue,
+} from '../../../core/models';
+import {
+  DEFAULT_LAYOUT,
+  HP_TOTAL,
+  hpOfPart,
+  orderedStats,
+  partLabel,
+  placedItems,
+  sectionOf,
+  statOfPart,
+  statOrder,
+  valueOfPart,
+} from '../../../core/sheet-layout';
 import { MAX_SHEET_VALUE } from '../../../core/sheet-yaml';
 import { GearEditor, MAX_GEAR } from '../../../ui/gear-editor';
 import { GearPicker } from '../../../ui/gear-picker';
 import { Icon } from '../../../ui/icon';
 import { SheetSection } from '../sheet-section';
+import { SheetDerivedValues } from './sheet-derived-values';
+import { SheetLayoutView } from './sheet-layout-view';
 import { editedLocations, editsTotal, SheetDraft } from './sheet-draft';
 import { armorUsed, gearLocationsOf } from './sheet-rules';
 import { HP_LIST_STYLES, STATS_GRID_STYLES } from './sheet-styles';
@@ -52,179 +77,266 @@ const GEAR_SECTIONS = [
  */
 @Component({
   selector: 'app-character-sheet-form',
-  imports: [GearEditor, GearPicker, Icon, SheetSection],
+  imports: [
+    GearEditor,
+    GearPicker,
+    Icon,
+    NgTemplateOutlet,
+    SheetDerivedValues,
+    SheetLayoutView,
+    SheetSection,
+  ],
   template: `
     @let d = draft();
     <div class="edit" role="group" aria-label="Edit sheet">
-      <label class="description"
-        >Description
-        <textarea
-          rows="4"
-          maxlength="2000"
-          placeholder="Markdown"
-          [value]="d.description"
-          (input)="editDraft({ description: valueOf($event) })"
-        ></textarea>
-      </label>
-      @if (stats().length) {
-        <app-sheet-section heading="Stats" rememberAs="stats">
-          <div class="stats">
-            @for (stat of stats(); track stat.id) {
-              <label [title]="stat.name">
-                <span>{{ stat.abbreviation }}</span>
-                <input
-                  type="number"
-                  min="0"
-                  [max]="maxValue"
-                  [attr.aria-label]="stat.name"
-                  [value]="d.stats[stat.id!] ?? ''"
-                  (input)="editStat(stat.id!, $event)"
-                />
-              </label>
-            }
-          </div>
-        </app-sheet-section>
-      }
-      <app-sheet-section heading="Skills" rememberAs="skills">
-        <ul class="skills" aria-label="Skills">
-          @for (skill of d.skills; track $index; let i = $index) {
-            <li>
-              <input
-                type="text"
-                maxlength="60"
-                placeholder="Skill"
-                aria-label="Skill name"
-                [value]="skill.name"
-                (input)="editSkill(i, { name: valueOf($event) })"
+      <app-sheet-layout-view
+        [layout]="layout()"
+        [partTemplate]="part"
+        [shown]="shownNode"
+        [fitContent]="true"
+      />
+      <!-- A part of the sheet, edited where the full sheet's layout puts it. -->
+      <ng-template #part let-node>
+        @switch (sectionOf(node.part)) {
+          @case ('description') {
+            <label class="description"
+              >Description
+              <textarea
+                rows="4"
+                maxlength="2000"
+                placeholder="Markdown"
+                [value]="d.description"
+                (input)="editDraft({ description: valueOf($event) })"
+              ></textarea>
+            </label>
+          }
+          @case ('stats') {
+            <app-sheet-section heading="Stats" rememberAs="stats" [hideHeading]="!!node.hideTitle">
+              <ng-container
+                *ngTemplateOutlet="statInputs; context: { $implicit: sectionStats() }"
               />
+            </app-sheet-section>
+          }
+          @case ('stat') {
+            @if (statOf(node.part); as stat) {
+              <ng-container *ngTemplateOutlet="statInputs; context: { $implicit: [stat] }" />
+            }
+          }
+          @case ('value') {
+            @if (derivedValueOf(node.part); as value) {
+              <div
+                class="derived"
+                title="Worked out from the sheet when it is saved; not edited here"
+              >
+                <app-sheet-derived-values [section]="value.section" [values]="[value]" />
+              </div>
+            }
+          }
+          @case ('skills') {
+            @if (node.part === 'skills') {
+              <app-sheet-section
+                heading="Skills"
+                rememberAs="skills"
+                [hideHeading]="!!node.hideTitle"
+              >
+                <ul class="skills" aria-label="Skills">
+                  @for (skill of d.skills; track $index; let i = $index) {
+                    <li>
+                      <input
+                        type="text"
+                        maxlength="60"
+                        placeholder="Skill"
+                        aria-label="Skill name"
+                        [value]="skill.name"
+                        (input)="editSkill(i, { name: valueOf($event) })"
+                      />
+                      <input
+                        type="number"
+                        min="0"
+                        [max]="maxValue"
+                        [attr.aria-label]="'Value of ' + (skill.name || 'the skill')"
+                        [value]="skill.value"
+                        (input)="editSkill(i, { value: valueOf($event) })"
+                      />
+                      @if (trackExperience()) {
+                        <input
+                          type="number"
+                          class="xp-field"
+                          min="0"
+                          placeholder="XP"
+                          title="Experience"
+                          [attr.aria-label]="'Experience in ' + (skill.name || 'the skill')"
+                          [value]="skill.experience"
+                          (input)="editSkill(i, { experience: valueOf($event) })"
+                        />
+                        @if (isGm()) {
+                          <input
+                            type="number"
+                            class="xp-field held-field"
+                            min="0"
+                            placeholder="Held"
+                            title="Experience held back from the player"
+                            [attr.aria-label]="'Held experience in ' + (skill.name || 'the skill')"
+                            [value]="skill.held"
+                            (input)="editSkill(i, { held: valueOf($event) })"
+                          />
+                        }
+                      }
+                      <button
+                        type="button"
+                        class="trash"
+                        [attr.aria-label]="'Remove ' + (skill.name || 'skill')"
+                        title="Remove the skill"
+                        (click)="removeSkill(i)"
+                      >
+                        <app-icon name="trash" [size]="16" />
+                      </button>
+                    </li>
+                  }
+                </ul>
+                <button type="button" class="small add-skill" (click)="addSkill()">
+                  Add skill
+                </button>
+              </app-sheet-section>
+            } @else {
+              <!-- Every skill is edited in Skills: a skill's group follows its name, which is typed there. -->
+              <p class="group-note">{{ partLabel(node.part) }}: edited in Skills</p>
+            }
+          }
+          @case ('hp') {
+            <app-sheet-section
+              heading="Hit points"
+              rememberAs="hp"
+              [hideHeading]="!!node.hideTitle"
+            >
+              @if (tableChoices().length) {
+                <label class="table">
+                  Hit locations
+                  <select aria-label="Hit location table" (change)="setTable($event)">
+                    @for (table of tableChoices(); track table.id) {
+                      <option [value]="table.id" [selected]="table === editTable()">
+                        {{ table.name }}
+                      </option>
+                    }
+                  </select>
+                </label>
+              }
+              @if (sectionTotal() || sectionLocations().length) {
+                <ng-container
+                  *ngTemplateOutlet="
+                    hpInputs;
+                    context: { total: sectionTotal(), locations: sectionLocations(), columns: true }
+                  "
+                />
+              }
+            </app-sheet-section>
+          }
+          @case ('hp-row') {
+            @if (hpRowShown(node.part)) {
+              <ng-container
+                *ngTemplateOutlet="
+                  hpInputs;
+                  context: {
+                    total: isTotalPart(node.part),
+                    locations: locationsOf(node.part),
+                    columns: false,
+                  }
+                "
+              />
+            }
+          }
+          @case ('gear') {
+            <ng-container *ngTemplateOutlet="gearEdit; context: { $implicit: gearSections[0] }" />
+          }
+          @case ('weapons') {
+            <ng-container *ngTemplateOutlet="gearEdit; context: { $implicit: gearSections[1] }" />
+          }
+        }
+      </ng-template>
+      <ng-template #statInputs let-shownStats>
+        <div class="stats">
+          @for (stat of shownStats; track stat.id) {
+            <label [title]="stat.name">
+              <span>{{ stat.abbreviation }}</span>
               <input
                 type="number"
                 min="0"
                 [max]="maxValue"
-                [attr.aria-label]="'Value of ' + (skill.name || 'the skill')"
-                [value]="skill.value"
-                (input)="editSkill(i, { value: valueOf($event) })"
+                [attr.aria-label]="stat.name"
+                [value]="d.stats[stat.id!] ?? ''"
+                (input)="editStat(stat.id!, $event)"
               />
-              @if (trackExperience()) {
+            </label>
+          }
+        </div>
+      </ng-template>
+      <ng-template #hpInputs let-total="total" let-locations="locations" let-columns="columns">
+        <ul class="hp" aria-label="Max hit points">
+          @if (total) {
+            <li>
+              <span class="name">Total HP</span>
+              <input
+                type="number"
+                min="0"
+                [max]="maxValue"
+                aria-label="Max HP of Total HP"
+                [value]="d.total"
+                (input)="editDraft({ total: valueOf($event) })"
+              />
+              @if (totalArmor()) {
                 <input
                   type="number"
-                  class="xp-field"
+                  class="ap-field"
                   min="0"
-                  placeholder="XP"
-                  title="Experience"
-                  [attr.aria-label]="'Experience in ' + (skill.name || 'the skill')"
-                  [value]="skill.experience"
-                  (input)="editSkill(i, { experience: valueOf($event) })"
+                  [max]="maxValue"
+                  placeholder="AP"
+                  title="Base armor points"
+                  aria-label="AP of Total HP"
+                  [value]="d.totalAp"
+                  (input)="editDraft({ totalAp: valueOf($event) })"
                 />
-                @if (isGm()) {
-                  <input
-                    type="number"
-                    class="xp-field held-field"
-                    min="0"
-                    placeholder="Held"
-                    title="Experience held back from the player"
-                    [attr.aria-label]="'Held experience in ' + (skill.name || 'the skill')"
-                    [value]="skill.held"
-                    (input)="editSkill(i, { held: valueOf($event) })"
-                  />
-                }
               }
-              <button
-                type="button"
-                class="trash"
-                [attr.aria-label]="'Remove ' + (skill.name || 'skill')"
-                title="Remove the skill"
-                (click)="removeSkill(i)"
-              >
-                <app-icon name="trash" [size]="16" />
-              </button>
+            </li>
+          }
+          @if (columns && locations.length) {
+            <li class="hp-columns" aria-hidden="true">
+              <span class="spacer-col"></span>
+              <span class="hp-col">HP</span>
+              @if (locationArmor()) {
+                <span class="ap-col">AP</span>
+              }
+            </li>
+          }
+          @for (location of locations; track location.id) {
+            <li>
+              <span class="name">{{ location.name }}</span>
+              <input
+                type="number"
+                min="0"
+                [max]="maxValue"
+                [attr.placeholder]="columns ? null : 'HP'"
+                [attr.aria-label]="'Max HP of ' + location.name"
+                [value]="d.locations[location.id!] ?? ''"
+                (input)="editLocation(location.id!, $event)"
+              />
+              @if (locationArmor()) {
+                <input
+                  type="number"
+                  class="ap-field"
+                  min="0"
+                  [max]="maxValue"
+                  placeholder="AP"
+                  title="Base armor points"
+                  [attr.aria-label]="'AP of ' + location.name"
+                  [value]="d.locationAp[location.id!] ?? ''"
+                  (input)="editLocationAp(location.id!, $event)"
+                />
+              }
             </li>
           }
         </ul>
-        <button type="button" class="small add-skill" (click)="addSkill()">Add skill</button>
-      </app-sheet-section>
-      @if (tableChoices().length || editTotal() || editLocations().length) {
-        <app-sheet-section heading="Hit points" rememberAs="hp">
-          @if (tableChoices().length) {
-            <label class="table">
-              Hit locations
-              <select aria-label="Hit location table" (change)="setTable($event)">
-                @for (table of tableChoices(); track table.id) {
-                  <option [value]="table.id" [selected]="table === editTable()">
-                    {{ table.name }}
-                  </option>
-                }
-              </select>
-            </label>
-          }
-          @if (editTotal() || editLocations().length) {
-            <ul class="hp" aria-label="Max hit points">
-              @if (editTotal()) {
-                <li>
-                  <span class="name">Total HP</span>
-                  <input
-                    type="number"
-                    min="0"
-                    [max]="maxValue"
-                    aria-label="Max HP of Total HP"
-                    [value]="d.total"
-                    (input)="editDraft({ total: valueOf($event) })"
-                  />
-                  @if (totalArmor()) {
-                    <input
-                      type="number"
-                      class="ap-field"
-                      min="0"
-                      [max]="maxValue"
-                      placeholder="AP"
-                      title="Base armor points"
-                      aria-label="AP of Total HP"
-                      [value]="d.totalAp"
-                      (input)="editDraft({ totalAp: valueOf($event) })"
-                    />
-                  }
-                </li>
-              }
-              @if (editLocations().length) {
-                <li class="hp-columns" aria-hidden="true">
-                  <span class="spacer-col"></span>
-                  <span class="hp-col">HP</span>
-                  @if (locationArmor()) {
-                    <span class="ap-col">AP</span>
-                  }
-                </li>
-              }
-              @for (location of editLocations(); track location.id) {
-                <li>
-                  <span class="name">{{ location.name }}</span>
-                  <input
-                    type="number"
-                    min="0"
-                    [max]="maxValue"
-                    [attr.aria-label]="'Max HP of ' + location.name"
-                    [value]="d.locations[location.id!] ?? ''"
-                    (input)="editLocation(location.id!, $event)"
-                  />
-                  @if (locationArmor()) {
-                    <input
-                      type="number"
-                      class="ap-field"
-                      min="0"
-                      [max]="maxValue"
-                      placeholder="AP"
-                      title="Base armor points"
-                      [attr.aria-label]="'AP of ' + location.name"
-                      [value]="d.locationAp[location.id!] ?? ''"
-                      (input)="editLocationAp(location.id!, $event)"
-                    />
-                  }
-                </li>
-              }
-            </ul>
-          }
-        </app-sheet-section>
-      }
-      @for (section of gearSections; track section.rememberAs) {
+      </ng-template>
+      <ng-template #gearEdit let-section>
         @let library = section.weapons ? libraryWeapons() : libraryGear();
         <app-sheet-section
           [heading]="section.heading"
@@ -279,7 +391,7 @@ const GEAR_SECTIONS = [
             />
           </app-gear-editor>
         </app-sheet-section>
-      }
+      </ng-template>
       <p class="hint">Empty or invalid values (not 0 to {{ maxValue }}) are left out.</p>
     </div>
   `,
@@ -292,7 +404,8 @@ const GEAR_SECTIONS = [
         display: contents;
       }
       .gear-edit,
-      .description {
+      .description,
+      .derived {
         display: flex;
         flex-direction: column;
         gap: var(--space-xs);
@@ -358,6 +471,16 @@ const GEAR_SECTIONS = [
       .held-field {
         border-style: dashed;
       }
+      /* A derived value keeps its place in the layout, greyed: it is worked out, not typed. */
+      .derived {
+        opacity: 0.6;
+      }
+      .group-note {
+        margin: 0;
+        color: var(--muted);
+        font-size: var(--text-sm);
+        font-style: italic;
+      }
       .edit > .small,
       .add-skill {
         align-self: flex-start;
@@ -386,6 +509,11 @@ export class CharacterSheetForm {
   readonly sheet = input<CharacterSheet | null>(null);
   /** The GM also edits the experience held back from the player. */
   readonly isGm = input(false);
+  /**
+   * The full sheet's layout (as {@code effectiveLayout} completes it), which places the form's sections as it places
+   * the sheet's: a stat or HP row placed on its own is edited there, and its section leaves it out.
+   */
+  readonly layout = input<SheetLayout>(DEFAULT_LAYOUT);
   /** What reading gear files found wrong; empty when nothing was. */
   readonly problems = output<string[]>();
   /** What adding gear from files did and left out. */
@@ -432,6 +560,87 @@ export class CharacterSheetForm {
     const d = this.draft();
     return MAX_GEAR - d.gear.length - d.weapons.length;
   });
+
+  protected readonly partLabel = partLabel;
+  protected readonly sectionOf = sectionOf;
+  /** What the layout places on its own, which the sections then leave out. */
+  private readonly placed = computed(() => placedItems(this.layout()));
+  /** The stats in the order the layout's Stats part shows them. */
+  private readonly orderedStats = computed(() =>
+    orderedStats(this.stats(), statOrder(this.layout())),
+  );
+  /** The stats edited in the Stats section: those not placed on their own. */
+  protected readonly sectionStats = computed(() => {
+    const placed = this.placed().stats;
+    return this.orderedStats().filter((s) => !placed.has(s.abbreviation.toLowerCase()));
+  });
+  /** Total HP is edited in the Hit points section, unless it is placed on its own. */
+  protected readonly sectionTotal = computed(
+    () => this.editTotal() && !this.placed().hp.has('total'),
+  );
+  /** The hit locations edited in the Hit points section: those not placed on their own. */
+  protected readonly sectionLocations = computed(() => {
+    const placed = this.placed().hp;
+    return this.editLocations().filter((l) => !placed.has(l.name.toLowerCase()));
+  });
+
+  /** The stat a stat's part places, or null when the campaign has none of that abbreviation. */
+  protected statOf(part: string): CampaignStat | null {
+    const abbreviation = statOfPart(part)?.toLowerCase();
+    return this.stats().find((s) => s.abbreviation.toLowerCase() === abbreviation) ?? null;
+  }
+
+  /** The sheet's derived value a value's part places (shown, not edited), or null when it has none of that name. */
+  protected derivedValueOf(part: string): SheetValue | null {
+    const name = valueOfPart(part)?.toLowerCase();
+    return this.sheet()?.values?.find((v) => v.name.toLowerCase() === name) ?? null;
+  }
+
+  protected isTotalPart(part: string): boolean {
+    return part.toLowerCase() === HP_TOTAL;
+  }
+
+  /** The hit location an HP row's part places, as a list of it, or none (Total HP, or a location the table lacks). */
+  protected locationsOf(part: string): HitLocation[] {
+    const name = hpOfPart(part)?.toLowerCase();
+    return this.isTotalPart(part)
+      ? []
+      : this.editLocations().filter((l) => l.name.toLowerCase() === name);
+  }
+
+  /** Whether an HP row placed on its own is edited: Total HP when it is, a location when the form's table has it. */
+  protected hpRowShown(part: string): boolean {
+    return this.isTotalPart(part) ? this.editTotal() : this.locationsOf(part).length > 0;
+  }
+
+  /**
+   * Whether a part of the layout has something to edit. Unlike on the sheet, an empty description, skills, gear or
+   * weapons is shown, to be filled in; what the campaign does not have (stats, hit points) is left out.
+   */
+  protected readonly shownNode = (node: SheetLayoutNode): boolean => {
+    if (node.kind !== 'part') {
+      return true;
+    }
+    const part = node.part;
+    switch (sectionOf(part)) {
+      case 'stats':
+        return this.sectionStats().length > 0;
+      case 'stat':
+        return !!this.statOf(part);
+      case 'value':
+        return !!this.derivedValueOf(part);
+      case 'hp':
+        return (
+          this.tableChoices().length > 0 ||
+          this.sectionTotal() ||
+          this.sectionLocations().length > 0
+        );
+      case 'hp-row':
+        return this.hpRowShown(part);
+      default:
+        return true;
+    }
+  };
 
   /** Gear files read after the form closed (or another token was selected) are not added to it. */
   private destroyed = false;

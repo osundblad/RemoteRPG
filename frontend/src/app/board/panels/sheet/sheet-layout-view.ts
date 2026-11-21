@@ -33,7 +33,7 @@ export interface SheetPartContext {
         [attr.data-drop]="drop()?.id === node.id ? drop()!.side : null"
         [class.selected]="selected().has(node.id)"
         [class.fill-height]="node.height?.mode === 'fill'"
-        [style]="nodeStyle(node, parent)"
+        [style]="nodeStyle(node, parent, { fixedHeight: !fitContent() })"
       >
         @switch (node.kind) {
           @case ('box') {
@@ -175,6 +175,11 @@ export class SheetLayoutView {
   readonly partTemplate = input.required<TemplateRef<SheetPartContext>>();
   /** Whether a component has something to show; on a sheet, one without is left out. */
   readonly shown = input<(node: SheetLayoutNode) => boolean>(() => true);
+  /**
+   * Lets every component grow to what it holds, as a form must, with nothing scrolled out of sight: fixed heights are
+   * left out. The widths stay.
+   */
+  readonly fitContent = input(false);
   /** Draws everything, for the designer: empty boxes too, and marks the selection and drops. */
   readonly design = input(false);
   /** The ids of the components chosen in the designer. */

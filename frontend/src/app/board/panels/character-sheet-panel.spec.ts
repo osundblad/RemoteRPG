@@ -1761,6 +1761,28 @@ describe('CharacterSheetPanel', () => {
       expect(root.querySelector('.more')).toBeNull();
     });
 
+    it("edits in the full sheet's layout, not the panel's own", async () => {
+      const { root, fixture, settle } = await create();
+      fixture.componentRef.setInput(
+        'layout',
+        box('column', [box('row', [piece('stats'), piece('skills')], { id: 'body' })]),
+      );
+      fixture.componentRef.setInput('panelLayout', box('column', [piece('hp')]));
+      fixture.componentRef.setInput('editing', true);
+      await settle();
+
+      const form = root.querySelector('app-character-sheet-form')!;
+      const body = form.querySelector('[data-node-id="body"]')!;
+      expect(
+        body.querySelector('[data-node-id="p-stats"] input[aria-label="Strength"]'),
+      ).not.toBeNull();
+      expect(
+        body.querySelector('[data-node-id="p-skills"] input[aria-label="Skill name"]'),
+      ).not.toBeNull();
+      // What the full sheet's layout leaves out is added below it, as on the sheet.
+      expect(form.querySelector('[aria-label="Edit weapons"]')).not.toBeNull();
+    });
+
     it('opens the full sheet in its window to edit, from the pencil, a double-click or F2 in the panel', async () => {
       const { root, fixture, settle } = await create();
       const openSheetWindow = vi.fn();
