@@ -4,8 +4,12 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import se.eris.rrpg.remoterpg.domain.CampaignState;
 import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.Note;
+import se.eris.rrpg.remoterpg.domain.Participant;
 import se.eris.rrpg.remoterpg.domain.Stroke;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.Wall;
@@ -17,9 +21,11 @@ import se.eris.rrpg.remoterpg.dto.WallDto;
 import se.eris.rrpg.remoterpg.dto.RestoreCommand;
 import se.eris.rrpg.remoterpg.dto.StrokeDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
+import se.eris.rrpg.remoterpg.repository.CampaignStateRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
 import se.eris.rrpg.remoterpg.repository.NoteRepository;
+import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.repository.StrokeRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.repository.WallRepository;
@@ -27,7 +33,9 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import static se.eris.rrpg.remoterpg.service.BoardValidation.*;
 
@@ -47,6 +55,8 @@ public class UndoService {
     private final MapObjectRepository objects;
     private final FogService fog;
     private final CharacterSheets sheets;
+    private final CampaignStateRepository states;
+    private final ParticipantRepository participants;
     /** What was deleted lately, for its deleter to put back. */
     private final UndoStash undo;
     /** Puts deleted entities back with their own ids (see {@link #restore}). */
@@ -55,7 +65,8 @@ public class UndoService {
 
     public UndoService(BoardAccess access, TokenRepository tokens, StrokeRepository strokes,
                        GameSessionRepository sessions, WallRepository walls, NoteRepository notes,
-                       MapObjectRepository objects, FogService fog, CharacterSheets sheets, UndoStash undo) {
+                       MapObjectRepository objects, FogService fog, CharacterSheets sheets,
+                       CampaignStateRepository states, ParticipantRepository participants, UndoStash undo) {
         this.access = access;
         this.tokens = tokens;
         this.strokes = strokes;
@@ -65,6 +76,8 @@ public class UndoService {
         this.objects = objects;
         this.fog = fog;
         this.sheets = sheets;
+        this.states = states;
+        this.participants = participants;
         this.undo = undo;
     }
 
@@ -74,7 +87,13 @@ public class UndoService {
      * of a wall erased in part). Refused once it is no longer kept, when its map is gone, when the actor may no
      * longer make such changes, or when putting it back would pass a limit that adding it would (tokens, per player
      * too, objects, notes, walls, drawings); the events are those of adding each thing again. What is refused stays
-     * kept, to be put back once there is room.
+     * kept, to be put back once there is room, and so does what fails to be saved: it is forgotten only once it is
+     * back. What the campaign deleted meanwhile is left out of it, as deleting it did on the board: states the
+     * campaign no longer has, the owner of a token who has left (the token is then the GM's), and on a sheet what
+     * {@link CharacterSheets#restore} leaves out.
+     * <p>
+     * The commands of a campaign are handled one at a time (see {@code CampaignOrder}), so a second undo of the same
+     * id waits for the first, and then finds it gone.
      */
     public List<BoardEvent> restore(ParticipantPrincipal actor, UUID sessionId, RestoreCommand cmd) {
         UndoStash.Deleted kept = undo.peek(cmd.undoId(), sessionId, actor.participantId());
@@ -95,10 +114,11 @@ public class UndoService {
         long removedWalls = kept.addedWalls.stream().filter(id -> walls.findByIdAndMapId(id, mapId).isPresent()).count();
         requireRoomFor(actor, sessionId, mapId, backTokens, backObjects.size(), backNotes.size(),
                 backWalls.size() - removedWalls, backStrokes);
-        undo.remove(cmd.undoId(), kept);
+        forgetOnceSaved(cmd.undoId(), kept);
 
         List<BoardEvent> events = new ArrayList<>();
         kept.sheets.forEach(sheets::restore);
+        leaveOutWhatIsGone(sessionId, backTokens);
         for (Token token : backTokens) {
             entityManager.persist(token);
             events.add(BoardEvent.tokenAdded(mapId, TokenDto.from(token)));
@@ -133,6 +153,44 @@ public class UndoService {
             fog.autoRecalculate(mapId);
         }
         return events;
+    }
+
+    /**
+     * Forgets what is put back once the transaction has saved it. When it fails instead, it stays kept as it was,
+     * given plain lists again (see {@link UndoStash.Deleted#plainLists}), for a later undo.
+     */
+    private void forgetOnceSaved(UUID undoId, UndoStash.Deleted kept) {
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                if (status == STATUS_COMMITTED) {
+                    undo.forget(undoId, kept);
+                } else {
+                    kept.plainLists();
+                }
+            }
+        });
+    }
+
+    /**
+     * Takes out of the tokens put back what was deleted while they were kept, as deleting it did on the tokens on the
+     * board (see {@link CampaignStates#update} and {@link SessionService#removeParticipant}): states the campaign no
+     * longer has, and an owner who is no longer in it.
+     */
+    private void leaveOutWhatIsGone(UUID sessionId, List<Token> backTokens) {
+        if (backTokens.isEmpty()) {
+            return;
+        }
+        Set<UUID> campaignStates = states.findBySessionIdOrderBySortOrder(sessionId).stream()
+                .map(CampaignState::getId).collect(Collectors.toSet());
+        Set<UUID> members = participants.findBySessionIdOrderByCreatedAt(sessionId).stream()
+                .map(Participant::getId).collect(Collectors.toSet());
+        for (Token token : backTokens) {
+            token.getStates().removeIf(state -> !campaignStates.contains(state.getStateId()));
+            if (token.getOwnerParticipantId() != null && !members.contains(token.getOwnerParticipantId())) {
+                token.setOwnerParticipantId(null);
+            }
+        }
     }
 
     /**

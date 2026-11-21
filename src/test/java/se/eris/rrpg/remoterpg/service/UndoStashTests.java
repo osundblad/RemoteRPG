@@ -103,16 +103,31 @@ class UndoStashTests {
     }
 
     @Test
-    void lookingDoesNotTakeIt_andItIsTakenOnlyOnce() {
+    void lookingDoesNotTakeIt_andOnceForgottenItIsGone() {
         UndoStash stash = new UndoStash(Duration.ofMinutes(30), 50, new TestClock());
         UUID undoId = UUID.randomUUID();
         UndoStash.Deleted kept = stash.entry(undoId, session, map, gm);
 
         assertThat(stash.peek(undoId, session, gm)).isSameAs(kept);
         assertThat(stash.peek(undoId, session, gm)).isSameAs(kept);
-        stash.remove(undoId, kept);
-        assertThatThrownBy(() -> stash.remove(undoId, kept)).hasMessageContaining("Too late");
+        stash.forget(undoId, kept);
+        stash.forget(undoId, kept);
         assertThatThrownBy(() -> stash.peek(undoId, session, gm)).hasMessageContaining("Too late");
+    }
+
+    @Test
+    void forgettingWhatWasForgottenForItsAgeLeavesANewerOneUnderTheSameId() {
+        TestClock clock = new TestClock();
+        UndoStash stash = new UndoStash(Duration.ofMinutes(30), 50, clock);
+        UUID undoId = UUID.randomUUID();
+        UndoStash.Deleted old = stash.entry(undoId, session, map, gm);
+        clock.now = clock.now.plus(Duration.ofMinutes(31));
+        stash.sweep();
+        UndoStash.Deleted newer = stash.entry(undoId, session, map, gm);
+
+        stash.forget(undoId, old);
+
+        assertThat(stash.peek(undoId, session, gm)).isSameAs(newer);
     }
 
     private static Stroke strokeOf(int characters) {

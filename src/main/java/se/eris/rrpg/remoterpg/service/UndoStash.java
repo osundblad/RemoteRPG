@@ -90,6 +90,24 @@ public class UndoStash {
         private static long length(String text) {
             return text == null ? 0 : text.length();
         }
+
+        /**
+         * Gives what is kept plain lists again, as it had when it was kept. Saving an entity swaps its lists for
+         * Hibernate's own, tied to the transaction: after an undo that failed, what it tried to put back is kept for
+         * a later undo, which saves it anew.
+         */
+        void plainLists() {
+            for (Token token : tokens) {
+                token.setStates(new ArrayList<>(token.getStates()));
+                token.setWounds(new ArrayList<>(token.getWounds()));
+                token.setWeapons(new ArrayList<>(token.getWeapons()));
+            }
+            for (CharacterSheet sheet : sheets) {
+                sheet.setStats(new ArrayList<>(sheet.getStats()));
+                sheet.setLocations(new ArrayList<>(sheet.getLocations()));
+                sheet.setGear(new ArrayList<>(sheet.getGear()));
+            }
+        }
     }
 
     static final long MAX_SESSION_SIZE = 5_000_000;
@@ -162,7 +180,8 @@ public class UndoStash {
     /**
      * What was deleted with {@code undoId}, left where it is, for checking whether it may be put back: only the
      * participant who deleted it may, in the campaign it was deleted from. Refused (404) when nothing is kept under it,
-     * any more. {@link #remove} takes it once the checks pass, so a refusal leaves it to be undone later.
+     * any more. {@link #forget} drops it once it has been put back, so a refusal, or an undo that fails, leaves it to
+     * be undone later.
      */
     synchronized Deleted peek(UUID undoId, UUID sessionId, UUID actorId) {
         if (undoId == null) {
@@ -180,19 +199,17 @@ public class UndoStash {
     }
 
     /**
-     * Takes what {@link #peek} gave, for putting it back. Refused (404) when it is no longer kept, for example when
-     * it was put back meanwhile, so it is put back at most once.
+     * Forgets what {@link #peek} gave, once it has been put back, so a later undo of it finds nothing (404). Nothing
+     * happens when it is no longer kept, for example when it was forgotten for its age meanwhile.
      */
-    synchronized void remove(UUID undoId, Deleted deleted) {
-        if (!byUndoId.remove(undoId, deleted)) {
-            throw tooLate();
-        }
+    synchronized void forget(UUID undoId, Deleted deleted) {
+        byUndoId.remove(undoId, deleted);
     }
 
-    /** {@link #peek} and {@link #remove} in one. */
+    /** {@link #peek} and {@link #forget} in one. */
     synchronized Deleted take(UUID undoId, UUID sessionId, UUID actorId) {
         Deleted deleted = peek(undoId, sessionId, actorId);
-        remove(undoId, deleted);
+        forget(undoId, deleted);
         return deleted;
     }
 

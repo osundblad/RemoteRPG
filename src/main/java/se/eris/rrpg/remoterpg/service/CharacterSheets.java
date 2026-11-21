@@ -13,6 +13,7 @@ import se.eris.rrpg.remoterpg.domain.CharacterSheet.LocationHp;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet.SkillValue;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet.StatValue;
 import se.eris.rrpg.remoterpg.domain.GameSession;
+import se.eris.rrpg.remoterpg.domain.HitLocation;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.TokenWeapon;
@@ -492,12 +493,25 @@ public class CharacterSheets {
 
     /**
      * Puts back a sheet deleted with its character's last token (see {@link #orphanedWithout}), as it was, unless the
-     * character has one again.
+     * character has one again. What the campaign deleted meanwhile is left out of it, as deleting it did on the sheets
+     * that were there: the values of stats it no longer has, the HP of hit locations it no longer has, and a hit
+     * location table that is gone (the sheet then uses the first).
      */
     public void restore(CharacterSheet sheet) {
-        if (!sheets.existsById(sheet.getCharacterId())) {
-            entityManager.persist(sheet); // its own id again: saving would take it for a sheet that is still there
+        if (sheets.existsById(sheet.getCharacterId())) {
+            return;
         }
+        SheetCampaign campaign = campaigns.load(sheet.getSessionId());
+        Set<UUID> stats = campaign.stats().stream().map(CampaignStat::getId).collect(Collectors.toSet());
+        Set<UUID> locations = campaign.tables().locations().values().stream().flatMap(List::stream)
+                .map(HitLocation::getId).collect(Collectors.toSet());
+        sheet.getStats().removeIf(value -> !stats.contains(value.getStatId()));
+        sheet.getLocations().removeIf(hp -> !locations.contains(hp.getLocationId()));
+        UUID table = sheet.getHitLocationTableId();
+        if (table != null && campaign.tables().list().stream().noneMatch(t -> t.getId().equals(table))) {
+            sheet.setHitLocationTableId(null);
+        }
+        entityManager.persist(sheet); // its own id again: saving would take it for a sheet that is still there
     }
 
     /** The weapons a character's sheet has on, for a new token of it. */

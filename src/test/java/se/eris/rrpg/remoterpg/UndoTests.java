@@ -6,6 +6,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.Role;
@@ -18,10 +20,16 @@ import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.AddWallCommand;
 import se.eris.rrpg.remoterpg.dto.AddWallsCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.CampaignStatDto;
+import se.eris.rrpg.remoterpg.dto.CampaignStateDto;
+import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.EraseStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.EraseWallPieceCommand;
 import se.eris.rrpg.remoterpg.dto.EventType;
+import se.eris.rrpg.remoterpg.dto.HitLocationDto;
+import se.eris.rrpg.remoterpg.dto.HitLocationTableDto;
+import se.eris.rrpg.remoterpg.dto.HitPointsDto;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.MapObjectDto;
@@ -33,21 +41,31 @@ import se.eris.rrpg.remoterpg.dto.RemoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RestoreCommand;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SessionSettings;
+import se.eris.rrpg.remoterpg.dto.SetTokenStateCommand;
 import se.eris.rrpg.remoterpg.dto.SheetInput;
+import se.eris.rrpg.remoterpg.dto.StatesCommand;
 import se.eris.rrpg.remoterpg.dto.StrokeDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
+import se.eris.rrpg.remoterpg.dto.TokenStateDto;
+import se.eris.rrpg.remoterpg.dto.UpdateCampaignStatesRequest;
+import se.eris.rrpg.remoterpg.dto.UpdateCampaignStatsRequest;
 import se.eris.rrpg.remoterpg.dto.UpdateNoteCommand;
 import se.eris.rrpg.remoterpg.dto.UpdateObjectCommand;
 import se.eris.rrpg.remoterpg.dto.WallDto;
 import se.eris.rrpg.remoterpg.dto.WallIdCommand;
+import se.eris.rrpg.remoterpg.repository.CharacterSheetRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardSettings;
 import se.eris.rrpg.remoterpg.service.BoardValidation;
+import se.eris.rrpg.remoterpg.service.CampaignStates;
+import se.eris.rrpg.remoterpg.service.CampaignStats;
 import se.eris.rrpg.remoterpg.service.DrawingCommands;
+import se.eris.rrpg.remoterpg.service.HitLocations;
 import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.NoteCommands;
 import se.eris.rrpg.remoterpg.service.ObjectCommands;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
+import se.eris.rrpg.remoterpg.service.TurnTracker;
 import se.eris.rrpg.remoterpg.service.UndoService;
 import se.eris.rrpg.remoterpg.service.WallCommands;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
@@ -60,6 +78,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 /**
  * Undo: what is deleted with an undo id is kept, and its deleter puts it back as it was, with its own ids; drawings
@@ -89,6 +108,18 @@ class UndoTests {
     CharacterSheets characterSheets;
     @Autowired
     ImageService images;
+    @Autowired
+    TurnTracker turnTracker;
+    @Autowired
+    CampaignStates campaignStates;
+    @Autowired
+    CampaignStats campaignStats;
+    @Autowired
+    HitLocations hitLocations;
+    @Autowired
+    CharacterSheetRepository sheetRepository;
+    @Autowired
+    PlatformTransactionManager transactions;
 
     ParticipantPrincipal gm;
     ParticipantPrincipal player;
@@ -168,6 +199,115 @@ class UndoTests {
 
             tokenCommands.removeToken(gm, sessionId, mapId, new RemoveTokenCommand(orc));
             assertThatThrownBy(() -> restore(gm, UUID.randomUUID())).isInstanceOf(ResponseStatusException.class);
+        }
+    }
+
+    /**
+     * Putting back later: what the campaign deleted while something was kept, and which it refers to, is left out of
+     * it, as deleting it did on the board; an undo that fails keeps what it was putting back, for a later undo.
+     */
+    @Nested
+    class Later {
+
+        private CampaignStateDto state(int index) {
+            return sessions.snapshot(gm, sessionId).states().get(index);
+        }
+
+        private void setState(UUID token, CampaignStateDto state) {
+            turnTracker.setTokenState(gm, sessionId, mapId, new SetTokenStateCommand(token, state.id(), true, null));
+        }
+
+        @Test
+        void leavesOutTheStatesTheCampaignNoLongerHas() {
+            turnTracker.setStatesEnabled(gm, sessionId, mapId, new StatesCommand(true, null));
+            CampaignStateDto stunned = state(0);
+            CampaignStateDto prone = state(1);
+            UUID orc = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Orc", null, 0, 0,
+                    "#00ff00", null, null)).token().id();
+            setState(orc, stunned);
+            setState(orc, prone);
+            UUID undoId = UUID.randomUUID();
+            tokenCommands.removeToken(gm, sessionId, mapId, new RemoveTokenCommand(orc, undoId));
+            List<CampaignStateDto> states = sessions.snapshot(gm, sessionId).states();
+            campaignStates.update(gm, sessionId, new UpdateCampaignStatesRequest(states.subList(1, states.size())));
+
+            restore(gm, undoId);
+
+            assertThat(map().tokens()).extracting(TokenDto::id).containsExactly(orc);
+            assertThat(map().tokens().getFirst().states()).extracting(TokenStateDto::stateId)
+                    .containsExactly(prone.id());
+        }
+
+        @Test
+        void putsBackAPlayersPcAsTheGmsOnceThePlayerHasBeenRemoved() {
+            UUID pc = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.PC, "Pip", null, 10, 10,
+                    "#ff0000", player.participantId(), null)).token().id();
+            UUID undoId = UUID.randomUUID();
+            tokenCommands.removeToken(gm, sessionId, mapId, new RemoveTokenCommand(pc, undoId));
+            sessions.removeParticipant(gm, sessionId, player.participantId());
+
+            restore(gm, undoId);
+
+            assertThat(map().tokens()).extracting(TokenDto::id, TokenDto::ownerParticipantId)
+                    .containsExactly(tuple(pc, null));
+        }
+
+        @Test
+        void putsBackASheetWithoutTheStatsAndTheHitLocationTableTheCampaignNoLongerHas() {
+            HitLocationTableDto humanoid = sessions.snapshot(gm, sessionId).hitPoints().defaultTable();
+            HitLocationTableDto beast = new HitLocationTableDto(null, "Beast", 6, List.of(
+                    new HitLocationDto(null, "Hind legs", 1, 3, null, 1), new HitLocationDto(null, "Head", 4, 6, null, 2)),
+                    new HitLocationDto.Box(0, 0, 1, 1));
+            hitLocations.update(gm, sessionId, new HitPointsDto(true, true, true, List.of(humanoid, beast), false, false));
+            UUID wolf = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Wolf", null, 35,
+                    35, "#777777", null, null, new SheetInput(Map.of("STR", 13, "CON", 14), Map.of(),
+                    new SheetInput.Hp(10, Map.of("2", 3), null, null, "Beast")))).token().id();
+            assertThat(characterSheets.get(gm, sessionId, wolf).locations()).hasSize(1);
+            UUID undoId = UUID.randomUUID();
+            tokenCommands.removeToken(gm, sessionId, mapId, new RemoveTokenCommand(wolf, undoId));
+            List<CampaignStatDto> stats = sessions.snapshot(gm, sessionId).stats();
+            campaignStats.update(gm, sessionId, new UpdateCampaignStatsRequest(
+                    stats.stream().filter(s -> !s.abbreviation().equals("STR")).toList(), null, null, null));
+            hitLocations.update(gm, sessionId, new HitPointsDto(true, true, true, List.of(humanoid), false, false));
+
+            restore(gm, undoId);
+
+            CharacterSheetDto sheet = characterSheets.get(gm, sessionId, wolf);
+            assertThat(sheet.stats()).extracting(CharacterSheetDto.StatValue::value).containsExactly(14);
+            assertThat(sheet.locations()).isEmpty();
+            assertThat(sheet.total().max()).isEqualTo(10);
+            UUID character = map().tokens().getFirst().characterId();
+            assertThat(sheetRepository.findById(character).orElseThrow().getHitLocationTableId()).isNull();
+        }
+
+        @Test
+        void keepsWhatFailedToBeSavedForALaterUndo() {
+            turnTracker.setStatesEnabled(gm, sessionId, mapId, new StatesCommand(true, null));
+            CampaignStateDto prone = state(1);
+            UUID pc = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.PC, "Pip", null, 10, 10,
+                    "#ff0000", player.participantId(), null, new SheetInput(Map.of("CON", 14), Map.of(),
+                    new SheetInput.Hp(10, Map.of())))).token().id();
+            setState(pc, prone);
+            UUID undoId = UUID.randomUUID();
+            tokenCommands.removeToken(gm, sessionId, mapId, new RemoveTokenCommand(pc, undoId));
+
+            // Saved, and then the transaction fails: nothing is back
+            new TransactionTemplate(transactions).executeWithoutResult(status -> {
+                restore(gm, undoId);
+                status.setRollbackOnly();
+            });
+            assertThat(map().tokens()).isEmpty();
+
+            restore(gm, undoId);
+
+            TokenDto back = map().tokens().getFirst();
+            assertThat(back.id()).isEqualTo(pc);
+            assertThat(back.ownerParticipantId()).isEqualTo(player.participantId());
+            assertThat(back.states()).extracting(TokenStateDto::stateId).containsExactly(prone.id());
+            assertThat(characterSheets.get(gm, sessionId, pc).stats()).extracting(CharacterSheetDto.StatValue::value)
+                    .containsExactly(14);
+            assertThatThrownBy(() -> restore(gm, undoId))
+                    .isInstanceOf(ResponseStatusException.class).hasMessageContaining("Too late to undo");
         }
     }
 
