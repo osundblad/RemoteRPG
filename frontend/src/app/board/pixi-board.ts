@@ -1,4 +1,12 @@
-import { Application, Container, FederatedPointerEvent, Graphics, Point, Texture } from 'pixi.js';
+import {
+  Application,
+  Container,
+  FederatedPointerEvent,
+  Graphics,
+  Point,
+  PointData,
+  Texture,
+} from 'pixi.js';
 // Pixi compiles shader code with new Function unless this is loaded; the Content-Security-Policy forbids that.
 import 'pixi.js/unsafe-eval';
 import { AreaGrip } from './area-drag';
@@ -6,7 +14,7 @@ import { Bounds } from './board-growth';
 import { PlacementAreas, PlacementKind } from './placement-areas';
 import { AreaLayer } from './pixi/area-layer';
 import { BoardCallbacks, RenderState } from './pixi/board-api';
-import { BoardContext, Viewer } from './pixi/board-context';
+import { BoardContext, SELECTION_COLOR, Viewer } from './pixi/board-context';
 import { contentBoundsOf } from './pixi/content-bounds';
 import { Eraser } from './pixi/eraser';
 import { FogLayer } from './pixi/fog-layer';
@@ -53,6 +61,7 @@ type Mode =
   | 'objectDrag'
   | 'turn'
   | 'areaDrag'
+  | 'box'
   | 'pinch';
 
 /**
@@ -75,6 +84,8 @@ export class PixiBoard {
   private readonly world = new Container();
   /** The line the pen is drawing, and the segment a line, wall or door tool is about to place. */
   private readonly preview = new Graphics();
+  /** The box the GM draws with Shift+drag to select the objects it touches. */
+  private readonly selectionBox = new Graphics();
   private readonly viewer: Viewer = {
     tool: 'select',
     penColor: '#ff3b30',
@@ -87,6 +98,7 @@ export class PixiBoard {
     myParticipantId: '',
     doorThickness: 16,
     selectedId: null,
+    selectedObjectIds: new Set(),
     rotateHeld: false,
     shiftHeld: false,
   };
@@ -111,6 +123,10 @@ export class PixiBoard {
   private objectMenuPress: { id: string; start: Point } | null = null;
   /** The GM's left press on a locked object: selects it if released before it moves, else just a pan. */
   private lockedPress: { id: string; start: Point } | null = null;
+  /** A press on an object that is one of several selected: a drag moves them all, a click selects just it. */
+  private groupPressId: string | null = null;
+  /** The GM's Shift+drag box: where it began (board pixels), whether it has grown yet, and Ctrl/Cmd to add. */
+  private box: { start: Point; end: Point; grown: boolean; add: boolean } | null = null;
   private mapId: string | null = null;
   private mode: Mode = 'none';
   /** Where the pointer last was (screen coordinates) while dragging or turning, to re-apply when Alt changes. */
@@ -261,11 +277,15 @@ export class PixiBoard {
     this.viewer.wallColor = color;
   }
 
-  /** The selected token or object (ids never clash), outlined, with its rotate handle while the turn key is held. */
-  setSelected(id: string | null): void {
+  /**
+   * The selected token or object (ids never clash), outlined, with its rotate handle while the turn key is held; and
+   * every selected object, outlined too ({@code id} is then the primary one).
+   */
+  setSelected(id: string | null, objectIds: ReadonlySet<string> = new Set()): void {
     this.viewer.selectedId = id;
+    this.viewer.selectedObjectIds = objectIds;
     this.tokens.setSelected(id);
-    this.objects.setSelected(id);
+    this.objects.setSelected();
     this.turning.updateHandle();
     this.requestRender();
   }
@@ -441,6 +461,9 @@ export class PixiBoard {
     this.pings.dropOtherMaps(mapId);
     this.mode = 'none';
     this.lockedPress = null;
+    this.groupPressId = null;
+    this.box = null;
+    this.selectionBox.clear();
     this.view.endPan();
     this.tokens.cancelDrag();
     this.notes.cancel();
@@ -473,8 +496,10 @@ export class PixiBoard {
       this.notes.layer,
       this.turning.handle,
       this.preview,
+      this.selectionBox,
       this.areas.layer,
     );
+    this.selectionBox.eventMode = 'none';
     // Under the interactive stage every visible shape catches the pointer; the preview only draws, so presses go
     // through to the objects and tokens beneath.
     this.preview.eventMode = 'none';
@@ -594,7 +619,14 @@ export class PixiBoard {
       return;
     }
     const { tool, canDraw, isGm } = this.viewer;
-    if (panButton || (tool === 'select' && e.button === 0)) {
+    if (tool === 'select' && e.button === 0 && e.shiftKey && isGm) {
+      // A box, once it moves; held still, it is still a ping that pulls the views along.
+      this.pingHold.start(e);
+      const start = this.view.toBoard(e.global);
+      this.box = { start, end: start, grown: false, add: e.ctrlKey || e.metaKey };
+      this.mode = 'box';
+      this.updateCursor();
+    } else if (panButton || (tool === 'select' && e.button === 0)) {
       if (tool === 'select' && e.button === 0) {
         this.callbacks.selectToken(null);
         this.pingHold.start(e);
@@ -672,6 +704,9 @@ export class PixiBoard {
       case 'pan':
         this.view.panTo(e.global);
         break;
+      case 'box':
+        this.growBox(e.global);
+        break;
       case 'draw':
         this.strokes.extend(this.view.toBoard(e.global));
         break;
@@ -706,12 +741,13 @@ export class PixiBoard {
         this.callbacks.openObjectMenu(id, start.x, start.y);
       }
     }
-    if (this.lockedPress) {
-      const { id } = this.lockedPress;
-      this.lockedPress = null;
-      if (this.objects.has(id)) {
-        this.callbacks.selectObject(id);
-      }
+    const lockedClick = this.lockedPress;
+    this.lockedPress = null;
+    if (this.mode === 'box') {
+      this.endBox(!!lockedClick);
+    }
+    if (lockedClick && this.objects.has(lockedClick.id)) {
+      this.callbacks.selectObject(lockedClick.id);
     }
     if (this.mode === 'draw') {
       this.strokes.finish();
@@ -722,7 +758,10 @@ export class PixiBoard {
     } else if (this.mode === 'notePress') {
       this.notes.endPress();
     } else if (this.mode === 'objectDrag') {
-      this.objects.endDrag();
+      const moved = this.objects.endDrag();
+      if (this.groupPressId && !moved && this.objects.has(this.groupPressId)) {
+        this.callbacks.selectObject(this.groupPressId); // a click on one of several: just it
+      }
     } else if (this.mode === 'turn') {
       this.turning.end();
     } else if (this.mode === 'areaDrag') {
@@ -732,11 +771,49 @@ export class PixiBoard {
       }
     }
     this.mode = 'none';
+    this.groupPressId = null;
     this.dragPointer = null;
     this.view.endPan();
     this.updateCursor();
     this.requestRender();
   };
+
+  /** The Shift+drag box follows the pointer, once it has clearly moved. */
+  private growBox(pointer: Point): void {
+    const box = this.box;
+    if (!box) {
+      return;
+    }
+    box.end = this.view.toBoard(pointer);
+    box.grown = true;
+    const unit = 1 / this.view.scale;
+    const { left, top, right, bottom } = boxRect(box.start, box.end);
+    this.selectionBox
+      .clear()
+      .rect(left, top, right - left, bottom - top)
+      .fill({ color: SELECTION_COLOR, alpha: 0.08 })
+      .stroke({ width: 1.5 * unit, color: SELECTION_COLOR });
+    this.requestRender();
+  }
+
+  /**
+   * The Shift+drag box is let go: the objects it touches are selected (with Ctrl/Cmd, along with those already).
+   * One that never grew was a Shift+click: on the empty board it clears the selection, as a click does; on a locked
+   * object ({@code onLocked}) it leaves that to the object.
+   */
+  private endBox(onLocked: boolean): void {
+    const box = this.box;
+    this.box = null;
+    this.selectionBox.clear();
+    if (!box) {
+      return;
+    }
+    if (box.grown) {
+      this.callbacks.selectObjects(this.objects.idsTouching(boxRect(box.start, box.end)), box.add);
+    } else if (!onLocked && !box.add) {
+      this.callbacks.selectToken(null);
+    }
+  }
 
   private readonly onPointerLeave = (): void => {
     this.eraser.leave();
@@ -765,6 +842,8 @@ export class PixiBoard {
     let cursor = 'default';
     if (this.mode === 'pan') {
       cursor = 'grabbing';
+    } else if (this.mode === 'box') {
+      cursor = 'crosshair';
     } else if (
       ((tool === 'pen' || isLineTool(tool)) && canDraw) ||
       (isWallTool(tool) && isGm) ||
@@ -885,6 +964,11 @@ export class PixiBoard {
     if (e.button !== 0) {
       return; // let right/middle button bubble up to the stage so the board can still be panned
     }
+    if (this.viewer.isGm && (e.ctrlKey || e.metaKey)) {
+      e.stopPropagation();
+      this.callbacks.toggleObject(id);
+      return;
+    }
     if (this.objects.isLocked(id)) {
       // Bubbles up, so the board pans as if the object were not there; a click selects it.
       this.lockedPress = { id, start: e.global.clone() };
@@ -905,7 +989,12 @@ export class PixiBoard {
     this.mode = 'objectDrag';
     this.dragPointer = null;
     this.objects.startDrag(id, container, e);
-    this.callbacks.selectObject(id);
+    const { selectedObjectIds } = this.viewer;
+    if (selectedObjectIds.size > 1 && selectedObjectIds.has(id)) {
+      this.groupPressId = id; // a drag moves them all; a click, on release, selects just it
+    } else {
+      this.callbacks.selectObject(id);
+    }
     this.app.canvas.style.cursor = 'grabbing';
   }
 
@@ -986,4 +1075,17 @@ export class PixiBoard {
 /** Whether the pointer has clearly moved from where it was pressed, so the press is a pan rather than a click. */
 function movedFrom(start: Point, pointer: Point): boolean {
   return Math.hypot(pointer.x - start.x, pointer.y - start.y) > PING_HOLD_SLOP_PX;
+}
+
+/** The rectangle between two corners, whichever way it was drawn. */
+function boxRect(
+  a: PointData,
+  b: PointData,
+): { left: number; top: number; right: number; bottom: number } {
+  return {
+    left: Math.min(a.x, b.x),
+    top: Math.min(a.y, b.y),
+    right: Math.max(a.x, b.x),
+    bottom: Math.max(a.y, b.y),
+  };
 }

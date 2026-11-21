@@ -154,6 +154,8 @@ export class BoardCanvas implements OnDestroy {
   readonly wallColor = input('#000000');
   readonly selectedTokenId = input<string | null>(null);
   readonly selectedObjectId = input<string | null>(null);
+  /** Every selected object, the primary {@link selectedObjectId} among them. */
+  readonly selectedObjectIds = input<ReadonlySet<string>>(new Set());
   /** The campaign's states, for the badges on the tokens. */
   readonly campaignStates = input<readonly CampaignState[]>([]);
   /** Whether the badges show how many turns the states have left. */
@@ -165,7 +167,13 @@ export class BoardCanvas implements OnDestroy {
 
   readonly tokenMoved = output<TokenMove>();
   readonly objectSelected = output<string | null>();
+  /** GM: Ctrl/Cmd+click on an object, to add it to the selection or take it away. */
+  readonly objectToggled = output<string>();
+  /** GM: the objects a Shift+drag box selected; {@code add} with Ctrl/Cmd held. */
+  readonly objectsBoxed = output<{ ids: string[]; add: boolean }>();
   readonly objectMoved = output<ObjectMove>();
+  /** Selected objects dragged together. */
+  readonly objectsMoved = output<ObjectMove[]>();
   readonly strokeDrawn = output<StrokeDraft>();
   readonly strokeErased = output<string>();
   readonly tokenSelected = output<string | null>();
@@ -301,7 +309,10 @@ export class BoardCanvas implements OnDestroy {
       }
       this.pixi.setPen(this.penColor(), this.penWidth());
       this.pixi.setWallColor(this.wallColor());
-      this.pixi.setSelected(this.selectedTokenId() ?? this.selectedObjectId());
+      this.pixi.setSelected(
+        this.selectedTokenId() ?? this.selectedObjectId(),
+        this.selectedTokenId() ? new Set() : this.selectedObjectIds(),
+      );
       this.pixi.setTool(this.tool());
     });
 
@@ -394,8 +405,14 @@ export class BoardCanvas implements OnDestroy {
         eraseStroke: (id) => this.strokeErased.emit(id),
         selectToken: (id) => this.tokenSelected.emit(id),
         selectObject: (id) => this.objectSelected.emit(id),
+        toggleObject: (id) => this.objectToggled.emit(id),
+        selectObjects: (ids, add) => this.objectsBoxed.emit({ ids, add }),
         moveObject: (objectId, x, y, rotation, done) =>
           this.objectMoved.emit({ objectId, x, y, rotation, done }),
+        moveObjects: (moves, done) =>
+          this.objectsMoved.emit(
+            moves.map(({ id, x, y, rotation }) => ({ objectId: id, x, y, rotation, done })),
+          ),
         addWall: (kind, x1, y1, x2, y2) => this.wallDrawn.emit({ kind, x1, y1, x2, y2 }),
         addWalls: (kind, segments) => this.wallsDrawn.emit({ kind, segments }),
         toggleDoor: (id) => this.doorToggled.emit(id),

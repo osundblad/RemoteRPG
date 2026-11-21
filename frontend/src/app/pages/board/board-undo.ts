@@ -43,8 +43,8 @@ export class BoardUndo {
     this.history.moving(before);
   }
 
-  /** The drag ended at {@code to}: the place it began at can be gone back to. */
-  moved(to: Placement): void {
+  /** The drag ended at {@code to}: the place it began at can be gone back to; several dragged together are one step. */
+  moved(to: Placement | readonly Placement[]): void {
     this.history.moved(to);
   }
 
@@ -76,25 +76,36 @@ export class BoardUndo {
         this.tableCommands.restoreDeleted(step.undoId);
         return true;
       case 'move': {
-        const p = step.placement;
-        if (map?.id !== this.store.activeMap()?.id) {
+        if (!map || map.id !== this.store.activeMap()?.id) {
           return false;
         }
-        if (p.kind === 'token' && map?.tokens.some((t) => t.id === p.id)) {
-          this.tokenCommands.moveToken(p.id, p.x, p.y, p.rotation, true);
-          return true;
+        let undone = false;
+        let locked = 0;
+        for (const p of step.placements) {
+          if (p.kind === 'token' && map.tokens.some((t) => t.id === p.id)) {
+            this.tokenCommands.moveToken(p.id, p.x, p.y, p.rotation, true);
+            undone = true;
+            continue;
+          }
+          const object = p.kind === 'object' ? map.objects.find((o) => o.id === p.id) : undefined;
+          if (object?.locked) {
+            locked++; // the server would refuse it
+          } else if (object) {
+            this.objectCommands.moveObject(p.id, p.x, p.y, p.rotation, true);
+            undone = true;
+          }
         }
-        const object = p.kind === 'object' ? map?.objects.find((o) => o.id === p.id) : undefined;
-        if (object?.locked) {
-          // The server would refuse it; saying why beats undoing an older step instead.
-          this.store.lastError.set('The object is locked in place, so its move was not undone.');
-          return true;
+        if (locked) {
+          // Saying why beats undoing an older step instead.
+          this.store.lastError.set(
+            step.placements.length === 1
+              ? 'The object is locked in place, so its move was not undone.'
+              : locked === 1
+                ? 'One of the objects is locked in place, so it was not moved back.'
+                : `${locked} of the objects are locked in place, so they were not moved back.`,
+          );
         }
-        if (object) {
-          this.objectCommands.moveObject(p.id, p.x, p.y, p.rotation, true);
-          return true;
-        }
-        return false;
+        return undone || locked > 0;
       }
       case 'erase-strokes': {
         const left = step.ids.filter((id) => map?.strokes.some((s) => s.id === id));

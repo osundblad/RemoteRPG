@@ -1,13 +1,11 @@
 import { inject, Signal, WritableSignal } from '@angular/core';
 import { BoardCanvas } from '../../board/board-canvas';
-import { objectCommand } from '../../board/panels/object/object-editor';
 import { BoardToolbar, heldEraserFor } from '../../board/board-toolbar';
 import { nextRotationStep } from '../../board/geometry';
 import { arrowStep } from '../../board/grid-step';
 import { Tool } from '../../board/pixi-board';
 import { isTyping } from '../../board/typing';
 import { BoardStore } from '../../core/board.store';
-import { ObjectCommands } from '../../core/commands/object-commands';
 import { TableCommands } from '../../core/commands/table-commands';
 import { TurnCommands } from '../../core/commands/turn-commands';
 import { WallCommands } from '../../core/commands/wall-commands';
@@ -54,7 +52,6 @@ export interface ShortcutTarget {
 export class BoardShortcuts {
   private readonly store = inject(BoardStore);
   private readonly tableCommands = inject(TableCommands);
-  private readonly objectCommands = inject(ObjectCommands);
   private readonly turnCommands = inject(TurnCommands);
   private readonly wallCommands = inject(WallCommands);
   private readonly settings = inject(SettingsService);
@@ -98,13 +95,16 @@ export class BoardShortcuts {
     if (isTyping(event.target)) {
       return;
     }
-    // Escape always ends wall and line drawing, regardless of the configured shortcut, and then editing the placement
-    // areas.
+    // Escape always ends wall and line drawing, regardless of the configured shortcut, then editing the placement
+    // areas, and then lets go of the objects selected.
     if (event.key === 'Escape') {
       if (this.board.canvas().endWallChain()) {
         event.preventDefault();
       } else if (this.commands.editingAreas()) {
         this.commands.setEditingAreas(false);
+        event.preventDefault();
+      } else if (this.selection.selectedObjectIds().size > 0) {
+        this.selection.selectObject(null);
         event.preventDefault();
       }
       return;
@@ -263,11 +263,13 @@ export class BoardShortcuts {
         this.board.canvas().setRotateHeld(true);
         return true;
       case 'lockObject': {
+        // Every selected object, locked or unlocked as the primary one is not.
         const object = this.selection.selectedObject();
         if (!object || !this.store.seesAsGm()) {
           return false;
         }
-        this.objectCommands.updateObject(objectCommand(object, { locked: !object.locked }));
+        const group = this.selection.selectedObjects();
+        this.commands.lockObjects(group.length ? group : [object], !object.locked);
         return true;
       }
       case 'acted': {

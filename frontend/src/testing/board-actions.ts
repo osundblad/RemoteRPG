@@ -6,14 +6,15 @@ import { BoardActions } from '../app/pages/board/board-actions';
 
 // A helper for the specs, outside any spec file (see zip.ts): the panels' stand-in for the board page's BoardActions.
 
-type Actions = Omit<BoardActions, 'isGm' | 'changedSheet' | 'editingAreas'>;
+type Actions = Omit<BoardActions, 'isGm' | 'changedSheet' | 'editingAreas' | 'selectedObjectIds'>;
 
 /**
- * BoardActions with every action a mock, and the GM role, the latest sheet change and whether the placement areas are
- * being edited as signals a spec sets.
+ * BoardActions with every action a mock, and the GM role, the latest sheet change, whether the placement areas are
+ * being edited and the objects selected as signals a spec sets (selecting objects updates the last).
  */
 export type BoardActionsDouble = { [K in keyof Actions]: Mock<Actions[K]> } & {
   isGm: WritableSignal<boolean>;
+  selectedObjectIds: WritableSignal<ReadonlySet<string>>;
   changedSheet: WritableSignal<CharacterSheet | null>;
   editingAreas: WritableSignal<boolean>;
 };
@@ -28,6 +29,8 @@ const noSheet = () => Promise.reject(new Error('No sheet in this spec'));
  */
 export function boardActionsDouble(): BoardActionsDouble {
   const done = async () => undefined;
+  // The object selection behaves as the real one does, unless a spec mocks it otherwise.
+  const selectedObjectIds = signal<ReadonlySet<string>>(new Set());
   return {
     imageUrl: vi.fn(() => ''),
     loadBackgrounds: vi.fn(async () => []),
@@ -78,7 +81,17 @@ export function boardActionsDouble(): BoardActionsDouble {
     setActed: vi.fn(),
     nextTurn: vi.fn(),
     setTurn: vi.fn(),
-    selectObject: vi.fn(),
+    selectObject: vi.fn((id: string | null) => selectedObjectIds.set(new Set(id ? [id] : []))),
+    toggleObject: vi.fn((id: string) => {
+      const ids = new Set(selectedObjectIds());
+      if (!ids.delete(id)) {
+        ids.add(id);
+      }
+      selectedObjectIds.set(ids);
+    }),
+    selectObjects: vi.fn((ids: readonly string[], add = false) =>
+      selectedObjectIds.set(new Set([...(add ? selectedObjectIds() : []), ...ids])),
+    ),
     centerObject: vi.fn(),
     addObject: vi.fn(done),
     importObjects: vi.fn(done),
@@ -87,11 +100,14 @@ export function boardActionsDouble(): BoardActionsDouble {
     setObjectPicture: vi.fn(done),
     removeObjects: vi.fn(),
     reorderObjects: vi.fn(),
-    duplicateObject: vi.fn(),
+    restackObjects: vi.fn(),
+    duplicateObjects: vi.fn(),
+    lockObjects: vi.fn(),
     roll: vi.fn(),
     ensureSheets: vi.fn(done),
     addExperience: vi.fn(done),
     isGm: signal(false),
+    selectedObjectIds,
     changedSheet: signal<CharacterSheet | null>(null),
     loadSheet: vi.fn(noSheet),
     uploadSheet: vi.fn(noSheet),

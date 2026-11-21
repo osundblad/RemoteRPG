@@ -22,11 +22,13 @@ describe('ObjectCommands', () => {
     objects.addObject(add);
     objects.addObject(add, 'm2');
     objects.duplicateObject('chest');
+    objects.duplicateObject('chest', 'copy');
 
     expect(sent).toEqual([
       { destination: 'map/m1/object/add', body: add },
       { destination: 'map/m2/object/add', body: add },
       { destination: 'map/m1/object/duplicate', body: { objectId: 'chest' } },
+      { destination: 'map/m1/object/duplicate', body: { objectId: 'chest', copyId: 'copy' } },
     ]);
   });
 

@@ -99,6 +99,7 @@ export function fakeBoard(
       myParticipantId: 'gm',
       doorThickness: 16,
       selectedId: null,
+      selectedObjectIds: new Set(),
       rotateHeld: false,
       shiftHeld: false,
       ...viewer,

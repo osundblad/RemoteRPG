@@ -1,21 +1,49 @@
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ObjectMenu, ObjectMenuChoice, restacked } from './object-menu';
+import { ObjectMenu, ObjectMenuChoice, restacked, stackEnds } from './object-menu';
 
 describe('restacked', () => {
   const bottomFirst = ['a', 'b', 'c', 'd'];
 
   it('brings an object to the top of the list, the others keeping their order', () => {
-    expect(restacked(bottomFirst, 'b', 'front')).toEqual(['b', 'd', 'c', 'a']);
+    expect(restacked(bottomFirst, new Set(['b']), 'front')).toEqual(['b', 'd', 'c', 'a']);
   });
 
   it('sends an object to the bottom of the list, the others keeping their order', () => {
-    expect(restacked(bottomFirst, 'c', 'back')).toEqual(['d', 'b', 'a', 'c']);
+    expect(restacked(bottomFirst, new Set(['c']), 'back')).toEqual(['d', 'b', 'a', 'c']);
   });
 
   it('leaves the order alone for an object already there', () => {
-    expect(restacked(bottomFirst, 'd', 'front')).toEqual(['d', 'c', 'b', 'a']);
-    expect(restacked(bottomFirst, 'a', 'back')).toEqual(['d', 'c', 'b', 'a']);
+    expect(restacked(bottomFirst, new Set(['d']), 'front')).toEqual(['d', 'c', 'b', 'a']);
+    expect(restacked(bottomFirst, new Set(['a']), 'back')).toEqual(['d', 'c', 'b', 'a']);
+  });
+
+  it('moves several objects together, keeping their own order and that of the others', () => {
+    const group = new Set(['a', 'c']);
+    expect(restacked(bottomFirst, group, 'front')).toEqual(['c', 'a', 'd', 'b']);
+    expect(restacked(bottomFirst, group, 'back')).toEqual(['d', 'b', 'c', 'a']);
+  });
+});
+
+describe('stackEnds', () => {
+  const bottomFirst = ['a', 'b', 'c', 'd'];
+
+  it('tells whether a group is already all on top, or all at the bottom', () => {
+    expect(stackEnds(bottomFirst, new Set(['c', 'd']))).toEqual({ atFront: true, atBack: false });
+    expect(stackEnds(bottomFirst, new Set(['b', 'a']))).toEqual({ atFront: false, atBack: true });
+    expect(stackEnds(bottomFirst, new Set(['b', 'd']))).toEqual({ atFront: false, atBack: false });
+    expect(stackEnds(bottomFirst, new Set(['a', 'b', 'c', 'd']))).toEqual({
+      atFront: true,
+      atBack: true,
+    });
+  });
+
+  it('counts only the objects still on the map', () => {
+    expect(stackEnds(bottomFirst, new Set(['d', 'gone']))).toEqual({
+      atFront: true,
+      atBack: false,
+    });
+    expect(stackEnds(bottomFirst, new Set(['gone']))).toEqual({ atFront: false, atBack: false });
   });
 });
 
@@ -49,6 +77,19 @@ describe('ObjectMenu', () => {
     item('Duplicate').click();
     expect(chosen).toEqual(['front', 'back', 'duplicate']);
     expect(closed()).toBe(3);
+  });
+
+  it('says how many objects it acts on, when more than one', () => {
+    const { fixture, item } = create();
+    fixture.componentRef.setInput('count', 3);
+    fixture.detectChanges();
+    expect(item('Bring 3 to front')).toBeDefined();
+    expect(item('Send 3 to back')).toBeDefined();
+    expect(item('Duplicate 3')).toBeDefined();
+    expect(item('Lock 3 in place')).toBeDefined();
+    fixture.componentRef.setInput('locked', true);
+    fixture.detectChanges();
+    expect(item('Unlock 3')).toBeDefined();
   });
 
   it('locks an unlocked object in place and unlocks a locked one', () => {

@@ -4,7 +4,7 @@ import { fakeBoard, mapObject, press, renderState } from '../../../testing/pixi-
 import { FogMask } from '../fog-mask';
 import { OVERHEAD_FADED_ALPHA } from '../object-alpha';
 import type { Viewer } from './board-context';
-import { LOCK_BADGE_LABEL, ObjectEvents, ObjectLayer } from './object-layer';
+import { LOCK_BADGE_LABEL, ObjectEvents, ObjectLayer, SELECTION_LABEL } from './object-layer';
 
 /** An object layer on a board where the screen shows the board at its natural size from its top left corner. */
 function layer(viewer: Partial<Viewer> = {}) {
@@ -130,7 +130,7 @@ describe('ObjectLayer', () => {
     expect(badge()!.visible).toBe(false);
 
     board.viewer.selectedId = 'crate';
-    objects.setSelected('crate');
+    objects.setSelected();
     expect(badge()!.visible).toBe(true);
     // Never on an object that is not locked.
     drawn(objects, 'table').emit('pointerover', press(0, 0));
@@ -161,6 +161,85 @@ describe('ObjectLayer', () => {
       ['chest', 520, 240, 45, false],
       ['chest', 530, 240, 45, true],
     ]);
+  });
+
+  describe('several selected', () => {
+    const crate = mapObject({ id: 'crate', x: 100, y: 100 });
+    const barrel = mapObject({ id: 'barrel', x: 200, y: 140 });
+    const statue = mapObject({ id: 'statue', x: 300, y: 100, locked: true });
+
+    function group() {
+      const made = layer({
+        selectedId: 'crate',
+        selectedObjectIds: new Set(['crate', 'barrel', 'statue']),
+      });
+      made.objects.sync(renderState({ objects: [crate, barrel, statue, chest] }), null, null, null);
+      return made;
+    }
+
+    it('outlines every selected object', () => {
+      const { objects } = group();
+      const outlined = (id: string) => drawn(objects, id).getChildByLabel(SELECTION_LABEL)!.visible;
+      expect(['crate', 'barrel', 'statue', 'chest'].map(outlined)).toEqual([
+        true,
+        true,
+        true,
+        false,
+      ]);
+    });
+
+    it('drags the others along, keeping their places around the one pressed, but not a locked one', () => {
+      const { objects, callbacks } = group();
+      vi.spyOn(performance, 'now').mockReturnValue(1000);
+      objects.startDrag('crate', drawn(objects, 'crate'), press(100, 100));
+      objects.dragTo(new Point(150, 120), false);
+      expect(drawn(objects, 'barrel').position).toMatchObject({ x: 250, y: 160 });
+      expect(drawn(objects, 'statue').position).toMatchObject({ x: 300, y: 100 });
+      expect(objects.endDrag()).toBe(true);
+
+      expect(callbacks.moveObject).not.toHaveBeenCalled();
+      expect(callbacks.moveObjects.mock.calls).toEqual([
+        [
+          [
+            { id: 'crate', x: 150, y: 120, rotation: 0 },
+            { id: 'barrel', x: 250, y: 160, rotation: 0 },
+          ],
+          false,
+        ],
+        [
+          [
+            { id: 'crate', x: 150, y: 120, rotation: 0 },
+            { id: 'barrel', x: 250, y: 160, rotation: 0 },
+          ],
+          true,
+        ],
+      ]);
+    });
+
+    it('keeps the others where the drag put them while the board is drawn again', () => {
+      const { objects } = group();
+      objects.startDrag('crate', drawn(objects, 'crate'), press(100, 100));
+      objects.dragTo(new Point(150, 120), false);
+      objects.sync(renderState({ objects: [crate, barrel, statue] }), null, null, null);
+      expect(drawn(objects, 'barrel').position).toMatchObject({ x: 250, y: 160 });
+    });
+
+    it('lets go of one of several when it is gone, keeping the others selected', () => {
+      const { objects, callbacks } = group();
+      objects.sync(renderState({ objects: [crate, statue] }), null, null, null);
+      expect(callbacks.toggleObject).toHaveBeenCalledWith('barrel');
+      expect(callbacks.selectObject).not.toHaveBeenCalled();
+    });
+
+    it('finds the objects a box touches, bottom first', () => {
+      const { objects } = group();
+      expect(objects.idsTouching({ left: 120, top: 90, right: 290, bottom: 110 })).toEqual([
+        'crate',
+        'barrel',
+        'statue',
+      ]);
+      expect(objects.idsTouching({ left: 500, top: 500, right: 600, bottom: 600 })).toEqual([]);
+    });
   });
 
   it('sends nothing for an object pressed and let go where it was', () => {

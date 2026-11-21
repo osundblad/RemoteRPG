@@ -279,7 +279,7 @@ class MapObjectTests {
         UUID above = add(300, 300).object().id();
         MapObjectDto original = objectsOf(gm).getFirst();
 
-        BoardEvent duplicated = objectCommands.duplicateObject(gm, sessionId, mapId, new DuplicateObjectCommand(id)).getFirst();
+        BoardEvent duplicated = objectCommands.duplicateObject(gm, sessionId, mapId, new DuplicateObjectCommand(id, null)).getFirst();
 
         assertThat(duplicated.type()).isEqualTo(EventType.OBJECT_ADDED);
         MapObjectDto copy = duplicated.object();
@@ -305,13 +305,32 @@ class MapObjectTests {
     }
 
     @Test
+    void aCopyTakesTheIdTheClientChose_unlessThatIdIsTaken() {
+        UUID id = add(100, 100).object().id();
+        UUID chosen = UUID.randomUUID();
+
+        BoardEvent duplicated = objectCommands.duplicateObject(gm, sessionId, mapId,
+                new DuplicateObjectCommand(id, chosen)).getFirst();
+
+        assertThat(duplicated.object().id()).isEqualTo(chosen);
+        assertThat(objectsOf(gm)).extracting(MapObjectDto::id).containsExactly(id, chosen);
+        assertThatThrownBy(() -> objectCommands.duplicateObject(gm, sessionId, mapId,
+                new DuplicateObjectCommand(id, chosen)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        assertThatThrownBy(() -> objectCommands.duplicateObject(gm, sessionId, mapId,
+                new DuplicateObjectCommand(chosen, id)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
+        assertThat(objectsOf(gm)).hasSize(2);
+    }
+
+    @Test
     void onlyTheGmDuplicatesObjectsOfTheMap() {
         UUID id = add(100, 100).object().id();
-        assertThatThrownBy(() -> objectCommands.duplicateObject(player, sessionId, mapId, new DuplicateObjectCommand(id)))
+        assertThatThrownBy(() -> objectCommands.duplicateObject(player, sessionId, mapId, new DuplicateObjectCommand(id, null)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
-        assertThatThrownBy(() -> objectCommands.duplicateObject(gm, sessionId, mapId, new DuplicateObjectCommand(UUID.randomUUID())))
+        assertThatThrownBy(() -> objectCommands.duplicateObject(gm, sessionId, mapId, new DuplicateObjectCommand(UUID.randomUUID(), null)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("404");
-        assertThatThrownBy(() -> objectCommands.duplicateObject(gm, sessionId, mapId, new DuplicateObjectCommand(null)))
+        assertThatThrownBy(() -> objectCommands.duplicateObject(gm, sessionId, mapId, new DuplicateObjectCommand(null, null)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("400");
         assertThat(objectsOf(gm)).hasSize(1);
     }

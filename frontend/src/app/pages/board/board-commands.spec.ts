@@ -3,7 +3,7 @@ import { provideBoardStore } from '../../../testing/board-store';
 import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
-import { MapState, NewToken, Token } from '../../core/models';
+import { MapObject, MapState, NewToken, Token } from '../../core/models';
 import { NewObject } from '../../board/panels/object-panel';
 import {
   BoardCommands,
@@ -194,7 +194,7 @@ describe('BoardCommands', () => {
       viewRect: vi.fn(() => viewRect()),
       centerOn: vi.fn(),
     };
-    const undo = { deleted: vi.fn() };
+    const undo = { deleted: vi.fn(), moving: vi.fn(), moved: vi.fn() };
     TestBed.configureTestingModule({
       providers: [
         BoardCommands,
@@ -387,6 +387,79 @@ describe('BoardCommands', () => {
     await commands.importObjects(file);
 
     expect(store.importObjects).toHaveBeenCalledWith(file, 15 * 70, 18 * 70, true);
+  });
+
+  describe('several objects', () => {
+    const object = (id: string, fields: Partial<MapObject> = {}) =>
+      ({ id, name: id, x: 0, y: 0, rotation: 0, locked: false, ...fields }) as MapObject;
+    const chest = object('chest');
+    const rug = object('rug', { locked: true });
+    const lamp = object('lamp');
+
+    function withObjects() {
+      const made = setup();
+      made.maps.update(([m1, m2]) => [{ ...m1, objects: [chest, rug, lamp] }, m2]);
+      Object.assign(made.store, {
+        duplicateObject: vi.fn(),
+        reorderObjects: vi.fn(),
+        removeObject: vi.fn(),
+        moveObject: vi.fn(),
+      });
+      return made as typeof made & { store: Record<string, ReturnType<typeof vi.fn>> };
+    }
+
+    it('copies them bottom first with ids of its own, and selects the copies', () => {
+      const { commands, selection, store } = withObjects();
+      commands.duplicateObjects([lamp, chest]);
+
+      const calls = store['duplicateObject'].mock.calls;
+      expect(calls.map(([id]) => id)).toEqual(['chest', 'lamp']);
+      const copies = calls.map(([, copyId]) => copyId as string);
+      expect(new Set(copies).size).toBe(2);
+      expect([...selection.selectedObjectIds()]).toEqual(copies);
+      expect(selection.selectedObjectId()).toBe(copies[1]);
+    });
+
+    it('restacks them together, unless they are there already', () => {
+      const { commands, store } = withObjects();
+      commands.restackObjects([chest, lamp], 'front');
+      expect(store['reorderObjects']).toHaveBeenCalledWith(['lamp', 'chest', 'rug']);
+      commands.restackObjects([rug, lamp], 'front');
+      expect(store['reorderObjects']).toHaveBeenCalledTimes(1);
+    });
+
+    it('locks or unlocks those not already so', () => {
+      const { commands, store } = withObjects();
+      commands.lockObjects([chest, rug, lamp], true);
+      expect(store.updateObject.mock.calls.map(([c]) => [c.objectId, c.locked])).toEqual([
+        ['chest', true],
+        ['lamp', true],
+      ]);
+    });
+
+    it('sends each move of objects dragged together, and keeps where they ended as one step', () => {
+      const { commands, store, undo } = withObjects();
+      commands.moveObjects([
+        { objectId: 'chest', x: 70, y: 0, rotation: 0, done: true },
+        { objectId: 'lamp', x: 140, y: 0, rotation: 0, done: true },
+      ]);
+      expect(store['moveObject'].mock.calls).toEqual([
+        ['chest', 70, 0, 0, true],
+        ['lamp', 140, 0, 0, true],
+      ]);
+      expect(undo.moving).toHaveBeenCalledTimes(2);
+      expect(undo.moved).toHaveBeenCalledTimes(1);
+      expect(undo.moved.mock.calls[0][0]).toHaveLength(2);
+    });
+
+    it('lets go of the deleted ones, keeping the others selected', () => {
+      const { commands, selection, store } = withObjects();
+      selection.selectObjects(['chest', 'rug', 'lamp']);
+      commands.removeObjects([lamp]);
+      expect(store['removeObject']).toHaveBeenCalledWith('lamp', expect.any(String));
+      expect([...selection.selectedObjectIds()]).toEqual(['chest', 'rug']);
+      expect(selection.selectedObjectId()).toBe('rug');
+    });
   });
 
   it('removes a token at once, offering to undo it, and lets go of it when it was selected', () => {

@@ -1,5 +1,6 @@
-import { inject, Injectable, Signal } from '@angular/core';
+import { computed, inject, Injectable, Signal } from '@angular/core';
 import { Bounds } from '../../board/board-growth';
+import { StackPlace } from '../../board/object-menu';
 import { NewObject, ObjectPictureFile } from '../../board/panels/object-panel';
 import { PlacementKind } from '../../board/placement-areas';
 import { BoardStore } from '../../core/board.store';
@@ -288,9 +289,24 @@ export class BoardActions {
 
   // Objects.
 
-  /** Selects an object (the view stays put); null clears the selection. */
+  /** The objects selected, on the map or in the object list (they share one selection). */
+  readonly selectedObjectIds: Signal<ReadonlySet<string>> = computed(() =>
+    this.selection.selectedObjectIds(),
+  );
+
+  /** Selects just one object (the view stays put); null clears the selection. */
   selectObject(objectId: string | null): void {
     this.selection.selectObject(objectId);
+  }
+
+  /** Adds an object to the GM's selection, or takes it away (Ctrl/Cmd+click). */
+  toggleObject(objectId: string): void {
+    this.selection.toggleObject(objectId);
+  }
+
+  /** Selects these objects, the last one primary; with {@code add}, along with those already selected. */
+  selectObjects(objectIds: readonly string[], add = false): void {
+    this.selection.selectObjects(objectIds, add);
   }
 
   /** Centres the board's view on an object. */
@@ -332,9 +348,19 @@ export class BoardActions {
     this.objectCommands.reorderObjects(topFirst);
   }
 
-  /** An object to copy, from its right-click menu. */
-  duplicateObject(objectId: string): void {
-    this.objectCommands.duplicateObject(objectId);
+  /** Brings objects to the front or sends them to the back, from their right-click menu. */
+  restackObjects(objects: readonly MapObject[], place: StackPlace): void {
+    this.commands.restackObjects(objects, place);
+  }
+
+  /** Copies objects, from their right-click menu, and selects the copies. */
+  duplicateObjects(objects: readonly MapObject[]): void {
+    this.commands.duplicateObjects(objects);
+  }
+
+  /** Locks objects in place, or unlocks them. */
+  lockObjects(objects: readonly MapObject[], locked: boolean): void {
+    this.commands.lockObjects(objects, locked);
   }
 
   // Dice and sheets.

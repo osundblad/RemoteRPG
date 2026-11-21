@@ -11,10 +11,10 @@ const at = (x: number, y: number, extra: Partial<Placement> = {}): Placement => 
   ...extra,
 });
 
-const moveBackTo = (placement: Placement): UndoStep => ({
+const moveBackTo = (...placements: Placement[]): UndoStep => ({
   kind: 'move',
-  mapId: placement.mapId,
-  placement,
+  mapId: placements[0].mapId,
+  placements,
 });
 
 describe('UndoHistory', () => {
@@ -26,6 +26,20 @@ describe('UndoHistory', () => {
     history.moved(at(30, 0));
 
     expect(history.undo('m1')).toEqual(moveBackTo(at(0, 0)));
+    expect(history.undo('m1')).toBeNull();
+  });
+
+  it('makes one step of objects dragged together, leaving out those that did not move', () => {
+    const history = new UndoHistory();
+    const crate = (x: number) => at(x, 0, { kind: 'object', id: 'crate' });
+    const barrel = (x: number) => at(x, 50, { kind: 'object', id: 'barrel' });
+    const chest = (x: number) => at(x, 90, { kind: 'object', id: 'chest' });
+    history.moving(crate(0));
+    history.moving(barrel(10));
+    history.moving(chest(20));
+    history.moved([crate(30), barrel(40), chest(20)]);
+
+    expect(history.undo('m1')).toEqual(moveBackTo(crate(0), barrel(10)));
     expect(history.undo('m1')).toBeNull();
   });
 

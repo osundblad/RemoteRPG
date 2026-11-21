@@ -264,7 +264,7 @@ class BoardCommandLimitsTests {
                     .getId();
 
             refused(() -> objectCommands.addObject(gm, sessionId, mapId, chair()), "Too many objects");
-            refused(() -> objectCommands.duplicateObject(gm, sessionId, mapId, new DuplicateObjectCommand(crate)),
+            refused(() -> objectCommands.duplicateObject(gm, sessionId, mapId, new DuplicateObjectCommand(crate, null)),
                     "Too many objects");
         }
     }

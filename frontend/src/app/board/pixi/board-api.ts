@@ -19,6 +19,14 @@ import type { PlacementKind } from '../placement-areas';
  */
 export const TOKEN_IMAGE_SIZE = 256;
 
+/** Where an object is put and how it is turned (degrees, clockwise), in a drag of several. */
+export interface ObjectPlacement {
+  id: string;
+  x: number;
+  y: number;
+  rotation: number;
+}
+
 export interface BoardCallbacks {
   /** A token dragged or turned; rotation in degrees, clockwise. */
   moveToken(id: string, x: number, y: number, rotation: number, done: boolean): void;
@@ -32,8 +40,17 @@ export interface BoardCallbacks {
   /** An object was pressed (selected), or the selected one disappeared (null). */
   selectObject(id: string | null): void;
 
+  /** GM: Ctrl/Cmd+click on an object adds it to the selection, or takes it away; also when a selected one is gone. */
+  toggleObject(id: string): void;
+
+  /** GM: a Shift+drag box selected these objects; with {@code add} (Ctrl/Cmd held), along with those selected. */
+  selectObjects(ids: string[], add: boolean): void;
+
   /** An object dragged or turned; rotation in degrees, clockwise. */
   moveObject(id: string, x: number, y: number, rotation: number, done: boolean): void;
+
+  /** Selected objects dragged together, each where it is now; {@code done} when let go. */
+  moveObjects(moves: ObjectPlacement[], done: boolean): void;
 
   addWall(kind: WallKind, x1: number, y1: number, x2: number, y2: number): void;
 
