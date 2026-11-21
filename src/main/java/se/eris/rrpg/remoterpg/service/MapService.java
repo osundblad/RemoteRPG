@@ -56,13 +56,16 @@ public class MapService {
     static final Pattern GRID_COLOR = Pattern.compile("^#[0-9a-fA-F]{6}$");
 
     private final GameMapRepository maps;
+    private final BoardAccess access;
     private final StoredImageRepository images;
     private final FogService fog;
     private final CharacterSheets sheets;
 
-    public MapService(GameMapRepository maps, StoredImageRepository images, FogService fog, CharacterSheets sheets) {
+    public MapService(GameMapRepository maps, BoardAccess access, StoredImageRepository images, FogService fog,
+                      CharacterSheets sheets) {
         this.sheets = sheets;
         this.maps = maps;
+        this.access = access;
         this.images = images;
         this.fog = fog;
     }
@@ -106,7 +109,7 @@ public class MapService {
     }
 
     public BoardEvent renameMap(ParticipantPrincipal actor, UUID sessionId, UUID mapId, RenameMapCommand cmd) {
-        GameMap map = gmMap(actor, sessionId, mapId);
+        GameMap map = access.gmMap(actor, sessionId, mapId);
         map.setName(validName(cmd.name()));
         fog.mapChanged(map);
         return BoardEvent.mapUpdated(MapDto.from(map));
@@ -114,7 +117,7 @@ public class MapService {
 
     /** Shows the map to the players or hides it again. Hiding does not delete anything. */
     public BoardEvent setRevealed(ParticipantPrincipal actor, UUID sessionId, UUID mapId, RevealMapCommand cmd) {
-        GameMap map = gmMap(actor, sessionId, mapId);
+        GameMap map = access.gmMap(actor, sessionId, mapId);
         boolean wasRevealed = map.isRevealed();
         map.setRevealed(cmd.revealed());
         fog.mapChanged(map);
@@ -124,7 +127,7 @@ public class MapService {
 
     /** Shows or hides the square grid over the map, for everybody. */
     public BoardEvent setGridVisible(ParticipantPrincipal actor, UUID sessionId, UUID mapId, GridCommand cmd) {
-        GameMap map = gmMap(actor, sessionId, mapId);
+        GameMap map = access.gmMap(actor, sessionId, mapId);
         map.setShowGrid(cmd.visible());
         fog.mapChanged(map);
         return BoardEvent.mapUpdated(MapDto.from(map));
@@ -132,7 +135,7 @@ public class MapService {
 
     /** Scales the picture relative to the grid, so it can be lined up with it. The board itself does not change. */
     public BoardEvent setImageScale(ParticipantPrincipal actor, UUID sessionId, UUID mapId, ImageScaleCommand cmd) {
-        GameMap map = gmMap(actor, sessionId, mapId);
+        GameMap map = access.gmMap(actor, sessionId, mapId);
         if (cmd == null || !Double.isFinite(cmd.scale())
                 || cmd.scale() < MIN_IMAGE_SCALE || cmd.scale() > MAX_IMAGE_SCALE) {
             throw Errors.badRequest("The picture scale must be between " + Math.round(MIN_IMAGE_SCALE * 100) + "% and "
@@ -145,7 +148,7 @@ public class MapService {
 
     /** Moves the picture on the board, so it can be lined up with the grid. The board itself does not change. */
     public BoardEvent setImageOffset(ParticipantPrincipal actor, UUID sessionId, UUID mapId, ImageOffsetCommand cmd) {
-        GameMap map = gmMap(actor, sessionId, mapId);
+        GameMap map = access.gmMap(actor, sessionId, mapId);
         if (cmd == null || Math.abs(cmd.x()) > MAX_IMAGE_OFFSET || Math.abs(cmd.y()) > MAX_IMAGE_OFFSET) {
             throw Errors.badRequest("The picture can be moved at most " + MAX_IMAGE_OFFSET + " pixels in each direction");
         }
@@ -157,7 +160,7 @@ public class MapService {
 
     /** Sets how strongly the grid lines show, for everybody. */
     public BoardEvent setGridOpacity(ParticipantPrincipal actor, UUID sessionId, UUID mapId, GridOpacityCommand cmd) {
-        GameMap map = gmMap(actor, sessionId, mapId);
+        GameMap map = access.gmMap(actor, sessionId, mapId);
         if (cmd == null || !Double.isFinite(cmd.opacity()) || cmd.opacity() < MIN_GRID_OPACITY || cmd.opacity() > 1) {
             throw Errors.badRequest("The grid opacity must be between " + Math.round(MIN_GRID_OPACITY * 100)
                     + "% and 100%");
@@ -169,7 +172,7 @@ public class MapService {
 
     /** Sets the color of the grid lines, for everybody. */
     public BoardEvent setGridColor(ParticipantPrincipal actor, UUID sessionId, UUID mapId, GridColorCommand cmd) {
-        GameMap map = gmMap(actor, sessionId, mapId);
+        GameMap map = access.gmMap(actor, sessionId, mapId);
         if (cmd == null || cmd.color() == null || !GRID_COLOR.matcher(cmd.color()).matches()) {
             throw Errors.badRequest("Color must be a hex value like #aabbcc");
         }
@@ -181,7 +184,7 @@ public class MapService {
     /** Sets the color of the board where the background picture does not cover it, for everybody. */
     public BoardEvent setBackgroundColor(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
                                          BackgroundColorCommand cmd) {
-        GameMap map = gmMap(actor, sessionId, mapId);
+        GameMap map = access.gmMap(actor, sessionId, mapId);
         if (cmd == null || cmd.color() == null || !GRID_COLOR.matcher(cmd.color()).matches()) {
             throw Errors.badRequest("Color must be a hex value like #aabbcc");
         }
@@ -191,7 +194,7 @@ public class MapService {
     }
 
     public BoardEvent updateFogSettings(ParticipantPrincipal actor, UUID sessionId, UUID mapId, FogSettings cmd) {
-        GameMap map = gmMap(actor, sessionId, mapId);
+        GameMap map = access.gmMap(actor, sessionId, mapId);
         FogContext before = fog.context(mapId);
         boolean wasFog = map.isFogEnabled();
         boolean wasAuto = map.isAutoRecalculateFog();
@@ -204,7 +207,7 @@ public class MapService {
     /** Sets the vision PCs on the map get when it is activated. PCs that already see keep their own range. */
     public BoardEvent setDefaultVision(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
                                        DefaultVisionCommand cmd) {
-        GameMap map = gmMap(actor, sessionId, mapId);
+        GameMap map = access.gmMap(actor, sessionId, mapId);
         if (cmd == null) {
             throw Errors.badRequest("Vision is required");
         }
@@ -219,7 +222,7 @@ public class MapService {
      */
     public BoardEvent setPlacementAreas(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
                                        PlacementAreasCommand cmd) {
-        GameMap map = gmMap(actor, sessionId, mapId);
+        GameMap map = access.gmMap(actor, sessionId, mapId);
         if (cmd == null) {
             throw Errors.badRequest("Placement areas are required");
         }
@@ -254,7 +257,7 @@ public class MapService {
     /** Sets the background image. {@code width} and {@code height} are the image's size, which is the board size. */
     public BoardEvent setImage(ParticipantPrincipal actor, UUID sessionId, UUID mapId, UUID imageId, int width,
                                int height) {
-        GameMap map = gmMap(actor, sessionId, mapId);
+        GameMap map = access.gmMap(actor, sessionId, mapId);
         if (imageId == null || !images.existsByIdAndSessionId(imageId, sessionId)) {
             throw Errors.badRequest("Unknown image");
         }
@@ -276,7 +279,7 @@ public class MapService {
 
     /** Removes the background image. The board keeps its size, so nothing on it moves. */
     public BoardEvent clearImage(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
-        GameMap map = gmMap(actor, sessionId, mapId);
+        GameMap map = access.gmMap(actor, sessionId, mapId);
         map.setMapImageId(null);
         map.setImageScale(1.0);
         map.setImageOffsetX(0);
@@ -290,7 +293,7 @@ public class MapService {
      * they are, and so does what the PCs have explored on the part of the board that is kept.
      */
     public BoardEvent resizeMap(ParticipantPrincipal actor, UUID sessionId, UUID mapId, ResizeMapCommand cmd) {
-        GameMap map = gmMap(actor, sessionId, mapId);
+        GameMap map = access.gmMap(actor, sessionId, mapId);
         if (cmd == null) {
             throw Errors.badRequest("Missing board size");
         }
@@ -350,7 +353,7 @@ public class MapService {
 
     /** Deletes a map with everything on it. A campaign always keeps at least one map. */
     public BoardEvent removeMap(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
-        GameMap map = gmMap(actor, sessionId, mapId);
+        GameMap map = access.gmMap(actor, sessionId, mapId);
         List<GameMap> all = maps.findBySessionIdOrderBySortOrder(sessionId);
         if (all.size() <= 1) {
             throw Errors.badRequest("A campaign needs at least one map");
@@ -361,15 +364,6 @@ public class MapService {
         sheets.deleteOrphans(sessionId);
         fog.mapChanged(map);
         return BoardEvent.mapRemoved(mapId, revealed);
-    }
-
-    private GameMap gmMap(ParticipantPrincipal actor, UUID sessionId, UUID mapId) {
-        Authorization.requireGm(actor, sessionId);
-        return mapId == null ? notFound() : maps.findByIdAndSessionId(mapId, sessionId).orElseGet(this::notFound);
-    }
-
-    private GameMap notFound() {
-        throw Errors.notFound("Map not found");
     }
 
     private static String validName(String name) {
