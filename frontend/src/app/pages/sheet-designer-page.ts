@@ -45,6 +45,7 @@ import {
   placedParts,
   removeNode,
   setAttributes,
+  shareOf,
   SheetCatalog,
   statOrder,
   ungroupNode,
@@ -420,6 +421,7 @@ interface Resize {
           <app-designer-inspector
             [node]="selectedNode()"
             [parent]="selectedParent()"
+            [share]="selectedShare()"
             [isSheet]="selectedNode()?.id === draft().id"
             [count]="selection().size"
             [canGroup]="canGroup()"
@@ -637,13 +639,14 @@ export class SheetDesignerPage implements HasUnsavedChanges {
     ariaLabel: 'Back to the campaign',
   };
   protected readonly sampleId = SAMPLE_TOKEN.id;
+  /** The widths the work area draws the sheet at, in the order of the tabs above them: the window's first. */
   protected readonly widths: { value: PreviewWidth; label: string; title: string }[] = [
+    { value: 'window', label: 'Window', title: 'As wide as the sheet window over the board' },
     {
       value: 'panel',
       label: 'Panel',
       title: 'As wide as the Sheet section on the left of the board',
     },
-    { value: 'window', label: 'Window', title: 'As wide as the sheet window over the board' },
     { value: 'fit', label: 'Fit', title: 'As wide as there is room here' },
   ];
 
@@ -765,6 +768,11 @@ export class SheetDesignerPage implements HasUnsavedChanges {
   protected readonly selectedName = computed(() => {
     const node = this.selectedNode();
     return node ? nodeLabel(node, this.draft()) : '';
+  });
+  /** The chosen component's weight and its row's, when it fills a row. */
+  protected readonly selectedShare = computed(() => {
+    const node = this.selectedNode();
+    return node ? shareOf(this.draft(), node.id) : null;
   });
   protected readonly selectedParent = computed(() => {
     const node = this.selectedNode();

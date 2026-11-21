@@ -47,6 +47,8 @@ describe('DesignerPalette', () => {
         [
           'Two columns',
           'Three columns',
+          'Wide and narrow',
+          'Narrow and wide',
           'Framed box',
           'Stats beside weapons',
           'Hit points beside gear',
@@ -72,5 +74,23 @@ describe('DesignerPalette', () => {
     str.click();
     expect(added).toHaveLength(2);
     expect(picked).toEqual(['stat:STR']);
+  });
+
+  it('has presets of a wide and a narrow column, 2 + 1 and 1 + 2', () => {
+    const presets = paletteOf(catalog).find((g) => g.heading === 'Presets')!.items;
+    const weights = (key: string) => {
+      const made = presets.find((i) => i.key === key)!.make();
+      return made.kind === 'box'
+        ? made.children.map((c) => [c.kind, made.orientation, c.weight ?? 1])
+        : [];
+    };
+    expect(weights('wide-narrow')).toEqual([
+      ['box', 'row', 2],
+      ['box', 'row', 1],
+    ]);
+    expect(weights('narrow-wide')).toEqual([
+      ['box', 'row', 1],
+      ['box', 'row', 2],
+    ]);
   });
 });

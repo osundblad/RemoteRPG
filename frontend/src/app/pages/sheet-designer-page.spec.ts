@@ -107,6 +107,10 @@ describe('SheetDesignerPage', () => {
     );
     expect(node('stats').querySelector('.stats .abbreviation')?.textContent?.trim()).toBe('STR');
     expect(root.querySelector<HTMLElement>('.sheet')!.style.width).toBe('960px');
+    // The widths in the order of the tabs above them, the window's first and pressed.
+    const widths = [...root.querySelectorAll<HTMLButtonElement>('[aria-label="Width"] button')];
+    expect(widths.map((b) => b.textContent?.trim())).toEqual(['Window', 'Panel', 'Fit']);
+    expect(widths.map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
     expect(root.querySelectorAll('app-designer-outline [role=treeitem]')).toHaveLength(7);
     expect(ensureSheets).toHaveBeenCalledWith(['t1', 't2']);
   });

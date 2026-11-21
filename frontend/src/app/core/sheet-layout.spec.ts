@@ -26,6 +26,7 @@ import {
   placedItems,
   placedParts,
   removeNode,
+  shareOf,
   row,
   sectionOf,
   setAttributes,
@@ -233,7 +234,7 @@ describe('sheet layouts', () => {
         'min-width': 'min(220px, 100%)',
       });
       expect(nodeStyle(part('stats', { weight: 3, minWidth: 100 }), 'row')).toEqual({
-        flex: '3 1 0',
+        flex: '3 1 calc(var(--space-sm) * 2)',
         'min-width': 'min(100px, 100%)',
       });
       expect(nodeStyle(part('hp', { width: { mode: 'fixed', value: 240 } }), 'row')).toEqual({
@@ -253,6 +254,50 @@ describe('sheet layouts', () => {
       // A divider across a row is a line, taking no share of the row.
       expect(nodeStyle(divider(), 'row')['flex']).toBe('0 0 auto');
       expect(nodeStyle(divider(), 'row')['min-width']).toBeUndefined();
+    });
+
+    it('give a weight the gaps it spans, so 2 + 1 lines up with 1 + 1 + 1 at any gap', () => {
+      const flex = (weight: number, gap?: 'none' | 'small' | 'normal' | 'large') =>
+        nodeStyle(part('stats', { weight }), 'row', { gap })['flex'];
+      expect(flex(1)).toBe('1 1 0');
+      expect(flex(2)).toBe('2 1 calc(var(--space-sm) * 1)');
+      expect(flex(2, 'small')).toBe('2 1 calc(var(--space-xs) * 1)');
+      expect(flex(3, 'large')).toBe('3 1 calc(var(--space-lg) * 2)');
+      expect(flex(2, 'none')).toBe('2 1 0');
+
+      // Worked out as flexbox does it: a row of width W and gap g, the basis taken first, the rest by the weights.
+      const widths = (weights: number[], W: number, g: number) => {
+        const basis = weights.map((w) => (w - 1) * g);
+        const free = W - (weights.length - 1) * g - basis.reduce((a, b) => a + b, 0);
+        const total = weights.reduce((a, b) => a + b, 0);
+        return weights.map((w, i) => basis[i] + (free * w) / total);
+      };
+      for (const g of [0, 4, 8, 24]) {
+        const [wide] = widths([2, 1], 900, g);
+        const [a, b] = widths([1, 1, 1], 900, g);
+        expect(wide).toBeCloseTo(a + g + b);
+      }
+    });
+
+    it("tell a component's share of its row, when it fills one", () => {
+      const layout = column(
+        [
+          row([
+            part('stats', { id: 'a', weight: 2 }),
+            part('hp', { id: 'b' }),
+            part('gear', { id: 'c', width: { mode: 'fixed', value: 200 } }),
+            divider({ id: 'd' }),
+          ]),
+          part('weapons', { id: 'e' }),
+        ],
+        { id: 'sheet' },
+      );
+      expect(shareOf(layout, 'a')).toEqual({ weight: 2, total: 3 });
+      expect(shareOf(layout, 'b')).toEqual({ weight: 1, total: 3 });
+      expect(shareOf(layout, 'c')).toBeNull(); // fixed
+      expect(shareOf(layout, 'd')).toBeNull(); // a divider takes no share
+      expect(shareOf(layout, 'e')).toBeNull(); // in a column
+      expect(shareOf(layout, 'sheet')).toBeNull();
     });
 
     it('make a component in a column as wide as it, unless it is fixed or as its content', () => {

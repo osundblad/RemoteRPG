@@ -23,8 +23,10 @@ export interface SheetPartContext {
   selector: 'app-sheet-layout-view',
   imports: [NgTemplateOutlet],
   template: `
-    <ng-container *ngTemplateOutlet="nodeView; context: { $implicit: layout(), parent: null }" />
-    <ng-template #nodeView let-node let-parent="parent">
+    <ng-container
+      *ngTemplateOutlet="nodeView; context: { $implicit: layout(), parent: null, gap: null }"
+    />
+    <ng-template #nodeView let-node let-parent="parent" let-gap="gap">
       <div
         class="node"
         [attr.data-node-id]="node.id"
@@ -33,7 +35,7 @@ export interface SheetPartContext {
         [attr.data-drop]="drop()?.id === node.id ? drop()!.side : null"
         [class.selected]="selected().has(node.id)"
         [class.fill-height]="node.height?.mode === 'fill'"
-        [style]="nodeStyle(node, parent, { fixedHeight: !fitContent() })"
+        [style]="nodeStyle(node, parent, { fixedHeight: !fitContent(), gap })"
       >
         @switch (node.kind) {
           @case ('box') {
@@ -51,7 +53,7 @@ export interface SheetPartContext {
                     <ng-container
                       *ngTemplateOutlet="
                         nodeView;
-                        context: { $implicit: child, parent: node.orientation }
+                        context: { $implicit: child, parent: node.orientation, gap: node.gap }
                       "
                     />
                   }

@@ -80,6 +80,13 @@ function bounded(typed: string, min: number, max: number): number | null {
             </label>
             @if ((n.width?.mode ?? 'fill') !== 'fill') {
               <p class="hint">A weight shares out a row's room among the parts that fill it.</p>
+            } @else if (share(); as s) {
+              <p class="hint share">
+                {{ s.weight }} of the row's {{ s.total }}
+                {{ s.total === 1 ? 'share' : 'shares' }} ({{ percent(s) }}%). A share narrower than
+                <strong>Wraps below</strong> goes onto a line of its own, as in the narrow Sheet
+                panel.
+              </p>
             }
             <label>
               Wraps below
@@ -350,6 +357,8 @@ export class DesignerInspector {
   readonly node = input<SheetLayoutNode | null>(null);
   /** Which way the box it is in goes; null for the sheet itself. */
   readonly parent = input<'row' | 'column' | null>(null);
+  /** The component's weight and the weights of all that fill its row; null when it does not fill a row. */
+  readonly share = input<{ weight: number; total: number } | null>(null);
   readonly isSheet = input(false);
   /** How many components are chosen. */
   readonly count = input(0);
@@ -416,6 +425,11 @@ export class DesignerInspector {
     if (value !== null) {
       this.attributesChange.emit({ [what]: { mode: 'fixed', value } });
     }
+  }
+
+  /** A share of a row as a whole percent. */
+  protected percent(share: { weight: number; total: number }): number {
+    return Math.round((100 * share.weight) / share.total);
   }
 
   protected setWeight(typed: string): void {

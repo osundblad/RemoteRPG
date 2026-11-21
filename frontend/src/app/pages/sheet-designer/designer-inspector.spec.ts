@@ -74,6 +74,19 @@ describe('DesignerInspector', () => {
     expect(field('Weight')).not.toBeNull();
   });
 
+  it("tells a filling part's share of its row, and nothing of it when its width is fixed", () => {
+    const shared = create(part('stats', { id: 's', weight: 2 }), 'row', {
+      share: { weight: 2, total: 3 },
+    });
+    expect(shared.root.querySelector('.share')?.textContent).toContain(
+      "2 of the row's 3 shares (67%)",
+    );
+    const fixed = create(part('stats', { id: 's', width: { mode: 'fixed', value: 200 } }), 'row', {
+      share: null,
+    });
+    expect(fixed.root.querySelector('.share')).toBeNull();
+  });
+
   it('keeps typed pixels in bounds, and has no weight in a column', () => {
     const { set, changes, field, root } = create(
       part('stats', { id: 's', width: { mode: 'fixed', value: 300 } }),

@@ -775,6 +775,22 @@ export function moveStat(
 
 // ---- drawing ----
 
+/**
+ * The weight of a component in its row and the weights of all that fill the row, its own counted; null when it is not
+ * in a row or does not fill (its width is its content's or fixed).
+ */
+export function shareOf(layout: SheetLayout, id: string): { weight: number; total: number } | null {
+  const box = parentOf(layout, id);
+  const fills = (node: SheetLayoutNode) =>
+    (node.width?.mode ?? 'fill') === 'fill' && node.kind !== 'divider';
+  const node = box?.children.find((c) => c.id === id);
+  if (!box || box.orientation !== 'row' || !node || !fills(node)) {
+    return null;
+  }
+  const total = box.children.filter(fills).reduce((sum, c) => sum + (c.weight || 1), 0);
+  return { weight: node.weight || 1, total };
+}
+
 const GAPS: Record<string, string> = {
   none: '0',
   small: 'var(--space-xs)',
@@ -803,11 +819,15 @@ export function boxStyle(node: SheetLayoutBox): Record<string, string> {
  * The CSS a component gets in its box ({@code parent}: the box's orientation, null for the layout itself): its width,
  * weight, wrapping point and height, as in Android's LinearLayout, and how many columns its items take. Without
  * {@code fixedHeight} (a form, which must not hide what it holds) a fixed height is left out.
+ *
+ * <p>In a row a part that fills takes the gaps its weight spans as well as its share of what is left ({@code gap} is
+ * the row's): a weight of 2 is as wide as two of weight 1 and the gap between them, so a row of 2 + 1 lines up with a
+ * row of 1 + 1 + 1 below it.
  */
 export function nodeStyle(
   node: SheetLayoutNode,
   parent: SheetLayoutBox['orientation'] | null,
-  options: { fixedHeight?: boolean } = {},
+  options: { fixedHeight?: boolean; gap?: SheetLayoutBox['gap'] } = {},
 ): Record<string, string> {
   const style: Record<string, string> = {};
   const width = node.width?.mode ?? 'fill';
@@ -824,7 +844,10 @@ export function nodeStyle(
       style['flex'] = '0 0 auto';
     } else {
       const least = node.minWidth ?? (node.kind === 'spacer' ? 0 : MIN_SHARE_WIDTH);
-      style['flex'] = `${node.weight || 1} 1 0`;
+      const weight = node.weight || 1;
+      const gap = GAPS[options.gap ?? 'normal'];
+      style['flex'] =
+        weight > 1 && gap !== '0' ? `${weight} 1 calc(${gap} * ${weight - 1})` : `${weight} 1 0`;
       style['min-width'] = `min(${least}px, 100%)`;
     }
     if (width !== 'fill' && node.minWidth !== undefined && node.minWidth !== null) {

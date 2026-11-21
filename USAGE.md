@@ -183,25 +183,27 @@ columns:
 
 - **Components** (left): the sheet's sections (Description, Stats, Skills, Hit points, Gear/Effects, Weapons), the
   skill groups, each stat, derived value and hit point row on its own, texts (**Heading**, **Label**, **Note**),
-  presets (**Two columns**, **Three columns**, **Framed box**, **Stats beside weapons**, **Hit points beside gear**),
-  and **Row box**, **Column box**, **Spacer** and **Divider**. Drag one onto the sheet, or double-click it (or press
-  Enter) to put it after the chosen component (into it when that is a box). A part already on the sheet is dimmed;
-  clicking it chooses it there; a preset with such a part moves it into the preset. Below them, the **Outline** lists
-  every component as a tree, also boxes hidden behind what is in them, a box by its name (or title) and kind, e.g.
-  *Top [Row Box]*. The up and down arrows go through it, and a row dragged onto another moves its component just
-  above or below that one in its box, or into a box (the middle of its row). A double-click on a box's row (or the
-  left and right arrows) folds and unfolds it; a folded box shows how many components it holds, and choosing one of
-  them on the sheet unfolds it.
+  presets (**Two columns**, **Three columns**, **Wide and narrow** (2 + 1), **Narrow and wide** (1 + 2), **Framed
+  box**, **Stats beside weapons**, **Hit points beside gear**), and **Row box**, **Column box**, **Spacer** and
+  **Divider**. Drag one onto the sheet, or double-click it (or press Enter) to put it after the chosen component (into
+  it when that is a box). A part already on the sheet is dimmed; clicking it chooses it there; a preset with such a
+  part moves it into the preset. Below them, the **Outline** lists every component as a tree, also boxes hidden behind
+  what is in them, a box by its name (or title) and kind, e.g. *Top [Row Box]*. The up and down arrows go through it,
+  and a row dragged onto another moves its component just above or below that one in its box, or into a box (the
+  middle of its row). A double-click on a box's row (or the left and right arrows) folds and unfolds it; a folded box
+  shows how many components it holds, and choosing one of them on the sheet unfolds it.
 - **The work area** (middle) draws the real sheet of a made-up character, with a value in every stat and skill, or of
-  a PC or NPC chosen under **Show**, as wide as the Sheet section on the board (**Panel**), the sheet window
-  (**Window**) or the room there is (**Fit**). Drag a component onto another's left or right edge to put it beside it,
+  a PC or NPC chosen under **Show**, as wide as the sheet window (**Window**), the Sheet section on the board
+  (**Panel**) or the room there is (**Fit**). Drag a component onto another's left or right edge to put it beside it,
   onto its top or bottom edge to put it above or below it, or into the middle of a box to put it in that box; a bar or
   a tint shows where it goes. Click a component to choose it (Shift- or Ctrl-click to choose several). The chosen one
   has a handle on its right edge and one at the bottom: drag them for a fixed width or height, double-click them to go
   back to filling the room, or to the content's height.
 - **Attributes** (right), for the chosen component:
   - **Width**: **Fill** (as wide as its place, the usual), **As its content**, or **Fixed** pixels. In a row,
-    **Weight** shares out the row's room among the parts that fill it (2 is twice as wide as 1), and **Wraps below**
+    **Weight** shares out the row's room among the parts that fill it (2 is as wide as two of 1 and the gap between
+    them, so a row of 2 + 1 lines up with a row of 1 + 1 + 1 below it; the Attributes say the share, e.g. *2 of the
+    row's 3 shares (67%)*), and **Wraps below**
     is how narrow a part gets before the row puts it on the next line (220 pixels unless set), which keeps the narrow
     Sheet section working.
   - **Height**: **As its content**, **Fill the row** (as tall as the tallest in its row), or **Fixed** pixels, with a
