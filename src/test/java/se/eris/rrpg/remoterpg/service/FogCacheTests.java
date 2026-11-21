@@ -2,11 +2,14 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.fog.FogContext;
+import se.eris.rrpg.remoterpg.fog.SeenWalls;
+import se.eris.rrpg.remoterpg.fog.FogGrid;
 import se.eris.rrpg.remoterpg.repository.FogStateRepository;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
@@ -29,11 +32,12 @@ import static org.mockito.Mockito.verify;
 class FogCacheTests {
 
     private final GameMapRepository maps = mock(GameMapRepository.class);
-    private final FogService fog = new FogService(maps, mock(FogStateRepository.class), mock(WallRepository.class),
+    private final FogStateRepository states = mock(FogStateRepository.class);
+    private final FogService fog = new FogService(maps, states, mock(WallRepository.class),
             mock(TokenRepository.class), mock(StrokeRepository.class), mock(MapObjectRepository.class),
             mock(ApplicationEventPublisher.class), mock(PlatformTransactionManager.class), Runnable::run,
             new BoardCaches(mock(TokenCache.class), mock(WallCache.class), mock(ObjectCache.class),
-                    mock(StrokeCache.class), mock(NoteCache.class)));
+                    mock(StrokeCache.class), mock(NoteCache.class)), mock(JdbcTemplate.class));
     private final GameMap map = new GameMap(UUID.randomUUID(), "Town", 0, true);
 
     private void committed() {
@@ -81,7 +85,7 @@ class FogCacheTests {
     /** What a recalculation computed, for the cache: hidden map, as the cache would then know it. */
     private FogChanged recalculated(long changesBefore) {
         return new FogChanged(map.getSessionId(), map.getId(), null, null,
-                new FogService.Fresh(FogContext.disabled(), false, true, changesBefore));
+                new FogService.Fresh(FogContext.disabled(), false, true, changesBefore, 7));
     }
 
     @Test
@@ -101,11 +105,63 @@ class FogCacheTests {
         committed();
 
         fog.invalidate(new FogChanged(map.getSessionId(), map.getId(), null, null,
-                new FogService.Fresh(FogContext.disabled(), true, true, 0)));
+                new FogService.Fresh(FogContext.disabled(), true, true, 0, 7)));
 
         // Read again, with the hiding in it, rather than the recalculation's "revealed".
         assertThat(fog.isRevealed(map.getId())).isFalse();
         verify(maps).findById(map.getId());
+    }
+
+    /** A map with fog whose recalculation, write {@code version} of its fog state, the cache keeps. */
+    private FogContext recalculatedWithFog(long version) {
+        map.setFogEnabled(true);
+        when(maps.findById(map.getId())).thenReturn(Optional.of(map));
+        FogContext computed = new FogContext(true, FogGrid.empty(0, 0, 700, 700), FogGrid.empty(0, 0, 700, 700),
+                SeenWalls.none(), "");
+        fog.invalidate(new FogChanged(map.getSessionId(), map.getId(), null, null,
+                new FogService.Fresh(computed, true, false, 0, version)));
+        return computed;
+    }
+
+    @Test
+    void theFogTurnTakesTheCachedFog_whenItIsTheWriteThatIsStored() {
+        FogContext computed = recalculatedWithFog(7);
+        when(states.versionOf(map.getId())).thenReturn(Optional.of(7L));
+
+        assertThat(fog.lockedContext(map.getId())).isSameAs(computed);
+        verify(maps).lockForFog(map.getId());
+        verify(states, never()).findById(map.getId());
+    }
+
+    /**
+     * The turn is free once the last change commits, a moment before the cache learns of it: a newer write is
+     * stored, and read.
+     */
+    @Test
+    void theFogTurnReadsWhatIsStored_whenTheCacheIsAWriteBehind() {
+        FogContext computed = recalculatedWithFog(7);
+        when(states.versionOf(map.getId())).thenReturn(Optional.of(8L));
+
+        assertThat(fog.lockedContext(map.getId())).isNotSameAs(computed);
+        verify(states).findById(map.getId());
+    }
+
+    @Test
+    void theFogTurnReadsWhatIsStored_whenNothingIs() {
+        FogContext computed = recalculatedWithFog(7);
+        when(states.versionOf(map.getId())).thenReturn(Optional.empty());
+
+        assertThat(fog.lockedContext(map.getId())).isNotSameAs(computed);
+        verify(states).findById(map.getId());
+    }
+
+    @Test
+    void theFogTurnIgnoresTheCache_whenTheMapHasNoFogNow() {
+        recalculatedWithFog(7);
+        map.setFogEnabled(false);
+
+        assertThat(fog.lockedContext(map.getId()).enabled()).isFalse();
+        verify(states, never()).versionOf(map.getId());
     }
 
     /** Runs {@code work} as in a transaction, and commits it: what was to happen after the commit happens. */

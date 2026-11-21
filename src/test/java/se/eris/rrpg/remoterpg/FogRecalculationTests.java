@@ -123,8 +123,15 @@ class FogRecalculationTests {
                 .sum();
     }
 
-    private long fogWrites() {
-        return statistics().getEntityStatistics(FogState.class.getName()).getUpdateCount();
+    /** Which write of the map's fog state is stored (written past Hibernate, so not in its statistics). */
+    private Long storedVersion() {
+        return jdbc.queryForList("select version from fog_state where map_id = ?", Long.class, mapId).stream()
+                .findFirst().orElse(null);
+    }
+
+    /** How many times a stored fog state was read as a whole. */
+    private long fogReads() {
+        return statistics().getEntityStatistics(FogState.class.getName()).getLoadCount();
     }
 
     @Test
@@ -168,21 +175,21 @@ class FogRecalculationTests {
         maps.updateFogSettings(gm, sessionId, mapId, new FogSettings(true, true));
         AwaitFog.done(fog);
         long before = recorder.recalculations(mapId);
-        statistics().clear();
+        Long stored = storedVersion();
 
         // A wall far beyond what the PC sees: the fog stays as it is.
         wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(1500, 1000, 1500, 1100, WallKind.WALL));
         AwaitFog.done(fog);
 
         assertThat(recorder.recalculations(mapId)).isEqualTo(before);
-        assertThat(fogWrites()).isZero();
+        assertThat(storedVersion()).isEqualTo(stored);
 
         // The PC moving does change it.
         tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, 420, 210, null, true));
         AwaitFog.done(fog);
 
         assertThat(recorder.recalculations(mapId)).isEqualTo(before + 1);
-        assertThat(fogWrites()).isEqualTo(1);
+        assertThat(storedVersion()).isNotEqualTo(stored);
     }
 
     /**
@@ -206,6 +213,40 @@ class FogRecalculationTests {
         statistics().clear();
         sessions.snapshot(gm, sessionId);
         assertThat(reads("Token")).isZero();
+    }
+
+    /**
+     * In the map's fog turn a recalculation takes what the players knew from the cache, which holds the write that is
+     * stored: the bitmaps are not read again.
+     */
+    @Test
+    void aRecalculationAfterAnotherReadsNoStoredFog() {
+        maps.updateFogSettings(gm, sessionId, mapId, new FogSettings(true, false));
+        fog.recalculateNow(mapId);
+        statistics().clear();
+
+        fog.recalculateNow(mapId);
+        tokenCommands.moveToken(gm, sessionId, mapId, new MoveTokenCommand(pc, 420, 210, null, true));
+        fog.recalculateNow(mapId);
+
+        assertThat(fogReads()).isZero();
+        assertThat(fog.context(mapId).tokenVisible(TokenType.NPC, true, 560, 210)).isTrue(); // past the wall now
+    }
+
+    /** Every write of the fog state is a new version, never one given before: not even to a row written again. */
+    @Test
+    void everyWriteIsANewVersion_alsoAfterTheExplorationIsReset() {
+        maps.updateFogSettings(gm, sessionId, mapId, new FogSettings(true, false)); // the first write
+        java.util.Set<Long> versions = new java.util.HashSet<>();
+        versions.add(storedVersion());
+        fog.recalculateNow(mapId);
+        versions.add(storedVersion());
+        fog.resetExploration(mapId);
+        assertThat(storedVersion()).isNull(); // nothing stored without automatic recalculation
+        fog.recalculateNow(mapId);
+        versions.add(storedVersion());
+
+        assertThat(versions).hasSize(3).doesNotContainNull();
     }
 
     @Test

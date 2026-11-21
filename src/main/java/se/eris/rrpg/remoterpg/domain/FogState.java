@@ -42,6 +42,13 @@ public class FogState {
     @Column(nullable = false)
     private Instant updatedAt;
 
+    /**
+     * Which write of the map's fog state this is: a new value from the database's {@code fog_state_version} sequence on
+     * every write (see {@code FogService}), never given twice. Not written through the entity.
+     */
+    @Column(insertable = false, updatable = false)
+    private long version;
+
     public FogState(UUID mapId, byte[] visible, byte[] explored, byte[] seenWalls, byte[] sight) {
         this.mapId = mapId;
         this.visible = visible;

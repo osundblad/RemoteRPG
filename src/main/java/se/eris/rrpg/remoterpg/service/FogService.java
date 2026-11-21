@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Service;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
@@ -36,7 +37,6 @@ import se.eris.rrpg.remoterpg.repository.StrokeRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.repository.WallRepository;
 
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Base64;
@@ -75,8 +75,10 @@ public class FogService {
      * after a recalculation it keeps what was computed instead (see {@link #invalidate}).
      */
     private final ConcurrentMap<UUID, Known> cache = new ConcurrentHashMap<>();
+    /** The version of a map's fog state when no row is stored. */
+    private static final long NO_ROW = -1;
     /** What players know of a map that does not exist: nothing. */
-    private static final Known UNKNOWN = new Known(false, FogContext.disabled(), true);
+    private static final Known UNKNOWN = new Known(false, FogContext.disabled(), true, NO_ROW);
     /**
      * How many committed changes each map has had: what was loaded while a change committed may be from before it, and
      * must not stay in the cache. A map's count is what it has here plus {@link #forgotten}; both change only while
@@ -92,10 +94,19 @@ public class FogService {
     private final Object counting = new Object();
 
     /**
-     * Whether the players know about a map, the fog state they see on it, and whether the turns left on states are
-     * kept from them.
+     * Whether the players know about a map, the fog state they see on it, whether the turns left on states are kept
+     * from them, and which write of the stored fog state it is ({@link #NO_ROW} for none; see
+     * {@link FogState#getVersion()}).
      */
-    private record Known(boolean revealed, FogContext fog, boolean stateTurnsHidden) {
+    private record Known(boolean revealed, FogContext fog, boolean stateTurnsHidden, long version) {
+    }
+
+    /** A map's fog as stored, and which write of it that is. */
+    private record Loaded(FogContext fog, long version) {
+    }
+
+    /** The bitmaps stored for a map, as they are at the start of its fog turn. */
+    private record Stored(byte[] visible, byte[] explored, byte[] seenWalls, byte[] sight) {
     }
 
     private static final Logger LOG = LoggerFactory.getLogger(FogService.class);
@@ -107,12 +118,15 @@ public class FogService {
     /** The campaign's tokens as last saved, and their characters' descriptions. */
     private final TokenCache tokenCache;
     private final BoardCaches caches;
+    /** Writes the fog state: past Hibernate, to write it without reading it first (see {@link #write}). */
+    private final JdbcTemplate jdbc;
 
     public FogService(GameMapRepository maps, FogStateRepository states, WallRepository walls,
                       TokenRepository tokens, StrokeRepository strokes, MapObjectRepository objects,
                       ApplicationEventPublisher events, PlatformTransactionManager transactions,
                       @Qualifier("fogExecutor") Executor fogExecutor,
-            BoardCaches caches) {
+            BoardCaches caches, JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
         this.tokenCache = caches.tokens();
         this.caches = caches;
         this.maps = maps;
@@ -154,11 +168,24 @@ public class FogService {
      * Takes the map's fog turn for the rest of the transaction, then gives what the players know of its fog now. Every
      * change of the fog takes the turn before it reads what the players knew: two at once (the GM's and an automatic
      * one, say) then follow one another, and the second tells the players what changed since the first, rather than
-     * since before either. Read from what is stored, not the cache, which learns of a change only after it commits.
+     * since before either.
+     * <p>
+     * The cache learns of a change only after it commits, a moment after the turn is free for the next: so it serves
+     * only when it holds the very write that is stored (the same {@link FogState#getVersion() version}, read alone, a
+     * few bytes); else the bitmaps are read.
      */
     public FogContext lockedContext(UUID mapId) {
         maps.lockForFog(mapId);
-        return maps.findById(mapId).map(this::load).orElseGet(FogContext::disabled);
+        GameMap map = maps.findById(mapId).orElse(null);
+        if (map == null) {
+            return FogContext.disabled();
+        }
+        Known cached = cache.get(mapId);
+        if (map.isFogEnabled() && cached != null && cached.fog().enabled() && cached.version() != NO_ROW
+                && states.versionOf(mapId).filter(stored -> stored == cached.version()).isPresent()) {
+            return cached.fog();
+        }
+        return load(map);
     }
 
     /** Whether the players are not told how many turns the states on the map's PCs and NPCs have left. */
@@ -174,7 +201,10 @@ public class FogService {
         }
         long before = changeCount(mapId);
         Known loaded = readOnly.execute(_ -> maps.findById(mapId)
-                .map(map -> new Known(map.isRevealed(), load(map), map.isStateTurnsGmOnly()))
+                .map(map -> {
+                    Loaded fog = loaded(map);
+                    return new Known(map.isRevealed(), fog.fog(), map.isStateTurnsGmOnly(), fog.version());
+                })
                 .orElse(null));
         if (loaded == null) {
             // Not kept: map ids come from clients too, and any number of made-up ones would fill the cache.
@@ -216,15 +246,17 @@ public class FogService {
         // since it began (then the next caller loads what is stored, which has every change in it).
         Fresh fresh = changed.fresh();
         if (fresh != null && counted == fresh.changesBefore() + 1) {
-            cache.put(changed.mapId(), new Known(fresh.revealed(), fresh.fog(), fresh.stateTurnsHidden()));
+            cache.put(changed.mapId(), new Known(fresh.revealed(), fresh.fog(), fresh.stateTurnsHidden(),
+                    fresh.version()));
         }
     }
 
     /**
      * What a recalculation computed, for the cache once it is committed: the fog, the map's flags as the
-     * recalculation read them, and how many changes the map had had when it began (see {@link #changes}).
+     * recalculation read them, how many changes the map had had when it began (see {@link #changes}), and which write
+     * of the stored fog state it made (see {@link FogState#getVersion()}).
      */
-    public record Fresh(FogContext fog, boolean revealed, boolean stateTurnsHidden, long changesBefore) {
+    public record Fresh(FogContext fog, boolean revealed, boolean stateTurnsHidden, long changesBefore, long version) {
     }
 
     /**
@@ -393,7 +425,7 @@ public class FogService {
     public void onBoardResized(GameMap map, FogContext before, int oldOriginX, int oldOriginY, int oldWidth,
                              int oldHeight) {
         UUID id = map.getId();
-        FogState state = states.lockByMapId(id).orElse(null);
+        Stored state = stored(id, before);
         if (state == null) {
             onWorldSizeChanged(map, before);
             return;
@@ -402,19 +434,17 @@ public class FogService {
         int originY = map.getOriginY();
         int width = map.getWorldWidth();
         int height = map.getWorldHeight();
-        FogGrid visible = FogGrid.fromBytes(oldOriginX, oldOriginY, oldWidth, oldHeight, state.getVisible())
+        FogGrid visible = FogGrid.fromBytes(oldOriginX, oldOriginY, oldWidth, oldHeight, state.visible())
                 .movedTo(originX, originY, width, height);
-        FogGrid explored = FogGrid.fromBytes(oldOriginX, oldOriginY, oldWidth, oldHeight, state.getExplored())
+        FogGrid explored = FogGrid.fromBytes(oldOriginX, oldOriginY, oldWidth, oldHeight, state.explored())
                 .movedTo(originX, originY, width, height);
-        state.setVisible(visible.toBytes());
-        state.setExplored(explored.toBytes());
-        state.setUpdatedAt(Instant.now());
+        write(id, state, new Stored(visible.toBytes(), explored.toBytes(), state.seenWalls(), state.sight()));
         if (!map.isFogEnabled()) {
             events.publishEvent(new FogChanged(map.getSessionId(), id, null, null));
             return;
         }
-        FogContext after = new FogContext(true, visible, explored, SeenWalls.fromBytes(state.getSeenWalls()),
-                Base64.getEncoder().encodeToString(state.getSight()));
+        FogContext after = new FogContext(true, visible, explored, SeenWalls.fromBytes(state.seenWalls()),
+                Base64.getEncoder().encodeToString(state.sight()));
         publish(map, before, after, null, null);
     }
 
@@ -434,12 +464,12 @@ public class FogService {
         int width = map.getWorldWidth();
         int height = map.getWorldHeight();
 
-        // Already in the map's fog turn; locking the row too keeps it so for whatever else writes it.
-        FogState state = states.lockByMapId(id).orElse(null);
+        // In the map's fog turn: what is stored is what the caller read in it, unless the caller deleted it since.
+        Stored state = stored(id, before);
         FogGrid explored = state == null ? FogGrid.empty(originX, originY, width, height)
-                : FogGrid.fromBytes(originX, originY, width, height, state.getExplored());
+                : FogGrid.fromBytes(originX, originY, width, height, state.explored());
         FogGrid visible = FogGrid.empty(originX, originY, width, height);
-        SeenWalls seenWalls = state == null ? SeenWalls.none() : SeenWalls.fromBytes(state.getSeenWalls());
+        SeenWalls seenWalls = state == null ? SeenWalls.none() : SeenWalls.fromBytes(state.seenWalls());
 
         // The board is read once, for the calculation and for what the players gain or lose by it.
         // As committed, from the board caches: a recalculation changes no tokens, walls, objects or drawings (see
@@ -458,22 +488,17 @@ public class FogService {
         byte[] visibleBytes = visible.toBytes();
         byte[] exploredBytes = explored.toBytes();
         byte[] seenWallsBytes = seenWalls.toBytes();
-        if (state == null) {
-            states.save(new FogState(id, visibleBytes, exploredBytes, seenWallsBytes, sight));
-        } else if (skipUnchanged && before.enabled() && Arrays.equals(state.getVisible(), visibleBytes)
-                && Arrays.equals(state.getExplored(), exploredBytes)
-                && Arrays.equals(state.getSeenWalls(), seenWallsBytes) && Arrays.equals(state.getSight(), sight)) {
+        Stored now = new Stored(visibleBytes, exploredBytes, seenWallsBytes, sight);
+        if (state != null && skipUnchanged && before.enabled() && Arrays.equals(state.visible(), visibleBytes)
+                && Arrays.equals(state.explored(), exploredBytes)
+                && Arrays.equals(state.seenWalls(), seenWallsBytes) && Arrays.equals(state.sight(), sight)) {
             return;
-        } else {
-            state.setVisible(visibleBytes);
-            state.setExplored(exploredBytes);
-            state.setSeenWalls(seenWallsBytes);
-            state.setSight(sight);
-            state.setUpdatedAt(Instant.now());
         }
+        long version = write(id, state, now);
 
         FogContext after = new FogContext(true, visible, explored, seenWalls, Base64.getEncoder().encodeToString(sight));
-        publish(map, before, after, board, new Fresh(after, map.isRevealed(), map.isStateTurnsGmOnly(), changesBefore));
+        publish(map, before, after, board,
+                new Fresh(after, map.isRevealed(), map.isStateTurnsGmOnly(), changesBefore, version));
     }
 
     /** A map's walls, tokens, objects and drawings, as a recalculation read them. */
@@ -583,18 +608,74 @@ public class FogService {
     }
 
     private FogContext load(GameMap map) {
+        return loaded(map).fog();
+    }
+
+    /** The map's fog as stored, read from the database, with which write of it that is. */
+    private Loaded loaded(GameMap map) {
         if (!map.isFogEnabled()) {
-            return FogContext.disabled();
+            return new Loaded(FogContext.disabled(), NO_ROW);
         }
         int x = map.getOriginX();
         int y = map.getOriginY();
         int width = map.getWorldWidth();
         int height = map.getWorldHeight();
         return states.findById(map.getId())
-                .map(state -> new FogContext(true, FogGrid.fromBytes(x, y, width, height, state.getVisible()),
+                .map(state -> new Loaded(new FogContext(true, FogGrid.fromBytes(x, y, width, height, state.getVisible()),
                         FogGrid.fromBytes(x, y, width, height, state.getExplored()),
-                        SeenWalls.fromBytes(state.getSeenWalls()), Base64.getEncoder().encodeToString(state.getSight())))
-                .orElseGet(() -> new FogContext(true, FogGrid.empty(x, y, width, height),
-                        FogGrid.empty(x, y, width, height), SeenWalls.none(), ""));
+                        SeenWalls.fromBytes(state.getSeenWalls()), Base64.getEncoder().encodeToString(state.getSight())),
+                        state.getVersion()))
+                .orElseGet(() -> new Loaded(new FogContext(true, FogGrid.empty(x, y, width, height),
+                        FogGrid.empty(x, y, width, height), SeenWalls.none(), ""), NO_ROW));
+    }
+
+    /**
+     * The bitmaps stored for the map, in its fog turn; null when there are none (never stored, or deleted in this
+     * transaction). Taken from {@code before}, which the caller read in the turn, when it has them: fog on, and a row
+     * still there, so what it was read from is what is stored. Read from the database when fog was off.
+     */
+    private Stored stored(UUID mapId, FogContext before) {
+        if (states.versionOf(mapId).isEmpty()) {
+            return null;
+        }
+        if (before.enabled()) {
+            return new Stored(before.visible().toBytes(), before.explored().toBytes(), before.seenWalls().toBytes(),
+                    Base64.getDecoder().decode(before.sight()));
+        }
+        return states.findById(mapId)
+                .map(s -> new Stored(s.getVisible(), s.getExplored(), s.getSeenWalls(), s.getSight()))
+                .orElse(null);
+    }
+
+    /**
+     * Stores the map's fog state, {@code now}, over what was stored, {@code was} (null for none: a new row), writing only
+     * the bitmaps that changed; gives the new version, a new value of the {@code fog_state_version} sequence. Written
+     * past Hibernate, so no row is read to write it; nothing reads a {@link FogState} entity after this in the
+     * transaction.
+     */
+    private long write(UUID mapId, Stored was, Stored now) {
+        if (was == null) {
+            return jdbc.queryForObject("insert into fog_state (map_id, visible, explored, seen_walls, sight, updated_at)"
+                    + " values (?, ?, ?, ?, ?, now()) returning version", Long.class, mapId, now.visible(),
+                    now.explored(), now.seenWalls(), now.sight());
+        }
+        StringBuilder sql = new StringBuilder("update fog_state set version = nextval('fog_state_version'),"
+                + " updated_at = now()");
+        List<Object> values = new ArrayList<>();
+        changed(sql, values, "visible", was.visible(), now.visible());
+        changed(sql, values, "explored", was.explored(), now.explored());
+        changed(sql, values, "seen_walls", was.seenWalls(), now.seenWalls());
+        changed(sql, values, "sight", was.sight(), now.sight());
+        sql.append(" where map_id = ? returning version");
+        values.add(mapId);
+        return jdbc.queryForObject(sql.toString(), Long.class, values.toArray());
+    }
+
+    /** Adds {@code column} to the update when its bitmap changed. */
+    private static void changed(StringBuilder sql, List<Object> values, String column, byte[] was, byte[] now) {
+        if (!Arrays.equals(was, now)) {
+            sql.append(", ").append(column).append(" = ?");
+            values.add(now);
+        }
     }
 }
