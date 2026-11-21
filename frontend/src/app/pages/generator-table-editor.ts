@@ -12,6 +12,7 @@ import {
   parseRange,
   RandomTable,
   shareOf,
+  resultProblem,
   splitList,
   storedTableName,
   TableEntry,
@@ -23,9 +24,6 @@ import {
 import { Icon } from '../ui/icon';
 import { moveItem, RowReorder, ReorderHandle, ReorderRow } from '../ui/row-reorder';
 import { valueOf } from '../ui/dom-events';
-
-/** Text with brackets only around table names, as the server takes it. */
-const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
 
 /**
  * Edits one random table: its name and type, the parameters and attributes of the table itself, its rows (weight, or
@@ -207,10 +205,8 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
               [placeholder]="placeholderOf(entry)"
               [value]="entry.result ?? ''"
               [readOnly]="readOnly()"
-              [class.invalid]="!resultOk(entry)"
-              [title]="
-                resultOk(entry) ? '' : 'Brackets must hold a table name: letters, digits and _'
-              "
+              [class.invalid]="!!resultProblem(entry.result ?? '')"
+              [title]="resultProblem(entry.result ?? '') ?? ''"
               (input)="setEntry(i, { result: valueOf($event) })"
             />
             <button
@@ -591,6 +587,7 @@ export class GeneratorTableEditor {
   protected readonly formatPairs = formatPairs;
   protected readonly parsePairs = parsePairs;
   protected readonly splitList = splitList;
+  protected readonly resultProblem = resultProblem;
 
   protected shareText(index: number): string {
     const share = shareOf(this.entries(), index);
@@ -627,10 +624,6 @@ export class GeneratorTableEditor {
       return `parameters: ${entry.parameters.join(', ')}`;
     }
     return 'Result';
-  }
-
-  protected resultOk(entry: TableEntry): boolean {
-    return RESULT.test(entry.result ?? '');
   }
 
   protected rangeOk(entry: TableEntry): boolean {

@@ -12,6 +12,7 @@ import {
   parsePairs,
   parseRange,
   parseTableJson,
+  resultProblem,
   tableJson,
   sameTable,
   shareOf,
@@ -138,6 +139,29 @@ describe('generator table helpers', () => {
       error: 'The table t: "parameters" must be a list.',
     });
   });
+
+  it('finds what is wrong with a result as the server does', () => {
+    // Taken as they are: plain brackets, a lone bracket, spaces around a table name, $$ and $1
+    for (const ok of [
+      'Coins [see DMG]',
+      'a [ b',
+      'a ] b',
+      '$[ a ]',
+      '$$[x',
+      '$1 gold',
+      '${d(6)} $[loot]',
+      '$',
+    ]) {
+      expect(resultProblem(ok)).toBeNull();
+    }
+    expect(resultProblem('${d(6)')).toBe('${ is never closed');
+    expect(resultProblem('gold $[loot')).toBe('$[ is never closed');
+    expect(resultProblem('$[two words]')).toBe(
+      '$[two words] must hold a table name: letters, digits and _',
+    );
+    expect(resultProblem('$[]')).toBe('$[] must hold a table name: letters, digits and _');
+  });
+
   it('knows table names', () => {
     expect(isTableName('magiska_föremål_vapen')).toBe(true);
     expect(isTableName('Day2')).toBe(true);

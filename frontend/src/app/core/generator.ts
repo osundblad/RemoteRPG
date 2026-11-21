@@ -192,6 +192,34 @@ export function isTableName(name: string): boolean {
   return TABLE_NAME.test(name);
 }
 
+/**
+ * What is wrong with a row's result, as the server reads it (ResultTemplate.parse), or null: a {@code ${} or
+ * {@code $[} never closed, or a {@code $[...]} that does not hold a table name (spaces around it are left out). Plain
+ * brackets, {@code $$} and {@code $1} are text and references the server takes as they are.
+ */
+export function resultProblem(text: string): string | null {
+  for (let i = 0; i < text.length - 1; i++) {
+    if (text[i] !== '$') {
+      continue;
+    }
+    const next = text[i + 1];
+    if (next === '$') {
+      i++;
+    } else if (next === '[' || next === '{') {
+      const end = text.indexOf(next === '[' ? ']' : '}', i + 2);
+      if (end < 0) {
+        return `$${next} is never closed`;
+      }
+      const inner = text.slice(i + 2, end).trim();
+      if (next === '[' && !isTableName(inner)) {
+        return `$[${inner}] must hold a table name: letters, digits and _`;
+      }
+      i = end;
+    }
+  }
+  return null;
+}
+
 /** A table name made from free text: spaces and other characters become underscores. */
 export function toTableName(text: string): string {
   return text

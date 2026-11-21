@@ -122,11 +122,23 @@ describe('GeneratorTableEditor', () => {
   });
 
   it('marks results and names the server would refuse', () => {
-    const { root, fixture } = render({ name: 'bad-name', entries: [{ result: '[two words]' }] });
+    const { root, fixture } = render({ name: 'bad-name', entries: [{ result: '$[two words]' }] });
     fixture.detectChanges();
 
     expect(root.querySelector('input[aria-label="Table name"]')?.classList).toContain('invalid');
     expect(root.querySelector('input.result')?.classList).toContain('invalid');
+  });
+
+  it('marks a result as the server reads it: plain brackets are text, an unclosed ${ is not', () => {
+    const { root, fixture } = render({
+      name: 'coins',
+      entries: [{ result: 'Coins [see DMG]' }, { result: '${d(6)' }],
+    });
+    fixture.detectChanges();
+
+    const results = [...root.querySelectorAll('input.result')] as HTMLInputElement[];
+    expect(results.map((r) => r.classList.contains('invalid'))).toEqual([false, true]);
+    expect(results[1].title).toBe('${ is never closed');
   });
 
   it('edits the extras of a row behind More', () => {
