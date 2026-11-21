@@ -84,7 +84,13 @@ export class BoardUndo {
           this.tokenCommands.moveToken(p.id, p.x, p.y, p.rotation, true);
           return true;
         }
-        if (p.kind === 'object' && map?.objects.some((o) => o.id === p.id)) {
+        const object = p.kind === 'object' ? map?.objects.find((o) => o.id === p.id) : undefined;
+        if (object?.locked) {
+          // The server would refuse it; saying why beats undoing an older step instead.
+          this.store.lastError.set('The object is locked in place, so its move was not undone.');
+          return true;
+        }
+        if (object) {
           this.objectCommands.moveObject(p.id, p.x, p.y, p.rotation, true);
           return true;
         }

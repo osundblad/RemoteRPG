@@ -152,7 +152,7 @@ class ObjectWallsTests {
         double y = house.getY();
 
         List<BoardEvent> events = objectCommands.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(
-                house.getId(), "House", null, 8, 3, false, false, false, false, null, null, null, null, null));
+                house.getId(), "House", null, 8, 3, false, false, false, false, null, null, null, null, null, null));
 
         assertThat(events).extracting(BoardEvent::type).containsExactly(EventType.OBJECT_UPDATED,
                 EventType.WALL_UPDATED, EventType.WALL_UPDATED, EventType.WALL_UPDATED);
@@ -160,7 +160,7 @@ class ObjectWallsTests {
                 .containsExactly(WallKind.WALL, x - 280, y - 105, x + 280, y - 105, false);
         // Renaming it leaves the walls alone.
         assertThat(objectCommands.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(house.getId(), "Inn",
-                null, 8, 3, false, false, false, false, null, null, null, null, null))).hasSize(1);
+                null, 8, 3, false, false, false, false, null, null, null, null, null, null))).hasSize(1);
     }
 
     @Test

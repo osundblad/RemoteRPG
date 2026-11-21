@@ -226,22 +226,30 @@ and see its name and formatted description below the list; double-click it to al
 than ten objects, a **Filter objects** field above the list shows only those whose name contains what you type.
 
 The GM can select several objects in the list: Ctrl+click (Cmd+click on a Mac) adds or takes away one, Shift+click
-selects the range from the last one clicked (among the rows shown). The eye and trash buttons of a selected row then
-reveal, hide or delete all of them; selecting an object on the map starts over with just that one. The buttons at the
+selects the range from the last one clicked (among the rows shown). The eye, lock and trash buttons of a selected row
+then reveal, hide, lock or delete all of them; selecting an object on the map starts over with just that one. The buttons at the
 end of a row:
 
 - **Grip (GM):** drag a row by its grip up or down (or focus the grip and press Alt+Up/Down) to draw the object above
   or below others. The GM can also right-click a row, or the object on the map (without dragging, which pans), for
-  **Bring to front** and **Send to back**, which move its row to the top or the bottom of the list, and **Duplicate**,
+  **Bring to front** and **Send to back**, which move its row to the top or the bottom of the list, **Duplicate**,
   which puts a copy of it (everything but its place: one square right of and below it, on top) on the map, hidden from
-  the players like any new object. The copy shows the same picture; nothing is uploaded again.
+  the players and unlocked like any new object, and **Lock in place** or **Unlock** (see the padlock below). The copy
+  shows the same picture; nothing is uploaded again.
 - **Eye (GM):** reveal the object to the players, or hide it again (with several selected: all of them, as the one
   clicked). New objects start hidden.
+- **Padlock (GM):** lock the object in place, or unlock it (with several selected: all of them, as the one clicked),
+  so that nobody, the GM included, moves or turns it on the map by accident: for walls of a house, a floor, heavy
+  furniture. The L key does the same for the selected object, and so does its right-click menu. Dragging a locked
+  object pans the map instead, a click still selects it, and the GM sees a small padlock on its corner while it is
+  hovered or selected. Its editor still changes everything, size and rotation too. Unlocked, it can be moved again by
+  whoever could before: the GM, and the players if **Players can move and turn it** is on. Ctrl+Z does not move back
+  an object locked since it was moved.
 - **Pencil (GM):** open the object's editor below the list: **Name**, **Description** (Markdown, shown to the players
   once the object is revealed), image or color, a picture **Over the tokens** (see below), shape and size, rotation,
   **Opacity** (10 to 100%, how see-through
-  it is drawn, image included, for things like smoke, water or glass), and whether players can move it, see it, and
-  whether it blocks the field of vision or is **Darkness**. The pencil on the selected object's card, or a double-click
+  it is drawn, image included, for things like smoke, water or glass), and whether players can move it, whether it is
+  **Locked in place**, whether players see it, and whether it blocks the field of vision or is **Darkness**. The pencil on the selected object's card, or a double-click
   on its name, opens it too. Changes are saved as you make them; press **Done** on the top of the card, Escape, the
   pencil again or select something else to close it. A number outside what a field allows becomes the nearest one it does (5% opacity becomes 10%), and a
   cleared field keeps its value; this goes for the vision fields of tokens and maps too.

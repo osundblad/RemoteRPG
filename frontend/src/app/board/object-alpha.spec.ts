@@ -18,6 +18,7 @@ describe('objectAlpha', () => {
     height: 1,
     rotation: 0,
     playersCanMove: false,
+    locked: false,
     revealed: true,
     blocksVision: false,
     round: false,

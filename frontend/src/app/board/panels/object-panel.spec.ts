@@ -83,6 +83,7 @@ describe('ObjectPanel', () => {
     height: 1,
     rotation: 0,
     playersCanMove: false,
+    locked: false,
     revealed: false,
     blocksVision: false,
     visionLimit: null,
@@ -513,7 +514,7 @@ describe('ObjectPanel', () => {
         [...el.querySelectorAll<HTMLButtonElement>('app-object-menu [role=menuitem]')].find(
           (b) => b.textContent?.trim() === text,
         );
-      return { fixture, el, picked, orders, duplicated, rightClick, item };
+      return { fixture, el, picked, orders, duplicated, rightClick, item, actions };
     }
 
     it('selects the object and brings it to the front or sends it to the back', () => {
@@ -549,6 +550,19 @@ describe('ObjectPanel', () => {
       expect(duplicated).toEqual(['o1']);
       expect(orders).toEqual([]);
       expect(item('Duplicate')).toBeUndefined();
+    });
+
+    it('locks the object in place, and unlocks a locked one', () => {
+      const locked: MapObject = { ...chair, locked: true };
+      const { rightClick, item, actions } = setupMenu([table, locked]);
+      rightClick('Table');
+      item('Lock in place')!.click();
+      rightClick('Chair');
+      item('Unlock')!.click();
+      expect(actions.updateObject.mock.calls.map(([c]) => [c.objectId, c.locked])).toEqual([
+        ['o1', true],
+        ['o2', false],
+      ]);
     });
 
     it('is not offered to players', () => {
@@ -746,11 +760,30 @@ describe('ObjectPanel', () => {
       expect(removed.at(-1)).toEqual(['o1']);
     });
 
-    it('lets players select one object only', () => {
-      const { click, marked } = setupList(many(3), true);
+    it('locks and unlocks every selected object with one of their lock buttons', () => {
+      const objects = many(4).map((o) => ({ ...o, locked: o.id === 'o3' }));
+      const { click, button, changes } = setupList(objects);
+      expect(button('Unlock Barrel 3')!.getAttribute('aria-pressed')).toBe('true');
+      expect(button('Lock Chair 4')!.getAttribute('aria-pressed')).toBe('false');
+      click('Chair 4');
+      click('Chair 2', { shiftKey: true });
+      // Chair 4 is not locked: locking it locks the others selected, of which Barrel 3 already is.
+      button('Lock 3 objects')!.click();
+      expect(changes.map((c) => [c.objectId, c.locked])).toEqual([
+        ['o4', true],
+        ['o2', true],
+      ]);
+      // A row outside the selection still acts on its own object.
+      button('Lock Barrel 1')!.click();
+      expect(changes.at(-1)).toMatchObject({ objectId: 'o1', locked: true });
+    });
+
+    it('lets players select one object only, with no lock button', () => {
+      const { click, marked, button } = setupList(many(3), true);
       click('Barrel 3');
       click('Barrel 1', { shiftKey: true });
       expect(marked()).toEqual(['Barrel 1']);
+      expect(button('Lock Barrel 1')).toBeNull();
     });
   });
 });

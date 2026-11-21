@@ -52,6 +52,7 @@ export type { NewObject } from './object/new-object-form';
         [objectLabel]="target.object.name ?? ''"
         [atFront]="target.atFront"
         [atBack]="target.atBack"
+        [locked]="target.object.locked"
         [x]="menu()!.x"
         [y]="menu()!.y"
         (chosen)="menuChosen(target.object.id, $event)"
@@ -131,6 +132,20 @@ export type { NewObject } from './object/new-object-form';
                 (click)="reveal(o)"
               >
                 <app-icon [name]="o.revealed ? 'eye' : 'eye-off'" [size]="14" />
+              </button>
+              <button
+                type="button"
+                class="action"
+                [attr.aria-label]="(o.locked ? 'Unlock ' : 'Lock ') + targetsName(o)"
+                [attr.aria-pressed]="o.locked"
+                [title]="
+                  o.locked
+                    ? 'Locked in place: nobody moves it on the map. Click to unlock it.'
+                    : 'Click to lock it in place, so nobody moves it on the map.'
+                "
+                (click)="lock(o)"
+              >
+                <app-icon [name]="o.locked ? 'lock' : 'lock-open'" [size]="14" />
               </button>
               <button
                 type="button"
@@ -320,7 +335,7 @@ export class ObjectPanel {
   });
   /**
    * The GM's selection in the list: Ctrl/Cmd+click adds or takes away one object, Shift+click a range from the last
-   * one clicked. The eye and trash buttons of a selected row act on all of them. The selection on the map follows
+   * one clicked. The eye, lock and trash buttons of a selected row act on all of them. The selection on the map follows
    * the last one clicked.
    */
   protected readonly marked = signal<ReadonlySet<string>>(new Set());
@@ -421,7 +436,7 @@ export class ObjectPanel {
     this.actions.selectObject(id);
   }
 
-  /** The objects a row's eye and trash buttons act on: every selected one listed, if it is one of several. */
+  /** The objects a row's eye, lock and trash buttons act on: every selected one listed, if it is one of several. */
   protected targets(o: MapObject): MapObject[] {
     const marked = this.marked();
     if (marked.size < 2 || !marked.has(o.id)) {
@@ -433,6 +448,19 @@ export class ObjectPanel {
   protected targetsName(o: MapObject): string {
     const count = this.targets(o).length;
     return count > 1 ? `${count} objects` : (o.name ?? '');
+  }
+
+  /**
+   * Locks the row's object in place, or unlocks it, with the others selected along with it: all of them are locked
+   * unless the row's object already is.
+   */
+  protected lock(o: MapObject): void {
+    const locked = !o.locked;
+    for (const target of this.targets(o)) {
+      if (target.locked !== locked) {
+        this.actions.updateObject(objectCommand(target, { locked }));
+      }
+    }
   }
 
   /** Reveals the row's object, or hides it, with the others selected along with it. */
@@ -466,6 +494,13 @@ export class ObjectPanel {
   protected menuChosen(id: string, choice: ObjectMenuChoice): void {
     if (choice === 'duplicate') {
       this.actions.duplicateObject(id);
+      return;
+    }
+    if (choice === 'lock') {
+      const object = this.objects().find((o) => o.id === id);
+      if (object) {
+        this.actions.updateObject(objectCommand(object, { locked: !object.locked }));
+      }
       return;
     }
     this.emitOrder(

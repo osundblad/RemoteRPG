@@ -207,6 +207,7 @@ describe('SettingsPage', () => {
       'Turn object left 15°',
       'Turn object right 15°',
       'Hold to rotate objects',
+      'Lock or unlock object',
       'Mark selected PC/NPC as acted',
       'Update FoW',
       'Switch GM / player view',

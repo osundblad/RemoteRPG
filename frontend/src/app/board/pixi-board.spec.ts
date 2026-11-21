@@ -8,6 +8,7 @@ import {
   token,
 } from '../../testing/pixi-board';
 import type { BoardCallbacks } from './pixi/board-api';
+import type { ObjectLayer } from './pixi/object-layer';
 import type { TokenLayer } from './pixi/token-layer';
 import { PixiBoard } from './pixi-board';
 
@@ -45,6 +46,11 @@ async function makeBoard() {
 /** The board's tokens layer: where a press on a token starts (the board routes it from there). */
 function tokensOf(board: PixiBoard): TokenLayer {
   return (board as unknown as { tokens: TokenLayer }).tokens;
+}
+
+/** Where the object is drawn and takes presses, beneath the tokens. */
+function objectContainer(board: PixiBoard, id: string): Container {
+  return (board as unknown as { objects: ObjectLayer }).objects.turnable(id)!.container;
 }
 
 const orc = token({ id: 'orc', label: 'Orc', x: 140, y: 210 });
@@ -148,6 +154,57 @@ describe('PixiBoard', () => {
 
     expect(callbacks.selectToken).toHaveBeenCalledWith('orc');
     expect(callbacks.moveToken).toHaveBeenLastCalledWith('orc', 240, 260, 0, true);
+  });
+
+  describe('a locked object', () => {
+    const crate = mapObject({ id: 'crate', x: 200, y: 200, width: 2, height: 2, locked: true });
+
+    /** A press on the object, which Pixi then hands on to the board, as the object leaves it to the board. */
+    function pressCrate(board: PixiBoard, app: { stage: Container }, x: number, y: number) {
+      objectContainer(board, 'crate').emit('pointerdown', pointer(x, y));
+      app.stage.emit('pointerdown', pointer(x, y));
+    }
+
+    it('pans the board when the GM drags it, moving nothing', async () => {
+      const { board, app, callbacks, naturalSize } = await makeBoard();
+      board.render(renderState({ objects: [crate] }));
+      naturalSize();
+      const before = board.getView();
+
+      pressCrate(board, app, 200, 200);
+      app.stage.emit('globalpointermove', pointer(260, 240));
+      app.stage.emit('pointerup', pointer(260, 240));
+
+      expect(callbacks.moveObject).not.toHaveBeenCalled();
+      expect(callbacks.selectObject).not.toHaveBeenCalledWith('crate');
+      expect(board.getView().centerX).toBeCloseTo(before.centerX - 60);
+      expect(board.getView().centerY).toBeCloseTo(before.centerY - 40);
+    });
+
+    it('is selected by a click that does not move', async () => {
+      const { board, app, callbacks, naturalSize } = await makeBoard();
+      board.render(renderState({ objects: [crate] }));
+      naturalSize();
+
+      pressCrate(board, app, 200, 200);
+      app.stage.emit('globalpointermove', pointer(201, 200));
+      app.stage.emit('pointerup', pointer(201, 200));
+
+      expect(callbacks.selectObject).toHaveBeenLastCalledWith('crate');
+      expect(callbacks.moveObject).not.toHaveBeenCalled();
+    });
+
+    it('still opens its menu on a right click', async () => {
+      const { board, app, callbacks, naturalSize } = await makeBoard();
+      board.render(renderState({ objects: [crate] }));
+      naturalSize();
+
+      objectContainer(board, 'crate').emit('pointerdown', pointer(200, 200, { button: 2 }));
+      app.stage.emit('pointerdown', pointer(200, 200, { button: 2 }));
+      app.stage.emit('pointerup', pointer(200, 200, { button: 2 }));
+
+      expect(callbacks.openObjectMenu).toHaveBeenCalledWith('crate', 200, 200);
+    });
   });
 
   it('makes the tokens take the pointer only with the select tool', async () => {

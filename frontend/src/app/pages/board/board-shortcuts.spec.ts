@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { provideBoardStore } from '../../../testing/board-store';
+import { mapObject } from '../../../testing/pixi-board';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Tool } from '../../board/pixi-board';
@@ -17,6 +18,7 @@ describe('BoardShortcuts', () => {
       isGm: signal(seesAsGm),
       activeMap: signal({ turnsEnabled: true }),
       setActed: vi.fn(),
+      updateObject: vi.fn(),
     };
     const selection = {
       selectedToken: signal<Token | null>(null),
@@ -166,5 +168,31 @@ describe('BoardShortcuts', () => {
     selection.selectedObject.set({ id: 'chest', rotation: 0 } as MapObject);
     shortcuts.onKeydown(key('keydown', { key: 'q' }));
     expect(commands.rotateObjectTo).toHaveBeenCalledWith('chest', -15);
+
+    // Not a locked one, not even for the GM.
+    selection.selectedObject.set({ id: 'chest', rotation: 0, locked: true } as MapObject);
+    shortcuts.onKeydown(key('keydown', { key: 'e' }));
+    expect(commands.rotateObjectTo).toHaveBeenCalledTimes(1);
+  });
+
+  it('locks the selected object in place with L, and unlocks it again, for the GM only', () => {
+    const { shortcuts, selection, store } = setup();
+    shortcuts.onKeydown(key('keydown', { key: 'l' }));
+    expect(store.updateObject).not.toHaveBeenCalled(); // nothing selected
+
+    selection.selectedObject.set(mapObject({ id: 'chest' }));
+    shortcuts.onKeydown(key('keydown', { key: 'l' }));
+    selection.selectedObject.set(mapObject({ id: 'chest', locked: true }));
+    shortcuts.onKeydown(key('keydown', { key: 'l' }));
+    expect(store.updateObject.mock.calls.map(([c]) => [c.objectId, c.locked])).toEqual([
+      ['chest', true],
+      ['chest', false],
+    ]);
+
+    TestBed.resetTestingModule();
+    const player = setup({ seesAsGm: false });
+    player.selection.selectedObject.set(mapObject({ id: 'chest', playersCanMove: true }));
+    player.shortcuts.onKeydown(key('keydown', { key: 'l' }));
+    expect(player.store.updateObject).not.toHaveBeenCalled();
   });
 });

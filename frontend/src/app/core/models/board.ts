@@ -92,7 +92,8 @@ export interface Note {
 
 /**
  * A picture placed on a map (a table, a chest), or a plain colored shape without an image (a pillar). Hidden from players until the GM reveals it, and with fog of war only
- * shown to them in explored areas. The GM always moves and turns it; players only when {@link playersCanMove}.
+ * shown to them in explored areas. The GM moves and turns it; players only when {@link playersCanMove}. Nobody moves
+ * or turns it on the map while it is {@link locked}.
  */
 export interface MapObject {
   id: string;
@@ -111,6 +112,11 @@ export interface MapObject {
   /** Clockwise, in degrees from 0 to 360. */
   rotation: number;
   playersCanMove: boolean;
+  /**
+   * Locked in place: nobody moves or turns it on the map, the GM included, until the GM unlocks it. The editor still
+   * changes it. Unlocked, whoever could move it before can again.
+   */
+  locked: boolean;
   revealed: boolean;
   /** The PCs cannot see past it; once they see any of its sides they see all of it. */
   blocksVision: boolean;
@@ -353,8 +359,8 @@ export interface AddObjectCommand {
 }
 
 /**
- * GM only: an object's name, picture, size, whether players may move it, whether they can see it, whether it blocks
- * the PCs' view, whether it is round (a disc width squares across; the height is then ignored), its color and
+ * GM only: an object's name, picture, size, whether players may move it, whether it is locked in place, whether they
+ * can see it, whether it blocks the PCs' view, whether it is round (a disc width squares across; the height is then ignored), its color and
  * whether it is darkness.
  */
 export interface UpdateObjectCommand {
@@ -365,6 +371,8 @@ export interface UpdateObjectCommand {
   width: number;
   height: number;
   playersCanMove: boolean;
+  /** See {@link MapObject.locked}. */
+  locked: boolean;
   revealed: boolean;
   blocksVision: boolean;
   round: boolean;

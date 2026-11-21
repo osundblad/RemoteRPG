@@ -109,6 +109,8 @@ export class PixiBoard {
 
   /** The GM's right press on an object: a menu for it if released before it moves, else just a pan. */
   private objectMenuPress: { id: string; start: Point } | null = null;
+  /** The GM's left press on a locked object: selects it if released before it moves, else just a pan. */
+  private lockedPress: { id: string; start: Point } | null = null;
   private mapId: string | null = null;
   private mode: Mode = 'none';
   /** Where the pointer last was (screen coordinates) while dragging or turning, to re-apply when Alt changes. */
@@ -438,6 +440,7 @@ export class PixiBoard {
     this.objectMenuPress = null;
     this.pings.dropOtherMaps(mapId);
     this.mode = 'none';
+    this.lockedPress = null;
     this.view.endPan();
     this.tokens.cancelDrag();
     this.notes.cancel();
@@ -508,6 +511,7 @@ export class PixiBoard {
   private viewChanged(): void {
     this.tokens.fitNames();
     this.areas.fitToZoom();
+    this.objects.fitToZoom();
     this.map.drawGrid();
     this.turning.updateHandle();
     this.requestRender();
@@ -643,14 +647,11 @@ export class PixiBoard {
     if (this.eraser.active() && this.mode !== 'erase') {
       this.eraser.draw();
     }
-    if (
-      this.objectMenuPress &&
-      Math.hypot(
-        e.global.x - this.objectMenuPress.start.x,
-        e.global.y - this.objectMenuPress.start.y,
-      ) > PING_HOLD_SLOP_PX
-    ) {
+    if (this.objectMenuPress && movedFrom(this.objectMenuPress.start, e.global)) {
       this.objectMenuPress = null;
+    }
+    if (this.lockedPress && movedFrom(this.lockedPress.start, e.global)) {
+      this.lockedPress = null;
     }
     // A press that may still become a ping does not pan or drag until it has clearly moved.
     if (this.pingHold.stillHeld(e)) {
@@ -703,6 +704,13 @@ export class PixiBoard {
       this.objectMenuPress = null;
       if (this.objects.has(id)) {
         this.callbacks.openObjectMenu(id, start.x, start.y);
+      }
+    }
+    if (this.lockedPress) {
+      const { id } = this.lockedPress;
+      this.lockedPress = null;
+      if (this.objects.has(id)) {
+        this.callbacks.selectObject(id);
       }
     }
     if (this.mode === 'draw') {
@@ -778,6 +786,7 @@ export class PixiBoard {
       return;
     }
     this.mode = 'none';
+    this.lockedPress = null;
     this.view.endPan();
     this.tokens.cancelDrag();
     this.notes.cancel();
@@ -876,6 +885,11 @@ export class PixiBoard {
     if (e.button !== 0) {
       return; // let right/middle button bubble up to the stage so the board can still be panned
     }
+    if (this.objects.isLocked(id)) {
+      // Bubbles up, so the board pans as if the object were not there; a click selects it.
+      this.lockedPress = { id, start: e.global.clone() };
+      return;
+    }
     e.stopPropagation();
     const target = this.viewer.rotateHeld ? this.turning.turnable(id) : null;
     if (target) {
@@ -967,4 +981,9 @@ export class PixiBoard {
       return { texture: Texture.from(bitmap, true), bitmap };
     });
   }
+}
+
+/** Whether the pointer has clearly moved from where it was pressed, so the press is a pan rather than a click. */
+function movedFrom(start: Point, pointer: Point): boolean {
+  return Math.hypot(pointer.x - start.x, pointer.y - start.y) > PING_HOLD_SLOP_PX;
 }

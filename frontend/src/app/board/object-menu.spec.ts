@@ -51,6 +51,17 @@ describe('ObjectMenu', () => {
     expect(closed()).toBe(3);
   });
 
+  it('locks an unlocked object in place and unlocks a locked one', () => {
+    const { fixture, item, chosen } = create();
+    expect(item('Unlock')).toBeUndefined();
+    item('Lock in place').click();
+    fixture.componentRef.setInput('locked', true);
+    fixture.detectChanges();
+    expect(item('Lock in place')).toBeUndefined();
+    item('Unlock').click();
+    expect(chosen).toEqual(['lock', 'lock']);
+  });
+
   it('offers to duplicate a lone object, which has no front or back to go to', () => {
     const { item } = create(true, true);
     expect(item('Bring to front').disabled).toBe(true);
@@ -85,7 +96,7 @@ describe('ObjectMenu', () => {
     fixture.componentRef.setInput('x', 990);
     fixture.componentRef.setInput('y', 590);
     fixture.detectChanges();
-    expect([menu.style.left, menu.style.top]).toEqual(['832px', '488px']);
+    expect([menu.style.left, menu.style.top]).toEqual(['832px', '456px']);
   });
 
   it('is named after the object', () => {

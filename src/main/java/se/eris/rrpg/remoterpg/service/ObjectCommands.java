@@ -91,7 +91,7 @@ public class ObjectCommands {
     /**
      * GM only: a copy of an object, with everything but its id, one square right of and below it (as far as the
      * coordinates allow) and on top of the other objects. It shows the same picture, not a copy of it, and starts
-     * hidden from the players, like any new object.
+     * hidden from the players and unlocked, like any new object, so it can be put in place.
      */
     public List<BoardEvent> duplicateObject(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
                                             DuplicateObjectCommand cmd) {
@@ -174,8 +174,8 @@ public class ObjectCommands {
     }
 
     /**
-     * Moves and turns an object. The GM always may; a player only when the GM lets players move it, and they can see
-     * it.
+     * Moves and turns an object. Nobody may while it is locked; otherwise the GM always may, and a player only when
+     * the GM lets players move it and they can see it.
      */
     public List<BoardEvent> moveObject(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
                                        MoveObjectCommand cmd) {
@@ -190,6 +190,9 @@ public class ObjectCommands {
         }
         MapObject object = objects.findByIdAndMapId(cmd.objectId(), mapId)
                 .orElseThrow(() -> Errors.notFound("Object not found"));
+        if (object.isLocked()) {
+            throw Errors.forbidden("The object is locked in place");
+        }
         if (!actor.isGm() && !(object.isPlayersCanMove()
                 && fog.context(mapId).objectVisible(MapObjectDto.from(object)))) {
             throw Errors.forbidden("The game master has not allowed players to move this object");
@@ -243,8 +246,9 @@ public class ObjectCommands {
     }
 
     /**
-     * GM only: name, description, picture and overhead picture, size, whether players may move it, whether they can see it, whether it
-     * blocks the view, its form (rectangle or round), and its color.
+     * GM only: name, description, picture and overhead picture, size, whether players may move it, whether it is
+     * locked in place, whether they can see it, whether it blocks the view, its form (rectangle or round), and its
+     * color.
      */
     public List<BoardEvent> updateObject(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
                                          UpdateObjectCommand cmd) {
@@ -287,6 +291,9 @@ public class ObjectCommands {
         }
         if (cmd.opacity() != null) {
             object.setOpacity(opacity(cmd.opacity()));
+        }
+        if (cmd.locked() != null) {
+            object.setLocked(cmd.locked());
         }
         MapObject saved = objects.save(object);
         List<BoardEvent> events = new ArrayList<>();

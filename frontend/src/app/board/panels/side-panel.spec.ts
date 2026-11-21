@@ -281,6 +281,7 @@ describe('SidePanel descriptions', () => {
     height: 1,
     rotation: 0,
     playersCanMove: false,
+    locked: false,
     revealed: true,
     blocksVision: false,
     visionLimit: null,

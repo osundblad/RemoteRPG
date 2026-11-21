@@ -279,7 +279,7 @@ class UndoTests {
         UUID oak = objectCommands.addObject(gm, sessionId, mapId, new AddObjectCommand("Oak", null, 140, 175, 3, 3, true,
                 null, null)).object().id();
         objectCommands.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(oak, "Oak", null, 3, 3, false, false,
-                false, true, null, null, null, null, crown));
+                false, true, null, null, null, null, crown, null));
         UUID undoId = UUID.randomUUID();
         objectCommands.removeObject(gm, sessionId, mapId, new RemoveObjectCommand(oak, undoId));
 

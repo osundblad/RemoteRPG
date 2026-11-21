@@ -13,8 +13,8 @@ import { closeFromBackdrop, suppressContextMenu } from './backdrop';
 /** Where an object goes in the stack: drawn over every other object, or under all of them. */
 export type StackPlace = 'front' | 'back';
 
-/** What the GM picked in the menu: a place in the stack, or a copy of the object. */
-export type ObjectMenuChoice = StackPlace | 'duplicate';
+/** What the GM picked in the menu: a place in the stack, a copy of the object, or locking or unlocking it. */
+export type ObjectMenuChoice = StackPlace | 'duplicate' | 'lock';
 
 /**
  * The map's objects, top first (as the GM's object list and {@code object/reorder} take them), with {@code id} moved
@@ -26,12 +26,12 @@ export function restacked(bottomFirst: readonly string[], id: string, place: Sta
 }
 
 const WIDTH = 168;
-const HEIGHT = 112;
+const HEIGHT = 144;
 
 /**
  * The GM's menu for an object right-clicked on the board or in the object list: bring it to the front or send it to
- * the back, as moving it to the top or the bottom of the object list does, or duplicate it. Escape or a press
- * elsewhere closes it.
+ * the back, as moving it to the top or the bottom of the object list does, duplicate it, or lock it in place (or
+ * unlock it). Escape or a press elsewhere closes it.
  */
 @Component({
   selector: 'app-object-menu',
@@ -58,6 +58,9 @@ const HEIGHT = 112;
         Send to back
       </button>
       <button #item type="button" role="menuitem" (click)="choose('duplicate')">Duplicate</button>
+      <button #item type="button" role="menuitem" (click)="choose('lock')">
+        {{ locked() ? 'Unlock' : 'Lock in place' }}
+      </button>
     </div>
   `,
   styles: `
@@ -91,6 +94,8 @@ export class ObjectMenu {
   /** Whether the object is already drawn over all others, or under all of them. */
   readonly atFront = input(false);
   readonly atBack = input(false);
+  /** Whether the object is locked in place, so the menu offers to unlock it. */
+  readonly locked = input(false);
   /** Where the pointer was, in viewport pixels. */
   readonly x = input.required<number>();
   readonly y = input.required<number>();

@@ -16,6 +16,7 @@ describe('objectCommand', () => {
       width: crate.width,
       height: crate.height,
       playersCanMove: crate.playersCanMove,
+      locked: crate.locked,
       revealed: false,
       blocksVision: crate.blocksVision,
       round: crate.round,
@@ -85,15 +86,17 @@ describe('ObjectEditor', () => {
     );
   });
 
-  it('lets players move it, shows it to them and makes it block vision with its checkboxes', () => {
+  it('lets players move it, locks it, shows it to them and makes it block vision with its checkboxes', () => {
     const { field, change, actions } = create();
 
     change(field('Players can move and turn it'), true);
+    change(field('Locked in place'), true);
     change(field('Shown to the players'), false);
     change(field('Blocks field of vision'), true);
 
     expect(actions.updateObject.mock.calls.map(([command]) => command)).toEqual([
       objectCommand(crate, { playersCanMove: true }),
+      objectCommand(crate, { locked: true }),
       objectCommand(crate, { revealed: false }),
       objectCommand(crate, { blocksVision: true }),
     ]);

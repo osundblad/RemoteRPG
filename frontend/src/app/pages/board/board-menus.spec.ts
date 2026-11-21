@@ -31,6 +31,7 @@ describe('BoardMenus', () => {
       board: signal({ states: [], participants: [], hitPoints: { enabled: false } }),
       duplicateObject: vi.fn(),
       reorderObjects: vi.fn(),
+      updateObject: vi.fn(),
     };
     const selection = { selectObject: vi.fn() };
     const commands = { mayMark: vi.fn(() => true) };
@@ -83,5 +84,14 @@ describe('BoardMenus', () => {
 
     menus.objectMenuChosen('chest', 'front');
     expect(store.reorderObjects).toHaveBeenCalledWith(['chest', 'rug']); // top first
+  });
+
+  it('locks the object in place from its menu', () => {
+    const { menus, store } = setup(true);
+    menus.objectMenuChosen('rug', 'lock');
+    expect(store.updateObject).toHaveBeenCalledWith(
+      expect.objectContaining({ objectId: 'rug', locked: true }),
+    );
+    expect(store.reorderObjects).not.toHaveBeenCalled();
   });
 });

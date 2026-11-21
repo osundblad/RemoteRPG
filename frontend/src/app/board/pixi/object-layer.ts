@@ -10,6 +10,7 @@ import {
   Texture,
 } from 'pixi.js';
 import { MapObject } from '../../core/models';
+import { iconSvg } from '../../ui/icons';
 import { FogMask } from '../fog-mask';
 import { insideObject, objectBounds, snapObjectCentre, snapToHalfSquares } from '../geometry';
 import { objectAlpha, overheadAlpha } from '../object-alpha';
@@ -45,11 +46,22 @@ interface ObjectView {
   /** Whether the object's centre is explored, for how opaque it is drawn (see {@link objectAlpha}). */
   explored: boolean;
   overhead: OverheadView | null;
+  /** Whether the pointer is over the object. */
+  hovered: boolean;
+  /** The lock badge on its corner, made the first time it is shown (see {@link ObjectLayer.syncBadge}). */
+  badge: Container | null;
 }
+
+/** The lock badge on a locked object's corner: a dark disc with a white padlock, in screen pixels at any zoom. */
+const LOCK_BADGE_RADIUS = 10;
+const LOCK_BADGE_COLOR = 0x303030;
+const LOCK_ICON_SIZE = 13;
+/** The badge's label among the object's children. */
+export const LOCK_BADGE_LABEL = 'lock-badge';
 
 /** What the object layer passes on to the board, which decides what a press does. */
 export interface ObjectEvents {
-  /** A press on an object the viewer may move. */
+  /** A press on an object the viewer may move, or, for the GM, on a locked one. */
   pointerDown(id: string, container: Container, e: FederatedPointerEvent): void;
 
   /** The dragged object moved: its rotate handle follows. */
@@ -101,6 +113,11 @@ export class ObjectLayer {
     return this.views.has(id);
   }
 
+  /** Whether the object is on the board and locked in place. */
+  isLocked(id: string): boolean {
+    return this.views.get(id)?.object.locked ?? false;
+  }
+
   /**
    * Shows the objects of the state, in its order. The one being dragged or turned ({@code turningId}) keeps where the
    * pointer put it; one that is gone ends its drag or turn, and its selection. {@code fogPicture} is the fog drawn
@@ -139,6 +156,7 @@ export class ObjectLayer {
         view.container.angle = object.rotation;
       }
       this.applyInteractivity(view);
+      this.syncBadge(view);
     }
     for (const [id, view] of this.views) {
       if (!seen.has(id)) {
@@ -249,7 +267,10 @@ export class ObjectLayer {
 
   /** Outlines the selected object, if it is one of these. */
   setSelected(id: string | null): void {
-    this.views.forEach((view) => (view.selection.visible = view.object.id === id));
+    this.views.forEach((view) => {
+      view.selection.visible = view.object.id === id;
+      this.syncBadge(view);
+    });
   }
 
   /** Makes every object take the pointer or not, for the tool now in hand. */
@@ -339,6 +360,68 @@ export class ObjectLayer {
     };
   }
 
+  /** The zoom changed: the lock badges keep their size on screen. */
+  fitToZoom(): void {
+    this.views.forEach((view) => this.syncBadge(view));
+  }
+
+  /**
+   * Shows the GM the lock badge on a locked object's top right corner while it is hovered or selected, upright
+   * however the object is turned and the same size on screen at any zoom. Players are not shown it: to them a locked
+   * object is one they may not move.
+   */
+  private syncBadge(view: ObjectView): void {
+    const { isGm, selectedId } = this.board.viewer;
+    const shown = isGm && view.object.locked && (view.hovered || view.object.id === selectedId);
+    if (shown && !view.badge) {
+      view.badge = this.createBadge(view.object);
+      (view.overhead?.part ?? view.container).addChild(view.badge);
+    }
+    if (view.badge) {
+      view.badge.visible = shown;
+      view.badge.angle = -view.object.rotation;
+      view.badge.scale.set(1 / this.board.view.scale);
+    }
+  }
+
+  private createBadge(object: MapObject): Container {
+    const badge = new Container({ label: LOCK_BADGE_LABEL });
+    const corner = object.round ? ((object.width * GRID_SIZE) / 2) * Math.SQRT1_2 : null;
+    badge.position.set(
+      corner ?? (object.width * GRID_SIZE) / 2,
+      -(corner ?? (object.height * GRID_SIZE) / 2),
+    );
+    badge.addChild(
+      new Graphics()
+        .circle(0, 0, LOCK_BADGE_RADIUS)
+        .fill({ color: LOCK_BADGE_COLOR })
+        .stroke({ width: 1.5, color: 0xffffff }),
+    );
+    this.loadLockIcon()
+      .then((texture) => {
+        if (badge.destroyed) {
+          return;
+        }
+        const icon = new Sprite(texture);
+        icon.anchor.set(0.5);
+        icon.scale.set(LOCK_ICON_SIZE / texture.width);
+        badge.addChild(icon);
+        this.board.requestRender();
+      })
+      .catch((error) => console.error('Could not draw the lock icon', error));
+    return badge;
+  }
+
+  /** The padlock drawn white, as a texture; made once. */
+  private loadLockIcon(): Promise<Texture> {
+    return this.board.textures.get('icon:lock', async () => {
+      const image = new Image();
+      image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(iconSvg('lock', '#ffffff', 48))}`;
+      await image.decode();
+      return { texture: Texture.from(image, true) };
+    });
+  }
+
   /**
    * The image stretched over width by height squares, centred on the object's position; in the object's color,
    * see-through until the image loads, or solid for good when the object has no image. A round object's image fills a
@@ -386,7 +469,19 @@ export class ObjectLayer {
     container.on('pointerdown', (e: FederatedPointerEvent) =>
       this.events.pointerDown(object.id, container, e),
     );
-    return { container, object, signature, selection, explored: true, overhead };
+    const view: ObjectView = {
+      container,
+      object,
+      signature,
+      selection,
+      explored: true,
+      overhead,
+      hovered: false,
+      badge: null,
+    };
+    container.on('pointerover', () => this.hover(view, true));
+    container.on('pointerout', () => this.hover(view, false));
+    return view;
   }
 
   /**
@@ -434,16 +529,32 @@ export class ObjectLayer {
       .catch((error) => console.error('Could not load object image', error));
   }
 
-  /** The game master moves and turns every object; players only those the GM lets them move. */
-  private canMove(object: MapObject): boolean {
-    return this.board.viewer.isGm || object.playersCanMove;
+  private hover(view: ObjectView, hovered: boolean): void {
+    view.hovered = hovered;
+    if (view.object.locked) {
+      this.syncBadge(view);
+      this.board.requestRender();
+    }
   }
 
+  /**
+   * Nobody moves or turns a locked object; otherwise the game master moves and turns every object, players only
+   * those the GM lets them move.
+   */
+  private canMove(object: MapObject): boolean {
+    return !object.locked && (this.board.viewer.isGm || object.playersCanMove);
+  }
+
+  /**
+   * With the select tool, the objects the viewer may move take a press. The GM's locked ones do too, to be selected
+   * and right-clicked, though a drag on them pans the board; the rest leave the press to the board.
+   */
   private applyInteractivity(view: ObjectView): void {
-    const { tool, rotateHeld } = this.board.viewer;
-    const interactive = tool === 'select' && this.canMove(view.object);
-    view.container.eventMode = interactive ? 'static' : 'none';
-    view.container.cursor = !interactive ? 'default' : rotateHeld ? 'crosshair' : 'grab';
+    const { tool, rotateHeld, isGm } = this.board.viewer;
+    const movable = tool === 'select' && this.canMove(view.object);
+    const pressable = movable || (tool === 'select' && isGm && view.object.locked);
+    view.container.eventMode = pressable ? 'static' : 'none';
+    view.container.cursor = !movable ? 'default' : rotateHeld ? 'crosshair' : 'grab';
   }
 }
 

@@ -1,11 +1,13 @@
 import { inject, Signal, WritableSignal } from '@angular/core';
 import { BoardCanvas } from '../../board/board-canvas';
+import { objectCommand } from '../../board/panels/object/object-editor';
 import { BoardToolbar, heldEraserFor } from '../../board/board-toolbar';
 import { nextRotationStep } from '../../board/geometry';
 import { arrowStep } from '../../board/grid-step';
 import { Tool } from '../../board/pixi-board';
 import { isTyping } from '../../board/typing';
 import { BoardStore } from '../../core/board.store';
+import { ObjectCommands } from '../../core/commands/object-commands';
 import { TableCommands } from '../../core/commands/table-commands';
 import { TurnCommands } from '../../core/commands/turn-commands';
 import { WallCommands } from '../../core/commands/wall-commands';
@@ -52,6 +54,7 @@ export interface ShortcutTarget {
 export class BoardShortcuts {
   private readonly store = inject(BoardStore);
   private readonly tableCommands = inject(TableCommands);
+  private readonly objectCommands = inject(ObjectCommands);
   private readonly turnCommands = inject(TurnCommands);
   private readonly wallCommands = inject(WallCommands);
   private readonly settings = inject(SettingsService);
@@ -246,6 +249,7 @@ export class BoardShortcuts {
         const object = this.selection.selectedObject();
         if (
           !object ||
+          object.locked ||
           !(this.store.seesAsGm() || object.playersCanMove) ||
           this.board.canvas().isBusy()
         ) {
@@ -258,6 +262,14 @@ export class BoardShortcuts {
         // Which tokens and objects may be turned is the canvas's call; holding the key only switches what a press does.
         this.board.canvas().setRotateHeld(true);
         return true;
+      case 'lockObject': {
+        const object = this.selection.selectedObject();
+        if (!object || !this.store.seesAsGm()) {
+          return false;
+        }
+        this.objectCommands.updateObject(objectCommand(object, { locked: !object.locked }));
+        return true;
+      }
       case 'acted': {
         const token = this.selection.selectedToken();
         if (!token || !this.store.activeMap()?.turnsEnabled || !this.commands.mayMark(token)) {

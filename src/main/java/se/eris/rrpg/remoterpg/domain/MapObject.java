@@ -14,8 +14,8 @@ import java.util.UUID;
 
 /**
  * A picture placed on a map, such as a table, a chest or a cart, or a plain shape without one, such as a pillar. Players see
- * it, with its name and description, only once the GM has revealed it. The GM always moves and rotates objects; players only when
- * {@link #playersCanMove} is set.
+ * it, with its name and description, only once the GM has revealed it. The GM moves and rotates objects; players only when
+ * {@link #playersCanMove} is set. Nobody moves a {@link #locked} object until the GM unlocks it.
  */
 @Entity
 // Only the columns that changed are written, so two changes at once to different fields (a player moving a token
@@ -79,6 +79,10 @@ public class MapObject extends NewEntity {
 
     @Column(nullable = false)
     private boolean playersCanMove;
+
+    /** Nobody, not even the GM, moves or turns it on the map; the GM can still change it in the editor. */
+    @Column(nullable = false)
+    private boolean locked;
 
     @Column(nullable = false)
     private boolean revealed;

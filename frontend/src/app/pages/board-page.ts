@@ -340,6 +340,7 @@ interface SheetSource {
         [objectLabel]="target.object.name ?? ''"
         [atFront]="target.atFront"
         [atBack]="target.atBack"
+        [locked]="target.object.locked"
         [x]="menus.objectMenu()!.x"
         [y]="menus.objectMenu()!.y"
         (chosen)="menus.objectMenuChosen(target.object.id, $event)"

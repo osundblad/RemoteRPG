@@ -204,6 +204,20 @@ export const ICONS = {
       'M8 16h.01',
     ],
   },
+  /** A closed padlock: an object locked in place, which nobody moves on the map. */
+  lock: {
+    paths: [
+      'M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Z',
+      'M7 11V7a5 5 0 0 1 10 0v4',
+    ],
+  },
+  /** An open padlock: an object that can be moved, to lock in place. */
+  'lock-open': {
+    paths: [
+      'M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Z',
+      'M7 11V7a5 5 0 0 1 9.9-1',
+    ],
+  },
   /** A drawing pin: keeps a section in view. */
   pin: {
     paths: [

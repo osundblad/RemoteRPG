@@ -16,7 +16,8 @@ export type ActionId =
   | 'playerView'
   | 'rotateLeft'
   | 'rotateRight'
-  | 'rotateHold';
+  | 'rotateHold'
+  | 'lockObject';
 
 /** Who an action is offered to, used by the settings page to show the right rows. */
 export type ActionAudience = 'all' | 'player' | 'gm';
@@ -38,6 +39,7 @@ export const SHORTCUT_ACTIONS: readonly ShortcutAction[] = [
   { id: 'rotateLeft', label: 'Turn object left 15°', audience: 'all' },
   { id: 'rotateRight', label: 'Turn object right 15°', audience: 'all' },
   { id: 'rotateHold', label: 'Hold to rotate objects', audience: 'all' },
+  { id: 'lockObject', label: 'Lock or unlock object', audience: 'gm' },
   { id: 'acted', label: 'Mark selected PC/NPC as acted', audience: 'all' },
   { id: 'recalculateFog', label: 'Update FoW', audience: 'gm' },
   { id: 'playerView', label: 'Switch GM / player view', audience: 'gm' },
@@ -48,6 +50,7 @@ export const SHORTCUT_ACTIONS: readonly ShortcutAction[] = [
  * later entries win when keys are looked up.
  */
 const DEFAULT_SHORTCUTS: Record<ActionId, string> = {
+  lockObject: 'l',
   acted: 'a',
   rotateHold: 'r',
   rotateLeft: 'q',

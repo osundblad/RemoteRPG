@@ -80,7 +80,7 @@ class DragSnapshotsUnitTests {
     void aPlayersObjectDragIsStillCheckedAgainstWhatThePlayersSee() {
         ParticipantPrincipal player = new ParticipantPrincipal(UUID.randomUUID(), sessionId, Role.PLAYER);
         MapObjectDto hidden = new MapObjectDto(UUID.randomUUID(), "Crate", "", null, 300, 300, 1, 1, 0, true, false,
-                false, false, 1, "#808080", null, 1, null);
+                false, false, 1, "#808080", null, 1, null, false);
         when(fog.context(mapId)).thenReturn(FogContext.disabled());
         drags.remember(player, sessionId, mapId, hidden.id(), hidden);
 

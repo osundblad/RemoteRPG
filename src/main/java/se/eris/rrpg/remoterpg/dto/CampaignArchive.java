@@ -265,12 +265,13 @@ public record CampaignArchive(
      * {@code opacity} is missing from archives made before objects had one; those objects were solid.
      * {@code overheadImageId} is null for objects without an overhead picture, and missing from archives made before
      * them. {@code id} names the object for the walls that belong to it; missing from archives made before walls
-     * could.
+     * could. {@code locked} is missing from archives made before objects could be locked; those objects were not.
      */
     public record ObjectEntry(String name, UUID imageId, double x, double y, double width, double height,
                               double rotation, boolean playersCanMove, boolean revealed, Instant createdAt,
                               Boolean blocksVision, Boolean round, String color, String description,
-                              Integer visionLimit, Double opacity, UUID overheadImageId, UUID id) {
+                              Integer visionLimit, Double opacity, UUID overheadImageId, UUID id,
+                              Boolean locked) {
     }
 
     /**

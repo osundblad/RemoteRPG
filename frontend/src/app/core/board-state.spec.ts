@@ -75,6 +75,7 @@ const table: MapObject = {
   height: 1.33,
   rotation: 0,
   playersCanMove: false,
+  locked: false,
   revealed: false,
   blocksVision: false,
   visionLimit: null,

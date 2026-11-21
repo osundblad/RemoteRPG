@@ -144,7 +144,7 @@ class DragSnapshotsTests {
         UUID crate = objectCommands.addObject(gm, sessionId, mapId,
                 new AddObjectCommand("Crate", null, 300, 300, 1, 1, false, null, null)).object().id();
         objectCommands.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(crate, "Crate", null, 1, 1, true,
-                true, false, false, null, null, null, null, null));
+                true, false, false, null, null, null, null, null, null));
         UUID note = UUID.randomUUID();
         noteCommands.addNote(gm, sessionId, mapId, new AddNoteCommand(note, "Clue", 70, 70));
         objectCommands.moveObject(alice, sessionId, mapId, new MoveObjectCommand(crate, 310, 300, 0, false));
@@ -185,6 +185,22 @@ class DragSnapshotsTests {
         BoardEvent checked = tokenCommands.moveToken(alice, sessionId, mapId, step(120));
         assertThat(checked.token().label()).isEqualTo("Alicia");
         assertThat(drags.relayToken(alice, sessionId, mapId, step(130)).token().label()).isEqualTo("Alicia");
+    }
+
+    @Test
+    void lockingAnObjectStopsADragOfItThatIsUnderWay() {
+        UUID crate = objectCommands.addObject(gm, sessionId, mapId,
+                new AddObjectCommand("Crate", null, 300, 300, 1, 1, false, null, null)).object().id();
+        publisher.publish(sessionId, objectCommands.moveObject(gm, sessionId, mapId,
+                new MoveObjectCommand(crate, 310, 300, 0, false)).getFirst());
+
+        objectCommands.updateObject(gm, sessionId, mapId, new UpdateObjectCommand(crate, "Crate", null, 1, 1, false,
+                false, false, false, null, null, null, null, null, true)).forEach(e -> publisher.publish(sessionId, e));
+
+        MoveObjectCommand next = new MoveObjectCommand(crate, 320, 300, 0, false);
+        assertThat(drags.relayObject(gm, sessionId, mapId, next)).isNull();
+        assertThatThrownBy(() -> objectCommands.moveObject(gm, sessionId, mapId, next))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("locked");
     }
 
     @Test

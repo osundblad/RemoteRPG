@@ -39,6 +39,7 @@ export function objectCommand(
     width: o.width,
     height: o.height,
     playersCanMove: o.playersCanMove,
+    locked: o.locked,
     revealed: o.revealed,
     blocksVision: o.blocksVision,
     round: o.round,
@@ -53,7 +54,7 @@ export function objectCommand(
 
 /**
  * The GM's editor of an object on the map: name, description, picture or color, the picture over the tokens, shape and size, rotation, opacity,
- * whether players may move and turn it, whether they can see it, and whether it blocks the PCs' view or is darkness
+ * whether players may move and turn it, whether it is locked in place, whether they can see it, and whether it blocks the PCs' view or is darkness
  * they see only a few squares into. Each field changes the object when it is left (a picture once chosen); Done, on the
  * top right of the card, or Escape closes the editor. It takes the focus, on the name, when it opens.
  */
@@ -154,6 +155,14 @@ export function objectCommand(
           (change)="actions.updateObject(command(o, { playersCanMove: checkedOf($event) }))"
         />
         Players can move and turn it
+      </label>
+      <label class="field check">
+        <input
+          type="checkbox"
+          [checked]="o.locked"
+          (change)="actions.updateObject(command(o, { locked: checkedOf($event) }))"
+        />
+        Locked in place (nobody moves it on the map)
       </label>
       <label class="field check">
         <input

@@ -1,6 +1,7 @@
 import { computed, inject, signal } from '@angular/core';
 import { TokenHover } from '../../board/board-canvas';
 import { ObjectMenuChoice, restacked } from '../../board/object-menu';
+import { objectCommand } from '../../board/panels/object/object-editor';
 import { StateChange } from '../../board/state-menu';
 import { controllerName, shownStates } from '../../board/token-states';
 import { BoardStore } from '../../core/board.store';
@@ -118,6 +119,13 @@ export class BoardMenus {
       return;
     }
     const objects = this.store.activeMap()?.objects ?? [];
+    if (choice === 'lock') {
+      const object = objects.find((o) => o.id === objectId);
+      if (object) {
+        this.objectCommands.updateObject(objectCommand(object, { locked: !object.locked }));
+      }
+      return;
+    }
     this.objectCommands.reorderObjects(
       restacked(
         objects.map((o) => o.id),

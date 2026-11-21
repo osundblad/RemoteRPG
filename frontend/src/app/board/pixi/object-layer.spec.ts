@@ -4,7 +4,7 @@ import { fakeBoard, mapObject, press, renderState } from '../../../testing/pixi-
 import { FogMask } from '../fog-mask';
 import { OVERHEAD_FADED_ALPHA } from '../object-alpha';
 import type { Viewer } from './board-context';
-import { ObjectEvents, ObjectLayer } from './object-layer';
+import { LOCK_BADGE_LABEL, ObjectEvents, ObjectLayer } from './object-layer';
 
 /** An object layer on a board where the screen shows the board at its natural size from its top left corner. */
 function layer(viewer: Partial<Viewer> = {}) {
@@ -83,6 +83,65 @@ describe('ObjectLayer', () => {
     asGm.board.viewer.tool = 'pen';
     asGm.objects.applyAllInteractivity();
     expect(drawn(asGm.objects, 'table').eventMode).toBe('none');
+  });
+
+  it('lets nobody move or turn a locked object, though the GM can still press it', () => {
+    const crate = mapObject({ id: 'crate', playersCanMove: true, locked: true });
+    const asPlayer = layer({ isGm: false, canMoveAnyToken: false });
+    asPlayer.objects.sync(renderState({ objects: [crate], isGm: false }), null, null, null);
+    expect(drawn(asPlayer.objects, 'crate').eventMode).toBe('none');
+    expect(asPlayer.objects.turnable('crate')!.movable).toBe(false);
+
+    const asGm = layer();
+    asGm.objects.sync(renderState({ objects: [crate, table] }), null, null, null);
+    expect(drawn(asGm.objects, 'crate').eventMode).toBe('static');
+    expect(drawn(asGm.objects, 'crate').cursor).toBe('default');
+    expect(asGm.objects.turnable('crate')!.movable).toBe(false);
+    expect(asGm.objects.isLocked('crate')).toBe(true);
+    expect(asGm.objects.isLocked('table')).toBe(false);
+    expect(asGm.objects.isLocked('gone')).toBe(false);
+
+    // Unlocked, it moves again as it did before.
+    asGm.objects.sync(renderState({ objects: [{ ...crate, locked: false }] }), null, null, null);
+    expect(drawn(asGm.objects, 'crate').cursor).toBe('grab');
+    expect(asGm.objects.turnable('crate')!.movable).toBe(true);
+  });
+
+  it('shows the GM a lock badge, upright, on a locked object while it is hovered or selected', () => {
+    const crate = mapObject({ id: 'crate', width: 2, height: 1, rotation: 30, locked: true });
+    // jsdom draws no SVG pictures, so the padlock on the badge is not drawn.
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { objects, board } = layer();
+    objects.sync(renderState({ objects: [crate, table] }), null, null, null);
+    const container = drawn(objects, 'crate');
+    const badge = () => container.getChildByLabel(LOCK_BADGE_LABEL);
+    expect(badge()?.visible ?? false).toBe(false);
+
+    container.emit('pointerover', press(0, 0));
+    expect(badge()!.visible).toBe(true);
+    expect(badge()!.position).toMatchObject({ x: 70, y: -35 }); // the top right corner
+    expect(badge()!.angle).toBeCloseTo(-30);
+    // The same size on screen at any zoom.
+    expect(badge()!.scale.x).toBeCloseTo(1 / board.view.scale);
+    board.view.applyView(0, 0, 2);
+    objects.fitToZoom();
+    expect(badge()!.scale.x).toBeCloseTo(0.5);
+    container.emit('pointerout', press(0, 0));
+    expect(badge()!.visible).toBe(false);
+
+    board.viewer.selectedId = 'crate';
+    objects.setSelected('crate');
+    expect(badge()!.visible).toBe(true);
+    // Never on an object that is not locked.
+    drawn(objects, 'table').emit('pointerover', press(0, 0));
+    expect(drawn(objects, 'table').getChildByLabel(LOCK_BADGE_LABEL)).toBeNull();
+  });
+
+  it('shows players no lock badge', () => {
+    const crate = mapObject({ id: 'crate', locked: true });
+    const { objects } = layer({ isGm: false, selectedId: 'crate' });
+    objects.sync(renderState({ objects: [crate], isGm: false }), null, null, null);
+    expect(drawn(objects, 'crate').getChildByLabel(LOCK_BADGE_LABEL)).toBeNull();
   });
 
   it('drags an object from where it was grabbed, sending where it is at most every 40 ms, and where it ends', () => {

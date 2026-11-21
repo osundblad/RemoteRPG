@@ -22,6 +22,7 @@ describe('BoardUndo', () => {
       moveObject: vi.fn(),
       eraseStroke: vi.fn(),
       removeWall: vi.fn(),
+      lastError: signal<string | null>(null),
     };
     TestBed.configureTestingModule({
       providers: [BoardUndo, ...provideBoardStore(store)],
@@ -81,6 +82,27 @@ describe('BoardUndo', () => {
     undo.moved(at(3));
     map.update((m) => ({ ...m, tokens: [] }));
     expect(undo.undoLast()).toBe(false);
+  });
+
+  it('does not put back an object locked in place since it was moved, and says so', () => {
+    const { undo, store, map } = setup();
+    map.update((m) => ({ ...m, objects: [{ id: 'crate', locked: true }] }) as unknown as MapState);
+    const at = (x: number) => ({
+      kind: 'object' as const,
+      id: 'crate',
+      mapId: 'm1',
+      x,
+      y: 0,
+      rotation: 0,
+    });
+    undo.rememberAdded('erase-strokes', ['s1']); // drawn before the move: not undone in its place
+    undo.moving(at(0));
+    undo.moved(at(9));
+
+    expect(undo.undoLast()).toBe(true);
+    expect(store.eraseStroke).not.toHaveBeenCalled();
+    expect(store.moveObject).not.toHaveBeenCalled();
+    expect(store.lastError()).toContain('locked');
   });
 
   it('makes one step of a sweep of the eraser', () => {
