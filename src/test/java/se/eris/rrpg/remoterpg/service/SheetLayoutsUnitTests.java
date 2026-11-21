@@ -1,17 +1,22 @@
 package se.eris.rrpg.remoterpg.service;
 
 import org.junit.jupiter.api.Test;
+import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SheetLayoutNode;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static se.eris.rrpg.remoterpg.dto.SheetLayoutNode.part;
 
-/** The in-memory store of layouts, and renaming skill groups in a layout. */
+/** The in-memory store of layouts, renaming skill groups in a layout, and the layouts of the GM's other campaigns. */
 class SheetLayoutsUnitTests {
 
     private final InMemorySheetLayoutStore store = new InMemorySheetLayoutStore();
@@ -68,5 +73,30 @@ class SheetLayoutsUnitTests {
         assertThat(layouts.renameGroups(sessionId, Map.of("A", "B"))).isNull();
         store.save(sessionId, column("c", part("s", "stats")));
         assertThat(layouts.renameGroups(sessionId, Map.of("A", "B"))).isNull();
+    }
+
+    private static SessionInfo campaign(UUID sessionId, String name, Role role) {
+        return new SessionInfo(sessionId, name, null, UUID.randomUUID(), "Morgan", role, null, false, false);
+    }
+
+    @Test
+    void theGmCopiesFromTheOtherCampaignsTheyAreAGmOf_thatHaveALayout() {
+        UUID mine = UUID.randomUUID();
+        UUID played = UUID.randomUUID();
+        UUID plain = UUID.randomUUID();
+        SheetLayoutNode layout = column("c", part("s", "stats"));
+        store.save(mine, layout);
+        store.save(played, column("p", part("w", "weapons")));
+        store.save(sessionId, column("here", part("h", "hp")));
+        ParticipantPrincipal gm = new ParticipantPrincipal(UUID.randomUUID(), sessionId, Role.GM);
+
+        List<SheetLayouts.Source> others = layouts.others(gm, sessionId, List.of(
+                campaign(mine, "Tomb", Role.GM), campaign(played, "Their game", Role.PLAYER),
+                campaign(plain, "Plain", Role.GM), campaign(sessionId, "This one", Role.GM)));
+
+        assertThat(others).containsExactly(new SheetLayouts.Source(mine, "Tomb", layout));
+        ParticipantPrincipal player = new ParticipantPrincipal(UUID.randomUUID(), sessionId, Role.PLAYER);
+        assertThatThrownBy(() -> layouts.others(player, sessionId, List.of()))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
     }
 }

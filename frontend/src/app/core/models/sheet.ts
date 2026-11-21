@@ -296,3 +296,10 @@ export type SheetLayoutNode =
 
 /** How a campaign's sheets are laid out, as in a simple UI designer: a box of components. */
 export type SheetLayout = SheetLayoutBox;
+
+/** Another campaign of the GM's with a layout of its own, to copy into this one. */
+export interface SheetLayoutSource {
+  sessionId: string;
+  name: string;
+  layout: SheetLayout;
+}

@@ -649,6 +649,52 @@ export function duplicateNode(
   };
 }
 
+/**
+ * The layout with {@code node} put just before or after the component of {@code target}, in the same box whichever way
+ * it goes (as the outline moves components); before or after the sheet itself, it goes first or last in it.
+ */
+export function insertSibling(
+  layout: SheetLayout,
+  node: SheetLayoutNode,
+  target: string,
+  after: boolean,
+): SheetLayout {
+  const path = pathOf(layout, target);
+  if (!path) {
+    return layout;
+  }
+  if (!path.length) {
+    return { ...layout, children: after ? [...layout.children, node] : [node, ...layout.children] };
+  }
+  return replacedAt(layout, path, (t) => (after ? [t, node] : [node, t]));
+}
+
+/** The layout with the component of {@code id} moved just before or after {@code target} (see {@link insertSibling}). */
+export function moveSibling(
+  layout: SheetLayout,
+  id: string,
+  target: string,
+  after: boolean,
+): SheetLayout {
+  const moving = findNode(layout, id);
+  if (!moving || id === target || id === layout.id || isWithin(layout, target, id)) {
+    return layout;
+  }
+  return insertSibling(removeNode(layout, id), moving, target, after);
+}
+
+/**
+ * The layout without the components showing the parts {@code node} shows, so a preset or a copied box with a part
+ * already on the sheet moves it there rather than placing it twice.
+ */
+export function withoutPartsOf(layout: SheetLayout, node: SheetLayoutNode): SheetLayout {
+  const parts = new Set(placedParts(node).map((p) => p.toLowerCase()));
+  const ids = new Set(idsOf(node));
+  return nodesOf(layout)
+    .filter((n) => n.kind === 'part' && parts.has(n.part.toLowerCase()) && !ids.has(n.id))
+    .reduce<SheetLayout>((l, n) => removeNode(l, n.id), layout);
+}
+
 // ---- the stats' order ----
 
 /** The order the layout's Stats part shows the stats in (abbreviations), or null for the campaign's own. */

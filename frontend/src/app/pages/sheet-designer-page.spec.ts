@@ -10,10 +10,12 @@ import { SheetDesignerPage } from './sheet-designer-page';
 describe('SheetDesignerPage', () => {
   let saveSheetLayout: ReturnType<typeof vi.fn>;
   let ensureSheets: ReturnType<typeof vi.fn>;
+  let otherSheetLayouts: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     saveSheetLayout = vi.fn(async () => undefined);
     ensureSheets = vi.fn(async () => undefined);
+    otherSheetLayouts = vi.fn(async () => []);
   });
 
   const orcSheet: CharacterSheet = {
@@ -55,6 +57,7 @@ describe('SheetDesignerPage', () => {
           sheets: signal([orcSheet]),
           ensureSheets,
           saveSheetLayout,
+          otherSheetLayouts,
         }),
       ],
     });
@@ -286,5 +289,67 @@ describe('SheetDesignerPage', () => {
     await settle();
     expect(page.draft().children[0].id).toBe('w');
     expect(page.hasUnsavedChanges()).toBe(false);
+  });
+
+  it('moves the parts a preset shows into it, and copies the layout of another campaign of the GM', async () => {
+    otherSheetLayouts.mockResolvedValue([
+      {
+        sessionId: 'other',
+        name: 'Tomb',
+        layout: {
+          id: 'x',
+          kind: 'box',
+          orientation: 'column',
+          children: [
+            {
+              id: 'xr',
+              kind: 'box',
+              orientation: 'row',
+              children: [
+                { id: 'xw', kind: 'part', part: 'weapons' },
+                { id: 'xl', kind: 'part', part: 'skills:Lore' },
+                { id: 'xs', kind: 'part', part: 'stat:STR' },
+              ],
+            },
+          ],
+        },
+      },
+    ]);
+    const { root, settle, paletteItem, page, button } = await create();
+    paletteItem('Stats beside weapons').dispatchEvent(new MouseEvent('dblclick'));
+    await settle();
+    const preset = page.draft().children.at(-1) as SheetLayout;
+    expect(placedParts(preset)).toEqual(['stats', 'weapons']);
+    expect(placedParts(page.draft()).filter((p) => p === 'stats')).toHaveLength(1);
+
+    const copy = [...root.querySelectorAll<HTMLSelectElement>('.toolbar select')].find((s) =>
+      s.textContent?.includes('the layout of'),
+    )!;
+    copy.value = 'other';
+    copy.dispatchEvent(new Event('change'));
+    await settle();
+
+    expect(placedParts(page.draft()).slice(0, 2)).toEqual(['weapons', 'stat:STR']);
+    expect(root.querySelector('[role=status]')?.textContent).toContain(
+      'Copied the layout of Tomb. Left out, as this campaign does not have them: Lore.',
+    );
+    expect(copy.value).toBe('');
+    button('Undo').click();
+    await settle();
+    expect(placedParts(page.draft()).at(-2)).toBe('stats');
+  });
+
+  it('moves a component dragged in the outline', async () => {
+    const { root, settle, ids } = await create();
+    const rowOf = (id: string) =>
+      root.querySelector<HTMLElement>(`app-designer-outline [data-outline-id="${id}"]`)!;
+    rowOf('weapons').getBoundingClientRect = () => new DOMRect(0, 0, 100, 30);
+    rowOf('description').getBoundingClientRect = () => new DOMRect(0, 0, 100, 30);
+    rowOf('weapons').dispatchEvent(new Event('dragstart', { bubbles: true }));
+    rowOf('description').dispatchEvent(new MouseEvent('dragover', { bubbles: true, clientY: 2 }));
+    rowOf('description').dispatchEvent(new MouseEvent('drop', { bubbles: true, clientY: 2 }));
+    await settle();
+
+    expect(ids()).toEqual(['weapons', 'description', 'stats', 'skills', 'hp', 'gear']);
   });
 });

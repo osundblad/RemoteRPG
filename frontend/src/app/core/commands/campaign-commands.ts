@@ -14,6 +14,7 @@ import {
   Role,
   SessionSettings,
   SheetLayout,
+  SheetLayoutSource,
 } from '../models';
 import { BoardStore } from '../board.store';
 
@@ -118,6 +119,11 @@ export class CampaignCommands {
       this.api.saveSheetLayout(this.store.requireSessionId(), layout),
     );
     this.store.board.update((board) => (board ? { ...board, sheetLayout: saved } : board));
+  }
+
+  /** GM: the layouts of the GM's other campaigns (none without an account), to copy one into this campaign. */
+  otherSheetLayouts(): Promise<SheetLayoutSource[]> {
+    return firstValueFrom(this.api.otherSheetLayouts(this.store.requireSessionId()));
   }
 
   /** GM: saves the campaign's library of gear. Rejects with the server's error when it is not accepted. */

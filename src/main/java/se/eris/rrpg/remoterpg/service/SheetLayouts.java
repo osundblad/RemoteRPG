@@ -6,7 +6,9 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import se.eris.rrpg.remoterpg.domain.CampaignSkill;
 import se.eris.rrpg.remoterpg.domain.CampaignStat;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.CampaignStatDto;
+import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SheetLayoutNode;
 import se.eris.rrpg.remoterpg.dto.SheetLayoutNode.Size;
 import se.eris.rrpg.remoterpg.repository.CampaignSkillRepository;
@@ -163,6 +165,23 @@ public class SheetLayouts {
             node = node.toBuilder().children(node.children().stream().map(c -> walked(c, change)).toList()).build();
         }
         return change.apply(node);
+    }
+
+    /** Another campaign's layout, which the GM can copy into this one. */
+    public record Source(UUID sessionId, String name, SheetLayoutNode layout) {
+    }
+
+    /**
+     * GM: the layouts of the other campaigns the GM is a GM of too (of {@code campaigns}, the signed-in user's), to
+     * copy one into this campaign; campaigns with the default layout are left out.
+     */
+    public List<Source> others(ParticipantPrincipal actor, UUID sessionId, List<SessionInfo> campaigns) {
+        Authorization.requireGm(actor, sessionId);
+        return campaigns.stream()
+                .filter(c -> c.role() == Role.GM && !c.sessionId().equals(sessionId))
+                .flatMap(c -> store.find(c.sessionId()).map(l -> new Source(c.sessionId(), c.sessionName(), l))
+                        .stream())
+                .toList();
     }
 
     /** The campaign is gone: so is its layout. */

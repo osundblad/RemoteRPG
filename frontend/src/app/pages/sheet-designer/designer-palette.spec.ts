@@ -42,9 +42,19 @@ describe('DesignerPalette', () => {
       ['Derived values', ['Bonus']],
       ['Hit points', ['Total HP']],
       ['Text', ['Heading', 'Label', 'Note']],
+      [
+        'Presets',
+        [
+          'Two columns',
+          'Three columns',
+          'Framed box',
+          'Stats beside weapons',
+          'Hit points beside gear',
+        ],
+      ],
       ['Layout', ['Row box', 'Column box', 'Spacer', 'Divider']],
     ]);
-    const made = paletteOf(catalog)[6].items.map((i) => i.make());
+    const made = paletteOf(catalog)[7].items.map((i) => i.make());
     expect(made.map((n) => n.kind)).toEqual(['box', 'box', 'spacer', 'divider']);
     expect(new Set(made.map((n) => n.id)).size).toBe(4);
   });

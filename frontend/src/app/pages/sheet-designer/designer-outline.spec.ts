@@ -64,4 +64,38 @@ describe('DesignerOutline', () => {
       { id: 'r', add: false },
     ]);
   });
+
+  it('moves a component dragged onto another row before or after it, or into a box', () => {
+    const fixture = TestBed.createComponent(DesignerOutline);
+    fixture.componentRef.setInput('layout', layout);
+    fixture.detectChanges();
+    const root = fixture.nativeElement as HTMLElement;
+    const moves: unknown[] = [];
+    fixture.componentInstance.moved.subscribe((m) => moves.push(m));
+    const rowOf = (id: string) =>
+      root.querySelector<HTMLButtonElement>(`[data-outline-id="${id}"]`)!;
+    const drag = (from: string, onto: string, y: number) => {
+      rowOf(onto).getBoundingClientRect = () => new DOMRect(0, 0, 100, 30);
+      rowOf(from).dispatchEvent(new Event('dragstart', { bubbles: true }));
+      rowOf(onto).dispatchEvent(new MouseEvent('dragover', { bubbles: true, clientY: y }));
+      fixture.detectChanges();
+      const marked = rowOf(onto).dataset['drop'];
+      rowOf(onto).dispatchEvent(new MouseEvent('drop', { bubbles: true, clientY: y }));
+      fixture.detectChanges();
+      return marked;
+    };
+
+    expect(rowOf('sheet').getAttribute('draggable')).toBeNull();
+    expect(drag('p', 's', 2)).toBe('before');
+    expect(drag('p', 's', 28)).toBe('after');
+    expect(drag('d', 'r', 15)).toBe('inside');
+    expect(drag('s', 'sheet', 2)).toBe('inside');
+    expect(moves).toEqual([
+      { id: 'p', target: 's', place: 'before' },
+      { id: 'p', target: 's', place: 'after' },
+      { id: 'd', target: 'r', place: 'inside' },
+      { id: 's', target: 'sheet', place: 'inside' },
+    ]);
+    expect(root.querySelector('[data-drop]')).toBeNull();
+  });
 });

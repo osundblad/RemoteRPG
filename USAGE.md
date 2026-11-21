@@ -157,11 +157,14 @@ A campaign can design its own sheets, much as an app is laid out in Android Stud
 **Sheet layout** and **Open the sheet designer**. Its page has three columns:
 
 - **Components** (left): the sheet's sections (Description, Stats, Skills, Hit points, Gear/Effects, Weapons), the
-  skill groups, each stat, derived value and hit point row on its own, texts (**Heading**, **Label**, **Note**), and
-  **Row box**, **Column box**, **Spacer** and **Divider**. Drag one onto the sheet, or double-click it (or press Enter)
-  to put it after the chosen component (into it when that is a box). A part already on the sheet is dimmed; clicking
-  it chooses it there. Below them, the **Outline** lists every component as a tree, also boxes hidden behind what is
-  in them; the up and down arrows go through it.
+  skill groups, each stat, derived value and hit point row on its own, texts (**Heading**, **Label**, **Note**),
+  presets (**Two columns**, **Three columns**, **Framed box**, **Stats beside weapons**, **Hit points beside gear**),
+  and **Row box**, **Column box**, **Spacer** and **Divider**. Drag one onto the sheet, or double-click it (or press
+  Enter) to put it after the chosen component (into it when that is a box). A part already on the sheet is dimmed;
+  clicking it chooses it there; a preset with such a part moves it into the preset. Below them, the **Outline** lists
+  every component as a tree, also boxes hidden behind what is in them; the up and down arrows go through it, and a row
+  dragged onto another moves its component just above or below that one in its box, or into a box (the middle of its
+  row).
 - **The work area** (middle) draws the real sheet of a made-up character, with a value in every stat and skill, or of
   a PC or NPC chosen under **Show**, as wide as the Sheet section on the board (**Panel**), the sheet window
   (**Window**) or the room there is (**Fit**). Drag a component onto another's left or right edge to put it beside it,
@@ -188,7 +191,10 @@ same way, so nothing moves; then give that box its attributes. The toolbar and t
 (Ctrl+Shift+Z or Ctrl+Y), **Group in box**, **Ungroup** (Ctrl+Shift+G), **Duplicate** (Ctrl+D, texts, spacers,
 dividers and boxes of them), **Delete** (Delete), Alt+arrow keys to move the chosen component in its box (and out of
 it at either end), Escape to choose nothing. **Save** keeps the layout for everybody, **Revert** goes back to what is
-saved, **Default layout** to the sections one below the other. Leaving the page with changes not saved asks first.
+saved, **Default layout** to the sections one below the other. **Copy the layout of…** (when the GM, signed in, is a
+GM of other campaigns with layouts of their own) takes one of theirs, which Undo takes back; what this campaign does
+not have (a skill group, a stat, a value or a hit location) is left out and named. Leaving the page with changes not
+saved asks first.
 
 How the sheets show it:
 

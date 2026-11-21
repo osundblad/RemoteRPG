@@ -12,7 +12,9 @@ import {
   hpPartsOf,
   idsOf,
   insertNode,
+  insertSibling,
   moveNode,
+  moveSibling,
   moveStat,
   moveStep,
   nodeStyle,
@@ -33,6 +35,7 @@ import {
   text,
   ungroupNode,
   withoutEmptyBoxes,
+  withoutPartsOf,
 } from './sheet-layout';
 
 const skills: CampaignSkill[] = [
@@ -341,6 +344,43 @@ describe('sheet layouts', () => {
       ).toEqual(['g', 'h']);
       expect(moveStep(withRow, 'g', 1).children.map((n) => n.id)).toEqual(['s', 'r', 'g', 'w']);
       expect(moveStep(withRow, 's', -1)).toEqual(withRow);
+    });
+
+    it('put and move a component just before or after another, in its box whichever way it goes', () => {
+      const withRow = column(
+        [
+          row([part('stats', { id: 's' }), part('hp', { id: 'h' })], { id: 'r' }),
+          part('gear', { id: 'g' }),
+        ],
+        { id: 'sheet' },
+      );
+      expect(shape(insertSibling(withRow, text('Hi'), 's', true))).toEqual(
+        shape(column([row([part('stats'), text('Hi'), part('hp')]), part('gear')])),
+      );
+      expect(shape(moveSibling(withRow, 'g', 's', false))).toEqual(
+        shape(column([row([part('gear'), part('stats'), part('hp')])])),
+      );
+      expect(shape(moveSibling(withRow, 'h', 'sheet', false))).toEqual(
+        shape(column([part('hp'), row([part('stats')]), part('gear')])),
+      );
+      expect(moveSibling(withRow, 'r', 's', true)).toBe(withRow);
+      expect(moveSibling(withRow, 'sheet', 'g', true)).toBe(withRow);
+    });
+
+    it('take the parts a new component shows off where they are, so they move into it', () => {
+      const preset = row([part('stats', { id: 'new-s' }), part('weapons', { id: 'new-w' })], {
+        id: 'p',
+      });
+      const placed = withoutPartsOf(
+        column(
+          [part('stats', { id: 's' }), part('hp', { id: 'h' }), part('weapons', { id: 'w' })],
+          {
+            id: 'sheet',
+          },
+        ),
+        preset,
+      );
+      expect(placed.children.map((n) => n.id)).toEqual(['h']);
     });
 
     it('group components of one box in a new box going the same way, and ungroup it again', () => {

@@ -66,6 +66,38 @@ export function paletteOf(catalog: SheetCatalog): PaletteGroup[] {
       ],
     },
     {
+      heading: 'Presets',
+      items: [
+        {
+          key: 'two-columns',
+          label: 'Two columns',
+          hint: 'Side by side, to drop into',
+          make: () => row([column([]), column([])]),
+        },
+        {
+          key: 'three-columns',
+          label: 'Three columns',
+          make: () => row([column([]), column([]), column([])]),
+        },
+        {
+          key: 'framed-box',
+          label: 'Framed box',
+          hint: 'With a title',
+          make: () => column([], { title: 'Title', frame: 'line' }),
+        },
+        {
+          key: 'stats-weapons',
+          label: 'Stats beside weapons',
+          make: () => row([part('stats', { columns: 2 }), part('weapons', { weight: 2 })]),
+        },
+        {
+          key: 'hp-gear',
+          label: 'Hit points beside gear',
+          make: () => row([part('hp'), part('gear')]),
+        },
+      ],
+    },
+    {
       heading: 'Layout',
       items: [
         { key: 'row', label: 'Row box', hint: 'Side by side', make: () => row([]) },
@@ -79,8 +111,8 @@ export function paletteOf(catalog: SheetCatalog): PaletteGroup[] {
 }
 
 /**
- * The sheet designer's palette: the sections, skill groups, single stats, derived values and HP rows, texts, boxes,
- * spacers and dividers. One is dragged onto the work area, or double-clicked (Enter) to go after the chosen component.
+ * The sheet designer's palette: the sections, skill groups, single stats, derived values and HP rows, texts, presets
+ * (boxes laid out already; one with a part on the sheet moves it into the preset), boxes, spacers and dividers. One is dragged onto the work area, or double-clicked (Enter) to go after the chosen component.
  * A part already on the sheet is dimmed; clicking it chooses it there.
  */
 @Component({

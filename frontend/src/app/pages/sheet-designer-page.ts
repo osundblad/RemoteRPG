@@ -12,7 +12,13 @@ import {
 import { CharacterSheetPanel } from '../board/panels/character-sheet-panel';
 import { BoardStore } from '../core/board.store';
 import { CampaignCommands } from '../core/commands/campaign-commands';
-import { SheetLayout, SheetLayoutBox, SheetLayoutNode, Token } from '../core/models';
+import {
+  SheetLayout,
+  SheetLayoutBox,
+  SheetLayoutNode,
+  SheetLayoutSource,
+  Token,
+} from '../core/models';
 import { sameJson } from '../core/same-json';
 import {
   DEFAULT_LAYOUT,
@@ -29,9 +35,11 @@ import {
   MIN_FIXED_HEIGHT,
   MIN_FIXED_WIDTH,
   moveNode,
+  moveSibling,
   moveStep,
   orderedStats,
   parentOf,
+  partLabel,
   placedItems,
   placedParts,
   removeNode,
@@ -40,6 +48,7 @@ import {
   statOrder,
   ungroupNode,
   withoutEmptyBoxes,
+  withoutPartsOf,
   withStatOrder,
 } from '../core/sheet-layout';
 import { BoardActions } from './board/board-actions';
@@ -51,11 +60,27 @@ import { CampaignDraft } from './campaign-draft';
 import { SaveRun } from './save-run';
 import { DesignHistory } from './sheet-designer/design-history';
 import { DesignerInspector } from './sheet-designer/designer-inspector';
-import { DesignerOutline, nodeLabel } from './sheet-designer/designer-outline';
+import { DesignerOutline, nodeLabel, OutlinePlace } from './sheet-designer/designer-outline';
 import { DesignerPalette, PaletteItem } from './sheet-designer/designer-palette';
 import { dropSideAt } from './sheet-designer/drop-side';
 import { SAMPLE_TOKEN, sampleSheet } from './sheet-designer/sample-sheet';
 import { SheetPreview } from './sheet-designer/sheet-preview';
+
+/**
+ * The layout with a new component (from the palette) put beside {@code target}: a part it shows that is on the sheet
+ * already moves into it (a preset's Stats, say). When the target was such a part, it goes at the end of the sheet.
+ */
+export function insertNew(
+  layout: SheetLayout,
+  node: SheetLayoutNode,
+  target: string,
+  side: DropSide,
+): SheetLayout {
+  const without = withoutPartsOf(layout, node);
+  return findNode(without, target)
+    ? insertNode(without, node, target, side)
+    : insertNode(without, node, without.id, 'inside');
+}
 
 /** How wide the work area draws the sheet: as the Sheet panel on the board, as the sheet window, or the room there is. */
 type PreviewWidth = 'panel' | 'window' | 'fit';
@@ -134,6 +159,7 @@ interface Resize {
               [layout]="draft()"
               [selected]="selection()"
               (chosen)="select($event.id, $event.add)"
+              (moved)="outlineMoved($event)"
             />
           </section>
         </aside>
@@ -210,6 +236,17 @@ interface Resize {
                 Delete
               </button>
             </div>
+            @if (copySources().length) {
+              <label class="group">
+                Copy
+                <select #copySelect (change)="copyFrom(valueOf($event), copySelect)">
+                  <option value="">the layout of…</option>
+                  @for (source of copySources(); track source.sessionId) {
+                    <option [value]="source.sessionId">{{ source.name }}</option>
+                  }
+                </select>
+              </label>
+            }
             <label class="group">
               Show
               <select [value]="token().id" (change)="showSheetOf(valueOf($event))">
@@ -220,6 +257,9 @@ interface Resize {
               </select>
             </label>
           </div>
+          @if (copied(); as text) {
+            <p class="hint" role="status">{{ text }}</p>
+          }
           <div
             #canvas
             class="canvas"
@@ -550,6 +590,10 @@ export class SheetDesignerPage implements HasUnsavedChanges {
 
   /** Whose sheet the work area shows. */
   protected readonly token = signal<Token>(SAMPLE_TOKEN);
+  /** The GM's other campaigns with a layout of their own, to copy one from. */
+  protected readonly copySources = signal<readonly SheetLayoutSource[]>([]);
+  /** What the last copy did, said above the work area until the next change. */
+  protected readonly copied = signal<string | null>(null);
   /** The PCs and NPCs with a sheet the GM can pick to see the layout with. */
   protected readonly sheetChoices = computed(() => {
     const tokens = (this.campaign()?.maps ?? []).flatMap((m) => m.tokens);
@@ -637,6 +681,11 @@ export class SheetDesignerPage implements HasUnsavedChanges {
       const sheet = sampleSheet(this.campaign());
       untracked(() => this.preview.show(SAMPLE_TOKEN.id, sheet));
     });
+    // The layouts of the GM's other campaigns, to copy one from; none when they cannot be had.
+    this.campaignCommands
+      .otherSheetLayouts()
+      .then((sources) => this.copySources.set(sources))
+      .catch(() => this.copySources.set([]));
     // The PCs and NPCs to pick from: their sheets, loaded once the board is there.
     effect(() => {
       const tokens = (this.campaign()?.maps ?? []).flatMap((m) => m.tokens.map((t) => t.id));
@@ -700,6 +749,7 @@ export class SheetDesignerPage implements HasUnsavedChanges {
   private change(change: (layout: SheetLayout) => SheetLayout): void {
     this.history.apply(change);
     this.saveRun.error.set(null);
+    this.copied.set(null);
   }
 
   protected setSelected(attributes: Record<string, unknown>): void {
@@ -723,20 +773,46 @@ export class SheetDesignerPage implements HasUnsavedChanges {
     const chosen = this.selectedNode();
     this.change((layout) => {
       if (!chosen || chosen.id === layout.id) {
-        return insertNode(layout, node, layout.id, 'inside');
+        return insertNew(layout, node, layout.id, 'inside');
       }
       if (chosen.kind === 'box') {
-        return insertNode(layout, node, chosen.id, 'inside');
+        return insertNew(layout, node, chosen.id, 'inside');
       }
       const parent = parentOf(layout, chosen.id);
-      return insertNode(
-        layout,
-        node,
-        chosen.id,
-        parent?.orientation === 'row' ? 'right' : 'bottom',
-      );
+      return insertNew(layout, node, chosen.id, parent?.orientation === 'row' ? 'right' : 'bottom');
     });
     this.select(node.id);
+  }
+
+  /** A row of the outline dragged onto another: its component goes just before or after it, or into the box. */
+  protected outlineMoved(move: { id: string; target: string; place: OutlinePlace }): void {
+    this.change((layout) =>
+      move.place === 'inside'
+        ? moveNode(layout, move.id, move.target, 'inside')
+        : moveSibling(layout, move.id, move.target, move.place === 'after'),
+    );
+    this.select(move.id);
+  }
+
+  /**
+   * Copies the layout of another of the GM's campaigns, as a change that can be undone; what this campaign does not
+   * have (a skill group, a stat, a value or a hit location) is left out, and said so.
+   */
+  protected copyFrom(sessionId: string, select: HTMLSelectElement): void {
+    select.value = '';
+    const source = this.copySources().find((s) => s.sessionId === sessionId);
+    if (!source) {
+      return;
+    }
+    const wanted = placedParts(source.layout);
+    this.change(() => structuredClone(source.layout));
+    const kept = new Set(placedParts(this.draft()).map((p) => p.toLowerCase()));
+    const left = wanted.filter((p) => !kept.has(p.toLowerCase())).map(partLabel);
+    this.copied.set(
+      `Copied the layout of ${source.name}.` +
+        (left.length ? ` Left out, as this campaign does not have them: ${left.join(', ')}.` : ''),
+    );
+    this.selection.set(new Set());
   }
 
   protected group(): void {
@@ -920,7 +996,7 @@ export class SheetDesignerPage implements HasUnsavedChanges {
     }
     if (dragging.kind === 'new') {
       const node = dragging.item.make();
-      this.change((layout) => insertNode(layout, node, drop.id, drop.side));
+      this.change((layout) => insertNew(layout, node, drop.id, drop.side));
       this.select(node.id);
     } else {
       this.change((layout) => moveNode(layout, dragging.id, drop.id, drop.side));

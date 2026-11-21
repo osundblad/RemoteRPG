@@ -392,6 +392,17 @@ public class SessionController {
         return update.event().skills();
     }
 
+    /**
+     * GM: the layouts of the signed-in user's other campaigns they are a GM of, to copy one into this campaign; none for
+     * a GM without an account.
+     */
+    @GetMapping("/sessions/{sessionId}/sheet-layout/others")
+    public List<SheetLayouts.Source> otherSheetLayouts(@PathVariable UUID sessionId, Principal principal,
+                                                       HttpServletRequest request) {
+        List<SessionInfo> campaigns = users.currentUserId(request).map(sessions::campaignsOf).orElse(List.of());
+        return sheetLayouts.others(Principals.from(principal), sessionId, campaigns);
+    }
+
     /** GM: saves how the campaign's sheets are laid out (null: the default layout) and returns it as stored. */
     @PutMapping("/sessions/{sessionId}/sheet-layout")
     public SheetLayoutRequest updateSheetLayout(@PathVariable UUID sessionId, @RequestBody SheetLayoutRequest request,

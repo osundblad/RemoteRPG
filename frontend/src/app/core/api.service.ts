@@ -28,6 +28,7 @@ import {
   StatModifierStyle,
   DerivedValue,
   SheetLayout,
+  SheetLayoutSource,
 } from './models';
 
 /** Where the browser is sent to start the Google sign-in (a server redirect, not an XHR). */
@@ -493,6 +494,11 @@ export class ApiService {
       skills,
       trackExperience,
     });
+  }
+
+  /** GM: the layouts of the signed-in GM's other campaigns, to copy one from. */
+  otherSheetLayouts(sessionId: string): Observable<SheetLayoutSource[]> {
+    return this.http.get<SheetLayoutSource[]>(`/api/sessions/${sessionId}/sheet-layout/others`);
   }
 
   /** GM: saves how the campaign's sheets are laid out (null: the default layout); answers with it as stored. */
