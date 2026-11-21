@@ -2,7 +2,7 @@ package se.eris.rrpg.remoterpg.service;
 
 import se.eris.rrpg.remoterpg.domain.CampaignStat;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet;
-import se.eris.rrpg.remoterpg.domain.CharacterSheet.Gear;
+import se.eris.rrpg.remoterpg.domain.SheetGear;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet.LocationHp;
 import se.eris.rrpg.remoterpg.domain.SkillValue;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet.StatValue;
@@ -164,24 +164,25 @@ public final class SheetImporter {
         }
         int totalAp = hp != null && valid(hp.ap()) ? hp.ap() : 0;
 
-        List<Gear> gear = null;
+        List<SheetGear> gear = null;
         if (input.gear() != null || input.weapons() != null) {
             Map<String, UUID> statIds = new HashMap<>();
             statsByKey.forEach((k, stat) -> statIds.put(k, stat.getId()));
-            List<Gear> pieces = new ArrayList<>(input.gear() == null
-                    ? sheet.getGear().stream().filter(g -> !g.isWeapon()).toList()
+            List<SheetGear> pieces = new ArrayList<>(input.gear() == null
+                    ? sheet.getGear().stream().filter(g -> !g.hasWeaponStats()).toList()
                     : CampaignGears.fromFile(input.gear(), statIds, true).stream()
                             .map(g -> sheetGear(g, g.name(), null)).toList());
             if (input.weapons() == null) {
-                pieces.addAll(sheet.getGear().stream().filter(Gear::isWeapon).toList());
+                pieces.addAll(sheet.getGear().stream().filter(SheetGear::hasWeaponStats).toList());
             } else {
-                Map<String, Gear> before = new HashMap<>();
-                sheet.getGear().stream().filter(Gear::isWeapon).forEach(g -> before.putIfAbsent(key(g.getName()), g));
+                Map<String, SheetGear> before = new HashMap<>();
+                sheet.getGear().stream().filter(SheetGear::hasWeaponStats)
+                        .forEach(g -> before.putIfAbsent(key(g.name()), g));
                 CampaignGears.fromFile(input.weapons(), statIds, true, true)
                         .forEach(g -> pieces.add(sheetGear(g, g.name(), before.get(key(g.name())))));
             }
             Set<String> names = new HashSet<>();
-            gear = pieces.stream().filter(g -> names.add(key(g.getName()))).limit(CampaignGears.MAX_GEAR).toList();
+            gear = pieces.stream().filter(g -> names.add(key(g.name()))).limit(CampaignGears.MAX_GEAR).toList();
         }
 
         sheet.getStats().clear();
@@ -191,8 +192,7 @@ public final class SheetImporter {
         sheet.getLocations().addAll(locationValues);
         sheet.setTotalAp(totalAp);
         if (gear != null) {
-            sheet.getGear().clear();
-            sheet.getGear().addAll(gear);
+            sheet.setGear(gear);
         }
         if (input.fields() != null) {
             sheet.setData(sheet.getData().withFields(SheetFields.kept(input.fields(), campaign.fields())));
@@ -228,13 +228,12 @@ public final class SheetImporter {
         campaign.stats().forEach(s -> statIds.put(key(s.getAbbreviation()), s.getId()));
         Map<String, SheetInput.Gear> gear = byName(source.gear());
         Map<String, SheetInput.Gear> weapons = byName(source.weapons());
-        for (Gear piece : sheet.getGear()) {
-            SheetInput.Gear entry = (piece.isWeapon() ? weapons : gear).get(key(piece.getName()));
-            if (entry != null) {
-                CampaignGears.fromFile(List.of(entry), statIds, true, piece.isWeapon()).stream().findFirst()
-                        .ifPresent(g -> piece.setEffects(g.effects()));
-            }
-        }
+        sheet.setGear(sheet.getGear().stream().map(piece -> {
+            SheetInput.Gear entry = (piece.hasWeaponStats() ? weapons : gear).get(key(piece.name()));
+            return entry == null ? piece
+                    : CampaignGears.fromFile(List.of(entry), statIds, true, piece.hasWeaponStats()).stream()
+                            .findFirst().map(g -> piece.withEffects(g.effects())).orElse(piece);
+        }).toList());
     }
 
     /** Refuses a sheet file with more entries of a kind, or longer names, than {@link #MAX_SHEET_ENTRIES} allows. */
@@ -301,18 +300,18 @@ public final class SheetImporter {
      * A sheet's copy of the gear, on unless it says otherwise. A weapon has the durability it gives, else what
      * {@code before} (the weapon it replaces, or null) had left, capped at the max, else all of it.
      */
-    static Gear sheetGear(GearDto g, String name, Gear before) {
+    static SheetGear sheetGear(GearDto g, String name, SheetGear before) {
         WeaponStats weapon = g.weaponStats();
         if (weapon != null) {
             Integer max = weapon.durabilityMax();
             Integer left = weapon.durability();
-            Integer had = before == null || before.getWeapon() == null ? null : before.getWeapon().durability();
+            Integer had = before == null || before.weapon() == null ? null : before.weapon().durability();
             if (left == null && max != null) {
                 left = had == null ? max : Math.min(had, max);
             }
             weapon = weapon.withDurability(max == null ? null : left);
         }
-        return new Gear(UUID.randomUUID(), name, !Boolean.FALSE.equals(g.active()), g.effects(), weapon);
+        return new SheetGear(UUID.randomUUID(), name, !Boolean.FALSE.equals(g.active()), g.effects(), weapon);
     }
     static int currentHp(int current, int max) {
         if (current < MIN_CURRENT_HP || current > max) {

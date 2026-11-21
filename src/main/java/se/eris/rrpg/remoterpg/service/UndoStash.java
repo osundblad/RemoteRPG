@@ -111,7 +111,6 @@ public class UndoStash {
             for (CharacterSheet sheet : sheets) {
                 sheet.setStats(new ArrayList<>(sheet.getStats()));
                 sheet.setLocations(new ArrayList<>(sheet.getLocations()));
-                sheet.setGear(new ArrayList<>(sheet.getGear()));
             }
         }
     }

@@ -4,6 +4,7 @@ import se.eris.rrpg.remoterpg.domain.CampaignStat;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet;
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
 import se.eris.rrpg.remoterpg.domain.GearEffects;
+import se.eris.rrpg.remoterpg.domain.SheetGear;
 import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
 import se.eris.rrpg.remoterpg.generator.ValidatingVariableContext;
 import se.eris.rrpg.remoterpg.generator.VariableContext;
@@ -204,9 +205,9 @@ public final class DerivedValues {
      */
     static VariableContext variables(List<CampaignStat> stats, CharacterSheet sheet) {
         Map<UUID, Integer> gear = new HashMap<>();
-        for (CharacterSheet.Gear g : sheet.getGear()) {
-            if (g.isActive() && g.getEffects() != null) {
-                for (GearEffects.StatChange change : g.getEffects().stats()) {
+        for (SheetGear g : sheet.getGear()) {
+            if (g.active()) {
+                for (GearEffects.StatChange change : g.effects().stats()) {
                     gear.merge(change.statId(), change.change(), Integer::sum);
                 }
             }

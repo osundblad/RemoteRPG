@@ -1,7 +1,7 @@
 package se.eris.rrpg.remoterpg.dto;
 
 import se.eris.rrpg.remoterpg.domain.CampaignGear;
-import se.eris.rrpg.remoterpg.domain.CharacterSheet;
+import se.eris.rrpg.remoterpg.domain.SheetGear;
 import se.eris.rrpg.remoterpg.domain.GearEffects;
 import se.eris.rrpg.remoterpg.domain.GearEffects.ArmorChange;
 import se.eris.rrpg.remoterpg.domain.GearEffects.SkillChange;
@@ -63,8 +63,8 @@ public record GearDto(UUID id, String name, Boolean active, List<ArmorChange> ar
         return from(gear.getId(), gear.getName(), null, gear.getEffects(), gear.getWeapon());
     }
 
-    public static GearDto from(CharacterSheet.Gear gear) {
-        return from(gear.getId(), gear.getName(), gear.isActive(), gear.getEffects(), gear.getWeapon());
+    public static GearDto from(SheetGear gear) {
+        return from(gear.id(), gear.name(), gear.active(), gear.effects(), gear.weapon());
     }
 
     private static GearDto from(UUID id, String name, Boolean active, GearEffects e, WeaponStats w) {

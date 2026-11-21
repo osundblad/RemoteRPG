@@ -66,8 +66,8 @@ public class CharacterSheet {
     private List<StatValue> stats = new ArrayList<>();
 
     /**
-     * What needs no index or foreign key, as JSON in one column: the skills and the values of the campaign's sheet
-     * fields (see {@link SheetData}).
+     * What needs no index or foreign key, as JSON in one column: the skills, the gear and the values of the
+     * campaign's sheet fields (see {@link SheetData}).
      */
     @Convert(converter = SheetDataConverter.class)
     private SheetData data = SheetData.EMPTY;
@@ -81,14 +81,19 @@ public class CharacterSheet {
         data = data.withSkills(skills);
     }
 
+    /** The gear and weapons in the sheet's order (kept in {@link #getData() data}); replaced as a whole when one changes. */
+    public List<SheetGear> getGear() {
+        return data.gear();
+    }
+
+    public void setGear(List<SheetGear> gear) {
+        data = data.withGear(gear);
+    }
+
     @ElementCollection
     @CollectionTable(name = "character_location_hp", joinColumns = @JoinColumn(name = "character_id"))
     private List<LocationHp> locations = new ArrayList<>();
 
-    @ElementCollection
-    @CollectionTable(name = "character_gear", joinColumns = @JoinColumn(name = "character_id"))
-    @OrderColumn(name = "sort_order")
-    private List<Gear> gear = new ArrayList<>();
 
     public CharacterSheet(UUID characterId, UUID sessionId) {
         this.characterId = characterId;
@@ -140,43 +145,6 @@ public class CharacterSheet {
 
         public LocationHp(UUID locationId, int maxHp, int currentHp) {
             this(locationId, maxHp, currentHp, 0);
-        }
-    }
-
-    /**
-     * A piece of gear on the sheet, its changes applying only while it is on ({@code active}). A weapon also has its
-     * {@link WeaponStats}: damage, skill and durability left (null: not a weapon).
-     */
-    @Embeddable
-    @Getter
-    @Setter
-    @NoArgsConstructor
-    @AllArgsConstructor
-    public static class Gear {
-
-        @Column(nullable = false)
-        private UUID id;
-
-        @Column(nullable = false)
-        private String name;
-
-        @Column(nullable = false)
-        private boolean active;
-
-        @Convert(converter = GearEffectsConverter.class)
-        @Column(nullable = false)
-        private GearEffects effects;
-
-        @Convert(converter = WeaponStatsConverter.class)
-        @Column(name = "weapon_stats")
-        private WeaponStats weapon;
-
-        public Gear(UUID id, String name, boolean active, GearEffects effects) {
-            this(id, name, active, effects, null);
-        }
-
-        public boolean isWeapon() {
-            return weapon != null;
         }
     }
 }

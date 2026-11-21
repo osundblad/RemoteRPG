@@ -3,7 +3,7 @@ package se.eris.rrpg.remoterpg.service;
 import se.eris.rrpg.remoterpg.domain.CampaignRules;
 import se.eris.rrpg.remoterpg.domain.CampaignStat;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet;
-import se.eris.rrpg.remoterpg.domain.CharacterSheet.Gear;
+import se.eris.rrpg.remoterpg.domain.SheetGear;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet.LocationHp;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet.StatValue;
 import se.eris.rrpg.remoterpg.domain.HitLocation;
@@ -105,16 +105,16 @@ public class SheetProjection {
         if (sheet == null) {
             return List.of();
         }
-        List<CharacterSheet.Gear> on = sheet.getGear().stream().filter(g -> g.isWeapon() && g.isActive()).toList();
-        boolean referenced = on.stream().anyMatch(g -> DerivedValues.hasReference(g.getName())
-                || g.getWeapon() != null && DerivedValues.hasReference(g.getWeapon().damage()));
+        List<SheetGear> on = sheet.getGear().stream().filter(g -> g.hasWeaponStats() && g.active()).toList();
+        boolean referenced = on.stream().anyMatch(g -> DerivedValues.hasReference(g.name())
+                || g.weapon() != null && DerivedValues.hasReference(g.weapon().damage()));
         if (!referenced) {
-            return on.stream().map(g -> new TokenWeapon(g.getName(), g.getWeapon())).toList();
+            return on.stream().map(g -> new TokenWeapon(g.name(), g.weapon())).toList();
         }
         List<CharacterSheetDto.Value> values = derivedValues(campaign.rules(), campaign.stats(), sheet);
         return on.stream().map(g -> {
-            String name = DerivedValues.fillIn(g.getName(), values);
-            WeaponStats weapon = g.getWeapon();
+            String name = DerivedValues.fillIn(g.name(), values);
+            WeaponStats weapon = g.weapon();
             if (weapon != null) {
                 weapon = new WeaponStats(DerivedValues.fillIn(weapon.damage(), values), weapon.skill(),
                         weapon.durabilityMax(), weapon.durability());

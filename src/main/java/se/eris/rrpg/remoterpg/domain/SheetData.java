@@ -14,29 +14,36 @@ import java.util.TreeMap;
  * @param fields the values of the campaign's {@link SheetField}s by key ({@code ras: Alv}); a field without a value is
  *               not in it
  * @param skills the skills in the sheet's order
+ * @param gear   the gear and weapons in the sheet's order
  */
 @JsonIgnoreProperties(ignoreUnknown = true)
-public record SheetData(Map<String, String> fields, List<SkillValue> skills) {
+public record SheetData(Map<String, String> fields, List<SkillValue> skills, List<SheetGear> gear) {
 
-    public static final SheetData EMPTY = new SheetData(null, null);
+    public static final SheetData EMPTY = new SheetData(null, null, null);
 
     public SheetData {
         fields = fields == null ? Map.of() : Collections.unmodifiableMap(new TreeMap<>(fields));
         skills = skills == null ? List.of() : List.copyOf(skills);
+        gear = gear == null ? List.of() : List.copyOf(gear);
     }
 
-    /** With these field values, the skills as they are. */
+    /** With these field values, the rest as it is. */
     public SheetData withFields(Map<String, String> fields) {
-        return new SheetData(fields, skills);
+        return new SheetData(fields, skills, gear);
     }
 
-    /** With these skills, the field values as they are. */
+    /** With these skills, the rest as it is. */
     public SheetData withSkills(List<SkillValue> skills) {
-        return new SheetData(fields, skills);
+        return new SheetData(fields, skills, gear);
+    }
+
+    /** With this gear and these weapons, in order, the rest as it is. */
+    public SheetData withGear(List<SheetGear> gear) {
+        return new SheetData(fields, skills, gear);
     }
 
     /** Whether it holds nothing (not named as a getter, which the JSON would take for a property). */
     public boolean holdsNothing() {
-        return fields.isEmpty() && skills.isEmpty();
+        return fields.isEmpty() && skills.isEmpty() && gear.isEmpty();
     }
 }

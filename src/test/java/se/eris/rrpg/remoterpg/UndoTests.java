@@ -42,6 +42,7 @@ import se.eris.rrpg.remoterpg.dto.RestoreCommand;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SessionSettings;
 import se.eris.rrpg.remoterpg.dto.SetTokenStateCommand;
+import se.eris.rrpg.remoterpg.dto.GearDto;
 import se.eris.rrpg.remoterpg.dto.SheetInput;
 import se.eris.rrpg.remoterpg.dto.StatesCommand;
 import se.eris.rrpg.remoterpg.dto.StrokeDto;
@@ -151,8 +152,11 @@ class UndoTests {
         @Test
         void putsBackADeletedNpcWithItsIdAndTheSheetThatWentWithIt() {
             UUID orc = tokenCommands.addToken(gm, sessionId, mapId, new AddTokenCommand(TokenType.NPC, "Orc", "A smelly orc",
-                    70, 140, "#00ff00", null, null, new SheetInput(Map.of(), Map.of(),
-                    new SheetInput.Hp(12, Map.of())))).token().id();
+                    70, 140, "#00ff00", null, null, new SheetInput(Map.of(), Map.of("Dodge", 30),
+                    new SheetInput.Hp(12, Map.of()), null, null,
+                    List.of(new SheetInput.Gear("Hide", true, 2, null, null, null)),
+                    List.of(new SheetInput.Gear("Club", false, null, null, null, null, "1D6", 8, 5)), null)))
+                    .token().id();
             UUID undoId = UUID.randomUUID();
 
             tokenCommands.removeToken(gm, sessionId, mapId, new RemoveTokenCommand(orc, undoId));
@@ -168,6 +172,13 @@ class UndoTests {
             assertThat(back.y()).isEqualTo(140);
             assertThat(characterSheets.get(gm, sessionId, orc).description()).isEqualTo("A smelly orc");
             assertThat(characterSheets.get(gm, sessionId, orc).total().max()).isEqualTo(12);
+            // the gear and the skills, kept in the sheet's data, come back with it
+            assertThat(characterSheets.get(gm, sessionId, orc).skills()).extracting(CharacterSheetDto.Skill::name)
+                    .containsExactly("Dodge");
+            assertThat(characterSheets.get(gm, sessionId, orc).gear())
+                    .extracting(GearDto::name, GearDto::active, GearDto::durability)
+                    .containsExactly(org.assertj.core.groups.Tuple.tuple("Hide", true, null),
+                            org.assertj.core.groups.Tuple.tuple("Club", false, 5));
         }
 
         @Test

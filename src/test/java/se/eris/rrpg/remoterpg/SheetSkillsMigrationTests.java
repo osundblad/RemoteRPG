@@ -72,12 +72,12 @@ class SheetSkillsMigrationTests {
             }
             SheetDataConverter converter = new SheetDataConverter();
             List<SkillValue> expected = List.of(new SkillValue("Smyga", 14, 2, 1), new SkillValue("Lyssna", 13, 0, 0));
-            assertThat(converter.convertToEntityAttribute(data.get("a1"))).isEqualTo(new SheetData(null, expected));
+            assertThat(converter.convertToEntityAttribute(data.get("a1"))).isEqualTo(new SheetData(null, expected, null));
             assertThat(converter.convertToEntityAttribute(data.get("a2")))
-                    .isEqualTo(new SheetData(Map.of("ras", "Alv"), expected));
+                    .isEqualTo(new SheetData(Map.of("ras", "Alv"), expected, null));
             assertThat(data.get("a3")).isNull();
             assertThat(converter.convertToEntityAttribute(data.get("a4")))
-                    .isEqualTo(new SheetData(Map.of("ras", "Dvärg"), null));
+                    .isEqualTo(new SheetData(Map.of("ras", "Dvärg"), null, null));
             try (ResultSet rs = st.executeQuery("SELECT count(*) FROM information_schema.columns "
                     + "WHERE table_name = 'character_sheet' AND column_name = 'skills'")) {
                 rs.next();

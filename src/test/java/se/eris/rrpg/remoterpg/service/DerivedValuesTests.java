@@ -63,8 +63,8 @@ class DerivedValuesTests {
             CharacterSheet sheet = sheet(13, 0, 13);
             GearEffects strong = new GearEffects(List.of(), List.of(new GearEffects.StatChange(sty.getId(), 5)),
                     List.of());
-            sheet.getGear().add(new CharacterSheet.Gear(UUID.randomUUID(), "Belt", true, strong));
-            sheet.getGear().add(new CharacterSheet.Gear(UUID.randomUUID(), "Ring", false, strong));
+            sheet.setGear(List.of(new se.eris.rrpg.remoterpg.domain.SheetGear(UUID.randomUUID(), "Belt", true, strong),
+                    new se.eris.rrpg.remoterpg.domain.SheetGear(UUID.randomUUID(), "Ring", false, strong)));
 
             assertThat(of(sheet, derived("STY", "$STY")).getFirst().value()).isEqualTo("18");
         }

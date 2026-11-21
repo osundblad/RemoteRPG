@@ -8,7 +8,7 @@ import se.eris.rrpg.remoterpg.domain.CampaignGear;
 import se.eris.rrpg.remoterpg.domain.CampaignRules;
 import se.eris.rrpg.remoterpg.domain.CampaignStat;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet;
-import se.eris.rrpg.remoterpg.domain.CharacterSheet.Gear;
+import se.eris.rrpg.remoterpg.domain.SheetGear;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet.LocationHp;
 import se.eris.rrpg.remoterpg.domain.SkillValue;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet.StatValue;
@@ -248,50 +248,55 @@ public class CharacterSheets {
         }
         CharacterSheet sheet = lockSheet(token)
                 .orElseGet(() -> new CharacterSheet(token.getCharacterId(), sessionId));
+        List<SheetGear> pieces = new ArrayList<>(sheet.getGear());
         if (request.fromLibrary() != null) {
             CampaignGear template = campaignGears.get(sessionId, request.fromLibrary());
-            checkRoomForGear(sheet, 1);
-            String name = uniqueGearName(sheet, template.getName());
+            checkRoomForGear(pieces, 1);
+            String name = uniqueGearName(pieces, template.getName());
             WeaponStats weapon = template.getWeapon();
-            sheet.getGear().add(new Gear(UUID.randomUUID(), name, true, template.getEffects(),
+            pieces.add(new SheetGear(UUID.randomUUID(), name, true, template.getEffects(),
                     weapon == null ? null : weapon.withDurability(weapon.durabilityMax())));
         } else if (request.add() != null) {
             CampaignGears.validate(request.add(), campaigns.load(sessionId).stats().stream()
                     .map(CampaignStat::getId).collect(Collectors.toSet()));
-            checkRoomForGear(sheet, request.add().size());
+            checkRoomForGear(pieces, request.add().size());
             for (GearDto g : request.add()) {
-                String name = uniqueGearName(sheet, g.name().trim());
-                sheet.getGear().add(sheetGear(g, name, null));
+                String name = uniqueGearName(pieces, g.name().trim());
+                pieces.add(sheetGear(g, name, null));
             }
         } else {
             if ((request.active() == null) == (request.durability() == null)) {
                 throw Errors.badRequest("Give either whether the gear is on or the durability left");
             }
-            Gear gear = sheet.getGear().stream().filter(g -> g.getId().equals(request.gearId())).findFirst()
+            int index = IntStream.range(0, pieces.size())
+                    .filter(i -> pieces.get(i).id().equals(request.gearId())).findFirst()
                     .orElseThrow(() -> Errors.badRequest("The character has no such gear"));
+            SheetGear gear = pieces.get(index);
             if (request.active() != null) {
-                gear.setActive(request.active());
+                pieces.set(index, gear.withActive(request.active()));
             } else {
-                WeaponStats weapon = gear.getWeapon();
+                WeaponStats weapon = gear.weapon();
                 if (weapon == null || weapon.durabilityMax() == null) {
-                    throw Errors.badRequest(gear.getName() + " has no durability");
+                    throw Errors.badRequest(gear.name() + " has no durability");
                 }
-                gear.setWeapon(weapon.withDurability(Math.clamp(request.durability(), 0, weapon.durabilityMax())));
+                pieces.set(index, gear.withWeapon(
+                        weapon.withDurability(Math.clamp(request.durability(), 0, weapon.durabilityMax()))));
             }
         }
+        sheet.setGear(pieces);
         sheets.save(sheet);
         return change(sessionId, token.getCharacterId(), sheet);
     }
 
-    private static void checkRoomForGear(CharacterSheet sheet, int added) {
-        if (sheet.getGear().size() + added > CampaignGears.MAX_GEAR) {
+    private static void checkRoomForGear(List<SheetGear> gear, int added) {
+        if (gear.size() + added > CampaignGears.MAX_GEAR) {
             throw Errors.badRequest("A sheet can have at most " + CampaignGears.MAX_GEAR + " pieces of gear");
         }
     }
 
     /** The name, or "name 2", "name 3"… when the sheet already has gear with it; at most the max length. */
-    private static String uniqueGearName(CharacterSheet sheet, String name) {
-        Set<String> taken = sheet.getGear().stream().map(g -> key(g.getName())).collect(Collectors.toSet());
+    private static String uniqueGearName(List<SheetGear> gear, String name) {
+        Set<String> taken = gear.stream().map(g -> key(g.name())).collect(Collectors.toSet());
         if (!taken.contains(key(name))) {
             return name;
         }
@@ -482,11 +487,9 @@ public class CharacterSheets {
             // with it after the deletion.
             List<StatValue> stats = new ArrayList<>(sheet.getStats());
             List<LocationHp> hp = new ArrayList<>(sheet.getLocations());
-            List<Gear> gear = new ArrayList<>(sheet.getGear());
             entityManager.detach(sheet);
             sheet.setStats(stats);
             sheet.setLocations(hp);
-            sheet.setGear(gear);
             return sheet;
         });
     }

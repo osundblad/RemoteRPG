@@ -4,7 +4,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.CampaignStat;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet;
-import se.eris.rrpg.remoterpg.domain.CharacterSheet.Gear;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet.LocationHp;
 import se.eris.rrpg.remoterpg.domain.SkillValue;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet.StatValue;
@@ -88,9 +87,8 @@ public class SheetArchive {
 
     /** The sheet's gear ({@code weapons} false) or weapons, as an archive writes them. */
     private static List<GearEntry> gearEntries(CharacterSheet sheet, boolean weapons, Map<UUID, String> statNames) {
-        return sheet.getGear().stream().filter(g -> g.isWeapon() == weapons)
-                .map(g -> gearEntry(CampaignGears.toFile(g.getName(), g.isActive(), g.getEffects(), statNames,
-                        g.getWeapon())))
+        return sheet.getGear().stream().filter(g -> g.hasWeaponStats() == weapons)
+                .map(g -> gearEntry(CampaignGears.toFile(g.name(), g.active(), g.effects(), statNames, g.weapon())))
                 .toList();
     }
 
