@@ -185,13 +185,13 @@ columns:
   skill groups, each stat, derived value and hit point row on its own, texts (**Heading**, **Label**, **Note**),
   presets (**Two columns**, **Three columns**, **Wide and narrow** (2 + 1), **Narrow and wide** (1 + 2), **Framed
   box**, **Stats beside weapons**, **Hit points beside gear**), and **Row box**, **Column box**, **Spacer** and
-  **Divider**. Drag one onto the sheet, or double-click it (or press Enter) to put it after the chosen component
-  (into it when that is a box). A part already on the sheet is dimmed; clicking it chooses it there; a preset with
-  such a part moves it into the preset. Below them, the **Outline** lists every component as a tree, also boxes hidden behind what is in them, a box by its name (or title) and kind, e.g.
-  *Top [Row Box]*. The up and down arrows go through it, and a row dragged onto another moves its component just
-  above or below that one in its box, or into a box (the middle of its row). A double-click on a box's row (or the
-  left and right arrows) folds and unfolds it; a folded box shows how many components it holds, and choosing one of
-  them on the sheet unfolds it.
+  **Divider**. Drag one onto the sheet, or double-click it (or press Enter) to put it after the chosen component (into
+  it when that is a box). A part already on the sheet is dimmed; clicking it chooses it there; a preset with such a
+  part moves it into the preset. Below them, the **Outline** lists every component as a tree, also boxes hidden behind
+  what is in them, a box by its name (or title) and kind, e.g. *Top [Row Box]*. The up and down arrows go through it,
+  and a row dragged onto another moves its component just above or below that one in its box, or into a box (the
+  middle of its row). A double-click on a box's row (or the left and right arrows) folds and unfolds it; a folded box
+  shows how many components it holds, and choosing one of them on the sheet unfolds it.
 - **The work area** (middle) draws the real sheet of a made-up character, with a value in every stat and skill, or of
   a PC or NPC chosen under **Show**, as wide as the Sheet section on the board (**Panel**), the sheet window
   (**Window**) or the room there is (**Fit**). Drag a component onto another's left or right edge to put it beside it,
