@@ -19,20 +19,16 @@ import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.InviteInfo;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
-import se.eris.rrpg.remoterpg.dto.NoteDto;
 import se.eris.rrpg.remoterpg.dto.ParticipantDto;
 import se.eris.rrpg.remoterpg.dto.Presence;
 import se.eris.rrpg.remoterpg.dto.RejoinKeyResponse;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.fog.FogContext;
-import se.eris.rrpg.remoterpg.dto.StrokeDto;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
-import se.eris.rrpg.remoterpg.repository.NoteRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
-import se.eris.rrpg.remoterpg.repository.StrokeRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 import se.eris.rrpg.remoterpg.security.Authorization;
@@ -77,9 +73,7 @@ public class SessionService {
     private final GameSessionRepository sessions;
     private final ParticipantRepository participants;
     private final TokenRepository tokens;
-    private final StrokeRepository strokes;
     private final GameMapRepository maps;
-    private final NoteRepository notes;
     private final StoredImageRepository images;
     private final FogService fog;
     private final PresenceService presence;
@@ -94,20 +88,17 @@ public class SessionService {
     private final Users userService;
     /** The campaign's tokens as last saved, and their characters' descriptions. */
     private final TokenCache tokenCache;
-    private final WallCache wallCache;
-    private final ObjectCache objectCache;
+    private final BoardCaches caches;
 
     public SessionService(GameSessionRepository sessions, ParticipantRepository participants,
-                          TokenRepository tokens, StrokeRepository strokes, GameMapRepository maps,
-                          NoteRepository notes,
+                          TokenRepository tokens, GameMapRepository maps,
                           StoredImageRepository images, FogService fog, PresenceService presence,
                           CampaignStates campaignStates, HitLocations hitLocations, CampaignStats campaignStats,
                           CampaignSkills campaignSkills, CampaignGears campaignGears, DiceRolls diceRolls,
                           AppUserRepository users, Users userService, SheetLayouts sheetLayouts,
-            TokenCache tokenCache, WallCache wallCache, ObjectCache objectCache) {
-        this.tokenCache = tokenCache;
-        this.wallCache = wallCache;
-        this.objectCache = objectCache;
+            BoardCaches caches) {
+        this.tokenCache = caches.tokens();
+        this.caches = caches;
         this.userService = userService;
         this.sheetLayouts = sheetLayouts;
         this.diceRolls = diceRolls;
@@ -117,14 +108,12 @@ public class SessionService {
         this.campaignStats = campaignStats;
         this.campaignSkills = campaignSkills;
         this.hitLocations = hitLocations;
-        this.notes = notes;
         this.images = images;
         this.fog = fog;
         this.presence = presence;
         this.sessions = sessions;
         this.participants = participants;
         this.tokens = tokens;
-        this.strokes = strokes;
         this.maps = maps;
     }
 
@@ -239,9 +228,7 @@ public class SessionService {
         sessions.delete(session);
         sessions.flush();
         fog.removeMaps(mapIds);
-        tokenCache.deleted(sessionId);
-        wallCache.deleted(sessionId);
-        objectCache.deleted(sessionId);
+        caches.campaignDeleted(sessionId);
         presence.removeSession(sessionId);
         diceRolls.forget(sessionId);
         sheetLayouts.forget(sessionId);
@@ -713,19 +700,18 @@ public class SessionService {
                 tokenCache.onMap(map.getSessionId(), mapId).stream()
                         .filter(t -> seesAll || known.tokenVisible(t.type(), t.revealed(), t.x(), t.y()))
                         .map(t -> seesAll ? t : t.redacted(map.isStateTurnsGmOnly())).toList(),
-                strokes.findByMapIdOrderByCreatedAt(mapId).stream()
-                        .map(StrokeDto::from)
+                caches.strokes().onMap(map.getSessionId(), mapId).stream()
                         .filter(s -> known.strokeVisible(s.playerDrawn(), s.points()))
                         .toList(),
-                wallCache.onMap(map.getSessionId(), mapId).stream()
+                caches.walls().onMap(map.getSessionId(), mapId).stream()
                         .map(w -> seesAll ? w : known.playerView(w))
                         .filter(Objects::nonNull)
                         .toList(),
-                notes.findByMapIdOrderByCreatedAt(mapId).stream()
-                        .filter(n -> seesAll || n.isRevealed())
-                        .map(n -> seesAll ? NoteDto.from(n) : NoteDto.from(n).redacted())
+                caches.notes().onMap(map.getSessionId(), mapId).stream()
+                        .filter(n -> seesAll || n.revealed())
+                        .map(n -> seesAll ? n : n.redacted())
                         .toList(),
-                objectCache.onMap(map.getSessionId(), mapId).stream()
+                caches.objects().onMap(map.getSessionId(), mapId).stream()
                         .filter(o -> seesAll || known.objectVisible(o))
                         .toList(),
                 (seesAll ? fog.context(mapId) : known).toDto());

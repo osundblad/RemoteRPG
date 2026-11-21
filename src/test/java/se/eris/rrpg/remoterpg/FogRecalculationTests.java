@@ -16,6 +16,7 @@ import se.eris.rrpg.remoterpg.domain.FogState;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.WallKind;
+import se.eris.rrpg.remoterpg.dto.AddStrokeCommand;
 import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.AddWallCommand;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
@@ -28,6 +29,7 @@ import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SetVisionCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.FogChanged;
+import se.eris.rrpg.remoterpg.service.DrawingCommands;
 import se.eris.rrpg.remoterpg.service.FogService;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.SessionService;
@@ -76,6 +78,8 @@ class FogRecalculationTests {
     TokenCommands tokenCommands;
     @Autowired
     WallCommands wallCommands;
+    @Autowired
+    DrawingCommands drawingCommands;
     @Autowired
     MapService maps;
     @Autowired
@@ -134,22 +138,29 @@ class FogRecalculationTests {
         assertThat(reads("Wall")).isLessThanOrEqualTo(1);
         assertThat(reads("Token")).isLessThanOrEqualTo(1);
         assertThat(reads("MapObject")).isLessThanOrEqualTo(1);
+        assertThat(reads("Stroke")).isLessThanOrEqualTo(1);
     }
 
     @Test
-    void aRecalculationWithTheBoardInTheCachesReadsNone_andAWallChangeReadsTheWallsAlone() {
+    void aRecalculationWithTheBoardInTheCachesReadsNone_andAChangeReadsItsKindAlone() {
         maps.updateFogSettings(gm, sessionId, mapId, new FogSettings(true, false));
         fog.recalculateNow(mapId);
         statistics().clear();
 
         fog.recalculateNow(mapId);
-        assertThat(reads("Wall") + reads("Token") + reads("MapObject")).isZero();
+        assertThat(reads("Wall") + reads("Token") + reads("MapObject") + reads("Stroke")).isZero();
 
         wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(1500, 1000, 1500, 1100, WallKind.WALL));
         statistics().clear();
         fog.recalculateNow(mapId);
         assertThat(reads("Wall")).isOne();
-        assertThat(reads("Token") + reads("MapObject")).isZero();
+        assertThat(reads("Token") + reads("MapObject") + reads("Stroke")).isZero();
+
+        drawingCommands.addStroke(gm, sessionId, mapId, new AddStrokeCommand("#123456", 3, List.of(10.0, 10.0, 50.0, 60.0)));
+        statistics().clear();
+        fog.recalculateNow(mapId);
+        assertThat(reads("Stroke")).isOne();
+        assertThat(reads("Wall") + reads("Token") + reads("MapObject")).isZero();
     }
 
     @Test

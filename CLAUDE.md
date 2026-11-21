@@ -41,8 +41,8 @@ features as users see them.
 ## One instance
 
 The server keeps state in its own memory: the STOMP simple broker and its subscriptions, the fog cache, the caches of
-each campaign's tokens and descriptions, walls and objects (`TokenCache`, `WallCache`, `ObjectCache`), undo, dice
-logs, presence, the throttles, the drags under way (`DragSnapshots`, `UnfinishedDrags`), the open sockets and the
+what is on each campaign's boards (`BoardCaches`: tokens and descriptions, walls, objects, drawings, notes), undo,
+dice logs, presence, the throttles, the drags under way (`DragSnapshots`, `UnfinishedDrags`), the open sockets and the
 per-campaign ordering (`CampaignOrder`). So only one instance may run against a database, and all of that starts empty
 after a restart (clients reconnect and reload). Running more would need a STOMP broker relay, a shared cache and lock,
 and a cluster-wide signal for closing sockets.

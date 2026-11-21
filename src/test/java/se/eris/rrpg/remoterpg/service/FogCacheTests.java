@@ -32,7 +32,8 @@ class FogCacheTests {
     private final FogService fog = new FogService(maps, mock(FogStateRepository.class), mock(WallRepository.class),
             mock(TokenRepository.class), mock(StrokeRepository.class), mock(MapObjectRepository.class),
             mock(ApplicationEventPublisher.class), mock(PlatformTransactionManager.class), Runnable::run,
-            mock(TokenCache.class), mock(WallCache.class), mock(ObjectCache.class));
+            new BoardCaches(mock(TokenCache.class), mock(WallCache.class), mock(ObjectCache.class),
+                    mock(StrokeCache.class), mock(NoteCache.class)));
     private final GameMap map = new GameMap(UUID.randomUUID(), "Town", 0, true);
 
     private void committed() {

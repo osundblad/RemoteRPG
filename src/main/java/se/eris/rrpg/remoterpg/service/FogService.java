@@ -17,7 +17,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 import se.eris.rrpg.remoterpg.domain.FogState;
 import se.eris.rrpg.remoterpg.domain.GameMap;
-import se.eris.rrpg.remoterpg.domain.Stroke;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.FogDto;
@@ -107,17 +106,15 @@ public class FogService {
     private final TransactionTemplate readOnly;
     /** The campaign's tokens as last saved, and their characters' descriptions. */
     private final TokenCache tokenCache;
-    private final WallCache wallCache;
-    private final ObjectCache objectCache;
+    private final BoardCaches caches;
 
     public FogService(GameMapRepository maps, FogStateRepository states, WallRepository walls,
                       TokenRepository tokens, StrokeRepository strokes, MapObjectRepository objects,
                       ApplicationEventPublisher events, PlatformTransactionManager transactions,
                       @Qualifier("fogExecutor") Executor fogExecutor,
-            TokenCache tokenCache, WallCache wallCache, ObjectCache objectCache) {
-        this.tokenCache = tokenCache;
-        this.wallCache = wallCache;
-        this.objectCache = objectCache;
+            BoardCaches caches) {
+        this.tokenCache = caches.tokens();
+        this.caches = caches;
         this.maps = maps;
         this.states = states;
         this.walls = walls;
@@ -445,11 +442,11 @@ public class FogService {
         SeenWalls seenWalls = state == null ? SeenWalls.none() : SeenWalls.fromBytes(state.getSeenWalls());
 
         // The board is read once, for the calculation and for what the players gain or lose by it.
-        // As committed, from the board caches: a recalculation changes no tokens, walls or objects (see
+        // As committed, from the board caches: a recalculation changes no tokens, walls, objects or drawings (see
         // CampaignCache#committed), and every caller runs it after its own changes are committed, or makes none.
         UUID sessionId = map.getSessionId();
-        Board board = new Board(wallCache.committedOnMap(sessionId, id), tokenCache.committedOnMap(sessionId, id),
-                objectCache.committedOnMap(sessionId, id));
+        Board board = new Board(caches.walls().committedOnMap(sessionId, id), tokenCache.committedOnMap(sessionId, id),
+                caches.objects().committedOnMap(sessionId, id), caches.strokes().committedOnMap(sessionId, id));
         seenWalls.retain(board.walls().stream().map(WallDto::id).collect(Collectors.toSet())); // forget deleted walls
         List<FogCalculator.Eye> eyes = board.tokens().stream()
                 .filter(token -> token.type() == TokenType.PC && token.visionRadius() > 0)
@@ -479,8 +476,9 @@ public class FogService {
         publish(map, before, after, board, new Fresh(after, map.isRevealed(), map.isStateTurnsGmOnly(), changesBefore));
     }
 
-    /** A map's walls, tokens and objects, as a recalculation read them. */
-    private record Board(List<WallDto> walls, List<TokenDto> tokens, List<MapObjectDto> objects) {
+    /** A map's walls, tokens, objects and drawings, as a recalculation read them. */
+    private record Board(List<WallDto> walls, List<TokenDto> tokens, List<MapObjectDto> objects,
+                         List<StrokeDto> strokes) {
     }
 
     /**
@@ -498,7 +496,8 @@ public class FogService {
         FogGrid visible = base.visible().copy();
         FogGrid explored = base.explored().copy();
         SeenWalls seenWalls = SeenWalls.fromBytes(base.seenWalls().toBytes());
-        byte[] added = FogCalculator.see(wallCache.onMap(sessionId, mapId), objectCache.onMap(sessionId, mapId),
+        byte[] added = FogCalculator.see(caches.walls().onMap(sessionId, mapId),
+                caches.objects().onMap(sessionId, mapId),
                 List.of(new FogCalculator.Eye(x, y, radius)), visible, seenWalls);
         explored.or(visible);
         // The sights are one record after another, so the preview's follow the players' own.
@@ -527,7 +526,8 @@ public class FogService {
         Board board = read != null ? read : new Board(
                 walls.findByMapIdOrderByCreatedAt(mapId).stream().map(WallDto::from).toList(),
                 tokens.findByMapIdOrderByCreatedAt(mapId).stream().map(tokenCache::dto).toList(),
-                objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(mapId).stream().map(MapObjectDto::from).toList());
+                objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(mapId).stream().map(MapObjectDto::from).toList(),
+                strokes.findByMapIdOrderByCreatedAt(mapId).stream().map(StrokeDto::from).toList());
         List<TokenDto> revealedTokens = new ArrayList<>();
         List<UUID> hiddenTokens = new ArrayList<>();
         for (TokenDto token : board.tokens()) {
@@ -542,17 +542,16 @@ public class FogService {
         }
         List<StrokeDto> revealedStrokes = new ArrayList<>();
         List<UUID> hiddenStrokes = new ArrayList<>();
-        for (Stroke stroke : strokes.findByMapIdOrderByCreatedAt(mapId)) {
-            if (stroke.isPlayerDrawn() || !before.enabled() && !after.enabled()) {
-                continue; // seen whatever the fog: nothing to tell, and no need to read its points
+        for (StrokeDto dtoStroke : board.strokes()) {
+            if (dtoStroke.playerDrawn() || !before.enabled() && !after.enabled()) {
+                continue; // seen whatever the fog: nothing to tell
             }
-            StrokeDto dtoStroke = StrokeDto.from(stroke);
             boolean was = before.strokeVisible(dtoStroke.playerDrawn(), dtoStroke.points());
             boolean is = after.strokeVisible(dtoStroke.playerDrawn(), dtoStroke.points());
             if (!was && is) {
                 revealedStrokes.add(dtoStroke);
             } else if (was && !is) {
-                hiddenStrokes.add(stroke.getId());
+                hiddenStrokes.add(dtoStroke.id());
             }
         }
         // A wall can also change its look without appearing or disappearing: a found secret door stops being shown

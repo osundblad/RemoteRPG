@@ -19,31 +19,28 @@ import org.hibernate.persister.entity.EntityPersister;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet;
 import se.eris.rrpg.remoterpg.domain.MapObject;
+import se.eris.rrpg.remoterpg.domain.Note;
+import se.eris.rrpg.remoterpg.domain.Stroke;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.Wall;
 
 /**
  * Tells the board caches of every change Hibernate writes: the {@link TokenCache} of every token written or deleted,
  * its states, wounds and weapons included (collections, which entity callbacks do not see), and of every character
- * description that changes; the {@link WallCache} and {@link ObjectCache} of every wall and object. So nothing that
+ * description that changes; the other {@link BoardCaches} of every wall, object, drawing and note. So nothing that
  * writes them has to remember to. What the database changes by itself (cascades) is told by the code that deletes
- * (see {@link TokenCache#changed}).
+ * (see {@link BoardCaches#mapRemoved}, {@link TokenCache#changed}).
  */
 @Component
 public class BoardCacheListener implements PostInsertEventListener, PostUpdateEventListener,
         PostDeleteEventListener, PostCollectionRecreateEventListener, PostCollectionUpdateEventListener,
         PostCollectionRemoveEventListener {
 
-    private final TokenCache cache;
-    private final WallCache walls;
-    private final ObjectCache objects;
+    private final BoardCaches caches;
     private final EntityManagerFactory entityManagerFactory;
 
-    public BoardCacheListener(TokenCache cache, WallCache walls, ObjectCache objects,
-                              EntityManagerFactory entityManagerFactory) {
-        this.cache = cache;
-        this.walls = walls;
-        this.objects = objects;
+    public BoardCacheListener(BoardCaches caches, EntityManagerFactory entityManagerFactory) {
+        this.caches = caches;
         this.entityManagerFactory = entityManagerFactory;
     }
 
@@ -91,19 +88,21 @@ public class BoardCacheListener implements PostInsertEventListener, PostUpdateEv
 
     private void collection(AbstractCollectionEvent event) {
         if (event.getAffectedOwnerOrNull() instanceof Token token) {
-            cache.changed(token.getSessionId());
+            caches.tokens().changed(token.getSessionId());
         }
     }
 
     private void saved(Object entity) {
         switch (entity) {
-            case Token token -> cache.changed(token.getSessionId());
-            case Wall wall -> walls.changed(wall.getSessionId());
-            case MapObject object -> objects.changed(object.getSessionId());
+            case Token token -> caches.tokens().changed(token.getSessionId());
+            case Wall wall -> caches.walls().changed(wall.getSessionId());
+            case MapObject object -> caches.objects().changed(object.getSessionId());
+            case Stroke stroke -> caches.strokes().changed(stroke.getSessionId());
+            case Note note -> caches.notes().changed(note.getSessionId());
             case CharacterSheet sheet -> {
                 // A sheet's HP, skills and gear are not in the cache; only its description is.
                 if (sheet.descriptionChanged() || !sheet.getDescription().isEmpty()) {
-                    cache.changed(sheet.getSessionId());
+                    caches.tokens().changed(sheet.getSessionId());
                 }
             }
             default -> {
