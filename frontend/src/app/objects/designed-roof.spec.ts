@@ -13,7 +13,6 @@ const PX = 4;
 const look = (extra: Partial<RoofLook> = {}): RoofLook => ({
   walls: WALLS['wood'],
   condition: 'kept',
-  chimneys: 0,
   seed: 3,
   roof: { color: '#a84a2c', ink: '#4f1f10' },
   roofKind: 'tiles',

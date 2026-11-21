@@ -447,6 +447,18 @@ export const ICONS = {
   floor: {
     paths: ['M3 4h18v16H3Z', 'M3 9.5h18M3 14.5h18', 'M10 4v5.5M16 9.5v5M7 14.5V20'],
   },
+  /** A fireplace with its mantel and a fire in it: a hearth, with a chimney above it. */
+  hearth: {
+    paths: [
+      'M3 4h18v3H3Z',
+      'M5 7v14M19 7v14M2 21h20',
+      'M8 21v-6a4 4 0 0 1 8 0v6',
+      {
+        d: 'M12 20.5c-1.2 0-2-.8-2-1.8 0-1 .9-1.6 1.2-2.7.9.6 2.8 1.6 2.8 2.9 0 .9-.8 1.6-2 1.6Z',
+        fill: 'currentColor',
+      },
+    ],
+  },
   /** A wall with a gap in it: an opening without a door. */
   opening: {
     paths: [

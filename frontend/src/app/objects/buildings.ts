@@ -106,13 +106,17 @@ const notDesigned = (s: Settings) => designOf(s) === null;
 const lookOf = (s: Settings, seed: number): RoofLook => ({
   walls: wallsOf(s),
   condition: conditionOf(s),
-  chimneys: chimneysOf(s),
   seed,
   roof: roofOf(s),
   roofKind: roofKey(s),
   snow: flag(s, 'snow'),
 });
 const chimneysOf = (s: Settings) => Math.round(numberSetting(BUILDINGS, 'chimneys', s));
+/** Whether the building has a chimney: a generated house as many as asked for, a designed one one per hearth. */
+const hasChimneys = (s: Settings) => {
+  const design = designOf(s);
+  return design ? design.hearths.length > 0 : chimneysOf(s) > 0;
+};
 
 export const BUILDINGS: ObjectGenerator = {
   id: 'building',
@@ -148,7 +152,16 @@ export const BUILDINGS: ObjectGenerator = {
       step: 0.5,
       showIf: notDesigned,
     },
-    { key: 'chimneys', label: 'Chimneys', type: 'number', min: 0, max: 4, step: 1 },
+    // A designed building has a chimney on each of its hearths.
+    {
+      key: 'chimneys',
+      label: 'Chimneys',
+      type: 'number',
+      min: 0,
+      max: 4,
+      step: 1,
+      showIf: notDesigned,
+    },
     {
       key: 'view',
       label: 'Shown',
@@ -164,7 +177,7 @@ export const BUILDINGS: ObjectGenerator = {
       key: 'smoke',
       label: 'Smoke from the chimneys',
       type: 'checkbox',
-      showIf: (s) => showsRoof(s) && chimneysOf(s) > 0 && conditionOf(s) !== 'ruined',
+      showIf: (s) => showsRoof(s) && hasChimneys(s) && conditionOf(s) !== 'ruined',
     },
     { key: 'snow', label: 'Snow on the roof', type: 'checkbox', showIf: showsRoof },
   ],
@@ -313,7 +326,7 @@ function houseShape(settings: Settings, seed: number): HouseShape {
 
 /**
  * The generated house as a design to change in the building designer: its rectangle (in whole squares), its door
- * and its windows where the picture has them.
+ * and its windows where the picture has them, and a hearth under each chimney.
  */
 export function designFromGenerated(settings: Settings, seed: number): BuildingDesign {
   const house = houseShape(settings, seed);
@@ -338,7 +351,15 @@ export function designFromGenerated(settings: Settings, seed: number): BuildingD
     ),
     line(door, door + 2, across, 'DOOR'),
   ];
-  return rectangle(Math.max(1, columns), Math.max(1, rows), openings);
+  // Each hearth a square against its chimney's wall, centred on the chimney along it.
+  const hearths = chimneySpots(house).map((spot) => {
+    const middle = (px: number, size: number) => Math.max(0, Math.min(size - 2, halves(px) - 1));
+    const a = spot.side === 'start' ? 0 : spot.side === 'end' ? along - 2 : middle(spot.u, along);
+    const b =
+      spot.side === 'back' ? 0 : spot.side === 'front' ? across - 2 : middle(spot.v, across);
+    return house.w >= house.h ? { x: a, y: b } : { x: b, y: a };
+  });
+  return rectangle(Math.max(1, columns), Math.max(1, rows), openings, hearths);
 }
 
 /** A house as it is: its size, walls, roof and condition. */
@@ -510,7 +531,7 @@ function shadow(house: House): void {
 
 /** Where the chimneys stand: first the two gable ends, then the middle of the back wall and of the front wall. */
 function chimneySpots(
-  house: House,
+  house: HouseShape,
 ): { u: number; v: number; side: 'start' | 'end' | 'back' | 'front' }[] {
   const { length, breadth, margin } = house;
   const spots = [

@@ -214,21 +214,36 @@ export function hearth(
   ctx.strokeStyle = softInk('#2f2c28', 0.55);
   ctx.lineWidth = ink * 0.5;
   ctx.stroke();
-  const fire = at(a, b);
+  fire(ctx, at(a, b), ruined);
+}
+
+/** A fire glowing at the point, or cold ashes in a ruin. */
+export function fire(
+  ctx: CanvasRenderingContext2D,
+  point: { x: number; y: number },
+  ruined: boolean,
+): void {
   if (ruined) {
     ctx.beginPath();
-    ctx.arc(fire.x, fire.y, PX_PER_SQUARE * 0.1, 0, Math.PI * 2);
+    ctx.arc(point.x, point.y, PX_PER_SQUARE * 0.1, 0, Math.PI * 2);
     ctx.fillStyle = '#4a4744';
     ctx.fill();
     return;
   }
-  const glow = ctx.createRadialGradient(fire.x, fire.y, 0, fire.x, fire.y, PX_PER_SQUARE * 0.35);
+  const glow = ctx.createRadialGradient(
+    point.x,
+    point.y,
+    0,
+    point.x,
+    point.y,
+    PX_PER_SQUARE * 0.35,
+  );
   glow.addColorStop(0, 'rgba(255, 210, 100, 0.85)');
   glow.addColorStop(0.4, 'rgba(240, 120, 40, 0.5)');
   glow.addColorStop(1, 'rgba(240, 120, 40, 0)');
   ctx.fillStyle = glow;
   ctx.beginPath();
-  ctx.arc(fire.x, fire.y, PX_PER_SQUARE * 0.35, 0, Math.PI * 2);
+  ctx.arc(point.x, point.y, PX_PER_SQUARE * 0.35, 0, Math.PI * 2);
   ctx.fill();
 }
 

@@ -183,6 +183,78 @@ describe('BuildingDesigner', () => {
     expect(dropped()).toBe(1);
   });
 
+  it('puts hearths a square across inside the building, and erases them', () => {
+    const { tool, click, last, hint, changes } = render();
+    tool('Hearth');
+    click(0.2, 0.2);
+    expect(changes).toHaveLength(0);
+    expect(hint()).toContain('A hearth goes inside the building');
+    click(16.2, 14.9);
+    expect(last().hearths).toEqual([{ x: 15, y: 14 }]);
+    tool('Erase');
+    click(15.5, 14.5);
+    expect(last().hearths).toEqual([]);
+  });
+
+  describe('zoomed in', () => {
+    /** The mouse wheel turned by {@code deltaY} at (x, y) in half squares of the fitted plan; whether it was taken. */
+    const wheel = (
+      canvas: HTMLCanvasElement,
+      x: number,
+      y: number,
+      deltaY: number,
+      extra: WheelEventInit = {},
+    ) => {
+      const event = new WheelEvent('wheel', {
+        clientX: x * 16,
+        clientY: y * 16,
+        deltaY,
+        bubbles: true,
+        cancelable: true,
+        ...extra,
+      });
+      canvas.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+
+    it('shows the plan up to twice its size round the pointer, a press going where it shows', () => {
+      const { el, tool, click, last } = render();
+      const canvas = el.querySelector('canvas')!;
+      expect(wheel(canvas, 0, 0, -100_000)).toBe(true);
+      // Zoomed in twice round the top left corner: a press at 28 half squares of the canvas is at 14 of the plan.
+      tool('Hearth');
+      click(28, 28);
+      expect(last().hearths).toEqual([{ x: 13, y: 13 }]);
+      // Zoomed in as far as it goes, the wheel scrolls the page on; but a pinch on a trackpad (Ctrl) never does.
+      expect(wheel(canvas, 0, 0, -100)).toBe(false);
+      expect(wheel(canvas, 0, 0, -100, { ctrlKey: true })).toBe(true);
+    });
+
+    it('moves round with a drag of the right button', () => {
+      const { el, tool, click, last, pointer } = render();
+      wheel(el.querySelector('canvas')!, 0, 0, -100_000);
+      pointer('pointerdown', 20, 20, { button: 2, buttons: 2 });
+      pointer('pointermove', 10, 10, { buttons: 2 });
+      pointer('pointerup', 10, 10, { button: 2 });
+      // Moved 10 half squares of the canvas (160 pixels) up and left: 5 half squares of the plan.
+      tool('Hearth');
+      click(18, 18);
+      expect(last().hearths).toEqual([{ x: 13, y: 13 }]);
+    });
+  });
+
+  it('ends a chain of walls with a right click, which opens no menu', () => {
+    const { tool, click, el, changes, fixture } = render();
+    tool('Inner wall');
+    click(16, 12);
+    const menu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    el.querySelector('canvas')!.dispatchEvent(menu);
+    fixture.detectChanges();
+    expect(menu.defaultPrevented).toBe(true);
+    click(16, 18);
+    expect(changes).toHaveLength(0);
+  });
+
   it('names the rooms of the plan for those who cannot see it', () => {
     const { el } = render();
     expect(el.querySelector('canvas')?.getAttribute('aria-label')).toBe(

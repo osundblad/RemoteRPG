@@ -11,11 +11,13 @@ import {
   viewChild,
 } from '@angular/core';
 import { ConfirmDialog } from '../board/confirm-dialog';
+import { fingers, PinchStart, Point2 } from '../board/pinch';
 import { SettingsService } from '../core/settings.service';
 import { valueOf } from '../ui/dom-events';
 import { Icon } from '../ui/icon';
 import { IconName } from '../ui/icons';
 import {
+  addHearth,
   addOpening,
   addWall,
   BuildingDesign,
@@ -25,6 +27,8 @@ import {
   Floor,
   FLOORS,
   HALVES,
+  hearthAt,
+  hearthFires,
   inside,
   innerWalls,
   OpeningKind,
@@ -34,8 +38,18 @@ import {
   straightLine,
   WORKSPACE,
 } from './building-design';
+import {
+  FITTED,
+  pannedView,
+  pinchedView,
+  planPoint,
+  PlanView,
+  sameView,
+  wheeledView,
+} from './plan-view';
 
-type Tool = 'squares' | 'wall' | 'door' | 'window' | 'secret' | 'opening' | 'floor' | 'erase';
+type Tool =
+  'squares' | 'wall' | 'door' | 'window' | 'secret' | 'opening' | 'hearth' | 'floor' | 'erase';
 
 /** The kind of opening each opening tool places. */
 const OPENING_OF: Partial<Record<Tool, OpeningKind>> = {
@@ -83,6 +97,12 @@ const TOOLS: readonly { id: Tool; icon: IconName; label: string; hint: string }[
     hint: 'Click at both ends of an opening without a door, along a wall.',
   },
   {
+    id: 'hearth',
+    icon: 'hearth',
+    label: 'Hearth',
+    hint: 'Click to put a hearth a square across, with a chimney above it: in a room, against a wall, or across an inner wall for a fire on either side.',
+  },
+  {
     id: 'floor',
     icon: 'floor',
     label: 'Floor',
@@ -92,7 +112,7 @@ const TOOLS: readonly { id: Tool; icon: IconName; label: string; hint: string }[
     id: 'erase',
     icon: 'eraser',
     label: 'Erase',
-    hint: 'Click or drag over a wall, door or window to take it away; with Shift, only the piece of a wall between the walls crossing it.',
+    hint: 'Click or drag over a wall, door, window or hearth to take it away; with Shift, only the piece of a wall between the walls crossing it.',
   },
 ];
 
@@ -109,6 +129,10 @@ const FLOOR_TINT: Record<Exclude<Floor, 'a'>, string> = {
   d: '#6e5538',
 };
 
+/** How a hearth is shown in the plan: its masonry, and a fire in each fireplace. */
+const HEARTH_COLOR = '#8a8680';
+const FIRE_COLOR = '#ff8a3d';
+
 /** How each opening is shown in the plan, as on the map. */
 const OPENING_COLOR: Record<OpeningKind, string> = {
   DOOR: '#ffa500',
@@ -120,8 +144,10 @@ const OPENING_COLOR: Record<OpeningKind, string> = {
 /**
  * The building designer: a plan of the workspace where the building's footprint is painted square by square, its
  * inner walls drawn as on the map, its doors, windows, secret doors and openings placed along walls, and each room
- * given a floor. Every change goes to the parent at once ({@link changed}); Ctrl+Z and Ctrl+Shift+Z (Cmd on a Mac)
- * undo and redo them. The generator draws the building from the design, textured as its other houses.
+ * given a floor, and hearths put in. Every change goes to the parent at once ({@link changed}); Ctrl+Z and Ctrl+Shift+Z
+ * (Cmd on a Mac) undo and redo them. The mouse wheel or a pinch zooms the plan in, up to twice its size, and a drag
+ * with the right or middle button (or two fingers) moves it round. The generator draws the building from the design,
+ * textured as its other houses.
  */
 @Component({
   selector: 'app-building-designer',
@@ -170,13 +196,15 @@ const OPENING_COLOR: Record<OpeningKind, string> = {
         [width]="canvasPx"
         [height]="canvasPx"
         tabindex="0"
+        title="Scroll or pinch to zoom in, up to twice the size; drag with the right or middle button to move round"
         [attr.aria-label]="'Plan of the building: ' + summary()"
         (pointerdown)="onDown($event)"
         (pointermove)="onMove($event)"
-        (pointerup)="onUp()"
-        (pointercancel)="onUp()"
+        (pointerup)="onUp($event)"
+        (pointercancel)="onUp($event)"
         (pointerleave)="hover.set(null)"
         (contextmenu)="onContextMenu($event)"
+        (wheel)="onWheel($event)"
       ></canvas>
       <div class="under">
         @if (tool() === 'floor') {
@@ -276,6 +304,14 @@ export class BuildingDesigner {
   protected readonly hover = signal<{ x: number; y: number } | null>(null);
   protected readonly message = signal<string | null>(null);
   protected readonly confirmingDrop = signal(false);
+  /** How far the plan is zoomed in, and which part of it shows. */
+  protected readonly view = signal<PlanView>(FITTED);
+  /** The fingers on the plan, by pointer id, where they are (canvas pixels): two of them pinch to zoom. */
+  private readonly touches = new Map<number, Point2>();
+  /** How the pinch under way began; null while fewer than two fingers are on the plan. */
+  private pinch: PinchStart | null = null;
+  /** A pan under way, with the right or middle button: where the pointer was (canvas pixels). */
+  private pan: Point2 | null = null;
   /** A drag under way: painting or taking away squares, or erasing. */
   private drag: { kind: 'squares'; add: boolean; done: Set<number> } | { kind: 'erase' } | null =
     null;
@@ -350,15 +386,19 @@ export class BuildingDesigner {
     this.dropped.emit();
   }
 
-  /** The pointer's place in half squares of the workspace. */
-  private pointAt(event: MouseEvent): { x: number; y: number } {
+  /** The pointer's place on the canvas, in its own pixels (as many as the fitted workspace has). */
+  private canvasPoint(event: MouseEvent): Point2 {
     const canvas = this.canvas().nativeElement;
     const rect = canvas.getBoundingClientRect();
     const scale = rect.width > 0 ? CANVAS_PX / rect.width : 1;
-    return {
-      x: ((event.clientX - rect.left) * scale) / HALF_PX,
-      y: ((event.clientY - rect.top) * scale) / HALF_PX,
-    };
+    return { x: (event.clientX - rect.left) * scale, y: (event.clientY - rect.top) * scale };
+  }
+
+  /** The pointer's place in half squares of the workspace, as the plan is zoomed. */
+  private pointAt(event: MouseEvent): { x: number; y: number } {
+    const c = this.canvasPoint(event);
+    const p = planPoint(this.view(), c.x, c.y);
+    return { x: p.x / HALF_PX, y: p.y / HALF_PX };
   }
 
   private snapped(p: { x: number; y: number }): { x: number; y: number } {
@@ -369,12 +409,25 @@ export class BuildingDesigner {
   }
 
   protected onDown(event: PointerEvent): void {
+    // The drag goes on, and ends, even when the pointer leaves the plan.
+    (event.target as Element).setPointerCapture?.(event.pointerId);
+    if (event.pointerType === 'touch') {
+      this.touches.set(event.pointerId, this.canvasPoint(event));
+      if (this.touches.size >= 2) {
+        // A second finger: what the first began ends, and the two pinch and move the plan.
+        this.endDrag();
+        this.startPinch();
+        return;
+      }
+    }
+    if (event.button === 1 || event.button === 2) {
+      this.pan = this.canvasPoint(event);
+      return;
+    }
     if (event.button !== 0) {
       return;
     }
     this.message.set(null);
-    // The drag goes on, and ends, even when the pointer leaves the plan.
-    (event.target as Element).setPointerCapture?.(event.pointerId);
     const p = this.pointAt(event);
     const tool = this.tool();
     if (tool === 'squares') {
@@ -391,12 +444,32 @@ export class BuildingDesigner {
       this.change(eraseAt(this.local(), p.x, p.y, event.shiftKey));
     } else if (tool === 'floor') {
       this.change(fillFloor(this.local(), Math.floor(p.x), Math.floor(p.y), this.floor()));
+    } else if (tool === 'hearth') {
+      const next = addHearth(this.local(), hearthAt(p.x, p.y));
+      if (next) {
+        this.change(next);
+      } else {
+        this.message.set('A hearth goes inside the building, all of it.');
+      }
     } else {
       this.place(this.snapped(p));
     }
   }
 
   protected onMove(event: PointerEvent): void {
+    if (this.touches.has(event.pointerId)) {
+      this.touches.set(event.pointerId, this.canvasPoint(event));
+      if (this.pinch) {
+        this.followPinch();
+        return;
+      }
+    }
+    if (this.pan) {
+      const c = this.canvasPoint(event);
+      this.view.set(pannedView(this.view(), c.x - this.pan.x, c.y - this.pan.y, CANVAS_PX));
+      this.pan = c;
+      return;
+    }
     const p = this.pointAt(event);
     this.hover.set(p);
     if (!this.drag || (event.buttons & 1) === 0) {
@@ -409,7 +482,17 @@ export class BuildingDesigner {
     }
   }
 
-  protected onUp(): void {
+  protected onUp(event: PointerEvent): void {
+    this.touches.delete(event.pointerId);
+    if (this.touches.size < 2) {
+      this.pinch = null;
+    }
+    this.pan = null;
+    this.endDrag();
+  }
+
+  /** Ends the drag under way, passing on what it changed. */
+  private endDrag(): void {
     this.drag = null;
     if (this.unsent) {
       this.unsent = false;
@@ -417,11 +500,36 @@ export class BuildingDesigner {
     }
   }
 
+  /** A right click ends a chain of walls, and the plan has no menu of its own: the right button moves it round. */
   protected onContextMenu(event: Event): void {
-    if (this.anchor()) {
+    event.preventDefault();
+    this.anchor.set(null);
+  }
+
+  /**
+   * The mouse wheel zooms the plan in or out round the pointer; where it is zoomed as far as it goes, the page
+   * scrolls on instead (but a pinch on a trackpad, which comes with Ctrl, never zooms the page).
+   */
+  protected onWheel(event: WheelEvent): void {
+    const c = this.canvasPoint(event);
+    const next = wheeledView(this.view(), c.x, c.y, event.deltaY, CANVAS_PX);
+    if (event.ctrlKey || !sameView(next, this.view())) {
       event.preventDefault();
-      this.anchor.set(null);
     }
+    this.view.set(next);
+  }
+
+  private startPinch(): void {
+    const [a, b] = [...this.touches.values()];
+    const { distance, middle } = fingers(a, b);
+    const view = this.view();
+    this.pinch = { distance, boardPoint: planPoint(view, middle.x, middle.y), scale: view.scale };
+  }
+
+  private followPinch(): void {
+    const [a, b] = [...this.touches.values()];
+    const { distance, middle } = fingers(a, b);
+    this.view.set(pinchedView(this.pinch!, distance, middle, CANVAS_PX));
   }
 
   /** Adds the square to the building or takes it away, as the drag began; the first one of a drag is undone alone. */
@@ -501,12 +609,16 @@ export class BuildingDesigner {
     const hover = this.hover();
     const tool = this.tool();
     const wallFloor = this.wallFloor();
+    const view = this.view();
     const ctx = this.canvas().nativeElement.getContext('2d');
     if (!ctx) {
       return;
     }
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#2b2d26';
     ctx.fillRect(0, 0, CANVAS_PX, CANVAS_PX);
+    // Everything else as the plan is zoomed.
+    ctx.setTransform(view.scale, 0, 0, view.scale, view.x, view.y);
     // The floors.
     for (let y = 0; y < HALVES; y++) {
       for (let x = 0; x < HALVES; x++) {
@@ -544,11 +656,32 @@ export class BuildingDesigner {
       gridLine(ctx, opening);
     }
     ctx.setLineDash([]);
+    // The hearths, over the walls they stand across, with a fire in each fireplace.
+    for (const h of design.hearths) {
+      ctx.fillStyle = HEARTH_COLOR;
+      ctx.fillRect(h.x * HALF_PX + 2, h.y * HALF_PX + 2, SQUARE_PX - 4, SQUARE_PX - 4);
+      ctx.strokeStyle = '#1a120a';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(h.x * HALF_PX + 2, h.y * HALF_PX + 2, SQUARE_PX - 4, SQUARE_PX - 4);
+      ctx.fillStyle = FIRE_COLOR;
+      for (const side of hearthFires(design, h)) {
+        const cx = (h.x + 1 + side.x * 0.6) * HALF_PX;
+        const cy = (h.y + 1 + side.y * 0.6) * HALF_PX;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
     // Where the next click goes.
     if (!hover) {
       return;
     }
-    if (tool === 'squares' || tool === 'floor') {
+    if (tool === 'hearth') {
+      const h = hearthAt(hover.x, hover.y);
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(h.x * HALF_PX + 1, h.y * HALF_PX + 1, SQUARE_PX - 2, SQUARE_PX - 2);
+    } else if (tool === 'squares' || tool === 'floor') {
       const size = tool === 'squares' ? SQUARE_PX : HALF_PX;
       const cell = tool === 'squares' ? 2 : 1;
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.8)';

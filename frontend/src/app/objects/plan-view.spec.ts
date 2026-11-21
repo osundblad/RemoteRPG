@@ -1,0 +1,56 @@
+import { describe, expect, it } from 'vitest';
+import {
+  clampedView,
+  FITTED,
+  MAX_PLAN_ZOOM,
+  pannedView,
+  pinchedView,
+  planPoint,
+  wheeledView,
+  zoomedView,
+} from './plan-view';
+
+/** A canvas 100 pixels across. */
+const SIZE = 100;
+
+describe('the view of the building plan', () => {
+  it('zooms between fitted and twice the size, the workspace always covering the canvas', () => {
+    expect(clampedView({ scale: 0.5, x: 10, y: 10 }, SIZE)).toEqual(FITTED);
+    expect(clampedView({ scale: 5, x: -500, y: 20 }, SIZE)).toEqual({
+      scale: MAX_PLAN_ZOOM,
+      x: -100,
+      y: 0,
+    });
+  });
+
+  it('zooms round a point, which stays where it is', () => {
+    const view = zoomedView(FITTED, 50, 50, 2, SIZE);
+    expect(view).toEqual({ scale: 2, x: -50, y: -50 });
+    expect(planPoint(view, 50, 50)).toEqual({ x: 50, y: 50 });
+    expect(planPoint(view, 0, 0)).toEqual({ x: 25, y: 25 });
+    // Near the edge the workspace is kept on the canvas rather than the point in place.
+    expect(zoomedView(FITTED, 0, 100, 2, SIZE)).toEqual({ scale: 2, x: 0, y: -100 });
+  });
+
+  it('zooms in with the wheel turned up and out with it turned down, no further than its limits', () => {
+    const inward = wheeledView(FITTED, 50, 50, -200, SIZE);
+    expect(inward.scale).toBeGreaterThan(1);
+    expect(wheeledView(inward, 50, 50, 200, SIZE).scale).toBeCloseTo(1, 9);
+    expect(wheeledView(FITTED, 50, 50, -100_000, SIZE).scale).toBe(MAX_PLAN_ZOOM);
+    expect(wheeledView(FITTED, 50, 50, 500, SIZE)).toEqual(FITTED);
+  });
+
+  it('moves round when zoomed in, as far as the edge of the workspace', () => {
+    const view = { scale: 2, x: -50, y: -50 };
+    expect(pannedView(view, 20, -10, SIZE)).toEqual({ scale: 2, x: -30, y: -60 });
+    expect(pannedView(view, 500, -500, SIZE)).toEqual({ scale: 2, x: 0, y: -100 });
+    expect(pannedView(FITTED, 20, 20, SIZE)).toEqual(FITTED);
+  });
+
+  it('follows a pinch within its limits', () => {
+    const start = { distance: 10, boardPoint: { x: 50, y: 50 }, scale: 1 };
+    expect(pinchedView(start, 20, { x: 50, y: 50 }, SIZE)).toEqual({ scale: 2, x: -50, y: -50 });
+    expect(pinchedView(start, 100, { x: 50, y: 50 }, SIZE).scale).toBe(MAX_PLAN_ZOOM);
+    expect(pinchedView(start, 5, { x: 50, y: 50 }, SIZE)).toEqual(FITTED);
+  });
+});

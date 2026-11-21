@@ -647,7 +647,9 @@ stores nothing on the server. Its settings and the set being made are remembered
     inside. Seen from inside, it brings [its walls](#the-objects-panel) as map walls along the middle of the walls
     drawn: the door closed, the windows open (glass), and gaps where a ruin's walls have fallen (a ruin has no door).
   - **Design the building** (Buildings) turns the house shown into a design of your own, drawn on a plan of 16 by
-    16 squares below the settings. It starts as that house: its rectangle, door and windows. The tools above the plan:
+    16 squares below the settings. It starts as that house: its rectangle, door and windows, and a hearth under each
+    chimney. The mouse wheel or a pinch zooms the plan in round the pointer, up to twice its size; a drag with the
+    right or middle button (or two fingers) moves it round. The tools above the plan:
     - **Squares:** drag over squares to add them to the building, any shape (an L, a T, a courtyard); a drag that
       starts on one of its squares takes squares away instead. The outer walls run round the squares by themselves.
     - **Inner wall:** click where a wall starts and at each corner, as on the map (ends snap to half squares, and each
@@ -656,20 +658,26 @@ stores nothing on the server. Its settings and the set being made are remembered
     - **Door**, **Window**, **Secret door**, **Opening** (a gap without a door): click at both ends, along a wall, the
       building's edge or an inner wall. A door or window goes when its wall does (a wall becomes an inner edge when
       squares are added beyond it).
+    - **Hearth:** click to put a hearth, a block of stone or brick a square across with a chimney above it. It goes
+      on the corner of half squares nearest the click, anywhere inside the building: against a wall, in a room, or
+      across an inner wall, with a fireplace on either side (the rooms stay apart). Its fire faces into the room, away
+      from the wall it stands against. A door or window against or through a hearth goes.
     - **Floor:** pick a floor below the plan (as the walls, planks, flagstones, carpet or earth), then click a room.
-    - **Erase:** click or drag over a door, window or inner wall; with Shift, only the piece of a wall between the
-      walls crossing it.
+    - **Erase:** click or drag over a hearth, door, window or inner wall; with Shift, only the piece of a wall between
+      the walls crossing it.
     - **Undo** and **Redo** (Ctrl+Z and Ctrl+Shift+Z, Cmd on a Mac).
 
-    The walls, roof, chimneys, view and condition still apply; the size comes from the squares (the caption counts the
-    rooms), and **New design** keeps the design and draws its details anew. A drag shows in the plan at once and in
-    the picture when it ends. Starting a design shows the building from inside, where the rooms show.
-    - **Inside** (with or without the roof over the tokens): its walls drawn inside its squares, doors closed, a
-      hearth by each chimney on the longest outer walls; it brings all its walls as map walls: the doors closed,
-      windows open, secret doors hidden from the players, openings and a ruin's fallen stretches open.
+    The walls, roof, view and condition still apply; the size comes from the squares (the caption counts the rooms)
+    and the chimneys from the hearths, and **New design** keeps the design and draws its details anew. A drag shows
+    in the plan at once and in the picture when it ends. Starting a design shows the building from inside, where the
+    rooms show.
+    - **Inside** (with or without the roof over the tokens): its walls drawn inside its squares, doors closed, the
+      hearths with a fire in each fireplace (cold in a ruin); it brings all its walls as map walls: the doors closed,
+      windows open, secret doors hidden from the players, openings and a ruin's fallen stretches open, and walls
+      round each hearth.
     - **Its roof** is hipped, whatever the shape: every part slopes down to the nearest outer wall, so a rectangle has
       a ridge and hips, an L or T a valley at each inside corner, a courtyard a roof sloping down into it as well.
-      It is laid in courses of its material, lit from the top left, with chimneys (and smoke) on the outer walls,
+      It is laid in courses of its material, lit from the top left, with a chimney (and smoke) over each hearth,
       snow if asked, and holes showing the inside in a ruin.
     - **From outside**, it brings its outer walls only, closed all round, so it blocks the view just where it stands,
       whatever its shape.

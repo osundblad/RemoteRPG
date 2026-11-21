@@ -4,8 +4,8 @@ import {
   carpetFloor,
   closedDoor,
   earthFloor,
+  fire,
   flagFloor,
-  hearth,
   plankFloor,
   rubble,
   weeds,
@@ -16,6 +16,8 @@ import {
   Floor,
   GridLine,
   HALVES,
+  Hearth,
+  hearthFires,
   innerWalls,
   insideCorners,
   OpeningKind,
@@ -24,18 +26,20 @@ import {
   rooms,
 } from './building-design';
 import { between, random, Random, wholeBetween } from './noise';
-import { ObjectWall, PX_PER_SQUARE, rgba } from './object-generator';
+import { ObjectWall, PX_PER_SQUARE, rgba, shade } from './object-generator';
 import { mottle, softInk } from './realism';
 import { cracks } from './statues';
 
 /** A half square, in picture pixels. */
 const HALF_PX = PX_PER_SQUARE / 2;
 
-/** How a designed building looks: its walls' material, its condition, its chimneys and the seed of its details. */
+/**
+ * How a designed building looks: its walls' material, its condition and the seed of its details. Its chimneys stand
+ * on its hearths.
+ */
 export interface DesignLook {
   walls: Walls;
   condition: string;
-  chimneys: number;
   seed: number;
 }
 
@@ -152,8 +156,8 @@ function spans(from: number, to: number, gaps: { from: number; to: number }[]): 
 /**
  * The building's walls as map walls, in squares from the picture's centre: along the middle of each wall drawn (an
  * outer wall's middle lies half its thickness inside the footprint, so the corners are moved to meet), plain walls
- * broken by doors (closed), windows (open), secret doors and gaps. With {@code outerOnly}, only the outer walls,
- * unbroken, for a building seen from outside.
+ * broken by doors (closed), windows (open), secret doors and gaps, and round each hearth (but along the outer walls,
+ * which it stands against). With {@code outerOnly}, only the outer walls, unbroken, for a building seen from outside.
  */
 export function designMapWalls(
   design: BuildingDesign,
@@ -230,14 +234,40 @@ export function designMapWalls(
       add(s, at, b.from, b.to, kind, kind === 'WINDOW');
     }
   }
+  if (!outerOnly) {
+    for (const side of design.hearths.flatMap((h) => hearthSides(h))) {
+      if (!outerLines.some((l) => covers(l, side))) {
+        const s = stretchOf(side, 0, [false, false]);
+        add(s, s.at, s.from, s.to, 'WALL', false);
+      }
+    }
+  }
   return result;
+}
+
+/** The four sides of a hearth, as lines along the grid. */
+function hearthSides({ x, y }: Hearth): GridLine[] {
+  return [
+    { x1: x, y1: y, x2: x + 2, y2: y },
+    { x1: x, y1: y + 2, x2: x + 2, y2: y + 2 },
+    { x1: x, y1: y, x2: x, y2: y + 2 },
+    { x1: x + 2, y1: y, x2: x + 2, y2: y + 2 },
+  ];
+}
+
+/** Whether the line {@code outer} runs all along {@code line}. */
+function covers(outer: GridLine, line: GridLine): boolean {
+  const across = line.y1 === line.y2;
+  return across
+    ? outer.y1 === outer.y2 && outer.y1 === line.y1 && outer.x1 <= line.x1 && outer.x2 >= line.x2
+    : outer.x1 === outer.x2 && outer.x1 === line.x1 && outer.y1 <= line.y1 && outer.y2 >= line.y2;
 }
 
 // ---- the picture ----
 
 /**
  * Draws the designed building seen from inside, on a canvas as large as the box round its footprint: each room's
- * floor, a hearth by each chimney, the walls with their doors, windows and openings, and its wear.
+ * floor, the walls with their doors, windows and openings, the hearths over them, and its wear.
  */
 export function drawDesignedInside(
   ctx: CanvasRenderingContext2D,
@@ -253,16 +283,6 @@ export function drawDesignedInside(
   const all = stretches(design, look);
 
   floors(ctx, design, look, box, rand, ink);
-
-  // A hearth by each chimney, against the longest outer walls.
-  for (const spot of chimneySpots(design, all, look.chimneys)) {
-    const along = (spot.stretch.from + spot.stretch.to) / 2;
-    const depth = t + PX_PER_SQUARE * 0.15;
-    const a = px(along, spot.stretch.across ? box.left : box.top);
-    const b =
-      px(spot.stretch.at, spot.stretch.across ? box.top : box.left) + spot.stretch.inward * depth;
-    hearth(ctx, atOf(spot.stretch), a, b, true, look.condition === 'ruined', ink);
-  }
 
   // The walls: one shape, so they cast one shadow, broken where they are open.
   const pieces: {
@@ -372,26 +392,92 @@ export function drawDesignedInside(
     }
   }
 
+  // The hearths, over any inner wall they stand across.
+  for (const h of design.hearths) {
+    hearthBlock(ctx, design, h, look, box, rand, ink);
+  }
+
   wear(ctx, design, look, box, rand, ink);
 }
 
 /**
- * Where the chimneys stand, in picture pixels: by the middle of the longest outer walls, {@code inset} pixels in from
- * the building's edge, as many as there are (see {@link chimneySpots}); the hearths stand by them inside.
+ * A hearth: a block of masonry a square across, in the chimneys' stone or brick, with a fireplace in each side that has
+ * a fire (see {@link hearthFires}), glowing, or cold in a ruin.
  */
-export function chimneyPlaces(
+function hearthBlock(
+  ctx: CanvasRenderingContext2D,
   design: BuildingDesign,
+  h: Hearth,
   look: DesignLook,
-  inset: number,
-): { x: number; y: number }[] {
+  box: { left: number; top: number },
+  rand: Random,
+  ink: number,
+): void {
+  const size = PX_PER_SQUARE;
+  const x0 = (h.x - box.left) * HALF_PX;
+  const y0 = (h.y - box.top) * HALF_PX;
+  const colour = look.walls.chimney;
+  ctx.save();
+  ctx.shadowColor = 'rgba(20, 28, 40, 0.4)';
+  ctx.shadowBlur = size * 0.06;
+  ctx.shadowOffsetX = size * 0.05;
+  ctx.shadowOffsetY = size * 0.07;
+  ctx.beginPath();
+  ctx.rect(x0, y0, size, size);
+  ctx.fillStyle = colour;
+  ctx.fill();
+  ctx.restore();
+  // Its courses: joints across, and staggered ones between them.
+  ctx.strokeStyle = softInk(shade(colour, -0.55), 0.5);
+  ctx.lineWidth = ink * 0.45;
+  const courses = 4;
+  for (let i = 0; i < courses; i++) {
+    const y = y0 + (size * i) / courses;
+    if (i > 0) {
+      stroke(ctx, { x: x0, y }, { x: x0 + size, y });
+    }
+    for (let k = i % 2 === 0 ? 1 : 0.5; k < 2; k += 1) {
+      const x = x0 + (size * k) / 2 + between(rand, -1, 1);
+      stroke(ctx, { x, y }, { x, y: y + size / courses });
+    }
+  }
+  ctx.beginPath();
+  ctx.rect(x0, y0, size, size);
+  ctx.strokeStyle = softInk(shade(colour, -0.65), 0.6);
+  ctx.lineWidth = ink * 0.6;
+  ctx.stroke();
+  // A fireplace in each side with a fire: an opening in the block, sooty, with the fire in it.
+  const middle = { x: x0 + size / 2, y: y0 + size / 2 };
+  const wide = size * 0.6;
+  const deep = size * 0.34;
+  for (const side of hearthFires(design, h)) {
+    const centre = {
+      x: middle.x + side.x * (size / 2 - deep / 2),
+      y: middle.y + side.y * (size / 2 - deep / 2),
+    };
+    const [w, d] = side.x === 0 ? [wide, deep] : [deep, wide];
+    ctx.beginPath();
+    ctx.rect(centre.x - w / 2, centre.y - d / 2, w, d);
+    ctx.fillStyle = '#1d1813';
+    ctx.fill();
+    ctx.strokeStyle = softInk('#0c0a08', 0.6);
+    ctx.lineWidth = ink * 0.5;
+    ctx.stroke();
+    fire(
+      ctx,
+      { x: centre.x + side.x * deep * 0.1, y: centre.y + side.y * deep * 0.1 },
+      look.condition === 'ruined',
+    );
+  }
+}
+
+/** Where the chimneys stand, in picture pixels: one over the middle of each hearth. */
+export function chimneyPlaces(design: BuildingDesign): { x: number; y: number }[] {
   const box = bounds(design)!;
-  return chimneySpots(design, stretches(design, look), look.chimneys).map(({ stretch }) => {
-    const along =
-      ((stretch.from + stretch.to) / 2 - (stretch.across ? box.left : box.top)) * HALF_PX;
-    const across =
-      (stretch.at - (stretch.across ? box.top : box.left)) * HALF_PX + stretch.inward * inset;
-    return stretch.across ? { x: along, y: across } : { x: across, y: along };
-  });
+  return design.hearths.map((h) => ({
+    x: (h.x + 1 - box.left) * HALF_PX,
+    y: (h.y + 1 - box.top) * HALF_PX,
+  }));
 }
 
 /** From a stretch's own coordinates (along, across; picture pixels) to the picture's. */
@@ -408,23 +494,6 @@ function stroke(
   ctx.moveTo(a.x, a.y);
   ctx.lineTo(b.x, b.y);
   ctx.stroke();
-}
-
-/** Where the chimneys stand: at the middle of the longest outer walls, as many as there are, clear of openings. */
-function chimneySpots(
-  design: BuildingDesign,
-  all: Stretch[],
-  count: number,
-): { stretch: Stretch }[] {
-  return all
-    .filter((s) => s.inward !== 0 && s.to - s.from >= 2)
-    .filter((s) => {
-      const middle = (s.from + s.to) / 2;
-      return !s.breaks.some((b) => b.from - 1 < middle && b.to + 1 > middle);
-    })
-    .sort((a, b) => b.to - b.from - (a.to - a.from))
-    .slice(0, count)
-    .map((stretch) => ({ stretch }));
 }
 
 /** Each floor where it is: the squares of each kind of floor, drawn in one go, then the light and dark of wear. */

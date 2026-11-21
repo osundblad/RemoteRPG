@@ -318,8 +318,8 @@ function holeDistances(
 }
 
 /**
- * Draws the designed building's roof over its whole footprint, casting its shadow, with a chimney stack on each
- * chimney's outer wall and, if asked, smoke drifting from it. Where there is no offscreen canvas (tests), only the
+ * Draws the designed building's roof over its whole footprint, casting its shadow, with a chimney stack over each
+ * hearth and, if asked, smoke drifting from it. Where there is no offscreen canvas (tests), only the
  * chimneys and smoke are drawn.
  */
 export function drawDesignedRoof(
@@ -342,7 +342,7 @@ export function drawDesignedRoof(
   const rand = random(look.seed + 53);
   const ink = Math.max(1.5, PX_PER_SQUARE * 0.02);
   const s = PX_PER_SQUARE * 0.4;
-  const places = chimneyPlaces(design, look, PX_PER_SQUARE * 0.35);
+  const places = chimneyPlaces(design);
   for (const c of places) {
     withCastShadow(ctx, s * 0.35, () => {
       ctx.beginPath();

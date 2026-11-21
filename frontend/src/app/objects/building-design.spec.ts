@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addHearth,
   addOpening,
   addWall,
   bounds,
@@ -10,6 +11,8 @@ import {
   fillFloor,
   floorAt,
   HALVES,
+  hearthAt,
+  hearthFires,
   innerWalls,
   insideCorners,
   outline,
@@ -191,5 +194,102 @@ describe('the building design', () => {
       };
       expect(parseDesign(JSON.stringify(odd))).toEqual(L());
     });
+  });
+});
+
+describe('hearths', () => {
+  /** A house of 4 by 3 squares: half squares 12 to 20 across, 12 to 18 down. */
+  const house = () => rectangle(4, 3);
+  /** The house split down the middle by an inner wall, at 16 across. */
+  const twoRooms = () => addWall(house(), { x1: 16, y1: 12, x2: 16, y2: 18 });
+
+  it('stand on the corner of half squares nearest the press, a square across, kept in the workspace', () => {
+    expect(hearthAt(16.2, 13.9)).toEqual({ x: 15, y: 13 });
+    expect(hearthAt(0.2, 0.1)).toEqual({ x: 0, y: 0 });
+    expect(hearthAt(32, 32)).toEqual({ x: 30, y: 30 });
+  });
+
+  it('go only wholly inside the building, a later one taking the place of any it overlaps', () => {
+    expect(addHearth(house(), { x: 0, y: 0 })).toBeNull();
+    expect(addHearth(house(), { x: 11, y: 12 })).toBeNull();
+    const one = addHearth(house(), { x: 12, y: 12 })!;
+    expect(one.hearths).toEqual([{ x: 12, y: 12 }]);
+    const moved = addHearth(addHearth(one, { x: 16, y: 12 })!, { x: 13, y: 13 })!;
+    expect(moved.hearths).toEqual([
+      { x: 16, y: 12 },
+      { x: 13, y: 13 },
+    ]);
+  });
+
+  it('go with their squares', () => {
+    const design = addHearth(house(), { x: 12, y: 12 })!;
+    expect(setSquare(design, 6, 6, false).hearths).toEqual([]);
+    expect(setSquare(design, 9, 6, false).hearths).toEqual([{ x: 12, y: 12 }]);
+  });
+
+  it('take the place of the doors and windows against or through them, and keep new ones away', () => {
+    const door = addOpening(house(), { x1: 12, y1: 12, x2: 14, y2: 12 }, 'DOOR')!;
+    expect(addHearth(door, { x: 12, y: 12 })!.openings).toEqual([]);
+    const through = addOpening(twoRooms(), { x1: 16, y1: 14, x2: 16, y2: 16 }, 'DOOR')!;
+    expect(addHearth(through, { x: 15, y: 14 })!.openings).toEqual([]);
+    const hearth = addHearth(house(), { x: 12, y: 12 })!;
+    expect(addOpening(hearth, { x1: 12, y1: 12, x2: 14, y2: 12 }, 'WINDOW')).toBeNull();
+    expect(addOpening(hearth, { x1: 16, y1: 12, x2: 18, y2: 12 }, 'WINDOW')).not.toBeNull();
+  });
+
+  it('stand across an inner wall without joining the rooms, with a fire on either side', () => {
+    const design = addHearth(twoRooms(), { x: 15, y: 14 })!;
+    expect(rooms(design)).toHaveLength(2);
+    expect(innerWalls(design)).toEqual([{ x1: 16, y1: 12, x2: 16, y2: 18 }]);
+    expect(hearthFires(design, design.hearths[0])).toEqual([
+      { x: -1, y: 0 },
+      { x: 1, y: 0 },
+    ]);
+  });
+
+  it('have their fire on a side open to the room, backed by a wall where they stand against one', () => {
+    const fires = (design: BuildingDesign, x: number, y: number) => {
+      const d = addHearth(design, { x, y })!;
+      return hearthFires(d, d.hearths.at(-1)!);
+    };
+    // In the top left corner, and by the middle of the top wall: facing down, away from the wall.
+    expect(fires(house(), 12, 12)).toEqual([{ x: 0, y: 1 }]);
+    expect(fires(house(), 15, 12)).toEqual([{ x: 0, y: 1 }]);
+    // Against the right wall: facing left.
+    expect(fires(house(), 18, 14)).toEqual([{ x: -1, y: 0 }]);
+    // In the middle of a room: facing down, the front.
+    expect(fires(rectangle(6, 6), 15, 15)).toEqual([{ x: 0, y: 1 }]);
+    // Where two walls cross, no side opens into a room.
+    const crossed = addWall(addWall(rectangle(4, 4), { x1: 16, y1: 12, x2: 16, y2: 20 }), {
+      x1: 12,
+      y1: 16,
+      x2: 20,
+      y2: 16,
+    });
+    expect(fires(crossed, 15, 15)).toEqual([]);
+    // Not into another hearth: against the bottom wall, with one above it, it faces right.
+    const above = addHearth(house(), { x: 14, y: 14 })!;
+    expect(fires(above, 14, 16)).toEqual([{ x: 1, y: 0 }]);
+  });
+
+  it('are erased before the wall they stand across', () => {
+    const design = addHearth(twoRooms(), { x: 15, y: 14 })!;
+    const once = eraseAt(design, 16, 15, false);
+    expect(once.hearths).toEqual([]);
+    expect(innerWalls(once)).toHaveLength(1);
+    expect(innerWalls(eraseAt(once, 16, 15, false))).toEqual([]);
+  });
+
+  it('are kept in the setting; a design from before them has none, and broken ones are left out', () => {
+    const design = addHearth(twoRooms(), { x: 15, y: 14 })!;
+    expect(parseDesign(designText(design))).toEqual(design);
+    const { hearths: _, ...older } = twoRooms();
+    expect(parseDesign(JSON.stringify(older))).toEqual(twoRooms());
+    const odd = {
+      ...design,
+      hearths: [{ x: 1.5, y: 0 }, 'hearth', { x: -1, y: 0 }, { x: 31, y: 0 }, { x: 15, y: 14 }],
+    };
+    expect(parseDesign(JSON.stringify(odd))).toEqual(design);
+    expect(parseDesign(JSON.stringify({ ...design, hearths: 'none' }))).toBeNull();
   });
 });
