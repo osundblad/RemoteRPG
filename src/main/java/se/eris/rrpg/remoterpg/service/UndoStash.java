@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
 /**
@@ -39,21 +40,26 @@ import java.util.function.Consumer;
 @Component
 public class UndoStash {
 
-    /** Deleted things of one undo id, all on one map of one campaign, deleted by one participant. */
+    /**
+     * Deleted things of one undo id, all on one map of one campaign, deleted by one participant. The lists are filled
+     * by the deletion after {@link #entry} has handed it out, outside this stash's lock, while {@link #trim} measures
+     * every entry for any campaign's deletion or the sweep: so they are lists that may be read while they grow (a copy
+     * is made for each addition, and deletions add a few things at a time).
+     */
     public static final class Deleted {
         final UUID sessionId;
         final UUID mapId;
         final UUID actorId;
         Instant at;
-        final List<Token> tokens = new ArrayList<>();
+        final List<Token> tokens = new CopyOnWriteArrayList<>();
         /** Character sheets deleted with the last token of their character. */
-        final List<CharacterSheet> sheets = new ArrayList<>();
-        final List<MapObject> objects = new ArrayList<>();
-        final List<Note> notes = new ArrayList<>();
-        final List<Stroke> strokes = new ArrayList<>();
-        final List<Wall> walls = new ArrayList<>();
+        final List<CharacterSheet> sheets = new CopyOnWriteArrayList<>();
+        final List<MapObject> objects = new CopyOnWriteArrayList<>();
+        final List<Note> notes = new CopyOnWriteArrayList<>();
+        final List<Stroke> strokes = new CopyOnWriteArrayList<>();
+        final List<Wall> walls = new CopyOnWriteArrayList<>();
         /** Walls made by the deletion (what was left of a wall erased in part), removed again when it is undone. */
-        final List<UUID> addedWalls = new ArrayList<>();
+        final List<UUID> addedWalls = new CopyOnWriteArrayList<>();
 
         Deleted(UUID sessionId, UUID mapId, UUID actorId, Instant at) {
             this.sessionId = sessionId;

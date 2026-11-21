@@ -9,6 +9,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -171,6 +173,41 @@ class UndoStashTests {
 
         assertThatThrownBy(() -> stash.peek(old, oldSession, gm)).hasMessageContaining("Too late");
         assertThat(stash.peek(recent, session, gm)).isNotNull();
+    }
+
+    /**
+     * A deletion fills its entry after it was handed out, outside the stash's lock, while another campaign's deletion
+     * or the sweep measures every entry: measuring never fails, and nothing added is lost.
+     */
+    @Test
+    void anEntryGrowingWhileOtherCampaignsDeleteAndTheSweepRuns_isMeasuredWithoutFailing() throws Exception {
+        UndoStash stash = new UndoStash(Duration.ofMinutes(30), 50, new TestClock());
+        UUID undoId = UUID.randomUUID();
+        UndoStash.Deleted growing = stash.entry(undoId, session, map, gm);
+        int added = 20_000;
+        AtomicBoolean done = new AtomicBoolean();
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        Thread trimming = new Thread(() -> {
+            try {
+                while (!done.get()) {
+                    stash.entry(UUID.randomUUID(), UUID.randomUUID(), map, gm);
+                    stash.sweep();
+                }
+            } catch (Throwable t) {
+                failure.set(t);
+            }
+        });
+        trimming.start();
+        for (int i = 0; i < added && failure.get() == null; i++) {
+            growing.strokes.add(strokeOf(10));
+            growing.addedWalls.add(UUID.randomUUID());
+        }
+        done.set(true);
+        trimming.join();
+
+        assertThat(failure.get()).isNull();
+        assertThat(stash.peek(undoId, session, gm).strokes).hasSize(added);
+        assertThat(growing.addedWalls).hasSize(added);
     }
 
     @Test
