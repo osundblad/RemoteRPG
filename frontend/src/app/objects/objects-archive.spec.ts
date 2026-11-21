@@ -8,6 +8,7 @@ import {
   wallsOf,
 } from './objects-archive';
 import { unzip } from '../../testing/zip';
+import { addOpening, addWall, designText, rectangle } from './building-design';
 
 const item = (id: string, extra: Partial<SetItem> = {}): SetItem => ({
   id,
@@ -119,5 +120,22 @@ describe('objects archive', () => {
     ]);
     expect(drawn).toEqual(['h ground', 'h overhead']);
     expect([...files.get('images/Inn overhead.png')!]).toEqual([2]);
+  });
+
+  it("gives a designed building its design's walls, door and windows", () => {
+    let design = rectangle(4, 3);
+    design = addWall(design, { x1: 16, y1: 12, x2: 16, y2: 18 });
+    design = addOpening(design, { x1: 16, y1: 14, x2: 16, y2: 16 }, 'SECRET_DOOR')!;
+    const house = item('h', {
+      generator: 'building',
+      settings: { design: designText(design), view: 'inside' },
+      name: 'Manor',
+    });
+
+    const { file } = describeSet([house]);
+
+    expect(file.objects[0]).toMatchObject({ width: 4, height: 3, blocksVision: false });
+    expect(file.objects[0].walls).toEqual(wallsOf(house));
+    expect(file.objects[0].walls?.filter((w) => w.kind === 'SECRET_DOOR')).toHaveLength(1);
   });
 });

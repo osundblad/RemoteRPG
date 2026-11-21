@@ -70,7 +70,7 @@ export interface ObjectWall {
   y1: number;
   x2: number;
   y2: number;
-  kind: 'WALL' | 'DOOR' | 'WINDOW';
+  kind: 'WALL' | 'DOOR' | 'WINDOW' | 'SECRET_DOOR';
   open: boolean;
 }
 

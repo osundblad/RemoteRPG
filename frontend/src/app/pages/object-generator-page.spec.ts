@@ -336,4 +336,61 @@ describe('ObjectGeneratorPage', () => {
     expect(control<HTMLSelectElement>('liquid')?.value).toBe('lava');
     expect((rows()[0].querySelector('input') as HTMLInputElement).value).toBe('Lava pool');
   });
+
+  describe('the building designer', () => {
+    const settingsOf = (fixture: { componentInstance: unknown }) =>
+      (fixture.componentInstance as { settings: () => Record<string, unknown> }).settings();
+
+    it('starts from the house shown, hides its width and depth, and keeps the design through a reload', () => {
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+      const first = render();
+      first.click('Buildings');
+      expect(first.el.querySelector('app-building-designer')).toBeNull();
+      expect(first.control('width')).not.toBeNull();
+
+      first.click('Design the building');
+
+      expect(first.el.querySelector('app-building-designer')).not.toBeNull();
+      expect(first.control('width')).toBeNull();
+      expect(first.control('height')).toBeNull();
+      // Seen from inside, where the rooms show.
+      expect(first.control<HTMLSelectElement>('view')?.value).toBe('inside');
+      expect(first.el.querySelector('.picture .hint')?.textContent).toContain(
+        '4 × 3 squares, 1 room',
+      );
+      const design = settingsOf(first.fixture)['design'];
+      expect(typeof design).toBe('string');
+      TestBed.resetTestingModule();
+
+      const again = render();
+      expect(again.el.querySelector('app-building-designer')).not.toBeNull();
+      expect(settingsOf(again.fixture)['design']).toBe(design);
+    });
+
+    it('keeps the design for a new design and in the set, and drops it on request', () => {
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+      const { fixture, el, click, rows } = render();
+      click('Buildings');
+      click('Design the building');
+      const design = settingsOf(fixture)['design'];
+
+      click('New design');
+      expect(settingsOf(fixture)['design']).toBe(design);
+      click('Add to the set');
+      expect(rows()).toHaveLength(1);
+      const items = (
+        fixture.componentInstance as unknown as {
+          items: () => { settings: Record<string, unknown> }[];
+        }
+      ).items();
+      expect(items[0].settings['design']).toBe(design);
+
+      click('Back to a generated house');
+      const dialog = el.querySelector('[role=dialog]')!;
+      (dialog.querySelector('button.danger') as HTMLButtonElement).click();
+      fixture.detectChanges();
+      expect(settingsOf(fixture)['design']).toBe('');
+      expect(el.querySelector('app-building-designer')).toBeNull();
+    });
+  });
 });

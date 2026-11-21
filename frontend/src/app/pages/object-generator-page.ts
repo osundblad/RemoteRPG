@@ -10,6 +10,9 @@ import {
   SettingValue,
   Settings,
 } from '../objects/object-generator';
+import { BuildingDesign, designText, rooms } from '../objects/building-design';
+import { BuildingDesigner } from '../objects/building-designer';
+import { designFromGenerated, designOf, WALLS } from '../objects/buildings';
 import { DetailSlider } from '../objects/detail-slider';
 import { ObjectPreview } from '../objects/object-preview';
 import { ObjectRenderer } from '../objects/object-renderer';
@@ -113,7 +116,7 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
  */
 @Component({
   selector: 'app-object-generator-page',
-  imports: [PageHeader, DetailSlider, ObjectPreview, Icon, RouterLink],
+  imports: [PageHeader, DetailSlider, ObjectPreview, Icon, RouterLink, BuildingDesigner],
   template: `
     <main class="page">
       <app-page-header
@@ -200,6 +203,26 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
                 }
               }
             </div>
+
+            @if (generatorId() === 'building') {
+              @if (design(); as d) {
+                <app-building-designer
+                  [design]="d"
+                  [wallFloor]="wallFloor()"
+                  (changed)="setDesign($event)"
+                  (dropped)="dropDesign()"
+                />
+              } @else {
+                <button
+                  type="button"
+                  class="design"
+                  title="Draw the building's shape, rooms, doors and windows yourself"
+                  (click)="startDesign()"
+                >
+                  <app-icon name="walls" [size]="16" /> Design the building
+                </button>
+              }
+            }
 
             <div class="preview">
               <app-detail-slider
@@ -362,6 +385,9 @@ export function usable(saved: Partial<Saved>): Partial<Saved> {
       .picture {
         text-align: center;
       }
+      .design {
+        margin-top: var(--space-md);
+      }
       .buttons {
         display: flex;
         flex-wrap: wrap;
@@ -434,6 +460,14 @@ export class ObjectGeneratorPage {
   protected readonly visibleFields = computed(() =>
     this.generator().fields.filter((field) => !field.showIf || field.showIf(this.settings())),
   );
+  /** The building drawn in the designer, when the Buildings tab has one. */
+  protected readonly design = computed(() =>
+    this.generatorId() === 'building' ? designOf(this.settings()) : null,
+  );
+  /** The floor the chosen walls give rooms left "as the walls". */
+  protected readonly wallFloor = computed(
+    () => (WALLS[String(this.settings()['walls'])] ?? WALLS['wood']).floor,
+  );
   /** The object being made, as it would be added. */
   protected readonly current = computed<SetItem>(() => ({
     id: 'current',
@@ -461,9 +495,33 @@ export class ObjectGeneratorPage {
   }
 
   protected set(field: Field, value: SettingValue): void {
+    this.setKey(field.key, value);
+  }
+
+  private setKey(key: string, value: SettingValue): void {
     const id = this.generatorId();
-    this.settingsBy.update((all) => ({ ...all, [id]: { ...all[id], [field.key]: value } }));
+    this.settingsBy.update((all) => ({ ...all, [id]: { ...all[id], [key]: value } }));
     this.save();
+  }
+
+  /**
+   * Starts designing the building from the house shown: its rectangle, door and windows, seen from inside, where the
+   * rooms show.
+   */
+  protected startDesign(): void {
+    this.setKey('design', designText(designFromGenerated(this.settings(), this.seed())));
+    if (this.settings()['view'] === 'roof') {
+      this.setKey('view', 'inside');
+    }
+  }
+
+  protected setDesign(design: BuildingDesign): void {
+    this.setKey('design', designText(design));
+  }
+
+  /** Back to a house drawn at random from its width and depth. */
+  protected dropDesign(): void {
+    this.setKey('design', '');
   }
 
   protected setNumber(field: Field, event: Event): void {
@@ -553,6 +611,11 @@ export class ObjectGeneratorPage {
       return `${size}, darkness: sees ${spec.visionLimit} ${spec.visionLimit === 1 ? 'square' : 'squares'} in`;
     }
     const parts = [size];
+    const design = item.generator === 'building' ? designOf(item.settings) : null;
+    if (design) {
+      const count = rooms(design).length;
+      parts.push(`${count} ${count === 1 ? 'room' : 'rooms'}`);
+    }
     if (spec.overhead) {
       parts.push(`${spec.image ? 'roof' : 'all'} over the tokens`);
     }

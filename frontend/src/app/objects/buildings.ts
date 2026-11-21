@@ -13,6 +13,10 @@ import {
   text,
 } from './object-generator';
 import { mottle, softInk, withCastShadow } from './realism';
+import { closedDoor, flagFloor, hearth, plankFloor, rubble, weeds } from './building-parts';
+import { BuildingDesign, Opening, OpeningKind, parseDesign, rectangle } from './building-design';
+import { designMapWalls, designSize, drawDesignedInside } from './designed-building';
+import { drawDesignedRoof, RoofLook } from './designed-roof';
 import { cloud, Point, shore, traceLobed, tracePolygon } from './shapes';
 import { CONDITION_OPTIONS, CONDITIONS, cracks } from './statues';
 
@@ -22,7 +26,7 @@ import { CONDITION_OPTIONS, CONDITIONS, cracks } from './statues';
  * chimney). An old and broken one has a caved-in roof, gaps in its walls and rubble inside.
  */
 
-interface Walls {
+export interface Walls {
   label: string;
   name: string;
   /** The wall's color, and that of its joints or beams. */
@@ -84,9 +88,30 @@ const roofOf = (s: Settings) => ROOFS[text(s, 'roof')] ?? ROOFS['thatch'];
 const roofKey = (s: Settings) => (ROOFS[text(s, 'roof')] ? text(s, 'roof') : 'thatch');
 const conditionOf = (s: Settings) =>
   CONDITIONS[text(s, 'condition')] ? text(s, 'condition') : 'kept';
+/** The building drawn in the building designer, if it is one (see building-design.ts); kept from the last call. */
+let lastDesignText: unknown = undefined;
+let lastDesign: BuildingDesign | null = null;
+export function designOf(s: Settings): BuildingDesign | null {
+  if (s['design'] !== lastDesignText) {
+    lastDesignText = s['design'];
+    lastDesign = parseDesign(lastDesignText);
+  }
+  return lastDesign;
+}
 const showsRoof = (s: Settings) => text(s, 'view') !== 'inside';
 /** The roof is a picture of its own, over the tokens, and the inside the picture beneath them. */
 const layered = (s: Settings) => text(s, 'view') === 'layered';
+/** The size of a designed building comes from its squares. */
+const notDesigned = (s: Settings) => designOf(s) === null;
+const lookOf = (s: Settings, seed: number): RoofLook => ({
+  walls: wallsOf(s),
+  condition: conditionOf(s),
+  chimneys: chimneysOf(s),
+  seed,
+  roof: roofOf(s),
+  roofKind: roofKey(s),
+  snow: flag(s, 'snow'),
+});
 const chimneysOf = (s: Settings) => Math.round(numberSetting(BUILDINGS, 'chimneys', s));
 
 export const BUILDINGS: ObjectGenerator = {
@@ -105,8 +130,24 @@ export const BUILDINGS: ObjectGenerator = {
       type: 'select',
       options: Object.entries(ROOFS).map(([value, r]) => ({ value, label: r.label })),
     },
-    { key: 'width', label: 'Width (squares)', type: 'number', min: 2, max: 16, step: 0.5 },
-    { key: 'height', label: 'Depth (squares)', type: 'number', min: 2, max: 16, step: 0.5 },
+    {
+      key: 'width',
+      label: 'Width (squares)',
+      type: 'number',
+      min: 2,
+      max: 16,
+      step: 0.5,
+      showIf: notDesigned,
+    },
+    {
+      key: 'height',
+      label: 'Depth (squares)',
+      type: 'number',
+      min: 2,
+      max: 16,
+      step: 0.5,
+      showIf: notDesigned,
+    },
     { key: 'chimneys', label: 'Chimneys', type: 'number', min: 0, max: 4, step: 1 },
     {
       key: 'view',
@@ -137,9 +178,27 @@ export const BUILDINGS: ObjectGenerator = {
     condition: 'kept',
     smoke: false,
     snow: false,
+    design: '',
   },
 
   spec(settings: Settings): ObjectSpec {
+    const design = designOf(settings);
+    if (design) {
+      const { width, height } = designSize(design);
+      const squares = design.cells.replace(/\./g, '').length / 4;
+      const kind = squares <= 16 ? 'cottage' : squares <= 48 ? 'house' : 'hall';
+      const ruined = conditionOf(settings) === 'ruined';
+      const outside = showsRoof(settings) && !layered(settings);
+      return baseSpec({
+        name: `${ruined ? 'ruined ' : ''}${wallsOf(settings).name} ${kind}`,
+        width,
+        height,
+        color: outside ? roofOf(settings).color : wallsOf(settings).color,
+        // Its outer walls block the view, as map walls: only where it stands, whatever its shape.
+        blocksVision: false,
+        overhead: layered(settings),
+      });
+    }
     const width = numberSetting(BUILDINGS, 'width', settings);
     const height = numberSetting(BUILDINGS, 'height', settings);
     const area = width * height;
@@ -158,6 +217,18 @@ export const BUILDINGS: ObjectGenerator = {
   },
 
   draw(ctx: CanvasRenderingContext2D, settings: Settings, seed: number): void {
+    const design = designOf(settings);
+    if (design) {
+      const look = lookOf(settings, seed);
+      if (!showsRoof(settings) || layered(settings) || look.condition === 'ruined') {
+        // A ruined roof shows the inside where it has fallen in.
+        drawDesignedInside(ctx, design, look);
+      }
+      if (showsRoof(settings) && !layered(settings)) {
+        drawDesignedRoof(ctx, design, look, flag(settings, 'smoke'));
+      }
+      return;
+    }
     const house = houseOf(ctx, settings, seed);
     shadow(house);
     if (!showsRoof(settings) || layered(settings)) {
@@ -173,15 +244,29 @@ export const BUILDINGS: ObjectGenerator = {
 
   /** The roof of a layered house, over the tokens; its holes, when it has fallen in, show the inside beneath. */
   drawOverhead(ctx: CanvasRenderingContext2D, settings: Settings, seed: number): void {
+    const design = designOf(settings);
+    if (design) {
+      drawDesignedRoof(ctx, design, lookOf(settings, seed), flag(settings, 'smoke'));
+      return;
+    }
     roofTop(houseOf(ctx, settings, seed), settings);
   },
 
   /**
    * Seen from inside (with or without the roof over the tokens): its walls as map walls along their middle, with the
    * door, closed, and the windows, open, where the picture has them, and gaps where a ruin's walls have fallen.
-   * Seen from outside it brings none: the whole house blocks the view.
+   * Seen from outside it brings none: the whole house blocks the view. A designed building brings its walls seen
+   * from inside, and only its outer walls, closed all round, seen from outside: it blocks the view where it stands.
    */
   walls(settings: Settings, seed: number): ObjectWall[] {
+    const design = designOf(settings);
+    if (design) {
+      return designMapWalls(
+        design,
+        lookOf(settings, seed),
+        showsRoof(settings) && !layered(settings),
+      );
+    }
     if (showsRoof(settings) && !layered(settings)) {
       return [];
     }
@@ -224,6 +309,36 @@ function houseShape(settings: Settings, seed: number): HouseShape {
     seed,
     ink: Math.max(1.5, PX_PER_SQUARE * 0.02),
   };
+}
+
+/**
+ * The generated house as a design to change in the building designer: its rectangle (in whole squares), its door
+ * and its windows where the picture has them.
+ */
+export function designFromGenerated(settings: Settings, seed: number): BuildingDesign {
+  const house = houseShape(settings, seed);
+  const plan = floorPlan(house);
+  const halves = (px: number) => Math.round(px / (PX_PER_SQUARE / 2));
+  const columns = Math.round(house.w / PX_PER_SQUARE);
+  const rows = Math.round(house.h / PX_PER_SQUARE);
+  const along = (house.w >= house.h ? columns : rows) * 2;
+  const across = (house.w >= house.h ? rows : columns) * 2;
+  // From the house's own coordinates (along its ridge, across it), in half squares, to the design's.
+  const line = (from: number, to: number, side: number, kind: OpeningKind): Opening => {
+    const a = Math.max(0, Math.min(along - 1, from));
+    const b = Math.max(a + 1, Math.min(along, to));
+    return house.w >= house.h
+      ? { x1: a, y1: side, x2: b, y2: side, kind }
+      : { x1: side, y1: a, x2: side, y2: b, kind };
+  };
+  const door = halves(plan.door.u);
+  const openings = [
+    ...plan.windows.map((w) =>
+      line(halves(w.u) - 1, halves(w.u) + 1, w.side === 'back' ? 0 : across, 'WINDOW'),
+    ),
+    line(door, door + 2, across, 'DOOR'),
+  ];
+  return rectangle(Math.max(1, columns), Math.max(1, rows), openings);
 }
 
 /** A house as it is: its size, walls, roof and condition. */
@@ -1036,55 +1151,6 @@ function smoke(house: House): void {
 }
 
 /** The inside: floor, walls with a door and windows, and a hearth under each chimney. */
-/**
- * A closed plank door filling the opening from {@code u0} to {@code u1} of a wall running along u, whose thickness
- * spans {@code v0} to {@code v1}: a frame post at each end, the leaf in the middle of the wall's thickness with its
- * planks across it, and a latch on the inside.
- */
-function closedDoor(house: House, u0: number, u1: number, v0: number, v1: number): void {
-  const { ctx, ink } = house;
-  const t = v1 - v0;
-  const post = Math.min(PX_PER_SQUARE * 0.06, (u1 - u0) * 0.1);
-  for (const [a, b] of [
-    [u0, u0 + post],
-    [u1 - post, u1],
-  ]) {
-    box(house, a, v0, b, v1);
-    ctx.fillStyle = '#4a3220';
-    ctx.fill();
-    ctx.strokeStyle = '#2a1a0c';
-    ctx.lineWidth = ink * 0.5;
-    ctx.stroke();
-  }
-  const leaf0 = v0 + t * 0.2;
-  const leaf1 = v1 - t * 0.2;
-  box(house, u0 + post, leaf0, u1 - post, leaf1);
-  ctx.fillStyle = '#6b4a2b';
-  ctx.fill();
-  ctx.strokeStyle = '#2a1a0c';
-  ctx.lineWidth = ink * 0.6;
-  ctx.stroke();
-  // The planks' joints, across the leaf.
-  ctx.strokeStyle = rgba('#2a1a0c', 0.6);
-  ctx.lineWidth = ink * 0.4;
-  const planks = 4;
-  for (let i = 1; i < planks; i++) {
-    const u = u0 + post + ((u1 - u0 - 2 * post) * i) / planks;
-    const a = house.at(u, leaf0);
-    const b = house.at(u, leaf1);
-    ctx.beginPath();
-    ctx.moveTo(a.x, a.y);
-    ctx.lineTo(b.x, b.y);
-    ctx.stroke();
-  }
-  // The latch, near the far end, on the side of the leaf facing the room.
-  const latch = house.at(u1 - post - (u1 - u0) * 0.12, leaf0);
-  ctx.beginPath();
-  ctx.arc(latch.x, latch.y, Math.max(1.5, t * 0.12), 0, Math.PI * 2);
-  ctx.fillStyle = '#2b2b2b';
-  ctx.fill();
-}
-
 function interior(house: House): void {
   const { ctx, length, breadth, margin, walls, rand, ink, condition } = house;
   const t = walls.thickness * PX_PER_SQUARE;
@@ -1092,49 +1158,8 @@ function interior(house: House): void {
   ctx.save();
   box(house, margin, margin, length - margin, breadth - margin);
   ctx.clip();
-  if (walls.floor === 'planks') {
-    const plank = PX_PER_SQUARE * 0.2;
-    for (let v = margin, i = 0; v < breadth - margin; v += plank, i++) {
-      box(house, margin, v, length - margin, Math.min(v + plank, breadth - margin));
-      ctx.fillStyle = shade('#9a7048', between(rand, -0.12, 0.06));
-      ctx.fill();
-      ctx.strokeStyle = rgba('#3a2614', 0.35);
-      ctx.lineWidth = ink * 0.4;
-      ctx.stroke();
-      for (
-        let u = margin + (i % 3) * PX_PER_SQUARE * 0.4;
-        u < length - margin;
-        u += PX_PER_SQUARE * 1.2
-      ) {
-        const a = house.at(u, v);
-        const b = house.at(u, Math.min(v + plank, breadth - margin));
-        ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
-        ctx.stroke();
-      }
-    }
-  } else {
-    const course = PX_PER_SQUARE * 0.4;
-    for (let v = margin, i = 0; v < breadth - margin; v += course, i++) {
-      for (let u = margin - (i % 2) * course * 0.5; u < length - margin;) {
-        const step = course * between(rand, 0.8, 1.4);
-        box(
-          house,
-          Math.max(u, margin),
-          v,
-          Math.min(u + step, length - margin),
-          Math.min(v + course, breadth - margin),
-        );
-        ctx.fillStyle = shade('#b3ab9b', between(rand, -0.15, 0.08));
-        ctx.fill();
-        ctx.strokeStyle = rgba('#3f3c37', 0.45);
-        ctx.lineWidth = ink * 0.45;
-        ctx.stroke();
-        u += step;
-      }
-    }
-  }
+  const floor = walls.floor === 'planks' ? plankFloor : flagFloor;
+  floor(ctx, house.at, margin, margin, length - margin, breadth - margin, rand, ink);
   mottle(ctx, 0, 0, house.w, house.h, house.seed + 29, {
     scale: PX_PER_SQUARE * 0.5,
     light: 30,
@@ -1147,41 +1172,7 @@ function interior(house: House): void {
     const inward = { start: [1, 0], end: [-1, 0], back: [0, 1], front: [0, -1] }[spot.side];
     const hu = spot.u + inward[0] * (t + PX_PER_SQUARE * 0.15);
     const hv = spot.v + inward[1] * (t + PX_PER_SQUARE * 0.15);
-    const half = PX_PER_SQUARE * 0.3;
-    const deep = PX_PER_SQUARE * 0.15;
-    if (inward[0] !== 0) {
-      box(house, hu - deep, hv - half, hu + deep, hv + half);
-    } else {
-      box(house, hu - half, hv - deep, hu + half, hv + deep);
-    }
-    ctx.fillStyle = '#6f6a62';
-    ctx.fill();
-    ctx.strokeStyle = softInk('#2f2c28', 0.55);
-    ctx.lineWidth = ink * 0.5;
-    ctx.stroke();
-    const fire = house.at(hu, hv);
-    if (condition === 'ruined') {
-      ctx.beginPath();
-      ctx.arc(fire.x, fire.y, PX_PER_SQUARE * 0.1, 0, Math.PI * 2);
-      ctx.fillStyle = '#4a4744';
-      ctx.fill();
-    } else {
-      const glow = ctx.createRadialGradient(
-        fire.x,
-        fire.y,
-        0,
-        fire.x,
-        fire.y,
-        PX_PER_SQUARE * 0.35,
-      );
-      glow.addColorStop(0, 'rgba(255, 210, 100, 0.85)');
-      glow.addColorStop(0.4, 'rgba(240, 120, 40, 0.5)');
-      glow.addColorStop(1, 'rgba(240, 120, 40, 0)');
-      ctx.fillStyle = glow;
-      ctx.beginPath();
-      ctx.arc(fire.x, fire.y, PX_PER_SQUARE * 0.35, 0, Math.PI * 2);
-      ctx.fill();
-    }
+    hearth(ctx, house.at, hu, hv, inward[0] === 0, condition === 'ruined', ink);
   }
 
   // The walls, with gaps for the door and windows and, in a ruin, where they have fallen.
@@ -1259,7 +1250,15 @@ function interior(house: House): void {
   }
   // The door, closed in its opening in the front wall, as the map's door starts (gone in a ruin).
   if (condition !== 'ruined') {
-    closedDoor(house, door.u, door.u + door.width, breadth - margin - t, breadth - margin);
+    closedDoor(
+      ctx,
+      house.at,
+      ink,
+      door.u,
+      door.u + door.width,
+      breadth - margin - t,
+      breadth - margin,
+    );
   }
   if (condition !== 'kept') {
     // Cracks across the floor, and, in a ruin, rubble and weeds.
@@ -1279,38 +1278,14 @@ function interior(house: House): void {
     for (let i = 0, n = Math.round((length * breadth) / PX_PER_SQUARE ** 2) + 3; i < n; i++) {
       const u = between(rand, margin + t, length - margin - t);
       const v = between(rand, margin + t, breadth - margin - t);
-      const p = house.at(u, v);
-      const r = PX_PER_SQUARE * between(rand, 0.05, 0.12);
-      tracePolygon(
-        ctx,
-        [0, 1, 2, 3, 4].map((k) => {
-          const a = (k / 5) * Math.PI * 2 + rand();
-          return { x: p.x + Math.cos(a) * r, y: p.y + Math.sin(a) * r * 0.8 };
-        }),
-      );
-      ctx.fillStyle = rand() < 0.5 ? shade(walls.color, between(rand, -0.2, 0.1)) : '#5a3c22';
-      ctx.fill();
-      ctx.strokeStyle = walls.line;
-      ctx.lineWidth = ink * 0.5;
-      ctx.stroke();
+      rubble(ctx, house.at(u, v), rand, walls.color, walls.line, ink);
     }
-    ctx.strokeStyle = '#5f7d33';
-    ctx.lineWidth = ink * 0.6;
     for (let i = 0; i < 6; i++) {
       const p = house.at(
         between(rand, margin + t, length - margin - t),
         between(rand, margin + t, breadth - margin - t),
       );
-      for (let k = 0; k < 5; k++) {
-        const a = rand() * Math.PI * 2;
-        ctx.beginPath();
-        ctx.moveTo(p.x, p.y);
-        ctx.lineTo(
-          p.x + Math.cos(a) * PX_PER_SQUARE * 0.08,
-          p.y + Math.sin(a) * PX_PER_SQUARE * 0.08,
-        );
-        ctx.stroke();
-      }
+      weeds(ctx, p, rand, ink);
     }
   }
 }

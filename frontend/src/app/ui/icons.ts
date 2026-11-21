@@ -430,6 +430,31 @@ export const ICONS = {
   revert: {
     paths: ['M9 14 4 9l5-5', 'M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11'],
   },
+  /** The revert arrow turned the other way: do again what was undone. */
+  redo: {
+    paths: ['M15 14l5-5-5-5', 'M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13'],
+  },
+  /** Four squares, three of them filled: painting a building's footprint. */
+  squares: {
+    paths: [
+      { d: 'M4 4h7v7H4Z', fill: 'currentColor' },
+      { d: 'M13 4h7v7h-7Z', fill: 'currentColor' },
+      { d: 'M4 13h7v7H4Z', fill: 'currentColor' },
+      'M13 13h7v7h-7Z',
+    ],
+  },
+  /** Floorboards with staggered ends: a room's floor. */
+  floor: {
+    paths: ['M3 4h18v16H3Z', 'M3 9.5h18M3 14.5h18', 'M10 4v5.5M16 9.5v5M7 14.5V20'],
+  },
+  /** A wall with a gap in it: an opening without a door. */
+  opening: {
+    paths: [
+      { d: 'M2 9.5h7v5H2Z', fill: 'currentColor' },
+      { d: 'M15 9.5h7v5h-7Z', fill: 'currentColor' },
+      { d: 'M11 12h2', dash: '1 1.5' },
+    ],
+  },
   /** An arrow down into a tray: download a campaign as a file. */
   export: {
     paths: ['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'M7 10l5 5 5-5', 'M12 15V3'],

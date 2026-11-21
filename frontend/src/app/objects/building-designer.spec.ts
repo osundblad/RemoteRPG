@@ -1,0 +1,192 @@
+import { TestBed } from '@angular/core/testing';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { bounds, BuildingDesign, floorAt, innerWalls, rectangle, rooms } from './building-design';
+import { BuildingDesigner } from './building-designer';
+
+/** A house of 4 by 3 squares in the middle of the workspace: half squares 12 to 20 across, 12 to 18 down. */
+const house = () => rectangle(4, 3);
+
+/** The designer, its changes fed back to it as the page does. jsdom draws nothing: the canvas has no context. */
+function render(design: BuildingDesign = house()) {
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+  const fixture = TestBed.createComponent(BuildingDesigner);
+  fixture.componentRef.setInput('design', design);
+  const changes: BuildingDesign[] = [];
+  let dropped = 0;
+  fixture.componentInstance.changed.subscribe((d) => {
+    changes.push(d);
+    fixture.componentRef.setInput('design', d);
+  });
+  fixture.componentInstance.dropped.subscribe(() => dropped++);
+  fixture.detectChanges();
+  const el = fixture.nativeElement as HTMLElement;
+  const canvas = el.querySelector('canvas')!;
+  /** A pointer event at (x, y) in half squares: jsdom lays nothing out, so a half square is 16 pixels from 0. */
+  const pointer = (type: string, x: number, y: number, extra: MouseEventInit = {}) => {
+    canvas.dispatchEvent(
+      new MouseEvent(type, {
+        clientX: x * 16,
+        clientY: y * 16,
+        button: 0,
+        buttons: 1,
+        bubbles: true,
+        ...extra,
+      }),
+    );
+    fixture.detectChanges();
+  };
+  const click = (x: number, y: number, extra: MouseEventInit = {}) => {
+    pointer('pointerdown', x, y, extra);
+    pointer('pointerup', x, y, extra);
+  };
+  const tool = (label: string) => {
+    (el.querySelector(`button[aria-label="${label}"]`) as HTMLButtonElement).click();
+    fixture.detectChanges();
+  };
+  const key = (key: string, extra: KeyboardEventInit = {}) => {
+    canvas.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...extra }));
+    fixture.detectChanges();
+  };
+  const last = () => changes.at(-1)!;
+  const hint = () => el.querySelector('.hint')?.textContent?.trim();
+  return { fixture, el, changes, last, pointer, click, tool, key, hint, dropped: () => dropped };
+}
+
+describe('BuildingDesigner', () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => vi.restoreAllMocks());
+
+  it('adds squares where a drag starts outside the building, and takes them away where it starts inside', () => {
+    const { pointer, last, changes, key } = render();
+    // From the square right of the house (columns 10 and 11 of row 6), across two squares.
+    pointer('pointerdown', 21, 13);
+    pointer('pointermove', 23, 13);
+    pointer('pointermove', 23.5, 13.5);
+    pointer('pointerup', 23, 13);
+    expect(bounds(last())).toEqual({ left: 12, top: 12, right: 24, bottom: 18 });
+    // The whole drag is passed on once, when it ends.
+    expect(changes).toHaveLength(1);
+
+    pointer('pointerdown', 13, 13);
+    expect(changes).toHaveLength(1);
+    pointer('pointerup', 13, 13);
+    expect(floorAt(last(), 12, 12)).toBeNull();
+    // One undo takes back the whole drag that took the square away.
+    key('z', { ctrlKey: true });
+    expect(bounds(last())).toEqual({ left: 12, top: 12, right: 24, bottom: 18 });
+  });
+
+  it('draws a chain of inner walls, ended with Escape or the end-line key', () => {
+    const { tool, click, key, last } = render();
+    tool('Inner wall');
+    click(16, 12);
+    click(16.2, 15.9); // snapped to the half square, and kept straight down
+    click(19.6, 16);
+    expect(innerWalls(last())).toEqual([
+      { x1: 16, y1: 16, x2: 20, y2: 16 },
+      { x1: 16, y1: 12, x2: 16, y2: 16 },
+    ]);
+    // The corner of walls closes off the top right; the rest reaches round under it.
+    expect(rooms(last())).toHaveLength(2);
+
+    key('Escape');
+    click(14, 12);
+    const count = innerWalls(last()).length;
+    // A new first end: nothing is added until the second click.
+    expect(innerWalls(last())).toHaveLength(count);
+    key(' ');
+    click(14, 18);
+    expect(innerWalls(last())).toHaveLength(count);
+  });
+
+  it('puts doors and windows only along walls, saying so otherwise', () => {
+    const { tool, click, last, hint, changes } = render();
+    tool('Door');
+    click(14, 15);
+    click(16, 15);
+    expect(changes).toHaveLength(0);
+    expect(hint()).toContain('go along a wall');
+
+    tool('Window');
+    click(13, 12);
+    click(14, 12);
+    expect(last().openings).toContainEqual({ x1: 13, y1: 12, x2: 14, y2: 12, kind: 'WINDOW' });
+  });
+
+  it('gives a room the floor picked', () => {
+    const { tool, click, last, el, fixture } = render();
+    tool('Inner wall');
+    click(16, 12);
+    click(16, 18);
+    tool('Floor');
+    const floor = el.querySelector('select[name="floor"]') as HTMLSelectElement;
+    floor.value = 'd';
+    floor.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    click(18, 14);
+    expect(floorAt(last(), 19, 17)).toBe('d');
+    expect(floorAt(last(), 12, 12)).toBe('a');
+  });
+
+  it('erases walls whole, or with Shift the piece between the walls crossing them', () => {
+    const { tool, click, key, last } = render();
+    tool('Inner wall');
+    click(12, 15);
+    click(20, 15);
+    key('Escape');
+    click(16, 12);
+    click(16, 18);
+    tool('Erase');
+    click(13, 15, { shiftKey: true });
+    expect(innerWalls(last())).toEqual([
+      { x1: 16, y1: 15, x2: 20, y2: 15 },
+      { x1: 16, y1: 12, x2: 16, y2: 18 },
+    ]);
+    click(18, 15);
+    expect(innerWalls(last())).toEqual([{ x1: 16, y1: 12, x2: 16, y2: 18 }]);
+  });
+
+  it('undoes and redoes, with the keys or the buttons', () => {
+    const { tool, click, key, last, el, fixture } = render();
+    const undo = el.querySelector('button[aria-label="Undo"]') as HTMLButtonElement;
+    const redo = el.querySelector('button[aria-label="Redo"]') as HTMLButtonElement;
+    expect(undo.disabled).toBe(true);
+    tool('Inner wall');
+    click(16, 12);
+    click(16, 18);
+    expect(innerWalls(last())).toHaveLength(1);
+
+    key('z', { ctrlKey: true });
+    expect(innerWalls(last())).toHaveLength(0);
+    expect(redo.disabled).toBe(false);
+    key('z', { ctrlKey: true, shiftKey: true });
+    expect(innerWalls(last())).toHaveLength(1);
+    undo.click();
+    fixture.detectChanges();
+    expect(innerWalls(last())).toHaveLength(0);
+    redo.click();
+    fixture.detectChanges();
+    expect(innerWalls(last())).toHaveLength(1);
+  });
+
+  it('drops the design only once that is confirmed', () => {
+    const { el, fixture, dropped } = render();
+    const back = [...el.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('Back to a generated house'),
+    )!;
+    back.click();
+    fixture.detectChanges();
+    const dialog = el.querySelector('[role=dialog]')!;
+    expect(dialog.textContent).toContain('The design is dropped');
+    (dialog.querySelector('button.danger, button:last-of-type') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect(dropped()).toBe(1);
+  });
+
+  it('names the rooms of the plan for those who cannot see it', () => {
+    const { el } = render();
+    expect(el.querySelector('canvas')?.getAttribute('aria-label')).toBe(
+      'Plan of the building: 1 room',
+    );
+  });
+});
