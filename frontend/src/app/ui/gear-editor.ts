@@ -93,8 +93,8 @@ export function cleanGear(list: readonly Gear[], stats: readonly CampaignStat[])
         <button
           type="button"
           class="small"
-          [disabled]="!selected().size"
-          [title]="'Delete the ' + selected().size + ' selected'"
+          [disabled]="!selectedShown().size"
+          [title]="'Delete the ' + selectedShown().size + ' selected'"
           (click)="removeSelected()"
         >
           Delete
@@ -590,6 +590,14 @@ export class GearEditor {
     source: this.count,
     computation: () => new Set(),
   });
+  /**
+   * The selected pieces that the filter shows: the ones Delete removes. A piece ticked and then hidden by the filter
+   * stays ticked for when it shows again, but is not deleted unseen.
+   */
+  protected readonly selectedShown = computed<ReadonlySet<number>>(() => {
+    const gear = this.gear();
+    return new Set([...this.selected()].filter((i) => gear[i] && this.shown(gear[i])));
+  });
   protected readonly allShownSelected = computed(() => {
     const shown = this.gear()
       .map((g, i) => (this.shown(g) ? i : -1))
@@ -668,8 +676,9 @@ export class GearEditor {
     );
   }
 
+  /** Deletes the selected pieces the filter shows (see {@link selectedShown}). */
   protected removeSelected(): void {
-    const selected = this.selected();
+    const selected = this.selectedShown();
     this.gear.update((list) => list.filter((_, i) => !selected.has(i)));
   }
   protected readonly noun = computed(() => (this.weapons() ? 'weapon' : 'gear'));

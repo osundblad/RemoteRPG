@@ -40,4 +40,34 @@ describe('GearEditor', () => {
     fixture.detectChanges();
     expect(fixture.componentInstance.gear()[0].stats).toEqual([]);
   });
+  it('deletes only the selected pieces the filter shows, keeping one ticked and then hidden', () => {
+    const rope: Gear = { ...SHIELD, name: 'Rope', armor: [], stats: [], skills: [] };
+    const sword: Gear = { ...SHIELD, name: 'Sword', armor: [], stats: [], skills: [] };
+    const fixture = TestBed.createComponent(GearEditor);
+    fixture.componentRef.setInput('gear', [rope, sword]);
+    fixture.componentRef.setInput('stats', [STR]);
+    fixture.componentRef.setInput('compact', true);
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    const tick = (name: string) => {
+      const box = el.querySelector<HTMLInputElement>(`input[aria-label="Select ${name}"]`)!;
+      box.checked = true;
+      box.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+    };
+    const remove = () =>
+      [...el.querySelectorAll<HTMLButtonElement>('.selection button')].find(
+        (b) => b.textContent?.trim() === 'Delete',
+      )!;
+
+    tick('Rope');
+    fixture.componentRef.setInput('filter', 'sword');
+    fixture.detectChanges();
+    tick('Sword');
+    expect(remove().title).toBe('Delete the 1 selected');
+    remove().click();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.gear().map((g) => g.name)).toEqual(['Rope']);
+  });
 });
