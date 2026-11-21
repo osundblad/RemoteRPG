@@ -49,6 +49,18 @@ public class RequestBodyLimit extends OncePerRequestFilter {
         chain.doFilter(request.getContentLengthLong() < 0 ? new Limited(request, maxBytes) : request, response);
     }
 
+    /** Reading a body that did not say how large it was went past the limit. */
+    public static final class TooLarge extends IOException {
+        TooLarge(long maxBytes) {
+            super("The request is larger than " + maxBytes + " bytes");
+        }
+
+        /** Answers 413 Content Too Large, as a body that says it is too large gets at once. */
+        public void send(HttpServletResponse response) throws IOException {
+            response.sendError(HttpStatus.CONTENT_TOO_LARGE.value(), getMessage());
+        }
+    }
+
     /** A request whose body is read only up to the limit; reading past it fails, as a broken body does. */
     private static final class Limited extends HttpServletRequestWrapper {
         private final long maxBytes;
@@ -87,7 +99,7 @@ public class RequestBodyLimit extends OncePerRequestFilter {
                     private void count(int n) throws IOException {
                         read += n;
                         if (read > maxBytes) {
-                            throw new IOException("The request is larger than " + maxBytes + " bytes");
+                            throw new TooLarge(maxBytes);
                         }
                     }
 

@@ -27,19 +27,47 @@ public class CampaignOrder {
     private static final Pattern CAMPAIGN = Pattern.compile(
             "/sessions?/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})(/|$)");
 
-    private final ConcurrentMap<UUID, ReentrantLock> turns = new ConcurrentHashMap<>();
+    /**
+     * The campaigns whose turn is taken or waited for. A campaign is forgotten as soon as nobody holds or waits for its
+     * turn, so the ids of campaigns no longer played, or of none at all (any id in a path takes a turn, before the
+     * controller checks it), do not pile up.
+     */
+    private final ConcurrentMap<UUID, Turn> turns = new ConcurrentHashMap<>();
 
     /** Waits for the campaign's turn: until no other change to it is being handled. */
     public void lock(UUID sessionId) {
-        turns.computeIfAbsent(sessionId, _ -> new ReentrantLock(true)).lock();
+        // Counted in before waiting, in the map's own atomic step, so the turn is not forgotten while this thread waits
+        Turn turn = turns.compute(sessionId, (_, existing) -> {
+            Turn taken = existing == null ? new Turn() : existing;
+            taken.users++;
+            return taken;
+        });
+        turn.lock.lock();
     }
 
     /** Ends this thread's turn with the campaign, when it has one. */
     public void unlock(UUID sessionId) {
-        ReentrantLock turn = turns.get(sessionId);
-        if (turn != null && turn.isHeldByCurrentThread()) {
-            turn.unlock();
+        Turn turn = turns.get(sessionId);
+        if (turn == null || !turn.lock.isHeldByCurrentThread()) {
+            return;
         }
+        turn.lock.unlock();
+        turns.computeIfPresent(sessionId, (_, kept) -> --kept.users == 0 ? null : kept);
+    }
+
+    /** How many campaigns have their turn taken or waited for now. */
+    int remembered() {
+        return turns.size();
+    }
+
+    /**
+     * A campaign's turn, with how many takings of it have not ended yet: by threads holding it (once for each time they
+     * took it) or waiting for it. The count changes only inside the map's compute steps, which run one at a time for a
+     * campaign.
+     */
+    private static final class Turn {
+        private final ReentrantLock lock = new ReentrantLock(true);
+        private int users;
     }
 
     /** The campaign a destination such as /app/session/{id}/... or a path such as /api/sessions/{id}/... is about. */

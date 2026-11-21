@@ -1,6 +1,9 @@
 package se.eris.rrpg.remoterpg.ws;
 
 import jakarta.servlet.FilterChain;
+import jakarta.servlet.ReadListener;
+import jakarta.servlet.ServletInputStream;
+import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.Test;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.simp.stomp.StompCommand;
@@ -8,13 +11,27 @@ import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.util.unit.DataSize;
 import se.eris.rrpg.remoterpg.web.CampaignOrderFilter;
+import se.eris.rrpg.remoterpg.web.RequestBodyLimit;
 
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -157,5 +174,219 @@ class CampaignOrderTests {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/sessions/" + campaign + "/images");
         request.setContentType("multipart/form-data; boundary=x");
         return request;
+    }
+
+    @Test
+    void aCampaignIsForgottenOnceNobodyHoldsOrWaitsForItsTurn() throws Exception {
+        order.lock(campaign);
+        order.lock(campaign);
+        CompletableFuture<Void> waiting = onItsOwnThread(() -> {
+            order.lock(campaign);
+            order.unlock(campaign);
+        });
+        order.unlock(campaign);
+        assertThat(order.remembered()).isEqualTo(1);
+
+        order.unlock(campaign);
+        waiting.get(5, TimeUnit.SECONDS);
+        assertThat(order.remembered()).isZero();
+
+        order.unlock(other); // never taken: nothing to forget, nothing remembered
+        assertThat(order.remembered()).isZero();
+    }
+
+    /**
+     * Many threads taking and ending turns of the same few campaigns at once: never two in one campaign's turn (a turn
+     * forgotten while another thread waits for it would let the next one make a second), and nothing is left behind.
+     */
+    @Test
+    void manyThreadsTakingTurnsAtOnceNeverShareOne_andLeaveNothingBehind() throws Exception {
+        List<UUID> campaigns = List.of(campaign, other, UUID.randomUUID());
+        Map<UUID, AtomicInteger> inside = campaigns.stream()
+                .collect(Collectors.toMap(id -> id, _ -> new AtomicInteger()));
+        AtomicBoolean shared = new AtomicBoolean();
+        List<Future<?>> workers = new ArrayList<>();
+        try (ExecutorService threads = Executors.newFixedThreadPool(8)) {
+            for (int t = 0; t < 8; t++) {
+                int first = t;
+                workers.add(threads.submit(() -> {
+                    for (int i = 0; i < 3000; i++) {
+                        UUID id = campaigns.get((first + i) % campaigns.size());
+                        order.lock(id);
+                        try {
+                            if (inside.get(id).incrementAndGet() > 1) {
+                                shared.set(true);
+                            }
+                            Thread.onSpinWait();
+                            inside.get(id).decrementAndGet();
+                        } finally {
+                            order.unlock(id);
+                        }
+                    }
+                }));
+            }
+            for (Future<?> worker : workers) {
+                worker.get(30, TimeUnit.SECONDS);
+            }
+        }
+
+        assertThat(shared).isFalse();
+        assertThat(order.remembered()).isZero();
+    }
+
+    /** A change whose body, read to its end, counts {@code readToTheEnd} down. */
+    private MockHttpServletRequest change(byte[] body, CountDownLatch readToTheEnd) {
+        MockHttpServletRequest request = new MockHttpServletRequest("PUT", "/api/sessions/" + campaign + "/name") {
+            @Override
+            public ServletInputStream getInputStream() {
+                ByteArrayInputStream in = new ByteArrayInputStream(body);
+                return new ServletInputStream() {
+                    @Override
+                    public int read() {
+                        return ended(in.read());
+                    }
+
+                    @Override
+                    public int read(byte[] buffer, int offset, int length) {
+                        return ended(in.read(buffer, offset, length));
+                    }
+
+                    private int ended(int read) {
+                        if (read < 0) {
+                            readToTheEnd.countDown();
+                        }
+                        return read;
+                    }
+
+                    @Override
+                    public boolean isFinished() {
+                        return in.available() == 0;
+                    }
+
+                    @Override
+                    public boolean isReady() {
+                        return true;
+                    }
+
+                    @Override
+                    public void setReadListener(ReadListener listener) {
+                        throw new UnsupportedOperationException();
+                    }
+                };
+            }
+        };
+        request.setContentType("application/json");
+        return request;
+    }
+
+    /**
+     * The body is read before the change waits for its turn: a client slow to send it holds up only its own request.
+     * The handler still gets all of it, from the stream or the reader, with its length.
+     */
+    @Test
+    void aChangeOverHttpIsReadWholeBeforeItWaitsForTheTurn() throws Exception {
+        CampaignOrderFilter filter = new CampaignOrderFilter(order);
+        String json = "{\"name\":\"Slow line\"}";
+        CountDownLatch readToTheEnd = new CountDownLatch(1);
+        AtomicReference<String> fromStream = new AtomicReference<>();
+        AtomicReference<String> fromReader = new AtomicReference<>();
+        AtomicReference<Long> length = new AtomicReference<>();
+        FilterChain handler = (request, response) -> {
+            HttpServletRequest http = (HttpServletRequest) request;
+            fromStream.set(new String(http.getInputStream().readAllBytes(), StandardCharsets.UTF_8));
+            fromReader.set(http.getReader().lines().collect(Collectors.joining()));
+            length.set(http.getContentLengthLong());
+        };
+
+        CompletableFuture<Void> handled;
+        order.lock(campaign);
+        try {
+            handled = onItsOwnThread(() -> {
+                try {
+                    filter.doFilter(change(json.getBytes(StandardCharsets.UTF_8), readToTheEnd),
+                            new MockHttpServletResponse(), handler);
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            });
+            assertThat(readToTheEnd.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(handled).isNotDone();
+        } finally {
+            order.unlock(campaign);
+        }
+        handled.get(5, TimeUnit.SECONDS);
+
+        assertThat(fromStream.get()).isEqualTo(json);
+        assertThat(fromReader.get()).isEqualTo(json);
+        assertThat(length.get()).isEqualTo((long) json.length());
+        assertThat(order.remembered()).isZero();
+    }
+
+    /** A form's fields are read by the servlet container, before the turn; the request goes on as it is. */
+    @Test
+    void aFormsFieldsAreReadBeforeTheTurn() throws Exception {
+        CampaignOrderFilter filter = new CampaignOrderFilter(order);
+        CountDownLatch fieldsRead = new CountDownLatch(1);
+        MockHttpServletRequest form = new MockHttpServletRequest("POST", "/api/sessions/" + campaign + "/x") {
+            @Override
+            public Map<String, String[]> getParameterMap() {
+                fieldsRead.countDown();
+                return super.getParameterMap();
+            }
+        };
+        form.setContentType("application/x-www-form-urlencoded");
+        form.addParameter("name", "Form");
+        AtomicReference<String> seen = new AtomicReference<>();
+
+        CompletableFuture<Void> handled;
+        order.lock(campaign);
+        try {
+            handled = onItsOwnThread(() -> {
+                try {
+                    filter.doFilter(form, new MockHttpServletResponse(),
+                            (request, response) -> seen.set(request.getParameter("name")));
+                } catch (Exception e) {
+                    throw new IllegalStateException(e);
+                }
+            });
+            assertThat(fieldsRead.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(handled).isNotDone();
+        } finally {
+            order.unlock(campaign);
+        }
+        handled.get(5, TimeUnit.SECONDS);
+
+        assertThat(seen.get()).isEqualTo("Form");
+    }
+
+    /**
+     * A body that does not say how large it is and goes past the limit is refused with 413 while it is read, before the
+     * turn is taken; the handler never runs.
+     */
+    @Test
+    void aBodyPastTheLimitIsRefusedBeforeTheTurn() throws Exception {
+        RequestBodyLimit limit = new RequestBodyLimit(DataSize.ofBytes(16));
+        CampaignOrderFilter filter = new CampaignOrderFilter(order);
+        MockHttpServletRequest unsized = change(new byte[100], new CountDownLatch(1));
+        MockHttpServletRequest chunked = new MockHttpServletRequest("PUT", unsized.getRequestURI()) {
+            @Override
+            public ServletInputStream getInputStream() {
+                return unsized.getInputStream();
+            }
+
+            @Override
+            public long getContentLengthLong() {
+                return -1;
+            }
+        };
+        chunked.setContentType("application/json");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        AtomicBoolean handled = new AtomicBoolean();
+
+        limit.doFilter(chunked, response, (rq, rs) -> filter.doFilter(rq, rs, (r, s) -> handled.set(true)));
+
+        assertThat(response.getStatus()).isEqualTo(413);
+        assertThat(handled).isFalse();
+        assertThat(order.remembered()).isZero();
     }
 }

@@ -12,10 +12,15 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** A request body other than a file upload has a size limit, here 1 KB, whether or not it says how large it is. */
+/**
+ * A request body other than a file upload has a size limit, here 1 KB, whether or not it says how large it is; also a
+ * change to a campaign, whose body is read whole before the change takes the campaign's turn.
+ */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = "rrpg.max-body=1KB")
 class RequestBodyLimitHttpTests {
@@ -65,5 +70,43 @@ class RequestBodyLimitHttpTests {
         int status = create(HttpRequest.BodyPublishers.ofInputStream(() -> new ByteArrayInputStream(body)));
 
         assertThat(status).isIn(400, 413);
+    }
+
+    /** Creates a campaign, signed in as its GM, and returns its id. */
+    private String newCampaign() throws Exception {
+        HttpResponse<String> created = http.send(
+                HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/sessions"))
+                        .header("Content-Type", "application/json")
+                        .header("X-XSRF-TOKEN", xsrf())
+                        .POST(HttpRequest.BodyPublishers.ofString(campaign(0))).build(),
+                HttpResponse.BodyHandlers.ofString());
+        Matcher id = Pattern.compile("\"sessionId\":\"([^\"]+)\"").matcher(created.body());
+        assertThat(id.find()).as(created.body()).isTrue();
+        return id.group(1);
+    }
+
+    /** Renames the campaign with a name padded to the body's length, sent in chunks without saying how large it is. */
+    private HttpResponse<String> renameInChunks(String campaignId, int length) throws Exception {
+        String json = "{\"name\":\"Renamed\"}";
+        byte[] body = (json + " ".repeat(Math.max(0, length - json.length()))).getBytes(StandardCharsets.UTF_8);
+        return http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/sessions/" + campaignId
+                                + "/name"))
+                        .header("Content-Type", "application/json")
+                        .header("X-XSRF-TOKEN", xsrf())
+                        .PUT(HttpRequest.BodyPublishers.ofInputStream(() -> new ByteArrayInputStream(body))).build(),
+                HttpResponse.BodyHandlers.ofString());
+    }
+
+    @Test
+    void aChangeToACampaignIsReadWholeAndHandled() throws Exception {
+        HttpResponse<String> renamed = renameInChunks(newCampaign(), 1000);
+
+        assertThat(renamed.statusCode()).isEqualTo(200);
+        assertThat(renamed.body()).contains("Renamed");
+    }
+
+    @Test
+    void aChangeToACampaignPastTheLimitIsRefused() throws Exception {
+        assertThat(renameInChunks(newCampaign(), 2000).statusCode()).isEqualTo(413);
     }
 }
