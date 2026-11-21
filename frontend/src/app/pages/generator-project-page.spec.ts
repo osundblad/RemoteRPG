@@ -434,6 +434,31 @@ describe('GeneratorProjectPage', () => {
     });
   });
 
+  it('counts weight mods being typed as unsaved before the field is left, and saves them', async () => {
+    const { root, api, fixture, button, settle } = await render();
+    const more = root.querySelector('button[aria-label="More of row 1"]') as HTMLButtonElement;
+    more.click();
+    fixture.detectChanges();
+    expect(button('Save')!.disabled).toBe(true);
+
+    const mods = root.querySelector(
+      'textarea[aria-label="Weight mods of row 1"]',
+    ) as HTMLTextAreaElement;
+    mods.value = 'race:elf: *10';
+    mods.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.hasUnsavedChanges()).toBe(true);
+    expect(root.querySelector('.unsaved')).not.toBeNull();
+    expect(button('Save')!.disabled).toBe(false);
+    button('Save')!.click();
+    await settle();
+    expect(api.saveTable).toHaveBeenCalledWith('p1', 'paths', {
+      name: 'paths',
+      entries: [{ weight: 1, result: 'turns [direction]', weightMods: { 'race:elf': '*10' } }],
+    });
+  });
+
   it('saves a name typed with spaces trimmed and with underscores', async () => {
     const { root, api, fixture, button, settle } = await render();
     const name = root.querySelector('input[aria-label="Table name"]') as HTMLInputElement;

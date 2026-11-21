@@ -96,9 +96,10 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
             type="text"
             [attr.aria-label]="'Parameters set by ' + table().name"
             placeholder="weapon, race:elf"
-            [value]="(table().parameters ?? []).join(', ')"
+            [value]="shownText('parameters', (table().parameters ?? []).join(', '))"
             [readOnly]="readOnly()"
-            (change)="emit({ parameters: splitList(valueOf($event)) })"
+            (input)="emit({ parameters: splitList(typed('parameters', $event)) })"
+            (blur)="left('parameters')"
           />
           <span class="hint"
             >Comma separated list of parameters that are set whenever the table is rolled, before
@@ -111,9 +112,10 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
             rows="2"
             [attr.aria-label]="'Attributes of ' + table().name"
             placeholder="type: weapon"
-            [value]="formatAttributes(table().attributes)"
+            [value]="shownText('attributes', formatAttributes(table().attributes))"
             [readOnly]="readOnly()"
-            (change)="emit({ attributes: parseAttributes(valueOf($event)) })"
+            (input)="emit({ attributes: parseAttributes(typed('attributes', $event)) })"
+            (blur)="left('attributes')"
           ></textarea>
           <span class="hint">One per line, name: values. Added to every result of the table.</span>
         </label>
@@ -127,9 +129,10 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
           type="text"
           [attr.aria-label]="'Value of ' + shownName()"
           placeholder="value"
-          [value]="table().value ?? ''"
+          [value]="shownText('value', table().value ?? '')"
           [readOnly]="readOnly()"
-          (change)="emit({ value: valueOf($event).trim() || undefined })"
+          (input)="emit({ value: typed('value', $event).trim() || undefined })"
+          (blur)="left('value')"
         />
       </label>
       <p class="hint range-hint">
@@ -278,9 +281,12 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
                   rows="2"
                   [attr.aria-label]="'Attributes of row ' + (i + 1)"
                   placeholder="type: weapon, blade"
-                  [value]="formatAttributes(entry.attributes)"
+                  [value]="shownText(i + ':attributes', formatAttributes(entry.attributes))"
                   [readOnly]="readOnly()"
-                  (change)="setEntry(i, { attributes: parseAttributes(valueOf($event)) })"
+                  (input)="
+                    setEntry(i, { attributes: parseAttributes(typed(i + ':attributes', $event)) })
+                  "
+                  (blur)="left(i + ':attributes')"
                 ></textarea>
                 <span class="hint"
                   >One per line, name: values. Collected along the tables rolled.</span
@@ -292,9 +298,10 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
                   type="text"
                   [attr.aria-label]="'Parameters set by row ' + (i + 1)"
                   placeholder="race:elf, weapon"
-                  [value]="(entry.parameters ?? []).join(', ')"
+                  [value]="shownText(i + ':parameters', (entry.parameters ?? []).join(', '))"
                   [readOnly]="readOnly()"
-                  (change)="setEntry(i, { parameters: splitList(valueOf($event)) })"
+                  (input)="setEntry(i, { parameters: splitList(typed(i + ':parameters', $event)) })"
+                  (blur)="left(i + ':parameters')"
                 />
                 <span class="hint"
                   >Comma separated list of parameters that are set when the row is rolled; they
@@ -308,9 +315,12 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
                     rows="2"
                     [attr.aria-label]="'Weight mods of row ' + (i + 1)"
                     placeholder="race:elf: *10"
-                    [value]="formatPairs(entry.weightMods)"
+                    [value]="shownText(i + ':weightMods', formatPairs(entry.weightMods))"
                     [readOnly]="readOnly()"
-                    (change)="setEntry(i, { weightMods: parsePairs(valueOf($event)) })"
+                    (input)="
+                      setEntry(i, { weightMods: parsePairs(typed(i + ':weightMods', $event)) })
+                    "
+                    (blur)="left(i + ':weightMods')"
                   ></textarea>
                   <span class="hint">
                     One per line, parameter: =N, *N, *N/M, /N, +N, -N or X (never), while the
@@ -327,9 +337,10 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
                     step="1"
                     [attr.aria-label]="'Limit of row ' + (i + 1)"
                     placeholder="None"
-                    [value]="entry.limit ?? ''"
+                    [value]="shownText(i + ':limit', entry.limit?.toString() ?? '')"
                     [readOnly]="readOnly()"
-                    (change)="setLimit(i, $event)"
+                    (input)="setLimit(i, typed(i + ':limit', $event))"
+                    (blur)="left(i + ':limit')"
                   />
                 </label>
                 <label class="shared">
@@ -338,9 +349,10 @@ const RESULT = /^[^[\]]*(\[[\p{L}\p{N}_]+\][^[\]]*)*$/u;
                     rows="2"
                     [attr.aria-label]="'Shared limits of row ' + (i + 1)"
                     placeholder="a: 1"
-                    [value]="formatPairs(entry.limits)"
+                    [value]="shownText(i + ':limits', formatPairs(entry.limits))"
                     [readOnly]="readOnly()"
-                    (change)="setLimits(i, valueOf($event))"
+                    (input)="setLimits(i, typed(i + ':limits', $event))"
+                    (blur)="left(i + ':limits')"
                   ></textarea>
                 </label>
                 <span class="hint">
@@ -629,6 +641,37 @@ export class GeneratorTableEditor {
 
   protected readonly valueOf = valueOf;
 
+  /**
+   * The text being typed into a field the table holds parsed (attributes, parameters, weight mods, limits, the
+   * value), by field, while the field has the focus. The table follows the text at every key, so the change counts as
+   * unsaved at once; the field shows the text as typed until it is left, as showing the table's parsed form of half a
+   * line (e.g. "type:", which holds no attribute yet) would take what was typed away.
+   */
+  private readonly typing = signal<ReadonlyMap<string, string>>(new Map());
+
+  /** The field's text: as typed while it has the focus, else {@code formatted} from the table. */
+  protected shownText(field: string, formatted: string): string {
+    return this.typing().get(field) ?? formatted;
+  }
+
+  /** Keeps the field's text as typed, and gives it for the table. */
+  protected typed(field: string, event: Event): string {
+    const text = valueOf(event);
+    this.typing.update((typing) => new Map(typing).set(field, text));
+    return text;
+  }
+
+  /** The field is left: it shows the table's form of what was typed again. */
+  protected left(field: string): void {
+    if (this.typing().has(field)) {
+      this.typing.update((typing) => {
+        const next = new Map(typing);
+        next.delete(field);
+        return next;
+      });
+    }
+  }
+
   protected emit(changes: Partial<RandomTable>): void {
     const next: RandomTable = { ...this.table(), ...changes };
     if (!next.parameters?.length) {
@@ -661,8 +704,8 @@ export class GeneratorTableEditor {
     }
   }
 
-  protected setLimit(index: number, event: Event): void {
-    const text = valueOf(event).trim();
+  protected setLimit(index: number, typed: string): void {
+    const text = typed.trim();
     const value = Number(text);
     this.setEntry(index, {
       limit: text === '' || !Number.isFinite(value) ? undefined : Math.max(0, Math.round(value)),
