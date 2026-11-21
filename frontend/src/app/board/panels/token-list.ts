@@ -2,6 +2,7 @@ import {
   Component,
   computed,
   effect,
+  ElementRef,
   inject,
   input,
   linkedSignal,
@@ -23,6 +24,7 @@ import {
 import { experienceStepNames } from '../../core/experience';
 import { BoardActions } from '../../pages/board/board-actions';
 import { Icon } from '../../ui/icon';
+import { scrollToSelected } from '../../ui/scroll-into-list';
 import { Stepper } from '../../ui/stepper';
 import { StatesTip, TipAnchor } from '../states-tip';
 import { matchSheetSearch, sheetSearchEntries, sheetValue } from '../sheet-search';
@@ -717,6 +719,8 @@ export class TokenList {
   }
 
   constructor() {
+    // The selected PC/NPC's row is scrolled into view, unless its group is folded or the filters hide it.
+    scrollToSelected(this.selectedId, inject(ElementRef));
     effect(() => {
       const ids = this.tokenIds();
       if (this.searchOffered() && this.sheetQuery().trim()) {

@@ -1,9 +1,19 @@
-import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  ElementRef,
+  inject,
+  input,
+  output,
+  signal,
+} from '@angular/core';
 import { THUMBNAIL_SIZE } from '../../core/api.service';
 import { MapObject } from '../../core/models';
 import { BoardActions } from '../../pages/board/board-actions';
 import { Icon } from '../../ui/icon';
 import { ReorderHandle, ReorderRow, RowReorder } from '../../ui/row-reorder';
+import { scrollToSelected } from '../../ui/scroll-into-list';
 import { DescriptionTip } from '../description-tip';
 import { DescriptionView } from '../description-view';
 import { solidColor } from '../color-box';
@@ -383,6 +393,12 @@ export class ObjectPanel {
   }
 
   constructor() {
+    // The selected object's row (of several, the one picked last) is scrolled into view, unless the filter hides it.
+    // Keyed on the id alone: the object itself changes with every move of it, which must not scroll the list back.
+    scrollToSelected(
+      computed(() => this.selected()?.id ?? null),
+      inject(ElementRef),
+    );
     // Selecting an object closes the add form, so clearing the selection later does not bring it back.
     effect(() => {
       if (this.selected()) {

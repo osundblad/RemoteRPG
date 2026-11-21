@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ImageInfo, MapObject, UpdateObjectCommand } from '../../core/models';
 import { SettingsService } from '../../core/settings.service';
 import { provideBoardActions, providedBoardActions } from '../../../testing/board-actions';
@@ -835,6 +835,57 @@ describe('ObjectPanel', () => {
       // A row outside the selection still acts on its own object.
       button('Lock Barrel 1')!.click();
       expect(changes.at(-1)).toMatchObject({ objectId: 'o1', locked: true });
+    });
+
+    describe('the selected object', () => {
+      afterEach(() => vi.restoreAllMocks());
+
+      /** The list's visible part is the first 100 pixels; the selected row is far below them. */
+      function farDown() {
+        vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+          this: HTMLElement,
+        ) {
+          if (this.classList.contains('list')) {
+            return { top: 0, bottom: 100 } as DOMRect;
+          }
+          return (
+            this.getAttribute('aria-current') === 'true'
+              ? { top: 300, bottom: 330 }
+              : { top: 0, bottom: 30 }
+          ) as DOMRect;
+        });
+      }
+
+      it('is scrolled into view, the one picked last of several, but not again when it only moves', async () => {
+        farDown();
+        const objects = many(LIST_FILTER_FROM + 2);
+        const { fixture, el } = setupList(objects);
+        const list = el.querySelector('.list') as HTMLElement;
+        providedBoardActions().selectedObjectIds.set(new Set(['o2', 'o9']));
+        fixture.componentRef.setInput('selected', objects[8]);
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(list.scrollTop).toBe(234);
+        expect(el.querySelector('[aria-current="true"] .name')?.textContent).toBe('Barrel 9');
+
+        list.scrollTop = 0;
+        fixture.componentRef.setInput('selected', { ...objects[8], x: 500 });
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(list.scrollTop).toBe(0);
+      });
+
+      it('scrolls nothing when the filter hides it', async () => {
+        farDown();
+        const objects = many(LIST_FILTER_FROM + 2);
+        const { fixture, el, filter } = setupList(objects);
+        const list = el.querySelector('.list') as HTMLElement;
+        filter('chair');
+        fixture.componentRef.setInput('selected', objects[8]); // Barrel 9
+        fixture.detectChanges();
+        await fixture.whenStable();
+        expect(list.scrollTop).toBe(0);
+      });
     });
 
     it('lets players select one object only, with no lock button', () => {

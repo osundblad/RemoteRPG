@@ -90,8 +90,10 @@ controls it ("Controlled by" the player, or the GM for NPCs and PCs given to nob
 its weapons, states and wounds, and the GM sees a slashed eye on PCs
 whose vision is inactive (only with fog of war on). Click a row to select the token (the view stays where it is) and
 see its formatted description below the list; double-click it to also center the map on the token. With more than 10
-tokens a search field appears. A player with no PC on the shown map is told there that the GM gives them one (or that
-they can add their own with **+ PC**, when the GM lets players add tokens).
+tokens a search field appears. Selecting a PC/NPC, on the map or elsewhere, scrolls the list to show its row, unless
+its group (PCs or NPCs) is folded or the search or the GM's "only visible to players" filter hides it. A player with
+no PC on the shown map is told there that the GM gives them one (or that they can add their own with **+ PC**, when
+the GM lets players add tokens).
 
 The buttons at the end of a row:
 
@@ -234,6 +236,8 @@ them, dimmed when hidden from the players; players see the objects revealed to t
 in view). Resting the pointer on a row pops up the object's formatted description. Click a row to select the object
 and see its name and formatted description below the list; double-click it to also center the map on it. With more
 than ten objects, a **Filter objects** field above the list shows only those whose name contains what you type.
+Selecting an object on the map scrolls the list to show its row (of several selected, the one picked last), unless
+the filter hides it.
 
 The GM can select several objects, in the list or on the map; both show the same selection, outlined on the map.
 In the list, Ctrl+click (Cmd+click on a Mac) adds or takes away one, and Shift+click selects the range from the last
