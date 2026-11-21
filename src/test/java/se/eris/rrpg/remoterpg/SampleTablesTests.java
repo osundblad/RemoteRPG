@@ -55,9 +55,9 @@ class SampleTablesTests {
 
     @Test
     void listsTheSampleSetsOfTheSystemsThatHaveTables() {
-        // systems/Drakar & Demoner/tables: four tables (.json) and two forms (.yaml, in its forms folder); RuneQuest has
+        // systems/Drakar & Demoner/tables: five tables (.json) and two forms (.yaml, in its forms folder); RuneQuest has
         // none yet.
-        assertThat(samples.list(gm)).containsExactly(new SampleSetDto(DND, 4, 2));
+        assertThat(samples.list(gm)).containsExactly(new SampleSetDto(DND, 5, 2));
     }
 
     @Test
@@ -70,7 +70,7 @@ class SampleTablesTests {
         assertThat(result.toFix()).isEmpty();
         assertThat(result.undecided()).isEmpty();
         List<GeneratorTableSummaryDto> tables = generator.tables(gm, OWNER, project);
-        assertThat(tables).hasSize(4).allSatisfy(t -> assertThat(t.problem()).isNull());
+        assertThat(tables).hasSize(5).allSatisfy(t -> assertThat(t.problem()).isNull());
         assertThat(generator.forms(gm, OWNER, project)).extracting(GeneratorFormSummaryDto::name)
                 .containsExactlyInAnyOrder("krokodil.yaml", "orch normal.yaml");
         assertThat(generator.roll(gm, OWNER, project, new GeneratorRollRequest(tables.getFirst().name(), 1, List.of(),
