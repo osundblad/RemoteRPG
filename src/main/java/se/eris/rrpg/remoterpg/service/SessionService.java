@@ -95,6 +95,7 @@ public class SessionService {
     private final CampaignSkills campaignSkills;
     private final CampaignGears campaignGears;
     private final DiceRolls diceRolls;
+    private final SheetLayouts sheetLayouts;
     private final AppUserRepository users;
     private final Users userService;
 
@@ -104,8 +105,9 @@ public class SessionService {
                           StoredImageRepository images, FogService fog, PresenceService presence,
                           CampaignStates campaignStates, HitLocations hitLocations, CampaignStats campaignStats,
                           CampaignSkills campaignSkills, CampaignGears campaignGears, DiceRolls diceRolls,
-                          AppUserRepository users, Users userService) {
+                          AppUserRepository users, Users userService, SheetLayouts sheetLayouts) {
         this.userService = userService;
+        this.sheetLayouts = sheetLayouts;
         this.diceRolls = diceRolls;
         this.users = users;
         this.campaignGears = campaignGears;
@@ -239,6 +241,7 @@ public class SessionService {
         fog.removeMaps(mapIds);
         presence.removeSession(sessionId);
         diceRolls.forget(sessionId);
+        sheetLayouts.forget(sessionId);
         return members;
     }
 
@@ -646,7 +649,8 @@ public class SessionService {
                 campaignGears.list(sessionId),
                 session.getRules().derivedValues(),
                 session.getRules().tablesProjectIds(),
-                diceRolls.visibleTo(actor, sessionId, asPlayers));
+                diceRolls.visibleTo(actor, sessionId, asPlayers),
+                sheetLayouts.get(sessionId));
     }
 
     /**

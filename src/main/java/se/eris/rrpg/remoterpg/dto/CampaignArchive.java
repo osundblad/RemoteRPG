@@ -29,7 +29,8 @@ import java.util.UUID;
  * had modifiers; those show them as CHEVRON. {@code gear}, the library of gear, is missing from archives made before
  * gear; those get none. {@code weapons}, the library's weapons, is missing from archives made before weapons.
  * {@code derivedValues} is missing from archives made before sheets had values worked out from their stats; those
- * get none.
+ * get none. {@code sheetLayout} is how the sheets are laid out, missing (the default layout) from archives made before
+ * sheets had layouts and from campaigns using the default.
  */
 public record CampaignArchive(
         int formatVersion,
@@ -51,7 +52,8 @@ public record CampaignArchive(
         StatModifierStyle statModifierStyle,
         List<GearEntry> gear,
         List<GearEntry> weapons,
-        List<DerivedValue> derivedValues) {
+        List<DerivedValue> derivedValues,
+        SheetLayoutNode sheetLayout) {
 
     public static final int FORMAT_VERSION = 1;
 

@@ -36,6 +36,7 @@ describe('CampaignSettingsFile', () => {
   let saveCampaignStats: ReturnType<typeof vi.fn>;
   let saveCampaignSkills: ReturnType<typeof vi.fn>;
   let saveCampaignGear: ReturnType<typeof vi.fn>;
+  let saveSheetLayout: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     saveCampaignStats = vi.fn(async () => undefined);
@@ -43,6 +44,7 @@ describe('CampaignSettingsFile', () => {
     saveCampaignStates = vi.fn(async () => undefined);
     saveHitPoints = vi.fn(async () => undefined);
     saveCampaignGear = vi.fn(async () => undefined);
+    saveSheetLayout = vi.fn(async () => undefined);
   });
 
   /** The component, on a page with {@link UnsavedDrafts} when {@code onPage}. */
@@ -63,6 +65,7 @@ describe('CampaignSettingsFile', () => {
           saveCampaignStates,
           saveHitPoints,
           saveCampaignGear,
+          saveSheetLayout,
         }),
       ],
     });
@@ -133,10 +136,37 @@ describe('CampaignSettingsFile', () => {
       armorEnabled: false,
     });
     expect(saveCampaignGear).toHaveBeenCalledWith([]);
+    expect(saveSheetLayout).toHaveBeenCalledWith(null); // the file has none: the default layout
     // In the green of what worked (.saved), without a class that would mute it.
     const done = root.querySelector('[role=status]');
     expect(done?.textContent).toBe('Replaced; left out: nonsense.');
     expect([...done!.classList]).toEqual(['saved']);
+  });
+
+  it("replaces the sheet layout last, with the file's skill groups", async () => {
+    const { upload, button, settle } = create();
+    await upload(
+      'skills:\n  # Combat\n  - Sword\nsheet layout:\n  - row: [stats, Combat]\n  - weapons\n',
+    );
+    button('Replace').click();
+    await settle();
+
+    expect(saveSheetLayout).toHaveBeenCalledWith({
+      kind: 'column',
+      children: [
+        {
+          kind: 'row',
+          children: [
+            { kind: 'block', part: 'stats' },
+            { kind: 'block', part: 'skills:Combat' },
+          ],
+        },
+        { kind: 'block', part: 'weapons' },
+      ],
+    });
+    expect(saveSheetLayout.mock.invocationCallOrder[0]).toBeGreaterThan(
+      saveCampaignSkills.mock.invocationCallOrder[0],
+    );
   });
 
   it('changes nothing when cancelled, or when the file is not a settings file', async () => {

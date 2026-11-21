@@ -1,6 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
+import { map, Observable } from 'rxjs';
 import { tabParticipant } from './tab-login';
 import {
   MapState,
@@ -27,6 +27,7 @@ import {
   SheetInput,
   StatModifierStyle,
   DerivedValue,
+  SheetLayout,
 } from './models';
 
 /** Where the browser is sent to start the Google sign-in (a server redirect, not an XHR). */
@@ -492,6 +493,13 @@ export class ApiService {
       skills,
       trackExperience,
     });
+  }
+
+  /** GM: saves how the campaign's sheets are laid out (null: the default layout); answers with it as stored. */
+  saveSheetLayout(sessionId: string, layout: SheetLayout | null): Observable<SheetLayout | null> {
+    return this.http
+      .put<{ layout: SheetLayout | null }>(`/api/sessions/${sessionId}/sheet-layout`, { layout })
+      .pipe(map((saved) => saved.layout ?? null));
   }
 
   /** Every sheet the viewer may see: the GM all, a player those of the PCs they control. */

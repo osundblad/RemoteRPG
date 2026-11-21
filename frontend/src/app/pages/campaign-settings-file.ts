@@ -17,6 +17,7 @@ import {
   Gear,
   GearInput,
   HitPoints,
+  SheetLayout,
   StatModifierStyle,
 } from '../core/models';
 import { downloadText, sheetFileName } from '../core/sheet-yaml';
@@ -116,6 +117,7 @@ export class CampaignSettingsFile {
     gear: GearInput[];
     weapons: GearInput[];
     derivedValues: DerivedValue[];
+    sheetLayout: SheetLayout | null;
     ignored: string[];
   } | null>(null);
   protected readonly saving = signal(false);
@@ -133,7 +135,7 @@ export class CampaignSettingsFile {
       ? ' Unsaved changes in the sections below are discarded.'
       : '';
     return (
-      `The stats, skills, PC/NPC states, hit points, gear and weapons are replaced by those in ${p.fileName}. ` +
+      `The stats, skills, PC/NPC states, hit points, gear, weapons and sheet layout are replaced by those in ${p.fileName}. ` +
       `Stats and hit locations not in it are taken off every sheet, and states not in it off every PC and NPC; ` +
       `sheets keep their values in skills not in it, and their gear and weapons.${left}${unsaved}`
     );
@@ -155,6 +157,7 @@ export class CampaignSettingsFile {
         board.statModifierStyle ?? 'CHEVRON',
         board.gear ?? [],
         board.derivedValues ?? [],
+        board.sheetLayout ?? null,
       ),
     );
   }
@@ -222,6 +225,8 @@ export class CampaignSettingsFile {
         ...p.gear.map((g) => fromFile(g, false)),
         ...p.weapons.map((g) => fromFile(g, true)),
       ]);
+      replaced.push('gear');
+      await this.campaignCommands.saveSheetLayout(p.sheetLayout);
       this.done.set(p.ignored.length ? `Replaced; left out: ${p.ignored.join(', ')}.` : 'Replaced');
     } catch (e) {
       const why = errorText(e, 'Could not replace the settings.');

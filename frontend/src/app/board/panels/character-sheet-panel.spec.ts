@@ -1510,4 +1510,118 @@ describe('CharacterSheetPanel', () => {
       ).toEqual(['', '', 'HP', '']);
     });
   });
+  describe('layout', () => {
+    beforeEach(() => localStorage.removeItem('rrpg.sheet.foldedSections'));
+
+    const headings = (root: Element) =>
+      [...root.querySelectorAll('app-sheet-section .section-head .heading')].map((h) =>
+        h.textContent?.trim(),
+      );
+    const groupedSkills = [
+      { id: 'k1', name: 'Dodge', group: false },
+      { id: 'k2', name: 'Combat', group: true },
+      { id: 'k3', name: 'Broadsword', group: false },
+    ];
+
+    it("keeps today's order by default, the parts one below the other", async () => {
+      loadSheet.mockResolvedValue(sheet({ gear: [dragonskin, sword] }));
+      const { root } = await create();
+
+      expect(headings(root)).toEqual(['Stats', 'Skills', 'Hit points', 'Gear/Effects', 'Weapons']);
+      expect(root.querySelectorAll('.layout.row')).toHaveLength(0);
+    });
+
+    it("puts the parts in the campaign's rows, with their widths, and what it leaves out below", async () => {
+      loadSheet.mockResolvedValue(sheet({ gear: [sword] }));
+      const { root, fixture, settle } = await create();
+      fixture.componentRef.setInput('layout', {
+        kind: 'column',
+        children: [
+          {
+            kind: 'row',
+            children: [
+              { kind: 'block', part: 'weapons', size: { mode: 'fixed', value: 300 } },
+              { kind: 'block', part: 'stats', columns: 2 },
+            ],
+          },
+        ],
+      });
+      await settle();
+
+      const row = root.querySelector('.layout.row')!;
+      expect(headings(row)).toEqual(['Weapons', 'Stats']);
+      const [weapons, statsCell] = [...row.querySelectorAll<HTMLElement>(':scope > .cell')];
+      expect(weapons.style.flex).toBe('0 0 300px');
+      expect(statsCell.style.getPropertyValue('--block-columns')).toBe('repeat(2, minmax(0, 1fr))');
+      expect(headings(root)).toEqual(['Weapons', 'Stats', 'Skills', 'Hit points']);
+    });
+
+    it("shows a skill group placed on its own with its skills, and the others' under Skills", async () => {
+      loadSheet.mockResolvedValue(
+        sheet({
+          skills: [
+            { name: 'Broadsword', value: 55 },
+            { name: 'Dodge', value: 30 },
+          ],
+        }),
+      );
+      const { root, fixture, settle } = await create();
+      fixture.componentRef.setInput('skills', groupedSkills);
+      await settle();
+      const skillNames = (section: Element | undefined) =>
+        [...(section?.querySelectorAll('.skill-name') ?? [])].map((n) => n.textContent?.trim());
+      const section = (heading: string) =>
+        [...root.querySelectorAll('app-sheet-section')].find(
+          (s) => s.querySelector('.heading')?.textContent?.trim() === heading,
+        );
+      // Not placed: every skill under Skills, as before.
+      expect(skillNames(section('Skills'))).toEqual(['Broadsword', 'Dodge']);
+
+      fixture.componentRef.setInput('layout', {
+        kind: 'column',
+        children: [{ kind: 'block', part: 'skills:Combat' }],
+      });
+      await settle();
+
+      expect(headings(root)[0]).toBe('Combat');
+      expect(skillNames(section('Combat'))).toEqual(['Broadsword']);
+      expect(skillNames(section('Skills'))).toEqual(['Dodge']);
+    });
+
+    it('shows the derived values of the skills in the last group placed when Skills has none', async () => {
+      loadSheet.mockResolvedValue(
+        sheet({
+          skills: [{ name: 'Broadsword', value: 55 }],
+          values: [{ name: 'Bonus', section: 'skills', value: '+1' }],
+        }),
+      );
+      const { root, fixture, settle } = await create();
+      fixture.componentRef.setInput('skills', groupedSkills);
+      fixture.componentRef.setInput('layout', {
+        kind: 'column',
+        children: [{ kind: 'block', part: 'skills:Combat' }],
+      });
+      await settle();
+
+      expect(headings(root)).not.toContain('Skills');
+      expect(root.querySelector('app-sheet-section')?.textContent).toContain('Bonus');
+    });
+
+    it('opens the sheet in a window from the button by the pencil, where there is one', async () => {
+      const { root, fixture, settle } = await create();
+      const button = () =>
+        root.querySelector<HTMLButtonElement>('button[aria-label="Open the sheet in a window"]');
+      expect(button()).toBeNull();
+      const openSheetWindow = vi.fn();
+      (TestBed.inject(BoardActions) as unknown as Record<string, unknown>)['openSheetWindow'] =
+        openSheetWindow;
+
+      fixture.componentRef.setInput('canOpenWindow', true);
+      await settle();
+      button()!.click();
+
+      expect(openSheetWindow).toHaveBeenCalledWith('t1');
+      expect(root.querySelector('button.corner')?.getAttribute('aria-label')).toBe('Edit sheet');
+    });
+  });
 });

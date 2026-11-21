@@ -31,6 +31,8 @@ public enum EventType {
     STATS_CHANGED,
     SKILLS_CHANGED,
     GEAR_CHANGED,
+    /** How the campaign's character sheets are laid out changed. */
+    SHEET_LAYOUT_CHANGED,
     SHEET_CHANGED,
     PARTICIPANT_JOINED,
     PARTICIPANT_CONNECTED,

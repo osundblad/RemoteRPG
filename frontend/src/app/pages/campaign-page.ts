@@ -8,6 +8,7 @@ import { CampaignGearEditor } from './campaign-gear-editor';
 import { CampaignArchive } from './campaign-archive';
 import { CampaignNameEditor } from './campaign-name-editor';
 import { CampaignSettingsFile } from './campaign-settings-file';
+import { CampaignSheetLayoutEditor } from './campaign-sheet-layout-editor';
 import { CampaignSkillsEditor } from './campaign-skills-editor';
 import { CampaignStatesEditor } from './campaign-states-editor';
 import { CampaignStatsEditor } from './campaign-stats-editor';
@@ -15,8 +16,16 @@ import { HitLocationsEditor } from './hit-locations-editor';
 import { SECTION_HEADING_STYLES } from './page-styles';
 
 /** The sections of the page, folded open and closed. */
-type Fold = 'states' | 'hitPoints' | 'stats' | 'derived' | 'skills' | 'gear';
-const FOLDS: readonly Fold[] = ['states', 'hitPoints', 'stats', 'derived', 'skills', 'gear'];
+type Fold = 'states' | 'hitPoints' | 'stats' | 'derived' | 'skills' | 'gear' | 'layout';
+const FOLDS: readonly Fold[] = [
+  'states',
+  'hitPoints',
+  'stats',
+  'derived',
+  'skills',
+  'gear',
+  'layout',
+];
 
 /** The open sections, kept for this browser tab (sessionStorage survives a reload) so the page opens as it was left. */
 const OPEN_KEY = 'rrpg.campaignView';
@@ -35,7 +44,7 @@ function storeOpen(open: readonly Fold[]): void {
 /**
  * GM: what is saved for the campaign and used by everybody in it, apart from the preferences each user keeps in their
  * own browser (the Settings page): its name, and the rules every character sheet follows (PC/NPC states, hit points,
- * stats, derived values, skills and the gear library). Each section is saved on its own; leaving the page or closing
+ * stats, derived values, skills, the gear library and the sheet layout). Each section is saved on its own; leaving the page or closing
  * the tab with one unsaved asks first ({@link UnsavedDrafts}, and {@link unsavedChangesGuard} on its route).
  */
 @Component({
@@ -46,6 +55,7 @@ function storeOpen(open: readonly Fold[]): void {
     CampaignGearEditor,
     CampaignNameEditor,
     CampaignSettingsFile,
+    CampaignSheetLayoutEditor,
     CampaignArchive,
     CampaignStatesEditor,
     CampaignSkillsEditor,
@@ -158,6 +168,18 @@ function storeOpen(open: readonly Fold[]): void {
             />
           </summary>
           <app-campaign-gear-editor />
+        </details>
+        <details class="fold" [open]="open().has('layout')" (toggle)="setOpen('layout', $event)">
+          <summary class="heading">
+            <h2>Sheet layout</h2>
+            <app-info-tip
+              (click)="$event.preventDefault()"
+              tipId="sheet-layout-info"
+              label="About the sheet layout"
+              text="Where the parts of every PC and NPC sheet go: stats, skills and each skill group, hit points, gear and weapons, side by side in rows or one below the other. The sheet window over the board shows the rows side by side; the narrow Sheet section wraps them."
+            />
+          </summary>
+          <app-campaign-sheet-layout-editor />
         </details>
       </div>
     </main>

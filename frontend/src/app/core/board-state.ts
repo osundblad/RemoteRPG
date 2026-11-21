@@ -67,6 +67,7 @@ const CAMPAIGN_EVENTS = new Set([
   'STATS_CHANGED',
   'SKILLS_CHANGED',
   'GEAR_CHANGED',
+  'SHEET_LAYOUT_CHANGED',
   'PARTICIPANT_JOINED',
   'PARTICIPANT_CONNECTED',
   'PARTICIPANT_AWAY',
@@ -134,6 +135,8 @@ function applyCampaignEvent(state: BoardState, event: BoardEvent): BoardState {
       };
     case 'GEAR_CHANGED':
       return { ...state, gear: event.gear ?? state.gear };
+    case 'SHEET_LAYOUT_CHANGED':
+      return { ...state, sheetLayout: event.sheetLayout ?? null };
     case 'PARTICIPANT_JOINED':
       return event.participant
         ? {

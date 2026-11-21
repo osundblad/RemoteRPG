@@ -33,13 +33,14 @@ export interface SkillRow extends ChangedValue {
     :host {
       display: contents;
     }
+    /* A block of the sheet's layout may put the skills in columns. */
     .skills {
       list-style: none;
       margin: 0;
       padding: 0;
-      display: flex;
-      flex-direction: column;
-      gap: var(--space-2xs);
+      display: grid;
+      grid-template-columns: var(--block-columns, minmax(0, 1fr));
+      gap: var(--space-2xs) var(--space-md);
       font-size: var(--text-sm);
     }
     .skills li {

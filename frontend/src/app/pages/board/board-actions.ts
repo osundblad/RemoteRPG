@@ -1,4 +1,4 @@
-import { inject, Injectable, Signal } from '@angular/core';
+import { inject, Injectable, Signal, signal } from '@angular/core';
 import { Bounds } from '../../board/board-growth';
 import { NewObject, ObjectPictureFile } from '../../board/panels/object-panel';
 import { PlacementKind } from '../../board/placement-areas';
@@ -352,6 +352,21 @@ export class BoardActions {
   /** A + or - by a skill: adds experience (negative: takes some away), held when the GM gives it. */
   addExperience(tokenId: string, skill: string, add: number): Promise<void> {
     return this.sheetCommands.addExperience(tokenId, skill, add);
+  }
+
+  /** The tokens whose sheets are open in windows of their own, the one used last at the end (drawn on top). */
+  private readonly openSheets = signal<readonly string[]>([]);
+  readonly sheetWindows: Signal<readonly string[]> = this.openSheets.asReadonly();
+
+  /** Opens a token's sheet in a window of its own, or brings its window to the front. */
+  openSheetWindow(tokenId: string): void {
+    if (this.openSheets().at(-1) !== tokenId) {
+      this.openSheets.update((ids) => [...ids.filter((id) => id !== tokenId), tokenId]);
+    }
+  }
+
+  closeSheetWindow(tokenId: string): void {
+    this.openSheets.update((ids) => ids.filter((id) => id !== tokenId));
   }
 
   /** The real role: the GM's experience changes on a sheet are held back from the player until granted. */

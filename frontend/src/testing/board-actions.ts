@@ -6,16 +6,17 @@ import { BoardActions } from '../app/pages/board/board-actions';
 
 // A helper for the specs, outside any spec file (see zip.ts): the panels' stand-in for the board page's BoardActions.
 
-type Actions = Omit<BoardActions, 'isGm' | 'changedSheet' | 'editingAreas'>;
+type Actions = Omit<BoardActions, 'isGm' | 'changedSheet' | 'editingAreas' | 'sheetWindows'>;
 
 /**
- * BoardActions with every action a mock, and the GM role, the latest sheet change and whether the placement areas are
- * being edited as signals a spec sets.
+ * BoardActions with every action a mock, and the GM role, the latest sheet change, whether the placement areas are
+ * being edited and the open sheet windows as signals a spec sets.
  */
 export type BoardActionsDouble = { [K in keyof Actions]: Mock<Actions[K]> } & {
   isGm: WritableSignal<boolean>;
   changedSheet: WritableSignal<CharacterSheet | null>;
   editingAreas: WritableSignal<boolean>;
+  sheetWindows: WritableSignal<readonly string[]>;
 };
 
 /** Says that a spec reached a sheet it did not set up, as the real store does without a campaign. */
@@ -101,6 +102,9 @@ export function boardActionsDouble(): BoardActionsDouble {
     grantHeldExperience: vi.fn(noSheet),
     setSheetGearActive: vi.fn(noSheet),
     setSheetWeaponDurability: vi.fn(noSheet),
+    sheetWindows: signal<readonly string[]>([]),
+    openSheetWindow: vi.fn(),
+    closeSheetWindow: vi.fn(),
   };
 }
 

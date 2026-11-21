@@ -9,6 +9,7 @@ import {
   DerivedValue,
   Gear,
   HitPoints,
+  SheetLayout,
   StatModifierStyle,
 } from './sheet';
 
@@ -42,6 +43,8 @@ export interface BoardSnapshot {
   tablesProjectIds?: string[];
   /** The campaign's recent rolls the viewer may see, oldest first (missing: none). */
   rolls?: Roll[];
+  /** How the campaign's sheets are laid out (null or missing: the default layout). */
+  sheetLayout?: SheetLayout | null;
 }
 
 export type BoardEventType =
@@ -75,6 +78,7 @@ export type BoardEventType =
   | 'STATS_CHANGED'
   | 'SKILLS_CHANGED'
   | 'GEAR_CHANGED'
+  | 'SHEET_LAYOUT_CHANGED'
   | 'SHEET_CHANGED'
   | 'PARTICIPANT_JOINED'
   | 'PARTICIPANT_CONNECTED'
@@ -155,4 +159,6 @@ export interface BoardEvent {
   sheet?: CharacterSheet | null;
   /** Set for GEAR_CHANGED: the campaign's new library of gear. */
   gear?: Gear[] | null;
+  /** For SHEET_LAYOUT_CHANGED: how the campaign's sheets are now laid out (null: the default layout). */
+  sheetLayout?: SheetLayout | null;
 }

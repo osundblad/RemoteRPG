@@ -34,6 +34,7 @@ import se.eris.rrpg.remoterpg.dto.MoveObjectCommand;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.NoteDto;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
+import se.eris.rrpg.remoterpg.dto.SheetLayoutNode;
 import se.eris.rrpg.remoterpg.dto.SessionSettings;
 import se.eris.rrpg.remoterpg.dto.SetVisionCommand;
 import se.eris.rrpg.remoterpg.dto.StrokeDto;
@@ -52,6 +53,7 @@ import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.ArchiveService;
+import se.eris.rrpg.remoterpg.service.SheetLayouts;
 import se.eris.rrpg.remoterpg.service.BoardSettings;
 import se.eris.rrpg.remoterpg.service.DrawingCommands;
 import se.eris.rrpg.remoterpg.service.NoteCommands;
@@ -142,6 +144,8 @@ class ArchiveTests {
     ImageService images;
     @Autowired
     ArchiveService archives;
+    @Autowired
+    SheetLayouts sheetLayouts;
     @Autowired
     GameSessionRepository sessionRepository;
     @Autowired
@@ -646,6 +650,43 @@ class ArchiveTests {
         assertThat(hitPoints.defaultTable().die()).isEqualTo(24);
         assertThat(hitPoints.defaultTable().locations()).hasSize(7);
         assertThat(hitPoints.defaultTable().totalBox()).isEqualTo(HitLocations.DEFAULT_TOTAL_BOX);
+    }
+
+    @Test
+    void theSheetLayoutComesBack_andArchivesWithoutOneGetTheDefault() throws IOException {
+        campaignSkills.update(gm, sessionId, new UpdateCampaignSkillsRequest(List.of(
+                new CampaignSkillDto(null, "Combat", true), new CampaignSkillDto(null, "Dodge", false))));
+        SheetLayoutNode layout = SheetLayoutNode.group(SheetLayoutNode.COLUMN, null, List.of(
+                SheetLayoutNode.group(SheetLayoutNode.ROW, null, List.of(
+                        SheetLayoutNode.block("stats", 2, null),
+                        SheetLayoutNode.block("skills:Combat", null, new SheetLayoutNode.Size("fixed", 240)))),
+                SheetLayoutNode.block("weapons", null, null)));
+        sheetLayouts.update(gm, sessionId, layout);
+
+        SessionInfo imported = importArchive(new ByteArrayInputStream(export(sessionId)));
+        ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
+        assertThat(sessions.snapshot(newGm, imported.sessionId()).sheetLayout()).isEqualTo(layout);
+
+        SessionInfo older = importArchive(new ByteArrayInputStream(rewrite(export(sessionId), campaign -> {
+            campaign.remove("sheetLayout");
+            return campaign;
+        })));
+        ParticipantPrincipal olderGm = new ParticipantPrincipal(older.participantId(), older.sessionId(), Role.GM);
+        assertThat(sessions.snapshot(olderGm, older.sessionId()).sheetLayout()).isNull();
+    }
+
+    @Test
+    void anArchiveWhoseSheetLayoutPlacesAMissingSkillGroupIsRefused() throws IOException {
+        sheetLayouts.update(gm, sessionId, SheetLayoutNode.group(SheetLayoutNode.COLUMN, null,
+                List.of(SheetLayoutNode.block("stats", null, null))));
+        byte[] archive = rewrite(export(sessionId), campaign -> {
+            ObjectNode block = (ObjectNode) campaign.get("sheetLayout").get("children").get(0);
+            block.put("part", "skills:Lore");
+            return campaign;
+        });
+
+        assertThatThrownBy(() -> importArchive(new ByteArrayInputStream(archive)))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("no part skills:Lore");
     }
 
     @Test

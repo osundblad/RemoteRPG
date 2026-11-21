@@ -72,6 +72,18 @@ describe('BoardActions', () => {
     expect(actions.contentBounds()).toEqual({ minX: 1, minY: 2, maxX: 3, maxY: 4 });
   });
 
+  it('keeps which sheets are open in windows, the one opened or used last at the end', () => {
+    const { actions } = setup();
+    actions.openSheetWindow('t1');
+    actions.openSheetWindow('t2');
+    expect(actions.sheetWindows()).toEqual(['t1', 't2']);
+
+    actions.openSheetWindow('t1');
+    expect(actions.sheetWindows()).toEqual(['t2', 't1']);
+    actions.closeSheetWindow('t2');
+    expect(actions.sheetWindows()).toEqual(['t1']);
+  });
+
   it('hands out image loaders and URLs that keep working when passed on', async () => {
     const { actions, store } = setup();
     const { imageUrl, loadTokenImages } = actions;

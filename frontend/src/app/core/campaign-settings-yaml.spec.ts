@@ -196,6 +196,7 @@ describe('campaign settings files', () => {
       gear: [],
       weapons: [],
       derivedValues: [],
+      sheetLayout: null,
       ignored: [],
     });
   });
@@ -289,6 +290,7 @@ describe('campaign settings files', () => {
       gear: [],
       weapons: [],
       derivedValues: [],
+      sheetLayout: null,
       ignored: [],
     });
   });
@@ -357,6 +359,7 @@ describe('campaign settings files', () => {
       gear: [],
       weapons: [],
       derivedValues: [],
+      sheetLayout: null,
       ignored: expect.any(Array),
     });
     if (read.ok) {
@@ -721,6 +724,45 @@ describe('campaign settings files', () => {
       hitPoints,
     });
     expect(matched.skills.map((s) => s.id)).toEqual(['k1', 'k3', null]);
+  });
+
+  it('write and read back the sheet layout, with the skill groups of the file', () => {
+    const layout = {
+      kind: 'column' as const,
+      children: [
+        {
+          kind: 'row' as const,
+          children: [
+            { kind: 'block' as const, part: 'stats', columns: 2 },
+            { kind: 'block' as const, part: 'skills:Combat' },
+          ],
+        },
+      ],
+    };
+    const skills = [
+      { id: null, name: 'Combat', group: true },
+      { id: null, name: 'Sword', group: false },
+    ];
+    const text = campaignSettingsToYaml(
+      [],
+      skills,
+      [],
+      hitPoints,
+      false,
+      'CHEVRON',
+      [],
+      [],
+      layout,
+    );
+
+    expect(text).toContain(
+      'sheet layout:\n  - row:\n      - stats:\n          columns: 2\n      - Combat\n',
+    );
+    expect(campaignSettingsFromYaml(text, ICONS)).toMatchObject({
+      sheetLayout: layout,
+      ignored: [],
+    });
+    expect(campaignSettingsToYaml([], skills, [], hitPoints)).not.toContain('sheet layout');
   });
 
   it('write and read whether experience is tracked', () => {

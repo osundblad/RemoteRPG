@@ -20,6 +20,7 @@ import { ErrorBanner } from '../board/error-banner';
 import { MapTabs } from '../board/map-tabs';
 import { placementAreas } from '../board/placement-areas';
 import { BoardNotes } from '../board/board-notes';
+import { BoardSheetWindows } from '../board/board-sheet-windows';
 import { JoinNotices, PcGiven } from '../board/join-notices';
 import {
   dismissGettingStarted,
@@ -100,6 +101,7 @@ interface SheetSource {
     SidePanel,
     ConfirmDialog,
     BoardNotes,
+    BoardSheetWindows,
     StateMenu,
     ObjectMenu,
     StatesTip,
@@ -374,6 +376,11 @@ interface SheetSource {
       [mapId]="store.activeMapId()"
       [isGm]="store.seesAsGm()"
       (deleted)="undo.deleted($event.undoId, $event.label + ' deleted')"
+    />
+
+    <app-board-sheet-windows
+      [tokens]="store.activeMap()?.tokens ?? []"
+      [campaign]="store.board()"
     />
 
     <app-confirm-dialog

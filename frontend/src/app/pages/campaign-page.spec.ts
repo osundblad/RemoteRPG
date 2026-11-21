@@ -71,15 +71,17 @@ describe('CampaignPage', () => {
       'Derived values',
       'Skills',
       'Gear',
+      'Sheet layout',
     ]);
     expect(root.querySelector('app-campaign-settings-file')).not.toBeNull();
     expect(root.querySelector('app-campaign-states-editor')).not.toBeNull();
     expect(root.querySelector('app-hit-locations-editor')).not.toBeNull();
     expect(root.querySelector('app-campaign-gear-editor')).not.toBeNull();
     expect(folds()[3].querySelector('app-campaign-derived-values-editor')).not.toBeNull();
-    expect(folds().map((d) => d.open)).toEqual([false, false, false, false, false, false]);
+    expect(folds()[6].querySelector('app-campaign-sheet-layout-editor')).not.toBeNull();
+    expect(folds().map((d) => d.open)).toEqual([false, false, false, false, false, false, false]);
     (folds()[3].querySelector('summary') as HTMLElement).click();
-    expect(folds().map((d) => d.open)).toEqual([false, false, false, true, false, false]);
+    expect(folds().map((d) => d.open)).toEqual([false, false, false, true, false, false, false]);
   });
 
   it('opens again with the sections it was left with, in this browser tab', () => {
@@ -95,7 +97,7 @@ describe('CampaignPage', () => {
       create()
         .folds()
         .map((d) => d.open),
-    ).toEqual([false, false, true, true, false, true]);
+    ).toEqual([false, false, true, true, false, true, false]);
     expect(localStorage.getItem('rrpg.campaignView')).toBeNull();
   });
 

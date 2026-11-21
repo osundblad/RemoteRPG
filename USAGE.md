@@ -111,7 +111,9 @@ pressed, and the add-token form while one of the buttons below opens it. For a P
 every one, a player their own PCs), **Sheet** opens its sheet in the **Sheet** section on the left, the one place sheets
 are shown and edited: stats, skills, hit points, gear and weapons. The pencil on the top right of the sheet, or a
 double-click (or F2) on its name, opens **Edit sheet**, a form kept until **Save** (or dropped with **Cancel**);
-**Download** and **Upload** take the sheet as a file.
+**Download** and **Upload** take the sheet as a file. The window button beside the pencil opens the sheet in a
+window of its own over the board, wide enough for the campaign's [sheet layout](#sheet-layout-gm); drag it by its
+title, resize it by its corner, and open several to compare characters. It shows the same sheet as the panel.
 That section follows the selection, and selecting such a PC/NPC while the left panel shows **Play** brings the sheet up
 by itself when selecting is set to show the selected thing's section (the default, on the **Misc** tab of the
 settings page).
@@ -148,6 +150,58 @@ settings page).
   shown to everybody who can see the token. Pictures from other websites are not shown (they would tell that site
   who is looking), and neither are inline styles or forms. Descriptions written before they became public (when they
   were the GM's private notes) are now visible to the players too, so check them.
+
+### Sheet layout (GM)
+
+A campaign can arrange its sheets as it likes, as in a simple UI designer: parts next to each other in rows, or one
+below the other, each as wide as it needs, a share of its row or a fixed width. The parts are the description,
+**Stats**, **Skills**, **Hit points**, **Gear/Effects**, **Weapons**, and each skill group on its own (the skills
+under a group heading in the campaign's list of skills). Stats, skills and gear can be put in columns, e.g. the stats
+in two columns at the top, then weapons, hit points and gear.
+
+On the **Campaign** page, open **Sheet layout**. It draws the sheet as boxes, one per part, as wide as they will be
+(**Window** for the sheet window, **Panel** for the narrow Sheet section on the board):
+
+- **Drag a box by its grip** (⠿) onto another box's left or right edge to put it beside it, in a row, or onto its top
+  or bottom edge to put it above or below it; a bar along the edge shows where it goes. Dropping it on **Drop here to
+  put it last** puts it at the bottom.
+- **Skill groups** not placed on their own are listed after **In Skills**: drag one onto the sheet, or click it to
+  put it last. **Back into Skills** (or Delete on its box) takes a group off again; the sections always stay.
+- **Click a box** to set its **Columns** (stats, skills and gear: how many of its items go on a line) and, in a row,
+  its **Width**: a share of the row (2 is twice as wide as 1), as wide as needed, or a fixed number of pixels.
+  **Its row** (or **Its column**) chooses the row around it, for that row's width in a row around it.
+- **Alt+arrow keys** on a box move it among the parts of its row or column, and out of it at either end.
+- **Save** keeps it for everybody, **Revert** goes back to what is saved, and **Default layout** to the sections one
+  below the other.
+
+- A row puts its parts side by side and wraps when they do not fit, so the narrow Sheet section on the left shows
+  them one below the other and the sheet window side by side. A part taking a share of its row is at least 220 pixels
+  wide before the row wraps.
+- Whatever the layout leaves out is shown below it, in the usual order, so nothing is ever hidden: a skill group not
+  placed on its own is in **Skills**, and a part of the sheet added later shows up at the end. A renamed skill group
+  keeps its place.
+- The derived values of a section stay at its end; those of the skills are in **Skills**, or in the last skill
+  group placed when Skills has no skills of its own.
+
+The layout is part of the rules file (**Download rules** / **Upload rules** on the **Campaign** page) and of the
+campaign archive. In the file it is the `sheet layout`, a list of rows and parts one below the other:
+
+```yaml
+sheet layout:
+  - row:
+      - stats: { columns: 2, width: 2 }
+      - Combat: { width: 240px }
+  - weapons
+  - row: [hit points, gear]
+```
+
+A part is a section's name (`description`, `stats`, `skills`, `hit points`, `gear`, `weapons`) or a skill group's
+name (`skills:` and the name for a group called like a section). Its `columns` puts its items in columns, and its
+`width` is a share of its row (a number, 1 when left out), `auto` or pixels (`240px`); a `column` of parts can stand in
+a row. Upload rules without a `sheet layout` goes back to the usual one.
+
+For now the server keeps the layouts in memory only: they are lost when it restarts, and the sheets then look as
+usual until the layout is uploaded again with the rules file.
 
 ### Derived values (GM)
 

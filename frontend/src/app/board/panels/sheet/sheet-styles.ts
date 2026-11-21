@@ -5,7 +5,8 @@
 export const STATS_GRID_STYLES = `
   .stats {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(4.2rem, 1fr));
+    /* A block of the sheet's layout may set how many columns. */
+    grid-template-columns: var(--block-columns, repeat(auto-fill, minmax(4.2rem, 1fr)));
     gap: var(--space-xs);
     margin: 0;
   }
@@ -68,9 +69,9 @@ export const GEAR_LIST_STYLES = `
     list-style: none;
     margin: 0;
     padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2xs);
+    display: grid;
+    grid-template-columns: var(--block-columns, minmax(0, 1fr));
+    gap: var(--space-2xs) var(--space-md);
     font-size: var(--text-sm);
   }
   .gear-list li {

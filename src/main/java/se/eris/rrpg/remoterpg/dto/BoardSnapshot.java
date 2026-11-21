@@ -14,12 +14,14 @@ import java.util.UUID;
  * sheets show stats with a temporary modifier. {@code gear} is the campaign's library of gear to copy onto sheets.
  * {@code derivedValues} are what every sheet shows worked out from its stats, {@code tablesProjectIds} the generator
  * projects whose tables they may roll on, the one highest up first. {@code rolls} are the campaign's recent rolls
- * the viewer may see, oldest first.
+ * the viewer may see, oldest first. {@code sheetLayout} is how the campaign's sheets are laid out, null for the
+ * default layout.
  */
 public record BoardSnapshot(UUID sessionId, String sessionName, String joinCode, SessionSettings settings,
                             List<MapBoardDto> maps, List<ParticipantDto> participants,
                             List<CampaignStateDto> states, HitPointsDto hitPoints,
                             List<CampaignStatDto> stats, List<CampaignSkillDto> skills,
                             boolean trackExperience, StatModifierStyle statModifierStyle, List<GearDto> gear,
-                            List<DerivedValue> derivedValues, List<UUID> tablesProjectIds, List<RollDto> rolls) {
+                            List<DerivedValue> derivedValues, List<UUID> tablesProjectIds, List<RollDto> rolls,
+                            SheetLayoutNode sheetLayout) {
 }

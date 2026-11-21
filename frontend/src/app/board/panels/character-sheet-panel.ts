@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   Component,
   computed,
@@ -19,10 +20,21 @@ import {
   CharacterSheet,
   Gear,
   HitPoints,
+  SheetLayout,
+  SheetLayoutNode,
   SheetValue,
   StatModifierStyle,
   Token,
 } from '../../core/models';
+import {
+  cellStyle,
+  effectiveLayout,
+  groupOfPart,
+  isSkillsPart,
+  partLabel,
+  placedParts,
+  skillGroups,
+} from '../../core/sheet-layout';
 import {
   downloadText,
   MAX_SHEET_VALUE,
@@ -53,7 +65,7 @@ import { SheetGearList } from './sheet/sheet-gear-list';
 import { HP_SAVE_DELAY_MS, SheetHitPoints } from './sheet/sheet-hit-points';
 import { hpRowsOf, skillRowsOf, statRowsOf, TOTAL_HP_KEY, weaponRowsOf } from './sheet/sheet-rows';
 import { armorUsed, gearLocationsOf, MIN_CURRENT_HP } from './sheet/sheet-rules';
-import { SheetSkills } from './sheet/sheet-skills';
+import { SheetSkills, SkillRow } from './sheet/sheet-skills';
 import { SheetStats } from './sheet/sheet-stats';
 import { SheetWeaponList } from './sheet/sheet-weapon-list';
 import { gearProblem } from '../../ui/gear-editor';
@@ -93,6 +105,7 @@ interface PendingHp {
     DescriptionView,
     Icon,
     ModifiedValue,
+    NgTemplateOutlet,
     SheetDerivedValues,
     SheetGearList,
     SheetHitPoints,
@@ -125,6 +138,17 @@ interface PendingHp {
         >
           <app-icon name="edit" [size]="14" />
         </button>
+        @if (canOpenWindow()) {
+          <button
+            type="button"
+            class="corner icon pop-out"
+            aria-label="Open the sheet in a window"
+            title="Open the sheet in a window of its own, wide enough for the campaign's layout"
+            (click)="openWindow()"
+          >
+            <app-icon name="pop-out" [size]="14" />
+          </button>
+        }
       } @else {
         <legend class="ellipsis" [title]="name()">{{ name() }}</legend>
       }
@@ -143,7 +167,6 @@ interface PendingHp {
           (notice)="notice.set($event)"
         />
       } @else if (sheet(); as s) {
-        <app-description-view [text]="shown(s.description) || null" [placeholder]="null" />
         @if (!hasValues()) {
           <p class="hint">
             @if (readOnly()) {
@@ -154,29 +177,111 @@ interface PendingHp {
             }
           </p>
         }
-        @if (statRows().length || valuesIn('stats').length) {
-          <app-sheet-section heading="Stats" rememberAs="stats">
-            @if (statRows().length) {
-              <app-sheet-stats
-                [rows]="statRows()"
-                [readOnly]="readOnly()"
-                [maxValue]="maxValue"
-                [modifierStyle]="modifierStyle()"
-                (stepped)="stepStat($event.statId, $event.step)"
-                (modifierReset)="setModifier($event, 0)"
-              />
+        <ng-container *ngTemplateOutlet="layoutNode; context: { $implicit: tree() }" />
+        <!-- A row or column of the layout, or a block showing one part of the sheet. -->
+        <ng-template #layoutNode let-node>
+          @if (node.kind === 'block') {
+            <ng-container *ngTemplateOutlet="part; context: { $implicit: node.part }" />
+          } @else {
+            <div class="layout" [class.row]="node.kind === 'row'" [attr.data-layout]="node.kind">
+              @for (child of node.children; track $index) {
+                @if (nodeShown(child)) {
+                  <div class="cell" [style]="cellStyle(child, node.kind === 'row')">
+                    <ng-container *ngTemplateOutlet="layoutNode; context: { $implicit: child }" />
+                  </div>
+                }
+              }
+            </div>
+          }
+        </ng-template>
+        <ng-template #part let-part>
+          @switch (sectionOf(part)) {
+            @case ('description') {
+              <app-description-view [text]="shown(s.description) || null" [placeholder]="null" />
             }
-            <app-sheet-derived-values section="stats" [values]="valuesIn('stats')" />
-          </app-sheet-section>
-        }
-        @if (s.skills.length || valuesIn('skills').length) {
-          <app-sheet-section heading="Skills" rememberAs="skills">
-            @if (s.skills.length) {
-              <app-sheet-skills [rows]="skillRows()" [skillValue]="skillValue" />
+            @case ('stats') {
+              <app-sheet-section heading="Stats" rememberAs="stats">
+                @if (statRows().length) {
+                  <app-sheet-stats
+                    [rows]="statRows()"
+                    [readOnly]="readOnly()"
+                    [maxValue]="maxValue"
+                    [modifierStyle]="modifierStyle()"
+                    (stepped)="stepStat($event.statId, $event.step)"
+                    (modifierReset)="setModifier($event, 0)"
+                  />
+                }
+                <app-sheet-derived-values section="stats" [values]="valuesIn('stats')" />
+              </app-sheet-section>
             }
-            <app-sheet-derived-values section="skills" [values]="valuesIn('skills')" />
-          </app-sheet-section>
-        }
+            @case ('skills') {
+              <app-sheet-section [heading]="partLabel(part)" [rememberAs]="part">
+                @if (skillRowsIn(part).length) {
+                  <app-sheet-skills [rows]="skillRowsIn(part)" [skillValue]="skillValue" />
+                }
+                @if (skillValuesPart() === part) {
+                  <app-sheet-derived-values section="skills" [values]="valuesIn('skills')" />
+                }
+              </app-sheet-section>
+            }
+            @case ('hp') {
+              <app-sheet-section heading="Hit points" rememberAs="hp">
+                @if (hpRows().length) {
+                  <app-sheet-hit-points
+                    [rows]="hpRows()"
+                    [readOnly]="readOnly()"
+                    [minHp]="minHp"
+                    [unsaved]="pending().size > 0"
+                    (edited)="
+                      editHp($event.row.key, $event.row.locationId, $event.row.max, $event.text)
+                    "
+                    (healAll)="healAll()"
+                    (saveNow)="save()"
+                  />
+                }
+                <app-sheet-derived-values section="hp" [values]="valuesIn('hp')" />
+              </app-sheet-section>
+            }
+            @case ('gear') {
+              <app-sheet-section
+                heading="Gear/Effects"
+                rememberAs="gear"
+                class="gear"
+                role="group"
+                aria-label="Gear/Effects"
+              >
+                <app-sheet-gear-list
+                  [gear]="sheetGear()"
+                  [readOnly]="readOnly()"
+                  [describe]="describeGear"
+                  [shown]="shown"
+                  (activeChange)="setGearActive($event.id, $event.active)"
+                />
+                <app-sheet-derived-values section="gear" [values]="valuesIn('gear')" />
+              </app-sheet-section>
+            }
+            @case ('weapons') {
+              <app-sheet-section
+                heading="Weapons"
+                rememberAs="weapons"
+                class="gear"
+                role="group"
+                aria-label="Weapons"
+              >
+                <app-sheet-weapon-list
+                  [rows]="weaponRows()"
+                  [readOnly]="readOnly()"
+                  [describe]="describeGear"
+                  [shown]="shown"
+                  [skillValue]="skillValue"
+                  (activeChange)="setGearActive($event.id, $event.active)"
+                  (durabilityChange)="setDurability($event.weapon, $event.durability)"
+                />
+                <app-sheet-derived-values section="weapons" [values]="valuesIn('weapons')" />
+              </app-sheet-section>
+            }
+          }
+        </ng-template>
         <ng-template #skillValue let-skill>
           <span
             class="value"
@@ -221,62 +326,6 @@ interface PendingHp {
             }
           }
         </ng-template>
-        @if (hpRows().length || valuesIn('hp').length) {
-          <app-sheet-section heading="Hit points" rememberAs="hp">
-            @if (hpRows().length) {
-              <app-sheet-hit-points
-                [rows]="hpRows()"
-                [readOnly]="readOnly()"
-                [minHp]="minHp"
-                [unsaved]="pending().size > 0"
-                (edited)="
-                  editHp($event.row.key, $event.row.locationId, $event.row.max, $event.text)
-                "
-                (healAll)="healAll()"
-                (saveNow)="save()"
-              />
-            }
-            <app-sheet-derived-values section="hp" [values]="valuesIn('hp')" />
-          </app-sheet-section>
-        }
-        @if (sheetGear().length || valuesIn('gear').length) {
-          <app-sheet-section
-            heading="Gear/Effects"
-            rememberAs="gear"
-            class="gear"
-            role="group"
-            aria-label="Gear/Effects"
-          >
-            <app-sheet-gear-list
-              [gear]="sheetGear()"
-              [readOnly]="readOnly()"
-              [describe]="describeGear"
-              [shown]="shown"
-              (activeChange)="setGearActive($event.id, $event.active)"
-            />
-            <app-sheet-derived-values section="gear" [values]="valuesIn('gear')" />
-          </app-sheet-section>
-        }
-        @if (sheetWeapons().length || valuesIn('weapons').length) {
-          <app-sheet-section
-            heading="Weapons"
-            rememberAs="weapons"
-            class="gear"
-            role="group"
-            aria-label="Weapons"
-          >
-            <app-sheet-weapon-list
-              [rows]="weaponRows()"
-              [readOnly]="readOnly()"
-              [describe]="describeGear"
-              [shown]="shown"
-              [skillValue]="skillValue"
-              (activeChange)="setGearActive($event.id, $event.active)"
-              (durabilityChange)="setDurability($event.weapon, $event.durability)"
-            />
-            <app-sheet-derived-values section="weapons" [values]="valuesIn('weapons')" />
-          </app-sheet-section>
-        }
       } @else if (!problems().length) {
         <p class="hint">Loading...</p>
       }
@@ -356,6 +405,30 @@ interface PendingHp {
   `,
   styles: `
     ${CARD_CORNER_STYLES}
+    /* Left of the pencil. */
+    .corner.pop-out {
+      right: calc(var(--space-sm) + 2rem);
+    }
+    legend {
+      max-width: calc(100% - 6rem);
+    }
+    /* The layout's rows and columns; a row wraps when its parts do not fit side by side. */
+    .layout {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-sm);
+      min-width: 0;
+    }
+    .layout.row {
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: flex-start;
+    }
+    .cell {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
     .gear {
       display: flex;
       flex-direction: column;
@@ -410,6 +483,10 @@ export class CharacterSheetPanel {
   readonly readOnly = input(false);
   /** The pencil on the sheet's title, or a double-click or F2 on its name: open the form (Edit sheet). */
   readonly editRequested = output<void>();
+  /** How the campaign's sheets are laid out (null: the default layout). */
+  readonly layout = input<SheetLayout | null | undefined>(null);
+  /** Shows the button that opens the sheet in a window of its own (not in that window itself). */
+  readonly canOpenWindow = input(false);
   /** Save or Cancel in the form. */
   readonly editingDone = output<void>();
 
@@ -493,6 +570,91 @@ export class CharacterSheetPanel {
   );
   /** The skills with their values from the sheet ({@code base}) and with the gear that is on ({@code value}). */
   protected readonly skillRows = computed(() => skillRowsOf(this.sheet()));
+
+  /** The layout the sheet is drawn with: the campaign's, with whatever it leaves out below it. */
+  protected readonly tree = computed(() => effectiveLayout(this.layout(), this.skills()));
+  /** The skill groups placed in the layout on their own; the skills of the others are in the skills part. */
+  private readonly placedGroups = computed(
+    () =>
+      new Set(
+        placedParts(this.tree())
+          .map(groupOfPart)
+          .filter((g): g is string => g !== null),
+      ),
+  );
+  /** The skills each skills part shows: those of a placed group in its part, the rest in {@code skills}. */
+  private readonly skillRowsByPart = computed(() => {
+    const groups = skillGroups(this.skills());
+    const placed = this.placedGroups();
+    const byPart = new Map<string, SkillRow[]>();
+    for (const skill of this.skillRows()) {
+      const group = groups.get(skill.name.toLowerCase()) ?? null;
+      const part = group !== null && placed.has(group) ? `skills:${group}` : 'skills';
+      byPart.set(part, [...(byPart.get(part) ?? []), skill]);
+    }
+    return byPart;
+  });
+  /**
+   * The skills part the derived values of the skills are shown in: the skills part, or when it has no skills of its
+   * own the last skill group's part that has some.
+   */
+  protected readonly skillValuesPart = computed(() => {
+    const byPart = this.skillRowsByPart();
+    if (byPart.has('skills')) {
+      return 'skills';
+    }
+    return (
+      placedParts(this.tree())
+        .filter((p) => byPart.has(p) && p !== 'skills')
+        .at(-1) ?? 'skills'
+    );
+  });
+
+  protected readonly cellStyle = cellStyle;
+
+  /** Opens this sheet in a window of its own, over the board. */
+  protected openWindow(): void {
+    this.actions.openSheetWindow(this.tokenId());
+  }
+  protected readonly partLabel = partLabel;
+
+  /** The skills a skills part shows. */
+  protected skillRowsIn(part: string): SkillRow[] {
+    return this.skillRowsByPart().get(part) ?? [];
+  }
+
+  /** The section a part is drawn as: a skill group's is drawn as the skills are. */
+  protected sectionOf(part: string): string {
+    return isSkillsPart(part) ? 'skills' : part;
+  }
+
+  /** Whether a part of the layout has something to show; a row or column with nothing in it is left out. */
+  protected nodeShown(node: SheetLayoutNode): boolean {
+    if (node.kind !== 'block') {
+      return node.children.some((child) => this.nodeShown(child));
+    }
+    const part = node.part;
+    if (isSkillsPart(part)) {
+      return (
+        this.skillRowsIn(part).length > 0 ||
+        (this.skillValuesPart() === part && this.valuesIn('skills').length > 0)
+      );
+    }
+    switch (part) {
+      case 'description':
+        return !!this.sheet()?.description?.trim();
+      case 'stats':
+        return this.statRows().length > 0 || this.valuesIn('stats').length > 0;
+      case 'hp':
+        return this.hpRows().length > 0 || this.valuesIn('hp').length > 0;
+      case 'gear':
+        return this.sheetGear().length > 0 || this.valuesIn('gear').length > 0;
+      case 'weapons':
+        return this.sheetWeapons().length > 0 || this.valuesIn('weapons').length > 0;
+      default:
+        return false;
+    }
+  }
   /** Total HP and the hit locations, as far as the campaign tracks and uses them. */
   protected readonly hpRows = computed(() =>
     hpRowsOf(this.sheet(), this.hitPoints(), this.pending()),

@@ -27,7 +27,7 @@ import java.util.stream.Collectors;
  * The campaign's list of skills, with named groups between them, that every sheet file lists (a group as a comment
  * above its skills). Sheets keep their skill values by name, so the list is only what they are offered: taking a
  * skill off it leaves the sheets alone, while renaming one renames it on every sheet that has it. With it goes whether
- * PCs/NPCs collect experience in their skills.
+ * PCs/NPCs collect experience in their skills. A renamed group keeps its place in the sheet layout.
  */
 @Service
 @Transactional
@@ -38,16 +38,21 @@ public class CampaignSkills {
     public static final int MAX_ENTRIES = 150;
     public static final int MAX_NAME = SheetImporter.MAX_SKILL_NAME;
 
-    /** The saved list for everybody, and the sheets a rename changed, for the GM and the players controlling them. */
-    public record Update(BoardEvent event, List<CharacterSheets.Change> sheets) {
+    /**
+     * The saved list for everybody, the sheets a rename changed (for the GM and the players controlling them), and the
+     * sheet layout when a renamed group was placed in it (else null).
+     */
+    public record Update(BoardEvent event, List<CharacterSheets.Change> sheets, BoardEvent layout) {
     }
 
     private final CampaignSkillRepository skills;
     private final CharacterSheets characterSheets;
     private final GameSessionRepository sessions;
+    private final SheetLayouts sheetLayouts;
 
     public CampaignSkills(CampaignSkillRepository skills, CharacterSheets characterSheets,
-                          GameSessionRepository sessions) {
+                          GameSessionRepository sessions, SheetLayouts sheetLayouts) {
+        this.sheetLayouts = sheetLayouts;
         this.skills = skills;
         this.characterSheets = characterSheets;
         this.sessions = sessions;
@@ -80,6 +85,7 @@ public class CampaignSkills {
         Set<UUID> kept = new HashSet<>();
         List<CampaignSkill> saved = new ArrayList<>();
         Map<String, String> renamed = new LinkedHashMap<>();
+        Map<String, String> renamedGroups = new LinkedHashMap<>();
         for (int i = 0; i < list.size(); i++) {
             CampaignSkillDto s = list.get(i);
             String name = s.name().trim();
@@ -93,6 +99,9 @@ public class CampaignSkills {
                 }
                 if (!skill.isGroup() && !s.group() && !skill.getName().equals(name)) {
                     renamed.put(skill.getName(), name);
+                }
+                if (skill.isGroup() && s.group() && !skill.getName().equals(name)) {
+                    renamedGroups.put(skill.getName(), name);
                 }
                 skill.setName(name);
                 skill.setGroup(s.group());
@@ -111,7 +120,7 @@ public class CampaignSkills {
             session.setRules(session.getRules().withTrackExperience(request.trackExperience()));
         }
         return new Update(BoardEvent.skillsChanged(saved.stream().map(CampaignSkillDto::from).toList(),
-                session.getRules().trackExperience()), changes);
+                session.getRules().trackExperience()), changes, sheetLayouts.renameGroups(sessionId, renamedGroups));
     }
 
     private static void validate(List<CampaignSkillDto> list) {

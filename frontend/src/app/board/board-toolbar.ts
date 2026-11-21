@@ -359,6 +359,8 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
                     [trackExperience]="b.trackExperience ?? false"
                     [modifierStyle]="b.statModifierStyle ?? 'CHEVRON'"
                     [library]="b.gear ?? []"
+                    [layout]="b.sheetLayout"
+                    [canOpenWindow]="true"
                     [editing]="sheetEditingId() === token.id"
                     (editRequested)="sheetEditingId.set(token.id)"
                     (editingDone)="sheetEditingId.set(null)"

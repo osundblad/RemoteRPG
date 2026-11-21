@@ -270,6 +270,18 @@ describe('applyEvent', () => {
     expect(state.gear).toEqual(gear);
   });
 
+  it("sets the campaign's sheet layout, and back to the default", () => {
+    const sheetLayout = {
+      kind: 'column' as const,
+      children: [{ kind: 'block' as const, part: 'stats', columns: 2 }],
+    };
+    const state = applyEvent(empty, event({ type: 'SHEET_LAYOUT_CHANGED', sheetLayout }));
+    expect(state.sheetLayout).toEqual(sheetLayout);
+    expect(
+      applyEvent(state, event({ type: 'SHEET_LAYOUT_CHANGED', sheetLayout: null })).sheetLayout,
+    ).toBeNull();
+  });
+
   it('removes a token', () => {
     const state = applyEvent(
       applyEvent(empty, event({ type: 'TOKEN_ADDED', token })),

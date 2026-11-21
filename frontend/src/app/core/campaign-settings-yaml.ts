@@ -16,8 +16,10 @@ import {
   HitLocationBox,
   HitLocationTable,
   HitPoints,
+  SheetLayout,
   StatModifierStyle,
 } from './models';
+import { sheetLayoutFromFile, sheetLayoutToFile } from './sheet-layout-yaml';
 import { groupComments, skillsWithGroups } from './skill-groups';
 import { readYamlMap } from './yaml-map';
 
@@ -45,6 +47,7 @@ const KEYS = [
   'gear',
   'weapons',
   'derived values',
+  'sheet layout',
 ];
 const MAX_GEAR = 100;
 const DERIVED_KEYS = ['section', 'formula'];
@@ -79,6 +82,8 @@ export type CampaignSettingsFile =
       weapons: GearInput[];
       /** What every sheet shows worked out from its stats. */
       derivedValues: DerivedValue[];
+      /** How the sheets are laid out; null for the default layout. */
+      sheetLayout: SheetLayout | null;
       ignored: string[];
     }
   | { ok: false; problems: string[] };
@@ -135,6 +140,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  *   Damage bonus:
  *     section: weapons
  *     formula: "$STR + $SIZ > 24 ? '+1D4' : ''"
+ * sheet layout:
+ *   - row:
+ *       - stats: { columns: 2 }
+ *       - Perception: { width: 240px }
+ *   - weapons
  * </pre>
  *
  * The hit location tables are keyed by name, which sheet files use too; the first is the one of sheets without a
@@ -146,7 +156,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * lowered or raised: chevron (the default, left out), delta or struck. A group of skills is a comment above its first skill. Track
  * experience tells whether PCs/NPCs collect experience in their skills. Stats, states and hit locations are in the campaign's order; a
  * location hit by a single roll has just that number as its rolls. Armor (armor points; left out when off) needs hit
- * points. Gear and weapons are written as in sheet files, without on.
+ * points. Gear and weapons are written as in sheet files, without on. The sheet layout (see {@link sheetLayoutToFile})
+ * is left out when the campaign uses the default one.
  */
 export function campaignSettingsToYaml(
   stats: readonly CampaignStat[],
@@ -157,6 +168,7 @@ export function campaignSettingsToYaml(
   statModifierStyle: StatModifierStyle = 'CHEVRON',
   gear: readonly Gear[] = [],
   derivedValues: readonly DerivedValue[] = [],
+  sheetLayout: SheetLayout | null = null,
 ): string {
   const file = {
     stats: stats.length ? Object.fromEntries(stats.map((s) => [s.abbreviation, s.name])) : null,
@@ -186,6 +198,9 @@ export function campaignSettingsToYaml(
     (file as Record<string, unknown>)['derived values'] = new Map(
       derivedValues.map((d) => [d.name, { section: d.section, formula: d.formula }]),
     );
+  }
+  if (sheetLayout?.children.length) {
+    (file as Record<string, unknown>)['sheet layout'] = sheetLayoutToFile(sheetLayout);
   }
   const doc = new Document(file);
   groupComments(doc.get('skills', true), skills);
@@ -334,17 +349,23 @@ export function campaignSettingsFromYaml(
   const { doc, file } = read;
   const ignored: string[] = Object.keys(file).filter((k) => !KEYS.includes(k));
   const gearNames = new Set<string>();
+  const skills = readSkills(doc, text, ignored);
   return {
     ok: true,
     stats: readStats(file['stats'], ignored),
     statModifierStyle: readStatModifierStyle(file['stat modifier style'], ignored),
-    skills: readSkills(doc, text, ignored),
+    skills,
     trackExperience: readTrackExperience(file['track experience'], ignored),
     states: readStates(file['states'], icons, ignored),
     hitPoints: readHitPoints(doc, file['hit points'], ignored),
     gear: readGear(file['gear'], ignored, gearNames),
     weapons: readGear(file['weapons'], ignored, gearNames, true),
     derivedValues: readDerivedValues(file['derived values'], ignored),
+    sheetLayout: sheetLayoutFromFile(
+      file['sheet layout'],
+      skills.filter((s) => s.group).map((s) => s.name),
+      ignored,
+    ),
     ignored,
   };
 }

@@ -137,6 +137,7 @@ public class ArchiveService {
     private final CampaignGears campaignGears;
     private final CharacterSheets characterSheets;
     private final SheetArchive sheetArchive;
+    private final SheetLayouts sheetLayouts;
     private final EntityManager entityManager;
     private final JsonMapper json;
     private final JsonMapper json5;
@@ -148,7 +149,8 @@ public class ArchiveService {
                           CampaignStates campaignStates, HitLocations hitLocations, CampaignStats campaignStats,
                           CharacterSheets characterSheets, SheetArchive sheetArchive,
                           CampaignSkills campaignSkills, CampaignGears campaignGears,
-                          EntityManager entityManager, JsonMapper json) {
+                          EntityManager entityManager, JsonMapper json, SheetLayouts sheetLayouts) {
+        this.sheetLayouts = sheetLayouts;
         this.campaignGears = campaignGears;
         this.campaignSkills = campaignSkills;
         this.campaignStates = campaignStates;
@@ -254,7 +256,8 @@ public class ArchiveService {
                 rules.statModifierStyle(),
                 gearEntries(sessionId, false),
                 gearEntries(sessionId, true),
-                rules.derivedValues());
+                rules.derivedValues(),
+                sheetLayouts.get(sessionId));
 
         ZipOutputStream zip = new ZipOutputStream(out);
         zip.putNextEntry(new ZipEntry(CAMPAIGN_FILE));
@@ -429,6 +432,8 @@ public class ArchiveService {
         campaignSkills.addAll(sessionId, listOf(archive.skills()).stream()
                 .map(s -> s == null ? null : new CampaignSkillDto(null, s.name(), s.group()))
                 .toList());
+        sheetLayouts.addTo(sessionId, archive.sheetLayout(), listOf(archive.skills()).stream()
+                .filter(s -> s != null && s.group()).map(s -> s.name().trim()).collect(Collectors.toSet()));
         Map<String, UUID> statIds = campaignStats.list(sessionId).stream()
                 .collect(Collectors.toMap(campaignStatDto -> campaignStatDto.abbreviation().toLowerCase(Locale.ROOT), CampaignStatDto::id,
                         (a, _) -> a));

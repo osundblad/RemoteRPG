@@ -36,6 +36,7 @@ import se.eris.rrpg.remoterpg.dto.SetCurrentHpRequest;
 import se.eris.rrpg.remoterpg.dto.SetExperienceRequest;
 import se.eris.rrpg.remoterpg.dto.SheetGearRequest;
 import se.eris.rrpg.remoterpg.dto.SheetInput;
+import se.eris.rrpg.remoterpg.dto.SheetLayoutRequest;
 import se.eris.rrpg.remoterpg.dto.UpdateCampaignGearRequest;
 import se.eris.rrpg.remoterpg.dto.UpdateCampaignSkillsRequest;
 import se.eris.rrpg.remoterpg.dto.SetStatModifierRequest;
@@ -67,6 +68,7 @@ import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.LibraryService;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.SessionService;
+import se.eris.rrpg.remoterpg.service.SheetLayouts;
 import se.eris.rrpg.remoterpg.service.Users;
 import se.eris.rrpg.remoterpg.service.Thumbnails;
 import se.eris.rrpg.remoterpg.ws.BoardEventPublisher;
@@ -108,6 +110,7 @@ public class SessionController {
     private final LibraryService library;
     private final ParticipantSockets sockets;
     private final ConnectionCheck connections;
+    private final SheetLayouts sheetLayouts;
 
     public SessionController(SessionService sessions, MapService maps, ImageService images, SessionLogin login,
                              BoardEventPublisher publisher, Thumbnails thumbnails, CampaignStates campaignStates,
@@ -115,7 +118,9 @@ public class SessionController {
                              CharacterSheets characterSheets, CampaignSkills campaignSkills,
                              CampaignGears campaignGears, GeneratorOwner owners, JoinThrottle joinThrottle,
                              UserAccess users, Users userService, ObjectImportService objectImports,
-                             LibraryService library, ParticipantSockets sockets, ConnectionCheck connections) {
+                             LibraryService library, ParticipantSockets sockets, ConnectionCheck connections,
+                             SheetLayouts sheetLayouts) {
+        this.sheetLayouts = sheetLayouts;
         this.sockets = sockets;
         this.connections = connections;
         this.objectImports = objectImports;
@@ -376,7 +381,20 @@ public class SessionController {
         CampaignSkills.Update update = campaignSkills.update(Principals.from(principal), sessionId, request);
         publisher.publish(sessionId, update.event());
         update.sheets().forEach(publisher::publishSheet);
+        if (update.layout() != null) {
+            publisher.publish(sessionId, update.layout());
+        }
         return update.event().skills();
+    }
+
+    /** GM: saves how the campaign's sheets are laid out (null: the default layout) and returns it as stored. */
+    @PutMapping("/sessions/{sessionId}/sheet-layout")
+    public SheetLayoutRequest updateSheetLayout(@PathVariable UUID sessionId, @RequestBody SheetLayoutRequest request,
+                                                Principal principal) {
+        BoardEvent event = sheetLayouts.update(Principals.from(principal), sessionId,
+                request == null ? null : request.layout());
+        publisher.publish(sessionId, event);
+        return new SheetLayoutRequest(event.sheetLayout());
     }
 
     /** GM: saves the campaign's library of gear and returns it as stored; sheets keep their copies. */

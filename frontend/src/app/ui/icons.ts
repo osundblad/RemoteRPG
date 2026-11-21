@@ -489,6 +489,10 @@ export const ICONS = {
   import: {
     paths: ['M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4', 'M17 8l-5-5-5 5', 'M12 3v12'],
   },
+  /** An arrow out of a box's corner: open something in a window of its own. */
+  'pop-out': {
+    paths: ['M14 3h7v7', 'M21 3l-9 9', 'M19 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h5'],
+  },
 
   /** A sword: a weapon a PC/NPC has on. */
   weapon: {

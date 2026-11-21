@@ -225,3 +225,36 @@ export interface HitPoints {
    */
   armorEnabled?: boolean;
 }
+
+/**
+ * How wide a part of a sheet layout is in a row: {@code auto} as wide as what it shows, {@code share} a share of the
+ * row's room ({@code value} its weight, 1 when missing), {@code fixed} {@code value} pixels. Missing: a share of 1.
+ */
+export interface SheetLayoutSize {
+  mode: 'auto' | 'share' | 'fixed';
+  value?: number | null;
+}
+
+/**
+ * A part of the sheet in a layout: {@code description}, {@code stats}, {@code skills} (the skills of the groups not
+ * placed on their own), {@code skills:<group name>}, {@code hp}, {@code gear} or {@code weapons}. {@code columns} is
+ * how many of its items go on a line (missing: as many as fit, or one per line in lists).
+ */
+export interface SheetLayoutBlock {
+  kind: 'block';
+  part: string;
+  columns?: number | null;
+  size?: SheetLayoutSize | null;
+}
+
+/** Parts of a sheet layout side by side ({@code row}, wrapping when there is no room) or one below the other. */
+export interface SheetLayoutGroup {
+  kind: 'row' | 'column';
+  children: SheetLayoutNode[];
+  size?: SheetLayoutSize | null;
+}
+
+export type SheetLayoutNode = SheetLayoutBlock | SheetLayoutGroup;
+
+/** How a campaign's sheets are laid out, as in a simple UI designer: a column of rows and blocks. */
+export type SheetLayout = SheetLayoutGroup;

@@ -13,6 +13,7 @@ import {
   Participant,
   Role,
   SessionSettings,
+  SheetLayout,
 } from '../models';
 import { BoardStore } from '../board.store';
 
@@ -106,6 +107,17 @@ export class CampaignCommands {
         ? { ...board, skills: saved, trackExperience: trackExperience ?? board.trackExperience }
         : board,
     );
+  }
+
+  /**
+   * GM: saves how the campaign's sheets are laid out (null: the default layout). Rejects with the server's error when
+   * it is not accepted.
+   */
+  async saveSheetLayout(layout: SheetLayout | null): Promise<void> {
+    const saved = await firstValueFrom(
+      this.api.saveSheetLayout(this.store.requireSessionId(), layout),
+    );
+    this.store.board.update((board) => (board ? { ...board, sheetLayout: saved } : board));
   }
 
   /** GM: saves the campaign's library of gear. Rejects with the server's error when it is not accepted. */
