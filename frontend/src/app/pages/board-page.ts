@@ -236,10 +236,14 @@ interface SheetSource {
         [wallColor]="tools.wallColor()"
         [selectedTokenId]="selection.selectedId()"
         [selectedObjectId]="selection.selectedObjectId()"
+        [selectedObjectIds]="selection.selectedObjectIds()"
         (tokenSelected)="selection.selectToken($event)"
         (objectSelected)="selection.selectObject($event)"
+        (objectToggled)="selection.toggleObject($event)"
+        (objectsBoxed)="selection.selectObjects($event.ids, $event.add)"
         (tokenMoved)="preview.isPreview($event) ? preview.move($event) : commands.moveToken($event)"
         (objectMoved)="commands.moveObject($event)"
+        (objectsMoved)="commands.moveObjects($event)"
         (strokeDrawn)="commands.addStroke($event)"
         (strokeErased)="commands.eraseStroke($event)"
         (wallDrawn)="commands.addWall($event, tools.wallColor())"
@@ -339,13 +343,14 @@ interface SheetSource {
 
     @if (menus.objectMenuTarget(); as target) {
       <app-object-menu
-        [objectLabel]="target.object.name ?? ''"
+        [objectLabel]="target.label"
+        [count]="target.group.length"
         [atFront]="target.atFront"
         [atBack]="target.atBack"
         [locked]="target.object.locked"
         [x]="menus.objectMenu()!.x"
         [y]="menus.objectMenu()!.y"
-        (chosen)="menus.objectMenuChosen(target.object.id, $event)"
+        (chosen)="menus.objectMenuChosen($event)"
         (closed)="menus.objectMenu.set(null)"
       />
     }

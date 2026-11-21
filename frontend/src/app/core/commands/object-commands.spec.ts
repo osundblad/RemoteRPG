@@ -1,0 +1,95 @@
+import { TestBed } from '@angular/core/testing';
+import { of } from 'rxjs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { boardSession } from '../../../testing/board-session';
+import { objectCommand } from '../../board/panels/object/object-editor';
+import { AddObjectCommand } from '../models';
+import { ObjectCommands } from './object-commands';
+
+describe('ObjectCommands', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+
+  it('adds an object to the map shown or the one given, and duplicates one', async () => {
+    const { sent } = await boardSession();
+    const objects = TestBed.inject(ObjectCommands);
+    const add = { name: 'Chair' } as AddObjectCommand;
+
+    objects.addObject(add);
+    objects.addObject(add, 'm2');
+    objects.duplicateObject('chest');
+    objects.duplicateObject('chest', 'copy');
+
+    expect(sent).toEqual([
+      { destination: 'map/m1/object/add', body: add },
+      { destination: 'map/m2/object/add', body: add },
+      { destination: 'map/m1/object/duplicate', body: { objectId: 'chest' } },
+      { destination: 'map/m1/object/duplicate', body: { objectId: 'chest', copyId: 'copy' } },
+    ]);
+  });
+
+  it('shows a change to an object at once, before the server confirms it', async () => {
+    const { last, shownMap } = await boardSession();
+    const chest = shownMap().objects[0];
+    const command = objectCommand(chest, { name: 'Coffer', revealed: false });
+
+    TestBed.inject(ObjectCommands).updateObject(command);
+
+    expect(shownMap().objects[0]).toMatchObject({ id: 'chest', name: 'Coffer', revealed: false });
+    expect(last()).toEqual({ destination: 'map/m1/object/update', body: command });
+  });
+
+  it('puts only where an object ends up into the board', async () => {
+    const { sent, shownMap } = await boardSession();
+    const objects = TestBed.inject(ObjectCommands);
+
+    objects.moveObject('chest', 280, 70, 0, false);
+    expect(shownMap().objects[0]).toMatchObject({ x: 210 });
+    objects.moveObject('chest', 350, 140, 45, true);
+
+    expect(shownMap().objects[0]).toMatchObject({ x: 350, y: 140, rotation: 45 });
+    expect(sent.map((c) => (c.body as { done: boolean }).done)).toEqual([false, true]);
+  });
+
+  it('restacks and removes objects at once', async () => {
+    const { store, sent, shownMap } = await boardSession();
+    const objects = TestBed.inject(ObjectCommands);
+    store.board.update((board) => ({
+      ...board!,
+      maps: board!.maps.map((m) =>
+        m.id === 'm1' ? { ...m, objects: [...m.objects, { ...m.objects[0], id: 'crate' }] } : m,
+      ),
+    }));
+
+    objects.reorderObjects(['crate', 'chest']);
+    const order = shownMap().objects.map((o) => [o.id, o.stackOrder]);
+    objects.removeObject('crate', 'u1');
+
+    expect(order).toEqual(
+      expect.arrayContaining([
+        ['crate', 2],
+        ['chest', 1],
+      ]),
+    );
+    expect(shownMap().objects.map((o) => o.id)).toEqual(['chest']);
+    expect(sent).toEqual([
+      { destination: 'map/m1/object/reorder', body: { objectIds: ['crate', 'chest'] } },
+      { destination: 'map/m1/object/remove', body: { objectId: 'crate', undoId: 'u1' } },
+    ]);
+  });
+
+  it('imports the objects of a file onto the map shown, saying how many it added', async () => {
+    const importObjects = vi.fn(() => of({ added: 3 }));
+    await boardSession({ api: { importObjects } });
+    const file = new File(['zip'], 'objects.zip');
+
+    const added = await TestBed.inject(ObjectCommands).importObjects(file, 70, 140, true);
+
+    expect(added).toBe(3);
+    expect(importObjects).toHaveBeenCalledWith('s1', 'm1', file, 70, 140, true);
+  });
+});

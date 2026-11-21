@@ -1,0 +1,148 @@
+import { TestBed } from '@angular/core/testing';
+import { of } from 'rxjs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { boardSession } from '../../../testing/board-session';
+import { MapCommands } from './map-commands';
+
+describe('MapCommands', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+
+  it('adds, renames, reveals and removes maps', async () => {
+    const { sent } = await boardSession();
+    const maps = TestBed.inject(MapCommands);
+
+    maps.addMap('Cellar');
+    maps.renameMap('m2', 'Deep cave');
+    maps.setMapRevealed('m2', true);
+    maps.removeMap('m2');
+
+    expect(sent).toEqual([
+      { destination: 'maps/add', body: { name: 'Cellar' } },
+      { destination: 'map/m2/rename', body: { name: 'Deep cave' } },
+      { destination: 'map/m2/reveal', body: { revealed: true } },
+      { destination: 'map/m2/remove', body: undefined },
+    ]);
+  });
+
+  it('puts the map tabs in their new order at once', async () => {
+    const { store, last } = await boardSession();
+
+    TestBed.inject(MapCommands).reorderMaps(['m2', 'm1']);
+
+    expect(store.board()!.maps.map((m) => m.id)).toEqual(['m2', 'm1']);
+    expect(last()).toEqual({ destination: 'maps/reorder', body: { mapIds: ['m2', 'm1'] } });
+  });
+
+  it('sets the options of the map shown', async () => {
+    const { sent } = await boardSession();
+    const maps = TestBed.inject(MapCommands);
+    const areas = {
+      pcArea: { x: 0, y: 0, width: 140, height: 70 },
+      npcArea: null,
+      objectArea: null,
+    };
+
+    maps.updateFogSettings(true, false);
+    maps.setDefaultVision(6);
+    maps.setGridVisible(false);
+    maps.setGridColor('#ffffff');
+    maps.setBackgroundColor('#2b2d36');
+    maps.growMap({ left: 1, top: 0, right: 2, bottom: -1 });
+    maps.setPlacementAreas(areas);
+
+    expect(sent).toEqual([
+      { destination: 'map/m1/fog-settings', body: { fogEnabled: true, autoRecalculateFog: false } },
+      { destination: 'map/m1/default-vision', body: { visionRadius: 6 } },
+      { destination: 'map/m1/grid', body: { visible: false } },
+      { destination: 'map/m1/grid-color', body: { color: '#ffffff' } },
+      { destination: 'map/m1/background-color', body: { color: '#2b2d36' } },
+      { destination: 'map/m1/size', body: { left: 1, top: 0, right: 2, bottom: -1 } },
+      { destination: 'map/m1/placement-areas', body: areas },
+    ]);
+  });
+
+  it('sends the picture’s scale, offset and the grid’s opacity as a slider moves: the first at once, then the last', async () => {
+    const { sent } = await boardSession();
+    const maps = TestBed.inject(MapCommands);
+
+    maps.setImageScale(1.1);
+    maps.setImageScale(1.2);
+    maps.setImageScale(1.3);
+    maps.setImageOffset(5, 5);
+    maps.setGridOpacity(0.5);
+    vi.advanceTimersByTime(100);
+
+    expect(sent).toEqual([
+      { destination: 'map/m1/image-scale', body: { scale: 1.1 } },
+      { destination: 'map/m1/image-offset', body: { x: 5, y: 5 } },
+      { destination: 'map/m1/grid-opacity', body: { opacity: 0.5 } },
+      { destination: 'map/m1/image-scale', body: { scale: 1.3 } },
+    ]);
+  });
+
+  it('uploads a picture as the background of the map shown, with its size', async () => {
+    const api = {
+      uploadImage: vi.fn(() => of({ imageId: 'img-1' })),
+      setMapImage: vi.fn(() => of(undefined)),
+    };
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 1400, height: 1050, close: vi.fn() }));
+    await boardSession({ api });
+    const file = new File(['png'], 'town.png', { type: 'image/png' });
+
+    await TestBed.inject(MapCommands).setMapImage(file);
+
+    expect(api.uploadImage).toHaveBeenCalledWith('s1', file, 'BACKGROUND');
+    expect(api.setMapImage).toHaveBeenCalledWith('s1', 'm1', 'img-1', 1400, 1050);
+  });
+
+  it('uses a picture the campaign has as the background, with the size it loads at, or clears it', async () => {
+    const api = {
+      imageUrl: (_s: string, id: string) => `/images/${id}`,
+      setMapImage: vi.fn(() => of(undefined)),
+      clearMapImage: vi.fn(() => of(undefined)),
+    };
+    vi.stubGlobal(
+      'Image',
+      class {
+        naturalWidth = 700;
+        naturalHeight = 350;
+        onload: (() => void) | null = null;
+        set src(url: string) {
+          expect(url).toBe('/images/img-2');
+          queueMicrotask(() => this.onload?.());
+        }
+      },
+    );
+    await boardSession({ api });
+    const maps = TestBed.inject(MapCommands);
+
+    await maps.setMapImageFromExisting('img-2');
+    await maps.clearMapImage();
+
+    expect(api.setMapImage).toHaveBeenCalledWith('s1', 'm1', 'img-2', 700, 350);
+    expect(api.clearMapImage).toHaveBeenCalledWith('s1', 'm1');
+  });
+
+  it('says so when a picture the campaign has does not load', async () => {
+    vi.stubGlobal(
+      'Image',
+      class {
+        onerror: (() => void) | null = null;
+        set src(_url: string) {
+          queueMicrotask(() => this.onerror?.());
+        }
+      },
+    );
+    await boardSession({ api: { imageUrl: () => '/images/gone' } });
+
+    await expect(TestBed.inject(MapCommands).setMapImageFromExisting('gone')).rejects.toThrow(
+      'Could not load image',
+    );
+  });
+});

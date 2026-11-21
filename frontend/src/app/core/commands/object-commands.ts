@@ -19,9 +19,12 @@ export class ObjectCommands {
     this.store.sendToMap('object/add', command, mapId);
   }
 
-  /** GM only: a hidden copy of the object, one square right of and below it, on top; it shows the same picture. */
-  duplicateObject(objectId: string): void {
-    this.store.sendToMap('object/duplicate', { objectId });
+  /**
+   * GM only: a hidden copy of the object, one square right of and below it, on top; it shows the same picture. With
+   * {@code copyId} the copy gets that id, so it can be selected before the server says it is there.
+   */
+  duplicateObject(objectId: string, copyId?: string): void {
+    this.store.sendToMap('object/duplicate', copyId ? { objectId, copyId } : { objectId });
   }
 
   /**

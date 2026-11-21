@@ -207,6 +207,72 @@ describe('PixiBoard', () => {
     });
   });
 
+  describe('several objects', () => {
+    const crate = mapObject({ id: 'crate', x: 200, y: 200 });
+    const barrel = mapObject({ id: 'barrel', x: 300, y: 200 });
+    const statue = mapObject({ id: 'statue', x: 600, y: 400, locked: true });
+
+    async function boardWithObjects() {
+      const made = await makeBoard();
+      made.board.render(renderState({ objects: [crate, barrel, statue] }));
+      made.naturalSize();
+      return made;
+    }
+
+    it('adds an object to the selection, or takes it away, with Ctrl/Cmd+click, a locked one too', async () => {
+      const { board, callbacks } = await boardWithObjects();
+      objectContainer(board, 'crate').emit('pointerdown', pointer(200, 200, { ctrlKey: true }));
+      objectContainer(board, 'statue').emit('pointerdown', pointer(600, 400, { metaKey: true }));
+      expect(callbacks.toggleObject.mock.calls).toEqual([['crate'], ['statue']]);
+      expect(callbacks.selectObject).not.toHaveBeenCalled();
+    });
+
+    it('selects the objects a Shift+drag box touches; with Ctrl/Cmd too, along with those selected', async () => {
+      const { board, app, callbacks } = await boardWithObjects();
+      const before = board.getView();
+      app.stage.emit('pointerdown', pointer(150, 150, { shiftKey: true }));
+      app.stage.emit('globalpointermove', pointer(250, 250, { shiftKey: true }));
+      app.stage.emit('globalpointermove', pointer(320, 260, { shiftKey: true }));
+      app.stage.emit('pointerup', pointer(320, 260));
+      expect(callbacks.selectObjects).toHaveBeenLastCalledWith(['crate', 'barrel'], false);
+      expect(board.getView().centerX).toBeCloseTo(before.centerX); // no pan
+
+      app.stage.emit('pointerdown', pointer(700, 500, { shiftKey: true, ctrlKey: true }));
+      app.stage.emit('globalpointermove', pointer(590, 390, { shiftKey: true }));
+      app.stage.emit('pointerup', pointer(590, 390));
+      expect(callbacks.selectObjects).toHaveBeenLastCalledWith(['statue'], true);
+    });
+
+    it('takes a Shift+click on the empty board for a click, which lets go of the selection', async () => {
+      const { app, callbacks } = await boardWithObjects();
+      app.stage.emit('pointerdown', pointer(50, 50, { shiftKey: true }));
+      app.stage.emit('pointerup', pointer(50, 50));
+      expect(callbacks.selectObjects).not.toHaveBeenCalled();
+      expect(callbacks.selectToken).toHaveBeenCalledWith(null);
+    });
+
+    it('drags the selected objects together, and a click on one of them selects just it', async () => {
+      const { board, app, callbacks } = await boardWithObjects();
+      board.setSelected('barrel', new Set(['crate', 'barrel']));
+
+      objectContainer(board, 'crate').emit('pointerdown', pointer(200, 200));
+      app.stage.emit('globalpointermove', pointer(250, 230));
+      app.stage.emit('pointerup', pointer(250, 230));
+      expect(callbacks.selectObject).not.toHaveBeenCalled();
+      expect(callbacks.moveObjects).toHaveBeenLastCalledWith(
+        [
+          { id: 'crate', x: 250, y: 230, rotation: 0 },
+          { id: 'barrel', x: 350, y: 230, rotation: 0 },
+        ],
+        true,
+      );
+
+      objectContainer(board, 'barrel').emit('pointerdown', pointer(350, 230));
+      app.stage.emit('pointerup', pointer(350, 230));
+      expect(callbacks.selectObject).toHaveBeenCalledWith('barrel');
+    });
+  });
+
   it('makes the tokens take the pointer only with the select tool', async () => {
     const { board } = await makeBoard();
     board.render(renderState({ tokens: [orc] }));

@@ -1,0 +1,64 @@
+import { TestBed } from '@angular/core/testing';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { boardSession } from '../../../testing/board-session';
+import { WallCommands } from './wall-commands';
+
+describe('WallCommands', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+
+  it('adds walls one by one or a chain at once, in the color chosen', async () => {
+    const { sent } = await boardSession();
+    const walls = TestBed.inject(WallCommands);
+    const segment = { x1: 0, y1: 0, x2: 70, y2: 0 };
+
+    walls.addWall('DOOR', 0, 0, 70, 0, '#8b8680', 'w1');
+    walls.addWalls('WALL', [segment, { x1: 70, y1: 0, x2: 70, y2: 70 }], '#000000');
+
+    expect(sent).toEqual([
+      {
+        destination: 'map/m1/wall/add',
+        body: { id: 'w1', kind: 'DOOR', x1: 0, y1: 0, x2: 70, y2: 0, color: '#8b8680' },
+      },
+      {
+        destination: 'map/m1/wall/add-many',
+        body: {
+          kind: 'WALL',
+          segments: [segment, { x1: 70, y1: 0, x2: 70, y2: 70 }],
+          color: '#000000',
+        },
+      },
+    ]);
+  });
+
+  it('opens and closes doors, reveals secret ones, and removes walls or pieces of them, each to be undone', async () => {
+    const { sent } = await boardSession();
+    const walls = TestBed.inject(WallCommands);
+
+    walls.toggleDoor('w1');
+    walls.revealSecretDoor('w2');
+    walls.removeWall('w3', 'u1');
+    walls.eraseWallPiece('w4', 35, 0);
+
+    expect(sent).toEqual([
+      { destination: 'map/m1/wall/toggle', body: { wallId: 'w1' } },
+      { destination: 'map/m1/wall/reveal', body: { wallId: 'w2' } },
+      { destination: 'map/m1/wall/remove', body: { wallId: 'w3', undoId: 'u1' } },
+      { destination: 'map/m1/wall/erase-piece', body: { wallId: 'w4', x: 35, y: 0, undoId: null } },
+    ]);
+  });
+
+  it('works the fog of war out again, or forgets what was explored', async () => {
+    const { sent } = await boardSession();
+    const walls = TestBed.inject(WallCommands);
+
+    walls.recalculateFog();
+    walls.resetExploration();
+
+    expect(sent.map((c) => c.destination)).toEqual(['map/m1/fog/recalculate', 'map/m1/fog/reset']);
+  });
+});

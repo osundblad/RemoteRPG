@@ -313,10 +313,25 @@ in view). Resting the pointer on a row pops up the object's formatted descriptio
 and see its name and formatted description below the list; double-click it to also center the map on it. With more
 than ten objects, a **Filter objects** field above the list shows only those whose name contains what you type.
 
-The GM can select several objects in the list: Ctrl+click (Cmd+click on a Mac) adds or takes away one, Shift+click
-selects the range from the last one clicked (among the rows shown). The eye, lock and trash buttons of a selected row
-then reveal, hide, lock or delete all of them; selecting an object on the map starts over with just that one. The buttons at the
-end of a row:
+The GM can select several objects, in the list or on the map; both show the same selection, outlined on the map.
+In the list, Ctrl+click (Cmd+click on a Mac) adds or takes away one, and Shift+click selects the range from the last
+one clicked (among the rows shown). On the map, with the Move tool, Ctrl/Cmd+click on an object adds or takes away
+one (a locked one too), and **Shift+drag** from the empty map draws a box that selects the objects it touches; with
+Ctrl/Cmd held as well, the box adds them to those already selected (Shift held still, without dragging, still pings
+and pulls). A click on one object selects just it; a click on the empty map, or Escape, lets go of them all.
+
+With several selected:
+
+- Dragging one of them on the map moves them all, each keeping its place around it; locked ones stay where they are.
+  One Ctrl+Z puts them all back.
+- The eye, padlock and trash buttons of a selected row reveal, hide, lock or delete all of them, as does the **L** key
+  for locking.
+- Right-clicking one of them, in the list or on the map, opens the menu for all of them: **Bring 3 to front** and
+  **Send 3 to back** move them together, keeping their own order; **Duplicate 3** copies each one and selects the
+  copies, ready to be dragged away together; **Lock 3 in place** or **Unlock 3** goes by the one right-clicked.
+  Right-clicking an object outside the selection selects just it first.
+
+The buttons at the end of a row:
 
 - **Grip (GM):** drag a row by its grip up or down (or focus the grip and press Alt+Up/Down) to draw the object above
   or below others. The GM can also right-click a row, or the object on the map (without dragging, which pans), for

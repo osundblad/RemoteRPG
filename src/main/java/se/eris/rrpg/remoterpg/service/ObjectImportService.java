@@ -335,7 +335,7 @@ public class ObjectImportService {
         Map<String, byte[]> files = new HashMap<>();
         long total = 0;
         try {
-            ZipInputStream zip = new ZipInputStream(in);
+            ZipInputStream zip = Zips.open(in);
             ZipEntry entry;
             while ((entry = zip.getNextEntry()) != null) {
                 String path = entry.getName().replace('\\', '/');

@@ -1,0 +1,106 @@
+import { TestBed } from '@angular/core/testing';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { boardSession } from '../../../testing/board-session';
+import { UpdateNoteCommand } from '../models';
+import { NoteCommands } from './note-commands';
+
+/** A change of note {@code noteId} to {@code title}. */
+const update = (noteId: string, title: string): UpdateNoteCommand => ({
+  noteId,
+  title,
+  playerText: 'Dark.',
+  gmText: 'A ghoul.',
+  revealed: true,
+});
+
+describe('NoteCommands', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+
+  it('adds a note at once, hidden from the players until revealed', async () => {
+    const { last, shownMap } = await boardSession();
+
+    TestBed.inject(NoteCommands).addNote({ id: 'n2', title: '', x: 140, y: 210 });
+
+    expect(shownMap().notes.find((n) => n.id === 'n2')).toEqual({
+      id: 'n2',
+      title: '',
+      playerText: '',
+      gmText: '',
+      x: 140,
+      y: 210,
+      revealed: false,
+    });
+    expect(last()).toEqual({
+      destination: 'map/m1/note/add',
+      body: { id: 'n2', title: '', x: 140, y: 210 },
+    });
+  });
+
+  it('shows each change of a note at once, sending the first at once and then the last every 400 ms', async () => {
+    const { sent, shownMap } = await boardSession();
+    const notes = TestBed.inject(NoteCommands);
+
+    notes.updateNote(update('n1', 'C'));
+    notes.updateNote(update('n1', 'Cr'));
+    notes.updateNote(update('n1', 'Cry'));
+    expect(shownMap().notes[0]).toMatchObject({ title: 'Cry', gmText: 'A ghoul.', revealed: true });
+    expect(sent.map((c) => (c.body as UpdateNoteCommand).title)).toEqual(['C']);
+
+    vi.advanceTimersByTime(400);
+    expect(sent.map((c) => (c.body as UpdateNoteCommand).title)).toEqual(['C', 'Cry']);
+  });
+
+  it('holds back no note for a change of another one', async () => {
+    const { sent } = await boardSession();
+    const notes = TestBed.inject(NoteCommands);
+
+    notes.updateNote(update('n1', 'A'));
+    notes.updateNote(update('n2', 'B'));
+
+    expect(sent.map((c) => (c.body as UpdateNoteCommand).noteId)).toEqual(['n1', 'n2']);
+  });
+
+  it('sends a change waiting at once when asked, and before the note is removed', async () => {
+    const { sent, shownMap } = await boardSession();
+    const notes = TestBed.inject(NoteCommands);
+    notes.updateNote(update('n1', 'A'));
+    notes.updateNote(update('n1', 'AB'));
+
+    notes.flushNoteUpdate('n1');
+    notes.updateNote(update('n1', 'ABC'));
+    notes.updateNote(update('n1', 'ABCD'));
+    notes.removeNote('n1', 'u1');
+    vi.advanceTimersByTime(1000);
+
+    expect(sent.map((c) => [c.destination, (c.body as UpdateNoteCommand).title ?? null])).toEqual([
+      ['map/m1/note/update', 'A'],
+      ['map/m1/note/update', 'AB'],
+      ['map/m1/note/update', 'ABC'],
+      ['map/m1/note/update', 'ABCD'],
+      ['map/m1/note/remove', null],
+    ]);
+    expect(sent.at(-1)?.body).toEqual({ noteId: 'n1', undoId: 'u1' });
+    expect(shownMap().notes).toEqual([]);
+  });
+
+  it('puts only where a note ends up into the board', async () => {
+    const { sent, shownMap } = await boardSession();
+    const notes = TestBed.inject(NoteCommands);
+    const start = shownMap().notes[0];
+
+    notes.moveNote('n1', 500, 500, false);
+    expect(shownMap().notes[0]).toMatchObject({ x: start.x, y: start.y });
+    notes.moveNote('n1', 560, 630, true);
+
+    expect(shownMap().notes[0]).toMatchObject({ x: 560, y: 630 });
+    expect(sent.at(-1)).toEqual({
+      destination: 'map/m1/note/move',
+      body: { noteId: 'n1', x: 560, y: 630, done: true },
+    });
+  });
+});

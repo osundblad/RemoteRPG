@@ -183,6 +183,13 @@ class ImageLibraryTests {
     }
 
     @Test
+    void aFileThatIsNoZipIsSaidToBeNone_ratherThanAnArchiveWithoutImages() {
+        assertThatThrownBy(() -> images.importLibrary(sessionId, new ByteArrayInputStream(PNG), ImageType.TOKEN))
+                .isInstanceOf(ResponseStatusException.class)
+                .hasMessageContaining("The file is not a valid ZIP archive");
+    }
+
+    @Test
     void theCampaignMustExist() {
         Map<String, byte[]> files = Map.of("Goblin.png", PNG);
 

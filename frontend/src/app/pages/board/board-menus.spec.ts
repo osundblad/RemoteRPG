@@ -1,4 +1,4 @@
-import { signal } from '@angular/core';
+import { computed, signal } from '@angular/core';
 import { provideBoardStore } from '../../../testing/board-store';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
@@ -23,18 +23,29 @@ describe('BoardMenus', () => {
       statesEnabled: true,
       stateTurnsGmOnly: true,
       tokens: [orc],
-      objects: [{ id: 'chest' }, { id: 'rug' }],
+      objects: [
+        { id: 'chest', name: 'Chest', locked: false },
+        { id: 'rug', name: 'Rug', locked: false },
+        { id: 'lamp', name: 'Lamp', locked: true },
+      ],
     } as unknown as MapState);
     const store = {
       seesAsGm: signal(seesAsGm),
       activeMap: map,
       board: signal({ states: [], participants: [], hitPoints: { enabled: false } }),
-      duplicateObject: vi.fn(),
-      reorderObjects: vi.fn(),
-      updateObject: vi.fn(),
     };
-    const selection = { selectObject: vi.fn() };
-    const commands = { mayMark: vi.fn(() => true) };
+    const selectedObjectIds = signal<ReadonlySet<string>>(new Set());
+    const selection = {
+      selectedObjectIds,
+      selectedObjects: computed(() => map().objects.filter((o) => selectedObjectIds().has(o.id))),
+      selectObject: vi.fn((id: string) => selectedObjectIds.set(new Set([id]))),
+    };
+    const commands = {
+      mayMark: vi.fn(() => true),
+      restackObjects: vi.fn(),
+      duplicateObjects: vi.fn(),
+      lockObjects: vi.fn(),
+    };
     TestBed.configureTestingModule({
       providers: [
         ...provideBoardStore(store),
@@ -77,21 +88,45 @@ describe('BoardMenus', () => {
     expect(player.menus.objectMenuTarget()).toBeNull();
 
     TestBed.resetTestingModule();
-    const { menus, selection, store } = setup(true);
+    const { menus, selection, commands } = setup(true);
     menus.openObjectMenu('chest', 1, 2);
     expect(selection.selectObject).toHaveBeenCalledWith('chest');
-    expect(menus.objectMenuTarget()).toMatchObject({ atBack: true, atFront: false });
+    expect(menus.objectMenuTarget()).toMatchObject({
+      atBack: true,
+      atFront: false,
+      label: 'Chest',
+    });
 
-    menus.objectMenuChosen('chest', 'front');
-    expect(store.reorderObjects).toHaveBeenCalledWith(['chest', 'rug']); // top first
+    menus.objectMenuChosen('front');
+    expect(commands.restackObjects).toHaveBeenCalledWith(
+      [expect.objectContaining({ id: 'chest' })],
+      'front',
+    );
   });
 
-  it('locks the object in place from its menu', () => {
-    const { menus, store } = setup(true);
-    menus.objectMenuChosen('rug', 'lock');
-    expect(store.updateObject).toHaveBeenCalledWith(
-      expect.objectContaining({ objectId: 'rug', locked: true }),
-    );
-    expect(store.reorderObjects).not.toHaveBeenCalled();
+  it('acts on the objects selected with the one right-clicked, locking them as it is not', () => {
+    const { menus, selection, commands, map } = setup(true);
+    selection.selectedObjectIds.set(new Set(['rug', 'lamp']));
+    menus.openObjectMenu('rug', 1, 2);
+    expect(selection.selectObject).not.toHaveBeenCalled();
+    const target = menus.objectMenuTarget()!;
+    expect(target.group.map((o) => o.id)).toEqual(['rug', 'lamp']);
+    expect(target).toMatchObject({ label: '2 objects', atFront: true, atBack: false });
+
+    menus.objectMenuChosen('lock');
+    menus.objectMenuChosen('duplicate');
+    menus.objectMenuChosen('back');
+    const group = map().objects.slice(1);
+    expect(commands.lockObjects).toHaveBeenCalledWith(group, true);
+    expect(commands.duplicateObjects).toHaveBeenCalledWith(group);
+    expect(commands.restackObjects).toHaveBeenCalledWith(group, 'back');
+  });
+
+  it('selects just an object right-clicked outside the selection', () => {
+    const { menus, selection } = setup(true);
+    selection.selectedObjectIds.set(new Set(['rug', 'lamp']));
+    menus.openObjectMenu('chest', 1, 2);
+    expect(selection.selectObject).toHaveBeenCalledWith('chest');
+    expect(menus.objectMenuTarget()!.group.map((o) => o.id)).toEqual(['chest']);
   });
 });

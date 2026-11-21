@@ -90,8 +90,9 @@ public class ObjectCommands {
 
     /**
      * GM only: a copy of an object, with everything but its id, one square right of and below it (as far as the
-     * coordinates allow) and on top of the other objects. It shows the same picture, not a copy of it, and starts
-     * hidden from the players and unlocked, like any new object, so it can be put in place.
+     * coordinates allow) and on top of the other objects, with the id the client chose for it, if any. It shows the
+     * same picture, not a copy of it, and starts hidden from the players and unlocked, like any new object, so it can
+     * be put in place.
      */
     public List<BoardEvent> duplicateObject(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
                                             DuplicateObjectCommand cmd) {
@@ -101,6 +102,9 @@ public class ObjectCommands {
         }
         MapObject original = objects.findByIdAndMapId(cmd.objectId(), mapId)
                 .orElseThrow(() -> Errors.notFound("Object not found"));
+        if (cmd.copyId() != null && objects.existsById(cmd.copyId())) {
+            throw Errors.badRequest("Object already exists");
+        }
         if (objects.countByMapId(mapId) >= MAX_OBJECTS_PER_MAP) {
             throw Errors.badRequest("Too many objects");
         }
@@ -111,6 +115,9 @@ public class ObjectCommands {
         MapObject copy = new MapObject(sessionId, mapId, original.getName(), original.getImageId(),
                 offset(original.getX()), offset(original.getY()), original.getWidth(), original.getHeight(),
                 objects.maxStackOrder(mapId) + 1);
+        if (cmd.copyId() != null) {
+            copy.setId(cmd.copyId());
+        }
         copy.setDescription(original.getDescription());
         copy.setOverheadImageId(original.getOverheadImageId());
         copy.setColor(original.getColor());

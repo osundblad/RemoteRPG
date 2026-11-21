@@ -14,7 +14,7 @@ import { iconSvg } from '../../ui/icons';
 import { FogMask } from '../fog-mask';
 import { insideObject, objectBounds, snapObjectCentre, snapToHalfSquares } from '../geometry';
 import { objectAlpha, overheadAlpha } from '../object-alpha';
-import type { RenderState } from './board-api';
+import type { ObjectPlacement, RenderState } from './board-api';
 import { BoardContext, DRAG_SEND_INTERVAL_MS, GRID_SIZE, SELECTION_COLOR } from './board-context';
 import { coverFrame } from './fog-cover';
 import type { Turnable } from './turning';
@@ -52,10 +52,23 @@ interface ObjectView {
   badge: Container | null;
 }
 
+/** A selected object dragged along with the one pressed, keeping its offset from it. */
+interface Follower {
+  id: string;
+  dx: number;
+  dy: number;
+  startX: number;
+  startY: number;
+  x: number;
+  y: number;
+}
+
 /** The lock badge on a locked object's corner: a dark disc with a white padlock, in screen pixels at any zoom. */
 const LOCK_BADGE_RADIUS = 10;
 const LOCK_BADGE_COLOR = 0x303030;
 const LOCK_ICON_SIZE = 13;
+/** The selection outline's label among the object's children. */
+export const SELECTION_LABEL = 'selection';
 /** The badge's label among the object's children. */
 export const LOCK_BADGE_LABEL = 'lock-badge';
 
@@ -99,6 +112,8 @@ export class ObjectLayer {
     startY: number;
     x: number;
     y: number;
+    /** The other selected objects dragged along, each at its offset from the one pressed. */
+    followers: Follower[];
   } | null = null;
 
   constructor(
@@ -151,7 +166,7 @@ export class ObjectLayer {
       view.object = object;
       view.explored = !fog || fog.isExploredAt(object.x, object.y);
       view.container.alpha = objectAlpha(object, state.isGm, view.explored);
-      if (this.drag?.id !== object.id && turningId !== object.id) {
+      if (!this.isDragged(object.id) && turningId !== object.id) {
         view.container.position.set(object.x, object.y);
         view.container.angle = object.rotation;
       }
@@ -165,8 +180,13 @@ export class ObjectLayer {
         if (this.drag?.id === id || turningId === id) {
           this.drag = null;
           this.events.lost();
+        } else if (this.drag) {
+          this.drag.followers = this.drag.followers.filter((f) => f.id !== id);
         }
-        if (this.board.viewer.selectedId === id) {
+        const { selectedId, selectedObjectIds } = this.board.viewer;
+        if (selectedObjectIds.size > 1 && selectedObjectIds.has(id)) {
+          this.board.callbacks.toggleObject(id); // the others stay selected
+        } else if (selectedId === id) {
           this.board.callbacks.selectObject(null);
         }
       }
@@ -265,12 +285,39 @@ export class ObjectLayer {
     view.overhead?.group.destroy({ children: true });
   }
 
-  /** Outlines the selected object, if it is one of these. */
-  setSelected(id: string | null): void {
+  /** Outlines the selected objects (the viewer's selection), those of them that are on the board. */
+  setSelected(): void {
     this.views.forEach((view) => {
-      view.selection.visible = view.object.id === id;
+      view.selection.visible = this.isSelected(view.object.id);
       this.syncBadge(view);
     });
+  }
+
+  /** Whether the object is selected: the primary one or one of several. */
+  private isSelected(id: string): boolean {
+    const { selectedId, selectedObjectIds } = this.board.viewer;
+    return selectedId === id || selectedObjectIds.has(id);
+  }
+
+  /** Whether the object is being dragged, pressed or along with it. */
+  private isDragged(id: string): boolean {
+    return !!this.drag && (this.drag.id === id || this.drag.followers.some((f) => f.id === id));
+  }
+
+  /**
+   * The ids of the objects whose bounds touch the rectangle (board pixels), bottom first: what a Shift+drag box
+   * selects.
+   */
+  idsTouching(box: { left: number; top: number; right: number; bottom: number }): string[] {
+    return [...this.views.values()]
+      .sort((a, b) => a.object.stackOrder - b.object.stackOrder)
+      .filter((view) => {
+        const b = objectBounds(view.object, GRID_SIZE);
+        return (
+          b.left <= box.right && b.right >= box.left && b.top <= box.bottom && b.bottom >= box.top
+        );
+      })
+      .map((view) => view.object.id);
   }
 
   /** Makes every object take the pointer or not, for the tool now in hand. */
@@ -278,9 +325,31 @@ export class ObjectLayer {
     this.views.forEach((view) => this.applyInteractivity(view));
   }
 
-  /** An object is pressed to be dragged: it follows the pointer from where it was grabbed. */
+  /**
+   * An object is pressed to be dragged: it follows the pointer from where it was grabbed. When it is one of several
+   * selected, the others the viewer may move come along, keeping their places around it.
+   */
   startDrag(id: string, container: Container, e: FederatedPointerEvent): void {
     const pointer = this.board.view.toBoard(e.global);
+    const selected = this.board.viewer.selectedObjectIds;
+    const followers: Follower[] = [];
+    if (selected.has(id)) {
+      for (const other of selected) {
+        const view = other === id ? undefined : this.views.get(other);
+        if (view && this.canMove(view.object)) {
+          const { x, y } = view.container;
+          followers.push({
+            id: other,
+            dx: x - container.x,
+            dy: y - container.y,
+            startX: x,
+            startY: y,
+            x,
+            y,
+          });
+        }
+      }
+    }
     this.drag = {
       id,
       offset: new Point(container.x - pointer.x, container.y - pointer.y),
@@ -289,6 +358,7 @@ export class ObjectLayer {
       startY: container.y,
       x: container.x,
       y: container.y,
+      followers,
     };
   }
 
@@ -316,26 +386,62 @@ export class ObjectLayer {
     drag.x = x;
     drag.y = y;
     view.container.position.set(x, y);
+    for (const f of drag.followers) {
+      f.x = Math.round(boardView.clampX(x + f.dx));
+      f.y = Math.round(boardView.clampY(y + f.dy));
+      this.views.get(f.id)?.container.position.set(f.x, f.y);
+    }
     this.events.moved();
     this.board.requestRender();
     const now = performance.now();
     if (now - drag.lastSent >= DRAG_SEND_INTERVAL_MS) {
       drag.lastSent = now;
-      callbacks.moveObject(drag.id, x, y, view.object.rotation, false);
+      if (drag.followers.length) {
+        callbacks.moveObjects(
+          this.placements(drag, () => true),
+          false,
+        );
+      } else {
+        callbacks.moveObject(drag.id, x, y, view.object.rotation, false);
+      }
     }
   }
 
-  /** The dragged object is let go: where it ended is sent, if it moved. */
-  endDrag(): void {
-    if (!this.drag) {
-      return;
+  /**
+   * The dragged object is let go: where it ended is sent, if it moved, and where those dragged along ended. Returns
+   * whether anything moved.
+   */
+  endDrag(): boolean {
+    const drag = this.drag;
+    this.drag = null;
+    if (!drag) {
+      return false;
     }
-    const { id, x, y, startX, startY } = this.drag;
+    const { id, x, y, startX, startY } = drag;
     const view = this.views.get(id);
-    if (view && (x !== startX || y !== startY)) {
+    const moved = x !== startX || y !== startY;
+    if (drag.followers.length) {
+      if (moved) {
+        this.board.callbacks.moveObjects(
+          this.placements(drag, (p) => p.x !== p.startX || p.y !== p.startY),
+          true,
+        );
+      }
+    } else if (view && moved) {
       this.board.callbacks.moveObject(id, x, y, view.object.rotation, true);
     }
-    this.drag = null;
+    return moved;
+  }
+
+  /** Where the dragged objects are now: the one pressed and those dragged along, as {@code which} picks them. */
+  private placements(
+    drag: NonNullable<ObjectLayer['drag']>,
+    which: (p: { x: number; y: number; startX: number; startY: number }) => boolean,
+  ): ObjectPlacement[] {
+    return [{ ...drag, id: drag.id }, ...drag.followers].filter(which).flatMap((p) => {
+      const view = this.views.get(p.id);
+      return view ? [{ id: p.id, x: p.x, y: p.y, rotation: view.object.rotation }] : [];
+    });
   }
 
   /** Forgets the drag under way, sending nothing. */
@@ -371,8 +477,10 @@ export class ObjectLayer {
    * object is one they may not move.
    */
   private syncBadge(view: ObjectView): void {
-    const { isGm, selectedId } = this.board.viewer;
-    const shown = isGm && view.object.locked && (view.hovered || view.object.id === selectedId);
+    const shown =
+      this.board.viewer.isGm &&
+      view.object.locked &&
+      (view.hovered || this.isSelected(view.object.id));
     if (shown && !view.badge) {
       view.badge = this.createBadge(view.object);
       (view.overhead?.part ?? view.container).addChild(view.badge);
@@ -463,7 +571,8 @@ export class ObjectLayer {
             object.height * GRID_SIZE + 6,
           )
     ).stroke({ width: 3, color: SELECTION_COLOR });
-    selection.visible = object.id === this.board.viewer.selectedId;
+    selection.label = SELECTION_LABEL;
+    selection.visible = this.isSelected(object.id);
     (overhead?.part ?? container).addChild(selection);
 
     container.on('pointerdown', (e: FederatedPointerEvent) =>

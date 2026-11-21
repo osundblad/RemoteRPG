@@ -18,11 +18,13 @@ describe('BoardShortcuts', () => {
       isGm: signal(seesAsGm),
       activeMap: signal({ turnsEnabled: true }),
       setActed: vi.fn(),
-      updateObject: vi.fn(),
     };
     const selection = {
       selectedToken: signal<Token | null>(null),
       selectedObject: signal<MapObject | null>(null),
+      selectedObjects: signal<MapObject[]>([]),
+      selectedObjectIds: signal<ReadonlySet<string>>(new Set()),
+      selectObject: vi.fn(),
     };
     const commands = {
       mayMark: vi.fn(() => true),
@@ -31,6 +33,7 @@ describe('BoardShortcuts', () => {
       rotateObjectTo: vi.fn(),
       editingAreas: signal(false),
       setEditingAreas: vi.fn(),
+      lockObjects: vi.fn(),
     };
     const undo = { undoLast: vi.fn(() => true) };
     TestBed.configureTestingModule({
@@ -90,6 +93,20 @@ describe('BoardShortcuts', () => {
     const escape = key('keydown', { key: 'Escape' });
     shortcuts.onKeydown(escape);
     expect(commands.setEditingAreas).toHaveBeenCalledWith(false);
+    expect(escape.defaultPrevented).toBe(true);
+  });
+
+  it('lets go of the objects selected with Escape, once nothing else is under way', () => {
+    const { shortcuts, selection } = setup();
+    const nothing = key('keydown', { key: 'Escape' });
+    shortcuts.onKeydown(nothing);
+    expect(selection.selectObject).not.toHaveBeenCalled();
+    expect(nothing.defaultPrevented).toBe(false);
+
+    selection.selectedObjectIds.set(new Set(['chest', 'rug']));
+    const escape = key('keydown', { key: 'Escape' });
+    shortcuts.onKeydown(escape);
+    expect(selection.selectObject).toHaveBeenCalledWith(null);
     expect(escape.defaultPrevented).toBe(true);
   });
 
@@ -175,24 +192,25 @@ describe('BoardShortcuts', () => {
     expect(commands.rotateObjectTo).toHaveBeenCalledTimes(1);
   });
 
-  it('locks the selected object in place with L, and unlocks it again, for the GM only', () => {
-    const { shortcuts, selection, store } = setup();
+  it('locks the selected objects in place with L, as the primary one is not, for the GM only', () => {
+    const { shortcuts, selection, commands } = setup();
     shortcuts.onKeydown(key('keydown', { key: 'l' }));
-    expect(store.updateObject).not.toHaveBeenCalled(); // nothing selected
+    expect(commands.lockObjects).not.toHaveBeenCalled(); // nothing selected
 
-    selection.selectedObject.set(mapObject({ id: 'chest' }));
+    const chest = mapObject({ id: 'chest' });
+    const rug = mapObject({ id: 'rug', locked: true });
+    selection.selectedObject.set(chest);
+    selection.selectedObjects.set([chest, rug]);
     shortcuts.onKeydown(key('keydown', { key: 'l' }));
-    selection.selectedObject.set(mapObject({ id: 'chest', locked: true }));
+    expect(commands.lockObjects).toHaveBeenLastCalledWith([chest, rug], true);
+    selection.selectedObject.set(rug);
     shortcuts.onKeydown(key('keydown', { key: 'l' }));
-    expect(store.updateObject.mock.calls.map(([c]) => [c.objectId, c.locked])).toEqual([
-      ['chest', true],
-      ['chest', false],
-    ]);
+    expect(commands.lockObjects).toHaveBeenLastCalledWith([chest, rug], false);
 
     TestBed.resetTestingModule();
     const player = setup({ seesAsGm: false });
     player.selection.selectedObject.set(mapObject({ id: 'chest', playersCanMove: true }));
     player.shortcuts.onKeydown(key('keydown', { key: 'l' }));
-    expect(player.store.updateObject).not.toHaveBeenCalled();
+    expect(player.commands.lockObjects).not.toHaveBeenCalled();
   });
 });

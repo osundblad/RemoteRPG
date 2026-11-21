@@ -17,21 +17,41 @@ export type StackPlace = 'front' | 'back';
 export type ObjectMenuChoice = StackPlace | 'duplicate' | 'lock';
 
 /**
- * The map's objects, top first (as the GM's object list and {@code object/reorder} take them), with {@code id} moved
- * to the top ("front") or the bottom ("back"). {@code bottomFirst} is the order the map keeps them in.
+ * The map's objects, top first (as the GM's object list and {@code object/reorder} take them), with those in
+ * {@code ids} moved to the top ("front") or the bottom ("back"), keeping their own order. {@code bottomFirst} is the
+ * order the map keeps them in.
  */
-export function restacked(bottomFirst: readonly string[], id: string, place: StackPlace): string[] {
-  const others = [...bottomFirst].reverse().filter((other) => other !== id);
-  return place === 'front' ? [id, ...others] : [...others, id];
+export function restacked(
+  bottomFirst: readonly string[],
+  ids: ReadonlySet<string>,
+  place: StackPlace,
+): string[] {
+  const topFirst = [...bottomFirst].reverse();
+  const moved = topFirst.filter((id) => ids.has(id));
+  const others = topFirst.filter((id) => !ids.has(id));
+  return place === 'front' ? [...moved, ...others] : [...others, ...moved];
+}
+
+/** Whether the objects in {@code ids} are already all drawn over the others, or all under them. */
+export function stackEnds(
+  bottomFirst: readonly string[],
+  ids: ReadonlySet<string>,
+): { atFront: boolean; atBack: boolean } {
+  const present = bottomFirst.filter((id) => ids.has(id)).length;
+  return {
+    atFront: present > 0 && bottomFirst.slice(-present).every((id) => ids.has(id)),
+    atBack: present > 0 && bottomFirst.slice(0, present).every((id) => ids.has(id)),
+  };
 }
 
 const WIDTH = 168;
 const HEIGHT = 144;
 
 /**
- * The GM's menu for an object right-clicked on the board or in the object list: bring it to the front or send it to
- * the back, as moving it to the top or the bottom of the object list does, duplicate it, or lock it in place (or
- * unlock it). Escape or a press elsewhere closes it.
+ * The GM's menu for an object right-clicked on the board or in the object list, or for the objects selected with it:
+ * bring them to the front or send them to the back, as moving them to the top or the bottom of the object list does,
+ * duplicate them, or lock them in place (or unlock them). Its items say how many it acts on, when more than one.
+ * Escape or a press elsewhere closes it.
  */
 @Component({
   selector: 'app-object-menu',
@@ -52,14 +72,18 @@ const HEIGHT = 144;
       (keydown)="onKey($event)"
     >
       <button #item type="button" role="menuitem" [disabled]="atFront()" (click)="choose('front')">
-        Bring to front
+        Bring {{ many() }}to front
       </button>
       <button #item type="button" role="menuitem" [disabled]="atBack()" (click)="choose('back')">
-        Send to back
+        Send {{ many() }}to back
       </button>
-      <button #item type="button" role="menuitem" (click)="choose('duplicate')">Duplicate</button>
+      <button #item type="button" role="menuitem" (click)="choose('duplicate')">
+        Duplicate{{ count() > 1 ? ' ' + count() : '' }}
+      </button>
       <button #item type="button" role="menuitem" (click)="choose('lock')">
-        {{ locked() ? 'Unlock' : 'Lock in place' }}
+        {{
+          locked() ? 'Unlock' + (count() > 1 ? ' ' + count() : '') : 'Lock ' + many() + 'in place'
+        }}
       </button>
     </div>
   `,
@@ -94,8 +118,12 @@ export class ObjectMenu {
   /** Whether the object is already drawn over all others, or under all of them. */
   readonly atFront = input(false);
   readonly atBack = input(false);
-  /** Whether the object is locked in place, so the menu offers to unlock it. */
+  /** Whether the object is locked in place, so the menu offers to unlock it (and the others with it). */
   readonly locked = input(false);
+  /** How many objects the menu acts on: the one right-clicked and the others selected with it. */
+  readonly count = input(1);
+  /** The count before a verb's object ("Bring 3 to front"), or nothing for one. */
+  protected readonly many = computed(() => (this.count() > 1 ? `${this.count()} ` : ''));
   /** Where the pointer was, in viewport pixels. */
   readonly x = input.required<number>();
   readonly y = input.required<number>();

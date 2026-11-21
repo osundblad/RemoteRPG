@@ -1,0 +1,300 @@
+package se.eris.rrpg.remoterpg;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.domain.Role;
+import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.GeneratorFormRequest;
+import se.eris.rrpg.remoterpg.dto.GeneratorProjectDto;
+import se.eris.rrpg.remoterpg.dto.GeneratorProjectRequest;
+import se.eris.rrpg.remoterpg.dto.GeneratorRollRequest;
+import se.eris.rrpg.remoterpg.dto.GeneratorTableSummaryDto;
+import se.eris.rrpg.remoterpg.dto.GeneratorUploadResult;
+import se.eris.rrpg.remoterpg.dto.SessionInfo;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.GeneratorService;
+import se.eris.rrpg.remoterpg.service.SessionService;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.UUID;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/** Changing and deleting the generator's projects, tables and forms, and what an upload refuses or replaces. */
+@Import(TestcontainersConfiguration.class)
+@SpringBootTest
+class GeneratorEditingTests {
+
+    private static final String TOWNS = """
+            {"table": {"name": "towns", "entries": [{"result": "Hamlet"}, {"result": "Port"}]}}
+            """;
+
+    @Autowired
+    GeneratorService generator;
+    @Autowired
+    SessionService sessions;
+
+    ParticipantPrincipal aliceGm;
+    ParticipantPrincipal bobGm;
+    String alice;
+    String bob;
+    UUID project;
+
+    @BeforeEach
+    void setUp() {
+        SessionInfo a = sessions.create(new CreateSessionRequest("Alice campaign", "Alice"));
+        aliceGm = new ParticipantPrincipal(a.participantId(), a.sessionId(), Role.GM);
+        SessionInfo b = sessions.create(new CreateSessionRequest("Bob campaign", "Bob"));
+        bobGm = new ParticipantPrincipal(b.participantId(), b.sessionId(), Role.GM);
+        String unique = UUID.randomUUID().toString();
+        alice = "alice-" + unique + "@example.com";
+        bob = "bob-" + unique + "@example.com";
+        project = generator.create(aliceGm, alice, new GeneratorProjectRequest("Coast", "Towns by the sea", true)).id();
+    }
+
+    private static HttpStatus status(Throwable e) {
+        return HttpStatus.valueOf(((ResponseStatusException) e).getStatusCode().value());
+    }
+
+    private static Map<String, byte[]> files(String... nameAndContent) {
+        Map<String, byte[]> files = new LinkedHashMap<>();
+        for (int i = 0; i < nameAndContent.length; i += 2) {
+            files.put(nameAndContent[i], nameAndContent[i + 1].getBytes(StandardCharsets.UTF_8));
+        }
+        return files;
+    }
+
+    private static byte[] zip(Map<String, byte[]> entries) throws IOException {
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(bytes)) {
+            for (Map.Entry<String, byte[]> entry : entries.entrySet()) {
+                zip.putNextEntry(new ZipEntry(entry.getKey()));
+                zip.write(entry.getValue());
+                zip.closeEntry();
+            }
+        }
+        return bytes.toByteArray();
+    }
+
+    @Nested
+    class Projects {
+
+        @Test
+        void areRenamedAndDescribedAndMadePrivateByTheirOwner() {
+            GeneratorProjectDto changed = generator.update(aliceGm, alice, project,
+                    new GeneratorProjectRequest("  North coast ", null, false));
+
+            assertThat(changed.name()).isEqualTo("North coast");
+            assertThat(changed.description()).isEmpty();
+            assertThat(changed.isPublic()).isFalse();
+            assertThat(generator.project(aliceGm, alice, project).name()).isEqualTo("North coast");
+            assertThatThrownBy(() -> generator.project(bobGm, bob, project))
+                    .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.NOT_FOUND));
+        }
+
+        @Test
+        void keepTheirNameApartFromTheOwnersOtherProjects_butMayChangeItsCase() {
+            generator.create(aliceGm, alice, new GeneratorProjectRequest("Mountains", "", false));
+
+            assertThatThrownBy(() -> generator.update(aliceGm, alice, project,
+                    new GeneratorProjectRequest("MOUNTAINS", "", true)))
+                    .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST))
+                    .hasMessageContaining("You already have a project called MOUNTAINS");
+            assertThat(generator.update(aliceGm, alice, project, new GeneratorProjectRequest("COAST", "", true)).name())
+                    .isEqualTo("COAST");
+        }
+
+        @Test
+        void areChangedOnlyByTheirOwner_evenWhenPublic() {
+            assertThatThrownBy(() -> generator.update(bobGm, bob, project, new GeneratorProjectRequest("Mine", "", true)))
+                    .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+            assertThatThrownBy(() -> generator.delete(bobGm, bob, project))
+                    .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+            assertThat(generator.projectName(bobGm, bob, project)).isEqualTo("Coast");
+        }
+
+        @Test
+        void areDeletedWithTheirTables_alsoByTheServersHousekeeping() {
+            generator.upload(aliceGm, alice, project, files("towns.json", TOWNS), false);
+            UUID other = generator.create(aliceGm, alice, new GeneratorProjectRequest("Other", "", false)).id();
+
+            generator.delete(aliceGm, alice, project);
+            generator.deleteProject(other);
+
+            assertThat(generator.myProjects(aliceGm, alice).projects()).isEmpty();
+            assertThat(generator.tableNamesOf(project)).isEmpty();
+        }
+    }
+
+    @Nested
+    class Tables {
+
+        @Test
+        void areDeletedByName() {
+            generator.upload(aliceGm, alice, project, files("towns.json", TOWNS), false);
+
+            generator.deleteTable(aliceGm, alice, project, "towns");
+
+            assertThat(generator.tables(aliceGm, alice, project)).isEmpty();
+            assertThatThrownBy(() -> generator.deleteTable(aliceGm, alice, project, "towns"))
+                    .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.NOT_FOUND))
+                    .hasMessageContaining("No table called towns");
+        }
+
+        @Test
+        void areNotMadeTwice_norSavedEmpty() {
+            generator.createTable(aliceGm, alice, project, "villages");
+
+            assertThatThrownBy(() -> generator.createTable(aliceGm, alice, project, "villages"))
+                    .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST))
+                    .hasMessageContaining("There is already a table called villages");
+            assertThatThrownBy(() -> generator.saveTable(aliceGm, alice, project, "villages", null))
+                    .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST))
+                    .hasMessageContaining("No table");
+        }
+
+        @Test
+        void rollOnlyWhenThereIsOneByThatName() {
+            generator.upload(aliceGm, alice, project, files("towns.json", TOWNS), false);
+
+            assertThatThrownBy(() -> generator.roll(aliceGm, alice, project,
+                    new GeneratorRollRequest("cities", 1, null, null)))
+                    .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.NOT_FOUND))
+                    .hasMessageContaining("No table called cities");
+        }
+    }
+
+    @Nested
+    class Forms {
+
+        @Test
+        void areNotMadeTwice_norRenamedOntoAnother() {
+            generator.createForm(aliceGm, alice, project, new GeneratorFormRequest("Town", "A $[towns]."));
+            generator.createForm(aliceGm, alice, project, new GeneratorFormRequest("Harbour", "Ships."));
+
+            assertThatThrownBy(() -> generator.createForm(aliceGm, alice, project,
+                    new GeneratorFormRequest("Town", "")))
+                    .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST))
+                    .hasMessageContaining("There is already a form called Town.txt");
+            assertThatThrownBy(() -> generator.saveForm(aliceGm, alice, project, "Harbour.txt",
+                    new GeneratorFormRequest("Town", "Ships.")))
+                    .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST))
+                    .hasMessageContaining("There is already a form called Town.txt");
+        }
+
+        @Test
+        void areReplacedByAnUploadOnlyWhenAsked() {
+            generator.createForm(aliceGm, alice, project, new GeneratorFormRequest("town.txt", "Old."));
+
+            GeneratorUploadResult kept = generator.upload(aliceGm, alice, project, files("town.txt", "New."), false);
+            assertThat(kept.conflicts()).containsExactly("town.txt");
+            assertThat(generator.form(aliceGm, alice, project, "town.txt").content()).isEqualTo("Old.");
+
+            GeneratorUploadResult replaced = generator.upload(aliceGm, alice, project, files("town.txt", "New."), true);
+            assertThat(replaced.replaced()).containsExactly("town.txt");
+            assertThat(generator.form(aliceGm, alice, project, "town.txt").content()).isEqualTo("New.");
+        }
+
+        @Test
+        void areRefusedWhenLongerThanAFormMayBe() {
+            GeneratorUploadResult result = generator.upload(aliceGm, alice, project,
+                    files("huge.txt", "x".repeat(200_001)), false);
+
+            assertThat(result.added()).isEmpty();
+            assertThat(result.errors()).containsExactly("huge.txt: a form has at most 200000 characters");
+        }
+    }
+
+    @Nested
+    class Uploads {
+
+        @Test
+        void sayWhichFilesAreNeitherTablesNorForms() {
+            GeneratorUploadResult result = generator.upload(aliceGm, alice, project,
+                    files("map.png", "png", "towns.json", TOWNS), false);
+
+            assertThat(result.added()).containsExactly("towns");
+            assertThat(result.errors()).containsExactly("map.png: not a table or form file");
+        }
+
+        @Test
+        void keepTheFirstOfTwoFilesWithTheSameTableOrForm() throws IOException {
+            Map<String, byte[]> entries = new LinkedHashMap<>(files(
+                    "towns.json", TOWNS,
+                    "more/towns.json", TOWNS,
+                    "forms/town.txt", "A.",
+                    "other/forms/town.txt", "B."));
+
+            GeneratorUploadResult result = generator.upload(aliceGm, alice, project,
+                    Map.of("coast.zip", zip(entries)), false);
+
+            assertThat(result.added()).containsExactlyInAnyOrder("towns", "town.txt");
+            assertThat(result.errors()).containsExactlyInAnyOrder(
+                    "towns.json: another file also has table towns",
+                    "town.txt: another file is also called town.txt");
+            assertThat(generator.form(aliceGm, alice, project, "town.txt").content()).isEqualTo("A.");
+        }
+
+        @Test
+        void skipFoldersHiddenFilesAndOtherFilesInAZip_andRefuseOneTooLarge() throws IOException {
+            Map<String, byte[]> entries = new LinkedHashMap<>(files(
+                    "__MACOSX/towns.json", TOWNS,
+                    ".hidden.json", TOWNS,
+                    "readme.pdf", "pdf",
+                    "towns.json", TOWNS));
+            entries.put("big.json", new byte[5 * 1024 * 1024 + 1]);
+
+            GeneratorUploadResult result = generator.upload(aliceGm, alice, project,
+                    Map.of("coast.zip", zip(entries)), false);
+
+            assertThat(result.added()).containsExactly("towns");
+            assertThat(result.errors()).containsExactly("big.json: larger than 5 MB");
+        }
+
+        @Test
+        void sayWhenAZipIsDamaged() throws IOException {
+            byte[] whole = zip(files("towns.json", TOWNS.repeat(50)));
+            byte[] cut = java.util.Arrays.copyOf(whole, whole.length / 2);
+
+            GeneratorUploadResult result = generator.upload(aliceGm, alice, project, Map.of("coast.zip", cut), false);
+
+            assertThat(result.added()).isEmpty();
+            assertThat(result.errors()).containsExactly("coast.zip: not a ZIP file");
+        }
+
+        @Test
+        void sayWhenAFileNamedLikeAZipIsNone() {
+            GeneratorUploadResult result = generator.upload(aliceGm, alice, project,
+                    files("coast.zip", "not a zip at all", "towns.json", TOWNS), false);
+
+            assertThat(result.added()).containsExactly("towns");
+            assertThat(result.errors()).containsExactly("coast.zip: not a ZIP file");
+        }
+
+        @Test
+        void keepTheFirstFileOfATable_evenABrokenOneKeptToBeFixed() {
+            GeneratorUploadResult result = generator.upload(aliceGm, alice, project,
+                    files("towns.json", "{\"table\": {\"name\": \"towns\", \"entries\": [{\"result\": }]}}",
+                            "towns.json5", TOWNS),
+                    false, Map.of("towns.json", GeneratorService.FileKind.TABLE));
+
+            assertThat(result.errors()).containsExactly("towns.json5: another file also has table towns");
+            assertThat(result.toFix()).singleElement().asString().startsWith("towns: not valid JSON (line 1");
+            assertThat(generator.tables(aliceGm, alice, project)).extracting(GeneratorTableSummaryDto::problem)
+                    .singleElement().asString().startsWith("not valid JSON");
+        }
+    }
+}

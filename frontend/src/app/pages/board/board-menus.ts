@@ -1,11 +1,9 @@
 import { computed, inject, signal } from '@angular/core';
 import { TokenHover } from '../../board/board-canvas';
-import { ObjectMenuChoice, restacked } from '../../board/object-menu';
-import { objectCommand } from '../../board/panels/object/object-editor';
+import { ObjectMenuChoice, stackEnds } from '../../board/object-menu';
 import { StateChange } from '../../board/state-menu';
 import { controllerName, shownStates } from '../../board/token-states';
 import { BoardStore } from '../../core/board.store';
-import { ObjectCommands } from '../../core/commands/object-commands';
 import { TurnCommands } from '../../core/commands/turn-commands';
 import { TokenState } from '../../core/models';
 import { BoardCommands } from './board-commands';
@@ -23,7 +21,6 @@ export function withoutTurns(states: readonly TokenState[]): TokenState[] {
  */
 export class BoardMenus {
   private readonly store = inject(BoardStore);
-  private readonly objectCommands = inject(ObjectCommands);
   private readonly turnCommands = inject(TurnCommands);
   private readonly selection = inject(BoardSelection);
   private readonly commands = inject(BoardCommands);
@@ -66,15 +63,29 @@ export class BoardMenus {
 
   /** The object whose menu the GM opened with a right click, and where. */
   readonly objectMenu = signal<{ objectId: string; x: number; y: number } | null>(null);
-  /** Closes by itself when the object goes away or its map is left. */
+  /**
+   * The object right-clicked and the objects the menu acts on: it, and the others selected with it. Closes by itself
+   * when the object goes away or its map is left.
+   */
   readonly objectMenuTarget = computed(() => {
     const menu = this.objectMenu();
     const objects = this.store.activeMap()?.objects ?? [];
-    const index = menu ? objects.findIndex((o) => o.id === menu.objectId) : -1;
-    if (index < 0) {
+    const object = menu ? objects.find((o) => o.id === menu.objectId) : undefined;
+    if (!object) {
       return null;
     }
-    return { object: objects[index], atBack: index === 0, atFront: index === objects.length - 1 };
+    const selected = this.selection.selectedObjects();
+    const group = selected.some((o) => o.id === object.id) ? selected : [object];
+    const ends = stackEnds(
+      objects.map((o) => o.id),
+      new Set(group.map((o) => o.id)),
+    );
+    return {
+      object,
+      group,
+      label: group.length > 1 ? `${group.length} objects` : (object.name ?? ''),
+      ...ends,
+    };
   });
   /** The PC or NPC whose states menu is open, and where. */
   readonly statesMenu = signal<{ tokenId: string; x: number; y: number } | null>(null);
@@ -105,34 +116,33 @@ export class BoardMenus {
     }
   }
 
+  /**
+   * The GM right-clicked an object: the menu acts on the objects selected with it, or, for one outside the selection,
+   * selects just it first.
+   */
   openObjectMenu(objectId: string, x: number, y: number): void {
     const objects = this.store.activeMap()?.objects ?? [];
     if (this.store.seesAsGm() && objects.some((o) => o.id === objectId)) {
-      this.selection.selectObject(objectId);
+      if (!this.selection.selectedObjectIds().has(objectId)) {
+        this.selection.selectObject(objectId);
+      }
       this.objectMenu.set({ objectId, x, y });
     }
   }
 
-  objectMenuChosen(objectId: string, choice: ObjectMenuChoice): void {
+  /** Restacks, duplicates, or locks or unlocks (as the object right-clicked is not) the objects of the menu. */
+  objectMenuChosen(choice: ObjectMenuChoice): void {
+    const target = this.objectMenuTarget();
+    if (!target) {
+      return;
+    }
     if (choice === 'duplicate') {
-      this.objectCommands.duplicateObject(objectId);
-      return;
+      this.commands.duplicateObjects(target.group);
+    } else if (choice === 'lock') {
+      this.commands.lockObjects(target.group, !target.object.locked);
+    } else {
+      this.commands.restackObjects(target.group, choice);
     }
-    const objects = this.store.activeMap()?.objects ?? [];
-    if (choice === 'lock') {
-      const object = objects.find((o) => o.id === objectId);
-      if (object) {
-        this.objectCommands.updateObject(objectCommand(object, { locked: !object.locked }));
-      }
-      return;
-    }
-    this.objectCommands.reorderObjects(
-      restacked(
-        objects.map((o) => o.id),
-        objectId,
-        choice,
-      ),
-    );
   }
 
   openHitPoints(tokenId: string, x: number, y: number): void {

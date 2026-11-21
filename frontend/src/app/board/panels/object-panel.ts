@@ -1,13 +1,4 @@
-import {
-  Component,
-  computed,
-  effect,
-  inject,
-  input,
-  output,
-  signal,
-  untracked,
-} from '@angular/core';
+import { Component, computed, effect, inject, input, output, signal } from '@angular/core';
 import { THUMBNAIL_SIZE } from '../../core/api.service';
 import { MapObject } from '../../core/models';
 import { BoardActions } from '../../pages/board/board-actions';
@@ -16,7 +7,7 @@ import { ReorderHandle, ReorderRow, RowReorder } from '../../ui/row-reorder';
 import { DescriptionTip } from '../description-tip';
 import { DescriptionView } from '../description-view';
 import { solidColor } from '../color-box';
-import { ObjectMenu, ObjectMenuChoice, restacked } from '../object-menu';
+import { ObjectMenu, ObjectMenuChoice, stackEnds } from '../object-menu';
 import { CARD_CORNER_STYLES } from './card-corner-styles';
 import { ENTITY_ROW_STYLES, LIST_FILTER_FROM } from './entity-row-styles';
 import { NewObjectForm } from './object/new-object-form';
@@ -49,13 +40,14 @@ export type { NewObject } from './object/new-object-form';
   template: `
     @if (menuTarget(); as target) {
       <app-object-menu
-        [objectLabel]="target.object.name ?? ''"
+        [objectLabel]="targetsName(target.object)"
+        [count]="target.group.length"
         [atFront]="target.atFront"
         [atBack]="target.atBack"
         [locked]="target.object.locked"
         [x]="menu()!.x"
         [y]="menu()!.y"
-        (chosen)="menuChosen(target.object.id, $event)"
+        (chosen)="menuChosen(target, $event)"
         (closed)="menu.set(null)"
       />
     }
@@ -334,14 +326,12 @@ export class ObjectPanel {
       : this.stack();
   });
   /**
-   * The GM's selection in the list: Ctrl/Cmd+click adds or takes away one object, Shift+click a range from the last
-   * one clicked. The eye, lock and trash buttons of a selected row act on all of them. The selection on the map follows
-   * the last one clicked.
+   * The GM's selection, shared with the map: Ctrl/Cmd+click on a row adds or takes away one object, Shift+click a
+   * range from the last one clicked. The eye, lock and trash buttons and the menu of a selected row act on all of
+   * them.
    */
-  protected readonly marked = signal<ReadonlySet<string>>(new Set());
+  protected readonly marked = this.actions.selectedObjectIds;
   private anchorId: string | null = null;
-  /** The object this list last asked to select, so a selection made on the map can be told apart. */
-  private pickedHere: string | null = null;
   /**
    * The GM restacks the objects by dragging a row's grip, or with Alt+Up/Down on it. With a filter, the row moves past
    * the rows shown; the ones filtered out keep their places.
@@ -358,17 +348,25 @@ export class ObjectPanel {
     );
   });
 
-  /** The row the GM right-clicked, for its front and back menu, and where. */
+  /** The row the GM right-clicked, for its menu, and where. */
   protected readonly menu = signal<{ id: string; x: number; y: number } | null>(null);
-  /** Closes by itself when the object goes away. */
+  /**
+   * The object right-clicked and those the menu acts on: it, and the others selected with it. Closes by itself when
+   * the object goes away.
+   */
   protected readonly menuTarget = computed(() => {
     const menu = this.menu();
     const objects = this.objects();
-    const index = menu ? objects.findIndex((o) => o.id === menu.id) : -1;
-    if (index < 0) {
+    const object = menu ? objects.find((o) => o.id === menu.id) : undefined;
+    if (!object) {
       return null;
     }
-    return { object: objects[index], atBack: index === 0, atFront: index === objects.length - 1 };
+    const group = this.targets(object);
+    const ends = stackEnds(
+      objects.map((o) => o.id),
+      new Set(group.map((o) => o.id)),
+    );
+    return { object, group, ...ends };
   });
 
   /** The form for placing a new object is open. */
@@ -391,52 +389,31 @@ export class ObjectPanel {
         this.adding.set(false);
       }
     });
-    // Selecting an object elsewhere (on the map) starts the list selection over with just that one.
-    effect(() => {
-      const id = this.selected()?.id ?? null;
-      untracked(() => {
-        if (id === null) {
-          this.marked.set(new Set());
-        } else if (id !== this.pickedHere || !this.marked().has(id)) {
-          this.marked.set(new Set([id]));
-          this.anchorId = id;
-        }
-      });
-    });
   }
 
-  /** A click on a row's name: selects just it, or with Ctrl/Cmd or Shift adds to the GM's selection. */
+  /**
+   * A click on a row's name: selects just it, or with Ctrl/Cmd or Shift adds to the GM's selection. The one clicked
+   * becomes the primary one, whose card shows.
+   */
   protected pick(event: MouseEvent, o: MapObject): void {
     const ids = this.shown().map((s) => s.id);
     if (!this.readOnly() && event.shiftKey && this.anchorId && ids.includes(this.anchorId)) {
       const [from, to] = [ids.indexOf(this.anchorId), ids.indexOf(o.id)].sort((a, b) => a - b);
-      this.marked.set(new Set(ids.slice(from, to + 1)));
-      this.pickFromList(o.id);
+      const range = ids.slice(from, to + 1).filter((id) => id !== o.id);
+      this.actions.selectObjects([...range, o.id]);
     } else if (!this.readOnly() && (event.ctrlKey || event.metaKey)) {
-      const marked = new Set(this.marked());
       this.anchorId = o.id;
-      if (marked.delete(o.id)) {
-        this.marked.set(marked);
-        if (this.selected()?.id === o.id) {
-          this.pickFromList([...marked].at(-1) ?? null);
-        }
-      } else {
-        this.marked.set(marked.add(o.id));
-        this.pickFromList(o.id);
-      }
+      this.actions.toggleObject(o.id);
     } else {
       this.anchorId = o.id;
-      this.marked.set(new Set([o.id]));
-      this.pickFromList(o.id);
+      this.actions.selectObject(o.id);
     }
   }
 
-  private pickFromList(id: string | null): void {
-    this.pickedHere = id;
-    this.actions.selectObject(id);
-  }
-
-  /** The objects a row's eye, lock and trash buttons act on: every selected one listed, if it is one of several. */
+  /**
+   * The objects a row's eye, lock and trash buttons and its menu act on: every selected one listed, if it is one of
+   * several.
+   */
   protected targets(o: MapObject): MapObject[] {
     const marked = this.marked();
     if (marked.size < 2 || !marked.has(o.id)) {
@@ -455,12 +432,7 @@ export class ObjectPanel {
    * unless the row's object already is.
    */
   protected lock(o: MapObject): void {
-    const locked = !o.locked;
-    for (const target of this.targets(o)) {
-      if (target.locked !== locked) {
-        this.actions.updateObject(objectCommand(target, { locked }));
-      }
-    }
+    this.actions.lockObjects(this.targets(o), !o.locked);
   }
 
   /** Reveals the row's object, or hides it, with the others selected along with it. */
@@ -481,35 +453,34 @@ export class ObjectPanel {
     this.adding.set(next);
   }
 
-  /** A right click on a row, for the GM: selects it and opens its menu. */
+  /**
+   * A right click on a row, for the GM: opens its menu, for the objects selected with it, or, for a row outside the
+   * selection, selects just it first.
+   */
   protected openMenu(event: MouseEvent, o: MapObject): void {
     if (this.readOnly()) {
       return;
     }
     event.preventDefault();
-    this.actions.selectObject(o.id);
+    if (!this.marked().has(o.id)) {
+      this.anchorId = o.id;
+      this.actions.selectObject(o.id);
+    }
     this.menu.set({ id: o.id, x: event.clientX, y: event.clientY });
   }
 
-  protected menuChosen(id: string, choice: ObjectMenuChoice): void {
+  /** Restacks, duplicates, or locks or unlocks (as the object right-clicked is not) the objects of the menu. */
+  protected menuChosen(
+    target: { object: MapObject; group: MapObject[] },
+    choice: ObjectMenuChoice,
+  ): void {
     if (choice === 'duplicate') {
-      this.actions.duplicateObject(id);
-      return;
+      this.actions.duplicateObjects(target.group);
+    } else if (choice === 'lock') {
+      this.actions.lockObjects(target.group, !target.object.locked);
+    } else {
+      this.actions.restackObjects(target.group, choice);
     }
-    if (choice === 'lock') {
-      const object = this.objects().find((o) => o.id === id);
-      if (object) {
-        this.actions.updateObject(objectCommand(object, { locked: !object.locked }));
-      }
-      return;
-    }
-    this.emitOrder(
-      restacked(
-        this.objects().map((o) => o.id),
-        id,
-        choice,
-      ),
-    );
   }
 
   private emitOrder(topFirst: string[]): void {

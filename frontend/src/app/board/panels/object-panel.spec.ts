@@ -489,13 +489,13 @@ describe('ObjectPanel', () => {
       fixture.componentRef.setInput('readOnly', readOnly);
       fixture.detectChanges();
       const el: HTMLElement = fixture.nativeElement;
-      const picked: (string | null)[] = [];
-      const orders: string[][] = [];
-      const duplicated: string[] = [];
       const actions = providedBoardActions();
-      actions.selectObject.mockImplementation((id) => picked.push(id));
-      actions.reorderObjects.mockImplementation((order) => orders.push(order));
-      actions.duplicateObject.mockImplementation((id) => duplicated.push(id));
+      const picked = () => actions.selectObject.mock.calls.map(([id]) => id);
+      const ids = (objects: readonly MapObject[]) => objects.map((o) => o.id);
+      const restacks = () =>
+        actions.restackObjects.mock.calls.map(([os, place]) => [ids(os), place]);
+      const duplicated = () => actions.duplicateObjects.mock.calls.map(([os]) => ids(os));
+      const locks = () => actions.lockObjects.mock.calls.map(([os, locked]) => [ids(os), locked]);
       const rightClick = (name: string) => {
         const row = [...el.querySelectorAll<HTMLElement>('.row')].find(
           (r) => r.querySelector('.name')?.textContent === name,
@@ -514,23 +514,49 @@ describe('ObjectPanel', () => {
         [...el.querySelectorAll<HTMLButtonElement>('app-object-menu [role=menuitem]')].find(
           (b) => b.textContent?.trim() === text,
         );
-      return { fixture, el, picked, orders, duplicated, rightClick, item, actions };
+      return { fixture, el, picked, restacks, duplicated, locks, rightClick, item, actions };
     }
 
     it('selects the object and brings it to the front or sends it to the back', () => {
-      const { fixture, picked, orders, rightClick, item } = setupMenu([table, chair, rug]);
+      const { fixture, picked, restacks, rightClick, item } = setupMenu([table, chair, rug]);
       expect(rightClick('Chair').defaultPrevented).toBe(true);
-      expect(picked).toEqual(['o2']);
+      expect(picked()).toEqual(['o2']);
       item('Bring to front')!.click();
       fixture.detectChanges();
       expect(item('Bring to front')).toBeUndefined();
 
       rightClick('Chair');
       item('Send to back')!.click();
-      expect(orders).toEqual([
-        ['o2', 'o3', 'o1'],
-        ['o3', 'o1', 'o2'],
+      expect(restacks()).toEqual([
+        [['o2'], 'front'],
+        [['o2'], 'back'],
       ]);
+    });
+
+    it('acts on the objects selected with the row right-clicked, and counts them', () => {
+      const { fixture, picked, restacks, duplicated, locks, rightClick, item, actions } = setupMenu(
+        [table, chair, rug],
+      );
+      actions.selectedObjectIds.set(new Set(['o3', 'o2']));
+      fixture.detectChanges();
+
+      rightClick('Chair');
+      expect(picked()).toEqual([]); // the selection stays
+      expect(item('Bring 2 to front')!.disabled).toBe(true); // they are on top already
+      item('Send 2 to back')!.click();
+      rightClick('Chair');
+      item('Duplicate 2')!.click();
+      rightClick('Chair');
+      item('Lock 2 in place')!.click();
+      // The list shows the top first.
+      expect(restacks()).toEqual([[['o3', 'o2'], 'back']]);
+      expect(duplicated()).toEqual([['o3', 'o2']]);
+      expect(locks()).toEqual([[['o3', 'o2'], true]]);
+
+      // A row outside the selection is selected alone first.
+      rightClick('Table');
+      expect(picked()).toEqual(['o1']);
+      expect(item('Duplicate')).toBeDefined();
     });
 
     it('disables the move to where the object already is', () => {
@@ -541,27 +567,27 @@ describe('ObjectPanel', () => {
     });
 
     it('duplicates the object, also when it is the only one', () => {
-      const { fixture, rightClick, item, duplicated, orders } = setupMenu([table]);
+      const { fixture, rightClick, item, duplicated, restacks } = setupMenu([table]);
       expect(rightClick('Table').defaultPrevented).toBe(true);
       expect(item('Bring to front')!.disabled).toBe(true);
       expect(item('Send to back')!.disabled).toBe(true);
       item('Duplicate')!.click();
       fixture.detectChanges();
-      expect(duplicated).toEqual(['o1']);
-      expect(orders).toEqual([]);
+      expect(duplicated()).toEqual([['o1']]);
+      expect(restacks()).toEqual([]);
       expect(item('Duplicate')).toBeUndefined();
     });
 
     it('locks the object in place, and unlocks a locked one', () => {
       const locked: MapObject = { ...chair, locked: true };
-      const { rightClick, item, actions } = setupMenu([table, locked]);
+      const { rightClick, item, locks } = setupMenu([table, locked]);
       rightClick('Table');
       item('Lock in place')!.click();
       rightClick('Chair');
       item('Unlock')!.click();
-      expect(actions.updateObject.mock.calls.map(([c]) => [c.objectId, c.locked])).toEqual([
-        ['o1', true],
-        ['o2', false],
+      expect(locks()).toEqual([
+        [['o1'], true],
+        [['o2'], false],
       ]);
     });
 
@@ -670,9 +696,30 @@ describe('ObjectPanel', () => {
       const actions = providedBoardActions();
       const changes: UpdateObjectCommand[] = [];
       const removed: string[][] = [];
-      actions.selectObject.mockImplementation((id) => {
+      // The selection is shared with the map; its primary object is the card shown.
+      const showPrimary = (id: string | null | undefined) =>
         fixture.componentRef.setInput('selected', objects.find((o) => o.id === id) ?? null);
+      actions.selectObject.mockImplementation((id) => {
+        actions.selectedObjectIds.set(new Set(id ? [id] : []));
+        showPrimary(id);
       });
+      actions.toggleObject.mockImplementation((id) => {
+        const ids = new Set(actions.selectedObjectIds());
+        if (!ids.delete(id)) {
+          ids.add(id);
+        }
+        actions.selectedObjectIds.set(ids);
+        showPrimary([...ids].at(-1));
+      });
+      actions.selectObjects.mockImplementation((ids) => {
+        actions.selectedObjectIds.set(new Set(ids));
+        showPrimary(ids.at(-1));
+      });
+      actions.lockObjects.mockImplementation((list, locked) =>
+        list
+          .filter((o) => o.locked !== locked)
+          .forEach((o) => changes.push({ objectId: o.id, locked } as UpdateObjectCommand)),
+      );
       actions.updateObject.mockImplementation((c) => changes.push(c));
       actions.removeObjects.mockImplementation((list) => removed.push(list.map((o) => o.id)));
       fixture.detectChanges();
@@ -733,13 +780,25 @@ describe('ObjectPanel', () => {
       expect(marked()).toEqual(['Barrel 11', 'Barrel 9', 'Barrel 7']);
     });
 
-    it('starts over with the object selected on the map', () => {
+    it('shows the selection made on the map, which it shares', () => {
       const { fixture, click, marked } = setupList(many(3));
       click('Barrel 3');
       click('Barrel 1', { shiftKey: true });
+      providedBoardActions().selectedObjectIds.set(new Set(['o2', 'o3']));
       fixture.componentRef.setInput('selected', many(3)[1]);
       fixture.detectChanges();
-      expect(marked()).toEqual(['Chair 2']);
+      expect(marked()).toEqual(['Barrel 3', 'Chair 2']);
+    });
+
+    it('selects with the map: Ctrl adds or takes away one, Shift a range ending at the one clicked', () => {
+      const { click } = setupList(many(4));
+      const actions = providedBoardActions();
+      click('Chair 4');
+      click('Chair 2', { shiftKey: true });
+      expect(actions.selectObjects).toHaveBeenLastCalledWith(['o4', 'o3', 'o2']);
+      click('Barrel 3', { ctrlKey: true });
+      expect(actions.toggleObject).toHaveBeenLastCalledWith('o3');
+      expect([...actions.selectedObjectIds()]).toEqual(['o4', 'o2']);
     });
 
     it('reveals, hides and deletes every selected object with one of their buttons', () => {

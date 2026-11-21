@@ -33,8 +33,10 @@ export interface Viewer {
   myParticipantId: string;
   /** GM option: how thick (board pixels) doors are drawn as rectangles. */
   doorThickness: number;
-  /** The selected token or object (ids never clash). */
+  /** The selected token or object (ids never clash); of several objects, the primary one. */
   selectedId: string | null;
+  /** Every selected object (the GM may select several); empty while a token is selected. */
+  selectedObjectIds: ReadonlySet<string>;
   /** The turn key is held: the selected token or object shows its rotate handle, and pressing one turns it. */
   rotateHeld: boolean;
   /** Shift is held: the wall eraser takes only the stretch between crossings, and a held press pulls views along. */

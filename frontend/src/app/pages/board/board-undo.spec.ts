@@ -105,6 +105,38 @@ describe('BoardUndo', () => {
     expect(store.lastError()).toContain('locked');
   });
 
+  it('puts objects dragged together back at once, all but those locked since', () => {
+    const { undo, store, map } = setup();
+    map.update(
+      (m) =>
+        ({
+          ...m,
+          objects: [
+            { id: 'crate', locked: false },
+            { id: 'barrel', locked: true },
+          ],
+        }) as unknown as MapState,
+    );
+    const at = (id: string, x: number) => ({
+      kind: 'object' as const,
+      id,
+      mapId: 'm1',
+      x,
+      y: 0,
+      rotation: 0,
+    });
+    undo.moving(at('crate', 0));
+    undo.moving(at('barrel', 70));
+    undo.moved([at('crate', 9), at('barrel', 79)]);
+
+    expect(undo.undoLast()).toBe(true);
+    expect(store.moveObject.mock.calls).toEqual([['crate', 0, 0, 0, true]]);
+    expect(store.lastError()).toBe(
+      'One of the objects is locked in place, so it was not moved back.',
+    );
+    expect(undo.undoLast()).toBe(false); // one step for the whole drag
+  });
+
   it('makes one step of a sweep of the eraser', () => {
     const { undo, store } = setup();
 

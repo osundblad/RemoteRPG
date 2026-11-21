@@ -169,7 +169,7 @@ class ObjectWallsTests {
         MapObject house = house();
 
         List<BoardEvent> events = objectCommands.duplicateObject(gm, sessionId, mapId,
-                new DuplicateObjectCommand(house.getId()));
+                new DuplicateObjectCommand(house.getId(), null));
 
         UUID copy = events.getFirst().object().id();
         assertThat(events).extracting(BoardEvent::type).containsExactly(EventType.OBJECT_ADDED,
@@ -275,7 +275,7 @@ class ObjectWallsTests {
             }
 
             assertThatThrownBy(() -> objectCommands.duplicateObject(gm, sessionId, mapId,
-                    new DuplicateObjectCommand(house.getId())))
+                    new DuplicateObjectCommand(house.getId(), null)))
                     .hasMessageContaining("Too many walls");
             assertThat(objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(mapId)).hasSize(1);
         }

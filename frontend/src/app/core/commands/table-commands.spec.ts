@@ -1,0 +1,68 @@
+import { TestBed } from '@angular/core/testing';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { boardSession, PLAYER } from '../../../testing/board-session';
+import { TableCommands } from './table-commands';
+
+describe('TableCommands', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+
+  it('rolls dice, hidden or not, and once for each PC of the map shown', async () => {
+    const { sent } = await boardSession();
+    const table = TestBed.inject(TableCommands);
+
+    table.roll('2d6+1', false);
+    table.roll('1d20', true, true);
+
+    expect(sent).toEqual([
+      {
+        destination: 'roll',
+        body: { notation: '2d6+1', hidden: false, forPcs: false, mapId: null, preview: false },
+      },
+      {
+        destination: 'roll',
+        body: { notation: '1d20', hidden: true, forPcs: true, mapId: 'm1', preview: false },
+      },
+    ]);
+  });
+
+  it('shows only game masters the dice the GM tries in the player view', async () => {
+    const { store, last } = await boardSession();
+    store.setViewAsPlayers(true);
+
+    TestBed.inject(TableCommands).roll('1d6', false);
+
+    expect(last()?.body).toMatchObject({ preview: true });
+  });
+
+  it('pings a point, pulling everybody’s view there only for the GM', async () => {
+    const gm = await boardSession();
+    TestBed.inject(TableCommands).ping(70, 140, true);
+    expect(gm.last()).toEqual({ destination: 'map/m1/ping', body: { x: 70, y: 140, pull: true } });
+
+    TestBed.resetTestingModule();
+    const player = await boardSession({ me: PLAYER });
+    TestBed.inject(TableCommands).ping(70, 140, true);
+    expect(player.last()?.body).toEqual({ x: 70, y: 140, pull: false });
+  });
+
+  it('asks for the GM’s view, answers with it, and puts back what was deleted', async () => {
+    const { sent } = await boardSession();
+    const table = TestBed.inject(TableCommands);
+    const view = { mapId: 'm1', centerX: 100, centerY: 200, scale: 1.5 };
+
+    table.requestGmView();
+    table.publishGmView(view);
+    table.restoreDeleted('u1');
+
+    expect(sent).toEqual([
+      { destination: 'gm-view/request', body: undefined },
+      { destination: 'gm-view/publish', body: view },
+      { destination: 'undo/restore', body: { undoId: 'u1' } },
+    ]);
+  });
+});

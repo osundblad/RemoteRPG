@@ -9,6 +9,7 @@ import {
   tokenKind,
   tokenRect,
 } from '../../board/placement-areas';
+import { restacked, stackEnds, StackPlace } from '../../board/object-menu';
 import { NewObject, ObjectPictureFile } from '../../board/panels/object-panel';
 import { objectCommand } from '../../board/panels/object/object-editor';
 import { normalizeDegrees } from '../../board/pixi-board';
@@ -330,8 +331,46 @@ export class BoardCommands {
     }
     for (const object of objects) {
       this.objectCommands.removeObject(object.id, undoId);
-      if (this.selection.selectedObjectId() === object.id) {
-        this.selection.selectedObjectId.set(null);
+    }
+    const removed = new Set(objects.map((o) => o.id));
+    const selected = [...this.selection.selectedObjectIds()];
+    if (selected.some((id) => removed.has(id))) {
+      this.selection.selectObjects(selected.filter((id) => !removed.has(id)));
+    }
+  }
+
+  /** Brings the objects to the front, or sends them to the back, keeping their own order. */
+  restackObjects(objects: readonly MapObject[], place: StackPlace): void {
+    const bottomFirst = (this.store.activeMap()?.objects ?? []).map((o) => o.id);
+    const ids = new Set(objects.map((o) => o.id));
+    if (!stackEnds(bottomFirst, ids)[place === 'front' ? 'atFront' : 'atBack']) {
+      this.objectCommands.reorderObjects(restacked(bottomFirst, ids, place));
+    }
+  }
+
+  /**
+   * Copies the objects, each one square right of and below it, on top in their own order, and selects the copies, so
+   * they can be dragged away together.
+   */
+  duplicateObjects(objects: readonly MapObject[]): void {
+    const bottomFirst = this.store.activeMap()?.objects ?? [];
+    const copies = bottomFirst
+      .filter((o) => objects.some((picked) => picked.id === o.id))
+      .map((o) => {
+        const copyId = crypto.randomUUID();
+        this.objectCommands.duplicateObject(o.id, copyId);
+        return copyId;
+      });
+    if (copies.length) {
+      this.selection.selectObjects(copies);
+    }
+  }
+
+  /** Locks the objects in place, or unlocks them; only those not already so are sent. */
+  lockObjects(objects: readonly MapObject[], locked: boolean): void {
+    for (const object of objects) {
+      if (object.locked !== locked) {
+        this.objectCommands.updateObject(objectCommand(object, { locked }));
       }
     }
   }
@@ -363,28 +402,38 @@ export class BoardCommands {
   }
 
   moveObject(move: ObjectMove): void {
-    const mapId = this.store.activeMap()?.id;
-    const object = this.store.activeMap()?.objects.find((o) => o.id === move.objectId);
-    if (mapId && object) {
-      this.undo.moving({
-        kind: 'object',
-        id: object.id,
-        mapId,
-        x: object.x,
-        y: object.y,
-        rotation: object.rotation,
-      });
+    this.moveObjects([move]);
+  }
+
+  /** Objects dragged together: each move is sent, and where they ended is one step to undo. */
+  moveObjects(moves: readonly ObjectMove[]): void {
+    const map = this.store.activeMap();
+    for (const move of moves) {
+      const object = map?.objects.find((o) => o.id === move.objectId);
+      if (map && object) {
+        this.undo.moving({
+          kind: 'object',
+          id: object.id,
+          mapId: map.id,
+          x: object.x,
+          y: object.y,
+          rotation: object.rotation,
+        });
+      }
+      this.objectCommands.moveObject(move.objectId, move.x, move.y, move.rotation, move.done);
     }
-    this.objectCommands.moveObject(move.objectId, move.x, move.y, move.rotation, move.done);
-    if (mapId && move.done) {
-      this.undo.moved({
-        kind: 'object',
-        id: move.objectId,
-        mapId,
-        x: move.x,
-        y: move.y,
-        rotation: move.rotation,
-      });
+    const ended = moves.filter((move) => move.done);
+    if (map && ended.length) {
+      this.undo.moved(
+        ended.map((move) => ({
+          kind: 'object' as const,
+          id: move.objectId,
+          mapId: map.id,
+          x: move.x,
+          y: move.y,
+          rotation: move.rotation,
+        })),
+      );
     }
   }
 

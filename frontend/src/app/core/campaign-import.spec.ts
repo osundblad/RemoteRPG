@@ -1,0 +1,112 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import { of, Subject, throwError } from 'rxjs';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ApiService } from './api.service';
+import { BoardStore } from './board.store';
+import { CampaignImport } from './campaign-import';
+import { SessionInfo } from './models';
+import { RejoinKeysService } from './rejoin-keys.service';
+
+const imported: SessionInfo = {
+  sessionId: 's9',
+  sessionName: 'Imported',
+  joinCode: 'NEWCODE9',
+  participantId: 'p-gm9',
+  displayName: 'Gwen',
+  role: 'GM',
+  rejoinKey: 'key9',
+};
+
+function setup(api: object) {
+  const store = { enter: vi.fn() };
+  TestBed.configureTestingModule({
+    providers: [
+      CampaignImport,
+      provideRouter([]),
+      { provide: ApiService, useValue: api },
+      { provide: BoardStore, useValue: store },
+    ],
+  });
+  const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+  return { importer: TestBed.inject(CampaignImport), store, navigate };
+}
+
+const file = new File(['zip'], 'campaign.zip');
+
+describe('CampaignImport', () => {
+  afterEach(() => localStorage.clear());
+
+  it('imports a campaign file, remembering the key that makes this browser its game master', async () => {
+    const { importer } = setup({ importSession: () => of(imported) });
+
+    expect(await importer.importFile(file)).toBe(true);
+
+    expect(importer.imported()).toBe(imported);
+    expect(importer.importing()).toBe(false);
+    expect(TestBed.inject(RejoinKeysService).get('NEWCODE9')).toMatchObject({
+      rejoinKey: 'key9',
+      displayName: 'Gwen',
+      role: 'GM',
+      sessionId: 's9',
+    });
+  });
+
+  it('imports one file at a time', async () => {
+    const answer = new Subject<SessionInfo>();
+    const importSession = vi.fn(() => answer);
+    const { importer } = setup({ importSession });
+
+    const first = importer.importFile(file);
+    expect(importer.importing()).toBe(true);
+    expect(await importer.importFile(file)).toBe(false);
+    answer.next(imported);
+    answer.complete();
+
+    expect(await first).toBe(true);
+    expect(importSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('says why a file could not be imported', async () => {
+    const tooLarge = new HttpErrorResponse({ status: 413 });
+    const { importer } = setup({
+      importSession: vi
+        .fn()
+        .mockReturnValueOnce(throwError(() => tooLarge))
+        .mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 400 }))),
+    });
+
+    expect(await importer.importFile(file)).toBe(false);
+    expect(importer.error()).toBe('The file is too large to import; the limit is 100 MB.');
+    await importer.importFile(file);
+    expect(importer.error()).toBe(
+      'Could not import the campaign. Choose a file made with Download campaign.',
+    );
+    expect(importer.imported()).toBeNull();
+  });
+
+  it('opens the imported campaign as its game master, on the board', async () => {
+    const joinSession = vi.fn(() => of(imported));
+    const { importer, store, navigate } = setup({ joinSession });
+
+    await importer.open(imported);
+
+    expect(joinSession).toHaveBeenCalledWith('NEWCODE9', 'Gwen', 'key9');
+    expect(store.enter).toHaveBeenCalledWith(imported);
+    expect(navigate).toHaveBeenCalledWith(['/board']);
+    expect(importer.opening()).toBe(false);
+  });
+
+  it('says so when the imported campaign could not be opened, and opens nothing without a join code', async () => {
+    const joinSession = vi.fn(() => throwError(() => new Error('offline')));
+    const { importer, navigate } = setup({ joinSession });
+
+    await importer.open({ ...imported, joinCode: '' });
+    expect(joinSession).not.toHaveBeenCalled();
+    await importer.open(imported);
+
+    expect(importer.error()).toBe('Could not open the imported campaign.');
+    expect(navigate).not.toHaveBeenCalled();
+  });
+});

@@ -9,11 +9,12 @@ export interface Placement {
 }
 
 /**
- * Something done on a map that can be undone: a move or turn (put the thing back where it stood), a deletion the
- * server keeps under an undo id (ask it to put that back), or drawings and walls made here (erase them again).
+ * Something done on a map that can be undone: a move or turn (put the things back where they stood: one, or several
+ * objects dragged together), a deletion the server keeps under an undo id (ask it to put that back), or drawings and
+ * walls made here (erase them again).
  */
 export type UndoStep =
-  | { kind: 'move'; mapId: string; placement: Placement }
+  | { kind: 'move'; mapId: string; placements: Placement[] }
   | { kind: 'restore'; mapId: string; undoId: string; label: string }
   | { kind: 'erase-strokes'; mapId: string; ids: string[] }
   | { kind: 'remove-walls'; mapId: string; ids: string[] };
@@ -40,15 +41,23 @@ export class UndoHistory {
     }
   }
 
-  /** The drag ended at {@code to}: the place it began at can be gone back to, unless the thing did not move. */
-  moved(to: Placement): void {
-    const key = keyOf(to);
-    const start = this.started.get(key);
-    this.started.delete(key);
-    if (!start || (start.x === to.x && start.y === to.y && start.rotation === to.rotation)) {
-      return;
+  /**
+   * The drag ended at {@code to}: the place it began at can be gone back to, unless the thing did not move. Several
+   * things dragged together (a group of objects) are one step.
+   */
+  moved(to: Placement | readonly Placement[]): void {
+    const starts: Placement[] = [];
+    for (const end of Array.isArray(to) ? to : [to]) {
+      const key = keyOf(end);
+      const start = this.started.get(key);
+      this.started.delete(key);
+      if (start && (start.x !== end.x || start.y !== end.y || start.rotation !== end.rotation)) {
+        starts.push(start);
+      }
     }
-    this.push({ kind: 'move', mapId: start.mapId, placement: start });
+    if (starts.length) {
+      this.push({ kind: 'move', mapId: starts[0].mapId, placements: starts });
+    }
   }
 
   /**
