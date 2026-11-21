@@ -1,7 +1,7 @@
 import { signal } from '@angular/core';
 import { provideBoardStore } from '../../testing/board-store';
 import { TestBed } from '@angular/core/testing';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CharacterSheet, HitPoints } from '../core/models';
 import { HitPointFigure, parseHpChange } from './hit-point-figure';
 
@@ -70,7 +70,11 @@ describe('HitPointFigure', () => {
     changedSheet = signal<CharacterSheet | null>(null);
   });
 
-  async function create(campaignHp: HitPoints = hitPoints, loaded: CharacterSheet = sheet(4)) {
+  async function create(
+    campaignHp: HitPoints = hitPoints,
+    loaded: CharacterSheet = sheet(4),
+    store: Record<string, unknown> = {},
+  ) {
     TestBed.configureTestingModule({
       providers: [
         ...provideBoardStore({
@@ -78,6 +82,7 @@ describe('HitPointFigure', () => {
           changedSheet,
           loadSheet: vi.fn(async () => loaded),
           setCurrentHp,
+          ...store,
         }),
       ],
     });
@@ -221,6 +226,116 @@ describe('HitPointFigure', () => {
     field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
     await settle();
     expect(root.querySelector('.problem')?.textContent).toContain('Type damage');
+  });
+
+  describe('roll button', () => {
+    afterEach(() => vi.restoreAllMocks());
+
+    /** The campaign's hit points, with the roll button in the top right corner of the figure. */
+    const withRoll = (fields: Partial<HitPoints> = {}): HitPoints => ({
+      ...hitPoints,
+      tables: [{ ...hitPoints.tables[0], rollBox: { x: 6, y: 0, w: 2, h: 2 } }],
+      ...fields,
+    });
+    /** The browser's random numbers, so that the die comes up {@code value}. */
+    const dieShows = (value: number) =>
+      vi.spyOn(crypto, 'getRandomValues').mockImplementation((array) => {
+        (array as Uint32Array)[0] = value - 1;
+        return array;
+      });
+
+    it('is there only when the GM placed it in the table figure', async () => {
+      expect((await create()).root.querySelector('.roll')).toBeNull();
+      TestBed.resetTestingModule();
+      const { root } = await create(withRoll());
+      const roll = root.querySelector('.roll') as HTMLButtonElement;
+      expect(roll.getAttribute('aria-label')).toBe('Roll a hit location on a D20');
+      expect(roll.querySelector('app-die-face')?.getAttribute('aria-label')).toBe('D20');
+      expect(roll.querySelector('.rolled')?.textContent?.trim()).toBe('Roll');
+    });
+
+    it('rolls only here when the campaign says so, choosing the location hit with the focus in its field', async () => {
+      dieShows(14);
+      const { root, settle } = await create(withRoll({ hitRollsInLog: false }));
+      document.body.append(root);
+      (root.querySelector('.roll') as HTMLButtonElement).click();
+      await settle();
+
+      expect(root.querySelector('.rolled')?.textContent?.trim()).toBe('14');
+      expect(root.querySelector('.change span')?.textContent).toBe('Head');
+      expect(document.activeElement).toBe(root.querySelector('.change input'));
+      root.remove();
+    });
+
+    it('says when the location hit has no max HP on the sheet, or there is none', async () => {
+      dieShows(5);
+      const { root, settle } = await create(withRoll({ hitRollsInLog: false }));
+      (root.querySelector('.roll') as HTMLButtonElement).click();
+      await settle();
+      expect(root.querySelector('.problem')?.textContent).toContain(
+        'Legs is hit, but has no max HP on this sheet.',
+      );
+
+      TestBed.resetTestingModule();
+      dieShows(20);
+      const table = withRoll().tables[0];
+      const noTail = withRoll({
+        hitRollsInLog: false,
+        tables: [{ ...table, locations: table.locations.slice(0, 2) }],
+      });
+      const second = await create(noTail);
+      (second.root.querySelector('.roll') as HTMLButtonElement).click();
+      await second.settle();
+      expect(second.root.querySelector('.problem')?.textContent).toContain(
+        'No hit location on a 20.',
+      );
+    });
+
+    it('rolls in the Dice log, for the GM hidden for an NPC, and chooses the location once the roll is back', async () => {
+      const rolls = signal<{ id: string; results: { total: number }[] }[]>([]);
+      const rollLabelled = vi.fn();
+      const { root, settle } = await create(withRoll(), sheet(4), {
+        rolls,
+        rollLabelled,
+        isGm: signal(true),
+        activeMap: signal({ tokens: [{ id: 't1', type: 'NPC' }] }),
+      });
+      const roll = root.querySelector('.roll') as HTMLButtonElement;
+      roll.click();
+      await settle();
+
+      expect(rollLabelled).toHaveBeenCalledWith(
+        'd20',
+        true,
+        expect.any(String),
+        'Hit location of Vasana',
+      );
+      expect(roll.disabled).toBe(true);
+      expect(root.querySelector('.rolled')?.textContent?.trim()).toBe('...');
+
+      const id = rollLabelled.mock.calls[0][2] as string;
+      rolls.set([
+        { id: 'other', results: [{ total: 1 }] },
+        { id, results: [{ total: 20 }] },
+      ]);
+      await settle();
+      expect(roll.disabled).toBe(false);
+      expect(root.querySelector('.rolled')?.textContent?.trim()).toBe('20');
+      expect(root.querySelector('.change span')?.textContent).toBe('Tail');
+    });
+
+    it('rolls in the Dice log for all to see for a PC', async () => {
+      const rollLabelled = vi.fn();
+      const { root, settle } = await create(withRoll(), sheet(4), {
+        rolls: signal([]),
+        rollLabelled,
+        isGm: signal(true),
+        activeMap: signal({ tokens: [{ id: 't1', type: 'PC' }] }),
+      });
+      (root.querySelector('.roll') as HTMLButtonElement).click();
+      await settle();
+      expect(rollLabelled.mock.calls[0][1]).toBe(false);
+    });
   });
 
   it('closes on Escape, on a click beside it and with its X button', async () => {

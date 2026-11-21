@@ -30,6 +30,26 @@ describe('TableCommands', () => {
     ]);
   });
 
+  it('rolls one die under the id and label given, for its result to be found in the log', async () => {
+    const { sent } = await boardSession();
+    TestBed.inject(TableCommands).rollLabelled('d20', true, 'r1', 'Hit location of Orc');
+
+    expect(sent).toEqual([
+      {
+        destination: 'roll',
+        body: {
+          notation: 'd20',
+          hidden: true,
+          forPcs: false,
+          mapId: null,
+          preview: false,
+          id: 'r1',
+          label: 'Hit location of Orc',
+        },
+      },
+    ]);
+  });
+
   it('shows only game masters the dice the GM tries in the player view', async () => {
     const { store, last } = await boardSession();
     store.setViewAsPlayers(true);

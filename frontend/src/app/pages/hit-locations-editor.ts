@@ -20,9 +20,12 @@ const NO_HIT_POINTS: HitPoints = {
   enabled: false,
   totalHpUsed: true,
   hitLocationsUsed: true,
-  tables: [{ id: null, name: DEFAULT_TABLE_NAME, die: 20, locations: [], totalBox: null }],
+  tables: [
+    { id: null, name: DEFAULT_TABLE_NAME, die: 20, locations: [], totalBox: null, rollBox: null },
+  ],
   locationsReduceTotal: false,
   armorEnabled: false,
+  hitRollsInLog: true,
 };
 
 /** The table in the dialog: a copy of the one at {@code index}, or a new one when the index is null. */
@@ -95,6 +98,18 @@ interface Editing {
         <span class="name-col">Hit locations</span>
       </label>
       @if (draft().hitLocationsUsed) {
+        <label
+          class="option"
+          title="A hit location rolled with the roll button in a table's figure: in the Dice log for all to see, or only in the figure"
+        >
+          <span class="handle-space"></span>
+          <input
+            type="checkbox"
+            [checked]="draft().hitRollsInLog"
+            (change)="draft.update((d) => ({ ...d, hitRollsInLog: checkedOf($event) }))"
+          />
+          Roll hit locations in the Dice log
+        </label>
         <h4 class="tables-title">Hit Location Tables</h4>
         <p class="hint">
           A PC or NPC uses the first table unless its sheet picks another. Sheet and campaign
@@ -228,7 +243,8 @@ interface Editing {
     .add-table {
       margin-bottom: var(--space-md);
     }
-    .reduce {
+    .reduce,
+    .option {
       display: flex;
       align-items: center;
       gap: var(--space-sm);
@@ -327,6 +343,7 @@ export class HitLocationsEditor {
         die: 20,
         locations: [],
         totalBox: this.draft().totalHpUsed ? freeSpot(2, 2, []) : null,
+        rollBox: null,
       },
     });
   }
@@ -430,9 +447,11 @@ export class HitLocationsEditor {
       ...hitPoints,
       locationsReduceTotal: hitPoints.locationsReduceTotal ?? false,
       armorEnabled: hitPoints.armorEnabled ?? false,
+      hitRollsInLog: hitPoints.hitRollsInLog ?? true,
       tables: hitPoints.tables.map((t) => ({
         ...t,
         totalBox: t.totalBox ?? null,
+        rollBox: t.rollBox ?? null,
         locations: t.locations.map((l) => ({ ...l, box: l.box ?? null })),
       })),
     };

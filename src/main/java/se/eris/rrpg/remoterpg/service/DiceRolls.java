@@ -32,6 +32,8 @@ import java.util.function.IntUnaryOperator;
 public class DiceRolls {
 
     static final int MAX_LOG = 200;
+    /** The longest label a roll may have. */
+    static final int MAX_LABEL = 80;
 
     private final ParticipantRepository participants;
     private final GameMapRepository maps;
@@ -73,12 +75,19 @@ public class DiceRolls {
         } else {
             results = dice.roll(random).rolls();
         }
+        String label = cmd.label() == null || cmd.label().isBlank() ? null : cmd.label().strip();
+        if (label != null && label.length() > MAX_LABEL) {
+            throw Errors.badRequest("A roll's label can be at most " + MAX_LABEL + " characters");
+        }
         // A roll in the player view tries out the players' dice: only game masters see it.
         boolean preview = cmd.inPreview() && actor.isGm();
-        RollDto roll = new RollDto(UUID.randomUUID(), actor.participantId(), name, cmd.notation().strip(), results,
-                cmd.hidden() || preview, Instant.now(), pcs, preview);
+        RollDto roll = new RollDto(cmd.id() == null ? UUID.randomUUID() : cmd.id(), actor.participantId(), name,
+                cmd.notation().strip(), results, cmd.hidden() || preview, Instant.now(), pcs, preview, label);
         Deque<RollDto> log = logs.computeIfAbsent(sessionId, _ -> new ArrayDeque<>());
         synchronized (log) {
+            if (cmd.id() != null && log.stream().anyMatch(r -> r.id().equals(cmd.id()))) {
+                throw Errors.badRequest("There is already a roll with that id");
+            }
             log.addLast(roll);
             while (log.size() > MAX_LOG) {
                 log.removeFirst();

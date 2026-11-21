@@ -122,6 +122,16 @@ That section follows the selection, and selecting such a PC/NPC while the left p
 by itself when selecting is set to show the selected thing's section (the default, on the **Misc** tab of the
 settings page).
 
+When the campaign tracks hit points, **Ctrl+click** (Cmd+click on a Mac) a PC/NPC on the map whose sheet you may see
+to open its hit points: the figure of its hit locations, as the GM laid it out, with Total HP beside it. Each box per
+max HP crosses off a point of damage; the field below takes damage (3) or healing (+3) for the chosen part. When the GM
+placed **Roll** in the table's figure (in the table's dialog on the **Campaign** page, under **Hit points**), the
+figure has a roll button showing the table's die: a D4, D6, D8, D10, D12 or D20 is drawn as its shape with its number
+of sides on it, any other die as its name. Clicking it rolls the die, shows the roll below it, chooses the location it
+hits and puts the cursor in the field for its damage. The roll goes to the **Dice** log, for everybody to see (the
+GM's roll for an NPC only to the GM), unless the GM unticks **Roll hit locations in the Dice log** on the **Campaign**
+page: then it is rolled in the figure only, for whoever clicked.
+
 - **+ PC / + NPC:** the buttons below the list clear the selection and open the add form with that type, with the
   cursor in the name. The button stays pressed while its form is open and stays open after adding, for the next one;
   press it again or **Cancel** to close the form. Selecting a token also closes it. Players who may add PC tokens get **+ PC** only.

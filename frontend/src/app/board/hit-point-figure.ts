@@ -14,10 +14,12 @@ import {
 } from '@angular/core';
 import { BoardStore } from '../core/board.store';
 import { SheetCommands } from '../core/commands/sheet-commands';
+import { TableCommands } from '../core/commands/table-commands';
 import { armorPoints, armorTitle } from '../core/gear';
 import { usedArea } from '../core/hit-figure';
 import { rollsOf, tableOf } from '../core/hit-tables';
 import { CharacterSheet, HitLocationBox } from '../core/models';
+import { DieFace } from '../ui/die-face';
 import { Icon } from '../ui/icon';
 import { placeInViewport } from '../ui/viewport';
 import { closeFromBackdrop, suppressContextMenu } from './backdrop';
@@ -31,6 +33,13 @@ export const DAMAGE_BOX_GROUP = 5;
 const TOTAL = 'total';
 /** How far from the token's centre the figure opens, in pixels. */
 const TOKEN_GAP = 32;
+/** How long a hit location roll in the Dice log may take to come back before the figure gives up on it, in ms. */
+const ROLL_WAIT_MS = 5000;
+
+/** A roll of a die with {@code sides} sides, from 1 to sides, made in the browser. */
+export function rollDie(sides: number): number {
+  return (crypto.getRandomValues(new Uint32Array(1))[0] % sides) + 1;
+}
 
 /** Total HP or a hit location of the sheet; max null when the sheet has no max HP for it. */
 export interface FigureEntry {
@@ -63,10 +72,14 @@ export function parseHpChange(text: string): number | null {
  * box of the figure when the GM placed it there, and anything not in the figure below it. Each has a box per max HP: crossing off the next box takes a point of damage,
  * clicking a crossed box heals back to it. The field takes damage (3) or healing (+3) for the chosen one. Changes are
  * saved at once; Escape or a click elsewhere closes it.
+ *
+ * When the GM placed a roll button in the table's figure, it rolls the table's die: in the Dice log, for all to see
+ * (a GM's roll for an NPC hidden from the players), or, when the campaign says so, only here. The roll shows under
+ * the die, and the location it hits is chosen, with the focus in the field for its damage.
  */
 @Component({
   selector: 'app-hit-point-figure',
-  imports: [Icon, NgTemplateOutlet],
+  imports: [Icon, NgTemplateOutlet, DieFace],
   host: {
     '(document:keydown.escape)': 'closed.emit()',
     '(contextmenu)': 'suppressContextMenu($event)',
@@ -119,6 +132,31 @@ export function parseHpChange(text: string): number | null {
                 [style.grid-row]="(entry.box!.y - area().y) * 2 + 1 + ' / span ' + entry.box!.h * 2"
               >
                 <ng-container *ngTemplateOutlet="part; context: { $implicit: entry }" />
+              </div>
+            }
+            @if (rollBox(); as box) {
+              <div
+                class="place"
+                [style.grid-column]="(box.x - area().x) * 2 + 1 + ' / span ' + box.w * 2"
+                [style.grid-row]="(box.y - area().y) * 2 + 1 + ' / span ' + box.h * 2"
+              >
+                <button
+                  type="button"
+                  class="roll"
+                  [disabled]="rolling()"
+                  [attr.aria-label]="'Roll a hit location on a D' + table()!.die"
+                  [title]="
+                    'Roll a hit location on a D' +
+                    table()!.die +
+                    (rollsInLog() ? ', in the Dice log' : ', here only')
+                  "
+                  (click)="rollLocation()"
+                >
+                  <app-die-face [sides]="table()!.die" [size]="40" />
+                  <span class="rolled" aria-live="polite">{{
+                    rolling() ? '...' : (rolled() ?? 'Roll')
+                  }}</span>
+                </button>
               </div>
             }
           </div>
@@ -361,6 +399,22 @@ export function parseHpChange(text: string): number | null {
       background: var(--error-strong);
       border-color: var(--error);
     }
+    .roll {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: var(--space-2xs);
+      width: 100%;
+      height: 100%;
+      padding: var(--space-2xs);
+      border: 1px dashed var(--border-strong);
+      color: var(--text);
+    }
+    .rolled {
+      font-size: var(--text-sm);
+      font-weight: 700;
+    }
     .change {
       display: flex;
       align-items: center;
@@ -381,6 +435,7 @@ export function parseHpChange(text: string): number | null {
 export class HitPointFigure {
   private readonly store = inject(BoardStore);
   private readonly sheetCommands = inject(SheetCommands);
+  private readonly tableCommands = inject(TableCommands);
 
   readonly tokenId = input.required<string>();
   readonly label = input.required<string>();
@@ -399,6 +454,11 @@ export class HitPointFigure {
   protected readonly sheet = signal<CharacterSheet | null>(null);
   protected readonly problem = signal<string | null>(null);
   protected readonly chosenKey = signal<string | null>(null);
+  /** The last hit location roll; null before the first. */
+  protected readonly rolled = signal<number | null>(null);
+  /** The id of the roll in the Dice log being waited for; null when none is. */
+  private readonly waitingFor = signal<string | null>(null);
+  protected readonly rolling = computed(() => this.waitingFor() !== null);
   private readonly cardElement = viewChild<ElementRef<HTMLElement>>('card');
   private readonly field = viewChild<ElementRef<HTMLInputElement>>('field');
   private readonly size = signal({ width: 0, height: 0 });
@@ -461,8 +521,20 @@ export class HitPointFigure {
 
   protected readonly placed = computed(() => this.entries().filter((e) => e.box));
   protected readonly others = computed(() => this.entries().filter((e) => !e.box));
+  /** The table the sheet uses. */
+  protected readonly table = computed(() => tableOf(this.hitPoints(), this.sheet()));
+  /** Where the roll button sits: only with hit locations, some of them in the figure, and the button placed. */
+  protected readonly rollBox = computed(() => {
+    const hp = this.hitPoints();
+    const box = this.table()?.rollBox ?? null;
+    return hp?.hitLocationsUsed && box && this.placed().some((e) => e.locationId) ? box : null;
+  });
+  protected readonly rollsInLog = computed(() => this.hitPoints()?.hitRollsInLog !== false);
   /** The part of the grid the placed boxes cover: the figure is drawn without the empty grid around it. */
-  protected readonly area = computed(() => usedArea(this.placed()));
+  protected readonly area = computed(() => {
+    const box = this.rollBox();
+    return usedArea(box ? [...this.placed(), { box }] : this.placed());
+  });
   protected readonly chosen = computed(() => {
     const entries = this.entries().filter((e) => e.max !== null);
     return entries.find((e) => e.key === this.chosenKey()) ?? entries[0] ?? null;
@@ -481,6 +553,17 @@ export class HitPointFigure {
     effect(() => {
       const tokenId = this.tokenId();
       untracked(() => void this.load(tokenId));
+    });
+    // A roll in the Dice log comes back with the id it was sent with.
+    effect(() => {
+      const id = this.waitingFor();
+      const roll = id ? this.store.rolls().find((r) => r.id === id) : undefined;
+      if (roll) {
+        untracked(() => {
+          this.waitingFor.set(null);
+          this.showRoll(roll.results[0]?.total ?? null);
+        });
+      }
     });
     effect(() => {
       const changed = this.store.changedSheet();
@@ -537,6 +620,52 @@ export class HitPointFigure {
     }
     this.chosenKey.set(entry.key);
     setTimeout(() => this.field()?.nativeElement.focus());
+  }
+
+  /**
+   * Rolls the table's die for a hit location: in the Dice log, where the result comes back (see the constructor), or
+   * only here, as the campaign says.
+   */
+  protected rollLocation(): void {
+    const table = this.table();
+    if (!table || this.rolling()) {
+      return;
+    }
+    if (!this.rollsInLog()) {
+      this.showRoll(rollDie(table.die));
+      return;
+    }
+    const id = crypto.randomUUID();
+    this.waitingFor.set(id);
+    this.problem.set(null);
+    const token = this.store.activeMap()?.tokens.find((t) => t.id === this.tokenId());
+    // The GM's roll for an NPC is for the GM's eyes, as the NPC's hit points are.
+    const hidden = this.store.isGm() && token?.type === 'NPC';
+    this.tableCommands.rollLabelled(`d${table.die}`, hidden, id, `Hit location of ${this.label()}`);
+    setTimeout(() => {
+      if (this.waitingFor() === id) {
+        this.waitingFor.set(null);
+        this.problem.set('The roll did not come back. Try again.');
+      }
+    }, ROLL_WAIT_MS);
+  }
+
+  /** Shows the roll under the die and chooses the location it hits, with the focus in the field for its damage. */
+  private showRoll(value: number | null): void {
+    this.rolled.set(value);
+    if (value === null) {
+      return;
+    }
+    const location = this.table()?.locations.find((l) => value >= l.rollFrom && value <= l.rollTo);
+    const entry = location && this.entries().find((e) => e.locationId === location.id);
+    if (entry && entry.max !== null) {
+      this.problem.set(null);
+      this.choose(entry);
+    } else if (location) {
+      this.problem.set(`${location.name} is hit, but has no max HP on this sheet.`);
+    } else {
+      this.problem.set(`No hit location on a ${value}.`);
+    }
   }
 
   /** Box {@code i}: crossing it off takes damage up to it; a crossed one heals back to it. */

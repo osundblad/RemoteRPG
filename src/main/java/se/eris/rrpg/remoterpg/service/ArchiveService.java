@@ -183,8 +183,8 @@ public class ArchiveService {
                         .map(t -> new TableEntry(t.name(), t.die(), t.locations().stream()
                                 .map(l -> new HitLocationEntry(l.name(), l.rollFrom(), l.rollTo(), l.box(),
                                         l.number()))
-                                .toList(), t.totalBox()))
-                        .toList());
+                                .toList(), t.totalBox(), t.rollBox()))
+                        .toList(), hitPoints.hitRollsInLog());
     }
 
     /** The library's gear ({@code weapons} false) or weapons, as an archive writes them. */
@@ -413,7 +413,8 @@ public class ArchiveService {
                 hitPoints == null ? null : hitPoints.hitLocationsUsed(),
                 hitPoints == null ? null : hitPoints.locationsReduceTotal(),
                 hitPointsEnabled && Boolean.TRUE.equals(hitPoints.armorEnabled()),
-                archive.trackExperience(), archive.statModifierStyle(), derivedValues(archive), null));
+                archive.trackExperience(), archive.statModifierStyle(), derivedValues(archive), null,
+                hitPoints == null ? null : hitPoints.hitRollsInLog()));
         List<HitLocationTableDto> tableList = hitLocationTables(hitPoints);
         session.setOwnerUserId(userId);
         sessions.save(session);
@@ -495,7 +496,8 @@ public class ArchiveService {
         }
         return hitPoints.tables().stream()
                 .map(t -> t == null ? null
-                        : new HitLocationTableDto(null, t.name(), t.die(), locationDtos(t.locations()), t.totalBox()))
+                        : new HitLocationTableDto(null, t.name(), t.die(), locationDtos(t.locations()), t.totalBox(),
+                                t.rollBox()))
                 .toList();
     }
 

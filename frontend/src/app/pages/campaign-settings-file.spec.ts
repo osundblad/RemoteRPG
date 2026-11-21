@@ -25,6 +25,7 @@ const hitPoints: HitPoints = {
       die: 20,
       locations: [{ id: 'l1', number: 1, name: 'Head', rollFrom: 1, rollTo: 20, box: null }],
       totalBox: null,
+      rollBox: null,
     },
   ],
   locationsReduceTotal: false,
@@ -134,6 +135,7 @@ describe('CampaignSettingsFile', () => {
       tables: [],
       locationsReduceTotal: false,
       armorEnabled: false,
+      hitRollsInLog: true,
     });
     expect(saveCampaignGear).toHaveBeenCalledWith([]);
     expect(saveSheetLayouts).toHaveBeenCalledWith({ layout: null, panelLayout: null }); // the file has none

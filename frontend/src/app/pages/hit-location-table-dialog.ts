@@ -101,6 +101,19 @@ export function tableProblem(table: HitLocationTable, totalHp: boolean): string 
       return `The boxes of Total HP and ${other.name.trim()} overlap.`;
     }
   }
+  const rollBox = table.rollBox ?? null;
+  if (rollBox) {
+    if (!inGrid(rollBox)) {
+      return 'The box of the roll button is outside the figure.';
+    }
+    const other = placed.find((o) => overlap(rollBox, o.box!));
+    if (other) {
+      return `The boxes of the roll button and ${other.name.trim()} overlap.`;
+    }
+    if (totalBox && overlap(rollBox, totalBox)) {
+      return 'The boxes of Total HP and the roll button overlap.';
+    }
+  }
   const byRoll = [...table.locations].sort((a, b) => a.rollFrom - b.rollFrom);
   for (let i = 1; i < byRoll.length; i++) {
     if (byRoll[i].rollFrom <= byRoll[i - 1].rollTo) {
@@ -213,15 +226,18 @@ export function tableProblem(table: HitLocationTable, totalHp: boolean): string 
       @if (draft().locations.length) {
         <h4 class="figure-title">Figure</h4>
         <p class="hint">
-          Place the locations to form a body, and Total HP anywhere beside it. Ctrl-click (Cmd-click
-          on a Mac) a PC or NPC on the map to see it and record damage.
+          Place the locations to form a body, and Total HP anywhere beside it. Place Roll too for a
+          button that rolls a hit location on the table's die. Ctrl-click (Cmd-click on a Mac) a PC
+          or NPC on the map to see it and record damage.
         </p>
         <app-hit-figure-layout
           [locations]="draft().locations"
           [total]="totalHpUsed()"
           [totalBox]="draft().totalBox ?? null"
+          [rollBox]="draft().rollBox ?? null"
           (boxesChange)="setBoxes($event)"
           (totalBoxChange)="change({ totalBox: $event })"
+          (rollBoxChange)="change({ rollBox: $event })"
         />
       }
       @if (problem(); as text) {

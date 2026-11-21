@@ -12,10 +12,11 @@ import java.util.UUID;
  * {@code d20 d20 d6+1}. A {@code hidden} roll is seen only by the game master and the roller. A roll for all PCs has
  * the results for each PC in {@code pcs}, sorted by name, and no results of its own. A {@code preview} roll was made by
  * a game master in the player view: it is hidden too, and game masters see it even while they look as the players.
+ * {@code label} says what the roll is for, e.g. "Hit location of Orc"; null for an ordinary roll.
  */
 public record RollDto(UUID id, UUID participantId, String name, String notation,
                       List<DiceNotation.RolledRoll> results, boolean hidden, Instant at, List<PcRoll> pcs,
-                      boolean preview) {
+                      boolean preview, String label) {
 
     /** The dice rolled for one PC: its token, its name on the map and its results. */
     public record PcRoll(UUID tokenId, String name, List<DiceNotation.RolledRoll> results) {
