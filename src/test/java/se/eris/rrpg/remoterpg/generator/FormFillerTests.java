@@ -326,6 +326,22 @@ class FormFillerTests {
     }
 
     @Test
+    void eachProblemSaysItsOwnLine_evenInALongFormFullOfThem() {
+        String form = "$[]\n".repeat(50_000); // 200,000 characters, a broken roll on each line
+
+        long start = System.nanoTime();
+        List<String> problems = FormFiller.validate(form, Set.of());
+        Duration took = Duration.ofNanos(System.nanoTime() - start);
+
+        assertThat(problems).hasSize(50_000);
+        assertThat(problems.getFirst()).startsWith("Line 1: $[] is not a roll");
+        assertThat(problems.get(1)).startsWith("Line 2: ");
+        assertThat(problems.getLast()).startsWith("Line 50000: ");
+        // counting from the start for each of them took seconds; once through takes a few milliseconds
+        assertThat(took).isLessThan(Duration.ofSeconds(1));
+    }
+
+    @Test
     void validationFindsWhatIsWrong() {
         String form = """
                 name: $[namn]

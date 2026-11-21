@@ -323,6 +323,7 @@ public final class FormFiller {
         List<Part> parts = new ArrayList<>();
         List<String> problems = new ArrayList<>();
         StringBuilder literal = new StringBuilder();
+        Lines lines = new Lines(text);
         int i = 0;
         while (i < text.length()) {
             if (text.startsWith("$$[", i) || text.startsWith("$${", i)) {
@@ -337,7 +338,7 @@ public final class FormFiller {
             }
             int end = text.indexOf(roll ? ']' : '}', i + 2);
             if (end < 0) {
-                problems.add("Line %d: %s is never closed".formatted(lineOf(text, i), roll ? "$[" : "${"));
+                problems.add("Line %d: %s is never closed".formatted(lines.of(i), roll ? "$[" : "${"));
                 literal.append(text, i, text.length());
                 break;
             }
@@ -345,7 +346,7 @@ public final class FormFiller {
             String inner = text.substring(i + 2, end).strip();
             Part part = roll ? tag(inner, raw) : inner.isEmpty() ? null : new Expr(inner);
             if (part == null) {
-                problems.add("Line %d: %s is not a roll".formatted(lineOf(text, i), raw));
+                problems.add("Line %d: %s is not a roll".formatted(lines.of(i), raw));
                 literal.append(raw);
             } else {
                 if (!literal.isEmpty()) {
@@ -404,13 +405,28 @@ public final class FormFiller {
         return parts;
     }
 
-    private static int lineOf(String text, int index) {
-        int line = 1;
-        for (int i = 0; i < index; i++) {
-            if (text.charAt(i) == '\n') {
-                line++;
-            }
+    /**
+     * The line numbers of places in a text, asked for from its start towards its end, as the problems are found: each
+     * newline is counted once, rather than from the start for every problem (a long form of broken rolls would
+     * otherwise take seconds to read).
+     */
+    private static final class Lines {
+        private final String text;
+        private int counted;
+        private int line = 1;
+
+        Lines(String text) {
+            this.text = text;
         }
-        return line;
+
+        /** The line (from 1) that {@code index} is on; never before an index asked for already. */
+        int of(int index) {
+            for (; counted < index; counted++) {
+                if (text.charAt(counted) == '\n') {
+                    line++;
+                }
+            }
+            return line;
+        }
     }
 }
