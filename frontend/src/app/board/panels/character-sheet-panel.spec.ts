@@ -1582,7 +1582,7 @@ describe('CharacterSheetPanel', () => {
       const row = root.querySelector('[data-kind="box"] [data-kind="box"]')!;
       expect(headings(row)).toEqual(['Weapons', 'Stats']);
       expect(node(root, 'p-weapons').style.flex).toBe('0 0 300px');
-      expect(node(root, 'p-stats').style.flex).toBe('2 1 0px');
+      expect(node(root, 'p-stats').style.flex).toBe('2 1 calc(var(--space-sm) * 1)');
       expect(node(root, 'p-stats').style.getPropertyValue('--block-columns')).toBe(
         'repeat(2, minmax(0, 1fr))',
       );

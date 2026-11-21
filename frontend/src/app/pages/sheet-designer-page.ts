@@ -45,6 +45,7 @@ import {
   placedParts,
   removeNode,
   setAttributes,
+  shareOf,
   SheetCatalog,
   statOrder,
   ungroupNode,
@@ -420,6 +421,7 @@ interface Resize {
           <app-designer-inspector
             [node]="selectedNode()"
             [parent]="selectedParent()"
+            [share]="selectedShare()"
             [isSheet]="selectedNode()?.id === draft().id"
             [count]="selection().size"
             [canGroup]="canGroup()"
@@ -765,6 +767,11 @@ export class SheetDesignerPage implements HasUnsavedChanges {
   protected readonly selectedName = computed(() => {
     const node = this.selectedNode();
     return node ? nodeLabel(node, this.draft()) : '';
+  });
+  /** The chosen component's weight and its row's, when it fills a row. */
+  protected readonly selectedShare = computed(() => {
+    const node = this.selectedNode();
+    return node ? shareOf(this.draft(), node.id) : null;
   });
   protected readonly selectedParent = computed(() => {
     const node = this.selectedNode();

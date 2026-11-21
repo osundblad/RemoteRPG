@@ -80,6 +80,18 @@ export function paletteOf(catalog: SheetCatalog): PaletteGroup[] {
           make: () => row([column([]), column([]), column([])]),
         },
         {
+          key: 'wide-narrow',
+          label: 'Wide and narrow',
+          hint: '2 + 1, to drop into',
+          make: () => row([column([], { weight: 2 }), column([])]),
+        },
+        {
+          key: 'narrow-wide',
+          label: 'Narrow and wide',
+          hint: '1 + 2, to drop into',
+          make: () => row([column([]), column([], { weight: 2 })]),
+        },
+        {
           key: 'framed-box',
           label: 'Framed box',
           hint: 'With a title',

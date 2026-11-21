@@ -65,7 +65,7 @@ describe('SheetLayoutView', () => {
     expect(body.style.alignItems).toBe('center');
     expect(node('r')!.querySelector('.box-title')?.textContent).toBe('Body');
     expect(node('r')!.querySelector('.box')?.classList).toContain('frame-filled');
-    expect(node('b')!.style.flex).toBe('2 1 0px');
+    expect(node('b')!.style.flex).toBe('2 1 calc(var(--space-lg) * 1)');
     expect([...root.querySelectorAll('.part')].map((p) => p.textContent)).toEqual([
       'shown-a',
       'shown-b',
