@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, DestroyRef, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, DestroyRef, ElementRef, inject, OnInit, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../core/api.service';
 import { errorText } from '../core/api-error';
@@ -7,6 +7,9 @@ import { BackupDestination, BackupStatus } from '../core/models';
 
 /** How often the status is fetched again while a backup is asked for or being made. */
 export const BACKUP_POLL_MS = 5000;
+
+/** The longest wait between looks while they keep failing (the server restarting, say): doubled each time up to it. */
+export const BACKUP_POLL_MAX_MS = 60_000;
 
 /** A size in bytes as people read it: 6.5 kB, 12.3 MB. */
 export function readableSize(bytes: number): string {
@@ -52,9 +55,14 @@ const DESTINATION_LABELS: Record<BackupDestination, string> = {
         <p class="last">
           @if (!s.last) {
             No backup yet.
-          } @else if (s.last.finishedAt === null) {
+          } @else if (s.last.finishedAt === null && s.running) {
             Backing up to {{ labels[s.last.destination ?? s.destination] }} since
             {{ s.last.startedAt | date: 'yyyy-MM-dd HH:mm' }}...
+          } @else if (s.last.finishedAt === null) {
+            <span class="failed"
+              >The backup started {{ s.last.startedAt | date: 'yyyy-MM-dd HH:mm' }} did not finish:
+              the backup service stopped while it ran.</span
+            >
           } @else if (s.last.succeeded) {
             Last backup {{ s.last.finishedAt | date: 'yyyy-MM-dd HH:mm' }}: {{ s.last.file }},
             {{ size(s.last.size) }}, in {{ labels[s.last.destination ?? s.destination] }}.
@@ -142,16 +150,22 @@ const DESTINATION_LABELS: Record<BackupDestination, string> = {
 })
 export class AdminBackups implements OnInit {
   private readonly api = inject(ApiService);
+  private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private poll: ReturnType<typeof setTimeout> | undefined;
+  /** How many looks in a row have failed; while some have, the error shown is that of looking. */
+  private failedLooks = 0;
 
   protected readonly labels = DESTINATION_LABELS;
   protected readonly status = signal<BackupStatus | null>(null);
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
-  /** Whether a backup is being made right now. */
+  /**
+   * Whether a backup is being made right now: one started and not finished, while the backup service is seen running.
+   * One whose service stopped was cut short (the service says so once it runs again), and does not hold up another.
+   */
   protected readonly inProgress = computed(() => {
     const s = this.status();
-    return !!s?.last && s.last.finishedAt === null;
+    return !!s?.last && s.last.finishedAt === null && s.running;
   });
 
   constructor() {
@@ -167,34 +181,55 @@ export class AdminBackups implements OnInit {
   }
 
   protected async choose(destination: BackupDestination): Promise<void> {
-    await this.run(
+    const changed = await this.run(
       () => this.api.setBackupDestination(destination),
       'Could not change where the backups go.',
     );
+    if (!changed) {
+      this.showDestination();
+    }
   }
 
   protected async backUpNow(): Promise<void> {
     await this.run(() => this.api.backUpNow(), 'Could not ask for a backup.');
   }
 
+  /**
+   * Looks at the status. A look that fails says so, and while a backup is asked for or being made the looks go on,
+   * further apart each time (a deploy restarts the server, say); the first that works again takes the error away.
+   */
   private async refresh(): Promise<void> {
     try {
-      this.show(await firstValueFrom(this.api.backupStatus()));
+      const status = await firstValueFrom(this.api.backupStatus());
+      if (this.failedLooks > 0) {
+        this.failedLooks = 0;
+        this.error.set(null);
+      }
+      this.show(status);
     } catch (e) {
+      this.failedLooks++;
       this.error.set(errorText(e, 'Could not load the backups. Only superadmins can see them.'));
+      if (this.watching()) {
+        const wait = Math.min(BACKUP_POLL_MS * 2 ** this.failedLooks, BACKUP_POLL_MAX_MS);
+        this.lookAgainIn(wait);
+      }
     }
   }
 
+  /** Runs a change, showing the status it gives; whether it was made. */
   private async run(
     call: () => ReturnType<ApiService['backupStatus']>,
     failure: string,
-  ): Promise<void> {
+  ): Promise<boolean> {
     this.busy.set(true);
     this.error.set(null);
+    this.failedLooks = 0;
     try {
       this.show(await firstValueFrom(call()));
+      return true;
     } catch (e) {
       this.error.set(errorText(e, failure));
+      return false;
     } finally {
       this.busy.set(false);
     }
@@ -203,9 +238,31 @@ export class AdminBackups implements OnInit {
   /** Shows the status, and looks again shortly while a backup is asked for or being made. */
   private show(status: BackupStatus): void {
     this.status.set(status);
+    this.showDestination();
     clearTimeout(this.poll);
-    if (status.requested || this.inProgress()) {
-      this.poll = setTimeout(() => void this.refresh(), BACKUP_POLL_MS);
+    if (this.watching()) {
+      this.lookAgainIn(BACKUP_POLL_MS);
     }
+  }
+
+  /** Whether the status shown is of a backup asked for or being made, which is looked at until it is done. */
+  private watching(): boolean {
+    return !!this.status()?.requested || this.inProgress();
+  }
+
+  private lookAgainIn(ms: number): void {
+    clearTimeout(this.poll);
+    this.poll = setTimeout(() => void this.refresh(), ms);
+  }
+
+  /**
+   * Checks the radio of where the backups go. A click checks its radio at once, and the binding does not undo that
+   * when the change fails (the destination it is bound to did not change), so it is set here too.
+   */
+  private showDestination(): void {
+    const destination = this.status()?.destination;
+    this.host.nativeElement
+      .querySelectorAll<HTMLInputElement>('input[name="backup-destination"]')
+      .forEach((input) => (input.checked = input.value === destination));
   }
 }

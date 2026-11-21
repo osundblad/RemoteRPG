@@ -1,4 +1,5 @@
 import { DatePipe } from '@angular/common';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal, WritableSignal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { ApiService } from '../core/api.service';
@@ -168,7 +169,7 @@ export class AdminUsersPage implements OnInit {
   protected readonly loading = signal(true);
   protected readonly busy = signal(false);
   protected readonly error = signal<string | null>(null);
-  /** Who is looking: their role decides what is offered, their email that they cannot change themselves. */
+  /** Who is looking: their role decides what is offered, their id that they cannot change themselves. */
   private readonly viewer = this.auth.status;
   protected readonly superadmin = computed(() => this.viewer()?.role === 'SUPERADMIN');
 
@@ -227,9 +228,12 @@ export class AdminUsersPage implements OnInit {
     return user.methods.map((m) => METHOD_LABELS[m]).join(', ');
   }
 
-  /** Whether the user is the viewer, by the display name they are shown by. */
+  /**
+   * Whether the user is the viewer, by their id: their display name, which they may have just changed here, or their
+   * email (a name, for someone only on Telegram) cannot tell for sure.
+   */
   private isViewer(user: AdminUser, viewer: AuthStatus): boolean {
-    return user.displayName === viewer.displayName;
+    return !!viewer.userId && user.id === viewer.userId;
   }
 
   /** Changes the user as asked; says whether it worked, and why not in {@code failed} (the page's error line). */
@@ -246,9 +250,27 @@ export class AdminUsersPage implements OnInit {
       return true;
     } catch (e) {
       failed.set(errorText(e, `Could not change ${this.label(user)}.`));
+      if (e instanceof HttpErrorResponse && STALE_ANSWERS.includes(e.status)) {
+        await this.reload();
+      }
       return false;
     } finally {
       this.busy.set(false);
     }
   }
+
+  /**
+   * Loads the users again, as they are now: after a change refused because the list was out of date (another admin
+   * made the user an admin, say), so it no longer offers what the server refuses. A failure leaves the list as it was.
+   */
+  private async reload(): Promise<void> {
+    try {
+      this.users.set(await firstValueFrom(this.api.adminUsers()));
+    } catch {
+      // the error of the change is shown already
+    }
+  }
 }
+
+/** The answers to a change that mean the list shown was out of date: refused (403), or in conflict (409). */
+const STALE_ANSWERS = [403, 409];

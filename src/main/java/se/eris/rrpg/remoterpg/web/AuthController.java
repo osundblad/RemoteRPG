@@ -73,7 +73,7 @@ public class AuthController {
     @GetMapping("/status")
     public AuthStatus status(Authentication authentication) {
         if (!auth.requireGoogleLogin()) {
-            return new AuthStatus(false, true, null, null, List.of(), null, null);
+            return new AuthStatus(false, true, null, null, List.of(), null, null, null);
         }
         List<String> providers = new ArrayList<>(List.of(SignInProvider.GOOGLE.name()));
         if (discord) {
@@ -88,12 +88,12 @@ public class AuthController {
         String shown = role == null ? null : UserAccess.accountOf(authentication)
                 .map(account -> account.email() != null ? account.email() : account.name())
                 .orElse(null);
-        String displayName = role == null ? null : UserAccess.accountOf(authentication)
+        AppUser user = role == null ? null : UserAccess.accountOf(authentication)
                 .flatMap(users::userOf)
-                .map(AppUser::getDisplayName)
                 .orElse(null);
         return new AuthStatus(true, role != null && role.canHost(), shown, role == null ? null : role.name(),
-                providers, telegram.botId(), displayName);
+                providers, telegram.botId(), user == null ? null : user.getDisplayName(),
+                user == null ? null : user.getId());
     }
 
     /**

@@ -99,6 +99,47 @@ describe('AdminBackups', () => {
     expect(radio(root, 'LOCAL').checked).toBe(true);
   });
 
+  it('checks the radio of where the backups go again when changing it fails', async () => {
+    const setBackupDestination = vi.fn(() =>
+      throwError(() => new HttpErrorResponse({ status: 500, error: { message: 'down' } })),
+    );
+    const { fixture, root } = await render(status(), { setBackupDestination });
+
+    radio(root, 'LOCAL').checked = true; // as the click does
+    radio(root, 'LOCAL').dispatchEvent(new Event('change'));
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(root.querySelector('.problem')?.textContent).toContain('down');
+    expect(radio(root, 'GOOGLE_DRIVE').checked).toBe(true);
+    expect(radio(root, 'LOCAL').checked).toBe(false);
+  });
+
+  it('keeps looking while a backup is asked for when a look fails, and takes the error away once one works', async () => {
+    vi.useFakeTimers();
+    const asked = status({ requested: true });
+    const done = status({ last: { ...status().last!, file: 'remoterpg-2026-11-20-2030.dump' } });
+    const backupStatus = vi
+      .fn<() => Observable<BackupStatus>>()
+      .mockReturnValueOnce(of(asked))
+      .mockReturnValueOnce(throwError(() => new HttpErrorResponse({ status: 502 })))
+      .mockReturnValue(of(done));
+    const { fixture, root } = await render(asked, { backupStatus });
+
+    await vi.advanceTimersByTimeAsync(BACKUP_POLL_MS); // this look fails, the server restarting
+    fixture.detectChanges();
+    expect(root.querySelector('.problem')).not.toBeNull();
+    expect(backupStatus).toHaveBeenCalledTimes(2);
+
+    await vi.advanceTimersByTimeAsync(BACKUP_POLL_MS); // not yet: the next look waits twice as long
+    expect(backupStatus).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(BACKUP_POLL_MS);
+    fixture.detectChanges();
+    expect(backupStatus).toHaveBeenCalledTimes(3);
+    expect(root.querySelector('.problem')).toBeNull();
+    expect(root.textContent).toContain('remoterpg-2026-11-20-2030.dump');
+  });
+
   it('asks for a backup now and looks again until it is done', async () => {
     vi.useFakeTimers();
     const asked = status({ requested: true });
@@ -120,6 +161,33 @@ describe('AdminBackups', () => {
     fixture.detectChanges();
     expect(root.textContent).toContain('remoterpg-2026-11-20-2030.dump');
     expect(button(root).disabled).toBe(false);
+  });
+
+  it('takes a backup whose service stopped while it ran for cut short, not for one under way', async () => {
+    vi.useFakeTimers();
+    const stopped = status({
+      running: false,
+      last: { ...status().last!, finishedAt: null, succeeded: null, file: null, size: null },
+    });
+    const backupStatus = vi.fn(() => of(stopped));
+    const { root } = await render(stopped, { backupStatus });
+
+    expect(root.textContent).not.toContain('Backing up');
+    expect(root.querySelector('.failed')?.textContent).toContain('did not finish');
+    expect(button(root).disabled).toBe(false);
+    await vi.advanceTimersByTimeAsync(BACKUP_POLL_MS * 3);
+    expect(backupStatus).toHaveBeenCalledTimes(1); // nothing to wait for, so no looking again
+  });
+
+  it('shows a backup started while its service runs as under way', async () => {
+    const { root } = await render(
+      status({
+        last: { ...status().last!, finishedAt: null, succeeded: null, file: null, size: null },
+      }),
+    );
+
+    expect(root.textContent).toContain('Backing up to Google Drive since');
+    expect(button(root).disabled).toBe(true);
   });
 
   it('says so when only a superadmin may see the backups', async () => {
