@@ -831,6 +831,30 @@ describe('GeneratorProjectPage', () => {
       expect(design.disabled).toBe(true);
     });
 
+    it('keeps the Design tab closed while a row has attributes that are not lists', async () => {
+      const problem = 'attributes must be lists';
+      const { root, button } = await render(true, {
+        tables: vi.fn(() => of([{ name: 'paths', updatedAt: '', problem }])),
+        table: vi.fn(() =>
+          of<GeneratorTable>({
+            name: 'paths',
+            table: null,
+            warnings: [],
+            updatedAt: '',
+            raw: '{"name": "paths", "entries": [{"result": "x", "attributes": {"type": "weapon"}}]}',
+            problem,
+          }),
+        ),
+      });
+
+      expect(root.textContent).toContain('The table paths, row 1: attribute "type" must be a list');
+      const design = [...root.querySelectorAll('[role=tab]')].find(
+        (t) => t.textContent?.trim() === 'Design',
+      ) as HTMLButtonElement;
+      expect(design.disabled).toBe(true);
+      expect(button('Save')?.disabled).toBe(true);
+    });
+
     it('is saved as a table once fixed in the Raw tab, JSON5 and all', async () => {
       const { api, fixture, button, settle } = await openBroken();
       expect(button('Save')?.disabled).toBe(true);

@@ -539,18 +539,28 @@ function tableShapeError(value: unknown, what: string): string | null {
     return `${what} needs a "name".`;
   }
   const named = `${what} ${value['name']}`;
-  for (const key of ['entries', 'subTables', 'parameters']) {
-    if (value[key] !== undefined && !Array.isArray(value[key])) {
+  for (const key of ['entries', 'subTables']) {
+    if (value[key] !== undefined && value[key] !== null && !Array.isArray(value[key])) {
       return `${named}: "${key}" must be a list.`;
     }
   }
-  if (value['attributes'] !== undefined && !isObject(value['attributes'])) {
-    return `${named}: "attributes" must be an object.`;
+  const tableError =
+    textError(value, 'type') ??
+    textError(value, 'value') ??
+    textListError(value, 'parameters') ??
+    attributesError(value);
+  if (tableError) {
+    return `${named}: ${tableError}`;
   }
   const entries = (value['entries'] as unknown[] | undefined) ?? [];
-  const badRow = entries.findIndex((e) => !isObject(e));
-  if (badRow >= 0) {
-    return `${named}: row ${badRow + 1} must be a JSON object.`;
+  for (let i = 0; i < entries.length; i++) {
+    if (!isObject(entries[i])) {
+      return `${named}: row ${i + 1} must be a JSON object.`;
+    }
+    const rowError = rowShapeError(entries[i] as Record<string, unknown>);
+    if (rowError) {
+      return `${named}, row ${i + 1}: ${rowError}`;
+    }
   }
   for (const sub of (value['subTables'] as unknown[] | undefined) ?? []) {
     const error = tableShapeError(sub, 'A sub-table');
@@ -559,6 +569,100 @@ function tableShapeError(value: unknown, what: string): string | null {
     }
   }
   return null;
+}
+
+/**
+ * What is wrong with a row's shape, as the server reads it (EntryJson): text where text belongs, whole numbers where
+ * numbers do, lists of text, and attributes as names with lists of text; a field that is null is left out, as the
+ * server leaves it. Null, when nothing is wrong.
+ */
+function rowShapeError(row: Record<string, unknown>): string | null {
+  return (
+    wholeNumberError(row, 'weight') ??
+    textError(row, 'range') ??
+    textError(row, 'result') ??
+    attributesError(row) ??
+    mapError(row, 'weightMods', (v) => typeof v === 'string' || typeof v === 'number', 'text') ??
+    textListError(row, 'parameters') ??
+    textListError(row, 'expressions') ??
+    wholeNumberError(row, 'limit') ??
+    mapError(row, 'limits', isWholeNumber, 'a whole number')
+  );
+}
+
+function isWholeNumber(value: unknown): boolean {
+  return (
+    (typeof value === 'number' && Number.isInteger(value)) ||
+    (typeof value === 'string' && /^\s*-?\d+\s*$/.test(value))
+  );
+}
+
+/** A field that, when given, is text. */
+function textError(value: Record<string, unknown>, key: string): string | null {
+  const field = value[key];
+  return field === undefined || field === null || typeof field === 'string'
+    ? null
+    : `"${key}" must be text.`;
+}
+
+/** A field that, when given, is a whole number (or text holding one, which the server reads as such). */
+function wholeNumberError(value: Record<string, unknown>, key: string): string | null {
+  const field = value[key];
+  return field === undefined || field === null || isWholeNumber(field)
+    ? null
+    : `"${key}" must be a whole number.`;
+}
+
+/** A field that, when given, is a list of text. */
+function textListError(value: Record<string, unknown>, key: string): string | null {
+  const field = value[key];
+  if (field === undefined || field === null) {
+    return null;
+  }
+  if (!Array.isArray(field)) {
+    return `"${key}" must be a list.`;
+  }
+  const bad = field.findIndex((v) => typeof v !== 'string');
+  return bad < 0 ? null : `"${key}" item ${bad + 1} must be text.`;
+}
+
+/** Attributes, when given: names with a list of text each, as {@code "type": ["weapon"]}. */
+function attributesError(value: Record<string, unknown>): string | null {
+  const attributes = value['attributes'];
+  if (attributes === undefined || attributes === null) {
+    return null;
+  }
+  if (!isObject(attributes)) {
+    return '"attributes" must be an object.';
+  }
+  for (const [name, values] of Object.entries(attributes)) {
+    if (!Array.isArray(values)) {
+      return `attribute "${name}" must be a list, as "${name}": ["..."].`;
+    }
+    const bad = values.findIndex((v) => typeof v !== 'string');
+    if (bad >= 0) {
+      return `attribute "${name}" value ${bad + 1} must be text.`;
+    }
+  }
+  return null;
+}
+
+/** A field that, when given, is an object whose values all pass {@code ok}. */
+function mapError(
+  value: Record<string, unknown>,
+  key: string,
+  ok: (v: unknown) => boolean,
+  kind: string,
+): string | null {
+  const field = value[key];
+  if (field === undefined || field === null) {
+    return null;
+  }
+  if (!isObject(field)) {
+    return `"${key}" must be an object.`;
+  }
+  const bad = Object.entries(field).find(([, v]) => !ok(v));
+  return bad ? `"${key}" ${bad[0]} must be ${kind}.` : null;
 }
 
 /** The parser's message, led by the line and column when it gives a position. */

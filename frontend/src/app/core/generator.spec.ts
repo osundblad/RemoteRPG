@@ -71,6 +71,73 @@ describe('generator table helpers', () => {
       error: 'A sub-table needs a "name".',
     });
   });
+
+  it('tells which row has a field of a shape the server cannot read', () => {
+    const row = (fields: string) => parseTableJson(`{"name": "t", "entries": [{}, {${fields}}]}`);
+
+    expect(row('"result": "x", "attributes": {"type": "weapon"}')).toEqual({
+      error: 'The table t, row 2: attribute "type" must be a list, as "type": ["..."].',
+    });
+    expect(row('"attributes": {"type": ["a", 3]}')).toEqual({
+      error: 'The table t, row 2: attribute "type" value 2 must be text.',
+    });
+    expect(row('"parameters": "race:elf"')).toEqual({
+      error: 'The table t, row 2: "parameters" must be a list.',
+    });
+    expect(row('"expressions": ["a", null]')).toEqual({
+      error: 'The table t, row 2: "expressions" item 2 must be text.',
+    });
+    expect(row('"result": 5')).toEqual({ error: 'The table t, row 2: "result" must be text.' });
+    expect(row('"range": [1, 4]')).toEqual({ error: 'The table t, row 2: "range" must be text.' });
+    expect(row('"weight": 1.5')).toEqual({
+      error: 'The table t, row 2: "weight" must be a whole number.',
+    });
+    expect(row('"limits": {"g:a": "many"}')).toEqual({
+      error: 'The table t, row 2: "limits" g:a must be a whole number.',
+    });
+    expect(row('"weightMods": {"elf": [2]}')).toEqual({
+      error: 'The table t, row 2: "weightMods" elf must be text.',
+    });
+  });
+
+  it('takes the shapes the server reads, null fields left out as the server leaves them', () => {
+    const parsed = parseTableJson(
+      JSON.stringify({
+        name: 't',
+        type: 'weight',
+        parameters: ['p'],
+        attributes: { kind: ['loot'] },
+        entries: [
+          {
+            weight: 2,
+            result: 'x',
+            attributes: { type: ['a', 'b'] },
+            weightMods: { elf: '*2', orc: 3 },
+            parameters: ['race:elf'],
+            expressions: ['d(6)'],
+            limit: '1',
+            limits: { 'g:a': 2 },
+          },
+          { range: '1-4', result: null, attributes: null, parameters: null },
+        ],
+      }),
+    );
+    expect('table' in parsed).toBe(true);
+  });
+
+  it("checks a sub-table's rows and the table's own attributes and parameters too", () => {
+    expect(
+      parseTableJson(
+        '{"name": "t", "subTables": [{"name": "s", "entries": [{"parameters": "p"}]}]}',
+      ),
+    ).toEqual({ error: 'A sub-table s, row 1: "parameters" must be a list.' });
+    expect(parseTableJson('{"name": "t", "attributes": {"kind": "loot"}}')).toEqual({
+      error: 'The table t: attribute "kind" must be a list, as "kind": ["..."].',
+    });
+    expect(parseTableJson('{"name": "t", "parameters": "p"}')).toEqual({
+      error: 'The table t: "parameters" must be a list.',
+    });
+  });
   it('knows table names', () => {
     expect(isTableName('magiska_föremål_vapen')).toBe(true);
     expect(isTableName('Day2')).toBe(true);
