@@ -7,7 +7,13 @@ import { Observable, of, Subject, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiService } from '../core/api.service';
 import { BoardStore } from '../core/board.store';
-import { AdminSession, AuthStatus, ImageInfo, SessionInfo } from '../core/models';
+import {
+  AdminSession,
+  AuthStatus,
+  ImageImportResult,
+  ImageInfo,
+  SessionInfo,
+} from '../core/models';
 import { RejoinKeysService } from '../core/rejoin-keys.service';
 import { chooseFile } from '../../testing/dom-helpers';
 import { AdminPage } from './admin-page';
@@ -136,6 +142,7 @@ async function render(
     adminSessions,
     adminEnter,
     renameImage,
+    importImages,
     importSession,
     joinSession,
     enter,
@@ -517,6 +524,29 @@ describe('AdminPage', () => {
     expect(
       root.querySelector('tbody tr button.link')?.textContent?.replace(/\s+/g, ' ').trim(),
     ).toBe('9 (hide)');
+  });
+
+  it('counts the token images imported into a campaign also when its images were hidden meanwhile', async () => {
+    const { fixture, root, importImages } = await render();
+    const slow = new Subject<ImageImportResult>();
+    importImages.mockReturnValue(slow);
+    const countButton = () => root.querySelector('tbody tr button.link') as HTMLButtonElement;
+    countButton().click();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    chooseFile(root.querySelector('tr.images-row')!, 'monsters.zip');
+    fixture.detectChanges();
+    countButton().click(); // hides the images, ending the component that imports
+    fixture.detectChanges();
+    expect(root.querySelector('tr.images-row')).toBeNull();
+    slow.next({ images: [{ ...images[0], id: 'img-3', name: 'Orc' }], skipped: 0 });
+    slow.complete();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(countButton().textContent?.replace(/\s+/g, ' ').trim()).toBe('8 (manage)');
   });
 
   it('marks the current campaign and warns that deleting it removes the GM from the game', async () => {

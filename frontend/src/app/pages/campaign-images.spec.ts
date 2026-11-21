@@ -41,7 +41,7 @@ async function render(sessionId = 'session-2') {
   const fixture = TestBed.createComponent(CampaignImages);
   fixture.componentRef.setInput('sessionId', sessionId);
   const imported = vi.fn();
-  fixture.componentInstance.imported.subscribe(imported);
+  fixture.componentRef.setInput('imported', imported);
   const settle = async () => {
     fixture.detectChanges();
     await fixture.whenStable();
@@ -98,11 +98,26 @@ describe('CampaignImages', () => {
     await settle();
 
     expect(importImages).toHaveBeenCalledWith('session-2', expect.any(File));
-    expect(imported).toHaveBeenCalledWith(1);
+    expect(imported).toHaveBeenCalledWith('session-2', 1);
     expect(summaries()).toEqual(['Backgrounds (1)', 'Tokens (2)', 'Monsters (1)', 'Objects (0)']);
     expect(root.querySelector('.group-actions [role=status]')?.textContent).toBe(
       'Imported 1 token image; skipped 1 file that is not an image.',
     );
+  });
+
+  it('tells how many were imported also when the images were hidden before the import ended', async () => {
+    const { fixture, root, importImages, imported, settle } = await render();
+    const slow = new Subject<ImageImportResult>();
+    importImages.mockReturnValue(slow);
+
+    chooseFile(root, 'monsters.zip');
+    await settle();
+    fixture.destroy();
+    slow.next({ images: [image('img-3', 'Orc', 'TOKEN')], skipped: 0 });
+    slow.complete();
+    await Promise.resolve();
+
+    expect(imported).toHaveBeenCalledWith('session-2', 1);
   });
 
   it('says why an import failed, and counts nothing', async () => {

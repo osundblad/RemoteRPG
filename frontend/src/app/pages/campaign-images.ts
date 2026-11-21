@@ -1,14 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import {
-  Component,
-  computed,
-  effect,
-  inject,
-  input,
-  output,
-  signal,
-  untracked,
-} from '@angular/core';
+import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { apiError } from '../core/api-error';
 import { ApiService, THUMBNAIL_SIZE } from '../core/api.service';
@@ -232,8 +223,12 @@ export class CampaignImages {
 
   /** The campaign whose images are shown; they are loaded again when it changes. */
   readonly sessionId = input.required<string>();
-  /** Token images were imported into the campaign: how many. */
-  readonly imported = output<number>();
+  /**
+   * Called when token images were imported into a campaign, with how many. A callback rather than an output: an import
+   * can end after the images were hidden, which destroys this component, and an output of a destroyed component tells
+   * nobody.
+   */
+  readonly imported = input<(sessionId: string, added: number) => void>(() => undefined);
 
   protected readonly images = signal<readonly ImageInfo[]>([]);
   /** Whether the images are being loaded, as they are first of all. */
@@ -315,7 +310,7 @@ export class CampaignImages {
           ...Object.fromEntries(added.map((image) => [image.id, image.name])),
         }));
       }
-      this.imported.emit(added.length);
+      this.imported()(sessionId, added.length);
       const skipped = result.skipped
         ? `; skipped ${result.skipped} ${result.skipped === 1 ? 'file that is' : 'files that are'} not an image`
         : '';

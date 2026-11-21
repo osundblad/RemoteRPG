@@ -207,10 +207,7 @@ import { BOXED_TABLE_STYLES } from './page-styles';
                 @if (expandedId() === session.id) {
                   <tr class="images-row">
                     <td [attr.colspan]="signedInAdmin() ? 9 : 8">
-                      <app-campaign-images
-                        [sessionId]="session.id"
-                        (imported)="countImported(session.id, $event)"
-                      />
+                      <app-campaign-images [sessionId]="session.id" [imported]="countImported" />
                     </td>
                   </tr>
                 }
@@ -520,10 +517,10 @@ export class AdminPage implements OnInit {
     this.expandedId.update((open) => (open === sessionId ? null : sessionId));
   }
 
-  /** Counts the token images just imported into a campaign in its row. */
-  protected countImported(sessionId: string, added: number): void {
+  /** Counts the token images just imported into a campaign in its row, also when its images were hidden meanwhile. */
+  protected readonly countImported = (sessionId: string, added: number): void => {
     this.sessions.update((all) =>
       all.map((s) => (s.id === sessionId ? { ...s, imageCount: s.imageCount + added } : s)),
     );
-  }
+  };
 }
