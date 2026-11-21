@@ -4,6 +4,7 @@ import {
   computed,
   effect,
   ElementRef,
+  DestroyRef,
   inject,
   signal,
   untracked,
@@ -117,6 +118,8 @@ interface Resize {
   pointerId: number;
   start: number;
   size: number;
+  /** Whether the size has changed yet: a press that moves nothing changes nothing, nor adds a step to undo. */
+  started: boolean;
 }
 
 /**
@@ -865,6 +868,8 @@ export class SheetDesignerPage implements HasUnsavedChanges {
   );
 
   constructor() {
+    // Leaving the page in the middle of a resize: its listeners on the document go with it
+    inject(DestroyRef).onDestroy(() => this.stopResizing());
     // What is saved changed (here or elsewhere): the draft starts again from it, and so does the history.
     effect(() => {
       this.full.stored();
@@ -1403,16 +1408,13 @@ export class SheetDesignerPage implements HasUnsavedChanges {
     }
     event.preventDefault();
     event.stopPropagation();
-    if (this.tab() === 'panel' && this.panel.draft() === null) {
-      this.panelHistory.apply(() => structuredClone(this.full.draft()));
-    }
-    this.history().checkpoint();
     this.resizing = {
       id: node.id,
       axis,
       pointerId: event.pointerId,
       start: axis === 'width' ? event.clientX : event.clientY,
       size: axis === 'width' ? frame.width : frame.height,
+      started: false,
     };
     document.addEventListener('pointermove', this.onResizeMove);
     document.addEventListener('pointerup', this.onResizeEnd);
@@ -1430,23 +1432,39 @@ export class SheetDesignerPage implements HasUnsavedChanges {
         ? [MIN_FIXED_WIDTH, MAX_FIXED_WIDTH]
         : [MIN_FIXED_HEIGHT, MAX_FIXED_HEIGHT];
     const value = Math.min(max, Math.max(min, Math.round((resize.size + moved) / 10) * 10));
-    const changed = setAttributes(this.draft(), resize.id, {
-      [resize.axis]: { mode: 'fixed', value },
-      ...(resize.axis === 'width' ? { weight: null } : {}),
-    });
-    if (!sameJson(changed, this.draft())) {
-      (this.tab() === 'panel' ? this.panel.draft : this.full.draft).set(changed);
+    const resized = (layout: SheetLayout) =>
+      setAttributes(layout, resize.id, {
+        [resize.axis]: { mode: 'fixed', value },
+        ...(resize.axis === 'width' ? { weight: null } : {}),
+      });
+    if (sameJson(resized(this.draft()), this.draft())) {
+      return;
     }
+    if (!resize.started) {
+      // The first change of the size is the one step back: on a panel that follows the full sheet, back to following
+      resize.started = true;
+      if (this.following()) {
+        this.panelHistory.apply(() => structuredClone(this.full.draft()));
+      } else {
+        this.history().checkpoint();
+      }
+    }
+    (this.tab() === 'panel' ? this.panel.draft : this.full.draft).set(resized(this.draft()));
   };
 
   private readonly onResizeEnd = (event: PointerEvent): void => {
     if (this.resizing?.pointerId === event.pointerId) {
-      this.resizing = null;
-      document.removeEventListener('pointermove', this.onResizeMove);
-      document.removeEventListener('pointerup', this.onResizeEnd);
-      document.removeEventListener('pointercancel', this.onResizeEnd);
+      this.stopResizing();
     }
   };
+
+  /** Ends the resize under way, if any, and stops listening to the pointer. */
+  private stopResizing(): void {
+    this.resizing = null;
+    document.removeEventListener('pointermove', this.onResizeMove);
+    document.removeEventListener('pointerup', this.onResizeEnd);
+    document.removeEventListener('pointercancel', this.onResizeEnd);
+  }
 
   /** A double-click on a handle: back to filling, or to the content's height. */
   protected resetSize(axis: 'width' | 'height'): void {

@@ -122,11 +122,23 @@ describe('GeneratorTableEditor', () => {
   });
 
   it('marks results and names the server would refuse', () => {
-    const { root, fixture } = render({ name: 'bad-name', entries: [{ result: '[two words]' }] });
+    const { root, fixture } = render({ name: 'bad-name', entries: [{ result: '$[two words]' }] });
     fixture.detectChanges();
 
     expect(root.querySelector('input[aria-label="Table name"]')?.classList).toContain('invalid');
     expect(root.querySelector('input.result')?.classList).toContain('invalid');
+  });
+
+  it('marks a result as the server reads it: plain brackets are text, an unclosed ${ is not', () => {
+    const { root, fixture } = render({
+      name: 'coins',
+      entries: [{ result: 'Coins [see DMG]' }, { result: '${d(6)' }],
+    });
+    fixture.detectChanges();
+
+    const results = [...root.querySelectorAll('input.result')] as HTMLInputElement[];
+    expect(results.map((r) => r.classList.contains('invalid'))).toEqual([false, true]);
+    expect(results[1].title).toBe('${ is never closed');
   });
 
   it('edits the extras of a row behind More', () => {
@@ -134,13 +146,37 @@ describe('GeneratorTableEditor', () => {
 
     button('More of row 1').click();
     fixture.detectChanges();
-    type('textarea[aria-label="Weight mods of row 1"]', 'ras:alv: *10', 'change');
-    type('input[aria-label="Parameters set by row 1"]', 'vapen, ras:alv', 'change');
+    type('textarea[aria-label="Weight mods of row 1"]', 'ras:alv: *10', 'input');
+    type('input[aria-label="Parameters set by row 1"]', 'vapen, ras:alv', 'input');
     button('Add expression').click();
 
     expect(changes[0]?.entries?.[0].weightMods).toEqual({ 'ras:alv': '*10' });
     expect(changes[1]?.entries?.[0].parameters).toEqual(['vapen', 'ras:alv']);
     expect(changes[2]?.entries?.[0].expressions).toEqual(['']);
+  });
+
+  it('changes the table at every key in a parsed field, keeping the text as typed until it is left', () => {
+    const { root, fixture, changes, type, button } = render();
+    button('More of row 1').click();
+    fixture.detectChanges();
+    const attributes = 'textarea[aria-label="Attributes of row 1"]';
+
+    // As the page does: the table it is given follows each change
+    type(attributes, 'typ:');
+    fixture.componentRef.setInput('table', changes.at(-1));
+    fixture.detectChanges();
+    expect(changes.at(-1)?.entries?.[0].attributes?.['typ'] ?? []).toEqual([]);
+    expect((root.querySelector(attributes) as HTMLTextAreaElement).value).toBe('typ:');
+
+    type(attributes, 'typ: vapen,');
+    fixture.componentRef.setInput('table', changes.at(-1));
+    fixture.detectChanges();
+    expect(changes.at(-1)?.entries?.[0].attributes).toEqual({ typ: ['vapen'] });
+    expect((root.querySelector(attributes) as HTMLTextAreaElement).value).toBe('typ: vapen,');
+
+    root.querySelector(attributes)!.dispatchEvent(new Event('blur'));
+    fixture.detectChanges();
+    expect((root.querySelector(attributes) as HTMLTextAreaElement).value).toBe('typ: vapen');
   });
 
   it('edits the parameters and attributes of the table itself', () => {
@@ -149,9 +185,9 @@ describe('GeneratorTableEditor', () => {
 
     button('Parameters and attributes of paths').click();
     fixture.detectChanges();
-    type('input[aria-label="Parameters set by paths"]', 'vapen, ras:alv', 'change');
-    type('textarea[aria-label="Attributes of paths"]', 'typ: vapen', 'change');
-    type('input[aria-label="Parameters set by paths"]', ' ', 'change');
+    type('input[aria-label="Parameters set by paths"]', 'vapen, ras:alv', 'input');
+    type('textarea[aria-label="Attributes of paths"]', 'typ: vapen', 'input');
+    type('input[aria-label="Parameters set by paths"]', ' ', 'input');
 
     expect(changes[0]?.parameters).toEqual(['vapen', 'ras:alv']);
     expect(changes[1]?.attributes).toEqual({ typ: ['vapen'] });
@@ -222,9 +258,9 @@ describe('GeneratorTableEditor', () => {
     expect(value.value).toBe('');
     expect(value.placeholder).toBe('value');
 
-    type('input[aria-label="Value of skadebonus"]', ' STO ', 'change');
+    type('input[aria-label="Value of skadebonus"]', ' STO ', 'input');
     expect(changes.at(-1)?.value).toBe('STO');
-    type('input[aria-label="Value of skadebonus"]', '  ', 'change');
+    type('input[aria-label="Value of skadebonus"]', '  ', 'input');
     expect(changes.at(-1)).not.toHaveProperty('value', expect.anything());
 
     expect(render().root.querySelector('input[aria-label^="Value of"]')).toBeNull();

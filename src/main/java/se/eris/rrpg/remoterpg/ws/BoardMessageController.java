@@ -214,7 +214,7 @@ public class BoardMessageController {
     public void assignOwner(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload AssignOwnerCommand cmd,
                             Principal principal) {
         ParticipantPrincipal actor = Principals.from(principal);
-        publisher.publish(sessionId, tokenCommands.assignOwner(actor, sessionId, mapId, cmd));
+        tokenCommands.assignOwner(actor, sessionId, mapId, cmd).forEach(event -> publisher.publish(sessionId, event));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/token/update")

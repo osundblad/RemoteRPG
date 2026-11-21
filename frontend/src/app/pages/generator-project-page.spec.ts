@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
-import { Observable, of, throwError } from 'rxjs';
+import { Observable, of, Subject, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   GeneratorForm,
@@ -298,6 +298,165 @@ describe('GeneratorProjectPage', () => {
     });
     expect(root.querySelector('.unsaved')).toBeNull();
     expect(root.querySelector('ul.warnings')).toBeNull();
+  });
+
+  describe('a save under way', () => {
+    function typeResult(root: HTMLElement, text: string) {
+      const result = root.querySelector('input.result') as HTMLInputElement;
+      result.value = text;
+      result.dispatchEvent(new Event('input'));
+    }
+
+    const savedEnds: GeneratorTable = {
+      ...paths,
+      table: { name: 'paths', entries: [{ weight: 1, result: 'ends' }] },
+      warnings: [],
+    };
+
+    it('keeps what is typed while it saves, unsaved against what was saved', async () => {
+      const saving = new Subject<GeneratorTable>();
+      const { root, fixture, button, settle } = await render(true, {
+        saveTable: vi.fn(() => saving),
+      });
+      typeResult(root, 'ends');
+      fixture.detectChanges();
+      button('Save')!.click();
+      typeResult(root, 'ends here');
+      fixture.detectChanges();
+
+      saving.next(savedEnds);
+      saving.complete();
+      await settle();
+
+      expect((root.querySelector('input.result') as HTMLInputElement).value).toBe('ends here');
+      expect(root.querySelector('.unsaved')).not.toBeNull();
+      expect(fixture.componentInstance.hasUnsavedChanges()).toBe(true);
+    });
+
+    it('takes the saved table when nothing was typed meanwhile', async () => {
+      const saving = new Subject<GeneratorTable>();
+      const { root, fixture, button, settle } = await render(true, {
+        saveTable: vi.fn(() => saving),
+      });
+      typeResult(root, 'ends');
+      fixture.detectChanges();
+      button('Save')!.click();
+
+      saving.next(savedEnds);
+      saving.complete();
+      await settle();
+
+      expect(root.querySelector('.unsaved')).toBeNull();
+      expect(fixture.componentInstance.hasUnsavedChanges()).toBe(false);
+    });
+
+    /** Saves "paths", then opens "weather" discarding the changes, before the save has answered. */
+    async function openWeatherWhileSaving(saved: GeneratorTable) {
+      const saving = new Subject<GeneratorTable>();
+      const weather: GeneratorTable = {
+        name: 'weather',
+        table: { name: 'weather', entries: [{ weight: 1, result: 'rain' }] },
+        warnings: [],
+        updatedAt: '',
+      };
+      const page = await render(true, {
+        saveTable: vi.fn(() => saving),
+        table: vi.fn((_: string, name: string) => of(name === 'weather' ? weather : paths)),
+      });
+      const { root, fixture, button, settle } = page;
+      typeResult(root, 'ends');
+      fixture.detectChanges();
+      button('Save')!.click();
+      const weatherButton = [...root.querySelectorAll('.table-button')].find(
+        (b) => b.textContent?.trim() === 'weather',
+      ) as HTMLButtonElement;
+      weatherButton.click();
+      fixture.detectChanges();
+      button('Discard changes')!.click();
+      await settle();
+      expect((root.querySelector('input.result') as HTMLInputElement).value).toBe('rain');
+
+      saving.next(saved);
+      saving.complete();
+      await settle();
+      return page;
+    }
+
+    function current(root: HTMLElement): string | undefined {
+      return root.querySelector('.table-button[aria-current="true"]')?.textContent?.trim();
+    }
+
+    it('leaves the table opened meanwhile as it is when it ends', async () => {
+      const { root, fixture } = await openWeatherWhileSaving(savedEnds);
+
+      expect((root.querySelector('input.result') as HTMLInputElement).value).toBe('rain');
+      expect(current(root)).toBe('weather');
+      expect(root.querySelector('.unsaved')).toBeNull();
+      expect(fixture.componentInstance.hasUnsavedChanges()).toBe(false);
+    });
+
+    it('renames the table in the lists but keeps the one opened meanwhile selected', async () => {
+      const renamed: GeneratorTable = {
+        ...savedEnds,
+        name: 'winding_paths',
+        table: { name: 'winding_paths', entries: [{ weight: 1, result: 'ends' }] },
+      };
+      const { root, api } = await openWeatherWhileSaving(renamed);
+
+      expect(api.tables).toHaveBeenCalledTimes(2);
+      expect(current(root)).toBe('weather');
+      expect((root.querySelector('input.result') as HTMLInputElement).value).toBe('rain');
+    });
+
+    it("keeps a form's text typed while it saves", async () => {
+      const saving = new Subject<GeneratorForm>();
+      const page = await render(true, { saveForm: vi.fn(() => saving) });
+      const { root, fixture, button, settle } = page;
+      await openOrc(page);
+      const text = root.querySelector('textarea[aria-label="Form text"]') as HTMLTextAreaElement;
+      text.value = 'type: NPC\nname: Grak\n';
+      text.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      button('Save')!.click();
+      text.value = 'type: NPC\nname: Grak the Bold\n';
+      text.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+
+      saving.next({ ...orc, content: 'type: NPC\nname: Grak\n', warnings: [] });
+      saving.complete();
+      await settle();
+
+      expect(
+        (root.querySelector('textarea[aria-label="Form text"]') as HTMLTextAreaElement).value,
+      ).toBe('type: NPC\nname: Grak the Bold\n');
+      expect(fixture.componentInstance.hasUnsavedChanges()).toBe(true);
+      expect(root.querySelector('ul.warnings')).toBeNull();
+    });
+  });
+
+  it('counts weight mods being typed as unsaved before the field is left, and saves them', async () => {
+    const { root, api, fixture, button, settle } = await render();
+    const more = root.querySelector('button[aria-label="More of row 1"]') as HTMLButtonElement;
+    more.click();
+    fixture.detectChanges();
+    expect(button('Save')!.disabled).toBe(true);
+
+    const mods = root.querySelector(
+      'textarea[aria-label="Weight mods of row 1"]',
+    ) as HTMLTextAreaElement;
+    mods.value = 'race:elf: *10';
+    mods.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.hasUnsavedChanges()).toBe(true);
+    expect(root.querySelector('.unsaved')).not.toBeNull();
+    expect(button('Save')!.disabled).toBe(false);
+    button('Save')!.click();
+    await settle();
+    expect(api.saveTable).toHaveBeenCalledWith('p1', 'paths', {
+      name: 'paths',
+      entries: [{ weight: 1, result: 'turns [direction]', weightMods: { 'race:elf': '*10' } }],
+    });
   });
 
   it('saves a name typed with spaces trimmed and with underscores', async () => {
@@ -670,6 +829,30 @@ describe('GeneratorProjectPage', () => {
         (t) => t.textContent?.trim() === 'Design',
       ) as HTMLButtonElement;
       expect(design.disabled).toBe(true);
+    });
+
+    it('keeps the Design tab closed while a row has attributes that are not lists', async () => {
+      const problem = 'attributes must be lists';
+      const { root, button } = await render(true, {
+        tables: vi.fn(() => of([{ name: 'paths', updatedAt: '', problem }])),
+        table: vi.fn(() =>
+          of<GeneratorTable>({
+            name: 'paths',
+            table: null,
+            warnings: [],
+            updatedAt: '',
+            raw: '{"name": "paths", "entries": [{"result": "x", "attributes": {"type": "weapon"}}]}',
+            problem,
+          }),
+        ),
+      });
+
+      expect(root.textContent).toContain('The table paths, row 1: attribute "type" must be a list');
+      const design = [...root.querySelectorAll('[role=tab]')].find(
+        (t) => t.textContent?.trim() === 'Design',
+      ) as HTMLButtonElement;
+      expect(design.disabled).toBe(true);
+      expect(button('Save')?.disabled).toBe(true);
     });
 
     it('is saved as a table once fixed in the Raw tab, JSON5 and all', async () => {

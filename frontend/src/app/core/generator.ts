@@ -192,6 +192,34 @@ export function isTableName(name: string): boolean {
   return TABLE_NAME.test(name);
 }
 
+/**
+ * What is wrong with a row's result, as the server reads it (ResultTemplate.parse), or null: a {@code ${} or
+ * {@code $[} never closed, or a {@code $[...]} that does not hold a table name (spaces around it are left out). Plain
+ * brackets, {@code $$} and {@code $1} are text and references the server takes as they are.
+ */
+export function resultProblem(text: string): string | null {
+  for (let i = 0; i < text.length - 1; i++) {
+    if (text[i] !== '$') {
+      continue;
+    }
+    const next = text[i + 1];
+    if (next === '$') {
+      i++;
+    } else if (next === '[' || next === '{') {
+      const end = text.indexOf(next === '[' ? ']' : '}', i + 2);
+      if (end < 0) {
+        return `$${next} is never closed`;
+      }
+      const inner = text.slice(i + 2, end).trim();
+      if (next === '[' && !isTableName(inner)) {
+        return `$[${inner}] must hold a table name: letters, digits and _`;
+      }
+      i = end;
+    }
+  }
+  return null;
+}
+
 /** A table name made from free text: spaces and other characters become underscores. */
 export function toTableName(text: string): string {
   return text
@@ -347,19 +375,81 @@ function parseLines(text: string, colonOf: (line: string) => number): Record<str
   return pairs;
 }
 
-/** {@code key: v1, v2} lines, the editor's text form of a row's attributes; values may hold colons. */
+/**
+ * {@code key: v1, v2} lines, the editor's text form of a row's attributes; values may hold colons, and commas inside
+ * {@code ${...}}, {@code $[...]} and parentheses. A value with a comma of its own (or a quote at its start, or spaces
+ * at its ends) is written in double quotes, a quote in it doubled: {@code "1d6, fire"}.
+ */
 export function formatAttributes(attributes: Record<string, string[]> | undefined): string {
   return Object.entries(attributes ?? {})
-    .map(([key, values]) => `${key}: ${values.join(', ')}`)
+    .map(([key, values]) => `${key}: ${values.map(quoteValue).join(', ')}`)
     .join('\n');
 }
 
+/** The lines of {@link formatAttributes} read back. */
 export function parseAttributes(text: string): Record<string, string[]> {
   const attributes: Record<string, string[]> = {};
   for (const [key, value] of Object.entries(parseLines(text, (line) => line.indexOf(':')))) {
-    attributes[key] = splitList(value);
+    attributes[key] = splitValues(value);
   }
   return attributes;
+}
+
+/** The value as {@link formatAttributes} writes it: in quotes when it would otherwise not read back as itself. */
+function quoteValue(value: string): string {
+  const needsQuotes =
+    value !== value.trim() || value.startsWith('"') || topLevelCommas(value).length > 0;
+  return needsQuotes ? `"${value.replaceAll('"', '""')}"` : value;
+}
+
+/**
+ * Attribute values separated by commas, trimmed, without empty ones. A comma inside {@code ${...}}, {@code $[...]},
+ * parentheses or double quotes belongs to its value; a value in double quotes is taken as it is, {@code ""} being a
+ * quote.
+ */
+export function splitValues(text: string): string[] {
+  const values: string[] = [];
+  let start = 0;
+  for (const comma of [...topLevelCommas(text), text.length]) {
+    const value = unquote(text.slice(start, comma).trim());
+    if (value.length > 0) {
+      values.push(value);
+    }
+    start = comma + 1;
+  }
+  return values;
+}
+
+/** The value written in double quotes, read back; any other value as it is. */
+function unquote(value: string): string {
+  return value.length >= 2 && value.startsWith('"') && value.endsWith('"')
+    ? value.slice(1, -1).replaceAll('""', '"')
+    : value;
+}
+
+/** Where the commas are that separate values: outside expressions, rolls, parentheses and quotes. */
+function topLevelCommas(text: string): number[] {
+  const commas: number[] = [];
+  const closers: string[] = [];
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      quoted = c !== '"';
+    } else if (c === '"' && closers.length === 0) {
+      quoted = true;
+    } else if (c === '$' && (text[i + 1] === '{' || text[i + 1] === '[')) {
+      closers.push(text[i + 1] === '{' ? '}' : ']');
+      i++;
+    } else if (c === '(') {
+      closers.push(')');
+    } else if (c === closers[closers.length - 1]) {
+      closers.pop();
+    } else if (c === ',' && closers.length === 0) {
+      commas.push(i);
+    }
+  }
+  return commas;
 }
 
 /** Comma separated values, trimmed, without empty ones. */
@@ -477,18 +567,28 @@ function tableShapeError(value: unknown, what: string): string | null {
     return `${what} needs a "name".`;
   }
   const named = `${what} ${value['name']}`;
-  for (const key of ['entries', 'subTables', 'parameters']) {
-    if (value[key] !== undefined && !Array.isArray(value[key])) {
+  for (const key of ['entries', 'subTables']) {
+    if (value[key] !== undefined && value[key] !== null && !Array.isArray(value[key])) {
       return `${named}: "${key}" must be a list.`;
     }
   }
-  if (value['attributes'] !== undefined && !isObject(value['attributes'])) {
-    return `${named}: "attributes" must be an object.`;
+  const tableError =
+    textError(value, 'type') ??
+    textError(value, 'value') ??
+    textListError(value, 'parameters') ??
+    attributesError(value);
+  if (tableError) {
+    return `${named}: ${tableError}`;
   }
   const entries = (value['entries'] as unknown[] | undefined) ?? [];
-  const badRow = entries.findIndex((e) => !isObject(e));
-  if (badRow >= 0) {
-    return `${named}: row ${badRow + 1} must be a JSON object.`;
+  for (let i = 0; i < entries.length; i++) {
+    if (!isObject(entries[i])) {
+      return `${named}: row ${i + 1} must be a JSON object.`;
+    }
+    const rowError = rowShapeError(entries[i] as Record<string, unknown>);
+    if (rowError) {
+      return `${named}, row ${i + 1}: ${rowError}`;
+    }
   }
   for (const sub of (value['subTables'] as unknown[] | undefined) ?? []) {
     const error = tableShapeError(sub, 'A sub-table');
@@ -497,6 +597,100 @@ function tableShapeError(value: unknown, what: string): string | null {
     }
   }
   return null;
+}
+
+/**
+ * What is wrong with a row's shape, as the server reads it (EntryJson): text where text belongs, whole numbers where
+ * numbers do, lists of text, and attributes as names with lists of text; a field that is null is left out, as the
+ * server leaves it. Null, when nothing is wrong.
+ */
+function rowShapeError(row: Record<string, unknown>): string | null {
+  return (
+    wholeNumberError(row, 'weight') ??
+    textError(row, 'range') ??
+    textError(row, 'result') ??
+    attributesError(row) ??
+    mapError(row, 'weightMods', (v) => typeof v === 'string' || typeof v === 'number', 'text') ??
+    textListError(row, 'parameters') ??
+    textListError(row, 'expressions') ??
+    wholeNumberError(row, 'limit') ??
+    mapError(row, 'limits', isWholeNumber, 'a whole number')
+  );
+}
+
+function isWholeNumber(value: unknown): boolean {
+  return (
+    (typeof value === 'number' && Number.isInteger(value)) ||
+    (typeof value === 'string' && /^\s*-?\d+\s*$/.test(value))
+  );
+}
+
+/** A field that, when given, is text. */
+function textError(value: Record<string, unknown>, key: string): string | null {
+  const field = value[key];
+  return field === undefined || field === null || typeof field === 'string'
+    ? null
+    : `"${key}" must be text.`;
+}
+
+/** A field that, when given, is a whole number (or text holding one, which the server reads as such). */
+function wholeNumberError(value: Record<string, unknown>, key: string): string | null {
+  const field = value[key];
+  return field === undefined || field === null || isWholeNumber(field)
+    ? null
+    : `"${key}" must be a whole number.`;
+}
+
+/** A field that, when given, is a list of text. */
+function textListError(value: Record<string, unknown>, key: string): string | null {
+  const field = value[key];
+  if (field === undefined || field === null) {
+    return null;
+  }
+  if (!Array.isArray(field)) {
+    return `"${key}" must be a list.`;
+  }
+  const bad = field.findIndex((v) => typeof v !== 'string');
+  return bad < 0 ? null : `"${key}" item ${bad + 1} must be text.`;
+}
+
+/** Attributes, when given: names with a list of text each, as {@code "type": ["weapon"]}. */
+function attributesError(value: Record<string, unknown>): string | null {
+  const attributes = value['attributes'];
+  if (attributes === undefined || attributes === null) {
+    return null;
+  }
+  if (!isObject(attributes)) {
+    return '"attributes" must be an object.';
+  }
+  for (const [name, values] of Object.entries(attributes)) {
+    if (!Array.isArray(values)) {
+      return `attribute "${name}" must be a list, as "${name}": ["..."].`;
+    }
+    const bad = values.findIndex((v) => typeof v !== 'string');
+    if (bad >= 0) {
+      return `attribute "${name}" value ${bad + 1} must be text.`;
+    }
+  }
+  return null;
+}
+
+/** A field that, when given, is an object whose values all pass {@code ok}. */
+function mapError(
+  value: Record<string, unknown>,
+  key: string,
+  ok: (v: unknown) => boolean,
+  kind: string,
+): string | null {
+  const field = value[key];
+  if (field === undefined || field === null) {
+    return null;
+  }
+  if (!isObject(field)) {
+    return `"${key}" must be an object.`;
+  }
+  const bad = Object.entries(field).find(([, v]) => !ok(v));
+  return bad ? `"${key}" ${bad[0]} must be ${kind}.` : null;
 }
 
 /** The parser's message, led by the line and column when it gives a position. */

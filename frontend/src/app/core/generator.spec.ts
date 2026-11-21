@@ -12,6 +12,7 @@ import {
   parsePairs,
   parseRange,
   parseTableJson,
+  resultProblem,
   tableJson,
   sameTable,
   shareOf,
@@ -71,6 +72,96 @@ describe('generator table helpers', () => {
       error: 'A sub-table needs a "name".',
     });
   });
+
+  it('tells which row has a field of a shape the server cannot read', () => {
+    const row = (fields: string) => parseTableJson(`{"name": "t", "entries": [{}, {${fields}}]}`);
+
+    expect(row('"result": "x", "attributes": {"type": "weapon"}')).toEqual({
+      error: 'The table t, row 2: attribute "type" must be a list, as "type": ["..."].',
+    });
+    expect(row('"attributes": {"type": ["a", 3]}')).toEqual({
+      error: 'The table t, row 2: attribute "type" value 2 must be text.',
+    });
+    expect(row('"parameters": "race:elf"')).toEqual({
+      error: 'The table t, row 2: "parameters" must be a list.',
+    });
+    expect(row('"expressions": ["a", null]')).toEqual({
+      error: 'The table t, row 2: "expressions" item 2 must be text.',
+    });
+    expect(row('"result": 5')).toEqual({ error: 'The table t, row 2: "result" must be text.' });
+    expect(row('"range": [1, 4]')).toEqual({ error: 'The table t, row 2: "range" must be text.' });
+    expect(row('"weight": 1.5')).toEqual({
+      error: 'The table t, row 2: "weight" must be a whole number.',
+    });
+    expect(row('"limits": {"g:a": "many"}')).toEqual({
+      error: 'The table t, row 2: "limits" g:a must be a whole number.',
+    });
+    expect(row('"weightMods": {"elf": [2]}')).toEqual({
+      error: 'The table t, row 2: "weightMods" elf must be text.',
+    });
+  });
+
+  it('takes the shapes the server reads, null fields left out as the server leaves them', () => {
+    const parsed = parseTableJson(
+      JSON.stringify({
+        name: 't',
+        type: 'weight',
+        parameters: ['p'],
+        attributes: { kind: ['loot'] },
+        entries: [
+          {
+            weight: 2,
+            result: 'x',
+            attributes: { type: ['a', 'b'] },
+            weightMods: { elf: '*2', orc: 3 },
+            parameters: ['race:elf'],
+            expressions: ['d(6)'],
+            limit: '1',
+            limits: { 'g:a': 2 },
+          },
+          { range: '1-4', result: null, attributes: null, parameters: null },
+        ],
+      }),
+    );
+    expect('table' in parsed).toBe(true);
+  });
+
+  it("checks a sub-table's rows and the table's own attributes and parameters too", () => {
+    expect(
+      parseTableJson(
+        '{"name": "t", "subTables": [{"name": "s", "entries": [{"parameters": "p"}]}]}',
+      ),
+    ).toEqual({ error: 'A sub-table s, row 1: "parameters" must be a list.' });
+    expect(parseTableJson('{"name": "t", "attributes": {"kind": "loot"}}')).toEqual({
+      error: 'The table t: attribute "kind" must be a list, as "kind": ["..."].',
+    });
+    expect(parseTableJson('{"name": "t", "parameters": "p"}')).toEqual({
+      error: 'The table t: "parameters" must be a list.',
+    });
+  });
+
+  it('finds what is wrong with a result as the server does', () => {
+    // Taken as they are: plain brackets, a lone bracket, spaces around a table name, $$ and $1
+    for (const ok of [
+      'Coins [see DMG]',
+      'a [ b',
+      'a ] b',
+      '$[ a ]',
+      '$$[x',
+      '$1 gold',
+      '${d(6)} $[loot]',
+      '$',
+    ]) {
+      expect(resultProblem(ok)).toBeNull();
+    }
+    expect(resultProblem('${d(6)')).toBe('${ is never closed');
+    expect(resultProblem('gold $[loot')).toBe('$[ is never closed');
+    expect(resultProblem('$[two words]')).toBe(
+      '$[two words] must hold a table name: letters, digits and _',
+    );
+    expect(resultProblem('$[]')).toBe('$[] must hold a table name: letters, digits and _');
+  });
+
   it('knows table names', () => {
     expect(isTableName('magiska_föremål_vapen')).toBe(true);
     expect(isTableName('Day2')).toBe(true);
@@ -149,6 +240,25 @@ describe('generator table helpers', () => {
       { weight: 1 },
     ]);
     expect(withType(weighted, 'weight')).toBe(weighted);
+  });
+
+  it('keeps the commas of expressions, rolls and parentheses inside their attribute value', () => {
+    expect(parseAttributes('damage: ${nd(2, 6)}, $[loot a, b], clamp(v, 1, 9), fire')).toEqual({
+      damage: ['${nd(2, 6)}', '$[loot a, b]', 'clamp(v, 1, 9)', 'fire'],
+    });
+  });
+
+  it('writes a value with a comma of its own in quotes, and reads it back as it was', () => {
+    const attributes = {
+      damage: ['1d6, fire', '${nd(2, 6)}', 'say "hi"', '"quoted"', ' padded ', 'plain'],
+    };
+
+    const text = formatAttributes(attributes);
+
+    expect(text).toBe(
+      'damage: "1d6, fire", ${nd(2, 6)}, say "hi", """quoted""", " padded ", plain',
+    );
+    expect(parseAttributes(text)).toEqual(attributes);
   });
 
   it('reads and writes the text form of attributes and pairs', () => {

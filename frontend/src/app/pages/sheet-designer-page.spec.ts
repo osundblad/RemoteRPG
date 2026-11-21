@@ -322,6 +322,59 @@ describe('SheetDesignerPage', () => {
     expect(page.draft().children.at(-1)).not.toHaveProperty('height');
   });
 
+  /** Presses a handle of the chosen component, moves the pointer to {@code to} (none: not at all) and lets go. */
+  function dragHandle(
+    root: HTMLElement,
+    side: 'right' | 'bottom',
+    to: number | null,
+    pointerId: number,
+  ) {
+    const axis = side === 'right' ? 'clientX' : 'clientY';
+    root
+      .querySelector<HTMLElement>(`.frame .handle.${side}`)!
+      .dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, button: 0, [axis]: 0, pointerId }),
+      );
+    if (to !== null) {
+      document.dispatchEvent(new PointerEvent('pointermove', { [axis]: to, pointerId }));
+    }
+    document.dispatchEvent(new PointerEvent('pointerup', { [axis]: to ?? 0, pointerId }));
+  }
+
+  it('adds no step to undo for a press on a handle that resizes nothing', async () => {
+    const { node, settle, root, page, press, button } = await create();
+    node('weapons').click();
+    await settle();
+    dragHandle(root, 'right', 254, 1);
+    await settle();
+    expect(page.draft().children.at(-1)).toMatchObject({ width: { mode: 'fixed', value: 250 } });
+
+    dragHandle(root, 'right', null, 2);
+    dragHandle(root, 'bottom', null, 3);
+    await settle();
+    await press('z', { ctrlKey: true });
+    // The one Ctrl+Z undoes the resize, the presses having added nothing to undo
+    expect(page.draft().children.at(-1)).not.toHaveProperty('width');
+    expect(button('Undo').disabled).toBe(true);
+  });
+
+  it('stops listening to the pointer when the page goes in the middle of a resize', async () => {
+    const { node, settle, root, page, fixture } = await create();
+    node('weapons').click();
+    await settle();
+    root
+      .querySelector<HTMLElement>('.frame .handle.right')!
+      .dispatchEvent(
+        new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX: 0, pointerId: 1 }),
+      );
+    const before = page.draft();
+
+    fixture.destroy();
+    document.dispatchEvent(new PointerEvent('pointermove', { clientX: 254, pointerId: 1 }));
+
+    expect(page.draft()).toBe(before);
+  });
+
   it('shows the layout with a PC/NPC of the campaign, and goes back to the default layout, saved as none', async () => {
     const stored: SheetLayout = {
       id: 'sheet',
@@ -423,6 +476,30 @@ describe('SheetDesignerPage', () => {
       [...root.querySelectorAll<HTMLButtonElement>('[role=tab]')].find(
         (t) => t.textContent?.trim() === label,
       )!;
+
+    it('keeps a panel following the full sheet when a handle is only pressed, and a resize is one step back to following', async () => {
+      const { root, settle, page, node, press, button } = await create();
+      const drafts = page as unknown as { panel: { draft: () => SheetLayout | null } };
+      tab(root, 'Panel').click();
+      await settle();
+      node('weapons').click();
+      await settle();
+
+      dragHandle(root, 'right', null, 1);
+      await settle();
+      expect(drafts.panel.draft()).toBeNull();
+      expect(page.hasUnsavedChanges()).toBe(false);
+      expect(button('Undo').disabled).toBe(true);
+
+      dragHandle(root, 'right', 254, 2);
+      await settle();
+      expect(drafts.panel.draft()!.children.at(-1)).toMatchObject({
+        width: { mode: 'fixed', value: 250 },
+      });
+      await press('z', { ctrlKey: true });
+      expect(drafts.panel.draft()).toBeNull();
+      expect(button('Undo').disabled).toBe(true);
+    });
 
     it('designs the panel on a tab of its own, following the full sheet until it is changed', async () => {
       const { root, settle, page, node, press, button } = await create();
