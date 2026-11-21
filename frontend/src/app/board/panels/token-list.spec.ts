@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CampaignStat,
   CharacterSheet,
@@ -405,6 +405,76 @@ describe('TokenList', () => {
     expect(
       setup(many.slice(0, 3)).root.querySelector('input[aria-label="Filter tokens"]'),
     ).toBeNull();
+  });
+
+  describe('the selected PC/NPC', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+      localStorage.removeItem('rrpg.tokenListCollapsed');
+    });
+
+    /** The list's visible part is the first 100 pixels; the selected row is far below them, the others at the top. */
+    function farDown() {
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: HTMLElement,
+      ) {
+        if (this.classList.contains('list')) {
+          return { top: 0, bottom: 100 } as DOMRect;
+        }
+        return (
+          this.getAttribute('aria-current') === 'true'
+            ? { top: 300, bottom: 330 }
+            : { top: 0, bottom: 30 }
+        ) as DOMRect;
+      });
+    }
+    const many = Array.from({ length: 11 }, (_, i) => token(`n${i}`, `Goblin ${i}`, 'NPC'));
+    const tokens = [...many, token('pc', 'Pip', 'PC')];
+
+    it('is scrolled into view when it is selected, and when the list shows with it selected', async () => {
+      farDown();
+      const { fixture, root } = setup(tokens);
+      const list = root.querySelector('.list') as HTMLElement;
+      expect(list.scrollTop).toBe(0); // nothing selected
+
+      fixture.componentRef.setInput('selectedId', 'n9');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(list.scrollTop).toBe(234);
+
+      // The same selection drawn again does not scroll back after the GM scrolled away.
+      list.scrollTop = 0;
+      fixture.componentRef.setInput('tokens', [...tokens]);
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(list.scrollTop).toBe(0);
+
+      const opened = setup(tokens, { selectedId: 'n9' });
+      await opened.fixture.whenStable();
+      expect((opened.root.querySelector('.list') as HTMLElement).scrollTop).toBe(234);
+    });
+
+    it('scrolls nothing when its group is folded or the filter hides it', async () => {
+      farDown();
+      const { fixture, root, button } = setup(tokens, { isGm: true });
+      const list = root.querySelector('.list') as HTMLElement;
+      button('Fold NPCs')!.click();
+      fixture.detectChanges();
+      fixture.componentRef.setInput('selectedId', 'n9');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(list.scrollTop).toBe(0);
+
+      button('Unfold NPCs')!.click();
+      const filter = root.querySelector('input[aria-label="Filter tokens"]') as HTMLInputElement;
+      filter.value = 'pip';
+      filter.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      fixture.componentRef.setInput('selectedId', 'n8');
+      fixture.detectChanges();
+      await fixture.whenStable();
+      expect(list.scrollTop).toBe(0);
+    });
   });
 
   describe('turns', () => {
