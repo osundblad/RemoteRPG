@@ -1,7 +1,16 @@
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { dataTransfer, dragEvent } from '../../../testing/drag-events';
-import { SectionStrip, StripSection } from './section-strip';
+import {
+  inSavedOrder,
+  loadSection,
+  loadSectionOrder,
+  saveSection,
+  saveSectionOrder,
+  SectionStrip,
+  StripSection,
+  withSectionMoved,
+} from './section-strip';
 
 const sections: StripSection[] = [
   { id: 'people', label: 'People', icon: 'people' },
@@ -111,5 +120,104 @@ describe('SectionStrip', () => {
     rules.dispatchEvent(dragEvent('dragstart', data, { clientY: 20 }));
     people.dispatchEvent(dragEvent('drop', data, { clientY: 10 }));
     expect(moves).toEqual([]);
+  });
+});
+
+describe('SectionStrip icons', () => {
+  it('reports the icon clicked, and marks the section shown and the pinned one', () => {
+    const { fixture, buttons } = setup();
+    const picked: string[] = [];
+    fixture.componentInstance.picked.subscribe((id) => picked.push(id));
+    fixture.componentRef.setInput('pinned', 'dice');
+    fixture.detectChanges();
+
+    buttons()[1].click();
+
+    expect(picked).toEqual(['rules']);
+    expect(buttons().map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'true']);
+    expect(buttons()[2].title).toBe('Dice (pinned below the other sections)');
+    expect(buttons()[2].getAttribute('aria-description')).toBe('pinned');
+  });
+
+  it('shows how many new things a section has, as 9+ past nine', () => {
+    const { fixture, root, buttons } = setup();
+    fixture.componentRef.setInput('sections', [
+      { ...sections[0], badge: 3 },
+      { ...sections[1], badge: 12 },
+      { ...sections[2], badge: 0 },
+    ]);
+    fixture.detectChanges();
+
+    expect([...root.querySelectorAll('.badge')].map((b) => b.textContent)).toEqual(['3', '9+']);
+    expect(buttons()[0].title).toBe('People (3 new)');
+    expect(buttons()[1].getAttribute('aria-description')).toBe('12 new');
+    expect(buttons()[2].getAttribute('aria-description')).toBeNull();
+  });
+
+  it('keeps the focus on the first or last icon at the ends of the strip', () => {
+    const { root, buttons, press } = setup();
+    document.body.append(root);
+    buttons()[0].focus();
+
+    press(buttons()[0], 'ArrowUp', false);
+    expect(document.activeElement).toBe(buttons()[0]);
+    press(buttons()[0], 'ArrowDown', false);
+    press(buttons()[1], 'ArrowDown', false);
+    press(buttons()[2], 'ArrowDown', false);
+    expect(document.activeElement).toBe(buttons()[2]);
+    root.remove();
+  });
+
+  it('names itself and says which edge it is on', () => {
+    const { root } = setup();
+
+    expect(root.getAttribute('role')).toBe('toolbar');
+    expect(root.getAttribute('aria-label')).toBe('Sections');
+    expect(root.classList).toContain('right');
+  });
+});
+
+describe('remembered sections', () => {
+  afterEach(() => localStorage.clear());
+
+  it('remembers the section shown, or that the panel was hidden', () => {
+    expect(loadSection('rrpg.test.section', 'people')).toBe('people');
+
+    saveSection('rrpg.test.section', 'dice');
+    expect(loadSection('rrpg.test.section', 'people')).toBe('dice');
+    saveSection('rrpg.test.section', null);
+    expect(loadSection('rrpg.test.section', 'people')).toBeNull();
+  });
+
+  it('remembers the order, keeping the sections the viewer does not have after the others', () => {
+    expect(
+      saveSectionOrder('rrpg.test.order', ['dice', 'people'], ['people', 'map', 'dice']),
+    ).toEqual(['dice', 'people', 'map']);
+
+    expect(loadSectionOrder('rrpg.test.order', ['people', 'dice'])).toEqual(['dice', 'people']);
+  });
+
+  it('reads no order from something that is not one', () => {
+    localStorage.setItem('rrpg.test.order', '{"dice":1}');
+    expect(loadSectionOrder('rrpg.test.order', ['dice'])).toEqual([]);
+    localStorage.setItem('rrpg.test.order', 'not json');
+    expect(loadSectionOrder('rrpg.test.order', ['dice'])).toEqual([]);
+  });
+
+  it('puts the sections in the order saved, the new ones after them in their own order', () => {
+    expect(inSavedOrder(['people', 'rules', 'dice', 'map'], ['dice', 'people'])).toEqual([
+      'dice',
+      'people',
+      'rules',
+      'map',
+    ]);
+  });
+
+  it('moves a section before or after another, and knows no section it does not have', () => {
+    const order = ['people', 'rules', 'dice'];
+
+    expect(withSectionMoved(order, 'dice', 'people', false)).toEqual(['dice', 'people', 'rules']);
+    expect(withSectionMoved(order, 'people', 'dice', true)).toEqual(['rules', 'dice', 'people']);
+    expect(withSectionMoved(order, 'map', 'people', false)).toBeNull();
   });
 });
