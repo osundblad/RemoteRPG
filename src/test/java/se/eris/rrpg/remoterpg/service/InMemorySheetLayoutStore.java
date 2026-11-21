@@ -1,19 +1,11 @@
 package se.eris.rrpg.remoterpg.service;
 
-import org.springframework.stereotype.Component;
-
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 
-/**
- * Keeps the sheet layouts in memory only, a stand-in while the feature is tried out: nothing is written to the
- * database, so no migration is needed yet. Every layout is lost when the server restarts, and campaigns then show the
- * default layout until the GM saves or uploads theirs again (the rules file carries it). To be replaced by a store in
- * the database.
- */
-@Component
+/** The sheet layouts kept in memory: a stand-in for the database's store, for the unit tests of SheetLayouts. */
 public class InMemorySheetLayoutStore implements SheetLayoutStore {
 
     private final ConcurrentMap<UUID, Layouts> layouts = new ConcurrentHashMap<>();

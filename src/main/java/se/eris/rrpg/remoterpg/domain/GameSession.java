@@ -6,6 +6,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import org.hibernate.annotations.DynamicUpdate;
+import se.eris.rrpg.remoterpg.dto.SheetLayoutNode;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -39,6 +40,14 @@ public class GameSession extends NewEntity {
     @Convert(converter = CampaignRulesConverter.class)
     @Column(nullable = false)
     private CampaignRules rules = CampaignRules.DEFAULT;
+
+    /** How the campaign's sheets are laid out (see SheetLayouts); null for the default layout. */
+    @Convert(converter = SheetLayoutConverter.class)
+    private SheetLayoutNode sheetLayout;
+
+    /** How the Sheet panel shows them; null for as the full sheet does. */
+    @Convert(converter = SheetLayoutConverter.class)
+    private SheetLayoutNode sheetPanelLayout;
 
     @Column(nullable = false)
     private Instant createdAt;

@@ -4,10 +4,7 @@ import { provideRouter } from '@angular/router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideBoardStore } from '../../testing/board-store';
 import { CharacterSheet, SheetLayout, SheetLayoutNode } from '../core/models';
-import { column, part, placedParts, row } from '../core/sheet-layout';
-import { readZip } from '../core/gear-files';
-import { sheetLayoutToXml } from '../core/sheet-layout-xml';
-import { zip } from '../objects/zip-writer';
+import { placedParts } from '../core/sheet-layout';
 import { SheetDesignerPage } from './sheet-designer-page';
 
 describe('SheetDesignerPage', () => {
@@ -449,41 +446,27 @@ describe('SheetDesignerPage', () => {
       expect(placedParts(drafts.panel.draft()!)).toEqual(['stats', 'hp', 'weapons']);
     });
 
-    it('downloads both layouts as Android layout files, and takes them from XML, a ZIP or YAML', async () => {
+    it('downloads both layouts as a file, and takes them from a layout or rules file', async () => {
       const { root, settle, page, button } = await create();
       const drafts = page as unknown as {
         full: { draft: () => SheetLayout };
         panel: { draft: () => SheetLayout | null };
       };
-      const downloads: { name: string; files: Map<string, string> }[] = [];
-      let blob: Blob | null = null;
-      Object.assign(URL, {
-        createObjectURL: vi.fn((b: Blob) => {
-          blob = b;
-          return 'blob:x';
-        }),
-        revokeObjectURL: vi.fn(),
+      const written: string[] = [];
+      const createObjectURL = vi.fn((blob: Blob) => {
+        void blob.text().then((t) => written.push(t));
+        return 'blob:x';
       });
-      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
-        this: HTMLAnchorElement,
-      ) {
-        const name = this.download;
-        const taken = blob!;
-        void taken
-          .arrayBuffer()
-          .then((b) => readZip(new Uint8Array(b)))
-          .then((files) => downloads.push({ name, files }));
-      });
+      Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() });
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
 
-      const upload = async (content: string | Uint8Array, name: string) => {
+      const upload = async (text: string, name = 'layout.yaml') => {
         const input = root.querySelector<HTMLInputElement>('.tabs input[type=file]')!;
         Object.defineProperty(input, 'files', {
           configurable: true,
-          value: [new File([content as BlobPart], name)],
+          value: [new File([text], name)],
         });
         input.dispatchEvent(new Event('change'));
-        await settle();
-        await new Promise((resolve) => setTimeout(resolve));
         await settle();
       };
       await upload(
@@ -493,48 +476,18 @@ describe('SheetDesignerPage', () => {
       expect(placedParts(drafts.panel.draft()!)).toEqual(['stats', 'weapons']);
       expect(drafts.full.draft().children[0].id).toBe('description'); // the file has no full layout
 
-      const panelXml = sheetLayoutToXml(drafts.panel.draft()!, 'panel');
-      const fullXml = sheetLayoutToXml(
-        column([row([part('weapons'), part('stats')]), part('portrait')], { id: 'sheet' }),
-        'full',
-      );
-      await upload(fullXml, 'mine.xml');
+      await upload('sheet layout:\n  - row: [weapons, stats]\n  - portrait\n');
       expect(placedParts(drafts.full.draft()).slice(0, 2)).toEqual(['weapons', 'stats']);
       expect(root.querySelector('[role=status]')?.textContent).toContain('sheet layout portrait');
 
-      await upload(
-        zip([
-          {
-            path: 'res/layout/sheet_full.xml',
-            data: new TextEncoder().encode(
-              sheetLayoutToXml(column([part('hp')], { id: 'f' }), 'full'),
-            ),
-          },
-          { path: 'res/layout/sheet_panel.xml', data: new TextEncoder().encode(panelXml) },
-        ]),
-        'project.zip',
-      );
-      expect(placedParts(drafts.full.draft())[0]).toBe('hp');
-
-      await upload(
-        '<rrpg.sheet.Box xmlns:app="http://schemas.android.com/apk/res-auto" app:sheetVersion="9"/>',
-        'new.xml',
-      );
-      expect(root.textContent).toContain('new.xml: It was made by a newer version of RemoteRPG');
+      await upload('stats:\n  STR: Strength\n');
+      expect(root.textContent).toContain('layout.yaml has no sheet layout.');
 
       button('Download layout').click();
-      button('Download for Android Studio').click();
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      expect(downloads.map((d) => d.name)).toEqual([
-        'Sasserine-sheet-design-layout.zip',
-        'Sasserine-sheet-design.zip',
-      ]);
-      expect([...downloads[0].files.keys()]).toEqual(['sheet_full.xml', 'sheet_panel.xml']);
-      expect(downloads[0].files.get('sheet_panel.xml')).toBe(panelXml);
-      expect(
-        downloads[1].files.get('Sasserine-sheet-design/app/src/main/res/layout/sheet_panel.xml'),
-      ).toBe(panelXml);
-      expect(downloads[1].files.get('Sasserine-sheet-design/README.md')).toContain('`stat:STR`');
+      await settle();
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(written[0]).toContain('sheet layout:\n  - row:\n      - weapons\n      - stats\n');
+      expect(written[0]).toContain('sheet panel layout:\n  - stats\n  - weapons\n');
     });
   });
 });

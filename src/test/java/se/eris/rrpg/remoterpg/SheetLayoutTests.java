@@ -12,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CampaignSkillDto;
@@ -25,6 +26,7 @@ import se.eris.rrpg.remoterpg.dto.SheetLayoutNode.Size;
 import se.eris.rrpg.remoterpg.dto.UpdateCampaignSkillsRequest;
 import se.eris.rrpg.remoterpg.dto.UpdateCampaignStatsRequest;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.service.CampaignSkills;
 import se.eris.rrpg.remoterpg.service.CampaignStats;
 import se.eris.rrpg.remoterpg.service.SessionService;
@@ -43,7 +45,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * How a campaign's sheets are laid out: the GM saves it for everybody, the checks, renamed skill groups and stats
- * keeping their places, and that none of it reaches the database while the layouts are kept in memory.
+ * keeping their places, and the layouts stored with the campaign.
  */
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
@@ -63,6 +65,8 @@ class SheetLayoutTests {
     PlayerFilter filter;
     @Autowired
     EntityManagerFactory factory;
+    @Autowired
+    GameSessionRepository sessionRepository;
 
     ParticipantPrincipal gm;
     ParticipantPrincipal player;
@@ -331,14 +335,33 @@ class SheetLayoutTests {
     }
 
     @Test
-    void savingALayoutWritesNothingToTheDatabase() {
+    void theLayoutsAreStoredWithTheCampaign_andGoWithIt() {
+        SheetLayoutNode panel = column("p", part("hp", "hp"));
+        sheetLayouts.update(gm, sessionId, layout(), panel);
+
+        GameSession stored = sessionRepository.findById(sessionId).orElseThrow();
+        assertThat(stored.getSheetLayout()).isEqualTo(layout());
+        assertThat(stored.getSheetPanelLayout()).isEqualTo(panel);
+        // Read back from the database, not from memory.
+        assertThat(store.find(sessionId)).contains(new SheetLayoutStore.Layouts(layout(), panel));
+
+        sheetLayouts.update(gm, sessionId, null, null);
+        assertThat(sessionRepository.findById(sessionId).orElseThrow().getSheetLayout()).isNull();
+        assertThat(store.find(sessionId)).isEmpty();
+    }
+
+    @Test
+    void savingTheLayoutsChangesNothingElseOfTheCampaign() {
+        GameSession before = sessionRepository.findById(sessionId).orElseThrow();
         Statistics statistics = factory.unwrap(SessionFactory.class).getStatistics();
         statistics.clear();
 
-        saveFull(gm, sessionId, layout());
+        sheetLayouts.update(gm, sessionId, layout(), null);
 
+        assertThat(statistics.getEntityUpdateCount()).isOne();
         assertThat(statistics.getEntityInsertCount()).isZero();
-        assertThat(statistics.getEntityUpdateCount()).isZero();
-        assertThat(statistics.getEntityDeleteCount()).isZero();
+        GameSession after = sessionRepository.findById(sessionId).orElseThrow();
+        assertThat(after.getRules()).isEqualTo(before.getRules());
+        assertThat(after.getName()).isEqualTo(before.getName());
     }
 }

@@ -1,8 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import se.eris.rrpg.remoterpg.domain.CampaignSkill;
 import se.eris.rrpg.remoterpg.domain.CampaignStat;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
@@ -86,7 +84,7 @@ public class SheetLayouts {
         List<String> abbreviations = stats.findBySessionIdOrderBySortOrder(sessionId).stream()
                 .map(CampaignStat::getAbbreviation).toList();
         Layouts checked = new Layouts(checked(full, groups, abbreviations), checked(panel, groups, abbreviations));
-        afterCommit(() -> store.save(sessionId, checked));
+        store.save(sessionId, checked);
         return BoardEvent.sheetLayoutChanged(checked.full(), checked.panel());
     }
 
@@ -98,7 +96,7 @@ public class SheetLayouts {
                       List<String> statAbbreviations) {
         Layouts checked = new Layouts(checked(full, groupNames, statAbbreviations),
                 checked(panel, groupNames, statAbbreviations));
-        afterCommit(() -> store.save(sessionId, checked));
+        store.save(sessionId, checked);
     }
 
     /**
@@ -114,7 +112,7 @@ public class SheetLayouts {
         if (changed.equals(layouts)) {
             return null;
         }
-        afterCommit(() -> store.save(sessionId, changed));
+        store.save(sessionId, changed);
         return BoardEvent.sheetLayoutChanged(changed.full(), changed.panel());
     }
 
@@ -502,19 +500,5 @@ public class SheetLayouts {
             }
         }
         return node.toBuilder().children(children).build();
-    }
-
-    /** Runs once the transaction under way commits (at once without one), so a rolled back change leaves no trace. */
-    private static void afterCommit(Runnable action) {
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    action.run();
-                }
-            });
-        } else {
-            action.run();
-        }
     }
 }

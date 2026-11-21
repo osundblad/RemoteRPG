@@ -40,7 +40,7 @@ export const GAPS = ['none', 'small', 'normal', 'large'];
 export const ALIGNS = ['start', 'center', 'end', 'stretch'];
 
 /**
- * What the readers of layout files (YAML and Android layout XML) check alike: each part is one the campaign has and is
+ * What a reader of layout files checks: each part is one the campaign has and is
  * placed once, the server's limits on components, item columns, the stats' order, pixels, titles and choices. What
  * cannot be used is named in {@code ignored}; new components get ids of their own.
  */
@@ -211,10 +211,10 @@ export function fixedSize(value: number): SheetLayoutSize {
   return { mode: 'fixed', value };
 }
 
-/** Pixels written as {@code 240px}, {@code 240dp} (Android's, the same here) or a plain number, within the bounds. */
+/** Pixels written as {@code 240px} or a plain number, within the bounds; null otherwise. */
 export function pixels(value: unknown, min: number, max: number): number | null {
   const text = typeof value === 'number' ? String(value) : typeof value === 'string' ? value : '';
-  const match = /^(\d+)\s*(px|dp|dip)?$/i.exec(text.trim());
+  const match = /^(\d+)\s*(px)?$/i.exec(text.trim());
   const px = match ? Number(match[1]) : NaN;
   return px >= min && px <= max ? px : null;
 }

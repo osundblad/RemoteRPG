@@ -66,12 +66,10 @@ import { DesignerPalette, PaletteItem } from './sheet-designer/designer-palette'
 import { dropSideAt } from './sheet-designer/drop-side';
 import { SAMPLE_TOKEN, sampleSheet } from './sheet-designer/sample-sheet';
 import { SheetPreview } from './sheet-designer/sheet-preview';
-import { androidStarterProject, starterFolder } from '../core/android-starter';
-import { downloadBlob } from '../core/generator';
-import { layoutsFromFile, SHEET_LAYOUT_TEMPLATES } from '../core/sheet-layout-templates';
-import { sheetLayoutToXml } from '../core/sheet-layout-xml';
-import { LayoutFileNames } from '../core/sheet-layout-yaml';
-import { zip } from '../objects/zip-writer';
+import { stringify } from 'yaml';
+import { layoutsFromText, SHEET_LAYOUT_TEMPLATES } from '../core/sheet-layout-templates';
+import { LayoutFileNames, sheetLayoutToFile } from '../core/sheet-layout-yaml';
+import { downloadText, sheetFileName } from '../core/sheet-yaml';
 
 /**
  * The layout with a new component (from the palette) put beside {@code target}: a part it shows that is on the sheet
@@ -213,7 +211,7 @@ interface Resize {
             <button
               type="button"
               class="small"
-              title="Download the full sheet's and the panel's layouts as Android layout files (sheet_full.xml and sheet_panel.xml, in a ZIP)"
+              title="Download the full sheet's and the panel's layouts as a file (YAML)"
               (click)="download()"
             >
               Download layout
@@ -221,23 +219,15 @@ interface Resize {
             <button
               type="button"
               class="small"
-              title="Take the layouts of Android layout files (or a ZIP of them, or of an Android Studio project), or of a layout or rules file (YAML); Save keeps them"
+              title="Take the layouts of a layout file, or of a rules file (YAML); Save keeps them"
               (click)="layoutFile.click()"
             >
               Upload layout
             </button>
-            <button
-              type="button"
-              class="small"
-              title="Download an Android Studio project with these layouts, to design the sheets in Android Studio's layout editor"
-              (click)="downloadAndroidProject()"
-            >
-              Download for Android Studio
-            </button>
             <input
               #layoutFile
               type="file"
-              accept=".xml,.zip,.yaml,.yml,application/xml,text/xml,application/zip,application/yaml,text/yaml"
+              accept=".yaml,.yml,application/yaml,text/yaml"
               hidden
               (change)="upload($event)"
             />
@@ -1018,50 +1008,23 @@ export class SheetDesignerPage implements HasUnsavedChanges {
     this.selection.set(new Set());
   }
 
-  /** Downloads both layouts as Android layout files, in a ZIP: the panel's when it has one of its own. */
+  /** Downloads both layouts as a file, as the rules file has them. */
   protected download(): void {
-    const encoder = new TextEncoder();
+    const file: Record<string, unknown> = {};
+    if (!sameJson(this.full.draft(), DEFAULT_LAYOUT)) {
+      file['sheet layout'] = sheetLayoutToFile(withoutEmptyBoxes(this.full.draft()));
+    }
     const own = this.panel.draft();
-    const files = [
-      {
-        path: 'sheet_full.xml',
-        data: encoder.encode(sheetLayoutToXml(withoutEmptyBoxes(this.full.draft()), 'full')),
-      },
-      ...(own
-        ? [
-            {
-              path: 'sheet_panel.xml',
-              data: encoder.encode(sheetLayoutToXml(withoutEmptyBoxes(own), 'panel')),
-            },
-          ]
-        : []),
-    ];
-    downloadBlob(
-      `${starterFolder(this.campaign()?.sessionName ?? 'Campaign')}-layout.zip`,
-      new Blob([zip(files) as BlobPart], { type: 'application/zip' }),
+    if (own) {
+      file['sheet panel layout'] = sheetLayoutToFile(withoutEmptyBoxes(own));
+    }
+    downloadText(
+      sheetFileName(`${this.campaign()?.sessionName ?? 'Campaign'} sheet layout`),
+      Object.keys(file).length ? stringify(file) : 'sheet layout:\n',
     );
   }
 
-  /** Downloads an Android Studio project with the two layouts, to design them in its layout editor. */
-  protected downloadAndroidProject(): void {
-    const name = this.campaign()?.sessionName ?? 'Campaign';
-    const own = this.panel.draft();
-    const files = androidStarterProject(
-      name,
-      this.catalog(),
-      withoutEmptyBoxes(this.full.draft()),
-      own ? withoutEmptyBoxes(own) : null,
-    );
-    downloadBlob(
-      `${starterFolder(name)}.zip`,
-      new Blob([zip(files) as BlobPart], { type: 'application/zip' }),
-    );
-  }
-
-  /**
-   * Takes the layouts of an Android layout file (or a ZIP of them, or of an Android Studio project), or of a YAML
-   * layout or rules file, into the drafts.
-   */
+  /** Takes the layouts of a layout file, or of a rules file, into the drafts. */
   protected async upload(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
@@ -1069,17 +1032,14 @@ export class SheetDesignerPage implements HasUnsavedChanges {
     if (!file) {
       return;
     }
-    const read = await layoutsFromFile(
-      file.name,
-      new Uint8Array(await file.arrayBuffer()),
-      this.fileNames(),
-    );
-    if (!read.ok) {
+    const ignored: string[] = [];
+    const layouts = layoutsFromText(await file.text(), this.fileNames(), ignored);
+    if (!layouts) {
       this.copied.set(null);
-      this.saveRun.error.set(`${file.name}: ${read.problem}`);
+      this.saveRun.error.set(`${file.name} has no sheet layout.`);
       return;
     }
-    this.takeLayouts(read.layouts, `the layouts of ${file.name}`, read.ignored);
+    this.takeLayouts(layouts, `the layouts of ${file.name}`, ignored);
   }
 
   /** Shows a tab, at the width it is drawn at on the board, with nothing chosen. */

@@ -169,7 +169,7 @@ page: then it is rolled in the figure only, for whoever clicked.
 
 ### Sheet layout (GM)
 
-A campaign can design its own sheets, much as an app is laid out in Android Studio, and it has two layouts: the
+A campaign can design its own sheets, as in a simple UI designer, and it has two layouts: the
 **full sheet**, in the sheet window, where sheets are also edited, and the **panel**, the Sheet section on the left of
 the board, with what is needed in play. Until the panel has a layout of its own it shows the full sheet's, wrapped to
 its width; once it has, it shows only what it places, and what it leaves out stays in the full sheet. On the
@@ -222,11 +222,8 @@ Next to the tabs:
   with (Drakar & Demoner, Dungeons & Dragons, RuneQuest; the files are `systems/<system>/sheet layout.yaml`, written
   for the system's `campaign settings.yaml`).
 - **Copy the layouts of…** (when the GM, signed in, is a GM of other campaigns with layouts of their own) takes theirs.
-- **Download layout** saves both layouts as Android layout files, `sheet_full.xml` and `sheet_panel.xml` (the panel's
-  when it has one of its own), in a ZIP. **Upload layout** takes them back: one of the files, the ZIP, an Android
-  Studio project zipped, or a YAML layout or rules file (only its layouts).
-- **Download for Android Studio** saves an Android Studio project with both layouts, to design the sheets in Android
-  Studio's layout editor (see [Designing sheets in Android Studio](#designing-sheets-in-android-studio)).
+- **Download layout** saves both layouts as a file, and **Upload layout** takes them from such a file, or from a whole
+  rules file (only its layouts).
 
 Each takes the layouts into the designer, where Undo takes them back, and nothing is saved until **Save**; what this
 campaign does not have (a skill group, a stat, a value or a hit location) is left out and named. Leaving the page with
@@ -271,39 +268,7 @@ A part is a section's name (`description`, `stats`, `skills`, `hit points`, `gea
 `sheet panel layout`, written the same way. Upload rules without a `sheet layout` goes back to the usual one, and
 without a `sheet panel layout` the panel shows the full sheet's.
 
-For now the server keeps the layouts in memory only: they are lost when it restarts, and the sheets then look as
-usual until the layout is uploaded again with the rules file.
-
-#### Designing sheets in Android Studio
-
-The sheet's layouts are Android layout files, so they can also be designed in Android Studio's layout editor, with its
-palette, component tree and Attributes panel, and taken back into the sheet designer as often as you like.
-
-1. In the sheet designer, **Download for Android Studio**, unzip it and open the folder in Android Studio
-   (**File > Open**; let it sync, and let it upgrade the Android Gradle Plugin if it offers to).
-2. **Build > Make Project** once: the layout editor then draws the sheet's boxes and parts.
-3. Open `app/src/main/res/layout/sheet_full.xml` (the full sheet) or `sheet_panel.xml` (the panel) and design in the
-   **Design** view. The project's README lists the campaign's parts.
-4. Back in the sheet designer, **Upload layout** with the two files, or the project zipped, and **Save**.
-
-What a sheet layout is made of in Android:
-
-| Sheet | Android |
-|---|---|
-| Box | `rrpg.sheet.Box` (or a `LinearLayout`), `android:orientation` `horizontal` (a row) or `vertical` (a column), with `app:title`, `app:frame` (`line`, `filled`), `app:gap` (`none`, `small`, `large`), `app:align` (`center`, `end`, `stretch`) and `app:wrap="false"` |
-| Part of the sheet | `rrpg.sheet.Part` with `app:part` (`stats`, `skills`, `skills:Combat`, `hit points`, `gear`, `weapons`, `description`, `stat:STR`, `value:…`, `hp:total`, `hp:Head`), `app:columns`, `app:order` (`CON,STR`) and `app:hideTitle="true"` |
-| Text | `TextView` with `android:text` and `android:textAppearance` `@style/Sheet.Heading`, `Sheet.Label` or `Sheet.Note` |
-| Spacer, divider | `Space`; `View style="@style/Sheet.Divider"` |
-| Width | `match_parent` (or `0dp` with `android:layout_weight` in a row) to fill, `wrap_content` for the content, `240dp` fixed; `android:minWidth` is how narrow it gets before its row wraps |
-| Height | `wrap_content`, `match_parent` (as tall as its row), `200dp` fixed |
-
-One dp is one pixel on the sheet. Use LinearLayouts or Boxes, not ConstraintLayout (Android Studio's default for new
-layouts): the sheet places its components in rows and columns. Other views, `include`, margins, padding and colours
-are left out when the layout is uploaded, and the designer says what. Android Studio shows a wireframe of the sheet,
-and no rows wrapping in the narrow panel; the sheet designer shows the real sheet.
-
-Rules files start with `version: 1`, and Android layout files carry `app:sheetVersion="1"`: a file from a newer
-version of RemoteRPG is refused rather than read wrongly.
+Rules files start with `version: 1`: a file from a newer version of RemoteRPG is refused rather than read wrongly.
 
 ### Derived values (GM)
 
