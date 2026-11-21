@@ -151,7 +151,14 @@ export class BoardStore {
   private syncing = false;
   /** Asked for a fresh board while a load was under way: one more load follows it (see {@link requestSync}). */
   private syncQueued = false;
-  private readonly localDrags = new Map<string, ReturnType<typeof setTimeout>>();
+  /**
+   * The tokens, objects and notes this tab is moving, by id: until when the local position wins over what comes from
+   * the server, and how many settled moves (drops, turns) of it were sent and have not come back yet.
+   */
+  private readonly localDrags = new Map<
+    string,
+    { timer: ReturnType<typeof setTimeout>; settling: number }
+  >();
 
   /** How often the browser tells the server it is still here, so others see a live presence indicator. */
   private static readonly PING_INTERVAL_MS = 5000;
@@ -510,27 +517,16 @@ export class BoardStore {
       this.buffer.push(event);
       return;
     }
-    if (event.type === 'TOKEN_MOVED' && event.token && this.localDrags.has(event.token.id)) {
-      // Our own echo (or a concurrent move): the local position wins until the final position is acknowledged.
-      if (event.settled) {
-        this.clearLocalDrag(event.token.id);
-      } else {
-        return;
-      }
-    }
-    if (event.type === 'NOTE_MOVED' && event.note && this.localDrags.has(event.note.id)) {
-      if (event.settled) {
-        this.clearLocalDrag(event.note.id);
-      } else {
-        return;
-      }
-    }
-    if (event.type === 'OBJECT_MOVED' && event.object && this.localDrags.has(event.object.id)) {
-      if (event.settled) {
-        this.clearLocalDrag(event.object.id);
-      } else {
-        return;
-      }
+    const moved =
+      event.type === 'TOKEN_MOVED'
+        ? event.token?.id
+        : event.type === 'NOTE_MOVED'
+          ? event.note?.id
+          : event.type === 'OBJECT_MOVED'
+            ? event.object?.id
+            : undefined;
+    if (moved && !this.takesMove(moved, event.settled ?? false)) {
+      return;
     }
     if (event.type === 'MAP_ADDED' && event.map && this.seesAsGm() && this.askedForMap()) {
       this.showMap(event.map.id); // this GM wants to work on the map they just added
@@ -586,23 +582,43 @@ export class BoardStore {
     this.requestSync(); // our optimistic state may be wrong, e.g., a rejected move
   }
 
-  markLocalDrag(tokenId: string, done: boolean): void {
-    const existing = this.localDrags.get(tokenId);
-    if (existing) {
-      clearTimeout(existing);
+  /**
+   * This tab moves a token, object or note: a step of a drag, or with {@code done} a settled move (a drop, a turn) the
+   * server keeps and sends back to everybody.
+   */
+  markLocalDrag(id: string, done: boolean): void {
+    const drag = this.localDrags.get(id);
+    if (drag) {
+      clearTimeout(drag.timer);
     }
-    this.localDrags.set(
-      tokenId,
-      setTimeout(() => this.localDrags.delete(tokenId), done ? DRAG_GRACE_MS : DRAG_GRACE_MS * 3),
-    );
+    this.localDrags.set(id, {
+      settling: (drag?.settling ?? 0) + (done ? 1 : 0),
+      timer: setTimeout(() => this.localDrags.delete(id), done ? DRAG_GRACE_MS : DRAG_GRACE_MS * 3),
+    });
   }
 
-  private clearLocalDrag(tokenId: string): void {
-    const timer = this.localDrags.get(tokenId);
-    if (timer) {
-      clearTimeout(timer);
+  /**
+   * Whether a move of an item this tab is moving goes into the board. The steps of a drag do not: the local position
+   * wins. Nor does the settled echo of an earlier drop or turn while a later one sent from here is on its way, as it
+   * would put the item back where it was before that (and a turn made then would start from there); the changes of
+   * a campaign come back in the order they were made, so the last echo is that of the last move. It ends the local
+   * move.
+   */
+  private takesMove(id: string, settled: boolean): boolean {
+    const drag = this.localDrags.get(id);
+    if (!drag) {
+      return true;
     }
-    this.localDrags.delete(tokenId);
+    if (!settled) {
+      return false;
+    }
+    if (drag.settling > 1) {
+      drag.settling--;
+      return false;
+    }
+    clearTimeout(drag.timer);
+    this.localDrags.delete(id);
+    return true;
   }
 
   /**

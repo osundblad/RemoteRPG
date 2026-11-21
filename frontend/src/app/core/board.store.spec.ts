@@ -673,6 +673,30 @@ describe('BoardStore', () => {
       expect(store.activeMap()?.tokens[0]).toMatchObject({ x: 30, y: 40 });
     });
 
+    it('keeps a later turn made here when the echo of an earlier drop comes back after it', async () => {
+      const { store, connected, event, objectCommands } = setup(withPieces);
+      await connected();
+
+      objectCommands.moveObject('o1', 30, 40, 98, true); // dropped after a free turn
+      objectCommands.moveObject('o1', 30, 40, 105, true); // E: on to the next 15 degrees
+      const echo = (rotation: number) =>
+        event({
+          type: 'OBJECT_MOVED',
+          mapId: 'm1',
+          object: { id: 'o1', x: 30, y: 40, rotation } as MapObject,
+          settled: true,
+        });
+
+      echo(98); // the drop comes back, the turn is still on its way
+      expect(store.activeMap()?.objects[0].rotation).toBe(105);
+      echo(105);
+      expect(store.activeMap()?.objects[0].rotation).toBe(105);
+
+      // The move is over: what comes next (another GM's turn, say) goes in.
+      echo(120);
+      expect(store.activeMap()?.objects[0].rotation).toBe(120);
+    });
+
     it('keeps the campaign while tokens move, and has a new one when the campaign changes', async () => {
       const { store, connected, event } = setup(withPieces);
       await connected();
