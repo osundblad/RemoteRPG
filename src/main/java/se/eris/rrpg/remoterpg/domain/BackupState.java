@@ -8,19 +8,20 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
-import lombok.Setter;
+import org.hibernate.annotations.Immutable;
 
 import java.time.Instant;
 
 /**
  * The database backups' one row: where superadmins chose to keep them, a request for one now, and what the backup
- * container (backup/backup.sh) last did, which it writes itself. The app only changes {@link #destination} and
- * {@link #requestedAt}.
+ * container (backup/backup.sh) last did, which it writes itself. The app only reads it here: it changes the
+ * destination and the request with updates of those columns alone (see {@code BackupStateRepository}), so it never
+ * writes back what it read of the others while the backup container was changing them.
  */
 @Entity
 @Table(name = "backup_state")
+@Immutable
 @Getter
-@Setter
 @NoArgsConstructor
 public class BackupState {
 

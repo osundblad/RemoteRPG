@@ -14,7 +14,7 @@ import java.time.Instant;
 /**
  * The database backups, which the backup container makes (backup/backup.sh, see README "Backups"): superadmins choose
  * where they go and may ask for one now, and see how the last one went. For a caller who has checked that the actor is
- * a superadmin.
+ * a superadmin. Only the destination and the request are written, and only they (see {@link BackupStateRepository}).
  */
 @Service
 @Transactional
@@ -46,16 +46,14 @@ public class Backups {
         if (destination == null) {
             throw Errors.badRequest("Choose where the backups go");
         }
-        BackupState state = state();
-        state.setDestination(destination);
-        return status(state);
+        states.setDestination(destination.name());
+        return status(state());
     }
 
     /** Asks the backup container for a backup now; it starts within half a minute when it runs. */
     public BackupStatus requestNow() {
-        BackupState state = state();
-        state.setRequestedAt(clock.instant());
-        return status(state);
+        states.setRequestedAt(clock.instant());
+        return status(state());
     }
 
     private BackupState state() {
