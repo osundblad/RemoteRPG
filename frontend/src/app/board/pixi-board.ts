@@ -180,8 +180,15 @@ export class PixiBoard {
     });
   }
 
-  static async create(host: HTMLElement, callbacks: BoardCallbacks): Promise<PixiBoard> {
-    const app = new Application();
+  /**
+   * Makes the board in {@code host}, drawing with a new Pixi application, or with {@code app} when given: the tests
+   * give one that draws nothing, as there is no WebGL in them.
+   */
+  static async create(
+    host: HTMLElement,
+    callbacks: BoardCallbacks,
+    app: Application = new Application(),
+  ): Promise<PixiBoard> {
     await app.init({
       // Drawn on demand (requestRender); pointer events do not need the ticker.
       autoStart: false,
