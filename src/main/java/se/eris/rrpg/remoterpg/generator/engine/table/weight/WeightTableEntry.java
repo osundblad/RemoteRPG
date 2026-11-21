@@ -17,40 +17,56 @@ public class WeightTableEntry extends TableEntryBase {
     @Getter
     private final int baseWeight;
     private final WeightMods weightMods;
+    /** Comes up only when the table's other rows weigh nothing in the roll; never part of the draw. */
+    @Getter
+    private final boolean fallback;
+
+    /** The table's fallback row: it has no weight, weight mods or limits, as it is never drawn. */
+    public static WeightTableEntry fallback(String id, EvaluatableString result, Attributes attributes,
+                                            Set<Parameter> parameters, Expressions expressions) {
+        return new WeightTableEntry(id, 0, result, attributes, WeightMods.empty(), parameters, expressions,
+                Limits.empty(), true);
+    }
+
+    public static WeightTableEntry fallback(EvaluatableString result) {
+        return fallback(null, result, Attributes.empty(), Set.of(), Expressions.empty());
+    }
 
     public static WeightTableEntry from(int weight, EvaluatableString result, Attributes attributes) {
         return new WeightTableEntry(null, weight, result, attributes, WeightMods.empty(), Set.of(),
-                Expressions.empty(), Limits.empty());
+                Expressions.empty(), Limits.empty(), false);
     }
 
     public static WeightTableEntry from(int weight, EvaluatableString result, Attributes attributes, WeightMods weightMods) {
         return new WeightTableEntry(null, weight, result, attributes, weightMods, Set.of(),
-                Expressions.empty(), Limits.empty());
+                Expressions.empty(), Limits.empty(), false);
     }
 
     public static WeightTableEntry from(int weight, EvaluatableString evaluatableString) {
         return new WeightTableEntry(null, weight, evaluatableString, Attributes.empty(), WeightMods.empty(),
-                Set.of(), Expressions.empty(), Limits.empty());
+                Set.of(), Expressions.empty(), Limits.empty(), false);
     }
 
     public static WeightTableEntry from(int weight, EvaluatableString evaluatableString, Attributes attributes,
                                         WeightMods weightMods, Set<Parameter> parameters) {
         return new WeightTableEntry(null, weight, evaluatableString, attributes, weightMods, parameters,
-                Expressions.empty(), Limits.empty());
+                Expressions.empty(), Limits.empty(), false);
     }
 
     public static WeightTableEntry from(String id, int weight, EvaluatableString evaluatableString, Attributes attributes,
                                         WeightMods weightMods, Set<Parameter> parameters, Expressions expressions,
                                         Limits limits) {
         return new WeightTableEntry(id, weight, evaluatableString, attributes, weightMods, parameters, expressions,
-                limits);
+                limits, false);
     }
 
     private WeightTableEntry(String id, int baseWeight, EvaluatableString result, Attributes attributes,
-                             WeightMods weightMods, Set<Parameter> parameters, Expressions expressions, Limits limits) {
+                             WeightMods weightMods, Set<Parameter> parameters, Expressions expressions, Limits limits,
+                             boolean fallback) {
         super(id, result, parameters, attributes, expressions, limits);
         this.baseWeight = baseWeight;
         this.weightMods = weightMods;
+        this.fallback = fallback;
     }
 
     /**
@@ -58,7 +74,7 @@ public class WeightTableEntry extends TableEntryBase {
      * variables. A condition with a variable that is not set does not apply, like a parameter that is not set.
      */
     public int getAdaptedWeight(RollContext context) {
-        if (context.usedLimits().isUnavailable(this)) {
+        if (fallback || context.usedLimits().isUnavailable(this)) {
             return 0;
         }
         return Math.max(0, weightMods.getAdaptedWeight(baseWeight, context.parameters(), condition -> {

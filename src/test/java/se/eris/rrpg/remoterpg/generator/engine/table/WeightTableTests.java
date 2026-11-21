@@ -190,6 +190,66 @@ class WeightTableTests {
                 .containsExactly("No possible result from table [metal]");
     }
 
+    /** A table read from its JSON, as uploaded. */
+    private static Table table(String json) {
+        return tools.jackson.databind.json.JsonMapper.builder().build()
+                .readValue(json, se.eris.rrpg.remoterpg.generator.TableJson.class).toModel();
+    }
+
+    @Test
+    void aFallbackRowComesUpWhenTheOtherRowsWeighNothing_byTheirWeightMods() {
+        Table race = table("""
+                {"name": "race", "entries": [
+                  {"weight": 0, "result": "1", "weightMods": {"race:elf": "=1"}},
+                  {"fallback": true, "result": "0"}]}""");
+
+        assertThat(TableEvaluation.fromTables(RollContext.of(random, Parameters.from("race:elf")), List.of(race))
+                .roll("race").string()).isEqualTo("1");
+        assertThat(TableEvaluation.fromTables(RollContext.of(random, Parameters.empty()), List.of(race))
+                .roll("race").string()).isEqualTo("0");
+    }
+
+    @Test
+    void aFallbackRowComesUpWhenTheOtherRowsAreUsedUp_andNeverWhileTheyWeighSomething() {
+        Table loot = table("""
+                {"name": "loot", "entries": [{"result": "$[coin] $[coin] $[coin]"}], "subTables": [
+                  {"name": "coin", "entries": [{"result": "gold", "limit": 1}, {"fallback": true, "result": "none"}]}]}""");
+        Table pick = table("""
+                {"name": "pick", "entries": [{"result": "a"}, {"result": "b"}, {"fallback": true, "result": "c"}]}""");
+
+        assertThat(TableEvaluation.fromTables(RollContext.of(random, Parameters.empty()), List.of(loot))
+                .roll("loot").string()).isEqualTo("gold none none");
+        TableEvaluation picks = TableEvaluation.fromTables(RollContext.of(random, Parameters.empty()), List.of(pick));
+        for (int i = 0; i < 200; i++) {
+            assertThat(picks.roll("pick").string()).isIn("a", "b");
+        }
+    }
+
+    @Test
+    void aTableOfOnlyAFallbackRowGivesIt_withoutRolling() {
+        Table only = table("""
+                {"name": "only", "entries": [{"fallback": true, "result": "${$x + 1}", "attributes": {"k": ["v"]}}]}""");
+        VariableContext variables = VariableContext.newInstance();
+        variables.put("x", 2.0);
+        Evaluator noDice = new Evaluator() {
+            @Override
+            public int random(int range) {
+                throw new AssertionError("rolled a die");
+            }
+
+            @Override
+            public String evalExpression(String expression, VariableContext vars) {
+                return random.evalExpression(expression, vars);
+            }
+        };
+
+        RollResult result = TableEvaluation.fromTables(RollContext.of(noDice, Parameters.empty(), variables),
+                List.of(only)).roll("only");
+
+        assertThat(result.string()).isEqualTo("3");
+        assertThat(result.getAttribute("k")).containsExactly("v");
+    }
+
     @Test
     void entriesReadTheRollsVariables() {
         WeightTable strength = WeightTable.from("strength", Set.of(WeightTableEntry.from(null, 1,

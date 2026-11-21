@@ -125,7 +125,7 @@ class DerivedValuesTests {
                         {"name": "rörlig", "type": "range", "entries": [{"range": "*", "result": "${7 + $[just]}"}],
                          "subTables": [{"name": "just", "entries": [
                            {"result": "1", "weight": 0, "weightMods": {"${$ras == 'Alv'}": "=1"}},
-                           {"result": "0", "weightMods": {"${$ras == 'Alv'}": "X"}}]}]}""")).toModel(),
+                           {"result": "0", "fallback": true}]}]}""")).toModel(),
                 se.eris.rrpg.remoterpg.generator.TableJson.class.cast(json("""
                         {"name": "ojämn", "type": "range", "entries": [{"range": "*", "result": "${7 + $[slump2]}"}],
                          "subTables": [{"name": "slump2", "entries": [{"result": "1"}, {"result": "2"}]}]}"""))

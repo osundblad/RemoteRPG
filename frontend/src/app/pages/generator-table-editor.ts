@@ -12,6 +12,7 @@ import {
   parseRange,
   RandomTable,
   shareOf,
+  withFallback,
   resultProblem,
   splitList,
   storedTableName,
@@ -174,6 +175,13 @@ import { valueOf } from '../ui/dom-events';
                 [title]="rangeOk(entry) ? '' : 'A range such as 1-4, 5-*, *-0 or *'"
                 (input)="setEntry(i, { range: valueOf($event) })"
               />
+            } @else if (entry.fallback) {
+              <span
+                class="weight fallback"
+                title="The fallback row: it comes up only when the other rows weigh nothing in the roll"
+                >else</span
+              >
+              <span class="share"></span>
             } @else {
               <input
                 type="number"
@@ -309,6 +317,22 @@ import { valueOf } from '../ui/dom-events';
                 >
               </label>
               @if (!range()) {
+                <label class="extra fallback-toggle">
+                  <input
+                    type="checkbox"
+                    [attr.aria-label]="'Fallback row ' + (i + 1)"
+                    [checked]="!!entry.fallback"
+                    [disabled]="readOnly()"
+                    (change)="setFallback(i, $event)"
+                  />
+                  <span class="label">Fallback</span>
+                  <span class="hint"
+                    >Comes up only when the other rows weigh nothing in the roll (their weight mods
+                    or limits leave none); never drawn otherwise. One per table.</span
+                  >
+                </label>
+              }
+              @if (!range() && !entry.fallback) {
                 <label class="extra">
                   <span class="label">Weight mods</span>
                   <textarea
@@ -328,38 +352,40 @@ import { valueOf } from '../ui/dom-events';
                   </span>
                 </label>
               }
-              <div class="extra limits">
-                <label>
-                  <span class="label">Limit</span>
-                  <input
-                    type="number"
-                    min="0"
-                    step="1"
-                    [attr.aria-label]="'Limit of row ' + (i + 1)"
-                    placeholder="None"
-                    [value]="shownText(i + ':limit', entry.limit?.toString() ?? '')"
-                    [readOnly]="readOnly()"
-                    (input)="setLimit(i, typed(i + ':limit', $event))"
-                    (blur)="left(i + ':limit')"
-                  />
-                </label>
-                <label class="shared">
-                  <span class="label">Shared limits</span>
-                  <textarea
-                    rows="2"
-                    [attr.aria-label]="'Shared limits of row ' + (i + 1)"
-                    placeholder="a: 1"
-                    [value]="shownText(i + ':limits', formatPairs(entry.limits))"
-                    [readOnly]="readOnly()"
-                    (input)="setLimits(i, typed(i + ':limits', $event))"
-                    (blur)="left(i + ':limits')"
-                  ></textarea>
-                </label>
-                <span class="hint">
-                  Limit: how often this row may come up in one roll. Shared: one per line, name:
-                  count, for all rows with that name; a or t:a in this table, g:a in all tables.
-                </span>
-              </div>
+              @if (!entry.fallback) {
+                <div class="extra limits">
+                  <label>
+                    <span class="label">Limit</span>
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      [attr.aria-label]="'Limit of row ' + (i + 1)"
+                      placeholder="None"
+                      [value]="shownText(i + ':limit', entry.limit?.toString() ?? '')"
+                      [readOnly]="readOnly()"
+                      (input)="setLimit(i, typed(i + ':limit', $event))"
+                      (blur)="left(i + ':limit')"
+                    />
+                  </label>
+                  <label class="shared">
+                    <span class="label">Shared limits</span>
+                    <textarea
+                      rows="2"
+                      [attr.aria-label]="'Shared limits of row ' + (i + 1)"
+                      placeholder="a: 1"
+                      [value]="shownText(i + ':limits', formatPairs(entry.limits))"
+                      [readOnly]="readOnly()"
+                      (input)="setLimits(i, typed(i + ':limits', $event))"
+                      (blur)="left(i + ':limits')"
+                    ></textarea>
+                  </label>
+                  <span class="hint">
+                    Limit: how often this row may come up in one roll. Shared: one per line, name:
+                    count, for all rows with that name; a or t:a in this table, g:a in all tables.
+                  </span>
+                </div>
+              }
             </div>
           }
         </li>
@@ -463,6 +489,24 @@ import { valueOf } from '../ui/dom-events';
     input.range {
       width: 5rem;
       padding: var(--space-xs) var(--space-sm);
+    }
+    /* The fallback row's place in the weight column: it is not drawn, so it has no weight. */
+    .weight.fallback {
+      flex: none;
+      width: 4.5rem;
+      padding: var(--space-xs) var(--space-sm);
+      color: var(--muted);
+      font-style: italic;
+      text-align: center;
+    }
+    .extra.fallback-toggle {
+      flex-direction: row;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-xs);
+    }
+    .fallback-toggle .hint {
+      flex-basis: 100%;
     }
     input.weight.modded {
       color: var(--accent-text);
@@ -692,6 +736,13 @@ export class GeneratorTableEditor {
     const entries = this.entries().slice();
     entries[index] = updateEntry(entries[index], changes);
     this.emit({ entries });
+  }
+
+  /** Makes the row the table's fallback row, or a row drawn like the others again. */
+  protected setFallback(index: number, event: Event): void {
+    this.emit({
+      entries: withFallback(this.entries(), index, (event.target as HTMLInputElement).checked),
+    });
   }
 
   protected setWeight(index: number, event: Event): void {

@@ -16,6 +16,7 @@ import {
   tableJson,
   sameTable,
   shareOf,
+  withFallback,
   storedTableName,
   tableFileText,
   toFormName,
@@ -99,6 +100,10 @@ describe('generator table helpers', () => {
     expect(row('"weightMods": {"elf": [2]}')).toEqual({
       error: 'The table t, row 2: "weightMods" elf must be text.',
     });
+    expect(row('"fallback": "yes"')).toEqual({
+      error: 'The table t, row 2: "fallback" must be true or false.',
+    });
+    expect('error' in row('"fallback": true')).toBe(false);
   });
 
   it('takes the shapes the server reads, null fields left out as the server leaves them', () => {
@@ -191,6 +196,25 @@ describe('generator table helpers', () => {
     expect(shareOf(entries, 1)).toBe(25);
     expect(shareOf(entries, 2)).toBe(0);
     expect(shareOf([{ weight: 0 }], 0)).toBeNull();
+  });
+
+  it('leaves the fallback row out of the shares, as it is not drawn', () => {
+    const entries = [{ weight: 3 }, {}, { fallback: true, result: 'none' }];
+    expect(shareOf(entries, 0)).toBe(75);
+    expect(shareOf(entries, 1)).toBe(25);
+    expect(shareOf(entries, 2)).toBeNull();
+  });
+
+  it('makes one row the fallback, without weight, weight mods or limits, and the one before a row again', () => {
+    const entries = [
+      { weight: 2, result: 'a', fallback: true },
+      { weight: 5, result: 'b', weightMods: { elf: 'X' }, limit: 1, limits: { a: 1 } },
+    ];
+    expect(withFallback(entries, 1, true)).toEqual([
+      { weight: 2, result: 'a' },
+      { result: 'b', fallback: true },
+    ]);
+    expect(withFallback(entries, 0, false)).toEqual([{ weight: 2, result: 'a' }, entries[1]]);
   });
 
   it('reads ranges as the server does', () => {

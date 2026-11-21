@@ -54,4 +54,17 @@ class TableJsonTests {
         assertThat(json.writeValueAsString(read)).contains("\"value\":\"STO\"");
         assertThat(json.writeValueAsString(new TableJson("t", List.of(), List.of()))).doesNotContain("value");
     }
+
+    @Test
+    void aFallbackRowIsReadAndWritten_andOtherRowsDoNotMentionIt() {
+        JsonMapper json = JsonMapper.builder().build();
+        TableJson read = json.readValue("""
+                {"name": "t", "entries": [{"result": "a"}, {"fallback": true, "result": "none"}]}
+                """, TableJson.class);
+
+        assertThat(read.entries()).extracting(EntryJson::fallsBack).containsExactly(false, true);
+        String written = json.writeValueAsString(read);
+        assertThat(written).contains("\"fallback\":true").doesNotContain("fallsBack");
+        assertThat(written.indexOf("fallback")).isEqualTo(written.lastIndexOf("fallback"));
+    }
 }

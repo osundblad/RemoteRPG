@@ -58,6 +58,7 @@ public final class TableValidator {
         if (table.entries().isEmpty()) {
             warnings.add("%s has no rows".formatted(describe(path)));
         }
+        checkFallbacks(table, describe(path));
         if (TableJson.TYPE_RANGE.equals(table.type())) {
             checkRanges(table.entries(), describe(path));
             checkValue(table.value(), describe(path));
@@ -198,6 +199,34 @@ public final class TableValidator {
             } else {
                 ranges.add(range);
             }
+        }
+    }
+
+    /**
+     * A weight table has at most one fallback row, which is never drawn, so its weight, weight mods and limits do
+     * nothing; a range table has none (its {@code *} row is the rest).
+     */
+    private void checkFallbacks(TableJson table, String where) {
+        List<Integer> fallbacks = new ArrayList<>();
+        for (int i = 0; i < table.entries().size(); i++) {
+            EntryJson entry = table.entries().get(i);
+            if (entry != null && entry.fallsBack()) {
+                fallbacks.add(i + 1);
+                if (entry.weight() != null || (entry.weightMods() != null && !entry.weightMods().isEmpty())
+                        || entry.limit() != null || (entry.limits() != null && !entry.limits().isEmpty())) {
+                    warnings.add("%s, row %d: a fallback row is never drawn, so its weight, weight mods and limits do nothing"
+                            .formatted(where, i + 1));
+                }
+            }
+        }
+        if (fallbacks.isEmpty()) {
+            return;
+        }
+        if (TableJson.TYPE_RANGE.equals(table.type())) {
+            errors.add("%s: a range table has no fallback row; a row with the range * takes the rest".formatted(where));
+        } else if (fallbacks.size() > 1) {
+            errors.add("%s: rows %s are fallback rows; a table has at most one".formatted(where,
+                    String.join(", ", fallbacks.stream().map(String::valueOf).toList())));
         }
     }
 

@@ -28,6 +28,39 @@ class TableValidatorTests {
         return TableValidator.validate(table, Set.of("metal"));
     }
 
+    private static EntryJson fallbackRow(String result, Integer weight) {
+        return new EntryJson(weight, null, result, null, null, null, null, null, null, true);
+    }
+
+    @Nested
+    class Fallbacks {
+
+        @Test
+        void aWeightTableHasOneFallbackRow() {
+            TableValidator.Result one = validate(weight(row("a"), fallbackRow("none", null)));
+            assertThat(one.errors()).isEmpty();
+            assertThat(one.warnings()).isEmpty();
+
+            assertThat(validate(weight(fallbackRow("x", null), row("a"), fallbackRow("y", null))).errors())
+                    .containsExactly("t: rows 1, 3 are fallback rows; a table has at most one");
+        }
+
+        @Test
+        void aFallbackRowsWeightDoesNothing() {
+            assertThat(validate(weight(row("a"), fallbackRow("none", 3))).warnings()).containsExactly(
+                    "t, row 2: a fallback row is never drawn, so its weight, weight mods and limits do nothing");
+        }
+
+        @Test
+        void aRangeTableHasNoFallbackRow() {
+            TableJson table = new TableJson("r", "range", null, null,
+                    List.of(rangeRow("1-5", "a"), new EntryJson(null, "*", "b", null, null, null, null, null, null, true)),
+                    List.of(), null);
+            assertThat(validate(table).errors())
+                    .containsExactly("r: a range table has no fallback row; a row with the range * takes the rest");
+        }
+    }
+
     private static TableJson weight(EntryJson... rows) {
         return new TableJson("t", List.of(rows), List.of());
     }

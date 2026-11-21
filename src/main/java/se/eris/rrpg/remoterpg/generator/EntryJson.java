@@ -21,7 +21,8 @@ import java.util.UUID;
 /**
  * One row of a {@link TableJson}. Without a weight it weighs 1. {@code limit} caps how often this row comes up in one
  * roll; {@code limits} share a cap between rows: {@code "a"} or {@code "t:a"} within the table, {@code "g:a"} across
- * all tables.
+ * all tables. A {@code fallback} row of a weight table is no part of the draw: it comes up only when the other rows
+ * weigh nothing in the roll (their weights, weight mods and limits leave none).
  */
 @JsonInclude(JsonInclude.Include.NON_EMPTY)
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -33,8 +34,21 @@ public record EntryJson(Integer weight,
                         List<String> parameters,
                         List<String> expressions,
                         Integer limit,
-                        Map<String, Integer> limits
+                        Map<String, Integer> limits,
+                        Boolean fallback
 ) {
+
+    /** A row that is no fallback, as rows were before there were any. */
+    public EntryJson(Integer weight, String range, String result, Map<String, List<String>> attributes,
+                     Map<String, String> weightMods, List<String> parameters, List<String> expressions, Integer limit,
+                     Map<String, Integer> limits) {
+        this(weight, range, result, attributes, weightMods, parameters, expressions, limit, limits, null);
+    }
+
+    /** Whether this is the table's fallback row (not named as a getter, which the JSON would take for a property). */
+    public boolean fallsBack() {
+        return Boolean.TRUE.equals(fallback);
+    }
 
     public int weightOrDefault() {
         return weight == null ? 1 : weight;
@@ -42,6 +56,10 @@ public record EntryJson(Integer weight,
 
     public WeightTableEntry toWeightTableEntry(String tableId) {
         String id = UUID.randomUUID().toString();
+        if (fallsBack()) {
+            return WeightTableEntry.fallback(id, new EvaluatableString(result), Attributes.from(attributes),
+                    Parameters.parse(parameters), Expressions.from(expressions));
+        }
         return WeightTableEntry.from(id, weightOrDefault(), new EvaluatableString(result), Attributes.from(attributes),
                 WeightMods.from(weightMods), Parameters.parse(parameters), Expressions.from(expressions),
                 computeLimits(id, tableId));

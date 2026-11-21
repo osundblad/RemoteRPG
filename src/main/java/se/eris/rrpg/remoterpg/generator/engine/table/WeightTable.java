@@ -39,9 +39,9 @@ public final class WeightTable extends Table {
     }
 
     /**
-     * A row picked by weight. Without possible entries (none, or all at weight 0) the result is empty, with a failure
-     * attribute. With only one possible row it is that row, without rolling: so a derived value, which may not roll
-     * dice, can look up a table of one row (see USAGE.md).
+     * A row picked by weight. Without possible entries (none, or all at weight 0) it is the table's fallback row, or
+     * without one the result is empty, with a failure attribute. With only one possible row it is that row, without
+     * rolling: so a derived value, which may not roll dice, can look up a table of one row, or fall back (see USAGE.md).
      */
     public EvaluatedTableEntry roll(RollContext context) {
         Parameters parameters = context.parameters();
@@ -55,6 +55,11 @@ public final class WeightTable extends Table {
         }
         int tableAdaptedWeight = (int) total;
         if (tableAdaptedWeight == 0) {
+            for (int i = 0; i < entries.size(); i++) {
+                if (entries.get(i).isFallback()) {
+                    return chosen(i, context);
+                }
+            }
             return EvaluatedTableEntry.noPossibleResult(getName());
         }
         if (Arrays.stream(weights).filter(weight -> weight > 0).count() == 1) {

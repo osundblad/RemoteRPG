@@ -155,6 +155,54 @@ describe('GeneratorTableEditor', () => {
     expect(changes[2]?.entries?.[0].expressions).toEqual(['']);
   });
 
+  // The table's own rows: its sub-table, drawn inside it, has rows of the same numbers.
+  it('makes a row the fallback behind More: else for its weight, out of the shares, without weight mods or limits', () => {
+    const { fixture, root, changes, button } = render();
+    button('More of row 2').click();
+    fixture.detectChanges();
+    const toggle = () =>
+      root.querySelector(
+        ':scope > ul.rows input[aria-label="Fallback row 2"]',
+      ) as HTMLInputElement | null;
+    expect(
+      root.querySelector(':scope > ul.rows textarea[aria-label="Weight mods of row 2"]'),
+    ).not.toBeNull();
+
+    toggle()!.checked = true;
+    toggle()!.dispatchEvent(new Event('change'));
+    expect(changes.at(-1)?.entries).toEqual([
+      { weight: 3, result: 'turns $[direction]' },
+      { result: 'ends', fallback: true },
+    ]);
+
+    fixture.componentRef.setInput('table', changes.at(-1));
+    fixture.detectChanges();
+    expect(root.querySelector(':scope > ul.rows input[aria-label="Weight of row 2"]')).toBeNull();
+    expect(root.querySelector(':scope > ul.rows .weight.fallback')?.textContent?.trim()).toBe(
+      'else',
+    );
+    const shares = [...root.querySelectorAll(':scope > ul.rows .share')].map((s) =>
+      s.textContent?.trim(),
+    );
+    expect(shares).toEqual(['100%', '']);
+    expect(
+      root.querySelector(':scope > ul.rows textarea[aria-label="Weight mods of row 2"]'),
+    ).toBeNull();
+    expect(root.querySelector(':scope > ul.rows input[aria-label="Limit of row 2"]')).toBeNull();
+    expect(toggle()!.checked).toBe(true);
+  });
+
+  it('has no fallback in a range table', () => {
+    const { fixture, root, button } = render({
+      name: 'r',
+      type: 'range',
+      entries: [{ range: '*', result: 'x' }],
+    });
+    button('More of row 1').click();
+    fixture.detectChanges();
+    expect(root.querySelector('input[aria-label="Fallback row 1"]')).toBeNull();
+  });
+
   it('changes the table at every key in a parsed field, keeping the text as typed until it is left', () => {
     const { root, fixture, changes, type, button } = render();
     button('More of row 1').click();

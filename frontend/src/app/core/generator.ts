@@ -43,7 +43,8 @@ export interface GeneratorTableSummary {
  * {@code $n} in the result and attributes is the n:th expression's value, {@code ${expression}} is evaluated, {@code $$} is a $;
  * {@code parameters} are set when the row is rolled, and {@code weightMods} change its weight while a parameter is
  * set, or while a condition key {@code ${$sty < 13}} (read with the roll's variables) is true. {@code limit} caps how often the row comes up in one roll; {@code limits} share a cap between rows ("a" or
- * "t:a" in the table, "g:a" across all tables).
+ * "t:a" in the table, "g:a" across all tables). A {@code fallback} row (at most one, in a weight table) is not drawn:
+ * it comes up only when the other rows weigh nothing in the roll, so it has no weight, weight mods or limits.
  */
 export interface TableEntry {
   weight?: number;
@@ -55,6 +56,7 @@ export interface TableEntry {
   expressions?: string[];
   limit?: number;
   limits?: Record<string, number>;
+  fallback?: boolean;
 }
 
 /** How a table picks its row: by weight (the default), or the row whose range holds the table's {@code value}. */
@@ -254,10 +256,37 @@ export function weightOf(entry: TableEntry): number {
   return entry.weight ?? 1;
 }
 
-/** The entry's share of the table's total weight, in percent, or null when the table weighs nothing. */
+/**
+ * The entry's share of the table's total weight, in percent, or null when the table weighs nothing or the entry is
+ * its fallback row, which is not drawn.
+ */
 export function shareOf(entries: readonly TableEntry[], index: number): number | null {
-  const total = entries.reduce((sum, e) => sum + Math.max(0, weightOf(e)), 0);
-  return total > 0 ? (Math.max(0, weightOf(entries[index])) * 100) / total : null;
+  const drawn = (e: TableEntry) => (e.fallback ? 0 : Math.max(0, weightOf(e)));
+  const total = entries.reduce((sum, e) => sum + drawn(e), 0);
+  return total > 0 && !entries[index].fallback ? (drawn(entries[index]) * 100) / total : null;
+}
+
+/**
+ * The rows with row {@code index} made the table's fallback row ({@code on}), or a row like the others again: a table
+ * has one fallback row, so another loses it, and a fallback row has no weight, weight mods or limits.
+ */
+export function withFallback(
+  entries: readonly TableEntry[],
+  index: number,
+  on: boolean,
+): TableEntry[] {
+  return entries.map((entry, i) => {
+    if (i === index && on) {
+      return updateEntry(entry, {
+        fallback: true,
+        weight: undefined,
+        weightMods: undefined,
+        limit: undefined,
+        limits: undefined,
+      });
+    }
+    return entry.fallback ? updateEntry(entry, { fallback: undefined }) : entry;
+  });
 }
 
 export function isRangeTable(table: RandomTable): boolean {
@@ -472,7 +501,7 @@ export function updateEntry(entry: TableEntry, changes: Partial<TableEntry>): Ta
       value === null ||
       (Array.isArray(value) && value.length === 0) ||
       (typeof value === 'object' && !Array.isArray(value) && Object.keys(value).length === 0);
-    if (empty && key !== 'result' && key !== 'weight') {
+    if (empty && key !== 'result' && (key !== 'weight' || next['fallback'])) {
       delete next[key];
     }
   }
@@ -614,8 +643,21 @@ function rowShapeError(row: Record<string, unknown>): string | null {
     textListError(row, 'parameters') ??
     textListError(row, 'expressions') ??
     wholeNumberError(row, 'limit') ??
-    mapError(row, 'limits', isWholeNumber, 'a whole number')
+    mapError(row, 'limits', isWholeNumber, 'a whole number') ??
+    booleanError(row, 'fallback')
   );
+}
+
+/** A field that, when given, is true or false (or that as text, which the server reads as such). */
+function booleanError(value: Record<string, unknown>, key: string): string | null {
+  const field = value[key];
+  return field === undefined ||
+    field === null ||
+    typeof field === 'boolean' ||
+    field === 'true' ||
+    field === 'false'
+    ? null
+    : `"${key}" must be true or false.`;
 }
 
 function isWholeNumber(value: unknown): boolean {

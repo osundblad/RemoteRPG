@@ -739,6 +739,11 @@ campaign. The players never see them.
   table is rolled from a form or a formula, e.g. `$[förflyttning value=25, ras='Alv']` (an elf's 10, a dwarf's 7;
   no `ras` or `Människa`: 9).
 - `weight` (1 if left out) is the row's chance relative to the other rows.
+- `"fallback": true` makes a row of a weight table its fallback (at most one per table): it is not drawn, and comes up
+  only when the other rows weigh nothing in the roll, because their weight mods or limits leave none. So it needs no
+  weight, weight mods or limits. In the editor it is **Fallback** under **More**, and shows *else* for its weight.
+  Drakar & Demoner's `rasjustering` gives each race's row weight 0 with `"${$ras == 'Alv'}": "=1"`, and a fallback
+  row `0` for anyone else. A range table has `*` for the rest instead.
 - `expressions` are evaluated and replace `$1`, `$2`, ... in the result and the attributes: numbers, `+ - * /`,
   parentheses, `'text'`, `d(6)`, `d2()` to `d1000()`, `nd(3, 6)` (3d6), `floor`, `ceil`, `round`, `abs`, `min`, `max`,
   `clamp(value, min, max)` (e.g. `clamp(nd(3, 6) - 2, 3, 18)`).
