@@ -17,7 +17,7 @@ import java.util.Set;
 
 /**
  * Checks a table before it is saved. Errors stop the save (a bad name, a negative weight, a bad or overlapping range,
- * a stray bracket, an unknown weight modifier); warnings do not, as they may be fixed later (a {@code [name]} no table answers to yet, a table
+ * a stray bracket, an unknown weight modifier, a null where a row, sub-table, parameter or attribute value belongs); warnings do not, as they may be fixed later (a {@code [name]} no table answers to yet, a table
  * without rows).
  */
 public final class TableValidator {
@@ -47,8 +47,11 @@ public final class TableValidator {
             errors.add("%s: a table name may only have letters, digits and _ (underscore will show as space)".formatted(describe(path)));
         }
         Set<String> subNames = new HashSet<>();
-        for (TableJson sub : table.subTables()) {
-            if (sub.name() != null && !subNames.add(sub.name())) {
+        for (int i = 0; i < table.subTables().size(); i++) {
+            TableJson sub = table.subTables().get(i);
+            if (sub == null) {
+                errors.add("%s: sub-table %d is null".formatted(describe(path), i + 1));
+            } else if (sub.name() != null && !subNames.add(sub.name())) {
                 errors.add("%s: two sub-tables are called %s".formatted(describe(path), sub.name()));
             }
         }
@@ -64,13 +67,21 @@ public final class TableValidator {
         if (!TableJson.TYPE_RANGE.equals(table.type()) && !TableJson.TYPE_WEIGHT.equals(table.type())) {
             errors.add("%s: the type is weight or range, not %s".formatted(describe(path), table.type()));
         }
-        table.attributes().values().forEach(values -> values.forEach(v -> checkRefs(v, 0, describe(path))));
+        checkParameters(table.parameters(), describe(path));
+        checkAttributes(table.attributes(), 0, describe(path));
         scopes.push(subNames);
         for (int i = 0; i < table.entries().size(); i++) {
-            checkEntry(table.entries().get(i), "%s, row %d".formatted(describe(path), i + 1));
+            String where = "%s, row %d".formatted(describe(path), i + 1);
+            if (table.entries().get(i) == null) {
+                errors.add("%s is null".formatted(where));
+            } else {
+                checkEntry(table.entries().get(i), where);
+            }
         }
         for (TableJson sub : table.subTables()) {
-            check(sub, path + " > " + sub.name());
+            if (sub != null) {
+                check(sub, path + " > " + sub.name());
+            }
         }
         scopes.pop();
     }
@@ -123,9 +134,40 @@ public final class TableValidator {
         if (problem == null) {
             checkRefs(entry.result(), expressionCount, where);
         }
-        if (entry.attributes() != null) {
-            entry.attributes().values().forEach(values -> values.forEach(v -> checkRefs(v, expressionCount, where)));
+        checkParameters(entry.parameters(), where);
+        checkAttributes(entry.attributes(), expressionCount, where);
+    }
+
+    /** A parameter may be blank (it is left out) but not null, which reading it into a roll cannot take. */
+    private void checkParameters(List<String> parameters, String where) {
+        if (parameters == null) {
+            return;
         }
+        for (int i = 0; i < parameters.size(); i++) {
+            if (parameters.get(i) == null) {
+                errors.add("%s: parameter %d is null".formatted(where, i + 1));
+            }
+        }
+    }
+
+    /** Each attribute is a list of values, none of them null; the values may use the row's expressions. */
+    private void checkAttributes(Map<String, List<String>> attributes, int expressionCount, String where) {
+        if (attributes == null) {
+            return;
+        }
+        attributes.forEach((name, values) -> {
+            if (values == null) {
+                errors.add("%s: attribute %s is null".formatted(where, name));
+                return;
+            }
+            for (int i = 0; i < values.size(); i++) {
+                if (values.get(i) == null) {
+                    errors.add("%s: attribute %s, value %d is null".formatted(where, name, i + 1));
+                } else {
+                    checkRefs(values.get(i), expressionCount, where);
+                }
+            }
+        });
     }
 
     /** Every row has a range such as 1-4, 5-*, *-0 or * (the rest), and no two rows share a value. */
@@ -134,6 +176,9 @@ public final class TableValidator {
         boolean rest = false;
         for (int i = 0; i < entries.size(); i++) {
             String where = "%s, row %d".formatted(path, i + 1);
+            if (entries.get(i) == null) {
+                continue; // said where the rows are checked
+            }
             String text = entries.get(i).range();
             IntRange range;
             try {

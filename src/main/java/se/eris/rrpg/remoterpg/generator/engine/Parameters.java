@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.generator.engine;
 
 import java.util.Collection;
 import java.util.HashSet;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
@@ -30,12 +31,13 @@ public class Parameters {
         return new Parameters(Set.of(parameters));
     }
 
-    /** The parameters by name, trimmed, leaving out empty names. */
+    /** The parameters by name, trimmed, leaving out empty names (and nulls, which a roll request may send). */
     public static Set<Parameter> parse(Collection<String> parameters) {
         if (parameters == null || parameters.isEmpty()) {
             return Set.of();
         }
         return parameters.stream()
+                .filter(Objects::nonNull)
                 .map(String::trim)
                 .filter(p -> !p.isBlank())
                 .map(Parameter::of)

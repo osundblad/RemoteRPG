@@ -8,6 +8,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.domain.GeneratorTable;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorFormRequest;
@@ -17,6 +18,9 @@ import se.eris.rrpg.remoterpg.dto.GeneratorRollRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorTableSummaryDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorUploadResult;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
+import se.eris.rrpg.remoterpg.generator.EntryJson;
+import se.eris.rrpg.remoterpg.generator.TableJson;
+import se.eris.rrpg.remoterpg.repository.GeneratorTableRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.GeneratorService;
 import se.eris.rrpg.remoterpg.service.SessionService;
@@ -24,7 +28,9 @@ import se.eris.rrpg.remoterpg.service.SessionService;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
@@ -46,6 +52,8 @@ class GeneratorEditingTests {
     GeneratorService generator;
     @Autowired
     SessionService sessions;
+    @Autowired
+    GeneratorTableRepository tableRows;
 
     ParticipantPrincipal aliceGm;
     ParticipantPrincipal bobGm;
@@ -164,6 +172,54 @@ class GeneratorEditingTests {
             assertThatThrownBy(() -> generator.saveTable(aliceGm, alice, project, "villages", null))
                     .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST))
                     .hasMessageContaining("No table");
+        }
+
+        @Test
+        void areNotSavedWithANullWhereAValueBelongs() {
+            generator.createTable(aliceGm, alice, project, "villages");
+            TableJson nullParameter = new TableJson("villages", List.of(
+                    new EntryJson(null, null, "Hamlet", null, null, Arrays.asList("small", null), null, null, null)),
+                    List.of());
+
+            assertThatThrownBy(() -> generator.saveTable(aliceGm, alice, project, "villages", nullParameter))
+                    .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST))
+                    .hasMessageContaining("villages, row 1: parameter 2 is null");
+        }
+
+        @Test
+        void withANullAreUploadedToBeFixed_ratherThanBreakingTheProject() {
+            GeneratorUploadResult result = generator.upload(aliceGm, alice, project, files(
+                    "towns.json", TOWNS,
+                    "ports.json", "{\"table\": {\"name\": \"ports\", \"entries\": [{\"result\": \"x\", \"attributes\": {\"a\": null}}]}}"),
+                    false);
+
+            assertThat(result.toFix()).containsExactly("ports: ports, row 1: attribute a is null");
+            assertThat(generator.roll(aliceGm, alice, project, new GeneratorRollRequest("towns", 1, null, null)))
+                    .singleElement().satisfies(r -> assertThat(r.result()).isIn("Hamlet", "Port"));
+        }
+
+        @Test
+        void storedWithANullBeforeItWasRefused_giveABadRequestNamingTheTable() {
+            generator.upload(aliceGm, alice, project, files("towns.json", TOWNS), false);
+            tableRows.save(new GeneratorTable(project, "ports",
+                    "{\"name\": \"ports\", \"entries\": [{\"result\": \"x\", \"attributes\": {\"a\": [null]}}]}"));
+
+            assertThatThrownBy(() -> generator.roll(aliceGm, alice, project,
+                    new GeneratorRollRequest("towns", 1, null, null)))
+                    .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.BAD_REQUEST))
+                    .hasMessageContaining("Table ports cannot be read");
+            // A campaign rolling on the project is told the same, which its derived values report rather than fail on
+            assertThatThrownBy(() -> generator.tablesOf(project))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("Table ports cannot be read");
+        }
+
+        @Test
+        void rollWithANullParameterInTheRequest() {
+            generator.upload(aliceGm, alice, project, files("towns.json", TOWNS), false);
+
+            assertThat(generator.roll(aliceGm, alice, project,
+                    new GeneratorRollRequest("towns", 1, Arrays.asList("big", null), null))).hasSize(1);
         }
 
         @Test

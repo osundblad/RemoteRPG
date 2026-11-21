@@ -5,6 +5,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import tools.jackson.databind.json.JsonMapper;
+
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -164,6 +166,79 @@ class TableValidatorTests {
             TableJson table = new TableJson("t", "dice", null, null, List.of(row("x")), List.of(), null);
 
             assertThat(validate(table).errors()).containsExactly("t: the type is weight or range, not dice");
+        }
+    }
+
+    /** A null in the JSON, where a row, sub-table, parameter or attribute value belongs, is an error that says where. */
+    @Nested
+    class Nulls {
+
+        private static final JsonMapper JSON = JsonMapper.builder().build();
+
+        private TableValidator.Result validateJson(String table) {
+            return validate(JSON.readValue(table, TableJson.class));
+        }
+
+        @Test
+        void aNullRowParameterIsAnError() {
+            assertThat(validateJson("""
+                    {"name": "t", "entries": [{"result": "x", "parameters": ["big", null]}]}
+                    """).errors()).containsExactly("t, row 1: parameter 2 is null");
+        }
+
+        @Test
+        void aNullTableParameterIsAnError() {
+            assertThat(validateJson("""
+                    {"name": "t", "parameters": [null], "entries": [{"result": "x"}]}
+                    """).errors()).containsExactly("t: parameter 1 is null");
+        }
+
+        @Test
+        void aNullAttributeValueIsAnError_inARowAndInTheTable() {
+            assertThat(validateJson("""
+                    {"name": "t", "attributes": {"a": ["x", null]}, "entries": [{"result": "x", "attributes": {"b": [null]}}]}
+                    """).errors()).containsExactly("t: attribute a, value 2 is null", "t, row 1: attribute b, value 1 is null");
+        }
+
+        @Test
+        void aNullAttributeIsAnError_inARowAndInTheTable() {
+            assertThat(validateJson("""
+                    {"name": "t", "attributes": {"a": null}, "entries": [{"result": "x", "attributes": {"b": null}}]}
+                    """).errors()).containsExactly("t: attribute a is null", "t, row 1: attribute b is null");
+        }
+
+        @Test
+        void aNullExpressionIsAnError() {
+            assertThat(validateJson("""
+                    {"name": "t", "entries": [{"result": "$1", "expressions": [null]}]}
+                    """).errors()).containsExactly("t, row 1: an expression is empty");
+        }
+
+        @Test
+        void aNullRowIsAnError_inAWeightAndARangeTable() {
+            assertThat(validateJson("""
+                    {"name": "t", "entries": [{"result": "x"}, null]}
+                    """).errors()).containsExactly("t, row 2 is null");
+            assertThat(validateJson("""
+                    {"name": "t", "type": "range", "entries": [null, {"range": "1-6", "result": "x"}]}
+                    """).errors()).containsExactly("t, row 1 is null");
+        }
+
+        @Test
+        void aNullSubTableIsAnError() {
+            assertThat(validateJson("""
+                    {"name": "t", "entries": [{"result": "x"}], "subTables": [null, {"name": "s", "entries": [{"result": "y"}]}]}
+                    """).errors()).containsExactly("t: sub-table 1 is null");
+        }
+
+        @Test
+        void tableNamesAreStoredAlsoWithANullSubTable() {
+            TableJson table = JSON.readValue("""
+                    {"name": "a t", "subTables": [null]}
+                    """, TableJson.class);
+
+            assertThat(table.withTableNames().name()).isEqualTo("a_t");
+            assertThat(table.withTableNames().subTables()).containsExactly((TableJson) null);
         }
     }
 }

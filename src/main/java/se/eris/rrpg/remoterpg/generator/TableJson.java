@@ -10,6 +10,8 @@ import se.eris.rrpg.remoterpg.generator.engine.table.WeightTable;
 import se.eris.rrpg.remoterpg.generator.engine.table.range.RangeTableEntry;
 import se.eris.rrpg.remoterpg.generator.engine.table.weight.WeightTableEntry;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -35,12 +37,17 @@ public record TableJson(String name,
     public static final String TYPE_RANGE = "range";
     public static final String DEFAULT_TYPE = TYPE_WEIGHT;
 
+    /** Lists keep a null element as written, so that {@link TableValidator} can say where it is rather than failing. */
     public TableJson {
         type = type == null ? DEFAULT_TYPE : type;
-        parameters = parameters == null ? List.of() : List.copyOf(parameters);
+        parameters = copy(parameters);
         attributes = attributes == null ? Map.of() : attributes;
-        entries = entries == null ? List.of() : List.copyOf(entries);
-        subTables = subTables == null ? List.of() : List.copyOf(subTables);
+        entries = copy(entries);
+        subTables = copy(subTables);
+    }
+
+    private static <T> List<T> copy(List<T> list) {
+        return list == null ? List.of() : Collections.unmodifiableList(new ArrayList<>(list));
     }
 
     public TableJson(String name, List<EntryJson> entries, List<TableJson> subTables) {
@@ -59,7 +66,7 @@ public record TableJson(String name,
     /** The table with its own and its sub-tables' names as {@link #tableName(String)} stores them. */
     public TableJson withTableNames() {
         return new TableJson(tableName(name), type, parameters, attributes, entries,
-                subTables.stream().map(TableJson::withTableNames).toList(), value);
+                subTables.stream().map(sub -> sub == null ? null : sub.withTableNames()).toList(), value);
     }
 
     public Table toModel() {

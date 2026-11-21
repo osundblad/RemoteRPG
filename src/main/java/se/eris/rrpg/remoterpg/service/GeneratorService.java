@@ -621,6 +621,11 @@ public class GeneratorService {
                 models.add(parse(table).toModel());
             } catch (IllegalArgumentException e) {
                 throw Errors.badRequest("Table %s: %s".formatted(table.getName(), e.getMessage()));
+            } catch (RuntimeException e) {
+                // Saved before a check that now refuses it (a null in a list, say): the table is at fault, not the
+                // server, and saving it again says what is wrong.
+                throw Errors.badRequest("Table %s cannot be read; open it and save it to see what is wrong"
+                        .formatted(table.getName()));
             }
         }
         return models;
