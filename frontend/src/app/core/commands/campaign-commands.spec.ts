@@ -1,0 +1,144 @@
+import { TestBed } from '@angular/core/testing';
+import { of } from 'rxjs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { boardSession } from '../../../testing/board-session';
+import { CampaignStat, DerivedValue, Participant } from '../models';
+import { RejoinKeysService } from '../rejoin-keys.service';
+import { CampaignCommands } from './campaign-commands';
+
+describe('CampaignCommands', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+
+  it('changes a rule, the players’ roles, the owner, and removes a player', async () => {
+    const { sent } = await boardSession();
+    const campaign = TestBed.inject(CampaignCommands);
+
+    campaign.updateSettings({ playersDraw: true });
+    campaign.setParticipantRole('p-cara', 'GM');
+    campaign.transferOwnership('p-cara');
+    campaign.removeParticipant('p-cara');
+
+    expect(sent).toEqual([
+      { destination: 'settings', body: { playersDraw: true } },
+      { destination: 'participant/p-cara/role', body: { role: 'GM' } },
+      { destination: 'participant/p-cara/owner', body: undefined },
+      { destination: 'participant/p-cara/remove', body: undefined },
+    ]);
+  });
+
+  it('shows the name the server saved for the campaign', async () => {
+    const renameSession = vi.fn(() => of({ name: 'Dark Woods' }));
+    const { store } = await boardSession({ api: { renameSession } });
+
+    await TestBed.inject(CampaignCommands).renameCampaign(' Dark Woods ');
+
+    expect(renameSession).toHaveBeenCalledWith('s1', ' Dark Woods ');
+    expect(store.board()?.sessionName).toBe('Dark Woods');
+    expect(store.me()?.sessionName).toBe('Dark Woods');
+  });
+
+  it('shows the states, hit points, skills and gear as the server saved them', async () => {
+    const api = {
+      saveCampaignStates: vi.fn(() => of([{ id: 'st1', name: 'Prone' }])),
+      saveHitPoints: vi.fn(() => of({ enabled: true })),
+      saveCampaignSkills: vi.fn(() => of([{ name: 'Dodge' }])),
+      saveCampaignGear: vi.fn(() => of([{ id: 'g1', name: 'Rope' }])),
+    };
+    const { store } = await boardSession({ api });
+    const campaign = TestBed.inject(CampaignCommands);
+
+    await campaign.saveCampaignStates([]);
+    await campaign.saveHitPoints({} as never);
+    await campaign.saveCampaignSkills([], true);
+    await campaign.saveCampaignGear([]);
+
+    expect(store.board()).toMatchObject({
+      states: [{ id: 'st1', name: 'Prone' }],
+      hitPoints: { enabled: true },
+      skills: [{ name: 'Dodge' }],
+      trackExperience: true,
+      gear: [{ id: 'g1', name: 'Rope' }],
+    });
+  });
+
+  it('keeps how modified stats show and the derived values unless they are saved with the stats', async () => {
+    const stats = [{ id: 'str', name: 'Strength', abbreviation: 'STR' }] as CampaignStat[];
+    const derived = [{ name: 'Move' }] as DerivedValue[];
+    const saveCampaignStats = vi.fn(() => of(stats));
+    const { store } = await boardSession({ api: { saveCampaignStats } });
+    const campaign = TestBed.inject(CampaignCommands);
+    store.board.update((b) => ({
+      ...b!,
+      statModifierStyle: 'STRUCK',
+      derivedValues: derived,
+      tablesProjectIds: ['p1'],
+    }));
+
+    await campaign.saveCampaignStats(stats);
+    expect(store.board()).toMatchObject({
+      stats,
+      statModifierStyle: 'STRUCK',
+      derivedValues: derived,
+      tablesProjectIds: ['p1'],
+    });
+
+    await campaign.saveCampaignStats(stats, 'DELTA', [], undefined);
+    expect(store.board()).toMatchObject({
+      statModifierStyle: 'DELTA',
+      derivedValues: [],
+      tablesProjectIds: [],
+    });
+    expect(saveCampaignStats).toHaveBeenLastCalledWith('s1', stats, 'DELTA', [], undefined);
+  });
+
+  it('loads the stats with how many sheets use each, and adds a member by email', async () => {
+    const counts = { stats: [], sheetCounts: { str: 2 } };
+    const api = { campaignStats: vi.fn(() => of(counts)), addMember: vi.fn(() => of(undefined)) };
+    await boardSession({ api });
+    const campaign = TestBed.inject(CampaignCommands);
+
+    expect(await campaign.loadCampaignStats()).toBe(counts);
+    await campaign.addMember('dan@example.com');
+
+    expect(api.addMember).toHaveBeenCalledWith('s1', 'dan@example.com');
+  });
+
+  it('shows the new join code everywhere', async () => {
+    const { store } = await boardSession({
+      api: { newJoinCode: () => of({ joinCode: 'NEWCODE9' }) },
+    });
+
+    await TestBed.inject(CampaignCommands).newJoinCode();
+
+    expect(store.me()?.joinCode).toBe('NEWCODE9');
+    expect(store.board()?.joinCode).toBe('NEWCODE9');
+  });
+
+  it('makes a link to come back as a participant, keeping the new key when it is the viewer’s own', async () => {
+    const rejoinKey = vi.fn((_s: string, id: string) =>
+      of({ rejoinKey: `key-${id}`, joinCode: 'CODE1234' }),
+    );
+    await boardSession({ api: { rejoinKey } });
+    const campaign = TestBed.inject(CampaignCommands);
+    const keys = TestBed.inject(RejoinKeysService);
+    const cara = { id: 'p-cara', displayName: 'Cara Ann' } as Participant;
+    const gwen = { id: 'p-gm', displayName: 'Gwen' } as Participant;
+
+    const link = await campaign.rejoinLink(cara);
+    expect(link).toBe(`${location.origin}/#/join/CODE1234?key=key-p-cara&name=Cara+Ann`);
+    expect(keys.get('CODE1234')?.rejoinKey).not.toBe('key-p-cara');
+
+    await campaign.rejoinLink(gwen);
+    expect(keys.get('CODE1234')).toMatchObject({
+      rejoinKey: 'key-p-gm',
+      displayName: 'Gwen',
+      role: 'GM',
+      sessionId: 's1',
+    });
+  });
+});

@@ -1,0 +1,60 @@
+import { TestBed } from '@angular/core/testing';
+import { of } from 'rxjs';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { boardSession } from '../../../testing/board-session';
+import { LibraryImage } from '../models';
+import { CampaignImages } from './campaign-images';
+
+describe('CampaignImages', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    localStorage.clear();
+    sessionStorage.clear();
+  });
+
+  it('lists the campaign’s pictures of each kind', async () => {
+    const sessionImages = vi.fn((_s: string, type: string) => of([{ id: type }]));
+    await boardSession({ api: { sessionImages } });
+    const images = TestBed.inject(CampaignImages);
+
+    expect(await images.listBackgroundImages()).toEqual([{ id: 'BACKGROUND' }]);
+    expect(await images.listTokenImages()).toEqual([{ id: 'TOKEN' }]);
+    expect(await images.listObjectImages()).toEqual([{ id: 'OBJECT' }]);
+    expect(sessionImages.mock.calls.map((c) => c[0])).toEqual(['s1', 's1', 's1']);
+  });
+
+  it('describes a library picture used in the campaign as the campaign picture it now is', async () => {
+    vi.setSystemTime(new Date('2026-11-21T08:00:00Z'));
+    const useLibraryImage = vi.fn(() => of({ imageId: 'img-9' }));
+    await boardSession({ api: { useLibraryImage } });
+    const image = { id: 'lib-1', name: 'Oak', contentType: 'image/webp' } as LibraryImage;
+
+    const used = await TestBed.inject(CampaignImages).useLibraryImage(image, 'OBJECT');
+
+    expect(useLibraryImage).toHaveBeenCalledWith('s1', 'lib-1', 'OBJECT');
+    expect(used).toEqual({
+      id: 'img-9',
+      name: 'Oak',
+      folder: 'Library',
+      type: 'OBJECT',
+      contentType: 'image/webp',
+      createdAt: '2026-11-21T08:00:00.000Z',
+    });
+  });
+
+  it('uploads a picture, as a token’s unless told otherwise', async () => {
+    const uploadImage = vi.fn(() => of({ imageId: 'img-3' }));
+    await boardSession({ api: { uploadImage } });
+    const images = TestBed.inject(CampaignImages);
+    const file = new File(['png'], 'orc.png');
+
+    expect(await images.uploadImage(file)).toBe('img-3');
+    await images.uploadImage(file, 'OBJECT');
+
+    expect(uploadImage.mock.calls).toEqual([
+      ['s1', file, 'TOKEN'],
+      ['s1', file, 'OBJECT'],
+    ]);
+  });
+});

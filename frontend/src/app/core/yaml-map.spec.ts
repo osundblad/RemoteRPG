@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest';
+import { readYamlMap } from './yaml-map';
+
+describe('readYamlMap', () => {
+  it('reads a map, a key given twice keeping its last value, with the document for its comments', () => {
+    const read = readYamlMap('# Pip\nname: Pip\nhp: 9\nhp: 11\n', 'A sheet file is a map.');
+
+    expect(read.ok).toBe(true);
+    if (read.ok) {
+      expect(read.file).toEqual({ name: 'Pip', hp: 11 });
+      expect(read.doc.toString()).toContain('# Pip');
+    }
+  });
+
+  it('refuses a file that is no map, saying what it must be', () => {
+    expect(readYamlMap('- Pip\n- Ada\n', 'A sheet file is a map.')).toEqual({
+      ok: false,
+      problems: ['A sheet file is a map.'],
+    });
+  });
+
+  it('refuses a file that is not YAML, with the first line of each problem', () => {
+    const read = readYamlMap('name: [Pip\n', 'A sheet file is a map.');
+
+    expect(read.ok).toBe(false);
+    if (!read.ok) {
+      expect(read.problems.length).toBeGreaterThan(0);
+      expect(read.problems.every((p) => !p.includes('\n'))).toBe(true);
+    }
+  });
+
+  it('refuses a file whose aliases would take too much memory to read', () => {
+    const lines = ['a: &a [x, x, x, x, x, x, x, x, x, x]'];
+    for (let i = 0; i < 12; i++) {
+      const prev = String.fromCharCode(97 + i);
+      const next = String.fromCharCode(98 + i);
+      lines.push(`${next}: &${next} [${Array(10).fill(`*${prev}`).join(', ')}]`);
+    }
+
+    expect(readYamlMap(lines.join('\n'), 'A map.')).toEqual({
+      ok: false,
+      problems: ['The file uses its aliases (*name) too often to be read.'],
+    });
+  });
+});
