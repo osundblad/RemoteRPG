@@ -368,8 +368,13 @@ public class SessionController {
     public List<CampaignStatDto> updateStats(@PathVariable UUID sessionId,
                                              @RequestBody UpdateCampaignStatsRequest request, Principal principal,
                                              HttpServletRequest http) {
+        List<CampaignStatDto> before = campaignStats.list(sessionId);
         BoardEvent event = campaignStats.update(Principals.from(principal), sessionId, request, owners.of(http));
         publisher.publish(sessionId, event);
+        BoardEvent layout = sheetLayouts.statsRenamed(sessionId, before, event.stats());
+        if (layout != null) {
+            publisher.publish(sessionId, layout);
+        }
         characterSheets.refreshSheets(sessionId).forEach(publisher::publishSheet);
         return event.stats();
     }

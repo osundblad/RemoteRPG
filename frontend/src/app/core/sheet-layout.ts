@@ -1,5 +1,6 @@
 import {
   CampaignSkill,
+  CampaignStat,
   SheetLayout,
   SheetLayoutBlock,
   SheetLayoutGroup,
@@ -380,4 +381,104 @@ export function columnsOf(layout: SheetLayout, part: string, columns: number): S
 /** Whether a node is in a row, where its width counts. */
 export function inRow(layout: SheetLayout, path: LayoutPath): boolean {
   return path.length > 0 && nodeAt(layout, path.slice(0, -1))?.kind === 'row';
+}
+
+/** The order the layout's stats block shows the stats in (abbreviations), or null for the campaign's own. */
+export function statOrder(layout: SheetLayout): string[] | null {
+  const path = pathOf(layout, 'stats');
+  const stats = path ? (nodeAt(layout, path) as SheetLayoutBlock) : null;
+  return stats?.order?.length ? stats.order : null;
+}
+
+/**
+ * The campaign's stats in the order the stats block shows them: those it names first (by abbreviation, ignoring
+ * case), then the rest in the campaign's order.
+ */
+export function orderedStats<T extends Pick<CampaignStat, 'abbreviation'>>(
+  stats: readonly T[],
+  order: readonly string[] | null,
+): T[] {
+  if (!order?.length) {
+    return [...stats];
+  }
+  const rank = new Map(order.map((a, i) => [a.toLowerCase(), i]));
+  const placed = stats
+    .filter((s) => rank.has(s.abbreviation.toLowerCase()))
+    .sort(
+      (a, b) => rank.get(a.abbreviation.toLowerCase())! - rank.get(b.abbreviation.toLowerCase())!,
+    );
+  return [...placed, ...stats.filter((s) => !rank.has(s.abbreviation.toLowerCase()))];
+}
+
+/**
+ * The layout with the stats block showing the stats in {@code order} (abbreviations); an order that is the
+ * campaign's own ({@code campaign}) is left out.
+ */
+export function withStatOrder(
+  layout: SheetLayout,
+  order: readonly string[],
+  campaign: readonly string[],
+): SheetLayout {
+  const path = pathOf(layout, 'stats');
+  if (!path) {
+    return layout;
+  }
+  const own = order.length === campaign.length && order.every((a, i) => a === campaign[i]);
+  return replacedAt(layout, path, (node) => {
+    const { order: _order, ...rest } = node as SheetLayoutBlock;
+    return own ? rest : { ...rest, order: [...order] };
+  });
+}
+
+/**
+ * The layout with the stat {@code moved} put before or after the stat {@code target} in the stats block, given the
+ * order the block shows them in now.
+ */
+export function moveStat(
+  layout: SheetLayout,
+  shown: readonly string[],
+  campaign: readonly string[],
+  moved: string,
+  target: string,
+  after: boolean,
+): SheetLayout {
+  if (moved === target) {
+    return layout;
+  }
+  const order = shown.filter((a) => a !== moved);
+  const at = order.indexOf(target);
+  if (at < 0) {
+    return layout;
+  }
+  order.splice(after ? at + 1 : at, 0, moved);
+  return withStatOrder(layout, order, campaign);
+}
+
+/**
+ * The layout with the row or column at {@code path} going the other way: its parts side by side ({@code row}) or one
+ * below the other ({@code column}). For the sheet itself (the empty path), which is always a column, rows put all
+ * its parts in one row, which wraps, and a column takes them out of it again.
+ */
+export function withKind(
+  layout: SheetLayout,
+  path: LayoutPath,
+  kind: SheetLayoutGroup['kind'],
+): SheetLayout {
+  if (path.length) {
+    return replacedAt(layout, path, (node) => (node.kind === 'block' ? node : { ...node, kind }));
+  }
+  const only = layout.children.length === 1 ? layout.children[0] : null;
+  if (kind === 'row') {
+    return only?.kind === 'row' ? layout : { ...layout, children: [row(layout.children)] };
+  }
+  return only?.kind === 'row' && !only.size ? { ...layout, children: only.children } : layout;
+}
+
+/** How the parts at {@code path} go: the sheet itself counts as rows when all of it is in one row. */
+export function kindOf(layout: SheetLayout, path: LayoutPath): SheetLayoutGroup['kind'] {
+  if (!path.length) {
+    return layout.children.length === 1 && layout.children[0].kind === 'row' ? 'row' : 'column';
+  }
+  const node = nodeAt(layout, path);
+  return node && node.kind !== 'block' ? node.kind : 'column';
 }

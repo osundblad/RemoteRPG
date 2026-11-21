@@ -238,13 +238,16 @@ export interface SheetLayoutSize {
 /**
  * A part of the sheet in a layout: {@code description}, {@code stats}, {@code skills} (the skills of the groups not
  * placed on their own), {@code skills:<group name>}, {@code hp}, {@code gear} or {@code weapons}. {@code columns} is
- * how many of its items go on a line (missing: as many as fit, or one per line in lists).
+ * how many of its items go on a line (missing: as many as fit, or one per line in lists). The stats block's
+ * {@code order} is the stats' abbreviations in the order it shows them; those not in it come after, in the campaign's
+ * order (missing: the campaign's order).
  */
 export interface SheetLayoutBlock {
   kind: 'block';
   part: string;
   columns?: number | null;
   size?: SheetLayoutSize | null;
+  order?: string[] | null;
 }
 
 /** Parts of a sheet layout side by side ({@code row}, wrapping when there is no room) or one below the other. */

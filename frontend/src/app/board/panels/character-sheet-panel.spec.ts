@@ -1556,6 +1556,21 @@ describe('CharacterSheetPanel', () => {
       expect(headings(root)).toEqual(['Weapons', 'Stats', 'Skills', 'Hit points']);
     });
 
+    it('shows the stats in the order of the layout', async () => {
+      const { root, fixture, settle } = await create();
+      const shown = () =>
+        [...root.querySelectorAll('.stats .abbreviation')].map((a) => a.textContent?.trim());
+      expect(shown()).toEqual(['STR', 'POW']);
+
+      fixture.componentRef.setInput('layout', {
+        kind: 'column',
+        children: [{ kind: 'block', part: 'stats', order: ['POW'] }],
+      });
+      await settle();
+
+      expect(shown()).toEqual(['POW', 'STR']);
+    });
+
     it("shows a skill group placed on its own with its skills, and the others' under Skills", async () => {
       loadSheet.mockResolvedValue(
         sheet({

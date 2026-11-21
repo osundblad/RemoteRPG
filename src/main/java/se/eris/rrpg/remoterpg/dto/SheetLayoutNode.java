@@ -9,12 +9,14 @@ import java.util.List;
  * side, a {@code column} of nodes one below the other, or a {@code block} showing one part of the sheet. The layout
  * itself is a column. A block's {@code part} is {@code description}, {@code stats}, {@code skills} (the skills outside
  * the groups placed on their own), {@code skills:<group name>}, {@code hp}, {@code gear} or {@code weapons}; its
- * {@code columns} is how many of its items go on a line (0 or missing: as many as fit). {@code size} is how wide the
- * node is in a row (missing: an equal share); in a column every node is as wide as the column. Groups have
- * {@code children}, blocks do not.
+ * {@code columns} is how many of its items go on a line (0 or missing: as many as fit), and the stats block's
+ * {@code order} the stats' abbreviations in the order it shows them (those not in it after them, in the campaign's
+ * order). {@code size} is how wide the node is in a row (missing: an equal share); in a column every node is as wide
+ * as the column. Groups have {@code children}, blocks do not.
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
-public record SheetLayoutNode(String kind, String part, Integer columns, Size size, List<SheetLayoutNode> children) {
+public record SheetLayoutNode(String kind, String part, Integer columns, Size size, List<String> order,
+                              List<SheetLayoutNode> children) {
 
     public static final String ROW = "row";
     public static final String COLUMN = "column";
@@ -33,11 +35,25 @@ public record SheetLayoutNode(String kind, String part, Integer columns, Size si
     }
 
     public static SheetLayoutNode block(String part, Integer columns, Size size) {
-        return new SheetLayoutNode(BLOCK, part, columns, size, null);
+        return block(part, columns, size, null);
+    }
+
+    public static SheetLayoutNode block(String part, Integer columns, Size size, List<String> order) {
+        return new SheetLayoutNode(BLOCK, part, columns, size, order, null);
     }
 
     public static SheetLayoutNode group(String kind, Size size, List<SheetLayoutNode> children) {
-        return new SheetLayoutNode(kind, null, null, size, children);
+        return new SheetLayoutNode(kind, null, null, size, null, children);
+    }
+
+    /** This block showing another part, with its options. */
+    public SheetLayoutNode withPart(String newPart) {
+        return new SheetLayoutNode(kind, newPart, columns, size, order, children);
+    }
+
+    /** This block with the stats in another order (null: the campaign's). */
+    public SheetLayoutNode withOrder(List<String> newOrder) {
+        return new SheetLayoutNode(kind, part, columns, size, newOrder, children);
     }
 
     /** Whether this is a row or a column. */

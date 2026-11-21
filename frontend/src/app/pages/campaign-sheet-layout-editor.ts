@@ -14,13 +14,16 @@ import {
   hasColumns,
   inRow,
   isSkillsPart,
+  kindOf,
   LayoutPath,
   MAX_BLOCK_COLUMNS,
   MAX_FIXED_WIDTH,
   MAX_SHARE,
   MIN_FIXED_WIDTH,
   movePart,
+  moveStat,
   nodeAt,
+  orderedStats,
   partLabel,
   partsOf,
   pathOf,
@@ -30,6 +33,8 @@ import {
   removePart,
   sizeAt,
   skillGroups,
+  statOrder,
+  withKind,
 } from '../core/sheet-layout';
 import { valueOf } from '../ui/dom-events';
 import { SaveBar } from '../ui/save-bar';
@@ -39,8 +44,9 @@ import { SaveRun } from './save-run';
 /** What is chosen in the designer: a part's block, or a row or column by where it is. */
 type Selection = { part: string } | { path: LayoutPath };
 
-/** The type of a dragged part on the page's drags, so only the designer's own drops count. */
+/** The types of a dragged part and a dragged stat on the page's drags, so only the designer's own drops count. */
 const DRAG_TYPE = 'application/x-rrpg-sheet-part';
+const STAT_DRAG_TYPE = 'application/x-rrpg-sheet-stat';
 
 /** How wide the preview is: as the Sheet section on the board, or as the sheet window. */
 type PreviewWidth = 'panel' | 'window';
@@ -52,8 +58,10 @@ const SAMPLE_ITEMS = 8;
 /**
  * GM: lays out the campaign's sheets, as in a simple UI designer. The sheet is drawn as boxes, one per part, in its
  * rows and columns as wide as they will be; a box is dragged by its grip onto another's left, right, top or bottom
- * edge to go there, or onto the sheet's bottom to go last. A box chosen (clicked) gets its width in its row and its
- * items' columns in the bar above; Alt and the arrow keys move a box among the parts of its row or column, and Delete
+ * edge to go there, or onto the sheet's bottom to go last. A box chosen (clicked) gets its width in its row, its
+ * items' columns, and whether the parts around it go one below the other or side by side, in the bar above; the stats
+ * in the Stats box are dragged among each other (or moved with Alt and the arrow keys) to change the order the sheets
+ * show them in. Alt and the arrow keys move a box among the parts of its row or column, and Delete
  * takes a skill group off the sheet (its skills go back into Skills). The sections always stay on the sheet. Edited as
  * a draft and saved for the whole campaign; Default layout puts the sections back one below the other.
  */
@@ -64,7 +72,8 @@ const SAMPLE_ITEMS = 8;
     <p class="hint">
       Drag a part by its grip onto another part's edge to put it beside, above or below it; a row
       wraps when its parts do not fit, as in the narrow Sheet section on the board. Choose a part to
-      set its width and columns; Alt+arrow keys move it, Delete takes a skill group off.
+      set its width and columns, and whether the parts around it go in a column or a row; Alt+arrow
+      keys move it, Delete takes a skill group off. Drag the stats in Stats to reorder them.
     </p>
     <div class="toolbar">
       <div class="widths" role="group" aria-label="Preview width">
@@ -112,6 +121,15 @@ const SAMPLE_ITEMS = 8;
     @if (selectedNode(); as node) {
       <div class="settings" role="group" [attr.aria-label]="'Settings of ' + selectedName()">
         <strong>{{ selectedName() }}</strong>
+        @if (arrangePath(); as path) {
+          <label>
+            {{ arrangeLabel() }}
+            <select [value]="kindOf(draft(), path)" (change)="arrange(path, valueOf($event))">
+              <option value="column">Column, one below the other</option>
+              <option value="row">Row, side by side</option>
+            </select>
+          </label>
+        }
         @if (selectedInRow()) {
           <label>
             Width
@@ -175,7 +193,12 @@ const SAMPLE_ITEMS = 8;
     }
 
     <div class="preview-frame">
-      <div class="preview" aria-label="Sheet layout" role="group" [style.width.px]="previewWidth()">
+      <div
+        class="preview"
+        aria-label="Sheet layout"
+        role="group"
+        [style.max-width.px]="previewWidth()"
+      >
         <ng-container *ngTemplateOutlet="layoutNode; context: { $implicit: draft(), path: [] }" />
         <div
           class="last"
@@ -217,11 +240,35 @@ const SAMPLE_ITEMS = 8;
             >
             <span class="label">{{ partLabel(node.part) }}</span>
           </div>
-          <div class="items" [class.list]="node.part !== 'stats'">
-            @for (item of sampleOf(node.part); track $index) {
-              <span class="item">{{ item }}</span>
-            }
-          </div>
+          @if (node.part === 'stats') {
+            <div class="items" role="list" aria-label="Order of the stats">
+              @for (stat of shownStats(); track stat) {
+                <span
+                  class="item stat"
+                  role="listitem"
+                  tabindex="0"
+                  draggable="true"
+                  [class.dragged]="statDragged() === stat"
+                  [attr.data-drop]="
+                    statDrop()?.stat === stat ? (statDrop()!.after ? 'after' : 'before') : null
+                  "
+                  [title]="'Drag ' + stat + ' before or after another stat, or Alt+arrow keys'"
+                  (dragstart)="statDragStart($event, stat)"
+                  (dragend)="statDragEnd()"
+                  (dragover)="statDragOver($event, stat)"
+                  (drop)="statDropOn($event, stat)"
+                  (keydown)="statKey($event, stat)"
+                  >{{ stat }}</span
+                >
+              }
+            </div>
+          } @else {
+            <div class="items list">
+              @for (item of sampleOf(node.part); track $index) {
+                <span class="item">{{ item }}</span>
+              }
+            </div>
+          }
         </div>
       } @else {
         <div
@@ -308,6 +355,7 @@ const SAMPLE_ITEMS = 8;
       margin-bottom: var(--space-sm);
     }
     .preview {
+      width: 100%;
       display: flex;
       flex-direction: column;
       gap: var(--space-sm);
@@ -412,6 +460,22 @@ const SAMPLE_ITEMS = 8;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+    .stat {
+      padding: 0 var(--space-2xs);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      text-align: center;
+      cursor: grab;
+    }
+    .stat.dragged {
+      opacity: 0.5;
+    }
+    .stat[data-drop='before'] {
+      box-shadow: inset 3px 0 0 var(--accent);
+    }
+    .stat[data-drop='after'] {
+      box-shadow: inset -3px 0 0 var(--accent);
+    }
     .last {
       padding: var(--space-xs);
       text-align: center;
@@ -446,12 +510,16 @@ export class CampaignSheetLayoutEditor {
   protected readonly dragged = signal<string | null>(null);
   protected readonly drop = signal<{ part: string; side: DropSide } | null>(null);
   protected readonly overLast = signal(false);
+  /** The stat being dragged in the Stats box, and which stat it would go before or after. */
+  protected readonly statDragged = signal<string | null>(null);
+  protected readonly statDrop = signal<{ stat: string; after: boolean } | null>(null);
 
   protected readonly cellStyle = cellStyle;
   protected readonly partLabel = partLabel;
   protected readonly hasColumns = hasColumns;
   protected readonly groupOfPart = groupOfPart;
   protected readonly valueOf = valueOf;
+  protected readonly kindOf = kindOf;
   protected readonly maxShare = MAX_SHARE;
   protected readonly minFixed = MIN_FIXED_WIDTH;
   protected readonly maxFixed = MAX_FIXED_WIDTH;
@@ -484,6 +552,39 @@ export class CampaignSheetLayoutEditor {
       ? partLabel(node.part)
       : `The ${node.kind} of ${placedParts(node).map(partLabel).join(', ')}`;
   });
+  /**
+   * The row or column whose parts the bar arranges: the one chosen, or the one around the chosen part (the sheet
+   * itself at the top).
+   */
+  protected readonly arrangePath = computed<LayoutPath | null>(() => {
+    const path = this.selectedPath();
+    const node = this.selectedNode();
+    if (!path || !node) {
+      return null;
+    }
+    return node.kind === 'block' ? path.slice(0, -1) : path;
+  });
+  protected readonly arrangeLabel = computed(() => {
+    const path = this.arrangePath();
+    if (!path) {
+      return '';
+    }
+    if (this.selectedNode()?.kind !== 'block') {
+      return 'Its parts in a';
+    }
+    return path.length ? 'The parts around it in a' : "The sheet's parts in a";
+  });
+  /** The campaign's stats by abbreviation, in their order and as the Stats box shows them. */
+  private readonly campaignStats = computed(() =>
+    (this.board.board()?.stats ?? []).map((s) => s.abbreviation),
+  );
+  protected readonly shownStats = computed(() =>
+    orderedStats(
+      this.campaignStats().map((abbreviation) => ({ abbreviation })),
+      statOrder(this.draft()),
+    ).map((s) => s.abbreviation),
+  );
+
   protected readonly selectedInRow = computed(() => {
     const path = this.selectedPath();
     return !!path && inRow(this.draft(), path);
@@ -513,7 +614,6 @@ export class CampaignSheetLayoutEditor {
     const hitPoints: HitPoints | undefined = board?.hitPoints;
     const table = hitPoints?.tables[0];
     return {
-      stats: (board?.stats ?? []).map((s) => s.abbreviation),
       skills,
       hp: [
         'Total HP',
@@ -527,8 +627,6 @@ export class CampaignSheetLayoutEditor {
     let items: string[];
     if (isSkillsPart(part)) {
       items = samples.skills.get(part) ?? ['Skill', 'Skill'];
-    } else if (part === 'stats') {
-      items = samples.stats.length ? samples.stats : ['STR', 'DEX'];
     } else if (part === 'hp') {
       items = samples.hp;
     } else if (part === 'gear') {
@@ -695,6 +793,68 @@ export class CampaignSheetLayoutEditor {
       this.putLast(dragged);
     }
     this.dragEnd();
+  }
+
+  protected arrange(path: LayoutPath, kind: string): void {
+    this.change(withKind(this.draft(), path, kind === 'row' ? 'row' : 'column'));
+  }
+
+  protected statDragStart(event: DragEvent, stat: string): void {
+    event.stopPropagation();
+    event.dataTransfer?.setData(STAT_DRAG_TYPE, stat);
+    if (event.dataTransfer) {
+      event.dataTransfer.effectAllowed = 'move';
+    }
+    this.statDragged.set(stat);
+  }
+
+  protected statDragEnd(): void {
+    this.statDragged.set(null);
+    this.statDrop.set(null);
+  }
+
+  /** Over a stat: the half the pointer is on says whether the dragged stat goes before or after it. */
+  protected statDragOver(event: DragEvent, stat: string): void {
+    const dragged = this.statDragged();
+    if (!dragged || dragged === stat) {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    this.statDrop.set({ stat, after: event.clientX > rect.left + rect.width / 2 });
+  }
+
+  protected statDropOn(event: DragEvent, stat: string): void {
+    const dragged = this.statDragged();
+    const drop = this.statDrop();
+    event.preventDefault();
+    event.stopPropagation();
+    if (dragged && drop?.stat === stat) {
+      this.change(
+        moveStat(this.draft(), this.shownStats(), this.campaignStats(), dragged, stat, drop.after),
+      );
+    }
+    this.statDragEnd();
+  }
+
+  /** Alt and the arrow keys move a stat one place back or on; the box's own keys are left alone. */
+  protected statKey(event: KeyboardEvent, stat: string): void {
+    const back = event.key === 'ArrowLeft' || event.key === 'ArrowUp';
+    const on = event.key === 'ArrowRight' || event.key === 'ArrowDown';
+    event.stopPropagation();
+    if (!event.altKey || (!back && !on)) {
+      return;
+    }
+    event.preventDefault();
+    const shown = this.shownStats();
+    const target = shown[shown.indexOf(stat) + (back ? -1 : 1)];
+    if (target) {
+      this.change(moveStat(this.draft(), shown, this.campaignStats(), stat, target, on));
+      setTimeout(() =>
+        document.querySelector<HTMLElement>(`.stat[title^="Drag ${CSS.escape(stat)} "]`)?.focus(),
+      );
+    }
   }
 
   protected useDefault(): void {

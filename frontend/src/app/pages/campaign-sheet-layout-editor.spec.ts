@@ -171,6 +171,72 @@ describe('CampaignSheetLayoutEditor', () => {
     );
   });
 
+  it('reorders the stats in the Stats box by dragging one onto another, and with Alt and the arrows', async () => {
+    const { box, settle, button } = await create();
+    const stats = () =>
+      [...box('Stats').querySelectorAll<HTMLElement>('.stat')].map((s) => s.textContent?.trim());
+    const stat = (name: string) =>
+      [...box('Stats').querySelectorAll<HTMLElement>('.stat')].find(
+        (s) => s.textContent?.trim() === name,
+      )!;
+    expect(stats()).toEqual(['STR', 'POW']);
+
+    const str = stat('STR');
+    str.getBoundingClientRect = () => new DOMRect(0, 0, 40, 20);
+    stat('POW').dispatchEvent(new Event('dragstart', { bubbles: true }));
+    str.dispatchEvent(new MouseEvent('dragover', { bubbles: true, clientX: 5, clientY: 10 }));
+    await settle();
+    expect(str.dataset['drop']).toBe('before');
+    str.dispatchEvent(new MouseEvent('drop', { bubbles: true, clientX: 5, clientY: 10 }));
+    await settle();
+    expect(stats()).toEqual(['POW', 'STR']);
+    expect(button('Save').disabled).toBe(false);
+
+    stat('POW').dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'ArrowRight', altKey: true, bubbles: true }),
+    );
+    await settle();
+    expect(stats()).toEqual(['STR', 'POW']);
+    // Back in the campaign's order: nothing to save.
+    expect(button('Save').disabled).toBe(true);
+  });
+
+  it('puts the parts around the chosen one in a row or a column, columns first', async () => {
+    const { root, box, settle } = await create(column([row([block('stats'), block('hp')])]));
+    const arrange = () =>
+      [...root.querySelectorAll<HTMLLabelElement>('.settings label')]
+        .find((l) => l.textContent?.includes(' in a'))
+        ?.querySelector('select') as HTMLSelectElement;
+
+    box('Stats').click();
+    await settle();
+    expect(arrange().value).toBe('row');
+    arrange().value = 'column';
+    arrange().dispatchEvent(new Event('change'));
+    await settle();
+    expect(root.querySelector('.group .group')?.getAttribute('data-layout')).toBe('column');
+
+    box('Weapons').click();
+    await settle();
+    expect(root.querySelector('.settings label')?.textContent).toContain("The sheet's parts in a");
+    expect(arrange().value).toBe('column');
+    arrange().value = 'row';
+    arrange().dispatchEvent(new Event('change'));
+    await settle();
+    expect(
+      root.querySelector('.preview > .group > .cell > .group')?.getAttribute('data-layout'),
+    ).toBe('row');
+  });
+
+  it('fits the preview in the page, no wider than the sheet window', async () => {
+    const { root, button, settle } = await create();
+    const preview = root.querySelector<HTMLElement>('.preview')!;
+    expect(preview.style.maxWidth).toBe('940px');
+    button('Panel').click();
+    await settle();
+    expect(preview.style.maxWidth).toBe('320px');
+  });
+
   it('saves the layout for everybody, and the default one as none', async () => {
     const { box, button, grip, drag } = await create(column([block('weapons')]));
     expect(button('Save').disabled).toBe(true); // what is saved, with the rest below it

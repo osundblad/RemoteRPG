@@ -8,7 +8,10 @@ import {
   DEFAULT_LAYOUT,
   effectiveLayout,
   inRow,
+  kindOf,
   movePart,
+  moveStat,
+  orderedStats,
   partLabel,
   partsOf,
   pathOf,
@@ -19,7 +22,9 @@ import {
   row,
   sizeAt,
   skillGroups,
+  statOrder,
   tidied,
+  withKind,
 } from './sheet-layout';
 
 const skills: CampaignSkill[] = [
@@ -208,6 +213,56 @@ describe('sheet layouts', () => {
       expect(pathOf(withRow, 'gear')).toBeNull();
       expect(inRow(withRow, [0, 1])).toBe(true);
       expect(inRow(withRow, [0])).toBe(false);
+    });
+  });
+
+  describe('stats order', () => {
+    const stats = ['STR', 'DEX', 'CON', 'INT'].map((abbreviation) => ({ abbreviation }));
+    const campaign = stats.map((s) => s.abbreviation);
+
+    it('shows the stats it names first, ignoring case, then the rest in the campaign order', () => {
+      expect(orderedStats(stats, ['int', 'STR', 'LCK']).map((s) => s.abbreviation)).toEqual([
+        'INT',
+        'STR',
+        'DEX',
+        'CON',
+      ]);
+      expect(orderedStats(stats, null)).toEqual(stats);
+    });
+
+    it("moves a stat before or after another, and forgets an order that is the campaign's own", () => {
+      const sheet = column([block('stats', 2), block('hp')]);
+      const moved = moveStat(sheet, campaign, campaign, 'INT', 'DEX', false);
+      expect(statOrder(moved)).toEqual(['STR', 'INT', 'DEX', 'CON']);
+      expect(moved.children[0]).toEqual({
+        ...block('stats', 2),
+        order: ['STR', 'INT', 'DEX', 'CON'],
+      });
+
+      const back = moveStat(moved, statOrder(moved)!, campaign, 'INT', 'CON', true);
+      expect(back).toEqual(sheet);
+      expect(statOrder(sheet)).toBeNull();
+    });
+  });
+
+  describe('rows and columns', () => {
+    it('turn a row into a column and back', () => {
+      const sheet = column([row([block('stats'), block('hp')]), block('gear')]);
+      const turned = withKind(sheet, [0], 'column');
+      expect(turned.children[0]).toEqual(column([block('stats'), block('hp')]));
+      expect(kindOf(turned, [0])).toBe('column');
+      expect(withKind(turned, [0], 'row')).toEqual(sheet);
+    });
+
+    it("put all of the sheet's parts in one row, and take them out of it again", () => {
+      const sheet = column([block('stats'), row([block('hp'), block('gear')])]);
+      expect(kindOf(sheet, [])).toBe('column');
+
+      const rows = withKind(sheet, [], 'row');
+      expect(rows).toEqual(column([row([block('stats'), row([block('hp'), block('gear')])])]));
+      expect(kindOf(rows, [])).toBe('row');
+      expect(withKind(rows, [], 'row')).toEqual(rows);
+      expect(withKind(rows, [], 'column')).toEqual(sheet);
     });
   });
 });

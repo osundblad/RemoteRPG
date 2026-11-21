@@ -32,7 +32,7 @@ const SECTION_OF_NAME = new Map<string, string>([
   ['hp', 'hp'],
 ]);
 const GROUP_KEYS = ['row', 'column'];
-const OPTION_KEYS = ['columns', 'width'];
+const OPTION_KEYS = ['columns', 'width', 'order'];
 
 /**
  * A sheet layout as the {@code sheet layout} of a campaign settings file: its rows and blocks one below the other, e.g.
@@ -40,7 +40,7 @@ const OPTION_KEYS = ['columns', 'width'];
  * <pre>
  * sheet layout:
  *   - row:
- *       - stats: { columns: 2, width: 2 }
+ *       - stats: { columns: 2, width: 2, order: [CON, STR] }
  *       - Combat: { width: 240px }
  *   - weapons
  *   - row: [hit points, gear]
@@ -48,7 +48,7 @@ const OPTION_KEYS = ['columns', 'width'];
  *
  * A block is its section's name (description, stats, skills, hit points, gear, weapons) or its skill group's name, with
  * its options when it has any: {@code columns} for its items and {@code width} in a row, a share of the row (a number),
- * {@code auto} or pixels ({@code 240px}). A row or column with a width has it next to its list. A skill group called
+ * {@code auto} or pixels ({@code 240px}); the stats' {@code order} lists abbreviations, the rest after them. A row or column with a width has it next to its list. A skill group called
  * as a section is {@code skills:} and its name.
  */
 export function sheetLayoutToFile(layout: SheetLayout): unknown[] {
@@ -62,6 +62,7 @@ function entryOf(node: SheetLayoutNode): unknown {
     const options = {
       ...(node.columns ? { columns: node.columns } : {}),
       ...(width !== null ? { width } : {}),
+      ...(node.order?.length ? { order: node.order } : {}),
     };
     return Object.keys(options).length ? { [name]: options } : name;
   }
@@ -204,7 +205,30 @@ class LayoutReader {
         this.ignored.push(`${name} columns ${String(n)}`);
       }
     }
-    return block(part, columns, this.size(record['width'], name));
+    const order = this.order(record['order'], part, name);
+    const read = block(part, columns, this.size(record['width'], name));
+    return order ? { ...read, order } : read;
+  }
+
+  /** The stats' order: abbreviations, each once; the server leaves out those the campaign does not have. */
+  private order(value: unknown, part: string, name: string): string[] | null {
+    if (value === undefined || value === null) {
+      return null;
+    }
+    const list = Array.isArray(value) ? value : null;
+    if (
+      part !== 'stats' ||
+      !list ||
+      !list.every((a) => typeof a === 'string' || typeof a === 'number')
+    ) {
+      this.ignored.push(`${name} order`);
+      return null;
+    }
+    const seen = new Set<string>();
+    const order = list
+      .map((a) => String(a).trim())
+      .filter((a) => a && !seen.has(a.toLowerCase()) && seen.add(a.toLowerCase()));
+    return order.length ? order : null;
   }
 
   private partOf(name: string): string | null {

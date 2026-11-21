@@ -29,6 +29,21 @@ describe('sheet layouts in settings files', () => {
     expect(ignored).toEqual([]);
   });
 
+  it("write and read the stats' order, each once, only for the stats", () => {
+    const ordered = column([{ ...block('stats', 2), order: ['CON', 'STR'] }]);
+    expect(sheetLayoutToFile(ordered)).toEqual([{ stats: { columns: 2, order: ['CON', 'STR'] } }]);
+
+    const ignored: string[] = [];
+    expect(
+      sheetLayoutFromFile(
+        [{ stats: { order: ['CON', 'con', 'STR'] } }, { hp: { order: ['STR'] } }],
+        [],
+        ignored,
+      ),
+    ).toEqual(column([{ ...block('stats'), order: ['CON', 'STR'] }, block('hp')]));
+    expect(ignored).toEqual(['hp order']);
+  });
+
   it('read section and group names ignoring case, and hp for hit points', () => {
     expect(sheetLayoutFromFile(['HP', 'combat', 'Skills: combat'], ['Combat'], [])).toEqual(
       column([block('hp'), block('skills:Combat')]),

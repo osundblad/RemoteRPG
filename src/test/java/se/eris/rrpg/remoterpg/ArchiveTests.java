@@ -658,9 +658,10 @@ class ArchiveTests {
                 new CampaignSkillDto(null, "Combat", true), new CampaignSkillDto(null, "Dodge", false))));
         SheetLayoutNode layout = SheetLayoutNode.group(SheetLayoutNode.COLUMN, null, List.of(
                 SheetLayoutNode.group(SheetLayoutNode.ROW, null, List.of(
-                        SheetLayoutNode.block("stats", 2, null),
-                        SheetLayoutNode.block("skills:Combat", null, new SheetLayoutNode.Size("fixed", 240)))),
-                SheetLayoutNode.block("weapons", null, null)));
+                        SheetLayoutNode.block("skills:Combat", null, new SheetLayoutNode.Size("fixed", 240)),
+                        SheetLayoutNode.block("hp", null, null))),
+                SheetLayoutNode.block("weapons", null, null),
+                SheetLayoutNode.block("stats", null, null, List.of("CHA", "STR"))));
         sheetLayouts.update(gm, sessionId, layout);
 
         SessionInfo imported = importArchive(new ByteArrayInputStream(export(sessionId)));

@@ -169,7 +169,11 @@ On the **Campaign** page, open **Sheet layout**. It draws the sheet as boxes, on
   put it last. **Back into Skills** (or Delete on its box) takes a group off again; the sections always stay.
 - **Click a box** to set its **Columns** (stats, skills and gear: how many of its items go on a line) and, in a row,
   its **Width**: a share of the row (2 is twice as wide as 1), as wide as needed, or a fixed number of pixels.
-  **Its row** (or **Its column**) chooses the row around it, for that row's width in a row around it.
+  **Its row** (or **Its column**) chooses the row around it, for that row's width in a row around it. **The parts
+  around it in a** switches the row or column it is in between a **column** (one below the other, the usual) and a
+  **row** (side by side); for a part at the top it is the whole sheet, whose parts then all go in one row that wraps.
+- **The stats** in the Stats box can be dragged before or after each other (or moved with Alt+arrow keys) to change
+  the order the sheets show them in. The campaign's own order of the stats, in its list and in files, stays.
 - **Alt+arrow keys** on a box move it among the parts of its row or column, and out of it at either end.
 - **Save** keeps it for everybody, **Revert** goes back to what is saved, and **Default layout** to the sections one
   below the other.
@@ -196,7 +200,8 @@ sheet layout:
 ```
 
 A part is a section's name (`description`, `stats`, `skills`, `hit points`, `gear`, `weapons`) or a skill group's
-name (`skills:` and the name for a group called like a section). Its `columns` puts its items in columns, and its
+name (`skills:` and the name for a group called like a section). The stats' `order` lists abbreviations, e.g.
+`stats: { columns: 2, order: [CON, STR] }`; those not in it come after them. Its `columns` puts its items in columns, and its
 `width` is a share of its row (a number, 1 when left out), `auto` or pixels (`240px`); a `column` of parts can stand in
 a row. Upload rules without a `sheet layout` goes back to the usual one.
 

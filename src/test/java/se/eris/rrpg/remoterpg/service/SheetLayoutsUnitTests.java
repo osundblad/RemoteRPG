@@ -17,7 +17,8 @@ class SheetLayoutsUnitTests {
 
     private final InMemorySheetLayoutStore store = new InMemorySheetLayoutStore();
     private final SheetLayouts layouts = new SheetLayouts(store,
-            mock(se.eris.rrpg.remoterpg.repository.CampaignSkillRepository.class));
+            mock(se.eris.rrpg.remoterpg.repository.CampaignSkillRepository.class),
+            mock(se.eris.rrpg.remoterpg.repository.CampaignStatRepository.class));
     private final UUID sessionId = UUID.randomUUID();
 
     private static SheetLayoutNode column(SheetLayoutNode... children) {
@@ -43,12 +44,14 @@ class SheetLayoutsUnitTests {
 
     @Test
     void groupsRenamedAtOnceSwapTheirBlocks() {
-        store.save(sessionId, column(row(block("skills:A", 2, null), block("skills:B", null, null))));
+        store.save(sessionId, column(row(block("skills:A", 2, null), block("skills:B", null, null)),
+                block("stats", null, null, List.of("POW"))));
 
         layouts.renameGroups(sessionId, Map.of("A", "B", "B", "A"));
 
         assertThat(store.find(sessionId)).contains(
-                column(row(block("skills:B", 2, null), block("skills:A", null, null))));
+                column(row(block("skills:B", 2, null), block("skills:A", null, null)),
+                        block("stats", null, null, List.of("POW"))));
     }
 
     @Test

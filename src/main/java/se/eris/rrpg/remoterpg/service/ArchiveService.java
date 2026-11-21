@@ -433,7 +433,8 @@ public class ArchiveService {
                 .map(s -> s == null ? null : new CampaignSkillDto(null, s.name(), s.group()))
                 .toList());
         sheetLayouts.addTo(sessionId, archive.sheetLayout(), listOf(archive.skills()).stream()
-                .filter(s -> s != null && s.group()).map(s -> s.name().trim()).collect(Collectors.toSet()));
+                        .filter(s -> s != null && s.group()).map(s -> s.name().trim()).collect(Collectors.toSet()),
+                campaignStats.list(sessionId).stream().map(CampaignStatDto::abbreviation).toList());
         Map<String, UUID> statIds = campaignStats.list(sessionId).stream()
                 .collect(Collectors.toMap(campaignStatDto -> campaignStatDto.abbreviation().toLowerCase(Locale.ROOT), CampaignStatDto::id,
                         (a, _) -> a));

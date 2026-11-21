@@ -4,16 +4,22 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import se.eris.rrpg.remoterpg.domain.CampaignSkill;
+import se.eris.rrpg.remoterpg.domain.CampaignStat;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.CampaignStatDto;
 import se.eris.rrpg.remoterpg.dto.SheetLayoutNode;
 import se.eris.rrpg.remoterpg.dto.SheetLayoutNode.Size;
 import se.eris.rrpg.remoterpg.repository.CampaignSkillRepository;
+import se.eris.rrpg.remoterpg.repository.CampaignStatRepository;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -39,10 +45,12 @@ public class SheetLayouts {
 
     private final SheetLayoutStore store;
     private final CampaignSkillRepository skills;
+    private final CampaignStatRepository stats;
 
-    public SheetLayouts(SheetLayoutStore store, CampaignSkillRepository skills) {
+    public SheetLayouts(SheetLayoutStore store, CampaignSkillRepository skills, CampaignStatRepository stats) {
         this.store = store;
         this.skills = skills;
+        this.stats = stats;
     }
 
     /** The campaign's layout, or null for the default one. */
@@ -53,14 +61,18 @@ public class SheetLayouts {
     /** GM: saves the campaign's layout (null: back to the default) and returns the event telling everybody. */
     public BoardEvent update(ParticipantPrincipal actor, UUID sessionId, SheetLayoutNode layout) {
         Authorization.requireGm(actor, sessionId);
-        SheetLayoutNode checked = checked(layout, groupNames(sessionId));
+        SheetLayoutNode checked = checked(layout, groupNames(sessionId),
+                stats.findBySessionIdOrderBySortOrder(sessionId).stream().map(CampaignStat::getAbbreviation).toList());
         afterCommit(() -> save(sessionId, checked));
         return BoardEvent.sheetLayoutChanged(checked);
     }
 
-    /** Puts a layout from an archive into a new campaign, after checking it as a save is checked. */
-    public void addTo(UUID sessionId, SheetLayoutNode layout, Set<String> groupNames) {
-        SheetLayoutNode checked = checked(layout, groupNames);
+    /**
+     * Puts a layout from an archive into a new campaign, after checking it as a save is checked, against the
+     * archive's skill groups and stats.
+     */
+    public void addTo(UUID sessionId, SheetLayoutNode layout, Set<String> groupNames, List<String> statAbbreviations) {
+        SheetLayoutNode checked = checked(layout, groupNames, statAbbreviations);
         afterCommit(() -> save(sessionId, checked));
     }
 
@@ -79,6 +91,44 @@ public class SheetLayouts {
         }
         afterCommit(() -> store.save(sessionId, changed));
         return BoardEvent.sheetLayoutChanged(changed);
+    }
+
+    /**
+     * The campaign's stats were saved, {@code before} as they were: a stat whose abbreviation changed keeps its place
+     * in the stats block. Returns the event telling everybody, or null when the layout's order has none of them.
+     */
+    public BoardEvent statsRenamed(UUID sessionId, List<CampaignStatDto> before, List<CampaignStatDto> after) {
+        SheetLayoutNode layout = get(sessionId);
+        if (layout == null) {
+            return null;
+        }
+        Map<UUID, String> was = new HashMap<>();
+        before.forEach(s -> was.put(s.id(), s.abbreviation()));
+        Map<String, String> renamed = new LinkedHashMap<>();
+        for (CampaignStatDto stat : after) {
+            String old = was.get(stat.id());
+            if (old != null && !old.equals(stat.abbreviation())) {
+                renamed.put(old.toLowerCase(Locale.ROOT), stat.abbreviation());
+            }
+        }
+        if (renamed.isEmpty()) {
+            return null;
+        }
+        SheetLayoutNode changed = reordered(layout, renamed);
+        if (changed.equals(layout)) {
+            return null;
+        }
+        store.save(sessionId, changed);
+        return BoardEvent.sheetLayoutChanged(changed);
+    }
+
+    private static SheetLayoutNode reordered(SheetLayoutNode node, Map<String, String> renamed) {
+        if (SheetLayoutNode.BLOCK.equals(node.kind())) {
+            return node.order() == null ? node : node.withOrder(node.order().stream()
+                    .map(a -> renamed.getOrDefault(a.toLowerCase(Locale.ROOT), a)).toList());
+        }
+        return SheetLayoutNode.group(node.kind(), node.size(), node.children() == null ? List.of()
+                : node.children().stream().map(child -> reordered(child, renamed)).toList());
     }
 
     /** The campaign is gone: so is its layout. */
@@ -108,7 +158,7 @@ public class SheetLayouts {
      * The layout as stored: checked, with what does not matter left out (a block's columns when automatic, a size in a
      * column…) so equal layouts are stored alike. Null stays null.
      */
-    static SheetLayoutNode checked(SheetLayoutNode layout, Set<String> groupNames) {
+    static SheetLayoutNode checked(SheetLayoutNode layout, Set<String> groupNames, List<String> statAbbreviations) {
         if (layout == null) {
             return null;
         }
@@ -118,7 +168,7 @@ public class SheetLayouts {
         if (count(layout) > MAX_NODES) {
             throw Errors.badRequest("A sheet layout can have at most " + MAX_NODES + " rows, columns and blocks");
         }
-        return new Check(groupNames).node(layout, 1, false);
+        return new Check(groupNames, statAbbreviations).node(layout, 1, false);
     }
 
     /** How many rows, columns and blocks the layout has. */
@@ -136,10 +186,13 @@ public class SheetLayouts {
     private static final class Check {
 
         private final Set<String> groupNames;
+        /** The campaign's stats by their abbreviation in lower case. */
+        private final Map<String, String> stats = new LinkedHashMap<>();
         private final Set<String> placed = new HashSet<>();
 
-        Check(Set<String> groupNames) {
+        Check(Set<String> groupNames, List<String> statAbbreviations) {
             this.groupNames = groupNames;
+            statAbbreviations.forEach(a -> stats.put(a.toLowerCase(Locale.ROOT), a));
         }
 
         SheetLayoutNode node(SheetLayoutNode node, int depth, boolean inRow) {
@@ -148,7 +201,9 @@ public class SheetLayouts {
             }
             Size size = inRow ? size(node.size()) : null;
             if (SheetLayoutNode.BLOCK.equals(node.kind())) {
-                return SheetLayoutNode.block(part(node.part()), columns(node.columns()), size);
+                String part = part(node.part());
+                return SheetLayoutNode.block(part, columns(node.columns()), size,
+                        "stats".equals(part) ? order(node.order()) : null);
             }
             if (!node.isGroup()) {
                 throw Errors.badRequest("A sheet layout has rows, columns and blocks, not " + node.kind());
@@ -177,6 +232,25 @@ public class SheetLayouts {
                 throw Errors.badRequest("A sheet layout places " + part + " twice");
             }
             return part;
+        }
+
+        /**
+         * The stats block's order as the campaign spells its abbreviations, each once; one the campaign does not have
+         * (taken away since) is left out, and the order is left out when it is the campaign's own.
+         */
+        private List<String> order(List<String> order) {
+            if (order == null) {
+                return null;
+            }
+            List<String> known = new ArrayList<>();
+            for (String abbreviation : order) {
+                String stat = abbreviation == null ? null : stats.get(abbreviation.trim().toLowerCase(Locale.ROOT));
+                if (stat != null && !known.contains(stat)) {
+                    known.add(stat);
+                }
+            }
+            List<String> campaigns = new ArrayList<>(stats.values());
+            return known.isEmpty() || campaigns.subList(0, known.size()).equals(known) ? null : known;
         }
 
         private static Integer columns(Integer columns) {
@@ -223,7 +297,7 @@ public class SheetLayouts {
                     part = GROUP_PREFIX + to;
                 }
             }
-            return placed.add(part) ? SheetLayoutNode.block(part, node.columns(), node.size()) : null;
+            return placed.add(part) ? node.withPart(part) : null;
         }
         List<SheetLayoutNode> children = new ArrayList<>();
         for (SheetLayoutNode child : node.children() == null ? List.<SheetLayoutNode>of() : node.children()) {

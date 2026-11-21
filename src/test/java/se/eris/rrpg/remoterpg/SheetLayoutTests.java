@@ -23,7 +23,10 @@ import se.eris.rrpg.remoterpg.dto.SheetLayoutNode;
 import se.eris.rrpg.remoterpg.dto.SheetLayoutNode.Size;
 import se.eris.rrpg.remoterpg.dto.UpdateCampaignSkillsRequest;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.dto.CampaignStatDto;
+import se.eris.rrpg.remoterpg.dto.UpdateCampaignStatsRequest;
 import se.eris.rrpg.remoterpg.service.CampaignSkills;
+import se.eris.rrpg.remoterpg.service.CampaignStats;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.SheetLayoutStore;
 import se.eris.rrpg.remoterpg.service.SheetLayouts;
@@ -56,6 +59,8 @@ class SheetLayoutTests {
     SheetLayoutStore store;
     @Autowired
     CampaignSkills campaignSkills;
+    @Autowired
+    CampaignStats campaignStats;
     @Autowired
     PlayerFilter filter;
     @Autowired
@@ -141,7 +146,7 @@ class SheetLayoutTests {
                 Arguments.of(column(row()), "needs something"),
                 Arguments.of(column(row(column(row(column(block("stats", null, null)))))), "4 deep"),
                 Arguments.of(group(SheetLayoutNode.COLUMN, null, many), "at most 60"),
-                Arguments.of(column(new SheetLayoutNode("grid", null, null, null, null)), "not grid"));
+                Arguments.of(column(new SheetLayoutNode("grid", null, null, null, null, null)), "not grid"));
     }
 
     @ParameterizedTest
@@ -172,6 +177,41 @@ class SheetLayoutTests {
         // A group the layout does not place changes nothing in it.
         list.set(2, new CampaignSkillDto(list.get(2).id(), "Learning", true));
         assertThat(campaignSkills.update(gm, sessionId, new UpdateCampaignSkillsRequest(list)).layout()).isNull();
+    }
+
+    @Test
+    void theStatsBlockKeepsItsOrderOfTheStats_asTheCampaignSpellsThem_withoutStatsItNoLongerHas() {
+        List<String> abbreviations = sessions.snapshot(gm, sessionId).stats().stream()
+                .map(CampaignStatDto::abbreviation).toList();
+        String first = abbreviations.getFirst();
+        String last = abbreviations.getLast();
+
+        SheetLayoutNode saved = sheetLayouts.update(gm, sessionId, column(
+                block("stats", 2, null, List.of(last.toLowerCase(), "LCK", first, last)),
+                block("hp", null, null, List.of(first)))).sheetLayout();
+
+        assertThat(saved).isEqualTo(column(block("stats", 2, null, List.of(last, first)), block("hp", null, null)));
+        // The campaign's own order needs no order of the block's.
+        assertThat(sheetLayouts.update(gm, sessionId,
+                column(block("stats", null, null, abbreviations.subList(0, 2)))).sheetLayout())
+                .isEqualTo(column(block("stats", null, null)));
+    }
+
+    @Test
+    void aStatWhoseAbbreviationChangesKeepsItsPlaceInTheStatsBlock() {
+        List<CampaignStatDto> before = sessions.snapshot(gm, sessionId).stats();
+        CampaignStatDto last = before.getLast();
+        sheetLayouts.update(gm, sessionId, column(block("stats", null, null, List.of(last.abbreviation()))));
+        List<CampaignStatDto> renamed = new ArrayList<>(before);
+        renamed.set(renamed.size() - 1, new CampaignStatDto(last.id(), last.name(), "LUK"));
+        List<CampaignStatDto> after = campaignStats.update(gm, sessionId,
+                new UpdateCampaignStatsRequest(renamed, null, null, null)).stats();
+
+        BoardEvent event = sheetLayouts.statsRenamed(sessionId, before, after);
+
+        assertThat(event.sheetLayout()).isEqualTo(column(block("stats", null, null, List.of("LUK"))));
+        assertThat(sessions.snapshot(player, sessionId).sheetLayout()).isEqualTo(event.sheetLayout());
+        assertThat(sheetLayouts.statsRenamed(sessionId, after, after)).isNull();
     }
 
     @Test

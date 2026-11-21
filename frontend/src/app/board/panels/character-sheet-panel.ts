@@ -31,9 +31,11 @@ import {
   effectiveLayout,
   groupOfPart,
   isSkillsPart,
+  orderedStats,
   partLabel,
   placedParts,
   skillGroups,
+  statOrder,
 } from '../../core/sheet-layout';
 import {
   downloadText,
@@ -562,7 +564,11 @@ export class CharacterSheetPanel {
 
   /** The stats with their values from the sheet, with the temporary modifiers and with the gear that is on. */
   protected readonly statRows = computed(() =>
-    statRowsOf(this.sheet(), this.stats(), this.modifiers.edits()),
+    statRowsOf(
+      this.sheet(),
+      orderedStats(this.stats(), statOrder(this.tree())),
+      this.modifiers.edits(),
+    ),
   );
   /** The weapons, each with the row of the sheet's skill it is used with (by name, ignoring case; null: none). */
   protected readonly weaponRows = computed(() =>
