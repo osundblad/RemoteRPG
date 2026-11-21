@@ -284,6 +284,25 @@ describe('applyEvent', () => {
     ).toBeNull();
   });
 
+  it("sets the panel's own layout with the full sheet's, and back to following it", () => {
+    const layout = {
+      id: 'sheet',
+      kind: 'box' as const,
+      orientation: 'column' as const,
+      children: [],
+    };
+    const sheetPanelLayout = { ...layout, id: 'panel' };
+    const state = applyEvent(
+      empty,
+      event({ type: 'SHEET_LAYOUT_CHANGED', sheetLayout: layout, sheetPanelLayout }),
+    );
+    expect(state.sheetPanelLayout).toEqual(sheetPanelLayout);
+    expect(
+      applyEvent(state, event({ type: 'SHEET_LAYOUT_CHANGED', sheetLayout: layout }))
+        .sheetPanelLayout,
+    ).toBeNull();
+  });
+
   it('removes a token', () => {
     const state = applyEvent(
       applyEvent(empty, event({ type: 'TOKEN_ADDED', token })),

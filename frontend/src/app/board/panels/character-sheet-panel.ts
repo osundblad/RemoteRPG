@@ -31,6 +31,7 @@ import {
   effectiveLayout,
   hpOfPart,
   isSkillsPart,
+  leftOut,
   orderedStats,
   partLabel,
   placedItems,
@@ -137,8 +138,8 @@ interface PendingHp {
           class="ellipsis editable"
           tabindex="0"
           [title]="name() + ': double-click to edit the sheet'"
-          (dblclick)="editRequested.emit()"
-          (keydown.f2)="editRequested.emit()"
+          (dblclick)="requestEdit()"
+          (keydown.f2)="requestEdit()"
         >
           {{ name() }}
         </legend>
@@ -147,7 +148,7 @@ interface PendingHp {
           class="corner icon"
           aria-label="Edit sheet"
           title="Edit the sheet: description, stats, skills, hit points, gear and weapons"
-          (click)="editRequested.emit()"
+          (click)="requestEdit()"
         >
           <app-icon name="edit" [size]="14" />
         </button>
@@ -369,6 +370,13 @@ interface PendingHp {
             }
           }
         </ng-template>
+        @if (inFullSheet().length) {
+          <p class="more">
+            <button type="button" class="link" (click)="openWindow()">
+              {{ inFullSheet().join(', ') }}: in the full sheet
+            </button>
+          </p>
+        }
       } @else if (!problems().length) {
         <p class="hint">Loading...</p>
       }
@@ -479,6 +487,10 @@ interface PendingHp {
       font-size: var(--text-xs);
       font-variant-numeric: tabular-nums;
     }
+    .more {
+      margin: 0;
+      font-size: var(--text-sm);
+    }
     .actions {
       display: flex;
       flex-wrap: wrap;
@@ -514,6 +526,13 @@ export class CharacterSheetPanel {
   /** Shows the button that opens the sheet in a window of its own (not in that window itself). */
   readonly canOpenWindow = input(false);
   /** In the sheet designer: draws every component, empty ones too, with the selection and the drop marked. */
+  /** The Sheet panel's own layout (null: it shows the full sheet's), used where {@link view} is the panel. */
+  readonly panelLayout = input<SheetLayout | null | undefined>(null);
+  /**
+   * Where the sheet is shown: the Sheet panel, whose own layout shows only what it places and whose pencil opens the
+   * full sheet's window to edit, or the window, the full sheet.
+   */
+  readonly view = input<'panel' | 'window'>('window');
   readonly design = input(false);
   readonly selected = input<ReadonlySet<string>>(new Set());
   readonly drop = input<{ id: string; side: DropSide } | null>(null);
@@ -593,13 +612,28 @@ export class CharacterSheetPanel {
     () => this.trackExperience() && !!this.sheet()?.skills.some((s) => s.heldExperience),
   );
 
-  /** The layout the sheet is drawn with: the campaign's, with whatever it leaves out below it. */
-  protected readonly tree = computed(() =>
-    effectiveLayout(this.layout(), {
-      stats: this.stats(),
-      skills: this.skills(),
-      hitPoints: this.hitPoints(),
-    }),
+  /** In the panel with a layout of its own: it shows only what it places, the rest is in the full sheet. */
+  private readonly ownPanel = computed(() => this.view() === 'panel' && !!this.panelLayout());
+  /**
+   * The layout the sheet is drawn with: the panel's own, as it is; else the full sheet's, with whatever it leaves out
+   * below it.
+   */
+  protected readonly tree = computed(() => {
+    const catalog = { stats: this.stats(), skills: this.skills(), hitPoints: this.hitPoints() };
+    return this.ownPanel()
+      ? effectiveLayout(this.panelLayout(), catalog, { complete: false })
+      : effectiveLayout(this.layout(), catalog);
+  });
+  /**
+   * The sections the panel's own layout leaves to the full sheet that have something on this sheet; in the designer,
+   * every one, as it designs for all sheets.
+   */
+  protected readonly inFullSheet = computed(() =>
+    this.ownPanel()
+      ? leftOut(this.tree())
+          .filter((name) => this.design() || this.shownNode({ id: name, kind: 'part', part: name }))
+          .map(partLabel)
+      : [],
   );
   /** What the layout places on its own, which the sections then leave out. */
   private readonly placed = computed(() => placedItems(this.tree()));
@@ -659,6 +693,15 @@ export class CharacterSheetPanel {
     const placed = this.placed().hp;
     return this.allHpRows().filter((r) => !placed.has(hpKeyOf(r)));
   });
+
+  /** Edit sheet: in the window here; from the panel, in the full sheet's window, which opens with its form. */
+  protected requestEdit(): void {
+    if (this.view() === 'panel') {
+      this.actions.openSheetWindow(this.tokenId(), { edit: true });
+    } else {
+      this.editRequested.emit();
+    }
+  }
 
   /** Opens this sheet in a window of its own, over the board. */
   protected openWindow(): void {

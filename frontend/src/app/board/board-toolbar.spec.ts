@@ -8,7 +8,6 @@ import {
   TOOL_SECTIONS,
   toolDisplay,
 } from './board-toolbar';
-import { CharacterSheetPanel } from './panels/character-sheet-panel';
 import { SIDE_SECTIONS } from './panels/side-panel';
 import { ColorPalette } from './color-palette';
 import { BoardState } from '../core/board-state';
@@ -252,8 +251,8 @@ describe('BoardToolbar', () => {
     expect(fixture.componentInstance.dock.shown()).toBe('Sheet');
   });
 
-  it("is the one home of the sheets: the selected PC/NPC's sheet, which Edit sheet turns into a form", () => {
-    provideBoardActions(); // the sheet panel loads and saves through the board page's actions
+  it("shows the selected PC/NPC's sheet, whose Edit sheet opens the full sheet's window to edit", () => {
+    const actions = provideBoardActions(); // the sheet panel loads and saves through the board page's actions
     const { fixture } = create(true, false);
     const root = fixture.nativeElement as HTMLElement;
     fixture.componentRef.setInput('board', {
@@ -297,10 +296,9 @@ describe('BoardToolbar', () => {
     const edit = sheet.querySelector<HTMLButtonElement>('button[aria-label="Edit sheet"]')!;
     edit.click();
     fixture.detectChanges();
-    // The form itself, filled from the sheet once loaded, is the sheet panel's own (see its spec).
-    const panel = fixture.debugElement.query(By.directive(CharacterSheetPanel))
-      .componentInstance as CharacterSheetPanel;
-    expect(panel.editing()).toBe(true);
+    // Editing happens in the full sheet, in its window; the panel shows no form.
+    expect(actions.openSheetWindow).toHaveBeenCalledWith(expect.any(String), { edit: true });
+    expect(sheet.querySelector('app-character-sheet-form')).toBeNull();
   });
 
   it('hides when asked, as clicking the shown icon does', () => {

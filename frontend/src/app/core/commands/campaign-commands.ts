@@ -13,7 +13,7 @@ import {
   Participant,
   Role,
   SessionSettings,
-  SheetLayout,
+  SheetLayouts,
   SheetLayoutSource,
 } from '../models';
 import { BoardStore } from '../board.store';
@@ -111,14 +111,16 @@ export class CampaignCommands {
   }
 
   /**
-   * GM: saves how the campaign's sheets are laid out (null: the default layout). Rejects with the server's error when
-   * it is not accepted.
+   * GM: saves how the campaign's sheets are laid out: the full sheet (null: the default layout) and the Sheet panel
+   * (null: as the full sheet). Rejects with the server's error when they are not accepted.
    */
-  async saveSheetLayout(layout: SheetLayout | null): Promise<void> {
+  async saveSheetLayouts(layouts: SheetLayouts): Promise<void> {
     const saved = await firstValueFrom(
-      this.api.saveSheetLayout(this.store.requireSessionId(), layout),
+      this.api.saveSheetLayouts(this.store.requireSessionId(), layouts),
     );
-    this.store.board.update((board) => (board ? { ...board, sheetLayout: saved } : board));
+    this.store.board.update((board) =>
+      board ? { ...board, sheetLayout: saved.layout, sheetPanelLayout: saved.panelLayout } : board,
+    );
   }
 
   /** GM: the layouts of the GM's other campaigns (none without an account), to copy one into this campaign. */

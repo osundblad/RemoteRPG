@@ -27,8 +27,8 @@ import {
   SheetInput,
   StatModifierStyle,
   DerivedValue,
-  SheetLayout,
   SheetLayoutSource,
+  SheetLayouts,
 } from './models';
 
 /** Where the browser is sent to start the Google sign-in (a server redirect, not an XHR). */
@@ -501,11 +501,13 @@ export class ApiService {
     return this.http.get<SheetLayoutSource[]>(`/api/sessions/${sessionId}/sheet-layout/others`);
   }
 
-  /** GM: saves how the campaign's sheets are laid out (null: the default layout); answers with it as stored. */
-  saveSheetLayout(sessionId: string, layout: SheetLayout | null): Observable<SheetLayout | null> {
+  /** GM: saves how the campaign's sheets are laid out, the full sheet and the panel; answers with them as stored. */
+  saveSheetLayouts(sessionId: string, layouts: SheetLayouts): Observable<SheetLayouts> {
     return this.http
-      .put<{ layout: SheetLayout | null }>(`/api/sessions/${sessionId}/sheet-layout`, { layout })
-      .pipe(map((saved) => saved.layout ?? null));
+      .put<SheetLayouts>(`/api/sessions/${sessionId}/sheet-layout`, layouts)
+      .pipe(
+        map((saved) => ({ layout: saved.layout ?? null, panelLayout: saved.panelLayout ?? null })),
+      );
   }
 
   /** Every sheet the viewer may see: the GM all, a player those of the PCs they control. */

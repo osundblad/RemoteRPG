@@ -30,7 +30,8 @@ import java.util.UUID;
  * gear; those get none. {@code weapons}, the library's weapons, is missing from archives made before weapons.
  * {@code derivedValues} is missing from archives made before sheets had values worked out from their stats; those
  * get none. {@code sheetLayout} is how the sheets are laid out, missing (the default layout) from archives made before
- * sheets had layouts and from campaigns using the default.
+ * sheets had layouts and from campaigns using the default; {@code sheetPanelLayout}, the Sheet panel's,
+ * is missing (as the full sheet) from those made before it had one of its own.
  */
 public record CampaignArchive(
         int formatVersion,
@@ -53,7 +54,8 @@ public record CampaignArchive(
         List<GearEntry> gear,
         List<GearEntry> weapons,
         List<DerivedValue> derivedValues,
-        SheetLayoutNode sheetLayout) {
+        SheetLayoutNode sheetLayout,
+        SheetLayoutNode sheetPanelLayout) {
 
     public static final int FORMAT_VERSION = 1;
 

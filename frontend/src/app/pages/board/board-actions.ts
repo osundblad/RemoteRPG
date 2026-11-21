@@ -384,15 +384,35 @@ export class BoardActions {
   private readonly openSheets = signal<readonly string[]>([]);
   readonly sheetWindows: Signal<readonly string[]> = this.openSheets.asReadonly();
 
-  /** Opens a token's sheet in a window of its own, or brings its window to the front. */
-  openSheetWindow(tokenId: string): void {
+  /** The tokens whose sheet windows are to open their form (Edit sheet), until the window takes the request. */
+  private readonly editRequests = signal<ReadonlySet<string>>(new Set());
+  readonly sheetEditRequests: Signal<ReadonlySet<string>> = this.editRequests.asReadonly();
+
+  /**
+   * Opens a token's sheet in a window of its own, or brings its window to the front; with {@code edit} the window
+   * opens its form, as editing a character always happens in the full sheet.
+   */
+  openSheetWindow(tokenId: string, options: { edit?: boolean } = {}): void {
+    if (options.edit) {
+      this.editRequests.update((ids) => new Set([...ids, tokenId]));
+    }
     if (this.openSheets().at(-1) !== tokenId) {
       this.openSheets.update((ids) => [...ids.filter((id) => id !== tokenId), tokenId]);
     }
   }
 
+  /** The window of a token's sheet takes a request to open its form: whether there was one. */
+  takeEditRequest(tokenId: string): boolean {
+    if (!this.editRequests().has(tokenId)) {
+      return false;
+    }
+    this.editRequests.update((ids) => new Set([...ids].filter((id) => id !== tokenId)));
+    return true;
+  }
+
   closeSheetWindow(tokenId: string): void {
     this.openSheets.update((ids) => ids.filter((id) => id !== tokenId));
+    this.takeEditRequest(tokenId);
   }
 
   /** The real role: the GM's experience changes on a sheet are held back from the player until granted. */

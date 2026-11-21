@@ -8,12 +8,12 @@ import { placedParts } from '../core/sheet-layout';
 import { SheetDesignerPage } from './sheet-designer-page';
 
 describe('SheetDesignerPage', () => {
-  let saveSheetLayout: ReturnType<typeof vi.fn>;
+  let saveSheetLayouts: ReturnType<typeof vi.fn>;
   let ensureSheets: ReturnType<typeof vi.fn>;
   let otherSheetLayouts: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
-    saveSheetLayout = vi.fn(async () => undefined);
+    saveSheetLayouts = vi.fn(async () => undefined);
     ensureSheets = vi.fn(async () => undefined);
     otherSheetLayouts = vi.fn(async () => []);
   });
@@ -56,7 +56,7 @@ describe('SheetDesignerPage', () => {
           }),
           sheets: signal([orcSheet]),
           ensureSheets,
-          saveSheetLayout,
+          saveSheetLayouts,
           otherSheetLayouts,
         }),
       ],
@@ -124,10 +124,11 @@ describe('SheetDesignerPage', () => {
     expect(page.hasUnsavedChanges()).toBe(true);
     button('Save').click();
     await settle();
-    expect(saveSheetLayout.mock.calls[0][0].children[1]).toMatchObject({
+    expect(saveSheetLayouts.mock.calls[0][0].layout.children[1]).toMatchObject({
       part: 'stats',
       columns: 2,
     });
+    expect(saveSheetLayouts.mock.calls[0][0].panelLayout).toBeNull();
   });
 
   it('adds a component from the palette after the chosen one, or at the end of the sheet', async () => {
@@ -283,7 +284,7 @@ describe('SheetDesignerPage', () => {
     expect(page.draft().children[0].id).toBe('description');
     button('Save').click();
     await settle();
-    expect(saveSheetLayout).toHaveBeenCalledWith(null);
+    expect(saveSheetLayouts).toHaveBeenCalledWith({ layout: null, panelLayout: null });
 
     button('Revert').click();
     await settle();
@@ -296,6 +297,7 @@ describe('SheetDesignerPage', () => {
       {
         sessionId: 'other',
         name: 'Tomb',
+        panelLayout: null,
         layout: {
           id: 'x',
           kind: 'box',
@@ -322,8 +324,8 @@ describe('SheetDesignerPage', () => {
     expect(placedParts(preset)).toEqual(['stats', 'weapons']);
     expect(placedParts(page.draft()).filter((p) => p === 'stats')).toHaveLength(1);
 
-    const copy = [...root.querySelectorAll<HTMLSelectElement>('.toolbar select')].find((s) =>
-      s.textContent?.includes('the layout of'),
+    const copy = [...root.querySelectorAll<HTMLSelectElement>('.tabs select')].find((s) =>
+      s.textContent?.includes('the layouts of'),
     )!;
     copy.value = 'other';
     copy.dispatchEvent(new Event('change'));
@@ -331,7 +333,7 @@ describe('SheetDesignerPage', () => {
 
     expect(placedParts(page.draft()).slice(0, 2)).toEqual(['weapons', 'stat:STR']);
     expect(root.querySelector('[role=status]')?.textContent).toContain(
-      'Copied the layout of Tomb. Left out, as this campaign does not have them: Lore.',
+      'Took the layouts of Tomb. Left out, as this campaign does not have them: Lore.',
     );
     expect(copy.value).toBe('');
     button('Undo').click();
@@ -351,5 +353,128 @@ describe('SheetDesignerPage', () => {
     await settle();
 
     expect(ids()).toEqual(['weapons', 'description', 'stats', 'skills', 'hp', 'gear']);
+  });
+
+  describe('two layouts', () => {
+    const tab = (root: HTMLElement, label: string) =>
+      [...root.querySelectorAll<HTMLButtonElement>('[role=tab]')].find(
+        (t) => t.textContent?.trim() === label,
+      )!;
+
+    it('designs the panel on a tab of its own, following the full sheet until it is changed', async () => {
+      const { root, settle, page, node, press, button } = await create();
+      tab(root, 'Panel').click();
+      await settle();
+      expect(root.textContent).toContain("The panel shows the full sheet's layout");
+      expect(root.querySelector<HTMLElement>('.sheet')!.style.width).toBe('320px');
+      expect(button('Follow the full sheet').disabled).toBe(true);
+
+      node('gear').click();
+      await settle();
+      await press('Delete');
+      // The panel has a layout of its own now, without Gear, which the full sheet keeps.
+      const pageDrafts = page as unknown as {
+        full: { draft: () => SheetLayout };
+        panel: { draft: () => SheetLayout | null };
+      };
+      expect(placedParts(pageDrafts.panel.draft()!)).not.toContain('gear');
+      expect(placedParts(pageDrafts.full.draft())).toContain('gear');
+      expect(root.querySelector('.more')?.textContent).toContain('Gear/Effects: in the full sheet');
+
+      button('Save').click();
+      await settle();
+      const saved = saveSheetLayouts.mock.calls[0][0];
+      expect(saved.layout).toBeNull();
+      expect(placedParts(saved.panelLayout)).toEqual([
+        'description',
+        'stats',
+        'skills',
+        'hp',
+        'weapons',
+      ]);
+
+      button('Follow the full sheet').click();
+      await settle();
+      expect(pageDrafts.panel.draft()).toBeNull();
+      await press('z', { ctrlKey: true });
+      expect(pageDrafts.panel.draft()).not.toBeNull();
+
+      tab(root, 'Full sheet').click();
+      await settle();
+      expect(root.querySelector<HTMLElement>('.sheet')!.style.width).toBe('960px');
+      expect(button('Default layout')).toBeTruthy();
+    });
+
+    it('starts both layouts from a template, undone in each tab', async () => {
+      const { root, settle, page } = await create();
+      const drafts = page as unknown as {
+        full: { draft: () => SheetLayout };
+        panel: { draft: () => SheetLayout | null };
+      };
+      const select = [...root.querySelectorAll<HTMLSelectElement>('.tabs select')].find((s) =>
+        s.textContent?.includes('a template'),
+      )!;
+      select.value = 'system:Drakar & Demoner';
+      select.dispatchEvent(new Event('change'));
+      await settle();
+
+      expect(drafts.full.draft().children[0]).toMatchObject({ kind: 'box', orientation: 'row' });
+      expect(drafts.panel.draft()).not.toBeNull();
+      // This campaign has neither the skill groups of Drakar & Demoner nor its stat abbreviations' damage bonus.
+      expect(root.querySelector('[role=status]')?.textContent).toContain(
+        'Took the template Drakar & Demoner. Left out',
+      );
+      expect(root.querySelector('[role=status]')?.textContent).toContain('Uppfattning');
+      expect(select.value).toBe('');
+
+      select.value = 'compact-panel';
+      select.dispatchEvent(new Event('change'));
+      await settle();
+      expect(placedParts(drafts.panel.draft()!)).toEqual(['stats', 'hp', 'weapons']);
+    });
+
+    it('downloads both layouts as a file, and takes them from a layout or rules file', async () => {
+      const { root, settle, page, button } = await create();
+      const drafts = page as unknown as {
+        full: { draft: () => SheetLayout };
+        panel: { draft: () => SheetLayout | null };
+      };
+      const written: string[] = [];
+      const createObjectURL = vi.fn((blob: Blob) => {
+        void blob.text().then((t) => written.push(t));
+        return 'blob:x';
+      });
+      Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() });
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+
+      const upload = async (text: string, name = 'layout.yaml') => {
+        const input = root.querySelector<HTMLInputElement>('.tabs input[type=file]')!;
+        Object.defineProperty(input, 'files', {
+          configurable: true,
+          value: [new File([text], name)],
+        });
+        input.dispatchEvent(new Event('change'));
+        await settle();
+      };
+      await upload(
+        'stats:\n  STR: Strength\nsheet panel layout:\n  - stats\n  - weapons\n',
+        'rules.yaml',
+      );
+      expect(placedParts(drafts.panel.draft()!)).toEqual(['stats', 'weapons']);
+      expect(drafts.full.draft().children[0].id).toBe('description'); // the file has no full layout
+
+      await upload('sheet layout:\n  - row: [weapons, stats]\n  - portrait\n');
+      expect(placedParts(drafts.full.draft()).slice(0, 2)).toEqual(['weapons', 'stats']);
+      expect(root.querySelector('[role=status]')?.textContent).toContain('sheet layout portrait');
+
+      await upload('stats:\n  STR: Strength\n');
+      expect(root.textContent).toContain('layout.yaml has no sheet layout.');
+
+      button('Download layout').click();
+      await settle();
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(written[0]).toContain('sheet layout:\n  - row:\n      - weapons\n      - stats\n');
+      expect(written[0]).toContain('sheet panel layout:\n  - stats\n  - weapons\n');
+    });
   });
 });

@@ -1,7 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
 import org.springframework.stereotype.Component;
-import se.eris.rrpg.remoterpg.dto.SheetLayoutNode;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -17,16 +16,20 @@ import java.util.concurrent.ConcurrentMap;
 @Component
 public class InMemorySheetLayoutStore implements SheetLayoutStore {
 
-    private final ConcurrentMap<UUID, SheetLayoutNode> layouts = new ConcurrentHashMap<>();
+    private final ConcurrentMap<UUID, Layouts> layouts = new ConcurrentHashMap<>();
 
     @Override
-    public Optional<SheetLayoutNode> find(UUID sessionId) {
+    public Optional<Layouts> find(UUID sessionId) {
         return Optional.ofNullable(layouts.get(sessionId));
     }
 
     @Override
-    public void save(UUID sessionId, SheetLayoutNode layout) {
-        layouts.put(sessionId, layout);
+    public void save(UUID sessionId, Layouts saved) {
+        if (saved.none()) {
+            layouts.remove(sessionId);
+        } else {
+            layouts.put(sessionId, saved);
+        }
     }
 
     @Override

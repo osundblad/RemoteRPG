@@ -257,7 +257,8 @@ public class ArchiveService {
                 gearEntries(sessionId, false),
                 gearEntries(sessionId, true),
                 rules.derivedValues(),
-                sheetLayouts.get(sessionId));
+                sheetLayouts.get(sessionId).full(),
+                sheetLayouts.get(sessionId).panel());
 
         ZipOutputStream zip = new ZipOutputStream(out);
         zip.putNextEntry(new ZipEntry(CAMPAIGN_FILE));
@@ -432,7 +433,8 @@ public class ArchiveService {
         campaignSkills.addAll(sessionId, listOf(archive.skills()).stream()
                 .map(s -> s == null ? null : new CampaignSkillDto(null, s.name(), s.group()))
                 .toList());
-        sheetLayouts.addTo(sessionId, archive.sheetLayout(), listOf(archive.skills()).stream()
+        sheetLayouts.addTo(sessionId, archive.sheetLayout(), archive.sheetPanelLayout(),
+                listOf(archive.skills()).stream()
                         .filter(s -> s != null && s.group()).map(s -> s.name().trim()).collect(Collectors.toSet()),
                 campaignStats.list(sessionId).stream().map(CampaignStatDto::abbreviation).toList());
         Map<String, UUID> statIds = campaignStats.list(sessionId).stream()

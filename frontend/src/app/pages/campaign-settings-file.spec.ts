@@ -36,7 +36,7 @@ describe('CampaignSettingsFile', () => {
   let saveCampaignStats: ReturnType<typeof vi.fn>;
   let saveCampaignSkills: ReturnType<typeof vi.fn>;
   let saveCampaignGear: ReturnType<typeof vi.fn>;
-  let saveSheetLayout: ReturnType<typeof vi.fn>;
+  let saveSheetLayouts: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     saveCampaignStats = vi.fn(async () => undefined);
@@ -44,7 +44,7 @@ describe('CampaignSettingsFile', () => {
     saveCampaignStates = vi.fn(async () => undefined);
     saveHitPoints = vi.fn(async () => undefined);
     saveCampaignGear = vi.fn(async () => undefined);
-    saveSheetLayout = vi.fn(async () => undefined);
+    saveSheetLayouts = vi.fn(async () => undefined);
   });
 
   /** The component, on a page with {@link UnsavedDrafts} when {@code onPage}. */
@@ -65,7 +65,7 @@ describe('CampaignSettingsFile', () => {
           saveCampaignStates,
           saveHitPoints,
           saveCampaignGear,
-          saveSheetLayout,
+          saveSheetLayouts,
         }),
       ],
     });
@@ -136,7 +136,7 @@ describe('CampaignSettingsFile', () => {
       armorEnabled: false,
     });
     expect(saveCampaignGear).toHaveBeenCalledWith([]);
-    expect(saveSheetLayout).toHaveBeenCalledWith(null); // the file has none: the default layout
+    expect(saveSheetLayouts).toHaveBeenCalledWith({ layout: null, panelLayout: null }); // the file has none
     // In the green of what worked (.saved), without a class that would mute it.
     const done = root.querySelector('[role=status]');
     expect(done?.textContent).toBe('Replaced; left out: nonsense.');
@@ -151,7 +151,8 @@ describe('CampaignSettingsFile', () => {
     button('Replace').click();
     await settle();
 
-    const saved = saveSheetLayout.mock.calls[0][0];
+    const saved = saveSheetLayouts.mock.calls[0][0].layout;
+    expect(saveSheetLayouts.mock.calls[0][0].panelLayout).toBeNull();
     expect(saved.orientation).toBe('column');
     expect(saved.children).toMatchObject([
       {
@@ -164,7 +165,7 @@ describe('CampaignSettingsFile', () => {
       },
       { kind: 'part', part: 'weapons' },
     ]);
-    expect(saveSheetLayout.mock.invocationCallOrder[0]).toBeGreaterThan(
+    expect(saveSheetLayouts.mock.invocationCallOrder[0]).toBeGreaterThan(
       saveCampaignSkills.mock.invocationCallOrder[0],
     );
   });

@@ -1,0 +1,20 @@
+# Sheet layouts for Drakar & Demoner, to go with "campaign settings.yaml": the full sheet, in the sheet window, and
+# the Sheet panel on the board, for play. In the sheet designer: Start from template, or Upload layout with this file.
+sheet layout:
+  - row:
+      - stats: { columns: 2 }
+      - hit points: { weight: 2 }
+  - row:
+      - Uppfattning
+      - Tjuvfärdigheter
+      - Vapen
+    title: Färdigheter
+    frame: line
+  - row:
+      - weapons: { weight: 2 }
+      - gear
+  - description
+sheet panel layout:
+  - stats: { columns: 4 }
+  - row: [hit points, weapons]
+  - "value:skadebonus"

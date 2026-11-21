@@ -109,11 +109,15 @@ The buttons at the end of a row:
 Below the list, the panel shows the selected token's name and formatted description, its editor once a pencil is
 pressed, and the add-token form while one of the buttons below opens it. For a PC/NPC whose sheet you may see (the GM
 every one, a player their own PCs), **Sheet** opens its sheet in the **Sheet** section on the left, the one place sheets
-are shown and edited: stats, skills, hit points, gear and weapons. The pencil on the top right of the sheet, or a
-double-click (or F2) on its name, opens **Edit sheet**, a form kept until **Save** (or dropped with **Cancel**);
-**Download** and **Upload** take the sheet as a file. The window button beside the pencil opens the sheet in a
-window of its own over the board, wide enough for the campaign's [sheet layout](#sheet-layout-gm); drag it by its
-title, resize it by its corner, and open several to compare characters. It shows the same sheet as the panel.
+are shown: stats, skills, hit points, gear and weapons, laid out as the campaign's [panel layout](#sheet-layout-gm)
+says. What needs no form is changed right there: current HP and Heal, the − and + of stats, experience, gear and
+weapons on and off, weapons' durability; **Download** and **Upload** take the sheet as a file. The window button
+beside the pencil opens the **full sheet** in a window of its own over the board, as the campaign's full layout lays
+it out; drag it by its title, resize it by its corner, and open several to compare characters. Editing a character
+always happens in the full sheet: the pencil on the top right of the sheet, or a double-click (or F2) on its name,
+opens the window with **Edit sheet**, a form kept until **Save** (or dropped with **Cancel**). When the panel has a
+layout of its own, a line at its foot names what it leaves to the full sheet (*Gear/Effects, Weapons: in the full
+sheet*), and opens it.
 That section follows the selection, and selecting such a PC/NPC while the left panel shows **Play** brings the sheet up
 by itself when selecting is set to show the selected thing's section (the default, on the **Misc** tab of the
 settings page).
@@ -153,8 +157,14 @@ settings page).
 
 ### Sheet layout (GM)
 
-A campaign can design its own sheets, much as an app is laid out in Android Studio. On the **Campaign** page, open
-**Sheet layout** and **Open the sheet designer**. Its page has three columns:
+A campaign can design its own sheets, much as an app is laid out in Android Studio, and it has two layouts: the
+**full sheet**, in the sheet window, where sheets are also edited, and the **panel**, the Sheet section on the left of
+the board, with what is needed in play. Until the panel has a layout of its own it shows the full sheet's, wrapped to
+its width; once it has, it shows only what it places, and what it leaves out stays in the full sheet. On the
+**Campaign** page, open **Sheet layout** and **Open the sheet designer**. Above its work area, the tabs **Full sheet**
+and **Panel** choose which layout is designed (each at the width it has on the board); the Panel tab shows the full
+sheet's layout until something is changed there, and **Follow the full sheet** goes back to that. The page has three
+columns:
 
 - **Components** (left): the sheet's sections (Description, Stats, Skills, Hit points, Gear/Effects, Weapons), the
   skill groups, each stat, derived value and hit point row on its own, texts (**Heading**, **Label**, **Note**),
@@ -191,10 +201,21 @@ same way, so nothing moves; then give that box its attributes. The toolbar and t
 (Ctrl+Shift+Z or Ctrl+Y), **Group in box**, **Ungroup** (Ctrl+Shift+G), **Duplicate** (Ctrl+D, texts, spacers,
 dividers and boxes of them), **Delete** (Delete), Alt+arrow keys to move the chosen component in its box (and out of
 it at either end), Escape to choose nothing. **Save** keeps the layout for everybody, **Revert** goes back to what is
-saved, **Default layout** to the sections one below the other. **Copy the layout of…** (when the GM, signed in, is a
-GM of other campaigns with layouts of their own) takes one of theirs, which Undo takes back; what this campaign does
-not have (a skill group, a stat, a value or a hit location) is left out and named. Leaving the page with changes not
-saved asks first.
+saved, **Default layout** to the sections one below the other. **Save** and **Revert** take both layouts at once.
+
+Next to the tabs:
+
+- **Start from a template…** takes ready layouts: **Classic** (the sections one below the other), **Two columns**,
+  **Compact panel** (stats, hit points and weapons, for the panel only), and one for each game system the server comes
+  with (Drakar & Demoner, Dungeons & Dragons, RuneQuest; the files are `systems/<system>/sheet layout.yaml`, written
+  for the system's `campaign settings.yaml`).
+- **Copy the layouts of…** (when the GM, signed in, is a GM of other campaigns with layouts of their own) takes theirs.
+- **Download layout** saves both layouts as a file, and **Upload layout** takes them from such a file, or from a whole
+  rules file (only its layouts).
+
+Each takes the layouts into the designer, where Undo takes them back, and nothing is saved until **Save**; what this
+campaign does not have (a skill group, a stat, a value or a hit location) is left out and named. Leaving the page with
+changes not saved asks first.
 
 How the sheets show it:
 
@@ -231,8 +252,9 @@ A part is a section's name (`description`, `stats`, `skills`, `hit points`, `gea
 `order` (abbreviations; those not in it come after them) and `hide title: true`. Any component can have `width`
 (`content` or pixels such as `240px`), `weight`, `min width` and `height` (`fill` or pixels). A box is its `row:` or
 `column:` list with its `title`, `frame` (`line`, `filled`), `gap` (`none`, `small`, `large`), `align` (`center`,
-`end`, `stretch`) and `wrap: false`; a text is its `heading:`, `label:` or `note:`. Upload rules without a
-`sheet layout` goes back to the usual one.
+`end`, `stretch`) and `wrap: false`; a text is its `heading:`, `label:` or `note:`. The panel's own layout is the
+`sheet panel layout`, written the same way. Upload rules without a `sheet layout` goes back to the usual one, and
+without a `sheet panel layout` the panel shows the full sheet's.
 
 For now the server keeps the layouts in memory only: they are lost when it restarts, and the sheets then look as
 usual until the layout is uploaded again with the rules file.

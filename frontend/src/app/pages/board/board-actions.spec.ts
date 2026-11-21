@@ -84,6 +84,20 @@ describe('BoardActions', () => {
     expect(actions.sheetWindows()).toEqual(['t1']);
   });
 
+  it('keeps a request to open a sheet window to edit until the window takes it', () => {
+    const { actions } = setup();
+    actions.openSheetWindow('t1', { edit: true });
+    expect(actions.sheetWindows()).toEqual(['t1']);
+    expect(actions.sheetEditRequests()).toEqual(new Set(['t1']));
+    expect(actions.takeEditRequest('t2')).toBe(false);
+    expect(actions.takeEditRequest('t1')).toBe(true);
+    expect(actions.takeEditRequest('t1')).toBe(false);
+
+    actions.openSheetWindow('t2', { edit: true });
+    actions.closeSheetWindow('t2');
+    expect(actions.sheetEditRequests()).toEqual(new Set());
+  });
+
   it('hands out image loaders and URLs that keep working when passed on', async () => {
     const { actions, store } = setup();
     const { imageUrl, loadTokenImages } = actions;

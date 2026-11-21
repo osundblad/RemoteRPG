@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { provideBoardActions } from '../../testing/board-actions';
+import { BoardActionsDouble, provideBoardActions } from '../../testing/board-actions';
 import { Campaign } from '../core/board-state';
 import { CharacterSheet, Token } from '../core/models';
 import { SheetWindow } from './sheet-window';
@@ -36,8 +36,11 @@ const sheet: CharacterSheet = {
 };
 
 describe('SheetWindow', () => {
+  let actions: BoardActionsDouble;
+
   beforeEach(() => {
-    provideBoardActions().loadSheet.mockResolvedValue(sheet);
+    actions = provideBoardActions();
+    actions.loadSheet.mockResolvedValue(sheet);
   });
 
   async function setup() {
@@ -75,6 +78,46 @@ describe('SheetWindow', () => {
     fixture.detectChanges();
 
     expect(el.querySelector('app-character-sheet-form')).not.toBeNull();
+  });
+
+  it('opens with its form when asked to edit, also when it is open already, and closes it with Cancel', async () => {
+    let asked = true;
+    actions.takeEditRequest.mockImplementation(() => {
+      const was = asked;
+      asked = false;
+      return was;
+    });
+    const { fixture, el } = await setup();
+    expect(actions.takeEditRequest).toHaveBeenCalledWith('t1');
+    expect(el.querySelector('app-character-sheet-form')).not.toBeNull();
+
+    const cancel = [...el.querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent?.trim() === 'Cancel',
+    )!;
+    cancel.click();
+    fixture.detectChanges();
+    expect(el.querySelector('app-character-sheet-form')).toBeNull();
+
+    asked = true;
+    actions.sheetEditRequests.set(new Set(['t1']));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(el.querySelector('app-character-sheet-form')).not.toBeNull();
+  });
+
+  it("shows the full sheet: the panel's own layout is not the window's", async () => {
+    const { fixture, el } = await setup();
+    fixture.componentRef.setInput('campaign', {
+      ...campaign,
+      sheetPanelLayout: { id: 'p', kind: 'box', orientation: 'column', children: [] },
+    });
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+
+    expect(el.querySelector('[data-node-id="s"]')).not.toBeNull();
+    expect(el.querySelector('.more')).toBeNull();
   });
 
   it('follows a drag of its title bar, comes to the front when used, and closes with its X', async () => {

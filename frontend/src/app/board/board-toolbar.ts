@@ -360,10 +360,9 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
                     [modifierStyle]="b.statModifierStyle ?? 'CHEVRON'"
                     [library]="b.gear ?? []"
                     [layout]="b.sheetLayout"
+                    [panelLayout]="b.sheetPanelLayout"
+                    view="panel"
                     [canOpenWindow]="true"
-                    [editing]="sheetEditingId() === token.id"
-                    (editRequested)="sheetEditingId.set(token.id)"
-                    (editingDone)="sheetEditingId.set(null)"
                   />
                 }
               } @else {
@@ -718,9 +717,6 @@ export class BoardToolbar {
   showSheet(): void {
     this.dock.show('Sheet');
   }
-
-  /** The PC/NPC whose sheet is open as a form (Edit sheet), if any; another PC/NPC's sheet shows as it is. */
-  protected readonly sheetEditingId = signal<string | null>(null);
 
   protected readonly wallButtons: readonly ToolButton[] = [...WALL_BUTTONS, WALL_ERASER];
 

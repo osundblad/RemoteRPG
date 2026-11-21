@@ -1717,6 +1717,61 @@ describe('CharacterSheetPanel', () => {
       expect(node(root, 'p-weapons').getAttribute('draggable')).toBe('true');
     });
 
+    it("draws the panel's own layout as it is, with a line to the full sheet for what it leaves out", async () => {
+      loadSheet.mockResolvedValue(sheet({ gear: [sword], description: 'Big' }));
+      const { root, fixture, settle } = await create();
+      const openSheetWindow = vi.fn();
+      (TestBed.inject(BoardActions) as unknown as Record<string, unknown>)['openSheetWindow'] =
+        openSheetWindow;
+      fixture.componentRef.setInput('layout', box('column', [piece('weapons'), piece('stats')]));
+      fixture.componentRef.setInput('panelLayout', box('column', [piece('hp'), piece('stat:pow')]));
+      // In the window the panel's layout is not used.
+      await settle();
+      expect(headings(root)).toEqual(['Weapons', 'Stats', 'Skills', 'Hit points']);
+      expect(root.querySelector('.more')).toBeNull();
+
+      fixture.componentRef.setInput('view', 'panel');
+      await settle();
+      expect(headings(root)).toEqual(['Hit points']);
+      expect(node(root, 'p-stat:pow').textContent).toContain('POW');
+      // Gear/Effects has nothing on this sheet, so it is not named.
+      const more = root.querySelector<HTMLButtonElement>('.more button')!;
+      expect(more.textContent?.trim()).toBe(
+        'Description, Stats, Skills, Weapons: in the full sheet',
+      );
+      more.click();
+      expect(openSheetWindow).toHaveBeenCalledWith('t1');
+
+      // Without a layout of its own the panel shows the full sheet's, everything in it.
+      fixture.componentRef.setInput('panelLayout', null);
+      await settle();
+      expect(headings(root)).toEqual(['Weapons', 'Stats', 'Skills', 'Hit points']);
+      expect(root.querySelector('.more')).toBeNull();
+    });
+
+    it('opens the full sheet in its window to edit, from the pencil, a double-click or F2 in the panel', async () => {
+      const { root, fixture, settle } = await create();
+      const openSheetWindow = vi.fn();
+      (TestBed.inject(BoardActions) as unknown as Record<string, unknown>)['openSheetWindow'] =
+        openSheetWindow;
+      let requested = 0;
+      fixture.componentInstance.editRequested.subscribe(() => requested++);
+      fixture.componentRef.setInput('view', 'panel');
+      await settle();
+
+      root.querySelector<HTMLButtonElement>('button[aria-label="Edit sheet"]')!.click();
+      root.querySelector('legend')!.dispatchEvent(new MouseEvent('dblclick'));
+      root.querySelector('legend')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'F2' }));
+
+      expect(openSheetWindow.mock.calls).toEqual([
+        ['t1', { edit: true }],
+        ['t1', { edit: true }],
+        ['t1', { edit: true }],
+      ]);
+      expect(requested).toBe(0);
+      expect(root.querySelector('app-character-sheet-form')).toBeNull();
+    });
+
     it('opens the sheet in a window from the button by the pencil, where there is one', async () => {
       const { root, fixture, settle } = await create();
       const button = () =>

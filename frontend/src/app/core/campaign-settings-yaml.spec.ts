@@ -197,6 +197,7 @@ describe('campaign settings files', () => {
       weapons: [],
       derivedValues: [],
       sheetLayout: null,
+      sheetPanelLayout: null,
       ignored: [],
     });
   });
@@ -291,6 +292,7 @@ describe('campaign settings files', () => {
       weapons: [],
       derivedValues: [],
       sheetLayout: null,
+      sheetPanelLayout: null,
       ignored: [],
     });
   });
@@ -360,6 +362,7 @@ describe('campaign settings files', () => {
       weapons: [],
       derivedValues: [],
       sheetLayout: null,
+      sheetPanelLayout: null,
       ignored: expect.any(Array),
     });
     if (read.ok) {
@@ -782,6 +785,28 @@ describe('campaign settings files', () => {
       ],
     });
     expect(campaignSettingsToYaml([], skills, [], hitPoints)).not.toContain('sheet layout');
+    const panel = {
+      id: 'p',
+      kind: 'box' as const,
+      orientation: 'column' as const,
+      children: [{ id: 'h', kind: 'part' as const, part: 'hp' }],
+    };
+    const both = campaignSettingsToYaml(
+      stats,
+      skills,
+      [],
+      hitPoints,
+      false,
+      'CHEVRON',
+      [],
+      [],
+      layout,
+      panel,
+    );
+    expect(both).toContain('sheet panel layout:\n  - hit points\n');
+    expect(campaignSettingsFromYaml(both, ICONS)).toMatchObject({
+      sheetPanelLayout: { kind: 'box', children: [{ kind: 'part', part: 'hp' }] },
+    });
   });
 
   it('write and read whether experience is tracked', () => {

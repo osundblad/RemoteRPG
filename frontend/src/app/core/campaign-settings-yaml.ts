@@ -48,6 +48,7 @@ const KEYS = [
   'weapons',
   'derived values',
   'sheet layout',
+  'sheet panel layout',
 ];
 const MAX_GEAR = 100;
 const DERIVED_KEYS = ['section', 'formula'];
@@ -84,6 +85,8 @@ export type CampaignSettingsFile =
       derivedValues: DerivedValue[];
       /** How the sheets are laid out; null for the default layout. */
       sheetLayout: SheetLayout | null;
+      /** How the Sheet panel shows them; null for as the full sheet. */
+      sheetPanelLayout: SheetLayout | null;
       ignored: string[];
     }
   | { ok: false; problems: string[] };
@@ -157,7 +160,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * experience tells whether PCs/NPCs collect experience in their skills. Stats, states and hit locations are in the campaign's order; a
  * location hit by a single roll has just that number as its rolls. Armor (armor points; left out when off) needs hit
  * points. Gear and weapons are written as in sheet files, without on. The sheet layout (see {@link sheetLayoutToFile})
- * is left out when the campaign uses the default one.
+ * is left out when the campaign uses the default one, and so is the panel's when it is as the full sheet.
  */
 export function campaignSettingsToYaml(
   stats: readonly CampaignStat[],
@@ -169,6 +172,7 @@ export function campaignSettingsToYaml(
   gear: readonly Gear[] = [],
   derivedValues: readonly DerivedValue[] = [],
   sheetLayout: SheetLayout | null = null,
+  sheetPanelLayout: SheetLayout | null = null,
 ): string {
   const file = {
     stats: stats.length ? Object.fromEntries(stats.map((s) => [s.abbreviation, s.name])) : null,
@@ -201,6 +205,9 @@ export function campaignSettingsToYaml(
   }
   if (sheetLayout?.children.length) {
     (file as Record<string, unknown>)['sheet layout'] = sheetLayoutToFile(sheetLayout);
+  }
+  if (sheetPanelLayout?.children.length) {
+    (file as Record<string, unknown>)['sheet panel layout'] = sheetLayoutToFile(sheetPanelLayout);
   }
   const doc = new Document(file);
   groupComments(doc.get('skills', true), skills);
@@ -351,6 +358,10 @@ export function campaignSettingsFromYaml(
   const gearNames = new Set<string>();
   const skills = readSkills(doc, text, ignored);
   const stats = readStats(file['stats'], ignored);
+  const names = {
+    groups: skills.filter((s) => s.group).map((s) => s.name),
+    stats: stats.map((s) => s.abbreviation),
+  };
   return {
     ok: true,
     stats,
@@ -362,14 +373,8 @@ export function campaignSettingsFromYaml(
     gear: readGear(file['gear'], ignored, gearNames),
     weapons: readGear(file['weapons'], ignored, gearNames, true),
     derivedValues: readDerivedValues(file['derived values'], ignored),
-    sheetLayout: sheetLayoutFromFile(
-      file['sheet layout'],
-      {
-        groups: skills.filter((s) => s.group).map((s) => s.name),
-        stats: stats.map((s) => s.abbreviation),
-      },
-      ignored,
-    ),
+    sheetLayout: sheetLayoutFromFile(file['sheet layout'], names, ignored),
+    sheetPanelLayout: sheetLayoutFromFile(file['sheet panel layout'], names, ignored),
     ignored,
   };
 }

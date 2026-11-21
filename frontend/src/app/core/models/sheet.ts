@@ -297,9 +297,16 @@ export type SheetLayoutNode =
 /** How a campaign's sheets are laid out, as in a simple UI designer: a box of components. */
 export type SheetLayout = SheetLayoutBox;
 
-/** Another campaign of the GM's with a layout of its own, to copy into this one. */
+/** Another campaign of the GM's with layouts of its own, to copy into this one; the panel's null when it follows. */
 export interface SheetLayoutSource {
   sessionId: string;
   name: string;
-  layout: SheetLayout;
+  layout: SheetLayout | null;
+  panelLayout: SheetLayout | null;
+}
+
+/** A campaign's two layouts: the full sheet's (null: the default) and the Sheet panel's (null: as the full sheet). */
+export interface SheetLayouts {
+  layout: SheetLayout | null;
+  panelLayout: SheetLayout | null;
 }

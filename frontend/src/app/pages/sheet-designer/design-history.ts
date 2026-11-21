@@ -6,23 +6,23 @@ import { sameJson } from '../../core/same-json';
 export const MAX_UNDO = 100;
 
 /**
- * Undo and redo for the sheet designer's draft: each change made through {@link apply} can be taken back, and a change
+ * Undo and redo for one of the sheet designer's drafts (a layout, or the panel's, which may be none): each change made through {@link apply} can be taken back, and a change
  * taken back made again until something else is changed. {@code complete} tidies each changed layout (the sections
  * taken off go back to the end of the sheet), so what is remembered is what is shown.
  */
-export class DesignHistory {
-  private readonly back = signal<readonly SheetLayout[]>([]);
-  private readonly ahead = signal<readonly SheetLayout[]>([]);
+export class DesignHistory<T = SheetLayout> {
+  private readonly back = signal<readonly T[]>([]);
+  private readonly ahead = signal<readonly T[]>([]);
   readonly canUndo = computed(() => this.back().length > 0);
   readonly canRedo = computed(() => this.ahead().length > 0);
 
   constructor(
-    private readonly draft: WritableSignal<SheetLayout>,
-    private readonly complete: (layout: SheetLayout) => SheetLayout = (layout) => layout,
+    private readonly draft: WritableSignal<T>,
+    private readonly complete: (layout: T) => T = (layout) => layout,
   ) {}
 
   /** Changes the draft, remembering how it was; a change that changes nothing is not remembered. */
-  apply(change: (layout: SheetLayout) => SheetLayout): void {
+  apply(change: (layout: T) => T): void {
     const before = this.draft();
     const after = this.complete(change(before));
     if (sameJson(before, after)) {

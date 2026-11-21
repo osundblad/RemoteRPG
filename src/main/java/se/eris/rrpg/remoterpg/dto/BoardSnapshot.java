@@ -15,7 +15,7 @@ import java.util.UUID;
  * {@code derivedValues} are what every sheet shows worked out from its stats, {@code tablesProjectIds} the generator
  * projects whose tables they may roll on, the one highest up first. {@code rolls} are the campaign's recent rolls
  * the viewer may see, oldest first. {@code sheetLayout} is how the campaign's sheets are laid out, null for the
- * default layout.
+ * default layout, and {@code sheetPanelLayout} how the Sheet panel shows them, null for as the full sheet.
  */
 public record BoardSnapshot(UUID sessionId, String sessionName, String joinCode, SessionSettings settings,
                             List<MapBoardDto> maps, List<ParticipantDto> participants,
@@ -23,5 +23,5 @@ public record BoardSnapshot(UUID sessionId, String sessionName, String joinCode,
                             List<CampaignStatDto> stats, List<CampaignSkillDto> skills,
                             boolean trackExperience, StatModifierStyle statModifierStyle, List<GearDto> gear,
                             List<DerivedValue> derivedValues, List<UUID> tablesProjectIds, List<RollDto> rolls,
-                            SheetLayoutNode sheetLayout) {
+                            SheetLayoutNode sheetLayout, SheetLayoutNode sheetPanelLayout) {
 }

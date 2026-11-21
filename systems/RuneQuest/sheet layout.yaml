@@ -1,0 +1,14 @@
+# Sheet layouts for RuneQuest, to go with "campaign settings.yaml": the full sheet, in the sheet window, and the Sheet
+# panel on the board, for play. In the sheet designer: Start from template, or Upload layout with this file.
+sheet layout:
+  - row:
+      - stats: { columns: 2 }
+      - hit points: { weight: 2 }
+  - row:
+      - skills
+      - column: [weapons, gear]
+        weight: 2
+  - description
+sheet panel layout:
+  - stats: { columns: 4 }
+  - row: [hit points, weapons]

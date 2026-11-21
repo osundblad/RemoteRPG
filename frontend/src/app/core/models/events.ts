@@ -45,6 +45,8 @@ export interface BoardSnapshot {
   rolls?: Roll[];
   /** How the campaign's sheets are laid out (null or missing: the default layout). */
   sheetLayout?: SheetLayout | null;
+  /** How the Sheet panel on the board shows them (null or missing: as the full sheet). */
+  sheetPanelLayout?: SheetLayout | null;
 }
 
 export type BoardEventType =
@@ -161,4 +163,6 @@ export interface BoardEvent {
   gear?: Gear[] | null;
   /** For SHEET_LAYOUT_CHANGED: how the campaign's sheets are now laid out (null: the default layout). */
   sheetLayout?: SheetLayout | null;
+  /** For SHEET_LAYOUT_CHANGED: how the Sheet panel now shows them (null: as the full sheet). */
+  sheetPanelLayout?: SheetLayout | null;
 }

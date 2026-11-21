@@ -11,6 +11,7 @@ import se.eris.rrpg.remoterpg.dto.CampaignStatDto;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SheetLayoutNode;
 import se.eris.rrpg.remoterpg.dto.SheetLayoutNode.Size;
+import se.eris.rrpg.remoterpg.service.SheetLayoutStore.Layouts;
 import se.eris.rrpg.remoterpg.repository.CampaignSkillRepository;
 import se.eris.rrpg.remoterpg.repository.CampaignStatRepository;
 import se.eris.rrpg.remoterpg.security.Authorization;
@@ -70,54 +71,65 @@ public class SheetLayouts {
         this.stats = stats;
     }
 
-    /** The campaign's layout, or null for the default one. */
-    public SheetLayoutNode get(UUID sessionId) {
-        return store.find(sessionId).orElse(null);
-    }
-
-    /** GM: saves the campaign's layout (null: back to the default) and returns the event telling everybody. */
-    public BoardEvent update(ParticipantPrincipal actor, UUID sessionId, SheetLayoutNode layout) {
-        Authorization.requireGm(actor, sessionId);
-        SheetLayoutNode checked = checked(layout, groupNames(sessionId),
-                stats.findBySessionIdOrderBySortOrder(sessionId).stream().map(CampaignStat::getAbbreviation).toList());
-        afterCommit(() -> save(sessionId, checked));
-        return BoardEvent.sheetLayoutChanged(checked);
+    /** The campaign's layouts: the full sheet's and the panel's (either null: the default, or following the full). */
+    public Layouts get(UUID sessionId) {
+        return store.find(sessionId).orElse(Layouts.NONE);
     }
 
     /**
-     * Puts a layout from an archive into a new campaign, after checking it as a save is checked, against the
+     * GM: saves the campaign's layouts, the full sheet's (null: back to the default) and the Sheet panel's (null: it
+     * shows the full sheet's), and returns the event telling everybody. Each is checked on its own.
+     */
+    public BoardEvent update(ParticipantPrincipal actor, UUID sessionId, SheetLayoutNode full, SheetLayoutNode panel) {
+        Authorization.requireGm(actor, sessionId);
+        Set<String> groups = groupNames(sessionId);
+        List<String> abbreviations = stats.findBySessionIdOrderBySortOrder(sessionId).stream()
+                .map(CampaignStat::getAbbreviation).toList();
+        Layouts checked = new Layouts(checked(full, groups, abbreviations), checked(panel, groups, abbreviations));
+        afterCommit(() -> store.save(sessionId, checked));
+        return BoardEvent.sheetLayoutChanged(checked.full(), checked.panel());
+    }
+
+    /**
+     * Puts the layouts from an archive into a new campaign, after checking them as a save is checked, against the
      * archive's skill groups and stats.
      */
-    public void addTo(UUID sessionId, SheetLayoutNode layout, Set<String> groupNames, List<String> statAbbreviations) {
-        SheetLayoutNode checked = checked(layout, groupNames, statAbbreviations);
-        afterCommit(() -> save(sessionId, checked));
+    public void addTo(UUID sessionId, SheetLayoutNode full, SheetLayoutNode panel, Set<String> groupNames,
+                      List<String> statAbbreviations) {
+        Layouts checked = new Layouts(checked(full, groupNames, statAbbreviations),
+                checked(panel, groupNames, statAbbreviations));
+        afterCommit(() -> store.save(sessionId, checked));
     }
 
     /**
-     * Skill groups were renamed (old name to new): their parts follow. Returns the event telling everybody, or null
-     * when the layout has none of them.
+     * Skill groups were renamed (old name to new): their parts follow, in both layouts. Returns the event telling
+     * everybody, or null when neither has any of them.
      */
     public BoardEvent renameGroups(UUID sessionId, Map<String, String> renamed) {
-        SheetLayoutNode layout = get(sessionId);
-        if (layout == null || renamed.isEmpty()) {
+        Layouts layouts = get(sessionId);
+        if (layouts.none() || renamed.isEmpty()) {
             return null;
         }
-        SheetLayoutNode changed = renamed(layout, renamed, new HashSet<>());
-        if (changed.equals(layout)) {
+        Layouts changed = new Layouts(renamedGroups(layouts.full(), renamed), renamedGroups(layouts.panel(), renamed));
+        if (changed.equals(layouts)) {
             return null;
         }
         afterCommit(() -> store.save(sessionId, changed));
-        return BoardEvent.sheetLayoutChanged(changed);
+        return BoardEvent.sheetLayoutChanged(changed.full(), changed.panel());
+    }
+
+    private static SheetLayoutNode renamedGroups(SheetLayoutNode layout, Map<String, String> renamed) {
+        return layout == null ? null : renamed(layout, renamed, new HashSet<>());
     }
 
     /**
      * The campaign's stats were saved, {@code before} as they were: a stat whose abbreviation changed keeps its place
-     * in the stats' order and as a part of its own. Returns the event telling everybody, or null when the layout has
-     * none of them.
+     * in the stats' order and as a part of its own, in both layouts. Returns the event telling everybody, or null when
+     * neither has any of them.
      */
     public BoardEvent statsRenamed(UUID sessionId, List<CampaignStatDto> before, List<CampaignStatDto> after) {
-        SheetLayoutNode layout = get(sessionId);
-        if (layout == null) {
+        Layouts layouts = get(sessionId);
+        if (layouts.none()) {
             return null;
         }
         Map<UUID, String> was = new HashMap<>();
@@ -132,15 +144,18 @@ public class SheetLayouts {
         if (renamed.isEmpty()) {
             return null;
         }
-        SheetLayoutNode changed = reordered(layout, renamed);
-        if (changed.equals(layout)) {
+        Layouts changed = new Layouts(reordered(layouts.full(), renamed), reordered(layouts.panel(), renamed));
+        if (changed.equals(layouts)) {
             return null;
         }
         store.save(sessionId, changed);
-        return BoardEvent.sheetLayoutChanged(changed);
+        return BoardEvent.sheetLayoutChanged(changed.full(), changed.panel());
     }
 
     private static SheetLayoutNode reordered(SheetLayoutNode node, Map<String, String> renamed) {
+        if (node == null) {
+            return null;
+        }
         return walked(node, n -> {
             if (!n.showsPart()) {
                 return n;
@@ -167,34 +182,26 @@ public class SheetLayouts {
         return change.apply(node);
     }
 
-    /** Another campaign's layout, which the GM can copy into this one. */
-    public record Source(UUID sessionId, String name, SheetLayoutNode layout) {
+    /** Another campaign's layouts, which the GM can copy into this one; the panel's null when it follows the full. */
+    public record Source(UUID sessionId, String name, SheetLayoutNode layout, SheetLayoutNode panelLayout) {
     }
 
     /**
      * GM: the layouts of the other campaigns the GM is a GM of too (of {@code campaigns}, the signed-in user's), to
-     * copy one into this campaign; campaigns with the default layout are left out.
+     * copy into this campaign; campaigns with the default layouts are left out.
      */
     public List<Source> others(ParticipantPrincipal actor, UUID sessionId, List<SessionInfo> campaigns) {
         Authorization.requireGm(actor, sessionId);
         return campaigns.stream()
                 .filter(c -> c.role() == Role.GM && !c.sessionId().equals(sessionId))
-                .flatMap(c -> store.find(c.sessionId()).map(l -> new Source(c.sessionId(), c.sessionName(), l))
-                        .stream())
+                .flatMap(c -> store.find(c.sessionId())
+                        .map(l -> new Source(c.sessionId(), c.sessionName(), l.full(), l.panel())).stream())
                 .toList();
     }
 
-    /** The campaign is gone: so is its layout. */
+    /** The campaign is gone: so are its layouts. */
     public void forget(UUID sessionId) {
         store.remove(sessionId);
-    }
-
-    private void save(UUID sessionId, SheetLayoutNode layout) {
-        if (layout == null) {
-            store.remove(sessionId);
-        } else {
-            store.save(sessionId, layout);
-        }
     }
 
     private Set<String> groupNames(UUID sessionId) {

@@ -403,14 +403,17 @@ public class SessionController {
         return sheetLayouts.others(Principals.from(principal), sessionId, campaigns);
     }
 
-    /** GM: saves how the campaign's sheets are laid out (null: the default layout) and returns it as stored. */
+    /**
+     * GM: saves how the campaign's sheets are laid out, the full sheet (null: the default layout) and the Sheet panel
+     * (null: as the full sheet), and returns them as stored.
+     */
     @PutMapping("/sessions/{sessionId}/sheet-layout")
     public SheetLayoutRequest updateSheetLayout(@PathVariable UUID sessionId, @RequestBody SheetLayoutRequest request,
                                                 Principal principal) {
         BoardEvent event = sheetLayouts.update(Principals.from(principal), sessionId,
-                request == null ? null : request.layout());
+                request == null ? null : request.layout(), request == null ? null : request.panelLayout());
         publisher.publish(sessionId, event);
-        return new SheetLayoutRequest(event.sheetLayout());
+        return new SheetLayoutRequest(event.sheetLayout(), event.sheetPanelLayout());
     }
 
     /** GM: saves the campaign's library of gear and returns it as stored; sheets keep their copies. */

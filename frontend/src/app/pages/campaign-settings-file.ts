@@ -118,6 +118,7 @@ export class CampaignSettingsFile {
     weapons: GearInput[];
     derivedValues: DerivedValue[];
     sheetLayout: SheetLayout | null;
+    sheetPanelLayout: SheetLayout | null;
     ignored: string[];
   } | null>(null);
   protected readonly saving = signal(false);
@@ -158,6 +159,7 @@ export class CampaignSettingsFile {
         board.gear ?? [],
         board.derivedValues ?? [],
         board.sheetLayout ?? null,
+        board.sheetPanelLayout ?? null,
       ),
     );
   }
@@ -226,7 +228,10 @@ export class CampaignSettingsFile {
         ...p.weapons.map((g) => fromFile(g, true)),
       ]);
       replaced.push('gear');
-      await this.campaignCommands.saveSheetLayout(p.sheetLayout);
+      await this.campaignCommands.saveSheetLayouts({
+        layout: p.sheetLayout,
+        panelLayout: p.sheetPanelLayout,
+      });
       this.done.set(p.ignored.length ? `Replaced; left out: ${p.ignored.join(', ')}.` : 'Replaced');
     } catch (e) {
       const why = errorText(e, 'Could not replace the settings.');

@@ -8,12 +8,17 @@ import { BoardActions } from '../app/pages/board/board-actions';
 
 type Actions = Omit<
   BoardActions,
-  'isGm' | 'changedSheet' | 'editingAreas' | 'sheetWindows' | 'selectedObjectIds'
+  | 'isGm'
+  | 'changedSheet'
+  | 'editingAreas'
+  | 'sheetWindows'
+  | 'sheetEditRequests'
+  | 'selectedObjectIds'
 >;
 
 /**
  * BoardActions with every action a mock, and the GM role, the latest sheet change, whether the placement areas are
- * being edited, the open sheet windows and the objects selected as signals a spec sets (selecting objects updates the
+ * being edited, the open sheet windows (and those asked to open their form) and the objects selected as signals a spec sets (selecting objects updates the
  * last).
  */
 export type BoardActionsDouble = { [K in keyof Actions]: Mock<Actions[K]> } & {
@@ -22,6 +27,7 @@ export type BoardActionsDouble = { [K in keyof Actions]: Mock<Actions[K]> } & {
   changedSheet: WritableSignal<CharacterSheet | null>;
   editingAreas: WritableSignal<boolean>;
   sheetWindows: WritableSignal<readonly string[]>;
+  sheetEditRequests: WritableSignal<ReadonlySet<string>>;
 };
 
 /** Says that a spec reached a sheet it did not set up, as the real store does without a campaign. */
@@ -123,7 +129,9 @@ export function boardActionsDouble(): BoardActionsDouble {
     setSheetGearActive: vi.fn(noSheet),
     setSheetWeaponDurability: vi.fn(noSheet),
     sheetWindows: signal<readonly string[]>([]),
+    sheetEditRequests: signal<ReadonlySet<string>>(new Set()),
     openSheetWindow: vi.fn(),
+    takeEditRequest: vi.fn(() => false),
     closeSheetWindow: vi.fn(),
   };
 }

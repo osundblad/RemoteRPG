@@ -349,11 +349,12 @@ export function placedItems(layout: SheetLayout): PlacedItems {
  * The layout a sheet is drawn with: the stored one (null: the default) without what the campaign no longer has (a
  * skill group renamed or taken away, a stat, value or hit location it does not have), each part once, and the sections
  * it leaves out added at the end in the default order, so nothing is ever hidden by it. A box left empty stays: it
- * draws nothing.
+ * draws nothing. Without {@code complete} (a panel's own layout, which shows only what it places) nothing is added.
  */
 export function effectiveLayout(
   stored: SheetLayout | null | undefined,
   catalog: SheetCatalog,
+  options: { complete?: boolean } = {},
 ): SheetLayout {
   if (!stored || stored.kind !== 'box') {
     return DEFAULT_LAYOUT;
@@ -381,11 +382,20 @@ export function effectiveLayout(
     };
   };
   const kept = prune(stored) as SheetLayoutBox;
+  if (options.complete === false) {
+    return kept;
+  }
   const taken = idsOf(kept);
   const missing = SHEET_SECTIONS.filter((name) => !placed.has(name)).map((name) =>
     part(name, { id: taken.has(name) ? newId(taken) : name }),
   );
   return { ...kept, children: [...kept.children, ...missing] };
+}
+
+/** The sections a layout does not place, in the default order: what a panel's own layout leaves to the full sheet. */
+export function leftOut(layout: SheetLayout): SheetSectionPart[] {
+  const placed = new Set(placedParts(layout));
+  return SHEET_SECTIONS.filter((name) => !placed.has(name));
 }
 
 /** The layout without boxes left empty (but the layout itself), as the server takes it. */

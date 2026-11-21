@@ -136,7 +136,11 @@ function applyCampaignEvent(state: BoardState, event: BoardEvent): BoardState {
     case 'GEAR_CHANGED':
       return { ...state, gear: event.gear ?? state.gear };
     case 'SHEET_LAYOUT_CHANGED':
-      return { ...state, sheetLayout: event.sheetLayout ?? null };
+      return {
+        ...state,
+        sheetLayout: event.sheetLayout ?? null,
+        sheetPanelLayout: event.sheetPanelLayout ?? null,
+      };
     case 'PARTICIPANT_JOINED':
       return event.participant
         ? {

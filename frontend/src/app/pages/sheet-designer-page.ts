@@ -16,6 +16,7 @@ import {
   SheetLayout,
   SheetLayoutBox,
   SheetLayoutNode,
+  SheetLayouts,
   SheetLayoutSource,
   Token,
 } from '../core/models';
@@ -65,6 +66,10 @@ import { DesignerPalette, PaletteItem } from './sheet-designer/designer-palette'
 import { dropSideAt } from './sheet-designer/drop-side';
 import { SAMPLE_TOKEN, sampleSheet } from './sheet-designer/sample-sheet';
 import { SheetPreview } from './sheet-designer/sheet-preview';
+import { stringify } from 'yaml';
+import { layoutsFromText, SHEET_LAYOUT_TEMPLATES } from '../core/sheet-layout-templates';
+import { LayoutFileNames, sheetLayoutToFile } from '../core/sheet-layout-yaml';
+import { downloadText, sheetFileName } from '../core/sheet-yaml';
 
 /**
  * The layout with a new component (from the palette) put beside {@code target}: a part it shows that is on the sheet
@@ -85,6 +90,9 @@ export function insertNew(
 /** How wide the work area draws the sheet: as the Sheet panel on the board, as the sheet window, or the room there is. */
 type PreviewWidth = 'panel' | 'window' | 'fit';
 const PREVIEW_WIDTHS: Record<PreviewWidth, number | null> = { panel: 320, window: 960, fit: null };
+
+/** Which layout the designer shows: the full sheet's or the Sheet panel's. */
+type DesignTab = 'full' | 'panel';
 
 /** What is being dragged onto the work area: a component from the palette, or one of the sheet's. */
 type Dragging = { kind: 'new'; item: PaletteItem } | { kind: 'move'; id: string };
@@ -165,6 +173,71 @@ interface Resize {
         </aside>
 
         <section class="work" aria-label="Work area">
+          <div class="tabs" role="tablist" aria-label="Which layout">
+            @for (t of tabs; track t.value) {
+              <button
+                type="button"
+                role="tab"
+                class="tab"
+                [class.active]="tab() === t.value"
+                [attr.aria-selected]="tab() === t.value"
+                [title]="t.title"
+                (click)="showTab(t.value)"
+              >
+                {{ t.label }}
+              </button>
+            }
+            <span class="spacer"></span>
+            <label class="group">
+              Start from
+              <select #templateSelect (change)="useTemplate(valueOf($event), templateSelect)">
+                <option value="">a template…</option>
+                @for (template of templates; track template.key) {
+                  <option [value]="template.key">{{ template.name }}</option>
+                }
+              </select>
+            </label>
+            @if (copySources().length) {
+              <label class="group">
+                Copy
+                <select #copySelect (change)="copyFrom(valueOf($event), copySelect)">
+                  <option value="">the layouts of…</option>
+                  @for (source of copySources(); track source.sessionId) {
+                    <option [value]="source.sessionId">{{ source.name }}</option>
+                  }
+                </select>
+              </label>
+            }
+            <button
+              type="button"
+              class="small"
+              title="Download the full sheet's and the panel's layouts as a file (YAML)"
+              (click)="download()"
+            >
+              Download layout
+            </button>
+            <button
+              type="button"
+              class="small"
+              title="Take the layouts of a layout file, or of a rules file (YAML); Save keeps them"
+              (click)="layoutFile.click()"
+            >
+              Upload layout
+            </button>
+            <input
+              #layoutFile
+              type="file"
+              accept=".yaml,.yml,application/yaml,text/yaml"
+              hidden
+              (change)="upload($event)"
+            />
+          </div>
+          @if (following()) {
+            <p class="hint" role="status">
+              The panel shows the full sheet's layout until you change something here; then it has
+              one of its own, showing only what you place in it.
+            </p>
+          }
           <div class="toolbar" role="toolbar" aria-label="Sheet designer tools">
             <div class="group" role="group" aria-label="Width">
               @for (w of widths; track w.value) {
@@ -184,18 +257,18 @@ interface Resize {
               <button
                 type="button"
                 class="small"
-                [disabled]="!history.canUndo()"
+                [disabled]="!history().canUndo()"
                 title="Undo (Ctrl+Z)"
-                (click)="history.undo()"
+                (click)="history().undo()"
               >
                 Undo
               </button>
               <button
                 type="button"
                 class="small"
-                [disabled]="!history.canRedo()"
+                [disabled]="!history().canRedo()"
                 title="Redo (Ctrl+Shift+Z)"
-                (click)="history.redo()"
+                (click)="history().redo()"
               >
                 Redo
               </button>
@@ -236,17 +309,6 @@ interface Resize {
                 Delete
               </button>
             </div>
-            @if (copySources().length) {
-              <label class="group">
-                Copy
-                <select #copySelect (change)="copyFrom(valueOf($event), copySelect)">
-                  <option value="">the layout of…</option>
-                  @for (source of copySources(); track source.sessionId) {
-                    <option [value]="source.sessionId">{{ source.name }}</option>
-                  }
-                </select>
-              </label>
-            }
             <label class="group">
               Show
               <select [value]="token().id" (change)="showSheetOf(valueOf($event))">
@@ -283,7 +345,9 @@ interface Resize {
                 [trackExperience]="campaign()?.trackExperience ?? false"
                 [modifierStyle]="campaign()?.statModifierStyle ?? 'CHEVRON'"
                 [library]="campaign()?.gear ?? []"
-                [layout]="draft()"
+                [layout]="full.draft()"
+                [panelLayout]="panel.draft()"
+                [view]="tab() === 'panel' ? 'panel' : 'window'"
                 [readOnly]="true"
                 [design]="true"
                 [selected]="selection()"
@@ -319,21 +383,32 @@ interface Resize {
             }
           </div>
           <app-save-bar
-            [dirty]="layout.dirty()"
+            [dirty]="dirty()"
             [saving]="saveRun.saving()"
             [saved]="saveRun.saved()"
             [error]="saveRun.error()"
             (revert)="revert()"
             (save)="save()"
           >
-            <button
-              type="button"
-              [disabled]="isDefault()"
-              title="The sections one below the other, as wide as the sheet"
-              (click)="useDefault()"
-            >
-              Default layout
-            </button>
+            @if (tab() === 'panel') {
+              <button
+                type="button"
+                [disabled]="following()"
+                title="The panel shows the full sheet's layout again"
+                (click)="followFullSheet()"
+              >
+                Follow the full sheet
+              </button>
+            } @else {
+              <button
+                type="button"
+                [disabled]="isDefault()"
+                title="The sections one below the other, as wide as the sheet"
+                (click)="useDefault()"
+              >
+                Default layout
+              </button>
+            }
           </app-save-bar>
         </section>
 
@@ -401,6 +476,34 @@ interface Resize {
       flex-direction: column;
       gap: var(--space-sm);
       min-width: 0;
+    }
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--space-xs) var(--space-sm);
+      border-bottom: 1px solid var(--border);
+      padding-bottom: var(--space-xs);
+    }
+    .tabs .group {
+      display: flex;
+      align-items: center;
+      gap: var(--space-xs);
+    }
+    .tab {
+      border: none;
+      background: none;
+      color: var(--muted);
+      font-weight: 600;
+      padding: var(--space-2xs) var(--space-sm);
+      border-bottom: 2px solid transparent;
+    }
+    .tab.active {
+      color: var(--text);
+      border-bottom-color: var(--accent);
+    }
+    .tabs .spacer {
+      flex: 1;
     }
     .toolbar {
       display: flex;
@@ -562,16 +665,55 @@ export class SheetDesignerPage implements HasUnsavedChanges {
     hitPoints: this.hitPoints(),
   }));
 
-  /** The layout as saved (with what it leaves out at the end) and as designed. */
-  protected readonly layout = new CampaignDraft<SheetLayout>(
+  /** The full sheet's layout as saved (with what it leaves out at the end) and as designed. */
+  protected readonly full = new CampaignDraft<SheetLayout>(
     () => effectiveLayout(this.campaign()?.sheetLayout, this.catalog()),
     (layout) => structuredClone(layout),
   );
-  protected readonly draft = this.layout.draft;
-  /** Each change is completed as the sheets draw it: a section taken off goes back to the end. */
-  protected readonly history = new DesignHistory(this.draft, (layout) =>
+  /** The panel's own layout as saved and as designed; null while it shows the full sheet's. */
+  protected readonly panel = new CampaignDraft<SheetLayout | null>(
+    () => {
+      const own = this.campaign()?.sheetPanelLayout;
+      return own ? effectiveLayout(own, this.catalog(), { complete: false }) : null;
+    },
+    (layout) => structuredClone(layout),
+  );
+  /** Each change to the full sheet is completed as the sheets draw it: a section taken off goes back to the end. */
+  private readonly fullHistory = new DesignHistory(this.full.draft, (layout) =>
     effectiveLayout(layout, this.catalog()),
   );
+  /** The panel's own layout shows only what it places: nothing is added to it. */
+  private readonly panelHistory = new DesignHistory<SheetLayout | null>(
+    this.panel.draft,
+    (layout) => (layout ? effectiveLayout(layout, this.catalog(), { complete: false }) : null),
+  );
+  /** Which layout is designed: the full sheet's, in the sheet window, or the Sheet panel's. */
+  protected readonly tab = signal<DesignTab>('full');
+  protected readonly tabs: { value: DesignTab; label: string; title: string }[] = [
+    { value: 'full', label: 'Full sheet', title: 'The sheet window, where sheets are also edited' },
+    {
+      value: 'panel',
+      label: 'Panel',
+      title: 'The Sheet section on the left of the board, for play',
+    },
+  ];
+  /** The layout of the tab shown, as it is drawn: the panel's while it follows is the full sheet's. */
+  protected readonly draft = computed<SheetLayout>(() =>
+    this.tab() === 'panel' ? (this.panel.draft() ?? this.full.draft()) : this.full.draft(),
+  );
+  /** The panel tab, while the panel shows the full sheet's layout. */
+  protected readonly following = computed(
+    () => this.tab() === 'panel' && this.panel.draft() === null,
+  );
+  protected readonly history = computed<{
+    canUndo(): boolean;
+    canRedo(): boolean;
+    undo(): void;
+    redo(): void;
+    checkpoint(): void;
+  }>(() => (this.tab() === 'panel' ? this.panelHistory : this.fullHistory));
+  protected readonly dirty = computed(() => this.full.dirty() || this.panel.dirty());
+  protected readonly templates = SHEET_LAYOUT_TEMPLATES;
   protected readonly saveRun = new SaveRun();
 
   protected readonly selection = signal<ReadonlySet<string>>(new Set());
@@ -661,17 +803,20 @@ export class SheetDesignerPage implements HasUnsavedChanges {
   protected readonly canRemove = computed(
     () => this.selection().size > 0 && !this.selection().has(this.draft().id),
   );
-  protected readonly removeTitle = computed(
-    () =>
-      'Take the chosen components off the sheet (Delete); a section taken off goes back to the end of the sheet',
+  protected readonly removeTitle = computed(() =>
+    this.tab() === 'panel'
+      ? 'Take the chosen components off the panel (Delete); what is not on it is in the full sheet'
+      : 'Take the chosen components off the sheet (Delete); a section taken off goes back to the end of the sheet',
   );
 
   constructor() {
     // What is saved changed (here or elsewhere): the draft starts again from it, and so does the history.
     effect(() => {
-      this.layout.stored();
+      this.full.stored();
+      this.panel.stored();
       untracked(() => {
-        this.history.clear();
+        this.fullHistory.clear();
+        this.panelHistory.clear();
         const ids = idsOf(this.draft());
         this.selection.update((s) => new Set([...s].filter((id) => ids.has(id))));
       });
@@ -746,8 +891,13 @@ export class SheetDesignerPage implements HasUnsavedChanges {
 
   // ---- changing ----
 
+  /** Changes the layout of the tab shown; the panel's first change gives it a layout of its own. */
   private change(change: (layout: SheetLayout) => SheetLayout): void {
-    this.history.apply(change);
+    if (this.tab() === 'panel') {
+      this.panelHistory.apply((own) => change(own ?? structuredClone(this.full.draft())));
+    } else {
+      this.fullHistory.apply(change);
+    }
     this.saveRun.error.set(null);
     this.copied.set(null);
   }
@@ -794,24 +944,116 @@ export class SheetDesignerPage implements HasUnsavedChanges {
     this.select(move.id);
   }
 
-  /**
-   * Copies the layout of another of the GM's campaigns, as a change that can be undone; what this campaign does not
-   * have (a skill group, a stat, a value or a hit location) is left out, and said so.
-   */
+  /** Copies the layouts of another of the GM's campaigns (see {@link takeLayouts}). */
   protected copyFrom(sessionId: string, select: HTMLSelectElement): void {
     select.value = '';
     const source = this.copySources().find((s) => s.sessionId === sessionId);
-    if (!source) {
-      return;
+    if (source) {
+      this.takeLayouts(
+        { layout: source.layout, panelLayout: source.panelLayout },
+        `the layouts of ${source.name}`,
+        [],
+      );
     }
-    const wanted = placedParts(source.layout);
-    this.change(() => structuredClone(source.layout));
-    const kept = new Set(placedParts(this.draft()).map((p) => p.toLowerCase()));
-    const left = wanted.filter((p) => !kept.has(p.toLowerCase())).map(partLabel);
+  }
+
+  /** Starts from a template (see {@link takeLayouts}); a system's is read against this campaign's names. */
+  protected useTemplate(key: string, select: HTMLSelectElement): void {
+    select.value = '';
+    const template = this.templates.find((t) => t.key === key);
+    if (template) {
+      const ignored: string[] = [];
+      const layouts = template.read(this.fileNames(), ignored);
+      this.takeLayouts(layouts, `the template ${template.name}`, ignored);
+    }
+  }
+
+  /** The names a layout file of this campaign may use: its skill groups and its stats' abbreviations. */
+  private fileNames(): LayoutFileNames {
+    return {
+      groups: this.catalog()
+        .skills.filter((s) => s.group)
+        .map((s) => s.name),
+      stats: this.catalog().stats.map((s) => s.abbreviation),
+    };
+  }
+
+  /**
+   * Takes layouts into the drafts, each as a change that can be undone in its tab: the full sheet's (null: the
+   * default) and the panel's (null: as the full sheet), each only when given. What this campaign does not have (a
+   * skill group, a stat, a value or a hit location) is left out, and said so, with what the file could not use.
+   */
+  private takeLayouts(layouts: Partial<SheetLayouts>, from: string, ignored: string[]): void {
+    const wanted = [layouts.layout, layouts.panelLayout].flatMap((l) => (l ? placedParts(l) : []));
+    if ('layout' in layouts) {
+      this.fullHistory.apply(() => structuredClone(layouts.layout ?? DEFAULT_LAYOUT));
+    }
+    if ('panelLayout' in layouts) {
+      this.panelHistory.apply(() => structuredClone(layouts.panelLayout ?? null));
+    }
+    const kept = new Set(
+      [this.full.draft(), this.panel.draft()].flatMap((l) =>
+        l ? placedParts(l).map((p) => p.toLowerCase()) : [],
+      ),
+    );
+    const left = [
+      ...new Set([...wanted.filter((p) => !kept.has(p.toLowerCase())).map(partLabel), ...ignored]),
+    ];
+    this.saveRun.error.set(null);
     this.copied.set(
-      `Copied the layout of ${source.name}.` +
+      `Took ${from}.` +
         (left.length ? ` Left out, as this campaign does not have them: ${left.join(', ')}.` : ''),
     );
+    this.selection.set(new Set());
+  }
+
+  /** Downloads both layouts as a file, as the rules file has them. */
+  protected download(): void {
+    const file: Record<string, unknown> = {};
+    if (!sameJson(this.full.draft(), DEFAULT_LAYOUT)) {
+      file['sheet layout'] = sheetLayoutToFile(withoutEmptyBoxes(this.full.draft()));
+    }
+    const own = this.panel.draft();
+    if (own) {
+      file['sheet panel layout'] = sheetLayoutToFile(withoutEmptyBoxes(own));
+    }
+    downloadText(
+      sheetFileName(`${this.campaign()?.sessionName ?? 'Campaign'} sheet layout`),
+      Object.keys(file).length ? stringify(file) : 'sheet layout:\n',
+    );
+  }
+
+  /** Takes the layouts of a layout file, or of a rules file, into the drafts. */
+  protected async upload(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) {
+      return;
+    }
+    const ignored: string[] = [];
+    const layouts = layoutsFromText(await file.text(), this.fileNames(), ignored);
+    if (!layouts) {
+      this.copied.set(null);
+      this.saveRun.error.set(`${file.name} has no sheet layout.`);
+      return;
+    }
+    this.takeLayouts(layouts, `the layouts of ${file.name}`, ignored);
+  }
+
+  /** Shows a tab, at the width it is drawn at on the board, with nothing chosen. */
+  protected showTab(tab: DesignTab): void {
+    if (this.tab() !== tab) {
+      this.tab.set(tab);
+      this.width.set(tab === 'panel' ? 'panel' : 'window');
+      this.selection.set(new Set());
+      this.copied.set(null);
+    }
+  }
+
+  /** The panel shows the full sheet's layout again. */
+  protected followFullSheet(): void {
+    this.panelHistory.apply(() => null);
     this.selection.set(new Set());
   }
 
@@ -856,17 +1098,27 @@ export class SheetDesignerPage implements HasUnsavedChanges {
   }
 
   protected revert(): void {
-    this.layout.revert();
-    this.history.clear();
+    this.full.revert();
+    this.panel.revert();
+    this.fullHistory.clear();
+    this.panelHistory.clear();
     this.saveRun.error.set(null);
   }
 
-  /** Saves the layout for everybody; the default one is saved as none, so sections added later go where they belong. */
+  /**
+   * Saves both layouts for everybody; the default full layout is saved as none, so sections added later go where they
+   * belong, and so is a panel that follows the full sheet.
+   */
   protected async save(): Promise<void> {
-    const layout = withoutEmptyBoxes(this.draft());
+    const layout = withoutEmptyBoxes(this.full.draft());
+    const own = this.panel.draft();
     await this.saveRun.run(
-      () => this.campaignCommands.saveSheetLayout(sameJson(layout, DEFAULT_LAYOUT) ? null : layout),
-      'Could not save the sheet layout.',
+      () =>
+        this.campaignCommands.saveSheetLayouts({
+          layout: sameJson(layout, DEFAULT_LAYOUT) ? null : layout,
+          panelLayout: own ? withoutEmptyBoxes(own) : null,
+        }),
+      'Could not save the sheet layouts.',
     );
   }
 
@@ -892,12 +1144,12 @@ export class SheetDesignerPage implements HasUnsavedChanges {
     const key = event.key.toLowerCase();
     if (ctrl && key === 'z') {
       if (event.shiftKey) {
-        this.history.redo();
+        this.history().redo();
       } else {
-        this.history.undo();
+        this.history().undo();
       }
     } else if (ctrl && key === 'y') {
-      this.history.redo();
+      this.history().redo();
     } else if (ctrl && key === 'g') {
       if (event.shiftKey) {
         this.ungroup();
@@ -1040,7 +1292,10 @@ export class SheetDesignerPage implements HasUnsavedChanges {
     }
     event.preventDefault();
     event.stopPropagation();
-    this.history.checkpoint();
+    if (this.tab() === 'panel' && this.panel.draft() === null) {
+      this.panelHistory.apply(() => structuredClone(this.full.draft()));
+    }
+    this.history().checkpoint();
     this.resizing = {
       id: node.id,
       axis,
@@ -1069,7 +1324,7 @@ export class SheetDesignerPage implements HasUnsavedChanges {
       ...(resize.axis === 'width' ? { weight: null } : {}),
     });
     if (!sameJson(changed, this.draft())) {
-      this.draft.set(changed);
+      (this.tab() === 'panel' ? this.panel.draft : this.full.draft).set(changed);
     }
   };
 

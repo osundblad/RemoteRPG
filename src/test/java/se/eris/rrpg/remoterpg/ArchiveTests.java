@@ -667,24 +667,29 @@ class ArchiveTests {
                 SheetLayoutNode.part("wp", "weapons"),
                 SheetLayoutNode.part("str", "stat:STR"),
                 SheetLayoutNode.part("st", "stats").toBuilder().order(List.of("CHA", "STR")).build()));
-        sheetLayouts.update(gm, sessionId, layout);
+        SheetLayoutNode panel = SheetLayoutNode.box("p", SheetLayoutNode.ROW, List.of(
+                SheetLayoutNode.part("phx", "hp"), SheetLayoutNode.part("pcb", "skills:Combat")));
+        sheetLayouts.update(gm, sessionId, layout, panel);
 
         SessionInfo imported = importArchive(new ByteArrayInputStream(export(sessionId)));
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
         assertThat(sessions.snapshot(newGm, imported.sessionId()).sheetLayout()).isEqualTo(layout);
+        assertThat(sessions.snapshot(newGm, imported.sessionId()).sheetPanelLayout()).isEqualTo(panel);
 
         SessionInfo older = importArchive(new ByteArrayInputStream(rewrite(export(sessionId), campaign -> {
             campaign.remove("sheetLayout");
+            campaign.remove("sheetPanelLayout");
             return campaign;
         })));
         ParticipantPrincipal olderGm = new ParticipantPrincipal(older.participantId(), older.sessionId(), Role.GM);
         assertThat(sessions.snapshot(olderGm, older.sessionId()).sheetLayout()).isNull();
+        assertThat(sessions.snapshot(olderGm, older.sessionId()).sheetPanelLayout()).isNull();
     }
 
     @Test
     void anArchiveWhoseSheetLayoutPlacesAMissingSkillGroupIsRefused() throws IOException {
         sheetLayouts.update(gm, sessionId, SheetLayoutNode.box("sheet", SheetLayoutNode.COLUMN,
-                List.of(SheetLayoutNode.part("st", "stats"))));
+                List.of(SheetLayoutNode.part("st", "stats"))), null);
         byte[] archive = rewrite(export(sessionId), campaign -> {
             ObjectNode part = (ObjectNode) campaign.get("sheetLayout").get("children").get(0);
             part.put("part", "skills:Lore");

@@ -650,7 +650,8 @@ public class SessionService {
                 session.getRules().derivedValues(),
                 session.getRules().tablesProjectIds(),
                 diceRolls.visibleTo(actor, sessionId, asPlayers),
-                sheetLayouts.get(sessionId));
+                sheetLayouts.get(sessionId).full(),
+                sheetLayouts.get(sessionId).panel());
     }
 
     /**

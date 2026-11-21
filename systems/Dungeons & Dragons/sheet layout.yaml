@@ -1,0 +1,16 @@
+# Sheet layouts for Dungeons & Dragons, to go with "campaign settings.yaml": the full sheet, in the sheet window, and
+# the Sheet panel on the board, for play. In the sheet designer: Start from template, or Upload layout with this file.
+sheet layout:
+  - description
+  - row:
+      - stats: { columns: 3, weight: 2 }
+      - hit points
+  - row:
+      - skills
+      - weapons: { weight: 2 }
+  - gear
+sheet panel layout:
+  - row:
+      - stats: { columns: 3, weight: 2 }
+      - "hp:total": { width: content }
+  - weapons

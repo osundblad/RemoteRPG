@@ -13,6 +13,7 @@ import {
   idsOf,
   insertNode,
   insertSibling,
+  leftOut,
   moveNode,
   moveSibling,
   moveStat,
@@ -128,6 +129,15 @@ describe('sheet layouts', () => {
 
     expect(drawn.children.slice(0, 5).map((n) => n.id)).toEqual(['r', 's', 'one', 'v', 'h']);
     expect(findNode(drawn, 'r')).toEqual(row([text('Hi', 'label', { id: 't' })], { id: 'r' }));
+  });
+
+  it("add nothing to a panel's own layout, which shows only what it places, and tell what it leaves out", () => {
+    const panel = column([part('stats', { id: 's' }), part('stat:LCK', { id: 'x' })], { id: 'p' });
+    expect(effectiveLayout(panel, catalog, { complete: false })).toEqual(
+      column([part('stats', { id: 's' })], { id: 'p' }),
+    );
+    expect(leftOut(panel)).toEqual(['description', 'skills', 'hp', 'gear', 'weapons']);
+    expect(leftOut(DEFAULT_LAYOUT)).toEqual([]);
   });
 
   it('keep the parts of values and HP rows a catalog does not know', () => {
