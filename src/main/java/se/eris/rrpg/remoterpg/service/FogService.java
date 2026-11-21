@@ -46,7 +46,6 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.Executor;
-import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
@@ -73,7 +72,10 @@ public class FogService {
     private final MapObjectRepository objects;
     private final ApplicationEventPublisher events;
 
-    /** What players currently know, per map. Rebuilt from the database after every committed change. */
+    /**
+     * What players currently know, per map. Dropped after every committed change and read again when next asked for;
+     * after a recalculation it keeps what was computed instead (see {@link #invalidate}).
+     */
     private final ConcurrentMap<UUID, Known> cache = new ConcurrentHashMap<>();
     /** What players know of a map that does not exist: nothing. */
     private static final Known UNKNOWN = new Known(false, FogContext.disabled(), true);
@@ -94,6 +96,8 @@ public class FogService {
 
     /** The automatic recalculations, one map at a time and merged (see {@link #autoRecalculate}). */
     private final CoalescingRunner<UUID> recalculations;
+    /** Loads what the cache misses: a read-only transaction, or the caller's own. */
+    private final TransactionTemplate readOnly;
 
     public FogService(GameMapRepository maps, FogStateRepository states, WallRepository walls,
                       TokenRepository tokens, StrokeRepository strokes, MapObjectRepository objects,
@@ -106,6 +110,8 @@ public class FogService {
         this.strokes = strokes;
         this.objects = objects;
         this.events = events;
+        this.readOnly = new TransactionTemplate(transactions);
+        this.readOnly.setReadOnly(true);
         TransactionTemplate ownTransaction = new TransactionTemplate(transactions);
         ownTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
         this.recalculations = new CoalescingRunner<>(fogExecutor, mapId -> {
@@ -117,20 +123,23 @@ public class FogService {
         });
     }
 
-    /** The committed fog state of a map as the players see it. */
-    @Transactional(readOnly = true)
+    /**
+     * The committed fog state of a map as the players see it. Served from memory: only a map the cache does not hold
+     * yet is read, in a read-only transaction; so every relayed move filtered for the players costs no connection.
+     */
+    @Transactional(propagation = Propagation.SUPPORTS)
     public FogContext context(UUID mapId) {
         return known(mapId).fog();
     }
 
     /** Whether the players currently know about the map. Unknown maps count as hidden. */
-    @Transactional(readOnly = true)
+    @Transactional(propagation = Propagation.SUPPORTS)
     public boolean isRevealed(UUID mapId) {
         return known(mapId).revealed();
     }
 
     /** Whether the players are not told how many turns the states on the map's PCs and NPCs have left. */
-    @Transactional(readOnly = true)
+    @Transactional(propagation = Propagation.SUPPORTS)
     public boolean stateTurnsHidden(UUID mapId) {
         return known(mapId).stateTurnsHidden();
     }
@@ -140,33 +149,56 @@ public class FogService {
         if (cached != null) {
             return cached;
         }
-        long before = changes.getOrDefault(mapId, 0L);
-        Optional<GameMap> map = maps.findById(mapId);
-        if (map.isEmpty()) {
+        long before = changeCount(mapId);
+        Known loaded = readOnly.execute(_ -> maps.findById(mapId)
+                .map(map -> new Known(map.isRevealed(), load(map), map.isStateTurnsGmOnly()))
+                .orElse(null));
+        if (loaded == null) {
             // Not kept: map ids come from clients too, and any number of made-up ones would fill the cache.
             return UNKNOWN;
         }
-        Known loaded = new Known(map.get().isRevealed(), load(map.get()), map.get().isStateTurnsGmOnly());
         cache.put(mapId, loaded);
         // A change committed while loading may have been read or not: it is not kept then (the next caller loads
         // again). A change is counted before its entry is removed, so either it is seen here or it removes this one.
-        if (changes.getOrDefault(mapId, 0L) != before) {
+        if (changeCount(mapId) != before) {
             cache.remove(mapId, loaded);
         }
         return loaded;
+    }
+
+    /** How many committed changes the map has had so far (see {@link #changes}). */
+    private long changeCount(UUID mapId) {
+        return changes.getOrDefault(mapId, 0L);
     }
 
     @Order(1)
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void invalidate(FogChanged changed) {
-        forget(changed.mapId());
+        long counted = forget(changed.mapId());
+        // A recalculation brings what it computed: kept, rather than read back, unless another change committed
+        // since it began (then the next caller loads what is stored, which has every change in it).
+        Fresh fresh = changed.fresh();
+        if (fresh != null && counted == fresh.changesBefore() + 1) {
+            cache.put(changed.mapId(), new Known(fresh.revealed(), fresh.fog(), fresh.stateTurnsHidden()));
+        }
     }
 
-    /** Counts a committed change of the map, then drops what the cache knows of it (see {@link #known}). */
-    private void forget(UUID mapId) {
-        changes.merge(mapId, 1L, Long::sum);
+    /**
+     * What a recalculation computed, for the cache once it is committed: the fog, the map's flags as the
+     * recalculation read them, and how many changes the map had had when it began (see {@link #changes}).
+     */
+    public record Fresh(FogContext fog, boolean revealed, boolean stateTurnsHidden, long changesBefore) {
+    }
+
+    /**
+     * Counts a committed change of the map, then drops what the cache knows of it (see {@link #known}); gives the
+     * count.
+     */
+    private long forget(UUID mapId) {
+        long counted = changes.merge(mapId, 1L, Long::sum);
         cache.remove(mapId);
+        return counted;
     }
 
     /** Tells the cache that something about a map (its name, visibility, existence) changed. */
@@ -211,18 +243,21 @@ public class FogService {
 
     /** The automatic recalculation itself, in a transaction of its own; the settings may have changed meanwhile. */
     private void recalculateIfAutomatic(UUID mapId) {
+        long changesBefore = changeCount(mapId);
         maps.findById(mapId)
                 .filter(map -> map.isFogEnabled() && map.isAutoRecalculateFog())
-                .ifPresent(map -> recalculate(map, context(mapId)));
+                .ifPresent(map -> recalculate(map, context(mapId), changesBefore, true));
     }
 
     /** The GM's "recalculate" button. */
     public void recalculateNow(UUID mapId) {
+        long changesBefore = changeCount(mapId);
         GameMap map = maps.findById(mapId).orElseThrow(() -> Errors.notFound("Map not found"));
         if (!map.isFogEnabled()) {
             throw Errors.badRequest("Fog of war is not enabled");
         }
-        recalculate(map, context(mapId));
+        // Sent even when nothing changed: the GM's button also brings every client up to date.
+        recalculate(map, context(mapId), changesBefore, false);
     }
 
     /**
@@ -231,6 +266,7 @@ public class FogService {
      * until the GM recalculates. Drops the stored bitmaps, then broadcasts the loss of what is no longer visible.
      */
     public void resetExploration(UUID mapId) {
+        long changesBefore = changeCount(mapId);
         GameMap map = maps.findById(mapId).orElseThrow(() -> Errors.notFound("Map not found"));
         if (!map.isFogEnabled()) {
             throw Errors.badRequest("Fog of war is not enabled");
@@ -239,9 +275,9 @@ public class FogService {
         states.findById(mapId).ifPresent(states::delete);
         states.flush();
         if (map.isAutoRecalculateFog()) {
-            recalculate(map, before);
+            recalculate(map, before, changesBefore, false);
         } else {
-            publish(map, before, load(map));
+            publish(map, before, load(map), null, null);
         }
     }
 
@@ -254,10 +290,10 @@ public class FogService {
         UUID id = map.getId();
         boolean fog = map.isFogEnabled();
         if (fog && (!wasFog || (map.isAutoRecalculateFog() && !wasAuto))) {
-            recalculate(map, before);
+            recalculate(map, before, changeCount(id), false);
         } else if (!fog && wasFog) {
             // Everything is revealed again.
-            FogUpdate update = diff(id, before, FogContext.disabled(), null, map.isStateTurnsGmOnly());
+            FogUpdate update = diff(id, before, FogContext.disabled(), null, map.isStateTurnsGmOnly(), null);
             events.publishEvent(new FogChanged(sessionId, id, BoardEvent.fogUpdated(id, FogUpdate.stateOnly(null)),
                     BoardEvent.fogUpdated(id, update)));
         } else {
@@ -267,10 +303,11 @@ public class FogService {
 
     /** A new board size makes the old bitmaps meaningless: forget them and start over. */
     public void onWorldSizeChanged(GameMap map, FogContext before) {
+        long changesBefore = changeCount(map.getId());
         states.findById(map.getId()).ifPresent(states::delete);
         states.flush();
         if (map.isFogEnabled()) {
-            recalculate(map, before);
+            recalculate(map, before, changesBefore, false);
         } else {
             events.publishEvent(new FogChanged(map.getSessionId(), map.getId(), null, null));
         }
@@ -307,12 +344,18 @@ public class FogService {
         }
         FogContext after = new FogContext(true, visible, explored, SeenWalls.fromBytes(state.getSeenWalls()),
                 Base64.getEncoder().encodeToString(state.getSight()));
-        publish(map, before, after);
+        publish(map, before, after, null, null);
     }
 
     // ---- the calculation ----
 
-    private void recalculate(GameMap map, FogContext before) {
+    /**
+     * Calculates what the PCs see and have explored, stores it and tells everybody. An automatic recalculation
+     * ({@code skipUnchanged}) whose result is what is stored already stores and sends nothing: the GM moving a wall
+     * or door no PC can see, for one. {@code changesBefore} is how many changes the map had had before the caller read
+     * it, for keeping the result in the cache (see {@link #invalidate}).
+     */
+    private void recalculate(GameMap map, FogContext before, long changesBefore, boolean skipUnchanged) {
         UUID id = map.getId();
         int originX = map.getOriginX();
         int originY = map.getOriginY();
@@ -326,28 +369,40 @@ public class FogService {
         FogGrid visible = FogGrid.empty(originX, originY, width, height);
         SeenWalls seenWalls = state == null ? SeenWalls.none() : SeenWalls.fromBytes(state.getSeenWalls());
 
-        List<Wall> all = walls.findByMapIdOrderByCreatedAt(id);
-        seenWalls.retain(all.stream().map(Wall::getId).collect(Collectors.toSet())); // forget deleted walls
-        List<FogCalculator.Eye> eyes = tokens.findByMapIdOrderByCreatedAt(id).stream()
+        // The board is read once, for the calculation and for what the players gain or lose by it.
+        Board board = new Board(walls.findByMapIdOrderByCreatedAt(id), tokens.findByMapIdOrderByCreatedAt(id),
+                objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(id));
+        seenWalls.retain(board.walls().stream().map(Wall::getId).collect(Collectors.toSet())); // forget deleted walls
+        List<FogCalculator.Eye> eyes = board.tokens().stream()
                 .filter(token -> token.getType() == TokenType.PC && token.getVisionRadius() > 0)
                 .map(token -> new FogCalculator.Eye(token.getX(), token.getY(), token.getVisionRadius()))
                 .toList();
-        byte[] sight = FogCalculator.see(all, objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(id), eyes, visible,
-                seenWalls);
+        byte[] sight = FogCalculator.see(board.walls(), board.objects(), eyes, visible, seenWalls);
         explored.or(visible);
 
+        byte[] visibleBytes = visible.toBytes();
+        byte[] exploredBytes = explored.toBytes();
+        byte[] seenWallsBytes = seenWalls.toBytes();
         if (state == null) {
-            states.save(new FogState(id, visible.toBytes(), explored.toBytes(), seenWalls.toBytes(), sight));
+            states.save(new FogState(id, visibleBytes, exploredBytes, seenWallsBytes, sight));
+        } else if (skipUnchanged && before.enabled() && Arrays.equals(state.getVisible(), visibleBytes)
+                && Arrays.equals(state.getExplored(), exploredBytes)
+                && Arrays.equals(state.getSeenWalls(), seenWallsBytes) && Arrays.equals(state.getSight(), sight)) {
+            return;
         } else {
-            state.setVisible(visible.toBytes());
-            state.setExplored(explored.toBytes());
-            state.setSeenWalls(seenWalls.toBytes());
+            state.setVisible(visibleBytes);
+            state.setExplored(exploredBytes);
+            state.setSeenWalls(seenWallsBytes);
             state.setSight(sight);
             state.setUpdatedAt(Instant.now());
         }
 
         FogContext after = new FogContext(true, visible, explored, seenWalls, Base64.getEncoder().encodeToString(sight));
-        publish(map, before, after);
+        publish(map, before, after, board, new Fresh(after, map.isRevealed(), map.isStateTurnsGmOnly(), changesBefore));
+    }
+
+    /** A map's walls, tokens and objects, as a recalculation read them. */
+    private record Board(List<Wall> walls, List<Token> tokens, List<MapObject> objects) {
     }
 
     /**
@@ -376,19 +431,26 @@ public class FogService {
         return new FogContext(true, visible, explored, seenWalls, Base64.getEncoder().encodeToString(sight));
     }
 
-    /** Sends the new fog to the GM, and to the players together with what they gain or lose by the change. */
-    private void publish(GameMap map, FogContext before, FogContext after) {
+    /**
+     * Sends the new fog to the GM, and to the players together with what they gain or lose by the change. {@code
+     * board} is the board as just read, or null to read it; {@code fresh} is what a recalculation computed, for the
+     * cache, or null.
+     */
+    private void publish(GameMap map, FogContext before, FogContext after, Board board, Fresh fresh) {
         UUID id = map.getId();
         FogDto dto = after.toDto();
         events.publishEvent(new FogChanged(map.getSessionId(), id, BoardEvent.fogUpdated(id, FogUpdate.stateOnly(dto)),
-                BoardEvent.fogUpdated(id, diff(id, before, after, dto, map.isStateTurnsGmOnly()))));
+                BoardEvent.fogUpdated(id, diff(id, before, after, dto, map.isStateTurnsGmOnly(), board)), fresh));
     }
 
     /** Which tokens, drawings and walls the players gain or lose when going from one state to the other. */
-    private FogUpdate diff(UUID mapId, FogContext before, FogContext after, FogDto dto, boolean hideStateTurns) {
+    private FogUpdate diff(UUID mapId, FogContext before, FogContext after, FogDto dto, boolean hideStateTurns,
+                           Board read) {
+        Board board = read != null ? read : new Board(walls.findByMapIdOrderByCreatedAt(mapId),
+                tokens.findByMapIdOrderByCreatedAt(mapId), objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(mapId));
         List<TokenDto> revealedTokens = new ArrayList<>();
         List<UUID> hiddenTokens = new ArrayList<>();
-        for (Token token : tokens.findByMapIdOrderByCreatedAt(mapId)) {
+        for (Token token : board.tokens()) {
             boolean was = before.tokenVisible(token.getType(), token.isRevealed(), token.getX(), token.getY());
             boolean is = after.tokenVisible(token.getType(), token.isRevealed(), token.getX(), token.getY());
             if (!was && is) {
@@ -417,7 +479,7 @@ public class FogService {
         // as a plain wall once its centre is explored.
         List<WallDto> revealedWalls = new ArrayList<>();
         List<UUID> hiddenWalls = new ArrayList<>();
-        for (Wall wall : walls.findByMapIdOrderByCreatedAt(mapId)) {
+        for (Wall wall : board.walls()) {
             WallDto full = WallDto.from(wall);
             WallDto was = before.playerView(full);
             WallDto is = after.playerView(full);
@@ -429,7 +491,7 @@ public class FogService {
         }
         List<MapObjectDto> revealedObjects = new ArrayList<>();
         List<UUID> hiddenObjects = new ArrayList<>();
-        for (MapObject object : objects.findByMapIdOrderByStackOrderAscCreatedAtAsc(mapId)) {
+        for (MapObject object : board.objects()) {
             MapObjectDto dtoObject = MapObjectDto.from(object);
             boolean was = before.objectVisible(dtoObject);
             boolean is = after.objectVisible(dtoObject);

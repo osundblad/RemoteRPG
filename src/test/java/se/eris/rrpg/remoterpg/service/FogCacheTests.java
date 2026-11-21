@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.transaction.PlatformTransactionManager;
 import se.eris.rrpg.remoterpg.domain.GameMap;
+import se.eris.rrpg.remoterpg.fog.FogContext;
 import se.eris.rrpg.remoterpg.repository.FogStateRepository;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
@@ -18,6 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 /** What the players know of a map is cached; a change that commits while it is being loaded must not be lost. */
@@ -69,5 +71,35 @@ class FogCacheTests {
         assertThat(fog.isRevealed(madeUp)).isFalse();
 
         verify(maps, times(2)).findById(madeUp);
+    }
+
+    /** What a recalculation computed, for the cache: hidden map, as the cache would then know it. */
+    private FogChanged recalculated(long changesBefore) {
+        return new FogChanged(map.getSessionId(), map.getId(), null, null,
+                new FogService.Fresh(FogContext.disabled(), false, true, changesBefore));
+    }
+
+    @Test
+    void whatARecalculationComputedIsKept_notReadBack() {
+        fog.invalidate(recalculated(0));
+
+        assertThat(fog.isRevealed(map.getId())).isFalse();
+        assertThat(fog.stateTurnsHidden(map.getId())).isTrue();
+        verify(maps, never()).findById(map.getId());
+    }
+
+    @Test
+    void whatARecalculationComputedIsNotKept_whenAnotherChangeCommittedSinceItBegan() {
+        when(maps.findById(map.getId())).thenReturn(Optional.of(map));
+        // The recalculation began with no change counted; the GM's hiding committed before it did.
+        map.setRevealed(false);
+        committed();
+
+        fog.invalidate(new FogChanged(map.getSessionId(), map.getId(), null, null,
+                new FogService.Fresh(FogContext.disabled(), true, true, 0)));
+
+        // Read again, with the hiding in it, rather than the recalculation's "revealed".
+        assertThat(fog.isRevealed(map.getId())).isFalse();
+        verify(maps).findById(map.getId());
     }
 }

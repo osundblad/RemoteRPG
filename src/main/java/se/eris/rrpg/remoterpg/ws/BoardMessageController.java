@@ -37,6 +37,7 @@ import se.eris.rrpg.remoterpg.dto.ReorderObjectsCommand;
 import se.eris.rrpg.remoterpg.dto.UpdateObjectCommand;
 import se.eris.rrpg.remoterpg.dto.RollCommand;
 import se.eris.rrpg.remoterpg.service.DiceRolls;
+import se.eris.rrpg.remoterpg.service.DragSnapshots;
 import se.eris.rrpg.remoterpg.dto.ErrorMessage;
 import se.eris.rrpg.remoterpg.dto.GmView;
 import se.eris.rrpg.remoterpg.dto.FogSettings;
@@ -118,6 +119,8 @@ public class BoardMessageController {
     private final DiceRolls dice;
     private final ParticipantSockets sockets;
     private final DragRelays drags;
+    /** Relays the positions of a drag under way without the database (see {@link DragSnapshots}). */
+    private final DragSnapshots dragSnapshots;
 
     /** When the game master was last asked for their view, per session, so the ask stays at most once a second. */
     private final MinInterval<UUID> gmViewRequests = new MinInterval<>(GM_VIEW_REQUEST_INTERVAL_MS,
@@ -149,7 +152,8 @@ public class BoardMessageController {
     public BoardMessageController(TokenCommands tokenCommands, BoardSettings boardSettings, TurnTracker turnTracker, NoteCommands noteCommands, ObjectCommands objectCommands, WallCommands wallCommands, DrawingCommands drawingCommands, UndoService undoService,
                                   MapService maps, FogService fog, SessionService sessions,
                                   PresenceService presence, BoardEventPublisher publisher, DiceRolls dice,
-                                  ParticipantSockets sockets, DragRelays drags) {
+                                  ParticipantSockets sockets, DragRelays drags, DragSnapshots dragSnapshots) {
+        this.dragSnapshots = dragSnapshots;
         this.dice = dice;
         this.sockets = sockets;
         this.drags = drags;
@@ -186,7 +190,8 @@ public class BoardMessageController {
         if (!drags.allow(actor.participantId(), cmd.tokenId(), cmd.done())) {
             return;
         }
-        publisher.publish(sessionId, tokenCommands.moveToken(actor, sessionId, mapId, cmd));
+        BoardEvent relayed = dragSnapshots.relayToken(actor, sessionId, mapId, cmd);
+        publisher.publish(sessionId, relayed != null ? relayed : tokenCommands.moveToken(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/settings")
@@ -253,7 +258,8 @@ public class BoardMessageController {
         if (!drags.allow(actor.participantId(), cmd.noteId(), cmd.done())) {
             return;
         }
-        publisher.publish(sessionId, noteCommands.moveNote(actor, sessionId, mapId, cmd));
+        BoardEvent relayed = dragSnapshots.relayNote(actor, sessionId, mapId, cmd);
+        publisher.publish(sessionId, relayed != null ? relayed : noteCommands.moveNote(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/note/update")
@@ -275,6 +281,11 @@ public class BoardMessageController {
     public void moveObject(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId, @Payload MoveObjectCommand cmd, Principal principal) {
         ParticipantPrincipal actor = Principals.from(principal);
         if (!drags.allow(actor.participantId(), cmd.objectId(), cmd.done())) {
+            return;
+        }
+        BoardEvent relayed = dragSnapshots.relayObject(actor, sessionId, mapId, cmd);
+        if (relayed != null) {
+            publisher.publish(sessionId, relayed);
             return;
         }
         objectCommands.moveObject(actor, sessionId, mapId, cmd).forEach(event -> publisher.publish(sessionId, event));

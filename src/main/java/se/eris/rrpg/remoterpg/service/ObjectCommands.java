@@ -46,10 +46,12 @@ public class ObjectCommands {
     private final WallRepository walls;
     private final FogService fog;
     /** What was deleted lately, for its deleter to put back. */
+    private final DragSnapshots drags;
     private final UndoStash undo;
 
     public ObjectCommands(BoardAccess access, StoredImageRepository images, MapObjectRepository objects,
-                          WallRepository walls, FogService fog, UndoStash undo) {
+                          WallRepository walls, FogService fog, UndoStash undo, DragSnapshots drags) {
+        this.drags = drags;
         this.access = access;
         this.images = images;
         this.objects = objects;
@@ -195,8 +197,14 @@ public class ObjectCommands {
         double rotation = rotation(cmd.rotation());
         List<BoardEvent> events = new ArrayList<>();
         // In-flight drag updates are only relayed; mutating the managed entity would flush them to the database.
-        events.add(BoardEvent.objectMoved(mapId, MapObjectDto.from(object).placed(cmd.x(), cmd.y(), rotation),
-                cmd.done()));
+        MapObjectDto checked = MapObjectDto.from(object);
+        events.add(BoardEvent.objectMoved(mapId, checked.placed(cmd.x(), cmd.y(), rotation), cmd.done()));
+        if (cmd.done()) {
+            drags.forget(actor, object.getId());
+        } else {
+            // The rest of the drag is relayed from this, without the database (see DragSnapshots).
+            drags.remember(actor, sessionId, mapId, object.getId(), checked);
+        }
         if (cmd.done()) {
             ObjectFrame before = ObjectFrame.of(object);
             object.setX(cmd.x());

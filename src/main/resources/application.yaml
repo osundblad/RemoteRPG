@@ -25,8 +25,14 @@ spring:
     multipart:
       max-file-size: 100MB
       max-request-size: 100MB
+  lifecycle:
+    # How long a planned stop waits for requests and fog recalculations under way; Docker waits 30 s in all
+    # (stop_grace_period in docker-compose.yaml).
+    timeout-per-shutdown-phase: 20s
 
 server:
+  # Finish the requests under way before stopping (the default, stated here with the timeout above).
+  shutdown: graceful
   servlet:
     session:
       timeout: 12h

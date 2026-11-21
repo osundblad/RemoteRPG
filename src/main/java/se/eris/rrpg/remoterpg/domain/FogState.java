@@ -7,12 +7,15 @@ import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.DynamicUpdate;
 
 import java.time.Instant;
 import java.util.UUID;
 
 /** Persisted fog bitmaps of a map, kept apart from the session row so they are only loaded when needed. */
 @Entity
+// Only the bitmaps that changed are written: a PC moving within explored ground leaves "explored" as it was.
+@DynamicUpdate
 @Table(name = "fog_state")
 @Getter
 @Setter

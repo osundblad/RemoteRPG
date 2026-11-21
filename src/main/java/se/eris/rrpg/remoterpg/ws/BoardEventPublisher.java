@@ -7,6 +7,7 @@ import org.springframework.transaction.event.TransactionPhase;
 import org.springframework.transaction.event.TransactionalEventListener;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
+import se.eris.rrpg.remoterpg.service.DragSnapshots;
 import se.eris.rrpg.remoterpg.service.FogChanged;
 import se.eris.rrpg.remoterpg.service.FogService;
 
@@ -14,7 +15,7 @@ import java.util.UUID;
 
 /**
  * Sends board events on two topics: the game master's topic gets everything, the players' topic only what
- * {@link PlayerFilter} lets through.
+ * {@link PlayerFilter} lets through. Every event also tells {@link DragSnapshots} what it may have made out of date.
  */
 @Component
 public class BoardEventPublisher {
@@ -22,11 +23,14 @@ public class BoardEventPublisher {
     private final SimpMessagingTemplate template;
     private final PlayerFilter filter;
     private final FogService fog;
+    private final DragSnapshots drags;
 
-    public BoardEventPublisher(SimpMessagingTemplate template, PlayerFilter filter, FogService fog) {
+    public BoardEventPublisher(SimpMessagingTemplate template, PlayerFilter filter, FogService fog,
+                               DragSnapshots drags) {
         this.template = template;
         this.filter = filter;
         this.fog = fog;
+        this.drags = drags;
     }
 
     public static String gmTopic(UUID sessionId) {
@@ -38,6 +42,7 @@ public class BoardEventPublisher {
     }
 
     public void publish(UUID sessionId, BoardEvent event) {
+        drags.seen(sessionId, event);
         template.convertAndSend(gmTopic(sessionId), event);
         BoardEvent forPlayers = filter.forPlayers(event);
         if (forPlayers != null) {

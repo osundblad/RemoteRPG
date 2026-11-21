@@ -26,9 +26,11 @@ public class NoteCommands {
     private final BoardAccess access;
     private final NoteRepository notes;
     /** What was deleted lately, for its deleter to put back. */
+    private final DragSnapshots drags;
     private final UndoStash undo;
 
-    public NoteCommands(BoardAccess access, NoteRepository notes, UndoStash undo) {
+    public NoteCommands(BoardAccess access, NoteRepository notes, UndoStash undo, DragSnapshots drags) {
+        this.drags = drags;
         this.access = access;
         this.notes = notes;
         this.undo = undo;
@@ -70,6 +72,12 @@ public class NoteCommands {
         // In-flight drag updates are only relayed; mutating the managed entity would flush them to the database.
         NoteDto moved = new NoteDto(note.getId(), note.getTitle(), note.getPlayerText(), note.getGmText(),
                 cmd.x(), cmd.y(), note.isRevealed());
+        if (cmd.done()) {
+            drags.forget(actor, note.getId());
+        } else {
+            // The rest of the drag is relayed from this, without the database (see DragSnapshots).
+            drags.remember(actor, sessionId, mapId, note.getId(), NoteDto.from(note));
+        }
         return BoardEvent.noteMoved(mapId, moved, cmd.done());
     }
 

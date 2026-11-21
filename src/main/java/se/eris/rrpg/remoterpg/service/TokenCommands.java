@@ -48,10 +48,13 @@ public class TokenCommands {
     private final FogService fog;
     private final CharacterSheets sheets;
     /** What was deleted lately, for its deleter to put back. */
+    private final DragSnapshots drags;
     private final UndoStash undo;
 
     public TokenCommands(BoardAccess access, TokenRepository tokens, StoredImageRepository images,
-                         GameSessionRepository sessions, FogService fog, CharacterSheets sheets, UndoStash undo) {
+                         GameSessionRepository sessions, FogService fog, CharacterSheets sheets, UndoStash undo,
+                         DragSnapshots drags) {
+        this.drags = drags;
         this.access = access;
         this.tokens = tokens;
         this.images = images;
@@ -216,7 +219,14 @@ public class TokenCommands {
             }
         }
         // In-flight drag updates are only relayed; mutating the managed entity would flush them to the database.
-        return BoardEvent.tokenMoved(mapId, TokenDto.from(token).placed(cmd.x(), cmd.y(), rotation), cmd.done());
+        TokenDto checked = TokenDto.from(token);
+        if (cmd.done()) {
+            drags.forget(actor, token.getId());
+        } else {
+            // The rest of the drag is relayed from this, without the database (see DragSnapshots).
+            drags.remember(actor, sessionId, mapId, token.getId(), checked);
+        }
+        return BoardEvent.tokenMoved(mapId, checked.placed(cmd.x(), cmd.y(), rotation), cmd.done());
     }
 
     public BoardEvent assignOwner(ParticipantPrincipal actor, UUID sessionId, UUID mapId, AssignOwnerCommand cmd) {
