@@ -54,10 +54,17 @@ describe('SheetDesignerPage', () => {
             },
             derivedValues: [],
             gear: [],
-            maps: [{ tokens: [{ id: 't1', label: 'Orc', type: 'NPC', characterId: 'c1' }] }],
+            maps: [
+              {
+                tokens: [
+                  { id: 't1', label: 'Orc', type: 'NPC', characterId: 'c1' },
+                  { id: 't2', label: 'Alva', type: 'PC', characterId: 'c2' },
+                ],
+              },
+            ],
             sheetLayout,
           }),
-          sheets: signal([orcSheet]),
+          sheets: signal([orcSheet, { ...orcSheet, characterId: 'c2', tokenIds: ['t2'] }]),
           ensureSheets,
           saveSheetLayouts,
           otherSheetLayouts,
@@ -104,7 +111,7 @@ describe('SheetDesignerPage', () => {
     expect(node('stats').querySelector('.stats .abbreviation')?.textContent?.trim()).toBe('STR');
     expect(root.querySelector<HTMLElement>('.sheet')!.style.width).toBe('960px');
     expect(root.querySelectorAll('app-designer-outline [role=treeitem]')).toHaveLength(7);
-    expect(ensureSheets).toHaveBeenCalledWith(['t1']);
+    expect(ensureSheets).toHaveBeenCalledWith(['t1', 't2']);
   });
 
   it('chooses a component by a click, shows its attributes, and changes them', async () => {
@@ -277,6 +284,12 @@ describe('SheetDesignerPage', () => {
     };
     const { root, settle, button, page } = await create(stored);
     const show = root.querySelector<HTMLSelectElement>('.toolbar select')!;
+    // The PCs and NPCs with sheets, by name.
+    expect([...show.querySelectorAll('option')].map((o) => o.textContent?.trim())).toEqual([
+      'A sample character',
+      'Alva',
+      'Orc',
+    ]);
     show.value = 't1';
     show.dispatchEvent(new Event('change'));
     await settle();

@@ -86,6 +86,18 @@ describe('DesignerInspector', () => {
     expect(root.textContent).toContain('weights work in rows');
   });
 
+  it('says under the choice of a column or a row what it means', () => {
+    const hintOf = (box: ReturnType<typeof create>) =>
+      box.field('Components')!.closest('label')!.nextElementSibling?.textContent ?? '';
+    const sideways = create(row([], { id: 'r' }));
+    const options = [...sideways.field('Components')!.querySelectorAll('option')].map((o) =>
+      o.textContent?.trim(),
+    );
+    expect(options).toEqual(['In a Column', 'In a Row']);
+    expect(hintOf(sideways)).toContain('Side by side');
+    expect(hintOf(create(column([], { id: 'c' })))).toContain('One below the other');
+  });
+
   it("sets a box's components, title, frame, gap, alignment and wrapping, and ungroups it", () => {
     const { set, changes, root, ungrouped } = create(row([], { id: 'r' }));
     set('Components', 'column');

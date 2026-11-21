@@ -746,7 +746,7 @@ export class SheetDesignerPage implements HasUnsavedChanges {
   protected readonly copySources = signal<readonly SheetLayoutSource[]>([]);
   /** What the last copy did, said above the work area until the next change. */
   protected readonly copied = signal<string | null>(null);
-  /** The PCs and NPCs with a sheet the GM can pick to see the layout with. */
+  /** The PCs and NPCs with a sheet the GM can pick to see the layout with, by name. */
   protected readonly sheetChoices = computed(() => {
     const tokens = (this.campaign()?.maps ?? []).flatMap((m) => m.tokens);
     const seen = new Set<string>();
@@ -759,7 +759,8 @@ export class SheetDesignerPage implements HasUnsavedChanges {
         }
         seen.add(c.sheet.characterId);
         return true;
-      });
+      })
+      .sort((a, b) => a.token.label.localeCompare(b.token.label, undefined, { numeric: true }));
   });
 
   /** The parts on the sheet, in lower case, which the palette dims. */

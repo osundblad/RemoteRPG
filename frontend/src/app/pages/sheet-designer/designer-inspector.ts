@@ -130,10 +130,18 @@ function bounded(typed: string, min: number, max: number): number | null {
               [value]="n.orientation"
               (change)="attributesChange.emit({ orientation: valueOf($event) })"
             >
-              <option value="column">In a column, one below the other</option>
-              <option value="row">In a row, side by side</option>
+              <option value="column">In a Column</option>
+              <option value="row">In a Row</option>
             </select>
           </label>
+          <p class="hint">
+            @if (n.orientation === 'row') {
+              Side by side, sharing the width by their weights; they wrap onto the next line when
+              there is no room, as in the narrow Sheet panel.
+            } @else {
+              One below the other, each as wide as the box unless it says otherwise.
+            }
+          </p>
           <label>
             Title
             <input
@@ -299,9 +307,11 @@ function bounded(typed: string, min: number, max: number): number | null {
     input[type='number'] {
       width: 5rem;
     }
+    /* Kept within the panel: a field shrinks rather than pushing past its edge. */
     select,
     input[type='text'] {
-      max-width: 11rem;
+      min-width: 0;
+      max-width: min(11rem, 60%);
     }
     .hint {
       margin: 0;
