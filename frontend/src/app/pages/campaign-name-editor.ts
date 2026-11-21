@@ -81,7 +81,11 @@ export class CampaignNameEditor {
     this.saveRun.error.set(null);
   }
 
+  /** Renames the campaign; not again while a rename is under way (Enter is not disabled as the Save button is). */
   protected async save(): Promise<void> {
+    if (this.saveRun.saving()) {
+      return;
+    }
     await this.saveRun.run(
       () => this.campaignCommands.renameCampaign(this.draft().trim()),
       'Could not rename the campaign.',

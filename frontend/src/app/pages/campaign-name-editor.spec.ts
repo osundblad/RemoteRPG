@@ -74,6 +74,28 @@ describe('CampaignNameEditor', () => {
     expect(root.querySelector('.saved')?.textContent).toBe('Saved');
   });
 
+  it('does not rename again with Enter while a rename is under way', async () => {
+    let finish!: () => void;
+    renameCampaign.mockImplementation(
+      (name: string) =>
+        new Promise<void>((resolve) => {
+          finish = () => {
+            board.set({ sessionName: name });
+            resolve();
+          };
+        }),
+    );
+    const { input, type, settle } = create();
+    type('Drakjakten');
+
+    input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    input().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    finish();
+    await settle();
+
+    expect(renameCampaign).toHaveBeenCalledTimes(1);
+  });
+
   it('stops showing Saved once the name is changed, also when it is reverted', async () => {
     const { fixture, root, button, type, settle } = create();
     type('Drakjakten');
