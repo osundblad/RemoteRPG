@@ -125,9 +125,10 @@ describe('SheetDesignerPage', () => {
     };
 
     expect(edge()!.getAttribute('aria-valuenow')).toBe('960');
+    // The sheet is centred and grows on both sides: 100 pixels to the right is 200 wider.
     pointer('pointerdown', 500);
-    pointer('pointermove', 700);
-    pointer('pointerup', 700);
+    pointer('pointermove', 600);
+    pointer('pointerup', 600);
     await settle();
     expect(sheet().style.width).toBe('1160px');
     expect(root.querySelector('.window-width')?.textContent?.trim()).toBe('1160 px');

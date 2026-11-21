@@ -330,11 +330,7 @@ interface Resize {
             (dragleave)="canvasDragLeave($event)"
             (drop)="canvasDrop($event)"
           >
-            <div
-              class="sheet"
-              [class.panel-width]="tab() === 'panel'"
-              [style.width.px]="sheetWidth()"
-            >
+            <div class="sheet" [style.width.px]="sheetWidth()">
               @if (tab() === 'full') {
                 <!-- The sheet window's right edge: dragged, the sheet is drawn as a window that wide shows it. -->
                 <span
@@ -559,8 +555,6 @@ interface Resize {
     .sheet {
       position: relative;
       max-width: 100%;
-    }
-    .sheet.panel-width {
       margin: 0 auto;
     }
     /* The full sheet's right edge, dragged to draw it as a wider or narrower sheet window. */
@@ -1130,10 +1124,13 @@ export class SheetDesignerPage implements HasUnsavedChanges {
     this.edgeDrag = { x: event.clientX, width: this.windowWidth() };
   }
 
+  /**
+   * The sheet is centred, so it grows on both sides: twice what the pointer moved keeps the edge under the pointer.
+   */
   protected edgeMove(event: PointerEvent): void {
     if (this.edgeDrag) {
       this.windowWidth.set(
-        this.windowWidthWithin(this.edgeDrag.width + event.clientX - this.edgeDrag.x),
+        this.windowWidthWithin(this.edgeDrag.width + 2 * (event.clientX - this.edgeDrag.x)),
       );
     }
   }
