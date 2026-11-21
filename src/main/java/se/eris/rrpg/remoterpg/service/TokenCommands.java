@@ -229,7 +229,14 @@ public class TokenCommands {
         return BoardEvent.tokenMoved(mapId, checked.placed(cmd.x(), cmd.y(), rotation), cmd.done());
     }
 
-    public BoardEvent assignOwner(ParticipantPrincipal actor, UUID sessionId, UUID mapId, AssignOwnerCommand cmd) {
+    /**
+     * The GM gives a PC to a player, or to nobody (the GM). A player controls a character, not one token of it: every
+     * token of the PC, on every map, goes to them, so the sheet (the character's) is theirs alone, and no copy on
+     * another map keeps it for the one who had it. The events are the token's own first, then those of the copies
+     * that changed.
+     */
+    public List<BoardEvent> assignOwner(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                        AssignOwnerCommand cmd) {
         access.gmMap(actor, sessionId, mapId);
         if (cmd.tokenId() == null) {
             throw Errors.badRequest("Token id is required");
@@ -239,8 +246,18 @@ public class TokenCommands {
         if (token.getType() != TokenType.PC) {
             throw Errors.badRequest("Only PC tokens can be controlled by a player");
         }
-        token.setOwnerParticipantId(access.requireOwner(sessionId, cmd.ownerParticipantId()));
-        return BoardEvent.tokenUpdated(mapId, TokenDto.from(tokens.save(token)));
+        UUID owner = access.requireOwner(sessionId, cmd.ownerParticipantId());
+        token.setOwnerParticipantId(owner);
+        List<BoardEvent> events = new ArrayList<>();
+        events.add(BoardEvent.tokenUpdated(mapId, TokenDto.from(tokens.save(token))));
+        for (Token copy : tokens.findByCharacterId(token.getCharacterId())) {
+            if (!copy.getId().equals(token.getId()) && copy.getSessionId().equals(sessionId)
+                    && copy.getType() == TokenType.PC && !Objects.equals(copy.getOwnerParticipantId(), owner)) {
+                copy.setOwnerParticipantId(owner);
+                events.add(BoardEvent.tokenUpdated(copy.getMapId(), TokenDto.from(tokens.save(copy))));
+            }
+        }
+        return events;
     }
 
     /**

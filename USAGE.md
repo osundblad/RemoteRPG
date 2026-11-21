@@ -38,7 +38,8 @@ Running a server of your own is described in the README of the source code.
    display name, which they can change on the front page), and join. The page the link opens names the campaign
    they are invited to, or says the link no longer works when the GM has made a new code since.
 4. The GM uploads a map (right panel > Map, per map), then adds tokens (right panel > Tokens). A PC token is
-   given to a player with "Controlled by"; the GM can change that later by selecting the token.
+   given to a player with "Controlled by"; the GM can change that later by selecting the token. A player controls
+   the character, so giving one of its tokens to a player (or to nobody) gives them its copies on the other maps too.
    When a player joins the campaign for the first time while the GM is on the board, a notice at the top of the
    board says so (the GM only; nothing for someone coming back). Its **Give a PC** list gives them one of the shown
    map's PCs that nobody controls yet, or **New PC for** them opens the add form with them picked under Controlled
@@ -158,8 +159,9 @@ page: then it is rolled in the figure only, for whoever clicked.
 - **Copy PCs/NPCs from other maps (GM):** press **+ From map** (after **+ NPC**; greyed out when other maps have
   nothing to copy; press it again to close). The **Copy from other maps** box takes the place of the token details or 
   the add form: tick tokens that live on other maps and press **Copy to this map**. A token already on this map is not 
-  offered again (a copy stays the same character as its original, even when either is renamed or given another owner). 
-  Copies keep the look, owner, picture and description of the original; copied NPCs start hidden from the players.
+  offered again (a copy stays the same character as its original, even when either is renamed, and has its owner:
+  giving one to a player gives them all). Copies keep the look, owner, picture and description of the original;
+  copied NPCs start hidden from the players.
   Copied PCs go to the PCs placement area and copied NPCs to the NPCs area.
 - **Edit a PC/NPC (GM):** press its pencil to change its **Name**, **Description**, **Color** and **Image** (or
   **Remove image**), the controlling player and, on maps with fog of war, vision (PCs).

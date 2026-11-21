@@ -16,6 +16,7 @@ import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.StatModifierStyle;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
+import se.eris.rrpg.remoterpg.dto.AssignOwnerCommand;
 import se.eris.rrpg.remoterpg.dto.AddTokenCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.CampaignArchive;
@@ -30,6 +31,7 @@ import se.eris.rrpg.remoterpg.dto.HitLocationTableDto;
 import se.eris.rrpg.remoterpg.dto.HitPointsDto;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.RemoveTokenCommand;
+import se.eris.rrpg.remoterpg.dto.RestoreCommand;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SetCurrentHpRequest;
 import se.eris.rrpg.remoterpg.dto.SetExperienceRequest;
@@ -43,6 +45,7 @@ import se.eris.rrpg.remoterpg.dto.WoundDto;
 import se.eris.rrpg.remoterpg.dto.WoundDto.Level;
 import se.eris.rrpg.remoterpg.repository.CharacterSheetRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.UndoService;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.CampaignStats;
 import se.eris.rrpg.remoterpg.service.CharacterSheets;
@@ -80,6 +83,8 @@ class CharacterSheetTests {
     SheetArchive sheetArchive;
     @Autowired
     MapService maps;
+    @Autowired
+    UndoService undo;
     @Autowired
     HitLocations hitLocations;
     @Autowired
@@ -678,6 +683,74 @@ class CharacterSheetTests {
         assertThat(sheets.get(gm, sessionId, orc).description()).isEqualTo("A **smelly** orc");
         sheets.replace(gm, sessionId, orc, new SheetInput(null, null, null, null, null, null, ""));
         assertThat(token(orc).description()).isEmpty();
+    }
+
+    /** A token of the character, on whichever map it is. */
+    private TokenDto anyToken(UUID tokenId) {
+        return sessions.snapshot(gm, sessionId).maps().stream().flatMap(m -> m.tokens().stream())
+                .filter(t -> t.id().equals(tokenId)).findFirst().orElseThrow();
+    }
+
+    @Test
+    void aCopyOfAPcOnAnotherMapIsControlledByWhoeverControlsTheCharacter() {
+        UUID cave = maps.addMap(gm, sessionId, new AddMapCommand("Cave")).map().id();
+
+        UUID heroInCave = tokenCommands.copyTokens(gm, sessionId, cave, new CopyTokensCommand(List.of(hero), 10, 10))
+                .getFirst().token().id();
+
+        assertThat(anyToken(heroInCave).ownerParticipantId()).isEqualTo(player.participantId());
+    }
+
+    @Test
+    void givingAPcToAnotherPlayerGivesThemTheCharacter_itsTokensOnEveryMapAndItsSheet() {
+        sheets.replace(gm, sessionId, hero, orcSheet(4));
+        UUID cave = maps.addMap(gm, sessionId, new AddMapCommand("Cave")).map().id();
+        UUID heroInCave = tokenCommands.copyTokens(gm, sessionId, cave, new CopyTokensCommand(List.of(hero), 10, 10))
+                .getFirst().token().id();
+
+        List<BoardEvent> events = tokenCommands.assignOwner(gm, sessionId, cave,
+                new AssignOwnerCommand(heroInCave, otherPlayer.participantId()));
+
+        // Everybody learns of both tokens: the one given first, then the copy on the first map
+        assertThat(events).extracting(e -> e.token().id()).containsExactly(heroInCave, hero);
+        assertThat(events).extracting(e -> e.token().ownerParticipantId())
+                .containsOnly(otherPlayer.participantId());
+        assertThat(anyToken(hero).ownerParticipantId()).isEqualTo(otherPlayer.participantId());
+        // The sheet is the new player's alone: the one who had it can no longer read or change it through the copy
+        assertThatThrownBy(() -> sheets.get(player, sessionId, hero))
+                .isInstanceOf(ResponseStatusException.class).hasMessageContaining("PCs you control");
+        assertThatThrownBy(() -> sheets.replace(player, sessionId, hero, orcSheet(3)))
+                .isInstanceOf(ResponseStatusException.class);
+        assertThat(sheets.visible(player, sessionId)).isEmpty();
+        CharacterSheets.Change change = sheets.replace(otherPlayer, sessionId, hero, orcSheet(3));
+        assertThat(change.owners()).containsExactly(otherPlayer.participantId());
+    }
+
+    @Test
+    void givingAPcToNobodyMakesEveryTokenOfItTheGms() {
+        UUID cave = maps.addMap(gm, sessionId, new AddMapCommand("Cave")).map().id();
+        UUID heroInCave = tokenCommands.copyTokens(gm, sessionId, cave, new CopyTokensCommand(List.of(hero), 10, 10))
+                .getFirst().token().id();
+
+        tokenCommands.assignOwner(gm, sessionId, mapId, new AssignOwnerCommand(hero, null));
+
+        assertThat(anyToken(hero).ownerParticipantId()).isNull();
+        assertThat(anyToken(heroInCave).ownerParticipantId()).isNull();
+        assertThat(sheets.visible(player, sessionId)).isEmpty();
+    }
+
+    @Test
+    void aPcPutBackWithUndoIsControlledByWhoeverControlsTheCharacterNow() {
+        UUID cave = maps.addMap(gm, sessionId, new AddMapCommand("Cave")).map().id();
+        UUID heroInCave = tokenCommands.copyTokens(gm, sessionId, cave, new CopyTokensCommand(List.of(hero), 10, 10))
+                .getFirst().token().id();
+        UUID undoId = UUID.randomUUID();
+        tokenCommands.removeToken(gm, sessionId, cave, new RemoveTokenCommand(heroInCave, undoId));
+        tokenCommands.assignOwner(gm, sessionId, mapId, new AssignOwnerCommand(hero, otherPlayer.participantId()));
+
+        undo.restore(gm, sessionId, new RestoreCommand(undoId));
+
+        assertThat(anyToken(heroInCave).ownerParticipantId()).isEqualTo(otherPlayer.participantId());
     }
 
     @Test

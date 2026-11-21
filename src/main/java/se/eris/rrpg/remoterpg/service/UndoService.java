@@ -175,7 +175,8 @@ public class UndoService {
     /**
      * Takes out of the tokens put back what was deleted while they were kept, as deleting it did on the tokens on the
      * board (see {@link CampaignStates#update} and {@link SessionService#removeParticipant}): states the campaign no
-     * longer has, and an owner who is no longer in it.
+     * longer has, and an owner who is no longer in it. A PC whose character still has tokens on the board goes to
+     * whoever controls them, as the GM may have given the character to someone else meanwhile.
      */
     private void leaveOutWhatIsGone(UUID sessionId, List<Token> backTokens) {
         if (backTokens.isEmpty()) {
@@ -189,6 +190,13 @@ public class UndoService {
             token.getStates().removeIf(state -> !campaignStates.contains(state.getStateId()));
             if (token.getOwnerParticipantId() != null && !members.contains(token.getOwnerParticipantId())) {
                 token.setOwnerParticipantId(null);
+            }
+            if (token.getType() == TokenType.PC) {
+                // A player controls the character: a PC put back is whoever's its tokens still on the board are
+                tokens.findByCharacterId(token.getCharacterId()).stream()
+                        .filter(other -> other.getSessionId().equals(sessionId) && other.getType() == TokenType.PC)
+                        .findFirst()
+                        .ifPresent(other -> token.setOwnerParticipantId(other.getOwnerParticipantId()));
             }
         }
     }

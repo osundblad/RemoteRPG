@@ -152,9 +152,10 @@ class BoardAuthorizationTests {
         assertThatThrownBy(() -> tokenCommands.moveToken(otherPlayer, sessionId, mapId, new MoveTokenCommand(unowned, 1, 1, true)))
                 .isInstanceOf(ResponseStatusException.class).hasMessageContaining("403");
 
-        BoardEvent event = tokenCommands.assignOwner(gm, sessionId, mapId, new AssignOwnerCommand(unowned, otherPlayer.participantId()));
+        List<BoardEvent> events = tokenCommands.assignOwner(gm, sessionId, mapId,
+                new AssignOwnerCommand(unowned, otherPlayer.participantId()));
 
-        assertThat(event.type()).isEqualTo(EventType.TOKEN_UPDATED);
+        assertThat(events).singleElement().satisfies(event -> assertThat(event.type()).isEqualTo(EventType.TOKEN_UPDATED));
         tokenCommands.moveToken(otherPlayer, sessionId, mapId, new MoveTokenCommand(unowned, 1, 1, true));
     }
 
